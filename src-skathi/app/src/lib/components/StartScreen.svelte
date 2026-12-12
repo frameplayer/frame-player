@@ -33,7 +33,7 @@
   import { showOsd } from '$lib/osd.svelte';
   import { whatsNewBadge } from '$lib/whats-new.svelte';
   import { IS_MAC } from '$lib/platform';
-  import { answers, groupRecents, groupTitle, homeOrder, ofTorrent, pinnedFirst, searchGroups, searchWords, seenCards, type RecentGroup } from '$lib/recents';
+  import { answers, groupRecents, groupTitle, homeOrder, pinnedFirst, searchGroups, searchWords, seenCards, torrentFrame, type RecentGroup } from '$lib/recents';
   import { canReveal, revealSource } from '$lib/reveal';
   import {
     torrentIsPlaying,
@@ -54,6 +54,7 @@
   import SeriesDialog from './start/SeriesDialog.svelte';
   import TorrentCard from './start/TorrentCard.svelte';
   import { catalogArt, lookUpCatalogArt } from '$lib/torrent/card-art.svelte';
+  import { canLookUpArt } from '$lib/catalog.svelte';
 
   interface Props {
     torrentRows: TorrentRow[];
@@ -175,7 +176,7 @@
     // Any entry of the torrent, "Recently watched" too: a film finished keeps its frame.
     if (torrentsShown)
       for (const row of torrents) {
-        const id = ofTorrent(history.recent, row.info_hash)?.id;
+        const id = torrentFrame(history.recent, row.info_hash)?.id;
         if (id) ask(id, picture);
       }
     return [...asks.values()];
@@ -190,9 +191,10 @@
 
   /// A torrent card with no frame of the film yet shows the catalog's picture of its title
   /// (`catalogArt`); a torrent opened from the catalog before its origin kept one is looked up, once.
+  /// Run again when the catalog becomes askable (the panel read its configuration, the switch).
   $effect(() => {
-    if (!torrentsShown) return;
-    const bare = torrents.filter((row) => !ofTorrent(history.recent, row.info_hash)?.poster);
+    if (!torrentsShown || !canLookUpArt()) return;
+    const bare = torrents.filter((row) => !torrentFrame(history.recent, row.info_hash)?.poster);
     untrack(() => void lookUpCatalogArt(bare));
   });
 
@@ -399,7 +401,8 @@
   <TorrentCard
     {row}
     {width}
-    poster={ofTorrent(history.recent, row.info_hash)?.poster ?? catalogArt(row)}
+    frame={torrentFrame(history.recent, row.info_hash)?.poster ?? null}
+    art={catalogArt(row)}
     resume={torrentResume(row)}
     update={(row.info_hash ? feedUpdates[row.info_hash]?.title : null) ?? null}
     opening={torrentOpening === row.folder}

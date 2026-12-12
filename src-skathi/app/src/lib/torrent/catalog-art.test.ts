@@ -39,6 +39,8 @@ describe('pickCatalogArt', () => {
     const series: ArtCandidate = { kind: 'tv', year: 2026, poster: '/tv.jpg', backdrop: '/tvb.jpg' };
     expect(pickCatalogArt([film(2026), series], origin({ season: 1 })).backdrop).toBe('/tvb.jpg');
     expect(pickCatalogArt([series, film(2026)], origin()).backdrop).toBe('/b.jpg');
+    // No season: a film first, else a series (one picked while its details failed has none).
+    expect(pickCatalogArt([series], origin()).backdrop).toBe('/tvb.jpg');
   });
 
   it('passes over a result with no picture', () => {

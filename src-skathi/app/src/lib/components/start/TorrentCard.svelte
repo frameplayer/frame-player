@@ -4,6 +4,7 @@
   ///
   /// One card per TORRENT rather than per file, which is why it does not repeat the cards beside it:
   /// those hold episodes with positions, and an episode that was never started stands nowhere else.
+  import { notePosterFailed, notePosterOk } from '$lib/catalog.svelte';
   import { formatTime } from '$lib/format';
   import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
@@ -16,9 +17,12 @@
   interface Props {
     row: TorrentRow;
     width: number;
-    /// Its picture, when it has one: a frame of a film fills the 16:9 slot, an upright poster stands
-    /// whole in the middle of it, over a blurred copy of itself.
-    poster: string | null;
+    /// A frame of the film from the history, which fills the 16:9 slot.
+    frame: string | null;
+    /// The catalog's picture of its title (`catalogArt`), shown while there is no frame: a backdrop
+    /// fills the slot as a frame does, an upright poster stands whole in the middle of it, over a
+    /// blurred copy of itself.
+    art: string | null;
     resume: { name: string; pos: number; dur: number } | null;
     /// The newer upload in the feed it came from.
     update: string | null;
@@ -32,8 +36,12 @@
     onMenu: (at: { anchor: HTMLElement } | { x: number; y: number }, keyboard: boolean) => void;
   }
 
-  let { row, width, poster, resume, update, opening, busy, open, onOpen, onMenu }: Props = $props();
+  let { row, width, frame, art, resume, update, opening, busy, open, onOpen, onMenu }: Props = $props();
 
+  const poster = $derived(frame ?? art);
+  /// The picture comes from TMDB's CDN or the proxy, so its loading is the catalog's evidence about
+  /// the CDN (`notePosterOk`/`notePosterFailed`) as the grid's posters are; a history frame is not.
+  const fromCatalog = $derived(!frame && !!art);
   const name = $derived(row.name ?? t('start.torrent_unnamed'));
   const done = $derived(resume && resume.dur > 0 ? Math.min(1, resume.pos / resume.dur) : 0);
 
@@ -86,7 +94,13 @@
           class:shown={!!shape}
           class:upright
           style={upright ? `width: ${uprightW}px` : ''}
-          onload={measured}
+          onload={(e) => {
+            measured(e);
+            if (fromCatalog) notePosterOk();
+          }}
+          onerror={() => {
+            if (fromCatalog) notePosterFailed();
+          }}
         />
       {:else}
         <Glyph name="film" size={24} />

@@ -175,18 +175,27 @@ export function setTorrentFeed(infoHash: string, feed: FeedOrigin) {
   }
 }
 
+type OriginArt = { poster: string | null; backdrop: string | null };
+
 /// Keep the catalog pictures looked up for a torrent whose origin had none (`lookUpCatalogArt`),
-/// so the lookup is made once: nulls too, for a title the catalog has no pictures of.
-export function setOriginArt(infoHash: string, art: { poster: string | null; backdrop: string | null }) {
-  if (!history.prefs.enabled) return;
+/// so the lookup is made once: nulls too, for a title the catalog has no pictures of. Only into an
+/// origin that still has none — one reopened from the catalog meanwhile keeps its own — and the
+/// pictures the store holds afterwards are returned (undefined: nothing remembered to hold them).
+export function setOriginArt(infoHash: string, art: OriginArt): OriginArt | undefined {
+  if (!history.prefs.enabled) return undefined;
   try {
     const store = readStore();
     const entry = store[infoHash.toLowerCase()];
-    if (!entry?.origin) return;
+    if (!entry?.origin) return undefined;
+    // `originArt` in catalog-art.ts, written out here: that module reads this one's types.
+    const { poster, backdrop } = entry.origin;
+    if (poster !== undefined || backdrop !== undefined) return { poster: poster ?? null, backdrop: backdrop ?? null };
     entry.origin = { ...entry.origin, poster: art.poster, backdrop: art.backdrop };
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    return art;
   } catch {
     // not critical: the lookup is made again next time
+    return undefined;
   }
 }
 

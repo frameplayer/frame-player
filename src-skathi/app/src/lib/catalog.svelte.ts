@@ -296,6 +296,10 @@ class Catalog {
   /// stop for reasons unrelated to which indexer it points at.
   suppressed = $state(false);
   suppressedNotice = $state('');
+  /// The service's configuration (`suppressed` above) and `hasMeta` have been read this run, by
+  /// the panel opening. Until then both are defaults, not answers, so nothing is asked of the
+  /// metadata service in the background (`lookUpOriginArt`).
+  configRead = $state(false);
 
   query = $state('');
   results = $state<CatalogItem[]>([]);
@@ -557,13 +561,22 @@ export function backdropUrl(path: string | null | undefined): string | null {
 }
 
 /**
+ * Whether the metadata service may be asked in the background now: the catalog on, the service's
+ * configuration read this run (the panel has opened) and saying neither "suppressed" nor "no
+ * metadata service". A launch alone asks nothing, as the panel's own trending list does not.
+ */
+export function canLookUpArt(): boolean {
+  return catalog.enabled && catalog.configRead && !catalog.suppressed && catalog.hasMeta;
+}
+
+/**
  * The catalog's pictures for a torrent opened from it before its origin kept them: the title
  * searched by its original name, as the release search does, and the first result of the same
- * kind and year (`pickCatalogArt`). Undefined when the catalog cannot be asked now (switched off,
- * suppressed, no metadata service, a failed request), so the caller may ask again another time.
+ * kind and year (`pickCatalogArt`). Undefined when the catalog cannot be asked now
+ * (`canLookUpArt`, a failed request), so the caller may ask again another time.
  */
 export async function lookUpOriginArt(origin: CatalogOrigin): Promise<CatalogArt | undefined> {
-  if (!catalog.enabled || catalog.suppressed || !catalog.hasMeta) return undefined;
+  if (!canLookUpArt()) return undefined;
   const query = (origin.original || origin.title).trim();
   if (!query) return { poster: null, backdrop: null };
   try {
@@ -692,6 +705,7 @@ export async function openCatalog() {
     if (!(await catalogReady<boolean>({ proxy }))) throw new Error('unreachable');
     return true;
   }).catch(() => false);
+  catalog.configRead = true;
   if (!catalog.hasMeta || catalog.trending.length) {
     // Unconditionally, because the phase set above is now `loading` rather than
     // `idle` — the old guard tested for `idle` and would leave the skeletons up
@@ -919,8 +933,10 @@ export async function playRelease(release: Release, close: () => void) {
       quality: release.quality,
       release: release.title,
       // The torrent's card shows these until a frame of the film is kept (`catalogArt`). Without a
-      // title picked (the keyless search) there is nothing to say, and nothing is looked up later.
-      ...(catalog.picked ? { poster: catalog.picked.poster, backdrop: catalog.picked.backdrop ?? null } : {}),
+      // title picked (the keyless search) there are none, said as nulls: an absent pair would read
+      // as an older origin and send the viewer's typed text to the metadata service later.
+      poster: catalog.picked?.poster ?? null,
+      backdrop: catalog.picked?.backdrop ?? null,
     });
   } finally {
     catalog.starting = null;
