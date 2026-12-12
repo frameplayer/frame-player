@@ -117,7 +117,8 @@ let drag: {
 
 export function barPointerDown(e: PointerEvent) {
   const p = barPlace.placed;
-  if (!p || e.button !== 0 || !onBackground(e)) return;
+  // One drag at a time: a second pointer's press waits for the first one's release.
+  if (drag || !p || e.button !== 0 || !onBackground(e)) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: p.left, bottom: p.bottom, moved: false, pos: null, release: null };
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 }
