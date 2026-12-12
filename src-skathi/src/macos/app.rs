@@ -892,6 +892,9 @@ pub fn main() {
     // data folder with too long a name for one) a guest opens its own, from the settings on disk.
     if !crate::guest::is_guest() {
         let core = core.clone();
+        // The folder may not be there yet (a first start): the engine makes it later, and a
+        // socket that could not be bound now is not bound then.
+        let _ = std::fs::create_dir_all(commands::data_dir());
         let listening = crate::guest_ask::listen(crate::guest_ask::socket(&commands::data_dir()), move || {
             if let Some(ui) = core.ui.get() {
                 let _ = ui.emit_to("mpv", "window", &serde_json::json!({}));

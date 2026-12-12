@@ -1,7 +1,7 @@
 // Another window of the player. Skathi runs one page in a process, so a second window is a second
 // process: the host starts it with a copy of the settings in a folder of its own, which goes when
 // that window closes (`guest.rs`). What such a window changes is therefore not kept.
-import { call } from './calls';
+import { call, count } from './calls';
 import { signal } from './events';
 import { hostCall, optional } from './native';
 import { notYet, refuse } from './unavailable';
@@ -33,11 +33,13 @@ export const windowAsked = signal<void>();
  * its own window.
  */
 export async function answerWindowRequests(): Promise<void> {
+  count('windows.takeRequests');
   for (const asked of hostCall(() => optional.takeWindowRequests?.() ?? [], [])) {
     const error = await openWindow({ paths: asked.paths }).then(
       () => '',
       (e: unknown) => String(e) || 'the window could not be opened',
     );
+    count('windows.answerRequest');
     hostCall(() => optional.answerWindowRequest?.(asked.id, error), undefined);
   }
 }

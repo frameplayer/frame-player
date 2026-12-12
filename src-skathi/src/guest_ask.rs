@@ -19,10 +19,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const SOCKET: &str = "window.sock";
-/// How long the page has to open the window: the copy of the settings and the start of a process.
+/// How long the page has to take a request: it listens from its start, so this is a page that hangs.
 const PAGE: Duration = Duration::from_secs(20);
-/// How long a guest waits for the answer: a little over what the first player gives its page.
-const ANSWER: Duration = Duration::from_secs(25);
+/// How often a second copy of the player asks whether the one that listens is still there.
+const TAKEOVER: Duration = Duration::from_secs(5);
 /// A request is a list of paths; one longer than this is not one.
 const LONGEST: u64 = 1 << 20;
 
@@ -41,30 +41,51 @@ pub fn socket(origin: &Path) -> PathBuf {
 }
 
 /// The first player listens for its guests. `told` tells the page there is a request to take
-/// (`take`). Not in a second copy of the player started beside a first: the one that listens stays.
+/// (`take`). A second copy of the player started beside a first on the same data folder leaves
+/// the socket to the one that listens, and takes it when that one has gone: the guests' requests
+/// go to a player that runs for as long as one does.
 pub fn listen(path: PathBuf, told: impl Fn() + Send + Sync + 'static) -> std::io::Result<()> {
+    let told: Told = std::sync::Arc::new(told);
     if UnixStream::connect(&path).is_ok() {
+        std::thread::Builder::new().name("guest-ask-wait".into()).spawn(move || loop {
+            std::thread::sleep(TAKEOVER);
+            if UnixStream::connect(&path).is_err() {
+                // Another copy that waited may have taken it in the same moment: then it listens,
+                // and this one goes on waiting.
+                if let Ok(listener) = bind(&path) {
+                    return accept(&listener, &told);
+                }
+            }
+        })?;
         return Ok(());
     }
-    // What a player that ended left behind: nobody answers there.
-    let _ = std::fs::remove_file(&path);
-    let listener = UnixListener::bind(&path)?;
-    let _ = std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
-    let told = std::sync::Arc::new(told);
-    std::thread::Builder::new().name("guest-ask".into()).spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let told = told.clone();
-            // A thread to a request: one waits for the page, and the next guest is not kept by it.
-            let _ = std::thread::Builder::new().name("guest-ask-one".into()).spawn(move || serve(stream, &*told));
-        }
-    })?;
+    let listener = bind(&path)?;
+    std::thread::Builder::new().name("guest-ask".into()).spawn(move || accept(&listener, &told))?;
     Ok(())
 }
 
-fn serve(stream: UnixStream, told: &(dyn Fn() + Send + Sync)) {
+type Told = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+fn bind(path: &Path) -> std::io::Result<UnixListener> {
+    // What a player that ended left behind: nobody answers there.
+    let _ = std::fs::remove_file(path);
+    let listener = UnixListener::bind(path)?;
+    let _ = std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    Ok(listener)
+}
+
+fn accept(listener: &UnixListener, told: &Told) {
+    for stream in listener.incoming().flatten() {
+        let told = told.clone();
+        // A thread to a request: one waits for the page, and the next guest is not kept by it.
+        let _ = std::thread::Builder::new().name("guest-ask-one".into()).spawn(move || serve(&stream, &*told));
+    }
+}
+
+fn serve(stream: &UnixStream, told: &(dyn Fn() + Send + Sync)) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut line = String::new();
-    let read = BufReader::new(std::io::Read::take(&stream, LONGEST)).read_line(&mut line);
+    let read = BufReader::new(std::io::Read::take(stream, LONGEST)).read_line(&mut line);
     let answer = match (read, serde_json::from_str::<Vec<String>>(line.trim())) {
         (Ok(_), Ok(paths)) => {
             let (tx, rx) = mpsc::channel();
@@ -77,13 +98,28 @@ fn serve(stream: UnixStream, told: &(dyn Fn() + Send + Sync)) {
                 id
             };
             told();
-            let answer = rx.recv_timeout(PAGE).unwrap_or_else(|_| Err("the first player did not open the window".into()));
-            // Answered or not, the request is over: a page that takes it later opens nothing.
-            let mut asks = ASKS.lock().unwrap();
-            asks.waiting.retain(|(i, _)| *i != id);
-            asks.answers.retain(|(i, _)| *i != id);
-            asks.taken.retain(|(i, _)| *i != id);
-            answer
+            match rx.recv_timeout(PAGE) {
+                Ok(answer) => answer,
+                Err(_) => {
+                    // The time is the page's to *take* the request, and ends it only while it
+                    // waits: withdrawn here, it opens nothing, and the refusal is a fact. One the
+                    // page has taken is being opened, and its answer is waited for however long
+                    // the copy takes: a guest told "no" would play the files itself, beside the
+                    // window that then comes.
+                    let withdrawn = {
+                        let mut asks = ASKS.lock().unwrap();
+                        let waited = asks.waiting.iter().any(|(i, _)| *i == id);
+                        asks.waiting.retain(|(i, _)| *i != id);
+                        asks.answers.retain(|(i, _)| *i != id);
+                        waited
+                    };
+                    if withdrawn {
+                        Err("the first player did not open the window".into())
+                    } else {
+                        rx.recv().unwrap_or_else(|_| Err("the first player did not open the window".into()))
+                    }
+                }
+            }
         }
         _ => Err("not a request".into()),
     };
@@ -91,7 +127,7 @@ fn serve(stream: UnixStream, told: &(dyn Fn() + Send + Sync)) {
         Ok(()) => serde_json::json!({ "ok": true }),
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
     };
-    let _ = writeln!(&stream, "{reply}");
+    let _ = writeln!(&*stream, "{reply}");
 }
 
 /// The requests that wait, for the page, once each: `[{ id, paths }]`.
@@ -117,22 +153,23 @@ pub fn answer(id: u32, error: &str) {
 }
 
 /// A guest asks the first player for a window. `None`: nobody listens there (it is not running),
-/// and the guest opens the window itself. An answer that does not come is a window not opened,
-/// not a reason to open one here: the first player may be about to.
+/// and the guest opens the window itself. The answer is waited for as long as the first player
+/// takes: it refuses in a fact (the request withdrawn, the window not started) or not at all, so a
+/// guest never plays here what is about to open there. A first player that ends before it answers
+/// closes the connection, and that is an error too.
 pub fn ask(path: &Path, paths: &[String]) -> Option<Result<(), String>> {
     let mut stream = UnixStream::connect(path).ok()?;
     let sent = serde_json::to_string(paths).map_err(std::io::Error::other).and_then(|line| writeln!(stream, "{line}"));
     if sent.is_err() {
         return None;
     }
-    let _ = stream.set_read_timeout(Some(ANSWER));
     let mut line = String::new();
     let _ = BufReader::new(std::io::Read::take(&stream, LONGEST)).read_line(&mut line);
     let reply: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
     Some(match reply["ok"].as_bool() {
         Some(true) => Ok(()),
         Some(false) => Err(reply["error"].as_str().unwrap_or("the first player refused").to_owned()),
-        None => Err("the first player did not answer".into()),
+        None => Err("the first player went before it answered".into()),
     })
 }
 

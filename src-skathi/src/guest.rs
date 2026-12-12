@@ -143,9 +143,10 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     // A run's in-process drivers are that run's: inherited, each window would repeat the steps
     // that opened it. A test hands the new window its own through `FPUI_GUEST_SEQ`.
     command.env_remove("FPUI_GLASS_SEQ").env_remove("FPUI_FS_TEST").env_remove("FPUI_GUEST_SEQ");
-    // The first window only: a window opened for a guest that asked (guest_ask.rs) is this
+    // The first window this process opens, whatever became of it: a window opened for a guest that asked (guest_ask.rs) is this
     // process's child too, and with the same steps it would ask for the next one, without end.
-    if let Some(seq) = std::env::var_os("FPUI_GUEST_SEQ").filter(|_| open == 0) {
+    static HANDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if let Some(seq) = std::env::var_os("FPUI_GUEST_SEQ").filter(|_| !HANDED.swap(true, std::sync::atomic::Ordering::SeqCst)) {
         command.env("FPUI_GLASS_SEQ", seq);
     }
     // A group of its own: closing the player that opened it is not its end.
