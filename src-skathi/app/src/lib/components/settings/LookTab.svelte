@@ -7,6 +7,8 @@
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { appearance } from '$lib/appearance.svelte';
+  import { BAR_ICON_CHOICES } from '$lib/bar-icons';
+  import { barIcons, setBarIcons } from '$lib/bar-icons.svelte';
   import { DIGITS_CHOICES, FACES, FACE_NAME } from '$lib/face';
   import { setDigits, setFace, typeface } from '$lib/face.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -96,6 +98,21 @@
     <div class="settings-foot set-note lines">{t('set.preview_place_hint')}</div>
   </div>
 {/if}
+
+<!-- The control bar's glyph set (bar-icons.ts): "auto" follows the bar's style, as the look's other
+     linked choices do. Not in onboarding, which has no room for it. -->
+<div class="set-group">{t('sec.look_icons')}</div>
+<div class="set-panel">
+  <SettingRow id="set.bar_icons" hint={t('set.bar_icons_hint')}>
+    <div class="segmented">
+      {#each BAR_ICON_CHOICES as c (c)}
+        <button class="segopt" class:sel={barIcons.choice === c} aria-pressed={barIcons.choice === c} onclick={() => setBarIcons(c)}>
+          {t(`set.bar_icons_${c}`)}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+</div>
 
 <div class="set-group">{t('sec.look_seekbar')}</div>
 <div class="set-panel">

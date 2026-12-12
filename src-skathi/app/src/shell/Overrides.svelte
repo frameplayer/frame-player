@@ -577,6 +577,11 @@
     width: 26px;
     height: 26px;
   }
+  /* The thin set's corners are drawn to the box like the rest (bar-icons.ts): the row's 22. */
+  :global(html[data-glass][data-bar^='v1'] .osc .controls.thin button.fs svg) {
+    width: 22px;
+    height: 22px;
+  }
   /* The overflow panel is inside the row, and none of the above is about its rows. */
   :global(html[data-glass][data-bar^='v1'] .osc .controls .moremenu button) {
     width: 100%;

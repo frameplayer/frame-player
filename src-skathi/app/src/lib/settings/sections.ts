@@ -111,6 +111,9 @@ export const ROWS: readonly RowDef[] = [
     ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
     ['look.compact', [], 'panel'],
   ]),
+  ...card('look', 'sec.look_icons', [
+    ['set.bar_icons', ['set.bar_icons_hint', 'set.bar_icons_auto', 'set.bar_icons_thin', 'set.bar_icons_classic']],
+  ]),
   ...card('look', 'sec.look_seekbar', [
     ['set.seekbar_thickness', ['set.seekbar_thickness_hint']],
     ['set.time_left', ['set.time_left_hint']],
