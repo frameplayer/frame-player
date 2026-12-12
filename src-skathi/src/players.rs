@@ -222,8 +222,9 @@ mod win {
     }
 
     /// Whether a path read from the registry is a file on this machine's own disks. Checked before
-    /// anything touches the path: a share (`\\host\…`) or a mapped network drive would be a request
-    /// to another machine, made as this user, from a value any program of theirs can write.
+    /// anything touches the path: a share (`\\host\…`), a mapped network drive or a link to either
+    /// would be a request to another machine, made as this user, from a value any program of theirs
+    /// can write.
     pub fn on_this_machine(path: &str) -> bool {
         use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
         const DRIVE_REMOVABLE: u32 = 2;
@@ -232,7 +233,16 @@ mod win {
         let wide: Vec<u16> = root.encode_utf16().chain([0]).collect();
         // SAFETY: a NUL-terminated wide string that outlives the call.
         let kind = unsafe { GetDriveTypeW(wide.as_ptr()) };
-        (kind == DRIVE_FIXED || kind == DRIVE_REMOVABLE) && Path::new(path).is_file()
+        if kind != DRIVE_FIXED && kind != DRIVE_REMOVABLE {
+            return false;
+        }
+        // A link on a local disk can still lead to another machine (Windows follows local-to-remote
+        // symbolic links by default): every part of the path is looked at from the drive down, none
+        // of them followed, and a link or junction anywhere ends it. What is left is a plain file
+        // the icon extraction reads where the path says.
+        let parts: Vec<&Path> = Path::new(path).ancestors().collect();
+        parts.iter().rev().skip(1).all(|part| std::fs::symlink_metadata(part).is_ok_and(|m| !m.file_type().is_symlink()))
+            && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
     }
 
     /// The executable's icon as a PNG `px` pixels square: Explorer's own extraction, then the

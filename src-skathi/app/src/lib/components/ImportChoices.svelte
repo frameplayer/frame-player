@@ -3,7 +3,9 @@
   /// kind, all on. The counts are what the merge would take against what is here now, so a second
   /// import offers only what is new. While version 1 is running nothing is read: the step says so
   /// and waits (`import-v1.svelte.ts` looks again by itself); version 1 is never asked to quit.
+  import { untrack } from 'svelte';
   import { IS_WINDOWS } from '$lib/platform';
+  import { chooseOrigin, onboarding } from '$lib/onboarding.svelte';
   import { t } from '$lib/i18n.svelte';
   import { chooseVersion1Folder, importV1 } from '$lib/import-v1.svelte';
   import type { Pick } from '$lib/import-v1/plan';
@@ -15,6 +17,16 @@
     compact?: boolean;
   }
   let { compact = false }: Props = $props();
+
+  // Onboarding's version 1 card (and the last step's retry after a failed import): its values
+  // arrive after the store is read, change with the copy chosen, and leave with the settings'
+  // switch. The preview follows all three, so what the Habits step showed is what is imported.
+  $effect(() => {
+    if (!compact) return;
+    void importV1.data;
+    void importV1.picked.settings;
+    if (onboarding.active && onboarding.origin === 'v1') untrack(() => chooseOrigin('v1'));
+  });
 
   /// The folder chosen was not a portable copy.
   let notACopy = $state(false);

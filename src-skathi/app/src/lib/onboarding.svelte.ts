@@ -136,14 +136,6 @@ function isDone(): boolean {
 /// Each opening and each file that interrupts one: an import that waited across either is stale.
 let runs = 0;
 
-function unmarkDone() {
-  try {
-    localStorage.removeItem(DONE_KEY);
-  } catch {
-    // it was not stored either
-  }
-}
-
 function markDone() {
   try {
     localStorage.setItem(DONE_KEY, '1');
@@ -598,9 +590,10 @@ async function importAndRestart() {
 }
 
 /**
- * The last step's button with version 1 chosen: the video types are taken, the set-up is marked done
- * (the restart must not bring it back), then the import keeps what was picked and restarts the player
- * into it. One press at a time, and bound to this opening: a file that interrupted it while the
+ * The last step's button with version 1 chosen: the video types are taken, then the import keeps what
+ * was picked and restarts the player into it; the set-up is marked done the moment the import is kept
+ * (`staged`), so the restart does not bring it back and nothing has to be taken back when it is not.
+ * One press at a time, and bound to this opening: a file that interrupted it while the
  * system answered ends it here. Kept without a restart: onboarding ends, the import arrives at the
  * next start. Nothing kept: the step stays, saying why, with the import's switches to try again.
  * What a preset sets goes to the import as it is on screen (`withoutBehaviour`): the Habits step's
@@ -616,10 +609,7 @@ async function finishWithImport() {
     onboarding.finishing = false;
     return;
   }
-  // Done before (opened again from the settings): a failure below does not take that back.
-  const wasDone = isDone();
-  markDone();
-  const result = await runImport(withoutBehaviour);
+  const result = await runImport({ shape: withoutBehaviour, staged: markDone });
   if (result === 'restarting') return;
   onboarding.finishing = false;
   if (result === 'kept') {
@@ -627,7 +617,6 @@ async function finishWithImport() {
     void finishOnboarding();
     return;
   }
-  if (!wasDone) unmarkDone();
   if (run === runs && onboarding.active) onboarding.importTrouble = true;
 }
 

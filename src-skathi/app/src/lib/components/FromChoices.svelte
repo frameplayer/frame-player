@@ -7,7 +7,6 @@
   ///
   /// A player that is not installed has no icon of its own here: no other player's artwork ships
   /// with this one, so its card shows the first letter of its name.
-  import { untrack } from 'svelte';
   import ImportChoices from '$lib/components/ImportChoices.svelte';
   import { t } from '$lib/i18n.svelte';
   import { importV1 } from '$lib/import-v1.svelte';
@@ -31,14 +30,6 @@
     if (f?.installed) return t('onb.from_installed');
     return t(`onb.from_trait_${card}`);
   }
-
-  // Version 1's values arrive after its store is read, and leave with its settings' switch: the card,
-  // while chosen, follows both.
-  $effect(() => {
-    void importV1.data;
-    void importV1.picked.settings;
-    if (onboarding.origin === 'v1') untrack(() => chooseOrigin('v1'));
-  });
 </script>
 
 <div class="fr">
