@@ -4,7 +4,7 @@
   ///
   /// One card per TORRENT rather than per file, which is why it does not repeat the cards beside it:
   /// those hold episodes with positions, and an episode that was never started stands nowhere else.
-  import { notePosterFailed, notePosterOk } from '$lib/catalog.svelte';
+  import { notePosterFailed, notePosterOk, proxiedImage } from '$lib/catalog.svelte';
   import { formatTime } from '$lib/format';
   import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
@@ -38,7 +38,10 @@
 
   let { row, width, frame, art, resume, update, opening, busy, open, onOpen, onMenu }: Props = $props();
 
-  const poster = $derived(frame ?? art);
+  /// The catalog picture again through the proxy after its CDN address failed (`proxiedImage`).
+  let retried = $state<{ from: string; to: string } | null>(null);
+  const shownArt = $derived(art && retried?.from === art ? retried.to : art);
+  const poster = $derived(frame ?? shownArt);
   /// The picture comes from TMDB's CDN or the proxy, so its loading is the catalog's evidence about
   /// the CDN (`notePosterOk`/`notePosterFailed`) as the grid's posters are; a history frame is not.
   const fromCatalog = $derived(!frame && !!art);
@@ -96,10 +99,14 @@
           style={upright ? `width: ${uprightW}px` : ''}
           onload={(e) => {
             measured(e);
-            if (fromCatalog) notePosterOk();
+            // Only the CDN's own address is evidence about the CDN, not its retry through the proxy.
+            if (fromCatalog && shownArt === art) notePosterOk();
           }}
           onerror={() => {
-            if (fromCatalog) notePosterFailed();
+            if (!fromCatalog || !art || shownArt !== art) return;
+            notePosterFailed();
+            const to = proxiedImage(art);
+            if (to) retried = { from: art, to };
           }}
         />
       {:else}

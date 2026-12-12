@@ -561,6 +561,16 @@ export function backdropUrl(path: string | null | undefined): string | null {
 }
 
 /**
+ * The same image through the proxy, for a CDN address that failed to load; null for one that was
+ * not the CDN's. A single picture on screen (a torrent's card) would otherwise wait for
+ * `CDN_STRIKES` failures before the verdict moved it.
+ */
+export function proxiedImage(src: string): string | null {
+  if (!src.startsWith(`${TMDB_CDN}/`)) return null;
+  return `${posterProxy || preferred(tmdbUrl())}/img${src.slice(TMDB_CDN.length)}`;
+}
+
+/**
  * Whether the metadata service may be asked in the background now: the catalog on, the service's
  * configuration read this run (the panel has opened) and saying neither "suppressed" nor "no
  * metadata service". A launch alone asks nothing, as the panel's own trending list does not.
@@ -901,6 +911,11 @@ export function closeTitle() {
 export async function playRelease(release: Release, close: () => void) {
   if (catalog.starting) return;
   catalog.starting = releaseKey(release);
+  // Read before the await: Back or another pick can change `catalog` while the release resolves,
+  // and the torrent would be remembered under the wrong title, season and pictures.
+  const picked = catalog.picked;
+  const query = catalog.query;
+  const season = catalog.season;
   try {
     // Before the panel closes, so a link that fails leaves the viewer on the
     // list with the row still there to pick another.
@@ -928,17 +943,17 @@ export async function playRelease(release: Release, close: () => void) {
     // rather than being looked up afterwards.
     await openTorrent(source, {
       url: release.url,
-      title: catalog.picked?.title ?? catalog.query,
-      original: catalog.picked?.original_title ?? catalog.query,
-      year: catalog.picked?.year ?? null,
-      season: catalog.season,
+      title: picked?.title ?? query,
+      original: picked?.original_title ?? query,
+      year: picked?.year ?? null,
+      season,
       quality: release.quality,
       release: release.title,
       // The torrent's card shows these until a frame of the film is kept (`catalogArt`). Without a
       // title picked (the keyless search) there are none, said as nulls: an absent pair would read
       // as an older origin and send the viewer's typed text to the metadata service later.
-      poster: catalog.picked?.poster ?? null,
-      backdrop: catalog.picked?.backdrop ?? null,
+      poster: picked?.poster ?? null,
+      backdrop: picked?.backdrop ?? null,
     });
   } finally {
     catalog.starting = null;
