@@ -493,7 +493,9 @@ impl BackdropPass {
                 eprintln!("[frameplayer backdrop] t={:.1} read: kept frame placed at {:?}, layer at {place:?}: cleared, redraw", ms(), self.kept_place);
             }
         }
-        !HAVE.load(Ordering::Relaxed) || ((self.stale || self.strip != strip_css()) && !self.copying)
+        // `stale` while copying is a refused hand-over (only the unread path marks playback stale, and it stops
+        // copying first); a strip the page changed is wanted until one is handed over at it, copying or not
+        !HAVE.load(Ordering::Relaxed) || self.stale || self.strip != strip_css()
     }
 
     /// After mpv drew into `tex` (the chain's back buffer: `chain` px, `format`), shown in the window's box `bounds`
