@@ -11,10 +11,12 @@
 /// changed there, and what is watched there, is not kept. `isGuestWindow` is what the settings say
 /// so by.
 import { canOpenWindow, isGuestWindow, openWindow } from '$host/new-window';
+import { audioDurations } from '$host/files';
+import { looksLikeDub } from './dub-match';
 import { extensionOf } from './format';
 import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
-import { AUDIO_EXTENSIONS, SUBTITLE_EXTENSIONS, player } from './player.svelte';
+import { AUDIO_EXTENSIONS, SUBTITLE_EXTENSIONS, isAudioPath, player } from './player.svelte';
 
 export { isGuestWindow };
 
@@ -57,16 +59,25 @@ export function setEachInNewWindow(on: boolean): void {
 
 /**
  * Whether these files, arriving from the system now, go to a new window rather than into this one.
- * Not when all of them are subtitles or sound: those are tracks for the film that plays (or a song
- * this window decides about), and an empty window has nothing to attach them to. A film with its
- * subtitles goes together.
+ * Not when all of them are subtitles or dubs: those are tracks for the film that plays, and an
+ * empty window has nothing to attach them to. A film with its subtitles goes together.
  */
-export function arrivalsGoToNewWindow(paths: readonly string[]): boolean {
+export async function arrivalsGoToNewWindow(paths: readonly string[]): Promise<boolean> {
   if (!newWindow.each || !newWindow.available || !player.hasFile) return false;
-  return paths.some((path) => {
+  const kind = (path: string) => {
     const ext = extensionOf(path);
-    return !SUBTITLE_EXTENSIONS.includes(ext) && !AUDIO_EXTENSIONS.includes(ext);
-  });
+    return SUBTITLE_EXTENSIONS.includes(ext) ? 'sub' : AUDIO_EXTENSIONS.includes(ext) ? 'audio' : 'film';
+  };
+  if (paths.some((path) => kind(path) === 'film')) return true;
+  const audios = paths.filter((path) => kind(path) === 'audio');
+  if (!audios.length) return false;
+  // Sound is a dub or a song, as the loader tells them apart (`loadFiles`): a song is a file to
+  // play, and goes to a window of its own; a dub is a track of the film here. A song playing has
+  // no dubs.
+  const film = player.filePath;
+  if (isAudioPath(film) || (player.tracksOf === film && player.pictureTracks === 0)) return true;
+  const lengths = await audioDurations({ paths: audios }).catch(() => [] as (number | null)[]);
+  return !audios.every((path, i) => looksLikeDub(path, lengths[i] ?? null, film, player.duration));
 }
 
 /** Another window, playing `paths` (none: its start screen). Says so when it cannot be opened. */

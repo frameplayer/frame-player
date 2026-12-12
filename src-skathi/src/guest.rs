@@ -192,6 +192,18 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A guest names itself in its folder at its start. The player that opened it does so too, right
+/// after the spawn, but may be gone before it has: then the folder would still name that player,
+/// and be swept from under a guest that runs.
+#[cfg(target_os = "macos")]
+pub fn claim() {
+    let Some(dir) = dir() else { return };
+    let new = dir.join(format!("guest.pid.{}", std::process::id()));
+    if std::fs::write(&new, std::process::id().to_string()).is_ok() {
+        let _ = std::fs::rename(&new, dir.join(PID_FILE));
+    }
+}
+
 /// The folders of guests that are gone. Called by the first player at its start and before each
 /// new window: a guest's folder is normally removed by the process that opened it, which may have
 /// ended first.
@@ -215,9 +227,13 @@ fn sweep(root: &Path) {
 /// Whether a guest's folder still has its process, or is too new to say.
 #[cfg(target_os = "macos")]
 fn in_use(dir: &Path) -> bool {
-    match std::fs::read_to_string(dir.join(PID_FILE)).ok().and_then(|s| s.trim().parse::<i32>().ok()) {
-        // SAFETY: signal 0 sends nothing; it only asks whether the process is there.
-        Some(pid) => pid > 0 && (unsafe { libc::kill(pid, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)),
+    let named = || std::fs::read_to_string(dir.join(PID_FILE)).ok().and_then(|s| s.trim().parse::<i32>().ok());
+    // SAFETY: signal 0 sends nothing; it only asks whether the process is there.
+    let alive = |pid: i32| pid > 0 && (unsafe { libc::kill(pid, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM));
+    match named() {
+        // The name changes hands once, from the opener to the guest: a name found dead is read
+        // again, since the opener may have handed over and gone between the read and the probe.
+        Some(pid) => alive(pid) || named().is_some_and(|now| now != pid && alive(now)),
         // Between the folder's making and the spawn there is no file yet.
         None => std::fs::metadata(dir)
             .and_then(|m| m.modified())

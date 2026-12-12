@@ -813,6 +813,7 @@ pub fn main() {
     crate::torrent_module::raise_fd_limit();
     crate::commands::move_old_caches();
     // The folders of windows that outlived the player that opened them (guest.rs).
+    crate::guest::claim();
     crate::guest::sweep_at_start();
     // The app's own Vulkan loader and MoltenVK, never a system one (vk.rs).
     vk::default_env();

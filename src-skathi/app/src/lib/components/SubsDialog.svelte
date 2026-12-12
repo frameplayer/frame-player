@@ -200,9 +200,12 @@
           {t('subs.sign_out')}
         </button>
       </div>
-      {#if subs.account.keychain_failed}
-        <!-- A window opened by another keeps no account: not a failure of the keychain, and said as what it is. -->
-        <div class="setting-hint">{t(isGuestWindow ? 'subs.guest_session' : 'subs.keychain_failed')}</div>
+      <!-- A window opened by another keeps no account: said for as long as it is signed in, and
+           as what it is, not as a failure of the keychain. -->
+      {#if isGuestWindow}
+        <div class="setting-hint">{t('subs.guest_session')}</div>
+      {:else if subs.account.keychain_failed}
+        <div class="setting-hint">{t('subs.keychain_failed')}</div>
       {/if}
       {#if subs.authError}
         <div class="link-error">{subs.authError}</div>
@@ -237,18 +240,23 @@
              the switch carries its own `aria-label`, because a `<label>`
              around a `<button>` labels nothing and does not forward
              clicks either. -->
-        <div class="subs-remember">
-          <button
-            class="switch"
-            class:on={subs.remember}
-            role="switch"
-            aria-checked={subs.remember}
-            aria-label={t('subs.remember')}
-            onclick={() => (subs.remember = !subs.remember)}
-          ><span class="switch-knob"></span></button>
-          <span>{t('subs.remember')}</span>
-        </div>
-        <div class="setting-hint">{t('subs.remember_hint')}</div>
+        <!-- A window opened by another keeps nothing: the switch would promise what it cannot do. -->
+        {#if isGuestWindow}
+          <div class="setting-hint">{t('subs.guest_session')}</div>
+        {:else}
+          <div class="subs-remember">
+            <button
+              class="switch"
+              class:on={subs.remember}
+              role="switch"
+              aria-checked={subs.remember}
+              aria-label={t('subs.remember')}
+              onclick={() => (subs.remember = !subs.remember)}
+            ><span class="switch-knob"></span></button>
+            <span>{t('subs.remember')}</span>
+          </div>
+          <div class="setting-hint">{t('subs.remember_hint')}</div>
+        {/if}
         <!-- A link, not a button: this genuinely navigates — it opens
              the registration page in the browser. -->
         <div class="setting-hint">
