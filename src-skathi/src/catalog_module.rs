@@ -180,7 +180,7 @@ impl CatalogModule {
 
     /// An image, a poster or a subtitle file an entry names, from the allowed hosts only and checked
     /// against `sha256` when given: base64 of its bytes.
-    pub fn announce_media(&self, id: f64, url: String, sha256: Option<String>) {
+    pub fn announce_media(&self, id: f64, url: String, sha256: String) {
         job(id, crate::announce::media(url, sha256));
     }
 

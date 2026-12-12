@@ -182,12 +182,19 @@ export async function loadAnnouncements(onboarding: boolean) {
 }
 
 let retry: ReturnType<typeof setTimeout> | undefined;
+/// Reads asked and the newest one applied: an answer that arrives after a newer one (a feed held up
+/// on its way back while the withdrawal behind it came first) is not drawn over it.
+let asked = 0;
+let applied = 0;
 
 async function fetchNow(again = true) {
   if (!announce.enabled || !version) return;
+  const mine = ++asked;
   const answer = await announceFetch({ version }).catch(() => null);
   // Turned off while the request was out: forget what came back.
   if (!announce.enabled) return;
+  if (mine < applied) return;
+  applied = mine;
   take(answer);
   announce.checked = true;
   clearTimeout(retry);
@@ -308,11 +315,11 @@ function showAuto(entry: Entry) {
 const media = new Map<string, Promise<string | null>>();
 
 /**
- * An image or a poster as a blob URL, fetched by the host (allowed hosts only, checksum when the feed
- * gives one). One fetch per address for the life of the page.
+ * An image or a poster as a blob URL, fetched by the host (allowed hosts only, only what the verified
+ * feed names, checked against its digest). One fetch per address for the life of the page.
  */
-export function mediaUrl(src: string, sha256: string | null): Promise<string | null> {
-  const key = `${src}#${sha256 ?? ''}`;
+export function mediaUrl(src: string, sha256: string): Promise<string | null> {
+  const key = `${src}#${sha256}`;
   let p = media.get(key);
   if (!p) {
     p = announceMedia({ url: src, sha256 })

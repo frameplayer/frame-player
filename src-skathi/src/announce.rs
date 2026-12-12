@@ -433,19 +433,25 @@ static DISK: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
 
 struct Held {
     newest: std::sync::MutexGuard<'static, u64>,
-    _file: Option<std::fs::File>,
+    _file: std::fs::File,
 }
 
-fn disk(dir: &std::path::Path) -> Held {
+/// `None` when the lock between processes cannot be had (a read-only `lock` in a writable folder):
+/// then nothing reads or writes the state, rather than comparing against a floor unguarded.
+fn disk(dir: &std::path::Path) -> Option<Held> {
     let newest = DISK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(dir.join("lock"))
-        .ok()
-        .filter(|f| f.lock().is_ok());
-    Held { newest, _file: file }
+        .open(dir.join("lock"));
+    match file.map_err(|e| e.to_string()).and_then(|f| f.lock().map(|()| f).map_err(|e| e.to_string())) {
+        Ok(f) => Some(Held { newest, _file: f }),
+        Err(e) => {
+            say(&format!("the state lock could not be taken ({e}); nothing is read or kept"));
+            None
+        }
+    }
 }
 
 fn draw(dir: &std::path::Path, state: &mut State) -> f64 {
@@ -576,7 +582,9 @@ pub async fn cached(version: String) -> Result<Announcements, String> {
         let Some(dir) = state_dir() else {
             return Announcements::default();
         };
-        let _held = disk(&dir);
+        let Some(_held) = disk(&dir) else {
+            return Announcements::default();
+        };
         let mut state = load_state(&dir);
         from_cache(&dir, &mut state, &url, &version)
     })
@@ -659,7 +667,9 @@ pub async fn fetch_now(version: String) -> Result<Announcements, String> {
         let Some(dir) = state_dir() else {
             return Announcements::default();
         };
-        let mut held = disk(&dir);
+        let Some(mut held) = disk(&dir) else {
+            return Announcements::default();
+        };
         let mut state = load_state(&dir);
         if !matches!(fetched, Fetched::Offline(_)) {
             if seq < *held.newest {
@@ -714,22 +724,49 @@ pub async fn fetch_now(version: String) -> Result<Announcements, String> {
 /// the host so the page needs no network of its own. Only from the allowed
 /// hosts; with `sha256` the bytes must match it. Answered as base64, because
 /// the module's `done` event is JSON; the page makes a blob URL of it.
-pub async fn media(url: String, sha256: Option<String>) -> Result<String, String> {
+pub async fn media(url: String, sha256: String) -> Result<String, String> {
     let dev = dev_origin(&feed_url());
     if !media_allowed(&url, dev.as_deref()) {
         return Err("host not allowed".into());
+    }
+    // Only what the verified feed on disk names, with the digest it names it with: the bridge
+    // fetches the feed's pictures, not any path on an allowed host.
+    let (u, s) = (url.clone(), sha256.clone());
+    let named = crate::net_runtime::spawn_blocking(move || {
+        let Some(dir) = state_dir() else { return false };
+        let Some(_held) = disk(&dir) else { return false };
+        std::fs::read(dir.join("feed.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .is_some_and(|feed| names_media(&feed, &u, &s))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if !named {
+        return Err("not in the verified feed".into());
     }
     let r = client(Duration::from_secs(30))?.get(&url).send().await.map_err(|e| e.to_string())?;
     if !r.status().is_success() {
         return Err(format!("HTTP {}", r.status()));
     }
     let bytes = read_capped(r, MAX_MEDIA).await?;
-    if let Some(want) = sha256 {
-        if !checksum_matches(&bytes, &want) {
-            return Err("checksum".into());
-        }
+    if !checksum_matches(&bytes, &sha256) {
+        return Err("checksum".into());
     }
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
+}
+
+/// Whether one object of the feed holds both the address and the digest (an image's `src` and
+/// `sha256`, a video's `poster` and `posterSha256`).
+fn names_media(v: &Value, url: &str, sha256: &str) -> bool {
+    match v {
+        Value::Object(m) => {
+            let has = |want: &str| m.values().any(|x| x.as_str() == Some(want));
+            (has(url) && has(sha256)) || m.values().any(|x| names_media(x, url, sha256))
+        }
+        Value::Array(a) => a.iter().any(|x| names_media(x, url, sha256)),
+        _ => false,
+    }
 }
 
 fn checksum_matches(bytes: &[u8], want: &str) -> bool {
@@ -751,6 +788,18 @@ mod tests {
         let body = std::fs::read(format!("{VECTORS}/{name}.json")).unwrap();
         let sig = std::fs::read_to_string(format!("{VECTORS}/{name}.json.sig")).unwrap();
         (body, sig)
+    }
+
+    #[test]
+    fn media_is_fetched_only_as_the_feed_names_it() {
+        let feed = serde_json::json!({ "entries": [{ "post": { "blocks": [
+            { "type": "image", "src": "https://updates.frameplayer.app/a.webp", "sha256": "aa" },
+            { "type": "video", "poster": "https://updates.frameplayer.app/p.webp", "posterSha256": "bb" },
+        ] } }] });
+        assert!(names_media(&feed, "https://updates.frameplayer.app/a.webp", "aa"));
+        assert!(names_media(&feed, "https://updates.frameplayer.app/p.webp", "bb"));
+        assert!(!names_media(&feed, "https://updates.frameplayer.app/a.webp", "bb"), "digest of another block");
+        assert!(!names_media(&feed, "https://updates.frameplayer.app/other.webp", "aa"));
     }
 
     fn expect() -> Value {

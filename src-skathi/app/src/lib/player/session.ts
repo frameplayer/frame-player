@@ -23,7 +23,7 @@ import {
 import { beforeClose } from '../before-close';
 import { looksLikeDub } from '../dub-match';
 import { latest, type Attempt } from '../latest';
-import { noteLoadfile } from '../announce/played';
+import { noteLoaded } from '../announce/played';
 import { extensionOf } from '../format';
 import { setHdrHint } from '../hdr-output.svelte';
 import { t } from '../i18n.svelte';
@@ -133,7 +133,7 @@ export function initPlayer(config: PlayerHooks, started?: () => Promise<void>): 
       if (event.event === 'file-loaded') {
         void loadTracks();
         void loadChapters();
-        applyPendingAttachments();
+        void onLoaded();
         hooks.fileLoaded?.();
       }
       // A local file that fails to open at least leaves the start screen up.
@@ -416,18 +416,25 @@ async function createPlayer(): Promise<boolean> {
   return true;
 }
 
-/// External tracks waiting for the file they belong to. `sub-add` before
-/// `file-loaded` fails, so a drop of "movie + subtitles" has to park the
-/// subtitles until the movie is actually open.
-let pendingAttach: { kind: 'sub' | 'audio'; path: string }[] = [];
+/// The files handed to mpv, each with its open and the external tracks waiting for it. `sub-add`
+/// before `file-loaded` fails, so a drop of "movie + subtitles" has to park the subtitles until
+/// the movie is actually open — and they are attached to *that* movie: a `file-loaded` is matched
+/// to its load by the path mpv reports, so an earlier open finishing late does not take a later
+/// open's tracks. The same match tells the announcement module which open's file loaded.
+type Load = { path: string; run: Attempt; attach: { kind: 'sub' | 'audio'; path: string }[] };
+let loads: Load[] = [];
+/// More than this many loads in flight means the oldest will never report.
+const LOADS_KEPT = 8;
 
-function applyPendingAttachments() {
-  if (!pendingAttach.length) return;
-  const waiting = pendingAttach;
-  pendingAttach = [];
-  void (async () => {
-    for (const item of waiting) await attachTrack(item.kind, item.path);
-  })();
+async function onLoaded() {
+  const path = await getProperty('path', 'string').catch(() => null);
+  if (path === null) return;
+  const at = loads.findIndex((l) => l.path === path);
+  // Not one of ours: a playlist step. Loads before a match were superseded and never loaded.
+  const load = at >= 0 ? loads[at] : null;
+  if (at >= 0) loads = loads.slice(at + 1);
+  noteLoaded(path, load?.run ?? null);
+  for (const item of load?.attach ?? []) await attachTrack(item.kind, item.path);
 }
 
 /**
@@ -549,11 +556,17 @@ export async function loadFiles(paths: string[], claim?: Attempt): Promise<boole
     await ensureYtdlpPath();
     if (mine.stale) return false;
   }
-  pendingAttach = [
-    ...subs.map((path) => ({ kind: 'sub' as const, path })),
-    ...audios.map((path) => ({ kind: 'audio' as const, path })),
-  ];
-  noteLoadfile(videos[0], mine);
+  loads = [
+    ...loads,
+    {
+      path: videos[0],
+      run: mine,
+      attach: [
+        ...subs.map((path) => ({ kind: 'sub' as const, path })),
+        ...audios.map((path) => ({ kind: 'audio' as const, path })),
+      ],
+    },
+  ].slice(-LOADS_KEPT);
   await command('loadfile', [videos[0]]);
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);

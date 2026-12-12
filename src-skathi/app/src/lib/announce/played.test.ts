@@ -1,18 +1,30 @@
 import { describe, expect, it } from 'vitest';
 
 import { latest } from '../latest';
-import { isAnnouncementSource, markAnnouncementSource, noteLoadfile, notePlaying } from './played';
+import { isAnnouncementSource, markAnnouncementSource, noteLoaded, notePlaying } from './played';
 
 const A = 'https://updates.frameplayer.app/announce/media/a.mp4';
 const B = 'https://updates.frameplayer.app/announce/media/b.mp4';
+const FILM = '/films/film.mkv';
+const OTHER = '/films/other.mkv';
 const opens = latest();
 
+/** An announcement A, loaded and reported. */
+function playingA() {
+  const run = opens.begin();
+  markAnnouncementSource(A, run);
+  noteLoaded(A, run);
+  notePlaying(A);
+}
+
 describe('an announcement video is kept out of the history for the open the post started', () => {
-  it('is excluded once its own open reaches the player', () => {
+  it('is excluded once its own open has loaded, not when it was asked for', () => {
+    noteLoaded(FILM, opens.begin());
+    notePlaying(FILM);
     const run = opens.begin();
     markAnnouncementSource(A, run);
     expect(isAnnouncementSource(A)).toBe(false);
-    noteLoadfile(A, run);
+    noteLoaded(A, run);
     notePlaying(A);
     expect(isAnnouncementSource(A)).toBe(true);
   });
@@ -20,37 +32,47 @@ describe('an announcement video is kept out of the history for the open the post
   it('the same address opened as a link supersedes it and is an ordinary film', () => {
     const post = opens.begin();
     markAnnouncementSource(A, post);
-    const link = opens.begin();
-    noteLoadfile(A, link);
+    noteLoaded(A, opens.begin());
+    notePlaying(A);
+    expect(isAnnouncementSource(A)).toBe(false);
+  });
+
+  it('an ordinary film at the same address stays recorded until the announcement loads', () => {
+    noteLoaded(A, opens.begin());
+    notePlaying(A);
+    markAnnouncementSource(A, opens.begin());
     expect(isAnnouncementSource(A)).toBe(false);
   });
 
   it('the outgoing video stays excluded while the next one is prepared and replaced', () => {
-    const first = opens.begin();
-    markAnnouncementSource(A, first);
-    noteLoadfile(A, first);
-    notePlaying(A);
+    playingA();
     const second = opens.begin();
     markAnnouncementSource(B, second);
     expect(isAnnouncementSource(A)).toBe(true);
-    noteLoadfile(B, second);
-    // mpv still reports the first until the second has loaded
+    noteLoaded(B, second);
+    // mpv still reports the first for a moment
     expect(isAnnouncementSource(A)).toBe(true);
     notePlaying(B);
     expect(isAnnouncementSource(A)).toBe(false);
     expect(isAnnouncementSource(B)).toBe(true);
   });
 
-  it('a failed open leaves the playing video as it was', () => {
-    const first = opens.begin();
-    markAnnouncementSource(A, first);
-    noteLoadfile(A, first);
-    notePlaying(A);
-    markAnnouncementSource(B, opens.begin());
+  it('several opens asked for at once leave the playing announcement excluded', () => {
+    playingA();
+    opens.begin();
+    opens.begin();
     expect(isAnnouncementSource(A)).toBe(true);
-    noteLoadfile('/films/film.mkv', opens.begin());
-    notePlaying('/films/film.mkv');
+    noteLoaded(OTHER, opens.begin());
+    notePlaying(OTHER);
     expect(isAnnouncementSource(A)).toBe(false);
-    expect(isAnnouncementSource('/films/film.mkv')).toBe(false);
+    expect(isAnnouncementSource(OTHER)).toBe(false);
+  });
+
+  it('a playlist step away from it is nobody’s open', () => {
+    playingA();
+    noteLoaded(FILM, null);
+    notePlaying(FILM);
+    expect(isAnnouncementSource(FILM)).toBe(false);
+    expect(isAnnouncementSource(A)).toBe(false);
   });
 });

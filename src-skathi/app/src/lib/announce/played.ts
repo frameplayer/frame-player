@@ -2,41 +2,46 @@
  * The video an announcement's post is playing in the player. It is the feed's, nobody's film: like
  * the demo, it stays out of the watch history and the resume snapshot (`history.svelte.ts`).
  *
- * Scoped to the open that the post started, not to the address. The post marks its own attempt
- * (`markAnnouncementSource`); the player's loader says which attempt reaches mpv with which file
- * (`noteLoadfile`, `player/session.ts`), and only then does the exclusion move to that file. So:
+ * Scoped to the open that the post started, and switched when mpv has that file loaded, not when it
+ * was asked for. The post marks its own attempt (`markAnnouncementSource`); the player's loader
+ * says, on `file-loaded`, which attempt's file is now open (`noteLoaded`, `player/session.ts`). So:
  *
- * - an attempt that fails or is superseded before it reaches mpv excludes nothing, and the same
+ * - an attempt that fails or is superseded before its file loads excludes nothing, and the same
  *   address opened as an ordinary link is an ordinary film;
- * - the video playing while the next one is being prepared stays excluded until it is replaced,
- *   and for the moment after the replacing `loadfile` while the player still reports it.
+ * - whatever plays while other opens are being prepared, however many, keeps what it had — an
+ *   ordinary film stays recorded, an announcement stays excluded — until its replacement loads,
+ *   and an outgoing announcement for the moment after while the player still reports it.
  */
 import type { Attempt } from '../latest';
 
 let ours: { url: string; run: Attempt } | null = null;
-/// What the last `loadfile` handed to mpv, when that was the post's attempt.
-let current: string | null = null;
-/// What the one before it was, until the player stops reporting it.
+/// The loaded file, when it is the post's.
+let loaded: string | null = null;
+/// The announcement loaded before it, while the player still reports it.
 let previous: string | null = null;
+/// What the player last reported (`player.filePath`).
+let reported: string | null = null;
 
 export function markAnnouncementSource(url: string, run: Attempt) {
   ours = { url, run };
 }
 
-/** The loader is about to hand `path` to mpv for the open `run`. */
-export function noteLoadfile(path: string, run: Attempt) {
-  // The same address handed over again is reported under the same path, so the outgoing copy
-  // cannot be told from the incoming one: the incoming open decides.
-  previous = current === path ? null : current;
-  current = ours !== null && ours.run === run && ours.url === path ? path : null;
-  if (ours?.run === run) ours = null;
+/** mpv has `path` open, from the open `run` (null: a playlist step, nobody's open). */
+export function noteLoaded(path: string, run: Attempt | null) {
+  const mine = ours !== null && run !== null && ours.run === run && ours.url === path;
+  if (run !== null && ours?.run === run) ours = null;
+  // The same address loaded again is reported under the same path, so the outgoing copy cannot be
+  // told from the incoming one: the incoming load decides.
+  previous = loaded !== null && loaded !== path && reported === loaded ? loaded : null;
+  loaded = mine ? path : null;
 }
 
 /** What the player has open now (`player.filePath`), told on every change. */
 export function notePlaying(path: string | null) {
+  reported = path;
   if (previous !== null && path !== previous) previous = null;
 }
 
 export function isAnnouncementSource(path: string | null | undefined): boolean {
-  return !!path && (path === current || path === previous);
+  return !!path && (path === loaded || path === previous);
 }

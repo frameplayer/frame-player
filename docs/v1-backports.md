@@ -639,6 +639,8 @@ review of PR #218 found these in both; version 2 has them fixed, version 1 does 
 - **A post acts on its actions by the entry's id**, so a correction under the same id that removed a
   link still lets the copy on screen open it. Version 2 redraws open surfaces from the live entry and
   acts only on an action that entry still has.
+- **The media command fetches any path on an allowed host**, with the digest optional. Version 2
+  requires the digest and fetches only an address and digest the verified feed on disk names together.
 
 **Check before porting.** Version 2's tests (`announce.rs` `a_body_without_length_stops_at_the_limit`,
 `a_redirect_is_not_followed`; `announce.test.ts`) carried over; version 1's own `postVideo` playback

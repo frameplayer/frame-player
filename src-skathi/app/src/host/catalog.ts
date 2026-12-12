@@ -143,7 +143,7 @@ export function announceFetch(arg: { version: string }): Promise<Announcements |
   return job('announce.fetch', (m, n) => m.announceFetch(n, arg.version));
 }
 /** An image, a poster or a subtitle file an entry names: its bytes, checked by the host. */
-export async function announceMedia(arg: { url: string; sha256: string | null }): Promise<Uint8Array> {
+export async function announceMedia(arg: { url: string; sha256: string }): Promise<Uint8Array> {
   const b64 = await job<string>('announce.media', (m, n) => m.announceMedia(n, arg.url, arg.sha256), ABSENT);
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
