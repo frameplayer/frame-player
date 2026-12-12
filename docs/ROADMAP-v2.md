@@ -448,8 +448,12 @@ kept across launches since 8.5.10, no reset):
   takes hold (the middle line, the home gap), as IINA's bar gives one; a Force
   Touch trackpad on a Mac, a haptic touchpad or pen on Windows.
 
-Open: the run on Windows; the seek preview of a bar dragged to the top opens
-upwards still (over the title bar).
+Run on Windows 2026-12-12 (150 %): the glass over a bar at the top shows the
+picture playing and paused, the drag and its limits, the restart and the double
+click hold; the Russian size row wraps there, so onboarding's Russian row of
+`onboarding-size.ts` is its own; Skathi has no `grab` hand on Windows, so the bar
+shows `move`. Open: the seek preview of a bar dragged to the top opens upwards
+still (over the title bar).
 
 ### The start screen's layout (decided 2026-12-02)
 
