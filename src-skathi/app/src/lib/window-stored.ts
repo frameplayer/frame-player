@@ -34,3 +34,13 @@ export function storedFrame(raw: string | null): StoredFrame | null {
     return null;
   }
 }
+
+/**
+ * How far a window another player opened stands from where the settings would
+ * put it, in physical px each way: a title bar's height (32 CSS px) for each
+ * window open when it started, so the first window's title stays in sight;
+ * eight steps, then from the start. 0 for the first player (`index` 0).
+ */
+export function guestStep(index: number, scale: number): number {
+  return index > 0 ? Math.round(32 * (((index - 1) % 8) + 1) * (scale || 1)) : 0;
+}

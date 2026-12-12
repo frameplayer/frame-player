@@ -33,7 +33,7 @@
   /// (`head`): opening a submenu is exactly what the two do differently.
   import type { Snippet } from 'svelte';
   import Glyph, { type GlyphName } from '$lib/components/start/Glyph.svelte';
-  import { newWindow } from '$lib/new-window.svelte';
+  import { isGuestWindow, newWindow } from '$lib/new-window.svelte';
   import { canSetDefault, defaultApp, makeDefault, openDefaultAppsSettings } from '$lib/default-app.svelte';
   import { showOsd } from '$lib/osd.svelte';
 
@@ -191,8 +191,8 @@
   <!-- Windows: no program may set a default there, so this opens Settings on
        the player's own page of Default apps. macOS: the player takes its video
        types itself (audio is the settings' choice), and the item is gone once
-       they are all its own. -->
-  {#if !IS_MAC}
+       they are all its own. Neither in a window another player opened. -->
+  {#if !IS_MAC && !isGuestWindow}
     <button role={role}
       class="menu-item marked"
       onclick={() => { close(); void openDefaultAppsSettings(); }}

@@ -38,9 +38,10 @@ pub fn exe() -> Result<String, String> {
 /// or when the file types point at another copy (a portable one that registered and then let go,
 /// which deletes them). Off the main thread; a few hundred registry writes are not worth a delay
 /// to the window. A portable copy registers only when the viewer asks ([`set`], the page's
-/// `portable.svelte.ts`), so this leaves it alone.
+/// `portable.svelte.ts`), so this leaves it alone. So does a window another player opened
+/// (guest.rs): a registration is the first player's to make, once.
 pub fn refresh() {
-    if !crate::commands::installed() || crate::commands::portable_root().is_some() {
+    if !crate::commands::installed() || crate::commands::portable_root().is_some() || crate::guest::is_guest() {
         return;
     }
     std::thread::spawn(|| {
@@ -104,8 +105,13 @@ pub fn ownership(exe: &str) -> Ownership {
 }
 
 /// A portable copy's switch (the page's `shellHandlerSet`): register this executable, or take its
-/// registration back. Either way the answer is what the registry says afterwards.
+/// registration back. Either way the answer is what the registry says afterwards. Refused in a
+/// window another player opened (guest.rs): the choice it would record goes with its folder, and
+/// the file types are the first player's to give and take.
 pub fn set(on: bool) -> Result<Ownership, String> {
+    if crate::guest::is_guest() {
+        return Err("a window opened by another player does not register the file types".into());
+    }
     let exe = exe()?;
     if on {
         register(&exe)?;

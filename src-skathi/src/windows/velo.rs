@@ -56,14 +56,26 @@ fn version() -> String {
 /// A release build has no console. When nobody redirected stderr (a start from the shortcut), an
 /// installed copy sends stdout and stderr to `frameplayer.log` in its data folder; the previous
 /// start's log is kept as `frameplayer.prev.log`. Hook runs (`--veloapp-*`) leave the logs alone.
+///
+/// Stderr on `NUL` counts as nobody's: a window another player opened (guest.rs) gets its stdio on
+/// `NUL` when the opener writes its own log, and then keeps a log in its own folder, as on macOS. `NUL`
+/// is a character device that is not a console.
 fn log_to_file() {
     use std::os::windows::io::IntoRawHandle;
     use windows::Win32::Foundation::HANDLE;
-    use windows::Win32::System::Console::{GetStdHandle, SetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE};
+    use windows::Win32::System::Console::{
+        GetConsoleMode, GetStdHandle, SetStdHandle, CONSOLE_MODE, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_CHAR};
     if std::env::args().nth(1).is_some_and(|a| a.starts_with("--veloapp-")) {
         return;
     }
-    let inherited = unsafe { GetStdHandle(STD_ERROR_HANDLE) }.is_ok_and(|h| !h.is_invalid() && !h.0.is_null());
+    let null = |h: HANDLE| unsafe {
+        let mut mode = CONSOLE_MODE::default();
+        GetFileType(h.0) == FILE_TYPE_CHAR && GetConsoleMode(h, &mut mode).is_err()
+    };
+    let inherited =
+        unsafe { GetStdHandle(STD_ERROR_HANDLE) }.is_ok_and(|h| !h.is_invalid() && !h.0.is_null() && !null(h));
     if inherited {
         return;
     }
@@ -118,7 +130,19 @@ pub fn startup() {
     }
     let exe = std::env::current_exe().unwrap_or_default();
     log(&format!("start version {} exe {}", version(), exe.display()));
-    update::headless(std::sync::Arc::new(|e: &str| log(e)), || None, close_for_update);
+    // A window opened by another player prepares no update either: the feed is not asked and
+    // nothing is downloaded, in the run without a window as in the page's calls.
+    if let Some(why) = not_updatable() {
+        log(&format!("update not looked for: {why}"));
+        return;
+    }
+    update::headless(std::sync::Arc::new(|e: &str| log(e)), not_updatable, close_for_update);
+}
+
+/// Why this copy does not update itself, if it does not: a window opened by another player leaves
+/// the update to the player that opened it (guest.rs). The page shows the reason instead of the offer.
+pub fn not_updatable() -> Option<String> {
+    crate::guest::is_guest().then(|| "a window opened by another player".into())
 }
 
 /// The file types (shell.rs), written by the install and update hooks for the executable they run

@@ -4,7 +4,6 @@
 import { call, count } from './calls';
 import { signal } from './events';
 import { hostCall, optional } from './native';
-import { notYet, refuse } from './unavailable';
 
 /** Whether this window was opened by another player: its settings and its history are a copy. */
 export const isGuestWindow: boolean = hostCall(() => optional.isGuest?.() ?? false, false);
@@ -44,16 +43,16 @@ export async function answerWindowRequests(): Promise<void> {
   }
 }
 
-/** Whether this host can open another window (macOS; `newWindow` in the table says why not elsewhere). */
+/** Whether this host can open another window (both systems' hosts can; a build older than the page cannot). */
 export function canOpenWindow(): boolean {
   return typeof optional.openWindow === 'function';
 }
 
 /** Another window, playing `paths` (none: its start screen). Answered once its process is started; refused when it could not be. */
 export function openWindow(arg: { paths: readonly string[] }): Promise<void> {
-  const open = optional.openWindow;
-  if (!open) return notYet('newWindow', 'windows.open', refuse('this host cannot open another window'));
   return call('windows.open', () => {
+    const open = optional.openWindow;
+    if (!open) throw new Error('this host cannot open another window');
     flushStorage();
     return open.call(optional, [...arg.paths]);
   });
