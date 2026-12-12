@@ -144,7 +144,11 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     // Written again, for its time: the minute a dead name is given (`in_use`) is counted from the
     // spawn, not from before a copy that may itself take longer than that.
     // Renamed into place, as the guest's name below: a sweep never reads the file emptied.
-    let _ = std::fs::write(dir.join("guest.pid.new"), std::process::id().to_string()).and_then(|()| std::fs::rename(dir.join("guest.pid.new"), dir.join(PID_FILE)));
+    // A folder whose name could not be refreshed starts no guest: its minute may be spent already.
+    if let Err(e) = name(&dir, std::process::id()) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(format!("new window: {e}"));
+    }
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => {
@@ -154,8 +158,7 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     };
     // A guest that runs without its name in its folder would lose the folder to the next sweep.
     // Renamed into place: a sweep by another window never reads the file half written.
-    let named = std::fs::write(dir.join("guest.pid.new"), child.id().to_string()).and_then(|()| std::fs::rename(dir.join("guest.pid.new"), dir.join(PID_FILE)));
-    if let Err(e) = named {
+    if let Err(e) = name(&dir, child.id()) {
         let _ = child.kill();
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&dir);
@@ -168,6 +171,15 @@ pub fn open(paths: &[String]) -> Result<(), String> {
         let _ = std::fs::remove_dir_all(&dir);
     });
     Ok(())
+}
+
+/// Names the process a guest's folder belongs to. Written beside and renamed into place: a sweep
+/// by another window reads the old name or the new one, never a file emptied or half written.
+#[cfg(target_os = "macos")]
+fn name(dir: &Path, pid: u32) -> std::io::Result<()> {
+    let new = dir.join(format!("guest.pid.{}", std::process::id()));
+    std::fs::write(&new, pid.to_string())?;
+    std::fs::rename(&new, dir.join(PID_FILE))
 }
 
 /// The copy of the settings a guest starts with. A file that is not there is a setting nobody
@@ -214,10 +226,7 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
 #[cfg(target_os = "macos")]
 pub fn claim() {
     let Some(dir) = dir() else { return };
-    let new = dir.join(format!("guest.pid.{}", std::process::id()));
-    if std::fs::write(&new, std::process::id().to_string()).is_ok() {
-        let _ = std::fs::rename(&new, dir.join(PID_FILE));
-    }
+    let _ = name(&dir, std::process::id());
 }
 
 /// The folders of guests that are gone. Called by the first player at its start and before each
@@ -314,6 +323,19 @@ mod tests {
         assert!(fill(&origin, &root, &dir).is_err());
         std::fs::set_permissions(&conf, std::fs::Permissions::from_mode(0o644)).unwrap();
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_name_replaces_the_one_before_it_and_fails_where_it_cannot_be_written() {
+        let dir = scratch("name");
+        std::fs::create_dir_all(&dir).unwrap();
+        name(&dir, 1).unwrap();
+        name(&dir, 2).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join(PID_FILE)).unwrap(), "2");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "nothing is left beside it");
+        // What `open` stops a launch on: a folder that is gone takes no name.
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(name(&dir, 3).is_err());
     }
 
     #[test]
