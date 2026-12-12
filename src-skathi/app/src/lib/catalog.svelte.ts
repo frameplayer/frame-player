@@ -705,7 +705,9 @@ export async function openCatalog() {
     if (!(await catalogReady<boolean>({ proxy }))) throw new Error('unreachable');
     return true;
   }).catch(() => false);
-  catalog.configRead = true;
+  // Only an answer counts: a failed configuration read leaves `suppressed` false, which is a
+  // default, not the operator saying the catalog may run.
+  if (config) catalog.configRead = true;
   if (!catalog.hasMeta || catalog.trending.length) {
     // Unconditionally, because the phase set above is now `loading` rather than
     // `idle` — the old guard tested for `idle` and would leave the skeletons up

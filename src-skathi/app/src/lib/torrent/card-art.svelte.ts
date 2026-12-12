@@ -28,12 +28,14 @@ function artOf(row: TorrentRow): CatalogArt | undefined {
   const origin = row.known?.origin;
   const hash = row.info_hash?.toLowerCase();
   if (!origin || !hash) return undefined;
-  return looked[hash] ?? originArt(origin);
+  // The row's own origin first: a reopen from the catalog may have stored pictures after a lookup
+  // cached a "none" this run. The cache covers rows read before the lookup wrote to the store.
+  return originArt(origin) ?? looked[hash];
 }
 
 /** The catalog's picture of this torrent's title, as an image URL; null when there is none to show. */
 export function catalogArt(row: TorrentRow): string | null {
-  if (!catalog.enabled) return null;
+  if (!catalog.enabled || catalog.suppressed) return null;
   const art = artOf(row);
   if (!art) return null;
   return backdropUrl(art.backdrop) ?? posterUrl(art.poster);
