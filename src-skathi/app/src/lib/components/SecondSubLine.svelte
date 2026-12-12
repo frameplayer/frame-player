@@ -39,7 +39,7 @@
       secondSub.place ?? defaultPlace(subShift.marginY),
       windowH,
       chrome.topBarPx,
-      bars.reach,
+      bars.floor,
       // Out of the bars' way at once, back only once they have faded.
       !subShift.faded,
       subShift.enabled,

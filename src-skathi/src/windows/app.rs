@@ -178,6 +178,12 @@ impl MpvModule {
         mpv::upscalers::system_upscalers_active().to_json()
     }
 
+    /// backdrop.rs: how much of the picture's bottom the glass is given, CSS px, for a floating control bar
+    /// dragged up the window (the strip's own height still the least of it).
+    pub fn glass_strip(&self, css: u32) {
+        crate::backdrop::set_strip_want(css);
+    }
+
     pub fn double_click_time(&self) -> u32 {
         sys::double_click_ms()
     }

@@ -1,18 +1,19 @@
 /**
- * The look of the interface as five linked choices, pure.
+ * The look of the interface as six linked choices, pure.
  *
- * A theme, the control bar's style, where the seek preview sits, where the
- * bar's transport stands and how dense the bar is. Each is either **picked** by the viewer or
+ * A theme, the control bar's style, how wide the bar is, where the seek
+ * preview sits, where the bar's transport stands and how dense the bar is. Each is either **picked** by the viewer or
  * **follows**: until somebody picks a value by hand, a choice takes whichever
  * value fits the ones above it, and moves when they move. Picking the minimal
  * theme takes the bar and the preview with it; a preview picked by hand stays
  * where it was put through every later change of theme.
  *
- * The chain is one way, theme → bar → preview, transport and density, so
- * resolving it is one pass and cannot loop: the theme has a constant default,
- * the bar follows the theme, and the other three follow the **bar in force**
+ * The chain is one way, theme → bar → width → preview, transport and density,
+ * so resolving it is one pass and cannot loop: the theme has a constant
+ * default, the bar follows the theme, and the rest follow the **bar in force**
  * (not the theme), because a preview's place and a layout are properties of
- * the bar they are drawn in.
+ * the bar they are drawn in. The density follows the width as well: a
+ * floating bar is a compact one until somebody says otherwise.
  *
  * The transport's place and the density were one choice of three (`centered`,
  * `left`, `compact`) until they were seen to be two questions: a compact bar
@@ -33,6 +34,13 @@ export type Theme = (typeof THEMES)[number];
 export const BAR_STYLES = ['glass', 'matte', 'minimal'] as const;
 export type BarStyle = (typeof BAR_STYLES)[number];
 
+/// How wide a panel bar is. `full`: across the window, 16px in from its sides;
+/// `floating`: a narrower panel of its own width, in the middle of the window
+/// until the viewer drags it elsewhere (bar-place.ts). The classic bar is
+/// always across the window.
+export const WIDTHS = ['full', 'floating'] as const;
+export type Width = (typeof WIDTHS)[number];
+
 export const PREVIEW_PLACES = ['above', 'near', 'overlap'] as const;
 export type PreviewPlace = (typeof PREVIEW_PLACES)[number];
 
@@ -50,6 +58,7 @@ export type Density = (typeof DENSITIES)[number];
 export interface Appearance {
   theme: Theme;
   bar: BarStyle;
+  width: Width;
   preview: PreviewPlace;
   transport: Transport;
   density: Density;
@@ -59,6 +68,7 @@ export type AppearanceKey = keyof Appearance;
 export const APPEARANCE_KEYS = [
   'theme',
   'bar',
+  'width',
   'preview',
   'transport',
   'density',
@@ -70,6 +80,7 @@ export type Picks = Partial<Appearance>;
 export const VALUES: { [K in AppearanceKey]: readonly Appearance[K][] } = {
   theme: THEMES,
   bar: BAR_STYLES,
+  width: WIDTHS,
   preview: PREVIEW_PLACES,
   transport: TRANSPORTS,
   density: DENSITIES,
@@ -116,6 +127,9 @@ const DENSITY_FOR_BAR: Record<BarStyle, Density> = {
 export function available<K extends AppearanceKey>(key: K, value: Appearance[K], bar: BarStyle, caps: Caps): boolean {
   if (key === 'theme' || key === 'bar') return caps.panel || value === 'minimal';
   const panel = bar !== 'minimal';
+  // The classic bar is a shade along the window's whole bottom: there is no
+  // panel to make narrower.
+  if (key === 'width') return (caps.panel && panel) || value === 'full';
   // The classic bar has no edge: the preview is above it, whole.
   if (key === 'preview') return panel || value === 'above';
   // Every bar a host with looks draws has both transports and both densities,
@@ -137,14 +151,17 @@ export function resolve(picks: Picks, caps: Caps = { panel: true }): Appearance 
   };
   const theme = caps.panel ? (usable('theme', 'minimal') ?? DEFAULT_THEME) : 'minimal';
   const bar = caps.panel ? (usable('bar', 'minimal') ?? BAR_FOR_THEME[theme]) : 'minimal';
+  const width = usable('width', bar) ?? 'full';
   const transport = usable('transport', bar) ?? TRANSPORT_FOR_BAR[bar];
-  const density = usable('density', bar) ?? DENSITY_FOR_BAR[bar];
+  // A floating bar is compact (the owner, 2026-12-12): narrow and tall is a
+  // block over the picture, which is what the floating bar is not.
+  const density = usable('density', bar) ?? (width === 'floating' ? 'compact' : DENSITY_FOR_BAR[bar]);
   let preview = usable('preview', bar) ?? PREVIEW_FOR_BAR[bar];
   // `overlap` writes two lines of text between the bar's top edge and the
   // seekbar, and a compact bar has no such room: the place steps back to the
   // one the bar would give, and returns with a density that has the room.
   if (preview === 'overlap' && density === 'compact') preview = PREVIEW_FOR_BAR[bar];
-  return { theme, bar, preview, transport, density };
+  return { theme, bar, width, preview, transport, density };
 }
 
 /** What a choice would be if it followed: the value its reset returns it to. */

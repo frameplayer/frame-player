@@ -52,9 +52,17 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  const fit = $derived(
-    roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, bars.reach, bars.insetX, endOfFile.hint !== null),
-  );
+  /// A panel bar across the window stands 16px in, and the room's panel keeps that edge. A floating bar
+  /// stands much further in, which is no edge for anything else to line up with.
+  const PANEL_INSET = 16;
+
+  /// The panel ends over what the bar takes from the bottom (`floor`: nothing for a bar dragged up the
+  /// window). While the skip button shows it ends over the bar wherever the bar is, since the button
+  /// stands on the bar's top edge and the room it keeps for it is measured from there.
+  const fit = $derived.by(() => {
+    const skip = endOfFile.hint !== null;
+    return roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, skip ? bars.reach : bars.floor, Math.min(bars.insetX, PANEL_INSET), skip);
+  });
   const face = $derived(faceOf(wire.phase, wire.room));
 
   // What stands at the window's right edge makes room: the skip button, the

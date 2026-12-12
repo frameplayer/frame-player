@@ -73,7 +73,7 @@
      covers the cover. */
   .audio-body {
     position: absolute;
-    inset: calc(var(--top-reach, 48px) + 8px) 40px calc(var(--bar-reach, 98px) + 12px);
+    inset: calc(var(--top-reach, 48px) + 8px) 40px calc(var(--bar-floor, 98px) + 12px);
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -181,7 +181,7 @@
     .audio-body {
       flex-direction: column;
       gap: 22px;
-      inset: calc(var(--top-reach, 48px) + 8px) 24px calc(var(--bar-reach, 98px) + 12px);
+      inset: calc(var(--top-reach, 48px) + 8px) 24px calc(var(--bar-floor, 98px) + 12px);
       text-align: center;
     }
 
@@ -199,7 +199,7 @@
   @container (max-height: 380px) {
     .audio-body {
       gap: 20px;
-      inset: calc(var(--top-reach, 40px) + 4px) 24px calc(var(--bar-reach, 72px) + 6px);
+      inset: calc(var(--top-reach, 40px) + 4px) 24px calc(var(--bar-floor, 72px) + 6px);
     }
 
     .audio-cover {

@@ -24,6 +24,8 @@ declare module 'native:mpv' {
   /** macOS, FPUI_PTR_TEST=1: a pointer event fed in process (0 move, 1 press, 2 release, 3 drag, 4 leave); the cursor the window takes goes to stderr. */
   export function testPointer(kind: number, x: number, y: number, tag: string): void;
   export function doubleClickTime(): number;
+  /** backdrop.rs: how much of the picture's bottom the glass is given, CSS px, for a floating bar dragged up the window; 0 its own strip. Absent from older hosts. */
+  export const glassStrip: undefined | ((css: number) => void);
   /** The system's accent colour, `#rrggbb`; null when the system does not say. From the first call on, `accent` reports its changes. */
   export function systemAccent(): string | null;
   /**

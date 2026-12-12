@@ -20,7 +20,8 @@
 //! `strip` rows of the video at scale 1. The video's own letterboxing is inside the drawable, so it
 //! is copied as it is. ASSUMPTION: the control bar is the only backdrop reader and lies, with its
 //! effect's reach, within the strip; a reader higher up sees no video (FPUI_GLASS_STRIP=0 for the
-//! measurement presets that place readers elsewhere).
+//! measurement presets that place readers elsewhere). A floating bar dragged up the window takes the
+//! strip up with it: the page asks for the height (`glass_strip`, [`set_strip_want`]).
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -226,12 +227,28 @@ pub fn picture() -> Option<&'static skathi::SurfaceHandle> {
     })
 }
 
-/// The strip's height in CSS px (`FPUI_GLASS_STRIP`), 0 for the whole picture.
+/// The strip the page asks for, in CSS px ([`set_strip_want`]); 0 until it asks.
+static STRIP_WANT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The page's floating control bar stands higher than the strip reaches (`glass_strip`, app.rs): the strip
+/// grows up to the bar's top and the effect's reach, and back to its own height when the bar comes down.
+pub fn set_strip_want(css: u32) {
+    // a paused picture presents nothing of itself: draw it again, so the new strip is handed over now
+    if STRIP_WANT.swap(css, Ordering::Relaxed) != css {
+        crate::child::kick();
+    }
+}
+
+/// The strip's height in CSS px (`FPUI_GLASS_STRIP`, or taller where the page asks), 0 for the whole picture.
 fn strip_css() -> f64 {
     static S: OnceLock<f64> = OnceLock::new();
-    *S.get_or_init(|| {
+    let base = *S.get_or_init(|| {
         std::env::var("FPUI_GLASS_STRIP").ok().and_then(|v| v.trim().parse::<f64>().ok()).map_or(320.0, |v| v.max(0.0))
-    })
+    });
+    if base <= 0.0 {
+        return 0.0;
+    }
+    base.max(STRIP_WANT.load(Ordering::Relaxed) as f64)
 }
 
 /// The strip in the drawable's rows: CSS px times the layer's scale (the drawable is the box in
@@ -486,6 +503,9 @@ pub fn on_present(cb: *mut c_void, texture: *mut c_void) {
     let taking = last == 0 || TAKEN.load(Ordering::Relaxed) >= last;
     let seq = SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let handed = hand_over(picture, cb, texture);
+    // a refused copy (every ring slot still awaiting release) is retried by the watchdog: a paused picture
+    // would otherwise keep the old frame, or the old strip, until something else redraws it
+    CONTENT_STALE.store(handed.is_none(), Ordering::Relaxed);
     HANDED.store(handed.map_or(0, |h| h.0), Ordering::Relaxed);
     // Playing (or the switch off): never held, and one still held from paused time goes now — a
     // drawable presented earlier for a target still ahead is respected by `not_before`, so the
