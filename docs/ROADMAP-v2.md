@@ -1948,7 +1948,7 @@ Still open, the run on a PC:
 - the copy moved to another drive opens its history;
 - beside an installed version 2: neither loses its state.
 
-### V2-13. One player, and "Open in a new window" as an option (the option: first version on macOS, 2026-12-12)
+### V2-13. One player, and "Open in a new window" as an option (the option: first version on macOS, then Windows, 2026-12-12)
 
 **Today every launch of version 2 is its own process** (`src-skathi/README.md`,
 "A second launch…"): on Windows a second launch or "Open with" makes a second
@@ -1985,8 +1985,11 @@ General; off by default) sends a file from the system to a new window while
 something plays; "New window" is in the context menu and "Open in a new window"
 on a card of the start screen. The price, said in the settings of such a window:
 what is changed or watched there is handed to the first player and kept (a changed
-setting shows in a window already open at its next start). Left: Windows (the single instance
-hands a second start back), the Dock menu, a link or a torrent's card in a new
+setting shows in a window already open at its next start). Windows followed the same day,
+the same code: a guest there is started outside the single instance
+(`SK_SINGLE_INSTANCE=0`, no desktop launch), so a start from Explorer still goes
+to the first player, and asks for a sibling over a named pipe open to the user
+alone instead of a socket. Left: the Dock menu and the taskbar's jump list, a link or a torrent's card in a new
 window (it takes files on disk), the measurement of two and three windows, and
 the move to windows inside one process when the engine allows it.
 

@@ -18,6 +18,7 @@
  * registration with it at its next start.
  */
 
+import { isGuestWindow } from '$host/new-window';
 import { portableState, shellHandlerSet, shellHandlerState, type HandlerState } from '$host/system';
 
 import { IS_MAC } from './platform';
@@ -56,8 +57,10 @@ export async function initPortable() {
   // associations from the installer, and writing them again would be the player
   // quietly taking over something that is already correct. (Version 1's
   // installer could make an installation that is portable; Velopack's zip is
-  // never installed, so `installed` is only a guard here.)
-  if (!state.portable || state.installed) return;
+  // never installed, so `installed` is only a guard here.) Nor does a window
+  // another player opened: its copy of the choice is the first player's to keep
+  // true, and the host refuses it a registration.
+  if (!state.portable || state.installed || isGuestWindow) return;
 
   // On only if it was turned on: a first run has nothing stored, and a copy
   // nobody asked to register writes nothing into the machine's registry.

@@ -37,16 +37,13 @@ const OWNER: &str = "storage.owner";
 /// player may be running beside; shared for a player, beside any number of others. `None`:
 /// held the other way (a player runs, or a guest writes).
 fn own(dir: &Path, alone: bool) -> std::io::Result<Option<std::fs::File>> {
-    use std::os::fd::AsRawFd;
     let file = std::fs::File::options().create(true).truncate(false).write(true).open(dir.join(OWNER))?;
-    let how = if alone { libc::LOCK_EX } else { libc::LOCK_SH };
-    // SAFETY: a lock on a file this function holds open; it goes when the file is closed.
-    if unsafe { libc::flock(file.as_raw_fd(), how | libc::LOCK_NB) } == 0 {
-        return Ok(Some(file));
-    }
-    match std::io::Error::last_os_error() {
-        e if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
-        e => Err(e),
+    // The whole file's lock, each system's own (`flock`, `LockFileEx`); it goes when the file is
+    // closed, and with the process.
+    match if alone { file.try_lock() } else { file.try_lock_shared() } {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e),
     }
 }
 

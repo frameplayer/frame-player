@@ -31,9 +31,7 @@ mod feedback;
 mod file_types;
 mod frame_step;
 mod guest;
-#[cfg(target_os = "macos")]
 mod guest_ask;
-#[cfg(target_os = "macos")]
 mod guest_save;
 mod lan_sweep;
 mod logs;

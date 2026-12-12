@@ -43,7 +43,7 @@ import {
   type Size,
 } from './window-fit';
 import { openingFrame } from './onboarding-size';
-import { WINDOW_PREFS_KEY } from './window-stored';
+import { WINDOW_PREFS_KEY, guestStep } from './window-stored';
 
 export { PINCH_CHOICES, type PinchAction };
 
@@ -840,17 +840,14 @@ async function captureGeometry() {
   }
 }
 
-/// How far a window opened by another stands from it, CSS px each way: a title bar's height, so
-/// the first window's title stays in sight.
-const GUEST_STEP = 32;
-
 /// Restore the geometry before showing the window. Skathi keeps a frame asked
 /// for inside the work area of the monitor nearest it, so one stored on a
 /// monitor that is gone comes back on the nearest one.
 export async function restoreGeometry() {
   // A window opened by another stands a step down and to the right of where that one's settings
-  // would put it, so it does not cover the window it came from (eight steps, then from the start).
-  const step = Math.round(GUEST_STEP * (((guestIndex - 1) % 8) + 1) * (window.devicePixelRatio || 1));
+  // would put it, so it does not cover the window it came from (`guestStep`; on Windows the shell
+  // put it there already when a frame is stored, `placeAtStoredFrame`).
+  const step = guestStep(guestIndex, window.devicePixelRatio);
   const stored = windowPrefs.remember ? windowPrefs.geometry : null;
   if (!stored) {
     if (guestIndex > 0) {

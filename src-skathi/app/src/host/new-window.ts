@@ -4,7 +4,6 @@
 import { call, count } from './calls';
 import { signal } from './events';
 import { hostCall, optional } from './native';
-import { notYet, refuse } from './unavailable';
 
 /** Whether this window was opened by another player: its settings and its history are a copy. */
 export const isGuestWindow: boolean = hostCall(() => optional.isGuest?.() ?? false, false);
@@ -73,22 +72,30 @@ export function takeGuestChanges(): string[] {
   return hostCall(() => optional.takeGuestChanges?.() ?? [], []);
 }
 
-/** Whether this host can open another window (macOS; `newWindow` in the table says why not elsewhere). */
+/** Whether this host can open another window (both systems' hosts can; a build older than the page cannot). */
 export function canOpenWindow(): boolean {
   return typeof optional.openWindow === 'function';
 }
 
 /** Another window, playing `paths` (none: its start screen). Answered once its process is started; refused when it could not be. */
 export function openWindow(arg: { paths: readonly string[] }): Promise<void> {
-  const open = optional.openWindow;
-  if (!open) return notYet('newWindow', 'windows.open', refuse('this host cannot open another window'));
-  return call('windows.open', () => {
-    flushStorage();
-    return open.call(optional, [...arg.paths]);
-  });
+  // One at a time: in a window opened by another the host waits for the first player's answer on
+  // one of its few workers, and several asked at once would take them all from everything else.
+  const opened = opening.then(() =>
+    call('windows.open', () => {
+      const open = optional.openWindow;
+      if (!open) throw new Error('this host cannot open another window');
+      flushStorage();
+      return open.call(optional, [...arg.paths]);
+    }),
+  );
+  opening = opened.catch(() => {});
+  return opened;
 }
 
 /** How a guest learns of its own writes, for a run's `calls`: told of each one, or looking on a timer. */
 export function noteGuestWatch(told: boolean): void {
   count(told ? 'windows.watchWrites' : 'windows.lookForWrites');
 }
+
+let opening: Promise<void> = Promise.resolve();
