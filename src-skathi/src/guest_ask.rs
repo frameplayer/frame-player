@@ -208,8 +208,16 @@ mod unix {
         }
     }
 
-    /// The socket, unless a player answers on it.
+    /// The socket, unless somebody listens on it (`None`). Asked and taken under a lock of the
+    /// folder's: two copies that find it silent in the same moment would each remove the other's
+    /// name and bind their own, and the one left without a name would listen where no guest looks.
     pub fn claim(path: &Path) -> std::io::Result<Option<Listener>> {
+        use std::os::fd::AsRawFd;
+        let lock = std::fs::File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
+        // SAFETY: a lock on a file this function holds open; it goes when the file is closed, at return.
+        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
         if UnixStream::connect(path).is_ok() {
             return Ok(None);
         }
