@@ -125,12 +125,15 @@ export function changesBetween(before: ReadonlyMap<string, string>, now: Readonl
       changes.push({ k: key, v: null });
       continue;
     }
-    const old = objectOf(was);
     const next = objectOf(is);
-    if (!old || !next) {
+    if (!next) {
       changes.push({ k: key, v: is });
       continue;
     }
+    // A store that was something else before (a list of an older version, made a map by its
+    // first write) is still its entries: each is then judged by the first player's rules, which a
+    // value handed over whole would go round.
+    const old = objectOf(was) ?? {};
     const e: Record<string, unknown> = {};
     for (const [id, entry] of Object.entries(next)) {
       if (!(id in old) || JSON.stringify(old[id]) !== JSON.stringify(entry)) e[id] = entry;

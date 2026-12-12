@@ -46,6 +46,25 @@ describe('what an additional window changed', () => {
   });
 });
 
+describe('a store that was a list in an older version and is a map now', () => {
+  it('travels as its entries, so each is judged, and never whole', () => {
+    const before = m({ subs: '["/private/a.srt"]' });
+    const now = m({ subs: JSON.stringify({ '/private/a.mkv': ['a.srt'], '/films/b.mkv': ['b.srt'] }) });
+    const changes = changesBetween(before, now);
+    expect(changes).toEqual([{ k: 'subs', e: { '/private/a.mkv': ['a.srt'], '/films/b.mkv': ['b.srt'] }, r: [] }]);
+    // The first player still has the list, and has excluded the folder since.
+    const storage = storageOf({ subs: '["/private/a.srt"]' });
+    applyChange(storage, changes[0], (_key, id) => id !== '' && !id.startsWith('/private'));
+    expect(JSON.parse(storage.getItem('subs')!)).toEqual({ '/films/b.mkv': ['b.srt'] });
+  });
+
+  it('is refused whole by a player whose rules have nothing to judge it by', () => {
+    const storage = storageOf({});
+    expect(applyChange(storage, { k: 'subs', v: '{"/private/a.mkv":["a.srt"]}' }, (_key, id) => id !== '')).toBe(false);
+    expect(storage.getItem('subs')).toBeNull();
+  });
+});
+
 describe('what the first player keeps of it', () => {
   it('changes the entries named and leaves the others as they are now', () => {
     const storage = storageOf({ positions: JSON.stringify({ b: { pos: 2 }, d: { pos: 9 } }) });

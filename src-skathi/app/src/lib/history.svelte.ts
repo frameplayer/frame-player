@@ -1837,12 +1837,13 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
 /**
  * Whether what an additional window recorded under `key` for the video `id` is kept here
  * (guest-save.ts): by this player's rules as they are now, not by the copy of them that window
- * started with. A store that is not about a video is not the history's to refuse; a whole store
- * (`id` empty) is kept while the history is on.
+ * started with. A store that is not about a video is not the history's to refuse; a store about
+ * videos handed over whole (`id` empty) is refused, because nothing in it could be judged: such a
+ * store travels as its entries.
  */
 export function keepsGuestEntry(key: string, id: string, entry?: unknown): boolean {
   if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
-  if (!history.prefs.enabled || (id !== '' && isPrivatePath(id))) return false;
+  if (!history.prefs.enabled || id === '' || isPrivatePath(id)) return false;
   // Recorded before the history was cleared here, and still on its way when it was: it is part
   // of what was cleared, not something watched since.
   const ts = (entry as { ts?: unknown } | null | undefined)?.ts;

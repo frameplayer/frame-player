@@ -152,8 +152,9 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
             put(entries, key, Some(Value::Object(map).to_string()));
         } else if change["p"].is_null() {
             match change["v"].as_str() {
-                // A whole store about videos is kept while the history is on.
-                Some(value) if !about_videos || rules.on => put(entries, key, Some(value.to_owned())),
+                Some(value) if !about_videos => put(entries, key, Some(value.to_owned())),
+                // A store about videos travels as its entries, each judged by the rules; one
+                // handed over whole has nothing to be judged by, and is not written.
                 Some(_) => {}
                 None => put(entries, key, None),
             }
@@ -261,6 +262,14 @@ mod tests {
         let positions: Value = serde_json::from_str(&stored(&dir, "positions").unwrap()).unwrap();
         assert_eq!(positions, serde_json::json!({ "/films/old.mkv": { "pos": 1 }, "/work/x.mkv": { "pos": 2 }, "/films/b.mkv": { "pos": 5 } }));
         assert!(stored(&dir, "prefs").unwrap().contains("/private/a.mkv"));
+        // A store about videos handed over whole is not written, whatever it holds; its removal is.
+        let batch = serde_json::json!({ "stores": ["positions", "subs"], "changes": [
+            { "k": "positions", "v": r#"{"/private/a.mkv":{"pos":9}}"# },
+            { "k": "subs", "v": r#"["/private/a.srt"]"# },
+        ] });
+        apply(&dir, &batch.to_string()).unwrap();
+        assert!(!stored(&dir, "positions").unwrap().contains("/private/a.mkv"));
+        assert_eq!(stored(&dir, "subs"), None);
         // A folder the guest excluded joins the list, and what the file held about it goes;
         // the folder the file had excluded meanwhile stays excluded.
         let batch = serde_json::json!({ "stores": ["positions", "frameplayer.resume"], "changes": [
