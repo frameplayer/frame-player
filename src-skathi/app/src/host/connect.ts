@@ -5,6 +5,7 @@ import { signal } from './events';
 import { fileArrived, fileLaunched } from './files';
 import { mpvEvents, renderBusy, type MpvEvent } from './mpv';
 import { appLaunch, mpv, optional } from './native';
+import { windowAsked } from './new-window';
 import { remoteCommands, type RemoteCommand } from './now-playing';
 import { systemAccentChanged } from './system';
 import { windowResizing } from './window';
@@ -46,6 +47,8 @@ export function connectHostEvents(): void {
     fileLaunched(launch.paths ?? []);
     if (launch.url) linksArrived([launch.url]);
   });
+  // macOS: a window this player opened asks it for another (guest_ask.rs).
+  mpv.on('window', () => windowAsked.emit());
   // macOS: a link to the player the system handed the host while running (app.rs), in its list.
   mpv.on('link', () => {
     linksArrived(optional.takePendingLinks?.() ?? []);

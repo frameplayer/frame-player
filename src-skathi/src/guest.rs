@@ -12,7 +12,8 @@
 //! A guest is told by its environment: `FP_GUEST_DIR` (its folder, which `commands::data_dir` and
 //! `cache_dir` answer with), `FP_GUEST_ROOT` (the folder all guests live in) and `FP_GUEST_ORIGIN`
 //! (the first player's data folder), so a guest that opens a window makes a sibling, not a guest of
-//! its own. The system itself is not a copy: a guest does not change the default player
+//! its own. It does not make it itself while the first player runs: it asks that one to
+//! (`guest_ask.rs`), whose settings the copy is of and which alone can write them out first. The system itself is not a copy: a guest does not change the default player
 //! (`default_app.rs`), whose record of what to give back would go with its folder. The account in the
 //! system's keychain is the first player's alone: a guest reads none and files none
 //! (`credentials.rs`), and a subtitle it downloads stays in its folder.
@@ -109,6 +110,15 @@ fn origin() -> PathBuf {
 #[cfg(target_os = "macos")]
 pub fn open(paths: &[String]) -> Result<(), String> {
     use std::process::{Command, Stdio};
+    // A guest asks the first player, whose settings the new window is a copy of: that one writes
+    // them out first (guest_ask.rs). When it is not running they are all on disk, and the copy is
+    // made here.
+    if is_guest() {
+        if let Some(answer) = crate::guest_ask::ask(&crate::guest_ask::socket(&origin()), paths) {
+            eprintln!("[guest] a window asked of the first player: {answer:?}");
+            return answer;
+        }
+    }
     let root = root();
     sweep(&root);
     // After the sweep, what is left are the guests that run.
@@ -133,7 +143,10 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     // A run's in-process drivers are that run's: inherited, each window would repeat the steps
     // that opened it. A test hands the new window its own through `FPUI_GUEST_SEQ`.
     command.env_remove("FPUI_GLASS_SEQ").env_remove("FPUI_FS_TEST").env_remove("FPUI_GUEST_SEQ");
-    if let Some(seq) = std::env::var_os("FPUI_GUEST_SEQ") {
+    // The first window this process opens, whatever became of it: a window opened for a guest that asked (guest_ask.rs) is this
+    // process's child too, and with the same steps it would ask for the next one, without end.
+    static HANDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if let Some(seq) = std::env::var_os("FPUI_GUEST_SEQ").filter(|_| !HANDED.swap(true, std::sync::atomic::Ordering::SeqCst)) {
         command.env("FPUI_GLASS_SEQ", seq);
     }
     // A group of its own: closing the player that opened it is not its end.

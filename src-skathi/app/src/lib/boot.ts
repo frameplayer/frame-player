@@ -44,6 +44,7 @@ import { opening, openResumeSnapshot, refreshTorrents } from './open.svelte';
 import { menuLog, menuLogOn, noteMenuCause } from './menu-log';
 import { dismissMenus, dismissOnOutsideClick, overlays } from './overlays.svelte';
 import { IS_MAC } from './platform';
+import { answerWindowRequests, windowAsked } from '$host/new-window';
 import { arrivalsGoToNewWindow, isGuestWindow, openInNewWindow } from './new-window.svelte';
 import { initPlayer, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
@@ -402,6 +403,10 @@ export async function boot() {
       void drainPendingFiles();
     }),
   );
+  // The windows this player's guests ask it for (`$host/new-window`), and those asked for before
+  // the page listened.
+  unlisteners.push(windowAsked.on(() => void answerWindowRequests()));
+  void answerWindowRequests();
   // A second, independent trigger: opening a file from Finder or Explorer
   // always activates the app, and activation gives the webview focus. If the
   // signal failed to arrive for any reason, the file is still picked up here
