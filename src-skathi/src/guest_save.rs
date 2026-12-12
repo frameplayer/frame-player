@@ -56,14 +56,24 @@ pub fn own_for_life(dir: &Path) {
     // However long the guest's write takes: a player that started without the lock would read the
     // file as it was and write that over what the guest was told is kept. The write is a read, a
     // merge and a rename, and the lock goes with a guest that ends in the middle of it.
+    let mut failed = 0;
     loop {
         match own(dir, false) {
             // Never closed: the lock is this process's for as long as it runs.
             Ok(Some(file)) => return std::mem::forget(file),
-            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
-            // No locks in this place at all: a guest cannot take one either, and writes nothing.
-            Err(e) => return eprintln!("[guest] the storage file could not be marked as this player's: {e}"),
+            Ok(None) => {}
+            // Asked again for five seconds: an error may be of the moment (no descriptor free),
+            // and says nothing of whether a guest writes. One that stays is a place with no locks
+            // at all, or a folder that cannot be written: a guest cannot write there either, and
+            // a player that did not start for it would be the greater loss.
+            Err(e) => {
+                failed += 1;
+                if failed == 100 {
+                    return eprintln!("[guest] the storage file could not be marked as this player's: {e}");
+                }
+            }
         }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 
