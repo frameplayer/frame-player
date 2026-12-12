@@ -8,7 +8,7 @@ import { fsOwnsSize, fsTarget, isFullscreen, macPendingNow, setFullscreen } from
 import { glideEnd, type GlideSample } from './glide-end';
 import { appFiles, appWindow, hostCall, mpv, optional } from './native';
 import { IS_WINDOWS } from './platform';
-import { neverReports, notYet, refuse } from './unavailable';
+import { notYet, refuse } from './unavailable';
 
 export class PhysicalSize {
   readonly unit = 'physical';
@@ -636,7 +636,12 @@ export function onWindowResizing(handler: (on: boolean) => void): () => void {
   return windowResizing.on(handler);
 }
 
-/** Feature `scrollPhase`. */
-export function onScrollPhase(_handler: (fingersDown: boolean) => void): () => void {
-  return neverReports('scrollPhase');
+/**
+ * macOS: through a trackpad scroll, whether the fingers are on it (`true`) or lifted (scroll_phase.rs, AppKit's
+ * `NSEvent.phase`): no `wheel` arrives while they rest, so a pause cannot be told from the end without it. A
+ * mouse wheel and the momentum after lifting report nothing; Windows reports nothing.
+ */
+export function onScrollPhase(handler: (fingersDown: boolean) => void): () => void {
+  count('window.onScrollPhase');
+  return mpv.on('scroll-phase', (p) => handler(!!p?.down));
 }

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use crate::{accent, audio_meta, commands, credits, frame_step, intro, mpv, shell, subtitle_fonts, sys, thumbs, velo};
+use crate::{accent, audio_meta, audio_output, commands, credits, frame_step, intro, mpv, shell, subtitle_fonts, sys, thumbs, velo};
 
 struct MpvModule {
     core: Arc<mpv::Core>,
@@ -26,7 +26,7 @@ struct MpvModule {
 /// macOS'). An event the page subscribes to and the module
 /// lacks stops the app at start: `render-busy` (render_watch.rs, both systems) is one the page
 /// subscribes to at start.
-#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, menu = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value))]
+#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, "audio-output" = Value, menu = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value))]
 impl MpvModule {
     /// The plugin's `init`: options in order, then `[name, format]` pairs to observe.
     pub fn init(&self, options: Vec<(String, Value)>, observed: Vec<(String, String)>) -> Result<(), String> {
@@ -134,6 +134,18 @@ impl MpvModule {
 
     pub fn primary_button_down(&self) -> bool {
         sys::primary_button_down()
+    }
+
+    /// The device the system plays sound through, `{id, name}` as mpv names it (audio_output.rs), null
+    /// before the watcher's first look or where the system says none; from the first call on, a
+    /// change is the `audio-output` event with the device (or null).
+    pub fn audio_output_default(&self) -> Option<audio_output::AudioOutput> {
+        let core = self.core.clone();
+        audio_output::watch(move |device| {
+            if let Some(ui) = core.ui.get() {
+                let _ = ui.emit_to("mpv", "audio-output", &device);
+            }
+        })
     }
 
     /// The system's accent colour, `#rrggbb` (accent.rs), null where it does not say; a change is the

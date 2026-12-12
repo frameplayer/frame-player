@@ -135,6 +135,8 @@ declare module 'native:mpv' {
   export function on(event: 'topbar', handler: (payload: { on?: boolean }) => void): () => void;
   /** macOS: a live resize by the pointer began (`on`) or ended. */
   export function on(event: 'resizing', handler: (payload: { on?: boolean }) => void): () => void;
+  /** macOS (scroll_phase.rs): a scroll's fingers on the trackpad (`down`) or lifted. */
+  export function on(event: 'scroll-phase', handler: (payload: { down?: boolean }) => void): () => void;
   /** macOS: files arrived from the system while running; `takePendingFiles` has them. */
   export function on(event: 'open', handler: (payload: unknown) => void): () => void;
   /** macOS: a window this player opened asks it for another; `takeWindowRequests` has the request. */
@@ -143,6 +145,8 @@ declare module 'native:mpv' {
   export function on(event: 'link', handler: (payload: unknown) => void): () => void;
   /** The system's accent colour changed. */
   export function on(event: 'accent', handler: (payload: { color?: string }) => void): () => void;
+  /** audio_output.rs: the system's default output changed, to this device (null: none it can name). From the first `audioOutputDefault` on. */
+  export function on(event: 'audio-output', handler: (device: { id: string; name: string } | null) => void): () => void;
   /** macOS, FPUI_OVL_BAND=auto: the fraction of the height the overlay band should take. */
   export function on(event: 'band', handler: (band: { f?: number }) => void): () => void;
   /** A render call has run past 300 ms (`since`, ms since the epoch), or it has returned (`done`). */
@@ -325,6 +329,8 @@ declare module 'native:catalog' {
   export function catalogFindUpdate(job: Job, query: ReleaseQuery, known: { url: string | null; hash: string; name: string | null; quality: number | null }): void;
   /** Answers `{magnet, info_hash, name}`: the redirect's magnet, or the `.torrent`'s hash and name (cached). */
   export function catalogTorrent(job: Job, url: string): void;
+  /** oembed.rs: a web video's title from its site's oEmbed endpoint; `done` with a string or null. */
+  export function oembedTitle(job: Job, url: string): void;
   /** The announcement feed's verified copy on disk, no request: `{serial, base, entries, devOrigin, refused}` (announce.rs). */
   export function announceCached(job: Job, version: string): void;
   /** The announcement feed read from the host, verified and kept: the same answer. */

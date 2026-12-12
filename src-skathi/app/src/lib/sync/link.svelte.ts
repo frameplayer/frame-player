@@ -36,9 +36,11 @@
  * makes one subscription of the two (`onOpenUrl`), and `launchUrls` is the link
  * that started the player.
  *
- * A `magnet:` clicked in a browser is not handed to this player yet on either
- * system (`magnetLinks` in the host's table): the code for it is here, and
- * `takeLaunchMagnet` answers nothing.
+ * A `magnet:` clicked in a browser reaches this player on Windows, where it is
+ * one candidate for the scheme (never its owner: a torrent client keeps it
+ * until the viewer picks the player): the link that started it is
+ * `takeLaunchMagnet`, and one handed to the running player arrives through
+ * `onOpenUrl` like the player's own links. macOS declares no `magnet:` scheme.
  */
 
 import { launchUrls, onOpenUrl, registerLinkScheme, takeLaunchMagnet } from '$host/app';
@@ -141,6 +143,6 @@ export async function initDeepLinks() {
   const current = await launchUrls().catch(() => null);
   if (current) offer(current);
   // A cold start from a magnet (see the top of this file).
-  const magnet = await takeLaunchMagnet<string | null>().catch(() => null);
+  const magnet = await takeLaunchMagnet().catch(() => null);
   if (magnet) offer([magnet]);
 }

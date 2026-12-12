@@ -1,10 +1,10 @@
 // What the page asks of the system around the player: its accent colour, whether its display is in HDR,
-// a portable copy and its registration for the file types, yt-dlp, and what is not ported (the default
-// audio device, a web video's title, the macOS menu).
+// a portable copy and its registration for the file types, yt-dlp, the default audio device, a web video's
+// title, and what is not ported (the macOS menu).
 import { call, count } from './calls';
 import { signal } from './events';
 import { mpv, optional, ytdlp as ytdlpModule } from './native';
-import { neverReports, notYet } from './unavailable';
+import { notYet } from './unavailable';
 
 /**
  * The system's accent colour, `#rrggbb` (macOS: NSColor.controlAccentColor; Windows: UISettings), or
@@ -106,13 +106,28 @@ export async function systemUpscalersActive(): Promise<{ rtx: boolean | null; rt
   }
 }
 
-/** Feature `audioOutput`. */
-export function audioOutputDefault<R>(): Promise<R> {
-  return notYet('audioOutput', 'system.audioOutputDefault');
+/** A sound output as mpv names it: `coreaudio/<id>` or `wasapi/<id>` is the same device. */
+export interface AudioDevice {
+  id: string;
+  name: string;
 }
-/** Feature `audioOutput`: the default device changed. */
-export function onAudioOutput<D>(_handler: (device: D | null) => void): () => void {
-  return neverReports('audioOutput');
+const audioDevice = (v: unknown): AudioDevice | null => {
+  const d = v as Partial<AudioDevice> | null | undefined;
+  return d && typeof d.id === 'string' && d.id && typeof d.name === 'string' ? { id: d.id, name: d.name } : null;
+};
+
+/**
+ * The device the system plays sound through now (`audio_output.rs`: CoreAudio's default output, WASAPI's
+ * multimedia endpoint), null before the host's first look or where it names none. The first call starts the
+ * host's watcher, and `onAudioOutput` hears every change from then on, so subscribe first.
+ */
+export function audioOutputDefault(): Promise<AudioDevice | null> {
+  return call('system.audioOutputDefault', () => audioDevice(optional.audioOutputDefault?.()));
+}
+/** The default output changed: the new device, or null for none the system can name. */
+export function onAudioOutput(handler: (device: AudioDevice | null) => void): () => void {
+  count('system.onAudioOutput');
+  return mpv.on('audio-output', (device) => handler(audioDevice(device)));
 }
 
 // yt-dlp, which mpv's ytdl hook runs to open a web page's video: `native:ytdlp` (`src-skathi/src/ytdlp.rs`,
@@ -174,10 +189,8 @@ export function onYtdlpProgress(handler: (percent: number) => void): () => void 
   return ytdlpModule?.on('progress', (percent) => handler(Number(percent))) ?? (() => {});
 }
 
-/** Feature `webTitles`. */
-export function oembedTitle<R = string | null>(_arg: { url: string }): Promise<R> {
-  return notYet('webTitles', 'system.oembedTitle');
-}
+/** A web video's title for the history, asked of its own site (`host/catalog.ts`, `native:catalog`). */
+export { oembedTitle } from './catalog';
 
 /** Feature `appMenu`: the macOS menu in the interface's language. */
 export function setMenuLocale<R = void>(_arg: { locale: string }): Promise<R> {

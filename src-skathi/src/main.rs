@@ -19,6 +19,7 @@ mod airplay;
 mod airplay_hls;
 mod announce;
 mod audio_meta;
+mod audio_output;
 mod cast;
 mod cast_module;
 mod catalog;
@@ -37,6 +38,7 @@ mod lan_sweep;
 mod logs;
 mod net_route;
 mod net_runtime;
+mod oembed;
 mod opensubtitles;
 mod players;
 mod subtitle_fonts;
@@ -114,6 +116,9 @@ mod now_playing;
 #[cfg(target_os = "macos")]
 #[path = "macos/quit.rs"]
 mod quit;
+#[cfg(target_os = "macos")]
+#[path = "macos/scroll_phase.rs"]
+mod scroll_phase;
 #[cfg(target_os = "macos")]
 #[path = "macos/sys.rs"]
 mod sys;

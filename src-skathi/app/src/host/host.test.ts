@@ -198,6 +198,21 @@ describe('a file that arrives while running', () => {
     offLinks();
   });
 
+  it('a magnet in a second launch is an argument, and reaches the links trimmed', async () => {
+    const { connectHostEvents } = await import('./connect');
+    const { onOpenUrl } = await import('./app');
+    connectHostEvents();
+    const got: string[][] = [];
+    const off = onOpenUrl((urls) => got.push(urls));
+    const argv = ['C:\\Program Files\\FramePlayer2.exe', ' magnet:?xt=urn:btih:abc&dn=x '];
+    appLaunch.dispatchEvent(Object.assign(new Event('launch'), { paths: [], url: null, argv }));
+    // An argument that only mentions the scheme is not a link.
+    appLaunch.dispatchEvent(Object.assign(new Event('launch'), { paths: [], url: null, argv: ['x.exe', 'C:\\magnet:?x.mkv', '--magnet:?'] }));
+    expect(got.length).toBeGreaterThan(0);
+    expect(got.every((urls) => urls.length === 1 && urls[0] === 'magnet:?xt=urn:btih:abc&dn=x')).toBe(true);
+    off();
+  });
+
   it('a link that comes before the page listens waits for its first ask', async () => {
     const { connectHostEvents } = await import('./connect');
     const { launchUrls, onOpenUrl } = await import('./app');
@@ -225,5 +240,21 @@ describe('posters without the native module', () => {
     expect(calls['thumbs.cacheEpoch'] ?? 0).toBe(before);
     await expect(posterFrame({ path: '/films/a.mkv', pos: 10, id: 'a' })).rejects.toThrow();
     expect(calls['thumbs.cacheEpoch']).toBe(before + 1);
+  });
+});
+
+describe('a magnet the player was started with', () => {
+  it('is taken from the arguments once, and is null after', async () => {
+    const { isMagnetArg, takeLaunchMagnet } = await import('./app');
+    expect(isMagnetArg('MAGNET:?xt=urn:btih:abc')).toBe(true);
+    expect(isMagnetArg('magnet:xt')).toBe(false);
+    expect(isMagnetArg(undefined)).toBe(false);
+    Object.defineProperty(appLaunch, 'argv', { value: ['FramePlayer2.exe', 'magnet:?xt=urn:btih:def'], configurable: true });
+    try {
+      expect(await takeLaunchMagnet()).toBe('magnet:?xt=urn:btih:def');
+      expect(await takeLaunchMagnet()).toBeNull();
+    } finally {
+      delete (appLaunch as unknown as { argv?: unknown }).argv;
+    }
   });
 });

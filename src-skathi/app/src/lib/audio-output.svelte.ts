@@ -143,12 +143,12 @@ export function nudgeDeviceOffset(delta: number) {
 /// component's initialisation (it installs an effect).
 export function initAudioOutput() {
   $effect(() => {
-    const unlisten = onAudioOutput<Device>((device) => {
+    const unlisten = onAudioOutput((device) => {
       systemDefault = device;
       void refreshAudioOutput();
     });
     // The watcher may have spoken before the listener was in place.
-    void audioOutputDefault<Device | null>()
+    void audioOutputDefault()
       .then((device) => {
         if (device && !systemDefault) systemDefault = device;
         return refreshAudioOutput();
