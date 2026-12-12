@@ -1,7 +1,11 @@
 <script lang="ts">
-  /// The five linked choices of the look (the theme, the control bar's style,
-  /// where the seek preview sits, where the transport stands, and the bar's
-  /// density as a switch) and the accent, which follows nothing. One
+  /// The six linked choices of the look (the theme, the control bar's style,
+  /// its width, where the seek preview sits, where the transport stands, and
+  /// the bar's density as a switch) and the accent, which follows nothing.
+  /// Onboarding's panel has the width and the density as one row of three,
+  /// "Regular / Compact / Floating" (the owner, 2026-12-12: the panel has no
+  /// room for another row, and a floating bar is a compact one); the settings
+  /// keep them apart. One
   /// implementation with two hosts: the Appearance tab of the settings, where
   /// each is a row of cards, and onboarding's panel (`tight`), where the player
   /// behind it is the picture, so only the theme has cards and the rest are
@@ -16,12 +20,14 @@
     PREVIEW_PLACES,
     THEMES,
     TRANSPORTS,
+    WIDTHS,
     available,
     type Appearance,
     type AppearanceKey,
   } from '$lib/appearance';
   import {
     appearance,
+    appearanceFollowed,
     appearanceFollows,
     resetAppearance,
     setAppearance,
@@ -57,6 +63,22 @@
   /// The panel offers the two places most bars have; the edge is there while it is the one in force,
   /// and in the settings always.
   const places = $derived(PREVIEW_PLACES.filter((v) => !tight || v !== 'overlap' || look.preview === v));
+
+  /// Onboarding's one row for the width and the density.
+  const SIZES = ['regular', 'compact', 'floating'] as const;
+  type Size = (typeof SIZES)[number];
+  const size = $derived<Size>(look.width === 'floating' ? 'floating' : look.density);
+
+  /// A size as the two choices it is, each a pick only where following would not give it, so that a
+  /// viewer who goes back to the defaults follows again.
+  function chooseSize(v: Size) {
+    const width = v === 'floating' ? 'floating' : 'full';
+    if (appearanceFollowed('width') === width) resetAppearance('width');
+    else setAppearance('width', width);
+    if (v === 'floating' || appearanceFollowed('density') === v) resetAppearance('density');
+    else setAppearance('density', v);
+    onTouch?.(v === 'floating' ? 'width' : 'density');
+  }
 
   function can<K extends AppearanceKey>(key: K, value: Appearance[K]): boolean {
     return available(key, value, look.bar, appearance.caps);
@@ -105,10 +127,10 @@
 <!-- The bar itself, for its style and for both layout choices: the three dots are the transport, the
      fourth the rest; each row varies its own value and shows the other as it is
      in force, so a card is the bar that picking it would give. -->
-{#snippet layoutPic(bar: string, transport: string, density: string)}
+{#snippet layoutPic(bar: string, transport: string, density: string, width: string = look.width)}
   <span class="pic low">
     <img class="pic-sun" src={DEMO_FRAME} alt="" />
-    <span class="pic-bar tall" data-pic-bar={bar} data-pic-transport={transport} data-pic-density={density}>
+    <span class="pic-bar tall" data-pic-bar={bar} data-pic-transport={transport} data-pic-density={density} data-pic-width={width}>
       <span class="pic-line"></span>
       <span class="pic-dots">
         <span class="pic-dot a"></span>
@@ -167,8 +189,20 @@
     <div class="look-cards">
       {#each BAR_STYLES as v (v)}
         <button class="look-card" class:sel={look.bar === v} aria-pressed={look.bar === v} disabled={!can('bar', v)} onclick={() => choose('bar', v)}>
-          {@render layoutPic(v, look.transport, look.density)}
+          {@render layoutPic(v, look.transport, look.density, v === 'minimal' ? 'full' : look.width)}
           <span class="look-name">{t(`look.style_${v}`)}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="look-row" class:set-marked={mark.id === 'look.width'} data-set="look.width" role="group" aria-label={t('look.width')}>
+    {@render head('width', t('look.width'))}
+    <div class="look-cards">
+      {#each WIDTHS as v (v)}
+        <button class="look-card" class:sel={look.width === v} aria-pressed={look.width === v} disabled={!can('width', v)} onclick={() => choose('width', v)}>
+          {@render layoutPic(look.bar, look.transport, v === 'floating' && appearanceFollows('density') ? 'compact' : look.density, v)}
+          <span class="look-name">{t(`look.width_${v}`)}</span>
         </button>
       {/each}
     </div>
@@ -228,6 +262,24 @@
   </div>
   {/if}
 
+  {#if tight}
+  <!-- The width and the density in one row, on one line, as tall as the switch it replaced: the panel
+       is as tall as its tallest step, and this one is it. -->
+  <div class="look-switch look-size" role="group" aria-labelledby="look-size">
+    <span class="look-label" id="look-size">{t('look.size')}</span>
+    <div class="segmented">
+      {#each SIZES as v (v)}
+        <button
+          class="segopt"
+          class:sel={size === v}
+          aria-pressed={size === v}
+          disabled={v === 'floating' && !can('width', 'floating')}
+          onclick={() => chooseSize(v)}
+        >{t(`look.size_${v}`)}</button>
+      {/each}
+    </div>
+  </div>
+  {:else}
   <!-- The density: on or off, so a switch. It follows the bar like the rest
        until it is switched by hand, and says so the same way: the "auto" mark
        while it follows, the way back once it does not. -->
@@ -250,6 +302,7 @@
       <span class="switch-knob"></span>
     </button>
   </div>
+  {/if}
 
   {#if tight}{@render accentRow()}{/if}
 </div>
@@ -539,6 +592,17 @@
     margin: 0 13px;
   }
 
+  /* Floating: a panel of its own width in the middle, higher off the bottom. */
+  .pic-bar[data-pic-width='floating'] {
+    left: 22%;
+    right: 22%;
+    bottom: 6px;
+  }
+
+  .pic-bar[data-pic-width='floating'][data-pic-density='compact'] .pic-line {
+    margin: 0 9px;
+  }
+
   /* Onboarding's panel. */
   .look.tight {
     gap: 12px;
@@ -577,6 +641,29 @@
   .look.tight .segopt {
     padding: 3px 4px;
     font-size: 12.5px;
+  }
+
+  /* The size's row: the label and its three on one line, 24px high, the switch's height, where they
+     fit (English, Chinese); where they do not (Russian: 246px in 223, measured) the three go under the
+     label, as wide as the rows above, into the room that language's panel has on a Mac anyway (its
+     tallest step is another; on Windows the look step is the tallest, and grows by the line). */
+  .look.tight .look-size {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  /* Growing, so that under the label it is as wide as the rows above it, and beside it reaches the
+     panel's edge as they do. */
+  .look.tight .look-size .segmented {
+    flex: 1 0 auto;
+    padding: 2px;
+  }
+
+  .look.tight .look-size .segopt {
+    flex: 1 0 auto;
+    min-height: 20px;
+    padding: 1px 7px;
+    line-height: 18px;
   }
 
 </style>

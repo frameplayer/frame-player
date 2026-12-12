@@ -52,8 +52,12 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
+  /// A panel bar across the window stands 16px in, and the room's panel keeps that edge. A floating bar
+  /// stands much further in, which is no edge for anything else to line up with.
+  const PANEL_INSET = 16;
+
   const fit = $derived(
-    roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, bars.reach, bars.insetX, endOfFile.hint !== null),
+    roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, bars.floor, Math.min(bars.insetX, PANEL_INSET), endOfFile.hint !== null),
   );
   const face = $derived(faceOf(wire.phase, wire.room));
 

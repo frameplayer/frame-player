@@ -7,7 +7,8 @@
 // (`osd-dimensions/w, h, ml, mr, mt, mb`, in the video element's pixels; the element is the whole
 // window), observed, so a resize or a fullscreen change updates it as soon as mpv has laid the
 // picture out. With no margins (the window fits the video) it covers the whole bar and the
-// refraction is the plain one. A window resize or a new bar layout re-reads the bar's box.
+// refraction is the plain one. A window resize, a new bar layout or a floating bar's move re-reads the
+// bar's box.
 //
 // On Windows mpv draws through its render API (the libmpv VO), which does not announce a new target
 // size: the margins arrive as events only when the video itself is (re)configured, and a resize or a
@@ -35,6 +36,7 @@
 // shader reads through its `[SkQuality]` slot (fewer taps in the lower tiers).
 
 import { IS_WINDOWS } from '$host/platform';
+import { BAR_MOVED_EVENT } from '$lib/bar-place';
 
 /** The default glass (the user's pick "N8r0", 2026-11-26), without the rectangle. */
 export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate)';
@@ -190,6 +192,9 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
       setTimeout(settle, 50);
     }
   });
+  // A floating bar put somewhere new (lib/bar-place.svelte.ts, at the end of a drag): its box moved
+  // and nothing was resized.
+  window.addEventListener(BAR_MOVED_EVENT, () => requestAnimationFrame(apply));
   read();
   apply();
   // A backstop for a layout change no event announces (the mini player's bar, a font load).

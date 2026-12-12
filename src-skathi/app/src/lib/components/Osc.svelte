@@ -12,6 +12,7 @@
   import SeekBar from '$lib/components/SeekBar.svelte';
   import TrackMenu from '$lib/components/TrackMenu.svelte';
   import { diag, runDiagnosis } from '$lib/cast-diagnosis.svelte';
+  import { barDoubleClick, barPlace, barPointerDown, barPointerMove, barPointerUp } from '$lib/bar-place.svelte';
   import { bars } from '$lib/bars.svelte';
   import { chrome, toggleFullscreen } from '$lib/chrome.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
@@ -29,6 +30,10 @@
   }
 
   let { gone }: Props = $props();
+
+  /// The floating bar's box (bar-place.svelte.ts); null for the bar across the window, whose box is the
+  /// stylesheet's.
+  const placed = $derived(barPlace.placed);
 
   // The bar gives its own focus back as it goes. A press anywhere on it focuses it (`tabindex="-1"`, so
   // that the press takes the focus off a button), and Skathi draws a focused box with its `:focus` rung
@@ -54,11 +59,25 @@
   class:hidden={chrome.idle || chrome.oscAway}
   class:gone
   class:pip={mini.on}
+  class:floating={placed !== null}
+  class:dragging={barPlace.dragging}
+  class:below={barPlace.menusBelow}
+  style:left={placed ? `${placed.left}px` : null}
+  style:right={placed ? 'auto' : null}
+  style:bottom={placed ? `${placed.bottom}px` : null}
+  style:width={placed ? `${placed.width}px` : null}
   bind:this={bars.oscEl}
   role="toolbar"
   tabindex="-1"
   onclick={(e) => e.stopPropagation()}
-  ondblclick={(e) => e.stopPropagation()}
+  ondblclick={(e) => {
+    e.stopPropagation();
+    barDoubleClick(e);
+  }}
+  onpointerdown={barPointerDown}
+  onpointermove={barPointerMove}
+  onpointerup={barPointerUp}
+  onpointercancel={barPointerUp}
   onmouseenter={() => (chrome.oscHover = true)}
   onmouseleave={() => (chrome.oscHover = false)}
 >
@@ -226,6 +245,17 @@
         rgba(0, 0, 0, 0.000) 100%
       );
     }
+  }
+
+  /* The floating bar is moved by its background (bar-place.svelte.ts); its buttons keep their own
+     pointer. While it is dragged it does not slide. */
+  .osc.floating {
+    cursor: grab;
+  }
+
+  .osc.floating.dragging {
+    cursor: grabbing;
+    transition: opacity var(--chrome-fade, 0.25s) ease;
   }
 
   .osc.hidden {

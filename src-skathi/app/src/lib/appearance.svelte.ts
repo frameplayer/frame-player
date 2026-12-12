@@ -3,7 +3,7 @@
  * attributes on the root element that the stylesheets read.
  *
  * The rules are `appearance.ts` (pure, tested); this is their state. Readers
- * take `appearance.look` (the five values in force) and never the picks, so
+ * take `appearance.look` (the six values in force) and never the picks, so
  * a choice that follows and one that was picked look the same to them.
  *
  * What draws a look is the host's stylesheet, keyed on the root element:
@@ -12,7 +12,9 @@
  *   attribute the panel bar's rules have been keyed on since the prototype
  *   (`slang` the glass, `css` a blurred plate, absent the classic bar);
  * - `data-bar`: the panel bar's set of rules; `data-transport` (`center`,
- *   `left`) and `data-density` (`regular`, `compact`): the layout of any bar.
+ *   `left`) and `data-density` (`regular`, `compact`): the layout of any bar;
+ *   `data-width="floating"`: a panel of its own width (bar-place.svelte.ts
+ *   says where it stands), absent for a panel across the window.
  * The seek preview's place has no attribute: `SeekBar.svelte` writes it on the
  * preview itself.
  *
@@ -71,7 +73,7 @@ class AppearanceState {
   host = $state<AppearanceHost>({ panel: false });
 
   caps = $derived<Caps>({ panel: this.host.panel && this.host.env?.glass !== '' });
-  /// The five values in force.
+  /// The six values in force.
   look = $derived<Appearance>(resolve(this.picks, this.caps));
 
   /// Whether the control bar is a panel with an edge. Under a developer's
@@ -138,6 +140,7 @@ function attributes(look: Appearance, host: AppearanceHost): Record<string, stri
   if (env.bar === undefined) {
     out['data-bar'] = panel ? 'v1' : null;
     out['data-density'] = look.density;
+    out['data-width'] = panel && look.width === 'floating' ? 'floating' : null;
   }
   if (env.transport === undefined) out['data-transport'] = look.transport === 'left' ? 'left' : 'center';
   return out;

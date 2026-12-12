@@ -104,6 +104,7 @@ export const ROWS: readonly RowDef[] = [
     ['look.theme', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
     ['look.accent', ['accent.system', 'accent.own', 'accent.violet', 'accent.orange', 'accent.blue', 'accent.cyan', 'accent.emerald', 'accent.red', 'accent.fuchsia', 'accent.white'], 'panel'],
     ['look.bar', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
+    ['look.width', ['look.width_full', 'look.width_floating'], 'panel'],
     ['look.preview', ['set.preview_place_hint'], 'panel'],
     ['look.preview_text', ['look.preview_text_stacked', 'look.preview_text_row'], 'panel'],
     ['look.drag_preview', [], 'panel'],

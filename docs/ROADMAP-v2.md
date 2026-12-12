@@ -403,6 +403,47 @@ The controls layout, linked with the theme in onboarding, stays a separate
 choice: it says where the groups stand, this says what is in them. Changing the
 layout keeps the viewer's buttons. A preset (V2-7) does not touch either.
 
+### V2-33. A floating control bar that the viewer can move (done, 2026-12-12; Windows and the hover preview of a bar dragged high open)
+
+An option beside the bar's style, as IINA and Infuse have it: a panel of its
+own width in the middle of the window instead of one across it, which the
+viewer can drag. The owner's decisions of 2026-12-12, from a research page of
+the other players and a mock (IINA's source: 460 pt wide, 67 high, 24 pt buttons,
+its place kept as shares of the window; VLC 3's fullscreen panel: 480 by 84, its
+frame kept in pixels; mpv's `box` layout: 550 units, not movable; Infuse: movable,
+kept across launches since 8.5.10, no reset):
+
+- **A choice of its own, "Bar width": full or floating**, for the glass and the
+  matte bar; the classic bar has no panel to make narrower, so it is not offered
+  there (`appearance.ts`, `width`). A floating bar is **compact** until the
+  density is picked by hand.
+- **Its measures:** 520 wide compact (560 with the times above the seekbar),
+  never wider than the window less 16px a side; buttons 32x32 with 2px between
+  them, glyphs 20, play 38 wide with its 28 glyph; about 72 high. A lighter bar
+  than the one across the window, whose buttons are 42x36. Four buttons on the
+  right before the rest fold under the gear.
+- **Onboarding:** no new row. The density's switch becomes one row of three,
+  "Regular / Compact / Floating", as tall as the switch where it fits on one line
+  (English, Chinese); in Russian the three go under the label. The settings keep
+  the width and the density apart.
+- **Dragging:** by the bar's background (a press on a button, the seekbar or a
+  menu is theirs), from 4px. One place for the whole app, window and fullscreen,
+  kept across launches. Kept as shares of the **free travel**, not of the window,
+  so a bar put against an edge stays there in any window; while it stands near
+  the bottom (under 48px) its gap is kept in pixels. Held inside the window and
+  under the title bar, and the held place is not written back. Snaps to the
+  middle line and to the home gap (8px). A double click on the background or the
+  context menu's "Put the bar back" returns it home. `bar-place.ts`.
+- **What stands against it:** the skip button over its right end; the menus at
+  its right edge, and under it when it stands high; the subtitles lifted over it
+  only while it is in the window's lower 35 % (`bars.floor`), the end screen, the
+  audio and cast screens and the room's panel likewise. The glass's picture
+  rectangle is written again at the drag's release, not per move.
+
+Open: the run on Windows; the seek preview and the volume's popup of a bar
+dragged to the top open upwards still (over the title bar); a haptic tick at the
+snap on a Mac, as IINA has, needs a host call.
+
 ### The start screen's layout (decided 2026-12-02)
 
 The viewer chooses one of three in Appearance: **centre and rail** (the

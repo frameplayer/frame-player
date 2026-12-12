@@ -60,6 +60,7 @@
     type AdjustParam,
   } from '$lib/picture-adjust.svelte';
   import { chrome } from '$lib/chrome.svelte';
+  import { barPlace, resetBarPlace } from '$lib/bar-place.svelte';
   import {
     refreshUpscaleApplied,
     refreshUpscaleDisplay,
@@ -160,6 +161,13 @@
     <Glyph name="mini" /><span class="label">{t('ctx.mini')}</span> <span class="hint">{hint('mini')}</span>
   </button>
   {@render head?.('window', 'window', t('ctx.window'), false)}
+  <!-- Only while a floating bar stands away from home: the double click on its background does the
+       same, and nobody guesses that (bar-place.svelte.ts). -->
+  {#if barPlace.away}
+    <button role={role} class="menu-item marked" onclick={() => { close(); resetBarPlace(); }}>
+      <Glyph name="refresh" /><span class="label">{t('ctx.bar_home')}</span>
+    </button>
+  {/if}
   <div class="menu-sep"></div>
   <!-- Top level rather than under a submenu: it has no group (there is one
        thing you do with it) and, once a room is on, it is the only way back to
