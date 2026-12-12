@@ -56,11 +56,15 @@ fn own(dir: &Path, alone: bool) -> std::io::Result<Option<std::fs::File>> {
 /// player's until the last of them has ended.
 pub fn own_for_life(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
-    for _ in 0..40 {
+    // However long the guest's write takes: a player that started without the lock would read the
+    // file as it was and write that over what the guest was told is kept. The write is a read, a
+    // merge and a rename, and the lock goes with a guest that ends in the middle of it.
+    loop {
         match own(dir, false) {
             // Never closed: the lock is this process's for as long as it runs.
             Ok(Some(file)) => return std::mem::forget(file),
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            // No locks in this place at all: a guest cannot take one either, and writes nothing.
             Err(e) => return eprintln!("[guest] the storage file could not be marked as this player's: {e}"),
         }
     }

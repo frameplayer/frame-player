@@ -128,6 +128,19 @@ describe('a setting a guest changed, against the memory of the window that keeps
     expect(JSON.parse(held.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 5, speedMod: 3 }))!)).toEqual({ wheelStep: 10, speedMod: 3 });
   });
 
+  it('stands when the storage had no such setting and the window writes its default with another field', () => {
+    for (const before of [null, JSON.stringify({ speedMod: 1 })]) {
+      const values = new GuestValues();
+      values.note({ k: 'frameplayer.seek', e: { wheelStep: 10 }, r: [] }, before);
+      // The window's memory has the default, 5, and it changes another field.
+      const kept = values.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 5, speedMod: 2 }));
+      expect(JSON.parse(kept!)).toEqual({ wheelStep: 10, speedMod: 2 });
+      // Again the same: still the guest's. Then a change of the setting itself is the later one.
+      expect(JSON.parse(values.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 5, speedMod: 3 }))!).wheelStep).toBe(10);
+      expect(values.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 7, speedMod: 3 }))).toBeUndefined();
+    }
+  });
+
   it('gives way to a change of the same setting in that window, for good', () => {
     const held = new GuestValues();
     held.note({ k: 'frameplayer.seek', e: { wheelStep: 10 }, r: [] }, JSON.stringify({ wheelStep: 5 }));

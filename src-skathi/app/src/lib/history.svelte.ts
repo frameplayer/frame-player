@@ -1979,6 +1979,9 @@ async function excludeFolder(dir: string) {
     history.prefs.excluded = [...history.prefs.excluded, dir];
     exclusions++;
     saveHistoryPrefs();
+    // A read of the list that passed its filter before this must not show the folder's cards
+    // while the purge below waits.
+    recentReads.begin();
     // Order matters: the folder is in the list before anything is deleted, so a
     // write racing this purge (the position timer fires every ~5 s) is already
     // refused by `isPrivatePath` rather than landing behind it.

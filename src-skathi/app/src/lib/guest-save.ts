@@ -185,7 +185,7 @@ export function applyChange(
 // ---- What a guest changed, against this window's memory ---------------------
 
 /** A value a guest set, and the one this window's memory still has (`undefined`: none). JSON for an entry, the raw string for a key. */
-type Held = { stale: string | undefined; value: string | undefined };
+type Held = { stale: string | undefined; value: string | undefined; unsaid?: boolean };
 type HeldKey = { whole?: Held; entries: Map<string, Held> };
 
 /**
@@ -208,8 +208,11 @@ export class GuestValues {
     }
     const old = objectOf(before) ?? {};
     const hold = (id: string, value: string | undefined) => {
-      const stale = key.entries.has(id) ? key.entries.get(id)!.stale : id in old ? JSON.stringify(old[id]) : undefined;
-      key.entries.set(id, { stale, value });
+      const had = key.entries.get(id);
+      const stale = had ? had.stale : id in old ? JSON.stringify(old[id]) : undefined;
+      // Not in the storage is not "nothing in this window's memory": a setting nobody changed
+      // is its default there, and is written with the others the first time one of them changes.
+      key.entries.set(id, { stale, value, unsaid: had ? had.unsaid : !(id in old) });
     };
     for (const [id, entry] of Object.entries(change.e ?? {})) hold(id, JSON.stringify(entry));
     for (const id of change.r ?? []) hold(id, undefined);
@@ -238,10 +241,17 @@ export class GuestValues {
       return undefined;
     }
     let restored = false;
-    for (const [id, { stale, value }] of held.entries) {
+    for (const [id, entry] of held.entries) {
+      const { stale, value } = entry;
       const now = id in map ? JSON.stringify(map[id]) : undefined;
       if (now === value) continue;
-      if (now !== stale) {
+      if (entry.unsaid && now !== undefined) {
+        // The first time this window writes an entry the storage did not have: what it writes
+        // is what its memory had all along (a default), not a change, and is the stale value
+        // from here on.
+        entry.stale = now;
+        entry.unsaid = false;
+      } else if (now !== stale) {
         held.entries.delete(id);
         continue;
       }
