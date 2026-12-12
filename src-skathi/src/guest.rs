@@ -6,8 +6,10 @@
 //! data folder would overwrite each other: the page's storage is one file written whole, and the
 //! torrent session is one file too. So the new process is a **guest**: its data folder is a folder
 //! of its own under the cache (`guests/<id>`), filled with a copy of the settings as they are at
-//! that moment, and deleted when it ends. What a guest changes — a setting, the watch history, a
-//! position — ends with it; what it downloads from a swarm does too.
+//! that moment, and deleted when it ends. What a guest changes in the page's storage — a setting,
+//! the watch history, a position — is handed to the first player to keep (`guest_save.rs`); what
+//! it changes in the files beside it (mpv's settings, a font, yt-dlp) and what it downloads from a
+//! swarm ends with it.
 //!
 //! A guest is told by its environment: `FP_GUEST_DIR` (its folder, which `commands::data_dir` and
 //! `cache_dir` answer with), `FP_GUEST_ROOT` (the folder all guests live in) and `FP_GUEST_ORIGIN`
@@ -194,6 +196,26 @@ fn name(dir: &Path, pid: u32) -> std::io::Result<()> {
     let new = dir.join(format!("guest.pid.{}", std::process::id()));
     std::fs::write(&new, pid.to_string())?;
     std::fs::rename(&new, dir.join(PID_FILE))
+}
+
+/// What this guest's page changed in its storage (`changes`, guest_save.rs), handed to the first
+/// player to keep, or written into its storage file when no player has that file open. `closing`:
+/// the window is going, and the answer is waited for only briefly.
+#[cfg(target_os = "macos")]
+pub fn save(changes: &str, closing: bool) -> Result<(), String> {
+    if !is_guest() {
+        return Err("not a window opened by another".into());
+    }
+    let origin = origin();
+    let wait = std::time::Duration::from_millis(if closing { 500 } else { 3000 });
+    let (by, kept) = match crate::guest_ask::save(&crate::guest_ask::socket(&origin), changes, wait) {
+        Some(kept) => ("the first player", kept),
+        None => ("its storage file", crate::guest_save::apply(&origin, changes)),
+    };
+    if let Err(e) = &kept {
+        eprintln!("[guest] {} bytes of changes not taken by {by}: {e}", changes.len());
+    }
+    kept
 }
 
 /// The copy of the settings a guest starts with. A file that is not there is a setting nobody

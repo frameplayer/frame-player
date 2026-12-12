@@ -195,6 +195,25 @@ impl MpvModule {
         crate::guest_ask::answer(id, &error);
     }
 
+    /// A guest's page hands over what changed in its storage, to be kept by the first player
+    /// (guest_save.rs). A task: the answer is another process's, or a file written.
+    #[task]
+    pub fn save_guest_changes(&self, changes: String) -> Result<(), String> {
+        crate::guest::save(&changes, false)
+    }
+
+    /// The same as the window closes, when a task would not be answered: on this thread, and
+    /// waited for half a second at most.
+    pub fn save_guest_changes_now(&self, changes: String) -> Result<(), String> {
+        crate::guest::save(&changes, true)
+    }
+
+    /// What this player's guests changed and the page has not taken yet, a batch to a string.
+    /// Announced with the `window` event.
+    pub fn take_guest_changes(&self) -> Vec<String> {
+        crate::guest_ask::take_saves()
+    }
+
     // ---- The player's small commands (commands.rs), under their Tauri names in camelCase.
 
     #[task]
@@ -905,6 +924,9 @@ pub fn main() {
     // The first player opens its guests' windows for them (guest_ask.rs). Without the socket (a
     // data folder with too long a name for one) a guest opens its own, from the settings on disk.
     if !crate::guest::is_guest() {
+        // This process has the storage file in memory from here on, and says so for as long as
+        // it lives: a guest writes into the file only when nobody does (guest_save.rs).
+        crate::guest_save::own_for_life(&commands::data_dir());
         let core = core.clone();
         // The folder may not be there yet (a first start): the engine makes it later, and a
         // socket that could not be bound now is not bound then.
