@@ -126,9 +126,9 @@ export function takeLaunchMagnet<R = string | null>(): Promise<R> {
 }
 
 /**
- * An action of the system's menu or window buttons, by its name. Feature `appMenu` is partial: the
- * host feeds this with `fullscreen` (the green button and AppKit's menu item on macOS) and `settings`
- * (the app menu's "Settings…" and its Cmd+comma, macOS).
+ * An action of the system's menu or window buttons, by its name (macOS): `fullscreen` from the green
+ * button and the View menu's item, and every item of the menu bar the host builds (`app_menu.rs`) by
+ * its id (`settings`, `open`, `win_ontop`, …), which `runMenuAction` (app-menu.ts) runs.
  */
 export const menuActions = signal<string>();
 export function onMenuAction(handler: (action: string) => void): () => void {
@@ -136,8 +136,8 @@ export function onMenuAction(handler: (action: string) => void): () => void {
 }
 
 /**
- * macOS: "Settings…" with Cmd+comma in the app's menu, titled in this language (`app_menu.rs` holds
- * the three titles). True once the item is there; while it is, the chord is the menu's and the page
+ * macOS: the menu bar built in this language (`app_menu.rs` holds the three tables), "Settings…" with
+ * Cmd+comma among its items. True once it is built; while it is, the chord is the menu's and the page
  * lets it go (`input.svelte.ts`). False on a host without the call (Windows, which has no menu bar)
  * and while the menu bar is not built yet.
  */

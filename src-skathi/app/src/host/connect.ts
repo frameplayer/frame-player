@@ -30,7 +30,7 @@ export function connectHostEvents(): void {
   // macOS: the green button and AppKit's menu item (fullscreen.rs), handed to the page's own command so
   // every way into fullscreen takes one path.
   mpv.on('fullscreen', () => menuActions.emit('fullscreen'));
-  // macOS: the app menu's "Settings…" and its Cmd+comma (app_menu.rs), to the page's one way in.
+  // macOS: an item of the menu bar by its id (app_menu.rs), "Settings…" and its Cmd+comma among them.
   mpv.on('menu', (p) => menuActions.emit(String(p?.id ?? '')));
   mpv.on('topbar', (payload) => titleBarAtTop.emit(!!payload?.on));
   // macOS: a live resize by the pointer (live_resize.rs), which hides the bars for its length.

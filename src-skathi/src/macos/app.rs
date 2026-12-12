@@ -392,10 +392,16 @@ impl MpvModule {
         self.fs_queued() && crate::fullscreen::kind_env().is_none()
     }
 
-    /// "Settings…" with Cmd+comma in the app's menu, titled in the page's language (`ru`, `en`, `zh`;
-    /// app_menu.rs). The page's thread. False while the menu bar is not built yet.
+    /// The menu bar built in the page's language (`ru`, `en`, `zh`; app_menu.rs), "Settings…" with
+    /// Cmd+comma among its items. The page's thread. False while the menu bar is not built yet.
     pub fn app_menu(&self, lang: String) -> bool {
         crate::app_menu::set_language(&lang)
+    }
+
+    /// The window settings' check marks in the View menu, which the page owns (app_menu.rs). The page's
+    /// thread, which is the main one AppKit wants.
+    pub fn app_menu_checks(&self, remember: bool, fit_to_video: bool, video_size: bool, always_on_top: bool, snap_mini: bool) {
+        crate::app_menu::set_checks(remember, fit_to_video, video_size, always_on_top, snap_mini);
     }
 
     /// The settings' own window (`host/settings-window.ts`): `front`, `raise` (fullscreen.rs
@@ -996,11 +1002,12 @@ pub fn main() {
                     let _ = ui.emit_to("mpv", "fullscreen", &serde_json::json!({}));
                 }
             }));
-            // The app menu's "Settings…" and its Cmd+comma (app_menu.rs), handed to the page's one way in.
+            // The menu bar's items (app_menu.rs): each sends its id to the page's `runMenuAction`, "Settings…"
+            // and its Cmd+comma among them, to the page's one way in.
             let ui = core.clone();
-            crate::app_menu::on_settings(Box::new(move || {
+            crate::app_menu::on_action(Box::new(move |id| {
                 if let Some(ui) = ui.ui.get() {
-                    let _ = ui.emit_to("mpv", "menu", &serde_json::json!({ "id": "settings" }));
+                    let _ = ui.emit_to("mpv", "menu", &serde_json::json!({ "id": id }));
                 }
             }));
             // The title bar of fullscreen without a Space, shown at the top edge (fullscreen.rs `on_bar`).

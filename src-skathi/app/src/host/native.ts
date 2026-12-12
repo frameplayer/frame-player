@@ -98,6 +98,8 @@ export interface OptionalCalls {
   thumbShow(path: string, pos: number, exact: boolean, seq: number, crop: number[]): Promise<number>;
   /** macOS: "Settings…" with Cmd+comma in the app's menu, titled in this language; false while there is no menu bar. */
   appMenu(lang: string): boolean;
+  /** macOS: the View menu's check marks for the window settings (app_menu.rs), kept across a rebuild in another language. */
+  appMenuChecks(remember: boolean, fitToVideo: boolean, videoSize: boolean, alwaysOnTop: boolean, snapMini: boolean): void;
   /**
    * The mini player's way in or out, the frame animated with the picture held (the host's morph.rs). CSS px, `y`
    * down from the primary screen's top (Windows: of the virtual screen, the outer frame); `corner`: the bottom right

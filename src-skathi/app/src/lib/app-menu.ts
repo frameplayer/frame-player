@@ -1,7 +1,7 @@
 /**
- * What the native menu bar asks for (`frameplayer://menu`, macOS — the items
- * are built in `macos_menu.rs`), answered with the same verbs the buttons and
- * the hotkeys use. Out of the page's script: it is a table from an item's id to
+ * What the native menu bar asks for (the `menu` event, macOS: the items are
+ * built in the host's `app_menu.{rs,m}`), answered with the same verbs the
+ * buttons and the hotkeys use. Out of the page's script: it is a table from an item's id to
  * a call, and nothing in it is the page's.
  */
 

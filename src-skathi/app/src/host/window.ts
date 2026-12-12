@@ -625,9 +625,11 @@ export function setVeilColor(_color: string): Promise<void> {
   return notYet('veilWindow', 'window.veilColor');
 }
 
-/** Feature `appMenu`: the macOS menu's check marks. */
-export function syncWindowMenu<R = void>(_checks: { remember: boolean; fitToVideo: boolean; videoSize: unknown; alwaysOnTop: boolean; snapMini: boolean }): Promise<R> {
-  return notYet('appMenu', 'window.syncMenu');
+/** macOS: the View menu's check marks for the window settings, which the page owns (app_menu.rs); nothing elsewhere. */
+export function syncWindowMenu(checks: { remember: boolean; fitToVideo: boolean; videoSize: unknown; alwaysOnTop: boolean; snapMini: boolean }): Promise<void> {
+  return call('window.syncMenu', () => {
+    optional.appMenuChecks?.(!!checks.remember, !!checks.fitToVideo, !!checks.videoSize, !!checks.alwaysOnTop, !!checks.snapMini);
+  });
 }
 
 /** macOS: a live resize by the pointer began (`true`) or ended; the host feeds it (`connectHostEvents`). */
