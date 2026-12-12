@@ -45,6 +45,12 @@ describe("the room's panel", () => {
     expect(low.sideLow).toBe(low.side);
   });
 
+  it('stands the skip button beside it when it takes the window over a bar dragged high', () => {
+    const high = roomFit(1280, 720, 44, 572, 16, true);
+    expect(high).toMatchObject({ top: 8, bottom: 8 });
+    expect(high.sideLow).toBe(high.side);
+  });
+
   it('has the window to itself in the smallest mini player', () => {
     expect(roomFit(240, 135, 0, 75, 0)).toMatchObject({ top: 8, bottom: 8, sheet: true });
   });

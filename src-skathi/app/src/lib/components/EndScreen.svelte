@@ -43,7 +43,7 @@
 
   let { prev, next, counting, left, seq, away, oncancel, onopen, onreplay, onhide }: Props = $props();
 
-  const size = $derived(endSize(bars.windowW - Math.max(0, bars.side - END_MARGIN_X), bars.windowPx, chrome.topBarPx, bars.reach));
+  const size = $derived(endSize(bars.windowW - Math.max(0, bars.side - END_MARGIN_X), bars.windowPx, chrome.topBarPx, bars.floor));
   // Escape is reserved rather than bindable, so the key is spelled out here
   // instead of coming from `hint()`.
   const hideTip = $derived(t('osc.with_key', { label: t('end.hide_tip'), key: keyLabel('Escape') }));
@@ -58,7 +58,7 @@
 
 <div
   class="overlay endscreen afloat"
-  style="--top: {chrome.topBarPx}px; --bottom: {bars.reach}px; --card: {size.card}px; --replay: {size.replay}px; --row-gap: {size.gap}px; --below: {size.below}px"
+  style="--top: {chrome.topBarPx}px; --bottom: {bars.floor}px; --card: {size.card}px; --replay: {size.replay}px; --row-gap: {size.gap}px; --below: {size.below}px"
   role="presentation"
   data-drag-surface
   onclick={() => {

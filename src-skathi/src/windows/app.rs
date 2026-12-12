@@ -178,6 +178,12 @@ impl MpvModule {
         mpv::upscalers::system_upscalers_active().to_json()
     }
 
+    /// backdrop.rs: how much of the picture's bottom the glass is given, CSS px, for a floating control bar
+    /// dragged up the window (the strip's own height still the least of it).
+    pub fn glass_strip(&self, css: u32) {
+        crate::backdrop::set_strip_want(css);
+    }
+
     pub fn double_click_time(&self) -> u32 {
         sys::double_click_ms()
     }
@@ -285,6 +291,14 @@ impl MpvModule {
     #[task]
     pub fn shell_handler_state(&self) -> String {
         shell::exe().map_or(shell::Ownership::None, |exe| shell::ownership(&exe)).as_str().to_string()
+    }
+
+    /// Other video players on this machine for onboarding's first-player step (players.rs): the
+    /// known ones installed or opening video now, each with its own icon. A task: LaunchServices
+    /// or the registry, and an icon drawn per player.
+    #[task]
+    pub fn detect_players(&self) -> Value {
+        crate::players::detect()
     }
 
     /// A portable copy's switch: register it for the file types, or take that back (shell.rs `set`).

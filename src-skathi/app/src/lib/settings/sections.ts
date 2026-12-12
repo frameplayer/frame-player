@@ -71,6 +71,7 @@ function card(section: SectionId, group: MessageKey, rows: readonly Short[]): Ro
 
 export const ROWS: readonly RowDef[] = [
   ...card('general', 'sec.interface', [['set.language']]),
+  ...card('general', 'sec.preset', [['set.preset', ['set.preset_hint']]]),
   ...card('general', 'sec.window', [
     ['ctx.win_remember'],
     ['ctx.win_fit', ['set.win_fit_hint', 'ctx.win_fit_shape', 'ctx.win_fit_size']],
@@ -106,6 +107,7 @@ export const ROWS: readonly RowDef[] = [
     ['look.theme', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
     ['look.accent', ['accent.system', 'accent.own', 'accent.violet', 'accent.orange', 'accent.blue', 'accent.cyan', 'accent.emerald', 'accent.red', 'accent.fuchsia', 'accent.white'], 'panel'],
     ['look.bar', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
+    ['look.width', ['look.width_full', 'look.width_floating'], 'panel'],
     ['look.preview', ['set.preview_place_hint'], 'panel'],
     ['look.preview_text', ['look.preview_text_stacked', 'look.preview_text_row'], 'panel'],
     ['look.drag_preview', [], 'panel'],

@@ -18,6 +18,7 @@ describe('following', () => {
     expect(resolve({})).toEqual({
       theme: 'glass',
       bar: 'glass',
+      width: 'full',
       preview: 'above',
       transport: 'centered',
       density: 'regular',
@@ -28,6 +29,7 @@ describe('following', () => {
     expect(resolve({ theme: 'minimal' })).toEqual({
       theme: 'minimal',
       bar: 'minimal',
+      width: 'full',
       preview: 'above',
       transport: 'centered',
       density: 'regular',
@@ -120,13 +122,41 @@ describe('what a bar cannot show', () => {
     expect(resolve({}, caps)).toEqual({
       theme: 'minimal',
       bar: 'minimal',
+      width: 'full',
       preview: 'above',
       transport: 'centered',
       density: 'regular',
     });
     expect(
-      resolve({ theme: 'glass', bar: 'matte', preview: 'near', transport: 'left', density: 'compact' }, caps),
-    ).toEqual({ theme: 'minimal', bar: 'minimal', preview: 'above', transport: 'centered', density: 'regular' });
+      resolve({ theme: 'glass', bar: 'matte', width: 'floating', preview: 'near', transport: 'left', density: 'compact' }, caps),
+    ).toEqual({ theme: 'minimal', bar: 'minimal', width: 'full', preview: 'above', transport: 'centered', density: 'regular' });
+  });
+});
+
+describe('the floating bar', () => {
+  it('is a panel of its own: under glass and matte, not under the classic bar', () => {
+    expect(available('width', 'floating', 'glass', { panel: true })).toBe(true);
+    expect(available('width', 'floating', 'matte', { panel: true })).toBe(true);
+    expect(available('width', 'floating', 'minimal', { panel: true })).toBe(false);
+    expect(available('width', 'floating', 'glass', { panel: false })).toBe(false);
+    expect(available('width', 'full', 'minimal', { panel: true })).toBe(true);
+  });
+
+  it('is compact until the density is picked', () => {
+    expect(resolve({ width: 'floating' })).toMatchObject({ width: 'floating', density: 'compact' });
+    expect(resolve({ width: 'floating', density: 'regular' })).toMatchObject({ width: 'floating', density: 'regular' });
+    expect(followed({ width: 'floating', density: 'regular' }, 'density')).toBe('compact');
+  });
+
+  it('kept through the classic bar and back: the pick waits for a bar that has it', () => {
+    const picks: Picks = { width: 'floating' };
+    expect(resolve(withPick(picks, 'theme', 'minimal'))).toMatchObject({ bar: 'minimal', width: 'full', density: 'regular' });
+    expect(resolve(withPick(picks, 'theme', 'matte'))).toMatchObject({ bar: 'matte', width: 'floating', density: 'compact' });
+  });
+
+  it('is stored and read back', () => {
+    expect(parsePicks(serializePicks({ width: 'floating' }))).toEqual({ width: 'floating' });
+    expect(parsePicks('{"width":"narrow"}')).toEqual({});
   });
 });
 

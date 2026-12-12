@@ -43,6 +43,19 @@
   import { announce, setNewsEnabled } from '$lib/announce.svelte';
   import { onMount } from 'svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
+  import { customCount, resetAll } from '$lib/keys.svelte';
+  import { PLAYER_NAMES, presetsFor } from '$lib/presets';
+  import { changedFromPreset, choosePreset, presets, resetToPreset } from '$lib/presets.svelte';
+
+  /// The presets this system offers (`presets.ts`); a stored one of the other system is shown as none.
+  const PRESETS_HERE = presetsFor(IS_MAC ? 'mac' : 'win');
+  /// What the viewer has made their own on top of the preset: settings, and actions with their own keys.
+  const own = $derived(changedFromPreset().length + customCount());
+
+  function backToPreset() {
+    resetToPreset();
+    resetAll();
+  }
 
   // Read whenever the page opens: another application, or the viewer in Finder, may have taken a
   // type since the last look.
@@ -86,6 +99,29 @@
       {#each LANGUAGES as l (l.id)}
         <button class="segopt" class:sel={locale() === l.id} lang={l.lang} onclick={() => chooseLocale(l.id)}>
           {l.name}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+</div>
+
+<!-- The player the viewer is used to (ROADMAP-v2, V2-7): its keys under the editor's, its click,
+     wheel, steps and ceiling where the viewer has not changed them. Chosen in onboarding too. -->
+<div class="set-group">{t('sec.preset')}</div>
+<div class="set-panel">
+  <SettingRow id="set.preset" hint={t('set.preset_hint')}>
+    {#snippet more()}
+      {#if own > 0}
+        <div class="setting-hint">
+          {t('set.preset_own', { n: own })}
+          <button class="preset-reset" onclick={backToPreset}>{t('set.preset_reset', { player: PLAYER_NAMES[presets.id] })}</button>
+        </div>
+      {/if}
+    {/snippet}
+    <div class="segmented">
+      {#each PRESETS_HERE as p (p.id)}
+        <button class="segopt" class:sel={presets.id === p.id} aria-pressed={presets.id === p.id} onclick={() => choosePreset(p.id)}>
+          {PLAYER_NAMES[p.id]}
         </button>
       {/each}
     </div>
@@ -298,6 +334,20 @@
 {/if}
 
 <style>
+  .preset-reset {
+    padding: 0;
+    margin-left: 6px;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .preset-reset:hover {
+    text-decoration: underline;
+  }
+
   .default-is {
     color: var(--fg2);
     font-size: 13px;

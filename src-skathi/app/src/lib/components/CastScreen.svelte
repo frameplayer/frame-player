@@ -142,7 +142,7 @@
     align-items: center;
     gap: 9px;
     max-width: 100%;
-    padding: var(--top-reach, 48px) 40px var(--bar-reach, 98px);
+    padding: var(--top-reach, 48px) 40px var(--bar-floor, 98px);
     color: var(--fg);
     text-align: center;
   }

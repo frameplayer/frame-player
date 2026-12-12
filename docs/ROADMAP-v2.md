@@ -403,6 +403,58 @@ The controls layout, linked with the theme in onboarding, stays a separate
 choice: it says where the groups stand, this says what is in them. Changing the
 layout keeps the viewer's buttons. A preset (V2-7) does not touch either.
 
+### V2-33. A floating control bar that the viewer can move (done, 2026-12-12; Windows and the hover preview of a bar dragged high open)
+
+An option beside the bar's style, as IINA and Infuse have it: a panel of its
+own width in the middle of the window instead of one across it, which the
+viewer can drag. The owner's decisions of 2026-12-12, from a research page of
+the other players and a mock (IINA's source: 460 pt wide, 67 high, 24 pt buttons,
+its place kept as shares of the window; VLC 3's fullscreen panel: 480 by 84, its
+frame kept in pixels; mpv's `box` layout: 550 units, not movable; Infuse: movable,
+kept across launches since 8.5.10, no reset):
+
+- **A choice of its own, "Bar width": full or floating**, for the glass and the
+  matte bar; the classic bar has no panel to make narrower, so it is not offered
+  there (`appearance.ts`, `width`). A floating bar is **compact** until the
+  density is picked by hand.
+- **Its measures:** 520 wide compact (560 with the times above the seekbar),
+  never wider than the window less 16px a side; buttons 32x32 with 2px between
+  them, glyphs 20, play 38 wide with its 28 glyph; about 72 high. A lighter bar
+  than the one across the window, whose buttons are 42x36. Four buttons on the
+  right before the rest fold under the gear.
+- **Onboarding:** no new row. The density's switch becomes one row of three,
+  "Regular / Compact / Floating", as tall as the switch where it fits on one line
+  (English, Chinese); in Russian the three go under the label. The settings keep
+  the width and the density apart.
+- **Dragging:** by the bar's background (a press on a button, the seekbar or a
+  menu is theirs), from 4px. One place for the whole app, window and fullscreen,
+  kept across launches. Kept as shares of the **free travel**, not of the window,
+  so a bar put against an edge stays there in any window; while it stands near
+  the bottom (under 48px) its gap is kept in pixels. Held inside the window and
+  under the title bar, and the held place is not written back. Snaps to the
+  middle line and to the home gap (8px). A double click on the background or the
+  context menu's "Put the bar back" returns it home. `bar-place.ts`.
+- **What stands against it:** the skip button over its right end; the menus at
+  its right edge, and under it when it stands high; the subtitles lifted over it
+  only while it is in the window's lower 35 % (`bars.floor`), the end screen, the
+  audio and cast screens and the room's panel likewise. The glass's picture
+  rectangle is written again at the drag's release, not per move.
+- **The glass's strip.** The host hands the glass only the picture's bottom
+  320 CSS px (backdrop.rs, both systems); a bar standing higher asks for a strip
+  up to its top and the effect's reach (`glass_strip`, `stripFor`), the whole
+  picture over a drag, and the strip's own height again for a bar across the
+  window.
+- **A tick at the guides.** Skathi's `appHaptics` alignment pattern as a guide
+  takes hold (the middle line, the home gap), as IINA's bar gives one; a Force
+  Touch trackpad on a Mac, a haptic touchpad or pen on Windows.
+
+Run on Windows 2026-12-12 (150 %): the glass over a bar at the top shows the
+picture playing and paused, the drag and its limits, the restart and the double
+click hold; the Russian size row wraps there, so onboarding's Russian row of
+`onboarding-size.ts` is its own; Skathi has no `grab` hand on Windows, so the bar
+shows `move`. Open: the seek preview of a bar dragged to the top opens upwards
+still (over the title bar).
+
 ### The start screen's layout (decided 2026-12-02)
 
 The viewer chooses one of three in Appearance: **centre and rail** (the
@@ -1471,7 +1523,31 @@ a deadline that a slow swarm runs out. Not built.
 
 ## Presets
 
-### V2-7. Presets: "close to VLC", "close to mpv", … (planned)
+### V2-7. Presets: "close to VLC", "close to mpv", … (done)
+
+**Where it stands (2026-12-12):** built (`lib/presets.ts`, `lib/presets.svelte.ts`, `src/players.rs`).
+Frame Player, mpv, VLC (its own macOS keys), YouTube on both systems, MPC-HC on Windows, IINA on macOS;
+a system shows only its own. Chosen in onboarding's "Your usual player" step (V2-9) and in Settings →
+General. What a preset sets: the keys, the click and the double click, the wheel, the short and the long
+seek step, and whether the volume goes past 100 %. Every value was read from the player's source on
+that day (the files listed under "Rules"; YouTube's click and wheel are not on its page and are the
+common knowledge). Not built: PotPlayer (to be checked against the program on a PC first), the
+"changed from the preset" mark per row (the settings say how many settings and keys differ, and put
+them all back), the volume step, resume and screenshot format.
+
+**The layer without V2-3's file.** The keys are the hotkey table's defaults while a preset is chosen,
+so the viewer's overrides stay on top of any preset; a behaviour is the viewer's own where it differs
+from the preset's value, and switching presets moves only what still has the old preset's value. So
+the three layers hold without a settings file of their own; a value the viewer set by hand to exactly
+the preset's own is not told apart from the preset's, and follows the next preset.
+
+**Detecting the viewer's player** (`src/players.rs`, read only, never logged or sent): version 1's data
+first (its card, this player's preset with version 1's values on top and the import); then the player
+a `.mkv` or `.mp4` opens in now (LaunchServices; Windows' `UserChoice`); then the most particular one
+installed (IINA, mpv, MPC-HC, VLC: VLC is often installed just in case). A card shows the icon the
+player's own installation has, read from it at that moment: no other player's artwork ships with this
+one.
+
 
 A viewer coming from another player chooses a preset: once on first run
 (V2-9), and at any time later in the settings. The preset sets the defaults
@@ -1532,6 +1608,9 @@ We follow VS Code.
 
 ### V2-8. Importing another player's configuration (considered)
 
+Wanted later (the owner, 2026-12-12), now that V2-7 exists: onboarding's card for a player found on the
+machine is where it would be offered.
+
 The VS Code analogue is "Migrate Keyboard Shortcuts from…". Read the viewer's
 actual mpv `input.conf` / `mpv.conf`, or VLC's `vlcrc` hotkeys, and turn it
 into overrides on top of the matching preset. Worth it only after V2-7 exists,
@@ -1541,11 +1620,14 @@ and only for the formats whose meaning is unambiguous.
 
 ### V2-9. The welcome screen (done)
 
-**Where it stands (2026-12-09):** built (`Onboarding.svelte`, `onboarding-steps.ts`) in a shape of its own: the
-look and the accent in one panel with the language as a control of it, the import of version 1's data when there
-is some (built 2026-12-11 without the torrents: `docs/v2-beta-release.md`, "Migration", "Where it stands"), the habits
-people differ on, and what to know before the first film. Not in it, against the plan below:
-the preset (V2-7 is not built), file types, and the privacy step, which arrives with V2-24 and V2-25.
+**Where it stands (2026-12-12):** built (`Onboarding.svelte`, `onboarding-steps.ts`) in a shape of its own: the
+look and the accent in one panel with the language as a control of it; the viewer's usual player (V2-7), a card per
+preset with the players found on the machine first and version 1 at the head when its data is there, whose card
+opens the import (built 2026-12-11 without the torrents: `docs/v2-beta-release.md`, "Migration", "Where it stands")
+that runs at the last step's button; the habits people differ on, already as the chosen player has them; and what
+to know before the first film. Four steps for everybody, version 1's viewers included (the owner, 2026-12-12: the
+habits stay for them too). Not in it, against the plan below: file types (macOS has the default-app switch on the
+last step), and the privacy step, which arrives with V2-24 and V2-25.
 
 Shown once after installation, and again in a shorter form after a version
 that adds a step.

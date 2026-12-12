@@ -530,6 +530,100 @@
   :global(html[data-glass][data-bar^='v1'][data-density='compact'] .player:not(.mini) .osc .controls) {
     margin-top: 2px;
   }
+  /* The floating bar (appearance.ts `width`; its box, `left`, `bottom` and `width`, is written on the
+     element by bar-place.svelte.ts): a panel of its own width, so a lighter one than the bar across the
+     window, as the owner chose from the mock of 2026-12-12. Buttons 32x32 with 2px between them (36 and
+     6 across the window), glyphs 20, play 38x32 with its 28 glyph, fullscreen 24 (20 x 1.2, as across
+     the window); 16px at the sides. Compact, its default (appearance.ts): 12px over the seekbar's line
+     and 5 under the row, which is about 15 seen from the edge to the digits' tops and 14 from the
+     glyphs' bottoms (measured at 2x: the seekbar's band and the button's air are the rest); 520 wide,
+     72 high. With the times above the seekbar, 12px over them.
+     The row's two end glyphs end on the seekbar's ends, as across the window (`--hang-*`):
+       the speaker,   3 units in: (32 - 20) / 2 + 20 * 3 / 24 = 8.5
+       fullscreen,    5 units in: (32 - 24) / 2 + 24 * 5 / 24 = 9
+       previous first, 6 units in: (26 - 20) / 2 + 20 * 6 / 24 = 8
+     taken to a whole pixel. Not in the mini player, which has no row. */
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc) {
+    --pad-x: 16px;
+    --pad-b: 7px;
+    --hang-l: 8px;
+    --hang-r: 9px;
+    --bar-head: 36px; /* 1 + 12 + 17 + 6 */
+    padding: 12px var(--pad-x) var(--pad-b);
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'][data-density='compact'] .player:not(.mini) .osc) {
+    --pad-b: 5px;
+    --bar-head: 13px; /* 1 + 12 */
+    padding: 12px var(--pad-x) var(--pad-b);
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster) {
+    gap: 2px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button) {
+    width: 32px;
+    height: 32px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button svg) {
+    width: 20px;
+    height: 20px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button.play) {
+    width: 38px;
+    height: 32px;
+  }
+  /* The volume's slider shorter by the bar's narrower measure (Controls.svelte reads its width, so the fold
+     counts it). */
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .volumebar) {
+    width: 64px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button.play svg) {
+    width: 28px;
+    height: 28px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button.fs svg) {
+    width: 24px;
+    height: 24px;
+  }
+  /* The leveling button keeps its own narrow box (Controls.svelte), the speed its width by its text. */
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button.leveling) {
+    width: 28px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls button.speed) {
+    height: 32px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .volpop) {
+    width: 32px;
+  }
+  /* The transport first keeps its glyph-sized boxes (above), at this bar's glyph. */
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'][data-transport='left'] .player:not(.mini) .osc .controls .cl-center > button) {
+    width: 26px;
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'][data-transport='left'] .player:not(.mini) .osc .controls .cl-center > button.play) {
+    width: 30px;
+  }
+  /* The volume after the transport: the same rhythm, closer. */
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'][data-transport='left'] .player:not(.mini) .osc .controls .cl-left) {
+    margin-left: 10px;
+  }
+  /* The bar's menus line up with its own right edge, not the window's line. A bar dragged high opens
+     them under it (bar-place.svelte.ts `menusBelow`), into the room it has there. */
+  :global(html[data-width='floating'] .player:not(.mini) .osc .menu) {
+    right: 0;
+  }
+  :global(html[data-width='floating'] .player:not(.mini) .osc.below .menu) {
+    top: calc(100% + 12px);
+    bottom: auto;
+    max-height: min(var(--menu-cap), calc(var(--bar-below, 98px) - 44px));
+  }
+  /* The speed's and the volume's popups too, hung from their buttons: the way between the button and
+     the plate moves to the plate's top. */
+  :global(html[data-width='floating'] .player:not(.mini) .osc.below .speedpop),
+  :global(html[data-width='floating'] .player:not(.mini) .osc.below .volpop) {
+    top: 100%;
+    bottom: auto;
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
   /* glass8: FPUI_GLASS_CONTROLS=clean: no text or icon shadows in the glass bar (the glass gives the
      contrast), and a disabled control is the same colour at 35 % rather than a fixed grey, so it
      fits a bright and a dark picture alike; 50 % since 2026-12-02. */
