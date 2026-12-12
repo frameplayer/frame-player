@@ -34,7 +34,7 @@ import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { type Attempt, latest } from './latest';
 import { isNetworkSource, isSong, player, skipKind, type TrackWish } from './player.svelte';
-import { noteCleared, noteForgotten, unnoteForgotten } from './import-v1/forgotten';
+import { FORGOTTEN_KEY, noteCleared, noteForgotten, parseForgotten, unnoteForgotten } from './import-v1/forgotten';
 import { forgetInPending } from './import-v1/pending';
 import { neighbours, type RecentItem } from './recents';
 import { creditsOf } from './skip-detect.svelte';
@@ -1842,12 +1842,28 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
  * store travels as its entries.
  */
 export function keepsGuestEntry(key: string, id: string, entry?: unknown): boolean {
+  // The links opened have no folder to be excluded by, and are history all the same.
+  if (key === LINKS_KEY) return history.prefs.enabled;
   if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
   if (!history.prefs.enabled || id === '' || isPrivatePath(id)) return false;
   // Recorded before the history was cleared here, and still on its way when it was: it is part
   // of what was cleared, not something watched since.
   const ts = (entry as { ts?: unknown } | null | undefined)?.ts;
-  return !(typeof ts === 'number' && ts < clearedAt);
+  if (typeof ts !== 'number') return true;
+  // In this window's memory, and as it was written down: a player started since the clear, or
+  // one that took the listening over, knows of it from the storage.
+  let cleared = clearedAt;
+  try {
+    cleared = Math.max(cleared, parseForgotten(localStorage.getItem(FORGOTTEN_KEY)).cleared);
+  } catch {
+    // storage unavailable: what this window remembers
+  }
+  return ts >= cleared;
+}
+
+/** The keys of what was watched that is a list and not entries about videos (guest-save.ts). */
+export function historyListKeys(): string[] {
+  return [LINKS_KEY];
 }
 
 /** The keys of the stores about videos, for an additional window to say which of its changes are (guest-save.ts). */

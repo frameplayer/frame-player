@@ -219,7 +219,7 @@ pub fn take_saves() -> Vec<String> {
 
 /// One line there, one line back. `None`: nobody listens.
 fn exchange(path: &Path, line: &str, wait: Option<Duration>) -> Option<Result<(), String>> {
-    let stream = match connect(path)? {
+    let stream = match connect(path, wait)? {
         Ok(stream) => stream,
         // There, and not taking connections (Windows: every instance of its pipe busy for seconds).
         Err(e) => return Some(Err(format!("the first player could not be reached: {e}"))),
@@ -297,8 +297,8 @@ mod unix {
         Ok(Some(Listener(listener)))
     }
 
-    /// `None`: nobody listens there.
-    pub fn connect(path: &Path) -> Option<std::io::Result<Stream>> {
+    /// `None`: nobody listens there. (A socket connects or does not, at once: `wait` is the pipe's.)
+    pub fn connect(path: &Path, _wait: Option<std::time::Duration>) -> Option<std::io::Result<Stream>> {
         UnixStream::connect(path).ok().map(Ok)
     }
 }
@@ -525,8 +525,9 @@ mod pipe {
     /// `None`: this user's player does not listen there (no such pipe, one this user may not
     /// open, or one served by somebody else: `ours`). Opened for identification only: whatever
     /// serves the pipe learns who the guest is and can do nothing in its name.
-    pub fn connect(path: &Path) -> Option<std::io::Result<Stream>> {
-        let deadline = Instant::now() + BUSY;
+    /// `wait`: how long at most for a free instance, when the caller has less time than `BUSY`.
+    pub fn connect(path: &Path, wait: Option<Duration>) -> Option<std::io::Result<Stream>> {
+        let deadline = Instant::now() + wait.map_or(BUSY, |wait| wait.min(BUSY));
         loop {
             match std::fs::OpenOptions::new().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION).open(path) {
                 Ok(stream) if ours(&stream) => return Some(Ok(stream)),
@@ -633,7 +634,7 @@ mod tests {
         let limit = Duration::from_millis(300);
         // Sends nothing, then half a line: the read ends, with an error or with what came.
         for sent in ["", "[\"half"] {
-            let mut guest = connect(&path).unwrap().unwrap();
+            let mut guest = connect(&path, None).unwrap().unwrap();
             let served = guests.next().unwrap();
             guest.write_all(sent.as_bytes()).unwrap();
             // Should the deadline not hold, the guest's end closes and the test fails, not hangs.
@@ -648,7 +649,7 @@ mod tests {
             assert!(read.is_err() || !line.ends_with('\n'), "no whole line came: {read:?} {line:?}");
         }
         // Never reads its answer: the flush that waits for it ends.
-        let guest = connect(&path).unwrap().unwrap();
+        let guest = connect(&path, None).unwrap().unwrap();
         let served = guests.next().unwrap();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(6));

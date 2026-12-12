@@ -142,6 +142,7 @@ fn strings(value: &Value) -> impl Iterator<Item = &str> {
 
 fn merge(entries: &mut Vec<Value>, batch: &Value) {
     let stores: Vec<&str> = strings(&batch["stores"]).collect();
+    let lists: Vec<&str> = strings(&batch["lists"]).collect();
     let changes: Vec<&Value> = batch["changes"].as_array().into_iter().flatten().collect();
     // The rules first: what else is in the batch is judged by them as they then are.
     for change in &changes {
@@ -152,6 +153,9 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
     let rules = changes.iter().find_map(|change| change["p"].as_object().and(change["k"].as_str()));
     let rules = object_of(entries, rules.unwrap_or("frameplayer.history")).unwrap_or_default();
     let rules = Rules { on: rules.get("enabled").and_then(Value::as_bool).unwrap_or(true), excluded: rules.get("excluded").map(|e| strings(e).map(str::to_owned).collect()).unwrap_or_default() };
+    // When the history was last cleared there: what was recorded before it is part of what went.
+    let cleared = object_of(entries, "frameplayer.forgotten").and_then(|f| f.get("cleared").and_then(Value::as_f64)).unwrap_or(0.0);
+    let since_clear = |entry: &Value| entry.get("ts").and_then(Value::as_f64).is_none_or(|ts| ts >= cleared);
     for change in changes {
         let Some(key) = change["k"].as_str() else { continue };
         let about_videos = stores.contains(&key);
@@ -159,7 +163,7 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
             // The value as it is now, when it is an object; anything else gives way to the entries.
             let mut map = object_of(entries, key).unwrap_or_default();
             for (id, entry) in patch {
-                if !about_videos || rules.keeps(id) {
+                if !about_videos || (rules.keeps(id) && since_clear(entry)) {
                     map.insert(id.clone(), entry.clone());
                 }
             }
@@ -169,6 +173,8 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
             put(entries, key, Some(Value::Object(map).to_string()));
         } else if change["p"].is_null() {
             match change["v"].as_str() {
+                // A list of what was watched (the links opened) is kept only while the history is on.
+                Some(_) if lists.contains(&key) && !rules.on => {}
                 Some(value) if !about_videos => put(entries, key, Some(value.to_owned())),
                 // A store about videos travels as its entries, each judged by the rules; one
                 // handed over whole has nothing to be judged by, and is not written.
@@ -200,6 +206,14 @@ fn rule(entries: &mut Vec<Value>, key: &str, change: &Map<String, Value>, stores
     }
     let inside = |id: &str| added.iter().any(|dir| crate::thumbs::path_under(id, dir));
     for store in stores {
+        // A bare list of paths (an older version's shape of the downloaded subtitles).
+        if let Some(Value::Array(list)) = value_of(entries, store).and_then(|raw| serde_json::from_str(raw).ok()) {
+            let kept: Vec<&Value> = list.iter().filter(|path| !path.as_str().is_some_and(inside)).collect();
+            if kept.len() != list.len() {
+                put(entries, store, Some(serde_json::json!(kept).to_string()));
+            }
+            continue;
+        }
         let Some(mut map) = object_of(entries, store) else { continue };
         // One object about one video (the snapshot a restart restores) goes whole.
         if map.get("path").and_then(Value::as_str).is_some_and(inside) {
@@ -279,6 +293,31 @@ mod tests {
         let positions: Value = serde_json::from_str(&stored(&dir, "positions").unwrap()).unwrap();
         assert_eq!(positions, serde_json::json!({ "/films/old.mkv": { "pos": 1 }, "/work/x.mkv": { "pos": 2 }, "/films/b.mkv": { "pos": 5 } }));
         assert!(stored(&dir, "prefs").unwrap().contains("/private/a.mkv"));
+        // What was recorded before the history was cleared there is not put back; a list of what
+        // was watched is not written while the history is off; a list of paths loses the folder's.
+        let before = serde_json::json!({ "format": FORMAT, "version": 1, "entries": [
+            ["frameplayer.history", r#"{"enabled":false,"excluded":[]}"#],
+            ["frameplayer.forgotten", r#"{"cleared":1000,"ids":{},"before":0}"#],
+            ["subs", r#"["/work/a.srt","/films/b.srt"]"#],
+        ] });
+        let other = scratch("rules-2");
+        std::fs::write(other.join(STORAGE), before.to_string()).unwrap();
+        let batch = serde_json::json!({ "stores": ["positions", "subs"], "lists": ["links"], "changes": [
+            { "k": "links", "v": r#"["https://example.com/a"]"# },
+            { "k": "frameplayer.history", "p": { "add": ["/work"], "del": [], "set": { "enabled": true } } },
+            { "k": "positions", "e": { "/films/old.mkv": { "pos": 1, "ts": 999 }, "/films/new.mkv": { "pos": 2, "ts": 1001 } }, "r": [] },
+        ] });
+        apply(&other, &batch.to_string()).unwrap();
+        assert_eq!(stored(&other, "links").as_deref(), Some(r#"["https://example.com/a"]"#), "the rules in the batch come first, and turn the history on");
+        assert_eq!(stored(&other, "positions").as_deref(), Some(r#"{"/films/new.mkv":{"pos":2,"ts":1001}}"#));
+        assert_eq!(stored(&other, "subs").as_deref(), Some(r#"["/films/b.srt"]"#));
+        let batch = serde_json::json!({ "stores": [], "lists": ["links"], "changes": [
+            { "k": "frameplayer.history", "p": { "add": [], "del": [], "set": { "enabled": false } } },
+            { "k": "links", "v": r#"["https://example.com/b"]"# },
+        ] });
+        apply(&other, &batch.to_string()).unwrap();
+        assert!(!stored(&other, "links").unwrap().contains("/b"));
+        let _ = std::fs::remove_dir_all(&other);
         // A store about videos handed over whole is not written, whatever it holds; its removal is.
         let batch = serde_json::json!({ "stores": ["positions", "subs"], "changes": [
             { "k": "positions", "v": r#"{"/private/a.mkv":{"pos":9}}"# },

@@ -71,7 +71,7 @@ describe('a value changed back while a send is under way', () => {
     const flying = m({ 'frameplayer.volume': '40', prefs: '{"a":1,"b":2}' });
     const now = m({ 'frameplayer.volume': '70', prefs: '{"a":1}' });
     expect(changesBetween(sure, now)).toEqual([]);
-    expect(changesFromEither(sure, flying, now)).toEqual([
+    expect(changesFromEither(sure, [flying], now)).toEqual([
       { k: 'frameplayer.volume', v: '70' },
       { k: 'prefs', e: {}, r: ['b'] },
     ]);
@@ -81,8 +81,28 @@ describe('a value changed back while a send is under way', () => {
     const sure = m({ prefs: '{"a":1}' });
     const flying = m({ prefs: '{"a":2,"b":2}' });
     const now = m({ prefs: '{"a":3}' });
-    expect(changesFromEither(sure, flying, now)).toEqual([{ k: 'prefs', e: { a: 3 }, r: ['b'] }]);
-    expect(changesFromEither(sure, null, now)).toEqual([{ k: 'prefs', e: { a: 3 }, r: [] }]);
+    expect(changesFromEither(sure, [flying], now)).toEqual([{ k: 'prefs', e: { a: 3 }, r: ['b'] }]);
+    expect(changesFromEither(sure, [], now)).toEqual([{ k: 'prefs', e: { a: 3 }, r: [] }]);
+  });
+});
+
+describe('sends that were not answered', () => {
+  it('are each remembered until one is: a value put back is sent, however many tries later', () => {
+    const sure = m({ 'frameplayer.volume': '70' });
+    const first = m({ 'frameplayer.volume': '40' });
+    const second = m({ 'frameplayer.volume': '70', 'frameplayer.loop': '1' });
+    const now = m({ 'frameplayer.volume': '70', 'frameplayer.loop': '1' });
+    expect(changesFromEither(sure, [first, second], now)).toEqual([
+      { k: 'frameplayer.loop', v: '1' },
+      { k: 'frameplayer.volume', v: '70' },
+    ]);
+  });
+
+  it('join the changes to the history rules: a folder either may have excluded is removed', () => {
+    const rules = (excluded: string[]) => m({ 'frameplayer.history': JSON.stringify({ enabled: true, excluded }) });
+    expect(changesFromEither(rules([]), [rules(['/a'])], rules(['/b']))).toEqual([
+      { k: 'frameplayer.history', p: { add: ['/b'], del: ['/a'], set: {} } },
+    ]);
   });
 });
 

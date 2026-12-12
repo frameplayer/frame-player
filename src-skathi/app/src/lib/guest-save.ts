@@ -32,6 +32,7 @@ import {
 import {
   adoptGuestHistoryRules,
   history,
+  historyListKeys,
   identifiedStoreKeys,
   keepsGuestEntry,
   loadRecent,
@@ -47,8 +48,12 @@ export type Change =
   | { k: string; e: Record<string, unknown>; r: string[] }
   | { k: string; p: GuestHistoryRules };
 
-/** What a window hands over at once: its changes, and which keys are stores about videos. */
-export type Batch = { stores: string[]; changes: Change[] };
+/**
+ * What a window hands over at once: its changes, which keys are stores about videos, and which are
+ * lists of what was watched that have no video to be judged by and are kept only while the
+ * history is on.
+ */
+export type Batch = { stores: string[]; lists: string[]; changes: Change[] };
 
 /**
  * What a window keeps to itself: where it stands, what it was about to restore, and what happens
@@ -352,39 +357,63 @@ const LOOK = 3000;
 let baseline: Map<string, string> | null = null;
 let sending = false;
 /**
- * What the first player may have besides the baseline: the storage as a send carried it that is
- * under way, or that was not answered in time and may have arrived all the same.
+ * What the first player may have besides the baseline: the storage as each send carried it that
+ * is under way, or that was not answered and may have arrived all the same. One stays here until
+ * a send that was worked out against it is answered.
  */
-let perhaps: Map<string, string> | null = null;
+let perhaps: Map<string, string>[] = [];
+/** More unanswered sends than this are a first player that is not there; the oldest are let go. */
+const PERHAPS = 8;
 
 /**
- * What to send so the first player has `now`, when it has `sure` and may also have `perhaps`: a
- * value changed and changed back while a send was under way differs from nothing in `sure`, and
- * would be left there as the send carried it. Exported for its test.
+ * What to send so the first player has `now`, when it has `sure` and may also have any of
+ * `perhaps`: a value changed and changed back while a send was under way differs from nothing in
+ * `sure`, and would be left there as the send carried it. Exported for its test.
  */
 export function changesFromEither(
   sure: ReadonlyMap<string, string>,
-  perhaps: ReadonlyMap<string, string> | null,
+  perhaps: readonly ReadonlyMap<string, string>[],
   now: ReadonlyMap<string, string>,
 ): Change[] {
   const changes = changesBetween(sure, now);
-  if (!perhaps) return changes;
-  for (const other of changesBetween(perhaps, now)) {
-    const at = changes.findIndex((change) => change.k === other.k);
-    const same = at < 0 ? undefined : changes[at];
-    if (!same) changes.push(other);
-    else if ('e' in same && 'e' in other) {
-      changes[at] = { k: same.k, e: { ...other.e, ...same.e }, r: [...new Set([...same.r, ...other.r])] };
+  for (const maybe of perhaps) {
+    for (const other of changesBetween(maybe, now)) {
+      const at = changes.findIndex((change) => change.k === other.k);
+      const same = at < 0 ? undefined : changes[at];
+      if (!same) changes.push(other);
+      else if ('e' in same && 'e' in other) {
+        changes[at] = { k: same.k, e: { ...other.e, ...same.e }, r: [...new Set([...same.r, ...other.r])] };
+      } else if ('p' in same && 'p' in other) {
+        // A folder one of them has excluded and `now` has not is removed, whichever had it.
+        changes[at] = {
+          k: same.k,
+          p: {
+            add: [...new Set([...same.p.add, ...other.p.add])],
+            del: [...new Set([...same.p.del, ...other.p.del])],
+            set: { ...other.p.set, ...same.p.set },
+          },
+        };
+      }
     }
   }
   return changes;
 }
 
-function unsent(): { now: Map<string, string>; batch: string } | null {
+type Unsent = { now: Map<string, string>; covers: Map<string, string>[]; batch: string };
+
+function unsent(): Unsent | null {
   if (!baseline) return null;
   const now = snapshot();
   const changes = changesFromEither(baseline, perhaps, now);
-  return changes.length ? { now, batch: JSON.stringify({ stores: identifiedStoreKeys(), changes } satisfies Batch) } : null;
+  if (!changes.length) return null;
+  const batch = { stores: identifiedStoreKeys(), lists: historyListKeys(), changes } satisfies Batch;
+  return { now, covers: [...perhaps], batch: JSON.stringify(batch) };
+}
+
+/** A send was answered: the first player has `sent.now`, whatever it had of what the send covered. */
+function answered(sent: Unsent): void {
+  baseline = sent.now;
+  perhaps = perhaps.filter((maybe) => maybe !== sent.now && !sent.covers.includes(maybe));
 }
 
 /** Sends what changed since the last time. Whether nothing is left unsent; one send at a time. */
@@ -393,14 +422,15 @@ async function sendGuestChanges(): Promise<boolean> {
   const next = unsent();
   if (!next) return true;
   sending = true;
-  perhaps = next.now;
+  // Sent or not is the host's answer: what was not taken is sent with the next change, and what
+  // this send carried stays in `perhaps`, since an answer that did not come is not a batch that
+  // did not. Not twice the same (a first player that does not listen is asked again and again).
+  const last = perhaps.at(-1);
+  if (!last || changesBetween(last, next.now).length) perhaps = [...perhaps.slice(1 - PERHAPS), next.now];
   try {
-    // Sent or not is the host's answer: what was not taken is sent with the next change, and
-    // stays in `perhaps`, since an answer that did not come in time is not a batch that did not.
     if (!(await saveGuestChanges(next.batch))) return false;
     // Unless the window closed meanwhile and sent it all (`sendGuestChangesNow`).
-    if (baseline) baseline = next.now;
-    if (perhaps === next.now) perhaps = null;
+    if (baseline) answered(next);
   } finally {
     sending = false;
   }
@@ -414,10 +444,7 @@ async function sendGuestChanges(): Promise<boolean> {
  */
 export function sendGuestChangesNow(): void {
   const next = unsent();
-  if (next && saveGuestChangesNow(next.batch)) {
-    baseline = next.now;
-    perhaps = null;
-  }
+  if (next && saveGuestChangesNow(next.batch)) answered(next);
 }
 
 /**
