@@ -126,6 +126,8 @@ export interface CatalogConfig {
   indexer: string;
   disabled: boolean;
   notice: string;
+  /// The document was read; false for the default every failure answers with.
+  read?: boolean;
 }
 
 export interface Release {
@@ -720,7 +722,7 @@ export async function openCatalog() {
   }).catch(() => false);
   // Only an answer counts: a failed configuration read leaves `suppressed` false, which is a
   // default, not the operator saying the catalog may run — and it withdraws an earlier answer.
-  catalog.configRead = !!config;
+  catalog.configRead = !!config?.read;
   if (!catalog.hasMeta || catalog.trending.length) {
     // Unconditionally, because the phase set above is now `loading` rather than
     // `idle` — the old guard tested for `idle` and would leave the skeletons up

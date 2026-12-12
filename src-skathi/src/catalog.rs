@@ -459,6 +459,10 @@ pub struct CatalogConfig {
     pub disabled: bool,
     #[serde(default)]
     pub notice: String,
+    /// The document was read. Every failure answers the default, which says "not disabled", so
+    /// the page needs this to tell an answer from none before it asks anything in the background.
+    #[serde(skip_deserializing)]
+    pub read: bool,
 }
 
 /// Read the configuration document.
@@ -489,7 +493,11 @@ pub async fn catalog_config(url: String) -> CatalogConfig {
     if !response.status().is_success() {
         return CatalogConfig::default();
     }
-    response.json().await.unwrap_or_default()
+    response
+        .json::<CatalogConfig>()
+        .await
+        .map(|config| CatalogConfig { read: true, ..config })
+        .unwrap_or_default()
 }
 
 // ---- The indexer -----------------------------------------------------------

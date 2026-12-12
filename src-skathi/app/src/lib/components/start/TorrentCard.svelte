@@ -39,8 +39,9 @@
   let { row, width, frame, art, resume, update, opening, busy, open, onOpen, onMenu }: Props = $props();
 
   /// The catalog picture again through the proxy after its CDN address failed (`proxiedImage`).
-  let retried = $state<{ from: string; to: string } | null>(null);
-  const shownArt = $derived(art && retried?.from === art ? retried.to : art);
+  /// Kept as the address that failed, so the retry follows whichever proxy road works now.
+  let failed = $state<string | null>(null);
+  const shownArt = $derived(art && failed === art ? (proxiedImage(art) ?? art) : art);
   const poster = $derived(frame ?? shownArt);
   /// The picture comes from TMDB's CDN or the proxy, so its loading is the catalog's evidence about
   /// the CDN (`notePosterOk`/`notePosterFailed`) as the grid's posters are; a history frame is not.
@@ -105,8 +106,7 @@
           onerror={() => {
             if (!fromCatalog || !art || shownArt !== art) return;
             notePosterFailed();
-            const to = proxiedImage(art);
-            if (to) retried = { from: art, to };
+            if (proxiedImage(art)) failed = art;
           }}
         />
       {:else}
