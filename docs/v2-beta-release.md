@@ -940,7 +940,10 @@ dictionaries):
 
 ### Where it stands (2026-12-11)
 
-Built, as onboarding's import step and Settings → General → "Import from Frame Player 1":
+Built, as onboarding's "Your usual player" step (version 1's card, since 2026-12-12: the import's
+switches open under it, and the import runs at the last step's button, so its restart ends the set-up
+instead of interrupting it) and Settings → General → "Import from Frame Player 1", which opens the
+import alone:
 
 - **Found**: the installed copy on both systems; on Windows also a portable copy, by the magnet
   candidacy's command or a folder the viewer chooses. The version is not read, so the screen says
@@ -955,7 +958,7 @@ Built, as onboarding's import step and Settings → General → "Import from Fra
   decided per key against a table of this player's defaults (`RULES`, `lib/import-v1/merge.ts`), and
   per field for a setting that is an object: a `seek.short` changed here does not keep version 1's
   `seek.long` out.
-  The merge runs at the next start, before the page reads its stores, and the import step restarts
+  The merge runs at the next start, before the page reads its stores, and the import restarts
   the player for it (`src-skathi/src/relaunch.rs`: Skathi's `app.restart` is not an embedder's, so the
   host starts itself again and the new process waits for the old one to end). Tombstones are a time per forgotten video, filed under a hash of its identity,
   and the time of the last clear (`frameplayer.forgotten`).

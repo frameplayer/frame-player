@@ -5,17 +5,12 @@ import { DICTS } from './i18n.svelte';
 import { ALL_STEPS, habitsPauseKey, moveStep, panelKey, stepsFor } from './onboarding-steps';
 
 describe("onboarding's steps", () => {
-  it('leave the import out while the host cannot', () => {
-    expect(stepsFor({ canImport: false, looks: true })).toEqual(['look', 'habits', 'done']);
-  });
-
-  it('have the import after the habits, once the host can', () => {
-    expect(stepsFor({ canImport: true, looks: true })).toEqual(['look', 'habits', 'import', 'done']);
+  it('ask where the viewer comes from before the habits, and the import is chosen there', () => {
+    expect(stepsFor({ looks: true })).toEqual(['look', 'from', 'habits', 'done']);
   });
 
   it('have no look where there is one look', () => {
-    expect(stepsFor({ canImport: true, looks: false })).toEqual(['habits', 'import', 'done']);
-    expect(stepsFor({ canImport: false, looks: false })).toEqual(['habits', 'done']);
+    expect(stepsFor({ looks: false })).toEqual(['from', 'habits', 'done']);
   });
 
   it('each have a title', () => {
@@ -23,11 +18,11 @@ describe("onboarding's steps", () => {
   });
 
   it('are walked inside the list', () => {
-    const steps = stepsFor({ canImport: true, looks: true });
+    const steps = stepsFor({ looks: true });
     expect(moveStep(steps, 0, 1)).toBe(1);
     expect(moveStep(steps, 0, -1)).toBe(0);
     expect(moveStep(steps, 3, 1)).toBe(3);
-    expect(moveStep(stepsFor({ canImport: false, looks: true }), 2, 1)).toBe(2);
+    expect(moveStep(stepsFor({ looks: false }), 2, 1)).toBe(2);
   });
 });
 

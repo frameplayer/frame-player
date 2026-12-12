@@ -9,6 +9,13 @@
   import type { Pick } from '$lib/import-v1/plan';
   import { fmtSize } from '$lib/units';
 
+  interface Props {
+    /// Under version 1's card of the `from` step, which says already that a copy was found: the
+    /// line saying so again is left out.
+    compact?: boolean;
+  }
+  let { compact = false }: Props = $props();
+
   /// The folder chosen was not a portable copy.
   let notACopy = $state(false);
 
@@ -28,9 +35,9 @@
   {#if !importV1.source}
     <p class="im-line">{t('onb.import_none')}</p>
   {:else}
-    <p class="im-line">
+    {#if !compact || importV1.source.kind === 'portable'}<p class="im-line">
       {importV1.source.kind === 'portable' ? t('onb.import_found_portable', { folder: importV1.source.folder }) : t('onb.import_found')}
-    </p>
+    </p>{/if}
     {#if importV1.waiting}
       <p class="im-wait" role="status">{t('onb.import_running')}</p>
     {:else if importV1.reading}

@@ -30,6 +30,8 @@ ffmpeg-the-third = "5.0.0"
 # A series' opening found by its shared sound (src/intro.rs): Chromaprint's algorithm in pure Rust,
 # so nothing joins the bundled FFmpeg.
 rusty-chromaprint = "0.3.0"
+# Other players' icons as data URLs for onboarding (players.rs); the version the tree already builds.
+base64 = "0.22"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 # The beta's installer and updater (src/{macos,windows}/velo.rs), pinned to the vpk that packs it.
 # `public-utils` makes `bundle::Manifest` nameable, which a custom `UpdateSource` needs (src/update.rs).

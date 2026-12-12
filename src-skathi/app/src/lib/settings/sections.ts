@@ -71,6 +71,7 @@ function card(section: SectionId, group: MessageKey, rows: readonly Short[]): Ro
 
 export const ROWS: readonly RowDef[] = [
   ...card('general', 'sec.interface', [['set.language']]),
+  ...card('general', 'sec.preset', [['set.preset', ['set.preset_hint']]]),
   ...card('general', 'sec.window', [
     ['ctx.win_remember'],
     ['ctx.win_fit', ['set.win_fit_hint', 'ctx.win_fit_shape', 'ctx.win_fit_size']],

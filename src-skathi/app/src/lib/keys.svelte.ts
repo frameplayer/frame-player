@@ -38,6 +38,8 @@
 
 import { t, type MessageKey } from './i18n.svelte';
 import { IS_MAC } from './platform';
+import { storedPreset } from './preset-choice';
+import { presetKeys, resolveKeys, type Keymap, type PresetId } from './presets';
 import { seekSteps } from './seek-steps.svelte';
 
 export type ActionId =
@@ -272,10 +274,8 @@ export const GROUP_ORDER: ActionGroup[] = ['playback', 'seek', 'audio', 'subs', 
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 
-/** Default chords for this platform. */
-function defaultChords(def: ActionDef): string[] {
-  return IS_MAC && def.defMac ? def.defMac : def.def;
-}
+/** This build's own chords for this platform, in the table's order. */
+const BUILT_IN_CHORDS = ACTIONS.map((def) => [def.id, IS_MAC && def.defMac ? def.defMac : def.def] as const);
 
 // ---------------------------------------------------------------------------
 // Chords
@@ -504,8 +504,34 @@ function load(): Overrides {
   }
 }
 
+/**
+ * The defaults with the chosen preset under them (`presets.ts`, `resolveKeys`): the preset's chords
+ * for the actions it names, ours for the rest where the preset left them free. A chord this system
+ * cannot deliver (a macOS menu's, a bare digit) is not taken from a preset.
+ */
+function presetBase(id: PresetId): Keymap {
+  return resolveKeys(BUILT_IN_CHORDS, presetKeys(id, IS_MAC ? 'mac' : 'win'), (chord) => !reservedReason(chord));
+}
+
 class KeyBindings {
   overrides = $state<Overrides>(load());
+  /** The defaults: this build's, or the chosen preset's over them. */
+  base = $state<Keymap>(presetBase(storedPreset()));
+
+  /**
+   * Every action's chords now: the viewer's own where there are some, else the default less the
+   * chords the viewer gave to another action. A default is the preset's and can change under an
+   * override (a preset chosen later); the viewer's choice wins the chord, and the row that lost it
+   * says so by not showing it.
+   */
+  chords = $derived.by(() => {
+    const held = new Set(Object.values(this.overrides).flat());
+    const out = {} as Record<ActionId, string[]>;
+    for (const def of ACTIONS) {
+      out[def.id] = this.overrides[def.id] ?? (this.base[def.id] ?? []).filter((c) => !held.has(c));
+    }
+    return out;
+  });
 
   /**
    * chord → action, built once per change rather than per keypress. Table order
@@ -515,7 +541,7 @@ class KeyBindings {
   map = $derived.by(() => {
     const out = new Map<string, ActionId>();
     for (const def of ACTIONS) {
-      for (const chord of this.overrides[def.id] ?? defaultChords(def)) {
+      for (const chord of this.chords[def.id]) {
         if (!out.has(chord)) out.set(chord, def.id);
       }
     }
@@ -535,12 +561,18 @@ function persist() {
 
 /** Chords currently bound to an action. */
 export function chordsOf(id: ActionId): string[] {
-  const def = BY_ID.get(id);
-  if (!def) return [];
-  return state.overrides[id] ?? defaultChords(def);
+  return state.chords[id] ?? [];
 }
 
-/** True when this action no longer carries its shipped default. */
+/**
+ * The defaults become the preset's (`presets.svelte.ts` calls this when one is chosen). The
+ * viewer's own bindings stay as they are, on top of the new defaults.
+ */
+export function setKeyPreset(id: PresetId) {
+  state.base = presetBase(id);
+}
+
+/** True when this action no longer carries its default: this build's, or the chosen preset's. */
 export function isCustom(id: ActionId): boolean {
   return id in state.overrides;
 }
@@ -620,7 +652,7 @@ export function unassign(id: ActionId, chord: string) {
   persist();
 }
 
-/** Back to this build's default for one action. */
+/** Back to the default for one action: this build's, or the chosen preset's. */
 export function resetAction(id: ActionId) {
   const next: Overrides = { ...state.overrides };
   delete next[id];
@@ -631,6 +663,11 @@ export function resetAction(id: ActionId) {
 export function resetAll() {
   state.overrides = {};
   persist();
+}
+
+/** How many actions carry the viewer's own chords rather than the defaults. */
+export function customCount(): number {
+  return Object.keys(state.overrides).length;
 }
 
 /** Whether anything at all has been changed — gates the reset button. */

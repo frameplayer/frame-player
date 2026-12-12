@@ -34,6 +34,7 @@ mod logs;
 mod net_route;
 mod net_runtime;
 mod opensubtitles;
+mod players;
 mod subtitle_fonts;
 mod subtitles_module;
 mod thumbs;

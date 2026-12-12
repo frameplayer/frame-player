@@ -2,30 +2,33 @@
  * Onboarding's steps, pure: which of them a run has, and how a run is walked.
  *
  * The look and the accent in one panel (with the language as a small control of
- * its own), the habits people differ on (a click, the wheel, the home screen, the next file, the time
- * left and the history), the import of version 1's data where there is something to import, and what
- * to know before the first film. The import comes after the habits: it takes a setting only where this
- * player still has its default (`import-v1/merge.ts`), so a habit just picked is not overwritten, and
- * its restart comes back at the last step rather than in the middle of the set-up.
+ * its own), where the viewer comes from (`from`: the player they are used to, as a preset, or
+ * version 1 with its data to import), the habits people differ on (a click, the wheel, the home
+ * screen, the next file, the time left and the history) already set as that player has them, and
+ * what to know before the first film. Version 1's import, chosen on `from`, runs at the last step's
+ * button: it takes a setting only where this player still has its default (`import-v1/merge.ts`),
+ * so a habit picked on the way is not overwritten, and its restart ends the set-up rather than
+ * interrupting it.
+ *
+ * `import` is the import alone, as the settings open it; a whole run has `from` in its place.
  *
  * The list is decided once, as onboarding opens. A step whose subject the
  * host does not have is not in it at all: a run never stops at a step with
  * nothing to do.
  */
 
-export const ALL_STEPS = ['look', 'habits', 'import', 'done'] as const;
+export const ALL_STEPS = ['look', 'from', 'habits', 'done', 'import'] as const;
 export type OnboardingStep = (typeof ALL_STEPS)[number];
 
 export interface StepCaps {
-  /// The host found version 1's data and can copy it (`$host/import-v1`).
-  canImport: boolean;
   /// The host draws more than one look.
   looks: boolean;
 }
 
+/** A whole run's steps. */
 export function stepsFor(caps: StepCaps): OnboardingStep[] {
   return ALL_STEPS.filter((step) => {
-    if (step === 'import') return caps.canImport;
+    if (step === 'import') return false;
     if (step === 'look') return caps.looks;
     return true;
   });
