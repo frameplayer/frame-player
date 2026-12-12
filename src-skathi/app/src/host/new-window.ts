@@ -87,3 +87,8 @@ export function openWindow(arg: { paths: readonly string[] }): Promise<void> {
     return open.call(optional, [...arg.paths]);
   });
 }
+
+/** How a guest learns of its own writes, for a run's `calls`: told of each one, or looking on a timer. */
+export function noteGuestWatch(told: boolean): void {
+  count(told ? 'windows.watchWrites' : 'windows.lookForWrites');
+}

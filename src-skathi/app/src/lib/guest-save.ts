@@ -23,8 +23,12 @@
 /// changed is held here beside the value this window still believes in, and put back after each
 /// of this window's own writes that left that value as it was (`reassert`). A setting changed in
 /// both windows is the later change's.
-import { count } from '$host/calls';
-import { saveGuestChanges, saveGuestChangesNow, takeGuestChanges } from '$host/new-window';
+import {
+  noteGuestWatch,
+  saveGuestChanges,
+  saveGuestChangesNow,
+  takeGuestChanges,
+} from '$host/new-window';
 import {
   adoptGuestHistoryRules,
   history,
@@ -389,7 +393,7 @@ export function startGuestSaving(): () => void {
   };
   const restore = watchWrites(soon);
   // Which of the two it is shows in a run's `calls`.
-  count(restore ? 'windows.watchWrites' : 'windows.lookForWrites');
+  noteGuestWatch(restore !== undefined);
   const look = restore ? undefined : setInterval(() => void sendGuestChanges(), LOOK);
   return () => {
     restore?.();
