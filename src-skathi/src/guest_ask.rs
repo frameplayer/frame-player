@@ -97,7 +97,7 @@ fn serve(stream: &Stream, told: &(dyn Fn() + Send + Sync)) {
     // A pipe has no timeout of its own: a peer that connects and sends no line would keep this
     // thread and an instance of the pipe for as long as it lives.
     #[cfg(windows)]
-    let read = pipe::within(stream, pipe::IO, || BufReader::new(std::io::Read::take(stream, LONGEST)).read_line(&mut line));
+    let read = pipe::within(stream, pipe::IO, |late| BufReader::new(std::io::Read::take(pipe::Timed(stream, late), LONGEST)).read_line(&mut line));
     let answer = match (read, serde_json::from_str::<Vec<String>>(line.trim())) {
         (Ok(_), Ok(paths)) => {
             let (tx, rx) = mpsc::channel();
@@ -144,9 +144,11 @@ fn serve(stream: &Stream, told: &(dyn Fn() + Send + Sync)) {
     // A pipe's end closed with a line still in it may lose the line: it waits for the guest's read,
     // and for no longer than a guest that reads takes.
     #[cfg(windows)]
-    pipe::within(stream, pipe::IO, || {
+    pipe::within(stream, pipe::IO, |late| {
         let _ = writeln!(&*stream, "{reply}");
-        let _ = stream.sync_all();
+        if !late() {
+            let _ = stream.sync_all();
+        }
     });
 }
 
@@ -338,8 +340,10 @@ mod pipe {
     /// Runs `io` on the pipe and ends it after `limit`: a read or a write that is still waiting
     /// for the peer then fails, and the thread and the pipe's instance are free again. `io` may be
     /// several operations (a line read in parts, a write and its flush): past the limit each one
-    /// that starts is ended in its turn, until `io` has returned.
-    pub fn within<T>(stream: &Stream, limit: Duration, io: impl FnOnce() -> T) -> T {
+    /// that starts is ended in its turn, until `io` has returned; and `io` is given the means to
+    /// ask whether the limit has passed, so as not to start one at all (`Timed`).
+    pub fn within<T>(stream: &Stream, limit: Duration, io: impl FnOnce(&dyn Fn() -> bool) -> T) -> T {
+        let until = Instant::now() + limit;
         let handle = stream.as_raw_handle() as usize;
         let (done, wait) = std::sync::mpsc::channel::<()>();
         // Scoped: the watcher has ended before this returns, so it never cancels what comes after.
@@ -352,7 +356,7 @@ mod pipe {
                     wait_for = Duration::from_millis(20);
                 }
             });
-            let out = io();
+            let out = io(&|| Instant::now() >= until);
             drop(done);
             out
         })
@@ -368,6 +372,18 @@ mod pipe {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
         }
         PathBuf::from(format!(r"\\.\pipe\frameplayer2-window-{hash:016x}"))
+    }
+
+    /// The pipe read through its deadline: no read is started once the time is up.
+    pub struct Timed<'a>(pub &'a Stream, pub &'a dyn Fn() -> bool);
+
+    impl std::io::Read for Timed<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if (self.1)() {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            std::io::Read::read(&mut &*self.0, buffer)
+        }
     }
 
     /// An instance of the pipe; `first`: none may exist yet, ours or anybody's.
@@ -539,6 +555,49 @@ mod tests {
             assert!(ask(&stale, &[]).is_none());
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The deadline on a connected guest, against the pipe itself: a guest that sends nothing, one
+    /// that sends half a line, and one that never reads its answer each give the thread back.
+    #[cfg(windows)]
+    #[test]
+    fn a_silent_guest_does_not_keep_the_pipe() {
+        use std::io::Read;
+        use std::time::Instant;
+        let path = socket(&scratch("silent"));
+        let mut guests = claim(&path).unwrap().expect("nobody has this pipe");
+        let limit = Duration::from_millis(300);
+        // Sends nothing, then half a line: the read ends, with an error or with what came.
+        for sent in ["", "[\"half"] {
+            let mut guest = connect(&path).unwrap().unwrap();
+            let served = guests.next().unwrap();
+            guest.write_all(sent.as_bytes()).unwrap();
+            // Should the deadline not hold, the guest's end closes and the test fails, not hangs.
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(6));
+                drop(guest);
+            });
+            let started = Instant::now();
+            let mut line = String::new();
+            let read = pipe::within(&served, limit, |late| BufReader::new(Read::take(pipe::Timed(&served, late), LONGEST)).read_line(&mut line));
+            assert!(started.elapsed() < Duration::from_secs(3), "the read was not ended: {:?}", started.elapsed());
+            assert!(read.is_err() || !line.ends_with('\n'), "no whole line came: {read:?} {line:?}");
+        }
+        // Never reads its answer: the flush that waits for it ends.
+        let guest = connect(&path).unwrap().unwrap();
+        let served = guests.next().unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(6));
+            drop(guest);
+        });
+        let started = Instant::now();
+        pipe::within(&served, limit, |late| {
+            let _ = writeln!(&served, "{{\"ok\":true}}");
+            if !late() {
+                let _ = served.sync_all();
+            }
+        });
+        assert!(started.elapsed() < Duration::from_secs(3), "the flush was not ended: {:?}", started.elapsed());
     }
 
     #[cfg(windows)]
