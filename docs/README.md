@@ -26,6 +26,7 @@ stays here when its value is saving the next investigation.
 | [v2-beta-release.md](v2-beta-release.md) | How version 2's beta is built, signed and shipped beside version 1, and the decisions behind it. |
 | [native-frames.md](native-frames.md) | The research behind version 2: native frames, Vulkan, memory, the ported player measured against version 1 and native players. |
 | [v2-audio-switch.md](v2-audio-switch.md) | Switching the audio track, measured on macOS: version 2's mpv against version 1's, where the time goes, and why a paused switch must not seek. |
+| [benchmarks.md](benchmarks.md) | What Frame Player costs to run next to other players on macOS and Windows: CPU and memory per resolution and window size, compositor load, idle and paused, the first-open storyboard cost, and how it was measured, traps included (resume prompts, open panels, self-updates). The numbers are in [`benchmarks/`](benchmarks/) as CSV. |
 | [v1-backports.md](v1-backports.md) | Improvements found while building version 2 that version 1 could take: what each gained, the evidence, and what to check before porting. A list, not a plan. |
 | [ROADMAP.md](ROADMAP.md) | What shipped, what is planned, and what is only being considered. |
 

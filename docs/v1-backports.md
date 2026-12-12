@@ -600,3 +600,48 @@ Each **from source**, in `src-tauri/src/opensubtitles.rs` and the page's
 
 **Check before porting.** Version 2's tests for each (`opensubtitles.rs`,
 `ytdlp.rs`, `history.test.ts`) carried over.
+
+## 20. The announcement feed: what review of version 2's copy found in version 1's code
+
+Version 2's `src-skathi/src/announce.rs` and `announce.svelte.ts` began as version 1's files, and the
+review of PR #218 found these in both; version 2 has them fixed, version 1 does not (**from source**).
+
+- **A download is bounded only by its `Content-Length`.** `bytes()` collects the whole body, so a
+  response without the header (feed, signature or media) can grow without limit before the size
+  check. Version 2 reads chunk by chunk and stops at the limit (`read_capped`).
+- **Media redirects are followed.** The allow-list is checked on the address asked; reqwest's default
+  policy then follows a hop to any host. Version 2 follows none, for the feed and the media.
+- **The serial floor is not known to be on disk before a feed is drawn.** `save_state` ignores a
+  failed write or rename, and two reads can compare against the same old floor. Version 2 saves the
+  floor first, draws nothing when it was not kept, and holds a lock around read-compare-write.
+- **A withdrawal leaves the start screen's badge, an open notification and an open post behind.**
+  After a 404, a refusal or a feed without the entry, the frozen snapshot still opens the withdrawn
+  post and its actions still act. Version 2 drops withdrawn entries from every surface and refuses
+  actions on them, while still not changing a badge for a fresher copy of the same entry.
+- **A signed paragraph of a long run of spaces takes seconds to parse** (the newline regex rescans the
+  run from every position), and the text is parsed before its length is checked. Version 2 trims each
+  line once and refuses a source over four characters per unit of the limit before parsing.
+- **The cached read before the window has no deadline.** Version 2 gives it 1.5 s.
+- **English is parsed before its length is checked** — the source cap above covered only the
+  translations. Version 2 refuses an over-long English source the same way, before parsing.
+- **An escaped `\*\*` closes bold.** The inline parser looks for the next `**` without skipping a
+  backslash; version 2's search is escape-aware.
+- **A date that does not exist passes** (`2026-02-31`): the parser checks each field's range, not the
+  day against the month. Version 2 checks it, leap years included.
+- **An oversized signature beside a good feed is read as a missing pair**, so the old cache stays
+  drawn instead of the refusal. Version 2 treats "too large" on either half as a refused pair.
+- **A slow refresh can finish after a newer one and undo it** (a withdrawal comes back). Version 2
+  numbers each refresh before the network and drops an answer older than the last one applied.
+- **The media host check is a string prefix test**, which a user-info part or a port slips past.
+  Version 2 parses the address and compares the host, the scheme and the port.
+- **Two processes share the floor without a lock.** Version 2 takes a file lock around
+  read-compare-write and syncs the state file before renaming it.
+- **A post acts on its actions by the entry's id**, so a correction under the same id that removed a
+  link still lets the copy on screen open it. Version 2 redraws open surfaces from the live entry and
+  acts only on an action that entry still has.
+- **The media command fetches any path on an allowed host**, with the digest optional. Version 2
+  requires the digest and fetches only an address and digest the verified feed on disk names together.
+
+**Check before porting.** Version 2's tests (`announce.rs` `a_body_without_length_stops_at_the_limit`,
+`a_redirect_is_not_followed`; `announce.test.ts`) carried over; version 1's own `postVideo` playback
+path does not have version 2's history mark and needs none.

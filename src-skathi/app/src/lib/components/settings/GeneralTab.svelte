@@ -40,6 +40,7 @@
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import { isGuestWindow, newWindow, newWindowOffered, setEachInNewWindow } from '$lib/new-window.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
+  import { announce, setNewsEnabled } from '$lib/announce.svelte';
   import { onMount } from 'svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
 
@@ -270,6 +271,12 @@
       <div class="settings-foot set-note">{t('set.handler_elsewhere')}</div>
     {/if}
   {/if}
+</div>
+
+<!-- The announcement feed: off, the player makes no request for it at all (announce.svelte.ts). -->
+<div class="set-group">{t('sec.news')}</div>
+<div class="set-panel">
+  <SwitchRow id="set.news" hint={t('set.news_hint')} on={announce.enabled} onclick={() => setNewsEnabled(!announce.enabled)} />
 </div>
 
 {#if portable.active}
