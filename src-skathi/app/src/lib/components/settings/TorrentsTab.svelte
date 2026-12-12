@@ -19,6 +19,7 @@
     type Encryption,
     type Route,
   } from '$lib/torrent.svelte';
+  import { isGuestWindow } from '$lib/new-window.svelte';
   import { pickTorrentDir, resetTorrentDir } from '$lib/open.svelte';
   import { proxyLooksValid } from '$lib/source';
   import {
@@ -471,7 +472,7 @@
            label above, and a sentence here would squeeze the path.
            Quieter than the picker on purpose — choosing is the action, going
            back to the default is the correction. -->
-      {#if !torrentDirDefault}
+      {#if !torrentDirDefault && !isGuestWindow}
         <button
           class="torrent-dir-reset"
           onclick={async () => {
@@ -482,8 +483,10 @@
           {t('torrent.dir_reset')}
         </button>
       {/if}
+      <!-- Not in a window opened by another: its torrents are in its own folder, and go with it. -->
       <button
         class="torrent-dir-pick"
+        disabled={isGuestWindow}
         onclick={async () => {
           if (await pickTorrentDir()) await readTorrentDir();
         }}

@@ -1866,7 +1866,7 @@ Still open, the run on a PC:
 - the copy moved to another drive opens its history;
 - beside an installed version 2: neither loses its state.
 
-### V2-13. One player, and "Open in a new window" as an option (planned, 2026-12-05)
+### V2-13. One player, and "Open in a new window" as an option (the option: first version on macOS, 2026-12-12)
 
 **Today every launch of version 2 is its own process** (`src-skathi/README.md`,
 "A second launch…"): on Windows a second launch or "Open with" makes a second
@@ -1891,10 +1891,40 @@ The invitation the player copies is `/j/<code>?v=2`. Left: the relay's page offe
 button (it offers version 1's alone today, so a `frameplayer2://` link has no page that makes one
 yet), `magnet:` from a browser, and a run on Windows.
 
+**The first version is in, on macOS (2026-12-12), and it is not the shape below.**
+Skathi 0.12 runs one runtime and one document in a process (a second boot of the
+runtime panics; `SkWindow` is a part of the one page drawn by a second system
+window), and the host has one mpv and one video layer, so windows inside one
+process need Skathi to run several documents first. What shipped is a second
+process that cannot overwrite anything: **a guest**, with a copy of the settings
+in a folder of its own that goes when its window closes (`src-skathi/src/guest.rs`;
+README, "Skathi's own APIs"). The switch "Each file in a new window" (Settings,
+General; off by default) sends a file from the system to a new window while
+something plays; "New window" is in the context menu and "Open in a new window"
+on a card of the start screen. The price, said in the settings of such a window:
+what is changed or watched there is not kept. Left: Windows (the single instance
+hands a second start back), the Dock menu, a link or a torrent's card in a new
+window (it takes files on disk), the measurement of two and three windows, and
+the move to windows inside one process when the engine allows it.
+
+**Which default, counted (2026-12-12).** What a player does with a second file
+by default: one window that takes it in VLC on both systems (Windows by its
+`one-instance-when-started-from-file`, macOS by being one process), MPC-HC and
+MPC-BE, mpv.net, SMPlayer, Celluloid and the players Windows comes with; a new
+window in QuickTime Player (a document per file), IINA (`alwaysOpenInNewWindow`),
+KMPlayer and bare mpv on Windows and Linux. PotPlayer's default is disputed
+between sources. Weighed by the audiences that can be found (cumulative
+downloads and one vendor's installation sample, not active users), about
+85–97 % of viewers on Windows are used to one window, and 20–55 % on macOS,
+where the unmeasured share of QuickTime Player is the whole spread; together
+75–91 %. Complaints exist both ways, and those about windows multiplying are
+the more numerous. So the default stays one window, and the switch is for the
+rest, who are mostly on a Mac.
+
 The option, off by default: **"Open each file in a new window"**, plus "Open in a
 new window" in the context menu, the start screen's history and the macOS Dock
 menu. It is what MPC-HC/BE and IINA offer, against the single window most players
-default to. Its shape:
+default to. Its shape, as first planned:
 
 - **windows inside the one process**, never a second process: one torrent
   session, one settings store, one history, so nothing is overwritten by

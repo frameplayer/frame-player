@@ -38,6 +38,7 @@
   import { LANGUAGES, chooseLocale } from '$lib/locale-choice';
   import ClickChoices from '$lib/components/ClickChoices.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import { isGuestWindow, newWindow, newWindowOffered, setEachInNewWindow } from '$lib/new-window.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { announce, setNewsEnabled } from '$lib/announce.svelte';
   import { onMount } from 'svelte';
@@ -237,6 +238,21 @@
       on={defaultApp.audio}
       onclick={() => setDefaultAudio(!defaultApp.audio)}
     />
+  {/if}
+  <!-- Off by default: one window that takes the new file is what most players
+       do. A window opened by another is a copy of the settings that ends with
+       it, so the switch is not offered there, and the note says why nothing
+       changed in it will be kept. -->
+  {#if newWindowOffered()}
+    <SwitchRow
+      id="set.new_window"
+      hint={t('set.new_window_hint')}
+      on={newWindow.each}
+      onclick={() => setEachInNewWindow(!newWindow.each)}
+    />
+  {/if}
+  {#if isGuestWindow}
+    <div class="settings-foot set-note">{t('set.guest_window')}</div>
   {/if}
   <!-- Only a portable copy has this, and only because Windows gives it no
        choice: a file type is a machine-side registration, so the one thing a

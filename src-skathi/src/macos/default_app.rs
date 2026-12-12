@@ -144,6 +144,10 @@ pub fn state() -> Value {
 /// player's already is `ok`. Refused whole in a development build, or when the record of the
 /// earlier handlers cannot be written (nothing is taken that could not be given back).
 pub fn take_types(audio: bool) -> Result<Value, String> {
+    // The record of what to give back is in the data folder, and a guest's goes with it (guest.rs).
+    if crate::guest::is_guest() {
+        return Err("a window opened by another player does not change the default player".into());
+    }
     let ours = own_id().ok_or("not an application bundle")?;
     let groups: &[&str] = if audio { &["video", "audio"] } else { &["video"] };
     let kinds = types(groups);
@@ -169,6 +173,10 @@ pub fn take_types(audio: bool) -> Result<Value, String> {
 /// back (null where there was none to give, or the viewer chose another since: `ok`, left
 /// alone). A type given back, or left, is forgotten; one that failed stays for the next try.
 pub fn restore() -> Result<Value, String> {
+    // The record of what to give back is in the data folder, and a guest's goes with it (guest.rs).
+    if crate::guest::is_guest() {
+        return Err("a window opened by another player does not change the default player".into());
+    }
     let ours = own_id().ok_or("not an application bundle")?;
     let mut record = read_record();
     let mut results = Vec::new();

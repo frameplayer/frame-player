@@ -682,6 +682,21 @@ export function installSeq(): void {
               }, true);
           }
           else if (act.startsWith('click:')) (document.querySelector(act.slice(6)) as HTMLElement | null)?.click();
+          // newwin / newwin:<path>: another window of the player (a guest process), on its start screen or
+          // playing that file. neweach:on|off: the viewer's switch. arrive:<path>: a file handed over by the
+          // system while running, through the list the page drains. Each says what it did.
+          else if (act === 'newwin' || act.startsWith('newwin:')) void import('$lib/new-window.svelte').then(async (m) => {
+            const ok = await m.openInNewWindow(act === 'newwin' ? [] : [act.slice(7)]);
+            console.log(`[newwin] open ${ok ? 'started' : 'failed'} guest ${m.isGuestWindow} t=${mpv.glassMs().toFixed(1)}`);
+          });
+          else if (act.startsWith('neweach:')) void import('$lib/new-window.svelte').then((m) => {
+            m.setEachInNewWindow(act.slice(8) === 'on');
+            console.log(`[newwin] each ${m.newWindow.each} available ${m.newWindow.available}`);
+          });
+          else if (act.startsWith('arrive:')) void Promise.all([import('$host/files'), import('$lib/new-window.svelte')]).then(async ([f, m]) => {
+            console.log(`[newwin] arrive to-new-window ${await m.arrivalsGoToNewWindow([act.slice(7)])} guest ${m.isGuestWindow}`);
+            f.fileLaunched([act.slice(7)]);
+          });
           // clicktext:<selector>=<text>: a click on the first of those elements whose text has <text> in it
           // (a menu's items and a dialog's links share one class and differ by their words), and a line
           // saying which was clicked, or that none was.

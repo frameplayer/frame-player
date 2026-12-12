@@ -158,6 +158,24 @@ impl MpvModule {
         Ok(())
     }
 
+    /// Whether this process is a window another player opened (guest.rs): its settings are a copy,
+    /// and what it changes ends with it.
+    pub fn is_guest(&self) -> bool {
+        crate::guest::is_guest()
+    }
+
+    /// Which window this is among those open when it started (0: the first player), for where it stands.
+    pub fn guest_index(&self) -> u32 {
+        crate::guest::index()
+    }
+
+    /// Another window of the player, playing `paths` (none: its start screen). A process of its
+    /// own, started and not waited for. A task: the copy of the settings touches the disk.
+    #[task]
+    pub fn open_window(&self, paths: Vec<String>) -> Result<(), String> {
+        crate::guest::open(&paths)
+    }
+
     // ---- The player's small commands (commands.rs), under their Tauri names in camelCase.
 
     #[task]
@@ -794,6 +812,9 @@ pub fn main() {
     // Before anything can spend a descriptor against launchd's 256 (torrent_module.rs `raise_fd_limit`).
     crate::torrent_module::raise_fd_limit();
     crate::commands::move_old_caches();
+    // The folders of windows that outlived the player that opened them (guest.rs).
+    crate::guest::claim();
+    crate::guest::sweep_at_start();
     // The app's own Vulkan loader and MoltenVK, never a system one (vk.rs).
     vk::default_env();
     // Before any thread starts. FPUI_LEAN=1: every memory lever that is on in the final build, each
@@ -850,6 +871,8 @@ pub fn main() {
         .filter_map(|a| std::fs::canonicalize(&a).ok().or_else(|| a.contains("://").then(|| PathBuf::from(&a))))
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
+    // A window opened by another player is handed its files under the names they were given (guest.rs).
+    let files: Vec<String> = files.into_iter().chain(crate::guest::take_files()).collect();
     let core = Arc::new(mpv::Core::new(lib_dir, mute, route));
     let pending = Arc::new(Mutex::new(files));
     let links = Arc::new(Mutex::new(Vec::new()));

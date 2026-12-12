@@ -193,6 +193,17 @@ pub async fn torrent_forget_files(
 /// downloaded before the change stays findable and deletable — nothing is
 /// moved by choosing a new one.
 pub fn torrent_set_dir(path: Option<String>) -> Result<(), String> {
+    // A window opened by another player keeps its torrents in its own folder, which goes with it:
+    // in a folder of the viewer's choosing it would share a root with the first player's session,
+    // and clearing the cache there would take that player's films (guest.rs).
+    if crate::guest::is_guest() {
+        return Err("a window opened by another player keeps its torrents in its own folder".into());
+    }
+    // Nor does the first player keep its torrents among the guests' folders: one goes when its
+    // window closes, with everything in it, and what is in it meanwhile is that window's session.
+    if path.as_deref().is_some_and(|path| crate::guest::holds(std::path::Path::new(path))) {
+        return Err("this folder is a temporary one of the player's own windows".into());
+    }
     Dirs::set_root(path.as_deref())
 }
 

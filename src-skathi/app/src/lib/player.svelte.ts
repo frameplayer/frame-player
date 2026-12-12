@@ -52,7 +52,7 @@ export {
   type ObservedName,
 } from './player/mirrors';
 export { applyYtdlpPath, ensureYtdlpPath, hasYtdlp, refreshYtdlp, ytdlp } from './player/ytdlp.svelte';
-export { initPlayer, beginOpen, loadFiles, pickAndLoadFiles, startPlayer, type PlayerHooks } from './player/session';
+export { initPlayer, beginOpen, watchOpens, loadFiles, pickAndLoadFiles, startPlayer, type PlayerHooks } from './player/session';
 export {
   applyLoopMode,
   ASPECT_AUTO,
