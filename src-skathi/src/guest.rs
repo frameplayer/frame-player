@@ -199,17 +199,18 @@ fn name(dir: &Path, pid: u32) -> std::io::Result<()> {
 }
 
 /// What this guest's page changed in its storage (`changes`, guest_save.rs), handed to the first
-/// player to keep, or written into its storage file when it is not running.
+/// player to keep, or written into its storage file when no player has that file open. `closing`:
+/// the window is going, and the answer is waited for only briefly.
 #[cfg(target_os = "macos")]
-pub fn save(changes: &str) -> Result<(), String> {
+pub fn save(changes: &str, closing: bool) -> Result<(), String> {
     if !is_guest() {
         return Err("not a window opened by another".into());
     }
     let origin = origin();
-    let socket = crate::guest_ask::socket(&origin);
-    let (by, kept) = match crate::guest_ask::save(&socket, changes) {
+    let wait = std::time::Duration::from_millis(if closing { 500 } else { 3000 });
+    let (by, kept) = match crate::guest_ask::save(&crate::guest_ask::socket(&origin), changes, wait) {
         Some(kept) => ("the first player", kept),
-        None => ("its storage file", crate::guest_save::apply(&origin.join("localStorage.json"), &socket, changes)),
+        None => ("its storage file", crate::guest_save::apply(&origin, changes)),
     };
     if let Err(e) = &kept {
         eprintln!("[guest] {} bytes of changes not taken by {by}: {e}", changes.len());

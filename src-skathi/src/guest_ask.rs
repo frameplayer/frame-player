@@ -25,8 +25,6 @@ const PAGE: Duration = Duration::from_secs(20);
 const TAKEOVER: Duration = Duration::from_secs(5);
 /// A request is a list of paths or a batch of changed settings; one longer than this is neither.
 const LONGEST: u64 = 16 << 20;
-/// How long a guest's page waits to hear its changes were taken: it is answered as they arrive.
-const SAVED: Duration = Duration::from_secs(3);
 
 /// A request the page has not taken yet, and those it has taken and not answered.
 struct Asks {
@@ -68,9 +66,8 @@ pub fn listen(path: PathBuf, told: impl Fn() + Send + Sync + 'static) -> std::io
 
 type Told = std::sync::Arc<dyn Fn() + Send + Sync>;
 
-/// The folder's lock, held until the file returned is dropped: for taking the socket, and for a
-/// guest that writes into the first player's storage because nobody listens (guest_save.rs).
-pub fn lock(socket: &Path) -> std::io::Result<std::fs::File> {
+/// The folder's lock, held until the file returned is dropped: for taking the socket.
+fn lock(socket: &Path) -> std::io::Result<std::fs::File> {
     use std::os::fd::AsRawFd;
     let lock = std::fs::File::options().create(true).truncate(false).write(true).open(socket.with_extension("lock"))?;
     // SAFETY: a lock on a file this function holds open; it goes when the file is closed.
@@ -193,8 +190,8 @@ pub fn ask(path: &Path, paths: &[String]) -> Option<Result<(), String>> {
 
 /// A guest hands the first player what changed in its storage (`changes`, guest_save.rs), to be
 /// kept. `None`: nobody listens there, and the guest writes the changes into the file itself.
-pub fn save(path: &Path, changes: &str) -> Option<Result<(), String>> {
-    exchange(path, &serde_json::json!({ "save": changes }).to_string(), Some(SAVED))
+pub fn save(path: &Path, changes: &str, wait: Duration) -> Option<Result<(), String>> {
+    exchange(path, &serde_json::json!({ "save": changes }).to_string(), Some(wait))
 }
 
 /// The windows' changes the page has not taken yet, once each.
@@ -254,15 +251,20 @@ mod tests {
         assert_eq!(ask(&path, &["a film.mkv".into()]), Some(Ok(())));
         assert_eq!(ask(&path, &["no".into()]), Some(Err("no room".into())));
         // What a guest changed is held for the page, and answered without it.
-        assert_eq!(save(&path, "[1]"), Some(Ok(())));
-        assert!(save(&socket(&scratch("nobody")), "[1]").is_none());
+        assert_eq!(save(&path, "[1]", Duration::from_secs(3)), Some(Ok(())));
+        assert!(save(&socket(&scratch("nobody")), "[1]", Duration::from_secs(3)).is_none());
         // A second player started beside the first leaves the socket to it.
         listen(path.clone(), || {}).unwrap();
         assert_eq!(ask(&path, &[]), Some(Ok(())));
         // A socket nobody listens on: what a player that ended leaves.
         let stale = socket(&scratch("stale"));
         drop(UnixListener::bind(&stale).unwrap());
-        assert!(ask(&stale, &[]).is_none());
+        // (A child another test started in that moment holds a copy of the listener until it has
+        // become its own program: waited out.)
+        assert!((0..100).any(|_| ask(&stale, &[]).is_none() || {
+            std::thread::sleep(Duration::from_millis(10));
+            false
+        }));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

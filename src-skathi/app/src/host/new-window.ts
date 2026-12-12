@@ -46,13 +46,23 @@ export async function answerWindowRequests(): Promise<void> {
 
 /**
  * A guest hands the first player what changed in its storage, a JSON batch (`lib/guest-save.ts`).
- * Whether it was taken: by that player, or by its storage file when it is not running.
+ * Whether it was taken: by that player, or by its storage file when no player has it open.
  */
-export function saveGuestChanges(changes: string): boolean {
-  count('windows.saveChanges');
+export function saveGuestChanges(changes: string): Promise<boolean> {
+  const save = optional.saveGuestChanges;
+  if (!save) return Promise.resolve(false);
+  return call('windows.saveChanges', () => save.call(optional, changes)).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** The same as the window closes: answered before this returns, and waited for half a second at most. */
+export function saveGuestChangesNow(changes: string): boolean {
+  count('windows.saveChangesNow');
   return hostCall(() => {
-    if (!optional.saveGuestChanges) return false;
-    optional.saveGuestChanges(changes);
+    if (!optional.saveGuestChangesNow) return false;
+    optional.saveGuestChangesNow(changes);
     return true;
   }, false);
 }

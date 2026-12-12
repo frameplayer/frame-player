@@ -1618,6 +1618,7 @@ function moveEntry(key: string, from: string, to: string) {
  * not asked to lose the subtitle track picked for every episode of a show.
  */
 export function clearRecent() {
+  clearedAt = Date.now();
   // The position being played goes too, or the next flush writes it back.
   lastKnownPos = null;
   // A read of the list begun before this must not publish what is erased.
@@ -1664,6 +1665,7 @@ export async function clearHistory() {
 }
 
 async function clearEverything() {
+  clearedAt = Date.now();
   // A read of the list begun before this, waiting on its file checks, must not publish what is erased.
   recentReads.begin();
   forgetUndo();
@@ -1838,9 +1840,49 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
  * started with. A store that is not about a video is not the history's to refuse; a whole store
  * (`id` empty) is kept while the history is on.
  */
-export function keepsGuestEntry(key: string, id: string): boolean {
+export function keepsGuestEntry(key: string, id: string, entry?: unknown): boolean {
   if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
-  return history.prefs.enabled && (id === '' || !isPrivatePath(id));
+  if (!history.prefs.enabled || (id !== '' && isPrivatePath(id))) return false;
+  // Recorded before the history was cleared here, and still on its way when it was: it is part
+  // of what was cleared, not something watched since.
+  const ts = (entry as { ts?: unknown } | null | undefined)?.ts;
+  return !(typeof ts === 'number' && ts < clearedAt);
+}
+
+/** The keys of the stores about videos, for an additional window to say which of its changes are (guest-save.ts). */
+export function identifiedStoreKeys(): string[] {
+  return IDENTIFIED_STORES.map((store) => store.key);
+}
+
+/** When the history was last cleared in this window, whole or the "continue watching" part of it. */
+let clearedAt = 0;
+
+/** A change to the history's rules made in an additional window (guest-save.ts). */
+export type GuestHistoryRules = {
+  add: string[];
+  del: string[];
+  set: { enabled?: boolean; linkPosters?: boolean; seenLimit?: number };
+};
+
+/**
+ * The history's rules as an additional window changed them, taken through this window's own
+ * transitions and not as a stored value: a folder excluded there is excluded here with everything
+ * that means (what is held about its videos goes, here too, and their frames), and a folder this
+ * window excluded meanwhile stays excluded.
+ */
+export async function adoptGuestHistoryRules(rules: GuestHistoryRules) {
+  for (const dir of rules.del ?? []) {
+    if (typeof dir === 'string' && history.prefs.excluded.includes(dir)) removeExcludedFolder(dir);
+  }
+  for (const dir of rules.add ?? []) {
+    if (typeof dir === 'string') await excludeFolder(dir);
+  }
+  const set = rules.set ?? {};
+  if (typeof set.enabled === 'boolean' && set.enabled !== history.prefs.enabled) toggleHistory();
+  if (typeof set.linkPosters === 'boolean' && set.linkPosters !== linkPostersOn()) await toggleLinkPosters();
+  if (typeof set.seenLimit === 'number' && SEEN_LIMITS.includes(set.seenLimit as (typeof SEEN_LIMITS)[number]) && set.seenLimit !== seenLimit()) {
+    setSeenLimit(set.seenLimit);
+  }
 }
 
 /**
@@ -1927,7 +1969,11 @@ export function forgetLink(url: string) {
 
 export async function addExcludedFolder() {
   const dir = await open({ directory: true, multiple: false }).catch(() => null);
-  if (typeof dir !== 'string') return;
+  if (typeof dir === 'string') await excludeFolder(dir);
+}
+
+/** A folder joins the excluded ones, and what is held about its videos goes. */
+async function excludeFolder(dir: string) {
   if (!history.prefs.excluded.includes(dir)) {
     history.prefs.excluded = [...history.prefs.excluded, dir];
     exclusions++;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChange, changesBetween, type Change } from './guest-save';
+import { applyChange, changesBetween, GuestValues, type Change } from './guest-save';
 
 function storageOf(entries: Record<string, string>): Storage {
   const map = new Map(Object.entries(entries));
@@ -75,5 +75,64 @@ describe('what the first player keeps of it', () => {
     applyChange(storage, { k: 'gone', v: null }, all);
     expect(storage.getItem('frameplayer.volume')).toBe('40');
     expect(storage.getItem('gone')).toBeNull();
+  });
+});
+
+describe('the history\'s rules changed in an additional window', () => {
+  const rules = (o: object) => m({ 'frameplayer.history': JSON.stringify(o) });
+
+  it('travel as what was added, removed and set, not as the list', () => {
+    const before = rules({ enabled: true, excluded: ['/a', '/b'] });
+    const now = rules({ enabled: true, excluded: ['/b', '/c'], seenLimit: 50 });
+    expect(changesBetween(before, now)).toEqual([
+      { k: 'frameplayer.history', p: { add: ['/c'], del: ['/a'], set: { seenLimit: 50 } } },
+    ]);
+  });
+
+  it('are nothing to send when written again the same, and are never written as a value', () => {
+    expect(changesBetween(rules({ enabled: true, excluded: [] }), rules({ excluded: [], enabled: true }))).toEqual([]);
+    const storage = storageOf({});
+    expect(applyChange(storage, { k: 'frameplayer.history', p: { add: ['/c'], del: [], set: {} } }, all)).toBe(false);
+    expect(storage.length).toBe(0);
+  });
+});
+
+describe('a setting a guest changed, against the memory of the window that keeps it', () => {
+  it('stands again after that window writes its preferences whole for another field', () => {
+    const held = new GuestValues();
+    const before = JSON.stringify({ wheelStep: 5, speedMod: 1 });
+    held.note({ k: 'frameplayer.seek', e: { wheelStep: 10 }, r: [] }, before);
+    // The window changes speedMod and writes what it has in memory: wheelStep as it was.
+    const stands = held.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 5, speedMod: 2 }));
+    expect(JSON.parse(stands!)).toEqual({ wheelStep: 10, speedMod: 2 });
+    // …and again at its next write, for as long as its memory has the old value.
+    expect(JSON.parse(held.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 5, speedMod: 3 }))!)).toEqual({ wheelStep: 10, speedMod: 3 });
+  });
+
+  it('gives way to a change of the same setting in that window, for good', () => {
+    const held = new GuestValues();
+    held.note({ k: 'frameplayer.seek', e: { wheelStep: 10 }, r: [] }, JSON.stringify({ wheelStep: 5 }));
+    expect(held.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 7 }))).toBeUndefined();
+    expect(held.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 5 }))).toBeUndefined();
+  });
+
+  it('holds a whole value and a removal the same way', () => {
+    const held = new GuestValues();
+    held.note({ k: 'frameplayer.volume', v: '40' }, '70');
+    expect(held.reassert('frameplayer.volume', '70')).toBe('40');
+    expect(held.reassert('frameplayer.volume', '40')).toBeUndefined();
+    expect(held.reassert('frameplayer.volume', '55')).toBeUndefined();
+    expect(held.reassert('frameplayer.volume', '70')).toBeUndefined();
+    held.note({ k: 'frameplayer.loop', v: null }, 'on');
+    expect(held.reassert('frameplayer.loop', 'on')).toBeNull();
+    held.note({ k: 'prefs', e: {}, r: ['old'] }, JSON.stringify({ old: 1, kept: 2 }));
+    expect(JSON.parse(held.reassert('prefs', JSON.stringify({ old: 1, kept: 3 }))!)).toEqual({ kept: 3 });
+  });
+
+  it('remembers the value the window had before the first of several changes', () => {
+    const held = new GuestValues();
+    held.note({ k: 'frameplayer.volume', v: '40' }, '70');
+    held.note({ k: 'frameplayer.volume', v: '30' }, '40');
+    expect(held.reassert('frameplayer.volume', '70')).toBe('30');
   });
 });

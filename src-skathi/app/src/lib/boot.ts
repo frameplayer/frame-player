@@ -21,7 +21,7 @@ import { mainWindow, onScrollPhase, onWindowResizing } from '$host/window';
 import { command, destroy } from '$host/mpv';
 import { runMenuAction, syncAppMenu } from './app-menu';
 import { playerHooks } from './bridge.svelte';
-import { chrome, enterFullscreen, fullscreenPending, pokeUi, scheduleVeilRelease, setResizing } from './chrome.svelte';
+import { beforeWindowCloses, chrome, enterFullscreen, fullscreenPending, pokeUi, scheduleVeilRelease, setResizing } from './chrome.svelte';
 import { holdBarsForStart } from './curtain.svelte';
 import { home } from './home.svelte';
 import { flushPosition, loadHistoryPrefs, loadRecent, maybeRecordPosition } from './history.svelte';
@@ -45,7 +45,7 @@ import { menuLog, menuLogOn, noteMenuCause } from './menu-log';
 import { dismissMenus, dismissOnOutsideClick, overlays } from './overlays.svelte';
 import { IS_MAC } from './platform';
 import { answerWindowRequests, windowAsked } from '$host/new-window';
-import { keepGuestChanges, sendGuestChanges, startGuestSaving } from './guest-save';
+import { keepGuestChanges, sendGuestChangesNow, startGuestSaving } from './guest-save';
 import { arrivalsGoToNewWindow, isGuestWindow, openInNewWindow } from './new-window.svelte';
 import { initPlayer, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
@@ -376,7 +376,7 @@ export async function boot() {
   // Playback position on window close (plus the periodic 5 s write)
   const saveOnUnload = () => {
     flushPosition();
-    sendGuestChanges();
+    sendGuestChangesNow();
   };
   window.addEventListener('beforeunload', saveOnUnload);
   unlisteners.push(() => window.removeEventListener('beforeunload', saveOnUnload));
@@ -396,7 +396,7 @@ export async function boot() {
       // destroy() skips beforeunload — flush the position by hand
       flushPosition();
       // …and an additional window's last changes, that position among them.
-      sendGuestChanges();
+      sendGuestChangesNow();
     }),
   );
 
@@ -414,13 +414,14 @@ export async function boot() {
   unlisteners.push(
     windowAsked.on(() => {
       void answerWindowRequests();
-      keepGuestChanges();
+      void keepGuestChanges();
     }),
   );
   void answerWindowRequests();
-  keepGuestChanges();
-  // An additional window hands the first player what it changes, to be kept (guest-save.ts).
-  if (isGuestWindow) unlisteners.push(startGuestSaving());
+  void keepGuestChanges();
+  // An additional window hands the first player what it changes, to be kept (guest-save.ts);
+  // its own button closes it without a close request, so the last of it goes from there too.
+  if (isGuestWindow) unlisteners.push(startGuestSaving(), beforeWindowCloses(sendGuestChangesNow));
   // A second, independent trigger: opening a file from Finder or Explorer
   // always activates the app, and activation gives the webview focus. If the
   // signal failed to arrive for any reason, the file is still picked up here
