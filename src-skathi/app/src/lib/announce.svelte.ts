@@ -208,6 +208,9 @@ async function fetchNow(again = true) {
 export function setNewsEnabled(on: boolean) {
   announce.enabled = on;
   if (!on) {
+    // Whatever is still in flight was asked before the switch: never drawn, even after it is
+    // turned back on.
+    applied = ++asked;
     announce.entries = [];
     announce.startEntries = [];
     announce.toast = null;
