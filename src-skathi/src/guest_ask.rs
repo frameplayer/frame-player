@@ -92,7 +92,12 @@ fn serve(stream: &Stream, told: &(dyn Fn() + Send + Sync)) {
     #[cfg(target_os = "macos")]
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut line = String::new();
+    #[cfg(target_os = "macos")]
     let read = BufReader::new(std::io::Read::take(stream, LONGEST)).read_line(&mut line);
+    // A pipe has no timeout of its own: a peer that connects and sends no line would keep this
+    // thread and an instance of the pipe for as long as it lives.
+    #[cfg(windows)]
+    let read = pipe::within(stream, pipe::IO, || BufReader::new(std::io::Read::take(stream, LONGEST)).read_line(&mut line));
     let answer = match (read, serde_json::from_str::<Vec<String>>(line.trim())) {
         (Ok(_), Ok(paths)) => {
             let (tx, rx) = mpsc::channel();
@@ -134,10 +139,15 @@ fn serve(stream: &Stream, told: &(dyn Fn() + Send + Sync)) {
         Ok(()) => serde_json::json!({ "ok": true }),
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
     };
+    #[cfg(target_os = "macos")]
     let _ = writeln!(&*stream, "{reply}");
-    // A pipe's end closed with a line still in it may lose the line: it waits for the guest's read.
+    // A pipe's end closed with a line still in it may lose the line: it waits for the guest's read,
+    // and for no longer than a guest that reads takes.
     #[cfg(windows)]
-    let _ = stream.sync_all();
+    pipe::within(stream, pipe::IO, || {
+        let _ = writeln!(&*stream, "{reply}");
+        let _ = stream.sync_all();
+    });
 }
 
 /// The requests that wait, for the page, once each: `[{ id, paths }]`.
@@ -162,8 +172,8 @@ pub fn answer(id: u32, error: &str) {
     }
 }
 
-/// A guest asks the first player for a window. `None`: nobody listens there (it is not running),
-/// and the guest opens the window itself. The answer is waited for as long as the first player
+/// A guest asks the first player for a window. `None`: nobody listens there (it is not running,
+/// or what answers there is not this user's player), and the guest opens the window itself. The answer is waited for as long as the first player
 /// takes: it refuses in a fact (the request withdrawn, the window not started) or not at all, so a
 /// guest never plays here what is about to open there. A first player that ends before it answers
 /// closes the connection, and that is an error too.
@@ -174,8 +184,10 @@ pub fn ask(path: &Path, paths: &[String]) -> Option<Result<(), String>> {
         Err(e) => return Some(Err(format!("the first player could not be reached: {e}"))),
     };
     let sent = serde_json::to_string(paths).map_err(std::io::Error::other).and_then(|line| writeln!(&stream, "{line}"));
-    if sent.is_err() {
-        return None;
+    if let Err(e) = sent {
+        // It listened a moment ago: not "nobody there", which would be an answer about the player
+        // and not about this request.
+        return Some(Err(format!("the first player went before it was asked: {e}")));
     }
     let mut line = String::new();
     let _ = BufReader::new(std::io::Read::take(&stream, LONGEST)).read_line(&mut line);
@@ -237,15 +249,17 @@ mod unix {
 #[cfg(windows)]
 mod pipe {
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::{AsRawHandle, FromRawHandle};
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, LocalFree, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
     use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER};
-    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
-    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT};
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION};
+    use windows_sys::Win32::System::IO::CancelIoEx;
+    use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
 
     pub type Stream = std::fs::File;
 
@@ -255,38 +269,89 @@ mod pipe {
     /// How long a guest waits for an instance of the pipe to be free: the first player makes the
     /// next one as soon as one is taken, so a longer wait is a player that does not take any.
     const BUSY: Duration = Duration::from_secs(10);
+    /// How long the first player gives a connected guest to send its line, and to read the answer:
+    /// both are one write and one read of a process that is already there.
+    pub const IO: Duration = Duration::from_secs(5);
 
-    /// This user's SID as text (`S-1-5-21-…`), read once.
+    /// The SID, as text (`S-1-5-21-…`), of the user a process runs as; `None` when it does not say.
+    ///
+    /// SAFETY: `process` is a process handle open for a limited query at least, the caller's to close.
+    unsafe fn user_of(process: HANDLE) -> Option<String> {
+        // SAFETY: the token is closed once; the buffer is sized by the first call and aligned for
+        // TOKEN_USER (u64s); the SID's text is freed with LocalFree.
+        unsafe {
+            let mut token: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
+                return None;
+            }
+            let mut len = 0u32;
+            GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len);
+            let mut buffer = vec![0u64; (len as usize).div_ceil(8)];
+            let ok = GetTokenInformation(token, TokenUser, buffer.as_mut_ptr().cast(), len, &mut len);
+            CloseHandle(token);
+            if ok == 0 {
+                return None;
+            }
+            let user = &*buffer.as_ptr().cast::<TOKEN_USER>();
+            let mut text = std::ptr::null_mut();
+            if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+                return None;
+            }
+            let n = (0..).take_while(|&i| *text.add(i) != 0).count();
+            let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+            LocalFree(text.cast());
+            Some(sid)
+        }
+    }
+
+    /// This user's SID as text, read once.
     fn user() -> Option<&'static str> {
         static USER: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-        USER.get_or_init(|| {
-            // SAFETY: the token is this process's own, closed once; the buffer is sized by the
-            // first call and aligned for TOKEN_USER (u64s); the SID's text is freed with LocalFree.
-            unsafe {
-                let mut token: HANDLE = std::ptr::null_mut();
-                if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-                    return None;
-                }
-                let mut len = 0u32;
-                GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len);
-                let mut buffer = vec![0u64; (len as usize).div_ceil(8)];
-                let ok = GetTokenInformation(token, TokenUser, buffer.as_mut_ptr().cast(), len, &mut len);
-                CloseHandle(token);
-                if ok == 0 {
-                    return None;
-                }
-                let user = &*buffer.as_ptr().cast::<TOKEN_USER>();
-                let mut text = std::ptr::null_mut();
-                if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
-                    return None;
-                }
-                let n = (0..).take_while(|&i| *text.add(i) != 0).count();
-                let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
-                LocalFree(text.cast());
-                Some(sid)
+        // SAFETY: the pseudo-handle of this process, which is never closed.
+        USER.get_or_init(|| unsafe { user_of(GetCurrentProcess()) }).as_deref()
+    }
+
+    /// Whether the pipe a guest has opened is served by a process of this same user. The name is
+    /// not proof of it: while no first player runs, anybody on the machine may make a pipe of that
+    /// name, be sent the paths of what is being opened, and answer that the window is there. The
+    /// list of who may open *our* pipe protects the player's end and says nothing of whose end a
+    /// guest has reached. Anything that cannot be asked is "not ours".
+    fn ours(stream: &Stream) -> bool {
+        let Some(user) = user() else { return false };
+        // SAFETY: the handle is the File's, which lives through the call; the process handle is
+        // closed once.
+        unsafe {
+            let mut pid = 0u32;
+            if GetNamedPipeServerProcessId(stream.as_raw_handle(), &mut pid) == 0 {
+                return false;
             }
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return false;
+            }
+            let server = user_of(process);
+            CloseHandle(process);
+            server.as_deref() == Some(user)
+        }
+    }
+
+    /// Runs `io` on the pipe and ends it after `limit`: a read or a write that is still waiting
+    /// for the peer then fails, and the thread and the pipe's instance are free again.
+    pub fn within<T>(stream: &Stream, limit: Duration, io: impl FnOnce() -> T) -> T {
+        let handle = stream.as_raw_handle() as usize;
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        // Scoped: the watcher has ended before this returns, so it never cancels what comes after.
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                if wait.recv_timeout(limit) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                    // SAFETY: the File outlives the scope; no OVERLAPPED: everything waiting on it.
+                    unsafe { CancelIoEx(handle as HANDLE, std::ptr::null()) };
+                }
+            });
+            let out = io();
+            drop(done);
+            out
         })
-        .as_deref()
     }
 
     /// The pipe of the first player whose data folder is `origin`. FNV-1a over the user and the
@@ -352,14 +417,25 @@ mod pipe {
         /// player waiting to take it over (`listen`) never makes a pipe of its own beside this one.
         fn next(&mut self) -> Option<Stream> {
             loop {
-                let free = self.next.take()?;
+                let free = match self.next.take() {
+                    Some(free) => free,
+                    // The instance before this one could not be followed by another. The player
+                    // goes on running, so the pipe is made again and not given up: guests that came
+                    // in between found no pipe and opened their windows themselves.
+                    None => loop {
+                        std::thread::sleep(Duration::from_secs(1));
+                        if let Ok(free) = create(&self.path, false) {
+                            break free;
+                        }
+                    },
+                };
                 // SAFETY: a handle of the File's, which lives through the call; no overlapped I/O.
                 let connected = unsafe { ConnectNamedPipe(free.as_raw_handle(), std::ptr::null_mut()) } != 0
                     || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
                 match create(&self.path, false) {
                     Ok(next) => self.next = Some(next),
-                    // No next instance: the guests after this one copy for themselves.
-                    Err(e) => eprintln!("[guest] the pipe for the windows' requests stops: {e}"),
+                    // No next instance: made again when this guest has been handed over.
+                    Err(e) => eprintln!("[guest] the pipe for the windows' requests has no free instance: {e}"),
                 }
                 if connected {
                     return Some(free);
@@ -369,24 +445,32 @@ mod pipe {
         }
     }
 
-    /// `None`: nobody listens there (no such pipe, or one this user may not open).
+    /// `None`: this user's player does not listen there (no such pipe, one this user may not
+    /// open, or one served by somebody else: `ours`). Opened for identification only: whatever
+    /// serves the pipe learns who the guest is and can do nothing in its name.
     pub fn connect(path: &Path) -> Option<std::io::Result<Stream>> {
         let deadline = Instant::now() + BUSY;
         loop {
-            match std::fs::OpenOptions::new().read(true).write(true).open(path) {
-                Ok(stream) => return Some(Ok(stream)),
+            match std::fs::OpenOptions::new().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION).open(path) {
+                Ok(stream) if ours(&stream) => return Some(Ok(stream)),
+                Ok(_) => {
+                    eprintln!("[guest] the pipe of the first player is served by somebody else: nothing is sent to it");
+                    return None;
+                }
                 Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) => {
                     if Instant::now() >= deadline {
                         return Some(Err(e));
                     }
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                Err(e) => {
-                    if e.raw_os_error() != Some(ERROR_FILE_NOT_FOUND) {
-                        eprintln!("[guest] the first player's pipe: {e}");
-                    }
+                Err(e) if e.raw_os_error() == Some(ERROR_FILE_NOT_FOUND) => return None,
+                // Ours lets this user in: one that does not is not ours.
+                Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
+                    eprintln!("[guest] the first player's pipe: {e}");
                     return None;
                 }
+                // There, and not opened: the request failed, which is not "no first player".
+                Err(e) => return Some(Err(e)),
             }
         }
     }

@@ -130,6 +130,12 @@ pub fn startup() {
     }
     let exe = std::env::current_exe().unwrap_or_default();
     log(&format!("start version {} exe {}", version(), exe.display()));
+    // A window opened by another player prepares no update either: the feed is not asked and
+    // nothing is downloaded, in the run without a window as in the page's calls.
+    if let Some(why) = not_updatable() {
+        log(&format!("update not looked for: {why}"));
+        return;
+    }
     update::headless(std::sync::Arc::new(|e: &str| log(e)), not_updatable, close_for_update);
 }
 

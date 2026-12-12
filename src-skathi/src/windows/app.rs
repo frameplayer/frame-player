@@ -405,16 +405,27 @@ impl MpvModule {
     /// macOS' and always null here).
     #[task]
     pub fn update_check(&self) -> Value {
+        // Asked first: a copy that does not update does not ask the feed either.
+        if let Some(why) = velo::not_updatable() {
+            let mut v = crate::update::snapshot();
+            v["blocked"] = why.into();
+            return v;
+        }
         let mut v = crate::update::check(&|e| velo::log(e));
-        v["blocked"] = velo::not_updatable().into();
+        v["blocked"] = Value::Null;
         v
     }
 
     /// Starts downloading what the check found, on a thread of its own, and answers at once with the
     /// state (`downloading`); the page polls `update_state` until `ready` or `failed`.
     pub fn update_download(&self) -> Value {
+        if let Some(why) = velo::not_updatable() {
+            let mut v = crate::update::snapshot();
+            v["blocked"] = why.into();
+            return v;
+        }
         let mut v = crate::update::start_download(std::sync::Arc::new(|e: &str| velo::log(e)));
-        v["blocked"] = velo::not_updatable().into();
+        v["blocked"] = Value::Null;
         v
     }
 

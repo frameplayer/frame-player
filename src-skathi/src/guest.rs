@@ -334,9 +334,25 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
 /// A guest names itself in its folder at its start. The player that opened it does so too, right
 /// after the spawn, but may be gone before it has: then the folder would still name that player,
 /// and be swept from under a guest that runs.
+///
+/// A guest that cannot name itself does not start: a folder that names nobody alive is deleted by
+/// the next sweep, with the settings and the storage of a window that plays.
 pub fn claim() {
     let Some(dir) = dir() else { return };
-    let _ = name(&dir, std::process::id());
+    let pid = std::process::id();
+    let named = || std::fs::read_to_string(dir.join(PID_FILE)).is_ok_and(|s| s.trim() == pid.to_string());
+    let mut error = None;
+    for _ in 0..20 {
+        match name(&dir, pid) {
+            Ok(()) => return,
+            // The player that opened this one has named it meanwhile.
+            Err(_) if named() => return,
+            Err(e) => error = Some(e),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    eprintln!("[guest] this window's folder could not be named as its own, and it does not start: {}", error.map(|e| e.to_string()).unwrap_or_default());
+    std::process::exit(1);
 }
 
 /// The folders of guests that are gone. Called by the first player at its start and before each
