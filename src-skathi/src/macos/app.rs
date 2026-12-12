@@ -37,7 +37,7 @@ struct MpvModule {
 /// Windows' (never sent here), `band`, `resizing`, `fullscreen`, `topbar`, `open` and `link` are macOS'.
 /// `render-busy` is both systems' (render_watch.rs), and the page subscribes to it at start: an
 /// event the page subscribes to and the module lacks stops the app there.
-#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, menu = Value, open = Value, link = Value, "render-busy" = Value, preview = Value))]
+#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, menu = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value))]
 impl MpvModule {
     /// The plugin's `init`: options in order, then `[name, format]` pairs to observe.
     pub fn init(&self, options: Vec<(String, Value)>, observed: Vec<(String, String)>) -> Result<(), String> {
@@ -174,6 +174,17 @@ impl MpvModule {
     #[task]
     pub fn open_window(&self, paths: Vec<String>) -> Result<(), String> {
         crate::guest::open(&paths)
+    }
+
+    /// The windows this player's guests asked it to open and the page has not taken yet, once
+    /// each: `[{ id, paths }]` (guest_ask.rs). Announced with the `window` event.
+    pub fn take_window_requests(&self) -> Value {
+        crate::guest_ask::take()
+    }
+
+    /// The page's answer to one of them: `error` empty when the window was started.
+    pub fn answer_window_request(&self, id: u32, error: String) {
+        crate::guest_ask::answer(id, &error);
     }
 
     // ---- The player's small commands (commands.rs), under their Tauri names in camelCase.
@@ -877,6 +888,19 @@ pub fn main() {
     let pending = Arc::new(Mutex::new(files));
     let links = Arc::new(Mutex::new(Vec::new()));
     let module = MpvModule { core: core.clone(), pending: pending.clone(), links: links.clone(), fullscreen: commands::wants_fullscreen(&args).into() };
+    // The first player opens its guests' windows for them (guest_ask.rs). Without the socket (a
+    // data folder with too long a name for one) a guest opens its own, from the settings on disk.
+    if !crate::guest::is_guest() {
+        let core = core.clone();
+        let listening = crate::guest_ask::listen(crate::guest_ask::socket(&commands::data_dir()), move || {
+            if let Some(ui) = core.ui.get() {
+                let _ = ui.emit_to("mpv", "window", &serde_json::json!({}));
+            }
+        });
+        if let Err(e) = listening {
+            eprintln!("[guest] no socket for the windows' requests: {e}");
+        }
+    }
     let hidden = std::env::var("FPUI_HIDDEN").is_ok_and(|v| v == "1");
     let builder = skathi::Builder::new()
         .visible(!hidden)

@@ -1,0 +1,182 @@
+//! A guest's way to the first player: "open a window with these files" (guest.rs).
+//!
+//! A new window starts from a copy of the first player's settings as they lie on disk, and the
+//! page's storage reaches the disk up to a second and a half after a change. A guest that opened a
+//! sibling by itself copied that file as it found it: a folder the viewer had just excluded in the
+//! first player was not excluded in the new window. So a guest does not open a window: it asks the
+//! first player to, and that one writes its storage out and makes the copy, as it does for a window
+//! of its own asking.
+//!
+//! The way is a socket in the first player's data folder, which is the viewer's own (and the
+//! socket is 0600): whoever can write there can already start the player with any file. One
+//! request to a connection, one line each way. A first player that is not running has nothing
+//! still on its way to disk, and the guest then makes the copy itself, as before this existed.
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::sync::Mutex;
+use std::time::Duration;
+
+const SOCKET: &str = "window.sock";
+/// How long the page has to open the window: the copy of the settings and the start of a process.
+const PAGE: Duration = Duration::from_secs(20);
+/// How long a guest waits for the answer: a little over what the first player gives its page.
+const ANSWER: Duration = Duration::from_secs(25);
+/// A request is a list of paths; one longer than this is not one.
+const LONGEST: u64 = 1 << 20;
+
+/// A request the page has not taken yet, and those it has taken and not answered.
+struct Asks {
+    next: u32,
+    waiting: Vec<(u32, Vec<String>)>,
+    taken: Vec<(u32, mpsc::Sender<Result<(), String>>)>,
+    answers: Vec<(u32, mpsc::Sender<Result<(), String>>)>,
+}
+
+static ASKS: Mutex<Asks> = Mutex::new(Asks { next: 1, waiting: Vec::new(), taken: Vec::new(), answers: Vec::new() });
+
+pub fn socket(origin: &Path) -> PathBuf {
+    origin.join(SOCKET)
+}
+
+/// The first player listens for its guests. `told` tells the page there is a request to take
+/// (`take`). Not in a second copy of the player started beside a first: the one that listens stays.
+pub fn listen(path: PathBuf, told: impl Fn() + Send + Sync + 'static) -> std::io::Result<()> {
+    if UnixStream::connect(&path).is_ok() {
+        return Ok(());
+    }
+    // What a player that ended left behind: nobody answers there.
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path)?;
+    let _ = std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    let told = std::sync::Arc::new(told);
+    std::thread::Builder::new().name("guest-ask".into()).spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let told = told.clone();
+            // A thread to a request: one waits for the page, and the next guest is not kept by it.
+            let _ = std::thread::Builder::new().name("guest-ask-one".into()).spawn(move || serve(stream, &*told));
+        }
+    })?;
+    Ok(())
+}
+
+fn serve(stream: UnixStream, told: &(dyn Fn() + Send + Sync)) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut line = String::new();
+    let read = BufReader::new(std::io::Read::take(&stream, LONGEST)).read_line(&mut line);
+    let answer = match (read, serde_json::from_str::<Vec<String>>(line.trim())) {
+        (Ok(_), Ok(paths)) => {
+            let (tx, rx) = mpsc::channel();
+            let id = {
+                let mut asks = ASKS.lock().unwrap();
+                let id = asks.next;
+                asks.next = asks.next.wrapping_add(1).max(1);
+                asks.waiting.push((id, paths));
+                asks.answers.push((id, tx));
+                id
+            };
+            told();
+            let answer = rx.recv_timeout(PAGE).unwrap_or_else(|_| Err("the first player did not open the window".into()));
+            // Answered or not, the request is over: a page that takes it later opens nothing.
+            let mut asks = ASKS.lock().unwrap();
+            asks.waiting.retain(|(i, _)| *i != id);
+            asks.answers.retain(|(i, _)| *i != id);
+            asks.taken.retain(|(i, _)| *i != id);
+            answer
+        }
+        _ => Err("not a request".into()),
+    };
+    let reply = match answer {
+        Ok(()) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    };
+    let _ = writeln!(&stream, "{reply}");
+}
+
+/// The requests that wait, for the page, once each: `[{ id, paths }]`.
+pub fn take() -> serde_json::Value {
+    let mut asks = ASKS.lock().unwrap();
+    let waiting = std::mem::take(&mut asks.waiting);
+    for (id, _) in &waiting {
+        if let Some(at) = asks.answers.iter().position(|(i, _)| i == id) {
+            let answer = asks.answers.remove(at);
+            asks.taken.push(answer);
+        }
+    }
+    waiting.into_iter().map(|(id, paths)| serde_json::json!({ "id": id, "paths": paths })).collect()
+}
+
+/// The page's answer to a request it took: `error` empty when the window was started.
+pub fn answer(id: u32, error: &str) {
+    let mut asks = ASKS.lock().unwrap();
+    if let Some(at) = asks.taken.iter().position(|(i, _)| *i == id) {
+        let (_, tx) = asks.taken.remove(at);
+        let _ = tx.send(if error.is_empty() { Ok(()) } else { Err(error.to_owned()) });
+    }
+}
+
+/// A guest asks the first player for a window. `None`: nobody listens there (it is not running),
+/// and the guest opens the window itself. An answer that does not come is a window not opened,
+/// not a reason to open one here: the first player may be about to.
+pub fn ask(path: &Path, paths: &[String]) -> Option<Result<(), String>> {
+    let mut stream = UnixStream::connect(path).ok()?;
+    let sent = serde_json::to_string(paths).map_err(std::io::Error::other).and_then(|line| writeln!(stream, "{line}"));
+    if sent.is_err() {
+        return None;
+    }
+    let _ = stream.set_read_timeout(Some(ANSWER));
+    let mut line = String::new();
+    let _ = BufReader::new(std::io::Read::take(&stream, LONGEST)).read_line(&mut line);
+    let reply: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
+    Some(match reply["ok"].as_bool() {
+        Some(true) => Ok(()),
+        Some(false) => Err(reply["error"].as_str().unwrap_or("the first player refused").to_owned()),
+        None => Err("the first player did not answer".into()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A short path: a socket's name has about a hundred bytes.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = PathBuf::from(format!("/tmp/fp-ask-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_guest_is_answered_by_the_page_of_the_first_player_or_told_nobody_listens() {
+        let dir = scratch("door");
+        let path = socket(&dir);
+        assert!(ask(&path, &[]).is_none(), "no socket: the guest opens its own");
+        // The page: takes what waits when told, and refuses a film named `no`.
+        let (told, page) = mpsc::channel::<()>();
+        let told = Mutex::new(told);
+        listen(path.clone(), move || {
+            let _ = told.lock().unwrap().send(());
+        })
+        .unwrap();
+        std::thread::spawn(move || {
+            while page.recv().is_ok() {
+                for ask in take().as_array().unwrap() {
+                    let refuse = ask["paths"][0] == "no";
+                    answer(ask["id"].as_u64().unwrap() as u32, if refuse { "no room" } else { "" });
+                }
+            }
+        });
+        assert_eq!(ask(&path, &["a film.mkv".into()]), Some(Ok(())));
+        assert_eq!(ask(&path, &["no".into()]), Some(Err("no room".into())));
+        // A second player started beside the first leaves the socket to it.
+        listen(path.clone(), || {}).unwrap();
+        assert_eq!(ask(&path, &[]), Some(Ok(())));
+        // A socket nobody listens on: what a player that ended leaves.
+        let stale = socket(&scratch("stale"));
+        drop(UnixListener::bind(&stale).unwrap());
+        assert!(ask(&stale, &[]).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

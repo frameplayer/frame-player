@@ -2,6 +2,7 @@
 // process: the host starts it with a copy of the settings in a folder of its own, which goes when
 // that window closes (`guest.rs`). What such a window changes is therefore not kept.
 import { call } from './calls';
+import { signal } from './events';
 import { hostCall, optional } from './native';
 import { notYet, refuse } from './unavailable';
 
@@ -20,6 +21,25 @@ export const guestIndex: number = hostCall(() => optional.guestIndex?.() ?? 0, 0
 function flushStorage(): void {
   // A write that fails throws, and the open fails with it: a window is not started from older settings.
   (globalThis as { __SK_STORAGE__?: { flush?: () => unknown } }).__SK_STORAGE__?.flush?.();
+}
+
+/** A window this player opened asks it for another: `answerWindowRequests` opens it. */
+export const windowAsked = signal<void>();
+
+/**
+ * Opens the windows this player's guests asked for. A guest does not open a window itself: the
+ * new one is a copy of *this* player's settings, and only this page can write them out first
+ * (`flushStorage` in `openWindow`). The answer goes back to the guest, which says a failure in
+ * its own window.
+ */
+export async function answerWindowRequests(): Promise<void> {
+  for (const asked of hostCall(() => optional.takeWindowRequests?.() ?? [], [])) {
+    const error = await openWindow({ paths: asked.paths }).then(
+      () => '',
+      (e: unknown) => String(e) || 'the window could not be opened',
+    );
+    hostCall(() => optional.answerWindowRequest?.(asked.id, error), undefined);
+  }
 }
 
 /** Whether this host can open another window (macOS; `newWindow` in the table says why not elsewhere). */
