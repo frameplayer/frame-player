@@ -429,8 +429,10 @@ const LOADS_KEPT = 8;
 async function onLoaded() {
   const path = await getProperty('path', 'string').catch(() => null);
   if (path === null) return;
-  const at = loads.findIndex((l) => l.path === path);
-  // Not one of ours: a playlist step. Loads before a match were superseded and never loaded.
+  // The newest load of that path: an earlier one of the same address failed or was superseded
+  // (mpv does one replacing load at a time), so its open and its tracks are not this file's.
+  const at = loads.findLastIndex((l) => l.path === path);
+  // Not one of ours: a playlist step. Loads before a match were superseded or failed.
   const load = at >= 0 ? loads[at] : null;
   if (at >= 0) loads = loads.slice(at + 1);
   noteLoaded(path, load?.run ?? null);

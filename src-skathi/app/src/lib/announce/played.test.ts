@@ -83,3 +83,16 @@ describe('an announcement video is kept out of the history for the open the post
     expect(isAnnouncementSource(A)).toBe(false);
   });
 });
+
+describe('ownership is per open', () => {
+  it('a second post opened while the first loads does not take the first one’s', () => {
+    noteLoaded(FILM, opens.begin());
+    notePlaying(FILM);
+    const first = opens.begin();
+    markAnnouncementSource(A, first);
+    markAnnouncementSource(B, opens.begin());
+    noteLoaded(A, first);
+    notePlaying(A);
+    expect(isAnnouncementSource(A)).toBe(true);
+  });
+});

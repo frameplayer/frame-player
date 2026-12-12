@@ -722,23 +722,33 @@ pub async fn fetch_now(version: String) -> Result<Announcements, String> {
 
 /// An image, a poster or a subtitle file named by a verified entry, fetched by
 /// the host so the page needs no network of its own. Only from the allowed
-/// hosts; with `sha256` the bytes must match it. Answered as base64, because
+/// hosts, only an address and digest that a media block of the verified cached feed names, and the
+/// bytes must match the digest. Answered as base64, because
 /// the module's `done` event is JSON; the page makes a blob URL of it.
 pub async fn media(url: String, sha256: String) -> Result<String, String> {
     let dev = dev_origin(&feed_url());
     if !media_allowed(&url, dev.as_deref()) {
         return Err("host not allowed".into());
     }
-    // Only what the verified feed on disk names, with the digest it names it with: the bridge
-    // fetches the feed's pictures, not any path on an allowed host.
+    // Only what the feed this build verified names, with the digest it names it with: the cache is
+    // judged as a launch judges it (this build's keys, the address it reads, the serial floor), so
+    // the bridge fetches the feed's pictures, not any path on an allowed host.
     let (u, s) = (url.clone(), sha256.clone());
     let named = crate::net_runtime::spawn_blocking(move || {
         let Some(dir) = state_dir() else { return false };
         let Some(_held) = disk(&dir) else { return false };
-        std::fs::read(dir.join("feed.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .is_some_and(|feed| names_media(&feed, &u, &s))
+        let feed_at = feed_url();
+        let state = load_state(&dir);
+        if state.cached_from.as_deref() != Some(feed_at.as_str()) {
+            return false;
+        }
+        let (Ok(body), Ok(sig)) = (std::fs::read(dir.join("feed.json")), std::fs::read_to_string(dir.join("feed.json.sig"))) else {
+            return false;
+        };
+        match judge(&body, &sig, &trusted_keys(), state.serials.get(&feed_at).copied()) {
+            Verdict::Accept { feed, .. } => names_media(&feed, &feed_at, &u, &s),
+            _ => false,
+        }
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -756,17 +766,29 @@ pub async fn media(url: String, sha256: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
-/// Whether one object of the feed holds both the address and the digest (an image's `src` and
-/// `sha256`, a video's `poster` and `posterSha256`).
-fn names_media(v: &Value, url: &str, sha256: &str) -> bool {
-    match v {
-        Value::Object(m) => {
-            let has = |want: &str| m.values().any(|x| x.as_str() == Some(want));
-            (has(url) && has(sha256)) || m.values().any(|x| names_media(x, url, sha256))
+/// Whether a media block of the feed names this address with this digest: an image's `src` and
+/// `sha256`, a video's `poster` and `posterSha256`, a relative address resolved against the feed's
+/// as the page resolves it.
+fn names_media(v: &Value, feed_at: &str, url: &str, sha256: &str) -> bool {
+    let Ok(base) = reqwest::Url::parse(feed_at) else { return false };
+    let want = reqwest::Url::parse(url).ok();
+    let field = |m: &serde_json::Map<String, Value>, k: &str| m.get(k).and_then(Value::as_str).map(str::to_owned);
+    fn walk(v: &Value, f: &mut dyn FnMut(&serde_json::Map<String, Value>) -> bool) -> bool {
+        match v {
+            Value::Object(m) => f(m) || m.values().any(|x| walk(x, f)),
+            Value::Array(a) => a.iter().any(|x| walk(x, f)),
+            _ => false,
         }
-        Value::Array(a) => a.iter().any(|x| names_media(x, url, sha256)),
-        _ => false,
     }
+    walk(v, &mut |m| {
+        let (src, sum) = match m.get("type").and_then(Value::as_str) {
+            Some("image") => (field(m, "src"), field(m, "sha256")),
+            Some("video") => (field(m, "poster"), field(m, "posterSha256")),
+            _ => return false,
+        };
+        let (Some(src), Some(sum)) = (src, sum) else { return false };
+        sum == sha256 && want.is_some() && base.join(&src).ok() == want
+    })
 }
 
 fn checksum_matches(bytes: &[u8], want: &str) -> bool {
@@ -796,10 +818,15 @@ mod tests {
             { "type": "image", "src": "https://updates.frameplayer.app/a.webp", "sha256": "aa" },
             { "type": "video", "poster": "https://updates.frameplayer.app/p.webp", "posterSha256": "bb" },
         ] } }] });
-        assert!(names_media(&feed, "https://updates.frameplayer.app/a.webp", "aa"));
-        assert!(names_media(&feed, "https://updates.frameplayer.app/p.webp", "bb"));
-        assert!(!names_media(&feed, "https://updates.frameplayer.app/a.webp", "bb"), "digest of another block");
-        assert!(!names_media(&feed, "https://updates.frameplayer.app/other.webp", "aa"));
+        let at = "https://updates.frameplayer.app/announce/feed.json";
+        assert!(names_media(&feed, at, "https://updates.frameplayer.app/a.webp", "aa"));
+        assert!(names_media(&feed, at, "https://updates.frameplayer.app/p.webp", "bb"));
+        assert!(!names_media(&feed, at, "https://updates.frameplayer.app/a.webp", "bb"), "digest of another block");
+        assert!(!names_media(&feed, at, "https://updates.frameplayer.app/other.webp", "aa"));
+        let relative = serde_json::json!({ "blocks": [{ "type": "image", "src": "media/r.webp", "sha256": "cc" }] });
+        assert!(names_media(&relative, at, "https://updates.frameplayer.app/announce/media/r.webp", "cc"));
+        let untyped = serde_json::json!({ "x": { "a": "https://updates.frameplayer.app/a.webp", "b": "aa" } });
+        assert!(!names_media(&untyped, at, "https://updates.frameplayer.app/a.webp", "aa"), "not a media block");
     }
 
     fn expect() -> Value {

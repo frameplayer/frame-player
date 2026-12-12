@@ -14,7 +14,9 @@
  */
 import type { Attempt } from '../latest';
 
-let ours: { url: string; run: Attempt } | null = null;
+/// Every open a post started, with its address: one per attempt, so a second post opened while the
+/// first is still loading does not take the first one's ownership away.
+const ours = new WeakMap<Attempt, string>();
 /// The loaded file, when it is the post's.
 let loaded: string | null = null;
 /// The announcement loaded before it, while the player still reports it.
@@ -23,13 +25,12 @@ let previous: string | null = null;
 let reported: string | null = null;
 
 export function markAnnouncementSource(url: string, run: Attempt) {
-  ours = { url, run };
+  ours.set(run, url);
 }
 
 /** mpv has `path` open, from the open `run` (null: a playlist step, nobody's open). */
 export function noteLoaded(path: string, run: Attempt | null) {
-  const mine = ours !== null && run !== null && ours.run === run && ours.url === path;
-  if (run !== null && ours?.run === run) ours = null;
+  const mine = run !== null && ours.get(run) === path;
   // The same address loaded again is reported under the same path, so the outgoing copy cannot be
   // told from the incoming one: the incoming load decides.
   previous = loaded !== null && loaded !== path && reported === loaded ? loaded : null;
