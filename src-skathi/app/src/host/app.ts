@@ -4,7 +4,6 @@ import { call, count } from './calls';
 import { signal } from './events';
 import { app, appLaunch, appShell, hostCall, mpv, optional, runtime } from './native';
 import { IS_WINDOWS } from './platform';
-import { notYet } from './unavailable';
 
 /**
  * The version the page shows and reports: the payload's own (Skathi's `app.getVersion()`). A build
@@ -117,12 +116,26 @@ export function registerLinkScheme(): Promise<void> {
     appLaunch.registerProtocol(LINK_SCHEME);
   });
 }
+/** Whether an argument is a `magnet:` link: the scheme and nothing more; the torrent engine judges the rest. */
+export function isMagnetArg(arg: unknown): arg is string {
+  return typeof arg === 'string' && /^magnet:\?/i.test(arg.trim());
+}
+
+let launchMagnetTaken = false;
 /**
- * Feature `magnetLinks`: a `magnet:` link the process was started with (Windows, where version 1 is
- * a candidate for the scheme).
+ * Windows: the `magnet:` link the process was started with, once (null after the first ask, and on macOS, where
+ * the bundle declares no such scheme). The player is one candidate for the scheme there, never its owner
+ * (`windows/shell.rs`, `file_types::registry`): picked in "Open with" or Settings, the system starts it with the
+ * link as its argument, which Skathi keeps in `appLaunch.argv` (its `paths` hold only files that exist). A magnet
+ * handed to a running player arrives with the `launch` event instead (`connect.ts`).
  */
-export function takeLaunchMagnet<R = string | null>(): Promise<R> {
-  return notYet('magnetLinks', 'app.takeLaunchMagnet');
+export function takeLaunchMagnet(): Promise<string | null> {
+  return call('app.takeLaunchMagnet', () => {
+    if (launchMagnetTaken) return null;
+    launchMagnetTaken = true;
+    const magnet = (appLaunch?.argv ?? []).find(isMagnetArg);
+    return magnet ? magnet.trim() : null;
+  });
 }
 
 /**

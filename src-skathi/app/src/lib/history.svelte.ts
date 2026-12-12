@@ -237,7 +237,7 @@ export async function resolveTitle(
   if (!isNetworkSource(src) || isPrivatePath(src)) return null;
   const known = titleFor(src);
   if (known && !standIn(known)) return known;
-  const title = await oembedTitle<string | null>({ url: src }).catch(() => null);
+  const title = await oembedTitle({ url: src }).catch(() => null);
   if (!title || standIn(title)) return null;
   rememberTitle(src, title);
   return title;

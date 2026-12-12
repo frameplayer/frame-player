@@ -36,6 +36,8 @@ export const importV1: typeof nativeImportV1 | null = embedded ? nativeImportV1 
  * `optional`, which is undefined where the host lacks it.
  */
 export interface OptionalCalls {
+  /** The system's default sound output as mpv names it (audio_output.rs), null before the watcher's first look; from the first call on, `audio-output` reports changes. */
+  audioOutputDefault(): { id: string; name: string } | null;
   /** macOS: the links to the player (`frameplayer2://`) the system opened it with since the last ask, once. */
   takePendingLinks(): string[];
   /** Windows: how many frames of the picture the host has presented since the file began to load. */

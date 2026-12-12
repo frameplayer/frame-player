@@ -75,6 +75,14 @@ function job<R>(
 /** What a call the host did not answer in time is refused with. */
 export const NO_ANSWER = 'no_answer';
 
+/**
+ * The title of a web video from its own site's oEmbed endpoint (YouTube, Vimeo: `oembed.rs`), for the
+ * watch history; null for any other site, a failed request, or a host without the module.
+ */
+export function oembedTitle(arg: { url: string }): Promise<string | null> {
+  return job<string | null>('catalog.oembedTitle', (m, n) => m.oembedTitle(n, String(arg.url ?? '')));
+}
+
 /** What the release search is asked. */
 interface ReleaseQuery {
   base: string;

@@ -63,8 +63,8 @@ pub mod registry {
     use super::Group;
 
     /// Raise it whenever what the registration writes changes: an installed copy whose marker
-    /// holds an older one writes it again at its next start.
-    pub const SCHEME: &str = "1";
+    /// holds an older one writes it again at its next start. 2: the `magnet:` candidacy.
+    pub const SCHEME: &str = "2";
     /// One value per executable that registered itself, holding the [`SCHEME`] it wrote.
     pub const MARKERS: &str = "Software\\FramePlayer2\\Associations";
     pub const CAPABILITIES: &str = "Software\\FramePlayer2\\Capabilities";
@@ -73,6 +73,12 @@ pub mod registry {
     pub const REGISTERED_NAME: &str = "Frame Player 2";
     pub const REGISTERED_APPLICATIONS: &str = "Software\\RegisteredApplications";
     const PROG_ID_PREFIX: &str = "FramePlayer2.";
+
+    /// The ProgId a `magnet:` link opens through once the viewer has picked the player for it.
+    /// The player is one *candidate* for the scheme (`Capabilities\URLAssociations`), never its
+    /// owner: `Classes\magnet` is a torrent client's, and nothing here writes it. Version 1's is
+    /// `FramePlayer.Magnet`, so the two are offered side by side.
+    pub const MAGNET_PROG_ID: &str = "FramePlayer2.Magnet";
 
     pub fn classes(path: &str) -> String {
         format!("Software\\Classes\\{path}")
@@ -142,6 +148,13 @@ pub mod registry {
                 out.push(value(format!("{CAPABILITIES}\\FileAssociations"), format!(".{ext}"), &id));
             }
         }
+        let key = classes(MAGNET_PROG_ID);
+        out.push(value(&key, "", "Magnet link"));
+        out.push(value(format!("{key}\\DefaultIcon"), "", &icon));
+        out.push(value(format!("{key}\\shell"), "", "open"));
+        out.push(value(format!("{key}\\shell\\open"), "", format!("Open with {REGISTERED_NAME}")));
+        out.push(value(format!("{key}\\shell\\open\\command"), "", &command));
+        out.push(value(format!("{CAPABILITIES}\\URLAssociations"), "magnet", MAGNET_PROG_ID));
         out.push(value(REGISTERED_APPLICATIONS, REGISTERED_NAME, CAPABILITIES));
         out
     }
@@ -293,6 +306,11 @@ mod tests {
         has(r"Software\FramePlayer2\Capabilities\FileAssociations", ".flac", "FramePlayer2.flac");
         has(r"Software\FramePlayer2\Capabilities", "ApplicationName", "Frame Player 2");
         has(r"Software\RegisteredApplications", "Frame Player 2", r"Software\FramePlayer2\Capabilities");
+        // `magnet:` is offered through a ProgId of the player's own, and its scheme key is never written.
+        has(r"Software\FramePlayer2\Capabilities\URLAssociations", "magnet", "FramePlayer2.Magnet");
+        has(r"Software\Classes\FramePlayer2.Magnet\shell\open\command", "", &format!("\"{exe}\" \"%1\""));
+        assert!(!values.iter().any(|v| v.key.eq_ignore_ascii_case(r"Software\Classes\magnet") || v.key.to_ascii_lowercase().starts_with(r"software\classes\magnet\")));
+        assert_ne!(MAGNET_PROG_ID, "FramePlayer.Magnet");
         // No value is an extension's default: that is `take_default`'s, and only for video.
         assert!(!values.iter().any(|v| v.key == r"Software\Classes\.mkv" && v.name.is_empty()));
         assert_eq!(default_extensions(&groups).collect::<Vec<_>>(), ["mkv"]);

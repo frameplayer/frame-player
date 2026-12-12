@@ -8,6 +8,8 @@
 //! pair into a promise. Everything here is a request to somebody else's server (the release search
 //! waits up to 45 s on an aggregator), so there is nothing to answer without waiting.
 //!
+//! The title of a web video is here too (`oembed.rs`), asked of the video's own site.
+//!
 //! The announcement feed is here too (`announce.rs`): a signed file on the update host, read and
 //! verified by the host, and the media its entries name — requests to a server like the rest.
 //!
@@ -164,6 +166,12 @@ impl CatalogModule {
     /// `{info_hash, name}` with the metadata cached where adding the torrent looks first.
     pub fn catalog_torrent(&self, id: f64, url: String) {
         job(id, catalog::catalog_torrent(url));
+    }
+
+    /// The title of a web video from its site's own oEmbed endpoint (`oembed.rs`), for the watch
+    /// history: a string, or null for a site not listed or no answer.
+    pub fn oembed_title(&self, id: f64, url: String) {
+        job(id, crate::oembed::title(url));
     }
 
     /// The announcement feed's verified copy on disk, without a request: `{serial, base, entries,

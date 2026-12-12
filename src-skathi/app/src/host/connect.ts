@@ -1,6 +1,6 @@
 // The host's own events into the subscriptions the page and the shell hold. Called once, at start
 // (`shell/start.ts`), in two parts that keep the order the registrations have always had.
-import { linksArrived, menuActions } from './app';
+import { isMagnetArg, linksArrived, menuActions } from './app';
 import { signal } from './events';
 import { fileArrived, fileLaunched } from './files';
 import { mpvEvents, renderBusy, type MpvEvent } from './mpv';
@@ -42,10 +42,13 @@ export function connectHostEvents(): void {
   // Windows: a second launch handed to this instance (`"singleInstance"`), a file from Explorer
   // among them. macOS sends none: the host takes the system's files itself (above).
   // A link to the player (`frameplayer2://`) rides the same event, as its `url`.
+  // So does a `magnet:` picked to open with the player (the player is a candidate for the scheme), as an
+  // argument of the second launch: not a path, so not among its `paths`.
   appLaunch?.addEventListener('launch', (e) => {
-    const launch = e as Event & { paths?: readonly string[]; url?: string | null };
+    const launch = e as Event & { paths?: readonly string[]; url?: string | null; argv?: readonly string[] };
     fileLaunched(launch.paths ?? []);
-    if (launch.url) linksArrived([launch.url]);
+    const links = [...(launch.url ? [launch.url] : []), ...(launch.argv ?? []).filter(isMagnetArg).map((a) => a.trim())];
+    if (links.length) linksArrived(links);
   });
   // macOS: a window this player opened asks it for another (guest_ask.rs).
   mpv.on('window', () => windowAsked.emit());

@@ -6,6 +6,11 @@
 //!   extension's "Open with" list (`OpenWithProgids`) and in the capabilities, which with the
 //!   `RegisteredApplications` entry "Frame Player 2" put the player in Settings → Default apps. The
 //!   layout is `file_types::registry`, data the tests read.
+//! - `magnet:` offered, never taken: a ProgId of the player's own (`FramePlayer2.Magnet`) named in
+//!   the capabilities' `URLAssociations`, so the player is one candidate in "Open with" and in
+//!   Settings → Default apps; `Classes\magnet` stays the torrent client's. A link opened through it
+//!   starts the player with the link as its argument (the page's `takeLaunchMagnet`, or the running
+//!   player's `launch` event).
 //! - A video extension's own default (`Classes\.<ext>`) becomes the player's only where the viewer
 //!   chose nothing (no `UserChoice`): a program cannot write a `UserChoice` (its hash, and on
 //!   Windows 11 the UCPD driver), so the viewer chooses in Settings, which the page opens on the
@@ -22,7 +27,7 @@ use windows_registry::{Key, CURRENT_USER};
 
 use crate::file_types::registry::{
     backup_name, classes, default_extensions, fixed_values, give_back, prog_id, take_default, user_choice, CAPABILITIES,
-    MARKERS, REGISTERED_APPLICATIONS, REGISTERED_NAME, SCHEME,
+    MAGNET_PROG_ID, MARKERS, REGISTERED_APPLICATIONS, REGISTERED_NAME, SCHEME,
 };
 use crate::file_types;
 
@@ -253,6 +258,19 @@ fn take_back(exe: &str) {
             }
             let _ = CURRENT_USER.remove_tree(classes(&id));
         }
+    }
+    // The `magnet:` candidacy goes with its ProgId, unless another copy registered over it since.
+    let magnet = classes(MAGNET_PROG_ID);
+    let magnet_ours = CURRENT_USER
+        .open(format!("{magnet}\\shell\\open\\command"))
+        .and_then(|k| k.get_string(""))
+        .is_ok_and(|c| c.eq_ignore_ascii_case(&command));
+    if magnet_ours {
+        if CURRENT_USER.remove_tree(&magnet).is_err() {
+            gone = false;
+        }
+    } else if CURRENT_USER.open(&magnet).is_ok() {
+        gone = false;
     }
     if gone {
         let _ = CURRENT_USER.remove_tree(CAPABILITIES);
