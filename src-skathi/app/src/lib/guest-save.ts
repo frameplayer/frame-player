@@ -351,11 +351,39 @@ const LOOK = 3000;
 
 let baseline: Map<string, string> | null = null;
 let sending = false;
+/**
+ * What the first player may have besides the baseline: the storage as a send carried it that is
+ * under way, or that was not answered in time and may have arrived all the same.
+ */
+let perhaps: Map<string, string> | null = null;
+
+/**
+ * What to send so the first player has `now`, when it has `sure` and may also have `perhaps`: a
+ * value changed and changed back while a send was under way differs from nothing in `sure`, and
+ * would be left there as the send carried it. Exported for its test.
+ */
+export function changesFromEither(
+  sure: ReadonlyMap<string, string>,
+  perhaps: ReadonlyMap<string, string> | null,
+  now: ReadonlyMap<string, string>,
+): Change[] {
+  const changes = changesBetween(sure, now);
+  if (!perhaps) return changes;
+  for (const other of changesBetween(perhaps, now)) {
+    const at = changes.findIndex((change) => change.k === other.k);
+    const same = at < 0 ? undefined : changes[at];
+    if (!same) changes.push(other);
+    else if ('e' in same && 'e' in other) {
+      changes[at] = { k: same.k, e: { ...other.e, ...same.e }, r: [...new Set([...same.r, ...other.r])] };
+    }
+  }
+  return changes;
+}
 
 function unsent(): { now: Map<string, string>; batch: string } | null {
   if (!baseline) return null;
   const now = snapshot();
-  const changes = changesBetween(baseline, now);
+  const changes = changesFromEither(baseline, perhaps, now);
   return changes.length ? { now, batch: JSON.stringify({ stores: identifiedStoreKeys(), changes } satisfies Batch) } : null;
 }
 
@@ -365,11 +393,14 @@ async function sendGuestChanges(): Promise<boolean> {
   const next = unsent();
   if (!next) return true;
   sending = true;
+  perhaps = next.now;
   try {
-    // Sent or not is the host's answer: what was not taken is sent with the next change.
+    // Sent or not is the host's answer: what was not taken is sent with the next change, and
+    // stays in `perhaps`, since an answer that did not come in time is not a batch that did not.
     if (!(await saveGuestChanges(next.batch))) return false;
     // Unless the window closed meanwhile and sent it all (`sendGuestChangesNow`).
     if (baseline) baseline = next.now;
+    if (perhaps === next.now) perhaps = null;
   } finally {
     sending = false;
   }
@@ -383,7 +414,10 @@ async function sendGuestChanges(): Promise<boolean> {
  */
 export function sendGuestChangesNow(): void {
   const next = unsent();
-  if (next && saveGuestChangesNow(next.batch)) baseline = next.now;
+  if (next && saveGuestChangesNow(next.batch)) {
+    baseline = next.now;
+    perhaps = null;
+  }
 }
 
 /**

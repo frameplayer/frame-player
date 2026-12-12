@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChange, changesBetween, GuestValues, type Change } from './guest-save';
+import { applyChange, changesBetween, changesFromEither, GuestValues, type Change } from './guest-save';
 
 function storageOf(entries: Record<string, string>): Storage {
   const map = new Map(Object.entries(entries));
@@ -62,6 +62,27 @@ describe('a store that was a list in an older version and is a map now', () => {
     const storage = storageOf({});
     expect(applyChange(storage, { k: 'subs', v: '{"/private/a.mkv":["a.srt"]}' }, (_key, id) => id !== '')).toBe(false);
     expect(storage.getItem('subs')).toBeNull();
+  });
+});
+
+describe('a value changed back while a send is under way', () => {
+  it('is sent again, since the first player may have what that send carried', () => {
+    const sure = m({ 'frameplayer.volume': '70', prefs: '{"a":1}' });
+    const flying = m({ 'frameplayer.volume': '40', prefs: '{"a":1,"b":2}' });
+    const now = m({ 'frameplayer.volume': '70', prefs: '{"a":1}' });
+    expect(changesBetween(sure, now)).toEqual([]);
+    expect(changesFromEither(sure, flying, now)).toEqual([
+      { k: 'frameplayer.volume', v: '70' },
+      { k: 'prefs', e: {}, r: ['b'] },
+    ]);
+  });
+
+  it('joins what differs from either, entry by entry', () => {
+    const sure = m({ prefs: '{"a":1}' });
+    const flying = m({ prefs: '{"a":2,"b":2}' });
+    const now = m({ prefs: '{"a":3}' });
+    expect(changesFromEither(sure, flying, now)).toEqual([{ k: 'prefs', e: { a: 3 }, r: ['b'] }]);
+    expect(changesFromEither(sure, null, now)).toEqual([{ k: 'prefs', e: { a: 3 }, r: [] }]);
   });
 });
 

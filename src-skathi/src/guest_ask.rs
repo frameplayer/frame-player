@@ -202,6 +202,9 @@ pub fn take_saves() -> Vec<String> {
 /// One line there, one line back. `None`: nobody listens.
 fn exchange(path: &Path, line: &str, wait: Option<Duration>) -> Option<Result<(), String>> {
     let mut stream = UnixStream::connect(path).ok()?;
+    // The wait is for the whole exchange: a first player that does not read is not waited for
+    // any longer than one that does not answer.
+    let _ = stream.set_write_timeout(wait);
     if writeln!(stream, "{line}").is_err() {
         return None;
     }
