@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { latest } from '../latest';
-import { isAnnouncementSource, markAnnouncementSource, noteLoaded, notePlaying } from './played';
+import { isAnnouncementSource, markAnnouncementSource, noteLoaded, notePlaying, noteSubmitted } from './played';
 
 const A = 'https://updates.frameplayer.app/announce/media/a.mp4';
 const B = 'https://updates.frameplayer.app/announce/media/b.mp4';
@@ -103,5 +103,34 @@ describe('ownership is per open', () => {
     noteLoaded(A, first);
     notePlaying(A);
     expect(isAnnouncementSource(A)).toBe(true);
+  });
+});
+
+describe('the moment between mpv opening it and the load being attributed', () => {
+  it('a post’s file is left out from the moment it is handed to mpv', () => {
+    noteLoaded(FILM, opens.begin());
+    notePlaying(FILM);
+    const run = opens.begin();
+    markAnnouncementSource(B, run);
+    noteSubmitted(B, run);
+    notePlaying(B); // mpv's path event, before file-loaded is matched
+    expect(isAnnouncementSource(B)).toBe(true);
+    expect(isAnnouncementSource(FILM)).toBe(false);
+    noteLoaded(B, run);
+    expect(isAnnouncementSource(B)).toBe(true);
+  });
+
+  it('a newer ordinary submission of the same address takes it back', () => {
+    noteLoaded(FILM, opens.begin());
+    notePlaying(FILM);
+    const run = opens.begin();
+    markAnnouncementSource(B, run);
+    noteSubmitted(B, run);
+    const link = opens.begin();
+    noteSubmitted(B, link);
+    expect(isAnnouncementSource(B)).toBe(false);
+    noteLoaded(B, link);
+    notePlaying(B);
+    expect(isAnnouncementSource(B)).toBe(false);
   });
 });
