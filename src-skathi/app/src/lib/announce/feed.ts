@@ -115,6 +115,12 @@ class Reader {
       this.problem(path, 'needs an "en" text');
       return null;
     }
+    // English is required, so a source over the bound takes the whole text with it; a translation
+    // over it is dropped and English shown in its place.
+    if (max !== null && v.en.length > max * RAW_PER_UNIT) {
+      this.problem(`${path}.en`, `longer than ${max * RAW_PER_UNIT} characters of source`);
+      return null;
+    }
     const out: Localised = { en: v.en };
     for (const lang of LANGS) {
       const s = v[lang];

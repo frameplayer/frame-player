@@ -51,7 +51,7 @@ function inline(s: string, bold: boolean, italic: boolean): Span[] {
       continue;
     }
     if (s.startsWith('**', i)) {
-      const end = s.indexOf('**', i + 2);
+      const end = findDoubleStar(s, i + 2);
       if (end > i + 2) {
         flush();
         out.push(...inline(s.slice(i + 2, end), true, italic));
@@ -88,6 +88,18 @@ function inline(s: string, bold: boolean, italic: boolean): Span[] {
   }
   flush();
   return out;
+}
+
+/** The closing `**`, past any escaped character (`\\**` is two stars of text). */
+function findDoubleStar(s: string, from: number): number {
+  for (let j = from; j < s.length - 1; j++) {
+    if (s[j] === '\\') {
+      j++;
+      continue;
+    }
+    if (s[j] === '*' && s[j + 1] === '*') return j;
+  }
+  return -1;
 }
 
 function findSingleStar(s: string, from: number): number {

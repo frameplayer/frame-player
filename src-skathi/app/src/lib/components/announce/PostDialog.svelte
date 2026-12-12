@@ -44,7 +44,7 @@
   });
 
   function play(block: Extract<Block, { type: 'video' }>) {
-    playVideo(block, (url, subtitle) => void loadFiles(subtitle ? [url, subtitle] : [url]));
+    playVideo(block, (url, subtitle, run) => void loadFiles(subtitle ? [url, subtitle] : [url], run));
   }
 </script>
 

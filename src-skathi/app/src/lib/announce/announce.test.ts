@@ -124,6 +124,11 @@ describe('limited Markdown', () => {
     expect(parseMd('2 * 3 = 6 \\*not\\*')).toEqual([[{ text: '2 * 3 = 6 *not*' }]]);
   });
 
+  it('an escaped pair of stars inside bold is text', () => {
+    expect(parseMd('**a \\** b**')).toEqual([[{ text: 'a ** b', bold: true }]]);
+    expect(parseMd('**bold**')).toEqual([[{ text: 'bold', bold: true }]]);
+  });
+
   it('a single newline is a space', () => {
     expect(parseMd('a\nb')).toEqual([[{ text: 'a b' }]]);
   });
@@ -132,6 +137,17 @@ describe('limited Markdown', () => {
     const started = performance.now();
     expect(parseMd(`a${' '.repeat(65536)}b\n  c`)).toEqual([[{ text: `a${' '.repeat(65536)}b c` }]]);
     expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('an English text far over its limit takes its block with it', () => {
+    const feed = JSON.parse(vector('valid').body.toString());
+    const entry = structuredClone(feed.entries.find((e: { id: string }) => e.id === 'frame-player-2'));
+    const text = entry.post.blocks.find((b: { type: string }) => b.type === 'text');
+    text.md.en = 'x'.repeat(10_000);
+    const problems: Problem[] = [];
+    const read = readEntry(entry, { base: BASE, problems });
+    expect(problems.some((p) => p.path.endsWith('.en') && p.message.includes('characters of source'))).toBe(true);
+    expect(read?.post.blocks.some((b) => b.type === 'text' && b.md.en.length > 1000)).not.toBe(true);
   });
 
   it('a text far over its limit is dropped before it is parsed', () => {

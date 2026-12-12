@@ -23,6 +23,7 @@ import {
 import { beforeClose } from '../before-close';
 import { looksLikeDub } from '../dub-match';
 import { latest, type Attempt } from '../latest';
+import { noteLoadfile } from '../announce/played';
 import { extensionOf } from '../format';
 import { setHdrHint } from '../hdr-output.svelte';
 import { t } from '../i18n.svelte';
@@ -552,6 +553,7 @@ export async function loadFiles(paths: string[], claim?: Attempt): Promise<boole
     ...subs.map((path) => ({ kind: 'sub' as const, path })),
     ...audios.map((path) => ({ kind: 'audio' as const, path })),
   ];
+  noteLoadfile(videos[0], mine);
   await command('loadfile', [videos[0]]);
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);

@@ -42,6 +42,8 @@ const MAX_FEED: usize = 256 * 1024;
 const MAX_MEDIA: usize = 16 * 1024 * 1024;
 /// A signature file is 88 characters of base64 and a line end.
 const MAX_SIG: usize = 1024;
+/// What `read_capped` answers for a body over its limit.
+const TOO_LARGE: &str = "too large";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const STATE_DIR: &str = "announce";
 
@@ -291,7 +293,18 @@ pub fn parse_time(s: &str) -> Option<i64> {
     let num = |r: std::ops::Range<usize>| -> Option<i64> { s.get(r)?.parse().ok() };
     let (y, mo, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
     let (h, mi, se) = (num(11..13)?, num(14..16)?, num(17..19)?);
-    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || se > 60 {
+    if !(1..=12).contains(&mo) || h > 23 || mi > 59 || se > 60 {
+        return None;
+    }
+    // The day against its month: `02-31` is not March 3rd, it is not a date.
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days_in_month = match mo {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1..=days_in_month).contains(&d) {
         return None;
     }
     let mut rest = &s[19..];
@@ -333,21 +346,29 @@ pub fn parse_time(s: &str) -> Option<i64> {
 
 /// Media (images, posters, subtitles) come only from the product's own domain,
 /// over https. Compiled in; a feed cannot widen it.
+///
+/// Decided on the address as the HTTP client parses it, not on its text: what is checked is what
+/// is requested (a backslash, an encoded character or a userinfo trick cannot make the two differ).
 pub fn media_allowed(url: &str, dev_origin: Option<&str>) -> bool {
-    if let Some(origin) = dev_origin {
-        if url.starts_with(&format!("{origin}/")) {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    // No userinfo, no port: neither has a reason to be in a link of ours.
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return false;
+    }
+    if let Some(origin) = dev_origin.and_then(|o| reqwest::Url::parse(o).ok()) {
+        if parsed.scheme() == "http" && parsed.origin() == origin.origin() {
             return true;
         }
     }
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    // No userinfo, no port: neither has a reason to be in a link of ours.
-    if host.contains('@') || host.contains(':') {
+    if parsed.scheme() != "https" || parsed.port().is_some() {
         return false;
     }
-    let host = host.to_ascii_lowercase();
+    // Lowercased and in punycode by the parser; an address is never one of these names.
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
     host == "frameplayer.app" || host.ends_with(".frameplayer.app")
 }
 
@@ -389,16 +410,42 @@ fn save_state(dir: &std::path::Path, state: &State) -> bool {
     let Ok(bytes) = serde_json::to_vec(state) else {
         return false;
     };
+    use std::io::Write;
     let tmp = dir.join("state.json.tmp");
-    std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, dir.join("state.json")).is_ok()
+    // On the disk, not only in the system's cache, before the rename makes it the floor.
+    let written = std::fs::File::create(&tmp).and_then(|mut f| {
+        f.write_all(&bytes)?;
+        f.sync_all()
+    });
+    written.is_ok() && std::fs::rename(&tmp, dir.join("state.json")).is_ok()
 }
 
-/// Held around every read-compare-write of `state.json`: two reads that overlap (the schedule and
-/// a retry) must not both compare against the same old floor.
-static DISK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// The read that started last, numbered when it starts (`fetch_now`).
+static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-fn disk() -> std::sync::MutexGuard<'static, ()> {
-    DISK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+/// Held around every read-compare-write of `state.json`. In the process, a mutex over the number of
+/// the newest read that changed the disk: an older read that answers later (a 404 still in flight
+/// when a newer read stored a feed, or the other way round) changes nothing. Between processes (a
+/// second copy started with `SK_SINGLE_INSTANCE=0`, a development build beside the installed one,
+/// both on one data folder), a lock on `announce/lock`, so neither compares against a floor the
+/// other has already raised.
+static DISK: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+
+struct Held {
+    newest: std::sync::MutexGuard<'static, u64>,
+    _file: Option<std::fs::File>,
+}
+
+fn disk(dir: &std::path::Path) -> Held {
+    let newest = DISK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("lock"))
+        .ok()
+        .filter(|f| f.lock().is_ok());
+    Held { newest, _file: file }
 }
 
 fn draw(dir: &std::path::Path, state: &mut State) -> f64 {
@@ -526,10 +573,10 @@ fn from_cache(dir: &std::path::Path, state: &mut State, url: &str, version: &str
 pub async fn cached(version: String) -> Result<Announcements, String> {
     let url = feed_url();
     crate::net_runtime::spawn_blocking(move || {
-        let _held = disk();
         let Some(dir) = state_dir() else {
             return Announcements::default();
         };
+        let _held = disk(&dir);
         let mut state = load_state(&dir);
         from_cache(&dir, &mut state, &url, &version)
     })
@@ -558,12 +605,12 @@ fn client(timeout: Duration) -> Result<reqwest::Client, String> {
 /// without `Content-Length` (or one that lies) never grows past it in memory.
 async fn read_capped(mut r: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
     if r.content_length().is_some_and(|n| n > limit as u64) {
-        return Err("too large".to_owned());
+        return Err(TOO_LARGE.to_owned());
     }
     let mut out = Vec::new();
     while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
         if out.len() + chunk.len() > limit {
-            return Err("too large".to_owned());
+            return Err(TOO_LARGE.to_owned());
         }
         out.extend_from_slice(&chunk);
     }
@@ -595,6 +642,9 @@ async fn fetch(url: &str) -> Fetched {
         // A feed with no signature is as good as a bad one; no feed is no feed.
         (Ok(None), _) => Fetched::Missing,
         (Ok(Some(_)), Ok(None)) => Fetched::Pair(Vec::new(), String::new()),
+        // The host answered, with more than a feed or a signature can be: refused, as a bad
+        // signature is (the cache goes and the read is tried once more), not "offline".
+        (Err(e), _) | (_, Err(e)) if e == TOO_LARGE => Fetched::Pair(Vec::new(), String::new()),
         (Err(e), _) | (_, Err(e)) => Fetched::Offline(e),
     }
 }
@@ -603,13 +653,21 @@ async fn fetch(url: &str) -> Fetched {
 /// for this player. Only ever called while "News and invitations" is on.
 pub async fn fetch_now(version: String) -> Result<Announcements, String> {
     let url = feed_url();
+    let seq = STARTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let fetched = fetch(&url).await;
     crate::net_runtime::spawn_blocking(move || {
-        let _held = disk();
         let Some(dir) = state_dir() else {
             return Announcements::default();
         };
+        let mut held = disk(&dir);
         let mut state = load_state(&dir);
+        if !matches!(fetched, Fetched::Offline(_)) {
+            if seq < *held.newest {
+                say("a newer read answered first; this one changes nothing");
+                return from_cache(&dir, &mut state, &url, &version);
+            }
+            *held.newest = seq;
+        }
         match fetched {
             Fetched::Offline(e) => {
                 say(&format!("not reached ({e}); using what was verified before"));
@@ -889,6 +947,12 @@ mod tests {
         assert_eq!(parse_time("2026-12-10T09:00:00.250Z"), Some(1_796_893_200));
         assert_eq!(parse_time("2026-12-10T09:00:00"), None);
         assert_eq!(parse_time("2026-13-10T09:00:00Z"), None);
+        assert_eq!(parse_time("2026-02-31T00:00:00Z"), None, "not March 3rd");
+        assert_eq!(parse_time("2026-04-31T00:00:00Z"), None);
+        assert_eq!(parse_time("2026-02-29T00:00:00Z"), None, "2026 is not a leap year");
+        assert!(parse_time("2028-02-29T00:00:00Z").is_some());
+        assert!(parse_time("2000-02-29T00:00:00Z").is_some());
+        assert_eq!(parse_time("2100-02-29T00:00:00Z"), None);
     }
 
     #[test]
@@ -902,5 +966,11 @@ mod tests {
         assert!(!media_allowed("https://frameplayer.app:8443/x", None));
         assert!(media_allowed("http://127.0.0.1:8787/media/a.webp", Some("http://127.0.0.1:8787")));
         assert!(!media_allowed("http://127.0.0.1:9999/a", Some("http://127.0.0.1:8787")));
+        // What is checked is what the client requests, not the text.
+        assert!(!media_allowed("https://evil.example\\@frameplayer.app/x", None));
+        assert!(!media_allowed("https://evil.example\\.frameplayer.app/x", None));
+        assert!(!media_allowed("https://evil.example%2f.frameplayer.app/x", None));
+        assert!(media_allowed("https://UPDATES.FramePlayer.app/announce/a.webp", None));
+        assert!(!media_allowed("https://frameplayer.app:443@evil.example/x", None));
     }
 }

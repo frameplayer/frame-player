@@ -36,7 +36,8 @@ import { cast } from './cast.svelte';
 import { chrome } from './chrome.svelte';
 import { locale } from './i18n.svelte';
 import { opening } from './open.svelte';
-import { player } from './player.svelte';
+import { beginOpen, player } from './player.svelte';
+import type { Attempt } from './latest';
 import { overlays } from './overlays.svelte';
 import { startScreen } from './start-screen.svelte';
 import { wire } from './sync/wire.svelte';
@@ -129,8 +130,16 @@ function take(answer: Announcements | null) {
 /// Whether an entry is still in the last answer: a feed taken down, refused or replaced without it
 /// takes the entry away from every surface, the frozen start screen included.
 function isLive(entry: Entry): boolean {
-  return announce.entries.some((e) => e.id === entry.id);
+  return liveOf(entry) !== null;
 }
+
+/// The entry as the last answer has it: a feed may correct an entry under the same id, and what is
+/// drawn or acted on is the correction, not the copy a surface was opened with.
+function liveOf(entry: Entry): Entry | null {
+  return announce.entries.find((e) => e.id === entry.id) ?? null;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * What the last answer no longer carries goes from the surfaces now. The start screen's snapshot
@@ -139,8 +148,16 @@ function isLive(entry: Entry): boolean {
  */
 function withdraw() {
   announce.startEntries = announce.startEntries.filter(isLive);
-  if (surfaces.toast && !isLive(surfaces.toast.entry)) surfaces.toast = null;
-  if (surfaces.post && !isLive(surfaces.post.entry)) closePost();
+  if (surfaces.toast) {
+    const live = liveOf(surfaces.toast.entry);
+    if (!live) surfaces.toast = null;
+    else if (!same(live, surfaces.toast.entry)) surfaces.toast = { ...surfaces.toast, entry: live };
+  }
+  if (surfaces.post) {
+    const live = liveOf(surfaces.post.entry);
+    if (!live) closePost();
+    else if (!same(live, surfaces.post.entry)) surfaces.post = { ...surfaces.post, entry: live };
+  }
 }
 
 /// How long the window waits for the cached copy before it shows without it: the badge belongs to
@@ -210,9 +227,10 @@ export const startEntry = (): Entry | null =>
   announce.enabled ? forStart(announce.startEntries, announce.memory, moment()) : null;
 
 export function openPost(entry: Entry, autoClose = 0) {
-  if (!isLive(entry)) return;
+  const live = liveOf(entry);
+  if (!live) return;
   surfaces.toast = null;
-  surfaces.post = { entry, autoClose, seq: ++seq };
+  surfaces.post = { entry: live, autoClose, seq: ++seq };
 }
 
 export { closePost, closeToast, type Shown };
@@ -229,8 +247,10 @@ export function dismiss(entry: Entry) {
 /** An action pressed in the post. `open` goes to the browser — the player never downloads or runs
  *  what a feed names. */
 export function runAction(entry: Entry, action: Action) {
-  // A post left open across a withdrawal acts on nothing.
-  if (!isLive(entry)) {
+  // A post left open across a withdrawal, or across a correction that took this action away, acts
+  // on nothing: the id is what remembers an entry, not what authorises its links.
+  const live = liveOf(entry);
+  if (!live || !live.post.actions.some((a) => same(a, action))) {
     closePost();
     return;
   }
@@ -252,13 +272,18 @@ export function embedUrl(id: string): string {
  * opens the site's page in the browser. `play` is the player's own way to open an address, passed in
  * so this module does not depend on the opening code.
  */
-export function playVideo(block: Extract<Block, { type: 'video' }>, play: (url: string, subtitle: string | null) => void) {
+export function playVideo(
+  block: Extract<Block, { type: 'video' }>,
+  play: (url: string, subtitle: string | null, run: Attempt) => void,
+) {
   for (const source of block.sources) {
     if (source.type === 'file') {
       const lang = locale();
       closePost();
-      markAnnouncementSource(source.src);
-      play(source.src, source.subtitles[lang] ?? null);
+      // The open is begun here so that its own attempt is what the history leaves out (played.ts).
+      const run = beginOpen();
+      markAnnouncementSource(source.src, run);
+      play(source.src, source.subtitles[lang] ?? null, run);
       return;
     }
     if (source.type === 'youtube') {

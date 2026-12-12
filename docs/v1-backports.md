@@ -622,6 +622,23 @@ review of PR #218 found these in both; version 2 has them fixed, version 1 does 
   run from every position), and the text is parsed before its length is checked. Version 2 trims each
   line once and refuses a source over four characters per unit of the limit before parsing.
 - **The cached read before the window has no deadline.** Version 2 gives it 1.5 s.
+- **English is parsed before its length is checked** — the source cap above covered only the
+  translations. Version 2 refuses an over-long English source the same way, before parsing.
+- **An escaped `\*\*` closes bold.** The inline parser looks for the next `**` without skipping a
+  backslash; version 2's search is escape-aware.
+- **A date that does not exist passes** (`2026-02-31`): the parser checks each field's range, not the
+  day against the month. Version 2 checks it, leap years included.
+- **An oversized signature beside a good feed is read as a missing pair**, so the old cache stays
+  drawn instead of the refusal. Version 2 treats "too large" on either half as a refused pair.
+- **A slow refresh can finish after a newer one and undo it** (a withdrawal comes back). Version 2
+  numbers each refresh before the network and drops an answer older than the last one applied.
+- **The media host check is a string prefix test**, which a user-info part or a port slips past.
+  Version 2 parses the address and compares the host, the scheme and the port.
+- **Two processes share the floor without a lock.** Version 2 takes a file lock around
+  read-compare-write and syncs the state file before renaming it.
+- **A post acts on its actions by the entry's id**, so a correction under the same id that removed a
+  link still lets the copy on screen open it. Version 2 redraws open surfaces from the live entry and
+  acts only on an action that entry still has.
 
 **Check before porting.** Version 2's tests (`announce.rs` `a_body_without_length_stops_at_the_limit`,
 `a_redirect_is_not_followed`; `announce.test.ts`) carried over; version 1's own `postVideo` playback
