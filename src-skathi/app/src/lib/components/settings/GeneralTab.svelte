@@ -38,7 +38,7 @@
   import { LANGUAGES, chooseLocale } from '$lib/locale-choice';
   import ClickChoices from '$lib/components/ClickChoices.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
-  import { isGuestWindow, newWindow, setEachInNewWindow } from '$lib/new-window.svelte';
+  import { isGuestWindow, newWindow, newWindowOffered, setEachInNewWindow } from '$lib/new-window.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { onMount } from 'svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
@@ -242,7 +242,7 @@
        do. A window opened by another is a copy of the settings that ends with
        it, so the switch is not offered there, and the note says why nothing
        changed in it will be kept. -->
-  {#if newWindow.available && !isGuestWindow}
+  {#if newWindowOffered()}
     <SwitchRow
       id="set.new_window"
       hint={t('set.new_window_hint')}

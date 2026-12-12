@@ -12,7 +12,8 @@
 //! A guest is told by its environment: `FP_GUEST_DIR` (its folder, which `commands::data_dir` and
 //! `cache_dir` answer with), `FP_GUEST_ROOT` (the folder all guests live in) and `FP_GUEST_ORIGIN`
 //! (the first player's data folder), so a guest that opens a window makes a sibling, not a guest of
-//! its own. The account in the system's keychain is not copied: every window reads the same one
+//! its own. The system itself is not a copy: a guest does not change the default player
+//! (`default_app.rs`), whose record of what to give back would go with its folder. The account in the system's keychain is not copied: every window reads the same one
 //! (`credentials.rs` asks `FPUI_DATA_DIR`, which a guest inherits unchanged).
 //!
 //! Written for macOS, where nothing keeps a second process from starting. On Windows the single
@@ -24,6 +25,7 @@ use std::path::PathBuf;
 
 const DIR: &str = "FP_GUEST_DIR";
 /// Which guest this is among those open when it was started, from 1: where its window stands.
+#[cfg(target_os = "macos")]
 const INDEX: &str = "FP_GUEST_INDEX";
 #[cfg(target_os = "macos")]
 const ROOT: &str = "FP_GUEST_ROOT";
@@ -32,14 +34,13 @@ const ORIGIN: &str = "FP_GUEST_ORIGIN";
 /// The file in a guest's folder that names its process; a folder without one is still being made.
 #[cfg(target_os = "macos")]
 const PID_FILE: &str = "guest.pid";
-/// What is copied from the first player's data folder: the page's storage, mpv's settings, and the
-/// small files the host keeps beside them.
+/// What is copied from the first player's data folder: the page's storage, mpv's settings, the
+/// small files the host keeps beside them, the imported subtitle fonts and yt-dlp. Copied and not
+/// linked, though the last two may be large: a guest can remove a font or update yt-dlp, and that
+/// must end with it too (on APFS a copy is a clone, which takes no room until it is written).
 #[cfg(target_os = "macos")]
-const COPIED: [&str; 5] = ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "opensubtitles.key"];
-/// What is only read and may be large: linked, never copied. Deleting a guest's folder removes the
-/// links, not what they point at (`remove_dir_all` does not follow one).
-#[cfg(target_os = "macos")]
-const LINKED: [&str; 2] = ["subtitle-fonts", "bin"];
+const COPIED: [&str; 7] =
+    ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "opensubtitles.key", "subtitle-fonts", "bin"];
 
 /// This process's own data folder when it is a guest.
 pub fn dir() -> Option<PathBuf> {
@@ -53,6 +54,7 @@ pub fn is_guest() -> bool {
 
 /// Which window this is among those open when it started: 0 the first player, 1 its first guest.
 /// The page steps a guest's window aside by it, so a new window does not cover the one it came from.
+#[cfg(target_os = "macos")]
 pub fn index() -> u32 {
     std::env::var(INDEX).ok().and_then(|v| v.parse().ok()).unwrap_or(0)
 }
@@ -103,7 +105,13 @@ pub fn open(paths: &[String]) -> Result<(), String> {
             return Err(format!("new window: {e}"));
         }
     };
-    let _ = std::fs::write(dir.join(PID_FILE), child.id().to_string());
+    // A guest that runs without its name in its folder would lose the folder to the next sweep.
+    if let Err(e) = std::fs::write(dir.join(PID_FILE), child.id().to_string()) {
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(format!("new window: {e}"));
+    }
     // Waited for, so that it leaves no zombie, and its folder goes when it does. A guest that
     // outlives this process is swept by the next start or the next window (`sweep`).
     std::thread::spawn(move || {
@@ -120,14 +128,10 @@ fn fill(origin: &Path, root: &Path, dir: &Path) {
     for name in COPIED {
         copy(&origin.join(name), &dir.join(name));
     }
-    for name in LINKED {
-        let from = origin.join(name);
-        if from.exists() {
-            let _ = std::os::unix::fs::symlink(&from, dir.join(name));
-        }
-    }
-    // mpv's compiled shaders are the first player's: a guest's first frame does not wait for a
-    // compile, and the files are named by their content.
+    // The one thing linked, not copied: mpv's compiled shaders are the first player's, so a guest's
+    // first frame does not wait for a compile. A cache named by its content, which mpv only adds
+    // to; nothing a viewer can change or remove is shared (`remove_dir_all` takes a link, never
+    // what it points at).
     if let Some(shaders) = root.parent().map(|cache| cache.join("shaders")) {
         if std::fs::create_dir_all(&shaders).is_ok() {
             let _ = std::os::unix::fs::symlink(&shaders, dir.join("cache").join("shaders"));
@@ -194,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_gets_a_copy_of_the_settings_and_links_to_what_is_large() {
+    fn a_guest_gets_a_copy_of_the_settings_and_a_link_to_the_shaders_only() {
         let base = scratch("fill");
         let (origin, root) = (base.join("data"), base.join("cache").join("guests"));
         std::fs::create_dir_all(origin.join("config")).unwrap();
@@ -208,7 +212,9 @@ mod tests {
         fill(&origin, &root, &dir);
         assert_eq!(std::fs::read_to_string(dir.join("localStorage.json")).unwrap(), "{\"a\":\"1\"}");
         assert_eq!(std::fs::read_to_string(dir.join("config").join("mpv.conf")).unwrap(), "vo=gpu-next\n");
-        assert!(dir.join("subtitle-fonts").is_symlink());
+        assert!(!dir.join("subtitle-fonts").is_symlink());
+        // A font removed in the guest is still the first player's.
+        std::fs::remove_file(dir.join("subtitle-fonts").join("a.ttf")).unwrap();
         assert!(dir.join("cache").join("shaders").is_symlink());
         assert!(!dir.join("frameplayer.log").exists());
         // The copy is the guest's own: writing it leaves the first player's file alone.

@@ -694,7 +694,7 @@ export function installSeq(): void {
             console.log(`[newwin] each ${m.newWindow.each} available ${m.newWindow.available}`);
           });
           else if (act.startsWith('arrive:')) void Promise.all([import('$host/files'), import('$lib/new-window.svelte')]).then(([f, m]) => {
-            console.log(`[newwin] arrive to-new-window ${m.arrivalsGoToNewWindow()} guest ${m.isGuestWindow}`);
+            console.log(`[newwin] arrive to-new-window ${m.arrivalsGoToNewWindow([act.slice(7)])} guest ${m.isGuestWindow}`);
             f.fileLaunched([act.slice(7)]);
           });
           // clicktext:<selector>=<text>: a click on the first of those elements whose text has <text> in it

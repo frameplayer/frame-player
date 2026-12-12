@@ -11,6 +11,7 @@
  * it opens: another application, or the viewer in Finder, may have taken a type since.
  */
 
+import { isGuestWindow } from '$host/new-window';
 import { openUrl } from '$host/app';
 import {
   defaultAppState,
@@ -44,9 +45,13 @@ class DefaultApp {
 
 export const defaultApp = new DefaultApp();
 
-/** Whether the player can be made the default from here (macOS, an installed copy). */
+/**
+ * Whether the player can be made the default from here (macOS, an installed copy). Not from a
+ * window another player opened: the record of what to give back is kept in the data folder, and
+ * that window's goes when it closes (the host refuses there too).
+ */
 export function canSetDefault(): boolean {
-  return IS_MAC && !!defaultApp.state?.available;
+  return IS_MAC && !isGuestWindow && !!defaultApp.state?.available;
 }
 
 /** Every type asked for is the player's: the video ones, and the audio ones with the switch on. */

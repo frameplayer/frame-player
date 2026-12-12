@@ -98,7 +98,7 @@ async function drainPendingFiles() {
     if (!paths.length) return;
     // The viewer's switch: a film is playing, so what the system hands over opens beside it. A
     // window that cannot be opened leaves the files to this one, as without the switch.
-    if (arrivalsGoToNewWindow() && (await openInNewWindow(paths))) return;
+    if (arrivalsGoToNewWindow(paths) && (await openInNewWindow(paths))) return;
     await loadFiles(paths);
   } finally {
     drainingFiles = false;
