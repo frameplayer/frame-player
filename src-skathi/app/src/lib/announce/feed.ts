@@ -16,6 +16,10 @@ import LIMITS from '../../../../../shared/announce/limits.json';
 import { linkAllowed, resolveMedia, youtubeId } from './hosts';
 import { plainText } from './md';
 
+/// Source characters allowed per unit of the drawn limit: room for the markup and the links'
+/// addresses around the text, and a bound on what is parsed at all.
+const RAW_PER_UNIT = 4;
+
 export const LANGS = ['en', 'ru', 'zh'] as const;
 export type Lang = (typeof LANGS)[number];
 export type Localised<T = string> = { en: T } & Partial<Record<Lang, T>>;
@@ -120,6 +124,12 @@ class Reader {
       }
       if (typeof s !== 'string' || !s.trim()) {
         this.problem(`${path}.${lang}`, 'must be a non-empty string');
+        continue;
+      }
+      // Bounded before it is parsed: a signed feed may be 256 KiB, and the Markdown parser has no
+      // business with more than a few times the longest text a surface draws.
+      if (max !== null && s.length > max * RAW_PER_UNIT) {
+        this.problem(`${path}.${lang}`, `longer than ${max * RAW_PER_UNIT} characters of source`);
         continue;
       }
       if (max !== null && units(measure(s)) > max) this.problem(`${path}.${lang}`, `longer than ${max} units (${units(measure(s))})`);

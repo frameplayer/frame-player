@@ -127,6 +127,24 @@ describe('limited Markdown', () => {
   it('a single newline is a space', () => {
     expect(parseMd('a\nb')).toEqual([[{ text: 'a b' }]]);
   });
+
+  it('a long run of spaces is read once, not from every position in it', () => {
+    const started = performance.now();
+    expect(parseMd(`a${' '.repeat(65536)}b\n  c`)).toEqual([[{ text: `a${' '.repeat(65536)}b c` }]]);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('a text far over its limit is dropped before it is parsed', () => {
+    const feed = JSON.parse(vector('valid').body.toString());
+    const entry = structuredClone(feed.entries.find((e: { id: string }) => e.id === 'frame-player-2'));
+    const text = entry.post.blocks.find((b: { type: string }) => b.type === 'text');
+    text.md.ru = 'x'.repeat(10_000);
+    const problems: Problem[] = [];
+    const read = readEntry(entry, { base: BASE, problems });
+    expect(problems.some((p) => p.path.endsWith('.ru') && p.message.includes('characters of source'))).toBe(true);
+    const block = read?.post.blocks.find((b) => b.type === 'text');
+    expect(block?.type === 'text' && block.md.ru).toBeUndefined();
+  });
 });
 
 describe('when a surface shows', () => {

@@ -29,13 +29,14 @@ import { getVersion, openUrl } from '$host/app';
 import { announceCached, announceFetch, announceMedia, type Announcements } from '$host/catalog';
 
 import { localise, readEntries, type Action, type Block, type Entry } from './announce/feed';
-import { markAnnouncementSource } from './announce/played';
+import { markAnnouncementSource, notePlaying } from './announce/played';
 import { closePost, closeToast, surfaces, type Shown } from './announce/shown.svelte';
 import { forAuto, forStart, forTitlebar, launchTriggers, type Memory, type Moment, type Trigger } from './announce/pick';
 import { cast } from './cast.svelte';
 import { chrome } from './chrome.svelte';
 import { locale } from './i18n.svelte';
 import { opening } from './open.svelte';
+import { player } from './player.svelte';
 import { overlays } from './overlays.svelte';
 import { startScreen } from './start-screen.svelte';
 import { wire } from './sync/wire.svelte';
@@ -122,7 +123,29 @@ function take(answer: Announcements | null) {
   if (!answer) return;
   announce.devOrigin = answer.devOrigin;
   announce.entries = readEntries(answer.entries ?? [], { base: answer.base, devOrigin: answer.devOrigin });
+  withdraw();
 }
+
+/// Whether an entry is still in the last answer: a feed taken down, refused or replaced without it
+/// takes the entry away from every surface, the frozen start screen included.
+function isLive(entry: Entry): boolean {
+  return announce.entries.some((e) => e.id === entry.id);
+}
+
+/**
+ * What the last answer no longer carries goes from the surfaces now. The start screen's snapshot
+ * keeps what is still there (it must not change under the viewer for a fresher copy), but never
+ * an entry that was withdrawn: its post and its actions would outlive the withdrawal.
+ */
+function withdraw() {
+  announce.startEntries = announce.startEntries.filter(isLive);
+  if (surfaces.toast && !isLive(surfaces.toast.entry)) surfaces.toast = null;
+  if (surfaces.post && !isLive(surfaces.post.entry)) closePost();
+}
+
+/// How long the window waits for the cached copy before it shows without it: the badge belongs to
+/// the first frame, but an optional feature must not hold the window.
+const CACHE_WAIT_MS = 1500;
 
 /**
  * Before the window is shown: the switch, the memory, and the verified cache, so the start screen's
@@ -133,7 +156,10 @@ export async function loadAnnouncements(onboarding: boolean) {
   version = await getVersion().catch(() => '');
   triggers = launchTriggers(lastVersion, version);
   announce.firstStart = onboarding;
-  if (announce.enabled && version) take(await announceCached({ version }).catch(() => null));
+  if (announce.enabled && version) {
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CACHE_WAIT_MS));
+    take(await Promise.race([announceCached({ version }).catch(() => null), timeout]));
+  }
   announce.startEntries = announce.entries;
   save();
 }
@@ -184,6 +210,7 @@ export const startEntry = (): Entry | null =>
   announce.enabled ? forStart(announce.startEntries, announce.memory, moment()) : null;
 
 export function openPost(entry: Entry, autoClose = 0) {
+  if (!isLive(entry)) return;
   surfaces.toast = null;
   surfaces.post = { entry, autoClose, seq: ++seq };
 }
@@ -202,6 +229,11 @@ export function dismiss(entry: Entry) {
 /** An action pressed in the post. `open` goes to the browser — the player never downloads or runs
  *  what a feed names. */
 export function runAction(entry: Entry, action: Action) {
+  // A post left open across a withdrawal acts on nothing.
+  if (!isLive(entry)) {
+    closePost();
+    return;
+  }
   if (action.kind === 'dismiss') {
     dismiss(entry);
     return;
@@ -281,6 +313,9 @@ function fullscreenOrMini() {
  * **Must be called from a component's initialization** (`$effect`).
  */
 export function initAnnounce() {
+  // An announcement's video is kept out of the history for its own playback only (played.ts).
+  $effect(() => notePlaying(player.filePath));
+
   // The network: nothing at all while the switch is off.
   $effect(() => {
     if (!announce.enabled) return;

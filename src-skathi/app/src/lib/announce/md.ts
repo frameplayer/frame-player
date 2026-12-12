@@ -22,7 +22,15 @@ export function parseMd(src: string): Paragraph[] {
   return src
     .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
-    .map((p) => p.replace(/\s*\n\s*/g, ' ').trim())
+    // Each line trimmed once and joined: a regex around the newline rescanned a long run of spaces
+    // from every position in it (seconds for one signed paragraph of 64 KiB of spaces).
+    .map((p) =>
+      p
+        .split('\n')
+        .map((line) => line.trim())
+        .join(' ')
+        .trim(),
+    )
     .filter(Boolean)
     .map((p) => merge(inline(p, false, false)));
 }

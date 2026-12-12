@@ -40,6 +40,8 @@ const MAX_FEED: usize = 256 * 1024;
 /// An image, a poster or a subtitle file. Video is not fetched here: the page
 /// plays it by range requests straight from the host.
 const MAX_MEDIA: usize = 16 * 1024 * 1024;
+/// A signature file is 88 characters of base64 and a line end.
+const MAX_SIG: usize = 1024;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const STATE_DIR: &str = "announce";
 
@@ -381,13 +383,22 @@ fn load_state(dir: &std::path::Path) -> State {
         .unwrap_or_default()
 }
 
-fn save_state(dir: &std::path::Path, state: &State) {
-    if let Ok(bytes) = serde_json::to_vec(state) {
-        let tmp = dir.join("state.json.tmp");
-        if std::fs::write(&tmp, bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, dir.join("state.json"));
-        }
-    }
+/// Whether the state reached the disk. A serial floor that was not kept is not a floor: the caller
+/// that advances it draws nothing rather than accept a feed whose successor it could forget.
+fn save_state(dir: &std::path::Path, state: &State) -> bool {
+    let Ok(bytes) = serde_json::to_vec(state) else {
+        return false;
+    };
+    let tmp = dir.join("state.json.tmp");
+    std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, dir.join("state.json")).is_ok()
+}
+
+/// Held around every read-compare-write of `state.json`: two reads that overlap (the schedule and
+/// a retry) must not both compare against the same old floor.
+static DISK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn disk() -> std::sync::MutexGuard<'static, ()> {
+    DISK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn draw(dir: &std::path::Path, state: &mut State) -> f64 {
@@ -396,7 +407,7 @@ fn draw(dir: &std::path::Path, state: &mut State) -> f64 {
     }
     let d = rand::random::<f64>() * 100.0;
     state.draw = Some(d);
-    save_state(dir, state);
+    let _ = save_state(dir, state);
     d
 }
 
@@ -404,7 +415,7 @@ fn drop_cache(dir: &std::path::Path, state: &mut State) {
     let _ = std::fs::remove_file(dir.join("feed.json"));
     let _ = std::fs::remove_file(dir.join("feed.json.sig"));
     state.cached_from = None;
-    save_state(dir, state);
+    let _ = save_state(dir, state);
 }
 
 // ---- The address ------------------------------------------------------------
@@ -515,6 +526,7 @@ fn from_cache(dir: &std::path::Path, state: &mut State, url: &str, version: &str
 pub async fn cached(version: String) -> Result<Announcements, String> {
     let url = feed_url();
     crate::net_runtime::spawn_blocking(move || {
+        let _held = disk();
         let Some(dir) = state_dir() else {
             return Announcements::default();
         };
@@ -531,12 +543,31 @@ enum Fetched {
     Offline(String),
 }
 
+/// No redirect is followed: the allow-list is checked on the address asked, and a hop elsewhere
+/// would reach a host the contract excludes. A 3xx is an answer that is not a success.
 fn client(timeout: Duration) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(format!("FramePlayer/{}", env!("CARGO_PKG_VERSION")))
         .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())
+}
+
+/// The body, read a chunk at a time and given up on as soon as it passes `limit`: a response
+/// without `Content-Length` (or one that lies) never grows past it in memory.
+async fn read_capped(mut r: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+    if r.content_length().is_some_and(|n| n > limit as u64) {
+        return Err("too large".to_owned());
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
+        if out.len() + chunk.len() > limit {
+            return Err("too large".to_owned());
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
 }
 
 async fn fetch(url: &str) -> Fetched {
@@ -544,7 +575,7 @@ async fn fetch(url: &str) -> Fetched {
         Ok(c) => c,
         Err(e) => return Fetched::Offline(e),
     };
-    let get = |u: String| {
+    let get = |u: String, limit: usize| {
         let client = client.clone();
         async move {
             let r = client.get(&u).send().await.map_err(|e| e.to_string())?;
@@ -555,14 +586,10 @@ async fn fetch(url: &str) -> Fetched {
             if !status.is_success() {
                 return Err(format!("HTTP {status}"));
             }
-            if r.content_length().is_some_and(|n| n as usize > MAX_FEED) {
-                return Err("too large".to_owned());
-            }
-            let bytes = r.bytes().await.map_err(|e| e.to_string())?;
-            Ok(Some(bytes.to_vec()))
+            read_capped(r, limit).await.map(Some)
         }
     };
-    let (body, sig) = tokio::join!(get(url.to_owned()), get(format!("{url}.sig")));
+    let (body, sig) = tokio::join!(get(url.to_owned(), MAX_FEED), get(format!("{url}.sig"), MAX_SIG));
     match (body, sig) {
         (Ok(Some(body)), Ok(Some(sig))) => Fetched::Pair(body, String::from_utf8_lossy(&sig).into_owned()),
         // A feed with no signature is as good as a bad one; no feed is no feed.
@@ -578,6 +605,7 @@ pub async fn fetch_now(version: String) -> Result<Announcements, String> {
     let url = feed_url();
     let fetched = fetch(&url).await;
     crate::net_runtime::spawn_blocking(move || {
+        let _held = disk();
         let Some(dir) = state_dir() else {
             return Announcements::default();
         };
@@ -594,11 +622,17 @@ pub async fn fetch_now(version: String) -> Result<Announcements, String> {
             }
             Fetched::Pair(body, sig) => match judge(&body, &sig, &trusted_keys(), state.serials.get(&url).copied()) {
                 Verdict::Accept { serial, feed } => {
+                    // The floor first, and on disk before anything is drawn from this feed.
+                    state.serials.insert(url.clone(), serial);
+                    state.cached_from = None;
+                    if !save_state(&dir, &state) {
+                        say(&format!("serial {serial} could not be kept; nothing is drawn"));
+                        return Announcements::default();
+                    }
                     let written = std::fs::write(dir.join("feed.json"), &body).is_ok()
                         && std::fs::write(dir.join("feed.json.sig"), sig.trim()).is_ok();
-                    state.serials.insert(url.clone(), serial);
                     state.cached_from = written.then(|| url.clone());
-                    save_state(&dir, &state);
+                    let _ = save_state(&dir, &state);
                     let d = draw(&dir, &mut state);
                     answer(&feed, serial, &url, d, &version)
                 }
@@ -631,13 +665,7 @@ pub async fn media(url: String, sha256: Option<String>) -> Result<String, String
     if !r.status().is_success() {
         return Err(format!("HTTP {}", r.status()));
     }
-    if r.content_length().is_some_and(|n| n as usize > MAX_MEDIA) {
-        return Err("too large".into());
-    }
-    let bytes = r.bytes().await.map_err(|e| e.to_string())?;
-    if bytes.len() > MAX_MEDIA {
-        return Err("too large".into());
-    }
+    let bytes = read_capped(r, MAX_MEDIA).await?;
     if let Some(want) = sha256 {
         if !checksum_matches(&bytes, &want) {
             return Err("checksum".into());
@@ -714,6 +742,37 @@ mod tests {
         let t = Target { player: "v2", version: "2.0.0-beta.92".into(), v2_installed: true, ..target() };
         let ids: Vec<String> = select(&feed, &t).iter().map(|x| x["id"].as_str().unwrap().to_owned()).collect();
         assert_eq!(ids, ["whats-next", "v2-only"]);
+    }
+
+    /// One raw HTTP answer on loopback, then the connection closed: no `Content-Length`.
+    async fn serve_once(answer: Vec<u8>) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = sock.read(&mut buf).await;
+            let _ = sock.write_all(&answer).await;
+            let _ = sock.shutdown().await;
+        });
+        format!("http://{addr}/feed.json")
+    }
+
+    #[tokio::test]
+    async fn a_body_without_length_stops_at_the_limit() {
+        let mut answer = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        answer.extend(std::iter::repeat_n(b'x', 64 * 1024));
+        let url = serve_once(answer).await;
+        let r = client(TIMEOUT).unwrap().get(&url).send().await.unwrap();
+        assert_eq!(read_capped(r, 1024).await, Err("too large".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn a_redirect_is_not_followed() {
+        let url = serve_once(b"HTTP/1.1 302 Found\r\nLocation: http://192.0.2.1/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()).await;
+        let r = client(TIMEOUT).unwrap().get(&url).send().await.unwrap();
+        assert_eq!(r.status(), reqwest::StatusCode::FOUND);
     }
 
     #[test]
