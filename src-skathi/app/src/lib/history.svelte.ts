@@ -1618,13 +1618,20 @@ function moveEntry(key: string, from: string, to: string) {
  * not asked to lose the subtitle track picked for every episode of a show.
  */
 export function clearRecent() {
-  clearedAt = Date.now();
+  recentClearedAt = Date.now();
+  try {
+    // Written down: an additional window's entry from before this is refused by a player started
+    // later too, and by the write into the file when no player runs (guest_save.rs).
+    localStorage.setItem(RECENT_CLEARED_KEY, String(recentClearedAt));
+  } catch {
+    // storage unavailable: this window remembers
+  }
   // The position being played goes too, or the next flush writes it back.
   lastKnownPos = null;
   // A read of the list begun before this must not publish what is erased.
   recentReads.begin();
   forgetUndo();
-  for (const key of [POSITIONS_KEY, PINS_KEY, UP_NEXT_KEY]) {
+  for (const key of RECENT_KEYS) {
     try {
       localStorage.removeItem(key);
     } catch (e) {
@@ -1852,9 +1859,11 @@ export function keepsGuestEntry(key: string, id: string, entry?: unknown): boole
   if (typeof ts !== 'number') return true;
   // In this window's memory, and as it was written down: a player started since the clear, or
   // one that took the listening over, knows of it from the storage.
-  let cleared = clearedAt;
+  const recent = RECENT_KEYS.includes(key);
+  let cleared = Math.max(clearedAt, recent ? recentClearedAt : 0);
   try {
     cleared = Math.max(cleared, parseForgotten(localStorage.getItem(FORGOTTEN_KEY)).cleared);
+    if (recent) cleared = Math.max(cleared, Number(localStorage.getItem(RECENT_CLEARED_KEY)) || 0);
   } catch {
     // storage unavailable: what this window remembers
   }
@@ -1871,8 +1880,18 @@ export function identifiedStoreKeys(): string[] {
   return IDENTIFIED_STORES.map((store) => store.key);
 }
 
-/** When the history was last cleared in this window, whole or the "continue watching" part of it. */
+/** When the history was last cleared in this window, whole. */
 let clearedAt = 0;
+/** When "Continue watching" was last cleared in this window, and where that is written down. */
+let recentClearedAt = 0;
+const RECENT_CLEARED_KEY = 'frameplayer.recentCleared';
+/** The stores "Continue watching" is made of, which clearing it empties. */
+const RECENT_KEYS = [POSITIONS_KEY, PINS_KEY, UP_NEXT_KEY];
+
+/** Those stores' keys and the key of when they were last cleared, for the file write (guest-save.ts). */
+export function recentStores(): { keys: string[]; cleared: string } {
+  return { keys: [...RECENT_KEYS], cleared: RECENT_CLEARED_KEY };
+}
 
 /** A change to the history's rules made in an additional window (guest-save.ts). */
 export type GuestHistoryRules = {

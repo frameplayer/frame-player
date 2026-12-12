@@ -165,7 +165,13 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
     let rules = Rules { on: rules.get("enabled").and_then(Value::as_bool).unwrap_or(true), excluded: rules.get("excluded").map(|e| strings(e).map(str::to_owned).collect()).unwrap_or_default() };
     // When the history was last cleared there: what was recorded before it is part of what went.
     let cleared = object_of(entries, "frameplayer.forgotten").and_then(|f| f.get("cleared").and_then(Value::as_f64)).unwrap_or(0.0);
-    let since_clear = |entry: &Value| entry.get("ts").and_then(Value::as_f64).is_none_or(|ts| ts >= cleared);
+    // And when "Continue watching" was, for the stores it is made of (`recent` of the batch).
+    let recent: Vec<&str> = strings(&batch["recent"]["keys"]).collect();
+    let recent_cleared = batch["recent"]["cleared"].as_str().and_then(|key| value_of(entries, key)).and_then(|at| at.parse::<f64>().ok()).unwrap_or(0.0);
+    let since_clear = |key: &str, entry: &Value| {
+        let cleared = if recent.contains(&key) { cleared.max(recent_cleared) } else { cleared };
+        entry.get("ts").and_then(Value::as_f64).is_none_or(|ts| ts >= cleared)
+    };
     for change in changes {
         let Some(key) = change["k"].as_str() else { continue };
         let about_videos = stores.contains(&key);
@@ -173,7 +179,7 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
             // The value as it is now, when it is an object; anything else gives way to the entries.
             let mut map = object_of(entries, key).unwrap_or_default();
             for (id, entry) in patch {
-                if !about_videos || (rules.keeps(id) && since_clear(entry)) {
+                if !about_videos || (rules.keeps(id) && since_clear(key, entry)) {
                     map.insert(id.clone(), entry.clone());
                 }
             }
@@ -309,17 +315,20 @@ mod tests {
             ["frameplayer.history", r#"{"enabled":false,"excluded":[]}"#],
             ["frameplayer.forgotten", r#"{"cleared":1000,"ids":{},"before":0}"#],
             ["subs", r#"["/work/a.srt","/films/b.srt"]"#],
+            ["recentCleared", "2000"],
         ] });
         let other = scratch("rules-2");
         std::fs::write(other.join(STORAGE), before.to_string()).unwrap();
-        let batch = serde_json::json!({ "stores": ["positions", "subs"], "lists": ["links"], "changes": [
+        let batch = serde_json::json!({ "stores": ["positions", "tracks", "subs"], "lists": ["links"], "recent": { "keys": ["positions"], "cleared": "recentCleared" }, "changes": [
+            { "k": "tracks", "e": { "/films/new.mkv": { "sid": "2", "ts": 1500 } }, "r": [] },
             { "k": "links", "v": r#"["https://example.com/a"]"# },
             { "k": "frameplayer.history", "p": { "add": ["/work"], "del": [], "set": { "enabled": true } } },
-            { "k": "positions", "e": { "/films/old.mkv": { "pos": 1, "ts": 999 }, "/films/new.mkv": { "pos": 2, "ts": 1001 } }, "r": [] },
+            { "k": "positions", "e": { "/films/old.mkv": { "pos": 1, "ts": 1999 }, "/films/new.mkv": { "pos": 2, "ts": 2001 } }, "r": [] },
         ] });
         apply(&other, &batch.to_string()).unwrap();
         assert_eq!(stored(&other, "links").as_deref(), Some(r#"["https://example.com/a"]"#), "the rules in the batch come first, and turn the history on");
-        assert_eq!(stored(&other, "positions").as_deref(), Some(r#"{"/films/new.mkv":{"pos":2,"ts":1001}}"#));
+        assert_eq!(stored(&other, "positions").as_deref(), Some(r#"{"/films/new.mkv":{"pos":2,"ts":2001}}"#));
+        assert!(stored(&other, "tracks").is_some(), "a track choice is not part of what clearing the list empties");
         assert_eq!(stored(&other, "subs").as_deref(), Some(r#"["/films/b.srt"]"#));
         let batch = serde_json::json!({ "stores": [], "lists": ["links"], "changes": [
             { "k": "frameplayer.history", "p": { "add": [], "del": [], "set": { "enabled": false } } },

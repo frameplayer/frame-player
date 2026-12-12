@@ -36,6 +36,7 @@ import {
   identifiedStoreKeys,
   keepsGuestEntry,
   loadRecent,
+  recentStores,
   type GuestHistoryRules,
 } from './history.svelte';
 
@@ -53,7 +54,7 @@ export type Change =
  * lists of what was watched that have no video to be judged by and are kept only while the
  * history is on.
  */
-export type Batch = { stores: string[]; lists: string[]; changes: Change[] };
+export type Batch = { stores: string[]; lists: string[]; recent: { keys: string[]; cleared: string }; changes: Change[] };
 
 /**
  * What a window keeps to itself: where it stands, what it was about to restore, and what happens
@@ -406,7 +407,7 @@ function unsent(): Unsent | null {
   const now = snapshot();
   const changes = changesFromEither(baseline, perhaps, now);
   if (!changes.length) return null;
-  const batch = { stores: identifiedStoreKeys(), lists: historyListKeys(), changes } satisfies Batch;
+  const batch = { stores: identifiedStoreKeys(), lists: historyListKeys(), recent: recentStores(), changes } satisfies Batch;
   return { now, covers: [...perhaps], batch: JSON.stringify(batch) };
 }
 

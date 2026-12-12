@@ -219,6 +219,9 @@ pub fn take_saves() -> Vec<String> {
 
 /// One line there, one line back. `None`: nobody listens.
 fn exchange(path: &Path, line: &str, wait: Option<Duration>) -> Option<Result<(), String>> {
+    // One wait for the whole of it, the connection included.
+    #[cfg(windows)]
+    let started = std::time::Instant::now();
     let stream = match connect(path, wait)? {
         Ok(stream) => stream,
         // There, and not taking connections (Windows: every instance of its pipe busy for seconds).
@@ -240,7 +243,7 @@ fn exchange(path: &Path, line: &str, wait: Option<Duration>) -> Option<Result<()
     let talked = talk();
     #[cfg(windows)]
     let talked = match wait {
-        Some(wait) => pipe::within(&stream, wait, |_| talk()),
+        Some(wait) => pipe::within(&stream, wait.saturating_sub(started.elapsed()), |_| talk()),
         None => talk(),
     };
     if let (Err(e), false) = (talked, written) {
