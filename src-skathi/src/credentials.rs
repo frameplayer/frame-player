@@ -35,12 +35,21 @@ pub fn get(of: &str, account: &str) -> Result<Option<String>, String> {
     imp::get(&service(of), account)
 }
 
+/// A window opened by another player reads the account and never files or removes it (guest.rs):
+/// two processes on one item would undo each other's sign-in and sign-out, and what a guest
+/// changes ends with it. Its own session lasts in memory.
 pub fn set(of: &str, account: &str, secret: &str) -> Result<(), String> {
+    if crate::guest::is_guest() {
+        return Ok(());
+    }
     imp::set(&service(of), account, secret)
 }
 
 /// Removes the item; one that was not there is not an error.
 pub fn delete(of: &str, account: &str) -> Result<(), String> {
+    if crate::guest::is_guest() {
+        return Ok(());
+    }
     imp::delete(&service(of), account)
 }
 

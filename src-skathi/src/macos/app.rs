@@ -170,7 +170,8 @@ impl MpvModule {
     }
 
     /// Another window of the player, playing `paths` (none: its start screen). A process of its
-    /// own, started and not waited for.
+    /// own, started and not waited for. A task: the copy of the settings touches the disk.
+    #[task]
     pub fn open_window(&self, paths: Vec<String>) -> Result<(), String> {
         crate::guest::open(&paths)
     }
@@ -869,6 +870,8 @@ pub fn main() {
         .filter_map(|a| std::fs::canonicalize(&a).ok().or_else(|| a.contains("://").then(|| PathBuf::from(&a))))
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
+    // A window opened by another player is handed its files under the names they were given (guest.rs).
+    let files: Vec<String> = files.into_iter().chain(crate::guest::take_files()).collect();
     let core = Arc::new(mpv::Core::new(lib_dir, mute, route));
     let pending = Arc::new(Mutex::new(files));
     let links = Arc::new(Mutex::new(Vec::new()));

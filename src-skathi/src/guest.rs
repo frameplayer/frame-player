@@ -27,6 +27,9 @@ const DIR: &str = "FP_GUEST_DIR";
 /// Which guest this is among those open when it was started, from 1: where its window stands.
 #[cfg(target_os = "macos")]
 const INDEX: &str = "FP_GUEST_INDEX";
+/// The files a guest opens at its start, one to a line.
+#[cfg(target_os = "macos")]
+const FILES: &str = "FP_GUEST_FILES";
 #[cfg(target_os = "macos")]
 const ROOT: &str = "FP_GUEST_ROOT";
 #[cfg(target_os = "macos")]
@@ -50,6 +53,26 @@ pub fn dir() -> Option<PathBuf> {
 /// Whether this process is a window opened by another.
 pub fn is_guest() -> bool {
     dir().is_some()
+}
+
+/// Whether this process may delete a file the page's records call its own download. The first
+/// player: always. A guest's records began as a copy of the first player's, so only a file written
+/// since the guest's folder was made is its own.
+pub fn may_delete(file: &std::path::Path) -> bool {
+    let Some(dir) = dir() else { return true };
+    let made = std::fs::metadata(dir).and_then(|m| m.created());
+    let written = std::fs::metadata(file).and_then(|m| m.modified());
+    matches!((made, written), (Ok(made), Ok(written)) if written >= made)
+}
+
+/// The files a guest was started with, once. Not on its command line: an argument is resolved
+/// there (a link followed to its target), and a file handed over by the system is opened under the
+/// name it was given, which is what says it is a `.torrent`.
+#[cfg(target_os = "macos")]
+pub fn take_files() -> Vec<String> {
+    let files = std::env::var(FILES).unwrap_or_default();
+    std::env::remove_var(FILES);
+    files.split('\n').filter(|f| !f.is_empty()).map(str::to_owned).collect()
 }
 
 /// Which window this is among those open when it started: 0 the first player, 1 its first guest.
@@ -82,10 +105,14 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     let dir = root.join(format!("{:016x}", rand::random::<u64>()));
     std::fs::create_dir_all(dir.join("cache")).map_err(|e| format!("new window: {e}"))?;
     let origin = origin();
-    fill(&origin, &root, &dir);
+    // A guest without the settings it was promised is not started: the caller keeps the files.
+    if let Err(e) = fill(&origin, &root, &dir) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(format!("new window: {e}"));
+    }
     let exe = std::env::current_exe().map_err(|e| format!("new window: {e}"))?;
     let mut command = Command::new(exe);
-    command.args(paths).env(DIR, &dir).env(INDEX, (open + 1).to_string()).env(ROOT, &root).env(ORIGIN, &origin).stdin(Stdio::null());
+    command.env(FILES, paths.join("\n")).env(DIR, &dir).env(INDEX, (open + 1).to_string()).env(ROOT, &root).env(ORIGIN, &origin).stdin(Stdio::null());
     // A run's in-process drivers are that run's: inherited, each window would repeat the steps
     // that opened it. A test hands the new window its own through `FPUI_GUEST_SEQ`.
     command.env_remove("FPUI_GLASS_SEQ").env_remove("FPUI_FS_TEST").env_remove("FPUI_GUEST_SEQ");
@@ -121,34 +148,42 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// The copy of the settings a guest starts with. Best effort: a file that is not there is a
-/// setting nobody changed.
+/// The copy of the settings a guest starts with. A file that is not there is a setting nobody
+/// changed; one that is there and cannot be copied is an error, and no guest starts without it.
 #[cfg(target_os = "macos")]
-fn fill(origin: &Path, root: &Path, dir: &Path) {
+fn fill(origin: &Path, root: &Path, dir: &Path) -> std::io::Result<()> {
     for name in COPIED {
-        copy(&origin.join(name), &dir.join(name));
+        copy(&origin.join(name), &dir.join(name))?;
     }
     // The one thing linked, not copied: mpv's compiled shaders are the first player's, so a guest's
     // first frame does not wait for a compile. A cache named by its content, which mpv only adds
     // to; nothing a viewer can change or remove is shared (`remove_dir_all` takes a link, never
-    // what it points at).
+    // what it points at). Without the link a guest compiles its own.
     if let Some(shaders) = root.parent().map(|cache| cache.join("shaders")) {
         if std::fs::create_dir_all(&shaders).is_ok() {
             let _ = std::os::unix::fs::symlink(&shaders, dir.join("cache").join("shaders"));
         }
     }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
-fn copy(from: &Path, to: &Path) {
-    let Ok(meta) = std::fs::metadata(from) else { return };
+fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+    let meta = match std::fs::metadata(from) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
     if meta.is_file() {
-        let _ = std::fs::copy(from, to);
-    } else if meta.is_dir() && std::fs::create_dir_all(to).is_ok() {
-        for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
-            copy(&entry.path(), &to.join(entry.file_name()));
+        std::fs::copy(from, to)?;
+    } else if meta.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy(&entry.path(), &to.join(entry.file_name()))?;
         }
     }
+    Ok(())
 }
 
 /// The folders of guests that are gone. Called by the first player at its start and before each
@@ -209,7 +244,7 @@ mod tests {
         std::fs::write(origin.join("frameplayer.log"), "not copied").unwrap();
         let dir = root.join("one");
         std::fs::create_dir_all(dir.join("cache")).unwrap();
-        fill(&origin, &root, &dir);
+        fill(&origin, &root, &dir).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("localStorage.json")).unwrap(), "{\"a\":\"1\"}");
         assert_eq!(std::fs::read_to_string(dir.join("config").join("mpv.conf")).unwrap(), "vo=gpu-next\n");
         assert!(!dir.join("subtitle-fonts").is_symlink());
@@ -224,6 +259,22 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(origin.join("subtitle-fonts").join("a.ttf").is_file());
         assert!(base.join("cache").join("shaders").is_dir());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_copied_stops_the_guest() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = scratch("unreadable");
+        let (origin, root) = (base.join("data"), base.join("cache").join("guests"));
+        std::fs::create_dir_all(origin.join("config")).unwrap();
+        let conf = origin.join("config").join("mpv.conf");
+        std::fs::write(&conf, "vo=gpu-next\n").unwrap();
+        std::fs::set_permissions(&conf, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let dir = root.join("one");
+        std::fs::create_dir_all(dir.join("cache")).unwrap();
+        assert!(fill(&origin, &root, &dir).is_err());
+        std::fs::set_permissions(&conf, std::fs::Permissions::from_mode(0o644)).unwrap();
         let _ = std::fs::remove_dir_all(&base);
     }
 

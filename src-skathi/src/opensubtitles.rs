@@ -964,6 +964,11 @@ pub fn subs_delete_file(path: &str, sha256: &str) -> Result<(), String> {
     if !sha256.eq_ignore_ascii_case(&sha256_hex(&bytes)) {
         return Err(CHANGED.into());
     }
+    // A window opened by another player has a copy of that player's record of downloads: a file
+    // it did not download itself is the first player's, and is left as a changed one is.
+    if !crate::guest::may_delete(file) {
+        return Err(CHANGED.into());
+    }
     std::fs::remove_file(file).map_err(|e| e.to_string())
 }
 

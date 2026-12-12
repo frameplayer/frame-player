@@ -26,12 +26,12 @@ export function canOpenWindow(): boolean {
   return typeof optional.openWindow === 'function';
 }
 
-/** Another window, playing `paths` (none: its start screen). Started, not waited for. */
+/** Another window, playing `paths` (none: its start screen). Answered once its process is started; refused when it could not be. */
 export function openWindow(arg: { paths: readonly string[] }): Promise<void> {
   const open = optional.openWindow;
   if (!open) return notYet('newWindow', 'windows.open', refuse('this host cannot open another window'));
   return call('windows.open', () => {
     flushStorage();
-    open.call(optional, [...arg.paths]);
+    return open.call(optional, [...arg.paths]);
   });
 }
