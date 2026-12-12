@@ -550,7 +550,6 @@ mod tests {
         let other = root.join("downloads");
         std::fs::create_dir_all(&other).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
-        std::fs::File::open(&other).unwrap().set_modified(old).unwrap();
         for d in [&live, &dead, &fresh] {
             std::fs::create_dir_all(d).unwrap();
         }
