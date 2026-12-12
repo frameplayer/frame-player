@@ -22,3 +22,8 @@ src-skathi/patches/*.diff text eol=lf
 # The LevelDB store the import's reader is tested against: its `CURRENT` is one line naming the
 # manifest, and a CRLF checkout made that name end in `\r` (no such file, on Windows only).
 src-skathi/src/import-fixture/leveldb/** -text
+
+# A signature covers the exact bytes. The announcement feed's test vectors are
+# signed files, and a CRLF checkout on Windows changed every byte count, so the
+# Rust tests there refused each valid one as a bad signature.
+shared/announce/vectors/**  -text

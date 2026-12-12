@@ -18,7 +18,8 @@ configuration to that.
 What the build takes from outside this folder is at the repository root and common to both
 versions: `../static` (the payload's public directory: the fonts and `tmdb.svg`) and `../LICENSE`
 (`scripts/stage.mjs`), `../shared/path-under.txt` (`src/thumbs.rs` and a page test) and
-`../shared/sync-protocol.txt` (a page test), `../licenses` with `../scripts/gen-notices.mjs` (which
+`../shared/sync-protocol.txt` (a page test), `../shared/announce` (the feed's key and signed vectors:
+`src/announce.rs` and a page test), `../licenses` with `../scripts/gen-notices.mjs` (which
 writes `THIRD-PARTY-NOTICES.md` here, the file that is staged), the three page checks and the macOS
 library build under `../scripts`, `../scripts/dmg-settings.py`, and `../.prototools`.
 
