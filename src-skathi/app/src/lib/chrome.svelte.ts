@@ -288,6 +288,19 @@ export function holdBars(): () => void {
   });
 }
 
+/** The same hold, ended by its caller instead of by any pointer's release: for a drag that follows
+ * one pointer and must outlast another pointer's press and release. The release is idempotent. */
+export function holdBarsUntilReleased(): () => void {
+  chrome.slidersHeld++;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    chrome.slidersHeld = Math.max(0, chrome.slidersHeld - 1);
+    pokeUi();
+  };
+}
+
 /// The host's report of a live resize by the pointer or a pinch (boot.ts).
 export function setResizing(on: boolean) {
   chrome.resizing = on;

@@ -18,7 +18,7 @@
 import { appearance } from './appearance.svelte';
 import { BAR_MOVED_EVENT, BAR_PLACE_KEY, HOME, floatWidth, fromDrag, isHome, parsePlace, place, serializePlace, type BarPos, type Placed, type Win } from './bar-place';
 import { bars } from './bars.svelte';
-import { chrome, holdBars } from './chrome.svelte';
+import { chrome, holdBarsUntilReleased } from './chrome.svelte';
 import { mini } from './window-prefs.svelte';
 
 /// How far the pointer goes before a press on the bar is a drag of it.
@@ -130,7 +130,14 @@ export function barPointerMove(e: PointerEvent) {
   if (!drag.moved) {
     if (Math.hypot(dx, dy) < DRAG_FROM) return;
     drag.moved = true;
-    drag.release = holdBars();
+    // held until this drag's own pointer ends (barPointerUp, barDragCancel), not any pointer's release;
+    // a window that loses the focus mid-drag drops the drag, as the sliders' hold lets go then
+    const unhold = holdBarsUntilReleased();
+    window.addEventListener('blur', barDragCancel);
+    drag.release = () => {
+      unhold();
+      window.removeEventListener('blur', barDragCancel);
+    };
     barPlace.dragging = true;
   }
   const r = fromDrag(drag.left + dx, drag.bottom - dy, win(), barPlace.width, bars.height || DEFAULT_H);
