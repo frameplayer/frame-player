@@ -125,6 +125,8 @@ export function barPointerDown(e: PointerEvent) {
 
 export function barPointerMove(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.id) return;
+  // the bar stopped floating under the drag (the mini player by a key, a switch of look): dropped
+  if (!barPlace.on) return barDragCancel();
   const dx = e.clientX - drag.x;
   const dy = e.clientY - drag.y;
   if (!drag.moved) {
@@ -147,6 +149,7 @@ export function barPointerMove(e: PointerEvent) {
 
 export function barPointerUp(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.id) return;
+  if (!barPlace.on) return barDragCancel();
   const done = drag;
   drag = null;
   if (done.moved && done.pos && e.type === 'pointerup') {
