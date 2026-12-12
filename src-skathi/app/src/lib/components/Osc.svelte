@@ -6,6 +6,7 @@
   /// player's tighter padding reads the page's root (`.player.mini`), so that
   /// one rule is written against the ancestor with `:global`.
   import { onDestroy } from 'svelte';
+  import { IS_WINDOWS } from '$host/platform';
   import CastMenu from '$lib/components/CastMenu.svelte';
   import ChapterMenu from '$lib/components/ChapterMenu.svelte';
   import Controls from '$lib/components/Controls.svelte';
@@ -65,6 +66,7 @@
   class:pip={mini.on}
   class:floating={placed !== null}
   class:dragging={barPlace.dragging}
+  class:win={IS_WINDOWS}
   class:below={barPlace.menusBelow}
   style:left={placed ? `${placed.left}px` : null}
   style:right={placed ? 'auto' : null}
@@ -265,6 +267,13 @@
   .osc.floating.dragging {
     cursor: grabbing;
     transition: opacity var(--chrome-fade, 0.25s) ease;
+  }
+
+  /* Skathi on Windows has no hand for `grab` and falls back to the arrow (measured 2026-12-12), which says
+     nothing; the four-way arrow there says the bar moves. */
+  .osc.floating.win,
+  .osc.floating.win.dragging {
+    cursor: move;
   }
 
   .osc.hidden {
