@@ -73,7 +73,19 @@ pub fn own_for_life(dir: &Path) {
 /// Writes a batch into the storage file of a data folder no player has open.
 pub fn apply(dir: &Path, batch: &str) -> Result<(), String> {
     let batch: Value = serde_json::from_str(batch).map_err(|e| format!("changes: {e}"))?;
-    let _owner = own(dir, true).map_err(|e| format!("storage: {e}"))?.ok_or("a player runs there and does not listen")?;
+    // Asked a few times: a lock just let go (another window's write, a moment ago) is held on for
+    // an instant by any process that was being started meanwhile, until it becomes its own program.
+    let mut owner = None;
+    for attempt in 0..20 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        owner = own(dir, true).map_err(|e| format!("storage: {e}"))?;
+        if owner.is_some() {
+            break;
+        }
+    }
+    let _owner = owner.ok_or("a player runs there and does not listen")?;
     let file = dir.join(STORAGE);
     let mut storage: Value = match std::fs::read(&file) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("storage: {e}"))?,
