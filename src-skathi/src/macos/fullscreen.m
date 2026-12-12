@@ -1076,6 +1076,8 @@ static void fp_test(void) {
           // Cmd+comma as NSApplication hands a key equivalent round (the key window, then the menu bar).
           else if ([what isEqual:@"menusettings"]) fpui_app_menu_test(0);
           else if ([what isEqual:@"cmdcomma"]) fpui_app_menu_test(1);
+          // `menuitems`: every menu's titles, chords and check marks, as the menu bar would show them (app_menu.m).
+          else if ([what isEqual:@"menuitems"]) fpui_app_menu_test(2);
           // A window of the page's own beside the player's (the settings', Skathi's SkWindow). `wins`: every
           // window of the app as AppKit has it; `key2` / `key1`: the keyboard to that window or back to the
           // player's; `move2:<dx>:<dy>`: it moved; `size2:<w>:<h>`: its content resized; `close2`: its close button; `cmdw`: the menu's Close Window, which Cmd+W performs, sent
@@ -1230,13 +1232,20 @@ static void fp_test(void) {
     }
 }
 
-// AppKit names its menu item by the window's style mask, which never says fullscreen without a Space.
+// AppKit names its menu item by the window's style mask, which never says fullscreen without a Space,
+// and in its own language: the title is the page's language's once the menu was built (app_menu.m).
+NSString *fpui_app_menu_fullscreen_title(BOOL exit);
 static IMP g_validate;
 static BOOL fp_validate(NSWindow *self, SEL cmd, NSMenuItem *item) {
     BOOL ok = ((BOOL(*)(id, SEL, id))g_validate)(self, cmd, item);
-    if (item.action == @selector(toggleFullScreen:) && self == g_window && g_winfull) {
-        item.title = [[NSBundle bundleForClass:[NSWindow class]] localizedStringForKey:@"Exit Full Screen" value:@"Exit Full Screen" table:@"FullScreen"];
-        return YES;
+    if (item.action == @selector(toggleFullScreen:) && self == g_window) {
+        BOOL full = g_winfull || (self.styleMask & NSWindowStyleMaskFullScreen) != 0;
+        NSString *ours = fpui_app_menu_fullscreen_title(full);
+        if (ours.length) item.title = ours;
+        if (g_winfull) {
+            if (!ours.length) item.title = [[NSBundle bundleForClass:[NSWindow class]] localizedStringForKey:@"Exit Full Screen" value:@"Exit Full Screen" table:@"FullScreen"];
+            return YES;
+        }
     }
     return ok;
 }

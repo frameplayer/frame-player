@@ -179,7 +179,13 @@ export function oembedTitle<R = string | null>(_arg: { url: string }): Promise<R
   return notYet('webTitles', 'system.oembedTitle');
 }
 
-/** Feature `appMenu`: the macOS menu in the interface's language. */
-export function setMenuLocale<R = void>(_arg: { locale: string }): Promise<R> {
-  return notYet('appMenu', 'system.setMenuLocale');
+/**
+ * macOS: the menu bar rebuilt in the interface's language (app_menu.rs), its check marks kept. Nothing on a host
+ * without a menu bar (Windows), and nothing while the engine has not built its bar yet: the page's `syncAppMenu`
+ * asks again then.
+ */
+export function setMenuLocale(arg: { locale: string }): Promise<void> {
+  return call('system.setMenuLocale', () => {
+    optional.appMenu?.(String(arg.locale ?? ''));
+  });
 }
