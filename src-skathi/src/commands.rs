@@ -109,6 +109,10 @@ fn portable_root_of(exe: &Path, exists: impl Fn(&Path) -> bool) -> Option<&Path>
 /// [`PORTABLE_DATA`] at its root; otherwise the per-user application data folder under [`APP_ID`].
 /// On Windows that is the roaming one (`%APPDATA%`), where version 1 keeps its own.
 pub fn data_dir() -> PathBuf {
+    // A window opened by another has a folder of its own, before anything else (guest.rs).
+    if let Some(dir) = crate::guest::dir() {
+        return dir;
+    }
     if let Some(dir) = std::env::var_os("FPUI_DATA_DIR") {
         return PathBuf::from(dir);
     }
@@ -135,7 +139,7 @@ pub fn cache_dir() -> PathBuf {
     #[cfg(test)]
     return std::env::temp_dir().join(format!("fp-test-cache-{}", std::process::id()));
     #[cfg_attr(test, allow(unreachable_code))]
-    if std::env::var_os("FPUI_DATA_DIR").is_some() || portable_root().is_some() {
+    if crate::guest::is_guest() || std::env::var_os("FPUI_DATA_DIR").is_some() || portable_root().is_some() {
         return data_dir().join("cache");
     }
     #[cfg(target_os = "macos")]
@@ -154,7 +158,7 @@ pub fn cache_dir() -> PathBuf {
 /// that cannot be moved stays where it is and is simply not read again. mpv's compiled shaders
 /// (`cache/shaders`) moved later and go the same way; Skathi's own `cache/http` stays: it is its.
 pub fn move_old_caches() {
-    if std::env::var_os("FPUI_DATA_DIR").is_some() || portable_root().is_some() {
+    if crate::guest::is_guest() || std::env::var_os("FPUI_DATA_DIR").is_some() || portable_root().is_some() {
         return;
     }
     let (old, new) = (data_dir().join("cache"), cache_dir());

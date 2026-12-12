@@ -1,0 +1,243 @@
+//! Another window of the player: a second process, started by one that runs ("Open in a new
+//! window", ROADMAP-v2 V2-13).
+//!
+//! Skathi runs one page per process (one runtime, one document), and the host has one mpv and one
+//! video layer, so a window that plays something else is a process of its own. Two processes on one
+//! data folder would overwrite each other: the page's storage is one file written whole, and the
+//! torrent session is one file too. So the new process is a **guest**: its data folder is a folder
+//! of its own under the cache (`guests/<id>`), filled with a copy of the settings as they are at
+//! that moment, and deleted when it ends. What a guest changes — a setting, the watch history, a
+//! position — ends with it; what it downloads from a swarm does too.
+//!
+//! A guest is told by its environment: `FP_GUEST_DIR` (its folder, which `commands::data_dir` and
+//! `cache_dir` answer with), `FP_GUEST_ROOT` (the folder all guests live in) and `FP_GUEST_ORIGIN`
+//! (the first player's data folder), so a guest that opens a window makes a sibling, not a guest of
+//! its own. The account in the system's keychain is not copied: every window reads the same one
+//! (`credentials.rs` asks `FPUI_DATA_DIR`, which a guest inherits unchanged).
+//!
+//! Written for macOS, where nothing keeps a second process from starting. On Windows the single
+//! instance would hand the start back to the running player, and the page does not offer it there
+//! (`newWindow` in `host/unavailable.ts`).
+#[cfg(target_os = "macos")]
+use std::path::Path;
+use std::path::PathBuf;
+
+const DIR: &str = "FP_GUEST_DIR";
+/// Which guest this is among those open when it was started, from 1: where its window stands.
+const INDEX: &str = "FP_GUEST_INDEX";
+#[cfg(target_os = "macos")]
+const ROOT: &str = "FP_GUEST_ROOT";
+#[cfg(target_os = "macos")]
+const ORIGIN: &str = "FP_GUEST_ORIGIN";
+/// The file in a guest's folder that names its process; a folder without one is still being made.
+#[cfg(target_os = "macos")]
+const PID_FILE: &str = "guest.pid";
+/// What is copied from the first player's data folder: the page's storage, mpv's settings, and the
+/// small files the host keeps beside them.
+#[cfg(target_os = "macos")]
+const COPIED: [&str; 5] = ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "opensubtitles.key"];
+/// What is only read and may be large: linked, never copied. Deleting a guest's folder removes the
+/// links, not what they point at (`remove_dir_all` does not follow one).
+#[cfg(target_os = "macos")]
+const LINKED: [&str; 2] = ["subtitle-fonts", "bin"];
+
+/// This process's own data folder when it is a guest.
+pub fn dir() -> Option<PathBuf> {
+    std::env::var_os(DIR).filter(|d| !d.is_empty()).map(PathBuf::from)
+}
+
+/// Whether this process is a window opened by another.
+pub fn is_guest() -> bool {
+    dir().is_some()
+}
+
+/// Which window this is among those open when it started: 0 the first player, 1 its first guest.
+/// The page steps a guest's window aside by it, so a new window does not cover the one it came from.
+pub fn index() -> u32 {
+    std::env::var(INDEX).ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+/// The folder every guest's folder is in: the first player's cache.
+#[cfg(target_os = "macos")]
+fn root() -> PathBuf {
+    std::env::var_os(ROOT).map_or_else(|| crate::commands::cache_dir().join("guests"), PathBuf::from)
+}
+
+/// The first player's data folder: what a new guest's settings are copied from.
+#[cfg(target_os = "macos")]
+fn origin() -> PathBuf {
+    std::env::var_os(ORIGIN).map_or_else(crate::commands::data_dir, PathBuf::from)
+}
+
+/// Start another window that plays `paths` (none: its start screen).
+#[cfg(target_os = "macos")]
+pub fn open(paths: &[String]) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    let root = root();
+    sweep(&root);
+    // After the sweep, what is left are the guests that run.
+    let open = std::fs::read_dir(&root).map_or(0, |entries| entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count());
+    let dir = root.join(format!("{:016x}", rand::random::<u64>()));
+    std::fs::create_dir_all(dir.join("cache")).map_err(|e| format!("new window: {e}"))?;
+    let origin = origin();
+    fill(&origin, &root, &dir);
+    let exe = std::env::current_exe().map_err(|e| format!("new window: {e}"))?;
+    let mut command = Command::new(exe);
+    command.args(paths).env(DIR, &dir).env(INDEX, (open + 1).to_string()).env(ROOT, &root).env(ORIGIN, &origin).stdin(Stdio::null());
+    // A run's in-process drivers are that run's: inherited, each window would repeat the steps
+    // that opened it. A test hands the new window its own through `FPUI_GUEST_SEQ`.
+    command.env_remove("FPUI_GLASS_SEQ").env_remove("FPUI_FS_TEST").env_remove("FPUI_GUEST_SEQ");
+    if let Some(seq) = std::env::var_os("FPUI_GUEST_SEQ") {
+        command.env("FPUI_GLASS_SEQ", seq);
+    }
+    // A group of its own: closing the player that opened it is not its end.
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    // As a restart (`relaunch.rs`): this process's log file is not the new one's.
+    if crate::velo::log_file().is_some() {
+        command.stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(format!("new window: {e}"));
+        }
+    };
+    let _ = std::fs::write(dir.join(PID_FILE), child.id().to_string());
+    // Waited for, so that it leaves no zombie, and its folder goes when it does. A guest that
+    // outlives this process is swept by the next start or the next window (`sweep`).
+    std::thread::spawn(move || {
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+    Ok(())
+}
+
+/// The copy of the settings a guest starts with. Best effort: a file that is not there is a
+/// setting nobody changed.
+#[cfg(target_os = "macos")]
+fn fill(origin: &Path, root: &Path, dir: &Path) {
+    for name in COPIED {
+        copy(&origin.join(name), &dir.join(name));
+    }
+    for name in LINKED {
+        let from = origin.join(name);
+        if from.exists() {
+            let _ = std::os::unix::fs::symlink(&from, dir.join(name));
+        }
+    }
+    // mpv's compiled shaders are the first player's: a guest's first frame does not wait for a
+    // compile, and the files are named by their content.
+    if let Some(shaders) = root.parent().map(|cache| cache.join("shaders")) {
+        if std::fs::create_dir_all(&shaders).is_ok() {
+            let _ = std::os::unix::fs::symlink(&shaders, dir.join("cache").join("shaders"));
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn copy(from: &Path, to: &Path) {
+    let Ok(meta) = std::fs::metadata(from) else { return };
+    if meta.is_file() {
+        let _ = std::fs::copy(from, to);
+    } else if meta.is_dir() && std::fs::create_dir_all(to).is_ok() {
+        for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
+            copy(&entry.path(), &to.join(entry.file_name()));
+        }
+    }
+}
+
+/// The folders of guests that are gone. Called by the first player at its start and before each
+/// new window: a guest's folder is normally removed by the process that opened it, which may have
+/// ended first.
+#[cfg(target_os = "macos")]
+pub fn sweep_at_start() {
+    if !is_guest() {
+        sweep(&root());
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn sweep(root: &Path) {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let dir = entry.path();
+        if entry.file_type().is_ok_and(|t| t.is_dir()) && !in_use(&dir) {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
+/// Whether a guest's folder still has its process, or is too new to say.
+#[cfg(target_os = "macos")]
+fn in_use(dir: &Path) -> bool {
+    match std::fs::read_to_string(dir.join(PID_FILE)).ok().and_then(|s| s.trim().parse::<i32>().ok()) {
+        // SAFETY: signal 0 sends nothing; it only asks whether the process is there.
+        Some(pid) => pid > 0 && (unsafe { libc::kill(pid, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)),
+        // Between the folder's making and the spawn there is no file yet.
+        None => std::fs::metadata(dir)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_none_or(|age| age < std::time::Duration::from_secs(60)),
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("fp-guest-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_guest_gets_a_copy_of_the_settings_and_links_to_what_is_large() {
+        let base = scratch("fill");
+        let (origin, root) = (base.join("data"), base.join("cache").join("guests"));
+        std::fs::create_dir_all(origin.join("config")).unwrap();
+        std::fs::create_dir_all(origin.join("subtitle-fonts")).unwrap();
+        std::fs::write(origin.join("localStorage.json"), "{\"a\":\"1\"}").unwrap();
+        std::fs::write(origin.join("config").join("mpv.conf"), "vo=gpu-next\n").unwrap();
+        std::fs::write(origin.join("subtitle-fonts").join("a.ttf"), "font").unwrap();
+        std::fs::write(origin.join("frameplayer.log"), "not copied").unwrap();
+        let dir = root.join("one");
+        std::fs::create_dir_all(dir.join("cache")).unwrap();
+        fill(&origin, &root, &dir);
+        assert_eq!(std::fs::read_to_string(dir.join("localStorage.json")).unwrap(), "{\"a\":\"1\"}");
+        assert_eq!(std::fs::read_to_string(dir.join("config").join("mpv.conf")).unwrap(), "vo=gpu-next\n");
+        assert!(dir.join("subtitle-fonts").is_symlink());
+        assert!(dir.join("cache").join("shaders").is_symlink());
+        assert!(!dir.join("frameplayer.log").exists());
+        // The copy is the guest's own: writing it leaves the first player's file alone.
+        std::fs::write(dir.join("localStorage.json"), "{}").unwrap();
+        assert_eq!(std::fs::read_to_string(origin.join("localStorage.json")).unwrap(), "{\"a\":\"1\"}");
+        // Deleting the guest's folder takes the links, never what they point at.
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(origin.join("subtitle-fonts").join("a.ttf").is_file());
+        assert!(base.join("cache").join("shaders").is_dir());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_sweep_takes_only_the_folders_whose_process_is_gone() {
+        let root = scratch("sweep");
+        let (live, dead, fresh) = (root.join("live"), root.join("dead"), root.join("fresh"));
+        for d in [&live, &dead, &fresh] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(live.join(PID_FILE), std::process::id().to_string()).unwrap();
+        // A process that has ended: a child waited for.
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let gone = child.id();
+        child.wait().unwrap();
+        std::fs::write(dead.join(PID_FILE), gone.to_string()).unwrap();
+        sweep(&root);
+        assert!(live.is_dir());
+        assert!(!dead.exists());
+        assert!(fresh.is_dir(), "a folder still being made is left");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

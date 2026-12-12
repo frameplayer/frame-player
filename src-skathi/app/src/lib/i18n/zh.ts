@@ -27,6 +27,7 @@ export const zh = {
   'start.episodes_gone': '未找到',
   'start.pin': '固定',
   'start.unpin': '取消固定',
+  'start.new_window': '在新窗口中打开',
   'start.gone': '未找到文件',
   'start.locate': '重新定位',
   'start.locate_file': '指定文件…',
@@ -119,6 +120,7 @@ export const zh = {
   'error.mpv_missing': '未找到：{names}。',
   'osd.conf_ignored': 'mpv.conf 未生效',
   'osd.settings_failed': '无法打开设置',
+  'osd.new_window_failed': '无法打开新窗口',
   'osd.setting_failed': '无法保存此设置',
   'osd.display_hdr': '显示器：HDR',
   'osd.display_sdr': '显示器：SDR',
@@ -625,6 +627,7 @@ export const zh = {
   'cast.not_while_casting': '投屏时不可用',
   'ctx.open': '打开文件…',
   'ctx.open_link': '打开链接…',
+  'ctx.new_window': '新窗口',
   'ctx.reveal_win': '在文件资源管理器中显示',
   'ctx.reveal_mac': '在访达中显示',
   'ctx.shot': '保存当前帧',
@@ -1037,6 +1040,9 @@ export const zh = {
   'set.default_app_open': '打开设置',
   'set.default_app_audio': '同时包括音频',
   'set.default_app_audio_hint': 'mp3、flac、m4a 等音频文件也用此播放器打开。',
+  'set.new_window': '每个文件在新窗口中打开',
+  'set.new_window_hint': '播放影片时双击打开的文件会在旁边的独立窗口中打开。在该窗口中更改的设置和历史记录不会保留。',
+  'set.guest_window': '这是附加窗口：在此更改的设置和历史记录在窗口关闭后不会保留。',
   'set.handler':
     '为视频文件注册此副本',
   'set.handler_hint':

@@ -10,6 +10,7 @@
 
 import { DEFAULT_CLICKS, readClicks, type VideoClicks } from './video-click';
 import { primaryButtonDown } from '$host/input';
+import { guestIndex } from '$host/new-window';
 import { popupClosedAgo } from '$host/popup-menu';
 import { syncWindowMenu, windowFloatOverFullscreen, windowFrameGlide, windowMorph, windowPinchMode, windowPlayerKeys, windowShapeLock } from '$host/window';
 import { LogicalSize, PhysicalPosition, PhysicalSize } from '$host/window';
@@ -839,12 +840,30 @@ async function captureGeometry() {
   }
 }
 
+/// How far a window opened by another stands from it, CSS px each way: a title bar's height, so
+/// the first window's title stays in sight.
+const GUEST_STEP = 32;
+
 /// Restore the geometry before showing the window. Skathi keeps a frame asked
 /// for inside the work area of the monitor nearest it, so one stored on a
 /// monitor that is gone comes back on the nearest one.
 export async function restoreGeometry() {
-  const g = windowPrefs.geometry;
-  if (!windowPrefs.remember || !g) return;
+  // A window opened by another stands a step down and to the right of where that one's settings
+  // would put it, so it does not cover the window it came from (eight steps, then from the start).
+  const step = Math.round(GUEST_STEP * (((guestIndex - 1) % 8) + 1) * (window.devicePixelRatio || 1));
+  const stored = windowPrefs.remember ? windowPrefs.geometry : null;
+  if (!stored) {
+    if (guestIndex > 0) {
+      try {
+        const at = await mainWindow.outerPosition();
+        await mainWindow.setPosition(new PhysicalPosition(at.x + step, at.y + step));
+      } catch {
+        // the window stays where it opened
+      }
+    }
+    return;
+  }
+  const g = guestIndex > 0 ? { ...stored, x: stored.x + step, y: stored.y + step } : stored;
   try {
     const win = mainWindow;
     const [outer, inner, at] = await Promise.all([win.outerSize(), win.innerSize(), win.outerPosition()]);

@@ -26,6 +26,7 @@ export const en = {
   'start.episodes_gone': 'not found',
   'start.pin': 'Pin',
   'start.unpin': 'Unpin',
+  'start.new_window': 'Open in a new window',
   'start.gone': 'File not found',
   'start.locate': 'Locate',
   'start.locate_file': 'Locate the file…',
@@ -127,6 +128,7 @@ export const en = {
 
   'osd.conf_ignored': 'mpv.conf was not applied',
   'osd.settings_failed': 'Could not open settings',
+  'osd.new_window_failed': 'Could not open a new window',
   'osd.setting_failed': 'Could not save the setting',
   'osd.display_hdr': 'Display: HDR',
   'osd.display_sdr': 'Display: SDR',
@@ -694,6 +696,7 @@ export const en = {
 
   'ctx.open': 'Open files…',
   'ctx.open_link': 'Open a link…',
+  'ctx.new_window': 'New window',
   'ctx.reveal_win': 'Show in Explorer',
   'ctx.reveal_mac': 'Show in Finder',
   'ctx.shot': 'Save frame',
@@ -1115,6 +1118,9 @@ export const en = {
   'set.default_app_open': 'Open Settings',
   'set.default_app_audio': 'Also audio',
   'set.default_app_audio_hint': 'mp3, flac, m4a and other audio files open here too.',
+  'set.new_window': 'Each file in a new window',
+  'set.new_window_hint': 'A file opened with a double click while a film plays opens in a window of its own, beside it. Settings and history changed in such a window are not kept.',
+  'set.guest_window': 'This is an additional window: settings and history changed here are not kept once it closes.',
   'set.handler':
     'Register this copy for video files',
   'set.handler_hint':

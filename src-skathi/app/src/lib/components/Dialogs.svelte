@@ -61,6 +61,7 @@
   import { backToStart } from '$lib/start-screen.svelte';
   import { subs } from '$lib/subs.svelte';
   import { answerVpnAsk, net, torrentPositions, watchedFiles } from '$lib/torrent.svelte';
+  import { openInNewWindow } from '$lib/new-window.svelte';
   import { popupMenu } from '$lib/popup-menu.svelte';
   import { selectTrack } from '$lib/tracks.svelte';
 
@@ -68,6 +69,7 @@
   const ctxActions: MenuActions = {
       openFile: () => void openFileDialog(),
       openLink: () => void openLinkDialog(),
+      newWindow: () => void openInNewWindow(),
       backToStart: () => void backToStart(),
       toggleInfo: () => toggleInfo(player.hasFile),
       openSettings: () => openSettings(),

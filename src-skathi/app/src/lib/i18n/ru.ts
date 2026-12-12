@@ -26,6 +26,7 @@ export const ru = {
   'start.episodes_gone': 'не найдена',
   'start.pin': 'Закрепить',
   'start.unpin': 'Открепить',
+  'start.new_window': 'Открыть в новом окне',
   'start.gone': 'Файл не найден',
   'start.locate': 'Указать',
   'start.locate_file': 'Указать файл…',
@@ -130,6 +131,7 @@ export const ru = {
 
   'osd.conf_ignored': 'mpv.conf не применён',
   'osd.settings_failed': 'Не удалось открыть параметры',
+  'osd.new_window_failed': 'Не удалось открыть новое окно',
   'osd.setting_failed': 'Не удалось сохранить настройку',
   'osd.display_hdr': 'Дисплей: HDR',
   'osd.display_sdr': 'Дисплей: SDR',
@@ -706,6 +708,7 @@ export const ru = {
 
   'ctx.open': 'Открыть файлы…',
   'ctx.open_link': 'Открыть ссылку…',
+  'ctx.new_window': 'Новое окно',
   'ctx.reveal_win': 'Показать в проводнике',
   'ctx.reveal_mac': 'Показать в Finder',
   'ctx.shot': 'Сохранить кадр',
@@ -1138,6 +1141,9 @@ export const ru = {
   'set.default_app_open': 'Открыть параметры',
   'set.default_app_audio': 'И аудио',
   'set.default_app_audio_hint': 'mp3, flac, m4a и другие аудиофайлы тоже будут открываться здесь.',
+  'set.new_window': 'Каждый файл в новом окне',
+  'set.new_window_hint': 'Файл, открытый двойным щелчком, пока идёт фильм, откроется в отдельном окне рядом. Настройки и история, изменённые в таком окне, не сохраняются.',
+  'set.guest_window': 'Это дополнительное окно: настройки и история, изменённые здесь, не сохранятся после его закрытия.',
   'set.handler':
     'Зарегистрировать эту копию для видеофайлов',
   'set.handler_hint':

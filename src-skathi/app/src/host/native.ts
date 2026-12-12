@@ -162,6 +162,12 @@ export interface OptionalCalls {
   updateApply(): void;
   /** The player quits and starts again (relaunch.rs). */
   restart(): void;
+  /** Whether this process is a window another player opened: its settings are a copy that ends with it (guest.rs). */
+  isGuest(): boolean;
+  /** Which window this is among those open when it started: 0 the first player, 1 its first guest. */
+  guestIndex(): number;
+  /** macOS: another window of the player, a process of its own, playing `paths` (none: its start screen). */
+  openWindow(paths: string[]): void;
 }
 export const optional = mpv as unknown as Partial<OptionalCalls>;
 

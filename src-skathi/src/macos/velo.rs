@@ -121,6 +121,10 @@ pub fn close_for_update() {
 /// Why this bundle cannot be updated in place, if it cannot: translocated, or the bundle or the folder
 /// holding it not writable by this user.
 pub fn not_updatable() -> Option<String> {
+    // A window opened by another leaves the update to the player that opened it (guest.rs).
+    if crate::guest::is_guest() {
+        return Some("a window opened by another player".into());
+    }
     let contents = commands::bundle_contents()?;
     let bundle = contents.parent()?;
     let path = bundle.to_string_lossy();
