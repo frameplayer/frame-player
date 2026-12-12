@@ -204,6 +204,18 @@ export function homeOrder(groups: readonly RecentGroup[]): RecentGroup[] {
   return [0, 1, 2].flatMap((n) => groups.filter((g) => order(g) === n));
 }
 
+/**
+ * The entry whose frame a torrent's card shows: the newest one with a picture read, else the newest
+ * that was watched — the next file of a queue (`next`), offered from its start, has no frame yet,
+ * and the file before it has one. Null when the torrent has no entry.
+ */
+export function torrentFrame(items: readonly RecentItem[], infoHash: string | null): RecentItem | null {
+  if (!infoHash) return null;
+  const prefix = `torrent:${infoHash.toLowerCase()}/`;
+  const own = items.filter((i) => i.id.toLowerCase().startsWith(prefix)).sort((a, b) => b.ts - a.ts);
+  return own.find((i) => i.poster) ?? own.find((i) => !i.next) ?? own[0] ?? null;
+}
+
 /** The newest entry of a torrent that is in the list: where it stopped, and the picture of that. */
 export function ofTorrent(items: readonly RecentItem[], infoHash: string | null): RecentItem | null {
   if (!infoHash) return null;

@@ -48,6 +48,12 @@ export interface CatalogOrigin {
   /// The release's own title, which is what the name comparison runs against —
   /// `name` on the torrent is the folder's and says far less.
   release: string;
+  /// The title's pictures on TMDB (paths, `/abc.jpg`), for the torrent's card on the start screen
+  /// until a frame of the film is kept (`card-art.svelte.ts`): written when the release is opened
+  /// from a title's page, looked up once for a torrent opened before that (`setOriginArt`). Null:
+  /// the title has none; absent: not known yet.
+  poster?: string | null;
+  backdrop?: string | null;
 }
 
 export interface RememberedTorrent {
@@ -166,6 +172,30 @@ export function setTorrentFeed(infoHash: string, feed: FeedOrigin) {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {
     // not critical
+  }
+}
+
+type OriginArt = { poster: string | null; backdrop: string | null };
+
+/// Keep the catalog pictures looked up for a torrent whose origin had none (`lookUpCatalogArt`),
+/// so the lookup is made once: nulls too, for a title the catalog has no pictures of. Only into an
+/// origin that still has none — one reopened from the catalog meanwhile keeps its own — and the
+/// pictures the store holds afterwards are returned (undefined: nothing remembered to hold them).
+export function setOriginArt(infoHash: string, art: OriginArt): OriginArt | undefined {
+  if (!history.prefs.enabled) return undefined;
+  try {
+    const store = readStore();
+    const entry = store[infoHash.toLowerCase()];
+    if (!entry?.origin) return undefined;
+    // `originArt` in catalog-art.ts, written out here: that module reads this one's types.
+    const { poster, backdrop } = entry.origin;
+    if (poster !== undefined || backdrop !== undefined) return { poster: poster ?? null, backdrop: backdrop ?? null };
+    entry.origin = { ...entry.origin, poster: art.poster, backdrop: art.backdrop };
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    return art;
+  } catch {
+    // not critical: the lookup is made again next time
+    return undefined;
   }
 }
 

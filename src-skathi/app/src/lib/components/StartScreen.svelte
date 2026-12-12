@@ -36,7 +36,7 @@
   import { openPost, startEntry } from '$lib/announce.svelte';
   import { localise } from '$lib/announce/feed';
   import { IS_MAC } from '$lib/platform';
-  import { answers, groupRecents, groupTitle, homeOrder, ofTorrent, pinnedFirst, searchGroups, searchWords, seenCards, type RecentGroup } from '$lib/recents';
+  import { answers, groupRecents, groupTitle, homeOrder, pinnedFirst, searchGroups, searchWords, seenCards, torrentFrame, type RecentGroup } from '$lib/recents';
   import { canReveal, revealSource } from '$lib/reveal';
   import { isLocalFile } from '$lib/source';
   import {
@@ -57,6 +57,8 @@
   import SearchField from './start/SearchField.svelte';
   import SeriesDialog from './start/SeriesDialog.svelte';
   import TorrentCard from './start/TorrentCard.svelte';
+  import { catalogArt, lookUpCatalogArt } from '$lib/torrent/card-art.svelte';
+  import { canLookUpArt } from '$lib/catalog.svelte';
 
   interface Props {
     torrentRows: TorrentRow[];
@@ -175,9 +177,10 @@
     };
     if (has.recent && recentsShown) for (const g of hits || home.all ? cards : cards.slice(0, reach)) ask(g.head.id, card);
     if (seenShown) for (const g of seen.slice(0, inView(seenX, size))) ask(g.head.id, posterWidth(size.card, scale));
+    // Any entry of the torrent, "Recently watched" too: a film finished keeps its frame.
     if (torrentsShown)
       for (const row of torrents) {
-        const id = ofTorrent(listed, row.info_hash)?.id;
+        const id = torrentFrame(history.recent, row.info_hash)?.id;
         if (id) ask(id, picture);
       }
     return [...asks.values()];
@@ -188,6 +191,15 @@
     // Whatever the list says about an entry may have changed with it.
     void history.recent;
     untrack(() => void wantPosters(wanted));
+  });
+
+  /// A torrent card with no frame of the film yet shows the catalog's picture of its title
+  /// (`catalogArt`); a torrent opened from the catalog before its origin kept one is looked up, once.
+  /// Run again when the catalog becomes askable (the panel read its configuration, the switch).
+  $effect(() => {
+    if (!torrentsShown || !canLookUpArt()) return;
+    const bare = torrents.filter((row) => !torrentFrame(history.recent, row.info_hash)?.poster);
+    untrack(() => void lookUpCatalogArt(bare));
   });
 
   onDestroy(resetHome);
@@ -412,7 +424,8 @@
   <TorrentCard
     {row}
     {width}
-    poster={ofTorrent(listed, row.info_hash)?.poster ?? null}
+    frame={torrentFrame(history.recent, row.info_hash)?.poster ?? null}
+    art={catalogArt(row)}
     resume={torrentResume(row)}
     update={(row.info_hash ? feedUpdates[row.info_hash]?.title : null) ?? null}
     opening={torrentOpening === row.folder}
