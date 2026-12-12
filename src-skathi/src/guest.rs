@@ -13,8 +13,9 @@
 //! `cache_dir` answer with), `FP_GUEST_ROOT` (the folder all guests live in) and `FP_GUEST_ORIGIN`
 //! (the first player's data folder), so a guest that opens a window makes a sibling, not a guest of
 //! its own. The system itself is not a copy: a guest does not change the default player
-//! (`default_app.rs`), whose record of what to give back would go with its folder. The account in the system's keychain is not copied: every window reads the same one
-//! (`credentials.rs` asks `FPUI_DATA_DIR`, which a guest inherits unchanged).
+//! (`default_app.rs`), whose record of what to give back would go with its folder. The account in the
+//! system's keychain is the first player's alone: a guest reads none and files none
+//! (`credentials.rs`), and a subtitle it downloads stays in its folder.
 //!
 //! Written for macOS, where nothing keeps a second process from starting. On Windows the single
 //! instance would hand the start back to the running player, and the page does not offer it there
@@ -27,7 +28,7 @@ const DIR: &str = "FP_GUEST_DIR";
 /// Which guest this is among those open when it was started, from 1: where its window stands.
 #[cfg(target_os = "macos")]
 const INDEX: &str = "FP_GUEST_INDEX";
-/// The files a guest opens at its start, one to a line.
+/// The files a guest opens at its start, a JSON array: a name may hold any character.
 #[cfg(target_os = "macos")]
 const FILES: &str = "FP_GUEST_FILES";
 #[cfg(target_os = "macos")]
@@ -56,13 +57,10 @@ pub fn is_guest() -> bool {
 }
 
 /// Whether this process may delete a file the page's records call its own download. The first
-/// player: always. A guest's records began as a copy of the first player's, so only a file written
-/// since the guest's folder was made is its own.
+/// player: always. A guest's records began as a copy of the first player's, and its own downloads
+/// are all in its folder (`opensubtitles::save`), so only a file there is its own.
 pub fn may_delete(file: &std::path::Path) -> bool {
-    let Some(dir) = dir() else { return true };
-    let made = std::fs::metadata(dir).and_then(|m| m.created());
-    let written = std::fs::metadata(file).and_then(|m| m.modified());
-    matches!((made, written), (Ok(made), Ok(written)) if written >= made)
+    dir().is_none_or(|dir| file.starts_with(dir))
 }
 
 /// The files a guest was started with, once. Not on its command line: an argument is resolved
@@ -72,7 +70,7 @@ pub fn may_delete(file: &std::path::Path) -> bool {
 pub fn take_files() -> Vec<String> {
     let files = std::env::var(FILES).unwrap_or_default();
     std::env::remove_var(FILES);
-    files.split('\n').filter(|f| !f.is_empty()).map(str::to_owned).collect()
+    serde_json::from_str(&files).unwrap_or_default()
 }
 
 /// Which window this is among those open when it started: 0 the first player, 1 its first guest.
@@ -104,6 +102,12 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     let open = std::fs::read_dir(&root).map_or(0, |entries| entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count());
     let dir = root.join(format!("{:016x}", rand::random::<u64>()));
     std::fs::create_dir_all(dir.join("cache")).map_err(|e| format!("new window: {e}"))?;
+    // This process's name until the guest's replaces it: a copy that takes long is not swept by
+    // another window being opened, and one whose opener died is.
+    if let Err(e) = std::fs::write(dir.join(PID_FILE), std::process::id().to_string()) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(format!("new window: {e}"));
+    }
     let origin = origin();
     // A guest without the settings it was promised is not started: the caller keeps the files.
     if let Err(e) = fill(&origin, &root, &dir) {
@@ -112,7 +116,7 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     }
     let exe = std::env::current_exe().map_err(|e| format!("new window: {e}"))?;
     let mut command = Command::new(exe);
-    command.env(FILES, paths.join("\n")).env(DIR, &dir).env(INDEX, (open + 1).to_string()).env(ROOT, &root).env(ORIGIN, &origin).stdin(Stdio::null());
+    command.env(FILES, serde_json::to_string(paths).unwrap_or_default()).env(DIR, &dir).env(INDEX, (open + 1).to_string()).env(ROOT, &root).env(ORIGIN, &origin).stdin(Stdio::null());
     // A run's in-process drivers are that run's: inherited, each window would repeat the steps
     // that opened it. A test hands the new window its own through `FPUI_GUEST_SEQ`.
     command.env_remove("FPUI_GLASS_SEQ").env_remove("FPUI_FS_TEST").env_remove("FPUI_GUEST_SEQ");

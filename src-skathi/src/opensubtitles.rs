@@ -965,7 +965,7 @@ pub fn subs_delete_file(path: &str, sha256: &str) -> Result<(), String> {
         return Err(CHANGED.into());
     }
     // A window opened by another player has a copy of that player's record of downloads: a file
-    // it did not download itself is the first player's, and is left as a changed one is.
+    // outside its own folder is the first player's, and is left as a changed one is.
     if !crate::guest::may_delete(file) {
         return Err(CHANGED.into());
     }
@@ -983,7 +983,9 @@ pub const CHANGED: &str = "changed";
 /// be listable and still refuse a file (a read-only mount, a share without write
 /// permission), and the metadata does not always say so.
 fn save(video: Option<&str>, language: &str, extension: &str, remote_name: &str, cache: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
-    let local = video.filter(|p| !p.contains("://")).map(Path::new);
+    // A window opened by another player keeps its downloads in its own folder, which goes with it:
+    // beside the film they would outlive it, and be the first player's to find (guest.rs).
+    let local = video.filter(|p| !p.contains("://") && !crate::guest::is_guest()).map(Path::new);
     if let Some(video) = local {
         if let (Some(dir), Some(stem)) = (video.parent(), video.file_stem()) {
             if !dir.as_os_str().is_empty() {

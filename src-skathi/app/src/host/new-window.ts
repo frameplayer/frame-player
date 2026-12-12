@@ -18,7 +18,8 @@ export const guestIndex: number = hostCall(() => optional.guestIndex?.() ?? 0, 0
  * the engine installs it under.
  */
 function flushStorage(): void {
-  hostCall(() => (globalThis as { __SK_STORAGE__?: { flush?: () => unknown } }).__SK_STORAGE__?.flush?.(), undefined);
+  // A write that fails throws, and the open fails with it: a window is not started from older settings.
+  (globalThis as { __SK_STORAGE__?: { flush?: () => unknown } }).__SK_STORAGE__?.flush?.();
 }
 
 /** Whether this host can open another window (macOS; `newWindow` in the table says why not elsewhere). */

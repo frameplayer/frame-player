@@ -31,16 +31,21 @@ fn service_for(of: &str, data_dir: Option<&std::ffi::OsStr>) -> String {
 }
 
 /// The secret filed under `service` / `account`, or `None` where there is none.
+///
+/// A window opened by another player has no account of the first player's (guest.rs): it reads
+/// none, files none and removes none. Two processes on one item would undo each other's sign-in
+/// and sign-out, and a token read here could be revoked or renewed behind the first player's back.
+/// A sign-in made in such a window lasts in its memory, and is reported as not kept.
 pub fn get(of: &str, account: &str) -> Result<Option<String>, String> {
+    if crate::guest::is_guest() {
+        return Ok(None);
+    }
     imp::get(&service(of), account)
 }
 
-/// A window opened by another player reads the account and never files or removes it (guest.rs):
-/// two processes on one item would undo each other's sign-in and sign-out, and what a guest
-/// changes ends with it. Its own session lasts in memory.
 pub fn set(of: &str, account: &str, secret: &str) -> Result<(), String> {
     if crate::guest::is_guest() {
-        return Ok(());
+        return Err("not kept in a window opened by another player".into());
     }
     imp::set(&service(of), account, secret)
 }

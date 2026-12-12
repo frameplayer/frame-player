@@ -91,16 +91,25 @@ const unlisteners: Array<() => void> = [];
 /// several places (the signal, window focus), hence the re-entry guard: two
 /// drains at once would split the list between them.
 let drainingFiles = false;
+/// A drain was asked for while one ran: the list is read once more when that one ends, so a file
+/// that arrived after it was taken does not wait for the next signal (opening a window takes a while).
+let drainAgain = false;
 async function drainPendingFiles() {
-  if (drainingFiles) return;
+  if (drainingFiles) {
+    drainAgain = true;
+    return;
+  }
   drainingFiles = true;
   try {
-    const paths = await takePendingFiles().catch(() => []);
-    if (!paths.length) return;
-    // The viewer's switch: a film is playing, so what the system hands over opens beside it. A
-    // window that cannot be opened leaves the files to this one, as without the switch.
-    if (arrivalsGoToNewWindow(paths) && (await openInNewWindow(paths))) return;
-    await loadFiles(paths);
+    do {
+      drainAgain = false;
+      const paths = await takePendingFiles().catch(() => []);
+      if (!paths.length) continue;
+      // The viewer's switch: a film is playing, so what the system hands over opens beside it. A
+      // window that cannot be opened leaves the files to this one, as without the switch.
+      if (arrivalsGoToNewWindow(paths) && (await openInNewWindow(paths))) continue;
+      await loadFiles(paths);
+    } while (drainAgain);
   } finally {
     drainingFiles = false;
   }
