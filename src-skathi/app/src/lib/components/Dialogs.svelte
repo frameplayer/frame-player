@@ -23,6 +23,8 @@
   import TorrentUpdateDialog from '$lib/components/TorrentUpdateDialog.svelte';
   import VpnRouteDialog from '$lib/components/VpnRouteDialog.svelte';
   import WhatsNewDialog from '$lib/components/WhatsNewDialog.svelte';
+  import PostDialog from '$lib/components/announce/PostDialog.svelte';
+  import { announce } from '$lib/announce.svelte';
   import { closeWhatsNew, whatsNew } from '$lib/whats-new.svelte';
   import { acceptConversion, cast, convertKind, declineConversion } from '$lib/cast.svelte';
   import { copyDiagnosis, diag } from '$lib/cast-diagnosis.svelte';
@@ -61,6 +63,7 @@
   import { backToStart } from '$lib/start-screen.svelte';
   import { subs } from '$lib/subs.svelte';
   import { answerVpnAsk, net, torrentPositions, watchedFiles } from '$lib/torrent.svelte';
+  import { openInNewWindow } from '$lib/new-window.svelte';
   import { popupMenu } from '$lib/popup-menu.svelte';
   import { selectTrack } from '$lib/tracks.svelte';
 
@@ -68,6 +71,7 @@
   const ctxActions: MenuActions = {
       openFile: () => void openFileDialog(),
       openLink: () => void openLinkDialog(),
+      newWindow: () => void openInNewWindow(),
       backToStart: () => void backToStart(),
       toggleInfo: () => toggleInfo(player.hasFile),
       openSettings: () => openSettings(),
@@ -93,6 +97,10 @@
 
 {#if whatsNew.open && whatsNew.version}
   <WhatsNewDialog version={whatsNew.version} notes={whatsNew.notes} onclose={closeWhatsNew} />
+{/if}
+
+{#if announce.post}
+  <PostDialog shown={announce.post} />
 {/if}
 
 {#if diag.open}

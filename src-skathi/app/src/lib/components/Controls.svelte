@@ -30,6 +30,8 @@
   import { settingsHaveKey } from '$lib/settings-place.svelte';
   import { parseTorrentUrl } from '$lib/source';
   import { audioBadge, playingAudio, subBadge } from '$lib/track-badge';
+  import { GLYPHS, type GlyphName } from '$lib/bar-icons';
+  import { barIcons } from '$lib/bar-icons.svelte';
   import { audioMix } from '$lib/tracks.svelte';
   import MoreMenu from './MoreMenu.svelte';
   import SpeedMenu from './SpeedMenu.svelte';
@@ -573,25 +575,39 @@
   /// up behind play, whose triangle then moves onto the pause bars' edge (`.controls.lone svg.tri`,
   /// Overrides.svelte).
   const lone = $derived(player.playlistCount <= 1);
+  /// The glyph set the bar draws (bar-icons.ts): thin on a panel, classic on the minimal bar, unless
+  /// the viewer picked one.
+  const glyphs = $derived(GLYPHS[barIcons.set]);
 </script>
+
+<!-- A glyph of the set in force: a filled path, a stroked one, or both (bar-icons.ts). -->
+{#snippet paths(name: GlyphName, mask?: string)}
+  {#if glyphs[name].fill}<path fill="currentColor" {mask} d={glyphs[name].fill} />{/if}
+  {#if glyphs[name].line}<path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" {mask} d={glyphs[name].line} />{/if}
+{/snippet}
+
+{#snippet glyph(name: GlyphName, cls?: string)}
+  <svg class={cls} viewBox="0 0 24 24" aria-hidden="true">{@render paths(name)}</svg>
+{/snippet}
 
 <!-- A track button's glyph, with the hole its tag sits in once the tag has a
      width. The mask ids are fixed because this row exists once. -->
-{#snippet tagged(id: string, tagWidth: number, glyph: number, d: string)}
-  <svg viewBox="0 0 24 24">
-    {#if tagWidth > 0 && glyph > 0}
+{#snippet tagged(id: string, tagWidth: number, glyphPx: number, name: GlyphName)}
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    {#if tagWidth > 0 && glyphPx > 0}
       <defs>
         <mask {id} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
           <rect width="24" height="24" fill="#fff" />
-          <rect {...tagCut(tagWidth, glyph)} fill="#000" />
+          <rect {...tagCut(tagWidth, glyphPx)} fill="#000" />
         </mask>
       </defs>
     {/if}
-    <path fill="currentColor" mask={tagWidth > 0 && glyph > 0 ? `url(#${id})` : undefined} {d} />
+    <!-- On each path rather than on a group round them: a path's mask is what this bar has always used under Skathi. -->
+    {@render paths(name, tagWidth > 0 && glyphPx > 0 ? `url(#${id})` : undefined)}
   </svg>
 {/snippet}
 
-<div class="controls" class:mini class:lone bind:this={rowEl}>
+<div class="controls" class:mini class:lone class:thin={barIcons.set === 'thin'} bind:this={rowEl}>
   <div class="cluster cl-left" class:vol-popped={volPopped} bind:this={leftEl}>
   <!-- Disabled with the slider beside it, and for the same reason: a
        receiver that will not take a volume will not take a mute either, and
@@ -615,9 +631,9 @@
     onblur={() => focusVolume('button', false)}
   >
     {#if playback.muted}
-      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5v-.7zM19 12a7 7 0 0 1-1.2 3.9l1.5 1.5A9 9 0 0 0 21 12a9 9 0 0 0-7-8.8v2.1A7 7 0 0 1 19 12zM4.3 3L3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.2a6.9 6.9 0 0 1-2.3 1.2v2.1a9 9 0 0 0 3.7-1.8L20 21.7 21.3 20 4.3 3zM12 4L9.9 6.1 12 8.2V4z"/></svg>
+      {@render glyph('muted')}
     {:else}
-      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+      {@render glyph('volume')}
     {/if}
   </button>
   <!-- One bar for both transports: `playback` speaks a single 0..VOLUME_SCALE
@@ -740,26 +756,26 @@
       aria-label={t('osc.leveling')}
       onclick={toggleLeveling}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 4.5h18V6H3zM3 18h18v1.5H3zM5 9h2v6H5zm4-1.5h2v9H9zm4 0h2v9h-2zm4 1.5h2v6h-2z"/></svg>
+      {@render glyph('leveling')}
     </button>
   {/if}
   </div>
   <div class="cluster cl-center" bind:this={centerEl}>
   {#if !lone}
   <button data-tip={withKey(t('osc.prev'), 'playlist_prev')} aria-label={t('osc.prev')} disabled={player.playlistPos <= 0} onclick={() => advance(-1)}>
-    <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+    {@render glyph('prev')}
   </button>
   {/if}
   <button class="play" data-tip={withKey(t('osc.play'), 'pause')} aria-label={t('osc.play')} disabled={!hasFile} onclick={playPause}>
     {#if playback.paused}
-      <svg class="tri" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>
+      {@render glyph('play', 'tri')}
     {:else}
-      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      {@render glyph('pause')}
     {/if}
   </button>
   {#if !lone}
   <button data-tip={withKey(t('osc.next'), 'playlist_next')} aria-label={t('osc.next')} disabled={player.playlistPos >= player.playlistCount - 1} onclick={() => advance(1)}>
-    <svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+    {@render glyph('next')}
   </button>
   {/if}
   </div>
@@ -789,11 +805,8 @@
            technically is, so the icon and its heading agree.
            The one gear already in the player means something else (`.tv-gear`,
            the per-device profile in the cast panel) and is drawn as sliders, so
-           the two do not collide. This is Material's own settings glyph, which
-           fills ~19 of the 24-unit box — the size its neighbours are drawn to. -->
-      <svg viewBox="0 0 24 24" fill="currentColor">
-        <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
-      </svg>
+           the two do not collide. -->
+      {@render glyph('more')}
     </button>
     {#if openMenu === 'more'}
       <!-- Inside the cluster, which costs nothing: the panel is absolutely
@@ -818,16 +831,7 @@
       class:active={player.loopMode !== 'off'}
       onclick={onCycleLoop}
     >
-      <svg viewBox="0 0 24 24">
-        <path fill="currentColor" d="M17 7H7v3l-4-4 4-4v3h12v6h-2V7zM7 17h10v-3l4 4-4 4v-3H5v-6h2v4z"/>
-        <!-- The digit goes in the gap between the two arrows (y 7–17 of the
-             viewBox), which is exactly where Material's own repeat_one puts
-             it — drawn as a path rather than a "1" glyph, since a glyph has
-             no dependable center in the em square. -->
-        {#if player.loopMode === 'one'}
-          <path fill="currentColor" d="M13 15V9h-1l-2 1v1h1.5v4H13z"/>
-        {/if}
-      </svg>
+      {@render glyph(player.loopMode === 'one' ? 'loopOne' : 'loop')}
     </button>
     {#if showQueue}
       <button
@@ -837,35 +841,7 @@
         class:active={openMenu === 'queue'}
         onclick={() => onToggleMenu('queue')}
       >
-        <!-- The bars share the chapter icon's rhythm exactly — same rows,
-             same thickness — because the two sit side by side and any
-             difference in pitch reads as a mistake rather than as a
-             distinction. Two earlier attempts got the vertical placement
-             wrong in opposite directions: a play mark hanging BELOW the last
-             bar dropped the glyph's center to y=14 (against the box's 12),
-             and a tighter pitch then lifted the bar group above its
-             neighbour's.
-             Everything horizontal here is on a 1.2-unit grid, which is what
-             keeps the bars sharp: the 24-unit box renders into 20 px, so one
-             unit is 5/6 px and only multiples of 1.2 land on a whole pixel —
-             at 1x and, being multiples of 0.6 device px, at 2x as well.
-             Off-grid edges bleed across two rows of pixels, which reads as
-             bars that are both blurry and too thick, and a glyph in a
-             different sub-pixel phase from its neighbour looks like a
-             different weight. Hence 2.4 thick on rows 3.6 / 10.8 / 18, shared
-             verbatim with the chapter icon.
-             The play mark is centered on the last row and kept NARROW (4.8
-             against 5.6 tall). A wide one read as another arrowhead beside
-             the repeat icon, which carries one in the same corner — two
-             right-pointing wedges side by side stop looking like two
-             different controls. The ink it gives up is handed back to the
-             bottom bar, whose row has to weigh as much as a full-width one or
-             the whole glyph floats above its neighbour: measured 11.89
-             against the chapter icon's 11.94, where the same mark over a
-             short bar gave 11.73. -->
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M2.4 3.6h19.2v2.4H2.4zM2.4 10.8h19.2v2.4H2.4zM2.4 18h13.2v2.4H2.4zM16.8 16.4v5.6l4.8-2.8z"/>
-        </svg>
+        {@render glyph('queue')}
       </button>
     {/if}
     {#if showChapters}
@@ -877,25 +853,13 @@
         class:active={openMenu === 'chapter'}
         onclick={() => onToggleMenu('chapter')}
       >
-        <!-- Drawn to fill the box like its neighbours rather than to the
-             proportions of Material's own list glyph: that one occupies
-             16×12 of the 24×24 viewBox where the loop is 18×20 and the mic
-             18×18, and at a shared 20px it visibly sat smaller than both.
-             Bars are 2.4 thick on rows 3.6 / 10.8 / 18 — the 1.2-unit grid
-             explained on the queue icon, which shares these rows exactly so
-             the two read as one family standing side by side. -->
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path d="M8.4 3.6h13.2v2.4H8.4zM8.4 10.8h13.2v2.4H8.4zM8.4 18h13.2v2.4H8.4z"/>
-          <circle cx="4.2" cy="4.8" r="1.8"/>
-          <circle cx="4.2" cy="12" r="1.8"/>
-          <circle cx="4.2" cy="19.2" r="1.8"/>
-        </svg>
+        {@render glyph('chapters')}
       </button>
     {/if}
     {#if showAudio}
       <button class="menu-toggle tagged" data-tip={audioTip} aria-label={audioTip} class:active={openMenu === 'audio'} onclick={() => onToggleMenu('audio')}>
         <span class="glyphbox" bind:offsetWidth={audioGlyph}>
-        {@render tagged('fp-cut-audio', audioTag ? audioTagWidth : 0, audioGlyph, 'M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h3v-8H5v-1a7 7 0 1 1 14 0v1h-3v8h3a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z')}
+        {@render tagged('fp-cut-audio', audioTag ? audioTagWidth : 0, audioGlyph, 'audio')}
         {#if audioTag}<TrackTag badge={audioTag} corner bind:width={audioTagWidth} />{/if}
         </span>
       </button>
@@ -903,7 +867,7 @@
     {#if showSubs}
       <button class="menu-toggle tagged" data-tip={subTip} aria-label={subTip} class:active={openMenu === 'sub'} onclick={() => onToggleMenu('sub')}>
         <span class="glyphbox" bind:offsetWidth={subGlyph}>
-        {@render tagged('fp-cut-sub', subTag ? subTagWidth : 0, subGlyph, 'M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM6 10h2v2H6v-2zm8 6H6v-2h8v2zm4 0h-2v-2h2v2zm0-4H10v-2h8v2z')}
+        {@render tagged('fp-cut-sub', subTag ? subTagWidth : 0, subGlyph, 'subs')}
         {#if subTag}<TrackTag badge={subTag} corner bind:width={subTagWidth} />{/if}
         </span>
       </button>
@@ -924,7 +888,7 @@
         class:active={openMenu === 'cast'}
         onclick={() => onToggleMenu('cast')}
       >
-        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg>
+        {@render glyph('cast')}
       </button>
     {/if}
   {/if}
@@ -936,9 +900,9 @@
     onclick={onToggleFullscreen}
   >
     {#if fullscreen}
-      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
+      {@render glyph('fullscreenExit')}
     {:else}
-      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+      {@render glyph('fullscreen')}
     {/if}
   </button>
   </div>
@@ -1199,6 +1163,12 @@
   .controls button.fs svg {
     width: 24px;
     height: 24px;
+  }
+
+  /* The thin set's corners fill the box like its other glyphs (bar-icons.ts): no larger box. */
+  .controls.thin button.fs svg {
+    width: 20px;
+    height: 20px;
   }
 
   /* The accent means on: a live cast session is a boolean "on", same rule as

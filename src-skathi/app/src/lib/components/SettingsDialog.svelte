@@ -17,6 +17,8 @@
   /// One deliberate behavior change came with that. The display's HDR state
   /// used to be polled every three seconds for the whole life of the app; it is
   /// only ever shown here, so the timer now runs only while the dialog is open.
+  import { canSetDefault } from '$lib/default-app.svelte';
+  import { newWindowOffered } from '$lib/new-window.svelte';
   import { tick, untrack } from 'svelte';
   import { webviewVersion as webviewVersionHost } from '$host/app';
   import { userMpvConf } from '$host/mpv';
@@ -202,6 +204,10 @@
         return onboardingOffered();
       case 'catalog':
         return catalog.enabled;
+      case 'defaultApp':
+        return canSetDefault();
+      case 'newWindow':
+        return newWindowOffered();
       case 'handler':
         return portable.active;
     }

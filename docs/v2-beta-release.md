@@ -940,7 +940,10 @@ dictionaries):
 
 ### Where it stands (2026-12-11)
 
-Built, as onboarding's import step and Settings → General → "Import from Frame Player 1":
+Built, as onboarding's "Your usual player" step (version 1's card, since 2026-12-12: the import's
+switches open under it, and the import runs at the last step's button, so its restart ends the set-up
+instead of interrupting it) and Settings → General → "Import from Frame Player 1", which opens the
+import alone:
 
 - **Found**: the installed copy on both systems; on Windows also a portable copy, by the magnet
   candidacy's command or a folder the viewer chooses. The version is not read, so the screen says
@@ -955,7 +958,7 @@ Built, as onboarding's import step and Settings → General → "Import from Fra
   decided per key against a table of this player's defaults (`RULES`, `lib/import-v1/merge.ts`), and
   per field for a setting that is an object: a `seek.short` changed here does not keep version 1's
   `seek.long` out.
-  The merge runs at the next start, before the page reads its stores, and the import step restarts
+  The merge runs at the next start, before the page reads its stores, and the import restarts
   the player for it (`src-skathi/src/relaunch.rs`: Skathi's `app.restart` is not an embedder's, so the
   host starts itself again and the new process waits for the old one to end). Tombstones are a time per forgotten video, filed under a hash of its identity,
   and the time of the last clear (`frameplayer.forgotten`).
@@ -1408,6 +1411,20 @@ surface and the open choices, is the "Анонсы и бета" artifact of 2026
 - A settings switch, "News and invitations", turns off the request itself, and
   the privacy chapter lists it.
 
+### Where version 2 stands (2026-12-11)
+
+Version 2 reads the feed as `player: "v2"` (`src-skathi/src/announce.rs` behind `native:catalog`,
+`src-skathi/app/src/lib/announce.svelte.ts`), with the same contract and the same vectors as version
+1: the verified cache before the first frame, a read five seconds after the start and every six
+hours, one more five minutes after a refused pair, nothing at all with "News and invitations" off
+(Settings → General). Its surfaces are its own look: a neutral filled button in the title bar (the
+mark alone while a film is open, so the title keeps its room; an `accent` entry only rings in the
+accent, the update button keeps the fill), the badge over the name (`NewsBadge`, after "What's new",
+which is this copy's own and goes once opened), a notification at the bottom right, and the post in
+the player's dialog shell. Not drawn in a launch that opened onboarding, in fullscreen or the mini
+player, while casting or in a room. Left: a test publish read by a development build
+(`FP_ANNOUNCE_URL`), then the entry for version 2 itself.
+
 ### Publishing
 
 The owner writes what is wanted; the agent runs a few commands and shows the
@@ -1451,7 +1468,7 @@ result; nothing reaches viewers before the owner says so.
 |---|---|---|
 | YouTube | A direct embed from `tauri://localhost` in WKWebView answers "Error 153" because no Referer is sent; the same embed inside a page served over HTTP plays [measured: a WKWebView harness, 2026-12-01, macOS]. So a wrapper page on `<site>`. WebView2 and Tauri itself [not checked] | Skathi's `<iframe>` (the `webview` feature, off today). Drawn under the page through a hole: no opacity or transform, no fullscreen on macOS [doc: Skathi 0.10, elements/iframe]. Created only after a press on the poster |
 | A file from R2 | `<video>`, MP4 H.264/AAC by range requests, subtitles as VTT through a blob `<track>` [measured: a 40 MB file played, sought and showed its cue in WKWebView from `tauri://localhost`, 2026-12-01] | Skathi's `<video>` (the `video` feature, off today); our own controls and our own subtitles, since `<track>` children are ignored [doc: Skathi 0.10, elements/video] |
-| In the player itself | Later: an ephemeral source that stays out of the history and the resume snapshot, with a way back to the post; from the start screen only | The same |
+| In the player itself | Later: an ephemeral source that stays out of the history and the resume snapshot, with a way back to the post; from the start screen only | **Done (2026-12-11)**: with neither `<video>` nor `<iframe>` switched on, this is version 2's only way. A file source plays in the player with the viewer's subtitles beside it and stays out of the history and the resume snapshot (`announce/played.ts`); a YouTube one opens `<site>/embed` in the browser. No way back to the post yet |
 
 A post lists its sources in order; when YouTube does not answer, the file plays.
 

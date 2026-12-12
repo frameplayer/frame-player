@@ -293,6 +293,14 @@ impl MpvModule {
         shell::exe().map_or(shell::Ownership::None, |exe| shell::ownership(&exe)).as_str().to_string()
     }
 
+    /// Other video players on this machine for onboarding's first-player step (players.rs): the
+    /// known ones installed or opening video now, each with its own icon. A task: LaunchServices
+    /// or the registry, and an icon drawn per player.
+    #[task]
+    pub fn detect_players(&self) -> Value {
+        crate::players::detect()
+    }
+
     /// A portable copy's switch: register it for the file types, or take that back (shell.rs `set`).
     /// Answers what `shell_handler_state` would afterwards. Refused for any other copy: an
     /// installation's registration is its installer's.

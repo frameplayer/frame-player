@@ -144,6 +144,8 @@ export interface OptionalCalls {
   defaultAppSet(audio: boolean): Promise<unknown>;
   /** macOS: each type the player took goes back to the application it had before. */
   defaultAppRestore(): Promise<unknown>;
+  /** Other video players on this machine, for onboarding (players.rs): `{ players: [{ id, installed, opensVideo, icon }] }`. */
+  detectPlayers(): Promise<unknown>;
   /** Windows: whether this is a portable copy, whether an installer put it here, and where its state is (commands.rs `portable_state`). */
   portableState(): { portable: boolean; installed: boolean; location: string };
   /** Windows: how many of the file types open this copy now (shell.rs `ownership`): all, some (a registration that went part of the way), none. */
@@ -162,6 +164,12 @@ export interface OptionalCalls {
   updateApply(): void;
   /** The player quits and starts again (relaunch.rs). */
   restart(): void;
+  /** Whether this process is a window another player opened: its settings are a copy that ends with it (guest.rs). */
+  isGuest(): boolean;
+  /** Which window this is among those open when it started: 0 the first player, 1 its first guest. */
+  guestIndex(): number;
+  /** macOS: another window of the player, a process of its own, playing `paths` (none: its start screen). Answered when it is started. */
+  openWindow(paths: string[]): Promise<void>;
 }
 export const optional = mpv as unknown as Partial<OptionalCalls>;
 

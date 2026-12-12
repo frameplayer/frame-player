@@ -29,12 +29,16 @@
   } from '$lib/history.svelte';
   import { CAPTION, GAP, TORRENT_GAP, TORRENT_H, TORRENT_PICTURE, TORRENT_W, gridCard, homeSize, inView, listIn, posterWidth, railLength, tabIn, tabsOf, torrentGrid, type HomeTab } from '$lib/home-layout';
   import { endSearch, home, resetHome, setHomeTab } from '$lib/home.svelte';
-  import { t } from '$lib/i18n.svelte';
+  import { locale, t } from '$lib/i18n.svelte';
+  import { newWindow, openInNewWindow } from '$lib/new-window.svelte';
   import { showOsd } from '$lib/osd.svelte';
   import { whatsNewBadge } from '$lib/whats-new.svelte';
+  import { openPost, startEntry } from '$lib/announce.svelte';
+  import { localise } from '$lib/announce/feed';
   import { IS_MAC } from '$lib/platform';
   import { answers, groupRecents, groupTitle, homeOrder, ofTorrent, pinnedFirst, searchGroups, searchWords, seenCards, type RecentGroup } from '$lib/recents';
   import { canReveal, revealSource } from '$lib/reveal';
+  import { isLocalFile } from '$lib/source';
   import {
     torrentIsPlaying,
     watchedFiles,
@@ -259,6 +263,11 @@
     const list: MenuRow[] = [];
     if (group.missing) list.push({ glyph: 'folder', name: t('start.locate_file'), act: () => void locate(group) });
     if (group.series && !group.missing && !single) list.push({ glyph: 'list', name: t('start.episodes'), act: () => (home.series = group.key) });
+    // A file on disk only: a new window is started with paths, as the system would start it, and
+    // a torrent's remembered address is of a server that may be gone (`openRecent` finds it again).
+    if (newWindow.available && !group.missing && isLocalFile(group.head.path)) {
+      list.push({ glyph: 'play', name: t('start.new_window'), act: () => void openInNewWindow([group.head.path]) });
+    }
     list.push({ glyph: 'pin', name: t(group.pinned ? 'start.unpin' : 'start.pin'), act: () => setPinned(group.items, !group.pinned) });
     if (!group.missing && canReveal(group.head.path)) {
       list.push({
@@ -310,6 +319,20 @@
     if (seen > 0) list.unshift({ glyph: 'check', name: t('start.torrent_delete_watched', { count: seen }), act: () => onDeleteWatched(row) });
     openMenu(row.folder, at, keyboard, list, t('start.torrent_delete_what'));
   }
+
+  /// The announcement feed's badge (announce.svelte.ts), when "What's new" has nothing to say: that
+  /// one is this copy's own and goes once its notes are opened.
+  function feedBadge() {
+    const entry = startEntry();
+    if (!entry) return undefined;
+    const lang = locale();
+    return {
+      tag: entry.tag ? localise(entry.tag, lang) : undefined,
+      text: localise(entry.short, lang),
+      quiet: entry.show.start?.emphasis === 'quiet',
+      onclick: () => openPost(entry),
+    };
+  }
 </script>
 
 <svelte:window
@@ -320,7 +343,7 @@
 />
 
 {#snippet nameBlock(left: boolean)}
-  <NameBlock {left} size={size.size} low={size.low} {first} news={whatsNewBadge()} {onOpenFile} {onOpenLink} {onOpenCatalog} {onOpenRoom} {onOpenSettings} />
+  <NameBlock {left} size={size.size} low={size.low} {first} news={whatsNewBadge() ?? feedBadge()} {onOpenFile} {onOpenLink} {onOpenCatalog} {onOpenRoom} {onOpenSettings} />
 {/snippet}
 
 {#snippet offNote()}

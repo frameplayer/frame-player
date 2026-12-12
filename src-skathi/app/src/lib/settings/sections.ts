@@ -51,7 +51,7 @@ export const SECTION_GROUPS: readonly { label: MessageKey; sections: readonly Se
 export const SECTIONS: readonly SectionId[] = SECTION_GROUPS.flatMap((g) => g.sections);
 
 /** What a row may need to be on its page at all. */
-export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler';
+export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'defaultApp';
 
 export interface RowDef {
   id: MessageKey;
@@ -71,6 +71,7 @@ function card(section: SectionId, group: MessageKey, rows: readonly Short[]): Ro
 
 export const ROWS: readonly RowDef[] = [
   ...card('general', 'sec.interface', [['set.language']]),
+  ...card('general', 'sec.preset', [['set.preset', ['set.preset_hint']]]),
   ...card('general', 'sec.window', [
     ['ctx.win_remember'],
     ['ctx.win_fit', ['set.win_fit_hint', 'ctx.win_fit_shape', 'ctx.win_fit_size']],
@@ -94,9 +95,11 @@ export const ROWS: readonly RowDef[] = [
   ]),
   ...card('general', 'sec.files', [
     ['set.default_app', ['set.default_app_win_hint', 'ctx.make_default']],
-    ['set.default_app_audio', ['set.default_app_audio_hint'], 'mac'],
+    ['set.default_app_audio', ['set.default_app_audio_hint'], 'defaultApp'],
+    ['set.new_window', ['set.new_window_hint'], 'newWindow'],
     ['set.handler', ['set.handler_hint'], 'handler'],
   ]),
+  ...card('general', 'sec.news', [['set.news', ['set.news_hint']]]),
   ...card('general', 'sec.import_v1', [['set.import_v1', ['set.import_v1_hint', 'set.import_v1_open'], 'onboarding']]),
 
   ...card('look', 'sec.onboarding', [['set.onboarding_again', ['set.onboarding_again_hint'], 'onboarding']]),
@@ -110,6 +113,9 @@ export const ROWS: readonly RowDef[] = [
     ['look.drag_preview', [], 'panel'],
     ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
     ['look.compact', [], 'panel'],
+  ]),
+  ...card('look', 'sec.look_icons', [
+    ['set.bar_icons', ['set.bar_icons_hint', 'set.bar_icons_auto', 'set.bar_icons_thin', 'set.bar_icons_classic']],
   ]),
   ...card('look', 'sec.look_seekbar', [
     ['set.seekbar_thickness', ['set.seekbar_thickness_hint']],

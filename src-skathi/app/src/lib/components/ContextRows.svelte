@@ -10,6 +10,7 @@
   export interface MenuActions {
     openFile: () => void;
     openLink: () => void;
+    newWindow: () => void;
     backToStart: () => void;
     toggleInfo: () => void;
     openSettings: () => void;
@@ -32,6 +33,7 @@
   /// (`head`): opening a submenu is exactly what the two do differently.
   import type { Snippet } from 'svelte';
   import Glyph, { type GlyphName } from '$lib/components/start/Glyph.svelte';
+  import { newWindow } from '$lib/new-window.svelte';
   import { canSetDefault, defaultApp, makeDefault, openDefaultAppsSettings } from '$lib/default-app.svelte';
   import { showOsd } from '$lib/osd.svelte';
 
@@ -216,6 +218,11 @@
   <button role={role} class="menu-item" onclick={() => { close(); actions.openLink(); }}>
     {t('ctx.open_link')} <span class="hint">{hint('open_link')}</span>
   </button>
+  {#if newWindow.available}
+    <button role={role} class="menu-item" onclick={() => { close(); actions.newWindow(); }}>
+      {t('ctx.new_window')}
+    </button>
+  {/if}
   <button role={role}
     class="menu-item"
     disabled={!canReveal(player.filePath)} aria-disabled={roles && !canReveal(player.filePath) ? 'true' : undefined}

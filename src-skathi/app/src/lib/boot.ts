@@ -44,7 +44,8 @@ import { opening, openResumeSnapshot, refreshTorrents } from './open.svelte';
 import { menuLog, menuLogOn, noteMenuCause } from './menu-log';
 import { dismissMenus, dismissOnOutsideClick, overlays } from './overlays.svelte';
 import { IS_MAC } from './platform';
-import { initPlayer, loadFiles, player, resyncState, startPlayer } from './player.svelte';
+import { arrivalsGoToNewWindow, isGuestWindow, openInNewWindow } from './new-window.svelte';
+import { initPlayer, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
 import { initPortable } from './portable.svelte';
 import { initWhatsNew } from './whats-new.svelte';
@@ -81,6 +82,7 @@ import {
   syncMenuChecks,
 } from './window-prefs.svelte';
 import { markZoomLuaLoaded, reclampPan } from './zoom.svelte';
+import { loadAnnouncements } from './announce.svelte';
 
 /// Everything that has to be torn down with the page.
 const unlisteners: Array<() => void> = [];
@@ -89,12 +91,36 @@ const unlisteners: Array<() => void> = [];
 /// several places (the signal, window focus), hence the re-entry guard: two
 /// drains at once would split the list between them.
 let drainingFiles = false;
+/// A drain was asked for while one ran: the list is read once more when that one ends, so a file
+/// that arrived after it was taken does not wait for the next signal (opening a window takes a while).
+let drainAgain = false;
 async function drainPendingFiles() {
-  if (drainingFiles) return;
+  if (drainingFiles) {
+    drainAgain = true;
+    return;
+  }
   drainingFiles = true;
   try {
-    const paths = await takePendingFiles().catch(() => []);
-    if (paths.length) await loadFiles(paths);
+    do {
+      drainAgain = false;
+      const paths = await takePendingFiles().catch(() => []);
+      if (!paths.length) continue;
+      // The viewer's switch: a film is playing, so what the system hands over opens beside it. A
+      // window that cannot be opened leaves the files to this one, as without the switch.
+      // Both waits below come before the loader's own watch, so they are watched here: an open the
+      // viewer began during either is newer than this arrival, which then neither replaces it nor
+      // joins it as a track. The open itself is asked, not `player.filePath`, which names the old
+      // film until the new one has loaded.
+      const since = watchOpens();
+      const apart = await arrivalsGoToNewWindow(paths);
+      if (since.stale) continue;
+      if (apart) {
+        if (await openInNewWindow(paths)) continue;
+        // The window could not be opened (said in the OSD).
+        if (since.stale) continue;
+      }
+      await loadFiles(paths);
+    } while (drainAgain);
   } finally {
     drainingFiles = false;
   }
@@ -206,7 +232,8 @@ export async function boot() {
   }
   // Onboarding, at a start with nothing to play. Decided here for the same
   // reason as the file above: the start screen must not flash in front of it.
-  const onboard = !initial.length && !resumeRaw && onboardingDue(false);
+  // Never in a window another player opened: its answers would end with it, and the first player asks.
+  const onboard = !isGuestWindow && !initial.length && !resumeRaw && onboardingDue(false);
   if (onboard) startScreen.showEmpty = false;
   // On a Mac the bars wait for the demo's picture, before the window is shown (the cover does it on Windows).
   if (onboard && IS_MAC) holdBarsForStart();
@@ -226,6 +253,9 @@ export async function boot() {
   // then grew a rail and a torrent list under them a moment later — a reflow
   // on every launch, and the one moment where the player has nothing else to
   // do but be ready.
+  // The announcement's badge belongs to that first frame too: the verified copy on disk, no request
+  // (the request waits for `initAnnounce`'s schedule).
+  await loadAnnouncements(onboard);
   if (startScreen.showEmpty) await Promise.all([loadRecent(), refreshTorrents()]);
   loadWindowPrefs();
   await restoreGeometry();
@@ -293,9 +323,11 @@ export async function boot() {
   void initPortable();
   void initWhatsNew();
 
-  // update check: shortly after start and every 6 hours
-  setTimeout(() => void checkForUpdate(), 3000);
-  const updTimer = setInterval(() => void checkForUpdate(), 6 * 3600 * 1000);
+  // update check: shortly after start and every 6 hours. Not in a window another player opened:
+  // the update is that player's, and the host refuses it here anyway.
+  const check = () => void (isGuestWindow || checkForUpdate());
+  setTimeout(check, 3000);
+  const updTimer = setInterval(check, 6 * 3600 * 1000);
   unlisteners.push(() => clearInterval(updTimer), watchConnection());
 
   const win = mainWindow;
