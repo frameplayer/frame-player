@@ -704,6 +704,9 @@ export async function openCatalog() {
   const config = await catalogConfig<CatalogConfig>({ url: CONFIG_URL }).catch(
     () => null,
   );
+  // Withdrawn before `suppressed` changes, and given back only once the readiness check below has
+  // answered too: in between, the background lookups must not read a half-updated state.
+  catalog.configRead = false;
   catalog.suggested = config?.indexer ?? '';
   catalog.suppressed = config?.disabled ?? false;
   catalog.suppressedNotice = config?.notice ?? '';
