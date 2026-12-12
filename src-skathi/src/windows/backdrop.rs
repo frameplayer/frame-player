@@ -260,9 +260,22 @@ const RING: usize = 2;
 /// the bar, 16 px under it and up to ~130 px tall, plus its reach, 40 px, and the local-darkening radius, 24 px, with
 /// room to spare). 0: the whole picture. A full 2160p picture cost +140 MB private and +0.05 ms of GPU a 240 Hz
 /// refresh in fullscreen against beta.18's read region (measured).
+/// A floating control bar dragged up the window takes the strip up with it: the page asks for the height, CSS px
+/// (`glass_strip`, app.rs); 0 until it asks.
 fn strip_css() -> u32 {
     static S: OnceLock<u32> = OnceLock::new();
-    *S.get_or_init(|| std::env::var("FPUI_GLASS_STRIP").ok().and_then(|v| v.parse().ok()).unwrap_or(320))
+    let base = *S.get_or_init(|| std::env::var("FPUI_GLASS_STRIP").ok().and_then(|v| v.parse().ok()).unwrap_or(320));
+    if base == 0 {
+        return 0;
+    }
+    base.max(STRIP_WANT.load(Ordering::Relaxed))
+}
+
+/// The strip the page asks for, in CSS px; 0 until it asks.
+static STRIP_WANT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn set_strip_want(css: u32) {
+    STRIP_WANT.store(css, Ordering::Relaxed);
 }
 
 /// The layer's scale factor (device px per CSS px), from its last placement.

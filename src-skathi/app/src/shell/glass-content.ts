@@ -8,7 +8,7 @@
 // window), observed, so a resize or a fullscreen change updates it as soon as mpv has laid the
 // picture out. With no margins (the window fits the video) it covers the whole bar and the
 // refraction is the plain one. A window resize, a new bar layout or a floating bar's move re-reads the
-// bar's box.
+// bar's box, and a floating bar above the host's strip of the picture asks for a taller one (`stripFor`).
 //
 // On Windows mpv draws through its render API (the libmpv VO), which does not announce a new target
 // size: the margins arrive as events only when the video itself is (re)configured, and a resize or a
@@ -36,7 +36,7 @@
 // shader reads through its `[SkQuality]` slot (fewer taps in the lower tiers).
 
 import { IS_WINDOWS } from '$host/platform';
-import { BAR_MOVED_EVENT } from '$lib/bar-place';
+import { BAR_DRAG_EVENT, BAR_MOVED_EVENT } from '$lib/bar-place';
 
 /** The default glass (the user's pick "N8r0", 2026-11-26), without the rectangle. */
 export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate)';
@@ -87,6 +87,7 @@ export function qualityArg(env: string): string {
 
 interface MpvLike {
   getProperty(name: string, format: string): unknown;
+  glassStrip?: (css: number) => void;
   on(event: 'event', f: (payload: { event?: string; name?: string; data?: unknown }) => void): unknown;
 }
 
@@ -105,6 +106,18 @@ function barBox(el: Element | null): { left: number; top: number } | undefined {
   return el.getBoundingClientRect();
 }
 
+/// What the effect reads around the bar beyond its box: its reach (40px) and the local darkening's radius
+/// (24px). The host hands the glass only the picture's bottom strip (backdrop.rs, 320 CSS px); a floating
+/// bar dragged above it asks for a strip up to its top and this much over it.
+const READS_BEYOND = 64;
+
+/** The strip a bar standing `top` px down a window `height` px tall needs: 0 (the host's own) for a bar
+ *  across the window, which the strip was made for; steps of 32 px, so a small move asks for nothing new. */
+export function stripFor(floating: boolean, top: number, height: number): number {
+  if (!floating) return 0;
+  return Math.ceil(Math.max(0, height - top + READS_BEYOND) / 32) * 32;
+}
+
 /** Keeps the bar's `--shading` in step with the picture. `selector` picks the rule's elements. */
 export function startGlassContent(mpv: MpvLike, override: string, selector: string, isolate = '', quality = ''): void {
   const tier = qualityArg(quality);
@@ -113,6 +126,7 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
   document.head.appendChild(style);
   const osd: Record<string, number> = {};
   let last = '';
+  let lastStrip = -1;
   let pending = false;
   // While the window's size is changing the rule is left as it is (both systems; Windows since
   // 2026-12-03: a film's live resize went from 34 to 63 visible steps a second, settings open 22 to 38,
@@ -141,6 +155,15 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
     const args = have && box
       ? contentArgs(osd as unknown as Osd, box, { width: window.innerWidth, height: window.innerHeight })
       : CONTENT_ALL;
+    // not mid-drag: the backstop would shrink the drag's whole picture to where the bar happens to be
+    if (box && mpv.glassStrip && !document.querySelector('.osc.dragging')) {
+      const floating = document.documentElement.dataset.width === 'floating';
+      const strip = stripFor(floating, box.top, window.innerHeight);
+      if (strip !== lastStrip) {
+        lastStrip = strip;
+        mpv.glassStrip(strip);
+      }
+    }
     const text = `${selector} { --shading: ${template.replace('@content', args)}; effect-quality: ${tier}; }`;
     if (text === last) return;
     last = text;
@@ -195,6 +218,13 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
   // A floating bar put somewhere new (lib/bar-place.svelte.ts, at the end of a drag): its box moved
   // and nothing was resized.
   window.addEventListener(BAR_MOVED_EVENT, () => requestAnimationFrame(apply));
+  // Over the drag the bar outruns any strip measured for it: the glass has the whole picture until the
+  // release (BAR_MOVED_EVENT, which every end of a drag sends) measures it again.
+  window.addEventListener(BAR_DRAG_EVENT, () => {
+    if (!mpv.glassStrip) return;
+    lastStrip = stripFor(true, 0, window.innerHeight);
+    mpv.glassStrip(lastStrip);
+  });
   read();
   apply();
   // A backstop for a layout change no event announces (the mini player's bar, a font load).

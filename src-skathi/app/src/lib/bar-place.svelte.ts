@@ -16,7 +16,7 @@
  */
 
 import { appearance } from './appearance.svelte';
-import { BAR_MOVED_EVENT, BAR_PLACE_KEY, HOME, floatWidth, fromDrag, isHome, parsePlace, place, serializePlace, type BarPos, type Placed, type Win } from './bar-place';
+import { BAR_DRAG_EVENT, BAR_MOVED_EVENT, BAR_PLACE_KEY, HOME, floatWidth, fromDrag, isHome, parsePlace, place, serializePlace, type BarPos, type Placed, type Win } from './bar-place';
 import { bars } from './bars.svelte';
 import { chrome, holdBarsUntilReleased } from './chrome.svelte';
 import { mini } from './window-prefs.svelte';
@@ -132,6 +132,7 @@ export function barPointerMove(e: PointerEvent) {
   if (!drag.moved) {
     if (Math.hypot(dx, dy) < DRAG_FROM) return;
     drag.moved = true;
+    window.dispatchEvent(new Event(BAR_DRAG_EVENT));
     // held until this drag's own pointer ends (barPointerUp, barDragCancel), not any pointer's release;
     // a window that loses the focus mid-drag drops the drag, as the sliders' hold lets go then
     const unhold = holdBarsUntilReleased();

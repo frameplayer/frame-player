@@ -35,6 +35,7 @@ export const fake = {
   trashFile: (_p: string) => Promise.reject(new Error('trash_file: no native module on this host')),
   primaryButtonDown: none(false),
   doubleClickTime: none(500),
+  glassStrip(_css: number) {},
   systemAccent: none<string | null>(null),
   hdrStatus: none({ supported: false, enabled: false }),
   systemUpscalersActive: none({ rtx: null as boolean | null, rtxHdr: null as boolean | null, rtxHdrPeak: null as number | null }),

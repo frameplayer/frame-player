@@ -51,6 +51,8 @@ export interface BarPos {
 
 /// The window event the bar's moves are announced by (shell/glass-content.ts listens): no resize says so.
 export const BAR_MOVED_EVENT = 'fp-bar-moved';
+/** A drag of the bar has begun: the glass is given the whole picture until it ends (shell/glass-content.ts). */
+export const BAR_DRAG_EVENT = 'fp-bar-drag';
 
 export const HOME: BarPos = { x: 0.5, gap: HOME_GAP, y: 1 };
 

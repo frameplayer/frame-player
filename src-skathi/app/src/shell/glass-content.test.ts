@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTENT_ALL, GLASS_BASE, contentArgs, isolateArg, qualityArg, withIsolate } from './glass-content';
+import { CONTENT_ALL, GLASS_BASE, contentArgs, isolateArg, qualityArg, withIsolate, stripFor } from './glass-content';
 
 const bar = { left: 100, top: 600 };
 
@@ -50,5 +50,17 @@ describe('the isolate argument', () => {
 describe('the quality tier', () => {
   it('is fixed for a run only by the switch, and Skathi\'s otherwise', () => {
     expect(['', 'auto', 'full', 'reduced', 'minimal', 'low'].map(qualityArg)).toEqual(['auto', 'auto', 'full', 'reduced', 'minimal', 'auto']);
+  });
+});
+
+describe('the strip a floating bar asks the host for', () => {
+  it('asks for nothing new for a bar across the window', () => {
+    expect(stripFor(false, 100, 720)).toBe(0);
+  });
+  it("reaches the bar's top and the effect's reach over it, in steps of 32", () => {
+    // a bar 552 down a 720 window: 168 + 64 = 232 → 256
+    expect(stripFor(true, 552, 720)).toBe(256);
+    // dragged under the title bar: nearly the whole window
+    expect(stripFor(true, 44, 720)).toBe(768);
   });
 });
