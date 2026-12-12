@@ -425,6 +425,9 @@ pub struct BackdropPass {
     stop: AtomicBool,
     /// The part of the chain the box shows, as the last `run` was told.
     visible: [u32; 4],
+    /// The strip (`strip_css`) of the last frame handed over: one the page has since asked to change is wanted again,
+    /// until a hand-over at the new strip succeeds.
+    strip: u32,
 }
 
 impl BackdropPass {
@@ -445,6 +448,7 @@ impl BackdropPass {
             pq: None,
             stop: AtomicBool::new(false),
             visible: [0; 4],
+            strip: 0,
         })
     }
 
@@ -489,7 +493,7 @@ impl BackdropPass {
                 eprintln!("[frameplayer backdrop] t={:.1} read: kept frame placed at {:?}, layer at {place:?}: cleared, redraw", ms(), self.kept_place);
             }
         }
-        !HAVE.load(Ordering::Relaxed) || (self.stale && !self.copying)
+        !HAVE.load(Ordering::Relaxed) || ((self.stale || self.strip != strip_css()) && !self.copying)
     }
 
     /// After mpv drew into `tex` (the chain's back buffer: `chain` px, `format`), shown in the window's box `bounds`
@@ -531,8 +535,10 @@ impl BackdropPass {
             }
             return;
         }
-        self.stale = false;
-        if self.hand_over(dev, ctx, ctx4, pic, tex, place, sdr_nits) && !self.copying {
+        // a refused hand-over (a ring that could not be made) leaves the frame wanted, so a paused picture is tried again
+        let handed = self.hand_over(dev, ctx, ctx4, pic, tex, place, sdr_nits);
+        self.stale = !handed;
+        if handed && !self.copying {
             self.copying = true;
             if log_on() {
                 eprintln!("[frameplayer backdrop] t={:.1} read: copying", ms());
@@ -552,7 +558,8 @@ impl BackdropPass {
         // (Root.svelte fits it to the box's width and lays it at the bottom), `FPUI_GLASS_STRIP` CSS px of the box
         // tall in the chain's rows, in steps of 32; all of the rows when that is most of them.
         let [vx, vy, vw, vh] = if self.visible[2] >= 2 && self.visible[3] >= 2 && self.visible[0] + self.visible[2] <= chain.0 && self.visible[1] + self.visible[3] <= chain.1 { self.visible } else { [0, 0, chain.0, chain.1] };
-        let rows = match strip_css() {
+        let strip = strip_css();
+        let rows = match strip {
             0 => vh,
             css => {
                 let box_h = bounds[3].max(1) as f64;
@@ -641,6 +648,7 @@ impl BackdropPass {
                 *LAST.lock().unwrap() = (self.sequence, id, shown);
                 self.index = (self.index + 1) % self.ring.len();
                 self.kept_place = Some(place);
+                self.strip = strip;
                 HAVE.store(true, Ordering::Relaxed);
                 stats().copies.fetch_add(1, Ordering::Relaxed);
                 stats().copy_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);

@@ -503,6 +503,9 @@ pub fn on_present(cb: *mut c_void, texture: *mut c_void) {
     let taking = last == 0 || TAKEN.load(Ordering::Relaxed) >= last;
     let seq = SEQ.fetch_add(1, Ordering::Relaxed) + 1;
     let handed = hand_over(picture, cb, texture);
+    // a refused copy (every ring slot still awaiting release) is retried by the watchdog: a paused picture
+    // would otherwise keep the old frame, or the old strip, until something else redraws it
+    CONTENT_STALE.store(handed.is_none(), Ordering::Relaxed);
     HANDED.store(handed.map_or(0, |h| h.0), Ordering::Relaxed);
     // Playing (or the switch off): never held, and one still held from paused time goes now — a
     // drawable presented earlier for a target still ahead is respected by `not_before`, so the
