@@ -884,7 +884,7 @@ impl Wake {
 static RENDER_KIND: AtomicU32 = AtomicU32::new(0);
 
 /// A render even when mpv has no new frame, now.
-fn kick_sk_forced() {
+pub(crate) fn kick_sk_forced() {
     let wake = SK_WAKE.load(Ordering::Relaxed);
     if !wake.is_null() {
         unsafe { &*wake }.kick(true);

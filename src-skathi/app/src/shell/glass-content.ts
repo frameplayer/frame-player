@@ -156,9 +156,10 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
       ? contentArgs(osd as unknown as Osd, box, { width: window.innerWidth, height: window.innerHeight })
       : CONTENT_ALL;
     // not mid-drag: the backstop would shrink the drag's whole picture to where the bar happens to be
-    if (box && mpv.glassStrip && !document.querySelector('.osc.dragging')) {
-      const floating = document.documentElement.dataset.width === 'floating';
-      const strip = stripFor(floating, box.top, window.innerHeight);
+    // with no bar (the start screen) the host's own strip again, not the last bar's
+    if (mpv.glassStrip && !document.querySelector('.osc.dragging')) {
+      const floating = !!box && document.documentElement.dataset.width === 'floating';
+      const strip = stripFor(floating, box?.top ?? 0, window.innerHeight);
       if (strip !== lastStrip) {
         lastStrip = strip;
         mpv.glassStrip(strip);

@@ -275,7 +275,10 @@ fn strip_css() -> u32 {
 static STRIP_WANT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub fn set_strip_want(css: u32) {
-    STRIP_WANT.store(css, Ordering::Relaxed);
+    // a paused picture presents nothing of itself: render it again, so the new strip is handed over now
+    if STRIP_WANT.swap(css, Ordering::Relaxed) != css {
+        crate::mpv::kick_sk_forced();
+    }
 }
 
 /// The layer's scale factor (device px per CSS px), from its last placement.

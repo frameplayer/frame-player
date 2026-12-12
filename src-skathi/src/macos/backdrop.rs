@@ -233,7 +233,10 @@ static STRIP_WANT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::
 /// The page's floating control bar stands higher than the strip reaches (`glass_strip`, app.rs): the strip
 /// grows up to the bar's top and the effect's reach, and back to its own height when the bar comes down.
 pub fn set_strip_want(css: u32) {
-    STRIP_WANT.store(css, Ordering::Relaxed);
+    // a paused picture presents nothing of itself: draw it again, so the new strip is handed over now
+    if STRIP_WANT.swap(css, Ordering::Relaxed) != css {
+        crate::child::kick();
+    }
 }
 
 /// The strip's height in CSS px (`FPUI_GLASS_STRIP`, or taller where the page asks), 0 for the whole picture.
