@@ -3,8 +3,12 @@
  * that silently does nothing), and the three rules have to hold — the viewer's own changes survive a
  * switch, our actions keep their keys only where a preset left them free, and the card suggested is
  * the habit most likely to be the viewer's.
+ *
+ * Windows: the keys tested under a preset are its Windows map (VLC's differs on macOS).
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./platform', () => ({ IS_MAC: false, IS_WINDOWS: true }));
 
 import { ACTIONS, actionFor, assign, chordsOf, isCustom, resetAll, resetAction, setKeyPreset } from './keys.svelte';
 import {
@@ -12,6 +16,7 @@ import {
   PRESETS,
   PLAYER_NAMES,
   behaviourFromV1,
+  withoutBehaviour,
   behaviourOf,
   cardOrder,
   ownSettings,
@@ -115,7 +120,7 @@ describe('switching presets', () => {
   });
 });
 
-describe('the keys under a preset', () => {
+describe('the keys under a preset (Windows)', () => {
   beforeEach(() => {
     localStorage.clear();
     setKeyPreset('frameplayer');
@@ -183,5 +188,27 @@ describe('version 1’s values', () => {
     };
     expect(behaviourFromV1(entries)).toEqual({ clickOne: 'none', wheel: 'seek', short: 3, amplify: false });
     expect(behaviourFromV1({ 'frameplayer.window': 'not json' })).toEqual({});
+  });
+
+  it('read an older record’s single click as the import does', () => {
+    const win = (v: object) => ({ 'frameplayer.window': JSON.stringify(v) });
+    expect(behaviourFromV1(win({ videoClick: 'pause' }))).toEqual({ clickOne: 'pause', clickTwo: 'none' });
+    expect(behaviourFromV1(win({ videoClick: 'fullscreen' }))).toEqual({ clickOne: 'none', clickTwo: 'none' });
+    expect(behaviourFromV1(win({ videoClick: 'pause', clickOne: 'fullscreen' }))).toEqual({ clickOne: 'fullscreen' });
+  });
+
+  it('are left out of the import, which would put them back over the Habits step', () => {
+    const entries = {
+      'frameplayer.window': JSON.stringify({ clickOne: 'none', videoClick: 'pause', fitToVideo: true }),
+      'frameplayer.seek': JSON.stringify({ wheel: 'seek', short: 3, long: 30, other: 1 }),
+      'frameplayer.amplify': 'on',
+      'frameplayer.history': '{}',
+    };
+    const out = withoutBehaviour(entries);
+    expect(JSON.parse(out['frameplayer.window'])).toEqual({ fitToVideo: true });
+    expect(JSON.parse(out['frameplayer.seek'])).toEqual({ other: 1 });
+    expect(out['frameplayer.amplify']).toBeUndefined();
+    expect(out['frameplayer.history']).toBe('{}');
+    expect(entries['frameplayer.amplify']).toBe('on');
   });
 });

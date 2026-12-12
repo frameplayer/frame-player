@@ -167,9 +167,10 @@ export async function chooseVersion1Folder(): Promise<'taken' | 'not-a-copy' | '
 /**
  * Keep what was picked for the next start, copy the files, and restart into it. `restarting`: the
  * player is on its way down and nothing after this runs for long. `kept`: it could not restart, and
- * what was picked arrives at whichever start comes next. `nothing`: nothing was kept.
+ * what was picked arrives at whichever start comes next. `nothing`: nothing was kept. `shape`: what
+ * of the entries goes to the import (onboarding leaves out what is already on screen).
  */
-export async function runImport(): Promise<'restarting' | 'kept' | 'nothing'> {
+export async function runImport(shape: (entries: Readonly<Record<string, string>>) => Record<string, string> = (e) => ({ ...e })): Promise<'restarting' | 'kept' | 'nothing'> {
   const { source, data } = importV1;
   if (!source || !data || !importV1.ready) return 'nothing';
   importV1.busy = true;
@@ -216,7 +217,7 @@ export async function runImport(): Promise<'restarting' | 'kept' | 'nothing'> {
     return 'nothing';
   }
   try {
-    stashPending(source.kind, data.entries, groups, (key) => localStorage.getItem(key));
+    stashPending(source.kind, shape(data.entries), groups, (key) => localStorage.getItem(key));
   } catch (e) {
     console.warn('import: could not be kept for the next start:', e);
     importV1.busy = false;

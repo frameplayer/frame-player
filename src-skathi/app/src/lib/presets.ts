@@ -275,7 +275,8 @@ export const PRESETS: readonly Preset[] = [
       back_to_start: ['Period', 'ctrl+KeyC'],
       quit: ['alt+KeyX'],
       screenshot: ['alt+KeyI'],
-      trash_file: ['Delete'],
+      // MPC-HC's Delete (moving the file to the bin) is left unbound like every preset's: removing
+      // a file is a key the viewer binds on purpose (`keys.svelte.ts`), never one a preset brings.
     },
   },
   {
@@ -472,6 +473,11 @@ export function behaviourFromV1(entries: Readonly<Record<string, string>>): Part
   const win = json('window');
   if (win.clickOne === 'pause' || win.clickOne === 'fullscreen' || win.clickOne === 'none') out.clickOne = win.clickOne;
   if (win.clickTwo === 'fullscreen' || win.clickTwo === 'none') out.clickTwo = win.clickTwo;
+  // Older version 1 records keep one `videoClick`: read as the import reads it (`merge.ts`).
+  if (win.clickOne === undefined && win.clickTwo === undefined) {
+    if (win.videoClick === 'pause') Object.assign(out, { clickOne: 'pause', clickTwo: 'none' });
+    else if (win.videoClick === 'fullscreen') Object.assign(out, { clickOne: 'none', clickTwo: 'none' });
+  }
   const seek = json('seek');
   if (seek.wheel === 'volume' || seek.wheel === 'seek') out.wheel = seek.wheel;
   const step = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 600 ? v : undefined);
@@ -479,6 +485,33 @@ export function behaviourFromV1(entries: Readonly<Record<string, string>>): Part
   if (step(seek.long)) out.long = step(seek.long);
   const amplify = entries['frameplayer.amplify'];
   if (amplify === 'on' || amplify === 'off') out.amplify = amplify === 'on';
+  return out;
+}
+
+/**
+ * Version 1's entries without the settings a preset sets: by the time the import runs they are
+ * already on screen (the version 1 card wrote them) and the viewer may have changed them in Habits
+ * since. The import would take a value equal to this player's default for one not chosen and put
+ * version 1's back (`merge.ts`, `takeFields`), so they do not go to it.
+ */
+export function withoutBehaviour(entries: Readonly<Record<string, string>>): Record<string, string> {
+  const out = { ...entries };
+  const strip = (key: string, fields: string[]) => {
+    const raw = out[`frameplayer.${key}`];
+    if (raw === undefined) return;
+    try {
+      const v: unknown = JSON.parse(raw);
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return;
+      const rest = { ...(v as Record<string, unknown>) };
+      for (const f of fields) delete rest[f];
+      out[`frameplayer.${key}`] = JSON.stringify(rest);
+    } catch {
+      // Not something the import can read either.
+    }
+  };
+  strip('window', ['clickOne', 'clickTwo', 'videoClick']);
+  strip('seek', ['wheel', 'short', 'long']);
+  delete out['frameplayer.amplify'];
   return out;
 }
 

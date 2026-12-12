@@ -69,6 +69,14 @@ pub fn by_prog_id(prog_id: &str) -> Option<&'static Known> {
 }
 
 #[cfg(any(windows, test))]
+/// A path's drive (`C:\`) when it is an absolute path on a lettered drive: nothing for a share, a
+/// device path (`\\?\…`) or a relative one, which the detector does not follow.
+pub fn drive_root(path: &str) -> Option<String> {
+    let b = path.as_bytes();
+    (b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')).then(|| format!("{}:\\", b[0] as char))
+}
+
+#[cfg(any(windows, test))]
 /// The executable a shell command line starts: the quoted first token, or everything up to and
 /// including the first `.exe`.
 pub fn exe_of_command(command: &str) -> Option<String> {
@@ -144,7 +152,10 @@ mod win {
     /// (`UserChoiceLatest` on newer Windows 11, `UserChoice` before it), else the class's default.
     pub fn chosen_prog_id(ext: &str) -> Option<String> {
         let base = format!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.{ext}");
-        for sub in ["UserChoiceLatest", "UserChoice"] {
+        // `UserChoiceLatest` keeps it one key deeper where Windows has migrated to it (not documented;
+        // seen on Windows 11), so both of its forms are read before the older key, which the
+        // migration leaves behind with what may be a previous choice.
+        for sub in ["UserChoiceLatest\\ProgId", "UserChoiceLatest", "UserChoice"] {
             if let Ok(id) = CURRENT_USER.open(format!("{base}\\{sub}")).and_then(|k| k.get_string("ProgId")) {
                 if !id.is_empty() {
                     return Some(id);
@@ -157,13 +168,13 @@ mod win {
     /// The executable a ProgId opens, from its `shell\open\command`.
     pub fn exe_of_prog_id(prog_id: &str) -> Option<String> {
         let command = CLASSES_ROOT.open(format!("{prog_id}\\shell\\open\\command")).and_then(|k| k.get_string("")).ok()?;
-        exe_of_command(&command).filter(|e| Path::new(e).is_file())
+        exe_of_command(&command).filter(|e| on_this_machine(e))
     }
 
     /// Where a known player's executable is, if it is installed: `App Paths` (64- and 32-bit,
     /// machine and user), the `Applications` class "Open with" uses, then the vendors' own keys.
     pub fn installed_exe(known: &Known) -> Option<String> {
-        let exists = |p: String| Path::new(&p).is_file().then_some(p);
+        let exists = |p: String| on_this_machine(&p).then_some(p);
         for exe in known.exes {
             for (root, path) in [
                 (LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths"),
@@ -208,6 +219,20 @@ mod win {
             }
         }
         None
+    }
+
+    /// Whether a path read from the registry is a file on this machine's own disks. Checked before
+    /// anything touches the path: a share (`\\host\…`) or a mapped network drive would be a request
+    /// to another machine, made as this user, from a value any program of theirs can write.
+    pub fn on_this_machine(path: &str) -> bool {
+        use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+        const DRIVE_REMOVABLE: u32 = 2;
+        const DRIVE_FIXED: u32 = 3;
+        let Some(root) = super::drive_root(path) else { return false };
+        let wide: Vec<u16> = root.encode_utf16().chain([0]).collect();
+        // SAFETY: a NUL-terminated wide string that outlives the call.
+        let kind = unsafe { GetDriveTypeW(wide.as_ptr()) };
+        (kind == DRIVE_FIXED || kind == DRIVE_REMOVABLE) && Path::new(path).is_file()
     }
 
     /// The executable's icon as a PNG `px` pixels square: Explorer's own extraction, then the
@@ -295,6 +320,17 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_lettered_drives_are_followed() {
+        assert_eq!(drive_root("C:\\Program Files\\VLC\\vlc.exe").as_deref(), Some("C:\\"));
+        assert_eq!(drive_root("d:/mpv/mpv.exe").as_deref(), Some("d:\\"));
+        assert_eq!(drive_root("\\\\host\\share\\vlc.exe"), None);
+        assert_eq!(drive_root("\\\\?\\UNC\\host\\share\\vlc.exe"), None);
+        assert_eq!(drive_root("\\\\?\\C:\\vlc.exe"), None);
+        assert_eq!(drive_root("vlc.exe"), None);
+        assert_eq!(drive_root("C:"), None);
+    }
 
     #[test]
     fn prog_ids_name_their_players() {

@@ -88,7 +88,15 @@ export function resetToPreset() {
   write(change);
 }
 
-/** Onboarding is over: version 1's values are the viewer's own from now on, not a preset's. */
+/**
+ * Onboarding ended without the import: version 1's values go back to the preset's where they were
+ * not changed since (the viewer's own changes stay), and the overlay with them.
+ */
+export function revertOverlay() {
+  if (presets.overlay) choosePreset(presets.id);
+}
+
+/** The import is on its way: version 1's values are the viewer's own from now on, not a preset's. */
 export function dropOverlay() {
   presets.overlay = null;
 }

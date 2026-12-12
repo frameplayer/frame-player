@@ -51,8 +51,8 @@ import { locale, t } from './i18n.svelte';
 import { importV1, lookForVersion1, runImport, unwatchVersion1 } from './import-v1.svelte';
 import { detectPlayers, type FoundPlayer } from '$host/players';
 import { storedPreset } from './preset-choice';
-import { behaviourFromV1, suggest, type PresetId } from './presets';
-import { choosePreset, dropOverlay, presets } from './presets.svelte';
+import { behaviourFromV1, suggest, withoutBehaviour, type PresetId } from './presets';
+import { choosePreset, dropOverlay, presets, revertOverlay } from './presets.svelte';
 import { onboardingHeight } from './onboarding-size';
 import { moveStep, stepsFor, type OnboardingStep, ALL_STEPS } from './onboarding-steps';
 import { canSetDefault, defaultApp, makeDefault } from './default-app.svelte';
@@ -104,6 +104,11 @@ class Onboarding {
   canImport = $state(false);
   /// The `from` step has been shown in this run: its suggestion is not made again.
   originShown = $state(false);
+  /// The last step's import is under way (the video types first, then the import): one at a time.
+  finishing = $state(false);
+  /// It ended with nothing kept (a copy failed, version 1 started): the last step shows why, and
+  /// the import's switches to try again.
+  importTrouble = $state(false);
 
   get step(): OnboardingStep {
     return this.steps[this.index];
@@ -125,6 +130,17 @@ function isDone(): boolean {
     // Storage that cannot be read cannot be written: asking at every start
     // would be worse than never asking.
     return true;
+  }
+}
+
+/// Each opening and each file that interrupts one: an import that waited across either is stale.
+let runs = 0;
+
+function unmarkDone() {
+  try {
+    localStorage.removeItem(DONE_KEY);
+  } catch {
+    // it was not stored either
   }
 }
 
@@ -429,6 +445,9 @@ export async function startOnboarding(only?: 'import'): Promise<boolean> {
   onboarding.found = found;
   onboarding.originShown = false;
   onboarding.origin = presets.id;
+  onboarding.importTrouble = false;
+  onboarding.finishing = false;
+  runs++;
   // A file opened while version 1 was looked at: the demo would replace it.
   if (player.hasFile) {
     unwatchVersion1();
@@ -473,7 +492,9 @@ export async function finishOnboarding() {
   onboarding.active = false;
   onboarding.menuAt = null;
   overlays.onboarding = false;
-  dropOverlay();
+  // Left without the import (skipped, or later): version 1's preview goes back where it was not
+  // changed. After the import's start the overlay is gone already (`finishWithImport`).
+  revertOverlay();
   dropPreview();
   // The window back to the height it had, on its way to the start screen.
   void ungrowWindow();
@@ -486,8 +507,9 @@ export async function finishOnboarding() {
 
 function goTo(index: number) {
   // An import under way ends in a restart: the step is not left for another one meanwhile.
-  if (index === onboarding.index || importV1.busy) return;
+  if (index === onboarding.index || importV1.busy || onboarding.finishing) return;
   onboarding.index = index;
+  onboarding.importTrouble = false;
   if (onboarding.step === 'from') showOrigin();
   // Held for a choice of the step that is gone.
   if (onboarding.previewHeld) holdPreview(false);
@@ -576,16 +598,37 @@ async function importAndRestart() {
 }
 
 /**
- * The last step's button with version 1 chosen: the set-up is finished first (marked done, the video
- * types taken), then the import keeps what was picked and restarts the player into it. No restart
- * (it could not, or nothing was kept): onboarding ends as it would have.
+ * The last step's button with version 1 chosen: the video types are taken, the set-up is marked done
+ * (the restart must not bring it back), then the import keeps what was picked and restarts the player
+ * into it. One press at a time, and bound to this opening: a file that interrupted it while the
+ * system answered ends it here. Kept without a restart: onboarding ends, the import arrives at the
+ * next start. Nothing kept: the step stays, saying why, with the import's switches to try again.
+ * What a preset sets goes to the import as it is on screen (`withoutBehaviour`): the Habits step's
+ * choices are not taken back by version 1's.
  */
 async function finishWithImport() {
-  markDone();
-  dropOverlay();
+  if (onboarding.finishing) return;
+  onboarding.finishing = true;
+  onboarding.importTrouble = false;
+  const run = runs;
   if (onboarding.takeVideos && offersDefaultApp()) await makeDefault(false).catch(() => {});
-  if ((await runImport()) === 'restarting') return;
-  void finishOnboarding();
+  if (run !== runs || !onboarding.active) {
+    onboarding.finishing = false;
+    return;
+  }
+  // Done before (opened again from the settings): a failure below does not take that back.
+  const wasDone = isDone();
+  markDone();
+  const result = await runImport(withoutBehaviour);
+  if (result === 'restarting') return;
+  onboarding.finishing = false;
+  if (result === 'kept') {
+    dropOverlay();
+    void finishOnboarding();
+    return;
+  }
+  if (!wasDone) unmarkDone();
+  if (run === runs && onboarding.active) onboarding.importTrouble = true;
 }
 
 /** Whether the primary button imports rather than moves on: the import alone, or the last step with version 1 chosen. */
@@ -610,7 +653,7 @@ export function prevStep() {
 /** The panel's primary button and Enter: the next step, and at the end the start screen. */
 export function primaryStep() {
   // Nor while version 1's store is read: what the step offers is not known yet.
-  if (!onboarding.active || importV1.busy || (onboarding.step === 'import' && importV1.reading)) return;
+  if (!onboarding.active || importV1.busy || onboarding.finishing || (onboarding.step === 'import' && importV1.reading)) return;
   if (importReady()) void (onboarding.step === 'import' ? importAndRestart() : finishWithImport());
   else nextStep();
 }
@@ -627,9 +670,12 @@ export async function yieldToFile(path: string | null) {
   demo.heard = false;
   unwatchPresence();
   unwatchVersion1();
+  runs++;
   onboarding.active = false;
   onboarding.menuAt = null;
   overlays.onboarding = false;
+  // Not finished, so not imported: version 1's preview goes back as at a skip.
+  revertOverlay();
   dropPreview();
   // The made-up film goes from the mirrors now, not when mpv reports the real
   // one: `resyncState` below keeps a mirror whose property is unavailable, and

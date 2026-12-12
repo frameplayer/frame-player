@@ -470,6 +470,9 @@
         </button>
       </div>
     {/if}
+    {#if onboarding.importTrouble && onboarding.origin === 'v1'}
+      <ImportChoices compact />
+    {/if}
     <div class="onb-next">
       <Glyph name="film" size={18} />
       <span>{t('onb.done_drop')}</span>
@@ -623,11 +626,11 @@
         </ol>
       {/if}
       <span class="onb-side end">
-        {#if importReady()}
+        {#if importReady() && !onboarding.finishing}
           <button class="onb-btn quiet" onclick={nextStep}>{t('onb.import_later')}</button>
         {/if}
-        <button class="onb-btn primary" disabled={importV1.busy || (onboarding.step === 'import' && importV1.reading)} onclick={() => void primaryStep()}>
-          {t(importV1.busy ? 'onb.import_busy' : importReady() ? (onboarding.step === 'import' ? 'onb.import_go' : 'onb.import_go_done') : onboarding.last ? 'onb.done' : 'onb.next')}
+        <button class="onb-btn primary" disabled={importV1.busy || onboarding.finishing || (onboarding.step === 'import' && importV1.reading)} onclick={() => void primaryStep()}>
+          {t(importV1.busy || onboarding.finishing ? 'onb.import_busy' : importReady() ? (onboarding.step === 'import' ? 'onb.import_go' : 'onb.import_go_done') : onboarding.last ? 'onb.done' : 'onb.next')}
         </button>
       </span>
     </footer>
