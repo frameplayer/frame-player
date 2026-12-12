@@ -18,6 +18,7 @@
     notePosterOk,
     pickTitle,
     posterUrl,
+    tmdbPageUrl,
     playRelease,
     releaseKey,
     releaseTags,
@@ -29,6 +30,7 @@
     toggleReleaseTracks,
     type Release,
   } from '$lib/catalog.svelte';
+  import { openUrl } from '$host/app';
   import { joinList, t } from '$lib/i18n.svelte';
   import { fadeTo, spin } from '$lib/loop';
   import { parts } from '$lib/parts';
@@ -82,9 +84,10 @@
     void tick().then(() => inputEl?.focus());
   });
 
-  /// The head of a title's page reads "2024 · Фантастика, боевик · 2 ч 09 мин",
+  /// The head of a title's page reads "2024 · Фантастика, боевик · 2 ч 09 мин · 16+ · ★ 7.4",
   /// with whatever is missing simply absent — a row of separators around empty
-  /// strings is worse than a shorter line. `Parts` leaves out what is missing.
+  /// strings is worse than a shorter line. `Parts` leaves out what is missing. The score is
+  /// TMDB's viewers', 0 for a title nobody has rated yet, which is not a score.
   const pickedMeta = $derived.by((): string[] => {
     const p = catalog.picked;
     if (!p) return [];
@@ -92,6 +95,8 @@
       p.year || null,
       p.genres.length ? joinList(p.genres.slice(0, 3)) : null,
       p.runtime ? t('catalog.runtime', { minutes: p.runtime }) : null,
+      p.certification || null,
+      p.rating > 0 ? t('catalog.rating', { score: p.rating.toFixed(1) }) : null,
     );
   });
 
@@ -232,14 +237,22 @@
     </button>
 
     <div class="cat-head">
-      <span class="cat-poster cat-poster-big" class:empty={!p.poster}>
+      <!-- The poster is the way to the title's page on TMDB: the cast, the trailers, the reviews,
+           which the catalog does not show. -->
+      <button
+        class="cat-poster cat-poster-big cat-poster-link"
+        class:empty={!p.poster}
+        data-tip={t('catalog.open_tmdb')}
+        aria-label={t('catalog.open_tmdb')}
+        onclick={() => void openUrl(tmdbPageUrl(p)).catch((e) => console.warn('open TMDB failed:', e))}
+      >
         {#if p.poster}<img
             src={posterUrl(p.poster)}
             alt=""
             onload={notePosterOk}
             onerror={notePosterFailed}
           />{/if}
-      </span>
+      </button>
       <div class="cat-headtext">
         {#if p.original_title && p.original_title !== p.title}
           <div class="cat-original">{p.original_title}</div>
@@ -742,6 +755,18 @@
 
   .cat-poster-big {
     flex: 0 0 116px;
+  }
+
+  .cat-poster-link {
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .cat-poster-link:hover,
+  .cat-poster-link:focus-visible {
+    outline: 2px solid var(--accent-hi);
+    outline-offset: 1px;
   }
 
   .cat-headtext {
