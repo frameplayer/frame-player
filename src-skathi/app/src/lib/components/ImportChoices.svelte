@@ -20,11 +20,14 @@
 
   // Onboarding's version 1 card (and the last step's retry after a failed import): its values
   // arrive after the store is read, change with the copy chosen, and leave with the settings'
-  // switch. The preview follows all three, so what the Habits step showed is what is imported.
+  // switch. The preview follows all three, so what the Habits step showed is what is imported. Not
+  // while the store is being read again (version 1 started, and is waited for): the preview stays
+  // as it was, or the Habits choices made over it would be taken for the preset's and replaced.
   $effect(() => {
     if (!compact) return;
-    void importV1.data;
-    void importV1.picked.settings;
+    const data = importV1.data;
+    const settings = importV1.picked.settings;
+    if (!data && settings) return;
     if (onboarding.active && onboarding.origin === 'v1') untrack(() => chooseOrigin('v1'));
   });
 

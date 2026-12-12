@@ -454,6 +454,9 @@ export async function startOnboarding(only?: 'import'): Promise<boolean> {
   } catch (e) {
     console.warn('onboarding: the backdrop did not start:', e);
     unwatchVersion1();
+    // The card suggested may have written its values already (`showOrigin`): not kept for a set-up
+    // that never opened.
+    revertOverlay();
     undressBar();
     return false;
   }
