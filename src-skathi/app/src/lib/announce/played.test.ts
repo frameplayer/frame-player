@@ -68,6 +68,13 @@ describe('an announcement video is kept out of the history for the open the post
     expect(isAnnouncementSource(OTHER)).toBe(false);
   });
 
+  it('an ordinary open of the same address that fails to load leaves it excluded', () => {
+    playingA();
+    // the link's loadfile rejected or never loaded: no file-loaded, so nothing moved
+    opens.begin();
+    expect(isAnnouncementSource(A)).toBe(true);
+  });
+
   it('a playlist step away from it is nobody’s open', () => {
     playingA();
     noteLoaded(FILM, null);
