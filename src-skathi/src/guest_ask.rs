@@ -46,32 +46,41 @@ pub fn socket(origin: &Path) -> PathBuf {
 /// go to a player that runs for as long as one does.
 pub fn listen(path: PathBuf, told: impl Fn() + Send + Sync + 'static) -> std::io::Result<()> {
     let told: Told = std::sync::Arc::new(told);
-    if UnixStream::connect(&path).is_ok() {
+    let Some(listener) = bind(&path)? else {
         std::thread::Builder::new().name("guest-ask-wait".into()).spawn(move || loop {
             std::thread::sleep(TAKEOVER);
-            if UnixStream::connect(&path).is_err() {
-                // Another copy that waited may have taken it in the same moment: then it listens,
-                // and this one goes on waiting.
-                if let Ok(listener) = bind(&path) {
-                    return accept(&listener, &told);
-                }
+            // Another copy that waited may have taken it first: then that one listens, and this
+            // one goes on waiting.
+            if let Ok(Some(listener)) = bind(&path) {
+                return accept(&listener, &told);
             }
         })?;
         return Ok(());
-    }
-    let listener = bind(&path)?;
+    };
     std::thread::Builder::new().name("guest-ask".into()).spawn(move || accept(&listener, &told))?;
     Ok(())
 }
 
 type Told = std::sync::Arc<dyn Fn() + Send + Sync>;
 
-fn bind(path: &Path) -> std::io::Result<UnixListener> {
+/// The socket, unless somebody listens on it (`None`). Asked and taken under a lock of the
+/// folder's: two copies that find it silent in the same moment would each remove the other's name
+/// and bind their own, and the one left without a name would listen where no guest looks.
+fn bind(path: &Path) -> std::io::Result<Option<UnixListener>> {
+    use std::os::fd::AsRawFd;
+    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
+    // SAFETY: a lock on a file this function holds open; it goes when the file is closed, at return.
+    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    if UnixStream::connect(path).is_ok() {
+        return Ok(None);
+    }
     // What a player that ended left behind: nobody answers there.
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     let _ = std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
-    Ok(listener)
+    Ok(Some(listener))
 }
 
 fn accept(listener: &UnixListener, told: &Told) {
