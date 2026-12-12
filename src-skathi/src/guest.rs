@@ -141,6 +141,9 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     if crate::velo::log_file().is_some() {
         command.stdout(Stdio::null()).stderr(Stdio::null());
     }
+    // Written again, for its time: the minute a dead name is given (`in_use`) is counted from the
+    // spawn, not from before a copy that may itself take longer than that.
+    let _ = std::fs::write(dir.join(PID_FILE), std::process::id().to_string());
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => {
