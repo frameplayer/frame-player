@@ -33,7 +33,10 @@ export function noteLoaded(path: string, run: Attempt | null) {
   const mine = run !== null && ours.get(run) === path;
   // The same address loaded again is reported under the same path, so the outgoing copy cannot be
   // told from the incoming one: the incoming load decides.
-  previous = loaded !== null && loaded !== path && reported === loaded ? loaded : null;
+  // An announcement the player still reports stays excluded, however many loads go past it before
+  // the report moves.
+  const outgoing = (p: string | null) => p !== null && p !== path && reported === p;
+  previous = outgoing(loaded) ? loaded : outgoing(previous) ? previous : null;
   loaded = mine ? path : null;
 }
 

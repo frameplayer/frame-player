@@ -75,6 +75,15 @@ describe('an announcement video is kept out of the history for the open the post
     expect(isAnnouncementSource(A)).toBe(true);
   });
 
+  it('two replacements loaded before the report moves leave it excluded', () => {
+    playingA();
+    noteLoaded(FILM, opens.begin());
+    noteLoaded(OTHER, opens.begin());
+    expect(isAnnouncementSource(A)).toBe(true);
+    notePlaying(OTHER);
+    expect(isAnnouncementSource(A)).toBe(false);
+  });
+
   it('a playlist step away from it is nobody’s open', () => {
     playingA();
     noteLoaded(FILM, null);

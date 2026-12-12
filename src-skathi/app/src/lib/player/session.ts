@@ -24,6 +24,7 @@ import { beforeClose } from '../before-close';
 import { looksLikeDub } from '../dub-match';
 import { latest, type Attempt } from '../latest';
 import { noteLoaded } from '../announce/played';
+import { matchLoad, type Load } from './loads';
 import { extensionOf } from '../format';
 import { setHdrHint } from '../hdr-output.svelte';
 import { t } from '../i18n.svelte';
@@ -421,20 +422,15 @@ async function createPlayer(): Promise<boolean> {
 /// the movie is actually open — and they are attached to *that* movie: a `file-loaded` is matched
 /// to its load by the path mpv reports, so an earlier open finishing late does not take a later
 /// open's tracks. The same match tells the announcement module which open's file loaded.
-type Load = { path: string; run: Attempt; attach: { kind: 'sub' | 'audio'; path: string }[] };
-let loads: Load[] = [];
+let loads: Load<{ kind: 'sub' | 'audio'; path: string }>[] = [];
 /// More than this many loads in flight means the oldest will never report.
 const LOADS_KEPT = 8;
 
 async function onLoaded() {
   const path = await getProperty('path', 'string').catch(() => null);
   if (path === null) return;
-  // The newest load of that path: an earlier one of the same address failed or was superseded
-  // (mpv does one replacing load at a time), so its open and its tracks are not this file's.
-  const at = loads.findLastIndex((l) => l.path === path);
-  // Not one of ours: a playlist step. Loads before a match were superseded or failed.
-  const load = at >= 0 ? loads[at] : null;
-  if (at >= 0) loads = loads.slice(at + 1);
+  const [load, rest] = matchLoad(loads, path);
+  loads = rest;
   noteLoaded(path, load?.run ?? null);
   for (const item of load?.attach ?? []) await attachTrack(item.kind, item.path);
 }
