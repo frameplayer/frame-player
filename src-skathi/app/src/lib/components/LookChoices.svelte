@@ -22,6 +22,8 @@
     TRANSPORTS,
     WIDTHS,
     available,
+    resolve,
+    withPick,
     type Appearance,
     type AppearanceKey,
   } from '$lib/appearance';
@@ -53,6 +55,12 @@
   function choose<K extends AppearanceKey>(key: K, value: Appearance[K]) {
     setAppearance(key, value);
     onTouch?.(key);
+  }
+
+  /// What picking this value would put in force, for its card's picture: a card draws the bar its
+  /// click gives (a density that follows the width, a minimal bar that cannot float), not the one now.
+  function candidate<K extends AppearanceKey>(key: K, value: Appearance[K]): Appearance {
+    return resolve(withPick(appearance.picks, key, value), appearance.caps);
   }
 
   function reset(key: AppearanceKey) {
@@ -188,8 +196,9 @@
     {@render head('bar', t('look.bar'))}
     <div class="look-cards">
       {#each BAR_STYLES as v (v)}
+        {@const c = candidate('bar', v)}
         <button class="look-card" class:sel={look.bar === v} aria-pressed={look.bar === v} disabled={!can('bar', v)} onclick={() => choose('bar', v)}>
-          {@render layoutPic(v, look.transport, look.density, v === 'minimal' ? 'full' : look.width)}
+          {@render layoutPic(v, c.transport, c.density, c.width)}
           <span class="look-name">{t(`look.style_${v}`)}</span>
         </button>
       {/each}
@@ -200,8 +209,9 @@
     {@render head('width', t('look.width'))}
     <div class="look-cards">
       {#each WIDTHS as v (v)}
+        {@const c = candidate('width', v)}
         <button class="look-card" class:sel={look.width === v} aria-pressed={look.width === v} disabled={!can('width', v)} onclick={() => choose('width', v)}>
-          {@render layoutPic(look.bar, look.transport, v === 'floating' && appearanceFollows('density') ? 'compact' : look.density, v)}
+          {@render layoutPic(c.bar, c.transport, c.density, v)}
           <span class="look-name">{t(`look.width_${v}`)}</span>
         </button>
       {/each}

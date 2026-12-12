@@ -92,6 +92,7 @@ function settle() {
 
 /** Home: the middle of the window, 16px over its bottom. */
 export function resetBarPlace() {
+  barDragCancel();
   barPlace.pos = HOME;
   store(HOME);
   settle();
@@ -148,6 +149,17 @@ export function barPointerUp(e: PointerEvent) {
   barPlace.dragging = false;
   done.release?.();
   if (done.moved) settle();
+}
+
+/** A drag that will not be released: dropped, the kept place untouched. Does nothing without one. */
+export function barDragCancel() {
+  const done = drag;
+  drag = null;
+  if (!done && !barPlace.live && !barPlace.dragging) return;
+  barPlace.live = null;
+  barPlace.dragging = false;
+  done?.release?.();
+  if (done?.moved) settle();
 }
 
 export function barDoubleClick(e: MouseEvent) {

@@ -5,6 +5,7 @@
   /// (`gone`, from `faded`, which has to outlive this component); the mini
   /// player's tighter padding reads the page's root (`.player.mini`), so that
   /// one rule is written against the ancestor with `:global`.
+  import { onDestroy } from 'svelte';
   import CastMenu from '$lib/components/CastMenu.svelte';
   import ChapterMenu from '$lib/components/ChapterMenu.svelte';
   import Controls from '$lib/components/Controls.svelte';
@@ -12,7 +13,7 @@
   import SeekBar from '$lib/components/SeekBar.svelte';
   import TrackMenu from '$lib/components/TrackMenu.svelte';
   import { diag, runDiagnosis } from '$lib/cast-diagnosis.svelte';
-  import { barDoubleClick, barPlace, barPointerDown, barPointerMove, barPointerUp } from '$lib/bar-place.svelte';
+  import { barDoubleClick, barDragCancel, barPlace, barPointerDown, barPointerMove, barPointerUp } from '$lib/bar-place.svelte';
   import { bars } from '$lib/bars.svelte';
   import { chrome, toggleFullscreen } from '$lib/chrome.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
@@ -34,6 +35,9 @@
   /// The floating bar's box (bar-place.svelte.ts); null for the bar across the window, whose box is the
   /// stylesheet's.
   const placed = $derived(barPlace.placed);
+
+  // A drag the bar's removal cuts short is dropped, not left to place the next file's bar.
+  onDestroy(barDragCancel);
 
   // The bar gives its own focus back as it goes. A press anywhere on it focuses it (`tabindex="-1"`, so
   // that the press takes the focus off a button), and Skathi draws a focused box with its `:focus` rung
@@ -78,6 +82,11 @@
   onpointermove={barPointerMove}
   onpointerup={barPointerUp}
   onpointercancel={barPointerUp}
+  onlostpointercapture={(e) => {
+    // a bar taken out of the page mid-drag (Ctrl+W back to the start) loses the capture and gets
+    // no pointerup; a capture lost on release comes after the pointerup, when nothing is left to cancel
+    if (!(e.currentTarget as HTMLElement).isConnected) barDragCancel();
+  }}
   onmouseenter={() => (chrome.oscHover = true)}
   onmouseleave={() => (chrome.oscHover = false)}
 >

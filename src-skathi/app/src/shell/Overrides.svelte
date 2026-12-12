@@ -615,6 +615,15 @@
     bottom: auto;
     max-height: min(var(--menu-cap), calc(var(--bar-below, 98px) - 44px));
   }
+  /* The speed's and the volume's popups too, hung from their buttons: the way between the button and
+     the plate moves to the plate's top. */
+  :global(html[data-width='floating'] .player:not(.mini) .osc.below .speedpop),
+  :global(html[data-width='floating'] .player:not(.mini) .osc.below .volpop) {
+    top: 100%;
+    bottom: auto;
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
   /* glass8: FPUI_GLASS_CONTROLS=clean: no text or icon shadows in the glass bar (the glass gives the
      contrast), and a disabled control is the same colour at 35 % rather than a fixed grey, so it
      fits a bright and a dark picture alike; 50 % since 2026-12-02. */
