@@ -57,9 +57,10 @@ fn version() -> String {
 /// installed copy sends stdout and stderr to `frameplayer.log` in its data folder; the previous
 /// start's log is kept as `frameplayer.prev.log`. Hook runs (`--veloapp-*`) leave the logs alone.
 ///
-/// Stderr on `NUL` counts as nobody's: a window another player opened (guest.rs) gets its stdio on
-/// `NUL` when the opener writes its own log, and then keeps a log in its own folder, as on macOS. `NUL`
-/// is a character device that is not a console.
+/// In a window another player opened (guest.rs), stderr on `NUL` counts as nobody's: it gets its
+/// stdio on `NUL` when the opener writes its own log, and then keeps a log in its own folder, as on
+/// macOS. `NUL` is a character device that is not a console. Any other start that was given `NUL`
+/// asked for no log, and has none.
 fn log_to_file() {
     use std::os::windows::io::IntoRawHandle;
     use windows::Win32::Foundation::HANDLE;
@@ -75,7 +76,7 @@ fn log_to_file() {
         GetFileType(h.0) == FILE_TYPE_CHAR && GetConsoleMode(h, &mut mode).is_err()
     };
     let inherited =
-        unsafe { GetStdHandle(STD_ERROR_HANDLE) }.is_ok_and(|h| !h.is_invalid() && !h.0.is_null() && !null(h));
+        unsafe { GetStdHandle(STD_ERROR_HANDLE) }.is_ok_and(|h| !h.is_invalid() && !h.0.is_null() && !(crate::guest::is_guest() && null(h)));
     if inherited {
         return;
     }

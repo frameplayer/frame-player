@@ -336,16 +336,20 @@ mod pipe {
     }
 
     /// Runs `io` on the pipe and ends it after `limit`: a read or a write that is still waiting
-    /// for the peer then fails, and the thread and the pipe's instance are free again.
+    /// for the peer then fails, and the thread and the pipe's instance are free again. `io` may be
+    /// several operations (a line read in parts, a write and its flush): past the limit each one
+    /// that starts is ended in its turn, until `io` has returned.
     pub fn within<T>(stream: &Stream, limit: Duration, io: impl FnOnce() -> T) -> T {
         let handle = stream.as_raw_handle() as usize;
         let (done, wait) = std::sync::mpsc::channel::<()>();
         // Scoped: the watcher has ended before this returns, so it never cancels what comes after.
         std::thread::scope(|scope| {
             scope.spawn(move || {
-                if wait.recv_timeout(limit) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                let mut wait_for = limit;
+                while wait.recv_timeout(wait_for) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
                     // SAFETY: the File outlives the scope; no OVERLAPPED: everything waiting on it.
                     unsafe { CancelIoEx(handle as HANDLE, std::ptr::null()) };
+                    wait_for = Duration::from_millis(20);
                 }
             });
             let out = io();
@@ -419,12 +423,14 @@ mod pipe {
             loop {
                 let free = match self.next.take() {
                     Some(free) => free,
-                    // The instance before this one could not be followed by another. The player
-                    // goes on running, so the pipe is made again and not given up: guests that came
-                    // in between found no pipe and opened their windows themselves.
+                    // The instance before this one could not be followed by another, so the name
+                    // may have gone, and another copy of the player may have taken it since
+                    // (`listen`). The player goes on running and takes the pipe again as anybody
+                    // takes it: as its first instance, which cannot be made beside that copy's.
+                    // Guests that came in between found no pipe and opened their windows themselves.
                     None => loop {
                         std::thread::sleep(Duration::from_secs(1));
-                        if let Ok(free) = create(&self.path, false) {
+                        if let Ok(free) = create(&self.path, true) {
                             break free;
                         }
                     },

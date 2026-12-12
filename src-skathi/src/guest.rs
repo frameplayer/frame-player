@@ -367,7 +367,10 @@ pub fn sweep_at_start() {
 fn sweep(root: &Path) {
     for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
         let dir = entry.path();
-        if entry.file_type().is_ok_and(|t| t.is_dir()) && !in_use(&dir) {
+        // Only what `open` makes there, by its name: a folder of anything else's that happens to
+        // be in this place (it was not reserved in earlier versions) is not this sweep's to delete.
+        let ours = entry.file_name().to_str().is_some_and(|name| name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit()));
+        if ours && entry.file_type().is_ok_and(|t| t.is_dir()) && !in_use(&dir) {
             let removed = std::fs::remove_dir_all(&dir);
             eprintln!("[guest] swept the folder of a window that ended ({}): {removed:?}", entry.file_name().to_string_lossy());
         }
@@ -542,7 +545,12 @@ mod tests {
     #[test]
     fn a_sweep_takes_only_the_folders_whose_process_is_gone() {
         let root = scratch("sweep");
-        let (live, dead, fresh) = (root.join("live"), root.join("dead"), root.join("fresh"));
+        let (live, dead, fresh) = (root.join("00000000000000a1"), root.join("00000000000000a2"), root.join("00000000000000a3"));
+        // A folder of somebody else's in the same place, with nothing that names a process.
+        let other = root.join("downloads");
+        std::fs::create_dir_all(&other).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+        std::fs::File::open(&other).unwrap().set_modified(old).unwrap();
         for d in [&live, &dead, &fresh] {
             std::fs::create_dir_all(d).unwrap();
         }
@@ -550,16 +558,16 @@ mod tests {
         let gone = ended();
         std::fs::write(dead.join(PID_FILE), gone.to_string()).unwrap();
         // The same name written a moment ago: an opener that went before its guest named itself.
-        let young = root.join("young");
+        let young = root.join("00000000000000a4");
         std::fs::create_dir_all(&young).unwrap();
         std::fs::write(young.join(PID_FILE), gone.to_string()).unwrap();
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
         std::fs::File::options().write(true).open(dead.join(PID_FILE)).unwrap().set_modified(old).unwrap();
         sweep(&root);
         assert!(live.is_dir());
         assert!(!dead.exists());
         assert!(young.is_dir(), "a name just written waits out its minute");
         assert!(fresh.is_dir(), "a folder still being made is left");
+        assert!(other.is_dir(), "a folder this player did not make is not its to sweep");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

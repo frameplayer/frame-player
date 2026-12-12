@@ -165,6 +165,11 @@ fn sources() -> Vec<Source> {
 
 /// The source the page named: one of those found, or a portable copy's folder it was shown.
 fn source(id: &str) -> Result<Source, String> {
+    // Not from a window opened by another, a folder shown by hand included: what is taken there
+    // ends with the window (guest.rs).
+    if crate::guest::is_guest() {
+        return Err("not_found".to_string());
+    }
     if let Some(found) = sources().into_iter().find(|s| s.id == id) {
         return Ok(found);
     }
@@ -766,6 +771,9 @@ impl ImportModule {
     /// A portable copy at a folder the viewer chose (its own folder or its `.data`), or null.
     #[task]
     pub fn import_at(&self, folder: String) -> Value {
+        if crate::guest::is_guest() {
+            return Value::Null;
+        }
         portable_at(Path::new(&folder)).as_ref().map_or(Value::Null, describe)
     }
 

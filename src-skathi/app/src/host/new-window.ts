@@ -50,10 +50,18 @@ export function canOpenWindow(): boolean {
 
 /** Another window, playing `paths` (none: its start screen). Answered once its process is started; refused when it could not be. */
 export function openWindow(arg: { paths: readonly string[] }): Promise<void> {
-  return call('windows.open', () => {
-    const open = optional.openWindow;
-    if (!open) throw new Error('this host cannot open another window');
-    flushStorage();
-    return open.call(optional, [...arg.paths]);
-  });
+  // One at a time: in a window opened by another the host waits for the first player's answer on
+  // one of its few workers, and several asked at once would take them all from everything else.
+  const opened = opening.then(() =>
+    call('windows.open', () => {
+      const open = optional.openWindow;
+      if (!open) throw new Error('this host cannot open another window');
+      flushStorage();
+      return open.call(optional, [...arg.paths]);
+    }),
+  );
+  opening = opened.catch(() => {});
+  return opened;
 }
+
+let opening: Promise<void> = Promise.resolve();
