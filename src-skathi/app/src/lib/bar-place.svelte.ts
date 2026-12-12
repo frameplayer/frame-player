@@ -15,6 +15,7 @@
  * frame behind the bar is not worth a style sheet compiled per pointer move.
  */
 
+import { alignmentTick } from '$host/haptics';
 import { appearance } from './appearance.svelte';
 import { BAR_DRAG_EVENT, BAR_MOVED_EVENT, BAR_PLACE_KEY, HOME, floatWidth, fromDrag, isHome, parsePlace, place, serializePlace, type BarPos, type Placed, type Win } from './bar-place';
 import { bars } from './bars.svelte';
@@ -113,13 +114,17 @@ let drag: {
   moved: boolean;
   pos: BarPos | null;
   release: (() => void) | null;
+  /// The guides holding the bar at the last move, so that a tick marks taking hold, not holding.
+  snaps: { x: boolean; y: boolean };
 } | null = null;
 
 export function barPointerDown(e: PointerEvent) {
   const p = barPlace.placed;
   // One drag at a time: a second pointer's press waits for the first one's release.
   if (drag || !p || e.button !== 0 || !onBackground(e)) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: p.left, bottom: p.bottom, moved: false, pos: null, release: null };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: p.left, bottom: p.bottom, moved: false, pos: null, release: null,
+    // where it starts counts as held already: a bar picked up at home ticks only on coming back
+    snaps: fromDrag(p.left, p.bottom, win(), barPlace.width, bars.height || DEFAULT_H).snaps };
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 }
 
@@ -146,6 +151,9 @@ export function barPointerMove(e: PointerEvent) {
   const r = fromDrag(drag.left + dx, drag.bottom - dy, win(), barPlace.width, bars.height || DEFAULT_H);
   barPlace.live = r.placed;
   drag.pos = r.pos;
+  // a tick as a guide takes hold, as macOS's own windows and IINA's bar give one
+  if ((r.snaps.x && !drag.snaps.x) || (r.snaps.y && !drag.snaps.y)) alignmentTick(drag.id);
+  drag.snaps = r.snaps;
 }
 
 export function barPointerUp(e: PointerEvent) {

@@ -439,10 +439,17 @@ kept across launches since 8.5.10, no reset):
   only while it is in the window's lower 35 % (`bars.floor`), the end screen, the
   audio and cast screens and the room's panel likewise. The glass's picture
   rectangle is written again at the drag's release, not per move.
+- **The glass's strip.** The host hands the glass only the picture's bottom
+  320 CSS px (backdrop.rs, both systems); a bar standing higher asks for a strip
+  up to its top and the effect's reach (`glass_strip`, `stripFor`), the whole
+  picture over a drag, and the strip's own height again for a bar across the
+  window.
+- **A tick at the guides.** Skathi's `appHaptics` alignment pattern as a guide
+  takes hold (the middle line, the home gap), as IINA's bar gives one; a Force
+  Touch trackpad on a Mac, a haptic touchpad or pen on Windows.
 
-Open: the run on Windows; the seek preview and the volume's popup of a bar
-dragged to the top open upwards still (over the title bar); a haptic tick at the
-snap on a Mac, as IINA has, needs a host call.
+Open: the run on Windows; the seek preview of a bar dragged to the top opens
+upwards still (over the title bar).
 
 ### The start screen's layout (decided 2026-12-02)
 

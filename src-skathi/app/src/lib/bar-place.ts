@@ -104,14 +104,15 @@ export function fromDrag(
   win: Win,
   barW: number,
   barH: number,
-): { pos: BarPos; placed: Placed; centred: boolean } {
+): { pos: BarPos; placed: Placed; centred: boolean; snaps: { x: boolean; y: boolean } } {
   const free = travel(win, barW, barH);
   let l = clamp(left, MARGIN, win.w - MARGIN - barW);
   const middle = (win.w - barW) / 2;
   const centred = Math.abs(l - middle) <= SNAP || free.x <= 0;
   if (centred) l = middle;
   let b = clamp(bottom, MARGIN, win.h - win.top - MARGIN - barH);
-  if (Math.abs(b - HOME_GAP) <= SNAP) b = HOME_GAP;
+  const atGap = Math.abs(b - HOME_GAP) <= SNAP;
+  if (atGap) b = HOME_GAP;
   const x = centred ? 0.5 : (l - MARGIN) / free.x;
   let pos: BarPos;
   if (b < DOCK) pos = { x, gap: Math.round(b), y: 1 };
@@ -119,7 +120,9 @@ export function fromDrag(
     const topOf = win.h - b - barH;
     pos = { x, gap: null, y: free.y > 0 ? share((topOf - win.top - MARGIN) / free.y) : 1 };
   }
-  return { pos, placed: { left: Math.round(l), bottom: Math.round(b), width: barW }, centred };
+  // which guides hold the bar: the middle line (not where the bar has no room to move at all) and the home gap
+  const snaps = { x: centred && free.x > 0, y: atGap };
+  return { pos, placed: { left: Math.round(l), bottom: Math.round(b), width: barW }, centred, snaps };
 }
 
 /** Whether a bar standing `bottom` over the window's bottom edge is in its lower part. */

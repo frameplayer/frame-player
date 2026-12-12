@@ -4,6 +4,7 @@
 // fake for mpv, and a test that needs an answer from the host mocks the typed module it goes through.
 export const appWindow = {};
 export const appFiles = {};
+export const appHaptics = { supported: false, perform: () => false };
 /** `skathi:app`'s `app`, as a host answers for a payload without a version. */
 export const app = { getVersion: () => '0.0.0' };
 /** `skathi:app`'s `appShell`: nothing is opened; a test looks at what it was asked (`vi.spyOn`). */
