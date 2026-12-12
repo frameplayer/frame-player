@@ -1833,6 +1833,17 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
 ];
 
 /**
+ * Whether what an additional window recorded under `key` for the video `id` is kept here
+ * (guest-save.ts): by this player's rules as they are now, not by the copy of them that window
+ * started with. A store that is not about a video is not the history's to refuse; a whole store
+ * (`id` empty) is kept while the history is on.
+ */
+export function keepsGuestEntry(key: string, id: string): boolean {
+  if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
+  return history.prefs.enabled && (id === '' || !isPrivatePath(id));
+}
+
+/**
  * Drop everything the stores hold about videos whose identity `matches`.
  *
  * The predicate is the only thing that differs between excluding a folder and

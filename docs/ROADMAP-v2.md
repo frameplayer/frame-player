@@ -1902,7 +1902,8 @@ README, "Skathi's own APIs"). The switch "Each file in a new window" (Settings,
 General; off by default) sends a file from the system to a new window while
 something plays; "New window" is in the context menu and "Open in a new window"
 on a card of the start screen. The price, said in the settings of such a window:
-what is changed or watched there is not kept. Left: Windows (the single instance
+what is changed or watched there is handed to the first player and kept (a changed
+setting shows in a window already open at its next start). Left: Windows (the single instance
 hands a second start back), the Dock menu, a link or a torrent's card in a new
 window (it takes files on disk), the measurement of two and three windows, and
 the move to windows inside one process when the engine allows it.

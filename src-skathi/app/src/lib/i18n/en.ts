@@ -1135,8 +1135,8 @@ export const en = {
   'set.default_app_audio': 'Also audio',
   'set.default_app_audio_hint': 'mp3, flac, m4a and other audio files open here too.',
   'set.new_window': 'Each file in a new window',
-  'set.new_window_hint': 'A file opened with a double click while a film plays opens in a window of its own, beside it. Settings and history changed in such a window are not kept.',
-  'set.guest_window': 'This is an additional window: settings and history changed here are not kept once it closes.',
+  'set.new_window_hint': 'A file opened with a double click while a film plays opens in a window of its own, beside it. Settings and history changed in such a window are kept; a window already open takes a changed setting at its next start.',
+  'set.guest_window': 'This is an additional window. Settings and history changed here are kept; other open windows take a changed setting at their next start.',
   'set.handler':
     'Register this copy for video files',
   'set.handler_hint':

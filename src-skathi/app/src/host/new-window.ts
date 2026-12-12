@@ -1,6 +1,6 @@
 // Another window of the player. Skathi runs one page in a process, so a second window is a second
 // process: the host starts it with a copy of the settings in a folder of its own, which goes when
-// that window closes (`guest.rs`). What such a window changes is therefore not kept.
+// that window closes (`guest.rs`). What such a window changes in its storage it hands to the first player (`saveGuestChanges`).
 import { call, count } from './calls';
 import { signal } from './events';
 import { hostCall, optional } from './native';
@@ -42,6 +42,25 @@ export async function answerWindowRequests(): Promise<void> {
     count('windows.answerRequest');
     hostCall(() => optional.answerWindowRequest?.(asked.id, error), undefined);
   }
+}
+
+/**
+ * A guest hands the first player what changed in its storage, a JSON batch (`lib/guest-save.ts`).
+ * Whether it was taken: by that player, or by its storage file when it is not running.
+ */
+export function saveGuestChanges(changes: string): boolean {
+  count('windows.saveChanges');
+  return hostCall(() => {
+    if (!optional.saveGuestChanges) return false;
+    optional.saveGuestChanges(changes);
+    return true;
+  }, false);
+}
+
+/** What this player's guests changed since the last ask, a batch to a string, once each. */
+export function takeGuestChanges(): string[] {
+  count('windows.takeChanges');
+  return hostCall(() => optional.takeGuestChanges?.() ?? [], []);
 }
 
 /** Whether this host can open another window (macOS; `newWindow` in the table says why not elsewhere). */

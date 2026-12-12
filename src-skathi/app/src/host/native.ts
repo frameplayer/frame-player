@@ -172,6 +172,10 @@ export interface OptionalCalls {
   takeWindowRequests(): { id: number; paths: string[] }[];
   /** macOS: the answer to one of them; `error` empty when the window was started. */
   answerWindowRequest(id: number, error: string): void;
+  /** macOS, in a guest: what changed in its storage (a JSON batch, `lib/guest-save.ts`), handed to the first player to keep. Throws when it was not taken. */
+  saveGuestChanges(changes: string): void;
+  /** macOS: what this player's guests changed and the page has not taken yet, a batch to a string. */
+  takeGuestChanges(): string[];
 }
 export const optional = mpv as unknown as Partial<OptionalCalls>;
 

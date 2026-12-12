@@ -45,6 +45,7 @@ import { menuLog, menuLogOn, noteMenuCause } from './menu-log';
 import { dismissMenus, dismissOnOutsideClick, overlays } from './overlays.svelte';
 import { IS_MAC } from './platform';
 import { answerWindowRequests, windowAsked } from '$host/new-window';
+import { keepGuestChanges, sendGuestChanges, startGuestSaving } from './guest-save';
 import { arrivalsGoToNewWindow, isGuestWindow, openInNewWindow } from './new-window.svelte';
 import { initPlayer, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
@@ -373,7 +374,10 @@ export async function boot() {
   unlisteners.push(initTooltips());
 
   // Playback position on window close (plus the periodic 5 s write)
-  const saveOnUnload = () => flushPosition();
+  const saveOnUnload = () => {
+    flushPosition();
+    sendGuestChanges();
+  };
   window.addEventListener('beforeunload', saveOnUnload);
   unlisteners.push(() => window.removeEventListener('beforeunload', saveOnUnload));
 
@@ -391,6 +395,8 @@ export async function boot() {
     mainWindow.onCloseRequested(() => {
       // destroy() skips beforeunload — flush the position by hand
       flushPosition();
+      // …and an additional window's last changes, that position among them.
+      sendGuestChanges();
     }),
   );
 
@@ -405,8 +411,16 @@ export async function boot() {
   );
   // The windows this player's guests ask it for (`$host/new-window`), and those asked for before
   // the page listened.
-  unlisteners.push(windowAsked.on(() => void answerWindowRequests()));
+  unlisteners.push(
+    windowAsked.on(() => {
+      void answerWindowRequests();
+      keepGuestChanges();
+    }),
+  );
   void answerWindowRequests();
+  keepGuestChanges();
+  // An additional window hands the first player what it changes, to be kept (guest-save.ts).
+  if (isGuestWindow) unlisteners.push(startGuestSaving());
   // A second, independent trigger: opening a file from Finder or Explorer
   // always activates the app, and activation gives the webview focus. If the
   // signal failed to arrive for any reason, the file is still picked up here

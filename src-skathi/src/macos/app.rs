@@ -187,6 +187,18 @@ impl MpvModule {
         crate::guest_ask::answer(id, &error);
     }
 
+    /// A guest's page hands over what changed in its storage, to be kept by the first player
+    /// (guest_save.rs). Not a task: it is called as the window closes, and answered at once.
+    pub fn save_guest_changes(&self, changes: String) -> Result<(), String> {
+        crate::guest::save(&changes)
+    }
+
+    /// What this player's guests changed and the page has not taken yet, a batch to a string.
+    /// Announced with the `window` event.
+    pub fn take_guest_changes(&self) -> Vec<String> {
+        crate::guest_ask::take_saves()
+    }
+
     // ---- The player's small commands (commands.rs), under their Tauri names in camelCase.
 
     #[task]

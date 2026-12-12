@@ -23,8 +23,10 @@ const SOCKET: &str = "window.sock";
 const PAGE: Duration = Duration::from_secs(20);
 /// How often a second copy of the player asks whether the one that listens is still there.
 const TAKEOVER: Duration = Duration::from_secs(5);
-/// A request is a list of paths; one longer than this is not one.
-const LONGEST: u64 = 1 << 20;
+/// A request is a list of paths or a batch of changed settings; one longer than this is neither.
+const LONGEST: u64 = 16 << 20;
+/// How long a guest's page waits to hear its changes were taken: it is answered as they arrive.
+const SAVED: Duration = Duration::from_secs(3);
 
 /// A request the page has not taken yet, and those it has taken and not answered.
 struct Asks {
@@ -33,6 +35,9 @@ struct Asks {
     taken: Vec<(u32, mpsc::Sender<Result<(), String>>)>,
     answers: Vec<(u32, mpsc::Sender<Result<(), String>>)>,
 }
+
+/// What guests changed in their storage and the page has not taken yet, a batch to a string.
+static SAVES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 static ASKS: Mutex<Asks> = Mutex::new(Asks { next: 1, waiting: Vec::new(), taken: Vec::new(), answers: Vec::new() });
 
@@ -63,16 +68,23 @@ pub fn listen(path: PathBuf, told: impl Fn() + Send + Sync + 'static) -> std::io
 
 type Told = std::sync::Arc<dyn Fn() + Send + Sync>;
 
+/// The folder's lock, held until the file returned is dropped: for taking the socket, and for a
+/// guest that writes into the first player's storage because nobody listens (guest_save.rs).
+pub fn lock(socket: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::fd::AsRawFd;
+    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(socket.with_extension("lock"))?;
+    // SAFETY: a lock on a file this function holds open; it goes when the file is closed.
+    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(lock)
+}
+
 /// The socket, unless somebody listens on it (`None`). Asked and taken under a lock of the
 /// folder's: two copies that find it silent in the same moment would each remove the other's name
 /// and bind their own, and the one left without a name would listen where no guest looks.
 fn bind(path: &Path) -> std::io::Result<Option<UnixListener>> {
-    use std::os::fd::AsRawFd;
-    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
-    // SAFETY: a lock on a file this function holds open; it goes when the file is closed, at return.
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
+    let _lock = lock(path)?;
     if UnixStream::connect(path).is_ok() {
         return Ok(None);
     }
@@ -91,12 +103,21 @@ fn accept(listener: &UnixListener, told: &Told) {
     }
 }
 
-fn serve(stream: &UnixStream, told: &(dyn Fn() + Send + Sync)) {
+fn serve(mut stream: &UnixStream, told: &(dyn Fn() + Send + Sync)) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut line = String::new();
     let read = BufReader::new(std::io::Read::take(stream, LONGEST)).read_line(&mut line);
-    let answer = match (read, serde_json::from_str::<Vec<String>>(line.trim())) {
-        (Ok(_), Ok(paths)) => {
+    let request = read.ok().and_then(|_| serde_json::from_str::<serde_json::Value>(line.trim()).ok());
+    // What a guest changed in its storage, for this player's page to keep (guest_save.rs): held
+    // for the page and answered at once, since the guest's page waits for the answer.
+    if let Some(changes) = request.as_ref().and_then(|r| r.get("save")).and_then(|s| s.as_str()) {
+        SAVES.lock().unwrap().push(changes.to_owned());
+        told();
+        let _ = writeln!(stream, "{}", serde_json::json!({ "ok": true }));
+        return;
+    }
+    let answer = match request.map(serde_json::from_value::<Vec<String>>) {
+        Some(Ok(paths)) => {
             let (tx, rx) = mpsc::channel();
             let id = {
                 let mut asks = ASKS.lock().unwrap();
@@ -136,7 +157,7 @@ fn serve(stream: &UnixStream, told: &(dyn Fn() + Send + Sync)) {
         Ok(()) => serde_json::json!({ "ok": true }),
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
     };
-    let _ = writeln!(&*stream, "{reply}");
+    let _ = writeln!(stream, "{reply}");
 }
 
 /// The requests that wait, for the page, once each: `[{ id, paths }]`.
@@ -167,11 +188,27 @@ pub fn answer(id: u32, error: &str) {
 /// guest never plays here what is about to open there. A first player that ends before it answers
 /// closes the connection, and that is an error too.
 pub fn ask(path: &Path, paths: &[String]) -> Option<Result<(), String>> {
+    exchange(path, &serde_json::to_string(paths).ok()?, None)
+}
+
+/// A guest hands the first player what changed in its storage (`changes`, guest_save.rs), to be
+/// kept. `None`: nobody listens there, and the guest writes the changes into the file itself.
+pub fn save(path: &Path, changes: &str) -> Option<Result<(), String>> {
+    exchange(path, &serde_json::json!({ "save": changes }).to_string(), Some(SAVED))
+}
+
+/// The windows' changes the page has not taken yet, once each.
+pub fn take_saves() -> Vec<String> {
+    std::mem::take(&mut *SAVES.lock().unwrap())
+}
+
+/// One line there, one line back. `None`: nobody listens.
+fn exchange(path: &Path, line: &str, wait: Option<Duration>) -> Option<Result<(), String>> {
     let mut stream = UnixStream::connect(path).ok()?;
-    let sent = serde_json::to_string(paths).map_err(std::io::Error::other).and_then(|line| writeln!(stream, "{line}"));
-    if sent.is_err() {
+    if writeln!(stream, "{line}").is_err() {
         return None;
     }
+    let _ = stream.set_read_timeout(wait);
     let mut line = String::new();
     let _ = BufReader::new(std::io::Read::take(&stream, LONGEST)).read_line(&mut line);
     let reply: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
@@ -216,6 +253,9 @@ mod tests {
         });
         assert_eq!(ask(&path, &["a film.mkv".into()]), Some(Ok(())));
         assert_eq!(ask(&path, &["no".into()]), Some(Err("no room".into())));
+        // What a guest changed is held for the page, and answered without it.
+        assert_eq!(save(&path, "[1]"), Some(Ok(())));
+        assert!(save(&socket(&scratch("nobody")), "[1]").is_none());
         // A second player started beside the first leaves the socket to it.
         listen(path.clone(), || {}).unwrap();
         assert_eq!(ask(&path, &[]), Some(Ok(())));
