@@ -30,8 +30,6 @@ ffmpeg-the-third = "5.0.0"
 # A series' opening found by its shared sound (src/intro.rs): Chromaprint's algorithm in pure Rust,
 # so nothing joins the bundled FFmpeg.
 rusty-chromaprint = "0.3.0"
-# Other players' icons as data URLs for onboarding (players.rs); the version the tree already builds.
-base64 = "0.22"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 # The beta's installer and updater (src/{macos,windows}/velo.rs), pinned to the vpk that packs it.
 # `public-utils` makes `bundle::Manifest` nameable, which a custom `UpdateSource` needs (src/update.rs).
@@ -40,7 +38,8 @@ log = "0.4"
 # The update feed's signature (src/update.rs): ed25519 from ring, and the feed fetched with the HTTP
 # client Velopack itself uses. Both are in the lock already (tokio-rustls, velopack).
 ring = "0.17"
-# The announcement feed's signature file and the media handed to the page (announce.rs).
+# The announcement feed's signature file and the media handed to the page (announce.rs), and
+# other players' icons as data URLs for onboarding (players.rs).
 base64 = "0.22"
 semver = "1"
 ureq = "3"
