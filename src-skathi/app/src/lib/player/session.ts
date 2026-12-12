@@ -449,6 +449,8 @@ const playOpens = latest();
 /// Audio dropped onto a film, while it waits for the files' lengths (`loadFiles`).
 const audioDrops = latest();
 export const beginOpen = (): Attempt => playOpens.begin();
+/** Whether an open has begun since: for a wait that comes before `loadFiles` and decides whether to call it. */
+export const watchOpens = (): Attempt => playOpens.watch();
 
 /**
  * Several files become an mpv playlist: the first plays, the rest queue.

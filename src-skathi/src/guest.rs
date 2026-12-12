@@ -80,6 +80,18 @@ pub fn index() -> u32 {
     std::env::var(INDEX).ok().and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
+/// Whether a folder is among the guests' folders, which are made and removed with their windows:
+/// nothing a viewer keeps may be put there.
+pub fn holds(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    return path.starts_with(root());
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 /// The folder every guest's folder is in: the first player's cache.
 #[cfg(target_os = "macos")]
 fn root() -> PathBuf {
@@ -230,16 +242,16 @@ fn in_use(dir: &Path) -> bool {
     let named = || std::fs::read_to_string(dir.join(PID_FILE)).ok().and_then(|s| s.trim().parse::<i32>().ok());
     // SAFETY: signal 0 sends nothing; it only asks whether the process is there.
     let alive = |pid: i32| pid > 0 && (unsafe { libc::kill(pid, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM));
+    // Written less than a minute ago, or unreadable: too new to say.
+    let young = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|age| age < std::time::Duration::from_secs(60));
     match named() {
         // The name changes hands once, from the opener to the guest: a name found dead is read
         // again, since the opener may have handed over and gone between the read and the probe.
-        Some(pid) => alive(pid) || named().is_some_and(|now| now != pid && alive(now)),
+        // And a dead name that was written a moment ago may be an opener's that went before its
+        // guest, already started, has named itself (`claim`): that folder waits out the minute.
+        Some(pid) => alive(pid) || named().is_some_and(|now| now != pid && alive(now)) || young(&dir.join(PID_FILE)),
         // Between the folder's making and the spawn there is no file yet.
-        None => std::fs::metadata(dir)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_none_or(|age| age < std::time::Duration::from_secs(60)),
+        None => young(dir),
     }
 }
 
@@ -313,9 +325,16 @@ mod tests {
         let gone = child.id();
         child.wait().unwrap();
         std::fs::write(dead.join(PID_FILE), gone.to_string()).unwrap();
+        // The same name written a moment ago: an opener that went before its guest named itself.
+        let young = root.join("young");
+        std::fs::create_dir_all(&young).unwrap();
+        std::fs::write(young.join(PID_FILE), gone.to_string()).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+        std::fs::File::options().write(true).open(dead.join(PID_FILE)).unwrap().set_modified(old).unwrap();
         sweep(&root);
         assert!(live.is_dir());
         assert!(!dead.exists());
+        assert!(young.is_dir(), "a name just written waits out its minute");
         assert!(fresh.is_dir(), "a folder still being made is left");
         let _ = std::fs::remove_dir_all(&root);
     }

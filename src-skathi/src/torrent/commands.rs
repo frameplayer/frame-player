@@ -199,6 +199,11 @@ pub fn torrent_set_dir(path: Option<String>) -> Result<(), String> {
     if crate::guest::is_guest() {
         return Err("a window opened by another player keeps its torrents in its own folder".into());
     }
+    // Nor does the first player keep its torrents among the guests' folders: one goes when its
+    // window closes, with everything in it, and what is in it meanwhile is that window's session.
+    if path.as_deref().is_some_and(|path| crate::guest::holds(std::path::Path::new(path))) {
+        return Err("this folder is a temporary one of the player's own windows".into());
+    }
     Dirs::set_root(path.as_deref())
 }
 

@@ -45,7 +45,7 @@ import { menuLog, menuLogOn, noteMenuCause } from './menu-log';
 import { dismissMenus, dismissOnOutsideClick, overlays } from './overlays.svelte';
 import { IS_MAC } from './platform';
 import { arrivalsGoToNewWindow, isGuestWindow, openInNewWindow } from './new-window.svelte';
-import { initPlayer, loadFiles, player, resyncState, startPlayer } from './player.svelte';
+import { initPlayer, loadFiles, player, resyncState, startPlayer, watchOpens } from './player.svelte';
 import { loadPlaylistPrefs } from './playlist.svelte';
 import { initPortable } from './portable.svelte';
 import { initWhatsNew } from './whats-new.svelte';
@@ -107,12 +107,17 @@ async function drainPendingFiles() {
       if (!paths.length) continue;
       // The viewer's switch: a film is playing, so what the system hands over opens beside it. A
       // window that cannot be opened leaves the files to this one, as without the switch.
-      if (await arrivalsGoToNewWindow(paths)) {
-        const playing = player.filePath;
+      // Both waits below come before the loader's own watch, so they are watched here: an open the
+      // viewer began during either is newer than this arrival, which then neither replaces it nor
+      // joins it as a track. The open itself is asked, not `player.filePath`, which names the old
+      // film until the new one has loaded.
+      const since = watchOpens();
+      const apart = await arrivalsGoToNewWindow(paths);
+      if (since.stale) continue;
+      if (apart) {
         if (await openInNewWindow(paths)) continue;
-        // The window could not be opened (said in the OSD). What the viewer opened here meanwhile
-        // is newer than this arrival, and is not replaced by it.
-        if (player.filePath !== playing) continue;
+        // The window could not be opened (said in the OSD).
+        if (since.stale) continue;
       }
       await loadFiles(paths);
     } while (drainAgain);
