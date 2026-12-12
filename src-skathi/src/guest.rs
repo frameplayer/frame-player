@@ -82,9 +82,10 @@ pub fn index() -> u32 {
 
 /// Whether a folder is among the guests' folders, which are made and removed with their windows:
 /// nothing a viewer keeps may be put there.
-pub fn holds(path: &Path) -> bool {
+pub fn holds(path: &std::path::Path) -> bool {
     #[cfg(target_os = "macos")]
     return path.starts_with(root());
+    // Elsewhere there are no guests, and no folder of theirs.
     #[cfg(not(target_os = "macos"))]
     {
         let _ = path;
