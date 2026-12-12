@@ -167,6 +167,9 @@ pub struct CatalogItem {
     pub original_title: String,
     pub year: Option<i32>,
     pub poster: Option<String>,
+    /// The title's backdrop, a wide still, as the same kind of path as `poster`: the start screen's
+    /// card of a torrent opened from the catalog shows it until a frame of the film is kept.
+    pub backdrop: Option<String>,
     pub overview: String,
     pub rating: f64,
 }
@@ -324,6 +327,10 @@ fn read_item(v: &serde_json::Value, forced_kind: Option<&str>) -> Option<Catalog
         // loads in this webview. See `posterUrl` in catalog.svelte.ts.
         poster: v
             .get("poster_path")
+            .and_then(|p| p.as_str())
+            .map(|p| p.to_string()),
+        backdrop: v
+            .get("backdrop_path")
             .and_then(|p| p.as_str())
             .map(|p| p.to_string()),
         overview: str_of("overview"),
