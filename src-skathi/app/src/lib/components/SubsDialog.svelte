@@ -4,6 +4,7 @@
   /// Markup only — the state, the API calls and the reasoning behind them are in
   /// `$lib/subs.svelte.ts`, because two other places reach into them: the track
   /// menu removes a downloaded subtitle, and the page opens this panel.
+  import { isGuestWindow } from '$lib/new-window.svelte';
   import { tick } from 'svelte';
   import Dialog from '$lib/components/Dialog.svelte';
   import Parts from '$lib/components/Parts.svelte';
@@ -200,7 +201,8 @@
         </button>
       </div>
       {#if subs.account.keychain_failed}
-        <div class="setting-hint">{t('subs.keychain_failed')}</div>
+        <!-- A window opened by another keeps no account: not a failure of the keychain, and said as what it is. -->
+        <div class="setting-hint">{t(isGuestWindow ? 'subs.guest_session' : 'subs.keychain_failed')}</div>
       {/if}
       {#if subs.authError}
         <div class="link-error">{subs.authError}</div>

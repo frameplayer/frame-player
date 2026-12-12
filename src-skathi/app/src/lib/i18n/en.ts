@@ -472,6 +472,7 @@ export const en = {
   'subs.quota_account': 'Downloads today: {remaining} of {allowed}',
   'subs.keychain_failed':
     'The keychain would not keep the sign-in — it lasts until the player quits.',
+  'subs.guest_session': 'Signed in for this window only: an additional window does not keep the account.',
   'subs.find': 'Find subtitles…',
 
   'dialog.video': 'Video',

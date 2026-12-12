@@ -426,6 +426,7 @@ export const zh = {
   'subs.remember_hint': '密码会保存在系统凭据存储中，登录状态会自动续期。不保存密码时，登录状态只保持一天。',
   'subs.quota_account': '今日还可下载 {remaining} 次（共 {allowed} 次）',
   'subs.keychain_failed': '无法在系统凭据存储中保存登录状态，登录将保持到退出播放器为止。',
+  'subs.guest_session': '仅在此窗口内登录：附加窗口不会保存账户。',
   'subs.find': '搜索字幕…',
   'dialog.video': '视频',
   'dialog.subtitles': '字幕',

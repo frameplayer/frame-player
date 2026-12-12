@@ -137,7 +137,9 @@ pub fn open(paths: &[String]) -> Result<(), String> {
         }
     };
     // A guest that runs without its name in its folder would lose the folder to the next sweep.
-    if let Err(e) = std::fs::write(dir.join(PID_FILE), child.id().to_string()) {
+    // Renamed into place: a sweep by another window never reads the file half written.
+    let named = std::fs::write(dir.join("guest.pid.new"), child.id().to_string()).and_then(|()| std::fs::rename(dir.join("guest.pid.new"), dir.join(PID_FILE)));
+    if let Err(e) = named {
         let _ = child.kill();
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&dir);
