@@ -85,6 +85,16 @@ const TMDB_CDN = 'https://image.tmdb.org/t/p';
 /// nothing on screen.
 const POSTER_SIZE = 'w342';
 
+/**
+ * The title's own page on TMDB, in the interface's language (the host's `tmdb_lang` mapping): what
+ * the poster of a title's page opens in the browser. The browser asks TMDB directly, as a link the
+ * viewer followed, whatever the catalog's choice between the CDN and the proxy.
+ */
+export function tmdbPageUrl(item: Pick<CatalogItem, 'kind' | 'id'>): string {
+  const lang = ({ ru: 'ru-RU', zh: 'zh-CN', en: 'en-US' } as Record<string, string>)[locale()] ?? 'en-US';
+  return `https://www.themoviedb.org/${item.kind}/${item.id}?language=${lang}`;
+}
+
 const INDEXER_KEY = 'frameplayer.indexer';
 /// The Torznab server's API key. Beside the address rather than inside it,
 /// because that is how both Jackett and Prowlarr show it: the feed link in one
@@ -115,6 +125,8 @@ export interface CatalogDetails extends CatalogItem {
   seasons: number[];
   runtime: number | null;
   genres: string[];
+  /// The age rating as written in the interface language's country, else the US ("16+", "R").
+  certification?: string | null;
 }
 
 /// What the service suggests at runtime. Never persisted — see `suggested`.

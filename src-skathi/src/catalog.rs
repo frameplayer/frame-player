@@ -180,6 +180,9 @@ pub struct CatalogDetails {
     pub seasons: Vec<i32>,
     pub runtime: Option<i32>,
     pub genres: Vec<String>,
+    /// The age rating as the rating body writes it ("16+", "R", "TV-MA"), of the country the
+    /// interface's language points at, else the US (`read_certification`). None when TMDB has none.
+    pub certification: Option<String>,
 }
 
 /// One release from the indexer.
@@ -249,6 +252,55 @@ fn tmdb_lang(locale: &str) -> &'static str {
     } else {
         "en-US"
     }
+}
+
+/// The countries whose age rating a title's page shows, in order: the one the interface's language
+/// points at, then the US, whose rating TMDB has for far more titles than any other country's.
+fn certification_countries(locale: &str) -> [&'static str; 2] {
+    let own = if locale.starts_with("ru") {
+        "RU"
+    } else if locale.starts_with("zh") {
+        "CN"
+    } else {
+        "US"
+    };
+    [own, "US"]
+}
+
+/// The title's age rating out of what its details carry appended: `release_dates` for a film
+/// (one country, several releases: the theatrical one's rating first, TMDB's type 3, else the first
+/// that has one), `content_ratings` for a series (one rating a country). Empty ratings, which
+/// TMDB keeps for releases nobody rated, are not ratings.
+fn read_certification(body: &serde_json::Value, kind: &str, locale: &str) -> Option<String> {
+    let rows = if kind == "movie" {
+        body.pointer("/release_dates/results")
+    } else {
+        body.pointer("/content_ratings/results")
+    }?
+    .as_array()?;
+    let text = |v: Option<&serde_json::Value>| {
+        v.and_then(|c| c.as_str())
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .map(str::to_string)
+    };
+    certification_countries(locale).into_iter().find_map(|country| {
+        let row = rows
+            .iter()
+            .find(|r| r.get("iso_3166_1").and_then(|c| c.as_str()) == Some(country))?;
+        if kind != "movie" {
+            return text(row.get("rating"));
+        }
+        row.get("release_dates")?
+            .as_array()?
+            .iter()
+            .filter_map(|d| {
+                let theatrical = d.get("type").and_then(|t| t.as_i64()) == Some(3);
+                Some((!theatrical, text(d.get("certification"))?))
+            })
+            .min_by_key(|(not_theatrical, _)| *not_theatrical)
+            .map(|(_, c)| c)
+    })
 }
 
 /// One call to the proxy, which forwards it to TMDB with the key attached.
@@ -390,13 +442,20 @@ pub async fn catalog_details(
     if kind != "movie" && kind != "tv" {
         return Err("bad_kind".into());
     }
+    // The age ratings come in the same request (`append_to_response`), which the proxy passes on
+    // with the rest of the query: the page asks one thing, as before.
+    let ratings = if kind == "movie" { "release_dates" } else { "content_ratings" };
     let body = tmdb_get(
         &proxy,
         &format!("/{kind}/{id}"),
-        &[("language", tmdb_lang(&locale).to_string())],
+        &[
+            ("language", tmdb_lang(&locale).to_string()),
+            ("append_to_response", ratings.to_string()),
+        ],
     )
     .await?;
     let item = read_item(&body, Some(&kind)).ok_or("no_item")?;
+    let certification = read_certification(&body, &kind, &locale);
     // Season 0 is TMDB's bucket for specials and one-off extras. It is a real
     // season number to the API and never one to a release, so offering it would
     // put a picker entry that can only ever come back empty.
@@ -428,6 +487,7 @@ pub async fn catalog_details(
                     .collect()
             })
             .unwrap_or_default(),
+        certification,
     })
 }
 
@@ -1430,6 +1490,31 @@ fn magnet_hash(magnet: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn certification_follows_the_language_then_the_us() {
+        let film = serde_json::json!({ "release_dates": { "results": [
+            { "iso_3166_1": "US", "release_dates": [
+                { "type": 4, "certification": "" },
+                { "type": 4, "certification": "PG-13" },
+                { "type": 3, "certification": "R" },
+            ] },
+            { "iso_3166_1": "RU", "release_dates": [{ "type": 3, "certification": " 16+ " }] },
+        ] } });
+        assert_eq!(read_certification(&film, "movie", "ru").as_deref(), Some("16+"));
+        // The theatrical release's rating before a digital one's; an empty one is no rating.
+        assert_eq!(read_certification(&film, "movie", "en").as_deref(), Some("R"));
+        // No Chinese rating: the US one.
+        assert_eq!(read_certification(&film, "movie", "zh").as_deref(), Some("R"));
+
+        let series = serde_json::json!({ "content_ratings": { "results": [
+            { "iso_3166_1": "RU", "rating": "" },
+            { "iso_3166_1": "US", "rating": "TV-MA" },
+        ] } });
+        assert_eq!(read_certification(&series, "tv", "ru").as_deref(), Some("TV-MA"));
+        assert_eq!(read_certification(&serde_json::json!({}), "tv", "ru"), None);
+        assert_eq!(read_certification(&series, "movie", "en"), None);
+    }
 
     #[test]
     fn fold_crosses_the_alphabets() {
