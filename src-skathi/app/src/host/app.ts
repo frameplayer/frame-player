@@ -3,6 +3,7 @@
 import { call, count } from './calls';
 import { signal } from './events';
 import { app, appLaunch, appShell, hostCall, mpv, optional, runtime } from './native';
+import { isGuestWindow } from './new-window';
 import { IS_WINDOWS } from './platform';
 import { notYet } from './unavailable';
 
@@ -101,7 +102,8 @@ export function launchUrls(): Promise<string[] | null> {
 /**
  * Windows: the scheme registered for the user, to open this copy. An installed copy only: a
  * portable one would leave the user's registry naming a folder that can be carried away, and a
- * development build would take the links of the installed player. Not in `"protocols"` of
+ * development build would take the links of the installed player, and a window another player
+ * opened leaves a registration to that player (`guest.rs`). Not in `"protocols"` of
  * sk.config.json for that reason: Skathi registers what is declared there for every packaged copy,
  * a portable one among them. A scheme another application holds is refused, and the refusal is the
  * caller's to ignore. macOS needs none of this: the bundle declares the scheme.
@@ -113,7 +115,7 @@ export function registerLinkScheme(): Promise<void> {
     // is what gives a copy its single instance too; `portableState().installed` only means "not
     // portable" and is true of a development build.
     const copy = mpv.diagBuild();
-    if (!copy.installed || copy.portable) return;
+    if (!copy.installed || copy.portable || isGuestWindow) return;
     appLaunch.registerProtocol(LINK_SCHEME);
   });
 }

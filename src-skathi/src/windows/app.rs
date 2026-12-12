@@ -68,6 +68,35 @@ impl MpvModule {
         self.fullscreen.swap(false, std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// Whether this process is a window another player opened (guest.rs): its settings are a copy,
+    /// and what it changes ends with it.
+    pub fn is_guest(&self) -> bool {
+        crate::guest::is_guest()
+    }
+
+    /// Which window this is among those open when it started (0: the first player), for where it stands.
+    pub fn guest_index(&self) -> u32 {
+        crate::guest::index()
+    }
+
+    /// Another window of the player, playing `paths` (none: its start screen). A process of its
+    /// own, started and not waited for. A task: the copy of the settings touches the disk.
+    #[task]
+    pub fn open_window(&self, paths: Vec<String>) -> Result<(), String> {
+        crate::guest::open(&paths)
+    }
+
+    /// The windows this player's guests asked it to open and the page has not taken yet, once
+    /// each: `[{ id, paths }]` (guest_ask.rs). Announced with the `window` event.
+    pub fn take_window_requests(&self) -> Value {
+        crate::guest_ask::take()
+    }
+
+    /// The page's answer to one of them: `error` empty when the window was started.
+    pub fn answer_window_request(&self, id: u32, error: String) {
+        crate::guest_ask::answer(id, &error);
+    }
+
     // ---- The player's small commands (commands.rs), under their Tauri names in camelCase.
 
     #[task]
@@ -363,7 +392,7 @@ impl MpvModule {
     #[task]
     pub fn update_check(&self) -> Value {
         let mut v = crate::update::check(&|e| velo::log(e));
-        v["blocked"] = Value::Null;
+        v["blocked"] = velo::not_updatable().into();
         v
     }
 
@@ -371,7 +400,7 @@ impl MpvModule {
     /// state (`downloading`); the page polls `update_state` until `ready` or `failed`.
     pub fn update_download(&self) -> Value {
         let mut v = crate::update::start_download(std::sync::Arc::new(|e: &str| velo::log(e)));
-        v["blocked"] = Value::Null;
+        v["blocked"] = velo::not_updatable().into();
         v
     }
 
@@ -384,13 +413,16 @@ impl MpvModule {
 
     pub fn update_state(&self) -> Value {
         let mut v = crate::update::snapshot();
-        v["blocked"] = Value::Null;
+        v["blocked"] = velo::not_updatable().into();
         v
     }
 
     /// The downloaded release is applied: Velopack's updater waits for this process, the window
     /// closes, the new version starts.
     pub fn update_apply(&self) -> Result<(), String> {
+        if let Some(why) = velo::not_updatable() {
+            return Err(why);
+        }
         crate::update::apply(&|e| velo::log(e))?;
         velo::close_for_update();
         Ok(())
@@ -401,7 +433,7 @@ impl MpvModule {
     pub fn restart(&self) -> Result<(), String> {
         // The test scripts' download-only run keeps its package, as at a quit (`update.rs`).
         let download_only = std::env::var("FPUI_UPDATE_APPLY").is_ok_and(|v| v == "0");
-        let updating = !download_only && crate::update::apply(&|e| velo::log(e)).is_ok();
+        let updating = !download_only && velo::not_updatable().is_none() && crate::update::apply(&|e| velo::log(e)).is_ok();
         if !updating {
             crate::relaunch::start_after_exit()?;
         }
@@ -838,6 +870,9 @@ pub fn main() {
     // Windows, which has no such limit for handles; kept so both hosts start the same way.
     crate::torrent_module::raise_fd_limit();
     crate::commands::move_old_caches();
+    // A window opened by another names itself in its folder (guest.rs); the first player's sweep of
+    // the folders of windows that outlived their opener is in `setup`, in the instance that stays.
+    crate::guest::claim();
     crate::rz::start_note("main");
     // `frameplayer --thumb-selftest OUT_DIR FILE…`: the thumbnail commands on real files, no window.
     let args: Vec<String> = std::env::args().collect();
@@ -861,6 +896,8 @@ pub fn main() {
         // page's to offer through `appLaunch`, never a file to play.
         .filter(|a| !a.starts_with("--") && !commands::is_fullscreen_flag(a) && !commands::is_player_link(a))
         .filter_map(|a| std::fs::canonicalize(&a).ok().map(plain).or_else(|| a.contains("://").then(|| a.clone())))
+        // A window opened by another player is handed its files under the names they were given (guest.rs).
+        .chain(crate::guest::take_files())
         .collect();
     let core = Arc::new(mpv::Core::new(dll, mute, mpv::Route::from_env()));
     {
@@ -888,8 +925,11 @@ pub fn main() {
         // exits; they reach the page as `appLaunch`'s `launch` event (host/files.ts).
         // Installed copies only: a development build shares the instance key (the data folder's
         // name) with an installed one, so a test run would hand its file to the viewer's player.
-        // SK_SINGLE_INSTANCE=0 lets a second installed copy run.
-        .desktop_launch(commands::installed())
+        // SK_SINGLE_INSTANCE=0 lets a second installed copy run. A window opened by another player
+        // (guest.rs) has neither: it is started with that variable, and without the desktop launch it
+        // neither takes the instance (a file from Explorer goes to the first player) nor registers
+        // Skathi's link scheme, which is the first player's to do.
+        .desktop_launch(commands::installed() && !crate::guest::is_guest())
         .module("mpv", module)
         .module("cast", crate::cast_module::CastModule)
         .module("catalog", crate::catalog_module::CatalogModule)
@@ -918,6 +958,23 @@ pub fn main() {
                 // never starts rewriting the associations and then exits halfway through.
                 crate::shell::refresh();
                 let _ = core.ui.set(host.handle());
+                // Here too, for the same reason: the first player sweeps the folders of windows that
+                // outlived the player that opened them (guest.rs; off this thread, a folder may hold
+                // a guest's torrents), and opens its guests' windows for them (guest_ask.rs). Without
+                // the pipe a guest opens its own, from the settings on disk. The pipe is no file in
+                // the data folder, which Skathi has made by now in any case.
+                if !crate::guest::is_guest() {
+                    std::thread::spawn(crate::guest::sweep_at_start);
+                    let core = core.clone();
+                    let listening = crate::guest_ask::listen(crate::guest_ask::socket(&commands::data_dir()), move || {
+                        if let Some(ui) = core.ui.get() {
+                            let _ = ui.emit_to("mpv", "window", &serde_json::json!({}));
+                        }
+                    });
+                    if let Err(e) = listening {
+                        eprintln!("[guest] no pipe for the windows' requests: {e}");
+                    }
+                }
                 crate::cast_module::attach(host.handle());
                 crate::catalog_module::attach(host.handle());
                 crate::subtitles_module::attach(host.handle());
@@ -990,7 +1047,7 @@ pub fn main() {
     // A television that is playing is told to stop, and the LAN server goes (cast_module.rs).
     crate::cast_module::shutdown();
     // A downloaded update the viewer did not restart for is applied as the player goes.
-    crate::update::apply_on_quit(&|e| velo::log(e), None);
+    crate::update::apply_on_quit(&|e| velo::log(e), velo::not_updatable());
     core.destroy();
     eprintln!("[frameplayer] exit clean={}", exit.clean);
     std::process::exit(i32::from(!exit.clean));

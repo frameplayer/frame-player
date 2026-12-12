@@ -166,11 +166,11 @@ export interface OptionalCalls {
   isGuest(): boolean;
   /** Which window this is among those open when it started: 0 the first player, 1 its first guest. */
   guestIndex(): number;
-  /** macOS: another window of the player, a process of its own, playing `paths` (none: its start screen). Answered when it is started. */
+  /** Another window of the player, a process of its own, playing `paths` (none: its start screen). Answered when it is started. */
   openWindow(paths: string[]): Promise<void>;
-  /** macOS: the windows this player's guests asked it to open since the last ask, once each (guest_ask.rs). */
+  /** The windows this player's guests asked it to open since the last ask, once each (guest_ask.rs). */
   takeWindowRequests(): { id: number; paths: string[] }[];
-  /** macOS: the answer to one of them; `error` empty when the window was started. */
+  /** The answer to one of them; `error` empty when the window was started. */
   answerWindowRequest(id: number, error: string): void;
 }
 export const optional = mpv as unknown as Partial<OptionalCalls>;

@@ -8,6 +8,7 @@
   import { locale, t } from '$lib/i18n.svelte';
   import { debugLog, setDebugLog } from '$lib/report.svelte';
   import { checkNow, installUpdate, offered, setAutoDownload, updater } from '$lib/updater.svelte';
+  import { isGuestWindow } from '$lib/new-window.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 
@@ -100,7 +101,10 @@
       </a>
     </div>
   </div>
-  <!-- The same steps as the title bar's button once a release is found: download, then restart. -->
+  <!-- The same steps as the title bar's button once a release is found: download, then restart.
+       Not in a window another player opened: the update is that player's (the host refuses it
+       here, and the page never checks), and the switch would be a setting that is not kept. -->
+  {#if !isGuestWindow}
   <SettingRow id="set.update_check" hint={updateLine}>
     {#if updater.ready}
       <button class="btn-outline btn-sm" onclick={() => void installUpdate()}>{t('bar.update_restart')}</button>
@@ -120,6 +124,7 @@
     on={updater.auto}
     onclick={() => setAutoDownload(!updater.auto)}
   />
+  {/if}
   <SettingRow id="lic.title" hint={t('set.licenses_foot')}>
     <button class="btn-outline btn-sm" onclick={onLicenses}>{t('set.licenses_open')}</button>
   </SettingRow>

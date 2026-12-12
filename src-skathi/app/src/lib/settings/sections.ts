@@ -51,7 +51,7 @@ export const SECTION_GROUPS: readonly { label: MessageKey; sections: readonly Se
 export const SECTIONS: readonly SectionId[] = SECTION_GROUPS.flatMap((g) => g.sections);
 
 /** What a row may need to be on its page at all. */
-export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'defaultApp';
+export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'defaultApp' | 'defaultAppRow' | 'updates';
 
 export interface RowDef {
   id: MessageKey;
@@ -93,7 +93,7 @@ export const ROWS: readonly RowDef[] = [
     ['set.pinch', ['set.pinch_hint', 'set.pinch_resize', 'set.pinch_zoom'], 'mac'],
   ]),
   ...card('general', 'sec.files', [
-    ['set.default_app', ['set.default_app_win_hint', 'ctx.make_default']],
+    ['set.default_app', ['set.default_app_win_hint', 'ctx.make_default'], 'defaultAppRow'],
     ['set.default_app_audio', ['set.default_app_audio_hint'], 'defaultApp'],
     ['set.new_window', ['set.new_window_hint'], 'newWindow'],
     ['set.handler', ['set.handler_hint'], 'handler'],
@@ -232,8 +232,8 @@ export const ROWS: readonly RowDef[] = [
   ...card('history', 'sec.together', [['sync.relay_label', ['sync.relay_hint']]]),
 
   ...card('about', 'sec.about', [
-    ['set.update_check', ['set.update_check_btn']],
-    ['set.update_auto', ['set.update_auto_hint']],
+    ['set.update_check', ['set.update_check_btn'], 'updates'],
+    ['set.update_auto', ['set.update_auto_hint'], 'updates'],
     ['lic.title', ['set.licenses_foot']],
   ]),
   ...card('about', 'sec.report', [

@@ -212,7 +212,11 @@
        "Change All…" or another player may have taken a type since), and the
        player takes the types itself. Windows lets no program choose a
        default: the button opens the player's own page of Settings → Default
-       apps, where the viewer does. -->
+       apps, where the viewer does. A window another player opened changes no
+       default (its record would go with its folder): on macOS the row only
+       says how things stand, and on Windows, where it is only the button, it
+       is not there. -->
+  {#if IS_MAC || !isGuestWindow}
   <SettingRow id="set.default_app" hint={IS_MAC ? defaultHint() : t('set.default_app_win_hint')}>
     {#if !IS_MAC}
       <button class="btn-outline btn-sm" onclick={() => void openDefaultAppsSettings()}>{t('set.default_app_open')}</button>
@@ -231,6 +235,7 @@
       {/if}
     {/if}
   </SettingRow>
+  {/if}
   {#if canSetDefault()}
     <SwitchRow
       id="set.default_app_audio"
@@ -259,8 +264,9 @@
        folder cannot carry is being found by the system. Off until the viewer
        turns it on. The switch is the viewer's choice, so it can always be
        taken back; when another copy has taken the types since, the note
-       under it says so. -->
-  {#if portable.active}
+       under it says so. Not in a window another player opened: the choice
+       would go with its folder, and the host refuses it there. -->
+  {#if portable.active && !isGuestWindow}
     <SwitchRow
       id="set.handler"
       hint={t('set.handler_hint')}
