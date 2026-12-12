@@ -3,11 +3,33 @@
   /// kind, all on. The counts are what the merge would take against what is here now, so a second
   /// import offers only what is new. While version 1 is running nothing is read: the step says so
   /// and waits (`import-v1.svelte.ts` looks again by itself); version 1 is never asked to quit.
+  import { untrack } from 'svelte';
   import { IS_WINDOWS } from '$lib/platform';
+  import { chooseOrigin, onboarding } from '$lib/onboarding.svelte';
   import { t } from '$lib/i18n.svelte';
   import { chooseVersion1Folder, importV1 } from '$lib/import-v1.svelte';
   import type { Pick } from '$lib/import-v1/plan';
   import { fmtSize } from '$lib/units';
+
+  interface Props {
+    /// Under version 1's card of the `from` step, which says already that a copy was found: the
+    /// line saying so again is left out.
+    compact?: boolean;
+  }
+  let { compact = false }: Props = $props();
+
+  // Onboarding's version 1 card (and the last step's retry after a failed import): its values
+  // arrive after the store is read, change with the copy chosen, and leave with the settings'
+  // switch. The preview follows all three, so what the Habits step showed is what is imported. Not
+  // while the store is being read again (version 1 started, and is waited for): the preview stays
+  // as it was, or the Habits choices made over it would be taken for the preset's and replaced.
+  $effect(() => {
+    if (!compact) return;
+    const data = importV1.data;
+    const settings = importV1.picked.settings;
+    if (!data && settings) return;
+    if (onboarding.active && onboarding.origin === 'v1') untrack(() => chooseOrigin('v1'));
+  });
 
   /// The folder chosen was not a portable copy.
   let notACopy = $state(false);
@@ -28,9 +50,9 @@
   {#if !importV1.source}
     <p class="im-line">{t('onb.import_none')}</p>
   {:else}
-    <p class="im-line">
+    {#if !compact || importV1.source.kind === 'portable'}<p class="im-line">
       {importV1.source.kind === 'portable' ? t('onb.import_found_portable', { folder: importV1.source.folder }) : t('onb.import_found')}
-    </p>
+    </p>{/if}
     {#if importV1.waiting}
       <p class="im-wait" role="status">{t('onb.import_running')}</p>
     {:else if importV1.reading}

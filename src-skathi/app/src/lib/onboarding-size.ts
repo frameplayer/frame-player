@@ -23,9 +23,14 @@ export type System = 'macos' | 'windows';
 type Row = { other: number } & Record<number, number>;
 const MACOS: Record<Locale, Row> = { ru: { other: 619 }, en: { other: 565 }, zh: { other: 539 } };
 const WINDOWS: Row = { other: 539, 1.25: 536.8, 1.5: 536.7, 1.75: 536, 2.25: 537.3, 2.5: 538 };
+/// Russian on Windows, 2026-12-12: the look step's "Size" row (Regular / Compact / Floating) wraps under
+/// its label, 23.3 px more at 150 % (560, measured); the other scales as theirs plus 24, so that a
+/// fraction left over makes the panel a little short of the window rather than resized in view.
+const WINDOWS_RU: Row = Object.fromEntries(Object.entries(WINDOWS).map(([k, v]) => [k, v + 24])) as Row;
+WINDOWS_RU[1.5] = 560;
 const PANEL: Record<System, Record<Locale, Row>> = {
   macos: MACOS,
-  windows: { ru: WINDOWS, en: WINDOWS, zh: WINDOWS },
+  windows: { ru: WINDOWS_RU, en: WINDOWS, zh: WINDOWS },
 };
 
 /// Above the panel: the title bar and its gap. Under it: the gap, and the tallest control bar's reach

@@ -10,7 +10,7 @@ describe('onboardingHeight', () => {
     expect(onboardingHeight('macos', 'ru', 1)).toBe(803);
   });
   it('is the scale of the display on Windows, and the tallest at one not measured', () => {
-    for (const l of ['ru', 'en', 'zh'] as const) {
+    for (const l of ['en', 'zh'] as const) {
       for (const k of [1, 1.1, 2, 3, 4]) expect(onboardingHeight('windows', l, k)).toBe(723);
       expect(onboardingHeight('windows', l, 1.25)).toBeCloseTo(720.8);
       expect(onboardingHeight('windows', l, 1.2500001)).toBeCloseTo(720.8);
@@ -19,6 +19,11 @@ describe('onboardingHeight', () => {
       expect(onboardingHeight('windows', l, 2.25)).toBeCloseTo(721.3);
       expect(onboardingHeight('windows', l, 2.5)).toBeCloseTo(722);
     }
+  });
+  it('has room on Windows for the Russian size row, which wraps under its label', () => {
+    expect(onboardingHeight('windows', 'ru', 1.5)).toBeCloseTo(744);
+    expect(onboardingHeight('windows', 'ru', 1)).toBe(747);
+    expect(onboardingHeight('windows', 'ru', 1.25)).toBeCloseTo(744.8);
   });
 });
 

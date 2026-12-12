@@ -73,3 +73,61 @@ char *fpui_da_set(const char *uti, const char *bundle_id) {
         return fp_copy(failure);
     }
 }
+
+// Where the application with this bundle identifier is installed, or NULL: LaunchServices' first
+// answer, which is the one it would open. Read for onboarding's list of other players (players.rs).
+char *fpui_da_app_path(const char *bundle_id) {
+    @autoreleasepool {
+        NSURL *app = [[NSWorkspace sharedWorkspace]
+            URLForApplicationWithBundleIdentifier:[NSString stringWithUTF8String:bundle_id]];
+        return app ? fp_copy(app.path) : NULL;
+    }
+}
+
+// The icon Finder shows for the application at `path`, as a PNG `px` pixels square, malloc'd, its
+// length in `len`; NULL when there is none. Drawn into a bitmap of that size rather than asking for
+// a representation, so the size is the one asked for whatever the icon file holds.
+unsigned char *fpui_da_icon_png(const char *path, int px, size_t *len) {
+    @autoreleasepool {
+        *len = 0;
+        NSString *app = [NSString stringWithUTF8String:path];
+        NSImage *icon = nil;
+        // An app whose icon predates macOS 26's format (an .icns named by CFBundleIconFile, no asset
+        // catalog name) is drawn by the system inside a grey rounded square: its own file is read
+        // instead, as its makers drew it. One with CFBundleIconName is already in the new format, and
+        // the system's icon is that.
+        NSBundle *bundle = [NSBundle bundleWithPath:app];
+        NSString *named = [bundle objectForInfoDictionaryKey:@"CFBundleIconFile"];
+        if (bundle && [named isKindOfClass:[NSString class]] && named.length && ![bundle objectForInfoDictionaryKey:@"CFBundleIconName"]) {
+            NSString *file = [bundle pathForResource:named.stringByDeletingPathExtension ofType:@"icns"];
+            if (file) icon = [[NSImage alloc] initWithContentsOfFile:file];
+        }
+        if (!icon) icon = [[NSWorkspace sharedWorkspace] iconForFile:app];
+        if (!icon || px <= 0) return NULL;
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                                        pixelsWide:px
+                                                                        pixelsHigh:px
+                                                                     bitsPerSample:8
+                                                                   samplesPerPixel:4
+                                                                          hasAlpha:YES
+                                                                          isPlanar:NO
+                                                                    colorSpaceName:NSDeviceRGBColorSpace
+                                                                       bytesPerRow:0
+                                                                      bitsPerPixel:0];
+        if (!rep) return NULL;
+        NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+        if (!ctx) return NULL;
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext setCurrentContext:ctx];
+        ctx.imageInterpolation = NSImageInterpolationHigh;
+        [icon drawInRect:NSMakeRect(0, 0, px, px) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1.0];
+        [NSGraphicsContext restoreGraphicsState];
+        NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        if (!png.length) return NULL;
+        unsigned char *out = malloc(png.length);
+        if (!out) return NULL;
+        memcpy(out, png.bytes, png.length);
+        *len = png.length;
+        return out;
+    }
+}

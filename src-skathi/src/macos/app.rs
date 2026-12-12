@@ -100,6 +100,14 @@ impl MpvModule {
         crate::default_app::restore()
     }
 
+    /// Other video players on this machine for onboarding's first-player step (players.rs): the
+    /// known ones installed or opening video now, each with its own icon. A task: LaunchServices
+    /// or the registry, and an icon drawn per player.
+    #[task]
+    pub fn detect_players(&self) -> Value {
+        crate::players::detect()
+    }
+
     // ---- The update (update.rs). The page checks (a task: the network), starts the download (a
     // thread of the update's own) and asks for the restart; `update_state` is what it polls while a
     // download runs.
@@ -445,6 +453,12 @@ impl MpvModule {
     /// `false`: leave fullscreen at once, AppKit animates the way out.
     pub fn fs_anim_exit(&self, _ms: u32) -> bool {
         false
+    }
+
+    /// backdrop.rs: how much of the picture's bottom the glass is given, CSS px, for a floating control bar
+    /// dragged up the window (the strip's own height still the least of it).
+    pub fn glass_strip(&self, css: u32) {
+        crate::backdrop::set_strip_want(css);
     }
 
     pub fn double_click_time(&self) -> u32 {

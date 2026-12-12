@@ -114,7 +114,9 @@ class SubShift {
   ceiling = $derived.by((): number | null => {
     if (this.held) return this.held.ceiling;
     if (!this.enabled) return null;
-    if (!bars.reach || !bars.windowPx) return null;
+    // `floor`, not `reach`: a floating bar the viewer dragged up off the
+    // bottom covers no subtitle there (bars.svelte.ts).
+    if (!bars.floor || !bars.windowPx) return null;
     // The bar is faded out and no longer covers anything.
     if (this.faded) return null;
     // A dialog dims the window and owns the screen; the bar behind it is not
@@ -123,7 +125,7 @@ class SubShift {
     if (chrome.sheetOpen || chrome.fileDialogOpen) return null;
     // The bar's top edge, not its height: a bar that stands off the window's
     // edge covers that much more of the picture (bars.svelte.ts).
-    return liftCeiling(bars.windowPx, bars.reach, this.marginY, SUB_GAP);
+    return liftCeiling(bars.windowPx, bars.floor, this.marginY, SUB_GAP);
   });
 }
 

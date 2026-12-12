@@ -144,6 +144,8 @@ export interface OptionalCalls {
   defaultAppSet(audio: boolean): Promise<unknown>;
   /** macOS: each type the player took goes back to the application it had before. */
   defaultAppRestore(): Promise<unknown>;
+  /** Other video players on this machine, for onboarding (players.rs): `{ players: [{ id, installed, opensVideo, icon }] }`. */
+  detectPlayers(): Promise<unknown>;
   /** Windows: whether this is a portable copy, whether an installer put it here, and where its state is (commands.rs `portable_state`). */
   portableState(): { portable: boolean; installed: boolean; location: string };
   /** Windows: how many of the file types open this copy now (shell.rs `ownership`): all, some (a registration that went part of the way), none. */

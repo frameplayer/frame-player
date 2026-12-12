@@ -109,9 +109,9 @@
   .skiprow {
     position: absolute;
     /* The window's edge line — see `.controls` in Controls.svelte — unless the
-       bar is a panel standing further in than that, or the room's panel is
-       there. */
-    right: max(20px, var(--bar-inset-x, 0px), var(--side-low, 0px));
+       bar is a panel standing further in than that (a floating one anywhere:
+       the button stands over its right end), or the room's panel is there. */
+    right: max(20px, var(--bar-inset-r, 0px), var(--side-low, 0px));
     /* 10px over the bar's top edge, wherever the bar's theme and layout put
        it. This was `108px`, a 98px bar and the gap added up by hand, and a
        bar that stands off the window's edge ran 14px under the button. */
@@ -211,7 +211,7 @@
   }
 
   .skiprow.mini {
-    right: max(12px, var(--bar-inset-x, 0px));
+    right: max(12px, var(--bar-inset-r, 0px));
     /* 13px over the shortened bar, which is 75px tall: 6px of padding, a
        34px play row with its 4px margin, and a seek row of a 14px timecode
        line above a ~19px track. At 72 from the window's edge the pill sat on

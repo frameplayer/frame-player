@@ -5,6 +5,8 @@
   /// (`gone`, from `faded`, which has to outlive this component); the mini
   /// player's tighter padding reads the page's root (`.player.mini`), so that
   /// one rule is written against the ancestor with `:global`.
+  import { onDestroy } from 'svelte';
+  import { IS_WINDOWS } from '$host/platform';
   import CastMenu from '$lib/components/CastMenu.svelte';
   import ChapterMenu from '$lib/components/ChapterMenu.svelte';
   import Controls from '$lib/components/Controls.svelte';
@@ -12,6 +14,7 @@
   import SeekBar from '$lib/components/SeekBar.svelte';
   import TrackMenu from '$lib/components/TrackMenu.svelte';
   import { diag, runDiagnosis } from '$lib/cast-diagnosis.svelte';
+  import { barDoubleClick, barDragCancel, barPlace, barPointerDown, barPointerMove, barPointerUp } from '$lib/bar-place.svelte';
   import { bars } from '$lib/bars.svelte';
   import { chrome, toggleFullscreen } from '$lib/chrome.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
@@ -29,6 +32,13 @@
   }
 
   let { gone }: Props = $props();
+
+  /// The floating bar's box (bar-place.svelte.ts); null for the bar across the window, whose box is the
+  /// stylesheet's.
+  const placed = $derived(barPlace.placed);
+
+  // A drag the bar's removal cuts short is dropped, not left to place the next file's bar.
+  onDestroy(barDragCancel);
 
   // The bar gives its own focus back as it goes. A press anywhere on it focuses it (`tabindex="-1"`, so
   // that the press takes the focus off a button), and Skathi draws a focused box with its `:focus` rung
@@ -54,11 +64,31 @@
   class:hidden={chrome.idle || chrome.oscAway}
   class:gone
   class:pip={mini.on}
+  class:floating={placed !== null}
+  class:dragging={barPlace.dragging}
+  class:win={IS_WINDOWS}
+  class:below={barPlace.menusBelow}
+  style:left={placed ? `${placed.left}px` : null}
+  style:right={placed ? 'auto' : null}
+  style:bottom={placed ? `${placed.bottom}px` : null}
+  style:width={placed ? `${placed.width}px` : null}
   bind:this={bars.oscEl}
   role="toolbar"
   tabindex="-1"
   onclick={(e) => e.stopPropagation()}
-  ondblclick={(e) => e.stopPropagation()}
+  ondblclick={(e) => {
+    e.stopPropagation();
+    barDoubleClick(e);
+  }}
+  onpointerdown={barPointerDown}
+  onpointermove={barPointerMove}
+  onpointerup={barPointerUp}
+  onpointercancel={barPointerUp}
+  onlostpointercapture={(e) => {
+    // a bar taken out of the page mid-drag (Ctrl+W back to the start) loses the capture and gets
+    // no pointerup; a capture lost on release comes after the pointerup, when nothing is left to cancel
+    if (!(e.currentTarget as HTMLElement).isConnected) barDragCancel();
+  }}
   onmouseenter={() => (chrome.oscHover = true)}
   onmouseleave={() => (chrome.oscHover = false)}
 >
@@ -226,6 +256,24 @@
         rgba(0, 0, 0, 0.000) 100%
       );
     }
+  }
+
+  /* The floating bar is moved by its background (bar-place.svelte.ts); its buttons keep their own
+     pointer. While it is dragged it does not slide. */
+  .osc.floating {
+    cursor: grab;
+  }
+
+  .osc.floating.dragging {
+    cursor: grabbing;
+    transition: opacity var(--chrome-fade, 0.25s) ease;
+  }
+
+  /* Skathi on Windows has no hand for `grab` and falls back to the arrow (measured 2026-12-12), which says
+     nothing; the four-way arrow there says the bar moves. */
+  .osc.floating.win,
+  .osc.floating.win.dragging {
+    cursor: move;
   }
 
   .osc.hidden {

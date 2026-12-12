@@ -4,8 +4,13 @@
  *
  * **The steps are a list** (`onboarding-steps.ts`), walked back and forth; a
  * new step is a new entry there and a branch in `Onboarding.svelte`. Which of
- * them a run has is decided as it opens: the look always, the import only
- * where the host found something to import.
+ * them a run has is decided as it opens.
+ *
+ * **Where the viewer comes from** (`from`) is a card per player: version 1 where its data was found,
+ * the players this system offers a preset for (`presets.ts`), those found on the machine first, and
+ * this player's own. The card the ladder suggests (`suggest`) is chosen when the step is first shown,
+ * not before: a run skipped earlier changes nothing. Version 1's import is picked there and runs at
+ * the last step's button.
  *
  * While it is up the interface is in its demo state (`demo.svelte.ts`): a sun
  * drawn by mpv under the page where a film would be, the control bar held
@@ -44,6 +49,10 @@ import { AMBIENCE_FILE } from './demo-audio';
 import { DEMO_FRAME } from './demo-frame';
 import { locale, t } from './i18n.svelte';
 import { importV1, lookForVersion1, runImport, unwatchVersion1 } from './import-v1.svelte';
+import { detectPlayers, type FoundPlayer } from '$host/players';
+import { storedPreset } from './preset-choice';
+import { behaviourFromV1, suggest, withoutBehaviour, type PresetId } from './presets';
+import { choosePreset, dropOverlay, presets, revertOverlay } from './presets.svelte';
 import { onboardingHeight } from './onboarding-size';
 import { moveStep, stepsFor, type OnboardingStep, ALL_STEPS } from './onboarding-steps';
 import { canSetDefault, defaultApp, makeDefault } from './default-app.svelte';
@@ -76,7 +85,7 @@ class Onboarding {
   /// with it): every start without a file opens it, finished or not.
   always = $state(false);
   /// This run's steps, in order (decided by `startOnboarding`).
-  steps = $state<OnboardingStep[]>(stepsFor({ canImport: false, looks: true }));
+  steps = $state<OnboardingStep[]>(stepsFor({ looks: true }));
   index = $state(0);
   /// The seek preview held open over the bar, so a choice of its place can
   /// be seen without a pointer on the seekbar.
@@ -87,6 +96,19 @@ class Onboarding {
   /// macOS, the last step's switch: the player takes its video types when the last step's button
   /// is pressed (`nextStep`), never earlier and never by skipping.
   takeVideos = $state(true);
+  /// Where the viewer comes from: version 1 (`v1`, this player's preset and the import), or a preset.
+  origin = $state<PresetId | 'v1'>('frameplayer');
+  /// The other players found on this machine (`$host/players`), read as onboarding opens.
+  found = $state<FoundPlayer[]>([]);
+  /// Version 1's data was found with something to bring: its card is offered.
+  canImport = $state(false);
+  /// The `from` step has been shown in this run: its suggestion is not made again.
+  originShown = $state(false);
+  /// The last step's import is under way (the video types first, then the import): one at a time.
+  finishing = $state(false);
+  /// It ended with nothing kept (a copy failed, version 1 started): the last step shows why, and
+  /// the import's switches to try again.
+  importTrouble = $state(false);
 
   get step(): OnboardingStep {
     return this.steps[this.index];
@@ -110,6 +132,9 @@ function isDone(): boolean {
     return true;
   }
 }
+
+/// Each opening and each file that interrupts one: an import that waited across either is stale.
+let runs = 0;
 
 function markDone() {
   try {
@@ -404,20 +429,34 @@ export async function startOnboarding(only?: 'import'): Promise<boolean> {
   // Version 1 is looked for at every opening: the step is there while it has something this player
   // has not, so after an import it is gone by itself. The settings' own way in (`only`) shows the
   // step whatever was found, and says what was not.
-  const canImport = await lookForVersion1().catch(() => false);
+  const [canImport, found] = await Promise.all([
+    lookForVersion1().catch(() => false),
+    detectPlayers().catch((): FoundPlayer[] => []),
+  ]);
+  onboarding.canImport = canImport;
+  onboarding.found = found;
+  onboarding.originShown = false;
+  onboarding.origin = presets.id;
+  onboarding.importTrouble = false;
+  onboarding.finishing = false;
+  runs++;
   // A file opened while version 1 was looked at: the demo would replace it.
   if (player.hasFile) {
     unwatchVersion1();
     return false;
   }
-  onboarding.steps = only ? [only] : stepsFor({ canImport, looks: appearance.caps.panel });
+  onboarding.steps = only ? [only] : stepsFor({ looks: appearance.caps.panel });
   onboarding.index = only ? 0 : Math.max(0, onboarding.steps.indexOf(resumeStep() as OnboardingStep));
+  if (onboarding.step === 'from') showOrigin();
   dressBar();
   try {
     await startDemo(shader, `${SUN},sun_fps=${sun.fps}${sun.opts ? `,${sun.opts}` : ''}`, await shaderFile(AMBIENCE_FILE));
   } catch (e) {
     console.warn('onboarding: the backdrop did not start:', e);
     unwatchVersion1();
+    // The card suggested may have written its values already (`showOrigin`): not kept for a set-up
+    // that never opened.
+    revertOverlay();
     undressBar();
     return false;
   }
@@ -448,6 +487,9 @@ export async function finishOnboarding() {
   onboarding.active = false;
   onboarding.menuAt = null;
   overlays.onboarding = false;
+  // Left without the import (skipped, or later): version 1's preview goes back where it was not
+  // changed. After the import's start the overlay is gone already (`finishWithImport`).
+  revertOverlay();
   dropPreview();
   // The window back to the height it had, on its way to the start screen.
   void ungrowWindow();
@@ -460,10 +502,44 @@ export async function finishOnboarding() {
 
 function goTo(index: number) {
   // An import under way ends in a restart: the step is not left for another one meanwhile.
-  if (index === onboarding.index || importV1.busy) return;
+  if (index === onboarding.index || importV1.busy || onboarding.finishing) return;
   onboarding.index = index;
+  onboarding.importTrouble = false;
+  if (onboarding.step === 'from') showOrigin();
   // Held for a choice of the step that is gone.
   if (onboarding.previewHeld) holdPreview(false);
+}
+
+/**
+ * The `from` step is on screen: the first time in a run, the card the ladder suggests is chosen
+ * (`suggest`) — unless a preset was chosen before (onboarding opened again from the settings), which
+ * stays.
+ */
+function showOrigin() {
+  if (onboarding.originShown) return;
+  onboarding.originShown = true;
+  if (storedPreset() !== 'frameplayer') return;
+  chooseOrigin(suggest(onboarding.found, IS_MAC ? 'mac' : 'win', onboarding.canImport));
+}
+
+/**
+ * A card of the `from` step: a preset, or version 1 — this player's own preset with version 1's
+ * values on top while its settings are picked for the import (`behaviourFromV1`), so the Habits step
+ * shows what the import will bring.
+ */
+export function chooseOrigin(origin: PresetId | 'v1') {
+  onboarding.origin = origin;
+  if (origin !== 'v1') {
+    choosePreset(origin);
+    return;
+  }
+  const entries = importV1.data?.entries;
+  choosePreset('frameplayer', entries && importV1.picked.settings ? behaviourFromV1(entries) : null);
+}
+
+/** Version 1 is chosen and something of it is picked: the last step's button imports. */
+export function importChosen(): boolean {
+  return onboarding.origin === 'v1' && importV1.ready;
 }
 
 /** The last step offers the switch: macOS, an installed copy, and a video type still not the player's. */
@@ -516,9 +592,42 @@ async function importAndRestart() {
   takeResume();
 }
 
-/** Whether the import step's primary button imports (something is picked) rather than moves on. */
+/**
+ * The last step's button with version 1 chosen: the video types are taken, then the import keeps what
+ * was picked and restarts the player into it; the set-up is marked done the moment the import is kept
+ * (`staged`), so the restart does not bring it back and nothing has to be taken back when it is not.
+ * One press at a time, and bound to this opening: a file that interrupted it while the
+ * system answered ends it here. Kept without a restart: onboarding ends, the import arrives at the
+ * next start. Nothing kept: the step stays, saying why, with the import's switches to try again.
+ * What a preset sets goes to the import as it is on screen (`withoutBehaviour`): the Habits step's
+ * choices are not taken back by version 1's.
+ */
+async function finishWithImport() {
+  if (onboarding.finishing) return;
+  onboarding.finishing = true;
+  onboarding.importTrouble = false;
+  const run = runs;
+  if (onboarding.takeVideos && offersDefaultApp()) await makeDefault(false).catch(() => {});
+  if (run !== runs || !onboarding.active) {
+    onboarding.finishing = false;
+    return;
+  }
+  const result = await runImport({ shape: withoutBehaviour, staged: markDone });
+  if (result === 'restarting') return;
+  onboarding.finishing = false;
+  if (result === 'kept') {
+    dropOverlay();
+    void finishOnboarding();
+    return;
+  }
+  if (run === runs && onboarding.active) onboarding.importTrouble = true;
+}
+
+/** Whether the primary button imports rather than moves on: the import alone, or the last step with version 1 chosen. */
 export function importReady(): boolean {
-  return onboarding.active && onboarding.step === 'import' && importV1.ready;
+  if (!onboarding.active) return false;
+  if (onboarding.step === 'import') return importV1.ready;
+  return onboarding.last && onboarding.step === 'done' && importChosen();
 }
 
 export function nextStep() {
@@ -536,8 +645,8 @@ export function prevStep() {
 /** The panel's primary button and Enter: the next step, and at the end the start screen. */
 export function primaryStep() {
   // Nor while version 1's store is read: what the step offers is not known yet.
-  if (!onboarding.active || importV1.busy || (onboarding.step === 'import' && importV1.reading)) return;
-  if (importReady()) void importAndRestart();
+  if (!onboarding.active || importV1.busy || onboarding.finishing || (onboarding.step === 'import' && importV1.reading)) return;
+  if (importReady()) void (onboarding.step === 'import' ? importAndRestart() : finishWithImport());
   else nextStep();
 }
 
@@ -553,9 +662,12 @@ export async function yieldToFile(path: string | null) {
   demo.heard = false;
   unwatchPresence();
   unwatchVersion1();
+  runs++;
   onboarding.active = false;
   onboarding.menuAt = null;
   overlays.onboarding = false;
+  // Not finished, so not imported: version 1's preview goes back as at a skip.
+  revertOverlay();
   dropPreview();
   // The made-up film goes from the mirrors now, not when mpv reports the real
   // one: `resyncState` below keeps a mirror whose property is unavailable, and

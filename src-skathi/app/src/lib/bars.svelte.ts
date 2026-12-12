@@ -17,18 +17,29 @@
  * bar is away is its own decision, from `chrome.idle` (the subtitles do, the
  * skip button stays).
  *
+ * The floating bar (appearance.ts, bar-place.ts) need not stand at the bottom
+ * at all. So there are two distances from the bottom edge: `reach`, to the
+ * bar's top edge wherever it is, for what is hung on the bar (the skip button,
+ * the menus' room), and `floor`, what the bar takes from the bottom for what
+ * is laid out over the picture (the subtitles, the end screen, the audio and
+ * cast screens, the room's panel): the same as `reach` while the bar is in the
+ * window's lower part (`low`), 0 once the viewer has dragged it higher.
+ *
  * Two readers, one measurement:
  * - script (`bars.reach`, `bars.windowPx`; the title bar's height is
  *   `chrome.topBarPx`, bound by the bar itself);
  * - CSS, as custom properties on the root: `--bar-reach`, from the window's
- *   bottom edge to the control bar's top edge; `--bar-inset-x`, from the
- *   window's side to the bar's; `--top-reach`, the title bar's height;
+ *   bottom edge to the control bar's top edge; `--bar-floor`, `floor` above;
+ *   `--bar-inset-x`, from the window's side to the bar's (the larger side),
+ *   `--bar-inset-r` from its right side to the bar's; `--bar-below`, from
+ *   the window's bottom edge to the bar's bottom edge; `--top-reach`, the title bar's height;
  *   `--side-reach`, what the room's panel takes at the right, and `--side-low`,
  *   what it takes there just over the bar. Each is
  *   absent while its bar is not rendered, so every `var()` carries the
  *   fallback its rule had as a constant.
  */
 
+import { isLow } from './bar-place';
 import { chrome } from './chrome.svelte';
 
 class Bars {
@@ -43,6 +54,21 @@ class Bars {
 
   /// From the window's side edge to the bar's, the larger of the two sides.
   insetX = $state(0);
+  /// From the window's right edge to the bar's.
+  insetR = $state(0);
+  /// From the window's bottom edge to the bar's bottom edge.
+  below = $state(0);
+  /// The bar's own height (the floating bar is placed with it).
+  height = $state(0);
+  /// Whether the bar stands in the window's lower part (always, but for a floating bar dragged up).
+  low = $state(true);
+  /// A floating bar was put somewhere new (bar-place.svelte.ts): measure again. No event says so.
+  moved = $state(0);
+
+  /// What the bar takes from the window's bottom, for what is laid out over the picture.
+  get floor(): number {
+    return this.low ? this.reach : 0;
+  }
 
   /// The window's height. State, so what is placed as a share of the window
   /// (`sub-pos` is one) recomputes when either number moves.
@@ -70,6 +96,7 @@ function measureEffect() {
     const el = bars.oscEl;
     // Re-run (and so measure) when a live resize ends.
     const resizing = chrome.resizing;
+    void bars.moved;
     const size = () => {
       bars.windowPx = window.innerHeight;
       bars.windowW = window.innerWidth;
@@ -79,6 +106,9 @@ function measureEffect() {
       if (!el) {
         bars.reach = 0;
         bars.insetX = 0;
+        bars.insetR = 0;
+        bars.below = 0;
+        bars.low = true;
         return;
       }
       // `offsetTop`, not the bounding rect: the bar is translated 10px down
@@ -96,9 +126,15 @@ function measureEffect() {
       // pixel on their own.
       if (resizing) return;
       const reach = Math.max(0, window.innerHeight - el.offsetTop);
-      const insetX = Math.max(0, el.offsetLeft, window.innerWidth - el.offsetLeft - el.offsetWidth);
+      const insetR = Math.max(0, window.innerWidth - el.offsetLeft - el.offsetWidth);
+      const insetX = Math.max(0, el.offsetLeft, insetR);
+      const below = Math.max(0, window.innerHeight - el.offsetTop - el.offsetHeight);
       if (Math.abs(reach - bars.reach) > 1) bars.reach = reach;
       if (Math.abs(insetX - bars.insetX) > 1) bars.insetX = insetX;
+      if (Math.abs(insetR - bars.insetR) > 1) bars.insetR = insetR;
+      if (Math.abs(below - bars.below) > 1) bars.below = below;
+      if (Math.abs(el.offsetHeight - bars.height) > 1) bars.height = el.offsetHeight;
+      bars.low = isLow(below, window.innerHeight);
     };
     measure();
     window.addEventListener('resize', size);
@@ -134,7 +170,10 @@ function publishEffect() {
   $effect(() => {
     const shown = bars.oscEl !== null && bars.reach > 0;
     setVar('--bar-reach', shown ? bars.reach : null);
+    setVar('--bar-floor', shown ? bars.floor : null);
     setVar('--bar-inset-x', shown ? bars.insetX : null);
+    setVar('--bar-inset-r', shown ? bars.insetR : null);
+    setVar('--bar-below', shown ? bars.below : null);
   });
   $effect(() => {
     setVar('--top-reach', chrome.topBarPx > 0 ? chrome.topBarPx : null);
