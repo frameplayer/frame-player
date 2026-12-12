@@ -54,7 +54,14 @@ export type Change =
  * lists of what was watched that have no video to be judged by and are kept only while the
  * history is on.
  */
-export type Batch = { stores: string[]; lists: string[]; recent: { keys: string[]; cleared: string }; changes: Change[] };
+export type Batch = {
+  /** Counted by the window: the host never hands over an older batch after a newer one. */
+  n: number;
+  stores: string[];
+  lists: string[];
+  recent: { keys: string[]; cleared: string };
+  changes: Change[];
+};
 
 /**
  * What a window keeps to itself: where it stands, what it was about to restore, and what happens
@@ -400,6 +407,8 @@ export function changesFromEither(
   return changes;
 }
 
+let batches = 0;
+
 type Unsent = { now: Map<string, string>; covers: Map<string, string>[]; batch: string };
 
 function unsent(): Unsent | null {
@@ -407,7 +416,7 @@ function unsent(): Unsent | null {
   const now = snapshot();
   const changes = changesFromEither(baseline, perhaps, now);
   if (!changes.length) return null;
-  const batch = { stores: identifiedStoreKeys(), lists: historyListKeys(), recent: recentStores(), changes } satisfies Batch;
+  const batch = { n: ++batches, stores: identifiedStoreKeys(), lists: historyListKeys(), recent: recentStores(), changes } satisfies Batch;
   return { now, covers: [...perhaps], batch: JSON.stringify(batch) };
 }
 

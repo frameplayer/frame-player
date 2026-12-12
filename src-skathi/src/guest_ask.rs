@@ -234,9 +234,14 @@ fn exchange(path: &Path, line: &str, wait: Option<Duration>) -> Option<Result<()
     }
     let mut written = false;
     let mut answer = String::new();
+    #[cfg(target_os = "macos")]
+    let started = std::time::Instant::now();
     let mut talk = || -> std::io::Result<()> {
         writeln!(&stream, "{line}")?;
         written = true;
+        // What the write took comes out of the wait for the answer (a wait of nothing is refused).
+        #[cfg(target_os = "macos")]
+        let _ = stream.set_read_timeout(wait.map(|wait| wait.saturating_sub(started.elapsed()).max(Duration::from_millis(1))));
         BufReader::new(std::io::Read::take(&stream, LONGEST)).read_line(&mut answer).map(|_| ())
     };
     #[cfg(target_os = "macos")]
