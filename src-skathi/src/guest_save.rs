@@ -8,8 +8,9 @@
 //!
 //! **Who has the file in memory is a lock, not a guess.** A player that is not a guest holds
 //! `storage.owner` in its data folder locked for as long as it lives (`own_for_life`); the lock
-//! goes with the process, however it ends. A guest that finds nobody listening on the socket
-//! takes that lock for the length of its write, or is refused: a player that runs and does not
+//! goes with the process, however it ends. It is a shared lock: two copies of the player on one
+//! folder each hold it, and it stands until the last of them has ended. A guest that finds
+//! nobody listening on the socket takes the lock alone for the length of its write, or is refused: a player that runs and does not
 //! listen (it could not bind its socket) would write its older copy of the file over the guest's
 //! changes, and saying "kept" then would be false. A player that starts during the write waits
 //! for the lock, and reads the file the guest wrote.
@@ -32,12 +33,15 @@ const FORMAT: &str = "vue-native/storage";
 const STORAGE: &str = "localStorage.json";
 const OWNER: &str = "storage.owner";
 
-/// The lock of whoever has the storage file in memory. `None`: somebody else holds it.
-fn own(dir: &Path) -> std::io::Result<Option<std::fs::File>> {
+/// The lock of whoever has the storage file in memory: `alone` for a guest's write, which no
+/// player may be running beside; shared for a player, beside any number of others. `None`:
+/// held the other way (a player runs, or a guest writes).
+fn own(dir: &Path, alone: bool) -> std::io::Result<Option<std::fs::File>> {
     use std::os::fd::AsRawFd;
     let file = std::fs::File::options().create(true).truncate(false).write(true).open(dir.join(OWNER))?;
+    let how = if alone { libc::LOCK_EX } else { libc::LOCK_SH };
     // SAFETY: a lock on a file this function holds open; it goes when the file is closed.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+    if unsafe { libc::flock(file.as_raw_fd(), how | libc::LOCK_NB) } == 0 {
         return Ok(Some(file));
     }
     match std::io::Error::last_os_error() {
@@ -48,12 +52,12 @@ fn own(dir: &Path) -> std::io::Result<Option<std::fs::File>> {
 
 /// A player that is not a guest says the storage file is its own, until it ends. Before the engine
 /// reads the file: a guest in the middle of a write holds the lock for milliseconds, and is waited
-/// for. A second copy of the player on the same folder finds it taken and goes on without: there
-/// is an owner, which is all a guest asks.
+/// for. A second copy of the player on the same folder holds it as well, so the file stays some
+/// player's until the last of them has ended.
 pub fn own_for_life(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     for _ in 0..40 {
-        match own(dir) {
+        match own(dir, false) {
             // Never closed: the lock is this process's for as long as it runs.
             Ok(Some(file)) => return std::mem::forget(file),
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
@@ -65,7 +69,7 @@ pub fn own_for_life(dir: &Path) {
 /// Writes a batch into the storage file of a data folder no player has open.
 pub fn apply(dir: &Path, batch: &str) -> Result<(), String> {
     let batch: Value = serde_json::from_str(batch).map_err(|e| format!("changes: {e}"))?;
-    let _owner = own(dir).map_err(|e| format!("storage: {e}"))?.ok_or("a player runs there and does not listen")?;
+    let _owner = own(dir, true).map_err(|e| format!("storage: {e}"))?.ok_or("a player runs there and does not listen")?;
     let file = dir.join(STORAGE);
     let mut storage: Value = match std::fs::read(&file) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("storage: {e}"))?,
@@ -296,10 +300,15 @@ mod tests {
     #[test]
     fn a_file_a_player_has_open_is_not_written_into() {
         let dir = scratch("owner");
-        let held = own(&dir).unwrap().expect("nobody holds it yet");
-        assert_eq!(apply(&dir, r#"{"stores":[],"changes":[{"k":"volume","v":"40"}]}"#), Err("a player runs there and does not listen".into()));
+        // Two copies of the player on one folder: each holds it, and it stands until both have gone.
+        let first = own(&dir, false).unwrap().expect("nobody writes there");
+        let second = own(&dir, false).unwrap().expect("a second player holds it beside the first");
+        let refused = Err("a player runs there and does not listen".into());
+        assert_eq!(apply(&dir, r#"{"stores":[],"changes":[{"k":"volume","v":"40"}]}"#), refused);
+        drop(first);
+        assert_eq!(apply(&dir, r#"{"stores":[],"changes":[{"k":"volume","v":"40"}]}"#), refused);
         assert!(!dir.join(STORAGE).exists());
-        drop(held);
+        drop(second);
         // A child another test started in that moment holds a copy of the lock until it has
         // become its own program: waited out.
         let written = (0..100).any(|_| {
