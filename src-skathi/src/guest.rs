@@ -143,7 +143,8 @@ pub fn open(paths: &[String]) -> Result<(), String> {
     }
     // Written again, for its time: the minute a dead name is given (`in_use`) is counted from the
     // spawn, not from before a copy that may itself take longer than that.
-    let _ = std::fs::write(dir.join(PID_FILE), std::process::id().to_string());
+    // Renamed into place, as the guest's name below: a sweep never reads the file emptied.
+    let _ = std::fs::write(dir.join("guest.pid.new"), std::process::id().to_string()).and_then(|()| std::fs::rename(dir.join("guest.pid.new"), dir.join(PID_FILE)));
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(e) => {
