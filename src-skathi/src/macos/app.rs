@@ -100,6 +100,14 @@ impl MpvModule {
         crate::default_app::restore()
     }
 
+    /// Other video players on this machine for onboarding's first-player step (players.rs): the
+    /// known ones installed or opening video now, each with its own icon. A task: LaunchServices
+    /// or the registry, and an icon drawn per player.
+    #[task]
+    pub fn detect_players(&self) -> Value {
+        crate::players::detect()
+    }
+
     // ---- The update (update.rs). The page checks (a task: the network), starts the download (a
     // thread of the update's own) and asks for the restart; `update_state` is what it polls while a
     // download runs.

@@ -1471,7 +1471,31 @@ a deadline that a slow swarm runs out. Not built.
 
 ## Presets
 
-### V2-7. Presets: "close to VLC", "close to mpv", … (planned)
+### V2-7. Presets: "close to VLC", "close to mpv", … (done)
+
+**Where it stands (2026-12-12):** built (`lib/presets.ts`, `lib/presets.svelte.ts`, `src/players.rs`).
+Frame Player, mpv, VLC (its own macOS keys), YouTube on both systems, MPC-HC on Windows, IINA on macOS;
+a system shows only its own. Chosen in onboarding's "Your usual player" step (V2-9) and in Settings →
+General. What a preset sets: the keys, the click and the double click, the wheel, the short and the long
+seek step, and whether the volume goes past 100 %. Every value was read from the player's source on
+that day (the files listed under "Rules"; YouTube's click and wheel are not on its page and are the
+common knowledge). Not built: PotPlayer (to be checked against the program on a PC first), the
+"changed from the preset" mark per row (the settings say how many settings and keys differ, and put
+them all back), the volume step, resume and screenshot format.
+
+**The layer without V2-3's file.** The keys are the hotkey table's defaults while a preset is chosen,
+so the viewer's overrides stay on top of any preset; a behaviour is the viewer's own where it differs
+from the preset's value, and switching presets moves only what still has the old preset's value. So
+the three layers hold without a settings file of their own; a value the viewer set by hand to exactly
+the preset's own is not told apart from the preset's, and follows the next preset.
+
+**Detecting the viewer's player** (`src/players.rs`, read only, never logged or sent): version 1's data
+first (its card, this player's preset with version 1's values on top and the import); then the player
+a `.mkv` or `.mp4` opens in now (LaunchServices; Windows' `UserChoice`); then the most particular one
+installed (IINA, mpv, MPC-HC, VLC: VLC is often installed just in case). A card shows the icon the
+player's own installation has, read from it at that moment: no other player's artwork ships with this
+one.
+
 
 A viewer coming from another player chooses a preset: once on first run
 (V2-9), and at any time later in the settings. The preset sets the defaults
@@ -1532,6 +1556,9 @@ We follow VS Code.
 
 ### V2-8. Importing another player's configuration (considered)
 
+Wanted later (the owner, 2026-12-12), now that V2-7 exists: onboarding's card for a player found on the
+machine is where it would be offered.
+
 The VS Code analogue is "Migrate Keyboard Shortcuts from…". Read the viewer's
 actual mpv `input.conf` / `mpv.conf`, or VLC's `vlcrc` hotkeys, and turn it
 into overrides on top of the matching preset. Worth it only after V2-7 exists,
@@ -1541,11 +1568,14 @@ and only for the formats whose meaning is unambiguous.
 
 ### V2-9. The welcome screen (done)
 
-**Where it stands (2026-12-09):** built (`Onboarding.svelte`, `onboarding-steps.ts`) in a shape of its own: the
-look and the accent in one panel with the language as a control of it, the import of version 1's data when there
-is some (built 2026-12-11 without the torrents: `docs/v2-beta-release.md`, "Migration", "Where it stands"), the habits
-people differ on, and what to know before the first film. Not in it, against the plan below:
-the preset (V2-7 is not built), file types, and the privacy step, which arrives with V2-24 and V2-25.
+**Where it stands (2026-12-12):** built (`Onboarding.svelte`, `onboarding-steps.ts`) in a shape of its own: the
+look and the accent in one panel with the language as a control of it; the viewer's usual player (V2-7), a card per
+preset with the players found on the machine first and version 1 at the head when its data is there, whose card
+opens the import (built 2026-12-11 without the torrents: `docs/v2-beta-release.md`, "Migration", "Where it stands")
+that runs at the last step's button; the habits people differ on, already as the chosen player has them; and what
+to know before the first film. Four steps for everybody, version 1's viewers included (the owner, 2026-12-12: the
+habits stay for them too). Not in it, against the plan below: file types (macOS has the default-app switch on the
+last step), and the privacy step, which arrives with V2-24 and V2-25.
 
 Shown once after installation, and again in a shorter form after a version
 that adds a step.

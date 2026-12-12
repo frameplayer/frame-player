@@ -25,6 +25,8 @@ extern "C" {
     fn fpui_da_handler(uti: *const c_char) -> *mut c_char;
     fn fpui_da_own_id() -> *mut c_char;
     fn fpui_da_set(uti: *const c_char, bundle_id: *const c_char) -> *mut c_char;
+    fn fpui_da_app_path(bundle_id: *const c_char) -> *mut c_char;
+    fn fpui_da_icon_png(path: *const c_char, px: i32, len: *mut usize) -> *mut u8;
 }
 
 /// A string from default_app.m, freed.
@@ -51,6 +53,36 @@ fn handler(uti: &str) -> Option<String> {
     let c = cstr(uti);
     // SAFETY: a valid C string for the call's length.
     take(unsafe { fpui_da_handler(c.as_ptr()) })
+}
+
+/// The bundle identifier of the application a file with this extension opens in now (players.rs).
+pub fn handler_for_ext(ext: &str) -> Option<String> {
+    let c = cstr(ext);
+    // SAFETY: a valid C string for the call's length.
+    let uti = take(unsafe { fpui_da_type_for_ext(c.as_ptr()) })?;
+    handler(&uti)
+}
+
+/// Where the application with this bundle identifier is installed (players.rs).
+pub fn app_path(bundle_id: &str) -> Option<String> {
+    let c = cstr(bundle_id);
+    // SAFETY: a valid C string for the call's length.
+    take(unsafe { fpui_da_app_path(c.as_ptr()) })
+}
+
+/// The application's icon at `path` as a PNG `px` pixels square (players.rs).
+pub fn icon_png(path: &str, px: i32) -> Option<Vec<u8>> {
+    let c = cstr(path);
+    let mut len = 0usize;
+    // SAFETY: a valid C string; `len` is written before the call returns.
+    let bytes = unsafe { fpui_da_icon_png(c.as_ptr(), px, &mut len) };
+    if bytes.is_null() {
+        return None;
+    }
+    // SAFETY: `len` malloc'd bytes from default_app.m, copied and freed once here.
+    let out = unsafe { std::slice::from_raw_parts(bytes, len) }.to_vec();
+    unsafe { fpui_da_free(bytes.cast()) };
+    Some(out)
 }
 
 /// `app`: a bundle identifier, `None` for this application. `Err` says why not.
