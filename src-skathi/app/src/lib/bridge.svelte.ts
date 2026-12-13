@@ -15,6 +15,9 @@ import { demoFileLoaded, demoLoadFailed, yieldToFile } from './onboarding.svelte
 import { mainWindow, ProgressBarStatus, windowPictureCovered } from '$host/window';
 import { getProperty, setProperty } from '$host/mpv';
 import { WHITE } from './accent';
+import { START_BASE } from './appearance';
+import { appearance } from './appearance.svelte';
+import { fsPicture } from '$host/fullscreen';
 import { accent } from './accent.svelte';
 import { cast, castFollowing, endCast } from './cast.svelte';
 import { restoreCrop } from './crop.svelte';
@@ -53,7 +56,7 @@ import { dropPosters, forgetFolder, loadPlaylist, queueFolder } from './playlist
 import { applyResume, prepareResume } from './resume.svelte';
 import { resetSeekProbe, seek } from './seek.svelte';
 import { backBufferFor, parseTorrentUrl } from './source';
-import { armVideoReady, enterStartScreen, startScreen } from './start-screen.svelte';
+import { armVideoReady, enterStartScreen, startGround, startScreen } from './start-screen.svelte';
 import { fileArrived, fileOpenFailed, fileOpening, quietUi } from './chrome.svelte';
 import { cancelStep, schedulePrewarm, step, USE_STEP_ENGINE } from './step-engine.svelte';
 import { syncNoteFileLoaded, syncNoteLoadFailed, syncNoteLoadStarting, syncNotePlaybackRestart } from './sync/apply.svelte';
@@ -396,12 +399,21 @@ export function initCastFollow() {
   // the handback's seek brings the picture to where the television was.
   // The cover is the casting screen's ground (app.css `.cast-ground`), given the accent in force: a change of
   // it while the television plays is drawn there at once.
+  // The start screen is covered the same way, in its own plain colour: mpv, once it has played a film, still
+  // holds that film's last frame under the start screen, and a fullscreen change there hid the page and moved
+  // that frame (start-screen.svelte.ts `startGround`). Windows has no such call: it is told, for its
+  // transition, that there is no picture (`fsPicture`).
   $effect(() => {
     const colors = accent.colors;
+    const ground = !cast.remote && startGround();
+    fsPicture.none = ground;
+    // No `data-theme` without the panel bar: the root's base, the glass theme's.
+    const theme = appearance.host.panel ? appearance.look.theme : 'glass';
     void windowPictureCovered({
-      on: cast.remote,
+      on: cast.remote || ground,
       glow: colors.fill,
       strength: colors === WHITE ? CAST_GLOW.white : CAST_GLOW.color,
+      ground: ground ? START_BASE[theme] : '',
     }).catch(() => {});
   });
 }

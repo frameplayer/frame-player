@@ -154,6 +154,8 @@ static COVER_BASE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsi
 static COVER_GLOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// The accent's glow as the page last gave it: sRGB 0..1 and the strength (its alpha at the middle).
 static GLOW: std::sync::Mutex<[f64; 4]> = std::sync::Mutex::new([96.0 / 255.0, 99.0 / 255.0, 241.0 / 255.0, 0.26]);
+/// A plain cover's colour, sRGB 0..1 (`set_covered`'s `ground`); None for the casting screen's ground.
+static PLAIN: std::sync::Mutex<Option<[f64; 3]>> = std::sync::Mutex::new(None);
 
 /// The casting screen's ground, as `.cast-ground` in app.css draws it, in the same units: a radial gradient's
 /// middle (x, y from the top) and its two radii as shares of the box's width and height, and the share of the
@@ -185,13 +187,21 @@ pub fn parse_hex(hex: &str) -> Option<[f64; 3]> {
 /// animation, so their middle is the window's middle at each step of a transition, as the page's is in the
 /// window it is drawn in. `glow` is the accent (`#rrggbb`) and `strength` its alpha at the middle (0.26, 0.12
 /// for the white accent): a change of either while the cover is up is drawn at once. The layer is mpv's to
-/// draw into as before: only what the compositor shows of it changes. Main thread.
-pub fn set_covered(on: bool, glow: &str, strength: f64) {
+/// draw into as before: only what the compositor shows of it changes.
+///
+/// `ground` (`#rrggbb`), when given, is a plain cover of that colour with no gradient: the start screen's base
+/// (app.css `--base`), so that the stale frame of the last film, still in the layer, does not move through a
+/// fullscreen change made from the start screen (the page's own ground, shell/Root.svelte, is hidden with the
+/// page then). Empty: the casting screen's ground. Main thread.
+pub fn set_covered(on: bool, glow: &str, strength: f64, ground: &str) {
     COVERED.store(on, Ordering::Relaxed);
     if let Some([r, g, b]) = parse_hex(glow) {
         if let Ok(mut held) = GLOW.lock() {
             *held = [r, g, b, strength.clamp(0.0, 1.0)];
         }
+    }
+    if let Ok(mut held) = PLAIN.lock() {
+        *held = parse_hex(ground);
     }
     if let Some(c) = CHILD.get() {
         apply_cover(c);
@@ -245,14 +255,12 @@ fn apply_cover(c: &Child) {
         return;
     }
     let [r, g, b, a] = GLOW.lock().map(|v| *v).unwrap_or([96.0 / 255.0, 99.0 / 255.0, 241.0 / 255.0, 0.26]);
+    let plain = PLAIN.lock().map(|v| *v).unwrap_or(None);
     unsafe {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         if cover.is_null() {
             cover = msg_send![class!(CALayer), new];
-            // #0a0a0e, the last colour of the ground's radial (app.css `.cast-ground`), where the page has it.
-            let ground = CGColor::new_srgb(10.0 / 255.0, 10.0 / 255.0, 14.0 / 255.0, 1.0);
-            let _: () = msg_send![cover, setBackgroundColor: &*ground as *const CGColor];
             let _: () = msg_send![cover, setFrame: CGRect::new(CGPoint::new(-50_000.0, -50_000.0), CGSize::new(100_000.0, 100_000.0))];
             let _: () = msg_send![cover, setZPosition: 1000.0f64];
             let _: () = msg_send![&*c.layer, addSublayer: cover];
@@ -269,12 +277,21 @@ fn apply_cover(c: &Child) {
         let inner = CGColor::new_srgb(r, g, b, a);
         let outer = CGColor::new_srgb(r, g, b, 0.0);
         shape_radial(glow, GLOW_AT, GLOW_RADII, &[inner, outer], &[0.0, GLOW_END]);
-        for l in [cover, base, glow] {
-            let _: () = msg_send![l, setHidden: !on];
+        // #0a0a0e, the last colour of the casting ground's radial (app.css `.cast-ground`), where the page has it;
+        // a plain cover's own colour otherwise.
+        let [gr, gg, gb] = plain.unwrap_or([10.0 / 255.0, 10.0 / 255.0, 14.0 / 255.0]);
+        let ground = CGColor::new_srgb(gr, gg, gb, 1.0);
+        let _: () = msg_send![cover, setBackgroundColor: &*ground as *const CGColor];
+        let _: () = msg_send![cover, setHidden: !on];
+        for l in [base, glow] {
+            let _: () = msg_send![l, setHidden: !on || plain.is_some()];
         }
         CATransaction::commit();
     }
-    eprintln!("[fpui layer] t={:.0}ms picture covered {on} glow {:.3},{:.3},{:.3} at {:.2}", ms(), r, g, b, a);
+    match plain {
+        Some([gr, gg, gb]) => eprintln!("[fpui layer] t={:.0}ms picture covered {on} plain {gr:.3},{gg:.3},{gb:.3}", ms()),
+        None => eprintln!("[fpui layer] t={:.0}ms picture covered {on} glow {:.3},{:.3},{:.3} at {:.2}", ms(), r, g, b, a),
+    }
 }
 
 /// The page says the picture may follow the window by itself through a live resize: a film, not the mini

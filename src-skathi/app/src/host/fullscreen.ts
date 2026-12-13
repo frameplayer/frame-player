@@ -18,6 +18,14 @@ export const fsAnimMs: number = hostCall(() => (mpv as unknown as { fsAnimMs?: (
 let beginTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
+ * The page's word that no picture is under the interface (the start screen; lib/bridge.svelte.ts writes it).
+ * Windows then switches the window at once: there is nothing for the host to animate, and the way out kept the
+ * fullscreen window for the animation's length with only the page's ground in it. macOS covers the video layer
+ * instead (`pictureCovered`), its transition being the host's.
+ */
+export const fsPicture = { none: false };
+
+/**
  * The interface off at once (`data-fs-anim`, Root.svelte) rather than over the bars' 250 ms fade;
  * `setFullscreen` puts it back once the bars are already idle-hidden under it. A transition that
  * never reaches `setFullscreen` gives it back after 2 s. Only under the host's animation.
@@ -99,7 +107,9 @@ async function fsStep(on: boolean) {
   // place (beta.8: 40 ms of the bars at the fullscreen layout on the way out, measured).
   await presented();
   if (!optional.fsWanted!(on)) return; // a toggle came back before anything moved
-  if (on) {
+  if (fsPicture.none) {
+    appWindow.setFullscreen(on);
+  } else if (on) {
     mpv.fsAnimEnter(fsAnimMs);
     appWindow.setFullscreen(true);
     await new Promise((r) => setTimeout(r, fsAnimMs));
@@ -194,6 +204,11 @@ export function setFullscreen(on: boolean): Promise<void> | null {
   if (optional.fsRequest && optional.fsNext && optional.fsWanted) return setFullscreenQueued(on);
   // A Windows host without the queue: one transition at a time is not enforced, as before beta.10.
   return presented().then(() => {
+    if (fsPicture.none) {
+      appWindow.setFullscreen(on);
+      done();
+      return;
+    }
     if (on) {
       mpv.fsAnimEnter(fsAnimMs);
       appWindow.setFullscreen(true);
