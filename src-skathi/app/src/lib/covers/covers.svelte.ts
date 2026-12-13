@@ -287,6 +287,8 @@ const queue: { subject: Subject; force: boolean; t: number }[] = [];
 const followUps = new Map<string, { subject: Subject; t: number }>();
 /// Scopes a "Find manually…" choice is being read for.
 const picking = new Set<string>();
+/// Scopes whose lookup waits for the catalog's configuration, before it is busy.
+const waiting = new Set<string>();
 let pumping = false;
 /// The pause between two lookups: a queue of forty is spread over seconds, not sent at once.
 const GAP_MS = 250;
@@ -323,7 +325,7 @@ async function pump() {
 // What a removal erased takes the work under way for it, and the way back from "Wrong cover", with it.
 onStoresDropped((matches) => {
   const now = ticket();
-  const scopes = [...queue.map((q) => q.subject.scope), ...followUps.keys(), ...Object.keys(covers.busy), ...picking];
+  const scopes = [...queue.map((q) => q.subject.scope), ...followUps.keys(), ...Object.keys(covers.busy), ...picking, ...waiting];
   for (const scope of scopes) if (matches(identityOf(scope))) droppedAt.set(scope, now);
   if (covers.undo && matches(identityOf(covers.undo.scope))) forgetCoverUndo();
 });
@@ -427,7 +429,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   if (force ? !speakable(s) : !lookable(s)) return;
   const old = readCovers()[s.scope];
   // "Don't look up for this" holds for a forced lookup too: it was queued before the viewer said so.
-  if (old?.state === 'off') return;
+  if (old?.state === 'off' || seriesOff(s.scope)) return;
   const season = seasonWanted(s);
   if (!force) {
     if (failed.has(s.scope)) return;
@@ -444,10 +446,18 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
     }
     if (settled(old)) return;
   }
-  if (!(await ensureCatalogConfig())) return;
+  // Known to a clear while it waits, which can be long: the configuration is read when the panel opens.
+  waiting.add(s.scope);
+  let ready: boolean;
+  try {
+    ready = await ensureCatalogConfig();
+  } finally {
+    waiting.delete(s.scope);
+  }
+  if (!ready) return;
   // Before every request: the work is let go once its scope is erased or turned off.
   const check = () => {
-    if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off') throw new Dropped();
+    if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || seriesOff(s.scope)) throw new Dropped();
   };
   await withBusy(s, async () => {
     check();
@@ -473,6 +483,22 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
       return { ...matchEntry(verdict.details, { posterOnly: verdict.state === 'match' && verdict.posterOnly }, now), state: verdict.state };
     });
   });
+}
+
+/**
+ * "Don't look up for this series", said on a card of another season: a local series' scope is its
+ * season's folder, so the mark is found on a sibling folder's entry of the same title.
+ */
+function seriesOff(scope: string): boolean {
+  if (!scope.includes('\n') || scope.startsWith('torrent:')) return false;
+  const parentOf = (k: string) => {
+    const folder = identityOf(k);
+    return folder.slice(0, folder.lastIndexOf('/'));
+  };
+  const title = scope.slice(scope.indexOf('\n') + 1);
+  const parent = parentOf(scope);
+  if (!parent) return false;
+  return Object.entries(readCovers()).some(([k, e]) => e.state === 'off' && k.endsWith(`\n${title}`) && parentOf(k) === parent);
 }
 
 async function withBusy(s: Subject, work: () => Promise<void>) {
@@ -626,7 +652,7 @@ export function noteSubtitleMatch(path: string, dur: number, hit: { hash_match: 
   const old = readCovers()[subject.scope];
   const named = { kind: series ? ('tv' as const) : ('movie' as const), id };
   // What the viewer said: sure already, not to be looked up, or not this title ("Wrong cover").
-  if (old?.sure || old?.state === 'off' || old?.rejected?.includes(candidateKey(named))) return;
+  if (old?.sure || old?.state === 'off' || seriesOff(subject.scope) || old?.rejected?.includes(candidateKey(named))) return;
   exact.set(subject.scope, named);
   if (coversOn()) enqueue(subject, true);
 }

@@ -196,6 +196,11 @@ pub fn read_nfo(path: &str) -> Option<NfoId> {
         tries.push(up.join("tvshow.nfo"));
     }
     tries.into_iter().find_map(|nfo| {
+        // The `.nfo` itself is judged too: the series' one in the folder over a season's may be
+        // outside the allowed folders while the season's folder is inside.
+        if crate::thumbs::is_private(&nfo.to_string_lossy()) {
+            return None;
+        }
         let meta = std::fs::metadata(&nfo).ok()?;
         if !meta.is_file() || meta.len() > MAX_NFO {
             return None;

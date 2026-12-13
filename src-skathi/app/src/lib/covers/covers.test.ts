@@ -178,6 +178,16 @@ describe('what the viewer says', () => {
     expect(readCovers()[s.scope]).toBeUndefined();
   });
 
+  it('"Don\'t look up for this series" said in one season holds in the next', async () => {
+    const s1 = covers.subjectOfItem({ id: '/shows/Other/Season 1/Other.S01E01.mkv', path: '/shows/Other/Season 1/Other.S01E01.mkv', dur: 2700 });
+    const s2 = covers.subjectOfItem({ id: '/shows/Other/Season 2/Other.S02E01.mkv', path: '/shows/Other/Season 2/Other.S02E01.mkv', dur: 2700 });
+    covers.stopLookingUp(s1.scope, true);
+    search.mockResolvedValue([]);
+    covers.lookAgain(s2);
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+  });
+
   it('forgetting a series’ last card takes its cover, and the undo puts it back', () => {
     const ep = { id: '/shows/Show/Season 1/Show.S01E01.mkv', path: '/shows/Show/Season 1/Show.S01E01.mkv', dur: 2700 };
     const scope = covers.subjectOfItem(ep).scope;

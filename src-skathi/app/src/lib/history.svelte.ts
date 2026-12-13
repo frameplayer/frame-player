@@ -1092,6 +1092,9 @@ export function onFinished(hook: (path: string) => void) {
 /// module, so the call cannot go the other way).
 const enteredHooks: ((path: string, dur: number) => void)[] = [];
 
+/// The files `enteredHooks` were told of in this run.
+const enteredThisRun = new Set<string>();
+
 export function onEntered(hook: (path: string, dur: number) => void) {
   enteredHooks.push(hook);
 }
@@ -1106,7 +1109,10 @@ function noteSeen(id: string, path: string, pos: number, dur: number, title: str
   }
   if (isSong(path, dur)) return;
   const map = seenLoad();
-  if (!(id in map)) for (const hook of enteredHooks) hook(path, dur);
+  // New to the history, or first played in this run: a cover that failed or expired is asked again
+  // when the file is played, never because of a launch (the hook's own checks skip a decided one).
+  if (!(id in map) || !enteredThisRun.has(id)) for (const hook of enteredHooks) hook(path, dur);
+  enteredThisRun.add(id);
   map[id] = { ts: Date.now(), pos, dur, title: title || map[id]?.title, src: path, done };
   entriesSave(SEEN_KEY, map, seenLimit());
 }

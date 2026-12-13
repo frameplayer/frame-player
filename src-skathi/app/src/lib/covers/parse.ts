@@ -284,7 +284,8 @@ export function skipReason(arg: {
   if (arg.audio) return 'audio';
   if (arg.private) return 'private';
   const stem = stemOf(arg.path, arg.bare);
-  const words = ` ${foldName(spaced(stem)).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  // Brackets opened, not dropped: `Dune.2021.[sample]` is a sample as surely as `Dune.2021.sample`.
+  const words = ` ${foldName(spaced(stem.replace(/[[\]{}]/g, ' '))).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
   const near = arg.folders.slice(0, 2).map((f) => ` ${foldName(spaced(f)).replace(/[^\p{L}\p{N}]+/gu, ' ')} `);
   if (MARKERS.some((m) => words.includes(` ${m} `) || near.some((f) => f.trim() === m))) return 'marker';
   if (CAMERA.test(stem.trim()) || SCREEN.test(stem)) return 'camera';

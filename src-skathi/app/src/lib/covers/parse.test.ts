@@ -87,6 +87,10 @@ describe('skipReason', () => {
     expect(skip('/Users/anna/Interstellar.mkv', 169 * 60)).toBeNull();
   });
 
+  it('sends nothing for a sample in brackets', () => {
+    expect(skip('/Users/anna/Films/Dune.2021.[sample].mkv', 60)).toBe('marker');
+  });
+
   it('keeps a title of digits that has a year beside it, and not a bare number', () => {
     expect(skip('/Users/anna/Films/1917.2019.1080p.mkv', 119 * 60)).toBeNull();
     expect(skip('03.mkv', 3000)).toBe('thin');
