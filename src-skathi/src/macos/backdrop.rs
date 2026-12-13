@@ -187,9 +187,9 @@ static LAST_PRESENT: AtomicU64 = AtomicU64::new(0);
 static LAST_KICK: AtomicU64 = AtomicU64::new(0);
 /// The size of the frame the picture keeps (w << 32 | h).
 static KEPT_SIZE: AtomicU64 = AtomicU64::new(0);
-/// The last frames handed over and their widths in device px (`width_of`): which window a page frame's
-/// picture was drawn for. A few are enough: a page frame takes one of the last two or three.
-static WIDTHS: Mutex<[(u64, u32); 8]> = Mutex::new([(0, 0); 8]);
+/// The last frames handed over and the size of the drawable each was copied from, in device px (`size_of`): which
+/// window a page frame's picture was drawn for. A few are enough: a page frame takes one of the last two or three.
+static SIZES: Mutex<[(u64, (u32, u32)); 8]> = Mutex::new([(0, (0, 0)); 8]);
 /// The picture frame the last page frame composited (`LayerFrame.picture`), 0 for none.
 static TAKEN: AtomicU64 = AtomicU64::new(0);
 /// The picture frame handed over last while read; 0 after an unread one.
@@ -325,14 +325,16 @@ pub fn page_submitted(page: u64, taken: Option<u64>, target_ns: Option<u64>) {
     }
 }
 
-/// The width in device px of picture frame `frame`, if it is one of the last handed over.
-pub fn width_of(frame: u64) -> Option<u32> {
-    WIDTHS.lock().unwrap().iter().find(|(f, _)| *f == frame && frame != 0).map(|(_, w)| *w)
+/// The size in device px of the drawable picture frame `frame` was copied from, if it is one of the last handed over.
+pub fn size_of(frame: u64) -> Option<(u32, u32)> {
+    SIZES.lock().unwrap().iter().find(|(f, _)| *f == frame && frame != 0).map(|(_, s)| *s)
 }
 
-/// The width of the frame the picture keeps (0 before the first): what a page frame drawn now composites.
-pub fn kept_width() -> u32 {
-    (KEPT_SIZE.load(Ordering::Relaxed) >> 32) as u32
+/// The size of the drawable the frame the picture keeps was copied from ((0, 0) before the first): what a page frame
+/// drawn now composites.
+pub fn kept_size() -> (u32, u32) {
+    let s = KEPT_SIZE.load(Ordering::Relaxed);
+    ((s >> 32) as u32, s as u32)
 }
 
 /// A backdrop reads the picture now: page frames composite it under the glass.
@@ -455,8 +457,8 @@ fn hand_over(picture: &skathi::SurfaceHandle, cb: *mut c_void, texture: *mut c_v
             LAST_HAND.store(crate::child::ms().to_bits(), Ordering::Relaxed);
             KEPT_SIZE.store((u64::from(w) << 32) | u64::from(h), Ordering::Relaxed);
             {
-                let mut widths = WIDTHS.lock().unwrap();
-                widths[(p.frame % 8) as usize] = (p.frame, w);
+                let mut sizes = SIZES.lock().unwrap();
+                sizes[(p.frame % 8) as usize] = (p.frame, (w, h));
             }
             HAS_FRAME.store(true, Ordering::Release);
             Some((p.frame, p.release, (w, h), hdr != 0))

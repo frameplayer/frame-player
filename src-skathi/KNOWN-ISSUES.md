@@ -4432,11 +4432,12 @@ over then is of the size mpv drew at before it, and the page's first frame after
 those before mpv's first present at the new size has been copied.
 
 **Fix (child.rs `show_when_drawn`).** At the thaw the page stays hidden until one of its frames has composited a
-picture as wide as the window's new content in device px (backdrop.rs keeps the widths of the last eight frames
-handed over, `width_of`), or a frame that composited none; 150 ms at most. It is shown at once when nothing reads the
-picture (the bar is away: fullscreen, a start) or the kept picture is already of that width (the way out of the mini
+picture of the window's new content size in device px, both sides within 2 px (backdrop.rs keeps the drawable sizes
+of the last eight frames handed over, `size_of`; both, as a fit limited by the screen's width changes only the
+height), or a frame that composited none; 150 ms at most. It is shown at once when nothing reads the
+picture (the bar is away: fullscreen, a start) or the kept picture is already of that size (the way out of the mini
 player draws at its end size from the start). A transition that begins while a show waits cancels it.
-`FPUI_SHOW_WAIT=0` is the old behaviour; `FPUI_FS_LOG` prints `page held until a picture N px wide` and `page shown
+`FPUI_SHOW_WAIT=0` is the old behaviour; `FPUI_FS_LOG` prints `page held until a picture of WxH` and `page shown
 (why)`.
 
 **After (measured, the same setup).** 4:3, 2.39:1, 9:16 and 16:9 opened in turn, and 4:3 again over a paused film:
@@ -4473,8 +4474,9 @@ the page's `object-fit: contain`; picture 93, the first from a 1644x1233 chain, 
 At a way's end the chain is made at the box's size at the next turn (`chain_now`), not `SETTLE` later: nothing moves
 the box after a way. And while the glass reads the picture, the cover stays past the page's first frame at the end
 size until a page frame has composited a picture handed over from a chain of the box's shape (the backdrop keeps the
-first picture of each shape; a pixel or two of rounding is the same shape), or a frame that composited none, or 150
-ms; it then comes down with a commit of ours, so the frame that took the picture is the one shown. A way that keeps
+first picture of each shape, measured from the run's first chain; a pixel or two of rounding is the same shape), or a
+frame that composited none, or 150 ms (a timer of its own, so a cover with no page frame after it still comes down; a
+later way or one-step change drops the wait and its early chain); it then comes down with a commit of ours, so the frame that took the picture is the one shown. A way that keeps
 its shape (the mini player's) finds its picture at once. `FPUI_FIT_PICTURE=0` is the old behaviour; `FPUI_FS_LOG`
 prints `fit cover held` and `fit cover off` (with the picture, and `(limit)` when it ran out), `FPUI_GLASS_LOG` the
 same and each chain shape's first picture.

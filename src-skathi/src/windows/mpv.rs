@@ -1856,8 +1856,10 @@ impl SkVisual {
             return;
         }
         self.jumped = Some((Instant::now(), 0));
-        // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it.
+        // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it; the
+        // chain keeps its `SETTLE` after this change.
         self.fit_pic = None;
+        self.chain_now = false;
         // Only for a change of size the eye reads as another layout (the mini player's way in and out, a maximize
         // or a restore): the steps of a glide are a few pixels each, with a page frame behind each of them, and a
         // cover put up and taken down at every step would blink the controls.
@@ -1926,8 +1928,10 @@ impl SkVisual {
         self.morph = Some(chain);
         self.jumped = None;
         self.jumping = None;
-        // A wait for the last way's picture (`fit_pic`) is that way's: this one has the cover until its own end.
+        // A wait for the last way's picture (`fit_pic`) and its chain made at once (`chain_now`) are that way's: this
+        // one has the cover until its own end, and its own chain.
         self.fit_pic = None;
+        self.chain_now = false;
         self.cover_show(hwnd);
         self.apply(true);
         crate::rz::fs(|| format!("morph begin [0, 0, {cw}, {ch}] chain {:?} for {chain:?}", self.chain_size));
@@ -1988,6 +1992,16 @@ impl SkVisual {
                 false
             }
         }
+    }
+
+    /// `FIT_PICTURE_HOLD` after the wait that began at `since`: the cover comes down if that wait still holds it, page
+    /// frame or not.
+    unsafe fn fit_picture_deadline(&mut self, since: Instant) {
+        if self.fit_pic != Some(Some(since)) || self.morph.is_some() || self.jumped.is_some() {
+            return;
+        }
+        crate::rz::fs(|| "fit cover: its limit passed with no page frame to end it".to_string());
+        self.fit_picture_done(None);
     }
 
     /// A page frame went out while the cover waits for the glass's picture (`fit_pic`): it ends once a frame composited
@@ -2414,8 +2428,19 @@ impl skathi::Layer for SkVideoLayer {
         if s.jumped.is_some() && bounds.is_some() && s.bounds.is_some() {
             if bounds == s.bounds {
                 s.jumped = None;
+                let armed = s.fit_pic == Some(None);
                 if !s.fit_picture_hold() {
                     unsafe { s.cover_hide() };
+                } else if let (true, Some(Some(since))) = (armed, s.fit_pic) {
+                    // The limit as a deadline of its own: should no page frame come after this one (a paused picture,
+                    // nothing moving), the cover still comes down once it has passed.
+                    let sk = self.0.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(FIT_PICTURE_HOLD + Duration::from_millis(2));
+                        if let Ok(mut s) = sk.lock() {
+                            unsafe { s.fit_picture_deadline(since) };
+                        }
+                    });
                 }
             } else if !unsafe { s.jump_settled(false) } {
                 crate::rz::fs(|| format!("place {bounds:?} kept aside: the box is {:?} (jump)", s.bounds));
