@@ -4363,7 +4363,6 @@ In every run the page had `idle 1` and, in this build, `cursor hidden`. **Not ch
 arrow back (AppKit's own contract for this call), a pointer over the settings' or a menu's window, native
 fullscreen, the mini player, macOS 27.
 
-<<<<<<< HEAD
 ## 106. The glass bar's two ends black for a moment when the window takes a new film's shape (macOS)
 
 **Reported** (by eye, beta.95): with the glass bar, the left and right ends of the bar were black for an instant
@@ -4397,13 +4396,12 @@ page frames after it all took pictures of the new width (5 of 5 ways). Fullscree
 shown at the thaw, nothing reading. The recording: the bar comes up with its glass over the film, no dark end. The
 controls come back those 28 to 45 ms later than before; the picture is on screen throughout.
 
-**Not checked.** Windows: its way (windows/morph.rs) covers the page until its first frame at the end size, and
-whether that frame's glass composites a picture of the old size was not measured. The mini player's ways and a
-pinch with the bar up.
-=======
+**Not checked.** The mini player's ways and a pinch with the bar up. Windows has the same defect, longer, with a
+cause of its own: entry 107.
+
 ## 107. The glass bar wrong for 150 ms when the window takes a new film's shape (Windows)
 
-**Seen**: entry 106 on a Mac (on its own branch) left Windows unmeasured: its way (`windows/morph.rs`, entry 84)
+**Seen**: entry 106 on a Mac left Windows unmeasured: its way (`windows/morph.rs`, entry 84)
 covers the page until its first frame at the end size (`Cover`, entry 80), and whether that frame's glass composites a
 picture of the old size had not been checked.
 
@@ -4443,4 +4441,3 @@ before it). The fits to 9:16 and back to 16:9 end a pixel or two off the shape, 
 more step 19-49 ms after the way (client 1069x1898 to 1069x1900, 1899x1069 to 1899x1068; every run, both builds);
 4:3 and 2.39:1 end where they stay. **Not checked**: the mini player's ways and a maximize with the bar up (the hold
 applies to every host way; a one-step change is untouched), a second display, an SDR desktop.
->>>>>>> 8b41d41b (v2: the glass bar's ends no longer flash black when the window takes a film's shape (Windows))
