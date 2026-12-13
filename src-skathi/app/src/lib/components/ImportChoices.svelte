@@ -39,6 +39,17 @@
   /// A copy that failed opens them: what could not be copied is chosen there.
   let opened = $state(false);
   const expanded = $derived(!compact || opened || importV1.failed === 'copy');
+  /// The line is there only with switches to fold: with none (nothing found, version 1 running, read
+  /// or nothing new) nothing is folded, the folder chooser included.
+  const foldable = $derived(
+    compact &&
+      !!importV1.source &&
+      !importV1.waiting &&
+      !importV1.reading &&
+      !importV1.kept &&
+      importV1.failed !== 'read' &&
+      importV1.offered.length > 0,
+  );
 
   const summary = $derived.by(() => {
     const total = importV1.offered.length;
@@ -122,7 +133,7 @@
       <p class="im-note">{t('onb.import_one_way')}</p>
     {/if}
   {/if}
-  {#if IS_WINDOWS && !importV1.busy && expanded}
+  {#if IS_WINDOWS && !importV1.busy && (expanded || !foldable)}
     <button class="im-choose" onclick={() => void choose()}>{t('onb.import_choose')}</button>
     {#if notACopy}<p class="im-note" role="status">{t('onb.import_not_a_copy')}</p>{/if}
   {/if}
