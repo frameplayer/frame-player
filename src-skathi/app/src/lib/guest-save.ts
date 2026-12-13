@@ -385,7 +385,10 @@ async function keepBatch(batch: Batch): Promise<void> {
     guestValues.note(held, before);
     guard();
   }
-  // What was watched in the other window is on the start screen of this one.
+  // What was watched in the other window is on the start screen of this one, and what is read from
+  // the stores on screen (a torrent's film) is read again (`history.stores`), whatever the window
+  // wrote or erased there.
+  if (watched) history.stores++;
   if (watched && history.prefs.enabled) void loadRecent();
 }
 

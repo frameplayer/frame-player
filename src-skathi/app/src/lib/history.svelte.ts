@@ -967,6 +967,9 @@ export async function refreshTorrentRoot() {
   const was = knownTorrentRoot();
   const newlyConfirmed = confirmedRoot !== root;
   confirmedRoot = root;
+  // Under a whitelist the torrents' record reads as empty until the folder is confirmed: what is
+  // read from it on screen is read again now (`history.stores`).
+  if (newlyConfirmed) history.stores++;
   if (root === was) {
     // The written-down folder confirmed: the host may judge by it now, and a purge marked while
     // waiting for that runs.
