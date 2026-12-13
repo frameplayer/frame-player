@@ -483,7 +483,7 @@ rewrite() {
   done < <(deps_of "$f")
   while read -r rp; do
     [ -n "$rp" ] && install_name_tool -delete_rpath "$rp" "$f" 2>/dev/null
-  done < <(otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;sub(/^[[:space:]]*path /,"");sub(/ [(]offset [0-9]+[)]$/,"");print}')
+  done < <(otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;print $2}')
   install_name_tool -add_rpath "$2" "$f"
   codesign --force --sign - "$f" 2>/dev/null
 }
@@ -532,7 +532,7 @@ for f in "$out_lib"/*.dylib "$out_ff/bin/ffmpeg"; do
       *) echo "  ✗ $name links $d" >&2; bad=1 ;;
     esac
   done < <(deps_of "$f")
-  rpaths="$(otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;sub(/^[[:space:]]*path /,"");sub(/ [(]offset [0-9]+[)]$/,"");print}' | tr '\n' ' ')"
+  rpaths="$(otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;print $2}' | tr '\n' ' ')"
   case "$name" in ffmpeg) want="@executable_path/lib " ;; *) want="@loader_path " ;; esac
   [ "$rpaths" = "$want" ] || { echo "  ✗ $name run paths: $rpaths" >&2; bad=1; }
   minos="$(otool -l "$f" | awk '/cmd LC_BUILD_VERSION/{w="minos"} /cmd LC_VERSION_MIN_MACOSX/{w="version"} w!="" && $1==w {print $2; exit}')"

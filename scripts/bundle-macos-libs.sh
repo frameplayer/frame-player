@@ -71,7 +71,7 @@ rel_deps_of() {
         case "$d" in
           @loader_path/*) [ -f "$dir/$name" ] && echo "$dir/$name" ;;
           @rpath/*)
-            otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;sub(/^[[:space:]]*path /,"");sub(/ [(]offset [0-9]+[)]$/,"");print}' | while read -r rp; do
+            otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;print $2}' | while read -r rp; do
               case "$rp" in
                 @loader_path*) rp="$dir${rp#@loader_path}" ;;
                 @*) continue ;;
@@ -183,7 +183,7 @@ for f in "$lib_dir"/*.dylib; do
   # saved by library validation, which rejects the foreign copies and lets dyld
   # fall through; an ad-hoc build has no such guard. Relative ones go too:
   # LuaJIT's `@loader_path/../../../../lib` points outside the bundle.
-  otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;sub(/^[[:space:]]*path /,"");sub(/ [(]offset [0-9]+[)]$/,"");print}' | while read -r rp; do
+  otool -l "$f" | awk '/cmd LC_RPATH/{getline;getline;print $2}' | while read -r rp; do
     install_name_tool -delete_rpath "$rp" "$f" 2>/dev/null || true
   done
   install_name_tool -add_rpath "@loader_path" "$f"
