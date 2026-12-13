@@ -13,6 +13,7 @@
  * so the shell never has to import the settings sheet or the OSC menus.
  */
 
+import { beforeQuit } from './before-quit';
 import {
   currentMonitor,
   mainWindow,
@@ -1004,7 +1005,8 @@ export function closeWindow() {
   // video frame alive into the DWM close animation.
   flushPosition();
   for (const hook of closing) hook();
-  void mainWindow.destroy();
+  // After what must be said first (before-quit.ts: a bounded wait, and nothing where nothing is owed).
+  void beforeQuit().then(() => mainWindow.destroy());
 }
 
 export function startResize(

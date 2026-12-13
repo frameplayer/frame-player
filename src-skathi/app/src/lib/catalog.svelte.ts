@@ -36,6 +36,7 @@ import { type CatalogArt, pickCatalogArt } from './torrent/catalog-art';
 import { player } from './player.svelte';
 import { magnetFor } from './source';
 import { preferred, viaMirror } from './mirror';
+import { matchNamed, type NamedTitle } from './catalog-match';
 
 /// No indexer is compiled in. Where the catalog looks when the viewer has named
 /// nowhere is asked for at runtime — see `suggested` and `catalog_config`.
@@ -325,6 +326,9 @@ class Catalog {
 
   /// The title whose page is open, or null while the grid is.
   picked = $state<CatalogDetails | null>(null);
+  /// The panel was raised at this title from outside (`openNamedTitle`), not from its own grid:
+  /// leaving the title's page leaves the panel, back to where the viewer came from.
+  direct = $state(false);
   /// Which season the release list is filtered to. Null for a film, and for a
   /// series it starts at the first season rather than at "all": a season pack
   /// list mixed with nine per-episode lists is unreadable.
@@ -435,6 +439,13 @@ export const catalog = new Catalog();
 /// narrower second one would leave the grid permanently showing the wrong list.
 const searches = latest();
 const releaseReads = latest();
+
+/// The words in the field are not the viewer's own: something else named a title
+/// (`openNamedTitle`). The next opening of the panel by itself starts without them.
+let foreignQuery = false;
+/// What whoever raised the panel at a title wants done when a release of it is
+/// handed to the torrent client: their own sheet under this one has to go too.
+let onHandedOver: (() => void) | null = null;
 
 // ---- The setting ----------------------------------------------------------
 
@@ -692,9 +703,18 @@ export function setCatalogEnabled(on: boolean) {
 export async function openCatalog() {
   catalog.open = true;
   catalog.picked = null;
+  catalog.direct = false;
+  onHandedOver = null;
   catalog.tracks = {};
   catalog.releases = [];
   catalog.releasePhase = 'idle';
+  // A name that was looked up for the viewer is not a search of theirs to come back to.
+  if (foreignQuery) {
+    foreignQuery = false;
+    catalog.query = '';
+    catalog.results = [];
+    catalog.phase = 'idle';
+  }
 
   // **Set before the first `await`, not after it.** The panel is on screen the
   // moment `open` flips, and `idle` renders the "start typing" placeholder —
@@ -710,6 +730,36 @@ export async function openCatalog() {
   // load in front of content that is already there would be its own flash.
   if (!catalog.trending.length && !catalog.query.trim()) catalog.phase = 'loading';
 
+  await readService();
+  if (!catalog.hasMeta || catalog.trending.length) {
+    // Unconditionally, because the phase set above is now `loading` rather than
+    // `idle` — the old guard tested for `idle` and would leave the skeletons up
+    // for good on the path where there is nothing to fetch. Nothing is loading
+    // on either branch here: the trending list is already in hand, or there is
+    // no metadata service to ask.
+    catalog.phase = 'ready';
+    return;
+  }
+  const run = searches.begin();
+  catalog.phase = 'loading';
+  try {
+    const list = await viaProxy(
+      (proxy) => catalogTrending<CatalogItem[]>({ proxy, locale: locale() }),
+      networkFailure,
+    );
+    if (run.stale) return;
+    catalog.trending = list;
+    catalog.phase = 'ready';
+  } catch (e) {
+    if (run.stale) return;
+    catalog.phase = 'failed';
+    catalog.error = describe(e);
+  }
+}
+
+/// What every opening of the panel asks before anything else: what the service
+/// says about the catalog today, and whether it answers at all.
+async function readService() {
   // Asked on **every** opening rather than once per session: a configuration
   // change has to reach a player that is already running, and somebody who
   // leaves the app open for a week would otherwise be on last week's answer.
@@ -735,30 +785,104 @@ export async function openCatalog() {
   // Only an answer counts: a failed configuration read leaves `suppressed` false, which is a
   // default, not the operator saying the catalog may run — and it withdraws an earlier answer.
   catalog.configRead = !!config?.read;
-  if (!catalog.hasMeta || catalog.trending.length) {
-    // Unconditionally, because the phase set above is now `loading` rather than
-    // `idle` — the old guard tested for `idle` and would leave the skeletons up
-    // for good on the path where there is nothing to fetch. Nothing is loading
-    // on either branch here: the trending list is already in hand, or there is
-    // no metadata service to ask.
+}
+
+/**
+ * Raise the panel at one title that something outside the catalog named — a
+ * plugin's list, which knows a film by its names and its year and nothing else.
+ *
+ * The name is looked up as a typed query is, by the same service and under the
+ * same switch, and the answer that *is* the named title (`matchNamed`: the name
+ * and the year, never the first answer on trust) is opened as if it had been
+ * pressed in the grid. The name the film was made under is asked first, being
+ * the one fewest other films share, and the viewer's-language one after it.
+ *
+ * **The panel comes up only once the lookup has an answer, and on the title's
+ * page.** Raised at once, it showed its search field and the grid of what was
+ * found for a moment before the page replaced them: a step the viewer never
+ * took, flashing past. Until then the caller shows the press as pending (the
+ * plugin's call waits on this). When no answer is that title the panel comes up
+ * on what was found, with the words in its field, for the viewer to pick from:
+ * a wrong film's releases shown with confidence would be worse than a list to
+ * choose from.
+ *
+ * `still` is asked before the panel comes up: the viewer may have left the place
+ * they pressed in while the lookup ran. `played` is called when a release of it
+ * is handed to the torrent client, so the caller's own sheet does not stand over
+ * what that raises.
+ */
+export async function openNamedTitle(named: NamedTitle, arrival: { played?: () => void; still?: () => boolean } = {}) {
+  const names = [...new Set([named.original.trim(), named.title.trim()].filter(Boolean))];
+  if (!names.length) return;
+  const run = searches.begin();
+  const wanted = () => !run.stale && (arrival.still?.() ?? true);
+
+  /// The panel, as it comes up for this title: never with a page of the viewer's own behind it.
+  const raise = (query: string) => {
+    catalog.picked = null;
+    catalog.direct = false;
+    catalog.season = null;
+    catalog.tracks = {};
+    catalog.releases = [];
+    catalog.releasePhase = 'idle';
+    catalog.query = query;
+    catalog.results = [];
+    catalog.error = null;
+    foreignQuery = true;
+    onHandedOver = arrival.played ?? null;
+  };
+
+  await readService();
+  if (!wanted()) return;
+  // Without the metadata service there are no titles to match: the name goes to
+  // the release search as typed words do. A catalog the service has stopped says
+  // so itself.
+  if (catalog.suppressed || !catalog.hasMeta) {
+    raise(names[0]);
     catalog.phase = 'ready';
+    catalog.open = true;
+    if (!catalog.suppressed) await runSearch();
     return;
   }
-  const run = searches.begin();
-  catalog.phase = 'loading';
+
+  let shown: CatalogItem[] = [];
+  let query = names[0];
+  let match: CatalogItem | null = null;
   try {
-    const list = await viaProxy(
-      (proxy) => catalogTrending<CatalogItem[]>({ proxy, locale: locale() }),
-      networkFailure,
-    );
-    if (run.stale) return;
-    catalog.trending = list;
-    catalog.phase = 'ready';
+    for (const name of names) {
+      const list = await viaProxy(
+        (proxy) => catalogSearch<CatalogItem[]>({ proxy, query: name, locale: locale() }),
+        networkFailure,
+      );
+      if (run.stale) return;
+      match = matchNamed(list, named);
+      // What the viewer is left with when nothing matches: the first name's
+      // answers, or the first that had any.
+      if (match || !shown.length) {
+        shown = list;
+        query = name;
+      }
+      if (match) break;
+    }
   } catch (e) {
-    if (run.stale) return;
+    if (!wanted()) return;
+    raise(names[0]);
     catalog.phase = 'failed';
     catalog.error = describe(e);
+    catalog.open = true;
+    return;
   }
+  if (!wanted()) return;
+  raise(query);
+  catalog.results = shown;
+  catalog.phase = 'ready';
+  if (match) {
+    catalog.direct = true;
+    // The title's page before the panel is up, so the first thing drawn is the
+    // page: `pickTitle` puts the title in place before it asks for anything.
+    void pickTitle(match);
+  }
+  catalog.open = true;
 }
 
 /**
@@ -907,15 +1031,20 @@ export async function reloadReleases() {
  */
 export function closeCatalog() {
   catalog.open = false;
+  catalog.direct = false;
+  onHandedOver = null;
 }
 
-/// Back to the grid from a title's page.
+/// Back to the grid from a title's page — or, from a title the panel was raised
+/// at (`direct`), out of the panel: there is no grid of the viewer's behind it.
 export function closeTitle() {
+  const direct = catalog.direct;
   catalog.picked = null;
   catalog.releases = [];
   catalog.releasePhase = 'idle';
   catalog.season = null;
   catalog.tracks = {};
+  if (direct) closeCatalog();
 }
 
 /**
@@ -943,7 +1072,9 @@ export async function playRelease(release: Release, close: () => void) {
       showOsd(t('catalog.torrent_failed'), { sub: describe(e) });
       return;
     }
+    const handedOver = onHandedOver;
     close();
+    handedOver?.();
     // **Raised before the magnet is handed over, not after.** Closing the panel
     // leaves the start screen with nothing happening on it, while resolving a
     // magnet is a DHT lookup — measured elsewhere in this project at 1.5 to 10

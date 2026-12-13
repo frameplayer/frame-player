@@ -30,6 +30,7 @@ import {
   frameStepNoteRestart,
 } from './frame-step.svelte';
 import { flushPosition, maybeRecordPosition, rememberTitle } from './history.svelte';
+import { pluginFileLoaded, pluginPropertyChanged } from './plugins/playback.svelte';
 import { t } from './i18n.svelte';
 import {
   cancelLoadFailure,
@@ -182,6 +183,9 @@ export const playerHooks: PlayerHooks = {
 /// business: the seekbar knob, the taskbar, the start screen, the title
 /// slide. Runs after the mirror is updated, so `player.x` is already fresh.
 function onPlayerProperty(name: ObservedName) {
+  // A plugin's film: its plugin is told what it does (plugins/playback.svelte.ts). Before the rest,
+  // which lets go of the file's position when the file goes.
+  pluginPropertyChanged(name);
   switch (name) {
     case 'pause':
       if (player.paused && USE_STEP_ENGINE && !step.on) schedulePrewarm();
@@ -310,6 +314,7 @@ async function checkReorder(pos: number, path: string | null) {
 
 function onFileLoaded() {
   noteFileOpened();
+  pluginFileLoaded();
   upNextFileLoaded();
   demoFileLoaded();
   curtainFileLoaded();

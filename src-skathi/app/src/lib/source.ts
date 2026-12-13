@@ -18,6 +18,7 @@
  * `/a/b.mkv`, so there is nothing to migrate.
  */
 
+import { isPluginRef, refOf } from './plugins/sources';
 import { isNetworkSource } from './player.svelte';
 
 /**
@@ -273,6 +274,11 @@ export function torrentFolderKey(infoHash: string): string {
  * from the transport would forget the film every session.
  */
 export function sourceId(src: string): string {
+  // A plugin's film is the plugin's key for it, whatever address it plays from today; and a
+  // reference is its own identity (plugins/sources.ts).
+  const own = refOf(src);
+  if (own) return own;
+  if (isPluginRef(src)) return src;
   const torrent = parseTorrentUrl(src);
   if (torrent) return torrentId(torrent.infoHash, torrent.index);
   if (!isNetworkSource(src)) return src;

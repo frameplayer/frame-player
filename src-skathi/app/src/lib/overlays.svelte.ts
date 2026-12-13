@@ -28,6 +28,8 @@ import { opening } from './open.svelte';
 import { menuLog } from './menu-log';
 import { loadChapters, loadTracks } from './player.svelte';
 import { ensureQueueTitles, loadPlaylist } from './playlist.svelte';
+import { answerPluginAsk, plugins } from './plugins/runtime.svelte';
+import { pluginSection, unwindPluginSection } from './plugins/section.svelte';
 import { clearReportDraft } from './report-draft.svelte';
 import { choosePlace } from './settings-place';
 import { canWindow, forcedPlace, requested, settingsAt, settingsHaveKey } from './settings-place.svelte';
@@ -100,7 +102,13 @@ class Overlays {
 
   /// A menu or a dialog is up.
   private over = $derived(
-    this.menu !== null || this.settingsSheet || catalog.open || net.ask !== null || cast.offer !== null,
+    this.menu !== null ||
+      this.settingsSheet ||
+      catalog.open ||
+      pluginSection.open !== null ||
+      (plugins.ask !== null && !this.settingsApart) ||
+      net.ask !== null ||
+      cast.offer !== null,
   );
 
   /// What can stand above onboarding's panel, for Escape to close first.
@@ -131,6 +139,8 @@ export function initOverlays() {
       overlays.settingsSheet ||
       home.series !== null ||
       catalog.open ||
+      pluginSection.open !== null ||
+      (plugins.ask !== null && !overlays.settingsApart) ||
       net.ask !== null ||
       cast.offer !== null;
   });
@@ -246,7 +256,9 @@ export function closeTopmost() {
   // nothing of theirs (the keys of both windows arrive in this one document).
   const apart = overlays.settingsApart;
   if (apart && settingsHaveKey()) {
-    if (overlays.licenses) overlays.licenses = false;
+    // A question about a plugin stands over the settings it was asked from; Escape is "no".
+    if (plugins.ask) answerPluginAsk(false);
+    else if (overlays.licenses) overlays.licenses = false;
     else if (overlays.report) closeReport();
     else if (!overlays.settingsOnKeys) closeSettings();
     return;
@@ -256,6 +268,12 @@ export function closeTopmost() {
   // time": the torrent still opens, only the route was being asked about.
   if (net.ask) {
     void answerVpnAsk('vpn', false);
+    return;
+  }
+  // A question about a plugin waits on its answer the same way; Escape is "no". With the settings
+  // in a window of their own it is that window's (above).
+  if (plugins.ask && !apart) {
+    answerPluginAsk(false);
     return;
   }
   // "Convert for the TV?" waits on its answer as the VPN question does; Escape is "no".
@@ -276,6 +294,8 @@ export function closeTopmost() {
     else closeCatalog();
     return;
   }
+  // A plugin's section: its page gives the one before it back, and its first page closes it.
+  if (unwindPluginSection()) return;
   if (opening.pick) {
     opening.pick = null;
     return;

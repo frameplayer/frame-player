@@ -59,6 +59,7 @@ docs/agent-context.md has the numbers. -->
 | `css.md` | The box model, the cascade between borrowed classes, and the rendering traps measured in both engines |
 | `frontend.md` | Where state lives and which way it may depend, the split, hotkeys, localisation, what is worth a test |
 | `build-and-release.md` | What ships inside the app, the LGPL/GPL obligations, signing on both platforms, the release workflow |
+| `plugins.md` | Version 2's plugins: where somebody else's code runs, what it may reach and show, what the player tells it |
 
 Each chapter's short form has the same name under `.claude/rules/`; `site.md`
 and `v2-host.md` there are the two without a chapter — the second is version 2's
@@ -76,6 +77,7 @@ host, whose whole is `src-skathi/README.md` and `src-skathi/KNOWN-ISSUES.md`.
 | `torrents.md` | Torrent streaming: piece priority from playback, what a partial file can be used for, casting one |
 | `subtitles-in-the-interface.md` | Drawing subtitles in the web view instead of mpv: the measurements (screenshots, latency, look), why ASS and image tracks stay with mpv, the costs, frame export and dragging |
 | `distribution.md` | Shipping: signing, Gatekeeper, SmartScreen, updates, stores |
+| `plugins.md` | Plugins (version 2): why a plugin runs in a worker with its globals stripped, why it describes its pages rather than drawing them, and the reference a plugin's author writes against (the package, the API, its versions) |
 
 A finding earns a line in `docs/rules/` when breaking it would break the player;
 it stays in `docs/` when its value is saving the next investigation. **The
@@ -169,6 +171,7 @@ are under "Commands" in its `.claude/rules/` file.
 | `scripts/`, `.github/workflows/`, `licenses/`, `patches/`, `.changeset/`, `changelog/`, `src-tauri/src/{update,portable,webview2,libmpv_load}.rs` | Build, signing, release, the notices, the Windows update, portable copies | build-and-release |
 | `site/` | The landing page, its own bun project | site |
 | `src-skathi/app/src/{lib,routes}/`, `src-skathi/app/src/app.css` | **Version 2's page**: the same file names as `src/`, a separate copy | the chapter of the same file in `src/`, where it says "Two generations"; v2-host |
+| `src-skathi/src/plugins/`, `src-skathi/src/plugins_module.rs`, `src-skathi/app/src/lib/plugins/`, `src-skathi/app/src/lib/components/plugins/` | **Version 2's plugins**: packages of somebody else's code, their sandbox, what they may reach and show | plugins |
 | `src-skathi/src/`, `src-skathi/app/src/{host,shell,dev}/`, `src-skathi/{scripts,patches,lua,shaders,icons,dmg}/` | **Version 2's host**, the layer the page reaches it through, what stands around the page, the developer drivers, its build | v2-host |
 
 ## Critical gotchas (violating these causes crashes or subtle breakage)

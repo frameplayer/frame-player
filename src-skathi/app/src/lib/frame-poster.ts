@@ -62,7 +62,8 @@ import { torrentLocalPath } from '$host/torrents';
 
 import { onBeforeClose } from './before-close';
 import { isDemoSource } from './demo.svelte';
-import { historyClears, isPrivatePath, linkPostersOn, onPosterForgotten, posterRenewed, positionKept } from './history.svelte';
+import { isPluginRef, refOf } from './plugins/sources';
+import { history, historyClears, isPrivatePath, linkPostersOn, onPosterForgotten, posterRenewed, positionKept } from './history.svelte';
 import { PosterClock } from './frame-poster-plan';
 import { playback } from './playback.svelte';
 import { isNetworkSource, player } from './player.svelte';
@@ -103,7 +104,12 @@ export function initFramePosters() {
 /// What a frame of `path` is filed under as its source, or null when none is
 /// to be taken of it. A torrent's local file is null until looked up.
 function posterSource(path: string): string | null {
-  if (isDemoSource(path) || isPrivatePath(path)) return null;
+  if (isDemoSource(path)) return null;
+  // A plugin's film is filed under its reference, never its address (which is private), and
+  // behind the links' switch: it is a frame of something that came over the network.
+  const ref = refOf(path);
+  if (ref) return history.prefs.enabled && linkPostersOn() ? ref : null;
+  if (isPrivatePath(path)) return null;
   if (parseTorrentUrl(path)) {
     const local = torrentFile?.of === path ? torrentFile.path : null;
     // The file on disk is what is filed, so it is the one a folder's exclusion is asked about.
@@ -231,7 +237,7 @@ async function capture(path: string, pos: number, of: PosterClock, grabbed: () =
     const kept = await posterFromFrame({ id, source });
     // A link's switch turned off while Rust was filing it, or the history was
     // cleared: the purge has already run, and this poster is a picture of before it.
-    if (kept && ((isNetworkSource(source) && !linkPostersOn()) || historyClears() !== clearsAt)) {
+    if (kept && (((isNetworkSource(source) || isPluginRef(source)) && !linkPostersOn()) || historyClears() !== clearsAt)) {
       void forgetPoster({ id }).catch(() => {});
       return;
     }

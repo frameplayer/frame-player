@@ -12,6 +12,7 @@
 
 import { isGuestWindow } from '$host/new-window';
 import { isDemoSource } from './demo.svelte';
+import { isPluginRef, isPluginSource, parsePluginRef, pluginIsOn, pluginsKnown, refOf, refPrefixOf } from './plugins/sources';
 import { isAnnouncementSource } from './announce/played';
 
 /// Nobody's film: the demo, or a video an announcement played. Neither its place nor its title is kept.
@@ -919,7 +920,14 @@ function trustedTorrentRoot(): string | null {
 /// Mirror of the Rust `is_private` check (privacy.ts): excluded folders, then the
 /// whitelist; matching on a path component boundary (otherwise "/Movies" would
 /// swallow "/Movies2"), case-insensitive.
+///
+/// The address of a film a plugin opened is private whatever the folders say (`plugins/sources.ts`):
+/// it is a server of the viewer's own, often with a key in it. Answering here is what keeps it out of
+/// every store keyed by or derived from a path, every room and every television's title at once. The
+/// one thing kept of such a film is its card, which `persistPosition` files under the film's
+/// reference instead of its address.
 export function isPrivatePath(path: string): boolean {
+  if (isPluginSource(path)) return true;
   return isPrivateUnder(path, privacyRules());
 }
 
@@ -1098,19 +1106,27 @@ export function persistPosition(
   credits: number | null = creditsFrom(path),
 ) {
   // A demo is nobody's file: neither its place nor its made-up title is kept.
-  if (isPrivatePath(path) || notKept(path)) return;
+  if (notKept(path)) return;
+  // A plugin's film has a card of its own in "continue watching" and "recently watched", filed
+  // under its reference (plugins/sources.ts): which film of which plugin, its title, its place.
+  // Its address stays private (`isPrivatePath`), so nothing but this is ever kept of it; the
+  // history's own switch is the only thing that says no.
+  const ref = refOf(path);
+  if (ref ? !history.prefs.enabled : isPrivatePath(path)) return;
   try {
     const map = positionsLoad();
     const id = sourceId(path);
+    // How it is opened again: for a plugin's film the reference, never the address.
+    const src = ref ?? path;
     const before = Object.keys(map);
     const finished = finishedAt(path, pos, dur, credits);
     if (finished) for (const hook of finishedHooks) hook(path);
-    if (startedAt(pos, dur)) noteSeen(id, path, pos, dur, title, finished);
+    if (startedAt(pos, dur)) noteSeen(id, src, pos, dur, title, finished);
     if (!positionKept(path, pos, dur, credits)) delete map[id];
     // The title is only overwritten by a real one: mpv reports `media-title` a
     // beat after the file opens, and a null in the meantime must not erase what
     // an earlier viewing recorded.
-    else map[id] = { pos, dur, ts: Date.now(), title: title || map[id]?.title, src: path };
+    else map[id] = { pos, dur, ts: Date.now(), title: title || map[id]?.title, src };
     const keys = Object.keys(map);
     if (keys.length > 300) {
       keys.sort((a, b) => map[a].ts - map[b].ts);
@@ -1258,7 +1274,9 @@ async function posterSource(item: RecentItem): Promise<string | null> {
     ).catch(() => null);
     return local?.path ?? null;
   }
-  return isNetworkSource(item.path) || item.missing ? null : item.path;
+  // A link and a plugin's film have no file to decode a frame from: the frame kept while they
+  // played is all there is (`posterSaved`, asked before this).
+  return isNetworkSource(item.path) || isPluginRef(item.path) || item.missing ? null : item.path;
 }
 
 /// Take entries off the list, with their pictures.
@@ -1282,6 +1300,10 @@ function dropRecent(gone: (item: RecentItem) => boolean) {
  * A file that is not there keeps its place, marked as missing: it can be found
  * again by hand (`relocateRecent`), and an unplugged drive comes back.
  */
+/// How long the start screen's list waits to learn which plugins are on (`pluginsKnown`): the list
+/// is one host call, a few milliseconds; this is the ceiling for a host that does not answer.
+const PLUGINS_WAIT_MS = 1500;
+
 export async function loadRecent() {
   const run = recentReads.begin();
   if (!history.prefs.enabled) {
@@ -1294,6 +1316,12 @@ export async function loadRecent() {
   const seen = Object.entries(seenLoad())
     .sort(([, a], [, b]) => b.ts - a.ts)
     .slice(0, seenLimit());
+  // A plugin's films are shown only while their plugin is on, and whether it is on is known a
+  // moment after the start: waited for, briefly, so the screen's first list is its last one.
+  if ([...Object.keys(positions), ...Object.keys(pins), ...seen.map(([id]) => id)].some(isPluginRef)) {
+    await pluginsKnown(PLUGINS_WAIT_MS);
+    if (run.stale) return;
+  }
   const seenOf = new Map(seen);
   prunePostersNow();
   const was = new Map(history.recent.map((r) => [r.id, r]));
@@ -1329,6 +1357,9 @@ export async function loadRecent() {
   ]
     // Both the identity and how it is opened: either may lie in an excluded folder.
     .filter((r) => !isPrivatePath(r.path) && !isPrivatePath(r.id))
+    // A film of a plugin that is off (or gone) is not shown: nothing could open it. Its record
+    // stays, and the card is back when the plugin is switched on again.
+    .filter((r) => !isPluginRef(r.id) || pluginIsOn(parsePluginRef(r.id)?.plugin ?? ''))
     .sort((a, b) => b.ts - a.ts);
   // **Verified before it is published**, as far as the screen can show: a card
   // that turns grey a moment after it appeared is a screen that moves. Only
@@ -1452,8 +1483,14 @@ function posterAllowed(item: RecentItem, token: PosterToken): boolean {
   if ((posterRevision.get(item.id) ?? 0) !== token.revision || token.clears !== clears) return false;
   if (token.exclusions !== exclusions) return false;
   if (isPrivatePath(item.path) || isPrivatePath(item.id)) return false;
-  const link = isNetworkSource(item.path) && !parseTorrentUrl(item.path);
-  return !link || (linkPostersOn() && token.switches === linkSwitches);
+  return !framedOverNetwork(item.path) || (linkPostersOn() && token.switches === linkSwitches);
+}
+
+/// Whether a card's picture is a frame of something that came over the network, which the switch
+/// for links' posters governs: a link, and a plugin's film (filed under its reference). A torrent's
+/// file plays from a loopback address and is a file on this disk.
+function framedOverNetwork(path: string): boolean {
+  return (isNetworkSource(path) && !parseTorrentUrl(path)) || isPluginRef(path);
 }
 
 function posterCovers(done: { width: number; wide: boolean } | undefined, ask: { width: number; wide: boolean }): boolean {
@@ -2180,6 +2217,19 @@ export function purgeTorrentHistory(infoHash: string) {
   void loadRecent();
 }
 
+/**
+ * Forget everything recorded about a plugin's films: the plugin was removed, and a card nothing can
+ * open is a record of what was watched with no use left. An id-shaped question, as a torrent's is:
+ * every film of one plugin is filed under `plugin://<its id>/`.
+ */
+export function purgePluginHistory(plugin: string) {
+  const prefix = refPrefixOf(plugin);
+  const mine = (id: string) => id.startsWith(prefix);
+  purgeStores(mine);
+  dropRecent((item) => mine(item.id));
+  void loadRecent();
+}
+
 /** Drop a magnet from the recent-links list — part of forgetting a torrent. */
 export function forgetLink(url: string) {
   try {
@@ -2360,7 +2410,7 @@ export async function toggleLinkPosters() {
     // for a link's card may have read one before it went: moving its revision on keeps that
     // read (and a renewal) from installing it when it lands (`wantPosters`, `posterRenewed`).
     for (const item of history.recent) {
-      if (isNetworkSource(item.path) && !parseTorrentUrl(item.path)) {
+      if (framedOverNetwork(item.path)) {
         posterInvalidated(item.id);
         posterDone.delete(item.id);
         if (item.poster) URL.revokeObjectURL(item.poster);

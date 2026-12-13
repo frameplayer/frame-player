@@ -852,6 +852,61 @@ export function installSeq(): void {
           // catalog, one `[catalog-seq] chost` line. csearch:<text>: the query typed and run (`runSearch`),
           // cpick:<n>: the n-th title of the grid opened (`pickTitle`), clog: one `[catalog-seq]` line of the
           // page's catalog state (open with `open:catalog`).
+          // plugin:<what>: plugins, driven as the settings and a section's buttons drive them, each answered with a
+          // `[plugin-seq]` line. install=<path> a package or a folder installed, agreed to and switched on (the
+          // questions a viewer is asked are answered "yes" by the step itself: a test run's own plugin);
+          // open=<id>/<section> its section opened; type=<field>=<text> a field of the shown page filled;
+          // answer=yes|no the question on screen answered; go=<route> a page of the open section entered; search=<words> typed into its search; close
+          // the section closed; plog=<id> the plugin's own
+          // log; log the list, what runs, the shown page, the start screen's cards that are a plugin's films
+          // (and whether an address reached the history's stores) and what plays. A press is `clicktext:` on the page.
+          else if (act.startsWith('plugin:')) void Promise.all([import('$host/plugins'), import('$lib/plugins/runtime.svelte'), import('$lib/plugins/section.svelte'), import('$lib/plugins/api'), import('$lib/plugins/sources'), import('$lib/player.svelte'), import('$lib/history.svelte')]).then(async ([h, r, sec, api, src, pl, hist]) => {
+            const what = act.slice(7);
+            const say = (line: string) => console.log(`[plugin-seq] t=${Math.round(Number(at))} ${line}`);
+            try {
+              if (what.startsWith('install=')) {
+                const seen = await h.pluginsInspect({ path: what.slice(8) });
+                await h.pluginsInstall({ path: what.slice(8), hash: seen.plugin.hash });
+                await h.pluginsSetEnabled({ id: seen.plugin.id, on: true, hash: seen.plugin.hash });
+                await r.refreshPlugins();
+                say(`installed ${seen.plugin.id} ${seen.plugin.version} standing ${api.standingOf(r.pluginById(seen.plugin.id) ?? seen.plugin)}`);
+              } else if (what.startsWith('open=')) {
+                const [id, section] = what.slice(5).split('/');
+                sec.openPluginSection(id, section);
+                say(`opened ${id}/${section}`);
+              } else if (what.startsWith('type=')) {
+                const [field, ...text] = what.slice(5).split('=');
+                const page = sec.pluginSection.page;
+                if (page) page.values[field] = text.join('=');
+                say(`typed ${field} ${page ? 'ok' : 'no page'}`);
+              } else if (what.startsWith('answer=')) {
+                say(`answered ${r.plugins.ask?.kind ?? 'nothing'} ${what.slice(7)}`);
+                r.answerPluginAsk(what.slice(7) === 'yes');
+              } else if (what.startsWith('search=')) {
+                sec.setQuery(what.slice(7));
+                say(`searched ${what.slice(7)}`);
+              } else if (what.startsWith('go=')) {
+                sec.goTo(what.slice(3));
+                say(`went to ${what.slice(3)}`);
+              } else if (what === 'close') {
+                sec.closePluginSection();
+                say('closed');
+              } else if (what.startsWith('plog=')) {
+                for (const line of r.pluginLog(what.slice(5)).split('\n')) say(`plog ${line}`);
+              } else if (what === 'log') {
+                say(`list ${r.plugins.list.map((p) => `${p.id}:${api.standingOf(p)}:${r.plugins.running[p.id] ?? '-'}${r.plugins.failed[p.id] ? `:failed(${r.plugins.failed[p.id].stage} ${r.plugins.failed[p.id].error})` : ''}:origins[${p.origins.join(' ')}]`).join(' | ') || '-'}`);
+                const page = sec.pluginSection.page;
+                const v = page?.view;
+                const shape = !v ? '-' : v.kind === 'shelves' ? `shelves[${v.shelves.map((x) => `${x.title}:${x.items.length}`).join(';')}]` : v.kind === 'grid' ? `grid[${v.items.length}${v.more ? '+' : ''}]` : v.kind === 'list' ? `list[${v.items.length}${v.more ? '+' : ''}${v.numbered ? ' numbered' : ''};facts ${v.items[0]?.facts.map((f) => `${f.label}=${f.value || '-'}`).join('/') ?? '-'}]` : v.kind === 'detail' ? `detail[${v.title};buttons ${v.buttons.map((b) => b.label).join('/')};rows ${v.rows.length};tabs ${v.tabs.length};pickers ${v.pickers.length}]` : v.kind === 'form' ? `form[${v.fields.map((f) => `${f.id}:${f.type}`).join(';')};error ${v.error || '-'}]` : v.kind === 'message' ? `message[${v.title}|${v.text}]` : `unsupported[${v.was}]`;
+                say(`section ${sec.pluginSection.open ? `${sec.pluginSection.open.plugin}/${sec.pluginSection.open.section}` : '-'} stack ${sec.pluginSection.stack.map((x) => x.route).join('>') || '-'} loading ${page?.loading ? 1 : 0} error ${page?.error || '-'} view ${shape} images ${document.querySelectorAll('.pv-picture img').length} ask ${r.plugins.ask ? `${r.plugins.ask.kind}${r.plugins.ask.kind === 'origin' ? ` ${r.plugins.ask.origin}` : ''}` : '-'}`);
+                const playing = src.pluginSourceOf(pl.player.filePath);
+                say(`cards ${hist.history.recent.filter((x) => src.isPluginRef(x.id)).map((x) => `${x.title}@${Math.round(x.pos)}${x.seenOnly ? '(seen)' : ''}${x.poster ? '+frame' : ''}`).join(' | ') || '-'} stored ${Object.keys(JSON.parse(localStorage.getItem('frameplayer.positions') ?? '{}')).filter(src.isPluginRef).length} leak ${/https?:\/\/(?!127\.0\.0\.1:\d+\/t\/)/.test(`${localStorage.getItem('frameplayer.positions')}${localStorage.getItem('frameplayer.seen')}${localStorage.getItem('frameplayer.titles')}${localStorage.getItem('frameplayer.resume')}`) ? 'YES' : 'no'}`);
+                say(`playing ${playing ? `${playing.plugin} key ${playing.key} session ${playing.session}` : '-'} file ${pl.player.filePath ? 'yes' : 'no'} title ${pl.player.mediaTitle ?? '-'} time ${pl.player.timePos.toFixed(1)}/${pl.player.duration.toFixed(1)} paused ${pl.player.paused ? 1 : 0} positions ${Object.keys(JSON.parse(localStorage.getItem('frameplayer.positions') ?? '{}')).length} links ${localStorage.getItem('frameplayer.links') ? 1 : 0}`);
+              }
+            } catch (e) {
+              say(`failed ${what}: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          });
           else if (act.startsWith('chost:')) void import('$host/catalog').then(async (h) => {
             const [name, arg] = act.slice(6).split('|');
             const t0 = performance.now();
@@ -874,7 +929,7 @@ export function installSeq(): void {
             const grid = c.query.trim() ? c.results : c.trending;
             const p = c.picked;
             console.log(
-              `[catalog-seq] open=${c.open} phase=${c.phase} error=${c.error ?? '-'} hasMeta=${c.hasMeta} hasIndexer=${c.hasIndexer} suppressed=${c.suppressed} ` +
+              `[catalog-seq] open=${c.open} direct=${c.direct} phase=${c.phase} error=${c.error ?? '-'} hasMeta=${c.hasMeta} hasIndexer=${c.hasIndexer} suppressed=${c.suppressed} ` +
                 `trending=${c.trending.length} query=${JSON.stringify(c.query)} results=${c.results.length} ` +
                 `grid=${grid.slice(0, 4).map((i) => `${i.kind}:${i.id}:${JSON.stringify(i.title)}(${i.year ?? '-'})${i.poster ? '+poster' : ''}`).join(' ')} poster0=${m.posterUrl(grid[0]?.poster ?? null) ?? '-'} ` +
                 `picked=${p ? `${p.kind}:${p.id}:${JSON.stringify(p.title)}/${JSON.stringify(p.original_title)} seasons=[${p.seasons.join(' ')}] runtime=${p.runtime ?? '-'} genres=${JSON.stringify(p.genres)} overview=${p.overview.length}ch` : '-'} ` +

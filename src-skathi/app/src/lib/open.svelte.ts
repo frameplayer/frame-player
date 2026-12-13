@@ -22,6 +22,7 @@
  */
 
 import { isDemoSource } from './demo.svelte';
+import { isPluginRef, openPluginRef } from './plugins/sources';
 import { ytdlpInstall, ytdlpUpdate } from '$host/system';
 import { torrentClearCache, torrentForgetFiles, torrentSetDir } from '$host/torrents';
 import { open as pickPath } from '$host/dialogs';
@@ -1041,6 +1042,11 @@ export async function resetTorrentDir(): Promise<boolean> {
  * invisible from outside.
  */
 export async function openRecent(item: Pick<RecentItem, 'id' | 'path'>) {
+  // A plugin's film: its plugin is asked to play it again, which gets it a fresh address.
+  if (isPluginRef(item.id)) {
+    await openPluginRef(item.id);
+    return;
+  }
   if (!item.id.startsWith('torrent:')) {
     await loadFiles([item.path]);
     return;

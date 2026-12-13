@@ -25,11 +25,13 @@
     onOpenLink: () => void;
     /// Null while the catalog is switched off — see StartScreen's props.
     onOpenCatalog: (() => void) | null;
+    /// The sections of the plugins that are on: each is a way in, like the catalog.
+    sections?: readonly { key: string; label: string; glyph: string | null; open: () => void }[];
     onOpenRoom: () => void;
     onOpenSettings: () => void;
   }
 
-  let { left = false, size, low, first, news, onOpenFile, onOpenLink, onOpenCatalog, onOpenRoom, onOpenSettings }: Props = $props();
+  let { left = false, size, low, first, news, onOpenFile, onOpenLink, onOpenCatalog, sections = [], onOpenRoom, onOpenSettings }: Props = $props();
 
   const support = $derived(supportUrl(locale()));
 
@@ -64,6 +66,11 @@
         <Glyph name="search" size={15} /><span>{t('start.catalog')}</span>
       </button>
     {/if}
+    {#each sections as section (section.key)}
+      <button class="way" onclick={section.open}>
+        <Glyph name="grid" size={15} path={section.glyph} /><span>{section.label}</span>
+      </button>
+    {/each}
   </div>
   <div class="name-quiet">
     <button class="name-link" onclick={onOpenRoom}>
@@ -84,13 +91,20 @@
 <style>
   /* Nothing in here grows: a grown item keeps the width it had when its words
      change (KNOWN-ISSUES 56). */
+  /* As wide as the window lets its row of ways be: every way stands in one line, however many
+     plugins add theirs, and wraps only where the window itself is too narrow for them. The
+     sentences keep the measure the block had. */
   .name-block {
     display: flex;
     flex-direction: column;
     align-items: center;
     width: 100%;
-    max-width: 640px;
     text-align: center;
+  }
+
+  .name-hint,
+  .name-private {
+    max-width: 640px;
   }
 
   .name-block.left {

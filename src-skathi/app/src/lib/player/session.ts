@@ -38,6 +38,7 @@ import { applyProperty, OBSERVED, resyncState, type ObservedName } from './mirro
 import { player } from './state.svelte';
 import { attachTrack, loadTracks } from './tracks';
 import { ensureYtdlpPath } from './ytdlp.svelte';
+import { optionsFor } from '$lib/plugins/sources';
 
 export type PlayerHooks = {
   /// Runs for every observed property, after the mirror has been updated —
@@ -568,7 +569,10 @@ export async function loadFiles(paths: string[], claim?: Attempt): Promise<boole
     },
   ].slice(-LOADS_KEPT);
   noteSubmitted(videos[0], mine);
-  await command('loadfile', [videos[0]]);
+  // A plugin's film carries its own options for the one file: the headers its server wants, its
+  // title, where to start (plugins/sources.ts). Any other file has none.
+  const own = optionsFor(videos[0]);
+  await command('loadfile', own === null ? [videos[0]] : [videos[0], 'replace', '-1', own]);
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);
   }

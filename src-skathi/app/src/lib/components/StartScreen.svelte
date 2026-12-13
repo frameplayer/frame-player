@@ -31,6 +31,9 @@
   import { endSearch, home, resetHome, setHomeTab } from '$lib/home.svelte';
   import { locale, t } from '$lib/i18n.svelte';
   import { newWindow, openInNewWindow } from '$lib/new-window.svelte';
+  import { wordsOf } from '$lib/plugins/api';
+  import { plugins } from '$lib/plugins/runtime.svelte';
+  import { openPluginSection } from '$lib/plugins/section.svelte';
   import { showOsd } from '$lib/osd.svelte';
   import { whatsNewBadge } from '$lib/whats-new.svelte';
   import { openPost, startEntry } from '$lib/announce.svelte';
@@ -229,6 +232,22 @@
 
   const TAB_NAMES = { recent: 'start.recent', seen: 'start.seen', torrents: 'start.torrents' } as const;
 
+  // ---- Plugins ----
+
+  /// The sections of the plugins that are on, as ways in beside the catalog's. Their names are read
+  /// from the packages: no plugin runs to be listed here.
+  const pluginWays = $derived(
+    plugins.active.flatMap((plugin) => {
+      const words = wordsOf(plugin, locale());
+      return plugin.sections.map((section) => ({
+        key: `${plugin.id}/${section.id}`,
+        label: words.section(section.id),
+        glyph: plugin.glyph,
+        open: () => openPluginSection(plugin.id, section.id),
+      }));
+    }),
+  );
+
   // ---- What a card does ----
 
   function openGroup(group: RecentGroup) {
@@ -355,7 +374,7 @@
 />
 
 {#snippet nameBlock(left: boolean)}
-  <NameBlock {left} size={size.size} low={size.low} {first} news={whatsNewBadge() ?? feedBadge()} {onOpenFile} {onOpenLink} {onOpenCatalog} {onOpenRoom} {onOpenSettings} />
+  <NameBlock {left} size={size.size} low={size.low} {first} news={whatsNewBadge() ?? feedBadge()} {onOpenFile} {onOpenLink} {onOpenCatalog} sections={pluginWays} {onOpenRoom} {onOpenSettings} />
 {/snippet}
 
 {#snippet offNote()}

@@ -41,6 +41,8 @@ mod net_runtime;
 mod oembed;
 mod opensubtitles;
 mod players;
+mod plugins;
+mod plugins_module;
 mod subtitle_fonts;
 mod subtitles_module;
 mod thumbs;

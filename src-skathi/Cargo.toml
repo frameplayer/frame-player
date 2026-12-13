@@ -76,6 +76,9 @@ librqbit = { version = "9.0.1", default-features = false, features = ["rust-tls"
 anyhow = "1"
 quick-xml = { version = "0.41", default-features = false }
 encoding_rs = "0.8"
+# A plugin package (src/plugins/package.rs) is a zip. In the lock already, at this version and with
+# this feature (velopack's archives).
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"

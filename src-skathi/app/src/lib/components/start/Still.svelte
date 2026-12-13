@@ -5,7 +5,11 @@
   ///
   /// Its box is its width by 16:9 whatever it holds, so that a picture arriving
   /// moves nothing.
+  import { locale } from '$lib/i18n.svelte';
   import { isNetworkSource } from '$lib/player.svelte';
+  import { wordsOf } from '$lib/plugins/api';
+  import { pluginById } from '$lib/plugins/runtime.svelte';
+  import { parsePluginRef } from '$lib/plugins/sources';
   import { linkHost, type RecentItem } from '$lib/recents';
   import { parseTorrentUrl } from '$lib/source';
   import Blurred from '$lib/components/Blurred.svelte';
@@ -18,6 +22,10 @@
   let { item }: Props = $props();
 
   const torrent = $derived(parseTorrentUrl(item.path) !== null);
+  /// A plugin's film (its card is filed under a reference, not an address): the plugin it is from,
+  /// when that plugin is still installed.
+  const film = $derived(parsePluginRef(item.path));
+  const plugin = $derived(film ? pluginById(film.plugin) : undefined);
   const done = $derived(item.dur > 0 ? Math.min(100, (item.pos / item.dur) * 100) : 0);
 
   /// The picture's own shape, once it has loaded. A frame of a film fills the 16:9 box; an upright one
@@ -57,6 +65,12 @@
     <span class="still-tile">
       <Glyph name="link" size={22} />
       <span class="still-host">{linkHost(item.path)}</span>
+    </span>
+  {:else if film}
+    <!-- No frame was kept of it: the plugin's mark and name stand for one, as a link's host does. -->
+    <span class="still-tile">
+      <Glyph name="grid" size={22} path={plugin?.glyph} />
+      <span class="still-host">{plugin ? wordsOf(plugin, locale()).name : film.plugin}</span>
     </span>
   {/if}
   {#if !item.missing && done > 0}

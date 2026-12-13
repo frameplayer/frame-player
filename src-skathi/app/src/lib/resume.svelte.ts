@@ -33,6 +33,7 @@ import { showOsd } from './osd.svelte';
 import { player } from './player.svelte';
 import { seek } from './seek.svelte';
 import { sourceId } from './source';
+import { isPluginSource } from './plugins/sources';
 
 /// Below this the file was barely started and there is nothing to resume.
 const RESUME_FLOOR = 15;
@@ -104,7 +105,9 @@ function savedPosition(path: string) {
 export function primeResumeKnob(path: string) {
   resume.hint = null;
   clearTimeout(holdTimer);
-  const saved = savedPosition(path);
+  // A plugin's film starts where its plugin says (mpv's `start`, among the file's own options):
+  // a position this player once kept for the same address, opened as a link, is not asked.
+  const saved = isPluginSource(path) ? undefined : savedPosition(path);
   if (!saved || saved.pos <= RESUME_FLOOR) {
     // Nothing to resume: clear the knob rather than leaving the previous file's
     // position to be drawn against the new file's duration.
@@ -165,7 +168,7 @@ export function applyResume() {
     if (p.paused) void setProperty('pause', true);
     return;
   }
-  if (!player.filePath) return;
+  if (!player.filePath || isPluginSource(player.filePath)) return;
   const saved = savedPosition(player.filePath);
   if (!saved || saved.pos <= RESUME_FLOOR) return;
   if (!primed) seekTo(Math.max(0, saved.pos - RESUME_OFFSET));

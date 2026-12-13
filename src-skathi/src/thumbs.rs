@@ -2995,6 +2995,12 @@ mod tests {
         for path in ["/Users/me/Movies/a.mkv", r"C:\Films\a.mkv", "file:///a.mkv", "httpx://a", "edl://a"] {
             assert!(!is_network_source(path), "{path}");
         }
+        // A plugin's film is filed under its reference: not a link by its scheme, and still a frame
+        // of something that came over the network, which the links' switch takes away.
+        assert!(!is_network_source("plugin://org.example.shelf/item-1"));
+        assert!(came_over_the_network("plugin://org.example.shelf/item-1"));
+        assert!(came_over_the_network("https://media.example.com/a.mkv"));
+        assert!(!came_over_the_network("/Users/anna/Movies/plugin.mkv"));
     }
 }
 
@@ -3492,7 +3498,14 @@ pub fn forget_poster(id: String) {
 /// this disk, not a URL, and stays; an unreadable one cannot be attributed and
 /// goes, as in `purge_posters`.
 pub fn purge_link_posters() -> usize {
-    remove_posters_where(|source| source.is_none_or(is_network_source))
+    remove_posters_where(|source| source.is_none_or(came_over_the_network))
+}
+
+/// Whether a saved poster is a frame of something that came over the network: a link, or a film a
+/// plugin opened, whose poster is filed under the film's reference (`plugin://<plugin>/<key>`) and
+/// never under its address. Both are kept only while the switch for links' posters is on.
+fn came_over_the_network(source: &str) -> bool {
+    is_network_source(source) || source.trim_start().starts_with("plugin://")
 }
 
 /// Drops every saved poster whose entry the page no longer holds (`keep`: the

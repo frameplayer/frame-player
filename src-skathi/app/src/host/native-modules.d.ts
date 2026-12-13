@@ -368,6 +368,76 @@ declare module 'native:subtitles' {
   ): () => void;
 }
 
+declare module 'native:plugins' {
+  /** A call that waits (a request, the system's secret store) takes a `job` number and returns at once; its answer is the `done` event (plugins_module.rs). */
+  type Job = number;
+  interface Section {
+    id: string;
+    title: string;
+    search: boolean;
+  }
+  /** The package's own words, for one language. */
+  interface Labels {
+    name: string | null;
+    description: string | null;
+    sections: Record<string, string>;
+  }
+  /** A folder of the plugins folder: its manifest and the viewer's decisions (`plugins::Info`). */
+  interface Info {
+    id: string;
+    name: string;
+    version: string;
+    api: number;
+    author: string;
+    description: string;
+    homepage: string;
+    hosts: string[];
+    userHosts: boolean;
+    sections: Section[];
+    settings: boolean;
+    /** The plugin's own mark: the path data of a line glyph in a 24 by 24 box, or null. */
+    glyph: string | null;
+    labels: Record<string, Labels>;
+    hash: string;
+    enabled: boolean;
+    /** The viewer approved exactly these files. */
+    approved: boolean;
+    origins: string[];
+    /** Why the folder is not a plugin that can run. */
+    error: string | null;
+  }
+  /** Every folder of the plugins folder. */
+  export function pluginsList(): Promise<Info[]>;
+  /** The package at `path` (a `.fpplugin` file or a folder), looked at and not installed. */
+  export function pluginsInspect(path: string): Promise<{ plugin: Info; installed: Info | null }>;
+  /** Installs the package at `path` if it is still the one inspected (`hash`); off when new. */
+  export function pluginsInstall(path: string, hash: string): Promise<Info>;
+  /** Switches a plugin on, approving the files `hash` names, or off. */
+  export function pluginsSetEnabled(id: string, on: boolean, hash: string): Promise<Info>;
+  /** Answers nothing: the plugin, its store, its secrets and its grants are gone. */
+  export function pluginsRemove(job: Job, id: string): void;
+  /** The code of a plugin that is on. */
+  export function pluginsSource(id: string): Promise<{ main: string; locales: Record<string, Record<string, string>>; hash: string }>;
+  /** Answers `{status, url, headers, body}`; refused for an address the plugin may not reach (plugins/net.rs). */
+  export function pluginsFetch(
+    job: Job,
+    id: string,
+    request: { url: string; method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number },
+  ): void;
+  /** The addresses the plugin has after one more is granted. */
+  export function pluginsGrantOrigin(id: string, address: string): Promise<string[]>;
+  export function pluginsRevokeOrigin(id: string, origin: string): Promise<string[]>;
+  /** What the plugin stored, as the JSON text it wrote. */
+  export function pluginsStorageRead(id: string): Promise<string | null>;
+  export function pluginsStorageWrite(id: string, text: string): Promise<void>;
+  /** `get` answers the secret or null; `set` and `delete` answer null. */
+  export function pluginsSecret(job: Job, id: string, op: 'get' | 'set' | 'delete', key: string, value: string | null): void;
+  /** What this build decodes, by FFmpeg's codec names. */
+  export function pluginsCapabilities(): Promise<{ video: string[]; audio: string[]; subtitle: string[] }>;
+
+  export function on(event: 'done', handler: (answer: { id: number; ok: boolean; value?: unknown; error?: string }) => void): () => void;
+}
+
 declare module 'native:importv1' {
   /** A copy of version 1 found on this computer (import_v1.rs). */
   interface Source {
