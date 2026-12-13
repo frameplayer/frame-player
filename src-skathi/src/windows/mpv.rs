@@ -2623,6 +2623,13 @@ impl skathi::Layer for SkVideoLayer {
         {
             let mut s = Held::new(&self.0);
             s.staged = false;
+            // An early chain held back for this frame (`chain_now`) can be made now.
+            if s.chain_now.is_some() {
+                let wake = SK_WAKE.load(Ordering::Relaxed);
+                if !wake.is_null() {
+                    unsafe { &*wake }.kick(true);
+                }
+            }
             unsafe { s.fit_picture_done(frame.picture) };
             if s.grounded.is_some_and(|(at, _, placed)| placed.is_some_and(|p| p.elapsed() >= GROUND_AFTER) || at.elapsed() >= JUMP_HOLD) {
                 unsafe { s.ground_hide() };
@@ -2832,8 +2839,14 @@ impl Layer {
             }
         }
         let size = s.wanted_chain([0, 0, w, h]);
-        // A way has just ended (`morph_end`): the box is where it stays.
-        let now = s.chain_now.take().is_some_and(|b| s.bounds == Some(b));
+        // A way has just ended (`morph_end`): the box is where it stays. Not while Skathi has a placement staged for a
+        // frame it has not presented (`staged`): the swap would commit it with the frame before; the request waits for
+        // that frame, whose `frame_submitted` wakes this thread again.
+        let current = s.chain_now.is_some_and(|b| s.bounds == Some(b));
+        let now = current && !s.staged;
+        if !current || now {
+            s.chain_now = None;
+        }
         // A laid-out picture's chain that no longer covers the box at its scale (a drag past its margin, or across
         // the shape where the measure changes) is not waited for: until the new one is in, the box shows the old
         // one larger than the scale calls for (`laid_scale`). Not when the wanted chain is the box itself (a narrow
