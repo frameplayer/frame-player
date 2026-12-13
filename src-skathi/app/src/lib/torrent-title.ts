@@ -5,7 +5,7 @@
  * files, not for people. A torrent opened from the catalog remembers the title it was found under
  * (`origin`, `torrent/remembered.ts`), and that is the film's own name, in the language the catalog
  * spoke: the card is called that (a season's number goes in the line under it), and the release's
- * name stays on the card under it and in its tooltip. A torrent that came any other way (a pasted
+ * title (or its folder's name) stays on the card under it and in its tooltip. A torrent that came any other way (a pasted
  * magnet, a feed) has nothing better than its own name, which stays.
  *
  * Pure.
@@ -32,10 +32,13 @@ function namesFilm(origin: NonNullable<RememberedTorrent['origin']>): boolean {
   return !(origin.year === null && origin.title === origin.original);
 }
 
-/** The words a search of the start screen finds a torrent by: the film's names and the torrent's own. */
+/**
+ * The words a search of the start screen finds a torrent by: the film's names, the catalog's release
+ * title (its group and quality, which the folder's name often lacks) and the torrent's own name.
+ */
 export function torrentWords(row: Pick<TorrentRow, 'known' | 'name'>): string {
   const origin = row.known?.origin;
-  return [origin?.title, origin?.original, row.name].filter(Boolean).join(' ');
+  return [origin?.title, origin?.original, origin?.release, row.name].filter(Boolean).join(' ');
 }
 
 const TORRENT_ID = /^torrent:([0-9a-f]{40})\//i;

@@ -47,10 +47,13 @@
   /// The picture comes from TMDB's CDN or the proxy, so its loading is the catalog's evidence about
   /// the CDN (`notePosterOk`/`notePosterFailed`) as the grid's posters are; a history frame is not.
   const fromCatalog = $derived(!frame && !!art);
-  /// The torrent's own name: its release's, and what the tooltip says when the card is called by the film.
+  /// The torrent's own name: its folder's, which the card is called when no film is known.
   const own = $derived(row.name ?? t('start.torrent_unnamed'));
   /// The film it was opened for, when it came from the catalog (`filmOf`): the card is called that.
   const film = $derived(filmOf(row));
+  /// What the line under the film's title and the tooltip call the release: the catalog's release
+  /// title, which tells two releases of one film apart where their folders share a name.
+  const release = $derived(row.known?.origin?.release?.trim() || own);
   const name = $derived(film?.title ?? own);
   const done = $derived(resume && resume.dur > 0 ? Math.min(1, resume.pos / resume.dur) : 0);
 
@@ -90,7 +93,7 @@
       ? resume
         ? t('start.torrent_continue_tip', { name: resume.name })
         : film
-          ? t('start.torrent_open_named', { name: own })
+          ? t('start.torrent_open_named', { name: release })
           : t('start.torrent_open')
       : t('start.torrent_unknown')}
     data-tip-below
@@ -127,7 +130,7 @@
     <span class="tcard-text">
       <span class="tcard-name" class:film={!!film}>{name}</span>
       <!-- Called by the film, the release's own name stays on the card: two releases of one film read apart. -->
-      {#if film}<span class="tcard-line cut">{own}</span>{/if}
+      {#if film}<span class="tcard-line cut">{release}</span>{/if}
       {#if opening}
         <!-- Resolving a magnet is a second at best, and the card answers the click at once. -->
         <span class="tcard-line working"><span class="tcard-spin" {@attach spin}></span><span>{t('torrent.resolving')}</span></span>

@@ -34,6 +34,9 @@ describe('what a torrent is called', () => {
 
   it('is found by a search under the film’s names as well as its own', () => {
     expect(torrentWords({ known: known({ title: 'Прокси', original: 'En nombre de otro' }), name: 'Proxies.2026.mkv' })).toBe('Прокси En nombre de otro Proxies.2026.mkv');
+    expect(torrentWords({ known: known({ title: 'Прокси', original: 'Прокси', year: 2026, release: 'Proxies 2026 1080p TeamA' }), name: 'Proxies' })).toBe(
+      'Прокси Прокси Proxies 2026 1080p TeamA Proxies',
+    );
     expect(torrentWords({ known: null, name: null })).toBe('');
   });
 });
