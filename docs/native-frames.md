@@ -1264,7 +1264,13 @@ speakers' and panel's own delays are not in it.
     refreshes for the prototype's policy and 0.006 % with both changes; only
     the comparison means anything. In a separate sweep of the model, raising
     `video-sync-max-audio-change` left the video rate unchanged. Not tried on
-    the screen.
+    the screen here; on Windows it went in with ROADMAP-v2 V2-22
+    (`src-skathi/src/windows/vsync_pace.rs`). There, on a 240 Hz panel with a
+    23.976p film, 30 s, two runs each: at a turn every refresh the host lost
+    5 and 7 refreshes before it and 3 and 4 after, and mpv's delayed-frame
+    count went from 4 and 6 to 2 and 3; at a turn every fourth refresh (a
+    60 Hz cadence) none were lost either way. No frame was dropped or
+    mistimed in any run.
   - **`audio-delay`**: present → `shown_at` was 44.6, 46.3, 44.7 and 45.9 ms
     p50 in those runs, beside the excess of about +40 ms above (+51.8…+53.0
     against +9.1…+11.1). Inferred, not tested: in display-resample only, set

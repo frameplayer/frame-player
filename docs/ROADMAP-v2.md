@@ -1174,7 +1174,7 @@ non-modal form: the dialog covers the picture and takes the pointer, so it canno
 
 ## Playback
 
-### V2-22. Smooth motion: mpv's frame blending (planned, 2026-12-04)
+### V2-22. Smooth motion: mpv's frame blending (on Windows, 2026-12-13; macOS waits)
 
 mpv's own `interpolation=yes` with a `tscale` filter: when the film's frame rate
 does not divide the display's (24p on 60, 120 or 144 Hz), a refresh that falls
@@ -1212,6 +1212,87 @@ What it depends on:
 - **Measured before it ships:** GPU cost at 4K and with HDR, frame steps and
   pause (blending is off while paused), dropped and delayed frame counts with
   and without it, on a 60 Hz and a 120 Hz panel.
+
+**Done on Windows (2026-12-13).**
+
+- **Pacing** (`src-skathi/src/windows/vsync_pace.rs`, the layer routes): the
+  swap is reported as soon as mpv's render returns, before the fence and the
+  present, and a turn may start up to 3 ms past its phase point
+  (`FPUI_LATE_MS`) instead of losing the refresh; a turn that is later than
+  that moves to the next refresh, and the refreshes it skipped are counted.
+  While mpv blends, its repeat refreshes are drawn (with them skipped the
+  blend would stop at the first repeat).
+- **The switch:** "Smooth motion" in Settings → Video → Picture
+  (`interpolation`, an mpv.conf setting like the rest of that card; English,
+  Russian, Chinese). `tscale` stays mpv's default, `oversample`: it blends only
+  the refresh on which one frame gives way to the next, so the picture stays
+  as sharp as without it, and a `tscale` set in mpv.conf still applies. No
+  choice of filter is offered. The host follows mpv: blending counts only in
+  display-resample (`[frameplayer mpv] frame blending on|off`). mpv itself
+  stops blending while paused. Off by default.
+- **macOS:** the row is not shown (`windowsOnly`, and the search index entry
+  is Windows-only) until the Mac host plays with display-resample and
+  `display-fps-override` from the display the surface is on; then the same
+  setting applies, and the pacing change has its counterpart in the Mac
+  render loop (the analysis in [native-frames.md](native-frames.md)).
+
+Measured on a 240 Hz 4K HDR panel with an RTX 5080: a 60 Hz cadence is a turn
+every fourth refresh with mpv told 60 Hz (`FPUI_PACE_DIV=4`), and 120 Hz is
+every second refresh. Clips: a 40 s pan, 8 px a frame at 1080p, with a white
+marker bar moving at the same pace; 30 s a run; mpv muted. Counts are mpv's
+`frame-drop-count`, `vo-delayed-frame-count`, `mistimed-frame-count`. GPU is
+the player's share of the 3D engine (`vo-passes` is not available through the
+render API).
+
+| Run, 60 Hz cadence | dropped / delayed / mistimed, off → on | GPU 3D, off → on |
+|---|---|---|
+| 1080p 24 | 0 / 0 / 0 → 0 / 0 / 0 | 1.2 → 2.0 % |
+| 1080p 23.976 | 0 / 0 / 0 → 0 / 0 / 0 | 1.2 → 2.0 % |
+| 1080p 25 | 0 / 0 / 0 → 0 / 0 / 0 | 1.2 → 2.2 % |
+| 1080p 30 | 0 / 0 / 0 → 0 / 0 / 0 | 1.5 → 2.1 % |
+| 2160p 23.976 SDR | 0 / 0 / 0 → 0 / 0 / 0 | 1.1 → 1.9 % |
+| 2160p 23.976 HDR10 (PQ to the HDR display) | 0 / 0 / 0 → 0 / 0 / 0 | 1.7 → 2.4 % |
+| 1080p 23.976 HDR10 | 0 / 0 / 0 → 0 / 0 / 0 | 1.6 → 2.4 % |
+| 1080p 23.976 at 120 Hz | 0 / 0 / 0 → 0 / 0 / 0 | 1.2 → 2.8 % |
+| 1080p 23.976 at 240 Hz | 0 / 2 / 0 → 0 / 3 / 0 | 1.2 → 4.0 % |
+| 2160p HDR10 at 240 Hz | 0 / 4 / 0 → 0 / 5 / 0 | 1.7 → 4.5 % |
+
+At 240 Hz every refresh is drawn while blending, which is where its cost
+shows; 24 fps divides 240 Hz, so blending changes nothing on the screen there
+(the capture below). The host lost no refresh at 60 and 120 Hz, and 2–7 in
+30 s at 240 Hz either way.
+
+The pacing change alone (23.976p 1080p, 30 s, two runs each, blending off): at
+240 Hz the host lost 5 and 7 refreshes before it and 3 and 4 after, with mpv's
+delayed count 4 and 6 before, 2 and 3 after. At 60 Hz nothing was lost or
+delayed either way.
+
+**Judder, from the screen:** Windows Graphics Capture of an 8-row strip through
+the marker bar (ffmpeg's `gfxcapture`, a frame each time the screen changes,
+with its time), 8 s a run. Each captured place of the bar is read as one frame
+or a blend of two neighbours, and each film frame's presence on screen (blends
+counted by their weight) is summed. With 3:2 a 24 fps frame alternates 50 and
+33 ms; with an even cadence every frame gets 41.7 ms. The spread (sd) of that
+presence, off → on: 24p 8.0 → 2.1 ms, 23.976p 8.6 → 4.2 ms, 25p 8.0 → 1.7 ms.
+30p at 60 Hz (2:2, nothing to blend) 3.8 → 2.8 ms, and 23.976p at 240 Hz
+(10 refreshes a frame either way) 1.3 → 1.7 ms: the capture's own floor. The
+bar's distance from even motion falls the same way: rms 4.9–5.1 px → 3.5–3.8 px
+at 24/23.976/25p (16 px a frame on screen), and is unchanged at 30p and at
+240 Hz. Without blending the places last 12 and 8 refreshes of 240 Hz in turn
+(3:2); with it they last 8, then a blended place for 4.
+
+**Pause, steps, seeks, upscaling:**
+- Paused, after six frame steps forward and three back, and after an exact
+  seek while paused, the bar on screen is one sharp bar (48 px, as without
+  blending), at the place of the frame mpv reports. Six steps moved it by six
+  frames, and the seek landed on frame 480.
+- A seek while playing dropped nothing. Switching blending on during playback
+  (the page's own `set interpolation yes`) takes effect at once.
+- Anime4K CNN x2 M (an upscaling shader, ROADMAP 38) with blending: no frame
+  dropped or delayed, GPU 2.2 → 3.0 %, paused and stepped frames identical to
+  those without blending. The texture-saving hooks of the known issue were not
+  hit by it.
+- HDR10 at 4K: the same.
 
 ### V2-27. A slow torrent member is not seeked into what they have not downloaded (planned, 2026-12-07)
 
