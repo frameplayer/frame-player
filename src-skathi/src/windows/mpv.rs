@@ -1971,11 +1971,11 @@ impl SkVisual {
     /// The way is over: the window has its end frame and the box with it. The cover stays until Skathi places the
     /// box at that size, i.e. the page has been laid out and presented at it, or the hold of a one-step change is
     /// over (`jump_settled`); the chain takes the box's size `SETTLE` from now.
-    pub unsafe fn morph_end(&mut self) {
-        if self.morph.take().is_none() {
-            return;
-        }
-        self.jumped = Some((Instant::now(), 0));
+    /// The hold's start (`jumped`), for `hold_deadline`.
+    pub unsafe fn morph_end(&mut self) -> Option<Instant> {
+        self.morph.take()?;
+        let at = Instant::now();
+        self.jumped = Some((at, 0));
         self.resized_at = Some(Instant::now());
         if fit_picture_on() {
             // The glass's picture is handed over from the chain: kept at the old window's size until `SETTLE` from now,
@@ -1991,6 +1991,7 @@ impl SkVisual {
         }
         self.apply(true);
         crate::rz::fs(|| format!("morph end {:?} chain {:?}", self.bounds, self.chain_size));
+        Some(at)
     }
 
     /// The page has been placed at a way's end size (its first frame there), where the cover would come down: whether
@@ -2407,6 +2408,23 @@ impl Drop for Held<'_> {
             }
         });
     }
+}
+
+/// `JUMP_HOLD` after a way's end (`morph_end`, the hold's start `at`): should the page have sent fewer than three
+/// frames and no placement at the end size, and none since, nothing would end the hold, which is only looked at from
+/// the page's calls; the hold ends here instead, as a page frame would end it then (`jump_settled`): the cover comes
+/// down, or a wait for the way's picture begins with its own limit. Not while a placement is staged: its frame's own
+/// call is on its way and looks at the hold itself.
+pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
+    let sk = sk.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(JUMP_HOLD + Duration::from_millis(2));
+        let mut s = Held::new(&sk);
+        if s.morph.is_none() && !s.staged && s.jumped.is_some_and(|(t, _)| t == at) {
+            crate::rz::fs(|| "morph hold: its limit passed with no page frame to end it".to_string());
+            unsafe { s.jump_settled(true) };
+        }
+    });
 }
 
 /// The `skathi::Layer` of `<sk-layer name="video">`. Both calls come on Skathi's UI thread inside the paint.
