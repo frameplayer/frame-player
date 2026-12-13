@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FORGOTTEN_KEY, forgottenAt, markOf, noteCleared, noteForgotten, parseForgotten } from './forgotten';
 import { GROUPS, PREFIX, allowed, merge, screened, takenBy, unknownKeys, type Group, type Stored } from './merge';
 import { planOf } from './plan';
+import { setKnownTorrentRoot } from '../privacy';
 
 const all = new Set<Group>(GROUPS);
 const k = (name: string) => PREFIX + name;
@@ -188,6 +189,30 @@ describe('the history', () => {
     const { after, result } = into(ours, theirs);
     expect(JSON.parse(after[k('links')])).toEqual(['https://example.org/2', 'https://example.org/9', 'https://example.org/1']);
     expect(result.taken.links).toBe(1);
+  });
+});
+
+describe('the whitelist of this player', () => {
+  const T = 'torrent:0123456789abcdef0123456789abcdef01234567/0';
+  const ours = { [k('history')]: json({ enabled: true, excluded: [], allowed: ['/Films'] }) };
+  const theirs = { [k('positions')]: json({ '/Films/a.mkv': { pos: 1, dur: 2, ts: 3 }, '/Other/b.mkv': { pos: 1, dur: 2, ts: 3 }, [T]: { pos: 1, dur: 2, ts: 3 } }) };
+
+  it('keeps out what lies outside it, and judges a torrent by the torrents folder', () => {
+    setKnownTorrentRoot('/Cache/torrents');
+    try {
+      const { after } = into(ours, theirs);
+      expect(Object.keys(read(after, 'positions'))).toEqual(['/Films/a.mkv']);
+      expect(after['frameplayer.privacyPurge']).toBeUndefined();
+    } finally {
+      setKnownTorrentRoot(null);
+    }
+  });
+
+  it('lets a torrent through while that folder was never learned, and marks the purge that judges it', () => {
+    setKnownTorrentRoot(null);
+    const { after } = into(ours, theirs);
+    expect(Object.keys(read(after, 'positions')).sort()).toEqual(['/Films/a.mkv', T]);
+    expect(after['frameplayer.privacyPurge']).toBe('1');
   });
 });
 

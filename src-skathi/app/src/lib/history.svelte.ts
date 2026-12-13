@@ -833,6 +833,9 @@ const PURGE_KEY = 'frameplayer.privacyPurge';
 async function purgeIfMarked() {
   try {
     if (localStorage.getItem(PURGE_KEY) === null || !history.prefs.enabled) return;
+    // Under a whitelist torrents are judged by their folder: not before it is known, or the purge
+    // would take every one of them for private. The mark waits for a start that knows it.
+    if (whitelistOn() && knownTorrentRoot() === null) return;
     localStorage.removeItem(PURGE_KEY);
   } catch {
     return;
