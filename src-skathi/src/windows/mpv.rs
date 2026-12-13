@@ -1097,6 +1097,8 @@ pub struct SkVisual {
     fit_timer: Option<Instant>,
     /// The end of the way whose wait for its picture is armed (`fit_pic` `Some(None)`), for `hold_deadline`.
     fit_way: Option<Instant>,
+    /// When Skathi last placed the layer somewhere (`sk_bounds`), for `hold_deadline`: a placement newer than the way.
+    sk_placed_at: Option<Instant>,
     /// Skathi has placed the layer in a paint whose frame it has not presented yet (`place` to `frame_submitted`): what
     /// the placement staged on the device is committed with that frame, so a commit of ours (the wait's limit) waits for it.
     staged: bool,
@@ -2443,6 +2445,13 @@ pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
             }
             crate::rz::fs(|| "fit wait: the hold passed with no page frame to begin it".to_string());
             s.jumped = None;
+            // A placement of another box kept aside since the way ended is the page's own layout: it is the box now, as
+            // the hold's end by a page frame would make it (`jump_settled`). One from before the way is not.
+            if s.sk_placed_at.is_some_and(|p| p > at) && s.sk_bounds.is_some() && s.sk_bounds != s.bounds {
+                s.resized_at = Some(Instant::now());
+                s.bounds = s.sk_bounds;
+                unsafe { s.apply(true) };
+            }
             if s.fit_picture_hold() {
                 s.fit_timer = s.fit_pic.flatten();
             } else if unsafe { s.cover_hide() } {
@@ -2525,6 +2534,9 @@ impl skathi::Layer for SkVideoLayer {
             eprintln!("[frameplayer mpv] sk-layer place {}: {:?}", s.places + s.hides, placement.map(|p| (p.bounds, p.clip, p.scale, p.opacity)));
         }
         s.sk_bounds = bounds;
+        if bounds.is_some() {
+            s.sk_placed_at = Some(Instant::now());
+        }
         // A fullscreen change from the start screen (`ground_show`): the first placement at the window's new size comes
         // with the page's first frame at it, and `GROUND_AFTER` counts from here. A placement at the old size is a
         // frame laid out before the change.
