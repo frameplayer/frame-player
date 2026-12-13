@@ -321,6 +321,18 @@ describe('allowed folders', () => {
     expect(localStorage.getItem('frameplayer.torrentRoot')).toBe('/New/torrents');
   });
 
+  it('keeps the last torrents folder when the host does not answer, and purges nothing', async () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    setKnownTorrentRoot('/Movies/torrents');
+    const dir = torrentDir as unknown as ReturnType<typeof vi.fn>;
+    dir.mockImplementationOnce(async () => {
+      throw new Error('host away');
+    });
+    await refreshTorrentRoot();
+    expect(knownTorrentRoot()).toBe('/Movies/torrents');
+    expect(privateThumbsForgotten).not.toHaveBeenCalled();
+  });
+
   it('applies an additional window’s whitelist changes as one, judged where they end', async () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/A', '/B'] };
     persistPosition('/A/x.mkv', 600, 3600);

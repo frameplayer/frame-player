@@ -44,4 +44,23 @@ describe('a links list a guest handed over whole', () => {
     rememberLink('https://example.com/a');
     expect(localStorage.getItem(LINKS)).not.toContain('magnet:');
   });
+
+  it('is screened by the rules as they are when it is put back', async () => {
+    history.prefs = { enabled: true, excluded: [], allowLinks: true };
+    localStorage.setItem(LINKS, JSON.stringify(['https://example.com/a']));
+    pending.push(
+      JSON.stringify({
+        n: 2,
+        stores: [],
+        lists: [LINKS],
+        recent: { keys: [], cleared: 'frameplayer.recentCleared' },
+        changes: [{ k: LINKS, v: JSON.stringify(['https://example.com/b', 'https://example.com/a']) }],
+      }),
+    );
+    await keepGuestChanges();
+    // A whitelist chosen since, with links off: the held list is private now.
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'], allowLinks: false };
+    localStorage.setItem(LINKS, JSON.stringify(['https://example.com/a']));
+    expect(localStorage.getItem(LINKS)).not.toContain('example.com/b');
+  });
 });

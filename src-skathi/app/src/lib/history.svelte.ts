@@ -908,7 +908,9 @@ export async function refreshTorrentRoot() {
   const asked = ++torrentRootAsked;
   const answer = await torrentDir<[string, boolean]>().catch(() => null);
   if (asked !== torrentRootAsked) return;
+  // No answer is not "no folder": the last one known stands, and nothing is purged on a failure.
   const root = Array.isArray(answer) && typeof answer[0] === 'string' && answer[0] !== '' ? answer[0] : null;
+  if (root === null) return;
   const was = knownTorrentRoot();
   if (root === was) return;
   setKnownTorrentRoot(root);

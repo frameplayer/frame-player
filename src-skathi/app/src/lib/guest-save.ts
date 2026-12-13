@@ -305,8 +305,10 @@ function guard(): void {
   guarding = true;
   watchWrites((name, key) => {
     if (ours || name === 'clear' || typeof key !== 'string') return;
-    const stands = guestValues.reassert(key, name === 'removeItem' ? null : localStorage.getItem(key));
-    if (stands === undefined) return;
+    const held = guestValues.reassert(key, name === 'removeItem' ? null : localStorage.getItem(key));
+    if (held === undefined) return;
+    // Screened again, by the rules as they are now: a list held since may have become private.
+    const stands = held === null ? null : screenGuestValue(key, held);
     ours = true;
     try {
       if (stands === null) localStorage.removeItem(key);
