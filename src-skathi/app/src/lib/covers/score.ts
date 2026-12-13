@@ -68,9 +68,10 @@ export function titleSimilarity(a: string, b: string): number {
 
 /** How a file's length compares with a film's: `strong` within max(8 min, 12 %), `short` at 50–88 %, `veto` under half or over 160 %. */
 export function movieLength(fileMin: number, runtime: number): 'strong' | 'short' | 'veto' | 'neutral' {
-  if (Math.abs(fileMin - runtime) <= Math.max(8, runtime * 0.12)) return 'strong';
+  // The veto first: for a short film the absolute tolerance alone would take a clip of a quarter of it.
   const ratio = fileMin / runtime;
   if (ratio < 0.5 || ratio > 1.6) return 'veto';
+  if (Math.abs(fileMin - runtime) <= Math.max(8, runtime * 0.12)) return 'strong';
   if (ratio < 0.88) return 'short';
   return 'neutral';
 }

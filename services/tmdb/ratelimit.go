@@ -97,7 +97,8 @@ func clientAddr(r *http.Request, trustProxy bool) string {
 				fwd = fwd[:i]
 			}
 			if fwd = strings.TrimSpace(fwd); fwd != "" {
-				return fwd
+				// A copy: the substring would keep the whole header alive as a bucket's key.
+				return strings.Clone(fwd)
 			}
 		}
 	}

@@ -42,13 +42,19 @@ const TORRENT_ROOT_KEY: &str = "frameplayer.torrentRoot";
 const PURGE_KEY: &str = "frameplayer.privacyPurge";
 /// The remembered torrents, keyed by the bare info hash (`TORRENTS_KEY` of the page).
 const TORRENTS_KEY: &str = "frameplayer.torrents";
+/// The start screen's covers (`COVERS_KEY` of the page): a series' entry is `<folder>\n<title>`.
+const COVERS_KEY: &str = "frameplayer.covers";
 
 /// The identity a store's entry is judged by: its key, except the remembered torrents', whose bare
-/// hash is the torrent `torrent:<hash>/` — as the page's `IDENTIFIED_STORES` names it. Judged as
-/// a bare hash it is a source no folder holds, which a whitelist refuses.
+/// hash is the torrent `torrent:<hash>/`, and the covers', whose series entry is judged by its
+/// folder (the part before the title) — as the page's `IDENTIFIED_STORES` names them. Judged as a
+/// bare hash a torrent is a source no folder holds, which a whitelist refuses; judged whole, a
+/// series rooted at an excluded folder would not be under it.
 fn identity<'a>(store: &str, id: &'a str) -> std::borrow::Cow<'a, str> {
     if store == TORRENTS_KEY {
         std::borrow::Cow::Owned(format!("torrent:{}/", id.to_ascii_lowercase()))
+    } else if store == COVERS_KEY {
+        std::borrow::Cow::Borrowed(id.split('\n').next().unwrap_or(id))
     } else {
         std::borrow::Cow::Borrowed(id)
     }
@@ -339,6 +345,13 @@ fn rule(entries: &mut Vec<Value>, key: &str, change: &Map<String, Value>, stores
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_series_cover_is_judged_by_its_folder() {
+        assert_eq!(identity(COVERS_KEY, "/films/show\nshow"), "/films/show");
+        assert_eq!(identity(COVERS_KEY, "torrent:abc/"), "torrent:abc/");
+        assert_eq!(identity("frameplayer.positions", "/films/a\nb"), "/films/a\nb");
+    }
 
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("fp-guest-save-{}-{name}", std::process::id()));

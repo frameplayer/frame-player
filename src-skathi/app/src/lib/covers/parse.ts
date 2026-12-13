@@ -100,7 +100,8 @@ export function foldName(s: string): string {
 
 /** The file's name without its extension, from a path or a URL; `bare`: a name with none (a torrent's). */
 function stemOf(name: string, bare = false): string {
-  const clean = name.split(/[?#]/)[0];
+  // A query and a fragment only end a URL: `#` and `?` are letters of a file's or a torrent's name.
+  const clean = /^[a-z][a-z0-9+.-]*:\/\//i.test(name) ? name.split(/[?#]/)[0] : name;
   const base = clean.slice(Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\')) + 1);
   let decoded = base;
   try {
@@ -291,7 +292,9 @@ export function skipReason(arg: {
   if (!p) return 'thin';
   if (arg.dur > 0 && arg.dur < 20 * 60 && p.episode === null && p.absolute === null && p.year === null) return 'short';
   const letters = p.title.replace(/[^\p{L}]/gu, '');
+  // A title of digits is a film's name when a year stands beside it (`1917.2019`); alone (`03`) it is a number.
+  const numbered = p.year !== null && p.title.replace(/[^\p{N}]/gu, '').length >= 2;
   const tokens = p.title.split(/\s+/).filter(Boolean);
-  if (letters.length < 2 || (tokens.length === 1 && tokens[0].length <= 3 && p.year === null && !p.tv)) return 'thin';
+  if ((letters.length < 2 && !numbered) || (tokens.length === 1 && tokens[0].length <= 3 && p.year === null && !p.tv)) return 'thin';
   return null;
 }

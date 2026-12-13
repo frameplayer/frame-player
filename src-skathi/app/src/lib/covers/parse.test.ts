@@ -86,4 +86,18 @@ describe('skipReason', () => {
     expect(skip('/Users/anna/Ran.1985.mkv', 3000)).toBeNull();
     expect(skip('/Users/anna/Interstellar.mkv', 169 * 60)).toBeNull();
   });
+
+  it('keeps a title of digits that has a year beside it, and not a bare number', () => {
+    expect(skip('/Users/anna/Films/1917.2019.1080p.mkv', 119 * 60)).toBeNull();
+    expect(skip('03.mkv', 3000)).toBe('thin');
+  });
+});
+
+describe('a name with # or ?', () => {
+  it('keeps them in a file’s name and drops them from a URL’s', () => {
+    expect(of('/Users/anna/Films/#Alive.2020.mkv')).toMatchObject({ title: '#Alive', year: 2020 });
+    expect(parseName('Who?.1974.1080p', [], { bare: true })).toMatchObject({ year: 1974 });
+    expect(parseName('Who?.1974.1080p', [], { bare: true })?.title).toContain('Who');
+    expect(of('https://example.com/Dune.2021.mkv?token=1#t=5')).toMatchObject({ title: 'Dune', year: 2021 });
+  });
 });

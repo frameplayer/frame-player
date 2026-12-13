@@ -1,0 +1,191 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/// The races of the lookup: an answer on its way when the history is cleared, when the viewer says
+/// "Don't look up", when a subtitle hash names the title, when the service throttles.
+const h = vi.hoisted(() => ({
+  dropped: [] as ((matches: (id: string) => boolean) => void)[],
+  forgotten: [] as ((items: readonly { id: string; path: string; dur: number }[]) => (() => void) | void)[],
+  recent: [] as { id: string; path: string; dur: number }[],
+}));
+
+const isNetworkSource = (s: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(s);
+
+vi.mock('$host/catalog', () => ({ coverSearch: vi.fn(), coverDetails: vi.fn(), coverNfo: vi.fn(async () => null) }));
+vi.mock('$lib/catalog.svelte', () => ({
+  askMetadata: (f: (proxy: string) => Promise<unknown>) => f('https://proxy.example'),
+  coversOn: () => true,
+  ensureCatalogConfig: async () => true,
+}));
+vi.mock('$lib/history.svelte', () => ({
+  COVERS_KEY: 'frameplayer.covers',
+  history: { prefs: { enabled: true }, recent: h.recent, stores: 0 },
+  isPrivatePath: () => false,
+  onEntered: () => {},
+  onStoresDropped: (hook: (matches: (id: string) => boolean) => void) => h.dropped.push(hook),
+  onCardsForgotten: (hook: (typeof h.forgotten)[number]) => h.forgotten.push(hook),
+}));
+vi.mock('$lib/subs.svelte', () => ({ onExactSubtitle: () => {} }));
+vi.mock('$lib/i18n.svelte', () => ({ locale: () => 'en', t: (k: string) => k }));
+vi.mock('$lib/torrent/remembered', () => ({ rememberedTorrent: () => null, rememberedTorrents: () => [], watchedFiles: () => new Set() }));
+vi.mock('$lib/player.svelte', () => ({ isNetworkSource }));
+vi.mock('$lib/player/files', () => ({ isAudioPath: () => false, isNetworkSource }));
+
+const { coverDetails, coverSearch } = await import('$host/catalog');
+const covers = await import('./covers.svelte');
+const { readCovers } = await import('./store');
+
+const search = vi.mocked(coverSearch);
+const details = vi.mocked(coverDetails);
+
+function film(n: number) {
+  const path = `/films/${n}/Dune.2021.mkv`;
+  return { id: path, path, dur: 155 * 60 };
+}
+
+const hit = (id: number) => ({ kind: 'movie' as const, id, title: 'Dune', original_title: 'Dune', year: 2021, poster: '/p.jpg' });
+const detailed = (id: number) => ({ ...hit(id), runtime: 155, episode_runtime: null, season: null, episodes: null });
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((a, b) => ((resolve = a), (reject = b)));
+  return { promise, resolve, reject };
+}
+
+/** Let the queue, its pacing and its gaps run. */
+const settle = () => vi.advanceTimersByTimeAsync(20_000);
+
+// One fake clock for the file: the pacing remembers when the next request may go, and a clock set
+// back between tests would make it wait.
+beforeAll(() => {
+  vi.useFakeTimers();
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  search.mockReset();
+  details.mockReset();
+  h.recent.length = 0;
+});
+
+afterEach(async () => {
+  await settle();
+});
+
+describe('an answer on its way', () => {
+  it('writes nothing after the history was cleared', async () => {
+    const item = film(1);
+    const s = covers.subjectOfItem(item);
+    const pending = deferred<ReturnType<typeof hit>[]>();
+    search.mockReturnValue(pending.promise);
+    details.mockResolvedValue(detailed(10));
+    covers.lookAgain(s);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(search).toHaveBeenCalled();
+    for (const hook of h.dropped) hook(() => true);
+    localStorage.clear();
+    pending.resolve([hit(10)]);
+    await settle();
+    expect(readCovers()[s.scope]).toBeUndefined();
+  });
+
+  it('keeps a "Don\'t look up" made while an exact id’s details were read', async () => {
+    const item = film(2);
+    const s = covers.subjectOfItem(item);
+    const pending = deferred<ReturnType<typeof detailed>>();
+    details.mockReturnValue(pending.promise);
+    covers.noteSubtitleMatch(item.path, item.dur, { hash_match: true, tmdb_id: 20, feature_type: 'Movie' });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(details).toHaveBeenCalled();
+    covers.stopLookingUp(s.scope, true);
+    pending.resolve(detailed(20));
+    await settle();
+    expect(readCovers()[s.scope]?.state).toBe('off');
+  });
+
+  it('takes a subtitle hash match that arrived while the search was under way', async () => {
+    const item = film(3);
+    const s = covers.subjectOfItem(item);
+    const pending = deferred<ReturnType<typeof hit>[]>();
+    search.mockReturnValue(pending.promise);
+    details.mockImplementation(async (arg) => detailed(arg.id));
+    covers.lookAgain(s);
+    await vi.advanceTimersByTimeAsync(50);
+    covers.noteSubtitleMatch(item.path, item.dur, { hash_match: true, tmdb_id: 33, feature_type: 'Movie' });
+    pending.resolve([]);
+    await settle();
+    expect(readCovers()[s.scope]).toMatchObject({ state: 'match', id: 33, sure: true });
+  });
+
+  it('does not take an exact id the viewer rejected', async () => {
+    const item = film(4);
+    const s = covers.subjectOfItem(item);
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [s.scope]: { ts: Date.now(), state: 'none', rejected: ['movie:44'] } }));
+    covers.noteSubtitleMatch(item.path, item.dur, { hash_match: true, tmdb_id: 44, feature_type: 'Movie' });
+    await settle();
+    expect(details).not.toHaveBeenCalled();
+    expect(readCovers()[s.scope]?.state).toBe('none');
+  });
+});
+
+describe('a throttled service', () => {
+  it('retries, and leaves the lookup undecided rather than deciding without the runtime', async () => {
+    const item = film(5);
+    const s = covers.subjectOfItem(item);
+    search.mockResolvedValue([hit(50)]);
+    details.mockRejectedValue(new Error('http_429'));
+    covers.lookAgain(s);
+    await settle();
+    // The first try and three more.
+    expect(details).toHaveBeenCalledTimes(4);
+    expect(readCovers()[s.scope]).toBeUndefined();
+    // Not marked failed for the run: the next occasion asks again, and is answered.
+    details.mockResolvedValue(detailed(50));
+    covers.lookAgain(s);
+    await settle();
+    expect(readCovers()[s.scope]).toMatchObject({ state: 'match', id: 50 });
+  });
+});
+
+describe('what the viewer says', () => {
+  it('cannot put a cover back with its undo once the history was cleared', () => {
+    const item = film(6);
+    const s = covers.subjectOfItem(item);
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [s.scope]: { ts: 1, state: 'match', kind: 'movie', id: 60, title: 'Dune' } }));
+    covers.rejectCover(s.scope, 'Dune');
+    expect(covers.covers.undo).not.toBeNull();
+    for (const hook of h.dropped) hook(() => true);
+    localStorage.clear();
+    expect(covers.covers.undo).toBeNull();
+    covers.undoCover();
+    expect(readCovers()[s.scope]).toBeUndefined();
+  });
+
+  it('a manual choice read across a clear is not written', async () => {
+    const item = film(7);
+    const s = covers.subjectOfItem(item);
+    const pending = deferred<ReturnType<typeof detailed>>();
+    details.mockReturnValue(pending.promise);
+    const done = covers.pickCover(item, s.scope, s.source, hit(70), null);
+    await vi.advanceTimersByTimeAsync(50);
+    for (const hook of h.dropped) hook(() => true);
+    pending.resolve(detailed(70));
+    await done;
+    expect(readCovers()[s.scope]).toBeUndefined();
+  });
+
+  it('forgetting a series’ last card takes its cover, and the undo puts it back', () => {
+    const ep = { id: '/shows/Show/Season 1/Show.S01E01.mkv', path: '/shows/Show/Season 1/Show.S01E01.mkv', dur: 2700 };
+    const scope = covers.subjectOfItem(ep).scope;
+    expect(scope).toBe('/shows/show/season 1\nshow');
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [scope]: { ts: 1, state: 'match', kind: 'tv', id: 80, title: 'Show' } }));
+    const undo = h.forgotten.map((hook) => hook([ep]));
+    expect(readCovers()[scope]).toBeUndefined();
+    for (const put of undo) put?.();
+    expect(readCovers()[scope]?.id).toBe(80);
+  });
+});

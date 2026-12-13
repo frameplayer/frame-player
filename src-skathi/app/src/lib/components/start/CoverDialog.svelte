@@ -121,7 +121,8 @@
         onclick={() => {
           if (kind === value) return;
           kind = value;
-          if (results) void run();
+          // A search under way is for the other kind: its answer is let go (`seq`) and this one asked.
+          if (results || busy) void run();
         }}>{label}</button
       >
     {/each}

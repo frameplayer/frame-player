@@ -102,6 +102,9 @@ describe('the rules under the verdict', () => {
     expect(movieLength(47, 104)).toBe('veto');
     expect(movieLength(200, 110)).toBe('veto');
     expect(movieLength(130, 110)).toBe('neutral');
+    // Under half is a veto even inside the eight minutes.
+    expect(movieLength(2, 9)).toBe('veto');
+    expect(movieLength(14, 9)).toBe('strong');
   });
 
   it('reads an episode length within a quarter or six minutes', () => {

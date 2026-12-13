@@ -1707,6 +1707,10 @@ let removedTimer: ReturnType<typeof setTimeout> | undefined;
  */
 export function forgetRecents(items: readonly RecentItem[], name: string) {
   const undo = items.map((item) => forgetRecent(item.path, false));
+  for (const hook of forgottenHooks) {
+    const put = hook(items);
+    if (put) undo.push(put);
+  }
   forgetUndo();
   removed = { restore: () => undo.forEach((put) => put()), paths: items.map((i) => i.path) };
   history.removedName = name;
@@ -1831,6 +1835,24 @@ export function clearRecent() {
   showOsd(t('osd.recent_cleared'));
 }
 
+/// Who wants to hear that entries are about to leave the stores, by the identity each store files
+/// them under (everything, for a clear): the cover lookup, whose answers still on their way must not
+/// write an erased entry back (`covers.svelte.ts` registers itself; it imports this module).
+const droppedHooks: ((matches: (id: string) => boolean) => void)[] = [];
+
+export function onStoresDropped(hook: (matches: (id: string) => boolean) => void) {
+  droppedHooks.push(hook);
+}
+
+/// Who keeps something about a card under a key the card's own files do not match, and drops it when
+/// the card is forgotten: the cover of a local series, filed under its folder (`covers.svelte.ts`).
+/// What the hook returns puts it back with the removal's undo.
+const forgottenHooks: ((items: readonly RecentItem[]) => (() => void) | void)[] = [];
+
+export function onCardsForgotten(hook: (items: readonly RecentItem[]) => (() => void) | void) {
+  forgottenHooks.push(hook);
+}
+
 /** How many times the history was cleared: a poster save started before a clear is not kept after it. */
 let clears = 0;
 export function historyClears(): number {
@@ -1857,6 +1879,7 @@ export async function clearHistory() {
 
 async function clearEverything() {
   clearedAt = Date.now();
+  for (const hook of droppedHooks) hook(() => true);
   // A read of the list begun before this, waiting on its file checks, must not publish what is erased.
   recentReads.begin();
   forgetUndo();
@@ -2045,7 +2068,8 @@ export function keepsGuestEntry(key: string, id: string, entry?: unknown): boole
   if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
   // Judged by the identity the store files it under: a remembered torrent's key is its bare hash,
   // which as a source no folder holds a whitelist would refuse (`IDENTIFIED_STORES`).
-  const identity = key === TORRENTS_KEY ? torrentFolderKey(id) : id;
+  // A series' cover is `<folder>\n<title>`, judged by its folder as the store's purge judges it.
+  const identity = key === TORRENTS_KEY ? torrentFolderKey(id) : key === COVERS_KEY ? id.split('\n')[0] : id;
   if (!history.prefs.enabled || id === '' || isPrivatePath(identity)) return false;
   // Recorded before the history was cleared here, and still on its way when it was: it is part
   // of what was cleared, not something watched since.
@@ -2144,6 +2168,7 @@ export async function adoptGuestHistoryRules(rules: GuestHistoryRules) {
  * has nothing to say about a store simply matches none of its entries.
  */
 function purgeStores(matches: (id: string) => boolean): () => void {
+  for (const hook of droppedHooks) hook(matches);
   const undo: (() => void)[] = [];
   for (const store of IDENTIFIED_STORES) {
     try {

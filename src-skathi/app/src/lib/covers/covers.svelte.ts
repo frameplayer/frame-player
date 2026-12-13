@@ -19,7 +19,7 @@
 
 import { coverDetails, coverNfo, coverSearch, type CoverDetails, type CoverItem } from '$host/catalog';
 import { askMetadata, coversOn, ensureCatalogConfig } from '../catalog.svelte';
-import { history, isPrivatePath, onEntered } from '../history.svelte';
+import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped } from '../history.svelte';
 import { locale } from '../i18n.svelte';
 import { onExactSubtitle } from '../subs.svelte';
 import { isAudioPath, isNetworkSource } from '../player/files';
@@ -37,8 +37,9 @@ class Covers {
   rev = $state(0);
   /// Scopes being looked up now.
   busy = $state<Record<string, true>>({});
-  /// The way back from "Wrong cover", for a few seconds: what the card was called, and what to put back.
-  undo = $state<{ name: string; scope: string; entry: CoverEntry } | null>(null);
+  /// The way back from "Wrong cover", for a few seconds: what the card was called, what to put back,
+  /// and when the rejection was written (`written`, its entry's `ts`): put back only over that entry.
+  undo = $state<{ name: string; scope: string; entry: CoverEntry; written: number } | null>(null);
 }
 
 export const covers = new Covers();
@@ -83,7 +84,11 @@ export function subjectOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): Su
   // (`torrentFileScope`): a pack's files are looked up one by one, by their own names.
   const inTorrent = hash ? torrentFileScope(item.id, known, parsed) : null;
   return {
-    scope: inTorrent ? (inTorrent.whole ? torrentFolderKey(hash!) : item.id) : scopeOf(item, parsed, folders),
+    scope: inTorrent
+      ? inTorrent.whole
+        ? torrentFolderKey(hash!) + (inTorrent.series ? `\n${inTorrent.series}` : '')
+        : item.id
+      : scopeOf(item, parsed, folders),
     source: hash ? item.id : item.path,
     name,
     folders,
@@ -218,6 +223,8 @@ export function segmentsOf(group: Pick<RecentGroup, 'head' | 'episode' | 'items'
   const hash = torrentHashOf(group.head.id);
   if (hash) {
     for (const name of watchedFiles(hash)) {
+      // Only the card's own series: a torrent can carry two, numbered alike.
+      if (series && seriesOf({ id: group.head.id, path: name })?.key !== series.key) continue;
       const other = parseName(name);
       if (other?.episode && (other.season ?? ep.season) === ep.season) note(other.episode, 1);
     }
@@ -255,14 +262,47 @@ const exact = new Map<string, { kind: 'movie' | 'tv'; id: number }>();
 /// Scopes that failed this run (the network, the gate): not tried again until the next.
 const failed = new Set<string>();
 
-const queue: { subject: Subject; force: boolean }[] = [];
+/**
+ * When each piece of work began, as a count (`ticket`), and when a removal from the stores last
+ * covered a scope (`droppedAt`): work that began before its scope was erased — the history cleared,
+ * a folder excluded, a torrent or a card forgotten — writes nothing, or the answer on its way would
+ * put the erased entry back.
+ */
+let tick = 0;
+const droppedAt = new Map<string, number>();
+
+function ticket(): number {
+  return ++tick;
+}
+
+function stale(scope: string, t: number): boolean {
+  return (droppedAt.get(scope) ?? 0) > t;
+}
+
+/** The work for a scope was let go: a removal or the viewer's "Don't look up" since it began. */
+class Dropped extends Error {}
+
+const queue: { subject: Subject; force: boolean; t: number }[] = [];
+/// A forced lookup (a subtitle hash match) that arrived while its scope was busy: run after it.
+const followUps = new Map<string, { subject: Subject; t: number }>();
+/// Scopes a "Find manually…" choice is being read for.
+const picking = new Set<string>();
 let pumping = false;
 /// The pause between two lookups: a queue of forty is spread over seconds, not sent at once.
 const GAP_MS = 250;
 
-function enqueue(subject: Subject, force = false) {
-  if (queue.some((q) => q.subject.scope === subject.scope) || covers.busy[subject.scope]) return;
-  queue.push({ subject, force });
+function enqueue(subject: Subject, force = false, t = ticket()) {
+  const queued = queue.find((q) => q.subject.scope === subject.scope);
+  if (queued) {
+    queued.force ||= force;
+    return;
+  }
+  if (covers.busy[subject.scope]) {
+    // What is under way may already have passed the exact id: the forced one runs after it.
+    if (force && !followUps.has(subject.scope)) followUps.set(subject.scope, { subject, t });
+    return;
+  }
+  queue.push({ subject, force, t });
   void pump();
 }
 
@@ -272,7 +312,7 @@ async function pump() {
   try {
     while (queue.length) {
       const next = queue.shift()!;
-      await lookUp(next.subject, next.force).catch((e) => console.warn('cover lookup failed:', e));
+      await lookUp(next.subject, next.force, next.t).catch((e) => console.warn('cover lookup failed:', e));
       await new Promise((r) => setTimeout(r, GAP_MS));
     }
   } finally {
@@ -280,8 +320,43 @@ async function pump() {
   }
 }
 
+// What a removal erased takes the work under way for it, and the way back from "Wrong cover", with it.
+onStoresDropped((matches) => {
+  const now = ticket();
+  const scopes = [...queue.map((q) => q.subject.scope), ...followUps.keys(), ...Object.keys(covers.busy), ...picking];
+  for (const scope of scopes) if (matches(identityOf(scope))) droppedAt.set(scope, now);
+  if (covers.undo && matches(identityOf(covers.undo.scope))) forgetCoverUndo();
+});
+
+/// Requests are spaced so a long queue stays under the service's rate (8 a second per address,
+/// `services/tmdb/ratelimit.go`), and one it throttled anyway (`http_429`) is tried again a few
+/// times, each wait longer.
+const REQUEST_GAP_MS = 150;
+const THROTTLE_RETRIES = 3;
+let nextRequest = 0;
+
+function throttled(e: unknown): boolean {
+  return /http_429/.test(String(e));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function paced<T>(f: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const at = Math.max(Date.now(), nextRequest);
+    nextRequest = at + REQUEST_GAP_MS;
+    if (at > Date.now()) await sleep(at - Date.now());
+    try {
+      return await f();
+    } catch (e) {
+      if (!throttled(e) || attempt >= THROTTLE_RETRIES) throw e;
+      await sleep(1000 * 2 ** attempt);
+    }
+  }
+}
+
 function proxyCall<T>(f: (proxy: string) => Promise<T>): Promise<T> {
-  return askMetadata(f);
+  return paced(() => askMetadata(f));
 }
 
 function search(s: Subject, kind: 'movie' | 'tv', query: string): Promise<CoverItem[]> {
@@ -304,7 +379,7 @@ function matchEntry(d: CoverDetails | CoverItem, extra: Partial<CoverEntry>, old
     if (list) seasons[String(d.season)] = list;
   }
   return {
-    at: Date.now(),
+    ts: Date.now(),
     state: 'match',
     kind: d.kind,
     id: d.id,
@@ -340,19 +415,28 @@ function query(s: Subject): ParsedName | null {
   return s.parsed;
 }
 
-async function lookUp(s: Subject, force: boolean): Promise<void> {
+/** Write an answer, unless its scope was erased or the viewer said "Don't look up" since the work began. */
+function commit(scope: string, t: number, change: (old: CoverEntry | undefined) => CoverEntry | null): void {
+  if (stale(scope, t)) return;
+  writeCover(scope, (now) => (now?.state === 'off' ? now : change(now)));
+}
+
+async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
+  if (stale(s.scope, t)) return;
   // A forced lookup (an exact id, the viewer's own ask) skips the name's filters, never the privacy rules.
   if (force ? !speakable(s) : !lookable(s)) return;
   const old = readCovers()[s.scope];
+  // "Don't look up for this" holds for a forced lookup too: it was queued before the viewer said so.
+  if (old?.state === 'off') return;
   const season = seasonWanted(s);
   if (!force) {
-    if (old?.state === 'off' || failed.has(s.scope)) return;
+    if (failed.has(s.scope)) return;
     // A series already found, missing only this season's episodes: one request for them.
     if (old?.state === 'match' && old.kind === 'tv' && old.id && season !== null && !old.posterOnly && !old.seasons?.[String(season)]) {
-      return await withBusy(s.scope, async () => {
+      return await withBusy(s, async () => {
         const d = await details(s, 'tv', old.id!, season);
         const list = keptEpisodes(d) ?? [];
-        writeCover(s.scope, (now) => {
+        commit(s.scope, t, (now) => {
           if (!now || now.id !== old.id || !list) return now ?? null;
           return { ...now, seasons: { ...now.seasons, [String(season)]: list } };
         });
@@ -361,46 +445,66 @@ async function lookUp(s: Subject, force: boolean): Promise<void> {
     if (settled(old)) return;
   }
   if (!(await ensureCatalogConfig())) return;
-  await withBusy(s.scope, async () => {
-    const certain = await exactId(s);
+  // Before every request: the work is let go once its scope is erased or turned off.
+  const check = () => {
+    if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off') throw new Dropped();
+  };
+  await withBusy(s, async () => {
+    check();
+    const rejected = new Set(old?.rejected ?? []);
+    const certain = await exactId(s, rejected);
     if (certain) {
+      check();
       const d = await details(s, certain.kind, certain.id, certain.kind === 'tv' ? season : null);
-      writeCover(s.scope, (now) => matchEntry(d, { sure: true, posterOnly: certain.kind === 'tv' && s.parsed?.absolute !== null }, now));
+      commit(s.scope, t, (now) =>
+        // Rejected meanwhile ("Wrong cover"): an exact id is not taken over the viewer's word.
+        now?.rejected?.includes(candidateKey(certain))
+          ? now
+          : matchEntry(d, { sure: true, posterOnly: certain.kind === 'tv' && s.parsed?.absolute !== null }, now),
+      );
       return;
     }
     const q = query(s);
     if (!q) return;
-    const verdict = await resolve(s, q, new Set(old?.rejected ?? []));
-    writeCover(s.scope, (now) => {
-      if (now?.state === 'off' || now?.sure) return now ?? null;
-      if (verdict.state === 'none') return { at: Date.now(), state: 'none', rejected: now?.rejected };
+    const verdict = await resolve(s, q, rejected, check);
+    commit(s.scope, t, (now) => {
+      if (now?.sure) return now;
+      if (verdict.state === 'none') return { ts: Date.now(), state: 'none', rejected: now?.rejected };
       return { ...matchEntry(verdict.details, { posterOnly: verdict.state === 'match' && verdict.posterOnly }, now), state: verdict.state };
     });
   });
 }
 
-async function withBusy(scope: string, work: () => Promise<void>) {
+async function withBusy(s: Subject, work: () => Promise<void>) {
+  const scope = s.scope;
   covers.busy[scope] = true;
   try {
     await work();
     covers.rev++;
   } catch (e) {
-    // The gate refused, or the network failed: not a "nothing found", and not tried again this run.
-    failed.add(scope);
-    console.warn('cover lookup:', e);
+    // Let go, or throttled past the retries: nothing decided, and the next occasion asks again.
+    // Otherwise the gate refused or the network failed: not a "nothing found", and not tried
+    // again this run.
+    if (!(e instanceof Dropped) && !throttled(e)) failed.add(scope);
+    if (!(e instanceof Dropped)) console.warn('cover lookup:', e);
   } finally {
     delete covers.busy[scope];
+    const next = followUps.get(scope);
+    followUps.delete(scope);
+    if (next) enqueue(next.subject, true, next.t);
+    else if (!queue.some((q) => q.subject.scope === scope) && !picking.has(scope)) droppedAt.delete(scope);
   }
 }
 
-/** An id that needs no search: the catalog release's, a subtitle hash match's, a `.nfo`'s. */
-async function exactId(s: Subject): Promise<{ kind: 'movie' | 'tv'; id: number } | null> {
+/** An id that needs no search: the catalog release's, a subtitle hash match's, a `.nfo`'s — none the viewer rejected. */
+async function exactId(s: Subject, rejected: ReadonlySet<string>): Promise<{ kind: 'movie' | 'tv'; id: number } | null> {
+  const ok = (x: { kind: 'movie' | 'tv'; id: number } | null | undefined) => (x && !rejected.has(candidateKey(x)) ? x : null);
   // Only an origin that speaks for this subject reaches here (`torrentFileScope`, `torrentOrigin`).
-  if (s.origin?.tmdb && s.origin.picked !== false) return s.origin.tmdb;
-  const hinted = exact.get(s.scope);
+  if (s.origin?.tmdb && s.origin.picked !== false && ok(s.origin.tmdb)) return s.origin.tmdb;
+  const hinted = ok(exact.get(s.scope));
   if (hinted) return hinted;
   if (!parseTorrentUrl(s.source) && !/^torrent:/i.test(s.source) && !isNetworkSource(s.source)) {
-    return await coverNfo({ path: s.source }).catch(() => null);
+    return ok(await coverNfo({ path: s.source }).catch(() => null));
   }
   return null;
 }
@@ -415,9 +519,11 @@ const DETAILED = 3;
 
 /**
  * Search, read the likeliest few in detail (a film's runtime, a series' season), and decide. An
- * episode numbered through its series needs no details: its season is not known anyway.
+ * episode numbered through its series needs no details: its season is not known anyway. A details
+ * request the service throttled past the retries ends the lookup undecided: a candidate without its
+ * runtime would skip the length's veto.
  */
-async function resolve(s: Subject, q: ParsedName, rejected: ReadonlySet<string>): Promise<Resolved> {
+async function resolve(s: Subject, q: ParsedName, rejected: ReadonlySet<string>, check: () => void): Promise<Resolved> {
   const kind = q.tv ? 'tv' : 'movie';
   const found = await search(s, kind, q.title);
   const likely = found
@@ -434,7 +540,13 @@ async function resolve(s: Subject, q: ParsedName, rejected: ReadonlySet<string>)
       read.push(c);
       continue;
     }
-    read.push(await details(s, c.kind, c.id, season).catch(() => c));
+    check();
+    read.push(
+      await details(s, c.kind, c.id, season).catch((e) => {
+        if (throttled(e)) throw e;
+        return c;
+      }),
+    );
   }
   const candidates: Candidate[] = read.map((d) => ({
     kind: d.kind,
@@ -512,8 +624,10 @@ export function noteSubtitleMatch(path: string, dur: number, hit: { hash_match: 
   if (!id) return;
   const subject = subjectOfItem({ id: sourceId(path), path, dur });
   const old = readCovers()[subject.scope];
-  if (old?.sure || old?.state === 'off') return;
-  exact.set(subject.scope, { kind: series ? 'tv' : 'movie', id });
+  const named = { kind: series ? ('tv' as const) : ('movie' as const), id };
+  // What the viewer said: sure already, not to be looked up, or not this title ("Wrong cover").
+  if (old?.sure || old?.state === 'off' || old?.rejected?.includes(candidateKey(named))) return;
+  exact.set(subject.scope, named);
   if (coversOn()) enqueue(subject, true);
 }
 
@@ -524,33 +638,42 @@ export function rejectCover(scope: string, name: string) {
   const old = readCovers()[scope];
   if (!old?.kind || !old.id) return;
   const key = candidateKey({ kind: old.kind, id: old.id });
-  writeCover(scope, () => ({ at: Date.now(), state: 'none', rejected: [...new Set([...(old.rejected ?? []), key])] }));
+  const written = Date.now();
+  if (!writeCover(scope, () => ({ ts: written, state: 'none', rejected: [...new Set([...(old.rejected ?? []), key])] }))) return;
   covers.rev++;
-  offerUndo(name, scope, old);
+  offerUndo(name, scope, old, written);
 }
 
 let undoTimer: ReturnType<typeof setTimeout> | undefined;
 /// As long as a removal from the history can be taken back.
 const UNDO_MS = 8000;
 
-function offerUndo(name: string, scope: string, entry: CoverEntry) {
+function offerUndo(name: string, scope: string, entry: CoverEntry, written: number) {
   clearTimeout(undoTimer);
-  covers.undo = { name, scope, entry };
+  covers.undo = { name, scope, entry, written };
   undoTimer = setTimeout(() => (covers.undo = null), UNDO_MS);
 }
 
+function forgetCoverUndo() {
+  clearTimeout(undoTimer);
+  covers.undo = null;
+}
+
+/**
+ * Put back what "Wrong cover" took, only over the entry it wrote: a clear, a purge or a forget since
+ * then took that entry (and, through `onStoresDropped`, this offer), and what it erased stays erased.
+ */
 export function undoCover() {
   const u = covers.undo;
   if (!u) return;
-  clearTimeout(undoTimer);
-  covers.undo = null;
-  writeCover(u.scope, () => u.entry);
+  forgetCoverUndo();
+  writeCover(u.scope, (now) => (now?.ts === u.written ? u.entry : (now ?? null)));
   covers.rev++;
 }
 
 /** "Yes" to the question on a card: the cover stays, and is not asked about again. */
 export function confirmCover(scope: string) {
-  writeCover(scope, (old) => (old && old.state === 'ask' ? { ...old, state: 'match', sure: true, at: Date.now() } : old ?? null));
+  writeCover(scope, (old) => (old && old.state === 'ask' ? { ...old, state: 'match', sure: true, ts: Date.now() } : old ?? null));
   covers.rev++;
 }
 
@@ -559,19 +682,19 @@ export function declineCover(scope: string) {
   const old = readCovers()[scope];
   if (!old?.kind || !old.id) return;
   const key = candidateKey({ kind: old.kind, id: old.id });
-  writeCover(scope, () => ({ at: Date.now(), state: 'none', rejected: [...new Set([...(old.rejected ?? []), key])] }));
+  writeCover(scope, () => ({ ts: Date.now(), state: 'none', rejected: [...new Set([...(old.rejected ?? []), key])] }));
   covers.rev++;
 }
 
 /** "Don't look up for this": nothing is asked about it again until the viewer takes it back. */
 export function stopLookingUp(scope: string, off: boolean) {
-  writeCover(scope, (old) => (off ? { at: Date.now(), state: 'off', rejected: old?.rejected } : null));
+  writeCover(scope, (old) => (off ? { ts: Date.now(), state: 'off', rejected: old?.rejected } : null));
   covers.rev++;
 }
 
 /** "Look up a cover again", after "Don't look up": the mark goes and the subject is looked up as new. */
 export function lookAgain(s: Subject) {
-  writeCover(s.scope, (old) => (old?.rejected?.length ? { at: 0, state: 'none', rejected: old.rejected } : null));
+  writeCover(s.scope, (old) => (old?.rejected?.length ? { ts: 0, state: 'none', rejected: old.rejected } : null));
   failed.delete(s.scope);
   covers.rev++;
   enqueue(s, false);
@@ -580,9 +703,45 @@ export function lookAgain(s: Subject) {
 /** A title the viewer chose in "Find manually…": certain, with its season's episodes when it is a series. */
 export async function pickCover(item: Pick<RecentItem, 'id' | 'path' | 'dur'> | null, scope: string, source: string, c: CoverItem, season: number | null) {
   const s: Subject = item ? subjectOfItem(item) : { scope, source, name: '', folders: [], bare: true, dur: 0, parsed: null };
-  const d = await details(s, c.kind, c.id, c.kind === 'tv' ? season : null).catch(() => c);
-  writeCover(scope, (old) => matchEntry(d, { sure: true, posterOnly: false }, old));
+  const t = ticket();
+  picking.add(scope);
+  let d: CoverDetails | CoverItem;
+  try {
+    d = await details(s, c.kind, c.id, c.kind === 'tv' ? season : null).catch(() => c);
+  } finally {
+    picking.delete(scope);
+  }
+  // The viewer's own choice, over a "Don't look up" too, and no longer among what it is not; but not
+  // over a clear or a purge that came while its details were read.
+  const key = candidateKey(c);
+  if (!stale(scope, t)) writeCover(scope, (old) => matchEntry(d, { sure: true, posterOnly: false, rejected: old?.rejected?.filter((k) => k !== key) }, old));
+  if (!covers.busy[scope] && !queue.some((q) => q.subject.scope === scope)) droppedAt.delete(scope);
   covers.rev++;
+}
+
+/**
+ * A card was forgotten: the cover of a series it was, filed under its folder rather than under any
+ * of its files, goes too when no card left is of that series. What the removal's undo puts back.
+ */
+function cardsForgotten(items: readonly RecentItem[]): (() => void) | void {
+  const gone = new Set(items.map((i) => i.id));
+  const scopes = new Set(items.map((i) => subjectOfItem(i).scope).filter((scope) => scope.includes('\n')));
+  for (const other of history.recent) if (!gone.has(other.id)) scopes.delete(subjectOfItem(other).scope);
+  if (!scopes.size) return;
+  const now = ticket();
+  const taken: [string, CoverEntry][] = [];
+  for (const scope of scopes) {
+    droppedAt.set(scope, now);
+    if (covers.undo?.scope === scope) forgetCoverUndo();
+    const entry = readCovers()[scope];
+    if (entry && writeCover(scope, () => null)) taken.push([scope, entry]);
+  }
+  if (!taken.length) return;
+  covers.rev++;
+  return () => {
+    for (const [scope, entry] of taken) writeCover(scope, (now) => now ?? entry);
+    covers.rev++;
+  };
 }
 
 /** "Find manually…": the search, and each answer's length read for the comparison with the file. */
@@ -605,3 +764,4 @@ export function coverBusy(scope: string): boolean {
 
 onEntered(entered);
 onExactSubtitle(noteSubtitleMatch);
+onCardsForgotten(cardsForgotten);

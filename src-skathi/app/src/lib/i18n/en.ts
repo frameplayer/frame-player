@@ -1750,4 +1750,5 @@ export const en = {
   'covers.season_eps': 'episodes in season {season}: {n}',
   'covers.not_aired': 'not aired yet',
   'covers.not_aired_on': 'airs {date}',
+  'covers.credit': 'Covers and titles:',
 } satisfies Record<MessageKey, string>;

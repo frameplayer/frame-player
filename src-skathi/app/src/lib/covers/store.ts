@@ -24,8 +24,9 @@ export interface KeptEpisode {
 }
 
 export interface CoverEntry {
-  /// When this was decided, ms.
-  at: number;
+  /// When this was decided, ms. Named as the other stores' time is, so an additional window's copy
+  /// recorded before a clear is judged by it as theirs are (`keepsGuestEntry`, `guest_save.rs`).
+  ts: number;
   /// `match`: shown. `ask`: offered as a question on the card. `none`: looked up and nothing taken
   /// (looked up again after `NONE_TTL`). `off`: the viewer said not to look this one up.
   state: 'match' | 'ask' | 'none' | 'off';
@@ -54,16 +55,18 @@ const LIMIT = 600;
 /**
  * What a video is looked up as, and filed under (a torrent's file is decided by the caller first,
  * `torrent-scope.ts`, since a pack's files are each their own): a torrent is one title (`torrent:<hash>/`), an
- * episode of a local series is its series' folder (the season's folder skipped) with its title, a
- * film is its own file.
+ * episode of a local series is the folder it is in with its series' title, a film is its own file.
+ *
+ * The folder is the episode's own, a season's folder included, and not the series' folder over it:
+ * the scope's folder is what the privacy rules judge the entry by (`identityOf`), so a season's
+ * folder that is excluded must take its entry with it, and one that is the only allowed folder must
+ * be enough to look its episodes up. A series in several season folders is one lookup per season.
  */
 export function scopeOf(source: { id: string; path: string }, parsed: ParsedName | null, folders: readonly string[]): string {
   const torrent = /^torrent:([0-9a-f]{40})\//i.exec(source.id);
   if (torrent) return torrentFolderKey(torrent[1]);
   if (parsed?.tv && folders.length && /^(?:[a-z]:[\\/]|[\\/])/i.test(source.path)) {
-    const cut = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')));
-    let root = cut(source.path);
-    if (/^(?:(?:season|series|сезон|s)[ ._-]*\d{1,2}|\d{1,2}[ ._-]*(?:season|сезон)|第\s*\d{1,2}\s*季)$/i.test(folders[0].trim())) root = cut(root);
+    const root = source.path.slice(0, Math.max(source.path.lastIndexOf('/'), source.path.lastIndexOf('\\')));
     if (root) return `${normalizePath(root)}\n${foldName(parsed.title)}`;
   }
   return source.id;
@@ -115,7 +118,7 @@ export function writeCover(scope: string, change: (old: CoverEntry | undefined) 
     else delete map[scope];
     const keys = Object.keys(map);
     if (keys.length > LIMIT) {
-      keys.sort((a, b) => map[a].at - map[b].at);
+      keys.sort((a, b) => map[a].ts - map[b].ts);
       for (const k of keys.slice(0, keys.length - LIMIT)) delete map[k];
     }
     localStorage.setItem(COVERS_KEY, JSON.stringify(map));
@@ -128,6 +131,6 @@ export function writeCover(scope: string, change: (old: CoverEntry | undefined) 
 /** Whether an entry still answers, or the scope is due a lookup. */
 export function settled(entry: CoverEntry | undefined, now = Date.now()): boolean {
   if (!entry) return false;
-  if (entry.state === 'none') return now - entry.at < NONE_TTL;
+  if (entry.state === 'none') return now - entry.ts < NONE_TTL;
   return true;
 }

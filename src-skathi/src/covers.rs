@@ -174,10 +174,12 @@ pub struct NfoId {
 const MAX_NFO: u64 = 256 * 1024;
 
 /// The TMDB id a `.nfo` beside `path` names: `<stem>.nfo` or `movie.nfo` in its folder, else
-/// `tvshow.nfo` there or one folder up (a season's folder). None for a private file, a source that is
-/// not a file, or nothing found.
+/// `tvshow.nfo` there or one folder up (a season's folder). None while the switch is off, for a
+/// private file, a source that is not a file, or nothing found.
 pub fn read_nfo(path: &str) -> Option<NfoId> {
-    if !is_local_path(path) || crate::thumbs::is_private(path) {
+    // The whole gate, the switch included: a lookup that was waiting when the switch went off
+    // reads nothing (`refusal` asks `is_private` too).
+    if !is_local_path(path) || refusal(path).is_some() {
         return None;
     }
     let file = Path::new(path);
@@ -278,6 +280,13 @@ mod tests {
         // Nothing has called `allow` in this process unless a test did; the flag starts off.
         allow(false);
         assert_eq!(refusal("/Users/anna/Films/Dune.mkv"), Some("cover_off"));
+        // A `.nfo` is not read while it is closed, though one lies beside the file.
+        let dir = std::env::temp_dir().join(format!("fp-covers-nfo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("movie.nfo"), "https://www.themoviedb.org/movie/693134").unwrap();
+        let film = dir.join("Dune.mkv");
+        assert_eq!(read_nfo(&film.to_string_lossy()), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
