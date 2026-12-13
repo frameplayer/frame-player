@@ -1856,6 +1856,8 @@ impl SkVisual {
             return;
         }
         self.jumped = Some((Instant::now(), 0));
+        // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it.
+        self.fit_pic = None;
         // Only for a change of size the eye reads as another layout (the mini player's way in and out, a maximize
         // or a restore): the steps of a glide are a few pixels each, with a page frame behind each of them, and a
         // cover put up and taken down at every step would blink the controls.
@@ -1924,6 +1926,8 @@ impl SkVisual {
         self.morph = Some(chain);
         self.jumped = None;
         self.jumping = None;
+        // A wait for the last way's picture (`fit_pic`) is that way's: this one has the cover until its own end.
+        self.fit_pic = None;
         self.cover_show(hwnd);
         self.apply(true);
         crate::rz::fs(|| format!("morph begin [0, 0, {cw}, {ch}] chain {:?} for {chain:?}", self.chain_size));
@@ -1992,6 +1996,10 @@ impl SkVisual {
     /// commits nothing after it, and the frame that took the picture is the one the compositor shows next.
     unsafe fn fit_picture_done(&mut self, picture: Option<u64>) {
         let Some(Some(since)) = self.fit_pic else { return };
+        // A newer way or one-step change owns the cover (both drop the wait; this keeps it so should one not).
+        if self.morph.is_some() || self.jumped.is_some() {
+            return;
+        }
         let Some([_, _, w, h]) = self.bounds else { return };
         let first = crate::backdrop::first_picture_like(self.wanted_chain([0, 0, w, h]));
         let sized = picture.zip(first).is_some_and(|(id, f)| id >= f);

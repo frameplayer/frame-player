@@ -106,10 +106,31 @@ static UNPICTURED_AT: AtomicU64 = AtomicU64::new(0);
 /// `FPUI_OSC_LOG`'s window (`osc_log_presents`): until this time (monotonic ns) each picture frame's fate is logged.
 static LOG_FRAMES_UNTIL: AtomicU64 = AtomicU64::new(0);
 
-/// The chain size of the newest copy handed over, and the picture's frame id of the first copy handed over from a
-/// chain of that shape (`same_shape`): a page frame that composited that id or a newer one drew its glass over a
-/// picture of the chain's shape as it is now (mpv.rs `fit_picture_done`, KNOWN-ISSUES 108).
-static SHAPED: Mutex<((u32, u32), u64)> = Mutex::new(((0, 0), 0));
+/// The pictures of one shape handed over last (`next_shaped`): a page frame that composited `first` or a newer id
+/// drew its glass over a picture of the chain's shape as it is now (mpv.rs `fit_picture_done`, KNOWN-ISSUES 108).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shaped {
+    /// The chain size of the copy `first` came from: what every later chain of the run is compared with.
+    anchor: (u32, u32),
+    /// The chain size of the newest copy handed over.
+    newest: (u32, u32),
+    /// The picture's frame id of the first copy handed over from a chain of `anchor`'s shape.
+    first: u64,
+}
+
+static SHAPED: Mutex<Shaped> = Mutex::new(Shaped { anchor: (0, 0), newest: (0, 0), first: 0 });
+
+/// The run after picture `id` was handed over from a chain of `chain`. It goes on while the chain keeps the shape of
+/// the run's first chain, not merely of the one before it: `same_shape` allows a pixel or two, and steps of that size
+/// one after another (1000x1000, 1004x1000, 1008x1000) would otherwise keep a first id whose picture is of another
+/// shape than the chain now.
+fn next_shaped(prev: Shaped, chain: (u32, u32), id: u64) -> Shaped {
+    if prev.first != 0 && same_shape(prev.anchor, chain) {
+        Shaped { newest: chain, ..prev }
+    } else {
+        Shaped { anchor: chain, newest: chain, first: id }
+    }
+}
 
 /// Two sizes of one shape, within the rounding of a pixel or two: a fit's end is often trimmed by a pixel or two right
 /// after it (1069x1898 to 1069x1900, measured), and the picture of either is the same under the glass. The shapes the
@@ -125,8 +146,11 @@ fn same_shape(a: (u32, u32), b: (u32, u32)) -> bool {
 /// The picture's frame id of the first copy handed over from a chain of `chain`'s shape, while the newest copy is of
 /// that shape.
 pub fn first_picture_like(chain: (u32, u32)) -> Option<u64> {
-    let (size, first) = *SHAPED.lock().unwrap();
-    (first != 0 && same_shape(size, chain)).then_some(first)
+    like(*SHAPED.lock().unwrap(), chain)
+}
+
+fn like(s: Shaped, chain: (u32, u32)) -> Option<u64> {
+    (s.first != 0 && same_shape(s.anchor, chain) && same_shape(s.newest, chain)).then_some(s.first)
 }
 
 /// Whether a backdrop of the page reads the picture now (the glass is drawn).
@@ -678,9 +702,9 @@ impl BackdropPass {
                 *LAST.lock().unwrap() = (self.sequence, id, shown);
                 {
                     let mut shaped = SHAPED.lock().unwrap();
-                    if shaped.0 != chain {
-                        let first = if same_shape(shaped.0, chain) { shaped.1 } else { id };
-                        *shaped = (chain, first);
+                    if shaped.newest != chain || shaped.first == 0 {
+                        *shaped = next_shaped(*shaped, chain, id);
+                        let first = shaped.first;
                         if log_on() {
                             eprintln!("[frameplayer backdrop] t={:.1} picture {id}: a chain of {}x{}, its shape's first picture {first}", ms(), chain.0, chain.1);
                         }
@@ -852,5 +876,26 @@ mod tests {
         assert!(!same_shape((2200, 921), (1069, 1898)));
         // Nothing handed over yet.
         assert!(!same_shape((0, 0), (1644, 1233)));
+    }
+
+    #[test]
+    fn a_run_of_one_shape_is_measured_from_its_first_chain() {
+        let none = Shaped { anchor: (0, 0), newest: (0, 0), first: 0 };
+        // The fit's trim keeps the run and its first id.
+        let a = next_shaped(none, (1069, 1898), 10);
+        let b = next_shaped(a, (1069, 1900), 11);
+        assert_eq!(b.first, 10);
+        assert_eq!(like(b, (1069, 1900)), Some(10));
+        // Steps of a pixel or two, each within the tolerance of the one before, drift out of the first one's shape:
+        // the run starts again at the frame that left it.
+        let c = next_shaped(none, (1000, 1000), 20);
+        let d = next_shaped(c, (1004, 1000), 21);
+        let e = next_shaped(d, (1008, 1000), 22);
+        assert_eq!(d.first, 20);
+        assert_eq!(e.first, 22);
+        assert_eq!(like(d, (1008, 1000)), None);
+        assert_eq!(like(e, (1008, 1000)), Some(22));
+        // Another shape starts a run of its own.
+        assert_eq!(next_shaped(b, (1644, 1233), 30).first, 30);
     }
 }

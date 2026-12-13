@@ -107,7 +107,9 @@ pub fn freeze(target: Option<(u32, u32)>, fill: bool) {
     LIVE.store(false, Ordering::Relaxed);
     HELD.store(WANT.load(Ordering::Relaxed), Ordering::Relaxed);
     FROZEN.store(true, Ordering::Relaxed);
-    // A show still waiting from the last transition must not uncover the page in the middle of this one.
+    // A show still waiting from the last transition must not uncover the page in the middle of this one: its wait
+    // ends here, and a time-out or a frame of it still on its way finds another generation (`end_show_wait`).
+    SHOW_GEN.fetch_add(1, Ordering::Relaxed);
     SHOW_AT_WIDTH.store(0, Ordering::Relaxed);
     unfollow();
     REFIT.store(false, Ordering::Relaxed);
@@ -587,30 +589,30 @@ unsafe fn show_when_drawn(c: &Child) {
     }
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(SHOW_WAIT_MS));
-        if SHOW_GEN.load(Ordering::Relaxed) == generation {
-            end_show_wait("time-out");
-        }
+        end_show_wait(generation, "time-out");
     });
 }
 
 /// UI thread, a page frame submitted with `picture` composited: the page is shown if it was waiting for it.
 fn page_frame_took(picture: Option<u64>) {
+    // The wait this frame answers, read before its width: a later one is not ended by it (`end_show_wait`).
+    let generation = SHOW_GEN.load(Ordering::Relaxed);
     let want = SHOW_AT_WIDTH.load(Ordering::Relaxed);
     if want == 0 {
         return;
     }
     // No picture: nothing reads it any more, so no glass draws the old one.
     if picture.is_none_or(|p| crate::backdrop::width_of(p).is_some_and(|w| u64::from(w).abs_diff(want) <= 2)) {
-        end_show_wait("the new picture under the glass");
+        end_show_wait(generation, "the new picture under the glass");
     }
 }
 
-fn end_show_wait(why: &'static str) {
-    if SHOW_AT_WIDTH.swap(0, Ordering::Relaxed) == 0 {
-        return;
-    }
+/// Ends wait `generation` and shows the page, on the main thread, where `freeze` and `thaw` run too: the check that
+/// the wait is still that one, its end and the show are one step there, so a time-out or a frame of an earlier way
+/// cannot end the wait of a later one, nor show the page in the middle of a transition.
+fn end_show_wait(generation: u64, why: &'static str) {
     let work = move || {
-        if FROZEN.load(Ordering::Relaxed) {
+        if FROZEN.load(Ordering::Relaxed) || SHOW_GEN.load(Ordering::Relaxed) != generation || SHOW_AT_WIDTH.swap(0, Ordering::Relaxed) == 0 {
             return;
         }
         if let Some(c) = CHILD.get() {
