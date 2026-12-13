@@ -2410,7 +2410,8 @@ impl Drop for Held<'_> {
     }
 }
 
-/// `JUMP_HOLD` after a way's end (`morph_end`, the hold's start `at`): should the page have sent fewer than three
+/// `JUMP_HOLD` after a way's end (`morph_end`, the hold's start `at`), or after the newest one-step change's hold
+/// that followed it: should the page have sent fewer than three
 /// frames and no placement at the end size, and none since, nothing would end the hold, which is only looked at from
 /// the page's calls; the hold ends here instead, as a page frame would end it then (`jump_settled`): the cover comes
 /// down, or a wait for the way's picture begins with its own limit. Not while a placement is staged: its frame's own
@@ -2418,11 +2419,22 @@ impl Drop for Held<'_> {
 pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
     let sk = sk.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(JUMP_HOLD + Duration::from_millis(2));
-        let mut s = Held::new(&sk);
-        if s.morph.is_none() && !s.staged && s.jumped.is_some_and(|(t, _)| t == at) {
-            crate::rz::fs(|| "morph hold: its limit passed with no page frame to end it".to_string());
-            unsafe { s.jump_settled(true) };
+        // A one-step change after the way (a fit's trim) starts a hold of its own and keeps the way's wait: the timer
+        // follows the newest hold until one ends, by a page frame or here.
+        let mut start = at;
+        loop {
+            std::thread::sleep((start + JUMP_HOLD + Duration::from_millis(2)).saturating_duration_since(Instant::now()));
+            let mut s = Held::new(&sk);
+            let Some((t, _)) = s.jumped else { return };
+            if s.morph.is_some() || s.staged {
+                return;
+            }
+            if t.elapsed() >= JUMP_HOLD {
+                crate::rz::fs(|| "hold: its limit passed with no page frame to end it".to_string());
+                unsafe { s.jump_settled(true) };
+                return;
+            }
+            start = t;
         }
     });
 }
