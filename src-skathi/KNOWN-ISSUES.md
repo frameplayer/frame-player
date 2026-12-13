@@ -4362,3 +4362,40 @@ the launch):
 In every run the page had `idle 1` and, in this build, `cursor hidden`. **Not checked**: a real mouse move bringing the
 arrow back (AppKit's own contract for this call), a pointer over the settings' or a menu's window, native
 fullscreen, the mini player, macOS 27.
+
+## 106. The glass bar's two ends black for a moment when the window takes a new film's shape (macOS)
+
+**Reported** (by eye, beta.95): with the glass bar, the left and right ends of the bar were black for an instant
+as it came up, mostly when a file opened in a window of another shape and the window then changed its size.
+
+**Measured (before; M3 Max, 120 Hz, 16:9 window, a flat yellow 4:3 clip opened over a 16:9 one by `arrive:`, the bar
+held up by `hold`; `FPUI_GLASS_LOG=1 FPUI_PAGE_LOG=1 FPUI_FS_LOG=1` and a screen recording at the display's rate).**
+The new film plays in the old window with black bars at its sides until the fit to its shape starts (80 ms), the
+window then goes to the new shape by the host's way (`windowMorph`, morph.rs: the held picture alone, the page's
+views hidden), and at its end (`thaw`) the page is shown at once. Its first frame composited picture 93, the last
+one handed over during the way: 2274 px wide, drawn for the 16:9 window, the film between its two bars. Mapped onto
+the 4:3 box, the glass showed those bars at the bar's two ends over a picture with none; the next page frame, 15 ms
+later, took the first picture of the new size (1970 px). In the recording: two frames at 120 Hz of the bar with black
+ends, then the right glass.
+
+**Cause.** The page's views keep drawing (and reading the picture) while hidden through a way; every picture handed
+over then is of the size mpv drew at before it, and the page's first frame after the thaw composites the newest of
+those before mpv's first present at the new size has been copied.
+
+**Fix (child.rs `show_when_drawn`).** At the thaw the page stays hidden until one of its frames has composited a
+picture as wide as the window's new content in device px (backdrop.rs keeps the widths of the last eight frames
+handed over, `width_of`), or a frame that composited none; 150 ms at most. It is shown at once when nothing reads the
+picture (the bar is away: fullscreen, a start) or the kept picture is already of that width (the way out of the mini
+player draws at its end size from the start). A transition that begins while a show waits cancels it.
+`FPUI_SHOW_WAIT=0` is the old behaviour; `FPUI_FS_LOG` prints `page held until a picture N px wide` and `page shown
+(why)`.
+
+**After (measured, the same setup).** 4:3, 2.39:1, 9:16 and 16:9 opened in turn, and 4:3 again over a paused film:
+the page came back 28 to 45 ms after the thaw, every time on a page frame with the new picture, and the first three
+page frames after it all took pictures of the new width (5 of 5 ways). Fullscreen in and out and the start's fit:
+shown at the thaw, nothing reading. The recording: the bar comes up with its glass over the film, no dark end. The
+controls come back those 28 to 45 ms later than before; the picture is on screen throughout.
+
+**Not checked.** Windows: its way (windows/morph.rs) covers the page until its first frame at the end size, and
+whether that frame's glass composites a picture of the old size was not measured. The mini player's ways and a
+pinch with the bar up.

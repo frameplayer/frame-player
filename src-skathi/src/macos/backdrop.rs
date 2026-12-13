@@ -187,6 +187,9 @@ static LAST_PRESENT: AtomicU64 = AtomicU64::new(0);
 static LAST_KICK: AtomicU64 = AtomicU64::new(0);
 /// The size of the frame the picture keeps (w << 32 | h).
 static KEPT_SIZE: AtomicU64 = AtomicU64::new(0);
+/// The last frames handed over and their widths in device px (`width_of`): which window a page frame's
+/// picture was drawn for. A few are enough: a page frame takes one of the last two or three.
+static WIDTHS: Mutex<[(u64, u32); 8]> = Mutex::new([(0, 0); 8]);
 /// The picture frame the last page frame composited (`LayerFrame.picture`), 0 for none.
 static TAKEN: AtomicU64 = AtomicU64::new(0);
 /// The picture frame handed over last while read; 0 after an unread one.
@@ -322,6 +325,21 @@ pub fn page_submitted(page: u64, taken: Option<u64>, target_ns: Option<u64>) {
     }
 }
 
+/// The width in device px of picture frame `frame`, if it is one of the last handed over.
+pub fn width_of(frame: u64) -> Option<u32> {
+    WIDTHS.lock().unwrap().iter().find(|(f, _)| *f == frame && frame != 0).map(|(_, w)| *w)
+}
+
+/// The width of the frame the picture keeps (0 before the first): what a page frame drawn now composites.
+pub fn kept_width() -> u32 {
+    (KEPT_SIZE.load(Ordering::Relaxed) >> 32) as u32
+}
+
+/// A backdrop reads the picture now: page frames composite it under the glass.
+pub fn read_now() -> bool {
+    picture().is_some_and(|p| p.info().visible)
+}
+
 /// FPUI_PAGE_LOG: the submit times (`LayerFrame.submitted_at`) of the first page frames that took
 /// each picture, until `FrameEvent::Presented` names the picture.
 static PAGE_SUBMITS: Mutex<std::collections::VecDeque<(u64, u64)>> = Mutex::new(std::collections::VecDeque::new());
@@ -436,6 +454,10 @@ fn hand_over(picture: &skathi::SurfaceHandle, cb: *mut c_void, texture: *mut c_v
             unsafe { fp_backdrop_set_release(slot, p.release) };
             LAST_HAND.store(crate::child::ms().to_bits(), Ordering::Relaxed);
             KEPT_SIZE.store((u64::from(w) << 32) | u64::from(h), Ordering::Relaxed);
+            {
+                let mut widths = WIDTHS.lock().unwrap();
+                widths[(p.frame % 8) as usize] = (p.frame, w);
+            }
             HAS_FRAME.store(true, Ordering::Release);
             Some((p.frame, p.release, (w, h), hdr != 0))
         }
