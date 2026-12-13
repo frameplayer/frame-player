@@ -40,6 +40,19 @@ const OWNER: &str = "storage.owner";
 const TORRENT_ROOT_KEY: &str = "frameplayer.torrentRoot";
 /// Set when the rules narrowed here: the first player purges at its next start (history.svelte.ts).
 const PURGE_KEY: &str = "frameplayer.privacyPurge";
+/// The remembered torrents, keyed by the bare info hash (`TORRENTS_KEY` of the page).
+const TORRENTS_KEY: &str = "frameplayer.torrents";
+
+/// The identity a store's entry is judged by: its key, except the remembered torrents', whose bare
+/// hash is the torrent `torrent:<hash>/` — as the page's `IDENTIFIED_STORES` names it. Judged as
+/// a bare hash it is a source no folder holds, which a whitelist refuses.
+fn identity<'a>(store: &str, id: &'a str) -> std::borrow::Cow<'a, str> {
+    if store == TORRENTS_KEY {
+        std::borrow::Cow::Owned(format!("torrent:{}/", id.to_ascii_lowercase()))
+    } else {
+        std::borrow::Cow::Borrowed(id)
+    }
+}
 
 /// The lock of whoever has the storage file in memory: `alone` for a guest's write, which no
 /// player may be running beside; shared for a player, beside any number of others. `None`:
@@ -208,7 +221,7 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
             // The value as it is now, when it is an object; anything else gives way to the entries.
             let mut map = object_of(entries, key).unwrap_or_default();
             for (id, entry) in patch {
-                if !about_videos || (rules.keeps(id) && since_clear(key, entry)) {
+                if !about_videos || (rules.keeps(&identity(key, id)) && since_clear(key, entry)) {
                     map.insert(id.clone(), entry.clone());
                 }
             }
@@ -272,8 +285,11 @@ fn rule(entries: &mut Vec<Value>, key: &str, change: &Map<String, Value>, stores
     }
     put(entries, key, Some(Value::Object(rules).to_string()));
     let after = Rules::of(entries, key);
+    // The history switched back on with a whitelist is a narrowing too: a whitelist narrowed while
+    // it was off deleted nothing then (the page's `toggleHistory` purges for the same reason).
     let narrowed = excluded_added > 0
-        || (after.whitelist() && (!before.whitelist() || allowed_removed > 0 || (before.privacy.links && !after.privacy.links)));
+        || (after.whitelist()
+            && (!before.whitelist() || allowed_removed > 0 || (before.privacy.links && !after.privacy.links) || (!before.on && after.on)));
     if !narrowed {
         return;
     }
@@ -299,13 +315,16 @@ fn rule(entries: &mut Vec<Value>, key: &str, change: &Map<String, Value>, stores
             continue;
         }
         let Some(mut map) = object_of(entries, store) else { continue };
-        // One object about one video (the snapshot a restart restores) goes whole.
-        if map.get("path").and_then(Value::as_str).is_some_and(inside) {
-            put(entries, store, None);
+        // One object about one video (the snapshot a restart restores) goes whole or stays whole:
+        // its fields are not videos.
+        if let Some(path) = map.get("path").and_then(Value::as_str) {
+            if inside(path) {
+                put(entries, store, None);
+            }
             continue;
         }
         let before = map.len();
-        map.retain(|id, _| !inside(id));
+        map.retain(|id, _| !inside(&identity(store, id)));
         if map.len() != before {
             put(entries, store, Some(Value::Object(map).to_string()));
         }
@@ -506,6 +525,35 @@ mod tests {
         ] });
         apply(&dir, &batch.to_string()).unwrap();
         assert_eq!(stored(&dir, "links").as_deref(), Some(r#"["https://example.com/c"]"#));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_narrowing_here_judges_each_store_by_its_own_identity_and_shape() {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        let dir = scratch("identities");
+        let before = serde_json::json!({ "format": FORMAT, "version": 1, "entries": [
+            ["frameplayer.history", r#"{"enabled":false,"excluded":[],"allowed":["/A"]}"#],
+            ["frameplayer.torrentRoot", "/A/torrents"],
+            [TORRENTS_KEY, format!(r#"{{"{hash}":{{"name":"S"}}}}"#)],
+            ["frameplayer.resume", r#"{"path":"/A/x.mkv","pos":2}"#],
+            ["positions", r#"{"/A/x.mkv":{"pos":1},"/C/z.mkv":{"pos":3}}"#],
+        ] });
+        std::fs::write(dir.join(STORAGE), before.to_string()).unwrap();
+        // The history switched on here, with a whitelist in place: a narrowing.
+        let batch = serde_json::json!({ "stores": ["positions", TORRENTS_KEY, "frameplayer.resume"], "changes": [
+            { "k": "frameplayer.history", "p": { "add": [], "del": [], "set": { "enabled": true } } },
+            { "k": TORRENTS_KEY, "e": { "ffffffffffffffffffffffffffffffffffffffff": { "name": "T" } }, "r": [] },
+        ] });
+        apply(&dir, &batch.to_string()).unwrap();
+        assert_eq!(stored(&dir, PURGE_KEY).as_deref(), Some("1"));
+        let positions: Value = serde_json::from_str(&stored(&dir, "positions").unwrap()).unwrap();
+        assert_eq!(positions, serde_json::json!({ "/A/x.mkv": { "pos": 1 } }));
+        // A torrent whose folder is allowed stays, and one handed over is taken, by its identity.
+        let torrents: Value = serde_json::from_str(&stored(&dir, TORRENTS_KEY).unwrap()).unwrap();
+        assert_eq!(torrents.as_object().unwrap().len(), 2);
+        // The snapshot of an allowed file stays whole.
+        assert_eq!(stored(&dir, "frameplayer.resume").as_deref(), Some(r#"{"path":"/A/x.mkv","pos":2}"#));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

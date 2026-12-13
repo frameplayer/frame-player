@@ -1939,7 +1939,10 @@ export function keepsGuestEntry(key: string, id: string, entry?: unknown): boole
   // for the same switch.
   if (key === LINKS_KEY) return history.prefs.enabled && (!whitelistOn() || history.prefs.allowLinks === true);
   if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
-  if (!history.prefs.enabled || id === '' || isPrivatePath(id)) return false;
+  // Judged by the identity the store files it under: a remembered torrent's key is its bare hash,
+  // which as a source no folder holds a whitelist would refuse (`IDENTIFIED_STORES`).
+  const identity = key === TORRENTS_KEY ? torrentFolderKey(id) : id;
+  if (!history.prefs.enabled || id === '' || isPrivatePath(identity)) return false;
   // Recorded before the history was cleared here, and still on its way when it was: it is part
   // of what was cleared, not something watched since.
   const ts = (entry as { ts?: unknown } | null | undefined)?.ts;

@@ -62,5 +62,9 @@ describe('a links list a guest handed over whole', () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'], allowLinks: false };
     localStorage.setItem(LINKS, JSON.stringify(['https://example.com/a']));
     expect(localStorage.getItem(LINKS)).not.toContain('example.com/b');
+    // Links allowed again: what the screening took out stays out, the held value included.
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'], allowLinks: true };
+    localStorage.setItem(LINKS, JSON.stringify(['https://example.com/a']));
+    expect(localStorage.getItem(LINKS)).not.toContain('example.com/b');
   });
 });

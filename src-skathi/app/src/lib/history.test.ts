@@ -69,6 +69,7 @@ const privateThumbsForgotten = forgetPrivateThumbs as unknown as ReturnType<type
 
 import {
   adoptGuestHistoryRules,
+  keepsGuestEntry,
   loadHistoryPrefs,
   refreshTorrentRoot,
   screenGuestValue,
@@ -363,6 +364,15 @@ describe('allowed folders', () => {
     expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
     expect(Object.keys(positionsLoad())).toEqual(['/Movies/a.mkv']);
     expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+  });
+
+  it('judges a remembered torrent an additional window handed over by its torrent identity', () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    const hash = '0123456789abcdef0123456789abcdef01234567';
+    setKnownTorrentRoot('/Movies/torrents');
+    expect(keepsGuestEntry('frameplayer.torrents', hash)).toBe(true);
+    setKnownTorrentRoot('/Cache/torrents');
+    expect(keepsGuestEntry('frameplayer.torrents', hash)).toBe(false);
   });
 
   it('changes nothing without an allowed folder', () => {

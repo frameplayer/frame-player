@@ -251,6 +251,16 @@ export class GuestValues {
    * The value to store in place of what was written, `null` to remove the key, or `undefined`
    * when what was written stands.
    */
+  /**
+   * What was put back for `key` was screened to `value` (`screenGuestValue`): that is what is held
+   * from here on, so a later putting back cannot bring in what the screening took out, even once
+   * the rules would let it through again.
+   */
+  settle(key: string, value: string): void {
+    const whole = this.held.get(key)?.whole;
+    if (whole) whole.value = value;
+  }
+
   reassert(key: string, written: string | null): string | null | undefined {
     const held = this.held.get(key);
     if (!held) return undefined;
@@ -309,6 +319,7 @@ function guard(): void {
     if (held === undefined) return;
     // Screened again, by the rules as they are now: a list held since may have become private.
     const stands = held === null ? null : screenGuestValue(key, held);
+    if (stands !== null && stands !== held) guestValues.settle(key, stands);
     ours = true;
     try {
       if (stands === null) localStorage.removeItem(key);
