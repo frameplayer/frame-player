@@ -22,9 +22,13 @@ import {
 } from './window-prefs.svelte';
 
 export function runMenuAction(id: string) {
+  // Nothing over onboarding. Its shield and the keyboard's routing keep the real player out of
+  // reach, and the menu bar is outside both: a file opened from it would load into the player
+  // onboarding stops, and a window switch would save a preference finishing it does not undo.
+  // About, Quit and full screen are AppKit's own actions and never reach this.
+  if (onboarding.active) return;
   switch (id) {
-    // Not over onboarding, as the chord never was there (input.svelte.ts).
-    case 'settings': if (!onboarding.active) openSettings(); break;
+    case 'settings': openSettings(); break;
     case 'open': void openFileDialog(); break;
     case 'open_link': void openLinkDialog(); break;
     case 'info': toggleInfo(player.hasFile); break;
