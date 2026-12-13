@@ -22,13 +22,13 @@ import {
 } from './window-prefs.svelte';
 
 export function runMenuAction(id: string) {
-  // Over onboarding, only full screen. Its shield and the keyboard's routing keep the real player
+  // Over onboarding, and while it is starting, only full screen. Its shield and the keyboard's routing keep the real player
   // out of reach, and the menu bar is outside both: a file opened from it would load into the
   // player onboarding stops, and a window switch would save a preference finishing it does not
   // undo. Full screen arrives here too (View > Full Screen and the green button go through
   // fullscreen.m's `toggleFullScreen:` to the page) and changes nothing onboarding keeps apart.
   // About and Quit are AppKit's own actions and never reach this.
-  if (onboarding.active && id !== 'fullscreen') return;
+  if ((onboarding.active || onboarding.starting) && id !== 'fullscreen') return;
   switch (id) {
     case 'settings': openSettings(); break;
     case 'open': void openFileDialog(); break;

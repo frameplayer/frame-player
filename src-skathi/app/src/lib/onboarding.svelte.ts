@@ -81,6 +81,10 @@ const SUN = `sun_x=-0.166,sun_y=-0.03,sun_r=0.42,sun_detail=1.1,sun_glow=${SUN_G
 
 class Onboarding {
   active = $state(false);
+  /// Between `startOnboarding`'s call and its answer: the demo starting and the window growing,
+  /// before `active`. The menu bar runs nothing then either (app-menu.ts), or a window switch made
+  /// while set-up takes the window over would be saved for the real player.
+  starting = false;
   /// The testing switch (the host's `FPUI_ONBOARDING=always`, or a build made
   /// with it): every start without a file opens it, finished or not.
   always = $state(false);
@@ -413,6 +417,15 @@ export function demoLoadFailed(): boolean {
 export async function startOnboarding(only?: 'import'): Promise<boolean> {
   if (onboarding.active) return true;
   if (!onboardingOffered()) return false;
+  onboarding.starting = true;
+  try {
+    return await openOnboarding(only);
+  } finally {
+    onboarding.starting = false;
+  }
+}
+
+async function openOnboarding(only?: 'import'): Promise<boolean> {
   // The backdrop is something mpv plays, so mpv is created for it if nothing
   // was opened yet (`startPlayer`); its set-up also says where the shaders are.
   if (!(await startPlayer())) return false;
