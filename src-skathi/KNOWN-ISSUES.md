@@ -4475,7 +4475,8 @@ At a way's end the chain is made at the box's size at the next turn (`chain_now`
 the box after a way. And while the glass reads the picture, the cover stays past the page's first frame at the end
 size until a page frame has composited a picture handed over from a chain of the box's shape (the backdrop keeps the
 first picture of each shape, measured from the run's first chain; a pixel or two of rounding is the same shape), or a
-frame that composited none, or 150 ms (a timer of its own, so a cover with no page frame after it still comes down, which
+frame that composited none once the glass no longer reads the picture (while it does, a frame without one is a present
+that failed), or 150 ms (a timer of its own, so a cover with no page frame after it still comes down, which
 waits a frame or so for a placement Skathi has staged but not yet presented so as not to commit it early; the wait begins
 at the page's first placement at the end size, or when the hold of three page frames or 400 ms runs out before one (a
 timer of its own, bound to that wait, should the page go quiet; it leaves the box and any other change's cover alone); a

@@ -2042,7 +2042,10 @@ impl SkVisual {
         let first = crate::backdrop::first_picture_like(self.wanted_chain([0, 0, w, h]));
         let sized = picture.zip(first).is_some_and(|(id, f)| id >= f);
         let out = since.elapsed() >= FIT_PICTURE_HOLD;
-        if !(sized || picture.is_none() || out) {
+        // A frame without a picture ends the wait only once the glass has stopped reading it: while it still reads, a
+        // `None` is a present that did not return `S_OK` (backdrop.rs `UNPICTURED_AT`), which put nothing on screen.
+        let unpictured = picture.is_none() && !crate::backdrop::picture_read();
+        if !(sized || unpictured || out) {
             return;
         }
         self.fit_pic = None;
@@ -2445,9 +2448,12 @@ pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
             }
             crate::rz::fs(|| "fit wait: the hold passed with no page frame to begin it".to_string());
             s.jumped = None;
-            // A placement of another box kept aside since the way ended is the page's own layout: it is the box now, as
-            // the hold's end by a page frame would make it (`jump_settled`). One from before the way is not.
-            if s.sk_placed_at.is_some_and(|p| p > at) && s.sk_bounds.is_some() && s.sk_bounds != s.bounds {
+            // A placement of another box kept aside since the box last changed (the way's end, or a trim after it) is the
+            // page's own layout for that box: it is the box now, as the hold's end by a page frame would make it
+            // (`jump_settled`). One from before that change is not, nor any while a sizing loop owns the box.
+            let since = s.resized_at.map_or(at, |r| r.max(at));
+            let newer = s.sk_placed_at.is_some_and(|p| p > since);
+            if newer && s.sizing.is_none() && s.sk_bounds.is_some() && s.sk_bounds != s.bounds {
                 s.resized_at = Some(Instant::now());
                 s.bounds = s.sk_bounds;
                 unsafe { s.apply(true) };
