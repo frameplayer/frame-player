@@ -874,7 +874,9 @@ function privacyRules(): PrivacyRules {
     excluded: history.prefs.excluded,
     allowed: allowedFolders(),
     links: history.prefs.allowLinks === true,
-    torrentRoot: knownTorrentRoot(),
+    // Only a folder the host confirmed in this run: a written-down one may be stale, and a stale
+    // folder inside the whitelist would show and record what the real one keeps out.
+    torrentRoot: trustedTorrentRoot(),
   };
 }
 
@@ -887,16 +889,19 @@ function pushPrivatePaths() {
     all: rules.all,
     allowed: [...rules.allowed],
     links: rules.links,
-    // The host judges torrents only by a folder it confirmed in this run: it purges by that copy
-    // (`forget_private_thumbs`), and a written-down one may be stale. Until then, under a
-    // whitelist, it refuses new torrent frames and keeps the old ones.
-    torrentRoot: trustedTorrentRoot(),
+    // Until the host confirms the folder, under a whitelist, it refuses new torrent frames and
+    // keeps the old ones (`doomed_now`).
+    torrentRoot: rules.torrentRoot,
   }).catch(() => {});
 }
 
-/// The torrents' folder a deletion may judge by: the written-down one once the host has confirmed
-/// it in this run (`refreshTorrentRoot`), none before. Reads and the refusal of new records take
-/// the written-down copy, where a stale value can only hide or refuse; a deletion cannot be undone.
+/// The folder the host answered in this run (`refreshTorrentRoot`).
+let confirmedRoot: string | null = null;
+
+/// The torrents' folder every decision judges by: the written-down one once the host has confirmed
+/// it in this run, none before — the copy may be stale either way, hiding what an allowed folder
+/// keeps or showing and recording what the real one keeps out. Unknown, a torrent under a whitelist
+/// is private and waits: hidden, refused, kept (`doomedNow`).
 function trustedTorrentRoot(): string | null {
   return confirmedRoot !== null && confirmedRoot === knownTorrentRoot() ? confirmedRoot : null;
 }
@@ -935,8 +940,6 @@ export function whitelistOn(): boolean {
  * purges nothing; one with nothing written down yet is a first answer, and purges nothing either.
  */
 let torrentRootAsked = 0;
-/// The folder the host answered in this run: what a marked purge may judge torrents by.
-let confirmedRoot: string | null = null;
 
 export async function refreshTorrentRoot() {
   // Only the newest question is answered: two overlapping ones (a start and a change of folder)
@@ -2284,7 +2287,7 @@ export async function toggleAllowLinks() {
 const TORRENT_PROBE = 'torrent:0000000000000000000000000000000000000000/0';
 
 async function purgePrivate() {
-  const rules = { ...privacyRules(), all: false, torrentRoot: trustedTorrentRoot() };
+  const rules = { ...privacyRules(), all: false };
   // A torrent under a whitelist waits for the torrents' folder, as the host confirms it in this
   // run (`trustedTorrentRoot`): deleted then, if it is outside.
   // The mark is written first, whatever is stored: the host's caches may hold a torrent's frames

@@ -231,6 +231,11 @@ describe('a drive excluded whole', () => {
 describe('allowed folders', () => {
   const TORRENT = 'torrent:0123456789abcdef0123456789abcdef01234567/0';
 
+  async function hostSays(root: string) {
+    (torrentDir as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => [root, false]);
+    await refreshTorrentRoot();
+  }
+
   /** Pick `dir` in the folder dialog and add it, then let the reload after the purge settle. */
   async function allow(dir: string) {
     (open as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(dir);
@@ -299,12 +304,12 @@ describe('allowed folders', () => {
     expect(positionsLoad()['/C/z.mkv']).toBeDefined();
   });
 
-  it('judges a torrent by the folder torrents go to, and refuses it while that is not known', () => {
+  it('judges a torrent by the folder torrents go to, and refuses it while that is not known', async () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
     expect(isPrivatePath(TORRENT)).toBe(true);
-    setKnownTorrentRoot('/Movies/torrents');
+    await hostSays('/Movies/torrents');
     expect(isPrivatePath(TORRENT)).toBe(false);
-    setKnownTorrentRoot('/Cache/torrents');
+    await hostSays('/Cache/torrents');
     expect(isPrivatePath(TORRENT)).toBe(true);
   });
 
@@ -466,12 +471,30 @@ describe('allowed folders', () => {
     expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
   });
 
-  it('judges a remembered torrent an additional window handed over by its torrent identity', () => {
+  it('neither shows nor records a torrent by a written-down folder the host has not confirmed', async () => {
+    persistPosition(TORRENT, 600, 3600);
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    // Written down inside the whitelist, but torrents go elsewhere now and the host does not answer.
+    setKnownTorrentRoot('/Movies/stale-torrents');
+    const dir = torrentDir as unknown as ReturnType<typeof vi.fn>;
+    dir.mockImplementationOnce(async () => {
+      throw new Error('host away');
+    });
+    await refreshTorrentRoot();
+    expect(isPrivatePath(TORRENT)).toBe(true);
+    persistPosition('torrent:ffffffffffffffffffffffffffffffffffffffff/0', 600, 3600);
+    expect(Object.keys(positionsLoad())).toEqual([TORRENT]);
+    // The host answers: outside the whitelist. The waiting record goes, and nothing was shown.
+    await hostSays('/Cache/torrents');
+    expect(positionsLoad()).toEqual({});
+  });
+
+  it('judges a remembered torrent an additional window handed over by its torrent identity', async () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
     const hash = '0123456789abcdef0123456789abcdef01234567';
-    setKnownTorrentRoot('/Movies/torrents');
+    await hostSays('/Movies/torrents');
     expect(keepsGuestEntry('frameplayer.torrents', hash)).toBe(true);
-    setKnownTorrentRoot('/Cache/torrents');
+    await hostSays('/Cache/torrents');
     expect(keepsGuestEntry('frameplayer.torrents', hash)).toBe(false);
   });
 

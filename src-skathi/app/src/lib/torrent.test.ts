@@ -11,9 +11,16 @@
  * a viewer with a busy history finds their season has stopped resuming.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { history } from './history.svelte';
+vi.mock('$host/torrents', async (orig) => ({
+  ...(await orig<typeof import('$host/torrents')>()),
+  torrentDir: vi.fn(async () => null),
+}));
+
+import { torrentDir } from '$host/torrents';
+
+import { history, refreshTorrentRoot } from './history.svelte';
 import { setKnownTorrentRoot } from './privacy';
 import {
   markWatched,
@@ -25,6 +32,12 @@ import {
   watchedFiles,
   type TorrentOnDisk,
 } from './torrent.svelte';
+
+/** The host answers where torrents go: the folder every decision judges by from then on. */
+async function hostSays(root: string) {
+  (torrentDir as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => [root, false]);
+  await refreshTorrentRoot();
+}
 
 const HASH = '08ada5a7a6183aae1e09d831df6748d566095a10';
 const OTHER = 'ffffffffffffffffffffffffffffffffffffffff';
@@ -131,14 +144,14 @@ describe('torrentPositions', () => {
     expect(torrentPositions(HASH.toUpperCase())).toEqual({ 1: { pos: 1, dur: 2 } });
   });
 
-  it('shows what the privacy rules keep, and keeps the rest stored until the folder decides', () => {
+  it('shows what the privacy rules keep, and keeps the rest stored until the folder decides', async () => {
     positions({ [`torrent:${HASH}/1`]: { pos: 1, dur: 2, ts: 1 } });
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
     try {
       setKnownTorrentRoot(null);
       expect(torrentPositions(HASH)).toEqual({});
       expect(torrentResume(row(HASH))).toBeNull();
-      setKnownTorrentRoot('/Movies/torrents');
+      await hostSays('/Movies/torrents');
       expect(torrentPositions(HASH)).toEqual({ 1: { pos: 1, dur: 2 } });
       expect(torrentResume(row(HASH))?.index).toBe(1);
     } finally {
@@ -195,15 +208,15 @@ describe('watched episodes', () => {
     expect(watchedFiles(HASH)).toEqual(new Set());
   });
 
-  it('records nothing under a whitelist whose folders the torrents folder is outside', () => {
+  it('records nothing under a whitelist whose folders the torrents folder is outside', async () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
-    setKnownTorrentRoot('/Cache/torrents');
+    await hostSays('/Cache/torrents');
     try {
       rememberTorrent(info(['ep1.mkv']), 'magnet:?xt=urn:btih:x');
       markWatched(HASH, 'ep1.mkv');
       expect(watchedFiles(HASH)).toEqual(new Set());
       expect(rememberedTorrent(HASH)).toBeNull();
-      setKnownTorrentRoot('/Movies/torrents');
+      await hostSays('/Movies/torrents');
       rememberTorrent(info(['ep1.mkv']), 'magnet:?xt=urn:btih:x');
       expect(rememberedTorrent(HASH)).not.toBeNull();
     } finally {
@@ -212,7 +225,7 @@ describe('watched episodes', () => {
     }
   });
 
-  it('hides a remembered torrent and its watched marks while the rules do, and keeps them stored', () => {
+  it('hides a remembered torrent and its watched marks while the rules do, and keeps them stored', async () => {
     rememberTorrent(info(['ep1.mkv']), 'magnet:?xt=urn:btih:x');
     markWatched(HASH, 'ep1.mkv');
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
@@ -220,7 +233,7 @@ describe('watched episodes', () => {
       setKnownTorrentRoot(null);
       expect(rememberedTorrent(HASH)).toBeNull();
       expect(watchedFiles(HASH)).toEqual(new Set());
-      setKnownTorrentRoot('/Movies/torrents');
+      await hostSays('/Movies/torrents');
       expect(watchedFiles(HASH)).toEqual(new Set(['ep1.mkv']));
     } finally {
       history.prefs = { enabled: true, excluded: [] };

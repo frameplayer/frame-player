@@ -3,12 +3,25 @@
  * under a whitelist before the torrents' folder is known) must not move the knob in the meantime.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { history } from './history.svelte';
+vi.mock('$host/torrents', async (orig) => ({
+  ...(await orig<typeof import('$host/torrents')>()),
+  torrentDir: vi.fn(async () => null),
+}));
+
+import { torrentDir } from '$host/torrents';
+
+import { history, refreshTorrentRoot } from './history.svelte';
 import { setKnownTorrentRoot } from './privacy';
 import { primeResumeKnob, resume } from './resume.svelte';
 import { seek } from './seek.svelte';
+
+/** The host answers where torrents go: the folder every decision judges by from then on. */
+async function hostSays(root: string) {
+  (torrentDir as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => [root, false]);
+  await refreshTorrentRoot();
+}
 
 const ID = 'torrent:0123456789abcdef0123456789abcdef01234567/1';
 
@@ -18,16 +31,16 @@ beforeEach(() => {
 });
 
 describe('resuming a torrent under a whitelist', () => {
-  it('waits for the torrents folder, and resumes once it is allowed', () => {
+  it('waits for the torrents folder, and resumes once it is allowed', async () => {
     localStorage.setItem('frameplayer.positions', JSON.stringify({ [ID]: { pos: 600, dur: 3600, ts: 1 } }));
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
     try {
       primeResumeKnob(ID);
       expect(resume.hint).toBeNull();
-      setKnownTorrentRoot('/Cache/torrents');
+      await hostSays('/Cache/torrents');
       primeResumeKnob(ID);
       expect(resume.hint).toBeNull();
-      setKnownTorrentRoot('/Movies/torrents');
+      await hostSays('/Movies/torrents');
       primeResumeKnob(ID);
       expect(resume.hint?.dur).toBe(3600);
     } finally {
