@@ -36,12 +36,17 @@ vi.mock('$host/thumbs', async (orig) => ({
     throw new Error('no frame');
   }),
 }));
+vi.mock('$host/torrents', async (orig) => ({
+  ...(await orig<typeof import('$host/torrents')>()),
+  torrentDir: vi.fn(async () => ['/Default/torrents', true]),
+}));
 vi.mock('$host/files', async (orig) => ({
   ...(await orig<typeof import('$host/files')>()),
   pathsExist: vi.fn(async (args: { paths: string[] }) => args.paths.map(() => false)),
 }));
 
 import { open } from '$host/dialogs';
+import { torrentDir } from '$host/torrents';
 import { pathsExist } from '$host/files';
 import {
   clearThumbCache,
@@ -63,6 +68,10 @@ const posterForgotten = forgetPoster as unknown as ReturnType<typeof vi.fn>;
 const privateThumbsForgotten = forgetPrivateThumbs as unknown as ReturnType<typeof vi.fn>;
 
 import {
+  adoptGuestHistoryRules,
+  loadHistoryPrefs,
+  refreshTorrentRoot,
+  screenGuestValue,
   addAllowedFolder,
   addExcludedFolder,
   clearHistory,
@@ -98,7 +107,7 @@ import {
   wantPosters,
 } from './history.svelte';
 import { seenCards } from './recents';
-import { setKnownTorrentRoot } from './privacy';
+import { knownTorrentRoot, setKnownTorrentRoot } from './privacy';
 
 const POSITIONS = 'frameplayer.positions';
 
@@ -296,6 +305,52 @@ describe('allowed folders', () => {
     expect(isPrivatePath(TORRENT)).toBe(false);
     setKnownTorrentRoot('/Cache/torrents');
     expect(isPrivatePath(TORRENT)).toBe(true);
+  });
+
+  it('takes only the newest answer about the torrents folder', async () => {
+    const dir = torrentDir as unknown as ReturnType<typeof vi.fn>;
+    let answerOld: (v: unknown) => void = () => {};
+    dir.mockImplementationOnce(() => new Promise((r) => (answerOld = r)));
+    dir.mockImplementationOnce(async () => ['/New/torrents', false]);
+    const older = refreshTorrentRoot();
+    await refreshTorrentRoot();
+    answerOld(['/Old/torrents', true]);
+    await older;
+    expect(knownTorrentRoot()).toBe('/New/torrents');
+    // Written down for the next start, where the import is merged before the host is asked.
+    expect(localStorage.getItem('frameplayer.torrentRoot')).toBe('/New/torrents');
+  });
+
+  it('applies an additional window’s whitelist changes as one, judged where they end', async () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/A', '/B'] };
+    persistPosition('/A/x.mkv', 600, 3600);
+    await adoptGuestHistoryRules({ add: [], del: [], allowDel: ['/A', '/B'], set: {} });
+    expect(history.prefs.allowed).toEqual([]);
+    expect(Object.keys(positionsLoad())).toEqual(['/A/x.mkv']);
+    expect(privateThumbsForgotten).not.toHaveBeenCalled();
+    await adoptGuestHistoryRules({ add: [], del: [], allowAdd: ['/B'], set: {} });
+    expect(positionsLoad()).toEqual({});
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps of a links list handed over whole only the links these rules keep', () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'], allowLinks: true };
+    const list = JSON.stringify(['https://example.com/a', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567', 'a.mkv']);
+    expect(JSON.parse(screenGuestValue('frameplayer.links', list))).toEqual(['https://example.com/a']);
+    expect(screenGuestValue('frameplayer.volume', '40')).toBe('40');
+  });
+
+  it('runs the purge an additional window marked while this player was closed', async () => {
+    persistPosition('/Other/b.mkv', 600, 3600);
+    persistPosition('/Movies/a.mkv', 600, 3600);
+    localStorage.setItem('frameplayer.history', JSON.stringify({ enabled: true, excluded: [], allowed: ['/Movies'] }));
+    localStorage.setItem('frameplayer.privacyPurge', '1');
+    loadHistoryPrefs();
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
+    expect(Object.keys(positionsLoad())).toEqual(['/Movies/a.mkv']);
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
   });
 
   it('changes nothing without an allowed folder', () => {

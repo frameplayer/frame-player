@@ -892,18 +892,18 @@ fn lock(arc: &Arc<Mutex<ThumbInner>>) -> MutexGuard<'_, ThumbInner> {
 // layer, where no AppHandle reaches.
 
 #[derive(Default, Clone)]
-struct PrivacyState {
+pub(crate) struct PrivacyState {
     /// History is off entirely — everything is private, folders are not consulted.
-    all: bool,
+    pub(crate) all: bool,
     /// The excluded folders.
-    roots: Vec<String>,
+    pub(crate) roots: Vec<String>,
     /// The allowed folders: empty is no whitelist. With one, only what is inside them is kept.
-    allowed: Vec<String>,
+    pub(crate) allowed: Vec<String>,
     /// With a whitelist: links, which are in no folder, are kept too.
-    links: bool,
+    pub(crate) links: bool,
     /// Where torrents are downloaded to, by which a torrent is judged under a whitelist; empty
     /// while the page does not know it.
-    torrent_root: String,
+    pub(crate) torrent_root: String,
 }
 
 static PRIVACY: std::sync::OnceLock<Mutex<PrivacyState>> = std::sync::OnceLock::new();
@@ -973,15 +973,35 @@ fn source_kind(src: &str) -> SourceKind {
     SourceKind::Other
 }
 
+/// `/` (or `\\`): the root of the file system, which `path_under` reads as no folder at all — right
+/// for an excluded one, and for an allowed one it would refuse everything. Mirror of `isFsRoot`.
+fn is_fs_root(root: &str) -> bool {
+    let root = root.trim();
+    !root.is_empty() && root.chars().all(|c| c == '/' || c == '\\')
+}
+
+/// A `.` or `..` segment, which `path_under` does not resolve: under a whitelist such a path is
+/// refused rather than read as inside the folder it names first. Mirror of `hasDotSegment`.
+fn has_dot_segment(path: &str) -> bool {
+    path.replace('\\', "/").split('/').any(|segment| segment == "." || segment == "..")
+}
+
 /// Outside every allowed folder, or inside an excluded one.
 fn folder_refused(path: &str, state: &PrivacyState) -> bool {
-    !state.allowed.iter().any(|root| path_under(path, root)) || state.roots.iter().any(|root| path_under(path, root))
+    if has_dot_segment(path) {
+        return true;
+    }
+    let allowed = state
+        .allowed
+        .iter()
+        .any(|root| if is_fs_root(root) { source_kind(path) == SourceKind::File } else { path_under(path, root) });
+    !allowed || state.roots.iter().any(|root| path_under(path, root))
 }
 
 /// Whether nothing may be kept about `src` under these rules. Every branch that cannot decide
 /// refuses: under a whitelist, a spelling the comparison does not recognise is a video not
 /// remembered rather than a leak.
-fn decide(src: &str, state: &PrivacyState) -> bool {
+pub(crate) fn decide(src: &str, state: &PrivacyState) -> bool {
     if state.all {
         return true;
     }

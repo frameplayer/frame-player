@@ -69,3 +69,20 @@ http://127.0.0.1:52011/x/a.mkv	no	-	/Movies	yes	/Cache	kept
 # What cannot be placed is refused under a whitelist, and kept without one.
 a.mkv	no	-	/Movies	yes	/Movies	private
 a.mkv	no	-	-	no	-	kept
+
+# A `.` or `..` segment is not resolved by the comparison, so under a whitelist it is refused.
+/Movies/../Private/a.mkv	no	-	/Movies	no	-	private
+/Movies/./a.mkv	no	-	/Movies	no	-	private
+E:\Films\..\Private\a.mkv	no	-	E:\Films	no	-	private
+/Movies/a..b.mkv	no	-	/Movies	no	-	kept
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/Movies	no	/Movies/../Cache	private
+# ...and without one, as before: only the excluded folders decide.
+/Movies/../Private/a.mkv	no	-	-	no	-	kept
+
+# The file system's root as an allowed folder covers every absolute path, and nothing else.
+/Anything/a.mkv	no	-	/	no	-	kept
+C:\Anything\a.mkv	no	-	/	no	-	kept
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/	no	/Cache	kept
+https://example.com/v	no	-	/	no	-	private
+a.mkv	no	-	/	no	-	private
+/Movies/Private/a.mkv	no	/Movies/Private	/	no	-	private

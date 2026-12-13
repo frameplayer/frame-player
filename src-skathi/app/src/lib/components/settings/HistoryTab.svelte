@@ -112,17 +112,17 @@
     {/snippet}
   </SettingRow>
 
-  <!-- Only with a whitelist: without one a link is remembered like anything else. -->
-  {#if whitelistOn()}
-    <SwitchRow
-      id="set.allow_links"
-      hint={t('set.allow_links_hint')}
-      on={history.prefs.allowLinks === true}
-      muted={!history.prefs.enabled}
-      disabled={!history.prefs.enabled}
-      onclick={() => void toggleAllowLinks()}
-    />
-  {/if}
+  <!-- Meaningful only with a whitelist (without one a link is remembered like anything else), so
+       dimmed without one rather than hidden: the settings search finds every row it lists, and a
+       row that is not there would be a result that leads nowhere. -->
+  <SwitchRow
+    id="set.allow_links"
+    hint={t('set.allow_links_hint')}
+    on={history.prefs.allowLinks === true}
+    muted={!history.prefs.enabled || !whitelistOn()}
+    disabled={!history.prefs.enabled || !whitelistOn()}
+    onclick={() => void toggleAllowLinks()}
+  />
 
   <SettingRow id="set.excluded" hint={t('set.excluded_hint')} muted={!history.prefs.enabled}>
     {#snippet below()}

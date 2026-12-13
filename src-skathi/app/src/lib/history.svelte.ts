@@ -822,7 +822,22 @@ export function loadHistoryPrefs() {
     // corrupt entry — the defaults stay
   }
   pushPrivatePaths();
-  void refreshTorrentRoot();
+  void refreshTorrentRoot().then(purgeIfMarked);
+}
+
+/// Where an additional window that wrote into this player's storage while it was closed marks
+/// that the rules narrowed there (guest_save.rs): what they made private went from the stores
+/// then, and the frames the host cached for it go now, once the torrents' folder is known.
+const PURGE_KEY = 'frameplayer.privacyPurge';
+
+async function purgeIfMarked() {
+  try {
+    if (localStorage.getItem(PURGE_KEY) === null || !history.prefs.enabled) return;
+    localStorage.removeItem(PURGE_KEY);
+  } catch {
+    return;
+  }
+  await purgePrivate();
 }
 
 function saveHistoryPrefs() {
@@ -881,11 +896,18 @@ export function whitelistOn(): boolean {
  * answered the folder is unknown and a torrent counts as private, so a whitelist fails closed.
  *
  * A folder that *changed* while a whitelist is in force may have moved out of it: what is kept
- * about torrents is then private, and goes as it would for an allowed folder taken off. The first
- * answer of a run is no change — nothing has moved — and purges nothing.
+ * about torrents is then private, and goes as it would for an allowed folder taken off. The
+ * folder is written down between runs (privacy.ts), so an answer that matches it is no change and
+ * purges nothing; one with nothing written down yet is a first answer, and purges nothing either.
  */
+let torrentRootAsked = 0;
+
 export async function refreshTorrentRoot() {
+  // Only the newest question is answered: two overlapping ones (a start and a change of folder)
+  // may come back in either order, and the older answer must not stand.
+  const asked = ++torrentRootAsked;
   const answer = await torrentDir<[string, boolean]>().catch(() => null);
+  if (asked !== torrentRootAsked) return;
   const root = Array.isArray(answer) && typeof answer[0] === 'string' && answer[0] !== '' ? answer[0] : null;
   const was = knownTorrentRoot();
   if (root === was) return;
@@ -1933,6 +1955,22 @@ export function keepsGuestEntry(key: string, id: string, entry?: unknown): boole
   return ts >= cleared;
 }
 
+/**
+ * What of a list of what was watched an additional window handed over whole is kept here: the
+ * items these rules keep, one at a time, as `rememberLink` asks of each (guest-save.ts). A value
+ * that is not a list of them is kept as it came, for the stores that are not lists of sources.
+ */
+export function screenGuestValue(key: string, value: string): string {
+  if (key !== LINKS_KEY) return value;
+  try {
+    const list: unknown = JSON.parse(value);
+    if (!Array.isArray(list)) return '[]';
+    return JSON.stringify(list.filter((x) => typeof x === 'string' && !isPrivatePath(x)));
+  } catch {
+    return '[]';
+  }
+}
+
 /** The keys of what was watched that is a list and not entries about videos (guest-save.ts). */
 export function historyListKeys(): string[] {
   return [LINKS_KEY];
@@ -1979,16 +2017,8 @@ export async function adoptGuestHistoryRules(rules: GuestHistoryRules) {
   for (const dir of rules.add ?? []) {
     if (typeof dir === 'string') await excludeFolder(dir);
   }
-  // The allowed folders added first: taking one off with another still to come would purge
-  // what the window that changed them kept.
-  for (const dir of rules.allowAdd ?? []) {
-    if (typeof dir === 'string') await allowFolder(dir);
-  }
-  for (const dir of rules.allowDel ?? []) {
-    if (typeof dir === 'string' && allowedFolders().includes(dir)) await removeAllowedFolder(dir);
-  }
   const set = rules.set ?? {};
-  if (typeof set.allowLinks === 'boolean' && set.allowLinks !== (history.prefs.allowLinks === true)) await toggleAllowLinks();
+  await adoptWhitelist(rules.allowAdd ?? [], rules.allowDel ?? [], set.allowLinks);
   if (typeof set.enabled === 'boolean' && set.enabled !== history.prefs.enabled) toggleHistory();
   if (typeof set.linkPosters === 'boolean' && set.linkPosters !== linkPostersOn()) await toggleLinkPosters();
   if (typeof set.seenLimit === 'number' && SEEN_LIMITS.includes(set.seenLimit as (typeof SEEN_LIMITS)[number]) && set.seenLimit !== seenLimit()) {
@@ -2139,6 +2169,30 @@ export async function removeAllowedFolder(dir: string) {
   history.prefs.allowed = allowedFolders().filter((d) => d !== dir);
   saveHistoryPrefs();
   if (whitelistOn() && history.prefs.enabled) await purgePrivate();
+  else void loadRecent();
+}
+
+/**
+ * An additional window's changes to the whitelist, applied as one: every folder added and taken
+ * off and the links switch first, then one purge against where they end. Applied a step at a time,
+ * a batch that takes off two allowed folders would purge the first one's records against the
+ * second one alone — a state the window that made the change never had — and nothing would bring
+ * them back once the second went too.
+ */
+async function adoptWhitelist(add: unknown[], del: unknown[], links: unknown) {
+  const was = { on: whitelistOn(), links: history.prefs.allowLinks === true };
+  let next = allowedFolders();
+  const added = add.filter((dir): dir is string => typeof dir === 'string' && dir.trim() !== '' && !next.includes(dir));
+  next = [...next, ...added];
+  const removed = del.filter((dir): dir is string => typeof dir === 'string' && next.includes(dir));
+  next = next.filter((dir) => !removed.includes(dir));
+  const linksChanged = typeof links === 'boolean' && links !== was.links;
+  if (!added.length && !removed.length && !linksChanged) return;
+  history.prefs.allowed = next;
+  if (linksChanged) history.prefs.allowLinks = links as boolean;
+  saveHistoryPrefs();
+  const narrows = whitelistOn() && (!was.on || removed.length > 0 || (was.links && history.prefs.allowLinks !== true));
+  if (narrows && history.prefs.enabled) await purgePrivate();
   else void loadRecent();
 }
 

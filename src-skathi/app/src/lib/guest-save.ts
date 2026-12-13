@@ -35,6 +35,7 @@ import {
   historyListKeys,
   identifiedStoreKeys,
   keepsGuestEntry,
+  screenGuestValue,
   loadRecent,
   recentStores,
   type GuestHistoryRules,
@@ -79,6 +80,10 @@ const OWN = new Set([
   'frameplayer.last-seen-version',
   'frameplayer.announce',
   'fp.newWindow',
+  // The torrents' folder this player last learned, and its mark of a purge to run at start: each
+  // is about this player's own host and storage (privacy.ts, history.svelte.ts).
+  'frameplayer.torrentRoot',
+  'frameplayer.privacyPurge',
 ]);
 
 const HISTORY_RULES = 'frameplayer.history';
@@ -176,6 +181,7 @@ export function applyChange(
   storage: Storage,
   change: Change,
   keeps: (key: string, id: string, entry?: unknown) => boolean,
+  screen: (key: string, value: string) => string = (_key, value) => value,
 ): boolean {
   if (OWN.has(change.k) || 'p' in change) return false;
   if ('e' in change) {
@@ -199,7 +205,7 @@ export function applyChange(
     return true;
   }
   if (typeof change.v !== 'string' || !keeps(change.k, '')) return false;
-  storage.setItem(change.k, change.v);
+  storage.setItem(change.k, screen(change.k, change.v));
   return true;
 }
 
@@ -343,7 +349,7 @@ async function keepBatch(batch: Batch): Promise<void> {
     ours = true;
     let written = false;
     try {
-      written = applyChange(localStorage, change, keepsGuestEntry);
+      written = applyChange(localStorage, change, keepsGuestEntry, screenGuestValue);
     } catch {
       // Storage that refuses a write refuses the guest's as it would this window's own.
     } finally {
