@@ -4477,8 +4477,8 @@ size until a page frame has composited a picture handed over from a chain of the
 first picture of each shape, measured from the run's first chain; a pixel or two of rounding is the same shape), or a
 frame that composited none, or 150 ms (a timer of its own, so a cover with no page frame after it still comes down, which
 waits a frame or so for a placement Skathi has staged but not yet presented so as not to commit it early; the wait begins
-at the page's first placement at the end size, or when the hold of three page frames or 400 ms runs out before one, by
-a timer of its own too should the page go quiet; a
+at the page's first placement at the end size, or when the hold of three page frames or 400 ms runs out before one (a
+timer of its own, bound to that wait, should the page go quiet; it leaves the box and any other change's cover alone); a
 later way, or a one-step change that raises a cover of its own, drops the wait; a smaller one, such as a fit's trim, keeps it; any later change of size,
 live resize included, drops the early chain); it then comes down with a commit of ours, so the frame that took the picture is the one shown. A way that keeps
 its shape (the mini player's) finds its picture at once. `FPUI_FIT_PICTURE=0` is the old behaviour; `FPUI_FS_LOG`

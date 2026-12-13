@@ -1095,6 +1095,8 @@ pub struct SkVisual {
     /// A wait for the way's picture (`fit_pic`) that has just begun, whose limit wants a timer of its own
     /// (`fit_deadline`, started by the `skathi::Layer` call that saw it begin).
     fit_timer: Option<Instant>,
+    /// The end of the way whose wait for its picture is armed (`fit_pic` `Some(None)`), for `hold_deadline`.
+    fit_way: Option<Instant>,
     /// Skathi has placed the layer in a paint whose frame it has not presented yet (`place` to `frame_submitted`): what
     /// the placement staged on the device is committed with that frame, so a commit of ours (the wait's limit) waits for it.
     staged: bool,
@@ -1971,7 +1973,7 @@ impl SkVisual {
     /// The way is over: the window has its end frame and the box with it. The cover stays until Skathi places the
     /// box at that size, i.e. the page has been laid out and presented at it, or the hold of a one-step change is
     /// over (`jump_settled`); the chain takes the box's size `SETTLE` from now.
-    /// The hold's start (`jumped`), for `hold_deadline`.
+    /// The way's end when it armed a wait for its picture, for `hold_deadline`.
     pub unsafe fn morph_end(&mut self) -> Option<Instant> {
         self.morph.take()?;
         let at = Instant::now();
@@ -1984,6 +1986,7 @@ impl SkVisual {
             // cover stays until the page's glass has composited a picture of that chain.
             self.chain_now = self.bounds;
             self.fit_pic = Some(None);
+            self.fit_way = Some(at);
             let wake = SK_WAKE.load(Ordering::Relaxed);
             if !wake.is_null() {
                 (*wake).kick(true);
@@ -1991,7 +1994,7 @@ impl SkVisual {
         }
         self.apply(true);
         crate::rz::fs(|| format!("morph end {:?} chain {:?}", self.bounds, self.chain_size));
-        Some(at)
+        (self.fit_pic == Some(None)).then_some(at)
     }
 
     /// The page has been placed at a way's end size (its first frame there), where the cover would come down: whether
@@ -2410,31 +2413,44 @@ impl Drop for Held<'_> {
     }
 }
 
-/// `JUMP_HOLD` after a way's end (`morph_end`, the hold's start `at`), or after the newest one-step change's hold
-/// that followed it: should the page have sent fewer than three
-/// frames and no placement at the end size, and none since, nothing would end the hold, which is only looked at from
-/// the page's calls; the hold ends here instead, as a page frame would end it then (`jump_settled`): the cover comes
-/// down, or a wait for the way's picture begins with its own limit. Not while a placement is staged: its frame's own
-/// call is on its way and looks at the hold itself.
+/// A way's wait for its picture while it is still armed (`fit_pic` `Some(None)`, the way that ended at `at`): it begins
+/// at the page's first placement at the end size, or when the hold of three page frames runs out (`jump_settled`),
+/// both looked at only from the page's calls. Should the page go quiet before either, the wait begins here once the
+/// hold is over (`JUMP_HOLD` after the way's end, or after a one-step change that kept the wait: a fit's trim), with its
+/// own limit; the cover comes down at once if the glass reads no picture. Only that wait's: it does nothing once the wait
+/// has begun or gone (a placement, a change with a cover of its own, a newer way), and leaves the box alone. While a
+/// placement is staged it looks again a frame later (a few times), as its frame's own call may end the hold first.
 pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
     let sk = sk.clone();
     std::thread::spawn(move || {
-        // A one-step change after the way (a fit's trim) starts a hold of its own and keeps the way's wait: the timer
-        // follows the newest hold until one ends, by a page frame or here.
-        let mut start = at;
+        let mut due = at + JUMP_HOLD;
+        let mut looks = 0;
         loop {
-            std::thread::sleep((start + JUMP_HOLD + Duration::from_millis(2)).saturating_duration_since(Instant::now()));
+            std::thread::sleep((due + Duration::from_millis(2)).saturating_duration_since(Instant::now()));
             let mut s = Held::new(&sk);
-            let Some((t, _)) = s.jumped else { return };
-            if s.morph.is_some() || s.staged {
+            if s.fit_way != Some(at) || s.fit_pic != Some(None) || s.morph.is_some() {
                 return;
             }
-            if t.elapsed() >= JUMP_HOLD {
-                crate::rz::fs(|| "hold: its limit passed with no page frame to end it".to_string());
-                unsafe { s.jump_settled(true) };
-                return;
+            // A few looks a frame apart, then on regardless, should that frame never be presented.
+            if s.staged && looks < 6 {
+                looks += 1;
+                due = Instant::now() + Duration::from_millis(8);
+                continue;
             }
-            start = t;
+            if let Some((t, _)) = s.jumped.filter(|(t, _)| t.elapsed() < JUMP_HOLD) {
+                due = t + JUMP_HOLD;
+                continue;
+            }
+            crate::rz::fs(|| "fit wait: the hold passed with no page frame to begin it".to_string());
+            s.jumped = None;
+            if s.fit_picture_hold() {
+                s.fit_timer = s.fit_pic.flatten();
+            } else if unsafe { s.cover_hide() } {
+                if let Some(d) = &s.device {
+                    let _ = unsafe { d.Commit() };
+                }
+            }
+            return;
         }
     });
 }
