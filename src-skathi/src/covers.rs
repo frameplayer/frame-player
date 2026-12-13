@@ -56,18 +56,23 @@ fn torrent_hash(source: &str) -> Option<&str> {
     source.get(at..at + 40).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// Whether a torrent may not be named because of the excluded folders: the torrents' folder inside
-/// one, or the torrent's own folder (an older download folder keeps its torrents) inside one, or
-/// that folder not found while any folder is excluded.
+/// Whether a torrent may not be named because of the folder rules: the torrents' folder inside an
+/// excluded one, or the torrent's own folder (an older download folder keeps its torrents) refused.
 fn torrent_excluded(source: &str) -> bool {
     if crate::thumbs::torrent_root_excluded() {
         return true;
     }
-    let folder = torrent_hash(source).and_then(|hash| crate::torrent::torrent_folder(hash.to_string()).ok().flatten());
-    match folder {
-        Some(folder) => crate::thumbs::excluded_folder(&folder).unwrap_or(false),
-        None => crate::thumbs::excluded_folder("").is_some(),
+    if !crate::thumbs::folder_rules_on() {
+        return false;
     }
+    let folder = torrent_hash(source).and_then(|hash| crate::torrent::torrent_folder(hash.to_string()).ok().flatten());
+    folder_refused(folder.as_deref(), crate::thumbs::is_private)
+}
+
+/// A torrent's own folder under the folder rules, judged as any path on this machine is: inside an
+/// excluded folder, or outside every allowed one, or not found, and the torrent is not named.
+fn folder_refused(folder: Option<&str>, private: impl Fn(&str) -> bool) -> bool {
+    folder.is_none_or(private)
 }
 
 /// `refusal` with the switch and the privacy decisions given, for the tests. `torrents_excluded`:
@@ -310,6 +315,21 @@ mod tests {
         assert_eq!(torrent_hash("torrent:0123456789abcdef0123456789abcdef01234567/2"), Some("0123456789abcdef0123456789abcdef01234567"));
         assert_eq!(torrent_hash("http://127.0.0.1:8123/t/0123456789abcdef0123456789abcdef01234567/0"), Some("0123456789abcdef0123456789abcdef01234567"));
         assert_eq!(torrent_hash("/Users/anna/Films/Dune.mkv"), None);
+    }
+
+    #[test]
+    fn a_torrent_in_a_folder_outside_the_allowed_ones_is_refused() {
+        // The current torrents' folder is allowed; an older one the torrent stayed in is not.
+        let state = crate::thumbs::PrivacyState {
+            allowed: vec!["/Volumes/New".into()],
+            torrent_root: "/Volumes/New/torrents".into(),
+            ..Default::default()
+        };
+        let private = |p: &str| crate::thumbs::decide(p, &state);
+        assert!(!private("torrent:0123456789abcdef0123456789abcdef01234567/2"));
+        assert!(folder_refused(Some("/Volumes/Old/torrents/a"), private));
+        assert!(!folder_refused(Some("/Volumes/New/torrents/a"), private));
+        assert!(folder_refused(None, private));
     }
 
     #[test]

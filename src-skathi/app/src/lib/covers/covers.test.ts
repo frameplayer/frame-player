@@ -7,6 +7,10 @@ const h = vi.hoisted(() => ({
   forgotten: [] as ((items: readonly { id: string; path: string; dur: number }[]) => (() => void) | void)[],
   recent: [] as { id: string; path: string; dur: number }[],
   torrentExcluded: false,
+  whitelist: false,
+  isPrivate: (_: string): boolean => false,
+  folder: null as string | null,
+  config: async () => true,
   entered: [] as ((path: string, dur: number) => void)[],
 }));
 
@@ -16,18 +20,19 @@ vi.mock('$host/catalog', () => ({ coverSearch: vi.fn(), coverDetails: vi.fn(), c
 vi.mock('$lib/catalog.svelte', () => ({
   askMetadata: (f: (proxy: string) => Promise<unknown>) => f('https://proxy.example'),
   coversOn: () => true,
-  ensureCatalogConfig: async () => true,
+  ensureCatalogConfig: () => h.config(),
 }));
 vi.mock('$lib/history.svelte', () => ({
   COVERS_KEY: 'frameplayer.covers',
-  history: { prefs: { enabled: true }, recent: h.recent, stores: 0 },
-  isPrivatePath: () => false,
+  history: { prefs: { enabled: true, excluded: [] }, recent: h.recent, stores: 0 },
+  isPrivatePath: (p: string) => h.isPrivate(p),
+  whitelistOn: () => h.whitelist,
   torrentRootExcluded: () => h.torrentExcluded,
   onEntered: (hook: (path: string, dur: number) => void) => h.entered.push(hook),
   onStoresDropped: (hook: (matches: (id: string) => boolean) => void) => h.dropped.push(hook),
   onCardsForgotten: (hook: (typeof h.forgotten)[number]) => h.forgotten.push(hook),
 }));
-vi.mock('$host/torrents', () => ({ torrentFolder: async () => null }));
+vi.mock('$host/torrents', () => ({ torrentFolder: async () => h.folder }));
 vi.mock('$lib/subs.svelte', () => ({ onExactSubtitle: () => {} }));
 vi.mock('$lib/i18n.svelte', () => ({ locale: () => 'en', t: (k: string) => k }));
 vi.mock('$lib/torrent/remembered', () => ({ rememberedTorrent: () => null, rememberedTorrents: () => [], watchedFiles: () => new Set() }));
@@ -74,6 +79,10 @@ beforeEach(() => {
   search.mockReset();
   details.mockReset();
   h.recent.length = 0;
+  h.whitelist = false;
+  h.isPrivate = () => false;
+  h.folder = null;
+  h.config = async () => true;
 });
 
 afterEach(async () => {
@@ -154,6 +163,42 @@ describe('an excluded torrents’ folder', () => {
   });
 });
 
+describe('a torrent’s own folder under a whitelist', () => {
+  it('outside the allowed folders sends nothing, inside is looked up', async () => {
+    h.whitelist = true;
+    h.isPrivate = (p) => p.startsWith('/old/');
+    search.mockResolvedValue([]);
+    const s = covers.subjectOfTorrent('1123456789abcdef0123456789abcdef01234567', 'Dune.2021.1080p.WEB');
+    h.folder = '/old/torrents/a';
+    covers.lookAgain(s);
+    await settle();
+    await expect(covers.searchManually(s, 'movie', 'Dune')).rejects.toThrow('cover_refused');
+    expect(search).not.toHaveBeenCalled();
+    h.folder = '/new/torrents/a';
+    covers.lookAgain(s);
+    await settle();
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the catalog’s configuration', () => {
+  it('is waited for before a matched series’ missing season is asked', async () => {
+    const path = '/shows/Third/Season 2/Third.S02E01.mkv';
+    const s = covers.subjectOfItem({ id: path, path, dur: 2700 });
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [s.scope]: { ts: 1, state: 'match', kind: 'tv', id: 90, title: 'Third', seasons: {} } }));
+    details.mockResolvedValue({ ...detailed(90), kind: 'tv' as const, season: 2, episodes: [{ number: 1, name: 'One', air_date: null, runtime: 45 }] });
+    h.config = async () => false;
+    for (const hook of h.entered) hook(path, 2700);
+    await settle();
+    expect(details).not.toHaveBeenCalled();
+    h.config = async () => true;
+    for (const hook of h.entered) hook(path, 2700);
+    await settle();
+    expect(details).toHaveBeenCalledTimes(1);
+    expect(readCovers()[s.scope]?.seasons?.['2']).toHaveLength(1);
+  });
+});
+
 describe('details that failed', () => {
   it('ask about a candidate whose length could not be compared, never take it unasked', async () => {
     const item = { ...film(10), dur: 40 * 60 };
@@ -186,6 +231,38 @@ describe('a throttled service', () => {
 });
 
 describe('what the viewer says', () => {
+  it('a manual choice waiting for the gate is let go by a clear', async () => {
+    const item = film(11);
+    const s = covers.subjectOfItem(item);
+    const gate = deferred<boolean>();
+    h.config = () => gate.promise;
+    details.mockResolvedValue(detailed(110));
+    const done = covers.pickCover(item, s.scope, s.source, hit(110), null);
+    await vi.advanceTimersByTimeAsync(50);
+    for (const hook of h.dropped) hook(() => true);
+    gate.resolve(true);
+    await settle();
+    await done;
+    expect(details).not.toHaveBeenCalled();
+    expect(readCovers()[s.scope]).toBeUndefined();
+  });
+
+  it('an exact id’s late answer does not replace a cover picked meanwhile', async () => {
+    const item = film(12);
+    const s = covers.subjectOfItem(item);
+    const late = deferred<ReturnType<typeof detailed>>();
+    details.mockImplementation((arg) => (arg.id === 120 ? late.promise : Promise.resolve(detailed(arg.id))));
+    covers.noteSubtitleMatch(item.path, item.dur, { hash_match: true, tmdb_id: 120, feature_type: 'Movie' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(details).toHaveBeenCalledTimes(1);
+    const done = covers.pickCover(item, s.scope, s.source, hit(121), null);
+    await settle();
+    await done;
+    late.resolve(detailed(120));
+    await settle();
+    expect(readCovers()[s.scope]?.id).toBe(121);
+  });
+
   it('cannot put a cover back with its undo once the history was cleared', () => {
     const item = film(6);
     const s = covers.subjectOfItem(item);

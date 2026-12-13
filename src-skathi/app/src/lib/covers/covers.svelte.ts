@@ -20,8 +20,7 @@
 import { coverDetails, coverNfo, coverSearch, type CoverDetails, type CoverItem } from '$host/catalog';
 import { torrentFolder } from '$host/torrents';
 import { askMetadata, coversOn, ensureCatalogConfig } from '../catalog.svelte';
-import { pathUnder } from '../format';
-import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, torrentRootExcluded } from '../history.svelte';
+import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, torrentRootExcluded, whitelistOn } from '../history.svelte';
 import { locale } from '../i18n.svelte';
 import { onExactSubtitle } from '../subs.svelte';
 import { isAudioPath, isNetworkSource } from '../player/files';
@@ -249,17 +248,16 @@ function speakable(s: Subject): boolean {
 }
 
 /**
- * Whether a torrent's own folder is inside an excluded folder, or not found while any folder is
- * excluded: a torrent stays in the download folder it was added to, which may be an older one than
+ * Whether the folder rules refuse a torrent's own folder: inside an excluded folder, outside every
+ * allowed one, or not found while there is either. A torrent stays in the download folder it was added to, which may be an older one than
  * the torrents' folder `torrentRootExcluded` judges. The host asks the same (`torrent_excluded`).
  */
 async function torrentFolderExcluded(s: Subject): Promise<boolean> {
   const hash = /^torrent:([0-9a-f]{40})\//i.exec(s.source)?.[1] ?? parseTorrentUrl(s.source)?.infoHash;
   if (!hash) return false;
-  const excluded = history.prefs.excluded.filter((root) => root.trim() !== '');
-  if (!excluded.length) return false;
+  if (!whitelistOn() && !history.prefs.excluded.some((root) => root.trim() !== '')) return false;
   const folder = await torrentFolder({ infoHash: hash }).catch(() => null);
-  return !folder || excluded.some((root) => pathUnder(folder, root));
+  return !folder || isPrivatePath(folder);
 }
 
 /** Nothing is sent for "Find a cover…" before the gate and the catalog's configuration say yes. */
@@ -456,34 +454,30 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   // "Don't look up for this" holds for a forced lookup too: it was queued before the viewer said so.
   if (old?.state === 'off' || seriesOff(s.scope)) return;
   const season = seasonWanted(s);
-  if (!force) {
-    if (failed.has(s.scope)) return;
-    // A series already found, missing only this season's episodes: one request for them.
-    if (old?.state === 'match' && old.kind === 'tv' && old.id && season !== null && !old.posterOnly && !old.seasons?.[String(season)]) {
-      return await withBusy(s, async () => {
-        const d = await details(s, 'tv', old.id!, season);
-        const list = keptEpisodes(d) ?? [];
-        commit(s.scope, t, (now) => {
-          if (!now || now.id !== old.id || !list) return now ?? null;
-          return { ...now, seasons: { ...now.seasons, [String(season)]: list } };
-        });
-      });
-    }
-    if (settled(old)) return;
-  }
+  // A series already found, missing only this season's episodes: one request for them.
+  const missing =
+    !force && old?.state === 'match' && old.kind === 'tv' && old.id && season !== null && !old.posterOnly && !old.seasons?.[String(season)] ? old.id : null;
+  if (!force && (failed.has(s.scope) || (missing === null && settled(old)))) return;
   // Known to a clear while it waits, which can be long: the configuration is read when the panel opens.
   waiting.add(s.scope);
   let ready: boolean;
   try {
-    ready = await ensureCatalogConfig();
+    ready = (await ensureCatalogConfig()) && !(await torrentFolderExcluded(s));
   } finally {
     waiting.delete(s.scope);
   }
-  if (!ready || (await torrentFolderExcluded(s))) return;
+  if (!ready) return;
   // Before every request: the work is let go once its scope is erased or turned off.
   const check = () => {
     if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || seriesOff(s.scope)) throw new Dropped();
   };
+  if (missing !== null) {
+    return await withBusy(s, async () => {
+      check();
+      const list = keptEpisodes(await details(s, 'tv', missing, season)) ?? [];
+      commit(s.scope, t, (now) => (now?.id === missing ? { ...now, seasons: { ...now.seasons, [String(season)]: list } } : (now ?? null)));
+    });
+  }
   await withBusy(s, async () => {
     check();
     const rejected = new Set(old?.rejected ?? []);
@@ -492,8 +486,8 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
       check();
       const d = await details(s, certain.kind, certain.id, certain.kind === 'tv' ? season : null);
       commit(s.scope, t, (now) =>
-        // Rejected meanwhile ("Wrong cover"): an exact id is not taken over the viewer's word.
-        now?.rejected?.includes(candidateKey(certain))
+        // Picked, confirmed or rejected meanwhile: an exact id is not taken over the viewer's word.
+        now?.sure || now?.rejected?.includes(candidateKey(certain))
           ? now
           : matchEntry(d, { sure: true, posterOnly: certain.kind === 'tv' && s.parsed?.absolute !== null }, now),
       );
@@ -759,11 +753,13 @@ export function lookAgain(s: Subject) {
 /** A title the viewer chose in "Find manually…": certain, with its season's episodes when it is a series. */
 export async function pickCover(item: Pick<RecentItem, 'id' | 'path' | 'dur'> | null, scope: string, source: string, c: CoverItem, season: number | null) {
   const s: Subject = item ? subjectOfItem(item) : { scope, source, name: '', folders: [], bare: true, dur: 0, parsed: null };
-  await manualAllowed(s);
+  // The choice is made now: a clear while the gate is asked takes it too.
   const t = ticket();
   picking.add(scope);
   let d: CoverDetails | CoverItem;
   try {
+    await manualAllowed(s);
+    if (stale(scope, t)) return;
     d = await details(s, c.kind, c.id, c.kind === 'tv' ? season : null).catch(() => c);
   } finally {
     picking.delete(scope);
