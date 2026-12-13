@@ -1095,6 +1095,11 @@ pub struct SkVisual {
     /// A fullscreen change under `ground`: the window, from WM_WINDOWPOSCHANGING to the WM_WINDOWPOSCHANGED that
     /// follows it.
     ground_jump: Option<isize>,
+    /// The page's word that its next fullscreen change is a direct switch (app.rs `fs_direct`), and when it came:
+    /// only such a change raises the cover. An animated way out that the page chose before the start screen came
+    /// back (Back to Start during the exit's animation) restores the window with `ground` already set, and is not
+    /// one; nor is a resize long after the word (`GROUND_ARMED`).
+    ground_direct: Option<Instant>,
     /// The cover in the start screen's colour is up: since when, the client size the page must be placed at, and
     /// when it first was (`place`), from which `GROUND_AFTER` runs (`frame_submitted`).
     grounded: Option<(Instant, (i32, i32), Option<Instant>)>,
@@ -1175,6 +1180,9 @@ const JUMP_HOLD: Duration = Duration::from_millis(400);
 /// When app.rs `fs_direct` looks at the start screen's cover without waiting for a page frame (`ground_expire`):
 /// `JUMP_HOLD` and the moment between the page's call and the window's new rect.
 pub const GROUND_DEADLINE: Duration = Duration::from_millis(450);
+/// How long the page's word that a direct switch comes (`ground_direct`) stands: the switch follows it at once,
+/// and an animated way out, the one other fullscreen change made with `ground` set, never has it.
+const GROUND_ARMED: Duration = Duration::from_millis(500);
 /// How long after `GROUND_DEADLINE` app.rs `fs_direct`'s timer still looks for a cover that is not up yet.
 pub const GROUND_WATCH: Duration = Duration::from_millis(1500);
 
@@ -1500,6 +1508,12 @@ impl SkVisual {
         crate::rz::fs(|| "fs_forget".to_string());
     }
 
+    /// The page is about to switch the window directly (app.rs `fs_direct`): the resize that follows may raise the
+    /// start screen's cover (`ground_direct`).
+    pub fn ground_arm(&mut self) {
+        self.ground_direct = Some(Instant::now());
+    }
+
     /// FPUI_FS_ANIM, leaving: the window is still fullscreen; the visual shrinks to where it was before
     /// entering, and the caller restores the window when `ms` is up. `false`: nothing to animate to.
     pub unsafe fn fs_exit(&mut self, hwnd: isize, ms: u32) -> bool {
@@ -1762,7 +1776,10 @@ impl SkVisual {
         // colour goes up with the new rect (`ground_show`), so the same wait for the compositor's frame. Ahead of
         // the checks below, which leave out a fullscreen change and, on the start screen before the first open,
         // find no chain.
-        if self.ground.is_some() && self.ground_chain.is_some() && self.queue.target().is_some() && !self.in_loop && ground_cover_on() {
+        // Not taken on a look: one switch sends more than one change, and each raised (or re-placed) the cover as
+        // measured; the word stands for `GROUND_ARMED` instead.
+        let direct = self.ground_direct.is_some_and(|t| t.elapsed() < GROUND_ARMED);
+        if direct && self.ground.is_some() && self.ground_chain.is_some() && self.queue.target().is_some() && !self.in_loop && ground_cover_on() {
             self.ground_jump = Some(hwnd);
             return true;
         }

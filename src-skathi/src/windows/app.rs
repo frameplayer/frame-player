@@ -600,8 +600,12 @@ impl MpvModule {
     /// its own limits are looked at on page frames, and an idle page may present none after the one that placed it.
     pub fn fs_direct(&self, on: bool) {
         let visual = self.core.sk_visual.clone();
-        if on {
-            visual.lock().unwrap().fs_forget();
+        {
+            let mut v = visual.lock().unwrap();
+            if on {
+                v.fs_forget();
+            }
+            v.ground_arm();
         }
         std::thread::spawn(move || {
             std::thread::sleep(mpv::GROUND_DEADLINE);
