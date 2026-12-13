@@ -22,6 +22,7 @@ vi.mock('$host/dialogs', () => ({ open: vi.fn(async () => '/Private') }));
 vi.mock('$host/thumbs', async (orig) => ({
   ...(await orig<typeof import('$host/thumbs')>()),
   forgetThumbsUnder: vi.fn(async () => 0),
+  forgetPrivateThumbs: vi.fn(async () => 0),
   posterSaved: vi.fn(async () => {
     throw new Error('no saved poster');
   }),
@@ -42,7 +43,15 @@ vi.mock('$host/files', async (orig) => ({
 
 import { open } from '$host/dialogs';
 import { pathsExist } from '$host/files';
-import { clearThumbCache, forgetPoster, forgetThumbsUnder, posterFrame, posterFrameWide, posterSaved } from '$host/thumbs';
+import {
+  clearThumbCache,
+  forgetPoster,
+  forgetPrivateThumbs,
+  forgetThumbsUnder,
+  posterFrame,
+  posterFrameWide,
+  posterSaved,
+} from '$host/thumbs';
 
 const existing = pathsExist as unknown as ReturnType<typeof vi.fn>;
 const thumbsForgotten = forgetThumbsUnder as unknown as ReturnType<typeof vi.fn>;
@@ -51,8 +60,10 @@ const thumbCacheCleared = clearThumbCache as unknown as ReturnType<typeof vi.fn>
 const framePoster = posterFrame as unknown as ReturnType<typeof vi.fn>;
 const wideFramePoster = posterFrameWide as unknown as ReturnType<typeof vi.fn>;
 const posterForgotten = forgetPoster as unknown as ReturnType<typeof vi.fn>;
+const privateThumbsForgotten = forgetPrivateThumbs as unknown as ReturnType<typeof vi.fn>;
 
 import {
+  addAllowedFolder,
   addExcludedFolder,
   clearHistory,
   clearRecent,
@@ -66,6 +77,9 @@ import {
   loadRecent,
   purgeTorrentHistory,
   persistPosition,
+  recentLinks,
+  rememberLink,
+  removeAllowedFolder,
   posterRenewed,
   positionsLoad,
   rememberDownloadedSub,
@@ -76,12 +90,15 @@ import {
   setPinned,
   setSeenLimit,
   titleFor,
+  toggleAllowLinks,
+  toggleHistory,
   toggleLinkPosters,
   trackWishFor,
   undoForget,
   wantPosters,
 } from './history.svelte';
 import { seenCards } from './recents';
+import { setKnownTorrentRoot } from './privacy';
 
 const POSITIONS = 'frameplayer.positions';
 
@@ -193,6 +210,111 @@ describe('a drive excluded whole', () => {
     expect(titleFor('X:\\Shows\\ep 1.mkv')).toBeNull();
     persistPosition('X:\\Shows\\ep 1.mkv', 900, 3600);
     expect(Object.keys(positionsLoad())).toEqual(['C:\\Films\\a.mkv']);
+  });
+});
+
+/**
+ * The whitelist: with an allowed folder, nothing outside it is kept, and a change that makes
+ * something private deletes what was held about it rather than hiding it — the same rule as the
+ * exclusions, from the other side.
+ */
+describe('allowed folders', () => {
+  const TORRENT = 'torrent:0123456789abcdef0123456789abcdef01234567/0';
+
+  /** Pick `dir` in the folder dialog and add it, then let the reload after the purge settle. */
+  async function allow(dir: string) {
+    (open as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(dir);
+    existing.mockImplementation(async (args: { paths: string[] }) => args.paths.map(() => true));
+    try {
+      await addAllowedFolder();
+      await new Promise((r) => setTimeout(r, 0));
+    } finally {
+      existing.mockImplementation(async (args: { paths: string[] }) => args.paths.map(() => false));
+    }
+  }
+
+  beforeEach(() => privateThumbsForgotten.mockClear());
+  afterEach(() => setKnownTorrentRoot(null));
+
+  it('takes what lies outside the first one, on the page and on disk, and keeps it out', async () => {
+    persistPosition('/Movies/a.mkv', 600, 3600);
+    persistPosition('/Other/b.mkv', 600, 3600);
+    persistPosition('https://example.com/v', 600, 3600);
+    rememberTitle('/Other/b.mkv', 'B');
+    rememberLink('https://example.com/v');
+    await allow('/Movies');
+    expect(Object.keys(positionsLoad())).toEqual(['/Movies/a.mkv']);
+    expect(titleFor('/Other/b.mkv')).toBeNull();
+    expect(recentLinks()).toEqual([]);
+    expect(localStorage.getItem('frameplayer.links')).toBe('[]');
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+    persistPosition('/Other/b.mkv', 900, 3600);
+    persistPosition('/Movies/c.mkv', 900, 3600);
+    expect(Object.keys(positionsLoad()).sort()).toEqual(['/Movies/a.mkv', '/Movies/c.mkv']);
+  });
+
+  it('lets an excluded folder inside an allowed one win', () => {
+    history.prefs = { enabled: true, excluded: ['/Movies/Private'], allowed: ['/Movies'] };
+    expect(isPrivatePath('/Movies/a.mkv')).toBe(false);
+    expect(isPrivatePath('/Movies/Private/a.mkv')).toBe(true);
+    expect(isPrivatePath('/Movies2/a.mkv')).toBe(true);
+  });
+
+  it('keeps links only with their switch, and switching it off takes them', async () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'], allowLinks: true };
+    persistPosition('https://example.com/v', 600, 3600);
+    expect(Object.keys(positionsLoad())).toHaveLength(1);
+    await toggleAllowLinks();
+    expect(history.prefs.allowLinks).toBe(false);
+    expect(positionsLoad()).toEqual({});
+    expect(isPrivatePath('https://example.com/v')).toBe(true);
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+    // Switching it back on only widens: nothing to delete.
+    await toggleAllowLinks();
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes what was inside one taken off while others stay, and nothing when the last goes', async () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/A', '/B'] };
+    persistPosition('/A/x.mkv', 600, 3600);
+    persistPosition('/B/y.mkv', 600, 3600);
+    await removeAllowedFolder('/B');
+    expect(Object.keys(positionsLoad())).toEqual(['/A/x.mkv']);
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+    await removeAllowedFolder('/A');
+    expect(history.prefs.allowed).toEqual([]);
+    expect(Object.keys(positionsLoad())).toEqual(['/A/x.mkv']);
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+    persistPosition('/C/z.mkv', 600, 3600);
+    expect(positionsLoad()['/C/z.mkv']).toBeDefined();
+  });
+
+  it('judges a torrent by the folder torrents go to, and refuses it while that is not known', () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    expect(isPrivatePath(TORRENT)).toBe(true);
+    setKnownTorrentRoot('/Movies/torrents');
+    expect(isPrivatePath(TORRENT)).toBe(false);
+    setKnownTorrentRoot('/Cache/torrents');
+    expect(isPrivatePath(TORRENT)).toBe(true);
+  });
+
+  it('changes nothing without an allowed folder', () => {
+    expect(isPrivatePath('/Anywhere/a.mkv')).toBe(false);
+    expect(isPrivatePath('https://example.com/v')).toBe(false);
+    expect(isPrivatePath(TORRENT)).toBe(false);
+  });
+
+  it('deletes nothing while the history is off, and what it made private once it is back on', async () => {
+    persistPosition('/Other/b.mkv', 600, 3600);
+    persistPosition('/Movies/a.mkv', 600, 3600);
+    history.prefs = { ...history.prefs, enabled: false };
+    await allow('/Movies');
+    expect(Object.keys(positionsLoad()).sort()).toEqual(['/Movies/a.mkv', '/Other/b.mkv']);
+    expect(privateThumbsForgotten).not.toHaveBeenCalled();
+    toggleHistory();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(Object.keys(positionsLoad())).toEqual(['/Movies/a.mkv']);
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
   });
 });
 

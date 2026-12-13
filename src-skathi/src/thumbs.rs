@@ -891,11 +891,19 @@ fn lock(arc: &Arc<Mutex<ThumbInner>>) -> MutexGuard<'_, ThumbInner> {
 // rather than in Tauri state, because the check is needed deep in the cache
 // layer, where no AppHandle reaches.
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct PrivacyState {
     /// History is off entirely — everything is private, folders are not consulted.
     all: bool,
+    /// The excluded folders.
     roots: Vec<String>,
+    /// The allowed folders: empty is no whitelist. With one, only what is inside them is kept.
+    allowed: Vec<String>,
+    /// With a whitelist: links, which are in no folder, are kept too.
+    links: bool,
+    /// Where torrents are downloaded to, by which a torrent is judged under a whitelist; empty
+    /// while the page does not know it.
+    torrent_root: String,
 }
 
 static PRIVACY: std::sync::OnceLock<Mutex<PrivacyState>> = std::sync::OnceLock::new();
@@ -907,12 +915,89 @@ fn privacy() -> &'static Mutex<PrivacyState> {
 /// Whether the file lives inside a private folder. Matching is on a path
 /// component boundary — otherwise "/Movies" would swallow "/Movies2" — and
 /// case-insensitive: macOS and Windows file systems are so by default.
+///
+/// The whole decision — excluded folders, allowed folders, links, torrents — is `decide`, the
+/// mirror of `isPrivateUnder` in the page's privacy.ts; `src-skathi/shared/privacy-decision.txt` holds the two
+/// to one another.
 pub fn is_private(path: &str) -> bool {
     let state = privacy().lock().unwrap_or_else(|e| e.into_inner());
+    decide(path, &state)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum SourceKind {
+    File,
+    Torrent,
+    Link,
+    Other,
+}
+
+/// The torrent server's stream: `http(s)://127.0.0.1:<port>/t/<40 hex>/<index>`, then `/` or the end.
+fn is_torrent_stream(s: &str) -> bool {
+    let rest = s
+        .strip_prefix("http://127.0.0.1:")
+        .or_else(|| s.strip_prefix("https://127.0.0.1:"));
+    let Some(rest) = rest else { return false };
+    let port_len = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let Some(rest) = rest.get(port_len..).filter(|_| port_len > 0).and_then(|r| r.strip_prefix("/t/")) else {
+        return false;
+    };
+    // `get`, not slicing: a byte 40 in the middle of a character is not a hash, and must not panic.
+    let Some(hash) = rest.get(..40).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit())) else {
+        return false;
+    };
+    let Some(rest) = rest[hash.len()..].strip_prefix('/') else { return false };
+    let index_len = rest.bytes().take_while(u8::is_ascii_digit).count();
+    index_len > 0 && (rest.len() == index_len || rest.as_bytes()[index_len] == b'/')
+}
+
+/// What kind of source this is, for the privacy decision. Mirror of `sourceKind` in privacy.ts.
+fn source_kind(src: &str) -> SourceKind {
+    let s = src.trim();
+    let lower = s.to_ascii_lowercase();
+    if lower.starts_with("torrent:") || lower.starts_with("magnet:") || is_torrent_stream(&lower) {
+        return SourceKind::Torrent;
+    }
+    let b = s.as_bytes();
+    let drive = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/');
+    if lower.starts_with("file:") || s.starts_with('/') || s.starts_with('\\') || drive {
+        return SourceKind::File;
+    }
+    let scheme_len = b
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'.' | b'-'))
+        .count();
+    if scheme_len > 0 && b[0].is_ascii_alphabetic() && b.get(scheme_len) == Some(&b':') {
+        return SourceKind::Link;
+    }
+    SourceKind::Other
+}
+
+/// Outside every allowed folder, or inside an excluded one.
+fn folder_refused(path: &str, state: &PrivacyState) -> bool {
+    !state.allowed.iter().any(|root| path_under(path, root)) || state.roots.iter().any(|root| path_under(path, root))
+}
+
+/// Whether nothing may be kept about `src` under these rules. Every branch that cannot decide
+/// refuses: under a whitelist, a spelling the comparison does not recognise is a video not
+/// remembered rather than a leak.
+fn decide(src: &str, state: &PrivacyState) -> bool {
     if state.all {
         return true;
     }
-    state.roots.iter().any(|root| path_under(path, root))
+    if state.roots.iter().any(|root| path_under(src, root)) {
+        return true;
+    }
+    // An empty root matches nothing, so a list of them is no whitelist at all.
+    if !state.allowed.iter().any(|root| !root.trim().is_empty()) {
+        return false;
+    }
+    match source_kind(src) {
+        SourceKind::File => folder_refused(src, state),
+        SourceKind::Torrent => state.torrent_root.trim().is_empty() || folder_refused(&state.torrent_root, state),
+        SourceKind::Link => !state.links,
+        SourceKind::Other => true,
+    }
 }
 
 /// Is `path` inside `root`? Matching is on a component boundary — otherwise
@@ -1141,10 +1226,53 @@ pub fn forget_deleted_folder(dir: &Path) {
 
 /// `all` means history is off entirely. A separate flag rather than a `/`
 /// root: such a root gets trimmed to an empty string and would match nothing.
-pub fn set_private_paths(paths: Vec<String>, all: bool) {
+/// `allowed`, `links` and `torrent_root` are the whitelist (`decide`); an empty
+/// `allowed` is none, an empty `torrent_root` not known.
+pub fn set_private_paths(paths: Vec<String>, all: bool, allowed: Vec<String>, links: bool, torrent_root: String) {
     let mut state = privacy().lock().unwrap_or_else(|e| e.into_inner());
     state.all = all;
     state.roots = paths;
+    state.allowed = allowed;
+    state.links = links;
+    state.torrent_root = torrent_root;
+}
+
+/// Delete what the disk caches hold about every source that is private now: called when the
+/// whitelist narrows (a first allowed folder, one taken off, links switched off, the torrent folder
+/// moved out), after the page has set the new rules. A whitelist names what stays, not what goes,
+/// so there is no folder to purge by: each entry's own source is asked. A write already under way
+/// is refused at its commit, which asks `is_private` too (`commit_cache_write`). Entries that cannot
+/// be attributed go, as in `forget_thumbs_under`.
+///
+/// Asked with the history switch left out: switching the history off stops writing and deletes
+/// nothing, so a purge run while it is off must not read it as "everything is private".
+pub fn forget_private_thumbs() -> usize {
+    let rules = PrivacyState { all: false, ..privacy().lock().unwrap_or_else(|e| e.into_inner()).clone() };
+    let is_private = |source: &str| decide(source, &rules);
+    let _gate = cache_gate();
+    remove_posters_where(|source| source.is_none_or(is_private));
+    crate::intro::disk::forget_where(is_private);
+    let Some(dir) = thumbs_dir() else {
+        return 0;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let file = entry.path();
+        if file.extension().and_then(|s| s.to_str()) != Some("ktb") {
+            continue;
+        }
+        let doomed = match load_cache(&file) {
+            Some((source, ..)) => is_private(&source),
+            None => true,
+        };
+        if doomed && std::fs::remove_file(&file).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
 }
 
 fn thumbs_dir() -> Option<PathBuf> {
@@ -2568,6 +2696,65 @@ mod tests {
         // floor rather than an exact count, so adding a case does not mean
         // editing two test files to let it in.
         assert!(checked >= 15, "only {checked} vectors parsed — did the file move?");
+    }
+
+    /// `shared/privacy-decision.txt` is the contract (`src-skathi/shared/`): `decide` here and `isPrivateUnder` in the
+    /// page's privacy.ts are the whole privacy decision written twice, and this side is the one that
+    /// decides whether anything lands on disk.
+    #[test]
+    fn decide_agrees_with_the_shared_vectors() {
+        let vectors = include_str!("../shared/privacy-decision.txt");
+        let list = |field: &str| -> Vec<String> {
+            if field == "-" {
+                Vec::new()
+            } else {
+                field.split('|').map(str::to_string).collect()
+            }
+        };
+        let flag = |field: &str, n: usize| match field {
+            "yes" => true,
+            "no" => false,
+            other => panic!("line {n}: expected yes|no, got {other:?}"),
+        };
+        let mut checked = 0;
+        for (i, line) in vectors.lines().enumerate() {
+            let n = i + 1;
+            let line = line.trim_end_matches('\r');
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [src, all, excluded, allowed, links, root, want] = fields[..] else {
+                panic!("line {n}: expected 7 tab-separated fields, got {line:?}");
+            };
+            let state = PrivacyState {
+                all: flag(all, n),
+                roots: list(excluded),
+                allowed: list(allowed),
+                links: flag(links, n),
+                torrent_root: if root == "-" { String::new() } else { root.to_string() },
+            };
+            let want = match want {
+                "private" => true,
+                "kept" => false,
+                other => panic!("line {n}: expected private|kept, got {other:?}"),
+            };
+            assert_eq!(decide(src, &state), want, "line {n}: {line:?}");
+            checked += 1;
+        }
+        assert!(checked >= 30, "only {checked} vectors parsed — did the file move?");
+    }
+
+    #[test]
+    fn a_torrent_stream_is_told_from_a_link_by_its_whole_shape() {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        assert!(is_torrent_stream(&format!("http://127.0.0.1:5/t/{hash}/0")));
+        assert!(is_torrent_stream(&format!("http://127.0.0.1:5/t/{hash}/12/a.mkv")));
+        assert!(!is_torrent_stream(&format!("http://127.0.0.1:/t/{hash}/0")));
+        assert!(!is_torrent_stream(&format!("http://127.0.0.1:5/t/{hash}/")));
+        assert!(!is_torrent_stream(&format!("http://127.0.0.1:5/t/{hash}/1x")));
+        assert!(!is_torrent_stream(&format!("http://127.0.0.1:5/t/{}/0", &hash[1..])));
+        assert!(!is_torrent_stream("http://127.0.0.1:5/t/"));
     }
 
     /// FP_TEST_VIDEO=<path> cargo test container_title_smoke -- --nocapture

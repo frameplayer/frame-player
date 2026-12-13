@@ -223,6 +223,8 @@ export const ROWS: readonly RowDef[] = [
 
   ...card('history', 'sec.history', [
     ['set.history', ['set.history_hint']],
+    ['set.allowed', ['set.allowed_hint', 'set.allowed_add']],
+    ['set.allow_links', ['set.allow_links_hint']],
     ['set.excluded', ['set.excluded_hint', 'set.excluded_add']],
     ['set.link_posters', ['set.link_posters_hint']],
     ['set.seen_limit', ['set.seen_limit_hint']],

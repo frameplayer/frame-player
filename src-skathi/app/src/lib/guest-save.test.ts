@@ -104,6 +104,14 @@ describe('sends that were not answered', () => {
       { k: 'frameplayer.history', p: { add: ['/b'], del: ['/a'], set: {} } },
     ]);
   });
+
+  it('carry the allowed folders and the links switch, only when they changed', () => {
+    const rules = (allowed: string[], allowLinks = false) =>
+      m({ 'frameplayer.history': JSON.stringify({ enabled: true, excluded: [], allowed, allowLinks }) });
+    expect(changesFromEither(rules(['/a']), [rules(['/a', '/c'])], rules(['/b'], true))).toEqual([
+      { k: 'frameplayer.history', p: { add: [], del: [], allowAdd: ['/b'], allowDel: ['/a', '/c'], set: { allowLinks: true } } },
+    ]);
+  });
 });
 
 describe('what the first player keeps of it', () => {

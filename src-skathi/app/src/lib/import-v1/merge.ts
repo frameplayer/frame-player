@@ -18,6 +18,7 @@
  * that reads one.
  */
 import { pathUnder } from '../format';
+import { hasWhitelist, isPrivateUnder, knownTorrentRoot } from '../privacy';
 import { FORGOTTEN_KEY, forgottenAt, parseForgotten } from './forgotten';
 
 export const PREFIX = 'frameplayer.';
@@ -275,6 +276,7 @@ export function screened(theirs: Stored, ours: (key: string) => string | null): 
   const theirPrefs = object(theirs[HISTORY_KEY]) ?? {};
   const ourPrefs = object(ours(HISTORY_KEY)) ?? {};
   const roots = [...strings(ourPrefs.excluded), ...strings(theirPrefs.excluded)];
+  const refused = whitelistRefuses(ourPrefs);
   const historyOn = ourPrefs.enabled !== false && theirPrefs.enabled !== false;
   const forgotten = parseForgotten(ours(FORGOTTEN_KEY));
   const out: Stored = { ...theirs };
@@ -286,14 +288,14 @@ export function screened(theirs: Stored, ours: (key: string) => string | null): 
     if (rule.kind === 'list' && rule.watched) {
       if (!historyOn || forgotten.cleared) delete out[key];
       // A link that is a file's address is that file: not one under an excluded folder.
-      else out[key] = JSON.stringify(strings(parsed(raw)).filter((item) => !underAny(item, roots)));
+      else out[key] = JSON.stringify(strings(parsed(raw)).filter((item) => !underAny(item, roots) && !refused(item)));
     } else if (perVideo) {
       const value = parsed(raw);
       if (!historyOn) delete out[key];
       else {
         // And nothing forgotten here since version 1 wrote it, as the merge will decide again.
         const stays = (id: string, entry?: unknown) => {
-          if (roots.some((root) => pathUnder(id, root))) return false;
+          if (roots.some((root) => pathUnder(id, root)) || refused(id)) return false;
           const gone = forgottenAt(forgotten, id);
           return gone === 0 || (rule.kind === 'stamped' ? stamp(entry) : timeOf(theirs, id)) > gone;
         };
@@ -336,6 +338,7 @@ export function merge(theirs: Stored, ours: (key: string) => string | null, grou
     if (prefFields) taken.history = prefFields;
   }
   const roots = strings(prefs.excluded);
+  const refused = whitelistRefuses(prefs);
   /**
    * A folder version 1 excluded is excluded here from now on, and what this player had recorded
    * under it goes, as it does when the viewer excludes a folder here. Answers whether anything went.
@@ -361,7 +364,7 @@ export function merge(theirs: Stored, ours: (key: string) => string | null, grou
    * does not say). What was forgotten here stays forgotten unless version 1's is newer.
    */
   const mayCome = (id: string, ts: number) => {
-    if (!historyOn || roots.some((root) => pathUnder(id, root))) return false;
+    if (!historyOn || roots.some((root) => pathUnder(id, root)) || refused(id)) return false;
     const gone = forgottenAt(forgotten, id);
     return gone === 0 || ts > gone;
   };
@@ -439,7 +442,9 @@ export function merge(theirs: Stored, ours: (key: string) => string | null, grou
       case 'list': {
         if (rule.watched && (!historyOn || forgotten.cleared)) break;
         const target = strings(parsed(mine));
-        const fresh = strings(parsed(raw)).filter((item) => !target.includes(item) && !(rule.watched && underAny(item, roots)));
+        const fresh = strings(parsed(raw)).filter(
+          (item) => !target.includes(item) && !(rule.watched && (underAny(item, roots) || refused(item))),
+        );
         const room = Math.max(0, rule.limit - target.length);
         put(name, [...target, ...fresh.slice(0, room)], Math.min(fresh.length, room));
         break;
@@ -474,6 +479,18 @@ function takeFields(target: Json, source: Json, fields: Json): number {
     n++;
   }
   return n;
+}
+
+/**
+ * What this player's whitelist refuses (privacy.ts), for what comes over from version 1: an entry
+ * outside the allowed folders is not recorded here, as it would not be if it were watched here.
+ * Version 1 has no whitelist, so only this player's counts.
+ */
+function whitelistRefuses(prefs: Json): (id: string) => boolean {
+  const allowed = strings(prefs.allowed);
+  if (!hasWhitelist({ allowed })) return () => false;
+  const rules = { all: false, excluded: [], allowed, links: prefs.allowLinks === true, torrentRoot: knownTorrentRoot() };
+  return (id) => isPrivateUnder(id, rules);
 }
 
 /** Whether a recent link is the address of a file (`file:///…`) under one of these folders. */

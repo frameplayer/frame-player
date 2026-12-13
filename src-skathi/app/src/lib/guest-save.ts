@@ -102,12 +102,20 @@ function rulesChanged(was: string | undefined, is: string | undefined): GuestHis
   const next = objectOf(is) ?? {};
   const before = folders(old.excluded);
   const after = folders(next.excluded);
+  const allowedBefore = folders(old.allowed);
+  const allowedAfter = folders(next.allowed);
   const set: GuestHistoryRules['set'] = {};
-  for (const field of ['enabled', 'linkPosters', 'seenLimit'] as const) {
+  for (const field of ['enabled', 'linkPosters', 'seenLimit', 'allowLinks'] as const) {
     if (field in next && next[field] !== old[field]) (set as Record<string, unknown>)[field] = next[field];
   }
-  const rules = { add: after.filter((dir) => !before.includes(dir)), del: before.filter((dir) => !after.includes(dir)), set };
-  return rules.add.length || rules.del.length || Object.keys(set).length ? rules : null;
+  const rules: GuestHistoryRules = { add: after.filter((dir) => !before.includes(dir)), del: before.filter((dir) => !after.includes(dir)), set };
+  // The allowed folders only when they changed, so a change of anything else reads as it always has.
+  const allowAdd = allowedAfter.filter((dir) => !allowedBefore.includes(dir));
+  const allowDel = allowedBefore.filter((dir) => !allowedAfter.includes(dir));
+  if (allowAdd.length) rules.allowAdd = allowAdd;
+  if (allowDel.length) rules.allowDel = allowDel;
+  const changed = rules.add.length || rules.del.length || allowAdd.length || allowDel.length || Object.keys(set).length;
+  return changed ? rules : null;
 }
 
 /** The storage as it is: every key and its value. */
@@ -393,14 +401,16 @@ export function changesFromEither(
         changes[at] = { k: same.k, e: { ...other.e, ...same.e }, r: [...new Set([...same.r, ...other.r])] };
       } else if ('p' in same && 'p' in other) {
         // A folder one of them has excluded and `now` has not is removed, whichever had it.
-        changes[at] = {
-          k: same.k,
-          p: {
-            add: [...new Set([...same.p.add, ...other.p.add])],
-            del: [...new Set([...same.p.del, ...other.p.del])],
-            set: { ...other.p.set, ...same.p.set },
-          },
+        const p: GuestHistoryRules = {
+          add: [...new Set([...same.p.add, ...other.p.add])],
+          del: [...new Set([...same.p.del, ...other.p.del])],
+          set: { ...other.p.set, ...same.p.set },
         };
+        const allowAdd = [...new Set([...(same.p.allowAdd ?? []), ...(other.p.allowAdd ?? [])])];
+        const allowDel = [...new Set([...(same.p.allowDel ?? []), ...(other.p.allowDel ?? [])])];
+        if (allowAdd.length) p.allowAdd = allowAdd;
+        if (allowDel.length) p.allowDel = allowDel;
+        changes[at] = { k: same.k, p };
       }
     }
   }

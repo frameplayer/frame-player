@@ -116,6 +116,11 @@ export function forgetThumbsUnder(arg: { folder: string }): Promise<number> {
   return call('thumbs.forgetUnder', () => mpv.forgetThumbsUnder(String(arg.folder ?? '')));
 }
 
+/** After the whitelist narrowed (the rules already set): how many files' previews went. */
+export function forgetPrivateThumbs(): Promise<number> {
+  return call('thumbs.forgetPrivate', () => mpv.forgetPrivateThumbs());
+}
+
 let clears = 0;
 
 /// How many times the caches were cleared in this run: a search that makes

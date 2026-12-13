@@ -32,6 +32,7 @@ import { fmtSize, fmtSpeed } from './units';
 import {
   forgetLink,
   purgeTorrentHistory,
+  refreshTorrentRoot,
   recentLinks,
   rememberLink,
   rememberTitle,
@@ -965,6 +966,8 @@ export async function pickTorrentDir(): Promise<boolean> {
   if (typeof dir !== 'string') return false;
   try {
     await torrentSetDir({ path: dir });
+    // A whitelist judges torrents by this folder (privacy.ts).
+    await refreshTorrentRoot();
     return true;
   } catch (e) {
     showOsd(t('torrent.dir_failed', { detail: String(e) }));
@@ -974,6 +977,7 @@ export async function pickTorrentDir(): Promise<boolean> {
 
 export async function resetTorrentDir(): Promise<boolean> {
   await torrentSetDir({ path: null }).catch(() => {});
+  await refreshTorrentRoot();
   return true;
 }
 

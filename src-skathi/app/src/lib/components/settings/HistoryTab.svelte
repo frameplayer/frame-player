@@ -3,17 +3,22 @@
   /// and the server a room of "watching together" goes through.
   import { t } from '$lib/i18n.svelte';
   import {
+    addAllowedFolder,
     addExcludedFolder,
+    allowedFolders,
     clearHistory,
     clearRecent,
     history,
     linkPostersOn,
+    removeAllowedFolder,
     removeExcludedFolder,
     SEEN_LIMITS,
     seenLimit,
     setSeenLimit,
+    toggleAllowLinks,
     toggleHistory,
     toggleLinkPosters,
+    whitelistOn,
   } from '$lib/history.svelte';
   import { DEFAULT_RELAY, relayUrl, setRelayUrl } from '$lib/sync/wire.svelte';
   import SetField from '$lib/components/settings/SetField.svelte';
@@ -35,6 +40,53 @@
   }
 </script>
 
+<!-- One list of folders: the allowed ones and the excluded ones look and behave alike. -->
+{#snippet folderList(dirs: string[], empty: string, removeLabel: string, add: () => unknown, addLabel: string, remove: (dir: string) => unknown)}
+  <div class="folders">
+    {#each dirs as dir (dir)}
+      <div class="folder-row">
+        <svg class="folder-ico" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M1.75 3.5h3.9l1.2 1.6h7.4v7.4H1.75z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <!-- bdi isolates the text direction: the container is rtl (so
+             the ellipsis lands on the left, since the meaningful part
+             of a path is its tail), and without isolation the slashes,
+             being neutral characters, move about and "/Users/…" is
+             drawn as "Users/…/". -->
+        <span class="folder-path" title={dir}><bdi>{dir}</bdi></span>
+        <button
+          class="folder-remove"
+          data-tip={removeLabel}
+          aria-label={removeLabel}
+          disabled={!history.prefs.enabled}
+          onclick={() => void remove(dir)}
+        >
+          <!-- Same coordinates as the card's cross: round-capped ends
+               must stay inside the viewBox, or they get clipped at
+               the edge. -->
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M1.2 1.2l7.6 7.6M8.8 1.2l-7.6 7.6" />
+          </svg>
+        </button>
+      </div>
+    {:else}
+      <div class="folders-empty">{empty}</div>
+    {/each}
+    <button class="folder-add" disabled={!history.prefs.enabled} onclick={() => void add()}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 3.5v9M3.5 8h9" />
+      </svg>
+      {addLabel}
+    </button>
+  </div>
+{/snippet}
+
 <div class="set-group">{t('sec.history')}</div>
 <div class="set-panel">
   <SwitchRow
@@ -44,53 +96,44 @@
     onclick={toggleHistory}
   />
 
-  <!-- Dimmed together with disabled history: when nothing is written,
-       the exclusions affect nothing, and that should be visible. -->
+  <!-- The whitelist before the blacklist: it decides first (privacy.ts), and an excluded folder
+       then applies inside an allowed one. Dimmed together with disabled history, as the
+       exclusions are: when nothing is written, neither list affects anything. -->
+  <SettingRow id="set.allowed" hint={t('set.allowed_hint')} muted={!history.prefs.enabled}>
+    {#snippet below()}
+      {@render folderList(
+        allowedFolders(),
+        t('set.allowed_empty'),
+        t('set.allowed_remove'),
+        addAllowedFolder,
+        t('set.allowed_add'),
+        removeAllowedFolder,
+      )}
+    {/snippet}
+  </SettingRow>
+
+  <!-- Only with a whitelist: without one a link is remembered like anything else. -->
+  {#if whitelistOn()}
+    <SwitchRow
+      id="set.allow_links"
+      hint={t('set.allow_links_hint')}
+      on={history.prefs.allowLinks === true}
+      muted={!history.prefs.enabled}
+      disabled={!history.prefs.enabled}
+      onclick={() => void toggleAllowLinks()}
+    />
+  {/if}
+
   <SettingRow id="set.excluded" hint={t('set.excluded_hint')} muted={!history.prefs.enabled}>
     {#snippet below()}
-      <div class="folders">
-        {#each history.prefs.excluded as dir (dir)}
-          <div class="folder-row">
-            <svg class="folder-ico" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                d="M1.75 3.5h3.9l1.2 1.6h7.4v7.4H1.75z"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.3"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <!-- bdi isolates the text direction: the container is rtl (so
-                 the ellipsis lands on the left, since the meaningful part
-                 of a path is its tail), and without isolation the slashes,
-                 being neutral characters, move about and "/Users/…" is
-                 drawn as "Users/…/". -->
-            <span class="folder-path" title={dir}><bdi>{dir}</bdi></span>
-            <button
-              class="folder-remove"
-              data-tip={t('set.excluded_remove')}
-              aria-label={t('set.excluded_remove')}
-              disabled={!history.prefs.enabled}
-              onclick={() => removeExcludedFolder(dir)}
-            >
-              <!-- Same coordinates as the card's cross: round-capped ends
-                   must stay inside the viewBox, or they get clipped at
-                   the edge. -->
-              <svg viewBox="0 0 10 10" aria-hidden="true">
-                <path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M1.2 1.2l7.6 7.6M8.8 1.2l-7.6 7.6" />
-              </svg>
-            </button>
-          </div>
-        {:else}
-          <div class="folders-empty">{t('set.excluded_empty')}</div>
-        {/each}
-        <button class="folder-add" disabled={!history.prefs.enabled} onclick={addExcludedFolder}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 3.5v9M3.5 8h9" />
-          </svg>
-          {t('set.excluded_add')}
-        </button>
-      </div>
+      {@render folderList(
+        history.prefs.excluded,
+        t('set.excluded_empty'),
+        t('set.excluded_remove'),
+        addExcludedFolder,
+        t('set.excluded_add'),
+        removeExcludedFolder,
+      )}
     {/snippet}
   </SettingRow>
 

@@ -5,7 +5,9 @@
  * entirely, and individual folders can be excluded — inside them NOTHING is
  * written: no position, no snapshot for restoring after an update, no thumbnail
  * storyboard on disk. That last one is enforced in Rust, hence `set_private_paths`;
- * privacy has to hold in all three places or it leaks.
+ * privacy has to hold in all three places or it leaks. Folders can also be
+ * *allowed* (a whitelist): with one, nothing outside them is written at all, and
+ * the excluded folders still apply inside them. The decision itself is privacy.ts's.
  */
 
 import { isDemoSource } from './demo.svelte';
@@ -19,6 +21,7 @@ import {
   clearThumbCache,
   forgetPoster,
   forgetThumbs,
+  forgetPrivateThumbs,
   forgetThumbsUnder,
   posterFrame,
   posterFrameWide,
@@ -26,7 +29,7 @@ import {
   prunePosters,
   purgeLinkPosters,
 } from '$host/thumbs';
-import { torrentOfflineFile } from '$host/torrents';
+import { torrentDir, torrentOfflineFile } from '$host/torrents';
 import { open } from '$host/dialogs';
 
 import { baseName, displayName, pathUnder } from './format';
@@ -41,6 +44,7 @@ import { creditsOf } from './skip-detect.svelte';
 import { closingCreditsStart } from './closing-credits';
 import { isLocalFile, parseTorrentUrl, sourceId, torrentFolderKey } from './source';
 import { storedMode, type UpscaleMode } from './upscale-plan';
+import { type PrivacyRules, hasWhitelist, isPrivateUnder, knownTorrentRoot, setKnownTorrentRoot } from './privacy';
 
 /// Seconds to rewind when resuming, so playback starts just before where the
 /// viewer left off rather than exactly on it.
@@ -59,7 +63,16 @@ const TRACKS_KEY = 'frameplayer.tracks';
 /// (frame-poster.ts). Its own switch because it is the one picture the player
 /// keeps that it did not decode from a file on this disk. Absent means on.
 /// `seenLimit`: how many files "Recently watched" keeps (`SEEN_LIMITS`). Absent means the default.
-type HistoryPrefs = { enabled: boolean; excluded: string[]; linkPosters?: boolean; seenLimit?: number };
+/// `allowed`: the whitelist, folders outside which nothing is kept; absent or empty means none.
+/// `allowLinks`: with a whitelist, links (which are in no folder) are kept too. Absent means off.
+type HistoryPrefs = {
+  enabled: boolean;
+  excluded: string[];
+  allowed?: string[];
+  allowLinks?: boolean;
+  linkPosters?: boolean;
+  seenLimit?: number;
+};
 
 /// What "Recently watched" may keep, in Settings → History; the second is the default.
 export const SEEN_LIMITS = [10, 30, 50, 100] as const;
@@ -323,14 +336,16 @@ export function recentLinks(): string[] {
   if (!history.prefs.enabled) return [];
   try {
     const list = JSON.parse(localStorage.getItem(LINKS_KEY) ?? '[]');
-    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+    // Asked one by one: a link is in no folder, but under a whitelist it is kept only with links
+    // allowed, and a magnet only with the torrents' folder allowed (privacy.ts).
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string' && !isPrivatePath(x)) : [];
   } catch {
     return [];
   }
 }
 
 export function rememberLink(url: string) {
-  if (!history.prefs.enabled) return;
+  if (!history.prefs.enabled || isPrivatePath(url)) return;
   try {
     // Compared by identity, so the same video pasted from a share button and
     // from the address bar does not fill the list twice.
@@ -807,6 +822,7 @@ export function loadHistoryPrefs() {
     // corrupt entry — the defaults stay
   }
   pushPrivatePaths();
+  void refreshTorrentRoot();
 }
 
 function saveHistoryPrefs() {
@@ -818,20 +834,65 @@ function saveHistoryPrefs() {
   pushPrivatePaths();
 }
 
-/// Hand the list to Rust, where it decides whether to create a thumbnail cache
+/// The allowed folders, as stored: absent is none.
+export function allowedFolders(): string[] {
+  return Array.isArray(history.prefs.allowed) ? history.prefs.allowed : [];
+}
+
+/// The rules every privacy check asks (privacy.ts).
+function privacyRules(): PrivacyRules {
+  return {
+    all: !history.prefs.enabled,
+    excluded: history.prefs.excluded,
+    allowed: allowedFolders(),
+    links: history.prefs.allowLinks === true,
+    torrentRoot: knownTorrentRoot(),
+  };
+}
+
+/// Hand the rules to Rust, where they decide whether to create a thumbnail cache
 /// file at all. History switched off is private wholesale, not by folder.
 function pushPrivatePaths() {
+  const rules = privacyRules();
   void setPrivatePaths({
-    paths: history.prefs.excluded,
-    all: !history.prefs.enabled,
+    paths: [...rules.excluded],
+    all: rules.all,
+    allowed: [...rules.allowed],
+    links: rules.links,
+    torrentRoot: rules.torrentRoot,
   }).catch(() => {});
 }
 
-/// Mirror of the Rust `is_private` check: matching on a path component boundary
-/// (otherwise "/Movies" would swallow "/Movies2"), case-insensitive.
+/// Mirror of the Rust `is_private` check (privacy.ts): excluded folders, then the
+/// whitelist; matching on a path component boundary (otherwise "/Movies" would
+/// swallow "/Movies2"), case-insensitive.
 export function isPrivatePath(path: string): boolean {
-  if (!history.prefs.enabled) return true;
-  return history.prefs.excluded.some((root) => pathUnder(path, root));
+  return isPrivateUnder(path, privacyRules());
+}
+
+/// Whether the whitelist is in force: at least one allowed folder.
+export function whitelistOn(): boolean {
+  return hasWhitelist(privacyRules());
+}
+
+/**
+ * Learn where torrents are downloaded to, by which a torrent is judged under a whitelist
+ * (privacy.ts). At start and after the folder is changed in Settings → Torrents. Until the host has
+ * answered the folder is unknown and a torrent counts as private, so a whitelist fails closed.
+ *
+ * A folder that *changed* while a whitelist is in force may have moved out of it: what is kept
+ * about torrents is then private, and goes as it would for an allowed folder taken off. The first
+ * answer of a run is no change — nothing has moved — and purges nothing.
+ */
+export async function refreshTorrentRoot() {
+  const answer = await torrentDir<[string, boolean]>().catch(() => null);
+  const root = Array.isArray(answer) && typeof answer[0] === 'string' && answer[0] !== '' ? answer[0] : null;
+  const was = knownTorrentRoot();
+  if (root === was) return;
+  setKnownTorrentRoot(root);
+  pushPrivatePaths();
+  if (was !== null && whitelistOn() && history.prefs.enabled) await purgePrivate();
+  else void loadRecent();
 }
 
 /// Whether an excluded folder lies inside this one. For a folder standing in for a file whose own
@@ -1850,7 +1911,9 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
  */
 export function keepsGuestEntry(key: string, id: string, entry?: unknown): boolean {
   // The links opened have no folder to be excluded by, and are history all the same.
-  if (key === LINKS_KEY) return history.prefs.enabled;
+  // Under a whitelist only with links allowed: the list is judged whole, so a magnet in it waits
+  // for the same switch.
+  if (key === LINKS_KEY) return history.prefs.enabled && (!whitelistOn() || history.prefs.allowLinks === true);
   if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
   if (!history.prefs.enabled || id === '' || isPrivatePath(id)) return false;
   // Recorded before the history was cleared here, and still on its way when it was: it is part
@@ -1897,7 +1960,10 @@ export function recentStores(): { keys: string[]; cleared: string } {
 export type GuestHistoryRules = {
   add: string[];
   del: string[];
-  set: { enabled?: boolean; linkPosters?: boolean; seenLimit?: number };
+  /// The allowed folders added and taken off there. Absent from a window that changed none.
+  allowAdd?: string[];
+  allowDel?: string[];
+  set: { enabled?: boolean; linkPosters?: boolean; seenLimit?: number; allowLinks?: boolean };
 };
 
 /**
@@ -1913,7 +1979,16 @@ export async function adoptGuestHistoryRules(rules: GuestHistoryRules) {
   for (const dir of rules.add ?? []) {
     if (typeof dir === 'string') await excludeFolder(dir);
   }
+  // The allowed folders added first: taking one off with another still to come would purge
+  // what the window that changed them kept.
+  for (const dir of rules.allowAdd ?? []) {
+    if (typeof dir === 'string') await allowFolder(dir);
+  }
+  for (const dir of rules.allowDel ?? []) {
+    if (typeof dir === 'string' && allowedFolders().includes(dir)) await removeAllowedFolder(dir);
+  }
   const set = rules.set ?? {};
+  if (typeof set.allowLinks === 'boolean' && set.allowLinks !== (history.prefs.allowLinks === true)) await toggleAllowLinks();
   if (typeof set.enabled === 'boolean' && set.enabled !== history.prefs.enabled) toggleHistory();
   if (typeof set.linkPosters === 'boolean' && set.linkPosters !== linkPostersOn()) await toggleLinkPosters();
   if (typeof set.seenLimit === 'number' && SEEN_LIMITS.includes(set.seenLimit as (typeof SEEN_LIMITS)[number]) && set.seenLimit !== seenLimit()) {
@@ -2037,6 +2112,85 @@ export function removeExcludedFolder(dir: string) {
   void loadRecent();
 }
 
+// ---- The whitelist ----------------------------------------------------------
+// The mirror image of the exclusions, and the same rule about what is already recorded: a change
+// that makes something private deletes what is held about it, never only hides it. Here the change
+// that narrows is the first allowed folder (everything outside it), one taken off while others stay
+// (what was inside it), and links switched off; an allowed folder added to a list that had one
+// already, the last one taken off and links switched on only widen, and delete nothing.
+
+export async function addAllowedFolder() {
+  const dir = await open({ directory: true, multiple: false }).catch(() => null);
+  if (typeof dir === 'string') await allowFolder(dir);
+}
+
+/** A folder joins the allowed ones. The first one narrows: what lies outside it goes. */
+async function allowFolder(dir: string) {
+  if (dir.trim() === '' || allowedFolders().includes(dir)) return;
+  const narrows = !whitelistOn();
+  history.prefs.allowed = [...allowedFolders(), dir];
+  saveHistoryPrefs();
+  if (narrows && history.prefs.enabled) await purgePrivate();
+  else void loadRecent();
+}
+
+/** An allowed folder taken off. While others stay, what was inside it is outside them all now. */
+export async function removeAllowedFolder(dir: string) {
+  history.prefs.allowed = allowedFolders().filter((d) => d !== dir);
+  saveHistoryPrefs();
+  if (whitelistOn() && history.prefs.enabled) await purgePrivate();
+  else void loadRecent();
+}
+
+/** Links under a whitelist: off deletes what is kept about them. */
+export async function toggleAllowLinks() {
+  history.prefs.allowLinks = history.prefs.allowLinks !== true;
+  saveHistoryPrefs();
+  if (!history.prefs.allowLinks && whitelistOn() && history.prefs.enabled) await purgePrivate();
+  else void loadRecent();
+}
+
+/**
+ * Delete everything held about what the rules as they are now make private: the stores, the
+ * import waiting for the next start, the recent links, and in Rust the storyboards, posters and
+ * fingerprints. A whitelist names what stays, so there is no folder to purge by; each entry's own
+ * identity is asked, the question `purgeStores` was built for.
+ *
+ * Asked with the history switch left out: switching the history off stops writing and deletes
+ * nothing, and a purge run while it is off must not read it as "everything is private". The
+ * callers do not run it then; this is the second lock.
+ *
+ * The rules are saved and handed to Rust before this runs, as with `excludeFolder`, so a write
+ * racing it is already refused rather than landing behind the deletion.
+ */
+async function purgePrivate() {
+  const rules = { ...privacyRules(), all: false };
+  const doomed = (id: string) => isPrivateUnder(id, rules);
+  forgetUndo();
+  exclusions++;
+  recentReads.begin();
+  excluding++;
+  try {
+    purgeStores(doomed);
+    forgetInPending(doomed);
+    try {
+      const list = JSON.parse(localStorage.getItem(LINKS_KEY) ?? '[]');
+      if (Array.isArray(list)) localStorage.setItem(LINKS_KEY, JSON.stringify(list.filter((x) => typeof x === 'string' && !doomed(x))));
+    } catch {
+      // not critical: the list is filtered on read as well
+    }
+    if (history.prefs.enabled) {
+      await forgetPrivateThumbs().catch((e) => {
+        console.warn('purging cached thumbnails failed:', e);
+      });
+    }
+  } finally {
+    excluding--;
+    retryPosters();
+  }
+  void loadRecent();
+}
+
 export function linkPostersOn(): boolean {
   return history.prefs.linkPosters !== false;
 }
@@ -2070,5 +2224,8 @@ export function toggleHistory() {
   history.prefs.enabled = !history.prefs.enabled;
   forgetUndo();
   saveHistoryPrefs();
-  void loadRecent();
+  // The whitelist cannot purge while the history is off (`purgePrivate`), and an additional window
+  // can change it then: what it made private goes when the history is back on.
+  if (history.prefs.enabled && whitelistOn()) void purgePrivate();
+  else void loadRecent();
 }

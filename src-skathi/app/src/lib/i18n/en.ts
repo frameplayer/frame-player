@@ -1332,6 +1332,15 @@ export const en = {
   'set.excluded_remove': 'Remove from exclusions',
   'set.excluded_empty': 'Nothing excluded yet',
   'set.excluded_add': 'Add folder',
+  'set.allowed': 'Only in these folders',
+  'set.allowed_hint':
+    'With at least one folder here, the player remembers only what lies inside these folders: outside them nothing is stored — no position, no previews, no snapshot for restoring after an update. Torrents are remembered when their “Where files go” folder (the Torrents tab) is inside one of these, links only with the switch below. Excluded folders still apply inside. Adding the first folder erases what was recorded outside it, and removing one while others stay erases what was recorded inside it — this cannot be undone.',
+  'set.allowed_empty': 'Everywhere: no folders chosen',
+  'set.allowed_add': 'Add folder',
+  'set.allowed_remove': 'Remove from the list',
+  'set.allow_links': 'Remember links',
+  'set.allow_links_hint':
+    'A video opened from a web link is in no folder, so while folders are chosen above it is not remembered. Turn this on to remember links as before. Turning it off erases what was recorded for links.',
   'set.link_posters': 'A frame for links',
   'set.link_posters_hint': 'A video opened from a web link gets a frame in “Continue watching” from about where you stopped: the player keeps the picture on screen when you pause and every couple of minutes of playback. Nothing is downloaded again. Turning this off deletes the kept frames, and such cards show the link mark.',
   'set.seen_limit': 'Videos in “Recently watched”',

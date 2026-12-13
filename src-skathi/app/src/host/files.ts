@@ -70,9 +70,22 @@ export function trashFile(arg: { path: string }): Promise<void> {
   return call('files.trash', () => mpv.trashFile(String(arg.path ?? '')));
 }
 
-/** What the host must leave no trace of (the watch history's excluded folders; `all` with history off). */
-export function setPrivatePaths(arg: { paths: string[]; all: boolean }): Promise<void> {
-  return call('files.setPrivatePaths', () => mpv.setPrivatePaths(arg.paths ?? [], !!arg.all));
+/**
+ * What the host must leave no trace of: the watch history's excluded folders, `all` with history
+ * off, and the whitelist — the allowed folders (empty: none), whether links are kept under it, and
+ * where torrents are downloaded to (null: not known). The decision is privacy.ts's, mirrored in
+ * thumbs.rs.
+ */
+export function setPrivatePaths(arg: {
+  paths: string[];
+  all: boolean;
+  allowed: string[];
+  links: boolean;
+  torrentRoot: string | null;
+}): Promise<void> {
+  return call('files.setPrivatePaths', () =>
+    mpv.setPrivatePaths(arg.paths ?? [], !!arg.all, arg.allowed ?? [], !!arg.links, String(arg.torrentRoot ?? '')),
+  );
 }
 
 export function thirdPartyNotices(): Promise<string> {

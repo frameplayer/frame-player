@@ -706,8 +706,8 @@ impl MpvModule {
         Ok(key)
     }
 
-    pub fn set_private_paths(&self, paths: Vec<String>, all: bool) {
-        thumbs::set_private_paths(paths, all)
+    pub fn set_private_paths(&self, paths: Vec<String>, all: bool, allowed: Vec<String>, links: bool, torrent_root: String) {
+        thumbs::set_private_paths(paths, all, allowed, links, torrent_root)
     }
 
     #[task]
@@ -718,6 +718,12 @@ impl MpvModule {
     #[task]
     pub fn forget_thumbs_under(&self, folder: String) -> f64 {
         thumbs::forget_thumbs_under(folder) as f64
+    }
+
+    /// After the whitelist narrowed: what the disk caches hold about sources private now goes.
+    #[task]
+    pub fn forget_private_thumbs(&self) -> f64 {
+        thumbs::forget_private_thumbs() as f64
     }
 
     #[task]

@@ -552,6 +552,13 @@ pub(crate) mod disk {
     /// Every one made for a file inside `folder` — and every one that cannot say
     /// what it was made for, which is nothing a current build can read either.
     pub fn forget_under(folder: &str) -> usize {
+        forget_where(|source| crate::thumbs::path_under(source, folder))
+    }
+
+    /// Delete every fingerprint whose source `doomed` names, and every one that cannot be
+    /// attributed: a folder excluded (`forget_under`), or the whitelist narrowed, where each
+    /// source is asked whether it is private now (`thumbs::forget_private_thumbs`).
+    pub fn forget_where(doomed: impl Fn(&str) -> bool) -> usize {
         // Not `dir()`: a store that was never made has nothing to forget.
         let Ok(entries) = std::fs::read_dir(crate::commands::cache_dir().join("intro")) else { return 0 };
         let mut removed = 0;
@@ -563,7 +570,7 @@ pub(crate) mod disk {
                 continue;
             }
             let doomed = match std::fs::read(&file).ok().as_deref().and_then(parse) {
-                Some((source, ..)) => crate::thumbs::path_under(&source, folder),
+                Some((source, ..)) => doomed(&source),
                 None => true,
             };
             if doomed && std::fs::remove_file(&file).is_ok() {
