@@ -366,6 +366,40 @@ describe('allowed folders', () => {
     expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a marked purge while the torrents folder is unknown, and runs it on the first answer', async () => {
+    // Kept before the whitelist was chosen (what an import brings over, as merge.ts leaves it).
+    persistPosition('/Other/b.mkv', 600, 3600);
+    persistPosition(TORRENT, 600, 3600);
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    localStorage.setItem('frameplayer.privacyPurge', '1');
+    const dir = torrentDir as unknown as ReturnType<typeof vi.fn>;
+    dir.mockImplementationOnce(async () => {
+      throw new Error('host away');
+    });
+    await refreshTorrentRoot();
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBe('1');
+    expect(Object.keys(positionsLoad()).sort()).toEqual(['/Other/b.mkv', TORRENT].sort());
+    // The folder is learned later (chosen in Settings → Torrents): the mark is used up then.
+    dir.mockImplementationOnce(async () => ['/Movies/torrents', false]);
+    await refreshTorrentRoot();
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
+    expect(Object.keys(positionsLoad())).toEqual([TORRENT]);
+    expect(privateThumbsForgotten).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a narrowing before the torrents folder is known leave torrents for that folder to decide', async () => {
+    persistPosition('/Other/b.mkv', 600, 3600);
+    persistPosition(TORRENT, 600, 3600);
+    await allow('/Movies');
+    expect(Object.keys(positionsLoad())).toEqual([TORRENT]);
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBe('1');
+    const dir = torrentDir as unknown as ReturnType<typeof vi.fn>;
+    dir.mockImplementationOnce(async () => ['/Cache/torrents', false]);
+    await refreshTorrentRoot();
+    expect(positionsLoad()).toEqual({});
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
+  });
+
   it('judges a remembered torrent an additional window handed over by its torrent identity', () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
     const hash = '0123456789abcdef0123456789abcdef01234567';

@@ -44,7 +44,15 @@ import { creditsOf } from './skip-detect.svelte';
 import { closingCreditsStart } from './closing-credits';
 import { isLocalFile, parseTorrentUrl, sourceId, torrentFolderKey } from './source';
 import { storedMode, type UpscaleMode } from './upscale-plan';
-import { type PrivacyRules, hasWhitelist, isPrivateUnder, knownTorrentRoot, setKnownTorrentRoot } from './privacy';
+import {
+  type PrivacyRules,
+  doomedNow,
+  hasWhitelist,
+  isPrivateUnder,
+  knownTorrentRoot,
+  setKnownTorrentRoot,
+  waitsForTorrentRoot,
+} from './privacy';
 
 /// Seconds to rewind when resuming, so playback starts just before where the
 /// viewer left off rather than exactly on it.
@@ -919,7 +927,12 @@ export async function refreshTorrentRoot() {
   setKnownTorrentRoot(root);
   pushPrivatePaths();
   if (was !== null && whitelistOn() && history.prefs.enabled) await purgePrivate();
-  else void loadRecent();
+  else {
+    // A first answer judges what was kept waiting for it: a purge marked while the folder was
+    // unknown (an import, a narrowing in another window) runs now, not at the next start.
+    await purgeIfMarked();
+    void loadRecent();
+  }
 }
 
 /// Whether an excluded folder lies inside this one. For a folder standing in for a file whose own
@@ -2227,7 +2240,12 @@ export async function toggleAllowLinks() {
  */
 async function purgePrivate() {
   const rules = { ...privacyRules(), all: false };
-  const doomed = (id: string) => isPrivateUnder(id, rules);
+  // A torrent under a whitelist waits for the torrents' folder: deleted then, if it is outside.
+  let waiting = false;
+  const doomed = (id: string) => {
+    if (waitsForTorrentRoot(id, rules)) waiting = true;
+    return doomedNow(id, rules);
+  };
   forgetUndo();
   exclusions++;
   recentReads.begin();
@@ -2249,6 +2267,13 @@ async function purgePrivate() {
   } finally {
     excluding--;
     retryPosters();
+  }
+  if (waiting) {
+    try {
+      localStorage.setItem(PURGE_KEY, '1');
+    } catch {
+      // the next narrowing purges again
+    }
   }
   void loadRecent();
 }

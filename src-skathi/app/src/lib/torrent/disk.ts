@@ -1,7 +1,7 @@
 import { torrentForget, torrentList } from '$host/torrents';
 
 import { displayName } from '../format';
-import { positionsLoad } from '../history.svelte';
+import { isPrivatePath, positionsLoad } from '../history.svelte';
 import { player } from '../player.svelte';
 import { magnetFor, parseTorrentUrl } from '../source';
 import { type RememberedTorrent, forgetRememberedTorrent, rememberedTorrent } from './remembered';
@@ -114,7 +114,7 @@ export function torrentResume(
   const prefix = `torrent:${row.info_hash.toLowerCase()}/`;
   let best: { name: string; pos: number; dur: number; index: number; ts: number } | null = null;
   for (const [id, rec] of Object.entries(positionsLoad())) {
-    if (!id.toLowerCase().startsWith(prefix)) continue;
+    if (!id.toLowerCase().startsWith(prefix) || isPrivatePath(id)) continue;
     const ts = rec.ts ?? 0;
     if (best && ts <= best.ts) continue;
     best = {
@@ -129,14 +129,17 @@ export function torrentResume(
 }
 
 /// Which files of a torrent have a saved position, by index — what the picker
-/// marks, since a season is nine names differing by two characters.
+/// marks, since a season is nine names differing by two characters. Like every
+/// reader of the store, it shows only what the privacy rules keep: a position
+/// brought over by an import before the torrents' folder was known stays in the
+/// store until that folder decides, and is not shown in the meantime.
 export function torrentPositions(
   infoHash: string,
 ): Record<number, { pos: number; dur: number }> {
   const prefix = `torrent:${infoHash.toLowerCase()}/`;
   const out: Record<number, { pos: number; dur: number }> = {};
   for (const [id, rec] of Object.entries(positionsLoad())) {
-    if (!id.toLowerCase().startsWith(prefix)) continue;
+    if (!id.toLowerCase().startsWith(prefix) || isPrivatePath(id)) continue;
     out[Number(id.slice(prefix.length))] = { pos: rec.pos, dur: rec.dur };
   }
   return out;

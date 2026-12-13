@@ -131,6 +131,22 @@ describe('torrentPositions', () => {
     expect(torrentPositions(HASH.toUpperCase())).toEqual({ 1: { pos: 1, dur: 2 } });
   });
 
+  it('shows what the privacy rules keep, and keeps the rest stored until the folder decides', () => {
+    positions({ [`torrent:${HASH}/1`]: { pos: 1, dur: 2, ts: 1 } });
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    try {
+      setKnownTorrentRoot(null);
+      expect(torrentPositions(HASH)).toEqual({});
+      expect(torrentResume(row(HASH))).toBeNull();
+      setKnownTorrentRoot('/Movies/torrents');
+      expect(torrentPositions(HASH)).toEqual({ 1: { pos: 1, dur: 2 } });
+      expect(torrentResume(row(HASH))?.index).toBe(1);
+    } finally {
+      history.prefs = { enabled: true, excluded: [] };
+      setKnownTorrentRoot(null);
+    }
+  });
+
   it('is empty rather than absent when nothing was watched', () => {
     expect(torrentPositions(HASH)).toEqual({});
   });

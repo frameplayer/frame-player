@@ -106,6 +106,28 @@ export function isPrivateUnder(src: string, rules: PrivacyRules): boolean {
   }
 }
 
+/**
+ * Whether a purge deletes what is kept about `src` now. The same decision, with one difference:
+ * under a whitelist, a torrent is private while the torrents' folder is unknown — and stays
+ * stored, because that folder may yet be allowed. A narrowing that finds it so marks the purge
+ * (`frameplayer.privacyPurge`), which runs again once the folder is known. Mirrored by
+ * `doomed_now` in thumbs.rs; the vectors in shared/privacy-decision.txt hold the decision itself.
+ */
+export function doomedNow(src: string, rules: PrivacyRules): boolean {
+  return isPrivateUnder(src, rules) && !waitsForTorrentRoot(src, rules);
+}
+
+/** A torrent whose fate under a whitelist only the torrents' folder decides, before it is known. */
+export function waitsForTorrentRoot(src: string, rules: PrivacyRules): boolean {
+  return (
+    !rules.all &&
+    hasWhitelist(rules) &&
+    (rules.torrentRoot === null || rules.torrentRoot.trim() === '') &&
+    sourceKind(src) === 'torrent' &&
+    !rules.excluded.some((root) => pathUnder(src, root))
+  );
+}
+
 /** Whether these rules have a whitelist at all. */
 export function hasWhitelist(rules: Pick<PrivacyRules, 'allowed'>): boolean {
   return rules.allowed.some((root) => root.trim() !== '');

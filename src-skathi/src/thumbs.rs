@@ -1025,6 +1025,21 @@ pub(crate) fn decide(src: &str, state: &PrivacyState) -> bool {
     }
 }
 
+/// Whether a purge deletes what is kept about `src` now: `decide`, except that under a whitelist
+/// a torrent waits for the torrents' folder, which may yet be allowed — private meanwhile, but
+/// kept. Mirrors `doomedNow` in privacy.ts.
+pub(crate) fn doomed_now(src: &str, state: &PrivacyState) -> bool {
+    decide(src, state) && !waits_for_torrent_root(src, state)
+}
+
+pub(crate) fn waits_for_torrent_root(src: &str, state: &PrivacyState) -> bool {
+    !state.all
+        && state.allowed.iter().any(|root| !root.trim().is_empty())
+        && state.torrent_root.trim().is_empty()
+        && matches!(source_kind(src), SourceKind::Torrent)
+        && !state.roots.iter().any(|root| path_under(src, root))
+}
+
 /// Is `path` inside `root`? Matching is on a component boundary — otherwise
 /// "/Movies" would swallow "/Movies2" — and case-insensitive, because macOS and
 /// Windows file systems are so by default. Mirrored in JS (`isPrivatePath`);
@@ -1273,7 +1288,9 @@ pub fn set_private_paths(paths: Vec<String>, all: bool, allowed: Vec<String>, li
 /// nothing, so a purge run while it is off must not read it as "everything is private".
 pub fn forget_private_thumbs() -> usize {
     let rules = PrivacyState { all: false, ..privacy().lock().unwrap_or_else(|e| e.into_inner()).clone() };
-    let is_private = |source: &str| decide(source, &rules);
+    // A torrent under a whitelist waits for the torrents' folder (`doomed_now`); the page marks
+    // the purge to run again once that is known.
+    let is_private = |source: &str| doomed_now(source, &rules);
     let _gate = cache_gate();
     remove_posters_where(|source| source.is_none_or(is_private));
     crate::intro::disk::forget_where(is_private);
