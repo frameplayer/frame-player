@@ -1370,6 +1370,9 @@ export const zh = {
   'vset.hdr_hint_mac': '“输出 HDR”需要显示器有亮度余量（EDR）',
   'vset.tonemap': 'HDR → SDR 色调映射',
   'vset.tonemap_hint': '将 HDR 视频渲染为 SDR 时使用的曲线',
+  'vset.interp': '平滑运动',
+  'vset.interp_hint':
+    '混合相邻的帧，使视频在刷新率不是其帧率整数倍的显示器上（如 24 fps 视频在 60 Hz 下）以均匀的节奏运动。不会生成新的帧；会增加显卡负担',
   'vset.sdr_color': 'SDR 视频色彩',
   'vset.sdr_color_mpv': '与 mpv 一致',
   'vset.sdr_color_system': '与 macOS 一致',

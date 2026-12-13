@@ -154,6 +154,7 @@ export const ROWS: readonly RowDef[] = [
   ...card('video', 'sec.picture', [
     ['vset.hdr', ['vset.hdr_sdr', 'vset.hdr_auto']],
     ['vset.tonemap', ['vset.tonemap_hint']],
+    ['vset.interp', ['vset.interp_hint'], 'win'],
     ['vset.sdr_color', ['vset.sdr_color_hint'], 'mac'],
   ]),
   ...card('video', 'vset.adjust', [
