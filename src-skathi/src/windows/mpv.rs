@@ -39,8 +39,9 @@
 //! the last text.
 //!
 //! Pacing (`FPUI_SYNC`): `resample` (default) is the prototype's recipe: `video-sync=
-//! display-resample`, mpv's repeats skipped, `report_swap` right after the present. `audio` is
-//! the macOS port's `video-sync=audio`.
+//! display-resample`, mpv's repeats skipped (drawn while mpv blends frames, V2-22); on the layer routes
+//! `report_swap` as soon as mpv's render returns and the turns planned by `vsync_pace.rs` (an update a
+//! little late keeps its refresh). `audio` is the macOS port's `video-sync=audio`.
 //!
 //! Threads: the caller's (options, commands, properties), a render thread that owns the D3D11
 //! immediate context for mpv and calls only `mpv_render_*`, mpv's event loop, and a control
@@ -58,6 +59,9 @@ pub mod preview_layer;
 /// The storyboard's HDR cells tone-mapped as mpv maps the picture (V2-12, step 5).
 #[path = "tonemap.rs"]
 pub mod tonemap;
+/// When a turn of the layer route starts in display-resample, and what mpv blends (V2-22).
+#[path = "vsync_pace.rs"]
+pub mod vsync_pace;
 /// Which of the drivers' video processors (`d3d11vpp`'s vendor extensions) the adapter accepts (V2-28).
 #[path = "upscalers.rs"]
 pub mod upscalers;
@@ -3317,6 +3321,12 @@ fn render_thread(
         // period seen, for a turn that finds none.
         let mut render_time = Duration::ZERO;
         let mut last_period = Duration::from_micros(4167);
+        // The layer route's turns in display-resample (vsync_pace.rs, V2-22): planned there, the swap reported
+        // as soon as mpv's render returns unless FPUI_SWAP_AT=present, a line every 5 s with FPUI_PACE_LOG=1.
+        let mut pacer = vsync_pace::Pacer::new(vsync_pace::divisor(), vsync_pace::late_from_env());
+        let swap_at_present = vsync_pace::report_at_present();
+        let pace_log = std::env::var("FPUI_PACE_LOG").is_ok_and(|v| v == "1");
+        let mut pace_logged = (Instant::now(), 0u64, 0u64, 0u64);
         // glass2, FPUI_GLASS=slang…: the video's frame as a backdrop source (backdrop.rs).
         let mut backdrop_pass = match (route == Route::SkLayer && crate::backdrop::enabled()).then(|| crate::backdrop::BackdropPass::new(&dev)) {
             Some(Ok(b)) => Some(b),
@@ -3388,21 +3398,34 @@ fn render_thread(
                     let d = info.display;
                     match (d.last_vblank, d.refresh_period) {
                         (Some(vblank), Some(period)) => {
-                            let p = (period.as_nanos() as u64).max(1);
-                            let phase = (0.5 - render_time.as_secs_f64() / period.as_secs_f64()).max(0.0);
-                            let first = vblank + (p as f64 * phase) as u64;
                             let now = skathi::monotonic_ns();
-                            let at = first + now.saturating_sub(first).div_ceil(p) * p;
-                            std::thread::sleep(Duration::from_nanos(at.saturating_sub(now)));
+                            let turn = pacer.plan(now, vblank, period.as_nanos() as u64, render_time.as_nanos() as u64);
+                            vsync_pace::Pacer::count(&turn);
+                            std::thread::sleep(Duration::from_nanos(turn.at.saturating_sub(now)));
                             last_period = period;
                         }
-                        _ => std::thread::sleep(d.refresh_period.unwrap_or(last_period)),
+                        _ => std::thread::sleep(d.refresh_period.unwrap_or(last_period) * vsync_pace::divisor() as u32),
+                    }
+                    if pace_log && pace_logged.0.elapsed() >= Duration::from_secs(5) {
+                        let now = (vsync_pace::TURNS.load(Ordering::Relaxed), vsync_pace::LOST.load(Ordering::Relaxed), vsync_pace::LATE.load(Ordering::Relaxed));
+                        eprintln!(
+                            "[frameplayer pace] {:.1} s: turns {} lost {} late {} render {:.2} ms blending {}",
+                            pace_logged.0.elapsed().as_secs_f64(),
+                            now.0 - pace_logged.1,
+                            now.1 - pace_logged.2,
+                            now.2 - pace_logged.3,
+                            render_time.as_secs_f64() * 1e3,
+                            vsync_pace::BLENDING.load(Ordering::Relaxed)
+                        );
+                        pace_logged = (Instant::now(), now.0, now.1, now.2);
                     }
                 }
                 let mut fi = FrameInfo::default();
                 (api.render_get_info)(rctx, RenderParam { kind: PARAM_NEXT_FRAME_INFO, data: (&mut fi as *mut FrameInfo).cast() });
                 let flags = if fi.flags == 0 { FRAME_REDRAW } else { fi.flags };
-                let repeat = skip_repeats && flags & FRAME_REPEAT != 0 && flags & FRAME_REDRAW == 0 && !force;
+                // A repeat is the picture already on screen, unless mpv blends: then each refresh is a new blend.
+                let blending = vsync_pace::BLENDING.load(Ordering::Relaxed);
+                let repeat = skip_repeats && !blending && flags & FRAME_REPEAT != 0 && flags & FRAME_REDRAW == 0 && !force;
                 let has_video = video.0 > 0 && video.1 > 0;
                 let Some(tex) = target.filter(|_| !repeat && has_video) else {
                     skip_frame(&api, rctx);
@@ -3421,6 +3444,11 @@ fn render_thread(
                     let _busy = crate::render_watch::busy();
                     (api.render_render)(rctx, params.as_mut_ptr())
                 };
+                // mpv counts this refresh as soon as its draw is in (vsync_pace.rs): the present and the
+                // backdrop's hold below no longer delay its next frame.
+                if !swap_at_present {
+                    (api.render_report_swap)(rctx);
+                }
                 // A chain of the other kind still settling (`presented_size`) is not shown, and neither is its frame
                 // as the glass's picture: the backdrop keeps the last one handed over, and nothing waits for it.
                 let settling = layer.kind_since.is_some() || (layer.sk.is_some() && layer.shown_hdr != layer.hdr);
@@ -3490,7 +3518,9 @@ fn render_thread(
                     }
                 }
                 render_time = (render_time * 7 + began.elapsed().saturating_sub(held)) / 8;
-                (api.render_report_swap)(rctx);
+                if swap_at_present {
+                    (api.render_report_swap)(rctx);
+                }
                 continue;
             }
             let has_picture = idle_ring || (video.0 > 0 && video.1 > 0);
@@ -3562,8 +3592,9 @@ fn render_thread(
             (api.render_get_info)(rctx, RenderParam { kind: PARAM_NEXT_FRAME_INFO, data: (&mut fi as *mut FrameInfo).cast() });
             let flags = if fi.flags == 0 { FRAME_REDRAW } else { fi.flags };
             // Nothing can show it, or a repeat is the picture already on screen: mpv is told the
-            // frame was drawn (so its count of refreshes goes on), nothing is rendered or presented.
-            let repeat = skip_repeats && flags & FRAME_REPEAT != 0 && flags & FRAME_REDRAW == 0 && !force;
+            // frame was drawn (so its count of refreshes goes on), nothing is rendered or presented. A blend
+            // is new at every refresh (vsync_pace.rs).
+            let repeat = skip_repeats && !vsync_pace::BLENDING.load(Ordering::Relaxed) && flags & FRAME_REPEAT != 0 && flags & FRAME_REDRAW == 0 && !force;
             if !shown || ring.is_empty() || repeat {
                 if !shown && last_hidden_log.elapsed() > Duration::from_secs(2) {
                     last_hidden_log = Instant::now();
@@ -3931,6 +3962,8 @@ impl Core {
                 "made": n(&s.ovl_allocs), "freed": n(&s.ovl_drops), "width": s.ovl_w.load(Ordering::Relaxed), "height": s.ovl_h.load(Ordering::Relaxed),
                 "element": self.overlay.get().map(|o| o.info()).map(|i| json!({ "width": i.width, "height": i.height, "visible": i.visible })) },
             "route": format!("{:?}", self.route), "sync": if resample() { "display-resample" } else { "audio" },
+            "pace": { "turns": n(&vsync_pace::TURNS), "lost": n(&vsync_pace::LOST), "late": n(&vsync_pace::LATE),
+                "divisor": vsync_pace::divisor(), "blending": vsync_pace::BLENDING.load(Ordering::Relaxed) },
         })
     }
 
@@ -4270,8 +4303,18 @@ impl Core {
                             set("target-peak", &format!("{peak:.0}"));
                             peak_set = peak;
                         }
+                        // Whether mpv blends frames now (V2-22): the viewer's `interpolation`, from the settings or
+                        // from mpv.conf, takes effect only while `video-sync` is a display mode (not the onboarding
+                        // demo's `audio`). The render thread then draws every refresh.
+                        let blending = resample() && flag("interpolation", false) && text("video-sync").is_some_and(|s| s.starts_with("display-"));
+                        if vsync_pace::BLENDING.swap(blending, Ordering::Relaxed) != blending {
+                            eprintln!("[frameplayer mpv] frame blending {}", if blending { "on" } else { "off" });
+                        }
                         if let (true, Some(hz)) = (resample(), info.display.refresh_hz) {
-                            let hz = hz as f64;
+                            // FPUI_PACE_DIV: mpv is told the rate the render thread turns at (vsync_pace.rs);
+                            // only the layer routes turn at it, the others at every refresh.
+                            let div = if layer_route { vsync_pace::divisor() } else { 1 };
+                            let hz = hz as f64 / div as f64;
                             if (hz - hz_set).abs() > 0.0005 {
                                 set("display-fps-override", &format!("{hz:.3}"));
                                 hz_set = hz;

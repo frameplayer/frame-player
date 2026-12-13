@@ -424,7 +424,8 @@ pub fn user_mpv_conf() -> Result<Value, String> {
     Ok(json!({ "path": path.to_string_lossy(), "options": options }))
 }
 
-/// Changes only the last uncommented line with `key` (or appends one, or comments it out for `None`).
+/// Changes only the last uncommented line with `key` (or appends one), or comments out every uncommented
+/// line with it for `None`, so that no earlier line brings the option back at the next start.
 pub fn mpv_conf_set(key: &str, value: Option<&str>) -> Result<(), String> {
     let path = config_dir()?.join("mpv.conf");
     let text = if path.exists() {
@@ -432,26 +433,34 @@ pub fn mpv_conf_set(key: &str, value: Option<&str>) -> Result<(), String> {
     } else {
         MPV_CONF_TEMPLATE.to_string()
     };
+    std::fs::write(&path, mpv_conf_with(&text, key, value)).map_err(|e| e.to_string())
+}
+
+/// `mpv_conf_set` on the file's text.
+fn mpv_conf_with(text: &str, key: &str, value: Option<&str>) -> String {
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-    let mut target = None;
-    for (i, line) in lines.iter().enumerate() {
-        let t = line.trim();
-        if t.is_empty() || t.starts_with('#') {
-            continue;
+    let hits: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| {
+            let t = line.trim();
+            !t.is_empty() && !t.starts_with('#') && t.split_once('=').is_some_and(|(k, _)| k.trim() == key)
+        })
+        .map(|(i, _)| i)
+        .collect();
+    match (hits.last(), value) {
+        (Some(&i), Some(v)) => lines[i] = format!("{key}={v}"),
+        (Some(_), None) => {
+            for &i in &hits {
+                lines[i] = format!("#{}", lines[i]);
+            }
         }
-        if t.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
-            target = Some(i);
-        }
-    }
-    match (target, value) {
-        (Some(i), Some(v)) => lines[i] = format!("{key}={v}"),
-        (Some(i), None) => lines[i] = format!("#{}", lines[i]),
         (None, Some(v)) => lines.push(format!("{key}={v}")),
         (None, None) => {}
     }
     let mut out = lines.join("\n");
     out.push('\n');
-    std::fs::write(&path, out).map_err(|e| e.to_string())
+    out
 }
 
 /// lib.rs `third_party_notices`: the notices from the resource directory.
@@ -538,6 +547,17 @@ pub fn verbose() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mpv_conf_set_changes_the_last_line_and_clears_every_line() {
+        let text = "# comment\ninterpolation=yes\nvo=gpu-next\n interpolation = yes\n";
+        assert_eq!(mpv_conf_with(text, "interpolation", Some("no")), "# comment\ninterpolation=yes\nvo=gpu-next\ninterpolation=no\n");
+        assert_eq!(mpv_conf_with(text, "interpolation", None), "# comment\n#interpolation=yes\nvo=gpu-next\n# interpolation = yes\n");
+        assert_eq!(mpv_conf_with("vo=gpu-next\n", "interpolation", Some("yes")), "vo=gpu-next\ninterpolation=yes\n");
+        assert_eq!(mpv_conf_with("vo=gpu-next\n#interpolation=yes\n", "interpolation", None), "vo=gpu-next\n#interpolation=yes\n");
+        // a key that only begins like another is not it
+        assert_eq!(mpv_conf_with("interpolation-threshold=0.01\n", "interpolation", None), "interpolation-threshold=0.01\n");
+    }
 
     #[test]
     fn the_fullscreen_flag_is_read_anywhere_after_the_executable() {

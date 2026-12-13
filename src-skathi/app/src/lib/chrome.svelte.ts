@@ -741,10 +741,23 @@ function hushForTransition(leaving: boolean) {
   hushUntil = performance.now() + windowTransition.graceMs;
   const run = ++hushRun;
   const never = windowPrefs.autoHide === 'never';
-  if (!barsReturn(leaving, { showcase: chrome.showcase, startScreen: chrome.startScreen, never })) return;
   const rest = windowTransition.settled
     ? windowTransition.settled()
     : new Promise<void>((r) => setTimeout(r, windowTransition.graceMs));
+  // On a Mac a hide made during the transition does not survive it: the host's "hidden until the mouse
+  // moves" (`windowCursorRest`) is called by `cursorEffect` mid-animation, refused there while the
+  // transition's own window is over the pointer or undone when the window lands in its new Space, and
+  // nothing calls it again because the resting pointer gives the page no new idle cycle (#224). So once
+  // the change is over, a cursor the page still wants hidden is hidden once more, after the same settle
+  // margin `cursorEffect` leaves for AppKit's cursor-rectangle pass.
+  if (IS_MAC) {
+    void rest.then(() => {
+      setTimeout(() => {
+        if (run === hushRun && chrome.cursorHidden) windowCursorRest();
+      }, CURSOR_SETTLE_MS);
+    });
+  }
+  if (!barsReturn(leaving, { showcase: chrome.showcase, startScreen: chrome.startScreen, never })) return;
   void rest.then(() => {
     // A newer change owns the bars now, or the viewer already raised them.
     if (run !== hushRun || !chrome.hushed) return;

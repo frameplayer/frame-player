@@ -1468,6 +1468,9 @@ export const en = {
   'vset.hdr_hint_mac': '“HDR to display” needs brightness headroom (EDR) on the display',
   'vset.tonemap': 'HDR → SDR tone mapping',
   'vset.tonemap_hint': 'The curve used when rendering HDR video to SDR',
+  'vset.interp': 'Smooth motion',
+  'vset.interp_hint':
+    'Blends neighboring frames, so a film moves at an even pace on a display whose refresh rate is not a multiple of its frame rate (24 fps at 60 Hz). Adds no frames of its own; a heavier load on the graphics card',
   'vset.sdr_color': 'SDR video color',
   'vset.sdr_color_mpv': 'As in mpv',
   'vset.sdr_color_system': 'As in macOS',

@@ -43,6 +43,8 @@ interface SettingBase {
   hint?: string;
   /// Value applied live when the setting is reset to the default.
   liveDefault: string;
+  /// Drawn on Windows only (`MpvRows`); the search's row says `win` too (sections.ts).
+  windowsOnly?: true;
 }
 interface SegmentedDef extends SettingBase {
   kind: 'segmented';
@@ -81,7 +83,12 @@ export interface SliderDef extends SettingBase {
   /// `sub-color.ts`. `liveDefault` is then mpv's default colour.
   opacity?: true;
 }
-export type SettingDef = SegmentedDef | DeviceDef | LangsDef | TextDef | SliderDef;
+/// An option that is either on or mpv's default: on writes `key=on`, off clears the line.
+interface SwitchDef extends SettingBase {
+  kind: 'switch';
+  on: string;
+}
+export type SettingDef = SegmentedDef | DeviceDef | LangsDef | TextDef | SliderDef | SwitchDef;
 
 const CONF_WRITE_MS = 400;
 
@@ -123,6 +130,25 @@ export class MpvSettings {
         { v: 'bt.2390', label: 'bt.2390' },
       ],
       hint: t('vset.tonemap_hint'),
+    },
+    {
+      // ROADMAP-v2 V2-22: when the film's rate does not divide the display's, a refresh that falls between
+      // two frames shows a blend of them (mpv's `tscale`, `oversample` by default; mpv.conf may name
+      // another) instead of one frame held for an uneven number of refreshes. mpv blends only in
+      // `video-sync=display-resample` and never while paused; the Windows host reads the option back and
+      // then draws every refresh (vsync_pace.rs). Windows only: the macOS host plays with
+      // `video-sync=audio`, where mpv cannot blend.
+      kind: 'switch',
+      tab: 'video',
+      key: 'interpolation',
+
+      group: 'picture',
+      id: 'vset.interp',
+      label: t('vset.interp'),
+      liveDefault: 'no',
+      on: 'yes',
+      windowsOnly: true,
+      hint: t('vset.interp_hint'),
     },
     {
       kind: 'segmented',

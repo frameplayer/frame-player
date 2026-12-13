@@ -7,7 +7,7 @@
   import SetField from '$lib/components/settings/SetField.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
-  import { IS_MAC } from '$lib/platform';
+  import { IS_MAC, IS_WINDOWS } from '$lib/platform';
   import { t } from '$lib/i18n.svelte';
   import { languageName, searchLanguages } from '$lib/languages';
   import type { MpvSettings, SettingDef } from '$lib/settings/mpv-settings.svelte';
@@ -57,7 +57,7 @@
      than a loop body because the tabs are now laid out in sections, and the
      player's own settings (SDR colour, the adjustments, leveling) sit between
      mpv's inside them. -->
-{#each mpv.SETTINGS.filter((s) => s.group === group) as s (s.key)}
+{#each mpv.SETTINGS.filter((s) => s.group === group && (!s.windowsOnly || IS_WINDOWS)) as s (s.key)}
   {@render mpvSetting(s)}
 {/each}
 
@@ -161,6 +161,19 @@
         label={s.label}
         onsave={(v) => mpv.setSetting(s, v.trim() || null)}
       />
+    {:else if s.kind === 'switch'}
+      <!-- On is the line `key=on`; off clears it, which is mpv's default. -->
+      {@const on = (mpv.settingsValues[s.key] ?? s.liveDefault) === s.on}
+      <button
+        class="switch"
+        class:on
+        role="switch"
+        aria-checked={on}
+        aria-label={s.label}
+        onclick={() => mpv.setSetting(s, on ? null : s.on)}
+      >
+        <span class="switch-knob"></span>
+      </button>
     {:else}
       <div class="segmented">
         {#each s.options as o (o.label)}
