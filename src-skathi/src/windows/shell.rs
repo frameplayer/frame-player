@@ -102,12 +102,22 @@ pub fn ownership(exe: &str) -> Ownership {
     // first, then the extensions' defaults, then the marker. One stopped between the two looks
     // complete by the commands alone, so "all" also needs this executable's marker at [`SCHEME`].
     let marked = CURRENT_USER.open(MARKERS).and_then(|k| k.get_string(exe)).as_deref() == Ok(SCHEME);
+    // And the metadata that advertises the commands: another copy's take-back that decided on its
+    // cleanup before this copy registered can remove `Capabilities` and the `RegisteredApplications`
+    // entry after it, leaving working commands nobody is offered. Missing, it is not "all", and the
+    // start's repair (`refresh`) registers again.
+    let advertised = CURRENT_USER
+        .open(format!("{CAPABILITIES}\\URLAssociations"))
+        .and_then(|k| k.get_string("magnet"))
+        .as_deref()
+        == Ok(MAGNET_PROG_ID)
+        && CURRENT_USER.open(REGISTERED_APPLICATIONS).and_then(|k| k.get_string(REGISTERED_NAME)).as_deref() == Ok(CAPABILITIES);
     // A `magnet:` candidacy left behind by a take-back that could not remove it is still ours to
     // remove: it counts, or the caller would read "none" and never try again.
     match ours {
         0 if magnet_left_over(&command) => Ownership::Some,
         0 => Ownership::None,
-        n if n == total && marked => Ownership::All,
+        n if n == total && marked && advertised => Ownership::All,
         _ => Ownership::Some,
     }
 }
