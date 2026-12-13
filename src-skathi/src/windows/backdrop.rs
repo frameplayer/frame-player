@@ -106,7 +106,35 @@ static UNPICTURED_AT: AtomicU64 = AtomicU64::new(0);
 /// `FPUI_OSC_LOG`'s window (`osc_log_presents`): until this time (monotonic ns) each picture frame's fate is logged.
 static LOG_FRAMES_UNTIL: AtomicU64 = AtomicU64::new(0);
 
-fn log_on() -> bool {
+/// The chain size of the newest copy handed over, and the picture's frame id of the first copy handed over from a
+/// chain of that shape (`same_shape`): a page frame that composited that id or a newer one drew its glass over a
+/// picture of the chain's shape as it is now (mpv.rs `fit_picture_done`, KNOWN-ISSUES 107).
+static SHAPED: Mutex<((u32, u32), u64)> = Mutex::new(((0, 0), 0));
+
+/// Two sizes of one shape, within the rounding of a pixel or two: a fit's end is often trimmed by a pixel or two right
+/// after it (1069x1898 to 1069x1900, measured), and the picture of either is the same under the glass. The shapes the
+/// player changes between differ by far more (4:3 against 16:9: a third).
+fn same_shape(a: (u32, u32), b: (u32, u32)) -> bool {
+    if a.0 == 0 || a.1 == 0 || b.0 == 0 || b.1 == 0 {
+        return false;
+    }
+    let (ka, kb) = (f64::from(a.0) / f64::from(a.1), f64::from(b.0) / f64::from(b.1));
+    (ka - kb).abs() <= kb * 0.005
+}
+
+/// The picture's frame id of the first copy handed over from a chain of `chain`'s shape, while the newest copy is of
+/// that shape.
+pub fn first_picture_like(chain: (u32, u32)) -> Option<u64> {
+    let (size, first) = *SHAPED.lock().unwrap();
+    (first != 0 && same_shape(size, chain)).then_some(first)
+}
+
+/// Whether a backdrop of the page reads the picture now (the glass is drawn).
+pub fn picture_read() -> bool {
+    BackdropPass::read()
+}
+
+pub fn log_on() -> bool {
     static L: OnceLock<bool> = OnceLock::new();
     *L.get_or_init(|| std::env::var("FPUI_GLASS_LOG").is_ok())
 }
@@ -648,6 +676,16 @@ impl BackdropPass {
                 self.sequence += 1;
                 self.frame = id;
                 *LAST.lock().unwrap() = (self.sequence, id, shown);
+                {
+                    let mut shaped = SHAPED.lock().unwrap();
+                    if shaped.0 != chain {
+                        let first = if same_shape(shaped.0, chain) { shaped.1 } else { id };
+                        *shaped = (chain, first);
+                        if log_on() {
+                            eprintln!("[frameplayer backdrop] t={:.1} picture {id}: a chain of {}x{}, its shape's first picture {first}", ms(), chain.0, chain.1);
+                        }
+                    }
+                }
                 self.index = (self.index + 1) % self.ring.len();
                 self.kept_place = Some(place);
                 self.strip = strip;
@@ -797,4 +835,22 @@ pub fn summary() -> Option<String> {
             pic.map_or(0, |p| p.shown)
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fit_trimmed_by_a_pixel_keeps_its_shape_and_another_shape_does_not() {
+        // The end of a 9:16 fit and the page's trim right after it (measured), and a 16:9 one.
+        assert!(same_shape((1069, 1898), (1069, 1900)));
+        assert!(same_shape((1899, 1069), (1899, 1068)));
+        // The old window's chain under the new box: 16:9 against 4:3, 2.39:1 and 9:16.
+        assert!(!same_shape((1898, 1068), (1644, 1233)));
+        assert!(!same_shape((1644, 1233), (2200, 921)));
+        assert!(!same_shape((2200, 921), (1069, 1898)));
+        // Nothing handed over yet.
+        assert!(!same_shape((0, 0), (1644, 1233)));
+    }
 }
