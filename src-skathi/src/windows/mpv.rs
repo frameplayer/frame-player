@@ -1172,6 +1172,9 @@ unsafe fn stretched(device: &IDCompositionDevice, chain: &IDXGISwapChain1) -> wi
 
 /// The longest a one-step size change keeps the box from a placement of Skathi's that does not agree with it.
 const JUMP_HOLD: Duration = Duration::from_millis(400);
+/// When app.rs `fs_direct` looks at the start screen's cover without waiting for a page frame (`ground_expire`):
+/// `JUMP_HOLD` and the moment between the page's call and the window's new rect.
+pub const GROUND_DEADLINE: Duration = Duration::from_millis(450);
 
 /// `FPUI_SIZE_JUMP=0`: a one-step size change waits for the page's frame, as before (the measurement's "before").
 fn size_jump_on() -> bool {
@@ -2042,6 +2045,19 @@ impl SkVisual {
             let _ = device.Commit();
             crate::rz::fs(|| format!("ground cover on, until a placement of {size:?} and a frame {GROUND_AFTER:?} later"));
         }
+    }
+
+    /// The start screen's cover, looked at from app.rs `fs_direct`'s timer rather than a page frame: down if it has
+    /// been up for `JUMP_HOLD`; otherwise how long it has left (`None`: no cover up, nothing to wait for).
+    pub unsafe fn ground_expire(&mut self) -> Option<Duration> {
+        let (at, _, _) = self.grounded?;
+        let left = JUMP_HOLD.saturating_sub(at.elapsed());
+        if left.is_zero() {
+            crate::rz::fs(|| "ground cover: the hold is over without a page frame".to_string());
+            self.ground_hide();
+            return None;
+        }
+        Some(left)
     }
 
     /// The page has been on screen at the window's size for a while (or the hold is over): the cover in the start

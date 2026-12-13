@@ -30,10 +30,11 @@ export const fsPicture = { none: false };
  * A direct switch (`fsPicture.none`) does not go through `fsAnimEnter`, which is where the Windows host notes the
  * window's box for the way out. Left alone, that note is the box of an earlier fullscreen change: a film opened
  * while fullscreen and then left would animate its picture back to where the window used to be. So the host
- * forgets it (windows/mpv.rs `fs_forget`), and that way out finds nothing to animate to and switches directly.
+ * forgets it (windows/mpv.rs `fs_forget`), and that way out finds nothing to animate to and switches directly. The
+ * same call, both ways, arms the host's own deadline for the start screen's cover (windows/app.rs `fs_direct`).
  */
 function switchDirect(on: boolean): void {
-  if (on) hostCall(() => optional.fsAnimForget?.(), undefined);
+  hostCall(() => optional.fsDirect?.(on), undefined);
   appWindow.setFullscreen(on);
 }
 

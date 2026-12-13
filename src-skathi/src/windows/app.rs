@@ -592,11 +592,28 @@ impl MpvModule {
         crate::mpv::span_begin(a, b, || shader_opts(core), |v| core.set_property("glsl-shader-opts", &Value::String(v.into())).is_ok());
     }
 
-    /// A fullscreen change made without the animation (the page's start screen, host/fullscreen.ts `switchDirect`):
-    /// the box `fs_anim_enter` noted for the way out belongs to an earlier change, so it is forgotten, and a later
-    /// way out switches directly instead of animating the picture to that old box (mpv.rs `fs_forget`).
-    pub fn fs_anim_forget(&self) {
-        self.core.sk_visual.lock().unwrap().fs_forget();
+    /// A fullscreen change made without the animation (the page's start screen, host/fullscreen.ts `switchDirect`),
+    /// told just before the window is switched. On the way in, the box `fs_anim_enter` noted for the way out belongs
+    /// to an earlier change, so it is forgotten, and a later way out switches directly instead of animating the
+    /// picture to that old box (mpv.rs `fs_forget`). Either way, the start screen's cover that the change puts up
+    /// (mpv.rs `ground_show`) is taken down `JUMP_HOLD` after it went up even when the page draws no frame by then:
+    /// its own limits are looked at on page frames, and an idle page may present none after the one that placed it.
+    pub fn fs_direct(&self, on: bool) {
+        let visual = self.core.sk_visual.clone();
+        if on {
+            visual.lock().unwrap().fs_forget();
+        }
+        std::thread::spawn(move || {
+            std::thread::sleep(mpv::GROUND_DEADLINE);
+            // The cover goes up with the window's new rect, a moment after this call: wait out what is left of its
+            // hold, a few times at most (nothing to wait for when no cover went up).
+            for _ in 0..3 {
+                match unsafe { visual.lock().unwrap().ground_expire() } {
+                    Some(left) => std::thread::sleep(left),
+                    None => break,
+                }
+            }
+        });
     }
 
     /// Leaving, while the window is still fullscreen: the visual shrinks to its box before entering. The

@@ -4387,9 +4387,10 @@ wait as entry 78's one-step change. At WM_WINDOWPOSCHANGED that chain, stretched
 entry 80's topmost target, committed with the new rect. The target is made at its first use; the backstop's black
 is added once it exists. The cover goes with the first page frame at least 33 ms (`GROUND_AFTER`) after the
 page's first placement at the new size, or with the first page frame 400 ms or more after it went up (`JUMP_HOLD`):
-both are looked at on the page's frames, as entry 80's hold is, and one always comes (the interface's mask comes
-off 150 ms after the switch and the page is laid out at the new size). It also goes at once when the page says the
-start screen is gone (`set_ground` with no colour). Taking it away at that placement, as entry 80
+both are looked at on the page's frames, as entry 80's hold is. A page with nothing to change may present no frame
+after the one that placed it, so a timer of the host's, armed by the page's call just before the switch
+(`fs_direct`), also takes the cover down once it has been up `JUMP_HOLD` (`ground_expire`). It also goes at once
+when the page says the start screen is gone (`set_ground` with no colour). Taking it away at that placement, as entry 80
 does, left the old frame for 2 more desktop frames in one way in of three. Skathi commits the composition right
 after `Present`, but the first frame after `ResizeBuffers` reached the screen two compositions after the commit.
 The interface is away for ~150 ms through the change (`data-fs-anim`) and the cover is the page's own ground
