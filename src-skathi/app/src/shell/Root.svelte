@@ -3,6 +3,7 @@
   import Page from '../routes/+page.svelte';
   import Overrides from './Overrides.svelte';
   import { cast } from '$lib/cast.svelte';
+  import { startGround } from '$lib/start-screen.svelte';
 </script>
 
 <!-- mpv's picture, under the whole interface: what version 1's transparent window showed through.
@@ -23,7 +24,13 @@
      length of the cast — not through the card, and not while the interface is away for a fullscreen change
      (`data-fs-anim` below hides `.sk-ui`, and this stays, drawn at the window's size at each step; it is the
      card's own ground, so the card's words simply go and come back on it). -->
-{#if cast.remote}<div class="sk-cast-ground cast-ground"></div>{/if}
+{#if cast.remote}<div class="sk-cast-ground cast-ground"></div>
+<!-- The start screen's ground, for the same reason: the interface goes away for a fullscreen change, and under it
+     there was the transparent window (Windows), black (macOS), or the last film's frame, which mpv still holds.
+     The start screen itself stands on this colour (`.player.no-video`), so its parts go and come back on it. On
+     macOS the page is hidden through the transition once mpv exists, and the host draws the same colour over the
+     video layer (bridge.svelte.ts, `windowPictureCovered`). -->
+{:else if startGround()}<div class="sk-start-ground"></div>{/if}
 <div class="sk-ui"><Layout><Page /></Layout></div>
 <Overrides />
 
@@ -58,6 +65,12 @@
     position: fixed;
     inset: 0;
     pointer-events: none;
+  }
+  .sk-start-ground {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: var(--base);
   }
   .sk-ui {
     position: fixed;

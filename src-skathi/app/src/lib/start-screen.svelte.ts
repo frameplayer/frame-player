@@ -13,6 +13,7 @@
 import { command } from '$host/mpv';
 import { beforeClose } from './before-close';
 import { liftCurtain } from './curtain.svelte';
+import { demo } from './demo.svelte';
 import { flushPosition, loadRecent } from './history.svelte';
 import { abandonOpening, refreshTorrents } from './open.svelte';
 import { player } from './player.svelte';
@@ -40,6 +41,15 @@ export const startScreen = new StartScreen();
 /// hiding the sheet showed the home under it (the owner, beta.67).
 export function filmBehind(): boolean {
   return player.hasFile && !startScreen.showEmpty;
+}
+
+/// The start screen is all there is to see: no picture under it that a fullscreen change could move (the
+/// onboarding's demo is a picture, laid out in the window). The window's way into fullscreen and out of it
+/// then shows the start screen's ground while the interface is away (shell/Root.svelte) — not the
+/// transparent window, the black behind it, nor the last film's frame, which mpv still holds — and on
+/// Windows the window is switched at once, as there is no picture to animate (host/fullscreen.ts).
+export function startGround(): boolean {
+  return startScreen.showEmpty && !demo.on;
 }
 
 /// Drops the dark fill. Driven by vo-configured (the mirror is fed by the

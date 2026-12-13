@@ -549,11 +549,15 @@ export function windowPictureFollows(arg: { on: boolean }): Promise<void> {
  * ground over the picture (shell/Root.svelte); macOS also covers the picture natively, because a fullscreen
  * transition there hides the page's view and shows the video layer alone (child.rs `set_covered`), and draws
  * the same ground there: `glow` is the accent (`#rrggbb`) and `strength` its alpha at the glow's middle.
- * Windows keeps the page drawn through its transition, so the page's ground is enough there and the call is
- * absent.
+ * The start screen is the other case (`ground`, its base `#rrggbb`): the layer still holds the last film's
+ * frame, and a plain cover of the start screen's colour stands in for the page through the transition.
+ * Windows keeps the page drawn through its transition, so the page's ground is enough there for the casting
+ * screen (a call with `ground` empty is ignored); with `ground` the host covers the window in that colour
+ * through the one-step fullscreen change (`fsPicture`) until the page has presented a frame at the new size,
+ * Skathi's last frame at the old size being shown from the window's corner until then (windows/mpv.rs `ground_show`).
  */
-export function windowPictureCovered(arg: { on: boolean; glow: string; strength: number }): Promise<void> {
-  return call('window.pictureCovered', () => optional.pictureCovered?.(!!arg.on, arg.glow, arg.strength));
+export function windowPictureCovered(arg: { on: boolean; glow: string; strength: number; ground?: string }): Promise<void> {
+  return call('window.pictureCovered', () => optional.pictureCovered?.(!!arg.on, arg.glow, arg.strength, arg.ground ?? ''));
 }
 
 /**

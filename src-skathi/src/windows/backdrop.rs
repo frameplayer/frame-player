@@ -108,7 +108,7 @@ static LOG_FRAMES_UNTIL: AtomicU64 = AtomicU64::new(0);
 
 /// The chain size of the newest copy handed over, and the picture's frame id of the first copy handed over from a
 /// chain of that shape (`same_shape`): a page frame that composited that id or a newer one drew its glass over a
-/// picture of the chain's shape as it is now (mpv.rs `fit_picture_done`, KNOWN-ISSUES 107).
+/// picture of the chain's shape as it is now (mpv.rs `fit_picture_done`, KNOWN-ISSUES 108).
 static SHAPED: Mutex<((u32, u32), u64)> = Mutex::new(((0, 0), 0));
 
 /// Two sizes of one shape, within the rounding of a pixel or two: a fit's end is often trimmed by a pixel or two right

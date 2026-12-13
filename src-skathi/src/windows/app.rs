@@ -592,6 +592,45 @@ impl MpvModule {
         crate::mpv::span_begin(a, b, || shader_opts(core), |v| core.set_property("glsl-shader-opts", &Value::String(v.into())).is_ok());
     }
 
+    /// A fullscreen change made without the animation (the page's start screen, host/fullscreen.ts `switchDirect`),
+    /// told just before the window is switched. On the way in, the box `fs_anim_enter` noted for the way out belongs
+    /// to an earlier change, so it is forgotten, and a later way out switches directly instead of animating the
+    /// picture to that old box (mpv.rs `fs_forget`). Either way, the start screen's cover that the change puts up
+    /// (mpv.rs `ground_show`) is taken down `JUMP_HOLD` after it went up even when the page draws no frame by then:
+    /// its own limits are looked at on page frames, and an idle page may present none after the one that placed it.
+    pub fn fs_direct(&self, on: bool) {
+        let visual = self.core.sk_visual.clone();
+        let armed = {
+            let mut v = visual.lock().unwrap();
+            if on {
+                v.fs_forget();
+            }
+            v.ground_arm()
+        };
+        std::thread::spawn(move || {
+            std::thread::sleep(mpv::GROUND_DEADLINE);
+            // The cover goes up with the window's new rect, a moment after this call, and the switch may come later
+            // still (the host's queue); one switch can also send more than one change, each able to raise it again.
+            // So until `GROUND_WATCH` is over, every cover up is waited out for what is left of its hold and taken
+            // down, and one not up is looked for again; then the word is withdrawn, so that no cover goes up with
+            // nobody watching it. The lock is taken for each look only, never across a sleep (a temporary in
+            // `match`'s head would hold it through the arm).
+            let t0 = std::time::Instant::now();
+            loop {
+                let state = unsafe { visual.lock().unwrap().ground_expire() };
+                match state {
+                    mpv::Ground::Left(left) => std::thread::sleep(left),
+                    _ if t0.elapsed() < mpv::GROUND_WATCH => std::thread::sleep(std::time::Duration::from_millis(50)),
+                    _ => {
+                        if visual.lock().unwrap().ground_disarm(armed) {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     /// Leaving, while the window is still fullscreen: the visual shrinks to its box before entering. The
     /// page restores the window when `ms` is up; `false` when there is nothing to animate to.
     pub fn fs_anim_exit(&self, ms: u32) -> bool {
@@ -645,6 +684,20 @@ impl MpvModule {
         }
         let hwnd = self.core.window.load(std::sync::atomic::Ordering::Relaxed);
         crate::morph::start(&self.core.sk_visual, hwnd, x, y, w, h, corner, pad, ms, grow)
+    }
+
+    /// What lies under the interface, with macOS's arguments (macos/app.rs `picture_covered`). Windows draws the page
+    /// through its fullscreen transition, so the casting screen's ground (`glow`, `strength`) is the page's own here
+    /// and those calls (`ground` empty) are ignored. `ground` (`#rrggbb`) is the start screen's colour while nothing
+    /// is under it: the page then switches the window in one step (host/fullscreen.ts `fsPicture`), and the host
+    /// covers the window in that colour until the page has presented a frame at the new size (mpv.rs `ground_show`,
+    /// KNOWN-ISSUES 106). The page's thread.
+    pub fn picture_covered(&self, on: bool, _glow: String, _strength: f64, ground: String) {
+        if self.core.route != mpv::Route::SkLayer {
+            return;
+        }
+        let rgb = if on { mpv::ground_rgb(&ground) } else { None };
+        unsafe { self.core.sk_visual.lock().unwrap().set_ground(rgb) };
     }
 
     /// A way of `mini_morph` runs.

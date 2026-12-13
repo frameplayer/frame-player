@@ -18,6 +18,27 @@ export const fsAnimMs: number = hostCall(() => (mpv as unknown as { fsAnimMs?: (
 let beginTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
+ * The page's word that no picture is under the interface (the start screen; lib/bridge.svelte.ts writes it).
+ * Windows then switches the window at once: there is nothing for the host to animate, and the way out kept the
+ * fullscreen window for the animation's length with only the page's ground in it; the host covers the window in
+ * the start screen's colour until the page is drawn at the new size (`pictureCovered`'s `ground`). macOS covers
+ * the video layer instead (`pictureCovered`), its transition being the host's.
+ */
+export const fsPicture = { none: false };
+
+/**
+ * A direct switch (`fsPicture.none`) does not go through `fsAnimEnter`, which is where the Windows host notes the
+ * window's box for the way out. Left alone, that note is the box of an earlier fullscreen change: a film opened
+ * while fullscreen and then left would animate its picture back to where the window used to be. So the host
+ * forgets it (windows/mpv.rs `fs_forget`), and that way out finds nothing to animate to and switches directly. The
+ * same call, both ways, arms the host's own deadline for the start screen's cover (windows/app.rs `fs_direct`).
+ */
+function switchDirect(on: boolean): void {
+  hostCall(() => optional.fsDirect?.(on), undefined);
+  appWindow.setFullscreen(on);
+}
+
+/**
  * The interface off at once (`data-fs-anim`, Root.svelte) rather than over the bars' 250 ms fade;
  * `setFullscreen` puts it back once the bars are already idle-hidden under it. A transition that
  * never reaches `setFullscreen` gives it back after 2 s. Only under the host's animation.
@@ -99,7 +120,16 @@ async function fsStep(on: boolean) {
   // place (beta.8: 40 ms of the bars at the fullscreen layout on the way out, measured).
   await presented();
   if (!optional.fsWanted!(on)) return; // a toggle came back before anything moved
-  if (on) {
+  if (fsPicture.none) {
+    switchDirect(on);
+    // Nothing to wait out here, unlike the animated ways, and the queue's next look (`fsNext`) reads the window's
+    // state: asked before the switch has reached it, the queue took the way as not done and ran it again (a second
+    // `fsDirect` 14-19 ms after the fullscreen placement on every way in, measured). So the window's state first.
+    const until = performance.now() + 500;
+    while (appWindow.isFullscreen() !== on && performance.now() < until) {
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  } else if (on) {
     mpv.fsAnimEnter(fsAnimMs);
     appWindow.setFullscreen(true);
     await new Promise((r) => setTimeout(r, fsAnimMs));
@@ -194,6 +224,11 @@ export function setFullscreen(on: boolean): Promise<void> | null {
   if (optional.fsRequest && optional.fsNext && optional.fsWanted) return setFullscreenQueued(on);
   // A Windows host without the queue: one transition at a time is not enforced, as before beta.10.
   return presented().then(() => {
+    if (fsPicture.none) {
+      switchDirect(on);
+      done();
+      return;
+    }
     if (on) {
       mpv.fsAnimEnter(fsAnimMs);
       appWindow.setFullscreen(true);

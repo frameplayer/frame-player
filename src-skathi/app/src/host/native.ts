@@ -56,8 +56,12 @@ export interface OptionalCalls {
   fsLaidOut(unit: number): void;
   /** macOS: the picture may follow the window by itself through a live resize (a film), or keeps the page's place (the mini player). */
   pictureFollows(on: boolean): void;
-  /** macOS: the casting screen's ground over the picture, under the page, while a television plays: the accent `#rrggbb` and its strength (child.rs `set_covered`). */
-  pictureCovered(on: boolean, glow: string, strength: number): void;
+  /**
+   * macOS: the casting screen's ground over the picture, under the page, while a television plays: the accent `#rrggbb`
+   * and its strength; or, with `ground` (`#rrggbb`), a plain cover of that colour, the start screen's (child.rs `set_covered`).
+   * Windows takes only `ground`, for a fullscreen change made from the start screen (windows/mpv.rs `ground_show`).
+   */
+  pictureCovered(on: boolean, glow: string, strength: number, ground: string): void;
   /** macOS: the system material behind every menu window of the engine's, shown or hidden. */
   popupMaterial(shown: boolean): void;
   /**
@@ -137,6 +141,11 @@ export interface OptionalCalls {
   fsNext(actual: boolean): 'enter' | 'exit' | 'none';
   fsWanted(on: boolean): boolean;
   fsAnimBusy(): boolean;
+  /**
+   * Windows: a fullscreen change made without the animation is about to switch the window. The way in forgets the box
+   * noted for the way out (stale), and either way the start screen's cover is taken down by the host's own deadline.
+   */
+  fsDirect(on: boolean): void;
   /** macOS: a transition runs or a request waits. `fsTarget` is not null at rest in fullscreen without a Space. */
   fsBusy(): boolean;
   fsSpaceSetting(): boolean;
