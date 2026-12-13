@@ -924,6 +924,20 @@ function trustedTorrentRoot(): string | null {
   return confirmedRoot !== null && confirmedRoot === knownTorrentRoot() ? confirmedRoot : null;
 }
 
+/**
+ * Whether the torrents' folder is inside an excluded folder, or not confirmed while any folder is
+ * excluded: the cover lookup's stricter rule (`covers.svelte.ts`, mirrored by
+ * `torrent_root_excluded` in thumbs.rs). The shared decision judges a torrent by that folder only
+ * under a whitelist; the lookup promises that nothing in an excluded folder is named to the
+ * metadata service, with or without one. No other store asks this.
+ */
+export function torrentRootExcluded(): boolean {
+  const roots = history.prefs.excluded.filter((root) => root.trim() !== '');
+  if (!roots.length) return false;
+  const root = trustedTorrentRoot();
+  return root === null || roots.some((excluded) => pathUnder(root, excluded));
+}
+
 /// Mirror of the Rust `is_private` check (privacy.ts): excluded folders, then the
 /// whitelist; matching on a path component boundary (otherwise "/Movies" would
 /// swallow "/Movies2"), case-insensitive.

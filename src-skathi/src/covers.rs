@@ -45,18 +45,20 @@ pub fn allow(on: bool) {
 
 /// Why nothing may be sent about `source`, or None when it may.
 pub(crate) fn refusal(source: &str) -> Option<&'static str> {
-    refusal_under(source, ALLOWED.load(Ordering::SeqCst), crate::thumbs::is_private)
+    refusal_under(source, ALLOWED.load(Ordering::SeqCst), crate::thumbs::is_private, crate::thumbs::torrent_root_excluded)
 }
 
-/// `refusal` with the switch and the privacy decision given, for the tests.
-fn refusal_under(source: &str, allowed: bool, private: impl Fn(&str) -> bool) -> Option<&'static str> {
+/// `refusal` with the switch and the privacy decisions given, for the tests. `torrents_excluded`:
+/// the torrents' folder is inside an excluded one (or unknown while one is), which refuses every
+/// torrent here even without a whitelist — stricter than the shared decision, for what leaves.
+fn refusal_under(source: &str, allowed: bool, private: impl Fn(&str) -> bool, torrents_excluded: impl Fn() -> bool) -> Option<&'static str> {
     if !allowed {
         return Some("cover_off");
     }
     if source.trim().is_empty() || !crate::thumbs::is_file_or_torrent(source) {
         return Some("cover_source");
     }
-    if private(source) {
+    if private(source) || (crate::thumbs::is_torrent(source) && torrents_excluded()) {
         return Some("cover_private");
     }
     None
@@ -269,15 +271,20 @@ mod tests {
     #[test]
     fn nothing_leaves_without_the_switch_or_for_a_private_or_unplaceable_source() {
         let none = |_: &str| false;
-        assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", false, none), Some("cover_off"));
-        assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", true, none), None);
-        assert_eq!(refusal_under("torrent:0123456789abcdef0123456789abcdef01234567/2", true, none), None);
-        assert_eq!(refusal_under("http://127.0.0.1:8123/t/0123456789abcdef0123456789abcdef01234567/0", true, none), None);
-        assert_eq!(refusal_under("https://example.com/watch?v=1", true, none), Some("cover_source"));
-        assert_eq!(refusal_under("Dune.mkv", true, none), Some("cover_source"));
-        assert_eq!(refusal_under("", true, none), Some("cover_source"));
+        let no = || false;
+        assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", false, none, no), Some("cover_off"));
+        assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", true, none, no), None);
+        assert_eq!(refusal_under("torrent:0123456789abcdef0123456789abcdef01234567/2", true, none, no), None);
+        assert_eq!(refusal_under("http://127.0.0.1:8123/t/0123456789abcdef0123456789abcdef01234567/0", true, none, no), None);
+        assert_eq!(refusal_under("https://example.com/watch?v=1", true, none, no), Some("cover_source"));
+        assert_eq!(refusal_under("Dune.mkv", true, none, no), Some("cover_source"));
+        assert_eq!(refusal_under("", true, none, no), Some("cover_source"));
         let private = |s: &str| s.starts_with("/Users/anna/Private");
-        assert_eq!(refusal_under("/Users/anna/Private/a.mkv", true, private), Some("cover_private"));
+        assert_eq!(refusal_under("/Users/anna/Private/a.mkv", true, private, no), Some("cover_private"));
+        // The torrents' folder excluded: every torrent is refused, a local file is not.
+        let yes = || true;
+        assert_eq!(refusal_under("torrent:0123456789abcdef0123456789abcdef01234567/2", true, none, yes), Some("cover_private"));
+        assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", true, none, yes), None);
     }
 
     #[test]

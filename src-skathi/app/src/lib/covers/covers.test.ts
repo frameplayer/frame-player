@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   dropped: [] as ((matches: (id: string) => boolean) => void)[],
   forgotten: [] as ((items: readonly { id: string; path: string; dur: number }[]) => (() => void) | void)[],
   recent: [] as { id: string; path: string; dur: number }[],
+  torrentExcluded: false,
 }));
 
 const isNetworkSource = (s: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(s);
@@ -20,6 +21,7 @@ vi.mock('$lib/history.svelte', () => ({
   COVERS_KEY: 'frameplayer.covers',
   history: { prefs: { enabled: true }, recent: h.recent, stores: 0 },
   isPrivatePath: () => false,
+  torrentRootExcluded: () => h.torrentExcluded,
   onEntered: () => {},
   onStoresDropped: (hook: (matches: (id: string) => boolean) => void) => h.dropped.push(hook),
   onCardsForgotten: (hook: (typeof h.forgotten)[number]) => h.forgotten.push(hook),
@@ -129,6 +131,23 @@ describe('an answer on its way', () => {
     await settle();
     expect(details).not.toHaveBeenCalled();
     expect(readCovers()[s.scope]?.state).toBe('none');
+  });
+});
+
+describe('an excluded torrents’ folder', () => {
+  it('sends nothing for a torrent, without a whitelist too, and still looks a local file up', async () => {
+    h.torrentExcluded = true;
+    try {
+      search.mockResolvedValue([]);
+      covers.lookAgain(covers.subjectOfTorrent('0123456789abcdef0123456789abcdef01234567', 'Dune.2021.1080p.WEB'));
+      await settle();
+      expect(search).not.toHaveBeenCalled();
+      covers.lookAgain(covers.subjectOfItem(film(9)));
+      await settle();
+      expect(search).toHaveBeenCalledTimes(1);
+    } finally {
+      h.torrentExcluded = false;
+    }
   });
 });
 

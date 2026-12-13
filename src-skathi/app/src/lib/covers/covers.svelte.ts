@@ -19,7 +19,7 @@
 
 import { coverDetails, coverNfo, coverSearch, type CoverDetails, type CoverItem } from '$host/catalog';
 import { askMetadata, coversOn, ensureCatalogConfig } from '../catalog.svelte';
-import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped } from '../history.svelte';
+import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, torrentRootExcluded } from '../history.svelte';
 import { locale } from '../i18n.svelte';
 import { onExactSubtitle } from '../subs.svelte';
 import { isAudioPath, isNetworkSource } from '../player/files';
@@ -239,6 +239,10 @@ export function segmentsOf(group: Pick<RecentGroup, 'head' | 'episode' | 'items'
 function speakable(s: Subject): boolean {
   if (!coversOn() || !history.prefs.enabled) return false;
   if (isNetworkSource(s.source) && !parseTorrentUrl(s.source)) return false;
+  // Stricter than the shared decision for a torrent: its folder inside an excluded one refuses it
+  // without a whitelist too, as the question on the home screen promises.
+  const torrent = /^torrent:/i.test(s.source) || !!parseTorrentUrl(s.source);
+  if (torrent && torrentRootExcluded()) return false;
   return !isPrivatePath(s.source) && !isPrivatePath(identityOf(s.scope));
 }
 
