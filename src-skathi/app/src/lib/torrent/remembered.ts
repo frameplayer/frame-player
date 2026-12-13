@@ -152,6 +152,7 @@ export function rememberTorrent(info: TorrentInfo, magnet: string, origin?: Cata
       STORE_KEY,
       JSON.stringify(Object.fromEntries(trimmed.map((t) => [t.infoHash, t]))),
     );
+    history.stores++;
   } catch {
     // not critical
   }
@@ -184,6 +185,7 @@ export function setTorrentFeed(infoHash: string, feed: FeedOrigin) {
     if (!entry) return;
     entry.feed = feed;
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    history.stores++;
   } catch {
     // not critical
   }
@@ -206,6 +208,7 @@ export function setOriginArt(infoHash: string, art: OriginArt): OriginArt | unde
     if (poster !== undefined || backdrop !== undefined) return { poster: poster ?? null, backdrop: backdrop ?? null };
     entry.origin = { ...entry.origin, poster: art.poster, backdrop: art.backdrop };
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    history.stores++;
     return art;
   } catch {
     // not critical: the lookup is made again next time
@@ -251,6 +254,7 @@ export function markWatched(infoHash: string, name: string) {
     if (watched.includes(name)) return;
     entry.watched = [...watched, name];
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    history.stores++;
   } catch {
     // not critical
   }
@@ -292,6 +296,7 @@ export function forgetRememberedTorrent(infoHash: string) {
     const store = readStore();
     delete store[infoHash.toLowerCase()];
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    history.stores++;
   } catch {
     // not critical
   }

@@ -94,6 +94,10 @@ class History {
   recent = $state<RecentItem[]>([]);
   /// The card that was just removed and can be put back, by its name.
   removedName = $state<string | null>(null);
+  /// Moved whenever the stores of what was watched are written, purged or cleared, so what is read
+  /// from them on screen (a torrent's film, `torrent/remembered.ts`) is read again: localStorage
+  /// says nothing when it changes.
+  stores = $state(0);
 }
 
 export const history = new History();
@@ -1848,6 +1852,7 @@ async function clearEverything() {
       console.warn(`clearing ${store.key} failed:`, e);
     }
   }
+  history.stores++;
   // Nothing version 1 holds from before this moment comes back with a later import.
   noteCleared();
   forgetInPending();
@@ -2129,7 +2134,11 @@ function purgeStores(matches: (id: string) => boolean): () => void {
       console.warn(`purging ${store.key} failed:`, e);
     }
   }
-  return () => undo.forEach((put) => put());
+  history.stores++;
+  return () => {
+    undo.forEach((put) => put());
+    history.stores++;
+  };
 }
 
 /**

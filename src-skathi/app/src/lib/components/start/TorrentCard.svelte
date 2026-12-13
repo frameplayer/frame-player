@@ -9,7 +9,7 @@
   import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
   import { TORRENT_H, TORRENT_PICTURE } from '$lib/home-layout';
-  import type { TorrentRow } from '$lib/torrent.svelte';
+  import type { RememberedTorrent, TorrentRow } from '$lib/torrent.svelte';
   import { filmOf } from '$lib/torrent-title';
   import { fmtSize } from '$lib/units';
   import Blurred from '$lib/components/Blurred.svelte';
@@ -25,6 +25,9 @@
     /// blurred copy of itself.
     art: string | null;
     resume: { name: string; pos: number; dur: number } | null;
+    /// Its record as it is now (`torrent/remembered.ts`), read by the start screen rather than taken
+    /// from the row: what the catalog said of it is gone from the card the moment the record is.
+    record: RememberedTorrent | null;
     /// The newer upload in the feed it came from.
     update: string | null;
     /// Its magnet is being resolved.
@@ -37,7 +40,7 @@
     onMenu: (at: { anchor: HTMLElement } | { x: number; y: number }, keyboard: boolean) => void;
   }
 
-  let { row, width, frame, art, resume, update, opening, busy, open, onOpen, onMenu }: Props = $props();
+  let { row, width, frame, art, resume, record, update, opening, busy, open, onOpen, onMenu }: Props = $props();
 
   /// The catalog picture again through the proxy after its CDN address failed (`proxiedImage`).
   /// Kept as the address that failed, so the retry follows whichever proxy road works now.
@@ -50,10 +53,10 @@
   /// The torrent's own name: its folder's, which the card is called when no film is known.
   const own = $derived(row.name ?? t('start.torrent_unnamed'));
   /// The film it was opened for, when it came from the catalog (`filmOf`): the card is called that.
-  const film = $derived(filmOf(row));
+  const film = $derived(filmOf({ known: record }));
   /// What the line under the film's title and the tooltip call the release: the catalog's release
   /// title, which tells two releases of one film apart where their folders share a name.
-  const release = $derived(row.known?.origin?.release?.trim() || own);
+  const release = $derived(record?.origin?.release?.trim() || own);
   const name = $derived(film?.title ?? own);
   const done = $derived(resume && resume.dur > 0 ? Math.min(1, resume.pos / resume.dur) : 0);
 

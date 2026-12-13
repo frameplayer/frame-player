@@ -118,13 +118,22 @@
 
   /// What "continue watching" is made of; the rest of the list is in "Recently watched" alone.
   const listed = $derived(history.recent.filter((r) => !r.seenOnly));
+  /// The torrents' record by info hash, as it is now: read again whenever it is written, purged or
+  /// cleared (`history.stores`) and whenever the folder rules change (`rememberedTorrents` asks them).
+  /// What a card is called by and what a search finds it by come from here, never from the row's
+  /// snapshot, so erasing the record takes them off the screen at once.
+  const records = $derived.by(() => {
+    void history.stores;
+    return new Map(rememberedTorrents().map((e) => [e.infoHash.toLowerCase(), e]));
+  });
+  const recordOf = (row: TorrentRow): RememberedTorrent | null => (row.info_hash ? (records.get(row.info_hash.toLowerCase()) ?? null) : null);
+
   /// Each card called by its film where the catalog said which (`recentFilm`), as a torrent's own
   /// card is: the torrents' record read once for the list rather than once a card.
   function named(list: RecentGroup[]): RecentGroup[] {
     if (!list.some((g) => g.head.id.startsWith('torrent:'))) return list;
-    const known = new Map(rememberedTorrents().map((e) => [e.infoHash.toLowerCase(), e]));
     return list.map((g) => {
-      const film = recentFilm(g.head.id, (hash) => known.get(hash));
+      const film = recentFilm(g.head.id, (hash) => records.get(hash));
       return film ? { ...g, film } : g;
     });
   }
@@ -134,7 +143,7 @@
   const ordered = $derived(homeOrder(groups));
   const query = $derived(home.searching ? home.query.trim() : '');
   const hits = $derived(query ? searchGroups(groups, query) : null);
-  const rows = $derived(query ? torrentRows.filter((row) => answers(torrentWords(row), searchWords(query))) : torrentRows);
+  const rows = $derived(query ? torrentRows.filter((row) => answers(torrentWords({ known: recordOf(row), name: row.name }), searchWords(query))) : torrentRows);
   const first = $derived(history.prefs.enabled && !groups.length && !seen.length && !torrentRows.length);
   const series = $derived(home.series === null ? null : (groups.find((g) => g.key === home.series) ?? null));
 
@@ -304,16 +313,9 @@
     openMenu(group.key, at, keyboard, list);
   }
 
-  /// The feed's newer release for a row, only while the row's record still names its feed: clearing
-  /// the history erases that record, and a found update (or one a feed check still in flight
-  /// brings back) must not go on standing on a card that can no longer act on it.
-  function feedUpdateOf(row: TorrentRow): FeedItem | undefined {
-    return row.info_hash && row.known?.feed ? feedUpdates[row.info_hash] : undefined;
-  }
-
   function torrentMenu(row: TorrentRow, at: At, keyboard: boolean) {
     const known = row.known;
-    const update = feedUpdateOf(row);
+    const update = row.info_hash ? feedUpdates[row.info_hash] : undefined;
     const playing = torrentIsPlaying(row);
     // Where the files are is a question these cards raise: the folder is in a cache directory under an
     // info-hash name that nobody would find by browsing.
@@ -446,7 +448,8 @@
     frame={torrentFrame(history.recent, row.info_hash)?.poster ?? null}
     art={catalogArt(row)}
     resume={torrentResume(row)}
-    update={feedUpdateOf(row)?.title ?? null}
+    record={recordOf(row)}
+    update={(row.info_hash ? feedUpdates[row.info_hash]?.title : null) ?? null}
     opening={torrentOpening === row.folder}
     busy={torrentBusy === row.folder}
     open={menu?.key === row.folder}
