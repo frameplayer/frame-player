@@ -31,7 +31,8 @@ import { locale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { latest } from './latest';
 import { openUpdateDialog, opening, openTorrent } from './open.svelte';
-import { type ProbeResult, ProbeError, probeTorrentTracks, torrentFailureText, type RememberedTorrent } from './torrent.svelte';
+import { type CatalogOrigin, type ProbeResult, ProbeError, probeTorrentTracks, torrentFailureText, type RememberedTorrent } from './torrent.svelte';
+import { type CatalogArt, pickCatalogArt } from './torrent/catalog-art';
 import { player } from './player.svelte';
 import { magnetFor } from './source';
 import { preferred, viaMirror } from './mirror';
@@ -85,6 +86,16 @@ const TMDB_CDN = 'https://image.tmdb.org/t/p';
 /// nothing on screen.
 const POSTER_SIZE = 'w342';
 
+/**
+ * The title's own page on TMDB, in the interface's language (the host's `tmdb_lang` mapping): what
+ * the poster of a title's page opens in the browser. The browser asks TMDB directly, as a link the
+ * viewer followed, whatever the catalog's choice between the CDN and the proxy.
+ */
+export function tmdbPageUrl(item: Pick<CatalogItem, 'kind' | 'id'>): string {
+  const lang = ({ ru: 'ru-RU', zh: 'zh-CN', en: 'en-US' } as Record<string, string>)[locale()] ?? 'en-US';
+  return `https://www.themoviedb.org/${item.kind}/${item.id}?language=${lang}`;
+}
+
 const INDEXER_KEY = 'frameplayer.indexer';
 /// The Torznab server's API key. Beside the address rather than inside it,
 /// because that is how both Jackett and Prowlarr show it: the feed link in one
@@ -107,6 +118,9 @@ export interface CatalogItem {
   original_title: string;
   year: number | null;
   poster: string | null;
+  /// A wide still of the title (TMDB's backdrop), the same kind of path as `poster`. Absent from
+  /// what an older build cached.
+  backdrop?: string | null;
   overview: string;
   rating: number;
 }
@@ -115,6 +129,8 @@ export interface CatalogDetails extends CatalogItem {
   seasons: number[];
   runtime: number | null;
   genres: string[];
+  /// The age rating as written in the interface language's country, else the US ("16+", "R").
+  certification?: string | null;
 }
 
 /// What the service suggests at runtime. Never persisted — see `suggested`.
@@ -122,6 +138,8 @@ export interface CatalogConfig {
   indexer: string;
   disabled: boolean;
   notice: string;
+  /// The document was read; false for the default every failure answers with.
+  read?: boolean;
 }
 
 export interface Release {
@@ -292,6 +310,10 @@ class Catalog {
   /// stop for reasons unrelated to which indexer it points at.
   suppressed = $state(false);
   suppressedNotice = $state('');
+  /// The service's configuration (`suppressed` above) and `hasMeta` have been read this run, by
+  /// the panel opening. Until then both are defaults, not answers, so nothing is asked of the
+  /// metadata service in the background (`lookUpOriginArt`).
+  configRead = $state(false);
 
   query = $state('');
   results = $state<CatalogItem[]>([]);
@@ -542,6 +564,53 @@ export function posterUrl(path: string | null): string | null {
   return `${posterProxy || preferred(tmdbUrl())}/img/${POSTER_SIZE}${path}`;
 }
 
+/// A backdrop's size: a torrent's card draws its picture about 380 px wide, twice that on a Retina screen.
+const BACKDROP_SIZE = 'w780';
+
+/** A backdrop's URL, by the same choice of base as `posterUrl`. */
+export function backdropUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (catalog.cdnDirect) return `${TMDB_CDN}/${BACKDROP_SIZE}${path}`;
+  return `${posterProxy || preferred(tmdbUrl())}/img/${BACKDROP_SIZE}${path}`;
+}
+
+/**
+ * The same image through the proxy, for a CDN address that failed to load; null for one that was
+ * not the CDN's. A single picture on screen (a torrent's card) would otherwise wait for
+ * `CDN_STRIKES` failures before the verdict moved it.
+ */
+export function proxiedImage(src: string): string | null {
+  if (!src.startsWith(`${TMDB_CDN}/`)) return null;
+  return `${posterProxy || preferred(tmdbUrl())}/img${src.slice(TMDB_CDN.length)}`;
+}
+
+/**
+ * Whether the metadata service may be asked in the background now: the catalog on, the service's
+ * configuration read this run (the panel has opened) and saying neither "suppressed" nor "no
+ * metadata service". A launch alone asks nothing, as the panel's own trending list does not.
+ */
+export function canLookUpArt(): boolean {
+  return catalog.enabled && catalog.configRead && !catalog.suppressed && catalog.hasMeta;
+}
+
+/**
+ * The catalog's pictures for a torrent opened from it before its origin kept them: the title
+ * searched by its original name, as the release search does, and the first result of the same
+ * kind and year (`pickCatalogArt`). Undefined when the catalog cannot be asked now
+ * (`canLookUpArt`, a failed request), so the caller may ask again another time.
+ */
+export async function lookUpOriginArt(origin: CatalogOrigin): Promise<CatalogArt | undefined> {
+  if (!canLookUpArt()) return undefined;
+  const query = (origin.original || origin.title).trim();
+  if (!query) return { poster: null, backdrop: null };
+  try {
+    const list = await viaProxy((proxy) => catalogSearch<CatalogItem[]>({ proxy, query, locale: locale() }), networkFailure);
+    return pickCatalogArt(list, origin);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * How many posters must fail before the CDN is declared unreachable.
  *
@@ -649,6 +718,9 @@ export async function openCatalog() {
   const config = await catalogConfig<CatalogConfig>({ url: CONFIG_URL }).catch(
     () => null,
   );
+  // Withdrawn before `suppressed` changes, and given back only once the readiness check below has
+  // answered too: in between, the background lookups must not read a half-updated state.
+  catalog.configRead = false;
   catalog.suggested = config?.indexer ?? '';
   catalog.suppressed = config?.disabled ?? false;
   catalog.suppressedNotice = config?.notice ?? '';
@@ -660,6 +732,9 @@ export async function openCatalog() {
     if (!(await catalogReady<boolean>({ proxy }))) throw new Error('unreachable');
     return true;
   }).catch(() => false);
+  // Only an answer counts: a failed configuration read leaves `suppressed` false, which is a
+  // default, not the operator saying the catalog may run — and it withdraws an earlier answer.
+  catalog.configRead = !!config?.read;
   if (!catalog.hasMeta || catalog.trending.length) {
     // Unconditionally, because the phase set above is now `loading` rather than
     // `idle` — the old guard tested for `idle` and would leave the skeletons up
@@ -853,6 +928,11 @@ export function closeTitle() {
 export async function playRelease(release: Release, close: () => void) {
   if (catalog.starting) return;
   catalog.starting = releaseKey(release);
+  // Read before the await: Back or another pick can change `catalog` while the release resolves,
+  // and the torrent would be remembered under the wrong title, season and pictures.
+  const picked = catalog.picked;
+  const query = catalog.query;
+  const season = catalog.season;
   try {
     // Before the panel closes, so a link that fails leaves the viewer on the
     // list with the row still there to pick another.
@@ -880,12 +960,17 @@ export async function playRelease(release: Release, close: () => void) {
     // rather than being looked up afterwards.
     await openTorrent(source, {
       url: release.url,
-      title: catalog.picked?.title ?? catalog.query,
-      original: catalog.picked?.original_title ?? catalog.query,
-      year: catalog.picked?.year ?? null,
-      season: catalog.season,
+      title: picked?.title ?? query,
+      original: picked?.original_title ?? query,
+      year: picked?.year ?? null,
+      season,
       quality: release.quality,
       release: release.title,
+      // The torrent's card shows these until a frame of the film is kept (`catalogArt`). Without a
+      // title picked (the keyless search) there are none, said as nulls: an absent pair would read
+      // as an older origin and send the viewer's typed text to the metadata service later.
+      poster: picked?.poster ?? null,
+      backdrop: picked?.backdrop ?? null,
     });
   } finally {
     catalog.starting = null;

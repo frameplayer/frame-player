@@ -986,12 +986,24 @@ export function minimizeWindow() {
   void mainWindow.minimize();
 }
 
+const closing: (() => void)[] = [];
+
+/** `hook` runs as the window is closed by its own button, which raises no close request (`closeWindow`). */
+export function beforeWindowCloses(hook: () => void): () => void {
+  closing.push(hook);
+  return () => {
+    const at = closing.indexOf(hook);
+    if (at >= 0) closing.splice(at, 1);
+  };
+}
+
 export function closeWindow() {
   // destroy(), not close(): close() raises CloseRequested, where the libmpv
   // plugin tears mpv down while the window is still on screen (see the
   // onCloseRequested note in onMount). Destroying directly keeps the last
   // video frame alive into the DWM close animation.
   flushPosition();
+  for (const hook of closing) hook();
   void mainWindow.destroy();
 }
 

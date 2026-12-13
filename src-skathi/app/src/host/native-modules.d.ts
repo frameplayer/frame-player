@@ -139,7 +139,7 @@ declare module 'native:mpv' {
   export function on(event: 'scroll-phase', handler: (payload: { down?: boolean }) => void): () => void;
   /** macOS: files arrived from the system while running; `takePendingFiles` has them. */
   export function on(event: 'open', handler: (payload: unknown) => void): () => void;
-  /** macOS: a window this player opened asks it for another; `takeWindowRequests` has the request. */
+  /** A window this player opened asks it for another; `takeWindowRequests` has the request. */
   export function on(event: 'window', handler: (payload: unknown) => void): () => void;
   /** macOS: a link to the player (`frameplayer2://`) arrived while running; `takePendingLinks` has it. */
   export function on(event: 'link', handler: (payload: unknown) => void): () => void;

@@ -71,7 +71,9 @@ export const zh = {
   'catalog.series': '剧集',
   'catalog.season': '第 {number} 季',
   'catalog.runtime': '{minutes} 分钟',
+  'catalog.rating': '★ {score}',
   'catalog.back': '返回',
+  'catalog.open_tmdb': '在 TMDB 上打开',
   'catalog.no_indexer': '尚未设置资源搜索服务器，请在设置中添加',
   'catalog.bad_indexer': '资源搜索服务器地址无效，需要以 http:// 或 https:// 开头的完整地址',
   'catalog.key_refused': '资源搜索服务器拒绝了 API 密钥，请检查设置中的 API 密钥',
@@ -1082,8 +1084,8 @@ export const zh = {
   'set.default_app_audio': '同时包括音频',
   'set.default_app_audio_hint': 'mp3、flac、m4a 等音频文件也用此播放器打开。',
   'set.new_window': '每个文件在新窗口中打开',
-  'set.new_window_hint': '播放影片时双击打开的文件会在旁边的独立窗口中打开。在该窗口中更改的设置和历史记录不会保留。',
-  'set.guest_window': '这是附加窗口：在此更改的设置和历史记录在窗口关闭后不会保留。',
+  'set.new_window_hint': '播放影片时双击打开的文件会在旁边的独立窗口中打开。在该窗口中更改的设置和历史记录会保留；已打开的窗口在下次启动时才会采用更改后的设置。',
+  'set.guest_window': '这是附加窗口。在此更改的设置和历史记录会保留；其他已打开的窗口在下次启动时才会采用更改后的设置。',
   'set.handler':
     '为视频文件注册此副本',
   'set.handler_hint':
