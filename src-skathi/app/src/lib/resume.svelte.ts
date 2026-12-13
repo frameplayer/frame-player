@@ -27,7 +27,7 @@
 import { command, setProperty } from '$host/mpv';
 
 import { formatTime } from './format';
-import { RESUME_OFFSET, positionsLoad } from './history.svelte';
+import { RESUME_OFFSET, isPrivatePath, positionsLoad } from './history.svelte';
 import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { player } from './player.svelte';
@@ -93,10 +93,18 @@ export async function prepareResume(path: string) {
  * `startPrimed` that `prepareResume` is about to recompute from `beforeLoad`
  * anyway.
  */
+/// The saved position to resume `path` at — none for what the privacy rules do not keep. A purge
+/// deletes such a position, but one may wait in the store for a decision (a torrent under a
+/// whitelist before the torrents' folder is known, history.svelte.ts) and must not be used then.
+function savedPosition(path: string) {
+  const id = sourceId(path);
+  return isPrivatePath(id) ? undefined : positionsLoad()[id];
+}
+
 export function primeResumeKnob(path: string) {
   resume.hint = null;
   clearTimeout(holdTimer);
-  const saved = positionsLoad()[sourceId(path)];
+  const saved = savedPosition(path);
   if (!saved || saved.pos <= RESUME_FLOOR) {
     // Nothing to resume: clear the knob rather than leaving the previous file's
     // position to be drawn against the new file's duration.
@@ -156,7 +164,7 @@ export function applyResume() {
     return;
   }
   if (!player.filePath) return;
-  const saved = positionsLoad()[sourceId(player.filePath)];
+  const saved = savedPosition(player.filePath);
   if (!saved || saved.pos <= RESUME_FLOOR) return;
   if (!primed) seekTo(Math.max(0, saved.pos - RESUME_OFFSET));
   // `saved.dur` rather than `player.duration`: for a file that has only just
