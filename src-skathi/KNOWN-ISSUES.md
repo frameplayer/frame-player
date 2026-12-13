@@ -4363,6 +4363,7 @@ In every run the page had `idle 1` and, in this build, `cursor hidden`. **Not ch
 arrow back (AppKit's own contract for this call), a pointer over the settings' or a menu's window, native
 fullscreen, the mini player, macOS 27.
 
+<<<<<<< HEAD
 ## 106. The glass bar's two ends black for a moment when the window takes a new film's shape (macOS)
 
 **Reported** (by eye, beta.95): with the glass bar, the left and right ends of the bar were black for an instant
@@ -4399,3 +4400,47 @@ controls come back those 28 to 45 ms later than before; the picture is on screen
 **Not checked.** Windows: its way (windows/morph.rs) covers the page until its first frame at the end size, and
 whether that frame's glass composites a picture of the old size was not measured. The mini player's ways and a
 pinch with the bar up.
+=======
+## 107. The glass bar wrong for 150 ms when the window takes a new film's shape (Windows)
+
+**Seen**: entry 106 on a Mac (on its own branch) left Windows unmeasured: its way (`windows/morph.rs`, entry 84)
+covers the page until its first frame at the end size (`Cover`, entry 80), and whether that frame's glass composites a
+picture of the old size had not been checked.
+
+**Measured before** (`origin/v2` 73ce8814, 3840x2160 HDR desktop, 240 Hz, 150 %; flat yellow clips with a blue grid,
+1920x1080, 1440x1080, 1920x804, 1080x1920, 24 fps; the 16:9 one at launch, the window on top (`win:top`), the bar
+held (`hold`), then 4:3, 2.39:1, 9:16 and 16:9 handed over by `arrive:` 4 s apart, and 4:3 over a paused film; every
+desktop frame recorded by desktop duplication over a backdrop window of a colour no clip has; `FPUI_GLASS_LOG=1
+FPUI_MORPH_LOG=1 FPUI_FS_LOG`). 3 runs, 15 fits: in every one, once the cover came down, the bar was drawn wrong for
+8-30 desktop frames, 129-171 ms (median 150), then right. 4:3 and 9:16: the bar's two ends black over a picture with
+no bars (the grid in the glass squeezed); 2.39:1: the whole bar black; 16:9 after 9:16: a black block across its
+middle and bare glass at its ends. **Cause** (the logs, on one clock): through a fit the chain keeps the old window's
+size (only a way out of the mini player makes it at the end size first), and the glass's picture is handed over from
+it (`backdrop.rs`: the chain's bottom rows across its whole width, the film between its bars). After the way the chain
+takes the box's size only `SETTLE` (120 ms) later, and mpv's next frame then draws into it; the cover comes down with
+the page's first frame at the end size, 6-11 ms after the way. In the first fit of the first run, page frames 454-462
+(148 ms) composited pictures 88-92, all from the 1898x1068 chain of the 16:9 window, fitted into the 1644x1233 box by
+the page's `object-fit: contain`; picture 93, the first from a 1644x1233 chain, came 173 ms after the way.
+
+**Fixed** (`windows/mpv.rs` `morph_end`, `fit_picture_hold`, `fit_picture_done`; `backdrop.rs` `first_picture_like`).
+At a way's end the chain is made at the box's size at the next turn (`chain_now`), not `SETTLE` later: nothing moves
+the box after a way. And while the glass reads the picture, the cover stays past the page's first frame at the end
+size until a page frame has composited a picture handed over from a chain of the box's shape (the backdrop keeps the
+first picture of each shape; a pixel or two of rounding is the same shape), or a frame that composited none, or 150
+ms; it then comes down with a commit of ours, so the frame that took the picture is the one shown. A way that keeps
+its shape (the mini player's) finds its picture at once. `FPUI_FIT_PICTURE=0` is the old behaviour; `FPUI_FS_LOG`
+prints `fit cover held` and `fit cover off` (with the picture, and `(limit)` when it ran out), `FPUI_GLASS_LOG` the
+same and each chain shape's first picture.
+
+**After** (the same runs, one exe): 3 runs, 15 fits, no desktop frame of a wrong bar; the cover waited 7-65 ms past
+the page's first frame at the end size, never the limit, and the bar was right 42-146 ms (median 63) after the way
+against 154-234 before (the cover shorter, then 150 ms of a wrong bar). The same exe with `FPUI_FIT_PICTURE=0`: 15 of
+15 wrong, 129-175 ms, as before. **Also measured** (the same recordings, 45 fits, no change between builds): the window
+is black from the old file's last frame to the new file's first for 179-304 ms (median 237), and the new film plays in
+the old window, with its bars, for 12-84 ms before the way visibly starts (4:3 over 16:9 45-84, over a paused film
+54-75, 2.39:1 25-34, 9:16 29-46, 16:9 over 9:16 12-17; read at 4 px, so the way's first sub-pixel steps count as
+before it). The fits to 9:16 and back to 16:9 end a pixel or two off the shape, and the page trims the window in one
+more step 19-49 ms after the way (client 1069x1898 to 1069x1900, 1899x1069 to 1899x1068; every run, both builds);
+4:3 and 2.39:1 end where they stay. **Not checked**: the mini player's ways and a maximize with the bar up (the hold
+applies to every host way; a one-step change is untouched), a second display, an SDR desktop.
+>>>>>>> 8b41d41b (v2: the glass bar's ends no longer flash black when the window takes a film's shape (Windows))
