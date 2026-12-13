@@ -1234,6 +1234,29 @@ is small, or a button ("Catch up with the room") that the member presses. And wh
 steered toward the room's position meanwhile (librqbit's piece priority follows the playhead today), which helps
 the catch-up and costs the member's own playback.
 
+### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (planned, 2026-12-13)
+
+**Size: small to medium.** From a measured report, #201.
+
+Each open stream asks the swarm first for a fixed window from where it reads (`PER_STREAM_BUF_DEFAULT`, 32 MiB, in
+the vendored `librqbit/src/torrent_state/streaming.rs`). After a seek into a part not yet downloaded that window is
+only a few dozen pieces, and on a wide swarm it held the region being watched back: in the minute after a seek a
+128 MiB window fetched 1.2–4× more of the data needed than 32 MiB did, in every pair measured (the official Ubuntu
+ISO, 45–50 peers, a harness reading the way mpv does). From the start of the file there was no consistent difference,
+and on a narrow swarm slower than the film's bitrate none at all. The other half of that report, the queue behind the
+window going on from the stream's position instead of the file's start, is done (PR #213).
+
+**What it would do.** Size the window in seconds of the file: about 60 s of its average bitrate (size ÷ duration),
+clamped to 32–256 MiB, perhaps no fewer than a couple of pieces per connected peer. A heavy 4K file then gets
+hundreds of MiB, a light 720p one stays small, and it stays under what mpv's demuxer already asks for ahead. The
+duration comes from mpv once the file is open; until then, the default.
+
+**Optional, and only if a control is wanted at all:** a "Buffer ahead" choice in seconds with Auto as the default,
+never in megabytes, saying that it does not make a release slower than its bitrate play smoothly.
+
+**Open.** Measured with a harness and an ISO, two runs per cell: the direction after a seek is steady, the exact
+numbers are not. A run with mpv and a film on a wide swarm decides the clamp.
+
 ### V2-28. The system's own video upscalers and RTX Video HDR (in the page and both hosts, 2026-12-10; Intel unverified)
 
 Graphics drivers and the system carry upscalers trained for video, beside the shaders of ROADMAP 38. They are choices

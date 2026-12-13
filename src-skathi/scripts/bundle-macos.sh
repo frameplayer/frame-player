@@ -32,9 +32,15 @@ node "$here/scripts/payload-version.mjs" check "$version"
 rm -rf "$app"
 mkdir -p "$c/MacOS" "$c/Frameworks" "$c/Helpers" "$c/Resources/vulkan/icd.d"
 
+# A binary's run paths, one per line. `otool -l` prints each as `path <dir> (offset N)`, and the directory
+# may hold spaces (a checkout under "Frame Player v2"), so the whole of it is taken, not awk's second field.
+rpaths() {
+  otool -l "$1" | awk '/cmd LC_RPATH/{getline;getline;sub(/^[[:space:]]*path /,"");sub(/ [(]offset [0-9]+[)]$/,"");print}'
+}
+
 cp "$target/release/frameplayer" "$c/MacOS/FramePlayer2"
 strip -S "$c/MacOS/FramePlayer2"
-otool -l "$c/MacOS/FramePlayer2" | awk '/cmd LC_RPATH/{getline;getline;print $2}' | while read -r rp; do
+rpaths "$c/MacOS/FramePlayer2" | while read -r rp; do
   case "$rp" in /usr/lib/*) ;; *) install_name_tool -delete_rpath "$rp" "$c/MacOS/FramePlayer2" ;; esac
 done
 install_name_tool -add_rpath @executable_path/../Frameworks "$c/MacOS/FramePlayer2"
@@ -46,7 +52,7 @@ cp "$here"/lib/*.dylib "$c/Frameworks/"
 # path of a development tree (@executable_path/lib); here its libraries are in Frameworks.
 cp "$here/ffmpeg-macos/bin/ffmpeg" "$c/Helpers/ffmpeg"
 chmod 755 "$c/Helpers/ffmpeg"
-otool -l "$c/Helpers/ffmpeg" | awk '/cmd LC_RPATH/{getline;getline;print $2}' | while read -r rp; do
+rpaths "$c/Helpers/ffmpeg" | while read -r rp; do
   install_name_tool -delete_rpath "$rp" "$c/Helpers/ffmpeg"
 done
 install_name_tool -add_rpath @executable_path/../Frameworks "$c/Helpers/ffmpeg"
