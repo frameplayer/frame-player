@@ -1092,6 +1092,12 @@ pub struct SkVisual {
     /// at this box and nothing moves it after. Only while the box is still that one: a live resize, a jump or another
     /// way that moved it since keeps its own `SETTLE`.
     chain_now: Option<[i32; 4]>,
+    /// A wait for the way's picture (`fit_pic`) that has just begun, whose limit wants a timer of its own
+    /// (`fit_deadline`, started by the `skathi::Layer` call that saw it begin).
+    fit_timer: Option<Instant>,
+    /// Skathi has placed the layer in a paint whose frame it has not presented yet (`place` to `frame_submitted`): what
+    /// the placement staged on the device is committed with that frame, so a commit of ours (the wait's limit) waits for it.
+    staged: bool,
     /// The start screen's colour (sRGB, 0-1) while the page says that no picture is under the interface
     /// (`picture_covered`'s `ground`), `None` otherwise. A fullscreen change made then is covered in it from the
     /// window's new rect until the page has presented a frame at the new size (`ground_show`, KNOWN-ISSUES 106).
@@ -1896,11 +1902,16 @@ impl SkVisual {
             return false;
         }
         self.jumped = None;
-        // The page's frames at the end size have come; the cover now waits for its glass's picture (`fit_pic`).
-        let covered = if self.fit_pic.is_some_and(|w| w.is_some()) {
+        // The page's frames at the end size have come; the cover now waits for its glass's picture (`fit_pic`). A wait
+        // still armed (no placement at the end size before the hold ran out) begins here, with its limit, as it would at
+        // that placement: the hold's frame count is not one of the wait's ends.
+        let armed = self.fit_pic == Some(None);
+        let covered = if self.fit_picture_hold() {
+            if armed {
+                self.fit_timer = self.fit_pic.flatten();
+            }
             false
         } else {
-            self.fit_pic = None;
             self.cover_hide()
         };
         if late && self.sk_bounds.is_some() && self.sk_bounds != self.bounds {
@@ -2347,6 +2358,57 @@ impl SkVisual {
     }
 }
 
+/// The visual as a `skathi::Layer` call holds it. On letting go, the limit of a wait for a way's picture that the call
+/// began (`fit_timer`) becomes a deadline of its own: should no page frame come after the one that began it (a paused
+/// picture, nothing moving), the cover still comes down once it has passed.
+struct Held<'a> {
+    s: std::sync::MutexGuard<'a, SkVisual>,
+    sk: &'a Arc<Mutex<SkVisual>>,
+}
+
+impl<'a> Held<'a> {
+    fn new(sk: &'a Arc<Mutex<SkVisual>>) -> Self {
+        Self { s: sk.lock().unwrap(), sk }
+    }
+}
+
+impl std::ops::Deref for Held<'_> {
+    type Target = SkVisual;
+    fn deref(&self) -> &SkVisual {
+        &self.s
+    }
+}
+
+impl std::ops::DerefMut for Held<'_> {
+    fn deref_mut(&mut self) -> &mut SkVisual {
+        &mut self.s
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        let Some(since) = self.s.fit_timer.take() else { return };
+        let sk = self.sk.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(FIT_PICTURE_HOLD + Duration::from_millis(2));
+            // A placement staged for a frame not presented yet waits for that frame (`staged`), whose own call ends the
+            // wait; a few looks a frame apart, then the limit acts anyway, should that frame never come.
+            for left in (0..6).rev() {
+                let Ok(mut s) = sk.lock() else { return };
+                if s.fit_pic != Some(Some(since)) {
+                    return;
+                }
+                if !s.staged || left == 0 {
+                    unsafe { s.fit_picture_deadline(since) };
+                    return;
+                }
+                drop(s);
+                std::thread::sleep(Duration::from_millis(8));
+            }
+        });
+    }
+}
+
 /// The `skathi::Layer` of `<sk-layer name="video">`. Both calls come on Skathi's UI thread inside the paint.
 pub struct SkVideoLayer(pub Arc<Mutex<SkVisual>>);
 
@@ -2403,7 +2465,8 @@ impl skathi::Layer for SkVideoLayer {
     }
 
     fn place(&mut self, placement: Option<skathi::LayerPlacement>) {
-        let mut s = self.0.lock().unwrap();
+        let mut s = Held::new(&self.0);
+        s.staged = true;
         if let Some(p) = &placement {
             crate::backdrop::note_scale(p.scale);
         }
@@ -2438,16 +2501,8 @@ impl skathi::Layer for SkVideoLayer {
                 let armed = s.fit_pic == Some(None);
                 if !s.fit_picture_hold() {
                     unsafe { s.cover_hide() };
-                } else if let (true, Some(Some(since))) = (armed, s.fit_pic) {
-                    // The limit as a deadline of its own: should no page frame come after this one (a paused picture,
-                    // nothing moving), the cover still comes down once it has passed.
-                    let sk = self.0.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(FIT_PICTURE_HOLD + Duration::from_millis(2));
-                        if let Ok(mut s) = sk.lock() {
-                            unsafe { s.fit_picture_deadline(since) };
-                        }
-                    });
+                } else if armed {
+                    s.fit_timer = s.fit_pic.flatten();
                 }
             } else if !unsafe { s.jump_settled(false) } {
                 crate::rz::fs(|| format!("place {bounds:?} kept aside: the box is {:?} (jump)", s.bounds));
@@ -2502,7 +2557,8 @@ impl skathi::Layer for SkVideoLayer {
     /// Every page frame of the window: the glass sync's take wait looks again (backdrop.rs).
     fn frame_submitted(&mut self, frame: skathi::LayerFrame) {
         {
-            let mut s = self.0.lock().unwrap();
+            let mut s = Held::new(&self.0);
+            s.staged = false;
             unsafe { s.fit_picture_done(frame.picture) };
             if s.grounded.is_some_and(|(at, _, placed)| placed.is_some_and(|p| p.elapsed() >= GROUND_AFTER) || at.elapsed() >= JUMP_HOLD) {
                 unsafe { s.ground_hide() };
