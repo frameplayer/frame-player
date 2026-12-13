@@ -111,7 +111,13 @@ pub fn ownership(exe: &str) -> Ownership {
         .and_then(|k| k.get_string("magnet"))
         .as_deref()
         == Ok(MAGNET_PROG_ID)
-        && CURRENT_USER.open(REGISTERED_APPLICATIONS).and_then(|k| k.get_string(REGISTERED_NAME)).as_deref() == Ok(CAPABILITIES);
+        && CURRENT_USER.open(REGISTERED_APPLICATIONS).and_then(|k| k.get_string(REGISTERED_NAME)).as_deref() == Ok(CAPABILITIES)
+        // The candidacy's own command too: another copy's take-back can remove the ProgId it
+        // decided was its own just after this copy wrote it.
+        && CURRENT_USER
+            .open(format!("{}\\shell\\open\\command", classes(MAGNET_PROG_ID)))
+            .and_then(|k| k.get_string(""))
+            .is_ok_and(|c| c.eq_ignore_ascii_case(&command));
     // A `magnet:` candidacy left behind by a take-back that could not remove it is still ours to
     // remove: it counts, or the caller would read "none" and never try again.
     match ours {
@@ -190,8 +196,7 @@ pub fn unregister(exe: &str) -> Result<(), String> {
     // A marker that is there and cannot be removed stops it before anything else is touched: the
     // registration stays whole and the next start tries again.
     drop_marker(exe)?;
-    take_back(exe);
-    Ok(())
+    take_back(exe)
 }
 
 /// Velopack's uninstall hook: everything that can go goes, whatever the marker says. The
@@ -199,8 +204,8 @@ pub fn unregister(exe: &str) -> Result<(), String> {
 /// a marker to guard. Answers the marker's error, if any, for the log.
 pub fn unregister_for_uninstall(exe: &str) -> Result<(), String> {
     let marker = drop_marker(exe);
-    take_back(exe);
-    marker
+    let taken = take_back(exe);
+    marker.and(taken)
 }
 
 /// Whether a protocol's open command (as Skathi writes it: the executable quoted, then its own
@@ -225,7 +230,7 @@ pub fn unregister_link_scheme(exe: &str) {
 }
 
 /// The registration's values taken back, the marker aside ([`unregister`]).
-fn take_back(exe: &str) {
+fn take_back(exe: &str) -> Result<(), String> {
     let command = crate::file_types::registry::command(exe);
     let mut gone = true;
     for group in file_types::groups() {
@@ -279,10 +284,18 @@ fn take_back(exe: &str) {
         }
     }
     // The `magnet:` candidacy goes with its ProgId, unless another copy registered over it since.
+    // A ProgId of ours that will not go is answered, not swallowed: at uninstall there is no next
+    // start to retry from, and the candidacy would offer a deleted executable. It is at least no
+    // longer advertised (the value in `URLAssociations`), whatever else stays.
     let magnet = classes(MAGNET_PROG_ID);
+    let mut result = Ok(());
     if magnet_left_over(&command) {
-        if CURRENT_USER.remove_tree(&magnet).is_err() {
+        if let Err(e) = CURRENT_USER.remove_tree(&magnet) {
             gone = false;
+            if let Ok(key) = open_rw(&format!("{CAPABILITIES}\\URLAssociations")) {
+                let _ = key.remove_value("magnet");
+            }
+            result = Err(format!("{magnet}: {e}"));
         }
     } else if CURRENT_USER.open(&magnet).is_ok() {
         gone = false;
@@ -294,6 +307,7 @@ fn take_back(exe: &str) {
         }
     }
     notify_shell();
+    result
 }
 
 /// Whether the `magnet:` ProgId is this copy's to remove: its command is `command`, or it has no
