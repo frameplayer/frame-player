@@ -4311,8 +4311,10 @@ impl Core {
                             eprintln!("[frameplayer mpv] frame blending {}", if blending { "on" } else { "off" });
                         }
                         if let (true, Some(hz)) = (resample(), info.display.refresh_hz) {
-                            // FPUI_PACE_DIV: mpv is told the rate the render thread turns at (vsync_pace.rs).
-                            let hz = hz as f64 / vsync_pace::divisor() as f64;
+                            // FPUI_PACE_DIV: mpv is told the rate the render thread turns at (vsync_pace.rs);
+                            // only the layer routes turn at it, the others at every refresh.
+                            let div = if layer_route { vsync_pace::divisor() } else { 1 };
+                            let hz = hz as f64 / div as f64;
                             if (hz - hz_set).abs() > 0.0005 {
                                 set("display-fps-override", &format!("{hz:.3}"));
                                 hz_set = hz;
