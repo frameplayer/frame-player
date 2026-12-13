@@ -1955,10 +1955,15 @@ impl SkVisual {
     /// The page's word on what lies under the interface (`picture_covered`): the start screen's colour while
     /// nothing does, `None` otherwise. The colour is made into its chain here, on the page's thread, so that the
     /// fullscreen change itself only adds a visual: a D3D11 device of its own the first time, a chain cleared to the
-    /// colour and presented whenever the colour changes (the theme). A cover that is up stays until its frame.
+    /// colour and presented whenever the colour changes (the theme). A cover that is up stays until its frame,
+    /// unless the start screen goes meanwhile: then it goes at once, as nothing of it may stand over what comes.
     pub unsafe fn set_ground(&mut self, ground: Option<[f32; 3]>) {
         self.ground = ground;
-        let Some(rgb) = ground else { return };
+        let Some(rgb) = ground else {
+            self.ground_jump = None;
+            self.ground_hide();
+            return;
+        };
         if self.ground_chain.as_ref().is_some_and(|(_, c)| *c == rgb) {
             return;
         }
