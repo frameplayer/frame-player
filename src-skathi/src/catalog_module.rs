@@ -102,6 +102,29 @@ struct Known {
     quality: Option<i64>,
 }
 
+/// What `cover_search` is asked: the proxy, the file or torrent the query was parsed from, the kind
+/// (`movie`, `tv`) and the query.
+#[derive(serde::Deserialize)]
+struct CoverSearch {
+    proxy: String,
+    source: String,
+    kind: String,
+    query: String,
+    locale: String,
+}
+
+/// What `cover_details` is asked: as `CoverSearch`, with the title's id and a season, or none.
+#[derive(serde::Deserialize)]
+struct CoverDetailsArgs {
+    proxy: String,
+    source: String,
+    kind: String,
+    id: f64,
+    #[serde(default)]
+    season: Option<f64>,
+    locale: String,
+}
+
 #[derive(Default)]
 pub struct CatalogModule;
 
@@ -166,6 +189,38 @@ impl CatalogModule {
     /// `{info_hash, name}` with the metadata cached where adding the torrent looks first.
     pub fn catalog_torrent(&self, id: f64, url: String) {
         job(id, catalog::catalog_torrent(url));
+    }
+
+    /// The cover lookup's gate (`covers.rs`): the viewer's switch, already combined by the page with
+    /// the catalog's switch and its suppression. A plain function: it sets a flag and sends nothing.
+    pub fn cover_allow(&self, on: bool) {
+        crate::covers::allow(on);
+    }
+
+    /// Films or series named like `query`, which the page parsed from `source` (a file or a torrent):
+    /// `{proxy, source, kind, query, locale}` (`CoverSearch`). Refused with `cover_off`,
+    /// `cover_source` or `cover_private` before anything is sent.
+    pub fn cover_search(&self, id: f64, args: Value) {
+        job(id, async move {
+            let a: CoverSearch = parse("args", args)?;
+            crate::covers::search(a.proxy, a.source, a.kind, a.query, a.locale).await
+        });
+    }
+
+    /// One title's details for the cover lookup, with a season's episodes when `season` is given:
+    /// `{proxy, source, kind, id, season, locale}` (`CoverDetailsArgs`), gated as `cover_search` is.
+    pub fn cover_details(&self, id: f64, args: Value) {
+        job(id, async move {
+            let a: CoverDetailsArgs = parse("args", args)?;
+            let season = a.season.filter(|n| n.is_finite() && *n >= 0.0).map(|n| n as i32);
+            crate::covers::details(a.proxy, a.source, a.kind, tmdb_id(a.id)?, season, a.locale).await
+        });
+    }
+
+    /// The TMDB id a `.nfo` beside a local file names (`covers::read_nfo`): `{kind, id}` or null.
+    /// Answered by `done` as the rest: it reads the disk.
+    pub fn cover_nfo(&self, id: f64, path: String) {
+        job(id, async move { Ok(tokio::task::spawn_blocking(move || crate::covers::read_nfo(&path)).await.ok().flatten()) });
     }
 
     /// The title of a web video from its site's own oEmbed endpoint (`oembed.rs`), for the watch

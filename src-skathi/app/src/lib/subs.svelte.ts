@@ -37,6 +37,14 @@ import { attachSecondSub, attachTrack, player, removeSubTrack, type Track } from
 import { subSpeedFactor } from '$lib/sub-speed';
 import { rememberSecondTrack, setSubSpeedHere } from '$lib/tracks.svelte';
 
+/// Told of a search answered by a hash match: the cover lookup takes the title's id from it
+/// (covers.svelte.ts registers itself, so this module does not import it).
+type ExactHook = (path: string, dur: number, hit: SubHit) => void;
+const exactHooks: ExactHook[] = [];
+export function onExactSubtitle(hook: ExactHook) {
+  exactHooks.push(hook);
+}
+
 // The answers' shapes are the host's (`host/subtitle-search.ts`); re-exported for the panel.
 export type { SubHit, SubsAccount };
 
@@ -347,6 +355,9 @@ export async function runSubsSearch() {
     });
     if (staleFor(epoch, path)) return;
     subs.hits = result.items;
+    // A hash match names what the file is: the cover lookup takes its TMDB id (`onExactSubtitle`).
+    const exact = result.items.find((h) => h.hash_match && (h.tmdb_id || h.parent_tmdb_id));
+    if (exact && path) for (const hook of exactHooks) hook(path, player.duration, exact);
     subs.matchKind = result.match_kind;
     subs.hashTried = result.hash_tried;
     subs.hashBlocked = result.hash_blocked;

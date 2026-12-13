@@ -29,11 +29,13 @@
     indexerApiKey,
     indexerUrl,
     setCatalogEnabled,
+    setCoverLookup,
     setIndexerApiKey,
     setIndexerUrl,
     setTmdbUrl,
     tmdbUrl,
   } from '$lib/catalog.svelte';
+  import { backfillCovers } from '$lib/covers/covers.svelte';
 
   interface Props {
     /// Page-owned because they act on the torrent session, not on a setting:
@@ -224,6 +226,20 @@
   <!-- Shown only once the catalog is on: an address for a feature nobody
        has enabled is a question about something that is not happening. -->
   {#if catalog.enabled}
+    <!-- Beside the catalog's switch, as decided for torrent posters (ROADMAP-v2), and only while the
+         catalog is on: without it nothing is looked up whatever this says. Its hint says what is sent,
+         as the catalog's does. Turned on here, what the start screen already holds is looked up. -->
+    <SwitchRow
+      id="covers.setting"
+      hint={t('covers.setting_hint')}
+      on={catalog.coverLookup === 'on'}
+      onclick={() => {
+        const on = catalog.coverLookup !== 'on';
+        setCoverLookup(on);
+        if (on) backfillCovers();
+      }}
+    />
+
     <!-- The metadata service first, because it is the one the player itself
          depends on: without it the panel still works but has no pictures,
          which is the difference a viewer notices immediately. -->

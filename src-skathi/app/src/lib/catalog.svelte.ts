@@ -25,7 +25,7 @@
  * there is a separate switch for that. The release server's has none.
  */
 
-import { catalogConfig, catalogDetails, catalogFindUpdate, catalogReady, catalogReleases, catalogSearch, catalogTorrent, catalogTrending } from '$host/catalog';
+import { catalogConfig, catalogDetails, catalogFindUpdate, catalogReady, catalogReleases, catalogSearch, catalogTorrent, catalogTrending, coverAllow } from '$host/catalog';
 
 import { locale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
@@ -106,6 +106,9 @@ const ENABLED_KEY = 'frameplayer.catalog';
 /// Whether TMDB's CDN was reachable last time. Remembered so a viewer behind a
 /// block pays the discovery once rather than on every launch.
 const CDN_KEY = 'frameplayer.tmdbCdn';
+/// The cover lookup's switch (`lib/covers/`): `on`, `off`, or absent while the viewer has not
+/// answered the home screen's question. A preference, about no video.
+const COVERS_KEY = 'frameplayer.coverLookup';
 const SORT_KEY = 'frameplayer.releaseSort';
 const FLOOR_KEY = 'frameplayer.releaseFloor';
 const DEAD_KEY = 'frameplayer.releaseHideDead';
@@ -315,6 +318,12 @@ class Catalog {
   /// metadata service in the background (`lookUpOriginArt`).
   configRead = $state(false);
 
+  /// The cover lookup's switch: the start screen's cards look up which film or series a file or a
+  /// torrent is by its name (`lib/covers/`). Off until the viewer says yes, and effective only while
+  /// the catalog is on and not suppressed (`coversOn`). Null: not answered yet, which is what the
+  /// home screen's one question waits for.
+  coverLookup = $state<'on' | 'off' | null>(readCoverLookup());
+
   query = $state('');
   results = $state<CatalogItem[]>([]);
   /// What the grid is showing when the query is empty: the trending list, which
@@ -430,6 +439,44 @@ class Catalog {
 }
 
 export const catalog = new Catalog();
+
+function readCoverLookup(): 'on' | 'off' | null {
+  try {
+    const v = localStorage.getItem(COVERS_KEY);
+    return v === 'on' || v === 'off' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the cover lookup may send anything now, as far as its switches go: the viewer's own, the
+ * catalog's, and the operator's suppression. The privacy rules are asked per source on top of this,
+ * here and again in the host (`covers.rs`).
+ */
+export function coversOn(): boolean {
+  return catalog.enabled && !catalog.suppressed && catalog.coverLookup === 'on';
+}
+
+/**
+ * Hand the host its copy of `coversOn`: the gate it checks at the point a request leaves
+ * (`covers.rs`), which starts closed. Called whenever one of the three changes, and once at start.
+ */
+export function syncCoverGate() {
+  coverAllow({ on: coversOn() });
+}
+
+export function setCoverLookup(on: boolean) {
+  catalog.coverLookup = on ? 'on' : 'off';
+  try {
+    localStorage.setItem(COVERS_KEY, catalog.coverLookup);
+  } catch {
+    // not critical: the question is asked again next launch
+  }
+  syncCoverGate();
+}
+
+syncCoverGate();
 
 /// Only the newest search may write — a slow first query landing after a
 /// narrower second one would leave the grid permanently showing the wrong list.
@@ -564,6 +611,25 @@ export function posterUrl(path: string | null): string | null {
   return `${posterProxy || preferred(tmdbUrl())}/img/${POSTER_SIZE}${path}`;
 }
 
+/// TMDB's poster renderings, narrowest first: `posterAt` takes the first at least as wide as asked.
+const POSTER_SIZES = [92, 154, 185, 342, 500] as const;
+
+/**
+ * A poster's URL for a picture `px` device pixels wide, by the same choice of base as `posterUrl`:
+ * the corner of a card is a small fraction of a `w342`'s bytes.
+ */
+export function posterAt(path: string | null | undefined, px: number): string | null {
+  if (!path) return null;
+  const size = `w${POSTER_SIZES.find((w) => w >= px) ?? 500}`;
+  if (catalog.cdnDirect) return `${TMDB_CDN}/${size}${path}`;
+  return `${posterProxy || preferred(tmdbUrl())}/img/${size}${path}`;
+}
+
+/** A call to the metadata proxy for a background caller (the cover lookup), by both its names as the panel's are. */
+export function askMetadata<T>(call: (proxy: string) => Promise<T>): Promise<T> {
+  return viaProxy(call, networkFailure);
+}
+
 /// A backdrop's size: a torrent's card draws its picture about 380 px wide, twice that on a Retina screen.
 const BACKDROP_SIZE = 'w780';
 
@@ -677,6 +743,7 @@ export function setCatalogEnabled(on: boolean) {
   // A switch that leaves the panel it just disabled standing on screen has not
   // finished doing what it says.
   if (!on) catalog.open = false;
+  syncCoverGate();
 }
 
 // ---- Browsing -------------------------------------------------------------
@@ -715,26 +782,7 @@ export async function openCatalog() {
   // leaves the app open for a week would otherwise be on last week's answer.
   // The service caches its own reply, so this costs a round trip and nothing
   // else.
-  const config = await catalogConfig<CatalogConfig>({ url: CONFIG_URL }).catch(
-    () => null,
-  );
-  // Withdrawn before `suppressed` changes, and given back only once the readiness check below has
-  // answered too: in between, the background lookups must not read a half-updated state.
-  catalog.configRead = false;
-  catalog.suggested = config?.indexer ?? '';
-  catalog.suppressed = config?.disabled ?? false;
-  catalog.suppressedNotice = config?.notice ?? '';
-
-  // `/health` answers false rather than failing, so a false is what sends it to
-  // the mirror (`mirror.ts`); the name that answered is the one every later call
-  // and every poster through the proxy tries first.
-  catalog.hasMeta = await viaProxy(async (proxy) => {
-    if (!(await catalogReady<boolean>({ proxy }))) throw new Error('unreachable');
-    return true;
-  }).catch(() => false);
-  // Only an answer counts: a failed configuration read leaves `suppressed` false, which is a
-  // default, not the operator saying the catalog may run — and it withdraws an earlier answer.
-  catalog.configRead = !!config?.read;
+  await readCatalogConfig();
   if (!catalog.hasMeta || catalog.trending.length) {
     // Unconditionally, because the phase set above is now `loading` rather than
     // `idle` — the old guard tested for `idle` and would leave the skeletons up
@@ -759,6 +807,56 @@ export async function openCatalog() {
     catalog.phase = 'failed';
     catalog.error = describe(e);
   }
+}
+
+/// The configuration read under way, so that the panel and the cover lookup share one.
+let configReading: Promise<void> | null = null;
+
+/**
+ * Read the service's configuration and whether the metadata proxy answers: `suppressed`,
+ * `suggested`, `hasMeta`, then `configRead`. The panel does it on every opening; the cover lookup
+ * once a run before its first request (`ensureCatalogConfig`), which a viewer's play started —
+ * never a launch.
+ */
+function readCatalogConfig(): Promise<void> {
+  configReading ??= readConfigNow().finally(() => (configReading = null));
+  return configReading;
+}
+
+/** The configuration read once this run, for a caller in the background; whether it allows asking. */
+export async function ensureCatalogConfig(): Promise<boolean> {
+  // A read that failed is tried again after a while, not before every lookup of a queue.
+  if (!catalog.configRead && Date.now() - configTried > 10 * 60_000) {
+    configTried = Date.now();
+    await readCatalogConfig();
+  }
+  return canLookUpArt();
+}
+let configTried = 0;
+
+async function readConfigNow() {
+  const config = await catalogConfig<CatalogConfig>({ url: CONFIG_URL }).catch(
+    () => null,
+  );
+  // Withdrawn before `suppressed` changes, and given back only once the readiness check below has
+  // answered too: in between, the background lookups must not read a half-updated state.
+  catalog.configRead = false;
+  catalog.suggested = config?.indexer ?? '';
+  catalog.suppressed = config?.disabled ?? false;
+  catalog.suppressedNotice = config?.notice ?? '';
+
+  // `/health` answers false rather than failing, so a false is what sends it to
+  // the mirror (`mirror.ts`); the name that answered is the one every later call
+  // and every poster through the proxy tries first.
+  catalog.hasMeta = await viaProxy(async (proxy) => {
+    if (!(await catalogReady<boolean>({ proxy }))) throw new Error('unreachable');
+    return true;
+  }).catch(() => false);
+  // Only an answer counts: a failed configuration read leaves `suppressed` false, which is a
+  // default, not the operator saying the catalog may run — and it withdraws an earlier answer.
+  catalog.configRead = !!config?.read;
+  // The host's copy of the gate follows the operator's word too.
+  syncCoverGate();
 }
 
 /**
@@ -972,6 +1070,8 @@ export async function playRelease(release: Release, close: () => void) {
       // as an older origin and send the viewer's typed text to the metadata service later.
       poster: picked?.poster ?? null,
       backdrop: picked?.backdrop ?? null,
+      // The title's identity on TMDB: the start screen's cover takes it without a search.
+      tmdb: picked ? { kind: picked.kind, id: picked.id } : null,
     });
   } finally {
     catalog.starting = null;

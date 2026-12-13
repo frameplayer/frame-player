@@ -330,6 +330,14 @@ declare module 'native:catalog' {
   export function catalogFindUpdate(job: Job, query: ReleaseQuery, known: { url: string | null; hash: string; name: string | null; quality: number | null }): void;
   /** Answers `{magnet, info_hash, name}`: the redirect's magnet, or the `.torrent`'s hash and name (cached). */
   export function catalogTorrent(job: Job, url: string): void;
+  /** covers.rs: the cover lookup's gate, the switch combined with the catalog's; sets a flag, answers nothing. */
+  export function coverAllow(on: boolean): void;
+  /** covers.rs: `/search/movie|tv` for a query parsed from `source`; `done` with catalog items, or `cover_off` / `cover_source` / `cover_private`. */
+  export function coverSearch(job: Job, args: { proxy: string; source: string; kind: string; query: string; locale: string }): void;
+  /** covers.rs: a title's details (runtime, a season's episodes); gated as `coverSearch`. */
+  export function coverDetails(job: Job, args: { proxy: string; source: string; kind: string; id: number; season: number | null; locale: string }): void;
+  /** covers.rs: the TMDB id a `.nfo` beside a local file names: `{kind, id}` or null. */
+  export function coverNfo(job: Job, path: string): void;
   /** oembed.rs: a web video's title from its site's oEmbed endpoint; `done` with a string or null. */
   export function oembedTitle(job: Job, url: string): void;
   /** The announcement feed's verified copy on disk, no request: `{serial, base, entries, devOrigin, refused}` (announce.rs). */

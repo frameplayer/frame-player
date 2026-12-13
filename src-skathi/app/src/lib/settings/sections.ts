@@ -201,6 +201,7 @@ export const ROWS: readonly RowDef[] = [
 
   ...card('torrents', 'sec.catalog', [
     ['catalog.setting', ['catalog.setting_hint']],
+    ['covers.setting', ['covers.setting_hint'], 'catalog'],
     ['catalog.tmdb_label', ['catalog.tmdb_hint'], 'catalog'],
     ['catalog.indexer_label', ['catalog.indexer_hint', 'catalog.indexer_key'], 'catalog'],
   ]),

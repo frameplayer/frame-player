@@ -83,6 +83,59 @@ export function oembedTitle(arg: { url: string }): Promise<string | null> {
   return job<string | null>('catalog.oembedTitle', (m, n) => m.oembedTitle(n, String(arg.url ?? '')));
 }
 
+// ---- Covers (covers.rs) ------------------------------------------------------
+//
+// The start screen's covers: which film or series a file or a torrent is, asked by its name. The host
+// refuses each call itself unless the gate is open (`coverAllow`) and the source may be spoken of
+// (a file or a torrent, not private): the tenth privacy enforcement point.
+
+/** A search result or a title's details, as `catalog.rs` reads a TMDB row. */
+export interface CoverItem {
+  kind: 'movie' | 'tv';
+  id: number;
+  title: string;
+  original_title: string;
+  year: number | null;
+  poster: string | null;
+  backdrop?: string | null;
+}
+
+export interface CoverEpisode {
+  number: number;
+  name: string;
+  air_date: string | null;
+  runtime: number | null;
+}
+
+export interface CoverDetails extends CoverItem {
+  runtime: number | null;
+  episode_runtime: number | null;
+  season: number | null;
+  episodes: CoverEpisode[] | null;
+}
+
+/** The gate, as the page combines it: the switch on, the catalog on and not suppressed. */
+export function coverAllow(arg: { on: boolean }): void {
+  void call('catalog.coverAllow', () => catalog?.coverAllow(arg.on)).catch(() => {});
+}
+export function coverSearch(arg: { proxy: string; source: string; kind: 'movie' | 'tv'; query: string; locale: string }): Promise<CoverItem[]> {
+  return job('catalog.coverSearch', (m, n) => m.coverSearch(n, arg), ABSENT);
+}
+export function coverDetails(arg: {
+  proxy: string;
+  source: string;
+  kind: 'movie' | 'tv';
+  id: number;
+  season: number | null;
+  locale: string;
+}): Promise<CoverDetails> {
+  return job('catalog.coverDetails', (m, n) => m.coverDetails(n, arg), ABSENT);
+}
+/** The TMDB id a `.nfo` beside a local file names; null for none (and on a host without the module). */
+export function coverNfo(arg: { path: string }): Promise<{ kind: 'movie' | 'tv'; id: number } | null> {
+  return job('catalog.coverNfo', (m, n) => m.coverNfo(n, arg.path));
+}
+
 /** What the release search is asked. */
 interface ReleaseQuery {
   base: string;

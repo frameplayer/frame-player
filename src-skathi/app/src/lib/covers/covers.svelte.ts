@@ -1,0 +1,607 @@
+/**
+ * The start screen's covers: which film or series a card is, looked up by its name in the metadata
+ * service, and what the card shows of it — the poster in the frame's corner, the title as the card's
+ * name, a season's episodes as the segments of its bar.
+ *
+ * **When a lookup is made.** When a file enters the history (`onEntered`), when a torrent is added
+ * (`coverRowsEntered`), when the viewer says yes to the lookup (`backfillCovers`), and when they ask
+ * for one by hand. Never because the player was launched, never for a render: what was looked up is
+ * kept (`store.ts`), a "nothing found" for 30 days, and a series or a torrent is looked up once for
+ * all its episodes.
+ *
+ * **What leaves.** The name of a file or a torrent, parsed (`parse.ts`), to the metadata service,
+ * through the host, which refuses it itself unless the switch is on, the catalog on and the source
+ * neither a link nor private (`covers.rs`, the tenth privacy enforcement point). The page asks the
+ * same before it asks, and asks nothing for a sample, a trailer, a camera's clip or a name with too
+ * little left in it. An exact id comes first and needs no search at all: the catalog release a
+ * torrent was opened from, a `.nfo` beside the file, a subtitle hash match.
+ */
+
+import { coverDetails, coverNfo, coverSearch, type CoverDetails, type CoverItem } from '$host/catalog';
+import { askMetadata, coversOn, ensureCatalogConfig } from '../catalog.svelte';
+import { history, isPrivatePath, onEntered } from '../history.svelte';
+import { locale } from '../i18n.svelte';
+import { onExactSubtitle } from '../subs.svelte';
+import { isAudioPath, isNetworkSource } from '../player/files';
+import { seriesOf, type RecentGroup, type RecentItem } from '../recents';
+import { parseTorrentUrl, sourceId, torrentFolderKey } from '../source';
+import type { TorrentRow } from '../torrent/disk';
+import { rememberedTorrent, rememberedTorrents, watchedFiles, type CatalogOrigin } from '../torrent/remembered';
+import { foldersOf, parseName, skipReason, type ParsedName } from './parse';
+import { torrentFileScope, torrentOrigin } from './torrent-scope';
+import { candidateKey, decide, titleSimilarity, type Candidate } from './score';
+import { identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
+
+class Covers {
+  /// Bumped by every write of this module, so what reads the store is read again.
+  rev = $state(0);
+  /// Scopes being looked up now.
+  busy = $state<Record<string, true>>({});
+  /// The way back from "Wrong cover", for a few seconds: what the card was called, and what to put back.
+  undo = $state<{ name: string; scope: string; entry: CoverEntry } | null>(null);
+}
+
+export const covers = new Covers();
+
+// ---- What a card is looked up as ------------------------------------------
+
+/** One thing to look up: what it is filed under, what the gate is asked about, and its name. */
+export interface Subject {
+  scope: string;
+  /// The file or torrent the name comes from: what the host's gate is asked about.
+  source: string;
+  name: string;
+  folders: string[];
+  /// The name has no extension (a torrent's own name).
+  bare: boolean;
+  /// Seconds; 0 when not known.
+  dur: number;
+  origin?: CatalogOrigin;
+  parsed: ParsedName | null;
+}
+
+function decoded(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+function torrentHashOf(id: string): string | null {
+  return /^torrent:([0-9a-f]{40})\//i.exec(id)?.[1].toLowerCase() ?? null;
+}
+
+/** A file of the history as a subject: a local path, or a torrent's file inside its torrent. */
+export function subjectOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): Subject {
+  const hash = torrentHashOf(item.id);
+  const known = hash ? rememberedTorrent(hash) : null;
+  const folders = hash ? (known?.name ? [known.name] : []) : foldersOf(item.path);
+  const name = hash ? decoded(item.path.split(/[?#]/)[0].split('/').pop() ?? '') : item.path;
+  const parsed = parseName(name, folders);
+  // A torrent's file is the whole torrent's title only where its release speaks for every file
+  // (`torrentFileScope`): a pack's files are looked up one by one, by their own names.
+  const inTorrent = hash ? torrentFileScope(item.id, known, parsed) : null;
+  return {
+    scope: inTorrent ? (inTorrent.whole ? torrentFolderKey(hash!) : item.id) : scopeOf(item, parsed, folders),
+    source: hash ? item.id : item.path,
+    name,
+    folders,
+    bare: false,
+    dur: item.dur,
+    origin: inTorrent?.origin,
+    parsed,
+  };
+}
+
+/** A torrent as a subject: its own name, the whole torrent one title. */
+export function subjectOfTorrent(infoHash: string, name: string | null, dur = 0): Subject {
+  const hash = infoHash.toLowerCase();
+  const known = rememberedTorrent(hash);
+  const own = name ?? known?.name ?? '';
+  return {
+    scope: torrentFolderKey(hash),
+    source: torrentFolderKey(hash),
+    name: own,
+    folders: [],
+    bare: true,
+    dur,
+    origin: torrentOrigin(known),
+    parsed: parseName(own, [], { bare: true }),
+  };
+}
+
+// ---- Reading what was found ------------------------------------------------
+
+function entryAt(scope: string): CoverEntry | undefined {
+  void covers.rev;
+  // Read again whenever the stores are written, purged or cleared, here or in another window
+  // (`history.stores`), as the torrents' record is on the start screen.
+  void history.stores;
+  // Hidden by the folder rules as soon as they change, before any purge has run.
+  if (isPrivatePath(identityOf(scope))) return undefined;
+  return readCovers()[scope];
+}
+
+export interface CoverView {
+  scope: string;
+  title: string;
+  year: number | null;
+  kind: 'movie' | 'tv';
+  poster: string | null;
+  backdrop: string | null;
+  /// Offered as a question, not shown as a fact.
+  ask: boolean;
+  entry: CoverEntry;
+}
+
+function viewOf(scope: string): CoverView | null {
+  if (!coversOn()) return null;
+  const entry = entryAt(scope);
+  if (!entry || (entry.state !== 'match' && entry.state !== 'ask') || !entry.kind || !entry.title) return null;
+  return {
+    scope,
+    title: entry.title,
+    year: entry.year ?? null,
+    kind: entry.kind,
+    poster: entry.poster ?? null,
+    backdrop: entry.backdrop ?? null,
+    ask: entry.state === 'ask',
+    entry,
+  };
+}
+
+/** What was found for a card of the history; null when nothing is to be shown. */
+export function coverOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): CoverView | null {
+  if (!coversOn()) return null;
+  return viewOf(subjectOfItem(item).scope);
+}
+
+/** What was found for a torrent's card; null when nothing is to be shown. */
+export function coverOfTorrent(row: Pick<TorrentRow, 'info_hash'>): CoverView | null {
+  if (!coversOn() || !row.info_hash) return null;
+  return viewOf(torrentFolderKey(row.info_hash));
+}
+
+/** What a card's menu needs about a subject: what is kept for it, and whether its name may be sent at all. */
+export function coverMenuOf(s: Subject): { entry: CoverEntry | undefined; speakable: boolean } {
+  return { entry: entryAt(s.scope), speakable: speakable(s) };
+}
+
+/** The episodes of one season of what a scope was found to be, when they were read. */
+export function seasonOf(scope: string, season: number): KeptEpisode[] | null {
+  const view = viewOf(scope);
+  if (!view || view.kind !== 'tv' || view.entry.posterOnly) return null;
+  return view.entry.seasons?.[String(season)] ?? null;
+}
+
+/** One segment of a card's bar: how much of it is filled, and whether it has not aired yet. */
+export interface Segment {
+  fill: number;
+  dim: boolean;
+}
+
+/// More episodes than this, and the bar is one bar again: segments of a couple of pixels say nothing.
+export const MAX_SEGMENTS = 16;
+
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * The bar of a series' card, one segment per episode of the season it is in: a finished episode
+ * full (the "Recently watched" record, a torrent's watched list), one under way to where it
+ * stopped, one not aired yet dimmer. Only with the season's episodes from the metadata service: the
+ * files the history knows do not say how many episodes there are, so without them the card keeps
+ * its one bar (null).
+ */
+export function segmentsOf(group: Pick<RecentGroup, 'head' | 'episode' | 'items'>): Segment[] | null {
+  const ep = group.episode;
+  if (!ep) return null;
+  const scope = subjectOfItem(group.head).scope;
+  const list = seasonOf(scope, ep.season);
+  if (!list || list.length < 2 || list.length > MAX_SEGMENTS) return null;
+  const series = seriesOf(group.head);
+  const fills = new Map<number, number>();
+  const note = (n: number, fill: number) => fills.set(n, Math.max(fills.get(n) ?? 0, Math.min(1, Math.max(0, fill))));
+  // Every record of the series the history holds, "Recently watched" too: a finished one is full.
+  for (const item of history.recent) {
+    const other = seriesOf(item);
+    if (!other || !series || other.key !== series.key || other.episode.season !== ep.season) continue;
+    note(other.episode.episode, item.done ? 1 : item.dur > 0 ? item.pos / item.dur : 0);
+  }
+  for (const item of group.items) {
+    const other = seriesOf(item);
+    if (other && other.episode.season === ep.season) note(other.episode.episode, item.dur > 0 ? item.pos / item.dur : 0);
+  }
+  const hash = torrentHashOf(group.head.id);
+  if (hash) {
+    for (const name of watchedFiles(hash)) {
+      const other = parseName(name);
+      if (other?.episode && (other.season ?? ep.season) === ep.season) note(other.episode, 1);
+    }
+  }
+  const now = today();
+  return list.map((e) => ({ fill: fills.get(e.n) ?? 0, dim: !!e.air && e.air > now && !fills.get(e.n) }));
+}
+
+// ---- Looking up ------------------------------------------------------------
+
+/** Whether anything may be sent about a subject: the switches, the history on, the source neither a link nor private. */
+function speakable(s: Subject): boolean {
+  if (!coversOn() || !history.prefs.enabled) return false;
+  if (isNetworkSource(s.source) && !parseTorrentUrl(s.source)) return false;
+  return !isPrivatePath(s.source) && !isPrivatePath(identityOf(s.scope));
+}
+
+/** Whether a subject is worth asking about: `speakable`, and its name passes the filters. */
+function lookable(s: Subject): boolean {
+  if (!speakable(s)) return false;
+  return !skipReason({
+    path: s.name,
+    bare: s.bare,
+    folders: s.folders,
+    dur: s.dur,
+    parsed: s.parsed,
+    link: false,
+    audio: isAudioPath(s.name),
+    private: false,
+  });
+}
+
+/// Exact ids a subtitle hash match named this run, by scope: taken without a search.
+const exact = new Map<string, { kind: 'movie' | 'tv'; id: number }>();
+/// Scopes that failed this run (the network, the gate): not tried again until the next.
+const failed = new Set<string>();
+
+const queue: { subject: Subject; force: boolean }[] = [];
+let pumping = false;
+/// The pause between two lookups: a queue of forty is spread over seconds, not sent at once.
+const GAP_MS = 250;
+
+function enqueue(subject: Subject, force = false) {
+  if (queue.some((q) => q.subject.scope === subject.scope) || covers.busy[subject.scope]) return;
+  queue.push({ subject, force });
+  void pump();
+}
+
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (queue.length) {
+      const next = queue.shift()!;
+      await lookUp(next.subject, next.force).catch((e) => console.warn('cover lookup failed:', e));
+      await new Promise((r) => setTimeout(r, GAP_MS));
+    }
+  } finally {
+    pumping = false;
+  }
+}
+
+function proxyCall<T>(f: (proxy: string) => Promise<T>): Promise<T> {
+  return askMetadata(f);
+}
+
+function search(s: Subject, kind: 'movie' | 'tv', query: string): Promise<CoverItem[]> {
+  return proxyCall((proxy) => coverSearch({ proxy, source: s.source, kind, query, locale: locale() }));
+}
+
+function details(s: Subject, kind: 'movie' | 'tv', id: number, season: number | null): Promise<CoverDetails> {
+  return proxyCall((proxy) => coverDetails({ proxy, source: s.source, kind, id, season, locale: locale() }));
+}
+
+function keptEpisodes(d: CoverDetails): KeptEpisode[] | null {
+  return d.episodes?.map((e) => ({ n: e.number, name: e.name, air: e.air_date, rt: e.runtime })) ?? null;
+}
+
+/** An entry for a title taken, its season's episodes with it when they were read. */
+function matchEntry(d: CoverDetails | CoverItem, extra: Partial<CoverEntry>, old?: CoverEntry): CoverEntry {
+  const seasons = { ...(old?.kind === d.kind && old?.id === d.id ? old.seasons : {}) };
+  if ('episodes' in d && d.season !== null) {
+    const list = keptEpisodes(d);
+    if (list) seasons[String(d.season)] = list;
+  }
+  return {
+    at: Date.now(),
+    state: 'match',
+    kind: d.kind,
+    id: d.id,
+    title: d.title || d.original_title,
+    year: d.year,
+    poster: d.poster,
+    backdrop: d.backdrop ?? null,
+    rejected: old?.rejected,
+    seasons,
+    ...extra,
+  };
+}
+
+/** The season a subject's file is in, for its series' episode list. */
+function seasonWanted(s: Subject): number | null {
+  if (!s.parsed?.tv || s.parsed.absolute !== null) return null;
+  return s.parsed.season ?? s.origin?.season ?? null;
+}
+
+/** What the name gives the search, or what the catalog release it came from said. */
+function query(s: Subject): ParsedName | null {
+  const o = s.origin;
+  if (o && (o.original || o.title)) {
+    return {
+      title: (o.original || o.title).trim(),
+      year: o.year,
+      season: s.parsed?.season ?? o.season,
+      episode: s.parsed?.episode ?? null,
+      absolute: s.parsed?.absolute ?? null,
+      tv: o.season !== null || !!s.parsed?.tv,
+    };
+  }
+  return s.parsed;
+}
+
+async function lookUp(s: Subject, force: boolean): Promise<void> {
+  // A forced lookup (an exact id, the viewer's own ask) skips the name's filters, never the privacy rules.
+  if (force ? !speakable(s) : !lookable(s)) return;
+  const old = readCovers()[s.scope];
+  const season = seasonWanted(s);
+  if (!force) {
+    if (old?.state === 'off' || failed.has(s.scope)) return;
+    // A series already found, missing only this season's episodes: one request for them.
+    if (old?.state === 'match' && old.kind === 'tv' && old.id && season !== null && !old.posterOnly && !old.seasons?.[String(season)]) {
+      return await withBusy(s.scope, async () => {
+        const d = await details(s, 'tv', old.id!, season);
+        const list = keptEpisodes(d) ?? [];
+        writeCover(s.scope, (now) => {
+          if (!now || now.id !== old.id || !list) return now ?? null;
+          return { ...now, seasons: { ...now.seasons, [String(season)]: list } };
+        });
+      });
+    }
+    if (settled(old)) return;
+  }
+  if (!(await ensureCatalogConfig())) return;
+  await withBusy(s.scope, async () => {
+    const certain = await exactId(s);
+    if (certain) {
+      const d = await details(s, certain.kind, certain.id, certain.kind === 'tv' ? season : null);
+      writeCover(s.scope, (now) => matchEntry(d, { sure: true, posterOnly: certain.kind === 'tv' && s.parsed?.absolute !== null }, now));
+      return;
+    }
+    const q = query(s);
+    if (!q) return;
+    const verdict = await resolve(s, q, new Set(old?.rejected ?? []));
+    writeCover(s.scope, (now) => {
+      if (now?.state === 'off' || now?.sure) return now ?? null;
+      if (verdict.state === 'none') return { at: Date.now(), state: 'none', rejected: now?.rejected };
+      return { ...matchEntry(verdict.details, { posterOnly: verdict.state === 'match' && verdict.posterOnly }, now), state: verdict.state };
+    });
+  });
+}
+
+async function withBusy(scope: string, work: () => Promise<void>) {
+  covers.busy[scope] = true;
+  try {
+    await work();
+    covers.rev++;
+  } catch (e) {
+    // The gate refused, or the network failed: not a "nothing found", and not tried again this run.
+    failed.add(scope);
+    console.warn('cover lookup:', e);
+  } finally {
+    delete covers.busy[scope];
+  }
+}
+
+/** An id that needs no search: the catalog release's, a subtitle hash match's, a `.nfo`'s. */
+async function exactId(s: Subject): Promise<{ kind: 'movie' | 'tv'; id: number } | null> {
+  // Only an origin that speaks for this subject reaches here (`torrentFileScope`, `torrentOrigin`).
+  if (s.origin?.tmdb && s.origin.picked !== false) return s.origin.tmdb;
+  const hinted = exact.get(s.scope);
+  if (hinted) return hinted;
+  if (!parseTorrentUrl(s.source) && !/^torrent:/i.test(s.source) && !isNetworkSource(s.source)) {
+    return await coverNfo({ path: s.source }).catch(() => null);
+  }
+  return null;
+}
+
+type Resolved =
+  | { state: 'match'; details: CoverDetails | CoverItem; posterOnly: boolean }
+  | { state: 'ask'; details: CoverDetails | CoverItem }
+  | { state: 'none' };
+
+/// How many of the search's answers are read in detail: the length decides between them.
+const DETAILED = 3;
+
+/**
+ * Search, read the likeliest few in detail (a film's runtime, a series' season), and decide. An
+ * episode numbered through its series needs no details: its season is not known anyway.
+ */
+async function resolve(s: Subject, q: ParsedName, rejected: ReadonlySet<string>): Promise<Resolved> {
+  const kind = q.tv ? 'tv' : 'movie';
+  const found = await search(s, kind, q.title);
+  const likely = found
+    .filter((c) => !rejected.has(candidateKey(c)))
+    .map((c) => ({ c, t: Math.max(titleSimilarity(q.title, c.title), titleSimilarity(q.title, c.original_title)) }))
+    .filter((x) => x.t >= 0.5)
+    .slice(0, DETAILED)
+    .map((x) => x.c);
+  if (!likely.length) return { state: 'none' };
+  const season = kind === 'tv' && q.absolute === null ? q.season : null;
+  const read: (CoverDetails | CoverItem)[] = [];
+  for (const c of likely) {
+    if (kind === 'tv' && q.absolute !== null) {
+      read.push(c);
+      continue;
+    }
+    read.push(await details(s, c.kind, c.id, season).catch(() => c));
+  }
+  const candidates: Candidate[] = read.map((d) => ({
+    kind: d.kind,
+    id: d.id,
+    title: d.title,
+    original_title: d.original_title,
+    year: d.year,
+    runtime: 'runtime' in d ? d.runtime : null,
+    episode_runtime: 'episode_runtime' in d ? d.episode_runtime : null,
+    episodes: 'episodes' in d && d.episodes ? d.episodes.map((e) => ({ number: e.number, runtime: e.runtime })) : 'episodes' in d && season !== null ? [] : null,
+  }));
+  const verdict = decide(q, s.dur, candidates, rejected);
+  if (verdict.state === 'none') return verdict;
+  const picked = read.find((d) => d.kind === verdict.pick.kind && d.id === verdict.pick.id)!;
+  return verdict.state === 'match' ? { state: 'match', details: picked, posterOnly: verdict.posterOnly } : { state: 'ask', details: picked };
+}
+
+// ---- When lookups are made -------------------------------------------------
+
+/// When this run began: a torrent remembered after it was added in this run.
+const RUN_START = Date.now();
+
+/** A file entered the history: look it up, unless what it belongs to already was. */
+function entered(path: string, dur: number) {
+  if (!coversOn()) return;
+  const item = { id: sourceId(path), path, dur };
+  enqueue(subjectOfItem(item));
+}
+
+/** The torrents on the start screen that were added in this run: each looked up once, by its name. */
+export function coverRowsEntered(rows: readonly TorrentRow[]) {
+  if (!coversOn()) return;
+  for (const row of rows) {
+    if (!row.info_hash || !row.known || row.known.at < RUN_START) continue;
+    enqueue(subjectOfTorrent(row.info_hash, row.name));
+  }
+}
+
+/// How many cards a yes looks up at once: the newest of the list, which is what the screen shows.
+const BACKFILL_FILES = 40;
+const BACKFILL_TORRENTS = 20;
+
+/**
+ * Look up what the start screen already holds: when the viewer has just said yes, here or in the
+ * settings. The newest files first, each series and each torrent once.
+ */
+export function backfillCovers() {
+  if (!coversOn() || !history.prefs.enabled) return;
+  const seen = new Set<string>();
+  let files = 0;
+  for (const item of [...history.recent].sort((a, b) => (b.seen ?? b.ts) - (a.seen ?? a.ts))) {
+    const s = subjectOfItem(item);
+    if (seen.has(s.scope)) continue;
+    seen.add(s.scope);
+    enqueue(s);
+    if (++files >= BACKFILL_FILES) break;
+  }
+  for (const t of rememberedTorrents()
+    .sort((a, b) => b.at - a.at)
+    .slice(0, BACKFILL_TORRENTS)) {
+    const s = subjectOfTorrent(t.infoHash, t.name);
+    if (!seen.has(s.scope)) enqueue(s);
+  }
+}
+
+/**
+ * A subtitle search matched the playing file by its hash, and OpenSubtitles names its TMDB title:
+ * the cover takes it without a search of its own. Only a hash match counts — a title match says what
+ * was searched for, not what the file is.
+ */
+export function noteSubtitleMatch(path: string, dur: number, hit: { hash_match: boolean; tmdb_id?: number | null; parent_tmdb_id?: number | null; feature_type?: string }) {
+  if (!hit.hash_match) return;
+  const series = hit.feature_type === 'Episode' || hit.feature_type === 'Tvshow';
+  const id = series ? hit.parent_tmdb_id || (hit.feature_type === 'Tvshow' ? hit.tmdb_id : null) : hit.tmdb_id;
+  if (!id) return;
+  const subject = subjectOfItem({ id: sourceId(path), path, dur });
+  const old = readCovers()[subject.scope];
+  if (old?.sure || old?.state === 'off') return;
+  exact.set(subject.scope, { kind: series ? 'tv' : 'movie', id });
+  if (coversOn()) enqueue(subject, true);
+}
+
+// ---- What the viewer says --------------------------------------------------
+
+/** "Wrong cover": what it was is remembered as what it is not, and the card loses its cover. */
+export function rejectCover(scope: string, name: string) {
+  const old = readCovers()[scope];
+  if (!old?.kind || !old.id) return;
+  const key = candidateKey({ kind: old.kind, id: old.id });
+  writeCover(scope, () => ({ at: Date.now(), state: 'none', rejected: [...new Set([...(old.rejected ?? []), key])] }));
+  covers.rev++;
+  offerUndo(name, scope, old);
+}
+
+let undoTimer: ReturnType<typeof setTimeout> | undefined;
+/// As long as a removal from the history can be taken back.
+const UNDO_MS = 8000;
+
+function offerUndo(name: string, scope: string, entry: CoverEntry) {
+  clearTimeout(undoTimer);
+  covers.undo = { name, scope, entry };
+  undoTimer = setTimeout(() => (covers.undo = null), UNDO_MS);
+}
+
+export function undoCover() {
+  const u = covers.undo;
+  if (!u) return;
+  clearTimeout(undoTimer);
+  covers.undo = null;
+  writeCover(u.scope, () => u.entry);
+  covers.rev++;
+}
+
+/** "Yes" to the question on a card: the cover stays, and is not asked about again. */
+export function confirmCover(scope: string) {
+  writeCover(scope, (old) => (old && old.state === 'ask' ? { ...old, state: 'match', sure: true, at: Date.now() } : old ?? null));
+  covers.rev++;
+}
+
+/** "No" to the question on a card: remembered as a rejection, with no way back needed. */
+export function declineCover(scope: string) {
+  const old = readCovers()[scope];
+  if (!old?.kind || !old.id) return;
+  const key = candidateKey({ kind: old.kind, id: old.id });
+  writeCover(scope, () => ({ at: Date.now(), state: 'none', rejected: [...new Set([...(old.rejected ?? []), key])] }));
+  covers.rev++;
+}
+
+/** "Don't look up for this": nothing is asked about it again until the viewer takes it back. */
+export function stopLookingUp(scope: string, off: boolean) {
+  writeCover(scope, (old) => (off ? { at: Date.now(), state: 'off', rejected: old?.rejected } : null));
+  covers.rev++;
+}
+
+/** "Look up a cover again", after "Don't look up": the mark goes and the subject is looked up as new. */
+export function lookAgain(s: Subject) {
+  writeCover(s.scope, (old) => (old?.rejected?.length ? { at: 0, state: 'none', rejected: old.rejected } : null));
+  failed.delete(s.scope);
+  covers.rev++;
+  enqueue(s, false);
+}
+
+/** A title the viewer chose in "Find manually…": certain, with its season's episodes when it is a series. */
+export async function pickCover(item: Pick<RecentItem, 'id' | 'path' | 'dur'> | null, scope: string, source: string, c: CoverItem, season: number | null) {
+  const s: Subject = item ? subjectOfItem(item) : { scope, source, name: '', folders: [], bare: true, dur: 0, parsed: null };
+  const d = await details(s, c.kind, c.id, c.kind === 'tv' ? season : null).catch(() => c);
+  writeCover(scope, (old) => matchEntry(d, { sure: true, posterOnly: false }, old));
+  covers.rev++;
+}
+
+/** "Find manually…": the search, and each answer's length read for the comparison with the file. */
+export async function searchManually(subject: Subject, kind: 'movie' | 'tv', text: string): Promise<CoverDetails[]> {
+  const found = await search(subject, kind, text);
+  const season = kind === 'tv' ? seasonWanted(subject) : null;
+  const out: CoverDetails[] = [];
+  for (const c of found.slice(0, 6)) {
+    out.push(
+      await details(subject, c.kind, c.id, season).catch(() => ({ ...c, runtime: null, episode_runtime: null, season: null, episodes: null })),
+    );
+  }
+  return out;
+}
+
+/** Whether the cover lookup is busy with this scope (for a card that wants to say so). */
+export function coverBusy(scope: string): boolean {
+  return !!covers.busy[scope];
+}
+
+onEntered(entered);
+onExactSubtitle(noteSubtitleMatch);

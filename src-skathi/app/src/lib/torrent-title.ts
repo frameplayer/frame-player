@@ -34,13 +34,14 @@ function namesFilm(origin: NonNullable<RememberedTorrent['origin']>): boolean {
 
 /**
  * The words a search of the start screen finds a torrent by: the film's names (when it is a film's), the catalog's release
- * title (its group and quality, which the folder's name often lacks) and the torrent's own name.
+ * title (its group and quality, which the folder's name often lacks), the title the cover lookup accepted for it
+ * (`cover`, covers.svelte.ts), and the torrent's own name.
  */
-export function torrentWords(row: Pick<TorrentRow, 'known' | 'name'>): string {
+export function torrentWords(row: Pick<TorrentRow, 'known' | 'name'>, cover: string | null = null): string {
   const origin = row.known?.origin;
   // The film's names only where they are a film's (`namesFilm`): a keyless search's are the typed text.
   const film = origin && namesFilm(origin) ? [origin.title, origin.original] : [];
-  return [...film, origin?.release, row.name].filter(Boolean).join(' ');
+  return [...film, origin?.release, cover, row.name].filter(Boolean).join(' ');
 }
 
 const TORRENT_ID = /^torrent:([0-9a-f]{40})\//i;

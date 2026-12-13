@@ -62,3 +62,10 @@ describe('what a card of the history is called', () => {
     expect(recentFilm('/films/a.mkv', store(known({ title: 'A film' })))).toBeNull();
   });
 });
+
+describe('what a torrent is found by', () => {
+  it('takes the title the cover lookup accepted, beside the catalog’s words', () => {
+    expect(torrentWords({ known: known(), name: 'Proxies.2026.mkv' }, 'Прокси')).toBe('Прокси Proxies.2026.mkv');
+    expect(torrentWords({ known: known(), name: 'Proxies.2026.mkv' }, null)).toBe('Proxies.2026.mkv');
+  });
+});

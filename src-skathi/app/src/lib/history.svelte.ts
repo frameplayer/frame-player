@@ -348,6 +348,10 @@ const LINKS_KEY = 'frameplayer.links';
 /// Declared here rather than in torrent/remembered.ts because `IDENTIFIED_STORES`
 /// has to name it and the dependency runs torrent → history, never back.
 export const TORRENTS_KEY = 'frameplayer.torrents';
+/// The covers the start screen found (`covers/store.ts`), keyed by what each was looked up for: a
+/// file's id, a torrent's `torrent:<hash>/`, a series' folder (`<folder>\n<title>`). Declared here for
+/// the reason `TORRENTS_KEY` is.
+export const COVERS_KEY = 'frameplayer.covers';
 const LINKS_LIMIT = 8;
 
 /// Links, most recent first. Kept apart from the watch positions because they
@@ -1083,6 +1087,15 @@ export function onFinished(hook: (path: string) => void) {
   finishedHooks.push(hook);
 }
 
+/// Who wants to hear that a file entered the history: the start screen's covers, looked up when an
+/// entry arrives and never because of a launch (`covers.svelte.ts` registers itself; it imports this
+/// module, so the call cannot go the other way).
+const enteredHooks: ((path: string, dur: number) => void)[] = [];
+
+export function onEntered(hook: (path: string, dur: number) => void) {
+  enteredHooks.push(hook);
+}
+
 /// Played past its start: on top of "Recently watched", and no longer an offered next file (its own
 /// position, or its end, says what it is now). A song is not something to come back to, as below.
 function noteSeen(id: string, path: string, pos: number, dur: number, title: string | undefined, done: boolean) {
@@ -1093,6 +1106,7 @@ function noteSeen(id: string, path: string, pos: number, dur: number, title: str
   }
   if (isSong(path, dur)) return;
   const map = seenLoad();
+  if (!(id in map)) for (const hook of enteredHooks) hook(path, dur);
   map[id] = { ts: Date.now(), pos, dur, title: title || map[id]?.title, src: path, done };
   entriesSave(SEEN_KEY, map, seenLimit());
 }
@@ -2006,6 +2020,10 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
   // `torrent:<hash>/` prefix the torrent purge asks about.
   mapStore(FOLDER_TRACKS_KEY),
   mapStore(TITLES_KEY),
+  // Which film or series each card was found to be, the rejections and the "don't look up" marks: as
+  // plain a list of what was watched as the titles. A series' entry is filed under its folder (a
+  // torrent's under `torrent:<hash>/`), which the folder and torrent purges both ask about.
+  mapStore(COVERS_KEY, (id) => id.split('\n')[0]),
   downloadedSubsStore(),
   // The snapshot restores itself after an update, unasked — a video the viewer
   // has excluded must not be what comes back.

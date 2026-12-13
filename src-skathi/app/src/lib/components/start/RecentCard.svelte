@@ -1,6 +1,13 @@
 <script lang="ts">
   /// One card of "continue watching": the frame, the name, what is left, and the "…" of what can be
   /// done with it, which a right click opens too.
+  ///
+  /// A card is called by the film the catalog named (`recentFilm`), else by the title the cover lookup
+  /// accepted (`covers.svelte.ts`), in the interface's language, with the file's own name in the
+  /// tooltip (`groupTitle` holds the order); a title the lookup is unsure of is asked
+  /// about under the name instead of the line ("Is this «Title», 2019? Yes / No").
+  import { posterAt } from '$lib/catalog.svelte';
+  import { confirmCover, coverOfItem, declineCover, segmentsOf } from '$lib/covers/covers.svelte';
   import { t } from '$lib/i18n.svelte';
   import { groupTitle, marked, type RecentGroup } from '$lib/recents';
   import { plainLine } from '$lib/parts';
@@ -23,8 +30,15 @@
 
   let { group, width, query = '', open, onOpen, onLocate, onMenu }: Props = $props();
 
+  const cover = $derived(coverOfItem(group.head));
+  /// The catalog's film, then the cover lookup's accepted title, then the file's (`groupTitle`).
   const name = $derived(groupTitle(group));
   const line = $derived(leftLine(group));
+  const segments = $derived(group.series ? segmentsOf(group) : null);
+  /// The corner poster: about a fifth of the card's width (50 px at the default card), 2:3.
+  const coverW = $derived(Math.round(width * 0.212));
+  const coverSrc = $derived(cover?.poster ? posterAt(cover.poster, coverW * (window.devicePixelRatio || 1)) : null);
+  const tip = $derived(cardTip(group.head));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -45,10 +59,10 @@
     aria-label={group.missing ? t('start.locate_label', { name }) : `${name}, ${plainLine(line)}`}
     onclick={() => (group.missing ? onLocate(group) : onOpen(group))}
   >
-    <Still item={group.head} />
+    <Still item={group.head} cover={coverSrc && cover ? { src: coverSrc, width: coverW, ask: cover.ask } : null} {segments} />
     <!-- The tip is on the caption: it answers "which one is this", asked by
-         reading a name that was cut. -->
-    <span class="rcard-text" data-tip={cardTip(group.head)} data-tip-below>
+         reading a name that was cut — and, under a title the lookup found, by the file's own name. -->
+    <span class="rcard-text" data-tip={tip} data-tip-below>
       <span class="rcard-name">
         {#if group.pinned}<span class="rcard-pin"><Glyph name="pin" size={12} /></span>{/if}
         <!-- A marked name is a row of its pieces: to Skathi an inline box among text breaks the line,
@@ -66,10 +80,19 @@
           ><span class="rcard-warn">{t('start.gone')}</span><span class="rcard-locate">{t('start.locate')}</span></span
         >
       {:else}
-        <span class="rcard-left"><Parts {line} /></span>
+        <span class="rcard-left" class:held={!!cover?.ask}><Parts {line} /></span>
       {/if}
     </span>
   </button>
+  {#if cover?.ask && !group.missing}
+    <!-- Beside the card's button, not in it: a button inside a button is not one. It stands where the
+         line is, which it hides while it asks. -->
+    <span class="rcard-ask">
+      <span class="rcard-ask-q">{cover.year ? t('covers.is_it', { title: cover.title, year: cover.year }) : t('covers.is_it_plain', { title: cover.title })}</span>
+      <button class="rcard-ask-yes" onclick={() => confirmCover(cover.scope)}>{t('covers.yes')}</button>
+      <button class="rcard-ask-no" onclick={() => declineCover(cover.scope)}>{t('covers.no')}</button>
+    </span>
+  {/if}
   <button
     class="card-more rcard-more"
     class:open
@@ -169,6 +192,53 @@
     color: var(--fg3);
     font-size: 13px;
     line-height: 17px;
+  }
+
+  .rcard-left.held {
+    visibility: hidden;
+  }
+
+  /* The question, where the line is: the caption's second row, clear of the "…". */
+  .rcard-ask {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: var(--w);
+    height: 17px;
+    padding-right: 28px;
+    overflow: hidden;
+    white-space: nowrap;
+    color: var(--fg2);
+    font-size: 13px;
+    line-height: 17px;
+  }
+
+  .rcard-ask-q {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rcard-ask-yes,
+  .rcard-ask-no {
+    flex: none;
+    color: var(--fg3);
+    cursor: pointer;
+  }
+
+  .rcard-ask-yes {
+    color: var(--accent-text);
+  }
+
+  .rcard-ask-yes:hover,
+  .rcard-ask-no:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .rcard-warn {

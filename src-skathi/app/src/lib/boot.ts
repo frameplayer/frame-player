@@ -26,6 +26,8 @@ import { holdBarsForStart } from './curtain.svelte';
 import { home } from './home.svelte';
 import { flushPosition, loadHistoryPrefs, loadRecent, maybeRecordPosition } from './history.svelte';
 import { initFramePosters, tickFramePoster } from './frame-poster';
+// Registers itself with the history: a file entering it is looked up for its cover (when the viewer allowed it).
+import './covers/covers.svelte';
 import { locale, onLocale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { appliedAtStart, excludedAtStart } from './import-v1/pending';

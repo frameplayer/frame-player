@@ -247,7 +247,7 @@ pub async fn catalog_ready(proxy: String) -> bool {
 
 /// TMDB wants a full BCP-47 tag; the player stores a bare `ru`/`en`/`zh`.
 /// Chinese is mainland's, the script the interface is written in.
-fn tmdb_lang(locale: &str) -> &'static str {
+pub(crate) fn tmdb_lang(locale: &str) -> &'static str {
     if locale.starts_with("ru") {
         "ru-RU"
     } else if locale.starts_with("zh") {
@@ -312,7 +312,7 @@ fn read_certification(body: &serde_json::Value, kind: &str, locale: &str) -> Opt
 /// proxy rather than an API of its own — a route added here needs no deploy,
 /// and pointing the setting at TMDB directly would work for anybody who has
 /// their own key and wants to bypass us entirely.
-async fn tmdb_get(
+pub(crate) async fn tmdb_get(
     proxy: &str,
     path: &str,
     params: &[(&str, String)],
@@ -333,7 +333,7 @@ async fn tmdb_get(
 /// `name`, `release_date` against `first_air_date`), and a multi-search also
 /// returns people — which have neither, and would otherwise arrive as untitled
 /// rows with no poster.
-fn read_item(v: &serde_json::Value, forced_kind: Option<&str>) -> Option<CatalogItem> {
+pub(crate) fn read_item(v: &serde_json::Value, forced_kind: Option<&str>) -> Option<CatalogItem> {
     let kind = forced_kind
         .or_else(|| v.get("media_type").and_then(|m| m.as_str()))
         .unwrap_or("");

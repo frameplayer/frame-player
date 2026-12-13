@@ -24,6 +24,11 @@ export interface SubHit {
   parent: string;
   season: number | null;
   episode: number | null;
+  /// TMDB's ids as OpenSubtitles files the feature: the film's, or an episode's series' (`parent_tmdb_id`).
+  tmdb_id?: number | null;
+  parent_tmdb_id?: number | null;
+  /// `Movie`, `Episode` or `Tvshow`.
+  feature_type?: string;
   downloads: number;
   hash_match: boolean;
   hearing_impaired: boolean;

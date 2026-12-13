@@ -60,7 +60,23 @@
   import TorrentCard from './start/TorrentCard.svelte';
   import { catalogArt, lookUpCatalogArt } from '$lib/torrent/card-art.svelte';
   import { recentFilm, torrentWords } from '$lib/torrent-title';
-  import { canLookUpArt } from '$lib/catalog.svelte';
+  import { backdropUrl, canLookUpArt, catalog, coversOn, posterUrl, setCoverLookup } from '$lib/catalog.svelte';
+  import {
+    backfillCovers,
+    coverMenuOf,
+    coverOfItem,
+    coverOfTorrent,
+    coverRowsEntered,
+    covers,
+    lookAgain,
+    rejectCover,
+    stopLookingUp,
+    subjectOfItem,
+    subjectOfTorrent,
+    undoCover,
+    type Subject,
+  } from '$lib/covers/covers.svelte';
+  import CoverDialog from './start/CoverDialog.svelte';
 
   interface Props {
     torrentRows: TorrentRow[];
@@ -129,12 +145,16 @@
   const recordOf = (row: TorrentRow): RememberedTorrent | null => (row.info_hash ? (records.get(row.info_hash.toLowerCase()) ?? null) : null);
 
   /// Each card called by its film where the catalog said which (`recentFilm`), as a torrent's own
-  /// card is: the torrents' record read once for the list rather than once a card.
+  /// card is: the torrents' record read once for the list rather than once a card. Then, where the
+  /// catalog names none, by the title the cover lookup accepted (`coverOfItem`; a question is not one).
   function named(list: RecentGroup[]): RecentGroup[] {
-    if (!list.some((g) => g.head.id.startsWith('torrent:'))) return list;
+    const lookup = coversOn();
+    if (!lookup && !list.some((g) => g.head.id.startsWith('torrent:'))) return list;
     return list.map((g) => {
-      const film = recentFilm(g.head.id, (hash) => records.get(hash));
-      return film ? { ...g, film } : g;
+      const film = g.head.id.startsWith('torrent:') ? recentFilm(g.head.id, (hash) => records.get(hash)) : null;
+      const found = !film && lookup ? coverOfItem(g.head) : null;
+      const cover = found && !found.ask ? found.title : null;
+      return film || cover ? { ...g, film, cover } : g;
     });
   }
   const groups = $derived(named(groupRecents(listed)));
@@ -143,7 +163,7 @@
   const ordered = $derived(homeOrder(groups));
   const query = $derived(home.searching ? home.query.trim() : '');
   const hits = $derived(query ? searchGroups(groups, query) : null);
-  const rows = $derived(query ? torrentRows.filter((row) => answers(torrentWords({ known: recordOf(row), name: row.name }), searchWords(query))) : torrentRows);
+  const rows = $derived(query ? torrentRows.filter((row) => answers(torrentWords({ known: recordOf(row), name: row.name }, torrentTitle(row)), searchWords(query))) : torrentRows);
   const first = $derived(history.prefs.enabled && !groups.length && !seen.length && !torrentRows.length);
   const series = $derived(home.series === null ? null : (groups.find((g) => g.key === home.series) ?? null));
 
@@ -223,6 +243,20 @@
     untrack(() => void lookUpCatalogArt(bare));
   });
 
+  /// A torrent added this run is looked up for its cover as a file entering the history is (covers):
+  /// never one only because the start screen showed it.
+  $effect(() => {
+    if (!coversOn()) return;
+    const list = torrentRows;
+    untrack(() => coverRowsEntered(list));
+  });
+
+  /// The one question about covers, on the home screen, until it is answered: asked only where it
+  /// can mean something (the catalog on, the history kept, something on the screen to cover).
+  const askCovers = $derived(
+    catalog.enabled && !catalog.suppressed && catalog.coverLookup === null && history.prefs.enabled && (groups.length > 0 || torrentRows.length > 0),
+  );
+
   onDestroy(resetHome);
 
   // ---- The search ----
@@ -291,6 +325,38 @@
     void tick().then(() => (menu = { key, title, rows, anchor, point: 'anchor' in at ? undefined : at, keyboard }));
   }
 
+  // ---- Covers ----
+
+  /// A torrent's cover: the catalog's picture of the release it was opened from first, then what the
+  /// lookup found. A question is not shown on a torrent's card; it waits for its files' cards.
+  function torrentArt(row: TorrentRow): string | null {
+    const found = coverOfTorrent(row);
+    return catalogArt(row) ?? (found && !found.ask ? (backdropUrl(found.backdrop) ?? posterUrl(found.poster)) : null);
+  }
+
+  function torrentTitle(row: TorrentRow): string | null {
+    const found = coverOfTorrent(row);
+    return found && !found.ask ? found.title : null;
+  }
+
+
+  /// "Find a cover…" is open for this card.
+  let coverFind = $state.raw<{ subject: Subject; item: Parameters<typeof subjectOfItem>[0] | null } | null>(null);
+
+  /// The cover rows of a card's menu: nothing while the lookup is off or the card's name may not be sent.
+  function coverRows(subject: Subject, item: Parameters<typeof subjectOfItem>[0] | null, stop: 'covers.stop_series' | 'covers.stop_file' | 'covers.stop_torrent', name: string): MenuRow[] {
+    const { entry, speakable } = coverMenuOf(subject);
+    if (!speakable) return [];
+    if (entry?.state === 'off') return [{ glyph: 'refresh', name: t('covers.look_again'), parted: true, act: () => lookAgain(subject) }];
+    const list: MenuRow[] = [];
+    const shown = (entry?.state === 'match' || entry?.state === 'ask') && !!entry.id;
+    if (shown) list.push({ glyph: 'hidden', name: t('covers.wrong'), act: () => rejectCover(subject.scope, name) });
+    list.push({ glyph: 'search', name: t('covers.find'), act: () => (coverFind = { subject, item }) });
+    list.push({ glyph: 'cross', name: t(stop), act: () => stopLookingUp(subject.scope, true) });
+    list[0] = { ...list[0], parted: true };
+    return list;
+  }
+
   /// `single`: a card of "Recently watched", which is one file even when it is an episode.
   function recentMenu(group: RecentGroup, at: At, keyboard: boolean, single = false) {
     const list: MenuRow[] = [];
@@ -308,6 +374,10 @@
         name: t(IS_MAC ? 'ctx.reveal_mac' : 'ctx.reveal_win'),
         act: () => void revealSource(group.head.path).catch(() => {}),
       });
+    }
+    if (!group.missing) {
+      const name = groupTitle(group);
+      list.push(...coverRows(subjectOfItem(group.head), group.head, group.series && !single ? 'covers.stop_series' : 'covers.stop_file', name));
     }
     list.push({ glyph: 'cross', name: t('start.forget'), parted: true, act: () => forgetRecents(group.items, groupTitle(group)) });
     openMenu(group.key, at, keyboard, list);
@@ -334,6 +404,7 @@
         act: () => onUpdateTorrent(known),
       });
     }
+    if (row.info_hash) list.push(...coverRows(subjectOfTorrent(row.info_hash, row.name), null, 'covers.stop_torrent', row.name ?? ''));
     list.push({
       glyph: 'trash',
       name: t('start.torrent_delete'),
@@ -387,6 +458,27 @@
         <div class="off-hint">{t('start.off_text')}</div>
       </div>
       <button class="btn-outline btn-sm" onclick={onHistorySettings}>{t('start.off_button')}</button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet coverAsk()}
+  {#if askCovers}
+    <div class="home-off" role="group" aria-label={t('covers.ask_title')}>
+      <div class="off-text">
+        <div class="off-title">{t('covers.ask_title')}</div>
+        <div class="off-hint">{t('covers.ask_text')}</div>
+      </div>
+      <div class="ask-buttons">
+        <button class="btn-outline btn-sm" onclick={() => setCoverLookup(false)}>{t('covers.ask_no')}</button>
+        <button
+          class="btn-fill btn-sm"
+          onclick={() => {
+            setCoverLookup(true);
+            backfillCovers();
+          }}>{t('covers.ask_yes')}</button
+        >
+      </div>
     </div>
   {/if}
 {/snippet}
@@ -446,7 +538,8 @@
     {row}
     {width}
     frame={torrentFrame(history.recent, row.info_hash)?.poster ?? null}
-    art={catalogArt(row)}
+    art={torrentArt(row)}
+    title={torrentTitle(row)}
     resume={torrentResume(row)}
     record={recordOf(row)}
     update={(row.info_hash ? feedUpdates[row.info_hash]?.title : null) ?? null}
@@ -638,12 +731,14 @@
     <div class="home-page alone {size.size}" class:low={size.low}>
       {@render nameBlock(false)}
       {@render offNote()}
+      {@render coverAsk()}
     </div>
   {:else if size.layout === 'center'}
     <div class="home-page center {size.size}" class:paged class:low={size.low}>
       <div class="center-top">
         {@render nameBlock(false)}
         {@render offNote()}
+        {@render coverAsk()}
       </div>
       {@render panel()}
     </div>
@@ -652,6 +747,7 @@
       <div class="home-aside" style="width: {size.aside}px">
         {@render nameBlock(true)}
         {@render offNote()}
+        {@render coverAsk()}
       </div>
       <div class="main" style="width: {size.body + size.railPad.right}px; padding-right: {size.railPad.right}px">
         {#if has.recent || has.seen}{@render recents(false)}{/if}
@@ -662,6 +758,7 @@
     <div class="home-page classic {size.size}" class:low={size.low}>
       {@render nameBlock(false)}
       {@render offNote()}
+      {@render coverAsk()}
       <div class="column" style="width: {size.body}px">
         {#if has.recent || has.seen}{@render recents(true)}{/if}
         {@render torrentSection(true)}
@@ -672,6 +769,17 @@
 
 {#if series}
   <SeriesDialog group={series} onOpen={openSource} onclose={() => (home.series = null)} />
+{/if}
+
+{#if coverFind}
+  <CoverDialog subject={coverFind.subject} item={coverFind.item} onclose={() => (coverFind = null)} />
+{/if}
+
+{#if covers.undo}
+  <div class="undo" role="status">
+    <span class="undo-text">{t('covers.removed', { name: covers.undo.name })}</span>
+    <button class="btn-fill undo-btn" onclick={undoCover}>{t('start.undo')}</button>
+  </div>
 {/if}
 
 {#if history.removedName !== null}
@@ -972,6 +1080,11 @@
     padding: 14px 18px;
     border-radius: var(--r2);
     background: var(--card);
+  }
+
+  .ask-buttons {
+    display: flex;
+    gap: 8px;
   }
 
   .off-title {

@@ -25,6 +25,7 @@ mod cast_module;
 mod catalog;
 mod catalog_module;
 mod commands;
+mod covers;
 mod credentials;
 mod dlna;
 mod feed;

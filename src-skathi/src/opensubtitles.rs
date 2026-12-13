@@ -117,6 +117,13 @@ pub struct SubtitleHit {
     parent: String,
     season: Option<i64>,
     episode: Option<i64>,
+    /// TMDB's ids as OpenSubtitles files the feature: the film's, or an episode's series'
+    /// (`parent_tmdb_id`). For a hash match these say which title the playing file is, which the
+    /// start screen's cover takes without a search of its own.
+    tmdb_id: Option<i64>,
+    parent_tmdb_id: Option<i64>,
+    /// `Movie`, `Episode` or `Tvshow`, as the API writes it.
+    feature_type: String,
     downloads: i64,
     /// Matched by the file's own hash — the same release, already in sync.
     hash_match: bool,
@@ -187,6 +194,9 @@ fn parse_hits(body: &Value) -> Vec<SubtitleHit> {
                 parent: name(feature, "parent_title"),
                 season: number("season_number"),
                 episode: number("episode_number"),
+                tmdb_id: number("tmdb_id").filter(|id| *id > 0),
+                parent_tmdb_id: number("parent_tmdb_id").filter(|id| *id > 0),
+                feature_type: name(feature, "feature_type"),
                 downloads: a.get("download_count").and_then(|v| v.as_i64()).unwrap_or(0),
                 hash_match: flag("moviehash_match"),
                 hearing_impaired: flag("hearing_impaired"),
@@ -1051,7 +1061,7 @@ mod tests {
                     "language": "en", "release": "Show.S01E03.1080p", "download_count": 50,
                     "moviehash_match": true, "hearing_impaired": true, "fps": 23.976,
                     "uploader": { "name": "someone" },
-                    "feature_details": { "title": "Episode 3", "parent_title": "Show", "season_number": 1, "episode_number": 3, "year": 2024 },
+                    "feature_details": { "title": "Episode 3", "parent_title": "Show", "season_number": 1, "episode_number": 3, "year": 2024, "feature_type": "Episode", "tmdb_id": 63056, "parent_tmdb_id": 1399 },
                     "files": [ { "file_id": 11, "file_name": "show.s01e03.srt" }, { "file_id": 12, "file_name": "cd2.srt" } ]
                 } },
                 { "attributes": {
@@ -1072,12 +1082,14 @@ mod tests {
         assert_eq!((e.file_id, e.file_name.as_str(), e.language.as_str()), (11, "show.s01e03.srt", "en"));
         assert_eq!((e.movie.as_str(), e.parent.as_str(), e.season, e.episode, e.year), ("Episode 3", "Show", Some(1), Some(3), Some(2024)));
         assert!(e.hash_match && e.hearing_impaired && !e.from_trusted && !e.ai_translated);
+        assert_eq!((e.tmdb_id, e.parent_tmdb_id, e.feature_type.as_str()), (Some(63056), Some(1399), "Episode"));
         assert_eq!((e.fps, e.uploader.as_str(), e.downloads), (Some(23.976), "someone", 50));
         let f = &hits[1];
         assert_eq!(f.movie, "Film", "movie_name wins over title");
         assert!(f.ai_translated, "machine translation counts as AI");
         assert_eq!(f.fps, None, "a zero fps is no fps");
         assert_eq!(f.uploader, "");
+        assert_eq!((f.tmdb_id, f.parent_tmdb_id), (None, None));
         assert!(parse_hits(&json!({})).is_empty());
     }
 

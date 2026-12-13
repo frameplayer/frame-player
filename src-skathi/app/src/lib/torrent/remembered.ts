@@ -58,6 +58,9 @@ export interface CatalogOrigin {
   /// the title has none; absent: not known yet.
   poster?: string | null;
   backdrop?: string | null;
+  /// The picked title's identity on TMDB, which the start screen's cover takes without a search
+  /// (`lib/covers/`). Null for the keyless search, absent from an origin written before it was kept.
+  tmdb?: { kind: 'movie' | 'tv'; id: number } | null;
 }
 
 export interface RememberedTorrent {

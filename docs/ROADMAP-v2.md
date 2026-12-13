@@ -482,7 +482,14 @@ found:
    whose hint says that the name is sent, as a catalog search sends it;
 4. a frame of the video, then the film glyph.
 
-Built with the torrents' port to version 2's host.
+Built with the torrents' port to version 2's host. Step 3 is built (2026-12-13)
+as the cover lookup, for ordinary files as well as torrents, behind *Look up
+covers* (`docs/rules/catalog.md`, the tenth enforcement point in
+`docs/rules/sources-and-privacy.md`). Step 2 is not: a card on the home screen
+comes from what is on disk with no session running, and reading a file out of
+a torrent that is not fully downloaded means adding it to the session, which
+announces it to the swarm — a network presence the start screen must not cause
+on its own. It stays open for a torrent whose image file is already on disk.
 
 ### Live resize at the display's rate everywhere (waiting on Skathi, 2026-12-03)
 

@@ -973,6 +973,13 @@ fn source_kind(src: &str) -> SourceKind {
     SourceKind::Other
 }
 
+/// Whether `src` is a file on this machine or a torrent (its id, its loopback stream, a magnet):
+/// the two kinds whose name the cover lookup may send (`covers.rs`). A link is the site's own,
+/// and anything else cannot be placed.
+pub(crate) fn is_file_or_torrent(src: &str) -> bool {
+    matches!(source_kind(src), SourceKind::File | SourceKind::Torrent)
+}
+
 /// `/` (or `\\`): the root of the file system, which `path_under` reads as no folder at all — right
 /// for an excluded one, and for an allowed one it would refuse everything. Mirror of `isFsRoot`.
 fn is_fs_root(root: &str) -> bool {

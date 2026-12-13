@@ -24,6 +24,10 @@
     /// fills the slot as a frame does, an upright poster stands whole in the middle of it, over a
     /// blurred copy of itself.
     art: string | null;
+    /// The title the cover lookup found for it (`coverOfTorrent`): its name on the card when the
+    /// catalog names no film (`filmOf` comes first), the release's own name in the line under it.
+    /// Null when none was found, or one is only a question.
+    title?: string | null;
     resume: { name: string; pos: number; dur: number } | null;
     /// Its record as it is now (`torrent/remembered.ts`), read by the start screen rather than taken
     /// from the row: what the catalog said of it is gone from the card the moment the record is.
@@ -40,7 +44,7 @@
     onMenu: (at: { anchor: HTMLElement } | { x: number; y: number }, keyboard: boolean) => void;
   }
 
-  let { row, width, frame, art, resume, record, update, opening, busy, open, onOpen, onMenu }: Props = $props();
+  let { row, width, frame, art, title = null, resume, record, update, opening, busy, open, onOpen, onMenu }: Props = $props();
 
   /// The catalog picture again through the proxy after its CDN address failed (`proxiedImage`).
   /// Kept as the address that failed, so the retry follows whichever proxy road works now.
@@ -57,7 +61,9 @@
   /// What the line under the film's title and the tooltip call the release: the catalog's release
   /// title, which tells two releases of one film apart where their folders share a name.
   const release = $derived(record?.origin?.release?.trim() || own);
-  const name = $derived(film?.title ?? own);
+  /// The catalog's film first, exact and local; then what the cover lookup accepted (`title`).
+  const called = $derived(film?.title ?? title);
+  const name = $derived(called ?? own);
   const done = $derived(resume && resume.dur > 0 ? Math.min(1, resume.pos / resume.dur) : 0);
 
   /// The picture's own size, once it has loaded: its shape is read from it, never from where the
@@ -95,7 +101,7 @@
     data-tip={row.magnet
       ? resume
         ? t('start.torrent_continue_tip', { name: resume.name })
-        : film
+        : called
           ? t('start.torrent_open_named', { name: release })
           : t('start.torrent_open')
       : t('start.torrent_unknown')}
@@ -131,9 +137,9 @@
       {/if}
     </span>
     <span class="tcard-text">
-      <span class="tcard-name" class:film={!!film}>{name}</span>
+      <span class="tcard-name" class:film={!!called}>{name}</span>
       <!-- Called by the film, the release's own name stays on the card: two releases of one film read apart. -->
-      {#if film}<span class="tcard-line cut">{release}</span>{/if}
+      {#if called}<span class="tcard-line cut">{release}</span>{/if}
       {#if opening}
         <!-- Resolving a magnet is a second at best, and the card answers the click at once. -->
         <span class="tcard-line working"><span class="tcard-spin" {@attach spin}></span><span>{t('torrent.resolving')}</span></span>
