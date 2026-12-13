@@ -20,7 +20,7 @@
     toggleLinkPosters,
     whitelistOn,
   } from '$lib/history.svelte';
-  import { refreshTorrents } from '$lib/open.svelte';
+  import { reloadTorrentRows } from '$lib/open.svelte';
   import { DEFAULT_RELAY, relayUrl, setRelayUrl } from '$lib/sync/wire.svelte';
   import SetField from '$lib/components/settings/SetField.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
@@ -165,8 +165,9 @@
   </SettingRow>
   <SettingRow id="set.clear" hint={t('set.clear_hint')}>
     <!-- The torrents' rows are read again: each holds what the cleared record said of it (its film,
-         its feed), which would go on naming it on the start screen until something reloaded them. -->
-    <button class="btn-danger" onclick={() => void clearHistory().then(refreshTorrents)}>{t('set.clear_btn')}</button>
+         its feed), which would go on naming it on the start screen until something reloaded them. Only
+         read again: a clear starts no feed check. -->
+    <button class="btn-danger" onclick={() => void clearHistory().then(reloadTorrentRows)}>{t('set.clear_btn')}</button>
   </SettingRow>
 </div>
 
