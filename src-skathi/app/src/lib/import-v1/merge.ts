@@ -18,7 +18,7 @@
  * that reads one.
  */
 import { pathUnder } from '../format';
-import { hasWhitelist, isPrivateUnder, knownTorrentRoot, sourceKind } from '../privacy';
+import { hasWhitelist, isPrivateUnder, sourceKind } from '../privacy';
 import { FORGOTTEN_KEY, forgottenAt, parseForgotten } from './forgotten';
 
 export const PREFIX = 'frameplayer.';
@@ -463,8 +463,8 @@ export function merge(theirs: Stored, ours: (key: string) => string | null, grou
       if (target && purge(target)) writes[key] = JSON.stringify(target);
     }
   }
-  // Torrents let through for want of their folder are judged once it is known.
-  if (hasWhitelist({ allowed: strings(prefs.allowed) }) && knownTorrentRoot() === null) writes[TORRENT_PENDING_PURGE] = '1';
+  // Torrents let through are judged once the host has said where torrents go.
+  if (hasWhitelist({ allowed: strings(prefs.allowed) })) writes[TORRENT_PENDING_PURGE] = '1';
   return { writes, taken, excluded: added };
 }
 
@@ -491,12 +491,13 @@ function takeFields(target: Json, source: Json, fields: Json): number {
 function whitelistRefuses(prefs: Json): (id: string) => boolean {
   const allowed = strings(prefs.allowed);
   if (!hasWhitelist({ allowed })) return () => false;
-  const rules = { all: false, excluded: [], allowed, links: prefs.allowLinks === true, torrentRoot: knownTorrentRoot() };
-  // A torrent while the torrents' folder has never been learned is not refused here: the import is
-  // its one chance to come over, and the start that merges it runs before the host is asked. It is
-  // private on every read until the folder is known (privacy.ts), and the merge marks the purge
-  // that judges it then (`TORRENT_PENDING_PURGE`).
-  return (id) => (rules.torrentRoot === null && sourceKind(id) === 'torrent' ? false : isPrivateUnder(id, rules));
+  const rules = { all: false, excluded: [], allowed, links: prefs.allowLinks === true, torrentRoot: null };
+  // A torrent is never refused here: the import is its one chance to come over, and the start
+  // that merges it runs before the host is asked where torrents go — the folder written down from
+  // an earlier run may be stale, and refusing by it would lose what an allowed folder keeps. It is
+  // hidden on read while the rules hide it (history.svelte.ts), and the merge marks the purge that
+  // judges it once the host has answered (`TORRENT_PENDING_PURGE`).
+  return (id) => (sourceKind(id) === 'torrent' ? false : isPrivateUnder(id, rules));
 }
 
 /** The first player's mark of a purge to run once the torrents' folder is known (history.svelte.ts). */

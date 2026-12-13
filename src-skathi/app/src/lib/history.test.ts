@@ -444,6 +444,28 @@ describe('allowed folders', () => {
     expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
   });
 
+  it('leaves torrents to the host’s answer in a direct purge too, not to a written-down folder', async () => {
+    persistPosition('/Other/b.mkv', 600, 3600);
+    persistPosition(TORRENT, 600, 3600);
+    history.prefs = { enabled: false, excluded: [], allowed: ['/Movies'] };
+    // Written down before the folder moved into the whitelist, and the host does not answer.
+    setKnownTorrentRoot('/Stale/elsewhere');
+    const dir = torrentDir as unknown as ReturnType<typeof vi.fn>;
+    dir.mockImplementationOnce(async () => {
+      throw new Error('host away');
+    });
+    await refreshTorrentRoot();
+    // The history back on before the host answers: a narrowing purge, which must not use that copy.
+    toggleHistory();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(Object.keys(positionsLoad())).toEqual([TORRENT]);
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBe('1');
+    dir.mockImplementationOnce(async () => ['/Movies/torrents', false]);
+    await refreshTorrentRoot();
+    expect(Object.keys(positionsLoad())).toEqual([TORRENT]);
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
+  });
+
   it('judges a remembered torrent an additional window handed over by its torrent identity', () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
     const hash = '0123456789abcdef0123456789abcdef01234567';

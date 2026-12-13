@@ -134,11 +134,9 @@ export function hasWhitelist(rules: Pick<PrivacyRules, 'allowed'>): boolean {
 }
 
 // ---- Where torrents go ------------------------------------------------------
-// Kept here rather than in history.svelte.ts so the import from version 1 (which history imports)
-// can ask it too without a cycle. Set by the history module once the host has answered, and
-// written down, because the import waiting for a start is merged before the host is asked: with
-// only this run's answer, a whitelist would refuse every torrent the import brings and nothing
-// would bring them again. The folder changes only through the player, which asks again then.
+// Set by the history module once the host has answered, and written down, so a change of folder
+// between runs is seen as one and reads have a folder before the host answers. A deletion never
+// judges by the written-down copy alone: it may be stale (`trustedTorrentRoot` in history.svelte.ts).
 
 /** Where the last answer is written down. A window's own: not handed over by an additional one. */
 export const TORRENT_ROOT_KEY = 'frameplayer.torrentRoot';

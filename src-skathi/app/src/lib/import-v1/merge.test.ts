@@ -197,12 +197,14 @@ describe('the whitelist of this player', () => {
   const ours = { [k('history')]: json({ enabled: true, excluded: [], allowed: ['/Films'] }) };
   const theirs = { [k('positions')]: json({ '/Films/a.mkv': { pos: 1, dur: 2, ts: 3 }, '/Other/b.mkv': { pos: 1, dur: 2, ts: 3 }, [T]: { pos: 1, dur: 2, ts: 3 } }) };
 
-  it('keeps out what lies outside it, and judges a torrent by the torrents folder', () => {
+  it('keeps out files outside it, and lets a torrent through even with a folder written down', () => {
+    // A folder written down in an earlier run may be stale: only the host's answer, after the
+    // merge, may judge torrents.
     setKnownTorrentRoot('/Cache/torrents');
     try {
       const { after } = into(ours, theirs);
-      expect(Object.keys(read(after, 'positions'))).toEqual(['/Films/a.mkv']);
-      expect(after['frameplayer.privacyPurge']).toBeUndefined();
+      expect(Object.keys(read(after, 'positions')).sort()).toEqual(['/Films/a.mkv', T]);
+      expect(after['frameplayer.privacyPurge']).toBe('1');
     } finally {
       setKnownTorrentRoot(null);
     }

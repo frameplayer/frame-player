@@ -845,7 +845,7 @@ async function purgeIfMarked() {
     // is in this run. Unknown, the purge would take every torrent for private; the copy written
     // down may be stale (the host commits a change of folder before the page writes it down).
     // The mark waits for that answer (`refreshTorrentRoot`).
-    if (whitelistOn() && (confirmedRoot === null || confirmedRoot !== knownTorrentRoot())) return;
+    if (whitelistOn() && trustedTorrentRoot() === null) return;
     localStorage.removeItem(PURGE_KEY);
   } catch {
     return;
@@ -887,8 +887,18 @@ function pushPrivatePaths() {
     all: rules.all,
     allowed: [...rules.allowed],
     links: rules.links,
-    torrentRoot: rules.torrentRoot,
+    // The host judges torrents only by a folder it confirmed in this run: it purges by that copy
+    // (`forget_private_thumbs`), and a written-down one may be stale. Until then, under a
+    // whitelist, it refuses new torrent frames and keeps the old ones.
+    torrentRoot: trustedTorrentRoot(),
   }).catch(() => {});
+}
+
+/// The torrents' folder a deletion may judge by: the written-down one once the host has confirmed
+/// it in this run (`refreshTorrentRoot`), none before. Reads and the refusal of new records take
+/// the written-down copy, where a stale value can only hide or refuse; a deletion cannot be undone.
+function trustedTorrentRoot(): string | null {
+  return confirmedRoot !== null && confirmedRoot === knownTorrentRoot() ? confirmedRoot : null;
 }
 
 /// Mirror of the Rust `is_private` check (privacy.ts): excluded folders, then the
@@ -941,8 +951,12 @@ export async function refreshTorrentRoot() {
   const newlyConfirmed = confirmedRoot !== root;
   confirmedRoot = root;
   if (root === was) {
-    // The written-down folder confirmed: a purge marked while waiting for that runs now.
-    if (newlyConfirmed) await purgeIfMarked();
+    // The written-down folder confirmed: the host may judge by it now, and a purge marked while
+    // waiting for that runs.
+    if (newlyConfirmed) {
+      pushPrivatePaths();
+      await purgeIfMarked();
+    }
     return;
   }
   setKnownTorrentRoot(root);
@@ -2270,8 +2284,9 @@ export async function toggleAllowLinks() {
 const TORRENT_PROBE = 'torrent:0000000000000000000000000000000000000000/0';
 
 async function purgePrivate() {
-  const rules = { ...privacyRules(), all: false };
-  // A torrent under a whitelist waits for the torrents' folder: deleted then, if it is outside.
+  const rules = { ...privacyRules(), all: false, torrentRoot: trustedTorrentRoot() };
+  // A torrent under a whitelist waits for the torrents' folder, as the host confirms it in this
+  // run (`trustedTorrentRoot`): deleted then, if it is outside.
   // The mark is written first, whatever is stored: the host's caches may hold a torrent's frames
   // that no store here names, and a first answer arriving during the host's sweep must find it.
   const doomed = (id: string) => doomedNow(id, rules);
