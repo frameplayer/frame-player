@@ -13,7 +13,7 @@ vi.mock('$host/new-window', async (orig) => ({
 }));
 
 import { keepGuestChanges } from './guest-save';
-import { history, rememberLink } from './history.svelte';
+import { history, rememberLink, removeAllowedFolder, toggleAllowLinks } from './history.svelte';
 import { setKnownTorrentRoot } from './privacy';
 
 const LINKS = 'frameplayer.links';
@@ -66,5 +66,28 @@ describe('a links list a guest handed over whole', () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'], allowLinks: true };
     localStorage.setItem(LINKS, JSON.stringify(['https://example.com/a']));
     expect(localStorage.getItem(LINKS)).not.toContain('example.com/b');
+  });
+
+  it('stays deleted through the switch going off, on again and a folder taken away', async () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/A', '/B'], allowLinks: true };
+    localStorage.setItem(LINKS, JSON.stringify([]));
+    pending.push(
+      JSON.stringify({
+        n: 3,
+        stores: [],
+        lists: [LINKS],
+        recent: { keys: [], cleared: 'frameplayer.recentCleared' },
+        changes: [{ k: LINKS, v: JSON.stringify(['https://example.com/c']) }],
+      }),
+    );
+    await keepGuestChanges();
+    expect(localStorage.getItem(LINKS)).toContain('example.com/c');
+    await toggleAllowLinks(); // off: the purge deletes the link
+    expect(localStorage.getItem(LINKS)).not.toContain('example.com/c');
+    await toggleAllowLinks(); // on again
+    await removeAllowedFolder('/B'); // a narrowing: another purge, another write of the list
+    expect(history.prefs.allowLinks).toBe(true);
+    expect(history.prefs.allowed).toEqual(['/A']);
+    expect(localStorage.getItem(LINKS)).not.toContain('example.com/c');
   });
 });
