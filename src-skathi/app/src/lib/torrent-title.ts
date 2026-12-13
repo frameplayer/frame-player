@@ -5,7 +5,7 @@
  * files, not for people. A torrent opened from the catalog remembers the title it was found under
  * (`origin`, `torrent/remembered.ts`), and that is the film's own name, in the language the catalog
  * spoke: the card is called that (a season's number goes in the line under it), and the release's
- * name stays where a look at the card can still find it (its tooltip). A torrent that came any other way (a pasted
+ * name stays on the card under it and in its tooltip. A torrent that came any other way (a pasted
  * magnet, a feed) has nothing better than its own name, which stays.
  *
  * Pure.
@@ -17,8 +17,19 @@ import type { RememberedTorrent } from './torrent/remembered';
 export function filmOf(row: Pick<TorrentRow, 'known'>): { title: string; season: number | null } | null {
   const origin = row.known?.origin;
   const title = origin?.title?.trim();
-  if (!origin || !title) return null;
+  if (!origin || !title || !namesFilm(origin)) return null;
   return { title, season: typeof origin.season === 'number' && origin.season > 0 ? origin.season : null };
+}
+
+/**
+ * Whether an origin's title is a film's name rather than the viewer's typed text: the keyless search
+ * (no metadata service) remembers the query as both titles with no year. An origin from before
+ * `picked` was kept is told by that shape; a picked title with no year and one name for both is
+ * rare, and its card keeps the release's name, as before this module.
+ */
+function namesFilm(origin: NonNullable<RememberedTorrent['origin']>): boolean {
+  if (origin.picked !== undefined) return origin.picked;
+  return !(origin.year === null && origin.title === origin.original);
 }
 
 /** The words a search of the start screen finds a torrent by: the film's names and the torrent's own. */

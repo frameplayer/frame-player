@@ -25,6 +25,13 @@ describe('what a torrent is called', () => {
     expect(filmOf({ known: null })).toBeNull();
   });
 
+  it('is not the typed text of a search made without the metadata service', () => {
+    expect(filmOf({ known: known({ title: '1080p', original: '1080p', picked: false }) })).toBeNull();
+    // An origin from before `picked` was kept, told by its shape.
+    expect(filmOf({ known: known({ title: '1080p', original: '1080p' }) })).toBeNull();
+    expect(filmOf({ known: known({ title: 'Прокси', original: 'Прокси', picked: true }) })?.title).toBe('Прокси');
+  });
+
   it('is found by a search under the film’s names as well as its own', () => {
     expect(torrentWords({ known: known({ title: 'Прокси', original: 'En nombre de otro' }), name: 'Proxies.2026.mkv' })).toBe('Прокси En nombre de otro Proxies.2026.mkv');
     expect(torrentWords({ known: null, name: null })).toBe('');

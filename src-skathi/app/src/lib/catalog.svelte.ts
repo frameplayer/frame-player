@@ -966,6 +966,7 @@ export async function playRelease(release: Release, close: () => void) {
       season,
       quality: release.quality,
       release: release.title,
+      picked: !!picked,
       // The torrent's card shows these until a frame of the film is kept (`catalogArt`). Without a
       // title picked (the keyless search) there are none, said as nulls: an absent pair would read
       // as an older origin and send the viewer's typed text to the metadata service later.

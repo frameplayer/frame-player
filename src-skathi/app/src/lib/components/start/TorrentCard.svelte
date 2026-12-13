@@ -125,7 +125,9 @@
       {/if}
     </span>
     <span class="tcard-text">
-      <span class="tcard-name">{name}</span>
+      <span class="tcard-name" class:film={!!film}>{name}</span>
+      <!-- Called by the film, the release's own name stays on the card: two releases of one film read apart. -->
+      {#if film}<span class="tcard-line cut">{own}</span>{/if}
       {#if opening}
         <!-- Resolving a magnet is a second at best, and the card answers the click at once. -->
         <span class="tcard-line working"><span class="tcard-spin" {@attach spin}></span><span>{t('torrent.resolving')}</span></span>
@@ -270,6 +272,11 @@
     font-size: 13.5px;
     line-height: 18px;
     font-weight: 500;
+  }
+
+  /* One line when called by the film: the release's name takes the line the title gave up. */
+  .tcard-name.film {
+    white-space: nowrap;
   }
 
   .tcard-line {

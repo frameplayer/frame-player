@@ -48,6 +48,10 @@ export interface CatalogOrigin {
   /// The release's own title, which is what the name comparison runs against —
   /// `name` on the torrent is the folder's and says far less.
   release: string;
+  /// Whether the viewer picked a title: false when the release came from the keyless search, whose
+  /// `title` and `original` are the typed text (`playRelease`), not a film's name. Absent in an
+  /// origin written before this was kept (`filmOf` tells those apart by their shape).
+  picked?: boolean;
   /// The title's pictures on TMDB (paths, `/abc.jpg`), for the torrent's card on the start screen
   /// until a frame of the film is kept (`card-art.svelte.ts`): written when the release is opened
   /// from a title's page, looked up once for a torrent opened before that (`setOriginArt`). Null:
