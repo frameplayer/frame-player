@@ -47,16 +47,28 @@ export interface TorrentRow extends TorrentOnDisk {
 
 export async function listTorrents(): Promise<TorrentRow[]> {
   const disk = await torrentList<TorrentOnDisk[]>().catch(() => [] as TorrentOnDisk[]);
-  return disk.map((d) => {
-    const known = d.info_hash ? rememberedTorrent(d.info_hash) : null;
-    const name = known?.name ?? d.name ?? (d.info_hash ? null : d.folder);
-    return {
-      ...d,
-      known,
-      name,
-      magnet: known?.magnet ?? (d.info_hash ? magnetFor(d.info_hash, name) : null),
-    };
-  });
+  return disk.map(toRow);
+}
+
+/**
+ * The rows read again after their records may have gone (clearing the history). A failed read of
+ * the disk keeps the rows on screen rather than emptying the list, each joined again to what the
+ * record says now, so nothing the clear erased (a film, a feed, a magnet) comes back with them.
+ */
+export async function relistTorrents(rows: readonly TorrentRow[]): Promise<TorrentRow[]> {
+  const disk = await torrentList<TorrentOnDisk[]>().catch(() => null);
+  return (disk ?? rows.map(({ folder, path, info_hash, size, name }) => ({ folder, path, info_hash, size, name }))).map(toRow);
+}
+
+function toRow(d: TorrentOnDisk): TorrentRow {
+  const known = d.info_hash ? rememberedTorrent(d.info_hash) : null;
+  const name = known?.name ?? d.name ?? (d.info_hash ? null : d.folder);
+  return {
+    ...d,
+    known,
+    name,
+    magnet: known?.magnet ?? (d.info_hash ? magnetFor(d.info_hash, name) : null),
+  };
 }
 
 /**

@@ -82,6 +82,7 @@ export {
   DELETE_STUCK,
   forgetTorrent,
   listTorrents,
+  relistTorrents,
   torrentIsPlaying,
   torrentPositions,
   torrentResume,
