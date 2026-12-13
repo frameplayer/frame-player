@@ -4389,7 +4389,9 @@ is added once it exists. The cover goes with the first page frame at least 33 ms
 page's first placement at the new size, or with the first page frame 400 ms or more after it went up (`JUMP_HOLD`):
 both are looked at on the page's frames, as entry 80's hold is. A page with nothing to change may present no frame
 after the one that placed it, so a timer of the host's, armed by the page's call just before the switch
-(`fs_direct`), also takes the cover down once it has been up `JUMP_HOLD` (`ground_expire`). It also goes at once
+(`fs_direct`), also takes the cover down once it has been up `JUMP_HOLD` (`ground_expire`); it watches the whole
+switch, every cover raised by its changes, and afterwards withdraws the page's word (`ground_disarm`), so no cover
+goes up with nobody watching it. It also goes at once
 when the page says the start screen is gone (`set_ground` with no colour). Taking it away at that placement, as entry 80
 does, left the old frame for 2 more desktop frames in one way in of three. Skathi commits the composition right
 after `Present`, but the first frame after `ResizeBuffers` reached the screen two compositions after the commit.

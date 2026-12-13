@@ -1183,7 +1183,8 @@ pub const GROUND_DEADLINE: Duration = Duration::from_millis(450);
 /// How long the page's word that a direct switch comes (`ground_direct`) stands: the switch follows it at once,
 /// and an animated way out, the one other fullscreen change made with `ground` set, never has it.
 const GROUND_ARMED: Duration = Duration::from_millis(500);
-/// How long after `GROUND_DEADLINE` app.rs `fs_direct`'s timer still looks for a cover that is not up yet.
+/// How long after `GROUND_DEADLINE` app.rs `fs_direct`'s timer still watches for a cover (a first one late, or
+/// another raised by a later change of the same switch); then it disarms (`ground_disarm`).
 pub const GROUND_WATCH: Duration = Duration::from_millis(1500);
 
 /// What `ground_expire` found.
@@ -1510,8 +1511,22 @@ impl SkVisual {
 
     /// The page is about to switch the window directly (app.rs `fs_direct`): the resize that follows may raise the
     /// start screen's cover (`ground_direct`).
-    pub fn ground_arm(&mut self) {
-        self.ground_direct = Some(Instant::now());
+    pub fn ground_arm(&mut self) -> Instant {
+        let at = Instant::now();
+        self.ground_direct = Some(at);
+        at
+    }
+
+    /// app.rs `fs_direct`'s timer is done watching the switch it was started for (`at`, from `ground_arm`): no
+    /// cover may go up after it, as nothing would take it down on an idle page. A later word (a newer switch, with
+    /// its own timer) is left alone. `false` while a cover is still up (raised since the timer last looked): the
+    /// timer waits that one out too.
+    pub fn ground_disarm(&mut self, at: Instant) -> bool {
+        if self.ground_direct == Some(at) {
+            self.ground_direct = None;
+            self.ground_jump = None;
+        }
+        self.grounded.is_none()
     }
 
     /// FPUI_FS_ANIM, leaving: the window is still fullscreen; the visual shrinks to where it was before

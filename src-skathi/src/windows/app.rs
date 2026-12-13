@@ -600,26 +600,32 @@ impl MpvModule {
     /// its own limits are looked at on page frames, and an idle page may present none after the one that placed it.
     pub fn fs_direct(&self, on: bool) {
         let visual = self.core.sk_visual.clone();
-        {
+        let armed = {
             let mut v = visual.lock().unwrap();
             if on {
                 v.fs_forget();
             }
-            v.ground_arm();
-        }
+            v.ground_arm()
+        };
         std::thread::spawn(move || {
             std::thread::sleep(mpv::GROUND_DEADLINE);
             // The cover goes up with the window's new rect, a moment after this call, and the switch may come later
-            // still (the host's queue): until `GROUND_WATCH` is over, a cover not up yet is looked for again, and one
-            // up is waited out for what is left of its hold. The lock is taken for each look only, never across a
-            // sleep (a temporary in `match`'s head would hold it through the arm).
+            // still (the host's queue); one switch can also send more than one change, each able to raise it again.
+            // So until `GROUND_WATCH` is over, every cover up is waited out for what is left of its hold and taken
+            // down, and one not up is looked for again; then the word is withdrawn, so that no cover goes up with
+            // nobody watching it. The lock is taken for each look only, never across a sleep (a temporary in
+            // `match`'s head would hold it through the arm).
             let t0 = std::time::Instant::now();
             loop {
                 let state = unsafe { visual.lock().unwrap().ground_expire() };
                 match state {
                     mpv::Ground::Left(left) => std::thread::sleep(left),
-                    mpv::Ground::Absent if t0.elapsed() < mpv::GROUND_WATCH => std::thread::sleep(std::time::Duration::from_millis(50)),
-                    _ => break,
+                    _ if t0.elapsed() < mpv::GROUND_WATCH => std::thread::sleep(std::time::Duration::from_millis(50)),
+                    _ => {
+                        if visual.lock().unwrap().ground_disarm(armed) {
+                            break;
+                        }
+                    }
                 }
             }
         });
