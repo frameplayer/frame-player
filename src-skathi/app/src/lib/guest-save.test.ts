@@ -210,6 +210,18 @@ describe('a setting a guest changed, against the memory of the window that keeps
     expect(JSON.parse(held.reassert('prefs', JSON.stringify({ old: 1, kept: 3 }))!)).toEqual({ kept: 3 });
   });
 
+  it('gives way for good once that window writes the guest\'s value itself', () => {
+    // A guest turns something off; this window, still showing it on, turns it off and on again.
+    const held = new GuestValues();
+    held.note({ k: 'frameplayer.hatOff', v: '2026' }, null);
+    expect(held.reassert('frameplayer.hatOff', '2026')).toBeUndefined();
+    expect(held.reassert('frameplayer.hatOff', null)).toBeUndefined();
+    const prefs = new GuestValues();
+    prefs.note({ k: 'frameplayer.seek', e: { wheelStep: 10 }, r: [] }, JSON.stringify({ wheelStep: 5 }));
+    expect(prefs.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 10 }))).toBeUndefined();
+    expect(prefs.reassert('frameplayer.seek', JSON.stringify({ wheelStep: 5 }))).toBeUndefined();
+  });
+
   it('remembers the value the window had before the first of several changes', () => {
     const held = new GuestValues();
     held.note({ k: 'frameplayer.volume', v: '40' }, '70');

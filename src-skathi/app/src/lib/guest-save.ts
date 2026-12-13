@@ -267,8 +267,9 @@ export class GuestValues {
     if (held.whole) {
       const { stale, value } = held.whole;
       const now = written ?? undefined;
-      if (now === value) return undefined;
       if (now === stale) return value ?? null;
+      // Another value, or the guest's own written from this window: either way its memory has
+      // moved on, so the stale value written later is a change of its own, not a rewrite.
       this.held.delete(key);
       return undefined;
     }
@@ -281,7 +282,10 @@ export class GuestValues {
     for (const [id, entry] of held.entries) {
       const { stale, value } = entry;
       const now = id in map ? JSON.stringify(map[id]) : undefined;
-      if (now === value) continue;
+      if (now === value) {
+        held.entries.delete(id);
+        continue;
+      }
       if (entry.unsaid && now !== undefined) {
         // The first time this window writes an entry the storage did not have: what it writes
         // is what its memory had all along (a default), not a change, and is the stale value
