@@ -101,7 +101,14 @@ pub fn ownership(exe: &str) -> Ownership {
     // first, then the extensions' defaults, then the marker. One stopped between the two looks
     // complete by the commands alone, so "all" also needs this executable's marker at [`SCHEME`].
     let marked = CURRENT_USER.open(MARKERS).and_then(|k| k.get_string(exe)).as_deref() == Ok(SCHEME);
+    // A `magnet:` candidacy left behind by a take-back that could not remove it is still ours to
+    // remove: it counts, or the caller would read "none" and never try again.
+    let magnet_left = CURRENT_USER
+        .open(format!("{}\\shell\\open\\command", classes(MAGNET_PROG_ID)))
+        .and_then(|k| k.get_string(""))
+        .is_ok_and(|c| c.eq_ignore_ascii_case(&command));
     match ours {
+        0 if magnet_left => Ownership::Some,
         0 => Ownership::None,
         n if n == total && marked => Ownership::All,
         _ => Ownership::Some,

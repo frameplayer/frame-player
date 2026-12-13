@@ -237,9 +237,12 @@ export async function resolveTitle(
   if (!isNetworkSource(src) || isPrivatePath(src)) return null;
   const known = titleFor(src);
   if (known && !standIn(known)) return known;
+  // A clear while the site answers drops the answer from the store, not from the caller: the
+  // viewer still sees the title, it just is not kept past a clear that came after the question.
+  const clearsBefore = historyClears();
   const title = await oembedTitle({ url: src }).catch(() => null);
   if (!title || standIn(title)) return null;
-  rememberTitle(src, title);
+  if (historyClears() === clearsBefore) rememberTitle(src, title);
   return title;
 }
 

@@ -645,3 +645,12 @@ review of PR #218 found these in both; version 2 has them fixed, version 1 does 
 **Check before porting.** Version 2's tests (`announce.rs` `a_body_without_length_stops_at_the_limit`,
 `a_redirect_is_not_followed`; `announce.test.ts`) carried over; version 1's own `postVideo` playback
 path does not have version 2's history mark and needs none.
+
+## 21. Sound output: the Windows default device under mpv's id
+
+`src-tauri/src/audio_output.rs` reports the default endpoint by `IMMDevice::GetId`, which reads
+`{0.0.0.00000000}.{GUID}`; mpv's device list drops the `{0.0.0.00000000}.` part, and the page keys a
+device's latency offset by mpv's form. The same speaker therefore has two keys, one when playback is
+left on the default device and one when it is picked by name, and switching between the two loses the
+saved offset. Version 2 strips the prefix before reporting (`audio_output.rs` `mpv_id`, with the test
+`endpoint_ids_take_mpvs_form`). An offset already saved under the long key is not carried over.

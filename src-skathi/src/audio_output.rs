@@ -68,6 +68,18 @@ fn remember(now: &Option<AudioOutput>) -> bool {
     changed
 }
 
+/// A WASAPI endpoint id as mpv's device list carries it: mpv drops the `{0.0.0.00000000}.` every
+/// render endpoint's id starts with, and the page keys a device's offset by mpv's form, so the
+/// default device and the same device chosen by name must give one key. Any other id is kept.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn mpv_id(id: String) -> String {
+    const PREFIX: &str = "{0.0.0.00000000}.";
+    match id.get(..PREFIX.len()) {
+        Some(head) if head.eq_ignore_ascii_case(PREFIX) => id[PREFIX.len()..].to_string(),
+        _ => id,
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod platform {
     use super::AudioOutput;
@@ -182,7 +194,7 @@ mod platform {
                 let raw = device.GetId().ok()?;
                 let id = raw.to_string().ok();
                 CoTaskMemFree(Some(raw.0 as *const _));
-                let id = id?;
+                let id = super::mpv_id(id?);
                 let name = device
                     .OpenPropertyStore(STGM_READ)
                     .ok()
@@ -214,6 +226,15 @@ mod tests {
         assert!(remember(&device("b")));
         assert!(remember(&None));
         assert!(!remember(&None));
+    }
+
+    /// The default endpoint and the same endpoint picked from mpv's list give one id.
+    #[test]
+    fn endpoint_ids_take_mpvs_form() {
+        let guid = "{8b4a3c3e-0000-4000-8000-000000000001}";
+        assert_eq!(mpv_id(format!("{{0.0.0.00000000}}.{guid}")), guid);
+        assert_eq!(mpv_id(guid.to_string()), guid);
+        assert_eq!(mpv_id("BuiltInSpeakerDevice".into()), "BuiltInSpeakerDevice");
     }
 
     /// The system's own answer, on a machine with a sound device (a CI runner may have none, and
