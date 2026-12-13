@@ -12,24 +12,32 @@ const remembered: TorrentRow = {
   path: `/cache/${HASH}`,
   info_hash: HASH,
   size: 1,
-  name: 'A.Film.2026.1080p',
+  name: 'Remembered.Name.2026',
+  diskName: 'A.Film.2026.1080p',
   known: {
     infoHash: HASH,
     magnet: 'magnet:?xt=urn:btih:remembered',
-    name: 'A.Film.2026.1080p',
+    name: 'Remembered.Name.2026',
     videos: 1,
     at: 0,
     feed: { url: 'https://feed.example/rss', item: 'x' },
   },
   magnet: 'magnet:?xt=urn:btih:remembered',
 };
-const loose: TorrentRow = { folder: 'loose', path: '/cache/loose', info_hash: null, size: 2, name: 'loose', known: null, magnet: null };
+const loose: TorrentRow = { folder: 'loose', path: '/cache/loose', info_hash: null, size: 2, name: 'loose', diskName: 'loose', known: null, magnet: null };
 
 describe('the torrent rows after the history is cleared', () => {
-  it('are the same rows, without the record and its saved magnet', () => {
+  it('are the same rows, without the record, its saved magnet and its name', () => {
     const [row, other] = withoutRecords([remembered, loose]);
-    expect(row).toEqual({ ...remembered, known: null, magnet: `magnet:?xt=urn:btih:${HASH}&dn=A.Film.2026.1080p` });
+    expect(row).toEqual({ ...remembered, known: null, name: 'A.Film.2026.1080p', magnet: `magnet:?xt=urn:btih:${HASH}&dn=A.Film.2026.1080p` });
+    expect(row.magnet).not.toContain('Remembered');
     expect(other).toEqual(loose);
+  });
+
+  it('are called by no name where the disk has none', () => {
+    const [row] = withoutRecords([{ ...remembered, diskName: null }]);
+    expect(row.name).toBeNull();
+    expect(row.magnet).toBe(`magnet:?xt=urn:btih:${HASH}`);
   });
 
   it('leave the list they came from as it was', () => {

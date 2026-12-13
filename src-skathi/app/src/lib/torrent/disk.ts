@@ -31,6 +31,9 @@ export interface TorrentRow extends TorrentOnDisk {
   /// itself, else the folder — which for anything this build wrote is an info
   /// hash, hence the fallback label in the UI.
   name: string | null;
+  /// The name the disk gives without the record (its cached metadata, else a folder that is not an
+  /// info hash): what the row is called once the record is erased (`withoutRecords`).
+  diskName: string | null;
   /// The magnet to reopen this row with, or null when there is nothing to go
   /// on and it can only be measured and deleted.
   ///
@@ -49,11 +52,13 @@ export async function listTorrents(): Promise<TorrentRow[]> {
   const disk = await torrentList<TorrentOnDisk[]>().catch(() => [] as TorrentOnDisk[]);
   return disk.map((d) => {
     const known = d.info_hash ? rememberedTorrent(d.info_hash) : null;
-    const name = known?.name ?? d.name ?? (d.info_hash ? null : d.folder);
+    const diskName = d.name ?? (d.info_hash ? null : d.folder);
+    const name = known?.name ?? diskName;
     return {
       ...d,
       known,
       name,
+      diskName,
       magnet: known?.magnet ?? (d.info_hash ? magnetFor(d.info_hash, name) : null),
     };
   });
@@ -61,8 +66,8 @@ export async function listTorrents(): Promise<TorrentRow[]> {
 
 /**
  * The rows as the inventory last published them, without what clearing the history erased: the
- * remembered record (the catalog's film, the feed, the saved magnet), the magnet made again from
- * the info hash as a row with no record gets it. Nothing is read, from disk or anywhere else, so
+ * remembered record (the catalog's film, the feed, the saved magnet, the remembered name), the name
+ * the disk's own and the magnet made again from the info hash, as a row with no record gets them. Nothing is read, from disk or anywhere else, so
  * the rows stay exactly the ones the list holds and no later or earlier read is raced.
  *
  * Pure.
@@ -71,7 +76,9 @@ export function withoutRecords(rows: readonly TorrentRow[]): TorrentRow[] {
   return rows.map((row) => ({
     ...row,
     known: null,
-    magnet: row.info_hash ? magnetFor(row.info_hash, row.name) : row.magnet,
+    // The disk's name, not the record's: the record's would stay on the card and in the magnet.
+    name: row.diskName,
+    magnet: row.info_hash ? magnetFor(row.info_hash, row.diskName) : row.magnet,
   }));
 }
 
