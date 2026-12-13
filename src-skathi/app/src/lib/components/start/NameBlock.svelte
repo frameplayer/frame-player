@@ -7,7 +7,9 @@
   import { locale, t } from '$lib/i18n.svelte';
   import { supportUrl } from '$lib/links';
   import { withKey } from '$lib/keys.svelte';
+  import { holidayHat } from '$lib/holiday-hat.svelte';
   import Glyph from './Glyph.svelte';
+  import HolidayHat from './HolidayHat.svelte';
   import NewsBadge from './NewsBadge.svelte';
 
   interface Props {
@@ -43,7 +45,12 @@
   <div class="name-news">
     {#if news}<NewsBadge {...news} />{/if}
   </div>
-  <h1>{APP_NAME}</h1>
+  <!-- In season the name's last character, the "2", carries the holiday hat (holiday-hat.ts). -->
+  {#if holidayHat.worn}
+    <h1>{APP_NAME.slice(0, -1)}<span class="hat-digit">{APP_NAME.slice(-1)}<HolidayHat /></span></h1>
+  {:else}
+    <h1>{APP_NAME}</h1>
+  {/if}
   <p class="name-hint">{t(first ? 'start.empty_hint' : 'start.hint')}</p>
   <div class="ways">
     <button class="way first" data-tip={withKey(t('start.open'), 'open_file')} data-tip-below onclick={onOpenFile}>
@@ -119,6 +126,11 @@
     line-height: 48px;
     font-weight: 600;
     white-space: nowrap;
+  }
+
+  .hat-digit {
+    position: relative;
+    display: inline-block;
   }
 
   .name-block.mid.left h1 {

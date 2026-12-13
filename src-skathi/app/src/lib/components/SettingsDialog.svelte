@@ -56,6 +56,7 @@
   import { ACTIONS, actionLabel, actionMatches, chordLabel, chordsOf, type ActionId } from '$lib/keys.svelte';
   import { appearance } from '$lib/appearance.svelte';
   import { catalog } from '$lib/catalog.svelte';
+  import { holidayHat } from '$lib/holiday-hat.svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
   import { IS_MAC } from '$lib/platform';
   import { portable } from '$lib/portable.svelte';
@@ -216,6 +217,9 @@
         return IS_MAC || !isGuestWindow;
       case 'updates':
         return !isGuestWindow;
+      // The holiday hat's switch is there only in season (holiday-hat.ts).
+      case 'holiday':
+        return holidayHat.season !== null;
     }
   }
 

@@ -11,6 +11,7 @@ import { installBenchPhases, installCycle, installPausedSeq, installPoke, instal
 import { installFsAt, installFsLoop, installFsRoundtrip } from '../dev/fullscreen';
 import { installGlassDrive } from '../dev/glass-drive';
 import { installGlassPlay } from '../dev/glass-play';
+import { installHatDate } from '../dev/hat-date';
 import { installMenuDrive } from '../dev/menu-drive';
 import { installCounters, installSeekHold, installStep } from '../dev/mpv';
 import { installRzProbe } from '../dev/rz-probe';
@@ -90,6 +91,12 @@ try {
   installSeekbarDriversWindows();
   installSeekbarDriversMac();
   installCycle();
+} catch {
+  /* a host without the call */
+}
+// Its own block: a driver above that ends the steps must not leave the hat on today's date.
+try {
+  installHatDate();
 } catch {
   /* a host without the call */
 }

@@ -1237,6 +1237,8 @@ export const zh = {
   'prev.torrent_3': '夏日花园 合集',
   'set.home_layout_classic_desc': '与版本 1 相同：名称、按钮、横排、种子',
   'set.home_layout_preview': '主页将是这样',
+  'set.holiday_hat': '节日帽',
+  'set.holiday_hat_hint': '戴在主页名称的“2”上，显示到 1 月 7 日。关闭后，将于 {year} 年 12 月 20 日再次出现。',
   'set.excluded': '已排除的文件夹',
   'set.excluded_hint': '这些文件夹中的文件不会保存任何记录：没有播放位置，没有缩略图，也没有用于更新后恢复播放的快照。添加文件夹时还会清除已为其记录的内容，此操作无法撤销。',
   'set.excluded_remove': '从排除列表中移除',

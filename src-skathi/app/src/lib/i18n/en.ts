@@ -1326,6 +1326,8 @@ export const en = {
   'prev.torrent_3': 'Summer Garden — Collection',
   'set.home_layout_classic_desc': 'As in version 1: the name, the buttons, the rail, torrents under it',
   'set.home_layout_preview': 'How the home screen will look',
+  'set.holiday_hat': 'Holiday hat',
+  'set.holiday_hat_hint': 'On the “2” of the name on the home screen, until 7 January. Turned off, it comes back on 20 December {year}.',
   'set.excluded': 'Excluded folders',
   'set.excluded_hint':
     'Nothing is stored for files inside them: no position, no previews, no snapshot for restoring after an update. Adding a folder also erases what was already recorded for it — this cannot be undone.',

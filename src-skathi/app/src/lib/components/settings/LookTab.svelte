@@ -12,6 +12,7 @@
   import { DIGITS_CHOICES, FACES, FACE_NAME } from '$lib/face';
   import { setDigits, setFace, typeface } from '$lib/face.svelte';
   import { t } from '$lib/i18n.svelte';
+  import { holidayHat, setHatWorn } from '$lib/holiday-hat.svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
   import {
     SEEKBAR_THICKNESS,
@@ -169,6 +170,16 @@
   <SettingRow id="set.home_layout" hint={t('set.home_layout_hint')}>
     {#snippet below()}<HomeLayoutCards />{/snippet}
   </SettingRow>
+  <!-- Only in season (holiday-hat.ts): outside it there is nothing to switch. Off holds for this
+       season, and the hint says when the hat comes back. -->
+  {#if holidayHat.season !== null}
+    <SwitchRow
+      id="set.holiday_hat"
+      hint={t('set.holiday_hat_hint', { year: holidayHat.season + 1 })}
+      on={holidayHat.worn}
+      onclick={() => setHatWorn(!holidayHat.worn)}
+    />
+  {/if}
 </div>
 
 <style>
