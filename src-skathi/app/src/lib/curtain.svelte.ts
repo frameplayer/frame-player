@@ -51,6 +51,14 @@ export const LIFT_MS = 200;
 /// painted once, not when it was written.
 const FRAME_MS = 20;
 
+/// Wait for the whole fade even where the dark came at once (`present`): the
+/// old wait, for measuring against (`FPUI_GLASS_CURTAIN_WAIT=fade`, dev/open-timing.ts).
+let waitWholeFade = false;
+
+export function setCurtainWaitsWholeFade(on: boolean) {
+  waitWholeFade = on;
+}
+
 /// A file that is open and has shown no picture by now is not going to be
 /// waited for in the dark.
 export const NO_PICTURE_MS = 700;
@@ -100,9 +108,17 @@ let undrawTimer: ReturnType<typeof setTimeout> | undefined;
  * make — it used to decide the rest of the session, and the very first call,
  * made at launch to put a reloaded page's picture back, turned the native fade
  * off before it had been tried once.
+ *
+ * Answers whether the change runs over `ms` (a fade) or is on the screen at
+ * the next frame (a cut). The fill put up only now, after the native fade was
+ * refused, is a cut: it is created with the class it ends at, and an element
+ * that appears gets no transition. That is every dark on a Mac today — version
+ * 2's host has no native video view to fade (`host/unavailable.ts`) — so the
+ * old picture went black in one frame there and the 80 ms waited for a fade
+ * were black too (KNOWN-ISSUES 111).
  */
-function present() {
-  if (!IS_MAC) return;
+function present(): Promise<'fade' | 'cut'> {
+  if (!IS_MAC) return Promise.resolve('fade');
   clearTimeout(undrawTimer);
   if (curtain.drawn) {
     // The web view made this dark and it is the one to lift it; the next one
@@ -112,12 +128,16 @@ function present() {
         if (!curtain.on) curtain.drawn = false;
       }, curtain.ms + FRAME_MS);
     }
-    return;
+    return Promise.resolve('fade');
   }
   const dark = curtain.on;
-  void windowVideoFade({ to: dark ? 0 : 1, ms: curtain.ms }).catch(() => {
-    if (dark && curtain.on) curtain.drawn = true;
-  });
+  return windowVideoFade({ to: dark ? 0 : 1, ms: curtain.ms }).then(
+    () => 'fade' as const,
+    () => {
+      if (dark && curtain.on) curtain.drawn = true;
+      return 'cut' as const;
+    },
+  );
 }
 
 /// The file the curtain came down for is open. Until it is, a picture that
@@ -138,7 +158,7 @@ export function initCurtain(page: { loading: () => boolean }) {
   loading = page.loading;
   // The picture's opacity is the window's and outlives the page: a reload with
   // the dark down would come back to a film nobody can see.
-  present();
+  void present();
 }
 
 function pictureShowing(): boolean {
@@ -153,7 +173,8 @@ function armCap() {
   }, CAP_MS);
 }
 
-function lower() {
+/// Down, and how: no picture to cover (`null`), or the way `present` makes the dark.
+function lower(): Promise<'fade' | 'cut'> | null {
   const showing = pictureShowing();
   curtain.ms = showing ? RAISE_MS : 0;
   curtain.on = true;
@@ -166,8 +187,8 @@ function lower() {
   curtain.bare = !showing && !loading();
   clearTimeout(bareTimer);
   if (curtain.bare) bareTimer = setTimeout(() => (curtain.bare = false), BARE_MAX_MS);
-  present();
-  return showing;
+  const how = present();
+  return showing ? how : null;
 }
 
 /**
@@ -175,15 +196,19 @@ function lower() {
  *
  * Awaited by whoever is about to hand mpv the next file: a fade that is still
  * on its way when the new frame arrives covers nothing. With no picture on
- * screen there is nothing to fade from and it is down at once.
+ * screen there is nothing to fade from and it is down at once; a dark that came
+ * as a cut (`present`) is down once it has been painted.
  */
 export function raiseCurtain(): Promise<void> {
   armed = false;
   clearTimeout(pictureTimer);
   armCap();
   if (curtain.on) return Promise.resolve();
-  if (!lower()) return Promise.resolve();
-  return new Promise((done) => setTimeout(done, RAISE_MS + FRAME_MS));
+  const how = lower();
+  if (!how) return Promise.resolve();
+  return how.then(
+    (made) => new Promise((done) => setTimeout(done, (made === 'fade' || waitWholeFade ? RAISE_MS : 0) + FRAME_MS)),
+  );
 }
 
 /**
@@ -246,5 +271,5 @@ export function liftCurtain(ms = LIFT_MS) {
   if (!curtain.on) return;
   curtain.ms = ms;
   curtain.on = false;
-  present();
+  void present();
 }

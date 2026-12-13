@@ -1066,13 +1066,25 @@ function holdKey(held: Size | null, floor: Size): string {
 
 const shapeRuns = latest();
 
-/// `dwidth`, `dheight` and the rotation arrive as three events, and a fit
-/// started on the first would be for a shape that never existed (1080×1080, on
-/// the way from a film to an upright clip). mpv sends them together and they
-/// land within a few milliseconds of each other; the rest of this is margin,
-/// and it is kept short because the new picture is already on screen while it
-/// runs, standing in the old one's window.
-const SHAPE_SETTLE_MS = 40;
+/// The shape's values arrive as separate events, and a fit started on the
+/// first would be for a shape that never existed (1080×1080, on the way from a
+/// film to an upright clip, when the shape was the VO's `dwidth`/`dheight`).
+/// The decoder's `video-params/{dw,dh,rotate}` are one struct on mpv's side and
+/// come as one batch: measured on macOS over H.264, HEVC, VP9 and AV1 in MP4,
+/// MKV and WebM, an upright phone clip by its rotation and an anamorphic one,
+/// all three within 0.1 ms of each other on mpv's thread, and every look at the
+/// shape after the batch saw it whole. Between files they all go null first,
+/// so a look in the middle of a batch finds no shape rather than a wrong one.
+/// What is left is a margin for events the page takes in more than one turn,
+/// kept short because the new picture is already on screen while it runs,
+/// standing in the old one's window (it was 40 ms: KNOWN-ISSUES 111).
+/// `FPUI_GLASS_SHAPE_SETTLE=<ms>` (dev/open-timing.ts) for measuring against.
+let shapeSettleMs = 8;
+
+/// A run's own settle (dev/open-timing.ts).
+export function setShapeSettle(ms: number) {
+  shapeSettleMs = ms;
+}
 
 /// A fit finds the window still fullscreen while it is on its way out — the
 /// mirror flips before the transition and the system's answer after it. Asked
@@ -1166,7 +1178,7 @@ export function scheduleShape() {
     const picture = resting ? null : currentShape();
     const fit = windowPrefs.fitToVideo ? picture : null;
     void adoptShape(fit, fit, picture !== null);
-  }, SHAPE_SETTLE_MS);
+  }, shapeSettleMs);
 }
 
 async function adoptShape(shape: Size | null, hold: Size | null, picture: boolean, tries = 0) {
@@ -1254,13 +1266,14 @@ function calm(): boolean {
   );
 }
 
-async function moveFrame(win: MainWindow, to: Rect, run: Attempt, ms = calm() ? 0 : MORPH_MS) {
+async function moveFrame(win: MainWindow, to: Rect, run: Attempt, ms = calm() ? 0 : MORPH_MS, ease?: 'out') {
   // The host steps the frame at the display's rate with the picture held and scaled with it, filling the
   // window (the old window's bars cropped, so the picture keeps its shape), and the page hidden meanwhile
   // (`windowMorph`). Skathi's glide stepped the frame from the page's own frames, each a full layout at the
   // step's size, and the picture followed its placement a page frame behind: 20 to 60 fps in uneven steps,
-  // black between files (task 15, measured).
-  if (ms > 0 && (await windowMorph({ x: to.x, y: to.y, width: to.w, height: to.h, ms }).catch(() => null))) return;
+  // black between files (task 15, measured). A fit eases out (`ease`): its new film already stands beside bars in
+  // the old window, and the ease in held the window still for its first frames (KNOWN-ISSUES 112).
+  if (ms > 0 && (await windowMorph({ x: to.x, y: to.y, width: to.w, height: to.h, ms, ease }).catch(() => null))) return;
   if (run.stale) return;
   const landed = await windowFrameGlide({
     x: to.x,
@@ -1445,7 +1458,7 @@ async function fitToShape(
     // its window takes its time from the way there.
     if (announce) hooks.settled?.(calm() ? 0 : MORPH_MS);
     try {
-      await moveFrame(win, to, run);
+      await moveFrame(win, to, run, undefined, 'out');
     } finally {
       fitsInFlight--;
       if (fitsInFlight === 0) shapeState.gliding = false;

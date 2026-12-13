@@ -12,6 +12,7 @@ import { installFsAt, installFsLoop, installFsRoundtrip } from '../dev/fullscree
 import { installGlassDrive } from '../dev/glass-drive';
 import { installGlassPlay } from '../dev/glass-play';
 import { installHatDate } from '../dev/hat-date';
+import { installOpenTiming } from '../dev/open-timing';
 import { installMenuDrive } from '../dev/menu-drive';
 import { installCounters, installSeekHold, installStep } from '../dev/mpv';
 import { installRzProbe } from '../dev/rz-probe';
@@ -97,6 +98,12 @@ try {
 // Its own block: a driver above that ends the steps must not leave the hat on today's date.
 try {
   installHatDate();
+} catch {
+  /* a host without the call */
+}
+// Its own block too: the waits between files as they were (dev/open-timing.ts), whatever ended the steps above.
+try {
+  installOpenTiming();
 } catch {
   /* a host without the call */
 }

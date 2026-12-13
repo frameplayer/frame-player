@@ -409,6 +409,13 @@ impl MpvModule {
         crate::morph::busy()
     }
 
+    /// The easing of the next `mini_morph` alone (morph.rs `set_ease`): `"out"` for a fit to a picture's shape,
+    /// anything else the ease in and out. A call of its own because `mini_morph` already takes the most
+    /// parameters a module's method may (Skathi's eight); the page says it in the same turn as the way.
+    pub fn morph_ease(&self, ease: String) {
+        crate::morph::set_ease(&ease);
+    }
+
     /// The frame of the window the picture is in and its scale (morph.rs `frame`), or null.
     pub fn window_frame(&self) -> Value {
         crate::morph::frame()

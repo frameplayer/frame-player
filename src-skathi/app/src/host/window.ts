@@ -446,7 +446,10 @@ export function windowFrameGlide(to: { x: number; y: number; width: number; heig
  * rest of this module. `corner`: `x` and `y` are not used, the frame goes to the bottom right corner of the
  * visible frame of the screen the window is on, `pad` CSS px in; either way the host keeps it inside its
  * screen's visible frame. `grow`: the picture is drawn at the size the window ends at from the start (the way
- * out). `started` runs once the picture is held and the page hidden, before the first step: what the page lays
+ * out). `ease`: `"out"` moves the frame from the first step and lets it settle at the end (the fit to a picture's
+ * shape, whose new film already stands beside bars in the old window), told to the host for this way alone
+ * (`morphEase`; a host without it eases in and out, as it does without the word). `started` runs once the picture
+ * is held and the page hidden, before the first step: what the page lays
  * out from then on is first seen at the end. Answers the frame the window went to once it is there, or null
  * where the host does not take it (on Windows: a route other than the video layer, a box that is not the whole
  * window, `FPUI_MORPH=0`) or fullscreen has the window: the caller takes the frame in one call.
@@ -460,6 +463,7 @@ export function windowMorph(to: {
   corner?: boolean;
   pad?: number;
   grow?: boolean;
+  ease?: 'out';
   started?: () => void;
 }): Promise<{ x: number; y: number; width: number; height: number } | null> {
   return call('window.morph', () => {
@@ -469,10 +473,10 @@ export function windowMorph(to: {
     logWin('window_morph', asked);
     const k = appWindow.scaleFactor;
     const ms = Math.max(0, Number(to.ms) || 0);
-    const r = hostCall(
-      () => morph(to.x / k, to.y / k, to.width / k, to.height / k, !!to.corner, Number(to.pad) || 0, ms, !!to.grow),
-      null,
-    );
+    const r = hostCall(() => {
+      optional.morphEase?.(to.ease ?? '');
+      return morph(to.x / k, to.y / k, to.width / k, to.height / k, !!to.corner, Number(to.pad) || 0, ms, !!to.grow);
+    }, null);
     if (!r) return null;
     const at = { x: Math.round(r.x * k), y: Math.round(r.y * k), width: Math.round(r.width * k), height: Math.round(r.height * k) };
     started?.();

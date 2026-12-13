@@ -25,6 +25,7 @@ extern "C" {
         corner: std::ffi::c_int,
         pad: f64,
         ms: f64,
+        ease_out: std::ffi::c_int,
         step: extern "C" fn(),
         done: extern "C" fn(),
         out: *mut f64,
@@ -48,6 +49,17 @@ pub fn install() {
 
 /// The picture is held for a way (from `start` until `done`).
 static HELD: AtomicBool = AtomicBool::new(false);
+
+/// The next way eases out (`set_ease`), taken by `start`.
+static EASE_OUT: AtomicBool = AtomicBool::new(false);
+
+/// The easing of the next way alone: `"out"` moves from its first frame and settles at the end (the fit to a
+/// picture's shape: under the ease in and out the window stood still for its first frames with the new film's
+/// bars beside it, KNOWN-ISSUES 112); anything else, the ease in and out of the mini player's ways. Told by the
+/// page in the same turn as `start`, which takes it back to the default whatever it was.
+pub fn set_ease(ease: &str) {
+    EASE_OUT.store(ease == "out", Ordering::Relaxed);
+}
 
 #[no_mangle]
 extern "C" fn fpui_morph_window() -> *mut std::ffi::c_void {
@@ -78,6 +90,7 @@ fn main<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<
 /// inside its screen's visible frame, or null when there is no window to move.
 #[allow(clippy::too_many_arguments)]
 pub fn start(x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool) -> serde_json::Value {
+    let ease_out = EASE_OUT.swap(false, Ordering::Relaxed);
     let answer = main(move || unsafe {
         let win = crate::child::window();
         if win.is_null() {
@@ -92,7 +105,7 @@ pub fn start(x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, gr
             crate::child::freeze(target, !grow);
         }
         let mut out = [0f64; 4];
-        let r = fpui_morph(win.cast(), x, y, w, h, i32::from(corner), pad, ms, step, done, out.as_mut_ptr());
+        let r = fpui_morph(win.cast(), x, y, w, h, i32::from(corner), pad, ms, i32::from(ease_out), step, done, out.as_mut_ptr());
         if r != 1 && HELD.swap(false, Ordering::Relaxed) {
             crate::child::thaw();
         }

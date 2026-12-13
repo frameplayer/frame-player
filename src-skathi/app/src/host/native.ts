@@ -115,6 +115,12 @@ export interface OptionalCalls {
   /** A way of `miniMorph` runs. */
   miniMorphBusy(): boolean;
   /**
+   * The easing of the next `miniMorph` call alone (macOS; `miniMorph` already takes the most parameters a host
+   * method may): `"out"` moves from the first frame and settles at the end (a fit to a picture's shape), anything
+   * else the default ease in and out. Told in the same turn as the call it is for.
+   */
+  morphEase(ease: string): void;
+  /**
    * macOS: the frame of the window the picture is in (CSS px, `y` down from the primary screen's top) and its
    * screen's scale, or null. `appWindow.getBounds()` answers the window whose frame is being committed, which in
    * a click on a menu's row is the menu's own window.

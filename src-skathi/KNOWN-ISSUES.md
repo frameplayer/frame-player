@@ -4411,3 +4411,88 @@ window's area crossing half the screen at the same capture times, ±4 ms). The m
 entry 80's cover (on at the way's start, off 8 ms after its end; no controls at the old scale). **Not checked**:
 another theme than glass (the colour is the page's, held to app.css by `start-base-css.test.ts`), a 60 Hz display,
 `FPUI_FS_ANIM=0` (no queue, so no cover), a second display.
+
+## 111. A quarter of a second of black between two files (macOS; the page's part on both systems)
+
+**Seen** in a capture of the app's windows at the display's rate (120 Hz, over a ground of the run's own; in-process
+steps: a 16:9 film, then files handed over by the system, `arrive:`, of 4:3, 2.39:1, 9:16 and 16:9, and one more
+over a paused film): from the old film's last frame to the new one's first, 250-400 ms of a whole black window.
+On the page's clock (one open): the dark went up, then 101 ms to `loadfile`; 115 ms to the decoder's shape; 13 ms
+for the events to reach the page; the shape's 40 ms settle; the fit itself under 1 ms
+(`isFullscreen`, `isMaximized`, `measure`, `setMinSize` and the lock answer at once on a Mac, so running them
+together buys nothing); the picture back as the fit began.
+
+**Cause**, two waits. (1) `raiseCurtain` waits 80 ms and a frame for the dark's fade, but on a Mac there is no
+fade: the video view's own fade is not in version 2's host (`windowVideoFade` refuses), the page then puts its
+black fill up, and the fill is created already dark, which takes no transition. The old picture went black in
+one frame and the wait that followed was black too. Windows keeps its fill all along and does fade. (2)
+`SHAPE_SETTLE_MS`, 40 ms, was written when the shape was the VO's `dwidth`/`dheight`, three events apart. The
+decoder's `video-params/{dw,dh,rotate}` it is read from now are one struct on mpv's side: measured with
+`FPUI_PROP_LOG=1` over H.264, HEVC, VP9 and AV1 in MP4, MKV and WebM, a clip upright by its rotation and an
+anamorphic one, the three arrive within 0.1 ms of each other, every look after them saw the shape whole, and
+between files they all go null first, so a look in the middle finds no shape rather than a wrong one. A look that
+runs before the page has taken the file change's events sees the previous film's shape, which is already
+fitted; it lifts nothing, because the dark waits for `file-loaded`, which comes after those events.
+
+**Changed** (`curtain.svelte.ts` `present`, `raiseCurtain`; `window-prefs.svelte.ts`). `present` says whether
+the dark is a fade or a cut, and a cut is waited for only for its paint (`FRAME_MS`); a fade, the native one or
+a fill already standing, is waited for whole, as before. The settle is 8 ms. Nothing else moved: the dark still
+goes up before mpv is handed the file and comes off as the window starts for the new shape, a start-screen or
+audio open still has no wait (nothing to cover), and a failed load has the same ways back.
+`FPUI_GLASS_CURTAIN_WAIT=fade` and `FPUI_GLASS_SHAPE_SETTLE=40` put both back for measuring
+(`dev/open-timing.ts`).
+
+**After** (the same capture, one build; ms of whole black window, before in 5 runs / after in 4):
+
+| Change | Before | After |
+|---|---|---|
+| 16:9 → 4:3 | 250-292 (median 275) | 167-208 (204) |
+| 4:3 → 2.39:1 | 275-308 (292) | 167-192 (188) |
+| 2.39:1 → 9:16 | 267-317 (283) | 200-217 (208) |
+| 9:16 → 16:9 | 283-400 (292) | 175-192 (183) |
+| 16:9 → 4:3, paused | 250-267 (258) | 150-175 (167) |
+
+The switches set, the same build gave 250-317. The next file of a queue (PageDown), a file opened from the start
+screen, an audio file and a broken file behaved as before. **Left**, and older than this: on the way from 2.39:1
+to 9:16 the old film came back between the dark and the window's way in 1 of 5 runs before (58 ms) and 1 of 13
+after (183 ms, a way whose first step waited its 150 ms cap): the way holds mpv's drawable on screen as it
+starts, and mpv had not presented the new file's first frame yet. A host count of the frames presented since the
+file changed, as Windows has (`picturePresents`), would let the fit wait for it. **Not checked**: Windows (its
+fade is real and its wait unchanged; the settle is the page's and applies there too), a 60 Hz display, a file
+from a network source.
+
+## 112. The new film beside bars for 40-150 ms before the window moves to its shape (macOS)
+
+**Seen** in the captures of entry 111: from the new film's first frame to the first frame in which the window's
+size had changed by 2 px or more, 42-150 ms (medians 50-75 per shape). Two parts: the way waits for three
+display link frames on time before its first step (entry 85), and its cubic ease in and out then moves the
+window by under a pixel a frame for the first 20-40 ms, longest when the shape changes least (entry 84 saw the
+same on Windows).
+
+**Changed** (`morph.{m,rs}`; `host/window.ts` `windowMorph`; `window-prefs.svelte.ts` `moveFrame`). A fit asks for
+`ease: "out"`, and the host eases that way alone out (quadratic: from twice the mean speed at the first frame
+to rest at the end; the ease in and out peaks at one and a half times it mid-way) and waits one frame on time
+before its first step instead of three. The mini player's ways and fullscreen keep the ease in and out and the
+three frames. `miniMorph` already takes the most parameters a host method may (Skathi's eight), so the easing is
+a call of its own, `morphEase`, made in the same turn as the way and taken back to the default by it; a host
+without the call (Windows until it has one) eases in and out as before. The settle's frames: over 15 fits each,
+the steps of a fit's first 120 ms stood at most 22-25 ms apart with one frame waited, 24-26 with three, 31 before;
+with none, up to 33 ms and more holds later in the way, so one it is. `FPUI_MORPH_EASE=inout` and
+`FPUI_MORPH_FIT_SETTLE=3` put both back.
+
+**After** (ms of bars, before in 5 runs / after in 4):
+
+| Change | Before | After |
+|---|---|---|
+| 16:9 → 4:3 | 58-108 (median 67) | 8-58 (38) |
+| 4:3 → 2.39:1 | 58-92 (75) | 42-50 (42) |
+| 2.39:1 → 9:16 | 42-150 (50) | 17-50 (38) |
+| 9:16 → 16:9 | 50-71 (58) | 25-58 (42) |
+| 16:9 → 4:3, paused | 50-83 (67) | 8-25 (21) |
+
+The window's first moves are 10-50 px a frame by the size of the change, the next ones as large, with no jump
+at the start (from 1-4 px before); no frame of the glass bar after a way had a dark end, before or after (the
+saved frames only). The mini player's way in and out and fullscreen in and out took the same number of distinct
+frames as before, with no black frame. **Left**: the main thread is busy as a fit starts (the page's change of
+file), so a way still has holds of up to 120 ms in all, as before. **Not checked**: a real pointer, a 60 Hz
+display, a second display.

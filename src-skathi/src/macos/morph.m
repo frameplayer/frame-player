@@ -23,6 +23,7 @@ extern void *fpui_morph_window(void);
 @property(nonatomic) int byTimer; // steps the timer took, for the log
 @property(nonatomic) int quiet;   // display link frames on time in a row before the first step
 @property(nonatomic) BOOL moving; // the first step was taken
+@property(nonatomic) BOOL easeOut; // a fit's way: eased out, from the first frame (`fpui_morph`)
 @property(nonatomic) CFTimeInterval called, waited;
 @property(nonatomic) NSSize minBefore;
 @property(nonatomic) NSWindowAnimationBehavior behavior;
@@ -84,10 +85,11 @@ static void fp_morph_log(NSString *what) {
     [self catchUp:link.targetTimestamp frame:frame];
     [self stepAt:link.targetTimestamp];
 }
-// The first step waits for the main thread to be free: three display link frames on time in a row, 150 ms at
-// most. The page switches mode as the way starts (the picture held, its views hidden), and that is a restyle of
-// the whole page (`restyle_all`, 45 and 25 ms in two frames, measured) which, landing after the first steps, held
-// the window still mid-way. Done before, it is a hold of the frame where it stands, which nobody sees as a jerk.
+// The first step waits for the main thread to be free: three display link frames on time in a row (a fit: one,
+// `settleFrames`), 150 ms at most. The page switches mode as the way starts (the picture held, its views hidden), and
+// that is a restyle of the whole page (`restyle_all`, 45 and 25 ms in two frames, measured) which, landing after the
+// first steps, held the window still mid-way. Done before, it is a hold of the frame where it stands, which nobody
+// sees as a jerk.
 // `FPUI_MORPH_SETTLE=0`: at once, for measuring against.
 - (BOOL)settled:(CFTimeInterval)when frame:(CFTimeInterval)frame {
     static int off = -1;
@@ -95,12 +97,25 @@ static void fp_morph_log(NSString *what) {
     BOOL onTime = self.prev > 0 && when - self.prev < frame * 1.5;
     self.quiet = onTime ? self.quiet + 1 : 0;
     self.prev = when;
-    if (!off && self.quiet < 3 && when - self.called < 0.15) return NO;
+    if (!off && self.quiet < [self settleFrames] && when - self.called < 0.15) return NO;
     self.moving = YES;
     self.waited = when - self.called;
     // The curve starts here, one frame in.
     self.t0 = when - frame;
     return YES;
+}
+// A fit waits one frame on time (`FIT_SETTLE`): the page changes no mode around it, and each frame waited is a frame
+// of the new film beside bars in the old window. Measured over 15 fits each, the steps of a fit's first 120 ms stood
+// no further apart with one frame waited than with three (at most 22-25 ms against 24-26), and no wait at all held
+// them up to 33 ms apart (KNOWN-ISSUES 112). `FPUI_MORPH_FIT_SETTLE=<frames>` for measuring against (3: the ways').
+static const int FIT_SETTLE = 1;
+- (int)settleFrames {
+    static int fit = -2;
+    if (fit == -2) {
+        const char *v = getenv("FPUI_MORPH_FIT_SETTLE");
+        fit = v && *v ? atoi(v) : FIT_SETTLE;
+    }
+    return self.easeOut ? fit : 3;
 }
 // A step that comes late (the main thread held by the page laying itself out in the other mode, 18-37 ms in the
 // first 100 ms of a way, measured) moves the curve on by one frame, not by the time that passed: the clock is
@@ -147,8 +162,14 @@ static void fp_morph_log(NSString *what) {
     double p = (when - self.t0) / self.duration;
     if (p >= 1.0) p = 1.0;
     if (p < 0) p = 0;
-    // Cubic ease in and out: the window leaves its place softly and settles in the corner.
-    double e = p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2;
+    // Cubic ease in and out: the window leaves its place softly and settles in the corner. A fit eases out
+    // (quadratic): the new film is already on screen with bars beside it, and under the ease in the window moved
+    // less than a pixel a frame for the first 20-40 ms, longest when the shape changed least (KNOWN-ISSUES 112).
+    // It starts at twice the mean speed (the ease in and out peaks at one and a half times it, mid-way) and comes
+    // to rest as softly. `FPUI_MORPH_EASE=inout`: a fit eased as the ways, for measuring against.
+    static int inout = -1;
+    if (inout < 0) inout = getenv("FPUI_MORPH_EASE") && !strcmp(getenv("FPUI_MORPH_EASE"), "inout");
+    double e = self.easeOut && !inout ? 1 - (1 - p) * (1 - p) : p < 0.5 ? 4 * p * p * p : 1 - pow(-2 * p + 2, 3) / 2;
     NSRect r = p >= 1.0 ? to
                         : NSMakeRect(round(from.origin.x + (to.origin.x - from.origin.x) * e),
                                      round(from.origin.y + (to.origin.y - from.origin.y) * e),
@@ -204,10 +225,11 @@ static CGFloat fp_primary_height(void) {
 // `x`, `y`, `w`, `h`: the frame in points, `y` down from the primary screen's top (the page's coordinates,
 // Skathi's `getBounds`). `corner`: `x` and `y` are not used, the frame goes to the bottom right corner of the
 // visible frame of the screen the window is on, `pad` points in. The frame is taken inside the visible frame of
-// its screen either way. `ms` 0: at once. `out`: the frame it goes to, in the page's coordinates. 1 when the
-// animation started (its end calls `done`), 2 when the frame was set at once, 0 with no window.
-int fpui_morph(void *win, double x, double y, double w, double h, int corner, double pad, double ms, fp_morph_fn step,
-               fp_morph_fn done, double *out) {
+// its screen either way. `ms` 0: at once. `ease_out`: eased out from the first frame (a fit), else in and out.
+// `out`: the frame it goes to, in the page's coordinates. 1 when the animation started (its end calls `done`), 2
+// when the frame was set at once, 0 with no window.
+int fpui_morph(void *win, double x, double y, double w, double h, int corner, double pad, double ms, int ease_out,
+               fp_morph_fn step, fp_morph_fn done, double *out) {
     NSWindow *window = (__bridge NSWindow *)win;
     if (!window) return 0;
     if (g_morph) {
@@ -233,7 +255,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
     out[2] = to.size.width;
     out[3] = to.size.height;
     NSRect from = window.frame;
-    fp_morph_log([NSString stringWithFormat:@"%@ -> %@ in %.0f ms", NSStringFromRect(from), NSStringFromRect(to), ms]);
+    fp_morph_log([NSString stringWithFormat:@"%@ -> %@ in %.0f ms%@", NSStringFromRect(from), NSStringFromRect(to), ms, ease_out ? @", eased out" : @""]);
     if (ms <= 0 || NSEqualRects(from, to)) {
         NSSize min = window.contentMinSize;
         window.contentMinSize = NSMakeSize(1, 1);
@@ -246,6 +268,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
     m.from = from;
     m.to = to;
     m.duration = ms / 1000.0;
+    m.easeOut = ease_out != 0;
     m.step = step;
     m.done = done;
     // `setFrame:` answers to the window's minimum, which may still be the other mode's: none for the way.

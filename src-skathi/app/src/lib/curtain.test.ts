@@ -101,6 +101,18 @@ describe('coming down', () => {
     expect(landed).toBe(true);
   });
 
+  it('waits only for its paint where the dark came at once', async () => {
+    // No video view to fade (version 2's host): the fill goes up already dark, with no transition to wait for.
+    viewThere = false;
+    let landed = false;
+    void raiseCurtain().then(() => (landed = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(curtain.drawn).toBe(true);
+    expect(landed).toBe(false);
+    await vi.advanceTimersByTimeAsync(RAISE_MS / 2);
+    expect(landed).toBe(true);
+  });
+
   it('is down at once where there is no picture to fade from', async () => {
     nothing();
     let landed = false;
