@@ -367,22 +367,32 @@ let loadFailTimer: ReturnType<typeof setTimeout> | undefined;
 
 // ---- The link box ---------------------------------------------------------
 
-/// When an offer last replaced a draft (`offerLink`), and when the newest press or key began. Open
-/// answers the offer only for a gesture begun after it, and not within `OFFER_READ_MS` of it: a
-/// press started on the draft and released later is the draft's, whenever it is released.
+/// Open answers an offer that replaced a draft (`offerLink`) only once the offer has been seen: not
+/// within `OFFER_READ_MS` of it, and not while a press or key that was already down when it came is
+/// still held. A pointer held then is the draft's press when it is released, whatever else was
+/// pressed meanwhile (its click follows the release, so that release is remembered for one turn).
 const OFFER_READ_MS = 1000;
 let offerAt = -Infinity;
-let gestureAt = -Infinity;
-let watching = false;
-function watchGestures() {
-  if (watching) return;
-  watching = true;
-  const began = () => (gestureAt = performance.now());
-  window.addEventListener('pointerdown', began, true);
-  window.addEventListener('keydown', began, true);
+const held = new Set<string>();
+let stale = new Set<string>();
+let staleRelease = false;
+if (typeof window !== 'undefined') {
+  const release = (id: string) => {
+    held.delete(id);
+    if (!stale.delete(id) || !id.startsWith('p')) return;
+    staleRelease = true;
+    setTimeout(() => (staleRelease = false), 0);
+  };
+  window.addEventListener('pointerdown', (e) => held.add(`p${e.pointerId}`), true);
+  window.addEventListener('pointerup', (e) => release(`p${e.pointerId}`), true);
+  window.addEventListener('pointercancel', (e) => release(`p${e.pointerId}`), true);
+  window.addEventListener('keydown', (e) => void (e.repeat || held.add(`k${e.code}`)), true);
+  window.addEventListener('keyup', (e) => release(`k${e.code}`), true);
+  // A release that happens elsewhere is never heard: nothing counts as held past a lost focus.
+  window.addEventListener('blur', () => (held.clear(), stale.clear()));
 }
 function offerUnread(): boolean {
-  return gestureAt < offerAt || performance.now() < offerAt + OFFER_READ_MS;
+  return stale.size > 0 || staleRelease || performance.now() < offerAt + OFFER_READ_MS;
 }
 
 /**
@@ -401,8 +411,8 @@ export async function offerLink(url: string) {
   // takes the offer, and Open answers it only after a pause long enough to have read it.
   const draft = opening.box.value.trim();
   if (opening.linkOpen && draft && draft !== url.trim()) {
-    watchGestures();
     offerAt = performance.now();
+    stale = new Set(held);
   }
   opening.box.value = url;
   opening.box.failed = false;
