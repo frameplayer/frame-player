@@ -1,10 +1,9 @@
 // Another window of the player. Skathi runs one page in a process, so a second window is a second
 // process: the host starts it with a copy of the settings in a folder of its own, which goes when
-// that window closes (`guest.rs`). What such a window changes is therefore not kept.
+// that window closes (`guest.rs`). What such a window changes in its storage it hands to the first player (`saveGuestChanges`).
 import { call, count } from './calls';
 import { signal } from './events';
 import { hostCall, optional } from './native';
-import { notYet, refuse } from './unavailable';
 
 /** Whether this window was opened by another player: its settings and its history are a copy. */
 export const isGuestWindow: boolean = hostCall(() => optional.isGuest?.() ?? false, false);
@@ -44,17 +43,59 @@ export async function answerWindowRequests(): Promise<void> {
   }
 }
 
-/** Whether this host can open another window (macOS; `newWindow` in the table says why not elsewhere). */
+/**
+ * A guest hands the first player what changed in its storage, a JSON batch (`lib/guest-save.ts`).
+ * Whether it was taken: by that player, or by its storage file when no player has it open.
+ */
+export function saveGuestChanges(changes: string): Promise<boolean> {
+  const save = optional.saveGuestChanges;
+  if (!save) return Promise.resolve(false);
+  return call('windows.saveChanges', () => save.call(optional, changes)).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** The same as the window closes: answered before this returns, and waited for half a second at most. */
+export function saveGuestChangesNow(changes: string): boolean {
+  count('windows.saveChangesNow');
+  return hostCall(() => {
+    if (!optional.saveGuestChangesNow) return false;
+    optional.saveGuestChangesNow(changes);
+    return true;
+  }, false);
+}
+
+/** What this player's guests changed since the last ask, a batch to a string, once each. */
+export function takeGuestChanges(): string[] {
+  count('windows.takeChanges');
+  return hostCall(() => optional.takeGuestChanges?.() ?? [], []);
+}
+
+/** Whether this host can open another window (both systems' hosts can; a build older than the page cannot). */
 export function canOpenWindow(): boolean {
   return typeof optional.openWindow === 'function';
 }
 
 /** Another window, playing `paths` (none: its start screen). Answered once its process is started; refused when it could not be. */
 export function openWindow(arg: { paths: readonly string[] }): Promise<void> {
-  const open = optional.openWindow;
-  if (!open) return notYet('newWindow', 'windows.open', refuse('this host cannot open another window'));
-  return call('windows.open', () => {
-    flushStorage();
-    return open.call(optional, [...arg.paths]);
-  });
+  // One at a time: in a window opened by another the host waits for the first player's answer on
+  // one of its few workers, and several asked at once would take them all from everything else.
+  const opened = opening.then(() =>
+    call('windows.open', () => {
+      const open = optional.openWindow;
+      if (!open) throw new Error('this host cannot open another window');
+      flushStorage();
+      return open.call(optional, [...arg.paths]);
+    }),
+  );
+  opening = opened.catch(() => {});
+  return opened;
 }
+
+/** How a guest learns of its own writes, for a run's `calls`: told of each one, or looking on a timer. */
+export function noteGuestWatch(told: boolean): void {
+  count(told ? 'windows.watchWrites' : 'windows.lookForWrites');
+}
+
+let opening: Promise<void> = Promise.resolve();

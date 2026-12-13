@@ -34,7 +34,7 @@ import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { type Attempt, latest } from './latest';
 import { isNetworkSource, isSong, player, skipKind, type TrackWish } from './player.svelte';
-import { noteCleared, noteForgotten, unnoteForgotten } from './import-v1/forgotten';
+import { FORGOTTEN_KEY, noteCleared, noteForgotten, parseForgotten, unnoteForgotten } from './import-v1/forgotten';
 import { forgetInPending } from './import-v1/pending';
 import { neighbours, type RecentItem } from './recents';
 import { creditsOf } from './skip-detect.svelte';
@@ -1618,12 +1618,20 @@ function moveEntry(key: string, from: string, to: string) {
  * not asked to lose the subtitle track picked for every episode of a show.
  */
 export function clearRecent() {
+  recentClearedAt = Date.now();
+  try {
+    // Written down: an additional window's entry from before this is refused by a player started
+    // later too, and by the write into the file when no player runs (guest_save.rs).
+    localStorage.setItem(RECENT_CLEARED_KEY, String(recentClearedAt));
+  } catch {
+    // storage unavailable: this window remembers
+  }
   // The position being played goes too, or the next flush writes it back.
   lastKnownPos = null;
   // A read of the list begun before this must not publish what is erased.
   recentReads.begin();
   forgetUndo();
-  for (const key of [POSITIONS_KEY, PINS_KEY, UP_NEXT_KEY]) {
+  for (const key of RECENT_KEYS) {
     try {
       localStorage.removeItem(key);
     } catch (e) {
@@ -1664,6 +1672,7 @@ export async function clearHistory() {
 }
 
 async function clearEverything() {
+  clearedAt = Date.now();
   // A read of the list begun before this, waiting on its file checks, must not publish what is erased.
   recentReads.begin();
   forgetUndo();
@@ -1833,6 +1842,86 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
 ];
 
 /**
+ * Whether what an additional window recorded under `key` for the video `id` is kept here
+ * (guest-save.ts): by this player's rules as they are now, not by the copy of them that window
+ * started with. A store that is not about a video is not the history's to refuse; a store about
+ * videos handed over whole (`id` empty) is refused, because nothing in it could be judged: such a
+ * store travels as its entries.
+ */
+export function keepsGuestEntry(key: string, id: string, entry?: unknown): boolean {
+  // The links opened have no folder to be excluded by, and are history all the same.
+  if (key === LINKS_KEY) return history.prefs.enabled;
+  if (!IDENTIFIED_STORES.some((store) => store.key === key)) return true;
+  if (!history.prefs.enabled || id === '' || isPrivatePath(id)) return false;
+  // Recorded before the history was cleared here, and still on its way when it was: it is part
+  // of what was cleared, not something watched since.
+  const ts = (entry as { ts?: unknown } | null | undefined)?.ts;
+  if (typeof ts !== 'number') return true;
+  // In this window's memory, and as it was written down: a player started since the clear, or
+  // one that took the listening over, knows of it from the storage.
+  const recent = RECENT_KEYS.includes(key);
+  let cleared = Math.max(clearedAt, recent ? recentClearedAt : 0);
+  try {
+    cleared = Math.max(cleared, parseForgotten(localStorage.getItem(FORGOTTEN_KEY)).cleared);
+    if (recent) cleared = Math.max(cleared, Number(localStorage.getItem(RECENT_CLEARED_KEY)) || 0);
+  } catch {
+    // storage unavailable: what this window remembers
+  }
+  return ts >= cleared;
+}
+
+/** The keys of what was watched that is a list and not entries about videos (guest-save.ts). */
+export function historyListKeys(): string[] {
+  return [LINKS_KEY];
+}
+
+/** The keys of the stores about videos, for an additional window to say which of its changes are (guest-save.ts). */
+export function identifiedStoreKeys(): string[] {
+  return IDENTIFIED_STORES.map((store) => store.key);
+}
+
+/** When the history was last cleared in this window, whole. */
+let clearedAt = 0;
+/** When "Continue watching" was last cleared in this window, and where that is written down. */
+let recentClearedAt = 0;
+const RECENT_CLEARED_KEY = 'frameplayer.recentCleared';
+/** The stores "Continue watching" is made of, which clearing it empties. */
+const RECENT_KEYS = [POSITIONS_KEY, PINS_KEY, UP_NEXT_KEY];
+
+/** Those stores' keys and the key of when they were last cleared, for the file write (guest-save.ts). */
+export function recentStores(): { keys: string[]; cleared: string } {
+  return { keys: [...RECENT_KEYS], cleared: RECENT_CLEARED_KEY };
+}
+
+/** A change to the history's rules made in an additional window (guest-save.ts). */
+export type GuestHistoryRules = {
+  add: string[];
+  del: string[];
+  set: { enabled?: boolean; linkPosters?: boolean; seenLimit?: number };
+};
+
+/**
+ * The history's rules as an additional window changed them, taken through this window's own
+ * transitions and not as a stored value: a folder excluded there is excluded here with everything
+ * that means (what is held about its videos goes, here too, and their frames), and a folder this
+ * window excluded meanwhile stays excluded.
+ */
+export async function adoptGuestHistoryRules(rules: GuestHistoryRules) {
+  for (const dir of rules.del ?? []) {
+    if (typeof dir === 'string' && history.prefs.excluded.includes(dir)) removeExcludedFolder(dir);
+  }
+  for (const dir of rules.add ?? []) {
+    if (typeof dir === 'string') await excludeFolder(dir);
+  }
+  const set = rules.set ?? {};
+  if (typeof set.enabled === 'boolean' && set.enabled !== history.prefs.enabled) toggleHistory();
+  if (typeof set.linkPosters === 'boolean' && set.linkPosters !== linkPostersOn()) await toggleLinkPosters();
+  if (typeof set.seenLimit === 'number' && SEEN_LIMITS.includes(set.seenLimit as (typeof SEEN_LIMITS)[number]) && set.seenLimit !== seenLimit()) {
+    setSeenLimit(set.seenLimit);
+  }
+}
+
+/**
  * Drop everything the stores hold about videos whose identity `matches`.
  *
  * The predicate is the only thing that differs between excluding a folder and
@@ -1916,11 +2005,18 @@ export function forgetLink(url: string) {
 
 export async function addExcludedFolder() {
   const dir = await open({ directory: true, multiple: false }).catch(() => null);
-  if (typeof dir !== 'string') return;
+  if (typeof dir === 'string') await excludeFolder(dir);
+}
+
+/** A folder joins the excluded ones, and what is held about its videos goes. */
+async function excludeFolder(dir: string) {
   if (!history.prefs.excluded.includes(dir)) {
     history.prefs.excluded = [...history.prefs.excluded, dir];
     exclusions++;
     saveHistoryPrefs();
+    // A read of the list that passed its filter before this must not show the folder's cards
+    // while the purge below waits.
+    recentReads.begin();
     // Order matters: the folder is in the list before anything is deleted, so a
     // write racing this purge (the position timer fires every ~5 s) is already
     // refused by `isPrivatePath` rather than landing behind it.

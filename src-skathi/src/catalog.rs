@@ -167,6 +167,9 @@ pub struct CatalogItem {
     pub original_title: String,
     pub year: Option<i32>,
     pub poster: Option<String>,
+    /// The title's backdrop, a wide still, as the same kind of path as `poster`: the start screen's
+    /// card of a torrent opened from the catalog shows it until a frame of the film is kept.
+    pub backdrop: Option<String>,
     pub overview: String,
     pub rating: f64,
 }
@@ -378,6 +381,10 @@ fn read_item(v: &serde_json::Value, forced_kind: Option<&str>) -> Option<Catalog
             .get("poster_path")
             .and_then(|p| p.as_str())
             .map(|p| p.to_string()),
+        backdrop: v
+            .get("backdrop_path")
+            .and_then(|p| p.as_str())
+            .map(|p| p.to_string()),
         overview: str_of("overview"),
         rating: v
             .get("vote_average")
@@ -512,6 +519,10 @@ pub struct CatalogConfig {
     pub disabled: bool,
     #[serde(default)]
     pub notice: String,
+    /// The document was read. Every failure answers the default, which says "not disabled", so
+    /// the page needs this to tell an answer from none before it asks anything in the background.
+    #[serde(skip_deserializing)]
+    pub read: bool,
 }
 
 /// Read the configuration document.
@@ -542,7 +553,11 @@ pub async fn catalog_config(url: String) -> CatalogConfig {
     if !response.status().is_success() {
         return CatalogConfig::default();
     }
-    response.json().await.unwrap_or_default()
+    response
+        .json::<CatalogConfig>()
+        .await
+        .map(|config| CatalogConfig { read: true, ..config })
+        .unwrap_or_default()
 }
 
 // ---- The indexer -----------------------------------------------------------

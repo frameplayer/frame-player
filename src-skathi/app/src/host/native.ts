@@ -170,12 +170,18 @@ export interface OptionalCalls {
   isGuest(): boolean;
   /** Which window this is among those open when it started: 0 the first player, 1 its first guest. */
   guestIndex(): number;
-  /** macOS: another window of the player, a process of its own, playing `paths` (none: its start screen). Answered when it is started. */
+  /** Another window of the player, a process of its own, playing `paths` (none: its start screen). Answered when it is started. */
   openWindow(paths: string[]): Promise<void>;
-  /** macOS: the windows this player's guests asked it to open since the last ask, once each (guest_ask.rs). */
+  /** The windows this player's guests asked it to open since the last ask, once each (guest_ask.rs). */
   takeWindowRequests(): { id: number; paths: string[] }[];
-  /** macOS: the answer to one of them; `error` empty when the window was started. */
+  /** The answer to one of them; `error` empty when the window was started. */
   answerWindowRequest(id: number, error: string): void;
+  /** macOS, in a guest: what changed in its storage (a JSON batch, `lib/guest-save.ts`), handed to the first player to keep. Refused when it was not taken. */
+  saveGuestChanges(changes: string): Promise<void>;
+  /** The same as the window closes: on the page's thread, waited for half a second at most. Throws when it was not taken. */
+  saveGuestChangesNow(changes: string): void;
+  /** macOS: what this player's guests changed and the page has not taken yet, a batch to a string. */
+  takeGuestChanges(): string[];
 }
 export const optional = mpv as unknown as Partial<OptionalCalls>;
 

@@ -15,6 +15,7 @@ import {
   marked,
   neighbours,
   ofTorrent,
+  torrentFrame,
   pinnedFirst,
   searchGroups,
   seriesOf,
@@ -260,5 +261,19 @@ describe('"Recently watched"', () => {
   it('keeps to its limit', () => {
     const many = Array.from({ length: 12 }, (_, i) => item(`/f/${i}.mkv`, i, { seen: i }));
     expect(seenCards(many, 10)).toHaveLength(10);
+  });
+});
+
+describe('torrentFrame', () => {
+  it('passes over the next file of a queue for the one watched before it', () => {
+    const items = [
+      item('http://127.0.0.1:1/t/x/1/a.mkv', 10, { id: `torrent:${HASH}/1` }),
+      item('http://127.0.0.1:1/t/x/2/b.mkv', 20, { id: `torrent:${HASH}/2`, next: true }),
+    ];
+    expect(torrentFrame(items, HASH)?.id).toBe(`torrent:${HASH}/1`);
+    // A picture read wins over everything else.
+    items[1].poster = 'blob:x';
+    expect(torrentFrame(items, HASH)?.id).toBe(`torrent:${HASH}/2`);
+    expect(torrentFrame(items, null)).toBeNull();
   });
 });

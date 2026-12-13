@@ -8,7 +8,7 @@
 /// dialog are aimed at this window and stay in it.
 ///
 /// A new window is a process of its own with a copy of the settings (`$host/new-window`): what is
-/// changed there, and what is watched there, is not kept. `isGuestWindow` is what the settings say
+/// changed there, and what is watched there, is handed to the first player to keep (`guest-save.ts`). `isGuestWindow` is what the settings say
 /// so by.
 import { canOpenWindow, isGuestWindow, openWindow } from '$host/new-window';
 import { audioDurations } from '$host/files';
