@@ -10,6 +10,7 @@
   import { spin } from '$lib/loop';
   import { TORRENT_H, TORRENT_PICTURE } from '$lib/home-layout';
   import type { TorrentRow } from '$lib/torrent.svelte';
+  import { filmOf } from '$lib/torrent-title';
   import { fmtSize } from '$lib/units';
   import Blurred from '$lib/components/Blurred.svelte';
   import Glyph from './Glyph.svelte';
@@ -46,7 +47,11 @@
   /// The picture comes from TMDB's CDN or the proxy, so its loading is the catalog's evidence about
   /// the CDN (`notePosterOk`/`notePosterFailed`) as the grid's posters are; a history frame is not.
   const fromCatalog = $derived(!frame && !!art);
-  const name = $derived(row.name ?? t('start.torrent_unnamed'));
+  /// The torrent's own name: its release's, and what the tooltip says when the card is called by the film.
+  const own = $derived(row.name ?? t('start.torrent_unnamed'));
+  /// The film it was opened for, when it came from the catalog (`filmOf`): the card is called that.
+  const film = $derived(filmOf(row));
+  const name = $derived(film?.title ?? own);
   const done = $derived(resume && resume.dur > 0 ? Math.min(1, resume.pos / resume.dur) : 0);
 
   /// The picture's own size, once it has loaded: its shape is read from it, never from where the
@@ -81,7 +86,13 @@
   <button
     class="tcard-open card-open"
     disabled={!row.magnet || opening}
-    data-tip={row.magnet ? (resume ? t('start.torrent_continue_tip', { name: resume.name }) : t('start.torrent_open')) : t('start.torrent_unknown')}
+    data-tip={row.magnet
+      ? resume
+        ? t('start.torrent_continue_tip', { name: resume.name })
+        : film
+          ? t('start.torrent_open_named', { name: own })
+          : t('start.torrent_open')
+      : t('start.torrent_unknown')}
     data-tip-below
     onclick={onOpen}
   >
@@ -121,6 +132,7 @@
       {:else}
         <span class="tcard-line">
           {#if row.known?.feed}<span class="tag" data-tip={t('start.torrent_feed_tip')}>{t('start.torrent_feed')}</span>{/if}
+          {#if film?.season}<span>{t('catalog.season', { number: film.season })}</span>{/if}
           {#if row.known}<span>{t('start.torrent_files', { count: row.known.videos })}</span>{/if}
           <span class="tcard-size">{fmtSize(row.size)}</span>
         </span>

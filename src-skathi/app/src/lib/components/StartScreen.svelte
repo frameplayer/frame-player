@@ -40,6 +40,7 @@
   import { canReveal, revealSource } from '$lib/reveal';
   import { isLocalFile } from '$lib/source';
   import {
+    rememberedTorrents,
     torrentIsPlaying,
     watchedFiles,
     type RememberedTorrent,
@@ -58,6 +59,7 @@
   import SeriesDialog from './start/SeriesDialog.svelte';
   import TorrentCard from './start/TorrentCard.svelte';
   import { catalogArt, lookUpCatalogArt } from '$lib/torrent/card-art.svelte';
+  import { recentFilm, torrentWords } from '$lib/torrent-title';
   import { canLookUpArt } from '$lib/catalog.svelte';
 
   interface Props {
@@ -116,13 +118,23 @@
 
   /// What "continue watching" is made of; the rest of the list is in "Recently watched" alone.
   const listed = $derived(history.recent.filter((r) => !r.seenOnly));
-  const groups = $derived(groupRecents(listed));
+  /// Each card called by its film where the catalog said which (`recentFilm`), as a torrent's own
+  /// card is: the torrents' record read once for the list rather than once a card.
+  function named(list: RecentGroup[]): RecentGroup[] {
+    if (!list.some((g) => g.head.id.startsWith('torrent:'))) return list;
+    const known = new Map(rememberedTorrents().map((e) => [e.infoHash.toLowerCase(), e]));
+    return list.map((g) => {
+      const film = recentFilm(g.head.id, (hash) => known.get(hash));
+      return film ? { ...g, film } : g;
+    });
+  }
+  const groups = $derived(named(groupRecents(listed)));
   /// "Recently watched": one card per file, newest first.
-  const seen = $derived(history.prefs.enabled ? seenCards(history.recent, seenLimit()) : []);
+  const seen = $derived(history.prefs.enabled ? named(seenCards(history.recent, seenLimit())) : []);
   const ordered = $derived(homeOrder(groups));
   const query = $derived(home.searching ? home.query.trim() : '');
   const hits = $derived(query ? searchGroups(groups, query) : null);
-  const rows = $derived(query ? torrentRows.filter((row) => answers(row.name ?? '', searchWords(query))) : torrentRows);
+  const rows = $derived(query ? torrentRows.filter((row) => answers(torrentWords(row), searchWords(query))) : torrentRows);
   const first = $derived(history.prefs.enabled && !groups.length && !seen.length && !torrentRows.length);
   const series = $derived(home.series === null ? null : (groups.find((g) => g.key === home.series) ?? null));
 

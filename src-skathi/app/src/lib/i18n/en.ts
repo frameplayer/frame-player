@@ -290,6 +290,7 @@ export const en = {
 
   'start.torrents': 'Torrents',
   'start.torrent_open': 'Open this torrent',
+  'start.torrent_open_named': 'Open the torrent: {name}',
   'start.torrent_unknown': 'No link saved — this one can only be deleted',
   'start.torrent_unnamed': 'Unnamed torrent',
   'start.torrent_files': '{count} videos',

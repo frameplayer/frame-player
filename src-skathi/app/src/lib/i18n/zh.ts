@@ -264,6 +264,7 @@ export const zh = {
   'link.feed_tip': '可以粘贴种子的 RSS 订阅来代替磁力链接。有新集上线时，播放器就会发现并提示你更新该种子。',
   'start.torrents': '种子',
   'start.torrent_open': '打开此种子',
+  'start.torrent_open_named': '打开种子：{name}',
   'start.torrent_unknown': '未保存链接，只能删除该种子',
   'start.torrent_unnamed': '未命名种子',
   'start.torrent_files': '{count} 个视频',

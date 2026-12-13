@@ -293,6 +293,7 @@ export const ru = {
 
   'start.torrents': 'Раздачи',
   'start.torrent_open': 'Открыть раздачу',
+  'start.torrent_open_named': 'Открыть раздачу: {name}',
   'start.torrent_unknown': 'Ссылка не сохранена — можно только удалить',
   'start.torrent_unnamed': 'Раздача без названия',
   'start.torrent_files': '{count} видео',

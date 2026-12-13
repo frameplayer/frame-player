@@ -44,6 +44,9 @@ export interface RecentGroup {
   head: RecentItem;
   /// The series' name; null for anything that is not an episode of one.
   series: string | null;
+  /// The film the card is called by, where the catalog said which it is (`recentFilm`, set by the
+  /// start screen): a torrent opened from the catalog, its file names being its release's.
+  film?: string | null;
   episode: EpisodeRef | null;
   pinned: boolean;
   /// Nothing in it can be opened.
@@ -225,7 +228,7 @@ export function ofTorrent(items: readonly RecentItem[], infoHash: string | null)
 }
 
 export function groupTitle(group: RecentGroup): string {
-  return group.series ?? group.head.name;
+  return group.film ?? group.series ?? group.head.name;
 }
 
 /** What an episode is called, when its recorded title says more than its file name. */
