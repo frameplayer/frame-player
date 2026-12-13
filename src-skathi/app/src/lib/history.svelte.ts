@@ -8,6 +8,7 @@
  * privacy has to hold in all three places or it leaks.
  */
 
+import { isGuestWindow } from '$host/new-window';
 import { isDemoSource } from './demo.svelte';
 import { isAnnouncementSource } from './announce/played';
 
@@ -245,7 +246,10 @@ export async function resolveTitle(
   const before = historyRemovals();
   const title = await oembedTitle({ url: src }).catch(() => null);
   if (!title || standIn(title)) return null;
-  if (historyRemovals() === before) rememberTitle(src, title);
+  // Not kept by an additional window: its saves reach the first player's store with no time on a
+  // title, so one asked for before a clear there would come back after it, and the guest's own
+  // limit would evict the first player's titles. The guest still shows it.
+  if (historyRemovals() === before && !isGuestWindow) rememberTitle(src, title);
   return title;
 }
 

@@ -367,9 +367,23 @@ let loadFailTimer: ReturnType<typeof setTimeout> | undefined;
 
 // ---- The link box ---------------------------------------------------------
 
-/// How long Open waits after an offer replaced a draft (`offerLink`).
+/// When an offer last replaced a draft (`offerLink`), and when the newest press or key began. Open
+/// answers the offer only for a gesture begun after it, and not within `OFFER_READ_MS` of it: a
+/// press started on the draft and released later is the draft's, whenever it is released.
 const OFFER_READ_MS = 1000;
-let offerArmedAt = 0;
+let offerAt = -Infinity;
+let gestureAt = -Infinity;
+let watching = false;
+function watchGestures() {
+  if (watching) return;
+  watching = true;
+  const began = () => (gestureAt = performance.now());
+  window.addEventListener('pointerdown', began, true);
+  window.addEventListener('keydown', began, true);
+}
+function offerUnread(): boolean {
+  return gestureAt < offerAt || performance.now() < offerAt + OFFER_READ_MS;
+}
 
 /**
  * Raise the link box with a link somebody else typed into it.
@@ -386,7 +400,10 @@ export async function offerLink(url: string) {
   // Over a draft of another link, a press already on its way was meant for that draft: the field
   // takes the offer, and Open answers it only after a pause long enough to have read it.
   const draft = opening.box.value.trim();
-  if (opening.linkOpen && draft && draft !== url.trim()) offerArmedAt = performance.now() + OFFER_READ_MS;
+  if (opening.linkOpen && draft && draft !== url.trim()) {
+    watchGestures();
+    offerAt = performance.now();
+  }
   opening.box.value = url;
   opening.box.failed = false;
   opening.box.torrentError = null;
@@ -459,7 +476,7 @@ export function dropLink(url: string) {
 
 export function submitLink(url = opening.box.value.trim()) {
   if (!url) return;
-  if (url === opening.box.value.trim() && performance.now() < offerArmedAt) return;
+  if (url === opening.box.value.trim() && offerUnread()) return;
   // Dispatched by shape, not by a separate box: a magnet and a YouTube link are
   // the same gesture — the viewer has a link — and which protocol reaches the
   // video is the player's problem, not theirs.
