@@ -401,8 +401,9 @@ export function initCastFollow() {
   // it while the television plays is drawn there at once.
   // The start screen is covered the same way, in its own plain colour: mpv, once it has played a film, still
   // holds that film's last frame under the start screen, and a fullscreen change there hid the page and moved
-  // that frame (start-screen.svelte.ts `startGround`). Windows has no such call: it is told, for its
-  // transition, that there is no picture (`fsPicture`).
+  // that frame (start-screen.svelte.ts `startGround`). Windows is told, for its transition, that there is no
+  // picture (`fsPicture`), and takes the colour (`ground`) to cover the window while the page catches up with
+  // the one-step change; it ignores the casting screen's call, the page's ground being enough there.
   $effect(() => {
     const colors = accent.colors;
     const ground = !cast.remote && startGround();

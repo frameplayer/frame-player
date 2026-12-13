@@ -33,7 +33,8 @@ export type Theme = (typeof THEMES)[number];
 
 /// What the start screen stands on in each theme: app.css `--base` under `:root` (glass) and under
 /// `html[data-theme=…]`. The macOS host paints it natively over the video layer through a fullscreen change
-/// made from the start screen (bridge.svelte.ts, `windowPictureCovered`), where the page is hidden; a change in
+/// made from the start screen (bridge.svelte.ts, `windowPictureCovered`), where the page is hidden, and the Windows
+/// host over the whole window until the page is drawn at the window's new size; a change in
 /// app.css is a change here (appearance.test.ts holds the two together).
 export const START_BASE: Record<Theme, string> = {
   glass: '#0e0e13',

@@ -59,6 +59,7 @@ export interface OptionalCalls {
   /**
    * macOS: the casting screen's ground over the picture, under the page, while a television plays: the accent `#rrggbb`
    * and its strength; or, with `ground` (`#rrggbb`), a plain cover of that colour, the start screen's (child.rs `set_covered`).
+   * Windows takes only `ground`, for a fullscreen change made from the start screen (windows/mpv.rs `ground_show`).
    */
   pictureCovered(on: boolean, glow: string, strength: number, ground: string): void;
   /** macOS: the system material behind every menu window of the engine's, shown or hidden. */

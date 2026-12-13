@@ -4362,3 +4362,46 @@ the launch):
 In every run the page had `idle 1` and, in this build, `cursor hidden`. **Not checked**: a real mouse move bringing the
 arrow back (AppKit's own contract for this call), a pointer over the settings' or a menu's window, native
 fullscreen, the mini player, macOS 27.
+
+## 106. Fullscreen from the start screen: three frames of the old window in the corner, the rest see-through or black (Windows)
+
+**Seen** in the check of the start screen's fullscreen change (3840x2160, 240 Hz, 150 %, HDR; every desktop frame
+recorded over an orange window of the run's own). With no picture under the start screen the page switches the
+window in one step (`fsPicture`, host/fullscreen.ts). Each way in then had 3 desktop frames (13-17 ms) in which
+the window was already full screen and only its old area, at the top-left corner, held the start screen's colour.
+The other three quarters showed the desktop before the first open, and pure black once a film had been opened and
+the viewer had gone back to the start screen. Ways out were clean.
+
+**Cause.** As in entry 80: Skathi's swap chain holds the page's last frame, laid out at the old size, until it
+presents one at the new size, and the compositor shows it from the window's corner. Around it there is nothing:
+the window is transparent before mpv exists, and the backstop's black once it does. The cover of entry 80 does not
+help. A fullscreen change leaves out `size_jump` and `morph_begin`, and the cover shows mpv's picture, which the
+start screen does not have.
+
+**Fixed** (`windows/mpv.rs` `ground_show`, `windows/app.rs` `picture_covered`). The page already tells macOS the
+start screen's colour (`windowPictureCovered`, `ground` = appearance.ts `START_BASE`). The Windows host now takes
+the same call, keeps the colour and ignores the casting screen's calls (empty `ground`), whose ground the page
+draws itself here. The colour is a 16x16 composition chain on a D3D11 device of its own, made when the call
+comes, as mpv's device may not exist yet. A fullscreen change while the colour is set gets the same compositor
+wait as entry 78's one-step change. At WM_WINDOWPOSCHANGED that chain, stretched over the whole window, goes up on
+entry 80's topmost target, committed with the new rect. The target is made at its first use; the backstop's black
+is added once it exists. The cover goes with the first page frame at least 33 ms (`GROUND_AFTER`) after the
+page's first placement at the new size, or 400 ms after it went up. Taking it away at that placement, as entry 80
+does, left the old frame for 2 more desktop frames in one way in of three. Skathi commits the composition right
+after `Present`, but the first frame after `ResizeBuffers` reached the screen two compositions after the commit.
+The interface is away for ~150 ms through the change (`data-fs-anim`) and the cover is the page's own ground
+(the same 29,29,39 in the recording), so the later end is not seen. `FPUI_GROUND_COVER=0` leaves it out.
+
+**After** (the same recording and build, 3 round trips each; desktop or black frames in the window, per way in /
+per way out):
+
+| Case | `FPUI_GROUND_COVER=0` | This build |
+|---|---|---|
+| Start screen, no file opened (no mpv) | desktop 2, 3, 2 / 0, 0, 0 | 0, 0, 0 / 0, 0, 0 |
+| Back to the start screen after a film | black 3, 2, 2 / 0, 0, 0 | 0, 0, 0 / 0, 0, 0 |
+
+Unchanged: a film's animated change (the same frame counts within 4, nothing see-through) and onboarding's (the
+window's area crossing half the screen at the same capture times, ±4 ms). The mini player's way in and out keep
+entry 80's cover (on at the way's start, off 8 ms after its end; no controls at the old scale). **Not checked**:
+another theme than glass (the colour is the page's, held to app.css by `start-base-css.test.ts`), a 60 Hz display,
+`FPUI_FS_ANIM=0` (no queue, so no cover), a second display.

@@ -1083,6 +1083,21 @@ pub struct SkVisual {
     /// aside and the cover is up until the end. Inside, the chain's size for the way (the way out: the end size
     /// from the start), or none to keep the chain it has.
     morph: Option<Option<(u32, u32)>>,
+    /// The start screen's colour (sRGB, 0-1) while the page says that no picture is under the interface
+    /// (`picture_covered`'s `ground`), `None` otherwise. A fullscreen change made then is covered in it from the
+    /// window's new rect until the page has presented a frame at the new size (`ground_show`, KNOWN-ISSUES 106).
+    ground: Option<[f32; 3]>,
+    /// That colour as a composition swap chain of 16x16 pixels, and the colour it was cleared to (`set_ground`).
+    ground_chain: Option<(IDXGISwapChain1, [f32; 3])>,
+    /// The D3D11 device the chain is made and cleared on: one of its own, as mpv's (and so the backstop's) does not
+    /// exist on the start screen before the first open.
+    ground_dev: Option<ID3D11Device>,
+    /// A fullscreen change under `ground`: the window, from WM_WINDOWPOSCHANGING to the WM_WINDOWPOSCHANGED that
+    /// follows it.
+    ground_jump: Option<isize>,
+    /// The cover in the start screen's colour is up: since when, the client size the page must be placed at, and
+    /// when it first was (`place`), from which `GROUND_AFTER` runs (`frame_submitted`).
+    grounded: Option<(Instant, (i32, i32), Option<Instant>)>,
 }
 unsafe impl Send for SkVisual {}
 
@@ -1094,6 +1109,10 @@ unsafe impl Send for SkVisual {}
 /// page is only the picture on the black backstop, so the same two over it show the window as the page shows it
 /// with nothing drawn: a second target on the window, topmost (Skathi's is not), from Skathi's own device, so
 /// that its commit after the present of the new frame takes the cover away in the same composition frame.
+///
+/// The same target carries the start screen's colour through a fullscreen change made from there (`ground`,
+/// KNOWN-ISSUES 106), where there may be no picture and no backstop yet: the target and the root are made at the
+/// first use of either, the black once the backstop exists.
 struct Cover {
     _target: IDCompositionTarget,
     root: IDCompositionVisual,
@@ -1105,12 +1124,50 @@ struct Cover {
     visual: IDCompositionVisual,
     content: Option<IDXGISwapChain1>,
     shown: bool,
+    /// The start screen's colour over the whole window (`SkVisual::ground_chain`, stretched as the black is), and
+    /// whether it is up (`ground_show`).
+    ground: Option<IDCompositionVisual>,
+    ground_shown: bool,
 }
 
 /// `FPUI_JUMP_COVER=0`: no cover over the page through a one-step size change (the measurement's "before").
 fn jump_cover_on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_JUMP_COVER").is_ok_and(|v| v == "0"))
+}
+
+/// `FPUI_GROUND_COVER=0`: no cover in the start screen's colour through a fullscreen change made from the start
+/// screen (the measurement's "before").
+fn ground_cover_on() -> bool {
+    static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *M.get_or_init(|| !std::env::var("FPUI_GROUND_COVER").is_ok_and(|v| v == "0"))
+}
+
+/// How long after the page's first placement at the window's new size the cover in the start screen's colour stays,
+/// at least: it goes with the first page frame after that (`frame_submitted`). Skathi commits the composition right
+/// after `Present`, and the commit is shown at the next composition, but the frame only once the GPU has drawn it:
+/// the first frame after the swap chain's `ResizeBuffers`, at 3840x2160, came two desktop frames after the commit in
+/// one way in of three, which showed the old frame at the old size again for 8 ms (measured at 240 Hz). The
+/// interface is away for the change and comes back some 150 ms later (`data-fs-anim`), and the cover is the
+/// page's own ground, so a cover that stays longer is not seen.
+const GROUND_AFTER: Duration = Duration::from_millis(33);
+
+/// `#rrggbb` as sRGB in 0-1, as the page writes the theme's `--base` (appearance.ts `START_BASE`).
+pub fn ground_rgb(s: &str) -> Option<[f32; 3]> {
+    let h = s.strip_prefix('#').filter(|h| h.len() == 6 && h.is_ascii())?;
+    let c = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok().map(|v| f32::from(v) / 255.0);
+    Some([c(0)?, c(2)?, c(4)?])
+}
+
+/// A visual showing `chain` (16x16) stretched over far more than any window, from (-8000, -8000), as the backstop's
+/// black is.
+unsafe fn stretched(device: &IDCompositionDevice, chain: &IDXGISwapChain1) -> windows::core::Result<IDCompositionVisual> {
+    let v = device.CreateVisual()?;
+    v.SetContent(chain)?;
+    let _ = v.SetOffsetX2(-8000.0);
+    let _ = v.SetOffsetY2(-8000.0);
+    let _ = v.SetTransform2(&windows_numerics::Matrix3x2 { M11: 1000.0, M12: 0.0, M21: 0.0, M22: 1000.0, M31: 0.0, M32: 0.0 });
+    Ok(v)
 }
 
 /// The longest a one-step size change keeps the box from a placement of Skathi's that does not agree with it.
@@ -1629,6 +1686,10 @@ impl SkVisual {
     /// The window has moved or changed size (WM_WINDOWPOSCHANGED, on its thread, before Skathi hears of it): in
     /// a sizing loop of ours the box becomes the new client area, committed now, with the window's own rect.
     pub unsafe fn sized(&mut self) {
+        if let Some(hwnd) = self.ground_jump.take() {
+            self.ground_show(hwnd);
+            return;
+        }
         if let Some(hwnd) = self.jumping.take() {
             self.jump_to(hwnd);
             return;
@@ -1668,10 +1729,20 @@ impl SkVisual {
     /// page's to place), and not while a fullscreen change or a laid-out picture's span has the box.
     pub unsafe fn size_jump(&mut self, hwnd: isize) -> bool {
         self.jumping = None;
+        self.ground_jump = None;
         if self.morph.is_some() {
             self.jumping = Some(hwnd);
             // The step was sent right after the compositor's frame (morph.rs `worker_sync`), or waits for it here.
             return !crate::morph::worker_sync();
+        }
+        // A fullscreen change while the page says no picture is under the interface (the start screen): the page
+        // switches the window in one step (host/fullscreen.ts `fsPicture`), and the cover in the start screen's
+        // colour goes up with the new rect (`ground_show`), so the same wait for the compositor's frame. Ahead of
+        // the checks below, which leave out a fullscreen change and, on the start screen before the first open,
+        // find no chain.
+        if self.ground.is_some() && self.ground_chain.is_some() && self.queue.target().is_some() && !self.in_loop && ground_cover_on() {
+            self.ground_jump = Some(hwnd);
+            return true;
         }
         if !size_jump_on() || rz_sync() == 0 || self.in_loop || self.sizing.is_some() || self.chain.is_none() || !self.added {
             return false;
@@ -1804,42 +1875,43 @@ impl SkVisual {
         crate::rz::fs(|| format!("morph end {:?} chain {:?}", self.bounds, self.chain_size));
     }
 
-    /// The cover over the page (`Cover`), made at the first one-step size change. Committed by the caller.
-    unsafe fn cover_show(&mut self, hwnd: isize) {
-        if !jump_cover_on() {
-            return;
-        }
+    /// The cover's target and visuals (`Cover`), made at their first use; the backstop's black once the backstop
+    /// exists, which it does not on the start screen before the first open. Whether there is a cover.
+    unsafe fn cover_made(&mut self, hwnd: isize) -> bool {
+        let Some(device) = self.device.clone() else { return false };
         if self.cover.is_none() {
-            let Some(device) = &self.device else { return };
             let made = (|| -> windows::core::Result<Cover> {
                 let target = device.CreateTargetForHwnd(HWND(hwnd as *mut _), true)?;
                 let root = device.CreateVisual()?;
                 target.SetRoot(&root)?;
-                let black = match &self.backstop_chain {
-                    Some(chain) => {
-                        let v = device.CreateVisual()?;
-                        v.SetContent(chain)?;
-                        let _ = v.SetOffsetX2(-8000.0);
-                        let _ = v.SetOffsetY2(-8000.0);
-                        let _ = v.SetTransform2(&windows_numerics::Matrix3x2 { M11: 1000.0, M12: 0.0, M21: 0.0, M22: 1000.0, M31: 0.0, M32: 0.0 });
-                        Some(v)
-                    }
-                    None => None,
-                };
                 let frame = device.CreateVisual()?;
                 let clip = device.CreateRectangleClip()?;
                 frame.SetClip(&clip)?;
                 let visual = device.CreateVisual()?;
                 frame.AddVisual(&visual, false, None::<&IDCompositionVisual>)?;
-                Ok(Cover { _target: target, root, black, frame, clip, visual, content: None, shown: false })
+                Ok(Cover { _target: target, root, black: None, frame, clip, visual, content: None, shown: false, ground: None, ground_shown: false })
             })();
             match made {
                 Ok(c) => self.cover = Some(c),
                 Err(e) => {
                     eprintln!("[frameplayer mpv] jump cover: {e}");
-                    return;
+                    return false;
                 }
             }
+        }
+        let Some(c) = self.cover.as_mut() else { return false };
+        if c.black.is_none() && !c.shown {
+            if let Some(chain) = &self.backstop_chain {
+                c.black = stretched(&device, chain).ok();
+            }
+        }
+        true
+    }
+
+    /// The cover over the page (`Cover`), made at the first one-step size change. Committed by the caller.
+    unsafe fn cover_show(&mut self, hwnd: isize) {
+        if !jump_cover_on() || !self.cover_made(hwnd) {
+            return;
         }
         let Some(c) = self.cover.as_mut() else { return };
         if c.shown {
@@ -1871,6 +1943,109 @@ impl SkVisual {
         c.shown = false;
         crate::rz::fs(|| "jump cover off".to_string());
         true
+    }
+
+    /// The page's word on what lies under the interface (`picture_covered`): the start screen's colour while
+    /// nothing does, `None` otherwise. The colour is made into its chain here, on the page's thread, so that the
+    /// fullscreen change itself only adds a visual: a D3D11 device of its own the first time, a chain cleared to the
+    /// colour and presented whenever the colour changes (the theme). A cover that is up stays until its frame.
+    pub unsafe fn set_ground(&mut self, ground: Option<[f32; 3]>) {
+        self.ground = ground;
+        let Some(rgb) = ground else { return };
+        if self.ground_chain.as_ref().is_some_and(|(_, c)| *c == rgb) {
+            return;
+        }
+        let t = Instant::now();
+        match self.ground_paint(rgb) {
+            Ok(chain) => {
+                self.ground_chain = Some((chain, rgb));
+                crate::rz::fs(|| format!("ground {rgb:?} painted in {:.1} ms", t.elapsed().as_secs_f64() * 1e3));
+            }
+            Err(e) => {
+                eprintln!("[frameplayer mpv] ground cover: {e}");
+                self.ground = None;
+            }
+        }
+    }
+
+    unsafe fn ground_paint(&mut self, rgb: [f32; 3]) -> Result<IDXGISwapChain1, String> {
+        if self.ground_dev.is_none() {
+            let mut dev = None;
+            D3D11CreateDevice(None::<&IDXGIAdapter>, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut dev), None, None)
+                .map_err(|e| format!("D3D11CreateDevice: {e}"))?;
+            self.ground_dev = dev;
+        }
+        let dev = self.ground_dev.as_ref().ok_or("D3D11CreateDevice gave no device")?;
+        // The chain from the factory of the device's own adapter.
+        let factory: IDXGIFactory2 = dev.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).and_then(|a| a.GetParent()).map_err(|e| format!("factory: {e}"))?;
+        // As the backstop's black (`make_backstop`): 8-bit sRGB, which the compositor shows at the desktop's SDR white,
+        // as it does the page's own ground.
+        let desc = DXGI_SWAP_CHAIN_DESC1 {
+            Width: 16,
+            Height: 16,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount: 2,
+            Scaling: DXGI_SCALING_STRETCH,
+            SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+            AlphaMode: DXGI_ALPHA_MODE_IGNORE,
+            ..Default::default()
+        };
+        let chain = factory.CreateSwapChainForComposition(dev, &desc, None).map_err(|e| format!("CreateSwapChainForComposition: {e}"))?;
+        let buf: ID3D11Texture2D = chain.GetBuffer(0).map_err(|e| format!("GetBuffer: {e}"))?;
+        let mut rtv = None;
+        dev.CreateRenderTargetView(&buf, None, Some(&mut rtv)).map_err(|e| format!("CreateRenderTargetView: {e}"))?;
+        let ctx = dev.GetImmediateContext().map_err(|e| format!("GetImmediateContext: {e}"))?;
+        ctx.ClearRenderTargetView(rtv.as_ref().ok_or("no render target view")?, &[rgb[0], rgb[1], rgb[2], 1.0]);
+        chain.Present(0, DXGI_PRESENT(0)).ok().map_err(|e| format!("Present: {e}"))?;
+        Ok(chain)
+    }
+
+    /// A fullscreen change made under `ground` has just given the window its new rect (WM_WINDOWPOSCHANGED, on its
+    /// thread, before Skathi hears of it): the start screen's colour over the whole window, committed now, with the
+    /// window's own rect. Skathi's swap chain holds the page's last frame, laid out at the old size, until it
+    /// presents one at the new size, and the compositor shows it from the window's top-left corner; around it was
+    /// nothing (the desktop, before the first open) or the backstop's black. The cover goes with the first page
+    /// frame `GROUND_AFTER` after the page was first placed at this size (`place`, `frame_submitted`), when that
+    /// frame is surely on screen; otherwise `JUMP_HOLD` after this.
+    unsafe fn ground_show(&mut self, hwnd: isize) {
+        let Some((chain, _)) = self.ground_chain.clone() else { return };
+        if !self.cover_made(hwnd) {
+            return;
+        }
+        let (Some(device), Some(c)) = (self.device.clone(), self.cover.as_mut()) else { return };
+        if c.ground.is_none() {
+            c.ground = stretched(&device, &chain).ok();
+        }
+        let Some(g) = &c.ground else { return };
+        if !c.ground_shown {
+            // The chain as it is now (the theme may have changed since the visual was made), in front of everything on
+            // the cover's root (`false` with no reference).
+            c.ground_shown = g.SetContent(&chain).is_ok() && c.root.AddVisual(g, false, None::<&IDCompositionVisual>).is_ok();
+        }
+        if c.ground_shown {
+            let size = client_size(hwnd);
+            self.grounded = Some((Instant::now(), size, None));
+            let _ = device.Commit();
+            crate::rz::fs(|| format!("ground cover on, until a placement of {size:?} and a frame {GROUND_AFTER:?} later"));
+        }
+    }
+
+    /// The page has been on screen at the window's size for a while (or the hold is over): the cover in the start
+    /// screen's colour goes, committed here, as the page frame that calls this has been committed already.
+    unsafe fn ground_hide(&mut self) {
+        let Some((at, _, placed)) = self.grounded.take() else { return };
+        if let Some(c) = self.cover.as_mut().filter(|c| c.ground_shown) {
+            if let Some(g) = &c.ground {
+                let _ = c.root.RemoveVisual(g);
+            }
+            c.ground_shown = false;
+        }
+        if let Some(d) = &self.device {
+            let _ = d.Commit();
+        }
+        crate::rz::fs(|| format!("ground cover off after {:.1} ms, {:?} after the placement", at.elapsed().as_secs_f64() * 1e3, placed.map(|p| p.elapsed())));
     }
 
     /// After a sizing loop of ours: Skathi's placement is the box again. Its frames since the loop ended were laid
@@ -2003,6 +2178,7 @@ impl skathi::Layer for SkVideoLayer {
                 let _ = underlay.RemoveVisual(back);
             }
             s.cover = None;
+            s.grounded = None;
             s.backstop = None;
             s.backstop_black = None;
             s.back_clip = None;
@@ -2056,6 +2232,14 @@ impl skathi::Layer for SkVideoLayer {
             eprintln!("[frameplayer mpv] sk-layer place {}: {:?}", s.places + s.hides, placement.map(|p| (p.bounds, p.clip, p.scale, p.opacity)));
         }
         s.sk_bounds = bounds;
+        // A fullscreen change from the start screen (`ground_show`): the first placement at the window's new size comes
+        // with the page's first frame at it, and `GROUND_AFTER` counts from here. A placement at the old size is a
+        // frame laid out before the change.
+        if let (Some((_, (cw, ch), placed @ None)), Some(b)) = (s.grounded.as_mut(), bounds) {
+            if (b[2] - *cw).abs() <= 1 && (b[3] - *ch).abs() <= 1 {
+                *placed = Some(Instant::now());
+            }
+        }
         // A way of the host's (morph.rs): the box is the window's at every step, and the page, not told of the
         // window's size until the end, places it at the old one.
         if s.morph.is_some() {
@@ -2122,6 +2306,9 @@ impl skathi::Layer for SkVideoLayer {
     fn frame_submitted(&mut self, frame: skathi::LayerFrame) {
         {
             let mut s = self.0.lock().unwrap();
+            if s.grounded.is_some_and(|(at, _, placed)| placed.is_some_and(|p| p.elapsed() >= GROUND_AFTER) || at.elapsed() >= JUMP_HOLD) {
+                unsafe { s.ground_hide() };
+            }
             if let Some((_, frames)) = s.jumped.as_mut() {
                 *frames += 1;
                 unsafe { s.jump_settled(true) };

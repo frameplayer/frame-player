@@ -647,6 +647,20 @@ impl MpvModule {
         crate::morph::start(&self.core.sk_visual, hwnd, x, y, w, h, corner, pad, ms, grow)
     }
 
+    /// What lies under the interface, with macOS's arguments (macos/app.rs `picture_covered`). Windows draws the page
+    /// through its fullscreen transition, so the casting screen's ground (`glow`, `strength`) is the page's own here
+    /// and those calls (`ground` empty) are ignored. `ground` (`#rrggbb`) is the start screen's colour while nothing
+    /// is under it: the page then switches the window in one step (host/fullscreen.ts `fsPicture`), and the host
+    /// covers the window in that colour until the page has presented a frame at the new size (mpv.rs `ground_show`,
+    /// KNOWN-ISSUES 106). The page's thread.
+    pub fn picture_covered(&self, on: bool, _glow: String, _strength: f64, ground: String) {
+        if self.core.route != mpv::Route::SkLayer {
+            return;
+        }
+        let rgb = if on { mpv::ground_rgb(&ground) } else { None };
+        unsafe { self.core.sk_visual.lock().unwrap().set_ground(rgb) };
+    }
+
     /// A way of `mini_morph` runs.
     pub fn mini_morph_busy(&self) -> bool {
         crate::morph::busy()

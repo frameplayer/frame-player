@@ -20,8 +20,9 @@ let beginTimer: ReturnType<typeof setTimeout> | undefined;
 /**
  * The page's word that no picture is under the interface (the start screen; lib/bridge.svelte.ts writes it).
  * Windows then switches the window at once: there is nothing for the host to animate, and the way out kept the
- * fullscreen window for the animation's length with only the page's ground in it. macOS covers the video layer
- * instead (`pictureCovered`), its transition being the host's.
+ * fullscreen window for the animation's length with only the page's ground in it; the host covers the window in
+ * the start screen's colour until the page is drawn at the new size (`pictureCovered`'s `ground`). macOS covers
+ * the video layer instead (`pictureCovered`), its transition being the host's.
  */
 export const fsPicture = { none: false };
 
