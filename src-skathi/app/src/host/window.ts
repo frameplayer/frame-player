@@ -384,6 +384,28 @@ export function windowFloatOverFullscreen(arg: { on: boolean }): Promise<void> {
 // measuring against: the shape's hold then reaches a window that is still moving.
 const glideByTimer = hostCall(() => mpv.glassEnv('FPUI_GLASS_GLIDE_END') === 'timer', false);
 
+// FPUI_GLASS_FIT_EXACT=0: the frame's border read as the outer size less the viewport and a fit's two sides rounded each
+// on its own, as before KNOWN-ISSUES 109, for measuring against.
+const fitInexact = hostCall(() => mpv.glassEnv('FPUI_GLASS_FIT_EXACT') === '0', false);
+
+/**
+ * What the window's frame has outside its client area, physical px, as the host reads it (Windows: the invisible
+ * border, `GetWindowRect` less `GetClientRect`), or null where the host has no such call (macOS), the window is
+ * minimized or maximized, or `FPUI_GLASS_FIT_EXACT=0`. Read from the page, the outer size less the viewport (`innerSize`)
+ * is a pixel off at 150 %: the viewport is the page's root box, in CSS px, rounded back to whole physical ones.
+ */
+export function windowBorder(): { w: number; h: number } | null {
+  count('window.border');
+  if (fitInexact || typeof optional.windowBorder !== 'function') return null;
+  const b = hostCall(() => optional.windowBorder?.() ?? null, null);
+  return b && b.width >= 0 && b.height >= 0 ? { w: b.width, h: b.height } : null;
+}
+
+/** A fit's height follows its width as the shape's hold rounds it (KNOWN-ISSUES 109); off under `FPUI_GLASS_FIT_EXACT=0`. */
+export function windowFitLocked(): boolean {
+  return !fitInexact;
+}
+
 /**
  * The end of an animated `setBounds`: the window read every few ms from the end of the duration until it
  * has the size asked for or rests (`glideEnd`). Fullscreen taking the window ends the wait at once.

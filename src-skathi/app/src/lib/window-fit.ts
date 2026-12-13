@@ -139,6 +139,11 @@ export interface FitInput {
   min: Size;
   /** The largest content size the screen leaves, or null when unknown. */
   room: Size | null;
+  /**
+   * The height rounded from the rounded width, as the shape's hold does (default); false: each side rounded on
+   * its own, as before KNOWN-ISSUES 109 (`FPUI_GLASS_FIT_EXACT=0`).
+   */
+  heldRounding?: boolean;
 }
 
 export interface Fit extends Size {
@@ -154,8 +159,12 @@ export interface Fit extends Size {
  * Where the shape cannot be had (`shapeFits`), the answer is the old one —
  * shrunk into the screen, then clamped per axis — and says so with `held`:
  * bars beside a picture are better than a window that does not fit its screen.
+ *
+ * A held size has its height rounded from its rounded width: the shape's hold, once set, keeps the width and
+ * takes the height to width ÷ ratio whenever the two differ by half a CSS px (Skathi's `update_constraints`),
+ * and two sides rounded each on its own were trimmed by a pixel or two right after the way (KNOWN-ISSUES 109).
  */
-export function fitWindow({ shape, area, min, room }: FitInput): Fit {
+export function fitWindow({ shape, area, min, room, heldRounding = true }: FitInput): Fit {
   const ratio = shape.w / shape.h;
   let w = Math.sqrt(Math.max(area, 1) * ratio);
   let h = w / ratio;
@@ -178,7 +187,11 @@ export function fitWindow({ shape, area, min, room }: FitInput): Fit {
     };
   }
   if (w < floor.w || h < floor.h) return { ...floor, shrunk, held: true };
-  return { w: Math.round(w), h: Math.round(h), shrunk, held: true };
+  if (!heldRounding) return { w: Math.round(w), h: Math.round(h), shrunk, held: true };
+  let fw = Math.round(w);
+  // Rounding up may take a side a pixel past the room the screen leaves: a pixel narrower instead.
+  while (room && fw > floor.w && (fw > room.w || Math.round(fw / ratio) > room.h)) fw--;
+  return { w: fw, h: Math.max(floor.h, Math.round(fw / ratio)), shrunk, held: true };
 }
 
 export interface Rect extends Size {

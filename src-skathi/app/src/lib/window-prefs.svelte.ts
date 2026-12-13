@@ -12,7 +12,7 @@ import { DEFAULT_CLICKS, readClicks, type VideoClicks } from './video-click';
 import { primaryButtonDown } from '$host/input';
 import { guestIndex } from '$host/new-window';
 import { popupClosedAgo } from '$host/popup-menu';
-import { syncWindowMenu, windowFloatOverFullscreen, windowFrameGlide, windowMorph, windowPinchMode, windowPlayerKeys, windowShapeLock } from '$host/window';
+import { syncWindowMenu, windowBorder, windowFitLocked, windowFloatOverFullscreen, windowFrameGlide, windowMorph, windowPinchMode, windowPlayerKeys, windowShapeLock } from '$host/window';
 import { LogicalSize, PhysicalPosition, PhysicalSize } from '$host/window';
 import { currentMonitor, mainWindow, type MainWindow } from '$host/window';
 import { fsOwnsSize, transitionSettled } from '$host/fullscreen';
@@ -338,8 +338,13 @@ const MINI_MORPH_MS = 220;
 /// What the frame has outside the page's viewport, from two reads before the change: Windows' invisible border.
 /// Nothing on a Mac, where the window has no title bar and the viewport is the page's painted root, which can
 /// lag a change of the window's size: a lagging one read as a negative border and moved the corner by it.
-function chromeOf(outer: PhysicalSize, inner: PhysicalSize): { w: number; h: number } {
-  return IS_MAC ? { w: 0, h: 0 } : { w: outer.width - inner.width, h: outer.height - inner.height };
+/// Windows: the host's own reading of the border where it answers (`windowBorder`). The viewport is the page's
+/// root box in CSS px, rounded back to whole physical px, so outer less inner was a pixel off at 150 %; a fit then
+/// came out a pixel off its shape and the shape's hold trimmed the window after the way (KNOWN-ISSUES 109).
+/// `always`: outer less inner on a Mac too (`measure`, as it always was there).
+function chromeOf(outer: PhysicalSize, inner: PhysicalSize, always = false): { w: number; h: number } {
+  if (IS_MAC && !always) return { w: 0, h: 0 };
+  return windowBorder() ?? { w: outer.width - inner.width, h: outer.height - inner.height };
 }
 
 /**
@@ -356,7 +361,7 @@ function backAtShape(back: MiniFrame, dpr: number, area: Rect | null): MiniFrame
   const room = area ? { w: area.w - pad * 2, h: area.h - pad * 2 } : null;
   const untouched = lastFit !== null && Math.abs(back.w - lastFit.w) <= 2 && Math.abs(back.h - lastFit.h) <= 2;
   const wanted = untouched && lastFit ? lastFit.area : back.w * back.h;
-  const fit = fitWindow({ shape, area: wanted, min: { w: MIN_WINDOW_W * dpr, h: MIN_WINDOW_H * dpr }, room });
+  const fit = fitWindow({ shape, area: wanted, min: { w: MIN_WINDOW_W * dpr, h: MIN_WINDOW_H * dpr }, room, heldRounding: windowFitLocked() });
   const to = placeAround({ x: back.x, y: back.y, w: back.w, h: back.h }, { w: fit.w, h: fit.h }, area, pad);
   lastFit = { w: fit.w, h: fit.h, area: wanted };
   fittedFor = fitKey(shape);
@@ -1225,8 +1230,9 @@ async function measure(win: MainWindow) {
     win.outerPosition(),
   ]);
   // Our chrome (title bar and OSC are drawn over the video) takes no height,
-  // but the window frame does: take outer minus inner size.
-  const frame = { w: outer.width - inner.width, h: outer.height - inner.height };
+  // but the window frame does: take outer minus inner size — the host's
+  // exact border where it has one (`chromeOf`).
+  const frame = chromeOf(outer, inner, true);
   const now: Rect = { x: at.x, y: at.y, w: outer.width, h: outer.height };
   // workArea, not size: it already excludes the Dock and the taskbar, whereas
   // the old "95% and 90% of the screen" was eyeballed guesswork — it undershot
@@ -1417,7 +1423,7 @@ async function fitToShape(
       const px = videoPixel(dpr, IS_MAC);
       wanted = shape.w * scale * px * (shape.h * scale * px);
     }
-    const fit = fitWindow({ shape, area: wanted, min, room });
+    const fit = fitWindow({ shape, area: wanted, min, room, heldRounding: windowFitLocked() });
     // Around the window's own center, and inside the screen: a window grows
     // from its top-left corner if it is only told a size, which throws the
     // picture sideways and, near the right or bottom edge, off the screen.

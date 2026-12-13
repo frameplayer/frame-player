@@ -100,8 +100,28 @@ describe('fitWindow', () => {
   });
 
   it('shrinks into the screen and says so', () => {
+    // 945 high is 531.6 wide; 532 wide would be 946 high at the shape, a pixel past the room.
     const fit = fitWindow({ shape: UPRIGHT, area: 1100 * 660, min: MIN, room });
-    expect(fit).toEqual({ w: 532, h: 945, shrunk: true, held: true });
+    expect(fit).toEqual({ w: 531, h: 944, shrunk: true, held: true });
+  });
+
+  it('is what the shape\'s hold keeps: the height rounded from the width', () => {
+    // The hold keeps the width and takes the height to width ÷ ratio when they differ by half a CSS px
+    // (0.75 px at 150 %): the 9:16 and 16:9 fits measured on Windows came out 1069x1898 and 1899x1069 and
+    // were trimmed to 1069x1900 and 1899x1068 right after the way (KNOWN-ISSUES 109).
+    const wide = { w: 3800, h: 2000 };
+    for (const shape of [UPRIGHT, HD, { w: 1440, h: 1080 }, { w: 1920, h: 804 }]) {
+      for (const area of [1069 * 1900, 1899 * 1068, 1644 * 1233, 2200 * 921, 1101 * 661, 777 * 555]) {
+        for (const r of [room, wide, null]) {
+          const fit = fitWindow({ shape, area, min: MIN, room: r });
+          expect(Math.abs(fit.h - fit.w / (shape.w / shape.h))).toBeLessThanOrEqual(0.5);
+          if (r) expect(fit.w <= r.w && fit.h <= r.h).toBe(true);
+        }
+      }
+    }
+    // As before under FPUI_GLASS_FIT_EXACT=0: each side on its own.
+    const old = fitWindow({ shape: UPRIGHT, area: 1100 * 660, min: MIN, room, heldRounding: false });
+    expect(old).toEqual({ w: 532, h: 945, shrunk: true, held: true });
   });
 
   it('stops at the floor of the shape, not at the minimum per axis', () => {

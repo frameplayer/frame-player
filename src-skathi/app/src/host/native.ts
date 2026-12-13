@@ -112,6 +112,8 @@ export interface OptionalCalls {
    * corner of the window's screen, `pad` in. The frame it goes to, or null.
    */
   miniMorph(x: number, y: number, w: number, h: number, corner: boolean, pad: number, ms: number, grow: boolean): { x: number; y: number; width: number; height: number } | null;
+  /** Windows: what the window's frame has outside its client area, physical px (its invisible border), or null. */
+  windowBorder(): { width: number; height: number } | null;
   /** A way of `miniMorph` runs. */
   miniMorphBusy(): boolean;
   /**

@@ -69,13 +69,74 @@ fn log_on() -> bool {
     *M.get_or_init(|| std::env::var("FPUI_MORPH_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// Cubic ease in and out, as the Mac's way.
-fn ease(t: f64) -> f64 {
+/// How a way is eased (the page's `ease`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ease {
+    /// Cubic ease in and out, as the Mac's way: the mini player's way in and out and its change of shape.
+    InOut,
+    /// Quadratic ease out, as the Mac's fit (`ease: "out"`, morph.m): a fit to a new film's shape. The new film is
+    /// already playing in the old window with bars at its sides; eased in, the first 20 ms or so moved by less than a
+    /// pixel a frame, and the bars stood 12-20 ms before the window's size changed at all (KNOWN-ISSUES 110).
+    Out,
+}
+
+/// The ease the page asked for the next way (`morph_ease`), taken by it (`Ease::take`).
+static NEXT_OUT: AtomicBool = AtomicBool::new(false);
+
+impl Ease {
+    /// The page's word for it; `FPUI_MORPH_EASE=inout` keeps a fit eased in and out, as before (the Mac's switch too).
+    pub fn asked(word: Option<&str>) -> Self {
+        static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let keep = *KEEP.get_or_init(|| std::env::var("FPUI_MORPH_EASE").is_ok_and(|v| v == "inout"));
+        if word == Some("out") && !keep {
+            Ease::Out
+        } else {
+            Ease::InOut
+        }
+    }
+
+    /// The next way's ease (app.rs `morph_ease`): for that one way only.
+    pub fn ask(word: &str) {
+        NEXT_OUT.store(Ease::asked(Some(word)) == Ease::Out, Ordering::Relaxed);
+    }
+
+    /// The ease asked for this way, and none for the next: a way the page asked nothing for eases in and out.
+    pub fn take() -> Self {
+        if NEXT_OUT.swap(false, Ordering::Relaxed) {
+            Ease::Out
+        } else {
+            Ease::InOut
+        }
+    }
+}
+
+/// The eased fraction of a way at time fraction `t`.
+fn ease(t: f64, kind: Ease) -> f64 {
     let t = t.clamp(0.0, 1.0);
-    if t < 0.5 {
-        4.0 * t * t * t
-    } else {
-        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+    match kind {
+        Ease::Out => 1.0 - (1.0 - t).powi(2),
+        Ease::InOut if t < 0.5 => 4.0 * t * t * t,
+        Ease::InOut => 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0,
+    }
+}
+
+/// What the window's frame has outside its client area (physical px): the invisible border on Windows 10 and 11, the
+/// same at both ends of a way. Null for no window or a minimized or maximized one, whose rect says nothing of it.
+pub fn border(hwnd: isize) -> Option<(i32, i32)> {
+    if hwnd == 0 {
+        return None;
+    }
+    let win = HWND(hwnd as *mut _);
+    // SAFETY: queries about our own window; out parameters.
+    unsafe {
+        if IsIconic(win).as_bool() || IsZoomed(win).as_bool() {
+            return None;
+        }
+        let (mut r, mut c) = (RECT::default(), RECT::default());
+        GetWindowRect(win, &mut r).ok()?;
+        GetClientRect(win, &mut c).ok()?;
+        let (w, h) = ((r.right - r.left) - (c.right - c.left), (r.bottom - r.top) - (c.bottom - c.top));
+        (w >= 0 && h >= 0).then_some((w, h))
     }
 }
 
@@ -124,7 +185,7 @@ fn refresh_period() -> Duration {
 /// the start (the way out: the picture is sharp at the end), else it keeps its size until the end. The answer is
 /// the frame it goes to, in the same CSS px, or null where the host does not do it (the page takes the old path).
 #[allow(clippy::too_many_arguments)]
-pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool) -> Value {
+pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool, ease: Ease) -> Value {
     if !on() || hwnd == 0 || BUSY.load(Ordering::Relaxed) || !(w > 0.0 && h > 0.0) {
         return Value::Null;
     }
@@ -171,7 +232,7 @@ pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: 
     WITHHELD.store(true, Ordering::Relaxed);
     let sk = sk.clone();
     let ms = Duration::from_secs_f64(ms / 1000.0);
-    std::thread::spawn(move || run(sk, hwnd, from, to, ms));
+    std::thread::spawn(move || run(sk, hwnd, from, to, ms, ease));
     answer
 }
 
@@ -182,7 +243,7 @@ pub fn busy() -> bool {
 
 /// The steps, on a thread of ours: `SetWindowPos` is sent to the window's thread and returns once it has been
 /// handled there, after the compositor's frame (`size_jump`'s wait), so one step goes with each desktop frame.
-fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: Duration) {
+fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: Duration, kind: Ease) {
     let win = HWND(hwnd as *mut _);
     let period = refresh_period();
     // The way out: the chain at the end size is made, drawn and taken before the first step (at most 150 ms). Made
@@ -193,7 +254,7 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: 
         std::thread::sleep(Duration::from_millis(2));
     }
     if log_on() {
-        eprintln!("[frameplayer morph] chain ready after {:.1} ms", waited.elapsed().as_secs_f64() * 1000.0);
+        eprintln!("[frameplayer morph] chain ready after {:.1} ms, eased {kind:?}", waited.elapsed().as_secs_f64() * 1000.0);
     }
     let begun = Instant::now();
     let mut last = from;
@@ -208,7 +269,7 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: 
         }
         // Eased by when the step will be on screen: the next compositor frame.
         let t = ((begun.elapsed() + period).as_secs_f64() / ms.as_secs_f64()).min(1.0);
-        let r = if t >= 1.0 { to } else { between(from, to, ease(t)) };
+        let r = if t >= 1.0 { to } else { between(from, to, ease(t, kind)) };
         if GIVEN_UP.load(Ordering::Relaxed) {
             break;
         }
@@ -263,11 +324,31 @@ mod tests {
 
     #[test]
     fn a_way_is_eased_from_one_end_to_the_other() {
-        assert_eq!(ease(0.0), 0.0);
-        assert_eq!(ease(1.0), 1.0);
-        assert!((ease(0.5) - 0.5).abs() < 1e-9);
-        assert!(ease(0.25) < 0.25 && ease(0.75) > 0.75);
+        for kind in [Ease::InOut, Ease::Out] {
+            assert_eq!(ease(0.0, kind), 0.0);
+            assert_eq!(ease(1.0, kind), 1.0);
+        }
+        assert!((ease(0.5, Ease::InOut) - 0.5).abs() < 1e-9);
+        assert!(ease(0.25, Ease::InOut) < 0.25 && ease(0.75, Ease::InOut) > 0.75);
         assert_eq!(between([0, 0, 100, 50], [100, 50, 300, 150], 0.5), [50, 25, 200, 100]);
+    }
+
+    #[test]
+    fn a_fit_moves_from_its_first_frame_and_slows_to_its_end() {
+        // One 240 Hz frame into a 240 ms way: eased in, a 300 px change moved by under a pixel; eased out, by 10.
+        let t = 1.0 / 240.0 / 0.24;
+        assert!(300.0 * ease(t, Ease::InOut) < 1.0);
+        assert!(300.0 * ease(t, Ease::Out) > 8.0);
+        // Each step is no larger than the one before it: no jump anywhere along the way.
+        let steps: Vec<f64> = (0..58).map(|i| ease(f64::from(i + 1) * t, Ease::Out) - ease(f64::from(i) * t, Ease::Out)).collect();
+        assert!(steps.windows(2).all(|p| p[1] <= p[0] + 1e-12));
+        assert_eq!(Ease::asked(Some("out")), Ease::Out);
+        assert_eq!(Ease::asked(None), Ease::InOut);
+        assert_eq!(Ease::asked(Some("other")), Ease::InOut);
+        // Asked for one way, and that way only.
+        Ease::ask("out");
+        assert_eq!(Ease::take(), Ease::Out);
+        assert_eq!(Ease::take(), Ease::InOut);
     }
 
     #[test]

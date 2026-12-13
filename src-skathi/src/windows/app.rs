@@ -523,6 +523,16 @@ impl MpvModule {
         sys::pointer_refresh(self.core.window.load(std::sync::atomic::Ordering::Relaxed));
     }
 
+    /// What the window's frame has outside its client area, physical px (`{width, height}`: the invisible border,
+    /// from `GetWindowRect` and `GetClientRect`), or null. The page's own reading, its outer size less its viewport
+    /// rounded to whole physical px, was a pixel off at 150 % and a fit came out off the shape (KNOWN-ISSUES 109).
+    pub fn window_border(&self) -> Value {
+        match crate::morph::border(self.core.window.load(std::sync::atomic::Ordering::Relaxed)) {
+            Some((w, h)) => serde_json::json!({ "width": w, "height": h }),
+            None => Value::Null,
+        }
+    }
+
     /// `FPUI_PTR_TEST=1` or `2` (rz.rs `test_pointer`): a pointer event at that point of the window (CSS px), posted to
     /// the window as the system posts one, and the cursor the window then takes logged (`[ptr]`).
     pub fn test_pointer(&self, kind: i32, x: f64, y: f64, tag: String) {
@@ -676,14 +686,23 @@ impl MpvModule {
     /// The mini player's way in or out, its change of shape and the fit to a picture's shape, the frame animated
     /// by the host with the picture held and the page covered (morph.rs; KNOWN-ISSUES 83). CSS px of the virtual
     /// screen, the outer frame; `corner` puts it in the bottom right corner of the work area of the window's
-    /// monitor, `pad` in. The frame it goes to, or null where the host does not do it (the page's old path).
+    /// monitor, `pad` in. Eased as `morph_ease` last asked, once. The frame it goes to, or null where the host does
+    /// not do it (the page's old path).
     #[allow(clippy::too_many_arguments)]
     pub fn mini_morph(&self, x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool) -> Value {
+        let ease = crate::morph::Ease::take();
         if self.core.route != mpv::Route::SkLayer {
             return Value::Null;
         }
         let hwnd = self.core.window.load(std::sync::atomic::Ordering::Relaxed);
-        crate::morph::start(&self.core.sk_visual, hwnd, x, y, w, h, corner, pad, ms, grow)
+        crate::morph::start(&self.core.sk_visual, hwnd, x, y, w, h, corner, pad, ms, grow, ease)
+    }
+
+    /// How the next `mini_morph` is eased, for that one way (a ninth argument there is more than Skathi's module
+    /// takes): `"out"` for a fit to a film's shape, which then moves from its first frame (KNOWN-ISSUES 110); anything
+    /// else, or no call, the cubic ease in and out.
+    pub fn morph_ease(&self, kind: String) {
+        crate::morph::Ease::ask(&kind);
     }
 
     /// What lies under the interface, with macOS's arguments (macos/app.rs `picture_covered`). Windows draws the page
