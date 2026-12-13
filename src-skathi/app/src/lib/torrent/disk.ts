@@ -47,28 +47,32 @@ export interface TorrentRow extends TorrentOnDisk {
 
 export async function listTorrents(): Promise<TorrentRow[]> {
   const disk = await torrentList<TorrentOnDisk[]>().catch(() => [] as TorrentOnDisk[]);
-  return disk.map(toRow);
+  return disk.map((d) => {
+    const known = d.info_hash ? rememberedTorrent(d.info_hash) : null;
+    const name = known?.name ?? d.name ?? (d.info_hash ? null : d.folder);
+    return {
+      ...d,
+      known,
+      name,
+      magnet: known?.magnet ?? (d.info_hash ? magnetFor(d.info_hash, name) : null),
+    };
+  });
 }
 
 /**
- * The rows read again after their records may have gone (clearing the history). A failed read of
- * the disk keeps the rows on screen rather than emptying the list, each joined again to what the
- * record says now, so nothing the clear erased (a film, a feed, a magnet) comes back with them.
+ * The rows as the inventory last published them, without what clearing the history erased: the
+ * remembered record (the catalog's film, the feed, the saved magnet), the magnet made again from
+ * the info hash as a row with no record gets it. Nothing is read, from disk or anywhere else, so
+ * the rows stay exactly the ones the list holds and no later or earlier read is raced.
+ *
+ * Pure.
  */
-export async function relistTorrents(rows: readonly TorrentRow[]): Promise<TorrentRow[]> {
-  const disk = await torrentList<TorrentOnDisk[]>().catch(() => null);
-  return (disk ?? rows.map(({ folder, path, info_hash, size, name }) => ({ folder, path, info_hash, size, name }))).map(toRow);
-}
-
-function toRow(d: TorrentOnDisk): TorrentRow {
-  const known = d.info_hash ? rememberedTorrent(d.info_hash) : null;
-  const name = known?.name ?? d.name ?? (d.info_hash ? null : d.folder);
-  return {
-    ...d,
-    known,
-    name,
-    magnet: known?.magnet ?? (d.info_hash ? magnetFor(d.info_hash, name) : null),
-  };
+export function withoutRecords(rows: readonly TorrentRow[]): TorrentRow[] {
+  return rows.map((row) => ({
+    ...row,
+    known: null,
+    magnet: row.info_hash ? magnetFor(row.info_hash, row.name) : row.magnet,
+  }));
 }
 
 /**

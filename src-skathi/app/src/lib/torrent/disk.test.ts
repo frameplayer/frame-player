@@ -1,25 +1,13 @@
 /**
- * Reading the torrent list again after the history is cleared (`relistTorrents`): a failed read of
- * the disk keeps the rows rather than emptying the list, and does not bring back what the cleared
- * record said of them.
+ * The torrent rows after the history is cleared (`withoutRecords`): the same rows, without what the
+ * cleared record said of them, and nothing read again.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('$host/torrents', async (orig) => ({
-  ...(await orig<typeof import('$host/torrents')>()),
-  torrentList: vi.fn(),
-}));
-vi.mock('./remembered', async (orig) => ({
-  ...(await orig<typeof import('./remembered')>()),
-  rememberedTorrent: vi.fn(() => null),
-}));
-
-import { torrentList } from '$host/torrents';
-
-import { relistTorrents, type TorrentRow } from './disk';
+import { type TorrentRow, withoutRecords } from './disk';
 
 const HASH = 'a'.repeat(40);
-const cleared: TorrentRow = {
+const remembered: TorrentRow = {
   folder: HASH,
   path: `/cache/${HASH}`,
   info_hash: HASH,
@@ -35,23 +23,18 @@ const cleared: TorrentRow = {
   },
   magnet: 'magnet:?xt=urn:btih:remembered',
 };
+const loose: TorrentRow = { folder: 'loose', path: '/cache/loose', info_hash: null, size: 2, name: 'loose', known: null, magnet: null };
 
-describe('the torrent list read again after a clear', () => {
-  beforeEach(() => {
-    vi.mocked(torrentList).mockReset();
+describe('the torrent rows after the history is cleared', () => {
+  it('are the same rows, without the record and its saved magnet', () => {
+    const [row, other] = withoutRecords([remembered, loose]);
+    expect(row).toEqual({ ...remembered, known: null, magnet: `magnet:?xt=urn:btih:${HASH}&dn=A.Film.2026.1080p` });
+    expect(other).toEqual(loose);
   });
 
-  it('keeps its rows when the disk cannot be read, without the cleared record', async () => {
-    vi.mocked(torrentList).mockRejectedValue(new Error('io'));
-    const [row] = await relistTorrents([cleared]);
-    expect(row.folder).toBe(HASH);
-    expect(row.known).toBeNull();
-    expect(row.magnet).not.toBe(cleared.magnet);
-    expect(row.magnet).toContain(HASH);
-  });
-
-  it('is what the disk says when it can be read', async () => {
-    vi.mocked(torrentList).mockResolvedValue([]);
-    expect(await relistTorrents([cleared])).toEqual([]);
+  it('leave the list they came from as it was', () => {
+    const rows = [remembered];
+    withoutRecords(rows);
+    expect(rows[0].known).not.toBeNull();
   });
 });

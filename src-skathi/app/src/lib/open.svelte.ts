@@ -78,7 +78,7 @@ import {
   findSupersededTorrent,
   forgetTorrent,
   listTorrents,
-  relistTorrents,
+  withoutRecords,
   readFeed,
   refreshPortStatus,
   rememberedTorrents,
@@ -1103,11 +1103,10 @@ export async function openResumeSnapshot(path: string): Promise<boolean> {
 
 // ---- The torrent list on the start screen ---------------------------------
 
-/// The rows read again from disk and the remembered record, and nothing else: no feed is read, so a
-/// caller that only needs the list current (clearing the history) contacts nothing by it. A failed
-/// read of the disk keeps the rows, joined to the record as it is now (`relistTorrents`).
-export async function reloadTorrentRows() {
-  opening.rows = await relistTorrents(opening.rows);
+/// The rows without what clearing the history erased (`withoutRecords`): the list's own rows, with
+/// nothing read and no feed checked, so a clear neither contacts anything nor races the inventory.
+export function forgetTorrentRecords() {
+  opening.rows = withoutRecords(opening.rows);
 }
 
 export async function refreshTorrents() {
