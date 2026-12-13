@@ -1175,6 +1175,18 @@ const JUMP_HOLD: Duration = Duration::from_millis(400);
 /// When app.rs `fs_direct` looks at the start screen's cover without waiting for a page frame (`ground_expire`):
 /// `JUMP_HOLD` and the moment between the page's call and the window's new rect.
 pub const GROUND_DEADLINE: Duration = Duration::from_millis(450);
+/// How long after `GROUND_DEADLINE` app.rs `fs_direct`'s timer still looks for a cover that is not up yet.
+pub const GROUND_WATCH: Duration = Duration::from_millis(1500);
+
+/// What `ground_expire` found.
+pub enum Ground {
+    /// No cover up.
+    Absent,
+    /// The cover was up for its hold and is down now.
+    Down,
+    /// The cover is up, with this much of its hold left.
+    Left(Duration),
+}
 
 /// `FPUI_SIZE_JUMP=0`: a one-step size change waits for the page's frame, as before (the measurement's "before").
 fn size_jump_on() -> bool {
@@ -2048,16 +2060,16 @@ impl SkVisual {
     }
 
     /// The start screen's cover, looked at from app.rs `fs_direct`'s timer rather than a page frame: down if it has
-    /// been up for `JUMP_HOLD`; otherwise how long it has left (`None`: no cover up, nothing to wait for).
-    pub unsafe fn ground_expire(&mut self) -> Option<Duration> {
-        let (at, _, _) = self.grounded?;
+    /// been up for `JUMP_HOLD`; otherwise how long it has left, or that none is up.
+    pub unsafe fn ground_expire(&mut self) -> Ground {
+        let Some((at, _, _)) = self.grounded else { return Ground::Absent };
         let left = JUMP_HOLD.saturating_sub(at.elapsed());
         if left.is_zero() {
             crate::rz::fs(|| "ground cover: the hold is over without a page frame".to_string());
             self.ground_hide();
-            return None;
+            return Ground::Down;
         }
-        Some(left)
+        Ground::Left(left)
     }
 
     /// The page has been on screen at the window's size for a while (or the hold is over): the cover in the start

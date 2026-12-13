@@ -605,12 +605,17 @@ impl MpvModule {
         }
         std::thread::spawn(move || {
             std::thread::sleep(mpv::GROUND_DEADLINE);
-            // The cover goes up with the window's new rect, a moment after this call: wait out what is left of its
-            // hold, a few times at most (nothing to wait for when no cover went up).
-            for _ in 0..3 {
-                match unsafe { visual.lock().unwrap().ground_expire() } {
-                    Some(left) => std::thread::sleep(left),
-                    None => break,
+            // The cover goes up with the window's new rect, a moment after this call, and the switch may come later
+            // still (the host's queue): until `GROUND_WATCH` is over, a cover not up yet is looked for again, and one
+            // up is waited out for what is left of its hold. The lock is taken for each look only, never across a
+            // sleep (a temporary in `match`'s head would hold it through the arm).
+            let t0 = std::time::Instant::now();
+            loop {
+                let state = unsafe { visual.lock().unwrap().ground_expire() };
+                match state {
+                    mpv::Ground::Left(left) => std::thread::sleep(left),
+                    mpv::Ground::Absent if t0.elapsed() < mpv::GROUND_WATCH => std::thread::sleep(std::time::Duration::from_millis(50)),
+                    _ => break,
                 }
             }
         });
