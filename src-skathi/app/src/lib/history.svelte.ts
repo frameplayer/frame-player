@@ -841,9 +841,11 @@ const PURGE_KEY = 'frameplayer.privacyPurge';
 async function purgeIfMarked() {
   try {
     if (localStorage.getItem(PURGE_KEY) === null || !history.prefs.enabled) return;
-    // Under a whitelist torrents are judged by their folder: not before it is known, or the purge
-    // would take every one of them for private. The mark waits for a start that knows it.
-    if (whitelistOn() && knownTorrentRoot() === null) return;
+    // Under a whitelist torrents are judged by their folder: not before the host has said where it
+    // is in this run. Unknown, the purge would take every torrent for private; the copy written
+    // down may be stale (the host commits a change of folder before the page writes it down).
+    // The mark waits for that answer (`refreshTorrentRoot`).
+    if (whitelistOn() && (confirmedRoot === null || confirmedRoot !== knownTorrentRoot())) return;
     localStorage.removeItem(PURGE_KEY);
   } catch {
     return;
@@ -923,6 +925,8 @@ export function whitelistOn(): boolean {
  * purges nothing; one with nothing written down yet is a first answer, and purges nothing either.
  */
 let torrentRootAsked = 0;
+/// The folder the host answered in this run: what a marked purge may judge torrents by.
+let confirmedRoot: string | null = null;
 
 export async function refreshTorrentRoot() {
   // Only the newest question is answered: two overlapping ones (a start and a change of folder)
@@ -934,11 +938,24 @@ export async function refreshTorrentRoot() {
   const root = Array.isArray(answer) && typeof answer[0] === 'string' && answer[0] !== '' ? answer[0] : null;
   if (root === null) return;
   const was = knownTorrentRoot();
-  if (root === was) return;
+  const newlyConfirmed = confirmedRoot !== root;
+  confirmedRoot = root;
+  if (root === was) {
+    // The written-down folder confirmed: a purge marked while waiting for that runs now.
+    if (newlyConfirmed) await purgeIfMarked();
+    return;
+  }
   setKnownTorrentRoot(root);
   pushPrivatePaths();
-  if (was !== null && whitelistOn() && history.prefs.enabled) await purgePrivate();
-  else {
+  if (was !== null && whitelistOn() && history.prefs.enabled) {
+    // This purge covers whatever was marked too.
+    try {
+      localStorage.removeItem(PURGE_KEY);
+    } catch {
+      // the mark runs the same purge again later
+    }
+    await purgePrivate();
+  } else {
     // A first answer judges what was kept waiting for it: a purge marked while the folder was
     // unknown (an import, a narrowing in another window) runs now, not at the next start.
     await purgeIfMarked();
