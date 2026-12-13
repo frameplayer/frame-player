@@ -107,6 +107,10 @@ pub fn freeze(target: Option<(u32, u32)>, fill: bool) {
     LIVE.store(false, Ordering::Relaxed);
     HELD.store(WANT.load(Ordering::Relaxed), Ordering::Relaxed);
     FROZEN.store(true, Ordering::Relaxed);
+    // A show still waiting from the last transition must not uncover the page in the middle of this one: its wait
+    // ends here, and a time-out or a frame of it still on its way finds another generation (`end_show_wait`).
+    SHOW_GEN.fetch_add(1, Ordering::Relaxed);
+    SHOW_AT_SIZE.store(0, Ordering::Relaxed);
     unfollow();
     REFIT.store(false, Ordering::Relaxed);
     // `FPUI_FS_HOLD=final`: mpv draws at the size the transition ends at from its start, and Core
@@ -534,12 +538,8 @@ pub fn thaw() {
         // Skathi's placement owns the frame again.
         let v = c.view as *mut AnyObject;
         let _: () = msg_send![v, setAutoresizingMask: 0usize];
-        let sup: *mut AnyObject = msg_send![v, superview];
-        if !sup.is_null() {
-            set_page_hidden(sup, v, false);
-            let black = CGColor::new_generic_gray(0.0, 1.0);
-            let _: () = msg_send![&*c.layer, setBackgroundColor: &*black as *const CGColor];
-        }
+        // The page comes back once the glass has the picture of the new frame to draw (`show_when_drawn`).
+        show_when_drawn(c);
     }
     let want = HELD.load(Ordering::Relaxed);
     if WANT.swap(want, Ordering::Relaxed) != want {
@@ -548,6 +548,108 @@ pub fn thaw() {
         }
     }
     eprintln!("[fpui fs] t={:.0}ms thaw to {:?}", ms(), wanted_size(&c.layer));
+}
+
+/// After a transition the page stays hidden until one of its frames has composited a picture drawn for the
+/// window's new content size (device px, w << 32 | h; 0: nothing waits). Both sides: a fit limited by the screen's
+/// width keeps the width and changes only the height. The glass reads a copy of mpv's picture, and the copy kept
+/// through the transition is a frame of the window before it: shown at once, the page's first frame drew the
+/// glass over that frame mapped onto the new box — a film opened in a window of another shape put its bars at
+/// the two ends of the control bar for a frame or two (KNOWN-ISSUES 107). Meanwhile the held picture shows
+/// alone, as it did through the transition.
+static SHOW_AT_SIZE: AtomicU64 = AtomicU64::new(0);
+/// Which wait the fallback belongs to: a later transition's is not ended by an earlier one's timer.
+static SHOW_GEN: AtomicU64 = AtomicU64::new(0);
+/// How long the page waits for that frame at most (ms). Measured: a page frame takes the new picture 20 to 30 ms
+/// after the thaw (mpv's first present at the new size, its copy, the next page frame).
+const SHOW_WAIT_MS: u64 = 150;
+
+/// Two drawable sizes within a placement's rounding of each other (2 device px each way).
+fn near(a: (u32, u32), b: (u32, u32)) -> bool {
+    a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2
+}
+
+/// `thaw`: the page shown now, or once a page frame has the new picture under its glass. Main thread.
+unsafe fn show_when_drawn(c: &Child) {
+    let v = c.view as *mut AnyObject;
+    let window: *mut AnyObject = msg_send![v, window];
+    let size = if window.is_null() {
+        (0, 0)
+    } else {
+        let content: *mut AnyObject = msg_send![window, contentView];
+        let b: CGRect = msg_send![content, bounds];
+        let s: f64 = msg_send![window, backingScaleFactor];
+        ((b.size.width * s).round().max(0.0) as u32, (b.size.height * s).round().max(0.0) as u32)
+    };
+    // Nothing reads the picture (the bar is away), or the page already composites one of this size (the way out of
+    // the mini player draws at the end size from the start): nothing to wait for. The picture the page last took, not
+    // the one handed over last: that may be of the new size and not yet in any page frame.
+    let kept = crate::backdrop::kept_size();
+    let taken = crate::backdrop::taken_size();
+    if size.0 == 0 || size.1 == 0 || std::env::var("FPUI_SHOW_WAIT").is_ok_and(|v| v == "0") || !crate::backdrop::read_now() || taken.is_some_and(|t| near(t, size)) {
+        show_page(c);
+        return;
+    }
+    let generation = SHOW_GEN.fetch_add(1, Ordering::Relaxed) + 1;
+    SHOW_AT_SIZE.store(u64::from(size.0) << 32 | u64::from(size.1), Ordering::Relaxed);
+    if std::env::var_os("FPUI_FS_LOG").is_some() {
+        eprintln!("[fpui fs] t={:.0}ms page held until a picture of {}x{} (kept {}x{})", ms(), size.0, size.1, kept.0, kept.1);
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(SHOW_WAIT_MS));
+        end_show_wait(generation, "time-out");
+    });
+}
+
+/// UI thread, a page frame submitted with `picture` composited: the page is shown if it was waiting for it.
+fn page_frame_took(picture: Option<u64>) {
+    // The wait this frame answers, read before its width: a later one is not ended by it (`end_show_wait`).
+    let generation = SHOW_GEN.load(Ordering::Relaxed);
+    let want = SHOW_AT_SIZE.load(Ordering::Relaxed);
+    if want == 0 {
+        return;
+    }
+    let want = ((want >> 32) as u32, want as u32);
+    // No picture: nothing reads it any more, so no glass draws the old one.
+    if picture.is_none_or(|p| crate::backdrop::size_of(p).is_some_and(|s| near(s, want))) {
+        end_show_wait(generation, "the new picture under the glass");
+    }
+}
+
+/// Ends wait `generation` and shows the page, on the main thread, where `freeze` and `thaw` run too: the check that
+/// the wait is still that one, its end and the show are one step there, so a time-out or a frame of an earlier way
+/// cannot end the wait of a later one, nor show the page in the middle of a transition.
+fn end_show_wait(generation: u64, why: &'static str) {
+    let work = move || {
+        if FROZEN.load(Ordering::Relaxed) || SHOW_GEN.load(Ordering::Relaxed) != generation || SHOW_AT_SIZE.swap(0, Ordering::Relaxed) == 0 {
+            return;
+        }
+        if let Some(c) = CHILD.get() {
+            unsafe { show_page(c) };
+        }
+        if std::env::var_os("FPUI_FS_LOG").is_some() {
+            eprintln!("[fpui fs] t={:.0}ms page shown ({why})", ms());
+        }
+    };
+    if unsafe { libc::pthread_main_np() } != 0 {
+        work();
+    } else {
+        let _ = crate::sys::on_main(std::time::Duration::ZERO, work);
+    }
+}
+
+/// The page's views shown again; the layer keeps its black until `refit` if that has not come yet. Main thread.
+unsafe fn show_page(c: &Child) {
+    let v = c.view as *mut AnyObject;
+    let sup: *mut AnyObject = msg_send![v, superview];
+    if sup.is_null() {
+        return;
+    }
+    set_page_hidden(sup, v, false);
+    if REFIT.load(Ordering::Relaxed) {
+        let black = CGColor::new_generic_gray(0.0, 1.0);
+        let _: () = msg_send![&*c.layer, setBackgroundColor: &*black as *const CGColor];
+    }
 }
 
 /// Before a drawable is presented: the first one of the size `thaw` asked for ends the transition's
@@ -808,6 +910,7 @@ impl skathi::Layer for VideoLayer {
             }
         }
         crate::backdrop::page_submitted(frame.sequence, frame.picture, frame.target_present_at);
+        page_frame_took(frame.picture);
     }
 
     fn attach(&mut self, host: &skathi::LayerHost) {

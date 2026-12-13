@@ -1083,6 +1083,25 @@ pub struct SkVisual {
     /// aside and the cover is up until the end. Inside, the chain's size for the way (the way out: the end size
     /// from the start), or none to keep the chain it has.
     morph: Option<Option<(u32, u32)>>,
+    /// After a way of the host's (`morph_end`), while the glass reads the picture: the cover stays past the page's
+    /// first frame at the end size until a page frame has composited a picture handed over from a chain of the box's
+    /// shape (`fit_picture_hold`, `fit_picture_done`). `Some(None)`: armed, the page has not been placed at the end size
+    /// yet; `Some(Some(t))`: waiting since `t`. And the chain is made at the end size at once (`chain_now`).
+    fit_pic: Option<Option<Instant>>,
+    /// The chain is made at the box's size at the next turn, not `SETTLE` after the box's last change: a way has ended
+    /// at this box and nothing moves it after. Only while the box is still that one: a live resize, a jump or another
+    /// way that moved it since keeps its own `SETTLE`.
+    chain_now: Option<[i32; 4]>,
+    /// A wait for the way's picture (`fit_pic`) that has just begun, whose limit wants a timer of its own
+    /// (`fit_deadline`, started by the `skathi::Layer` call that saw it begin).
+    fit_timer: Option<Instant>,
+    /// The end of the way whose wait for its picture is armed (`fit_pic` `Some(None)`), for `hold_deadline`.
+    fit_way: Option<Instant>,
+    /// When Skathi last placed the layer somewhere (`sk_bounds`), for `hold_deadline`: a placement newer than the way.
+    sk_placed_at: Option<Instant>,
+    /// Skathi has placed the layer in a paint whose frame it has not presented yet (`place` to `frame_submitted`): what
+    /// the placement staged on the device is committed with that frame, so a commit of ours (the wait's limit) waits for it.
+    staged: bool,
     /// The start screen's colour (sRGB, 0-1) while the page says that no picture is under the interface
     /// (`picture_covered`'s `ground`), `None` otherwise. A fullscreen change made then is covered in it from the
     /// window's new rect until the page has presented a frame at the new size (`ground_show`, KNOWN-ISSUES 106).
@@ -1140,6 +1159,19 @@ fn jump_cover_on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_JUMP_COVER").is_ok_and(|v| v == "0"))
 }
+
+/// `FPUI_FIT_PICTURE=0`: after a way of the host's the cover comes down with the page's first frame at the end size,
+/// whatever picture its glass composites, and the chain takes the end size `SETTLE` after the way, as before (the
+/// measurement's "before"): the glass then drew the picture of the old window's chain, its bars included, fitted into
+/// the new box for 150-160 ms (KNOWN-ISSUES 108).
+fn fit_picture_on() -> bool {
+    static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *M.get_or_init(|| !std::env::var("FPUI_FIT_PICTURE").is_ok_and(|v| v == "0"))
+}
+
+/// The longest the cover waits after the page's first frame at a way's end size for a page frame whose glass
+/// composited a picture of that shape (`fit_pic`).
+const FIT_PICTURE_HOLD: Duration = Duration::from_millis(150);
 
 /// `FPUI_GROUND_COVER=0`: no cover in the start screen's colour through a fullscreen change made from the start
 /// screen (the measurement's "before").
@@ -1753,6 +1785,9 @@ impl SkVisual {
         }
         self.resized_at = Some(Instant::now());
         self.bounds = Some([0, 0, cw, ch]);
+        // A live resize after a way: the chain made at once at the way's end box (`chain_now`) is not this one's, even
+        // should the drag come back to that box before the render thread looks.
+        self.chain_now = None;
         self.apply(true);
         if crate::rz::log_on() {
             crate::rz::line(format!("{:.3} sync [0, 0, {cw}, {ch}] chain {:?}", crate::rz::ms(crate::rz::qpc()), self.chain_size));
@@ -1835,13 +1870,19 @@ impl SkVisual {
             return;
         }
         self.jumped = Some((Instant::now(), 0));
+        // The chain keeps its `SETTLE` after this change.
+        self.chain_now = None;
         // Only for a change of size the eye reads as another layout (the mini player's way in and out, a maximize
         // or a restore): the steps of a glide are a few pixels each, with a page frame behind each of them, and a
         // cover put up and taken down at every step would blink the controls.
         let (oa, na) = (f64::from(old[2]) * f64::from(old[3]), f64::from(cw) * f64::from(ch));
         if na > oa * 1.5 || oa > na * 1.5 {
+            // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it.
+            self.fit_pic = None;
             self.cover_show(hwnd);
         }
+        // A smaller change (a fit's trim of a pixel or two) raises no cover of its own: a way's wait for its picture
+        // (`fit_pic`) stays the one that takes its cover down, with its own limit, page frame or not.
         self.apply(true);
         crate::rz::fs(|| format!("jump {old:?} -> [0, 0, {cw}, {ch}] chain {:?}, commit", self.chain_size));
         if crate::rz::log_on() {
@@ -1865,7 +1906,18 @@ impl SkVisual {
             return false;
         }
         self.jumped = None;
-        let covered = self.cover_hide();
+        // The page's frames at the end size have come; the cover now waits for its glass's picture (`fit_pic`). A wait
+        // still armed (no placement at the end size before the hold ran out) begins here, with its limit, as it would at
+        // that placement: the hold's frame count is not one of the wait's ends.
+        let armed = self.fit_pic == Some(None);
+        let covered = if self.fit_picture_hold() {
+            if armed {
+                self.fit_timer = self.fit_pic.flatten();
+            }
+            false
+        } else {
+            self.cover_hide()
+        };
         if late && self.sk_bounds.is_some() && self.sk_bounds != self.bounds {
             self.resized_at = Some(Instant::now());
             self.bounds = self.sk_bounds;
@@ -1897,6 +1949,10 @@ impl SkVisual {
         self.morph = Some(chain);
         self.jumped = None;
         self.jumping = None;
+        // A wait for the last way's picture (`fit_pic`) and its chain made at once (`chain_now`) are that way's: this
+        // one has the cover until its own end, and its own chain.
+        self.fit_pic = None;
+        self.chain_now = None;
         self.cover_show(hwnd);
         self.apply(true);
         crate::rz::fs(|| format!("morph begin [0, 0, {cw}, {ch}] chain {:?} for {chain:?}", self.chain_size));
@@ -1919,14 +1975,90 @@ impl SkVisual {
     /// The way is over: the window has its end frame and the box with it. The cover stays until Skathi places the
     /// box at that size, i.e. the page has been laid out and presented at it, or the hold of a one-step change is
     /// over (`jump_settled`); the chain takes the box's size `SETTLE` from now.
-    pub unsafe fn morph_end(&mut self) {
-        if self.morph.take().is_none() {
-            return;
-        }
-        self.jumped = Some((Instant::now(), 0));
+    /// The way's end when it armed a wait for its picture, for `hold_deadline`.
+    pub unsafe fn morph_end(&mut self) -> Option<Instant> {
+        self.morph.take()?;
+        let at = Instant::now();
+        self.jumped = Some((at, 0));
         self.resized_at = Some(Instant::now());
+        if fit_picture_on() {
+            // The glass's picture is handed over from the chain: kept at the old window's size until `SETTLE` from now,
+            // it was the old shape, bars and all, fitted into the new box under the page's first frames (KNOWN-ISSUES
+            // 108). The box does not move after a way, so the chain is made at its size at the next turn, and the
+            // cover stays until the page's glass has composited a picture of that chain.
+            self.chain_now = self.bounds;
+            self.fit_pic = Some(None);
+            self.fit_way = Some(at);
+            let wake = SK_WAKE.load(Ordering::Relaxed);
+            if !wake.is_null() {
+                (*wake).kick(true);
+            }
+        }
         self.apply(true);
         crate::rz::fs(|| format!("morph end {:?} chain {:?}", self.bounds, self.chain_size));
+        (self.fit_pic == Some(None)).then_some(at)
+    }
+
+    /// The page has been placed at a way's end size (its first frame there), where the cover would come down: whether
+    /// it stays for the glass's picture (`fit_pic`). Only while the glass reads the picture; a page frame without a
+    /// glass composites none, and nothing would end the wait but its limit.
+    fn fit_picture_hold(&mut self) -> bool {
+        match self.fit_pic {
+            Some(Some(_)) => true,
+            Some(None) if crate::backdrop::enabled() && crate::backdrop::picture_read() => {
+                self.fit_pic = Some(Some(Instant::now()));
+                crate::rz::fs(|| format!("fit cover held for the picture at {:?}", self.bounds));
+                true
+            }
+            _ => {
+                self.fit_pic = None;
+                false
+            }
+        }
+    }
+
+    /// `FIT_PICTURE_HOLD` after the wait that began at `since`: the cover comes down if that wait still holds it, page
+    /// frame or not.
+    unsafe fn fit_picture_deadline(&mut self, since: Instant) {
+        if self.fit_pic != Some(Some(since)) || self.morph.is_some() {
+            return;
+        }
+        crate::rz::fs(|| "fit cover: its limit passed with no page frame to end it".to_string());
+        self.fit_picture_done(None);
+    }
+
+    /// A page frame went out while the cover waits for the glass's picture (`fit_pic`): it ends once a frame composited
+    /// a picture handed over from a chain of the box's shape (a way that kept its shape: at once), or composited none
+    /// (the glass went), or after `FIT_PICTURE_HOLD`. Committed here: no placement comes with this call, so Skathi
+    /// commits nothing after it, and the frame that took the picture is the one the compositor shows next.
+    unsafe fn fit_picture_done(&mut self, picture: Option<u64>) {
+        let Some(Some(since)) = self.fit_pic else { return };
+        // A newer way owns the cover (it drops the wait, as a one-step change with a cover of its own does; this keeps
+        // it so should one not). A smaller one-step change leaves the wait to end the way's cover.
+        if self.morph.is_some() {
+            return;
+        }
+        let Some([_, _, w, h]) = self.bounds else { return };
+        let first = crate::backdrop::first_picture_like(self.wanted_chain([0, 0, w, h]));
+        let sized = picture.zip(first).is_some_and(|(id, f)| id >= f);
+        let out = since.elapsed() >= FIT_PICTURE_HOLD;
+        // A frame without a picture ends the wait only once the glass has stopped reading it: while it still reads, a
+        // `None` is a present that did not return `S_OK` (backdrop.rs `UNPICTURED_AT`), which put nothing on screen.
+        let unpictured = picture.is_none() && !crate::backdrop::picture_read();
+        if !(sized || unpictured || out) {
+            return;
+        }
+        self.fit_pic = None;
+        let waited = since.elapsed().as_secs_f64() * 1e3;
+        crate::rz::fs(|| format!("fit cover off: picture {picture:?}, first of the box's shape {first:?}, after {waited:.1} ms{}", if out && !sized { " (limit)" } else { "" }));
+        if crate::backdrop::log_on() {
+            eprintln!("[frameplayer backdrop] t={:.1} fit cover off: page picture {picture:?}, first of the box's shape {first:?}, waited {waited:.1} ms{}", skathi::monotonic_ns() as f64 / 1e6, if out && !sized { " (limit)" } else { "" });
+        }
+        if self.cover_hide() {
+            if let Some(d) = &self.device {
+                let _ = d.Commit();
+            }
+        }
     }
 
     /// The cover's target and visuals (`Cover`), made at their first use; the backstop's black once the backstop
@@ -2235,6 +2367,109 @@ impl SkVisual {
     }
 }
 
+/// The visual as a `skathi::Layer` call holds it. On letting go, the limit of a wait for a way's picture that the call
+/// began (`fit_timer`) becomes a deadline of its own: should no page frame come after the one that began it (a paused
+/// picture, nothing moving), the cover still comes down once it has passed.
+struct Held<'a> {
+    s: std::sync::MutexGuard<'a, SkVisual>,
+    sk: &'a Arc<Mutex<SkVisual>>,
+}
+
+impl<'a> Held<'a> {
+    fn new(sk: &'a Arc<Mutex<SkVisual>>) -> Self {
+        Self { s: sk.lock().unwrap(), sk }
+    }
+}
+
+impl std::ops::Deref for Held<'_> {
+    type Target = SkVisual;
+    fn deref(&self) -> &SkVisual {
+        &self.s
+    }
+}
+
+impl std::ops::DerefMut for Held<'_> {
+    fn deref_mut(&mut self) -> &mut SkVisual {
+        &mut self.s
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        let Some(since) = self.s.fit_timer.take() else { return };
+        let sk = self.sk.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(FIT_PICTURE_HOLD + Duration::from_millis(2));
+            // A placement staged for a frame not presented yet waits for that frame (`staged`), whose own call ends the
+            // wait; a few looks a frame apart, then the limit acts anyway, should that frame never come.
+            for left in (0..6).rev() {
+                let Ok(mut s) = sk.lock() else { return };
+                if s.fit_pic != Some(Some(since)) {
+                    return;
+                }
+                if !s.staged || left == 0 {
+                    unsafe { s.fit_picture_deadline(since) };
+                    return;
+                }
+                drop(s);
+                std::thread::sleep(Duration::from_millis(8));
+            }
+        });
+    }
+}
+
+/// A way's wait for its picture while it is still armed (`fit_pic` `Some(None)`, the way that ended at `at`): it begins
+/// at the page's first placement at the end size, or when the hold of three page frames runs out (`jump_settled`),
+/// both looked at only from the page's calls. Should the page go quiet before either, the wait begins here once the
+/// hold is over (`JUMP_HOLD` after the way's end, or after a one-step change that kept the wait: a fit's trim), with its
+/// own limit; the cover comes down at once if the glass reads no picture. Only that wait's: it does nothing once the wait
+/// has begun or gone (a placement, a change with a cover of its own, a newer way), and leaves the box alone. While a
+/// placement is staged it looks again a frame later (a few times), as its frame's own call may end the hold first.
+pub fn hold_deadline(sk: &Arc<Mutex<SkVisual>>, at: Instant) {
+    let sk = sk.clone();
+    std::thread::spawn(move || {
+        let mut due = at + JUMP_HOLD;
+        let mut looks = 0;
+        loop {
+            std::thread::sleep((due + Duration::from_millis(2)).saturating_duration_since(Instant::now()));
+            let mut s = Held::new(&sk);
+            if s.fit_way != Some(at) || s.fit_pic != Some(None) || s.morph.is_some() {
+                return;
+            }
+            // A few looks a frame apart, then on regardless, should that frame never be presented.
+            if s.staged && looks < 6 {
+                looks += 1;
+                due = Instant::now() + Duration::from_millis(8);
+                continue;
+            }
+            if let Some((t, _)) = s.jumped.filter(|(t, _)| t.elapsed() < JUMP_HOLD) {
+                due = t + JUMP_HOLD;
+                continue;
+            }
+            crate::rz::fs(|| "fit wait: the hold passed with no page frame to begin it".to_string());
+            s.jumped = None;
+            // A placement of another box kept aside since the box last changed (the way's end, or a trim after it) is the
+            // page's own layout for that box: it is the box now, as the hold's end by a page frame would make it
+            // (`jump_settled`). One from before that change is not, nor any while a sizing loop owns the box.
+            let since = s.resized_at.map_or(at, |r| r.max(at));
+            let newer = s.sk_placed_at.is_some_and(|p| p > since);
+            if newer && s.sizing.is_none() && s.sk_bounds.is_some() && s.sk_bounds != s.bounds {
+                s.resized_at = Some(Instant::now());
+                s.bounds = s.sk_bounds;
+                unsafe { s.apply(true) };
+            }
+            if s.fit_picture_hold() {
+                s.fit_timer = s.fit_pic.flatten();
+            } else if unsafe { s.cover_hide() } {
+                if let Some(d) = &s.device {
+                    let _ = unsafe { d.Commit() };
+                }
+            }
+            return;
+        }
+    });
+}
+
 /// The `skathi::Layer` of `<sk-layer name="video">`. Both calls come on Skathi's UI thread inside the paint.
 pub struct SkVideoLayer(pub Arc<Mutex<SkVisual>>);
 
@@ -2291,7 +2526,8 @@ impl skathi::Layer for SkVideoLayer {
     }
 
     fn place(&mut self, placement: Option<skathi::LayerPlacement>) {
-        let mut s = self.0.lock().unwrap();
+        let mut s = Held::new(&self.0);
+        s.staged = true;
         if let Some(p) = &placement {
             crate::backdrop::note_scale(p.scale);
         }
@@ -2304,6 +2540,9 @@ impl skathi::Layer for SkVideoLayer {
             eprintln!("[frameplayer mpv] sk-layer place {}: {:?}", s.places + s.hides, placement.map(|p| (p.bounds, p.clip, p.scale, p.opacity)));
         }
         s.sk_bounds = bounds;
+        if bounds.is_some() {
+            s.sk_placed_at = Some(Instant::now());
+        }
         // A fullscreen change from the start screen (`ground_show`): the first placement at the window's new size comes
         // with the page's first frame at it, and `GROUND_AFTER` counts from here. A placement at the old size is a
         // frame laid out before the change.
@@ -2323,7 +2562,12 @@ impl skathi::Layer for SkVideoLayer {
         if s.jumped.is_some() && bounds.is_some() && s.bounds.is_some() {
             if bounds == s.bounds {
                 s.jumped = None;
-                unsafe { s.cover_hide() };
+                let armed = s.fit_pic == Some(None);
+                if !s.fit_picture_hold() {
+                    unsafe { s.cover_hide() };
+                } else if armed {
+                    s.fit_timer = s.fit_pic.flatten();
+                }
             } else if !unsafe { s.jump_settled(false) } {
                 crate::rz::fs(|| format!("place {bounds:?} kept aside: the box is {:?} (jump)", s.bounds));
                 return;
@@ -2377,7 +2621,16 @@ impl skathi::Layer for SkVideoLayer {
     /// Every page frame of the window: the glass sync's take wait looks again (backdrop.rs).
     fn frame_submitted(&mut self, frame: skathi::LayerFrame) {
         {
-            let mut s = self.0.lock().unwrap();
+            let mut s = Held::new(&self.0);
+            s.staged = false;
+            // An early chain held back for this frame (`chain_now`) can be made now.
+            if s.chain_now.is_some() {
+                let wake = SK_WAKE.load(Ordering::Relaxed);
+                if !wake.is_null() {
+                    unsafe { &*wake }.kick(true);
+                }
+            }
+            unsafe { s.fit_picture_done(frame.picture) };
             if s.grounded.is_some_and(|(at, _, placed)| placed.is_some_and(|p| p.elapsed() >= GROUND_AFTER) || at.elapsed() >= JUMP_HOLD) {
                 unsafe { s.ground_hide() };
             }
@@ -2586,6 +2839,14 @@ impl Layer {
             }
         }
         let size = s.wanted_chain([0, 0, w, h]);
+        // A way has just ended (`morph_end`): the box is where it stays. Not while Skathi has a placement staged for a
+        // frame it has not presented (`staged`): the swap would commit it with the frame before; the request waits for
+        // that frame, whose `frame_submitted` wakes this thread again.
+        let current = s.chain_now.is_some_and(|b| s.bounds == Some(b));
+        let now = current && !s.staged;
+        if !current || now {
+            s.chain_now = None;
+        }
         // A laid-out picture's chain that no longer covers the box at its scale (a drag past its margin, or across
         // the shape where the measure changes) is not waited for: until the new one is in, the box shows the old
         // one larger than the scale calls for (`laid_scale`). Not when the wanted chain is the box itself (a narrow
@@ -2625,7 +2886,7 @@ impl Layer {
             self.chain = Some(chain);
             self.size = size;
             s.apply(true);
-        } else if size != self.size && (uncovered || s.morph.is_some_and(|m| m == Some(size)) || LAID_NOW.swap(false, Ordering::Relaxed) || !s.resized_at.is_some_and(|t| t.elapsed() < SETTLE)) {
+        } else if size != self.size && (uncovered || now || s.morph.is_some_and(|m| m == Some(size)) || LAID_NOW.swap(false, Ordering::Relaxed) || !s.resized_at.is_some_and(|t| t.elapsed() < SETTLE)) {
             // The box has kept this size for `SETTLE`: a chain of that size, rendered and presented before the
             // visual takes it (`presented_size`), so content and stretch change in one commit. Until then the
             // chain keeps its size and the visual stretches it to the box, and that stretch goes on screen

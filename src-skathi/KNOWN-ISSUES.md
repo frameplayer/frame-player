@@ -4412,6 +4412,92 @@ entry 80's cover (on at the way's start, off 8 ms after its end; no controls at 
 another theme than glass (the colour is the page's, held to app.css by `start-base-css.test.ts`), a 60 Hz display,
 `FPUI_FS_ANIM=0` (no queue, so no cover), a second display.
 
+## 107. The glass bar's two ends black for a moment when the window takes a new film's shape (macOS)
+
+**Reported** (by eye, beta.95): with the glass bar, the left and right ends of the bar were black for an instant
+as it came up, mostly when a file opened in a window of another shape and the window then changed its size.
+
+**Measured (before; M3 Max, 120 Hz, 16:9 window, a flat yellow 4:3 clip opened over a 16:9 one by `arrive:`, the bar
+held up by `hold`; `FPUI_GLASS_LOG=1 FPUI_PAGE_LOG=1 FPUI_FS_LOG=1` and a screen recording at the display's rate).**
+The new film plays in the old window with black bars at its sides until the fit to its shape starts (80 ms), the
+window then goes to the new shape by the host's way (`windowMorph`, morph.rs: the held picture alone, the page's
+views hidden), and at its end (`thaw`) the page is shown at once. Its first frame composited picture 93, the last
+one handed over during the way: 2274 px wide, drawn for the 16:9 window, the film between its two bars. Mapped onto
+the 4:3 box, the glass showed those bars at the bar's two ends over a picture with none; the next page frame, 15 ms
+later, took the first picture of the new size (1970 px). In the recording: two frames at 120 Hz of the bar with black
+ends, then the right glass.
+
+**Cause.** The page's views keep drawing (and reading the picture) while hidden through a way; every picture handed
+over then is of the size mpv drew at before it, and the page's first frame after the thaw composites the newest of
+those before mpv's first present at the new size has been copied.
+
+**Fix (child.rs `show_when_drawn`).** At the thaw the page stays hidden until one of its frames has composited a
+picture of the window's new content size in device px, both sides within 2 px (backdrop.rs keeps the drawable sizes
+of the last eight frames handed over, `size_of`; both, as a fit limited by the screen's width changes only the
+height), or a frame that composited none; 150 ms at most. It is shown at once when nothing reads the
+picture (the bar is away: fullscreen, a start) or the kept picture is already of that size (the way out of the mini
+player draws at its end size from the start). A transition that begins while a show waits cancels it.
+`FPUI_SHOW_WAIT=0` is the old behaviour; `FPUI_FS_LOG` prints `page held until a picture of WxH` and `page shown
+(why)`.
+
+**After (measured, the same setup).** 4:3, 2.39:1, 9:16 and 16:9 opened in turn, and 4:3 again over a paused film:
+the page came back 28 to 45 ms after the thaw, every time on a page frame with the new picture, and the first three
+page frames after it all took pictures of the new width (5 of 5 ways). Fullscreen in and out and the start's fit:
+shown at the thaw, nothing reading. The recording: the bar comes up with its glass over the film, no dark end. The
+controls come back those 28 to 45 ms later than before; the picture is on screen throughout.
+
+**Not checked.** The mini player's ways and a pinch with the bar up. Windows has the same defect, longer, with a
+cause of its own: entry 108.
+
+## 108. The glass bar wrong for 150 ms when the window takes a new film's shape (Windows)
+
+**Seen**: entry 107 on a Mac left Windows unmeasured: its way (`windows/morph.rs`, entry 84)
+covers the page until its first frame at the end size (`Cover`, entry 80), and whether that frame's glass composites a
+picture of the old size had not been checked.
+
+**Measured before** (`origin/v2` 73ce8814, 3840x2160 HDR desktop, 240 Hz, 150 %; flat yellow clips with a blue grid,
+1920x1080, 1440x1080, 1920x804, 1080x1920, 24 fps; the 16:9 one at launch, the window on top (`win:top`), the bar
+held (`hold`), then 4:3, 2.39:1, 9:16 and 16:9 handed over by `arrive:` 4 s apart, and 4:3 over a paused film; every
+desktop frame recorded by desktop duplication over a backdrop window of a colour no clip has; `FPUI_GLASS_LOG=1
+FPUI_MORPH_LOG=1 FPUI_FS_LOG`). 3 runs, 15 fits: in every one, once the cover came down, the bar was drawn wrong for
+8-30 desktop frames, 129-171 ms (median 150), then right. 4:3 and 9:16: the bar's two ends black over a picture with
+no bars (the grid in the glass squeezed); 2.39:1: the whole bar black; 16:9 after 9:16: a black block across its
+middle and bare glass at its ends. **Cause** (the logs, on one clock): through a fit the chain keeps the old window's
+size (only a way out of the mini player makes it at the end size first), and the glass's picture is handed over from
+it (`backdrop.rs`: the chain's bottom rows across its whole width, the film between its bars). After the way the chain
+takes the box's size only `SETTLE` (120 ms) later, and mpv's next frame then draws into it; the cover comes down with
+the page's first frame at the end size, 6-11 ms after the way. In the first fit of the first run, page frames 454-462
+(148 ms) composited pictures 88-92, all from the 1898x1068 chain of the 16:9 window, fitted into the 1644x1233 box by
+the page's `object-fit: contain`; picture 93, the first from a 1644x1233 chain, came 173 ms after the way.
+
+**Fixed** (`windows/mpv.rs` `morph_end`, `fit_picture_hold`, `fit_picture_done`; `backdrop.rs` `first_picture_like`).
+At a way's end the chain is made at the box's size at the next turn (`chain_now`), not `SETTLE` later: nothing moves
+the box after a way. And while the glass reads the picture, the cover stays past the page's first frame at the end
+size until a page frame has composited a picture handed over from a chain of the box's shape (the backdrop keeps the
+first picture of each shape, measured from the run's first chain; a pixel or two of rounding is the same shape), or a
+frame that composited none once the glass no longer reads the picture (while it does, a frame without one is a present
+that failed), or 150 ms (a timer of its own, so a cover with no page frame after it still comes down, which
+waits a frame or so for a placement Skathi has staged but not yet presented so as not to commit it early; the wait begins
+at the page's first placement at the end size, or when the hold of three page frames or 400 ms runs out before one (a
+timer of its own, bound to that wait, should the page go quiet; it leaves the box and any other change's cover alone); a
+later way, or a one-step change that raises a cover of its own, drops the wait; a smaller one, such as a fit's trim, keeps it; any later change of size,
+live resize included, drops the early chain); it then comes down with a commit of ours, so the frame that took the picture is the one shown. A way that keeps
+its shape (the mini player's) finds its picture at once. `FPUI_FIT_PICTURE=0` is the old behaviour; `FPUI_FS_LOG`
+prints `fit cover held` and `fit cover off` (with the picture, and `(limit)` when it ran out), `FPUI_GLASS_LOG` the
+same and each chain shape's first picture.
+
+**After** (the same runs, one exe): 3 runs, 15 fits, no desktop frame of a wrong bar; the cover waited 7-65 ms past
+the page's first frame at the end size, never the limit, and the bar was right 42-146 ms (median 63) after the way
+against 154-234 before (the cover shorter, then 150 ms of a wrong bar). The same exe with `FPUI_FIT_PICTURE=0`: 15 of
+15 wrong, 129-175 ms, as before. **Also measured** (the same recordings, 45 fits, no change between builds): the window
+is black from the old file's last frame to the new file's first for 179-304 ms (median 237), and the new film plays in
+the old window, with its bars, for 12-84 ms before the way visibly starts (4:3 over 16:9 45-84, over a paused film
+54-75, 2.39:1 25-34, 9:16 29-46, 16:9 over 9:16 12-17; read at 4 px, so the way's first sub-pixel steps count as
+before it). The fits to 9:16 and back to 16:9 end a pixel or two off the shape, and the page trims the window in one
+more step 19-49 ms after the way (client 1069x1898 to 1069x1900, 1899x1069 to 1899x1068; every run, both builds);
+4:3 and 2.39:1 end where they stay. **Not checked**: the mini player's ways and a maximize with the bar up (the hold
+applies to every host way; a one-step change is untouched), a second display, an SDR desktop.
+
 ## 109. A pixel or two trimmed off the window right after a fit to an upright or a 16:9 film (Windows; the page's part on both systems)
 
 **Seen** in a capture of every desktop frame (3840x2160, 240 Hz, 150 %, over a ground of the run's own; in-process

@@ -298,7 +298,10 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: 
         }
     }
     // SAFETY: the layer's own objects, under its lock.
-    unsafe { sk.lock().unwrap().morph_end() };
+    let ended = unsafe { sk.lock().unwrap().morph_end() };
+    if let Some(at) = ended {
+        crate::mpv::hold_deadline(&sk, at);
+    }
     let given_up = GIVEN_UP.swap(false, Ordering::Relaxed);
     WITHHELD.store(false, Ordering::Relaxed);
     // The engine hears of the end size once: one layout of the page, at the frame it is for. (Given up, it has
