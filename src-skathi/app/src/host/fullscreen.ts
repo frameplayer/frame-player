@@ -122,6 +122,13 @@ async function fsStep(on: boolean) {
   if (!optional.fsWanted!(on)) return; // a toggle came back before anything moved
   if (fsPicture.none) {
     switchDirect(on);
+    // Nothing to wait out here, unlike the animated ways, and the queue's next look (`fsNext`) reads the window's
+    // state: asked before the switch has reached it, the queue took the way as not done and ran it again (a second
+    // `fsDirect` 14-19 ms after the fullscreen placement on every way in, measured). So the window's state first.
+    const until = performance.now() + 500;
+    while (appWindow.isFullscreen() !== on && performance.now() < until) {
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   } else if (on) {
     mpv.fsAnimEnter(fsAnimMs);
     appWindow.setFullscreen(true);
