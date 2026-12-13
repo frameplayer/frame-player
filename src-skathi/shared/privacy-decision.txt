@@ -86,3 +86,10 @@ torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/	no	/Cache	kept
 https://example.com/v	no	-	/	no	-	private
 a.mkv	no	-	/	no	-	private
 /Movies/Private/a.mkv	no	/Movies/Private	/	no	-	private
+
+# A `file:` URL: the host refuses every one under a whitelist (its comparison does not decode
+# them), the page judges the file it names. Only the cases where both refuse are here.
+file:relative.mkv	no	-	/	no	-	private
+file:///Private/a.mkv	no	/Private	/	no	-	private
+file:///Movies/%2e%2e/Private/a.mkv	no	/Private	/	no	-	private
+file:///Movies/../Private/a.mkv	no	-	/Movies	no	-	private

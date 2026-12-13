@@ -70,9 +70,19 @@ function hasDotSegment(path: string): boolean {
     .some((segment) => segment === '.' || segment === '..');
 }
 
+/**
+ * Whether the path, once its spelling is undone, names a place on a disk: `/…`, `X:/…` or
+ * `//host/…`. A `file:` URL without an absolute path after it (`file:relative.mkv`) does not, and
+ * would otherwise pass as a file under an allowed `/`.
+ */
+function placeable(path: string): boolean {
+  const p = normalizePath(path);
+  return p.startsWith('/') || /^[a-z]:\//.test(p);
+}
+
 /** Is this folder (or file) outside every allowed folder, or inside an excluded one? */
 function folderRefused(path: string, rules: PrivacyRules): boolean {
-  if (hasDotSegment(path)) return true;
+  if (hasDotSegment(path) || !placeable(path)) return true;
   const allowed = rules.allowed.some((root) => (isFsRoot(root) ? sourceKind(path) === 'file' : pathUnder(path, root)));
   return !allowed || rules.excluded.some((root) => pathUnder(path, root));
 }
