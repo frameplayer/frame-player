@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   forgotten: [] as ((items: readonly { id: string; path: string; dur: number }[]) => (() => void) | void)[],
   recent: [] as { id: string; path: string; dur: number }[],
   torrentExcluded: false,
+  entered: [] as ((path: string, dur: number) => void)[],
 }));
 
 const isNetworkSource = (s: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(s);
@@ -22,10 +23,11 @@ vi.mock('$lib/history.svelte', () => ({
   history: { prefs: { enabled: true }, recent: h.recent, stores: 0 },
   isPrivatePath: () => false,
   torrentRootExcluded: () => h.torrentExcluded,
-  onEntered: () => {},
+  onEntered: (hook: (path: string, dur: number) => void) => h.entered.push(hook),
   onStoresDropped: (hook: (matches: (id: string) => boolean) => void) => h.dropped.push(hook),
   onCardsForgotten: (hook: (typeof h.forgotten)[number]) => h.forgotten.push(hook),
 }));
+vi.mock('$host/torrents', () => ({ torrentFolder: async () => null }));
 vi.mock('$lib/subs.svelte', () => ({ onExactSubtitle: () => {} }));
 vi.mock('$lib/i18n.svelte', () => ({ locale: () => 'en', t: (k: string) => k }));
 vi.mock('$lib/torrent/remembered', () => ({ rememberedTorrent: () => null, rememberedTorrents: () => [], watchedFiles: () => new Set() }));
@@ -82,15 +84,16 @@ describe('an answer on its way', () => {
   it('writes nothing after the history was cleared', async () => {
     const item = film(1);
     const s = covers.subjectOfItem(item);
-    const pending = deferred<ReturnType<typeof hit>[]>();
-    search.mockReturnValue(pending.promise);
-    details.mockResolvedValue(detailed(10));
+    // The last request is held, so the clear lands between it and the write.
+    const pending = deferred<ReturnType<typeof detailed>>();
+    search.mockResolvedValue([hit(10)]);
+    details.mockReturnValue(pending.promise);
     covers.lookAgain(s);
-    await vi.advanceTimersByTimeAsync(50);
-    expect(search).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(details).toHaveBeenCalled();
     for (const hook of h.dropped) hook(() => true);
     localStorage.clear();
-    pending.resolve([hit(10)]);
+    pending.resolve(detailed(10));
     await settle();
     expect(readCovers()[s.scope]).toBeUndefined();
   });
@@ -151,6 +154,18 @@ describe('an excluded torrents’ folder', () => {
   });
 });
 
+describe('details that failed', () => {
+  it('ask about a candidate whose length could not be compared, never take it unasked', async () => {
+    const item = { ...film(10), dur: 40 * 60 };
+    const s = covers.subjectOfItem(item);
+    search.mockResolvedValue([hit(100)]);
+    details.mockRejectedValue(new Error('timeout'));
+    covers.lookAgain(s);
+    await settle();
+    expect(readCovers()[s.scope]?.state).toBe('ask');
+  });
+});
+
 describe('a throttled service', () => {
   it('retries, and leaves the lookup undecided rather than deciding without the runtime', async () => {
     const item = film(5);
@@ -162,9 +177,9 @@ describe('a throttled service', () => {
     // The first try and three more.
     expect(details).toHaveBeenCalledTimes(4);
     expect(readCovers()[s.scope]).toBeUndefined();
-    // Not marked failed for the run: the next occasion asks again, and is answered.
+    // Not marked failed for the run: the next play asks again through the ordinary path, and is answered.
     details.mockResolvedValue(detailed(50));
-    covers.lookAgain(s);
+    for (const hook of h.entered) hook(item.path, item.dur);
     await settle();
     expect(readCovers()[s.scope]).toMatchObject({ state: 'match', id: 50 });
   });

@@ -18,7 +18,9 @@
  */
 
 import { coverDetails, coverNfo, coverSearch, type CoverDetails, type CoverItem } from '$host/catalog';
+import { torrentFolder } from '$host/torrents';
 import { askMetadata, coversOn, ensureCatalogConfig } from '../catalog.svelte';
+import { pathUnder } from '../format';
 import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, torrentRootExcluded } from '../history.svelte';
 import { locale } from '../i18n.svelte';
 import { onExactSubtitle } from '../subs.svelte';
@@ -246,6 +248,25 @@ function speakable(s: Subject): boolean {
   return !isPrivatePath(s.source) && !isPrivatePath(identityOf(s.scope));
 }
 
+/**
+ * Whether a torrent's own folder is inside an excluded folder, or not found while any folder is
+ * excluded: a torrent stays in the download folder it was added to, which may be an older one than
+ * the torrents' folder `torrentRootExcluded` judges. The host asks the same (`torrent_excluded`).
+ */
+async function torrentFolderExcluded(s: Subject): Promise<boolean> {
+  const hash = /^torrent:([0-9a-f]{40})\//i.exec(s.source)?.[1] ?? parseTorrentUrl(s.source)?.infoHash;
+  if (!hash) return false;
+  const excluded = history.prefs.excluded.filter((root) => root.trim() !== '');
+  if (!excluded.length) return false;
+  const folder = await torrentFolder({ infoHash: hash }).catch(() => null);
+  return !folder || excluded.some((root) => pathUnder(folder, root));
+}
+
+/** Nothing is sent for "Find a cover…" before the gate and the catalog's configuration say yes. */
+async function manualAllowed(s: Subject): Promise<void> {
+  if (!speakable(s) || (await torrentFolderExcluded(s)) || !(await ensureCatalogConfig())) throw new Error('cover_refused');
+}
+
 /** Whether a subject is worth asking about: `speakable`, and its name passes the filters. */
 function lookable(s: Subject): boolean {
   if (!speakable(s)) return false;
@@ -458,7 +479,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   } finally {
     waiting.delete(s.scope);
   }
-  if (!ready) return;
+  if (!ready || (await torrentFolderExcluded(s))) return;
   // Before every request: the work is let go once its scope is erased or turned off.
   const check = () => {
     if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || seriesOff(s.scope)) throw new Dropped();
@@ -565,6 +586,8 @@ async function resolve(s: Subject, q: ParsedName, rejected: ReadonlySet<string>,
   if (!likely.length) return { state: 'none' };
   const season = kind === 'tv' && q.absolute === null ? q.season : null;
   const read: (CoverDetails | CoverItem)[] = [];
+  /// Candidates whose details failed: their length was not compared, so they are never taken unasked.
+  const unread = new Set<string>();
   for (const c of likely) {
     if (kind === 'tv' && q.absolute !== null) {
       read.push(c);
@@ -574,6 +597,7 @@ async function resolve(s: Subject, q: ParsedName, rejected: ReadonlySet<string>,
     read.push(
       await details(s, c.kind, c.id, season).catch((e) => {
         if (throttled(e)) throw e;
+        unread.add(candidateKey(c));
         return c;
       }),
     );
@@ -591,6 +615,8 @@ async function resolve(s: Subject, q: ParsedName, rejected: ReadonlySet<string>,
   const verdict = decide(q, s.dur, candidates, rejected);
   if (verdict.state === 'none') return verdict;
   const picked = read.find((d) => d.kind === verdict.pick.kind && d.id === verdict.pick.id)!;
+  // A file whose length could not be compared with the answer's is asked about, not matched.
+  if (verdict.state === 'match' && s.dur > 0 && unread.has(candidateKey(picked))) return { state: 'ask', details: picked };
   return verdict.state === 'match' ? { state: 'match', details: picked, posterOnly: verdict.posterOnly } : { state: 'ask', details: picked };
 }
 
@@ -733,6 +759,7 @@ export function lookAgain(s: Subject) {
 /** A title the viewer chose in "Find manually…": certain, with its season's episodes when it is a series. */
 export async function pickCover(item: Pick<RecentItem, 'id' | 'path' | 'dur'> | null, scope: string, source: string, c: CoverItem, season: number | null) {
   const s: Subject = item ? subjectOfItem(item) : { scope, source, name: '', folders: [], bare: true, dur: 0, parsed: null };
+  await manualAllowed(s);
   const t = ticket();
   picking.add(scope);
   let d: CoverDetails | CoverItem;
@@ -776,6 +803,7 @@ function cardsForgotten(items: readonly RecentItem[]): (() => void) | void {
 
 /** "Find manually…": the search, and each answer's length read for the comparison with the file. */
 export async function searchManually(subject: Subject, kind: 'movie' | 'tv', text: string): Promise<CoverDetails[]> {
+  await manualAllowed(subject);
   const found = await search(subject, kind, text);
   const season = kind === 'tv' ? seasonWanted(subject) : null;
   const out: CoverDetails[] = [];

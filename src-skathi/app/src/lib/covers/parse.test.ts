@@ -89,6 +89,7 @@ describe('skipReason', () => {
 
   it('sends nothing for a sample in brackets', () => {
     expect(skip('/Users/anna/Films/Dune.2021.[sample].mkv', 60)).toBe('marker');
+    expect(skip('/Users/anna/Films/[Extras]/Dune.2021.mkv', 60)).toBe('marker');
   });
 
   it('keeps a title of digits that has a year beside it, and not a bare number', () => {
@@ -100,8 +101,10 @@ describe('skipReason', () => {
 describe('a name with # or ?', () => {
   it('keeps them in a file’s name and drops them from a URL’s', () => {
     expect(of('/Users/anna/Films/#Alive.2020.mkv')).toMatchObject({ title: '#Alive', year: 2020 });
-    expect(parseName('Who?.1974.1080p', [], { bare: true })).toMatchObject({ year: 1974 });
-    expect(parseName('Who?.1974.1080p', [], { bare: true })?.title).toContain('Who');
+    expect(parseName('Who?.1974.1080p', [], { bare: true })).toMatchObject({ title: 'Who?', year: 1974 });
+    // A file's `%20` is its own text; only a URL's name is decoded.
+    expect(of('/Users/anna/Films/Film%20Name.2021.mkv')?.title).toBe('Film%20Name');
+    expect(of('https://example.com/Film%20Name.2021.mkv')?.title).toBe('Film Name');
     expect(of('https://example.com/Dune.2021.mkv?token=1#t=5')).toMatchObject({ title: 'Dune', year: 2021 });
   });
 });

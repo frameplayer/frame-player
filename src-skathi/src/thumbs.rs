@@ -990,6 +990,17 @@ pub(crate) fn torrent_root_excluded() -> bool {
     !roots.is_empty() && (state.torrent_root.trim().is_empty() || roots.iter().any(|root| path_under(&state.torrent_root, root)))
 }
 
+/// Whether a folder is inside an excluded one; None while no folder is excluded at all. The cover
+/// lookup asks it of a torrent's own folder (covers.rs), which may be an older download folder.
+pub(crate) fn excluded_folder(path: &str) -> Option<bool> {
+    let state = privacy().lock().unwrap_or_else(|e| e.into_inner());
+    let roots: Vec<&String> = state.roots.iter().filter(|r| !r.trim().is_empty()).collect();
+    if roots.is_empty() {
+        return None;
+    }
+    Some(roots.iter().any(|root| path_under(path, root)))
+}
+
 pub(crate) fn is_file_or_torrent(src: &str) -> bool {
     matches!(source_kind(src), SourceKind::File | SourceKind::Torrent)
 }

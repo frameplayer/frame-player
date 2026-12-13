@@ -101,13 +101,17 @@ export function foldName(s: string): string {
 /** The file's name without its extension, from a path or a URL; `bare`: a name with none (a torrent's). */
 function stemOf(name: string, bare = false): string {
   // A query and a fragment only end a URL: `#` and `?` are letters of a file's or a torrent's name.
-  const clean = /^[a-z][a-z0-9+.-]*:\/\//i.test(name) ? name.split(/[?#]/)[0] : name;
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(name);
+  const clean = url ? name.split(/[?#]/)[0] : name;
   const base = clean.slice(Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\')) + 1);
+  // Only a URL's name is percent-encoded: `%20` in a file's name is its own text.
   let decoded = base;
-  try {
-    decoded = decodeURIComponent(base);
-  } catch {
-    // as it is
+  if (url) {
+    try {
+      decoded = decodeURIComponent(base);
+    } catch {
+      // as it is
+    }
   }
   return !bare && /\.[a-z0-9]{2,4}$/i.test(decoded) ? decoded.replace(/\.[^.]+$/, '') : decoded;
 }
@@ -286,7 +290,7 @@ export function skipReason(arg: {
   const stem = stemOf(arg.path, arg.bare);
   // Brackets opened, not dropped: `Dune.2021.[sample]` is a sample as surely as `Dune.2021.sample`.
   const words = ` ${foldName(spaced(stem.replace(/[[\]{}]/g, ' '))).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-  const near = arg.folders.slice(0, 2).map((f) => ` ${foldName(spaced(f)).replace(/[^\p{L}\p{N}]+/gu, ' ')} `);
+  const near = arg.folders.slice(0, 2).map((f) => ` ${foldName(spaced(f.replace(/[[\]{}]/g, ' '))).replace(/[^\p{L}\p{N}]+/gu, ' ')} `);
   if (MARKERS.some((m) => words.includes(` ${m} `) || near.some((f) => f.trim() === m))) return 'marker';
   if (CAMERA.test(stem.trim()) || SCREEN.test(stem)) return 'camera';
   const p = arg.parsed;

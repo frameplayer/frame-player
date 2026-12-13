@@ -14,6 +14,8 @@
 //!   name is its site's, and anything that cannot be placed is refused;
 //! - and the privacy decision (`thumbs::is_private`): the history switched off, an excluded folder,
 //!   outside the allowed ones. The same function the thumbnail cache and the subtitle hash ask.
+//!   A torrent is held to more (`torrent_excluded`): its own folder and the torrents' folder must
+//!   be outside every excluded folder, with or without a whitelist.
 //!
 //! The page applies the same rules before it asks (`lib/covers/`), which is what keeps it from
 //! asking; this is what keeps a page that forgot one from being answered. What the page sends with
@@ -45,20 +47,40 @@ pub fn allow(on: bool) {
 
 /// Why nothing may be sent about `source`, or None when it may.
 pub(crate) fn refusal(source: &str) -> Option<&'static str> {
-    refusal_under(source, ALLOWED.load(Ordering::SeqCst), crate::thumbs::is_private, crate::thumbs::torrent_root_excluded)
+    refusal_under(source, ALLOWED.load(Ordering::SeqCst), crate::thumbs::is_private, torrent_excluded)
+}
+
+/// The info hash a torrent source names: `torrent:<hash>/…` or the loopback stream's `/t/<hash>/`.
+fn torrent_hash(source: &str) -> Option<&str> {
+    let at = source.find("torrent:").map(|i| i + 8).or_else(|| source.find("/t/").map(|i| i + 3))?;
+    source.get(at..at + 40).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// Whether a torrent may not be named because of the excluded folders: the torrents' folder inside
+/// one, or the torrent's own folder (an older download folder keeps its torrents) inside one, or
+/// that folder not found while any folder is excluded.
+fn torrent_excluded(source: &str) -> bool {
+    if crate::thumbs::torrent_root_excluded() {
+        return true;
+    }
+    let folder = torrent_hash(source).and_then(|hash| crate::torrent::torrent_folder(hash.to_string()).ok().flatten());
+    match folder {
+        Some(folder) => crate::thumbs::excluded_folder(&folder).unwrap_or(false),
+        None => crate::thumbs::excluded_folder("").is_some(),
+    }
 }
 
 /// `refusal` with the switch and the privacy decisions given, for the tests. `torrents_excluded`:
 /// the torrents' folder is inside an excluded one (or unknown while one is), which refuses every
 /// torrent here even without a whitelist — stricter than the shared decision, for what leaves.
-fn refusal_under(source: &str, allowed: bool, private: impl Fn(&str) -> bool, torrents_excluded: impl Fn() -> bool) -> Option<&'static str> {
+fn refusal_under(source: &str, allowed: bool, private: impl Fn(&str) -> bool, torrents_excluded: impl Fn(&str) -> bool) -> Option<&'static str> {
     if !allowed {
         return Some("cover_off");
     }
     if source.trim().is_empty() || !crate::thumbs::is_file_or_torrent(source) {
         return Some("cover_source");
     }
-    if private(source) || (crate::thumbs::is_torrent(source) && torrents_excluded()) {
+    if private(source) || (crate::thumbs::is_torrent(source) && torrents_excluded(source)) {
         return Some("cover_private");
     }
     None
@@ -271,7 +293,7 @@ mod tests {
     #[test]
     fn nothing_leaves_without_the_switch_or_for_a_private_or_unplaceable_source() {
         let none = |_: &str| false;
-        let no = || false;
+        let no = |_: &str| false;
         assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", false, none, no), Some("cover_off"));
         assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", true, none, no), None);
         assert_eq!(refusal_under("torrent:0123456789abcdef0123456789abcdef01234567/2", true, none, no), None);
@@ -282,9 +304,12 @@ mod tests {
         let private = |s: &str| s.starts_with("/Users/anna/Private");
         assert_eq!(refusal_under("/Users/anna/Private/a.mkv", true, private, no), Some("cover_private"));
         // The torrents' folder excluded: every torrent is refused, a local file is not.
-        let yes = || true;
+        let yes = |_: &str| true;
         assert_eq!(refusal_under("torrent:0123456789abcdef0123456789abcdef01234567/2", true, none, yes), Some("cover_private"));
         assert_eq!(refusal_under("/Users/anna/Films/Dune.mkv", true, none, yes), None);
+        assert_eq!(torrent_hash("torrent:0123456789abcdef0123456789abcdef01234567/2"), Some("0123456789abcdef0123456789abcdef01234567"));
+        assert_eq!(torrent_hash("http://127.0.0.1:8123/t/0123456789abcdef0123456789abcdef01234567/0"), Some("0123456789abcdef0123456789abcdef01234567"));
+        assert_eq!(torrent_hash("/Users/anna/Films/Dune.mkv"), None);
     }
 
     #[test]
