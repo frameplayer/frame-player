@@ -103,12 +103,8 @@ pub fn ownership(exe: &str) -> Ownership {
     let marked = CURRENT_USER.open(MARKERS).and_then(|k| k.get_string(exe)).as_deref() == Ok(SCHEME);
     // A `magnet:` candidacy left behind by a take-back that could not remove it is still ours to
     // remove: it counts, or the caller would read "none" and never try again.
-    let magnet_left = CURRENT_USER
-        .open(format!("{}\\shell\\open\\command", classes(MAGNET_PROG_ID)))
-        .and_then(|k| k.get_string(""))
-        .is_ok_and(|c| c.eq_ignore_ascii_case(&command));
     match ours {
-        0 if magnet_left => Ownership::Some,
+        0 if magnet_left_over(&command) => Ownership::Some,
         0 => Ownership::None,
         n if n == total && marked => Ownership::All,
         _ => Ownership::Some,
@@ -268,11 +264,7 @@ fn take_back(exe: &str) {
     }
     // The `magnet:` candidacy goes with its ProgId, unless another copy registered over it since.
     let magnet = classes(MAGNET_PROG_ID);
-    let magnet_ours = CURRENT_USER
-        .open(format!("{magnet}\\shell\\open\\command"))
-        .and_then(|k| k.get_string(""))
-        .is_ok_and(|c| c.eq_ignore_ascii_case(&command));
-    if magnet_ours {
+    if magnet_left_over(&command) {
         if CURRENT_USER.remove_tree(&magnet).is_err() {
             gone = false;
         }
@@ -286,6 +278,20 @@ fn take_back(exe: &str) {
         }
     }
     notify_shell();
+}
+
+/// Whether the `magnet:` ProgId is this copy's to remove: its command is `command`, or it has no
+/// command at all (a registration stopped between creating the key and writing the command, which
+/// launches nothing and which no copy could otherwise claim). Another copy's command keeps it.
+fn magnet_left_over(command: &str) -> bool {
+    let magnet = classes(MAGNET_PROG_ID);
+    if CURRENT_USER.open(&magnet).is_err() {
+        return false;
+    }
+    match CURRENT_USER.open(format!("{magnet}\\shell\\open\\command")).and_then(|k| k.get_string("")) {
+        Ok(c) => c.eq_ignore_ascii_case(command),
+        Err(e) => e.code().0 == NOT_FOUND,
+    }
 }
 
 /// Removes `exe`'s marker before a registration or a take-back changes anything. Only a key or

@@ -35,6 +35,7 @@ import {
   recentLinks,
   rememberLink,
   rememberTitle,
+  historyRemovals,
   resolveTitle,
   titleFor,
   type RecentItem,
@@ -426,7 +427,11 @@ export async function openLinkDialog() {
 /// network call per unknown link, and a list of eight should not open eight
 /// connections at once.
 async function fillLinkTitles() {
+  // The list is the one read when the dialog opened: after a removal it may name a link that is
+  // gone, so the run stops rather than ask about it.
+  const before = historyRemovals();
   for (const url of opening.box.recent) {
+    if (historyRemovals() !== before) return;
     if (opening.box.titles[url]) continue;
     const title = await resolveTitle(url);
     if (title) opening.box.titles = { ...opening.box.titles, [url]: title };

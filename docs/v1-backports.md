@@ -653,4 +653,4 @@ path does not have version 2's history mark and needs none.
 device's latency offset by mpv's form. The same speaker therefore has two keys, one when playback is
 left on the default device and one when it is picked by name, and switching between the two loses the
 saved offset. Version 2 strips the prefix before reporting (`audio_output.rs` `mpv_id`, with the test
-`endpoint_ids_take_mpvs_form`). An offset already saved under the long key is not carried over.
+`endpoint_ids_take_mpvs_form`). The page moves an offset kept under the long key (version 1's own, or one an import brought) to the short one when it reads the store (`audio-output.svelte.ts` `mpvIds`); a port to version 1 needs the same, or its viewers lose the offsets they saved.

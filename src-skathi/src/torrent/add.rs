@@ -61,7 +61,12 @@ impl TorrentService {
         let (session, port) = self.ensure_started(dirs, prefs).await?;
         let dir = &dirs.state;
 
-        let source = source.trim().to_string();
+        let mut source = source.trim().to_string();
+        // librqbit dispatches on a lowercase `magnet:` only, and a link from outside may carry
+        // the scheme in capitals (schemes are case-insensitive); the rest is left as it came.
+        if source.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("magnet:")) {
+            source.replace_range(..7, "magnet:");
+        }
 
         // **A `.torrent` file on disk is the metadata itself**, so it is read
         // here rather than handed over as a source string: `AddTorrent::Url`
@@ -70,7 +75,7 @@ impl TorrentService {
         // Reading it also means the hash below is *known* rather than hinted,
         // which is what makes a dropped file as first-class as a magnet — same
         // hash-named folder, same metadata cache, same history.
-        let local_file = !source.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("magnet:")) && !source.contains("://");
+        let local_file = !source.starts_with("magnet:") && !source.contains("://");
         let file_bytes = if local_file {
             Some(std::fs::read(&source).map_err(|e| format!("{e}"))?)
         } else {

@@ -55,10 +55,24 @@ let systemDefault: Device | null = null;
 
 function load(): { [id: string]: Record } {
   try {
-    return JSON.parse(localStorage.getItem(OFFSETS_KEY) ?? '{}');
+    return mpvIds(JSON.parse(localStorage.getItem(OFFSETS_KEY) ?? '{}'));
   } catch {
     return {};
   }
+}
+
+/// Windows endpoint ids under the form mpv's device list uses, which the host also reports now:
+/// version 1 kept the default device's offset under the full `{0.0.0.00000000}.{GUID}`, and an
+/// import from it copies that key as it was. A short key already there wins.
+function mpvIds(map: { [id: string]: Record }): { [id: string]: Record } {
+  const prefix = '{0.0.0.00000000}.';
+  for (const id of Object.keys(map)) {
+    if (id.slice(0, prefix.length).toLowerCase() !== prefix) continue;
+    const short = id.slice(prefix.length);
+    if (!(short in map)) map[short] = map[id];
+    delete map[id];
+  }
+  return map;
 }
 
 function save(map: { [id: string]: Record }) {
