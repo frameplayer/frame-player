@@ -367,6 +367,10 @@ let loadFailTimer: ReturnType<typeof setTimeout> | undefined;
 
 // ---- The link box ---------------------------------------------------------
 
+/// How long Open waits after an offer replaced a draft (`offerLink`).
+const OFFER_READ_MS = 1000;
+let offerArmedAt = 0;
+
 /**
  * Raise the link box with a link somebody else typed into it.
  *
@@ -379,6 +383,10 @@ let loadFailTimer: ReturnType<typeof setTimeout> | undefined;
  * a broken magnet's failure included.
  */
 export async function offerLink(url: string) {
+  // Over a draft of another link, a press already on its way was meant for that draft: the field
+  // takes the offer, and Open answers it only after a pause long enough to have read it.
+  const draft = opening.box.value.trim();
+  if (opening.linkOpen && draft && draft !== url.trim()) offerArmedAt = performance.now() + OFFER_READ_MS;
   opening.box.value = url;
   opening.box.failed = false;
   opening.box.torrentError = null;
@@ -432,7 +440,8 @@ async function fillLinkTitles() {
   const before = historyRemovals();
   for (const url of opening.box.recent) {
     if (historyRemovals() !== before) return;
-    if (opening.box.titles[url]) continue;
+    // A row dropped meanwhile (`dropLink`) is not asked about: the list is the one read at the start.
+    if (opening.box.titles[url] || !opening.box.recent.includes(url)) continue;
     const title = await resolveTitle(url);
     if (title) opening.box.titles = { ...opening.box.titles, [url]: title };
   }
@@ -450,6 +459,7 @@ export function dropLink(url: string) {
 
 export function submitLink(url = opening.box.value.trim()) {
   if (!url) return;
+  if (url === opening.box.value.trim() && performance.now() < offerArmedAt) return;
   // Dispatched by shape, not by a separate box: a magnet and a YouTube link are
   // the same gesture — the viewer has a link — and which protocol reaches the
   // video is the player's problem, not theirs.
@@ -666,7 +676,10 @@ export function resolveTitleIfMissing() {
   opening.resolvedTitle = null;
   const src = player.filePath;
   if (!src || !isNetworkSource(src) || isDemoSource(src)) return;
+  // A clear or a forget during the delay is a removal the question would come after.
+  const removals = historyRemovals();
   setTimeout(() => {
+    if (historyRemovals() !== removals) return;
     // `ownTitle`, not `mediaTitle`: with no title of its own mpv answers the
     // file name there, which for a link is the video id this is meant to
     // replace — so the lookup never ran. And only a title that arrived for

@@ -654,3 +654,10 @@ device's latency offset by mpv's form. The same speaker therefore has two keys, 
 left on the default device and one when it is picked by name, and switching between the two loses the
 saved offset. Version 2 strips the prefix before reporting (`audio_output.rs` `mpv_id`, with the test
 `endpoint_ids_take_mpvs_form`). The page moves an offset kept under the long key (version 1's own, or one an import brought) to the short one when it reads the store (`audio-output.svelte.ts` `mpvIds`); a port to version 1 needs the same, or its viewers lose the offsets they saved.
+
+## 22. Torrents: `MAGNET:` in capitals
+
+`isTorrentLink` accepts the scheme in any case, but `src-tauri/src/torrent/add.rs` tests
+`starts_with("magnet:")` before reading a local file, so `MAGNET:?xt=…` is read as a path and fails
+at `std::fs::read`; librqbit itself dispatches only on a lowercase `magnet:`. Version 2 lowercases the
+scheme right after trimming the source and leaves the rest of the link as it came (`add_inner`).
