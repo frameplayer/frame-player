@@ -304,9 +304,16 @@
     openMenu(group.key, at, keyboard, list);
   }
 
+  /// The feed's newer release for a row, only while the row's record still names its feed: clearing
+  /// the history erases that record, and a found update (or one a feed check still in flight
+  /// brings back) must not go on standing on a card that can no longer act on it.
+  function feedUpdateOf(row: TorrentRow): FeedItem | undefined {
+    return row.info_hash && row.known?.feed ? feedUpdates[row.info_hash] : undefined;
+  }
+
   function torrentMenu(row: TorrentRow, at: At, keyboard: boolean) {
     const known = row.known;
-    const update = row.info_hash ? feedUpdates[row.info_hash] : undefined;
+    const update = feedUpdateOf(row);
     const playing = torrentIsPlaying(row);
     // Where the files are is a question these cards raise: the folder is in a cache directory under an
     // info-hash name that nobody would find by browsing.
@@ -439,7 +446,7 @@
     frame={torrentFrame(history.recent, row.info_hash)?.poster ?? null}
     art={catalogArt(row)}
     resume={torrentResume(row)}
-    update={(row.info_hash ? feedUpdates[row.info_hash]?.title : null) ?? null}
+    update={feedUpdateOf(row)?.title ?? null}
     opening={torrentOpening === row.folder}
     busy={torrentBusy === row.folder}
     open={menu?.key === row.folder}

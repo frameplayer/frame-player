@@ -37,6 +37,7 @@ describe('what a torrent is called', () => {
     expect(torrentWords({ known: known({ title: 'Прокси', original: 'Прокси', year: 2026, release: 'Proxies 2026 1080p TeamA' }), name: 'Proxies' })).toBe(
       'Прокси Прокси Proxies 2026 1080p TeamA Proxies',
     );
+    expect(torrentWords({ known: known({ title: 'secret words', original: 'secret words', release: 'Proxies 1080p' }), name: 'Proxies' })).toBe('Proxies 1080p Proxies');
     expect(torrentWords({ known: null, name: null })).toBe('');
   });
 });
