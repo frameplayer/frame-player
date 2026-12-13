@@ -141,6 +141,8 @@ export interface OptionalCalls {
   fsNext(actual: boolean): 'enter' | 'exit' | 'none';
   fsWanted(on: boolean): boolean;
   fsAnimBusy(): boolean;
+  /** Windows: the box noted for the way out is stale (a fullscreen change made without the animation): forget it. */
+  fsAnimForget(): void;
   /** macOS: a transition runs or a request waits. `fsTarget` is not null at rest in fullscreen without a Space. */
   fsBusy(): boolean;
   fsSpaceSetting(): boolean;

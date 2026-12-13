@@ -27,6 +27,17 @@ let beginTimer: ReturnType<typeof setTimeout> | undefined;
 export const fsPicture = { none: false };
 
 /**
+ * A direct switch (`fsPicture.none`) does not go through `fsAnimEnter`, which is where the Windows host notes the
+ * window's box for the way out. Left alone, that note is the box of an earlier fullscreen change: a film opened
+ * while fullscreen and then left would animate its picture back to where the window used to be. So the host
+ * forgets it (windows/mpv.rs `fs_forget`), and that way out finds nothing to animate to and switches directly.
+ */
+function switchDirect(on: boolean): void {
+  if (on) hostCall(() => optional.fsAnimForget?.(), undefined);
+  appWindow.setFullscreen(on);
+}
+
+/**
  * The interface off at once (`data-fs-anim`, Root.svelte) rather than over the bars' 250 ms fade;
  * `setFullscreen` puts it back once the bars are already idle-hidden under it. A transition that
  * never reaches `setFullscreen` gives it back after 2 s. Only under the host's animation.
@@ -109,7 +120,7 @@ async function fsStep(on: boolean) {
   await presented();
   if (!optional.fsWanted!(on)) return; // a toggle came back before anything moved
   if (fsPicture.none) {
-    appWindow.setFullscreen(on);
+    switchDirect(on);
   } else if (on) {
     mpv.fsAnimEnter(fsAnimMs);
     appWindow.setFullscreen(true);
@@ -206,7 +217,7 @@ export function setFullscreen(on: boolean): Promise<void> | null {
   // A Windows host without the queue: one transition at a time is not enforced, as before beta.10.
   return presented().then(() => {
     if (fsPicture.none) {
-      appWindow.setFullscreen(on);
+      switchDirect(on);
       done();
       return;
     }

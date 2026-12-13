@@ -1478,6 +1478,13 @@ impl SkVisual {
         true
     }
 
+    /// The box noted by `fs_enter` no longer belongs to the fullscreen the window is in (it was entered without the
+    /// animation): `fs_exit` then has nothing to animate to and the page switches directly.
+    pub fn fs_forget(&mut self) {
+        self.fs.restore = None;
+        crate::rz::fs(|| "fs_forget".to_string());
+    }
+
     /// FPUI_FS_ANIM, leaving: the window is still fullscreen; the visual shrinks to where it was before
     /// entering, and the caller restores the window when `ms` is up. `false`: nothing to animate to.
     pub unsafe fn fs_exit(&mut self, hwnd: isize, ms: u32) -> bool {

@@ -592,6 +592,13 @@ impl MpvModule {
         crate::mpv::span_begin(a, b, || shader_opts(core), |v| core.set_property("glsl-shader-opts", &Value::String(v.into())).is_ok());
     }
 
+    /// A fullscreen change made without the animation (the page's start screen, host/fullscreen.ts `switchDirect`):
+    /// the box `fs_anim_enter` noted for the way out belongs to an earlier change, so it is forgotten, and a later
+    /// way out switches directly instead of animating the picture to that old box (mpv.rs `fs_forget`).
+    pub fn fs_anim_forget(&self) {
+        self.core.sk_visual.lock().unwrap().fs_forget();
+    }
+
     /// Leaving, while the window is still fullscreen: the visual shrinks to its box before entering. The
     /// page restores the window when `ms` is up; `false` when there is nothing to animate to.
     pub fn fs_anim_exit(&self, ms: u32) -> bool {
