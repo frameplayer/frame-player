@@ -89,7 +89,7 @@
     align-items: center;
     gap: 9px;
     min-width: 0;
-    padding: 5px 10px 5px 7px;
+    padding: 3px 10px 3px 6px;
     background: var(--card);
     border: 1.5px solid var(--line);
     border-radius: var(--r1);
