@@ -987,8 +987,13 @@ fn has_dot_segment(path: &str) -> bool {
 }
 
 /// Outside every allowed folder, or inside an excluded one.
+///
+/// A `file:` URL is refused outright under a whitelist: `path_under` here does not decode one the
+/// way the page's `normalizePath` does, so neither an allowed nor an excluded folder can be
+/// matched against it reliably — an allowed `/` would take it in past an excluded folder it lies
+/// in. The page judges such a URL by the file it names; the host keeps nothing for it.
 fn folder_refused(path: &str, state: &PrivacyState) -> bool {
-    if has_dot_segment(path) {
+    if has_dot_segment(path) || path.trim().get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:")) {
         return true;
     }
     let allowed = state
@@ -2763,6 +2768,17 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= 30, "only {checked} vectors parsed — did the file move?");
+    }
+
+    /// Not in the shared vectors: the page decodes a `file:` URL and judges the file it names.
+    #[test]
+    fn a_file_url_is_refused_under_a_whitelist_on_this_side() {
+        let state = PrivacyState { allowed: vec!["/".into()], roots: vec!["/Movies/Private".into()], ..Default::default() };
+        assert!(decide("file:///Movies/Private/a.mkv", &state));
+        assert!(decide("FILE:///Other/a.mkv", &state));
+        assert!(!decide("/Other/a.mkv", &state));
+        let none = PrivacyState::default();
+        assert!(!decide("file:///Other/a.mkv", &none));
     }
 
     #[test]

@@ -1,0 +1,47 @@
+/**
+ * The first player keeping what an additional window handed over, end to end: the screening of a
+ * links list must hold for as long as the player keeps the guest's value, including when its own
+ * later write is taken for "the value it had before" and the guest's is put back.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const pending: string[] = [];
+vi.mock('$host/new-window', async (orig) => ({
+  ...(await orig<typeof import('$host/new-window')>()),
+  takeGuestChanges: vi.fn(() => pending.splice(0)),
+}));
+
+import { keepGuestChanges } from './guest-save';
+import { history, rememberLink } from './history.svelte';
+import { setKnownTorrentRoot } from './privacy';
+
+const LINKS = 'frameplayer.links';
+const MAGNET = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567';
+
+beforeEach(() => {
+  localStorage.clear();
+  setKnownTorrentRoot(null);
+});
+
+describe('a links list a guest handed over whole', () => {
+  it('stays screened when this window writes back the value it had before', async () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'], allowLinks: true };
+    localStorage.setItem(LINKS, JSON.stringify(['https://example.com/a']));
+    pending.push(
+      JSON.stringify({
+        n: 1,
+        stores: [],
+        lists: [LINKS],
+        recent: { keys: [], cleared: 'frameplayer.recentCleared' },
+        changes: [{ k: LINKS, v: JSON.stringify([MAGNET, 'https://example.com/a']) }],
+      }),
+    );
+    await keepGuestChanges();
+    expect(JSON.parse(localStorage.getItem(LINKS)!)).toEqual(['https://example.com/a']);
+    // This window opens the same link again: it writes the list it had before the guest's change,
+    // and the guest's value is put back — as it was screened, never with the magnet.
+    rememberLink('https://example.com/a');
+    expect(localStorage.getItem(LINKS)).not.toContain('magnet:');
+  });
+});

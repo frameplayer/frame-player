@@ -1,7 +1,7 @@
 import { baseName, displayName } from '../format';
-import { TORRENTS_KEY, history } from '../history.svelte';
+import { TORRENTS_KEY, history, isPrivatePath } from '../history.svelte';
 import { player } from '../player.svelte';
-import { parseTorrentUrl } from '../source';
+import { parseTorrentUrl, torrentFolderKey } from '../source';
 import type { FeedOrigin } from '../feed';
 import { torrentVideos } from './files';
 import { addTorrent } from './session';
@@ -90,6 +90,15 @@ export interface RememberedTorrent {
 
 type Store = Record<string, RememberedTorrent>;
 
+/**
+ * Whether anything may be written about this torrent: the history on, and under a whitelist the
+ * folder torrents go to inside it (privacy.ts) — asked by the identity the store is purged by,
+ * so what is written here is what a narrowing deletes. Every writer of the store asks it.
+ */
+function kept(infoHash: string): boolean {
+  return history.prefs.enabled && !isPrivatePath(torrentFolderKey(infoHash));
+}
+
 export function readStore(): Store {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -105,10 +114,11 @@ export function readStore(): Store {
  * Privacy-gated exactly like the watch positions, and for the same reason: a
  * magnet names what is being watched as surely as a stored position does. With
  * history off nothing is written, and the storage list falls back to what disk
- * alone can say.
+ * alone can say. Under a whitelist a torrent is judged by the folder torrents go
+ * to (privacy.ts), asked by the identity its store is purged by.
  */
 export function rememberTorrent(info: TorrentInfo, magnet: string, origin?: CatalogOrigin) {
-  if (!history.prefs.enabled) return;
+  if (!kept(info.info_hash)) return;
   try {
     const store = readStore();
     store[info.info_hash] = {
@@ -163,7 +173,7 @@ function takeExpectedFeed(infoHash: string): FeedOrigin | undefined {
 /// Attach a feed to a torrent already remembered — a feed pasted into the
 /// update dialog for a season that arrived by magnet.
 export function setTorrentFeed(infoHash: string, feed: FeedOrigin) {
-  if (!history.prefs.enabled) return;
+  if (!kept(infoHash)) return;
   try {
     const store = readStore();
     const entry = store[infoHash.toLowerCase()];
@@ -182,7 +192,7 @@ type OriginArt = { poster: string | null; backdrop: string | null };
 /// origin that still has none — one reopened from the catalog meanwhile keeps its own — and the
 /// pictures the store holds afterwards are returned (undefined: nothing remembered to hold them).
 export function setOriginArt(infoHash: string, art: OriginArt): OriginArt | undefined {
-  if (!history.prefs.enabled) return undefined;
+  if (!kept(infoHash)) return undefined;
   try {
     const store = readStore();
     const entry = store[infoHash.toLowerCase()];
@@ -219,7 +229,7 @@ export function rememberedTorrent(infoHash: string): RememberedTorrent | null {
  * that case rather than inventing a half-entry with no way to reopen it.
  */
 export function markWatched(infoHash: string, name: string) {
-  if (!history.prefs.enabled || !name) return;
+  if (!kept(infoHash) || !name) return;
   try {
     const store = readStore();
     const entry = store[infoHash.toLowerCase()];

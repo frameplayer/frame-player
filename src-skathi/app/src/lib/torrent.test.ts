@@ -14,8 +14,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { history } from './history.svelte';
+import { setKnownTorrentRoot } from './privacy';
 import {
   markWatched,
+  rememberedTorrent,
   rememberTorrent,
   torrentPositions,
   torrentFileName,
@@ -175,6 +177,23 @@ describe('watched episodes', () => {
     history.prefs.enabled = false;
     markWatched(HASH, 'ep1.mkv');
     expect(watchedFiles(HASH)).toEqual(new Set());
+  });
+
+  it('records nothing under a whitelist whose folders the torrents folder is outside', () => {
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    setKnownTorrentRoot('/Cache/torrents');
+    try {
+      rememberTorrent(info(['ep1.mkv']), 'magnet:?xt=urn:btih:x');
+      markWatched(HASH, 'ep1.mkv');
+      expect(watchedFiles(HASH)).toEqual(new Set());
+      expect(rememberedTorrent(HASH)).toBeNull();
+      setKnownTorrentRoot('/Movies/torrents');
+      rememberTorrent(info(['ep1.mkv']), 'magnet:?xt=urn:btih:x');
+      expect(rememberedTorrent(HASH)).not.toBeNull();
+    } finally {
+      history.prefs = { enabled: true, excluded: [] };
+      setKnownTorrentRoot(null);
+    }
   });
 
   it('names an episode from an older stream URL once another file plays', () => {

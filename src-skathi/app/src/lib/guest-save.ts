@@ -361,8 +361,11 @@ async function keepBatch(batch: Batch): Promise<void> {
       continue;
     }
     // A store about videos is read from the storage each time it is written; anything else this
-    // window may hold in memory, and write back.
-    guestValues.note(change, before);
+    // window may hold in memory, and write back. A whole value is held as it was written, which
+    // for a list of what was watched is the list as this player's rules screened it: the guest's
+    // own copy put back later would bring in what they refused (`screenGuestValue`).
+    const held = 'v' in change && typeof change.v === 'string' ? { ...change, v: localStorage.getItem(change.k) } : change;
+    guestValues.note(held, before);
     guard();
   }
   // What was watched in the other window is on the start screen of this one.
