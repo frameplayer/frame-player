@@ -34,6 +34,20 @@
   /// The folder chosen was not a portable copy.
   let notACopy = $state(false);
 
+  /// Compact (under version 1's card): the switches fold under one line saying what is brought, so
+  /// the panel stays near the step's height and the line reads as a section, not as another card.
+  /// A copy that failed opens them: what could not be copied is chosen there.
+  let opened = $state(false);
+  const expanded = $derived(!compact || opened || importV1.failed === 'copy');
+
+  const summary = $derived.by(() => {
+    const total = importV1.offered.length;
+    const n = importV1.offered.filter((pick) => importV1.picked[pick]).length;
+    if (n === total) return t('onb.import_all');
+    if (n === 0) return t('onb.import_none_picked');
+    return t('onb.import_some', { n, total });
+  });
+
   function label(pick: Pick): string {
     const n = importV1.counts[pick];
     if (pick === 'fonts') return t('onb.import_fonts', { n, size: fmtSize(importV1.data?.files.fontBytes ?? 0) });
@@ -71,6 +85,16 @@
         <!-- The switches stay: what could not be copied can be left out and the rest brought. -->
         <p class="im-wait" role="status">{t('onb.import_copy_failed')}</p>
       {/if}
+      {#if compact}
+        <div class="im-sec">
+          <span class="im-from">{t('onb.import_from')}</span>
+          <button class="im-more" class:open={expanded} aria-expanded={expanded} onclick={() => (opened = !expanded)}>
+            {summary}
+            <svg class="im-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+        </div>
+      {/if}
+      {#if expanded}
       <div class="im-switches">
         {#each importV1.offered as pick (pick)}
           <div class="im-switch">
@@ -93,10 +117,12 @@
         <p class="im-note">{t('onb.import_torrents_stay', { n: importV1.torrents })}</p>
       {/if}
       <p class="im-note">{t('onb.import_privacy')}</p>
+      {/if}
+      <!-- Folded or not: that the player restarts is to be read before the button is pressed. -->
       <p class="im-note">{t('onb.import_one_way')}</p>
     {/if}
   {/if}
-  {#if IS_WINDOWS && !importV1.busy}
+  {#if IS_WINDOWS && !importV1.busy && expanded}
     <button class="im-choose" onclick={() => void choose()}>{t('onb.import_choose')}</button>
     {#if notACopy}<p class="im-note" role="status">{t('onb.import_not_a_copy')}</p>{/if}
   {/if}
@@ -154,6 +180,62 @@
     color: var(--fg3);
     font-size: 12px;
     line-height: 16px;
+  }
+
+  .im-sec {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  .im-from {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg3);
+    font-size: 12.5px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+  }
+
+  .im-more {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 18px;
+    cursor: pointer;
+  }
+
+  .im-chev {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.15s;
+  }
+
+  .im-more.open .im-chev {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .im-chev {
+      transition: none;
+    }
   }
 
   .im-choose {
