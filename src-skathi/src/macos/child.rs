@@ -581,10 +581,12 @@ unsafe fn show_when_drawn(c: &Child) {
         let s: f64 = msg_send![window, backingScaleFactor];
         ((b.size.width * s).round().max(0.0) as u32, (b.size.height * s).round().max(0.0) as u32)
     };
-    // Nothing reads the picture (the bar is away), or the kept one is already of this size (the way out of the
-    // mini player draws at the end size from the start): nothing to wait for.
+    // Nothing reads the picture (the bar is away), or the page already composites one of this size (the way out of
+    // the mini player draws at the end size from the start): nothing to wait for. The picture the page last took, not
+    // the one handed over last: that may be of the new size and not yet in any page frame.
     let kept = crate::backdrop::kept_size();
-    if size.0 == 0 || size.1 == 0 || std::env::var("FPUI_SHOW_WAIT").is_ok_and(|v| v == "0") || !crate::backdrop::read_now() || near(kept, size) {
+    let taken = crate::backdrop::taken_size();
+    if size.0 == 0 || size.1 == 0 || std::env::var("FPUI_SHOW_WAIT").is_ok_and(|v| v == "0") || !crate::backdrop::read_now() || taken.is_some_and(|t| near(t, size)) {
         show_page(c);
         return;
     }

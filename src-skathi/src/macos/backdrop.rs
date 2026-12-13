@@ -337,6 +337,12 @@ pub fn kept_size() -> (u32, u32) {
     ((s >> 32) as u32, s as u32)
 }
 
+/// The drawable size of the picture the last page frame composited, if it composited one of the last handed over:
+/// what the page shows under its glass now (the kept one may be newer, handed over and not yet taken).
+pub fn taken_size() -> Option<(u32, u32)> {
+    size_of(TAKEN.load(Ordering::Relaxed))
+}
+
 /// A backdrop reads the picture now: page frames composite it under the glass.
 pub fn read_now() -> bool {
     picture().is_some_and(|p| p.info().visible)

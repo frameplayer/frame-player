@@ -1089,8 +1089,9 @@ pub struct SkVisual {
     /// yet; `Some(Some(t))`: waiting since `t`. And the chain is made at the end size at once (`chain_now`).
     fit_pic: Option<Option<Instant>>,
     /// The chain is made at the box's size at the next turn, not `SETTLE` after the box's last change: a way has ended
-    /// and nothing moves the box after it.
-    chain_now: bool,
+    /// at this box and nothing moves it after. Only while the box is still that one: a live resize, a jump or another
+    /// way that moved it since keeps its own `SETTLE`.
+    chain_now: Option<[i32; 4]>,
     /// The start screen's colour (sRGB, 0-1) while the page says that no picture is under the interface
     /// (`picture_covered`'s `ground`), `None` otherwise. A fullscreen change made then is covered in it from the
     /// window's new rect until the page has presented a frame at the new size (`ground_show`, KNOWN-ISSUES 106).
@@ -1859,7 +1860,7 @@ impl SkVisual {
         // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it; the
         // chain keeps its `SETTLE` after this change.
         self.fit_pic = None;
-        self.chain_now = false;
+        self.chain_now = None;
         // Only for a change of size the eye reads as another layout (the mini player's way in and out, a maximize
         // or a restore): the steps of a glide are a few pixels each, with a page frame behind each of them, and a
         // cover put up and taken down at every step would blink the controls.
@@ -1931,7 +1932,7 @@ impl SkVisual {
         // A wait for the last way's picture (`fit_pic`) and its chain made at once (`chain_now`) are that way's: this
         // one has the cover until its own end, and its own chain.
         self.fit_pic = None;
-        self.chain_now = false;
+        self.chain_now = None;
         self.cover_show(hwnd);
         self.apply(true);
         crate::rz::fs(|| format!("morph begin [0, 0, {cw}, {ch}] chain {:?} for {chain:?}", self.chain_size));
@@ -1965,7 +1966,7 @@ impl SkVisual {
             // it was the old shape, bars and all, fitted into the new box under the page's first frames (KNOWN-ISSUES
             // 108). The box does not move after a way, so the chain is made at its size at the next turn, and the
             // cover stays until the page's glass has composited a picture of that chain.
-            self.chain_now = true;
+            self.chain_now = self.bounds;
             self.fit_pic = Some(None);
             let wake = SK_WAKE.load(Ordering::Relaxed);
             if !wake.is_null() {
@@ -2706,7 +2707,7 @@ impl Layer {
         }
         let size = s.wanted_chain([0, 0, w, h]);
         // A way has just ended (`morph_end`): the box is where it stays.
-        let now = std::mem::take(&mut s.chain_now);
+        let now = s.chain_now.take().is_some_and(|b| s.bounds == Some(b));
         // A laid-out picture's chain that no longer covers the box at its scale (a drag past its margin, or across
         // the shape where the measure changes) is not waited for: until the new one is in, the box shows the old
         // one larger than the scale calls for (`laid_scale`). Not when the wanted chain is the box itself (a narrow
