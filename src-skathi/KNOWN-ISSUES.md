@@ -4476,7 +4476,8 @@ the box after a way. And while the glass reads the picture, the cover stays past
 size until a page frame has composited a picture handed over from a chain of the box's shape (the backdrop keeps the
 first picture of each shape, measured from the run's first chain; a pixel or two of rounding is the same shape), or a
 frame that composited none, or 150 ms (a timer of its own, so a cover with no page frame after it still comes down; a
-later way or one-step change drops the wait and its early chain); it then comes down with a commit of ours, so the frame that took the picture is the one shown. A way that keeps
+later way, or a one-step change that raises a cover of its own, drops the wait; a smaller one, such as a fit's trim, keeps it; any later change of size,
+live resize included, drops the early chain); it then comes down with a commit of ours, so the frame that took the picture is the one shown. A way that keeps
 its shape (the mini player's) finds its picture at once. `FPUI_FIT_PICTURE=0` is the old behaviour; `FPUI_FS_LOG`
 prints `fit cover held` and `fit cover off` (with the picture, and `(limit)` when it ran out), `FPUI_GLASS_LOG` the
 same and each chain shape's first picture.

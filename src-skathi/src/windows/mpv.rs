@@ -1775,6 +1775,9 @@ impl SkVisual {
         }
         self.resized_at = Some(Instant::now());
         self.bounds = Some([0, 0, cw, ch]);
+        // A live resize after a way: the chain made at once at the way's end box (`chain_now`) is not this one's, even
+        // should the drag come back to that box before the render thread looks.
+        self.chain_now = None;
         self.apply(true);
         if crate::rz::log_on() {
             crate::rz::line(format!("{:.3} sync [0, 0, {cw}, {ch}] chain {:?}", crate::rz::ms(crate::rz::qpc()), self.chain_size));
@@ -1857,17 +1860,19 @@ impl SkVisual {
             return;
         }
         self.jumped = Some((Instant::now(), 0));
-        // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it; the
-        // chain keeps its `SETTLE` after this change.
-        self.fit_pic = None;
+        // The chain keeps its `SETTLE` after this change.
         self.chain_now = None;
         // Only for a change of size the eye reads as another layout (the mini player's way in and out, a maximize
         // or a restore): the steps of a glide are a few pixels each, with a page frame behind each of them, and a
         // cover put up and taken down at every step would blink the controls.
         let (oa, na) = (f64::from(old[2]) * f64::from(old[3]), f64::from(cw) * f64::from(ch));
         if na > oa * 1.5 || oa > na * 1.5 {
+            // As at a way's start: the cover is this change's now, and a wait left from a way before it does not end it.
+            self.fit_pic = None;
             self.cover_show(hwnd);
         }
+        // A smaller change (a fit's trim of a pixel or two) raises no cover of its own: a way's wait for its picture
+        // (`fit_pic`) stays the one that takes its cover down, with its own limit, page frame or not.
         self.apply(true);
         crate::rz::fs(|| format!("jump {old:?} -> [0, 0, {cw}, {ch}] chain {:?}, commit", self.chain_size));
         if crate::rz::log_on() {
@@ -1998,7 +2003,7 @@ impl SkVisual {
     /// `FIT_PICTURE_HOLD` after the wait that began at `since`: the cover comes down if that wait still holds it, page
     /// frame or not.
     unsafe fn fit_picture_deadline(&mut self, since: Instant) {
-        if self.fit_pic != Some(Some(since)) || self.morph.is_some() || self.jumped.is_some() {
+        if self.fit_pic != Some(Some(since)) || self.morph.is_some() {
             return;
         }
         crate::rz::fs(|| "fit cover: its limit passed with no page frame to end it".to_string());
@@ -2011,8 +2016,9 @@ impl SkVisual {
     /// commits nothing after it, and the frame that took the picture is the one the compositor shows next.
     unsafe fn fit_picture_done(&mut self, picture: Option<u64>) {
         let Some(Some(since)) = self.fit_pic else { return };
-        // A newer way or one-step change owns the cover (both drop the wait; this keeps it so should one not).
-        if self.morph.is_some() || self.jumped.is_some() {
+        // A newer way owns the cover (it drops the wait, as a one-step change with a cover of its own does; this keeps
+        // it so should one not). A smaller one-step change leaves the wait to end the way's cover.
+        if self.morph.is_some() {
             return;
         }
         let Some([_, _, w, h]) = self.bounds else { return };
