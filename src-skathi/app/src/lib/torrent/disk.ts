@@ -1,7 +1,7 @@
 import { torrentForget, torrentList } from '$host/torrents';
 
 import { displayName } from '../format';
-import { isPrivatePath, positionsLoad } from '../history.svelte';
+import { hiddenByRules, positionsLoad } from '../history.svelte';
 import { player } from '../player.svelte';
 import { magnetFor, parseTorrentUrl } from '../source';
 import { type RememberedTorrent, forgetRememberedTorrent, rememberedTorrent } from './remembered';
@@ -114,7 +114,7 @@ export function torrentResume(
   const prefix = `torrent:${row.info_hash.toLowerCase()}/`;
   let best: { name: string; pos: number; dur: number; index: number; ts: number } | null = null;
   for (const [id, rec] of Object.entries(positionsLoad())) {
-    if (!id.toLowerCase().startsWith(prefix) || isPrivatePath(id)) continue;
+    if (!id.toLowerCase().startsWith(prefix) || hiddenByRules(id)) continue;
     const ts = rec.ts ?? 0;
     if (best && ts <= best.ts) continue;
     best = {
@@ -139,7 +139,7 @@ export function torrentPositions(
   const prefix = `torrent:${infoHash.toLowerCase()}/`;
   const out: Record<number, { pos: number; dur: number }> = {};
   for (const [id, rec] of Object.entries(positionsLoad())) {
-    if (!id.toLowerCase().startsWith(prefix) || isPrivatePath(id)) continue;
+    if (!id.toLowerCase().startsWith(prefix) || hiddenByRules(id)) continue;
     out[Number(id.slice(prefix.length))] = { pos: rec.pos, dur: rec.dur };
   }
   return out;

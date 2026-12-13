@@ -294,9 +294,12 @@ fn rule(entries: &mut Vec<Value>, key: &str, change: &Map<String, Value>, stores
         return;
     }
     // Judged with the history switch left out: switching it off deletes nothing.
-    let judge = crate::thumbs::PrivacyState { all: false, ..after.privacy };
-    // A torrent waits for the torrents' folder when it is not known yet (`doomed_now`): the mark
-    // below has the page purge again once it is.
+    // Torrents are not judged here at all: they wait for the page (`doomed_now` with no folder),
+    // which the mark below sends to purge at its start, after asking the host where torrents go.
+    // The folder written down in this storage may be stale — the host commits a change of it
+    // before the page writes it down, and the first player may have closed in between — and a
+    // stale folder must not decide what is deleted.
+    let judge = crate::thumbs::PrivacyState { all: false, torrent_root: String::new(), ..after.privacy };
     let inside = |id: &str| crate::thumbs::doomed_now(id, &judge);
     put(entries, PURGE_KEY, Some("1".into()));
     for list in lists {
@@ -577,6 +580,29 @@ mod tests {
         assert_eq!(stored(&dir, PURGE_KEY).as_deref(), Some("1"));
         let positions: Value = serde_json::from_str(&stored(&dir, "positions").unwrap()).unwrap();
         assert_eq!(positions, serde_json::json!({ "/A/x.mkv": { "pos": 1 }, format!("torrent:{hash}/0"): { "pos": 5 } }));
+        let torrents: Value = serde_json::from_str(&stored(&dir, TORRENTS_KEY).unwrap()).unwrap();
+        assert_eq!(torrents.as_object().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_narrowing_here_leaves_torrents_to_the_page_even_with_a_folder_written_down() {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        let dir = scratch("stale-torrent-root");
+        let before = serde_json::json!({ "format": FORMAT, "version": 1, "entries": [
+            ["frameplayer.history", r#"{"enabled":true,"excluded":[]}"#],
+            ["frameplayer.torrentRoot", "/Cache/torrents"],
+            [TORRENTS_KEY, format!(r#"{{"{hash}":{{"name":"S"}}}}"#)],
+            ["positions", format!(r#"{{"/C/z.mkv":{{"pos":3}},"torrent:{hash}/0":{{"pos":5}}}}"#)],
+        ] });
+        std::fs::write(dir.join(STORAGE), before.to_string()).unwrap();
+        let batch = serde_json::json!({ "stores": ["positions", TORRENTS_KEY], "changes": [
+            { "k": "frameplayer.history", "p": { "add": [], "del": [], "allowAdd": ["/A"], "set": {} } },
+        ] });
+        apply(&dir, &batch.to_string()).unwrap();
+        assert_eq!(stored(&dir, PURGE_KEY).as_deref(), Some("1"));
+        let positions: Value = serde_json::from_str(&stored(&dir, "positions").unwrap()).unwrap();
+        assert_eq!(positions, serde_json::json!({ format!("torrent:{hash}/0"): { "pos": 5 } }));
         let torrents: Value = serde_json::from_str(&stored(&dir, TORRENTS_KEY).unwrap()).unwrap();
         assert_eq!(torrents.as_object().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(&dir);

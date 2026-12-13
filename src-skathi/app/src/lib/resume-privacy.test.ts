@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { history } from './history.svelte';
 import { setKnownTorrentRoot } from './privacy';
 import { primeResumeKnob, resume } from './resume.svelte';
+import { seek } from './seek.svelte';
 
 const ID = 'torrent:0123456789abcdef0123456789abcdef01234567/1';
 
@@ -33,5 +34,24 @@ describe('resuming a torrent under a whitelist', () => {
       history.prefs = { enabled: true, excluded: [] };
       setKnownTorrentRoot(null);
     }
+  });
+
+  it('still resumes with the history switched off, which hides nothing already kept', () => {
+    localStorage.setItem('frameplayer.positions', JSON.stringify({ '/Movies/a.mkv': { pos: 600, dur: 3600, ts: 1 } }));
+    history.prefs = { enabled: false, excluded: [] };
+    try {
+      primeResumeKnob('/Movies/a.mkv');
+      expect(resume.hint?.dur).toBe(3600);
+    } finally {
+      history.prefs = { enabled: true, excluded: [] };
+    }
+  });
+
+  it('lets go of the hold an earlier open left when the next file has nothing to resume', () => {
+    localStorage.setItem('frameplayer.positions', JSON.stringify({ '/Movies/a.mkv': { pos: 600, dur: 3600, ts: 1 } }));
+    primeResumeKnob('/Movies/a.mkv');
+    expect(seek.settling).toBe(true);
+    primeResumeKnob('/Movies/b.mkv');
+    expect(seek.settling).toBe(false);
   });
 });

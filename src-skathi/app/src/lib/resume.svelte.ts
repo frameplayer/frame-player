@@ -27,7 +27,7 @@
 import { command, setProperty } from '$host/mpv';
 
 import { formatTime } from './format';
-import { RESUME_OFFSET, isPrivatePath, positionsLoad } from './history.svelte';
+import { RESUME_OFFSET, hiddenByRules, positionsLoad } from './history.svelte';
 import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { player } from './player.svelte';
@@ -98,7 +98,7 @@ export async function prepareResume(path: string) {
 /// whitelist before the torrents' folder is known, history.svelte.ts) and must not be used then.
 function savedPosition(path: string) {
   const id = sourceId(path);
-  return isPrivatePath(id) ? undefined : positionsLoad()[id];
+  return hiddenByRules(id) ? undefined : positionsLoad()[id];
 }
 
 export function primeResumeKnob(path: string) {
@@ -109,6 +109,8 @@ export function primeResumeKnob(path: string) {
     // Nothing to resume: clear the knob rather than leaving the previous file's
     // position to be drawn against the new file's duration.
     seek.value = 0;
+    // And let go of a hold an earlier open left: nothing will release it otherwise.
+    seek.settling = false;
     return;
   }
   resume.hint = { pos: Math.max(0, saved.pos - RESUME_OFFSET), dur: saved.dur };

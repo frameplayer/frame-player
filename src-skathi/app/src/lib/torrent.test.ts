@@ -212,6 +212,22 @@ describe('watched episodes', () => {
     }
   });
 
+  it('hides a remembered torrent and its watched marks while the rules do, and keeps them stored', () => {
+    rememberTorrent(info(['ep1.mkv']), 'magnet:?xt=urn:btih:x');
+    markWatched(HASH, 'ep1.mkv');
+    history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
+    try {
+      setKnownTorrentRoot(null);
+      expect(rememberedTorrent(HASH)).toBeNull();
+      expect(watchedFiles(HASH)).toEqual(new Set());
+      setKnownTorrentRoot('/Movies/torrents');
+      expect(watchedFiles(HASH)).toEqual(new Set(['ep1.mkv']));
+    } finally {
+      history.prefs = { enabled: true, excluded: [] };
+      setKnownTorrentRoot(null);
+    }
+  });
+
   it('names an episode from an older stream URL once another file plays', () => {
     // The history's finish arrives after the next file opened: neither the
     // playing path nor `torrent.info` is that episode's any more.

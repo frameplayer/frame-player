@@ -400,6 +400,28 @@ describe('allowed folders', () => {
     expect(localStorage.getItem('frameplayer.privacyPurge')).toBeNull();
   });
 
+  it('marks the purge before the host sweeps, so a first answer arriving meanwhile runs it', async () => {
+    persistPosition(TORRENT, 600, 3600);
+    let sweepDone: (n: number) => void = () => {};
+    privateThumbsForgotten.mockImplementationOnce(() => new Promise<number>((r) => (sweepDone = r)));
+    const narrowing = allow('/Movies');
+    await new Promise((r) => setTimeout(r, 0));
+    // The host answers while its sweep is still running: outside the whitelist.
+    const dir = torrentDir as unknown as ReturnType<typeof vi.fn>;
+    dir.mockImplementationOnce(async () => ['/Cache/torrents', false]);
+    await refreshTorrentRoot();
+    sweepDone(0);
+    await narrowing;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(positionsLoad()).toEqual({});
+  });
+
+  it('marks the purge under a whitelist even when no store holds a torrent: the host may cache one', async () => {
+    persistPosition('/Other/b.mkv', 600, 3600);
+    await allow('/Movies');
+    expect(localStorage.getItem('frameplayer.privacyPurge')).toBe('1');
+  });
+
   it('judges a remembered torrent an additional window handed over by its torrent identity', () => {
     history.prefs = { enabled: true, excluded: [], allowed: ['/Movies'] };
     const hash = '0123456789abcdef0123456789abcdef01234567';

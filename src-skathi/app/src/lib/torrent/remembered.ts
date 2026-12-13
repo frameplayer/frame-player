@@ -1,5 +1,5 @@
 import { baseName, displayName } from '../format';
-import { TORRENTS_KEY, history, isPrivatePath } from '../history.svelte';
+import { TORRENTS_KEY, hiddenByRules, history, isPrivatePath } from '../history.svelte';
 import { player } from '../player.svelte';
 import { parseTorrentUrl, torrentFolderKey } from '../source';
 import type { FeedOrigin } from '../feed';
@@ -209,12 +209,21 @@ export function setOriginArt(infoHash: string, art: OriginArt): OriginArt | unde
   }
 }
 
-/// Every remembered torrent — what the start screen's feed check walks.
+/// Whether the folder rules hide what is remembered about this torrent. An entry may wait in the
+/// store for the torrents' folder (a whitelist chosen before it was known) and is not shown then.
+function hidden(infoHash: string): boolean {
+  return hiddenByRules(torrentFolderKey(infoHash));
+}
+
+/// Every remembered torrent the rules show — what the start screen's feed check walks.
 export function rememberedTorrents(): RememberedTorrent[] {
-  return Object.values(readStore());
+  return Object.entries(readStore())
+    .filter(([hash]) => !hidden(hash))
+    .map(([, entry]) => entry);
 }
 
 export function rememberedTorrent(infoHash: string): RememberedTorrent | null {
+  if (hidden(infoHash)) return null;
   return readStore()[infoHash.toLowerCase()] ?? null;
 }
 

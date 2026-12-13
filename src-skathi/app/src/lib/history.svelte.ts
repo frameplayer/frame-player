@@ -896,6 +896,17 @@ export function isPrivatePath(path: string): boolean {
   return isPrivateUnder(path, privacyRules());
 }
 
+/**
+ * Whether what is already stored about `id` is hidden from the readers that show it: the folder
+ * rules alone, with the history switch left out — switching the history off records nothing new,
+ * but has never hidden a resume point or a torrent's watched marks. What it hides is what a purge
+ * would delete, except a record waiting for a decision (a torrent under a whitelist before the
+ * torrents' folder is known), which stays stored and hidden until the decision is made.
+ */
+export function hiddenByRules(id: string): boolean {
+  return isPrivateUnder(id, { ...privacyRules(), all: false });
+}
+
 /// Whether the whitelist is in force: at least one allowed folder.
 export function whitelistOn(): boolean {
   return hasWhitelist(privacyRules());
@@ -2238,14 +2249,22 @@ export async function toggleAllowLinks() {
  * The rules are saved and handed to Rust before this runs, as with `excludeFolder`, so a write
  * racing it is already refused rather than landing behind the deletion.
  */
+/// Any torrent: whether one would wait for the torrents' folder under these rules.
+const TORRENT_PROBE = 'torrent:0000000000000000000000000000000000000000/0';
+
 async function purgePrivate() {
   const rules = { ...privacyRules(), all: false };
   // A torrent under a whitelist waits for the torrents' folder: deleted then, if it is outside.
-  let waiting = false;
-  const doomed = (id: string) => {
-    if (waitsForTorrentRoot(id, rules)) waiting = true;
-    return doomedNow(id, rules);
-  };
+  // The mark is written first, whatever is stored: the host's caches may hold a torrent's frames
+  // that no store here names, and a first answer arriving during the host's sweep must find it.
+  const doomed = (id: string) => doomedNow(id, rules);
+  if (waitsForTorrentRoot(TORRENT_PROBE, rules)) {
+    try {
+      localStorage.setItem(PURGE_KEY, '1');
+    } catch {
+      // the next narrowing purges again
+    }
+  }
   forgetUndo();
   exclusions++;
   recentReads.begin();
@@ -2267,13 +2286,6 @@ async function purgePrivate() {
   } finally {
     excluding--;
     retryPosters();
-  }
-  if (waiting) {
-    try {
-      localStorage.setItem(PURGE_KEY, '1');
-    } catch {
-      // the next narrowing purges again
-    }
   }
   void loadRecent();
 }
