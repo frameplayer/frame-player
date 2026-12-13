@@ -402,11 +402,12 @@ export function chordLabel(chord: string): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Accelerators the macOS menu bar owns, from `macos_menu.rs` plus AppKit's own
- * predefined items. The system swallows every one of these before the webview
- * sees a keydown, so binding one here would produce a shortcut that silently
- * never fires — the single trap most likely to make this feature look broken.
- * Keep in sync with `macos_menu::build`.
+ * Accelerators the macOS menu bar owns: the host's items (`app_menu.m`) and
+ * the engine's own (Hide, Quit, Close Window, Minimize, fullscreen), with the
+ * editing chords text fields take. A key equivalent reaches the menu only when
+ * the page did not take the keydown, so a binding here would leave the menu's
+ * item without its shortcut while looking like it works — the single trap most
+ * likely to make this feature look broken. Keep in sync with `app_menu.m`.
  */
 const MAC_MENU_ACCELERATORS = new Set([
   'meta+Comma',

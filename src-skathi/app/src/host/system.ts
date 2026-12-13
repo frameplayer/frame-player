@@ -192,7 +192,13 @@ export function onYtdlpProgress(handler: (percent: number) => void): () => void 
 /** A web video's title for the history, asked of its own site (`host/catalog.ts`, `native:catalog`). */
 export { oembedTitle } from './catalog';
 
-/** Feature `appMenu`: the macOS menu in the interface's language. */
-export function setMenuLocale<R = void>(_arg: { locale: string }): Promise<R> {
-  return notYet('appMenu', 'system.setMenuLocale');
+/**
+ * macOS: the menu bar rebuilt in the interface's language (app_menu.rs), its check marks kept. Nothing on a host
+ * without a menu bar (Windows), and nothing while the engine has not built its bar yet: the page's `syncAppMenu`
+ * asks again then.
+ */
+export function setMenuLocale(arg: { locale: string }): Promise<void> {
+  return call('system.setMenuLocale', () => {
+    optional.appMenu?.(String(arg.locale ?? ''));
+  });
 }

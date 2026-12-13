@@ -15,7 +15,6 @@ export type Status = 'missing' | 'partial' | 'never';
 
 export const FEATURES = {
   frameStep: { status: 'partial', what: "the frame-step engine (the FFmpeg sidecar), which version 1 no longer starts either; the GOP probe that lets mpv decode backward is ported" },
-  appMenu: { status: 'partial', what: "the macOS menu: its fullscreen item and the Settings item the host adds (in the page's language) reach the page; the rest of its language, its check marks and every other item's action do not" },
   libmpvLoadError: { status: 'never', what: 'why libmpv failed to load: the host loads it before the page exists and does not start without it' },
   nativeVideoWindow: { status: 'never', what: "version 1's native video window under the web view: its handle (`wid`) and its fade. mpv draws into the page here, and the page's curtain draws the dark" },
   fullscreenMask: { status: 'never', what: "version 1's native mask over a fullscreen transition (macOS). The host's own transition needs none" },

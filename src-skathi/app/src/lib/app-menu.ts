@@ -1,7 +1,7 @@
 /**
- * What the native menu bar asks for (`frameplayer://menu`, macOS — the items
- * are built in `macos_menu.rs`), answered with the same verbs the buttons and
- * the hotkeys use. Out of the page's script: it is a table from an item's id to
+ * What the native menu bar asks for (the `menu` event, macOS: the items are
+ * built in the host's `app_menu.{rs,m}`), answered with the same verbs the
+ * buttons and the hotkeys use. Out of the page's script: it is a table from an item's id to
  * a call, and nothing in it is the page's.
  */
 
@@ -22,9 +22,15 @@ import {
 } from './window-prefs.svelte';
 
 export function runMenuAction(id: string) {
+  // Over onboarding, and while it is starting, only full screen. Its shield and the keyboard's routing keep the real player
+  // out of reach, and the menu bar is outside both: a file opened from it would load into the
+  // player onboarding stops, and a window switch would save a preference finishing it does not
+  // undo. Full screen arrives here too (View > Full Screen and the green button go through
+  // fullscreen.m's `toggleFullScreen:` to the page) and changes nothing onboarding keeps apart.
+  // About and Quit are AppKit's own actions and never reach this.
+  if ((onboarding.active || onboarding.starting) && id !== 'fullscreen') return;
   switch (id) {
-    // Not over onboarding, as the chord never was there (input.svelte.ts).
-    case 'settings': if (!onboarding.active) openSettings(); break;
+    case 'settings': openSettings(); break;
     case 'open': void openFileDialog(); break;
     case 'open_link': void openLinkDialog(); break;
     case 'info': toggleInfo(player.hasFile); break;
