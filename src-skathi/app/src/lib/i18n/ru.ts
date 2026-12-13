@@ -1091,7 +1091,7 @@ export const ru = {
   'onb.import_later': 'Позже',
   'onb.import_choose': 'Выбрать папку…',
   'onb.from_title': 'Привычный плеер',
-  'onb.from_v1_found': 'Найден, с вашими настройками',
+  'onb.from_v1_found': 'С вашими настройками',
   'onb.from_opens': 'Сейчас открывает видео',
   'onb.from_installed': 'Установлен',
   'onb.from_trait_frameplayer': 'Настройки по умолчанию',

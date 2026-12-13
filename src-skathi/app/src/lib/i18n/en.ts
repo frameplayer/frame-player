@@ -1074,7 +1074,7 @@ export const en = {
   'onb.import_later': 'Later',
   'onb.import_choose': 'Choose a folder…',
   'onb.from_title': 'Your usual player',
-  'onb.from_v1_found': 'Found, with your settings',
+  'onb.from_v1_found': 'With your settings',
   'onb.from_opens': 'Opens your videos now',
   'onb.from_installed': 'Installed',
   'onb.from_trait_frameplayer': 'The default settings',

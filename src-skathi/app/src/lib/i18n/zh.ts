@@ -1002,7 +1002,7 @@ export const zh = {
   'onb.import_later': '稍后',
   'onb.import_choose': '选择文件夹…',
   'onb.from_title': '常用的播放器',
-  'onb.from_v1_found': '已找到，含您的设置',
+  'onb.from_v1_found': '含您的设置',
   'onb.from_opens': '当前用它打开视频',
   'onb.from_installed': '已安装',
   'onb.from_trait_frameplayer': '默认设置',

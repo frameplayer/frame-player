@@ -6,7 +6,13 @@
   /// has it. Version 1's card opens the import's switches; the import runs at the last step's button.
   ///
   /// A player that is not installed has no icon of its own here: no other player's artwork ships
-  /// with this one, so its card shows the first letter of its name.
+  /// with this one (YouTube's included: its mark is Google's), so its card shows a neutral tile.
+  /// This player's own cards, and version 1's, show their own icons (`PlayerMark`).
+  ///
+  /// One card per row, the name and its line side by side: two columns left a name like
+  /// "Frame Player 1" breaking inside itself in a panel this narrow.
+  import Glyph from '$lib/components/start/Glyph.svelte';
+  import PlayerMark from '$lib/components/PlayerMark.svelte';
   import ImportChoices from '$lib/components/ImportChoices.svelte';
   import { t } from '$lib/i18n.svelte';
   import { importV1 } from '$lib/import-v1.svelte';
@@ -35,7 +41,7 @@
 <div class="fr">
   <div class="fr-cards" role="radiogroup" aria-label={t('onb.from_title')}>
     {#each cards as card (card)}
-      {@const icon = card === 'v1' ? null : (found(card)?.icon ?? null)}
+      {@const icon = found(card)?.icon ?? null}
       <button
         class="fr-card"
         class:sel={onboarding.origin === card}
@@ -44,10 +50,12 @@
         disabled={importV1.busy}
         onclick={() => chooseOrigin(card)}
       >
-        {#if icon}
+        {#if card === 'v1' || card === 'frameplayer'}
+          <span class="fr-icon"><PlayerMark version={card === 'v1' ? 1 : 2} /></span>
+        {:else if icon}
           <img class="fr-icon" src={icon} alt="" />
         {:else}
-          <span class="fr-icon fr-letter" aria-hidden="true">{PLAYER_NAMES[card].slice(0, 1).toUpperCase()}</span>
+          <span class="fr-icon fr-tile"><Glyph name={card === 'youtube' ? 'play' : 'film'} size={13} /></span>
         {/if}
         <span class="fr-text">
           <span class="fr-name">{PLAYER_NAMES[card]}</span>
@@ -72,16 +80,16 @@
 
   .fr-cards {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
   }
 
   .fr-card {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     min-width: 0;
-    padding: 6px 8px;
+    padding: 5px 10px 5px 7px;
     background: var(--card);
     border: 1.5px solid var(--line);
     border-radius: var(--r1);
@@ -104,32 +112,35 @@
   }
 
   .fr-icon {
+    display: flex;
     flex: none;
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
   }
 
-  .fr-letter {
-    display: flex;
+  .fr-tile {
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
+    border-radius: 5px;
     background: var(--line);
     color: var(--fg2);
-    font-size: 12px;
-    font-weight: 600;
   }
 
   .fr-text {
     display: flex;
-    flex-direction: column;
+    flex: 1;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
     min-width: 0;
   }
 
   .fr-name {
+    flex: none;
     font-size: 13px;
     font-weight: 500;
-    line-height: 17px;
+    line-height: 20px;
+    white-space: nowrap;
   }
 
   .fr-card.sel .fr-name {
@@ -140,7 +151,11 @@
     color: var(--fg3);
     font-size: 11.5px;
     line-height: 15px;
-    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .fr-line.found {
