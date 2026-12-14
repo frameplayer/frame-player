@@ -136,7 +136,7 @@ export const ROWS: readonly RowDef[] = [
   ...card('playback', 'sec.seek', [
     ['set.seek_short'],
     ['set.seek_long'],
-    ['set.wheel', ['set.wheel_volume', 'set.wheel_seek']],
+    ['set.wheel', ['set.wheel_volume', 'set.wheel_seek', 'set.wheel_zoom']],
     ['set.wheel_step', ['set.wheel_step_hint']],
     ['set.speed_wheel', ['set.speed_wheel_hint']],
     ['set.wheel_sens_y', ['set.wheel_sens_y_hint']],

@@ -565,19 +565,23 @@ const ANNOUNCE_POLL_MS = 100;
  * opens something else meanwhile gets no announcement for a file that is no
  * longer playing.
  */
-async function announceNext(from: string | null, path: string, title: string) {
+const announceNext = (from: string | null, path: string, title: string) =>
+  sayOnceShown(from, (now) => samePath(now, path), () => showOsd(t('osd.next_file', { title })));
+
+/** The same for undo's film (`undo.ts`): `say` once the file `arrived` knows has replaced `from`. */
+export async function sayOnceShown(from: string | null, arrived: (path: string) => boolean, say: () => void) {
   const until = Date.now() + ANNOUNCE_WAIT_MS;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, ANNOUNCE_POLL_MS));
     const now = player.filePath;
-    if (!now || !samePath(now, path)) {
+    if (!now || !arrived(now)) {
       // Still the file that ended, or nothing yet: keep waiting. Anything
       // else is somewhere the viewer went instead.
       if (now && !(from && samePath(now, from))) return;
       continue;
     }
     if (curtain.on || chrome.unsteady || osd() !== null) continue;
-    showOsd(t('osd.next_file', { title }));
+    say();
     return;
   }
 }

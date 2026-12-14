@@ -29,6 +29,7 @@
     );
   const roll = swing('translateY(0)', 'translateY(5px)');
   const fill = swing('scaleX(0.45)', 'scaleX(0.8)');
+  const grow = swing('scale(0.55)', 'scale(1)');
   const knob = swing('translateX(0)', 'translateX(35%)');
 </script>
 
@@ -53,11 +54,13 @@
             {#if m === 'volume'}
               <svg class="hb-spk" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 5h2.5l3.5-3v10L4 9H1.5z" fill="currentColor" /></svg>
               <span class="hb-track"><span class="hb-level" {@attach seekSteps.wheel === m ? fill : null}></span></span>
+            {:else if m === 'zoom'}
+              <span class="hb-frame"><span class="hb-shot" {@attach seekSteps.wheel === m ? grow : null}></span></span>
             {:else}
               <span class="hb-track"><span class="hb-played" {@attach seekSteps.wheel === m ? fill : null}></span><span class="hb-rail" {@attach seekSteps.wheel === m ? knob : null}><span class="hb-knob"></span></span></span>
             {/if}
           </span>
-          <span class="hb-name">{t(m === 'seek' ? 'set.wheel_seek' : 'set.wheel_volume')}</span>
+          <span class="hb-name">{t(m === 'seek' ? 'set.wheel_seek' : m === 'zoom' ? 'set.wheel_zoom' : 'set.wheel_volume')}</span>
         </button>
       {/each}
     </div>
@@ -263,6 +266,26 @@
     margin-left: -5px;
     border-radius: 5px;
     background: #ffffff;
+  }
+
+  /* The zoom: a window, and the picture growing in it. */
+  .hb-frame {
+    flex: none;
+    display: block;
+    width: 34px;
+    height: 22px;
+    margin: 0 auto;
+    border: 1.2px solid rgba(255, 255, 255, 0.72);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .hb-shot {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.72);
+    transform: scale(0.55);
   }
 
   .hb-switches {

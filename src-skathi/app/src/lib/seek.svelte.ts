@@ -42,6 +42,8 @@ import { osdSeq, showOsd } from './osd.svelte';
 import { player, waitPlaybackSettled } from './player.svelte';
 import { publishState, wire } from './sync/wire.svelte';
 import { requestThumb, thumbs } from './thumbs.svelte';
+import { noteSeek, whereNow } from './undo-log';
+import type { Origin } from './undo-stack';
 import { PRECISE_FULL_PX, PreciseDrag, pastThreshold, preciseFactor, type PrecisePlace } from './precise-seek';
 import { precisePrefs } from './precise-prefs.svelte';
 
@@ -143,6 +145,10 @@ export const seek = new Seek();
 let dragResume = false;
 /// The drag has moved at all — a plain click must not touch playback.
 let seekMoved = false;
+/// Where playback was before the drag, and before the wheel scrub: what undo goes back to. Read as
+/// the gesture begins, since its previews move the position from then on.
+let dragFrom: Origin | null = null;
+let scrubFrom: Origin | null = null;
 
 function seekFrac(e: PointerEvent): number {
   const el = seek.wrapEl ?? (e.currentTarget as HTMLElement);
@@ -242,6 +248,7 @@ export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   if (roomRefuses()) return;
   if (hooks.stepMode()) hooks.cancelStep();
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  dragFrom = whereNow();
   seek.dragging = true;
   seek.held = true;
   seek.precise = false;
@@ -390,6 +397,7 @@ export function onSeekUp(e: PointerEvent) {
     seek.dragging = false;
     clearTimeout(dragSettleTimer);
     castSeek(seek.value);
+    noteSeek(dragFrom, seek.value);
     shareSeek(seek.value);
     if (seek.wrapEl && !seek.wrapEl.matches(':hover')) seek.hoverTime = null;
     return;
@@ -422,6 +430,7 @@ export function onSeekUp(e: PointerEvent) {
   // and the reconciler stands down while it is — so publishing inside it would
   // announce the seek and then immediately refuse to act on the answer.
   shareSeek(seek.value);
+  noteSeek(dragFrom, seek.value);
   void (alreadyThere ? Promise.resolve() : issueSeek(seek.value, true)).finally(() => {
     seek.settling = false;
     if (dragResume) {
@@ -451,6 +460,8 @@ export function onSeekUp(e: PointerEvent) {
 export function onSeekCancel() {
   if (!seek.dragging) return;
   seek.dragging = false;
+  // The previews have moved playback all the same.
+  if (dragShownAt !== null) noteSeek(dragFrom, dragShownAt);
   precise = null;
   seek.precise = false;
   seek.preciseOn = false;
@@ -591,6 +602,11 @@ function scrubRange(): { min: number; max: number } {
   return { min: 0, max: player.duration };
 }
 
+/// Where a relative seek aimed at `target` goes.
+export function relativeLanding(target: number): number {
+  return wrapInAbLoop(target) ?? target;
+}
+
 function wrapInAbLoop(target: number): number | null {
   if (player.loopA === null || player.loopB === null) return null;
   const span = player.loopB - player.loopA;
@@ -685,6 +701,15 @@ export function seekPercent(percent: number) {
   if (!exact) refineSeekOsd(seek);
 }
 
+/// To this very position, exact whatever the file costs: undo and redo. It
+/// overrides a scrub's last seek still waiting for its turn (`pumpScrubSeek`).
+export function seekExactly(target: number) {
+  if (!player.hasFile || player.duration <= 0) return;
+  if (hooks.stepMode()) hooks.flushStepThenCancel();
+  scrubTarget = null;
+  void issueSeek(Math.min(player.duration, Math.max(0, target)), true);
+}
+
 // ---- Horizontal-gesture scrub -------------------------------------------
 // The rate is not set by a timer: the next seek only goes out after the
 // previous one finished (scrubInFlight). A fixed interval on an expensive
@@ -724,6 +749,7 @@ export function scrubBy(deltaSeconds: number) {
   scrubTarget = Math.min(range.max, Math.max(range.min, base + deltaSeconds));
 
   if (!seek.scrubbing) {
+    scrubFrom = whereNow();
     seek.scrubbing = true;
     // Playback is NOT stopped. Pausing for the gesture was the cause of the
     // "slideshow": the picture froze between seek landings, and on a file
@@ -787,7 +813,10 @@ export function endScrub() {
   // The other of the two places a gesture ends. Read before `scrubTarget` is
   // cleared below, and before `scrubbing` goes false — the fingers stopping is
   // what the room is being told about.
-  if (scrubTarget !== null) shareSeek(scrubTarget);
+  if (scrubTarget !== null) {
+    noteSeek(scrubFrom, scrubTarget, 'scrub');
+    shareSeek(scrubTarget);
+  }
   // The frame blink from architecture.md came from MIXING modes (keyframe
   // previews plus an exact tail); here the whole gesture is uniform, and
   // pumpScrubSeek does not replay a target already reached.

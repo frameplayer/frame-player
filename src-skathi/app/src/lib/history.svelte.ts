@@ -1820,6 +1820,7 @@ function moveEntry(key: string, from: string, to: string) {
  * not asked to lose the subtitle track picked for every episode of a show.
  */
 export function clearRecent() {
+  for (const hook of recentClearedHooks) hook();
   recentClearedAt = Date.now();
   try {
     // Written down: an additional window's entry from before this is refused by a player started
@@ -1871,6 +1872,14 @@ const forgottenHooks: ((items: readonly RecentItem[]) => (() => void) | void)[] 
 
 export function onCardsForgotten(hook: (items: readonly RecentItem[]) => (() => void) | void) {
   forgottenHooks.push(hook);
+}
+
+/// Who keeps the same kind of thing as "Continue watching", places in films, and lets it go with
+/// that list (`undo.ts` registers itself; it imports this module).
+const recentClearedHooks: (() => void)[] = [];
+
+export function onRecentCleared(hook: () => void) {
+  recentClearedHooks.push(hook);
 }
 
 /** How many times the history was cleared: a poster save started before a clear is not kept after it. */

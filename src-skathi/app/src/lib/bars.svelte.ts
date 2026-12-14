@@ -173,6 +173,7 @@ function publishEffect() {
     const shown = bars.oscEl !== null && bars.reach > 0;
     setVar('--bar-reach', shown ? bars.reach : null);
     setVar('--bar-floor', shown ? bars.floor : null);
+    chrome.barFloorPx = shown ? bars.floor : 0;
     setVar('--bar-inset-x', shown ? bars.insetX : null);
     setVar('--bar-inset-r', shown ? bars.insetR : null);
     setVar('--bar-below', shown ? bars.below : null);

@@ -11,9 +11,9 @@
  * the same thing.
  *
  * The mouse wheel is here too, because a notch is the same question asked of
- * another control: `wheel` says whether the vertical wheel is the volume or a
- * seek (Shift+wheel is then the other one, see `wheel.ts`), and `wheelStep`
- * how far one notch seeks. Volume stays the default because on macOS a
+ * another control: `wheel` says whether the vertical wheel is the volume, a
+ * seek (Shift+wheel is then the other one, see `wheel.ts`) or the zoom, and
+ * `wheelStep` how far one notch seeks. Volume stays the default because on macOS a
  * vertical two-finger trackpad swipe is the same event as a wheel, and in seek
  * mode it seeks too.
  *
@@ -33,7 +33,7 @@ const PREFS_KEY = 'frameplayer.seek';
 export const SHORT_STEPS = [1, 2, 3, 5, 10] as const;
 export const LONG_STEPS = [10, 15, 20, 30, 60] as const;
 export const WHEEL_STEPS = [1, 5, 10, 30] as const;
-export const WHEEL_MODES = ['volume', 'seek'] as const satisfies readonly WheelMode[];
+export const WHEEL_MODES = ['volume', 'seek', 'zoom'] as const satisfies readonly WheelMode[];
 export const SPEED_MODS = ['off', 'alt', 'ctrlShift'] as const satisfies readonly SpeedWheelMod[];
 export const STEP_MIN = 1;
 export const STEP_MAX = 600;

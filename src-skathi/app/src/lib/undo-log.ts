@@ -1,0 +1,218 @@
+/**
+ * What undo can take back, written down as it happens (`undo.ts` carries it out).
+ *
+ * The gestures say so themselves, at the same places that tell a room: `playback`'s verbs, and the
+ * seekbar and the wheel where they end (`seek.svelte.ts`). mpv's own events would not do: a seek
+ * looks the same from there whether the viewer, the room's reconciler, an A–B loop or a resume made
+ * it, and only the viewer's is theirs to take back. Films are noted from the loader's hooks
+ * (`bridge.svelte.ts`), which every way of opening one passes through.
+ *
+ * In memory only, for the run. It sits below `seek` and `playback` in the import graph.
+ */
+
+import { isAnnouncementSource } from './announce/played';
+import { cast } from './cast/state.svelte';
+import { isDemoSource } from './demo.svelte';
+import { displayName } from './format';
+import type { Attempt } from './latest';
+import { player, positionNow } from './player.svelte';
+import { playlist, queueFrom } from './playlist.svelte';
+import { isLocalFile, magnetFor, parseTorrentUrl, sourceId } from './source';
+import { torrent } from './torrent.svelte';
+import { SAME_PLACE_S, UndoStack, type FilmEntry, type Origin, type SeekRun, type UndoDir } from './undo-stack';
+
+/** A film as it was left: where, and what it takes to open it again. */
+export interface Film {
+  id: string;
+  path: string;
+  title: string;
+  /// Null for a film that was not up yet when it was left: it opens as it would from the history.
+  pos: number | null;
+  dur: number;
+  paused: boolean;
+  /// The queue, when the viewer chose it file by file. A folder's and a torrent's are built again.
+  queue: string[] | null;
+  /// How to find its torrent again. The store of remembered ones holds nothing for a private one,
+  /// a room guest's, or with the history off.
+  magnet: string | null;
+  /// An announcement's video, which the history must go on leaving out (announce/played.ts).
+  announcement: boolean;
+}
+
+export const undoStack = new UndoStack<Film>();
+
+// ---- Where playback is ------------------------------------------------------
+
+/**
+ * Where the last gesture is taking the playhead, until the position reports say it got there.
+ *
+ * mpv answers a seek tens of milliseconds later, on a slow file seconds later, and its mirror keeps
+ * the old position meanwhile; a press in that time would be written down as having begun there.
+ */
+let heading: { id: string; was: number; to: number; at: number; landedAt: number } | null = null;
+
+/// A seek that never reports stops being believed after this.
+const HEADING_MS = 4000;
+/// How long after mpv says a seek landed its position report is surely in.
+const REPORT_MS = 150;
+
+function reported(): number {
+  return cast.remote ? cast.time : positionNow();
+}
+
+/** Where playback is, with a seek still on its way counted as done. Null with nothing to seek in. */
+export function whereNow(): Origin | null {
+  const path = player.filePath;
+  if (!player.hasFile || !path || isDemoSource(path)) return null;
+  if (!((cast.remote ? cast.duration : player.duration) > 0)) return null;
+  const id = sourceId(path);
+  const now = performance.now();
+  let pos = reported();
+  if (heading) {
+    // Arrived once mpv has said so, or the report is nearer to the target than to the start. Not
+    // "at the target": a keyframe seek lands up to a group of frames away from it.
+    const arrived = now - heading.landedAt > REPORT_MS || Math.abs(pos - heading.to) < Math.abs(pos - heading.was);
+    if (heading.id !== id || arrived || now - heading.at > HEADING_MS) heading = null;
+    else pos = heading.to;
+  }
+  return { id, pos, at: now };
+}
+
+/** The playhead was sent to `to`, by a gesture or by undo itself. */
+export function headFor(id: string, to: number) {
+  const was = reported();
+  // There already: a drag whose last preview was the place, or a television, whose position is
+  // taken for granted as the command goes out.
+  heading = Math.abs(was - to) < SAME_PLACE_S ? null : { id, was, to, at: performance.now(), landedAt: Infinity };
+}
+
+/** mpv finished a seek (`playback-restart`). */
+export function noteSeekLanded() {
+  if (heading) heading.landedAt = performance.now();
+}
+
+/**
+ * A gesture of the viewer's has sent the playhead from `origin` (`whereNow`, read before anything
+ * moved) to `to`. A run's gestures in quick succession are one entry.
+ */
+export function noteSeek(origin: Origin | null, to: number, run: SeekRun | null = null) {
+  // The file changed while the gesture ran: neither position says anything about the other.
+  if (!origin || !player.filePath || sourceId(player.filePath) !== origin.id) return;
+  const end = cast.remote ? cast.duration : player.duration;
+  const target = Math.max(0, end > 0 ? Math.min(end, to) : to);
+  undoStack.seek(origin, target, performance.now(), run);
+  headFor(origin.id, target);
+}
+
+// ---- Films ------------------------------------------------------------------
+
+/// Files mpv has opened, counted: whether the film handed to it last ever came up.
+let opened = 0;
+/// The last one to come up, and its torrent's magnet. Taken then and not when it is left:
+/// `torrent.info` is the next torrent's before the next film replaces this one.
+let up: { path: string; magnet: string | null } | null = null;
+/// A film was handed to mpv and has not come up.
+let waiting = false;
+/// The film being replaced, as it was when the open began.
+let leaving: { film: Film | null; opened: number } | null = null;
+
+/// Opens that are not the viewer's choice of a film: the room's.
+const notViewers = new WeakSet<Attempt>();
+/// Opens undo made: what the hand-over does instead of adding an entry.
+const restoring = new WeakMap<Attempt, { dir: UndoDir; entry: FilmEntry<Film> }>();
+
+export function notTheViewers(run: Attempt) {
+  notViewers.add(run);
+}
+
+export function restoresFilm(run: Attempt, dir: UndoDir, entry: FilmEntry<Film>) {
+  restoring.set(run, { dir, entry });
+}
+
+function filmNow(): Film | null {
+  const path = player.filePath;
+  if (!player.hasFile || !path || isDemoSource(path) || waiting) return null;
+  const here = up?.path === path ? whereNow() : null;
+  const dur = cast.remote ? cast.duration : player.duration;
+  // Left at its end, it comes back a second before it: opened on the end itself it would count
+  // down to the next file.
+  const pos = here && dur > 0 ? Math.max(0, Math.min(here.pos, dur - 1)) : null;
+  const entries = playlist.entries;
+  return {
+    id: sourceId(path),
+    path,
+    title: entries.find((e) => e.path === path)?.title || player.mediaTitle || displayName(path, isLocalFile(path)),
+    pos,
+    dur,
+    paused: cast.remote ? cast.paused : player.paused || player.eofReached,
+    queue:
+      queueFrom() === 'chosen' && entries.length > 1 && !parseTorrentUrl(path) && entries.some((e) => e.path === path)
+        ? entries.map((e) => e.path)
+        : null,
+    magnet: up?.path === path ? up.magnet : null,
+    announcement: isAnnouncementSource(path),
+  };
+}
+
+/** A film is about to be replaced (`beforeLoad`): before the queue, the cast or the position go. */
+export function noteFilmLeaving() {
+  leaving = { film: filmNow(), opened };
+}
+
+/**
+ * The film of the open `run` was handed to mpv (`filesOpened`), so the one before it is gone.
+ *
+ * Opened over a film it is an entry. Opened over nothing, or by the room, it is a new beginning:
+ * what came before is not "the film before this one" any more.
+ */
+export function noteFilmOpened(videos: string[], run: Attempt) {
+  const was = leaving;
+  leaving = null;
+  const missed = waiting;
+  waiting = was !== null && opened === was.opened;
+  const restored = restoring.get(run);
+  if (restored) {
+    undoStack.move(restored.dir, restored.entry, was?.film ?? null);
+    return;
+  }
+  const path = videos[0];
+  const to: Film = {
+    id: sourceId(path),
+    path,
+    title: displayName(path, isLocalFile(path)),
+    pos: null,
+    dur: 0,
+    paused: false,
+    queue: videos.length > 1 ? [...videos] : null,
+    magnet: null,
+    announcement: isAnnouncementSource(path),
+  };
+  if (was?.film?.id === to.id) return;
+  if (notViewers.has(run)) undoStack.clear();
+  else if (was?.film) undoStack.film(was.film, to);
+  // The film handed over before this one never came up: the one to go back to is still the one before it.
+  else if (missed) undoStack.retarget(to);
+  else undoStack.clear();
+}
+
+/** mpv has opened a file: the film just handed over, or the next one of the queue. */
+export function noteFilmUp() {
+  opened++;
+  waiting = false;
+  heading = null;
+  const path = player.filePath;
+  if (!path) return;
+  const ref = parseTorrentUrl(path);
+  const info = torrent.info;
+  up = {
+    path,
+    magnet: ref && info?.info_hash.toLowerCase() === ref.infoHash ? magnetFor(info.info_hash, info.name, info.trackers) : null,
+  };
+}
+
+/** The viewer went back to the start screen: nothing plays for undo to take back. */
+export function undoStartsOver() {
+  undoStack.clear();
+  leaving = null;
+  waiting = false;
+}

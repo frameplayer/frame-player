@@ -31,7 +31,7 @@ import { tick, untrack } from 'svelte';
 import { playback } from './playback.svelte';
 import { IS_MAC } from './platform';
 import { curtain } from './curtain.svelte';
-import { inOwnWindow, observedSize } from './dom';
+import { inOwnWindow, observedSize, OWN_WINDOW_ROOTS } from './dom';
 import { flushPosition } from './history.svelte';
 import { player } from './player.svelte';
 import { seek } from './seek.svelte';
@@ -41,6 +41,7 @@ import { barsReturn, windowTransition } from './window-transition';
 import { FullscreenRequests } from './fullscreen-request';
 import { fadeFor } from './chrome-fade';
 import { HideCountdown, OpenQuiet } from './hide-countdown';
+import { PointerAway, type Frame } from './pointer-leave';
 import { holdUntilRelease } from './slider-hold';
 
 // Title bar height, and the width of the macOS traffic lights within it.
@@ -125,6 +126,9 @@ class Chrome {
   /// The title bar's height in CSS pixels, as laid out (the mini player's is
   /// shorter). The second subtitle is drawn under it while it is up.
   topBarPx = $state(0);
+  /// What the control bar takes from the window's bottom (`bars.floor`, written there: this module is under
+  /// that one). 0 for a floating bar standing higher.
+  barFloorPx = $state(0);
   brandEl = $state<HTMLElement | null>(null);
   chromeEl = $state<HTMLElement | null>(null);
 
@@ -325,6 +329,19 @@ const openQuiet = new OpenQuiet({
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
 });
+/// The pointer left the window, or is pushed against a side of the screen: the bars do not wait out the
+/// rest (`pointer-leave.ts`).
+const pointerAway = new PointerAway(
+  {
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  },
+  () => {
+    clearHover();
+    hideCountdown.stop();
+    chrome.uiVisible = false;
+  },
+);
 let fsTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 
 
@@ -707,6 +724,68 @@ function clearHover() {
   if (chrome.pointerInTitlebar) chrome.pointerInTitlebar = false;
 }
 
+/// A menu inside the window, beside the surfaces above: at the edge of the screen it is still a menu.
+const EDGE_SURFACES = `${HOVER_SURFACES}, .ctxmenu`;
+
+function pointerFrame(): Frame {
+  return {
+    w: window.innerWidth,
+    h: window.innerHeight,
+    top: chrome.topBarPx,
+    bottom: chrome.barFloorPx,
+    fullscreen: chrome.fullscreen,
+    buttons: IS_MAC && !chrome.fullscreen && !mini.on,
+  };
+}
+
+/// A move along the side of a fullscreen screen, which hides the bars instead of raising them.
+function alongEdge(e: MouseEvent): boolean {
+  const free = !chrome.overlayOpen && !(e.target instanceof Element && e.target.closest(EDGE_SURFACES));
+  return pointerAway.moved({ x: e.clientX, y: e.clientY }, pointerFrame(), free);
+}
+
+let edgeRestTimer: ReturnType<typeof setTimeout> | undefined;
+
+/// On a Mac the cursor is hidden until the mouse moves (`windowCursorRest`), so a move along the edge brings
+/// it back while the bars, and `cursorEffect` with them, stay as they are: it is hidden again at its next rest.
+function restAtEdge() {
+  if (!IS_MAC) return;
+  clearTimeout(edgeRestTimer);
+  edgeRestTimer = setTimeout(() => {
+    if (chrome.cursorHidden) windowCursorRest();
+  }, STOP_MS);
+}
+
+/**
+ * The pointer leaving the window, from the root's `mouseleave` and `mouseenter`: Skathi sends them there only
+ * as the pointer leaves and enters the window itself, where `<main>` also gets one whenever the interface
+ * stops being hit (a fullscreen change hides it).
+ */
+function leaveEffect() {
+  $effect(() => {
+    const root = document.documentElement;
+    const seen = (e: PointerEvent) => pointerAway.seen(e);
+    const leave = (e: MouseEvent) => {
+      // The context menu's window opens under the pointer and takes it with no move, and the settings' may:
+      // with one of them up the bars keep to the ordinary delay.
+      if (document.querySelector(OWN_WINDOW_ROOTS)) return pointerAway.cancel();
+      pointerAway.left({ x: e.clientX, y: e.clientY }, pointerFrame());
+    };
+    const enter = () => pointerAway.entered();
+    const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
+    for (const type of types) window.addEventListener(type, seen, true);
+    root.addEventListener('mouseleave', leave);
+    root.addEventListener('mouseenter', enter);
+    return () => {
+      for (const type of types) window.removeEventListener(type, seen, true);
+      root.removeEventListener('mouseleave', leave);
+      root.removeEventListener('mouseenter', enter);
+      pointerAway.cancel();
+      clearTimeout(edgeRestTimer);
+    };
+  });
+}
+
 /// Until when a poke is not activity (`hushForTransition`).
 let hushUntil = 0;
 /// Which fullscreen change the bars were last sent away for: only the newest
@@ -778,8 +857,10 @@ export function pokeUi(e?: MouseEvent) {
     // Not over the player is also the way back for a hover flag whose `mouseleave` was lost (a native
     // drag of the title bar): this move used to clear it through `reconcileHover`.
     clearHover();
+    pointerAway.cancel();
     return;
   }
+  if (e && alongEdge(e)) return restAtEdge();
   // The viewer's own: a file being opened no longer keeps a wake from raising the bars.
   openQuiet.input();
   wokeOnly = false;
@@ -788,6 +869,8 @@ export function pokeUi(e?: MouseEvent) {
 
 /// The bars up for the hide delay, for whatever raised them (`pokeUi`, a wake, a file opened).
 function raiseUi(e?: MouseEvent) {
+  // A key, a wake or a file wants the bars up for the whole delay, wherever the pointer is.
+  if (!e) pointerAway.cancel();
   // What the window's change into the mini player or back does under a resting pointer (a focus, the
   // key or the click that started it, a pointer report as the window moves) is not the viewer's.
   if (performance.now() < miniQuietUntil) return;
@@ -1146,6 +1229,7 @@ export function initChrome() {
   cursorEffect();
   windowButtonsEffect();
   wakeEffect();
+  leaveEffect();
   barSideEffect();
   settleEffect();
   holdEffect();

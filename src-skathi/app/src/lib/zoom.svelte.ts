@@ -1,5 +1,6 @@
 /**
- * Zoom into a region of the video (Ctrl+wheel) and pan around it.
+ * Zoom into a region of the video (Ctrl+wheel, or the wheel alone where it is
+ * set to zoom) and pan around it (a drag, or two fingers on a trackpad).
  *
  * Mirrors of mpv's video-zoom / video-pan-x / video-pan-y. The three have to
  * land in one frame or the picture jerks near the edges, which is why they go
@@ -97,13 +98,17 @@ export function zoomAt(cx: number, cy: number, dz: number) {
   showOsd(t('osd.zoom', { value: Math.round(Math.pow(2, newZ) * 100) }));
 }
 
-/** Drag the magnified region by a pixel delta. */
+/** Drag the magnified region by a pixel delta. Nothing is sent where the picture is already at
+ *  its edge, against which a swipe's momentum runs on. */
 export function panBy(dxPixels: number, dyPixels: number) {
   const base = baseSize();
   if (!base) return;
+  const fromX = panX;
+  const fromY = panY;
   panX += dxPixels / (base.w * Math.pow(2, zoomZ));
   panY += dyPixels / (base.h * Math.pow(2, zoomZ));
   clampPan();
+  if (panX === fromX && panY === fromY) return;
   applyZoomPan();
 }
 

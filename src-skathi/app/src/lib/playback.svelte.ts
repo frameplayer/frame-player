@@ -85,8 +85,10 @@ import {
   unmute as mpvUnmute,
 } from './player.svelte';
 import { type PlaylistEntry, playEntry } from './playlist.svelte';
-import { seek, seekPercent, seekRelative } from './seek.svelte';
+import { relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
+import { sourceId } from './source';
 import { stepBy, togglePlayback } from './step-engine.svelte';
+import { headFor, noteSeek, whereNow } from './undo-log';
 
 /**
  * The scale the volume bar and the volume keys speak, on both transports.
@@ -274,8 +276,10 @@ export function togglePause() {
 /// such distinction, so it is simply ignored there.
 export function seekBy(delta: number, precise = false) {
   if (refusedByRoom()) return;
+  const origin = whereNow();
   if (cast.remote) castSeekBy(delta);
   else seekRelative(delta, precise);
+  if (origin) noteSeek(origin, cast.remote ? origin.pos + delta : relativeLanding(origin.pos + delta), 'step');
   // The intended landing rather than the observed one: a coarse arrow may land
   // on a keyframe up to a GOP away, and telling the room about *that* would
   // make everyone else's position depend on this machine's codec.
@@ -290,14 +294,18 @@ export function seekBy(delta: number, precise = false) {
 /// last frame, which a receiver reads as the file being over.
 export function seekFraction(percent: number) {
   if (refusedByRoom()) return;
+  const origin = whereNow();
   if (!cast.remote) {
+    const position = (playback.duration * Math.min(100, Math.max(0, percent))) / 100;
     seekPercent(percent);
-    share({ position: (playback.duration * Math.min(100, Math.max(0, percent))) / 100 });
+    noteSeek(origin, position);
+    share({ position });
     return;
   }
   const total = cast.duration;
   const target = percent >= 100 ? Math.max(0, total - 5) : (total * percent) / 100;
   castSeek(target);
+  noteSeek(origin, target);
   share({ position: target });
 }
 
@@ -305,13 +313,26 @@ export function seekFraction(percent: number) {
 /// sound (`skip-detect.svelte.ts`), which has a time and no chapter to go to.
 export function seekToTime(target: number) {
   if (refusedByRoom()) return;
+  const origin = whereNow();
   if (!cast.remote) {
     if (playback.duration <= 0) return;
     seekPercent((target / playback.duration) * 100);
   } else {
     castSeek(target);
   }
+  noteSeek(origin, target);
   share({ position: target });
+}
+
+/// Exactly back to `target`: undo and redo (`undo.ts`), which keep their own
+/// account of it. False when the room has refused it, out loud.
+export function returnTo(target: number): boolean {
+  if (refusedByRoom()) return false;
+  if (cast.remote) castSeek(target);
+  else seekExactly(target);
+  if (player.filePath) headFor(sourceId(player.filePath), target);
+  share({ position: target });
+  return true;
 }
 
 /// Go to a chapter by its entry in the list.
@@ -325,6 +346,7 @@ export function seekToTime(target: number) {
 /// viewer the same feedback.
 export function jumpToChapter(chapter: Chapter) {
   if (refusedByRoom()) return;
+  const origin = whereNow();
   if (!cast.remote) {
     seekChapter(chapter.index);
   } else {
@@ -334,6 +356,7 @@ export function jumpToChapter(chapter: Chapter) {
   // The chapter's timestamp, not its index. Ordered chapters (MKV) can put the
   // content in another file entirely, so an index means something only to a
   // player holding this exact release — and the room may not be.
+  noteSeek(origin, chapter.time);
   share({ position: chapter.time });
 }
 
@@ -343,7 +366,11 @@ export function jumpToChapter(chapter: Chapter) {
 export function stepChapter(dir: 1 | -1) {
   if (refusedByRoom()) return;
   if (!cast.remote) {
-    jumpChapter(dir);
+    const origin = whereNow();
+    const chapter = jumpChapter(dir);
+    if (!chapter) return;
+    noteSeek(origin, chapter.time);
+    share({ position: chapter.time });
     return;
   }
   const list = player.chapters;
@@ -599,6 +626,8 @@ const CAST_BEHAVIOR: Record<ActionId, 'local' | Feature> = {
   seek_fwd_10: 'local',
   seek_start: 'local',
   seek_end: 'local',
+  undo: 'local',
+  redo: 'local',
   frame_prev: 'frameStep',
   frame_next: 'frameStep',
   chapter_prev: 'local',
@@ -701,6 +730,8 @@ const SYNC_BEHAVIOR: Record<ActionId, 'shared' | 'personal' | 'solo'> = {
   seek_fwd_10: 'shared',
   seek_start: 'shared',
   seek_end: 'shared',
+  undo: 'shared',
+  redo: 'shared',
   chapter_prev: 'shared',
   chapter_next: 'shared',
   playlist_prev: 'shared',

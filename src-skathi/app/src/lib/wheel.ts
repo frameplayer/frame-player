@@ -1,5 +1,6 @@
 /**
- * What a wheel event over the video asks for: volume, a seek, or nothing yet.
+ * What a wheel event over the video asks for: volume, a seek, a zoom, a move of
+ * the zoomed picture, or nothing yet.
  *
  * Pure — no DOM, no timers, no mpv — because the rules are the kind that break
  * quietly. The gesture's channel is chosen once and held, or diagonal finger
@@ -10,15 +11,39 @@
  * result is handed to.
  */
 
-/// What the vertical wheel does. Shift+wheel does the other one.
-export type WheelMode = 'volume' | 'seek';
+import { WHEEL_ZOOM_STEP } from './zoom-step';
 
+/// What the vertical wheel does. Shift+wheel does the other one of the volume
+/// and the seek, and the volume where the wheel zooms.
+export type WheelMode = 'volume' | 'seek' | 'zoom';
+
+/// What an event came from, where the system says (macOS: AppKit's phases,
+/// `scrollSource` in `$host/input`): two fingers on a trackpad — put down or
+/// starting, moving, lifted, and the momentum after — or a wheel, in pixels
+/// (`smooth`) or in notches. Null where it does not (Windows).
+export type WheelSource = 'began' | 'moved' | 'ended' | 'momentum' | 'smooth' | 'notch';
+
+/// `pan` moves the zoomed picture with the fingers, on both axes.
+///
 /// `scrub` is a real horizontal delta — a tilt wheel, a trackpad swipe — at the
 /// continuous rate. `notch` is a vertical wheel asked to seek (in seek mode, or
 /// with Shift in volume mode), at the viewer's seconds per notch.
-export type WheelChannel = 'volume' | 'scrub' | 'notch';
+export type WheelChannel = 'volume' | 'scrub' | 'notch' | 'zoom' | 'pan';
 
-export type WheelResult = { volume: number } | { seek: number } | null;
+/// `zoom` is in the log2 units of `zoomAt`, positive in; `pan` is the picture's
+/// move in pixels.
+export type WheelResult = { volume: number } | { seek: number } | { zoom: number } | { pan: { x: number; y: number } } | null;
+
+/**
+ * The mode an event is read in. Over a control the wheel is that control's;
+ * elsewhere it is the viewer's choice, except that a wheel set to zoom is the
+ * volume where there is no picture to zoom. A television gets the volume alone.
+ */
+export function wheelModeFor(chosen: WheelMode, over: 'seekbar' | 'volume' | null, canZoom: boolean, remote: boolean): WheelMode {
+  if (remote || over === 'volume') return 'volume';
+  if (over === 'seekbar') return 'seek';
+  return chosen === 'zoom' && !canZoom ? 'volume' : chosen;
+}
 
 /**
  * How an event's deltas relate to the hand that made them, per axis.
@@ -36,12 +61,16 @@ export type WheelResult = { volume: number } | { seek: number } | null;
  * delta no system turns around: Chromium's Shift+wheel `deltaY` (see the notch
  * branch of `WheelGesture.feed`).
  *
+ * `reverseX` is the same for the horizontal axis, read by the pan alone: its
+ * deltas already say which way the content goes, natural scrolling or not.
+ *
  * `sensX`/`sensY` scale the deltas: the vertical wheel and the horizontal one
  * (a tilt or thumb wheel, a sideways swipe) are separate devices and rarely
  * want the same rate. Only where the rate is not already a setting of its own:
- * the volume, the scrub and the speed take it, the notch seek does not — its
- * seconds per notch is the "Wheel seek step", and two settings must not drive
- * one quantity.
+ * the volume, the zoom, the scrub and the speed take it, the notch seek does
+ * not — its seconds per notch is the "Wheel seek step", and two settings must
+ * not drive one quantity. Nor does the pan: the picture goes as far as the
+ * fingers do, as it does under a drag.
  *
  * Both follow the wheel the hand turned, not the axis the event arrived on: a
  * Shift-held vertical wheel is the vertical wheel's reverse and rate, whether
@@ -52,6 +81,7 @@ export type WheelResult = { volume: number } | { seek: number } | null;
 export interface WheelFeel {
   invertedX: boolean;
   invertedY: boolean;
+  reverseX: boolean;
   reverseY: boolean;
   sensX: number;
   sensY: number;
@@ -111,6 +141,7 @@ export function wheelFeel(inverted: boolean, p: WheelPrefs): WheelFeel {
   return {
     invertedX: inverted !== p.reverseX,
     invertedY: inverted !== p.reverseY,
+    reverseX: p.reverseX,
     reverseY: p.reverseY,
     sensX: p.sensX / 100,
     sensY: p.sensY / 100,
@@ -125,7 +156,10 @@ export interface WheelInput {
   /// deltaMode: 0 — pixels, 1 — lines, 2 — pages.
   deltaMode: number;
   shiftKey: boolean;
+  source?: WheelSource | null;
 }
+
+const fromFingers = (e: WheelInput) => e.source === 'began' || e.source === 'moved' || e.source === 'ended' || e.source === 'momentum';
 
 // Volume accumulates by delta rather than a fixed step per event: a trackpad
 // fires dozens of tiny events per gesture, and a step for each drove the
@@ -139,6 +173,9 @@ export const PX_PER_VOLUME_UNIT = 20;
 export const PX_PER_SEEK_SECOND = 20;
 /// One notch of a mouse wheel, which the seconds-per-notch setting is counted in.
 export const NOTCH_PX = 100;
+/// What the slowest notch counts for in a zoom: macOS reports one as a few
+/// pixels and a fast one as hundreds, and 4 px would be a zoom nobody sees.
+export const SLOW_NOTCH_PX = 50;
 
 /// Shift held over a vertical wheel: a mouse has one wheel, so this is its
 /// horizontal scroll — and it does not arrive as one. Both engines report it
@@ -173,14 +210,23 @@ export function unshiftSideways(e: WheelInput, sideways: boolean): WheelInput {
  * Which channel an event opens. `null` while the motion is too small to tell:
  * the first events of a gesture are almost always noisy and can point the
  * wrong way.
+ *
+ * `pans`: two fingers on a trackpad over a zoomed picture. They move it, unless
+ * the wheel is set to zoom, where only a sideways swipe does. Shift held leaves
+ * a swipe its ordinary meaning, so that the volume stays in reach.
+ *
+ * In zoom mode Shift is the volume on either axis: macOS turns a Shift-held
+ * wheel sideways.
  */
-export function wheelChannel(e: WheelInput, mode: WheelMode): WheelChannel | null {
-  if (shiftedOf(e)) return mode === 'seek' ? 'volume' : 'notch';
+export function wheelChannel(e: WheelInput, mode: WheelMode, pans = false): WheelChannel | null {
   const ax = Math.abs(e.deltaX);
   const ay = Math.abs(e.deltaY);
+  if (mode === 'zoom' && e.shiftKey) return 'volume';
+  if (pans && !e.shiftKey && mode !== 'zoom') return ax || ay ? 'pan' : null;
+  if (shiftedOf(e)) return mode === 'seek' ? 'volume' : 'notch';
   if (Math.max(ax, ay) < 2) return null;
-  if (ax > ay) return 'scrub';
-  return mode === 'seek' ? 'notch' : 'volume';
+  if (ax > ay) return pans && !e.shiftKey ? 'pan' : 'scrub';
+  return mode === 'seek' ? 'notch' : mode;
 }
 
 /**
@@ -198,37 +244,95 @@ export class WheelGesture {
   /// channel the way Shift does.
   private mode: WheelMode | null = null;
   private accum = 0;
+  /// The gesture is fingers on a trackpad, and whether they are still down.
+  private fingers = false;
+  private down = false;
+  /// It may move the picture: zoomed in, and no Shift, when it began. Asked
+  /// once, so that zooming in during a swipe does not turn its rest into a pan.
+  private pans = false;
 
   reset() {
     this.channel = null;
     this.shifted = false;
     this.mode = null;
     this.accum = 0;
+    this.fingers = false;
+    this.down = false;
+    this.pans = false;
+  }
+
+  /// No event for a while: the end of a gesture, unless fingers rest on the
+  /// trackpad, which sends nothing.
+  idle() {
+    if (!this.down) this.reset();
+  }
+
+  /// The host says the fingers left the trackpad. A gesture whose events say
+  /// what they came from holds its meaning through the momentum that follows;
+  /// the next one begins with its own event.
+  lifted() {
+    if (!this.fingers) this.reset();
   }
 
   /**
+   * `zoomed`: the picture is zoomed in and the pointer is over it, so fingers
+   * may move it.
+   *
    * `feel` says which axes the system turned around and how fast each is.
    * `notchSeconds` is how far one notch seeks. `canSeek` is false with nothing
    * to seek in — the gesture still locks, so it does not turn into volume.
    */
-  feed(e: WheelInput, mode: WheelMode, notchSeconds: number, feel: WheelFeel, canSeek: boolean): WheelResult {
+  feed(e: WheelInput, mode: WheelMode, notchSeconds: number, feel: WheelFeel, canSeek: boolean, zoomed = false): WheelResult {
     const scale = unitScale(e.deltaMode);
-    const shifted = shiftedOf(e);
+    const fingers = fromFingers(e);
+    // Fingers put down anew, or another device: another gesture.
+    if (e.source === 'began' || fingers !== this.fingers) {
+      this.reset();
+      // Momentum of a swipe that began over something else (a list, the speed
+      // with its key held) is not this gesture's to take.
+      if (e.source === 'momentum') return null;
+      this.fingers = fingers;
+      this.pans = fingers && zoomed && !e.shiftKey;
+    }
+    this.down = e.source === 'began' || e.source === 'moved';
+    const shifted = mode === 'zoom' ? e.shiftKey : shiftedOf(e);
     // Shift going down — or coming back up — part-way through a gesture is an
     // explicit ask rather than the diagonal noise the lock exists for, so it
     // re-decides the channel instead of waiting the gesture out. The
     // accumulator goes with it, or the fraction of a second already collected
     // lands as volume, and the other way round. The mode changing is the same
     // kind of ask: the pointer crossing onto the seekbar or the volume slider.
-    if (shifted !== this.shifted || mode !== this.mode) {
+    // Neither touches a pan, whose rest would become volume, nor momentum,
+    // which no hand is on.
+    const held = this.channel === 'pan' || (this.channel !== null && e.source === 'momentum');
+    if (!held && (shifted !== this.shifted || mode !== this.mode)) {
       this.shifted = shifted;
       this.mode = mode;
       this.channel = null;
       this.accum = 0;
     }
     if (this.channel === null) {
-      this.channel = wheelChannel(e, mode);
+      this.channel = wheelChannel(e, mode, this.pans);
       if (this.channel === null) return null;
+    }
+
+    if (this.channel === 'pan') {
+      // The content goes against the delta, as a page's does: with natural
+      // scrolling, where the fingers go.
+      const x = e.deltaX * scale * (feel.reverseX ? 1 : -1);
+      const y = e.deltaY * scale * (feel.reverseY ? 1 : -1);
+      return x || y ? { pan: { x: x || 0, y: y || 0 } } : null;
+    }
+
+    if (this.channel === 'zoom') {
+      const px = e.deltaY * scale;
+      if (!px) return null;
+      // Straight from the delta, with nothing collected: a trackpad's dozens of
+      // small ones add up smoothly, and one event is never more than the notch
+      // Ctrl+wheel zooms by.
+      const size = Math.max(e.source === 'notch' ? SLOW_NOTCH_PX : 0, Math.min(NOTCH_PX, Math.abs(px)));
+      const up = feel.invertedY ? px > 0 : px < 0;
+      return { zoom: ((up ? size : -size) / NOTCH_PX) * WHEEL_ZOOM_STEP * feel.sensY };
     }
 
     if (this.channel === 'scrub') {
@@ -249,7 +353,9 @@ export class WheelGesture {
       return { seek: secs };
     }
 
-    const py = e.deltaY * scale;
+    // A Shift-held wheel in zoom mode, turned sideways by macOS, keeps its sign.
+    const sideways = this.mode === 'zoom' && e.shiftKey && Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const py = (sideways ? e.deltaX : e.deltaY) * scale;
     if (this.channel === 'notch') {
       if (!canSeek) return null;
       // Two directions, chosen on purpose. Shift+wheel is a horizontal scroll,

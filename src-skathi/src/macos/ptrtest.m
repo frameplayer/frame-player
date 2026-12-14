@@ -214,6 +214,7 @@ int fpui_ptr_on(void) {
 // `pattern` 0: the fingers to the left fast (the rail goes on), with a pixel or three of up and down in
 // each event, as fingers have; 1: the same, its first events more up and down than across; 2: to the
 // right (the rail goes back); 3, 4: see below. The rail's scrollLeft is the page's to log (`rlog` of FPUI_GLASS_SEQ).
+extern void fpui_scroll_note(NSEvent *event); // scroll_phase.rs
 static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSString *label) {
     static const double fingers[] = {-4, -12, -28, -40, -46, -38, -30};
     static const double noise[] = {-1, 2, -3, 1, -2, 3, -1};
@@ -261,6 +262,7 @@ static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSStrin
           CGEventSetLocation(e, CGPointMake(cgx, cgy));
           NSEvent *ev = [NSEvent eventWithCGEvent:e];
           CFRelease(e);
+          fpui_scroll_note(ev);
           [view scrollWheel:ev];
           if (i + 1 == steps.count) fprintf(stderr, "[wheel] done t=%.1f %s\n", fp_now_ms(), label.UTF8String);
         });

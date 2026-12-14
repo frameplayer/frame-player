@@ -55,8 +55,9 @@ export type PlayerHooks = {
   /// After the videos of a drop have been handed to mpv, with the list that was
   /// opened. The queue-the-folder rule hangs off this rather than off
   /// `loadFiles` itself, because this module must not know that a playlist
-  /// module exists — the dependency runs the other way.
-  filesOpened?: (videos: string[]) => void;
+  /// module exists — the dependency runs the other way. `run` is the open they
+  /// belong to (`beginOpen`).
+  filesOpened?: (videos: string[], run: Attempt) => void;
   /// mpv gave up on the file it was opening.
   loadFailed?: () => void;
   /// A `.torrent` file was opened. mpv never sees it — the torrent client does —
@@ -459,9 +460,11 @@ export const watchOpens = (): Attempt => playOpens.watch();
  * (`beginOpen`) when this is a step of it; without one, a call that will play
  * something begins its own, and one that only attaches tracks begins none.
  * False when a newer open overtook it before anything reached mpv: a caller
- * with steps after the load (a torrent's season queue) stops there.
+ * with steps after the load (a torrent's season queue) stops there. `play`:
+ * audio is to be played whatever plays now, never attached to it (undo
+ * bringing a song back over a film).
  */
-export async function loadFiles(paths: string[], claim?: Attempt): Promise<boolean> {
+export async function loadFiles(paths: string[], claim?: Attempt, play = false): Promise<boolean> {
   if (paths.length === 0) return true;
   let run = claim;
   // mpv is created on the first open: started now, so that it comes up while
@@ -502,7 +505,7 @@ export async function loadFiles(paths: string[], claim?: Attempt): Promise<boole
   const playingAudio =
     player.hasFile &&
     (isAudioPath(player.filePath) || (player.tracksOf === player.filePath && player.pictureTracks === 0));
-  if (!videos.length && (!player.hasFile || playingAudio) && audios.length) {
+  if (!videos.length && (play || !player.hasFile || playingAudio) && audios.length) {
     videos.push(...audios.splice(0));
   }
   // Known to play: claimed before any wait. Audio onto a film is decided by
@@ -573,7 +576,7 @@ export async function loadFiles(paths: string[], claim?: Attempt): Promise<boole
     await command('loadfile', [p, 'append']);
   }
   await setProperty('pause', false);
-  hooks.filesOpened?.(videos);
+  hooks.filesOpened?.(videos, mine);
   return true;
 }
 

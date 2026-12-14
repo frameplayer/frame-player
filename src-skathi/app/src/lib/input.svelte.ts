@@ -25,10 +25,11 @@ import { clickAction, doubleInForce } from './video-click';
 import { demo } from './demo.svelte';
 import { habitsPauseKey, panelKey } from './onboarding-steps';
 import { finishOnboarding, onboarding, primaryStep, tryPause, tryingHabits, tryScrub } from './onboarding.svelte';
-import { doubleClickTime } from '$host/input';
+import { doubleClickTime, scrollSource } from '$host/input';
 import { mainWindow } from '$host/window';
 
 import { ActivationGate } from './activation';
+import { audioScreen } from './audio-screen.svelte';
 import { chrome, closeWindow, exitFullscreen, pokeUi, toggleFullscreen } from './chrome.svelte';
 import { backToStart } from './start-screen.svelte';
 import { copiesSelection, dropStraySelection, inTextField } from './dom';
@@ -60,13 +61,14 @@ import { copyScreenshot, saveScreenshot } from './screenshot';
 import { scrubBy } from './seek.svelte';
 import { seekSteps } from './seek-steps.svelte';
 import { ADJUST_KEY_STEP, nudgeAdjust, resetAdjust } from './picture-adjust.svelte';
+import { redo, undo } from './undo';
 import { cycleUpscale } from './upscale.svelte';
 import { trashCurrentFile } from './trash';
 import { cycleSubs, nudgeDelayHere, nudgeSubScale, toggleSecondSubs, toggleSubs } from './tracks.svelte';
 import { mini, toggleMini, toggleWindowShape, windowPrefs } from './window-prefs.svelte';
 import { isZoomed, panBy, resetZoom, zoomAt } from './zoom.svelte';
 import { zoomStep } from './zoom-step';
-import { SpeedWheel, WheelGesture, speedModHeld, systemInverted, unshiftSideways, wheelFeel, type WheelFeel, type WheelInput, type WheelMode } from './wheel';
+import { SpeedWheel, WheelGesture, speedModHeld, systemInverted, unshiftSideways, wheelFeel, wheelModeFor, type WheelFeel, type WheelInput } from './wheel';
 import { IS_MAC } from './platform';
 
 /// Set once from the system rather than guessed: the cast click path waits it
@@ -410,13 +412,12 @@ const WHEEL_AXIS_RESET_MS = 400;
 const WHEEL_SURFACES = '.ctxmenu, .popmenu, .menu, .settings, .settings-backdrop, .roompanel, .overlay';
 
 /**
- * The gesture is over — fingers lifted off the trackpad, which macOS reports
- * and Windows does not. Lets the axis be picked afresh without waiting out
- * `WHEEL_AXIS_RESET_MS`, so a swipe immediately after a scrub is not still
- * locked to the previous direction.
+ * Fingers lifted off the trackpad, which macOS reports and Windows does not.
+ * The swipe keeps its meaning through its momentum, and the next one picks its
+ * own as it begins, without waiting out `WHEEL_AXIS_RESET_MS` (`WheelGesture`).
  */
 export function resetWheelGesture() {
-  wheel.reset();
+  wheel.lifted();
   speedWheel.reset();
 }
 
@@ -448,17 +449,25 @@ function feelOf(e: WheelEvent): WheelFeel {
 
 /// The event in the shape `wheel.ts` reads. On Windows Skathi hands Shift+wheel
 /// over sideways (see `unshiftSideways`); a Mac's sideways Shift is the
-/// system's and stays as it came, as in version 1.
+/// system's and stays as it came, as in version 1. What the event came from is
+/// the host's answer, good only while the event is being handled.
 function wheelInput(e: WheelEvent): WheelInput {
-  return unshiftSideways(e, !IS_MAC);
+  const { deltaX, deltaY, deltaMode, shiftKey } = e;
+  return unshiftSideways({ deltaX, deltaY, deltaMode, shiftKey, source: scrollSource() }, !IS_MAC);
 }
 
-function wheelModeAt(target: EventTarget | null): WheelMode {
+function wheelOver(target: EventTarget | null): 'seekbar' | 'volume' | null {
   const el = target as HTMLElement | null;
-  if (el?.closest('.seekwrap')) return 'seek';
+  if (el?.closest('.seekwrap')) return 'seekbar';
   // The slider in the row, or the popup it becomes in a narrow one.
   if (el?.closest('.volumebar, .volpop')) return 'volume';
-  return seekSteps.wheel;
+  return null;
+}
+
+/// There is a picture here to zoom: not an idle player, a song, or a film that
+/// is on a television.
+function canZoom(): boolean {
+  return player.hasFile && player.videoW > 0 && !audioScreen.on && playback.can.zoom;
 }
 
 /**
@@ -466,7 +475,9 @@ function wheelModeAt(target: EventTarget | null): WheelMode {
  * zooms or changes speed. With a sound under it the volume is real, though,
  * and the wheel changes it wherever it would over a film: on the volume
  * slider always, elsewhere when the wheel is the viewer's volume. A gesture
- * that would have been a seek locks as one and does nothing.
+ * that would have been a seek locks as one and does nothing, and so does one
+ * that would have been a zoom: there is no film to zoom, and the volume in its
+ * place would say the choice had not been taken.
  */
 function onDemoWheel(e: WheelEvent) {
   e.preventDefault();
@@ -474,12 +485,13 @@ function onDemoWheel(e: WheelEvent) {
   const trying = tryingHabits();
   if ((!demo.sound && !trying) || e.ctrlKey) return;
   clearTimeout(wheelAxisTimer);
-  wheelAxisTimer = setTimeout(() => wheel.reset(), WHEEL_AXIS_RESET_MS);
-  const r = wheel.feed(wheelInput(e), wheelModeAt(e.target), seekSteps.wheelStep, feelOf(e), trying);
+  wheelAxisTimer = setTimeout(() => wheel.idle(), WHEEL_AXIS_RESET_MS);
+  const mode = wheelModeFor(seekSteps.wheel, wheelOver(e.target), true, false);
+  const r = wheel.feed(wheelInput(e), mode, seekSteps.wheelStep, feelOf(e), trying);
   if (!r) return;
   if ('volume' in r) {
     if (demo.sound) nudgeVolume(r.volume);
-  } else tryScrub(r.seek);
+  } else if ('seek' in r) tryScrub(r.seek);
 }
 
 export function onWheel(e: WheelEvent) {
@@ -517,7 +529,7 @@ export function onWheel(e: WheelEvent) {
   // The gesture is held to its end, which on Windows nothing reports — so a
   // pause in the events stands for one.
   clearTimeout(wheelAxisTimer);
-  wheelAxisTimer = setTimeout(() => wheel.reset(), WHEEL_AXIS_RESET_MS);
+  wheelAxisTimer = setTimeout(() => wheel.idle(), WHEEL_AXIS_RESET_MS);
 
   // While casting the wheel drives the TV's volume, whatever the setting: there
   // is no scrub — keyframe previews are a local concept and every landing
@@ -529,19 +541,25 @@ export function onWheel(e: WheelEvent) {
   // a scale nobody chose, arrived at by writing the same gesture twice.
   const remote = playback.remote;
   const input = wheelInput(e);
+  const over = wheelOver(e.target);
+  const zooms = canZoom();
   const r = wheel.feed(
-    remote ? { deltaX: 0, deltaY: input.deltaY, deltaMode: input.deltaMode, shiftKey: false } : input,
-    remote ? 'volume' : wheelModeAt(e.target),
+    remote ? { ...input, deltaX: 0, shiftKey: false } : input,
+    wheelModeFor(seekSteps.wheel, over, zooms, remote),
     seekSteps.wheelStep,
     feelOf(e),
     player.hasFile && player.duration > 0,
+    zooms && over === null && isZoomed(),
   );
   if (!r) return;
-  // A seek can still come out while casting, from a gesture locked before the
-  // session began; it has nowhere to go.
-  if ('seek' in r) {
+  // A seek, a zoom or a pan can still come out while casting, from a gesture
+  // locked before the session began; it has nowhere to go.
+  if ('volume' in r) nudgeVolume(r.volume);
+  else if ('seek' in r) {
     if (!remote) scrubBy(r.seek);
-  } else nudgeVolume(r.volume);
+  } else if (!zooms) return;
+  else if ('zoom' in r) zoomAt(e.clientX, e.clientY, r.zoom);
+  else panBy(r.pan.x, r.pan.y);
 }
 
 /// Every hotkey action, by id. The chord that reached it is deliberately not
@@ -577,6 +595,8 @@ export function runAction(id: ActionId) {
     case 'seek_fwd_10': seekBy(seekSteps.long); break;
     case 'seek_start': seekFraction(0); break;
     case 'seek_end': seekFraction(100); break;
+    case 'undo': undo(); break;
+    case 'redo': redo(); break;
     case 'frame_prev': void stepFrame(-1); break;
     case 'frame_next': void stepFrame(1); break;
     case 'chapter_prev': stepChapter(-1); break;

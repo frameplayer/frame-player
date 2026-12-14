@@ -574,6 +574,16 @@ export async function queueTorrent(files: { path: string; url: string }[], opene
   );
 }
 
+/**
+ * The queue undo brings a film back with, when it was chosen file by file: that list again around
+ * the film already loading, in place of the folder a single opened file would queue.
+ */
+export async function queueChosen(paths: string[], openedPath: string) {
+  forgetFolder();
+  queueOrigin = 'chosen';
+  await queueAround(paths, paths.indexOf(openedPath), 'the chosen list');
+}
+
 
 /// Drop an entry. mpv renumbers what follows, so the list is re-read rather
 /// than patched — and removing the entry that is playing is allowed, because

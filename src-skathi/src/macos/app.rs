@@ -282,6 +282,12 @@ impl MpvModule {
         sys::primary_button_down()
     }
 
+    /// What the scroll event being handled came from (scroll_phase.rs `last`): a trackpad's gesture and
+    /// where it is, or a wheel. For the page's `wheel` handler; null before the first scroll event.
+    pub fn scroll_source(&self) -> Option<String> {
+        crate::scroll_phase::last().map(str::to_owned)
+    }
+
     /// The device the system plays sound through, `{id, name}` as mpv names it (audio_output.rs), null
     /// before the watcher's first look or where the system says none; from the first call on, a
     /// change is the `audio-output` event with the device (or null).

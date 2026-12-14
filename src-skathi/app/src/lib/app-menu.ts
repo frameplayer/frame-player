@@ -11,7 +11,8 @@ import { openFileDialog, openLinkDialog } from './open.svelte';
 import { openSettings, toggleInfo } from './overlays.svelte';
 import { onboarding } from './onboarding.svelte';
 import { canReveal, revealSource } from './reveal';
-import { jumpChapter, player } from './player.svelte';
+import { stepChapter } from './playback.svelte';
+import { player } from './player.svelte';
 import {
   fitWindowToVideo,
   setWindowFit,
@@ -35,8 +36,8 @@ export function runMenuAction(id: string) {
     case 'open_link': void openLinkDialog(); break;
     case 'info': toggleInfo(player.hasFile); break;
     case 'mini': void toggleMini(); break;
-    case 'chapter_prev': jumpChapter(-1); break;
-    case 'chapter_next': jumpChapter(1); break;
+    case 'chapter_prev': stepChapter(-1); break;
+    case 'chapter_next': stepChapter(1); break;
     case 'reveal':
       if (canReveal(player.filePath)) void revealSource(player.filePath!).catch(() => {});
       break;

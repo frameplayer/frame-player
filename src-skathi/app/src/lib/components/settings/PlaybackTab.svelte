@@ -138,7 +138,7 @@
     <div class="segmented">
       {#each WHEEL_MODES as m (m)}
         <button class="segopt" class:sel={seekSteps.wheel === m} onclick={() => setWheelMode(m)}>
-          {t(m === 'seek' ? 'set.wheel_seek' : 'set.wheel_volume')}
+          {t(m === 'seek' ? 'set.wheel_seek' : m === 'zoom' ? 'set.wheel_zoom' : 'set.wheel_volume')}
         </button>
       {/each}
     </div>

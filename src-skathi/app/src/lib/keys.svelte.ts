@@ -52,6 +52,8 @@ export type ActionId =
   | 'seek_fwd_10'
   | 'seek_start'
   | 'seek_end'
+  | 'undo'
+  | 'redo'
   | 'frame_prev'
   | 'frame_next'
   | 'chapter_prev'
@@ -162,6 +164,17 @@ export const ACTIONS: ActionDef[] = [
   { id: 'seek_fwd_10', group: 'seek', def: ['KeyL'], quiet: true },
   { id: 'seek_start', group: 'seek', def: ['Home'], quiet: true },
   { id: 'seek_end', group: 'seek', def: ['End'], quiet: true },
+  // Back to where playback was, and to the film another one replaced. One press, one step: a held
+  // key would run through films.
+  { id: 'undo', group: 'seek', def: ['ctrl+KeyZ'], defMac: ['meta+KeyZ'], noRepeat: true, quiet: true },
+  {
+    id: 'redo',
+    group: 'seek',
+    def: ['ctrl+shift+KeyZ', 'ctrl+KeyY'],
+    defMac: ['shift+meta+KeyZ'],
+    noRepeat: true,
+    quiet: true,
+  },
   { id: 'frame_prev', group: 'seek', def: ['Comma'], quiet: true },
   { id: 'frame_next', group: 'seek', def: ['Period'], quiet: true },
   {
@@ -408,6 +421,8 @@ export function chordLabel(chord: string): string {
  * the page did not take the keydown, so a binding here would leave the menu's
  * item without its shortcut while looking like it works — the single trap most
  * likely to make this feature look broken. Keep in sync with `app_menu.m`.
+ * Cmd+Z is not among them: there is no Edit menu, and a text field has it
+ * before the player does (`inTextField` in input.svelte.ts).
  */
 const MAC_MENU_ACCELERATORS = new Set([
   'meta+Comma',
@@ -419,8 +434,6 @@ const MAC_MENU_ACCELERATORS = new Set([
   'meta+KeyI',
   'meta+KeyW',
   'meta+KeyM',
-  'meta+KeyZ',
-  'shift+meta+KeyZ',
   'meta+KeyX',
   'meta+KeyV',
   'meta+KeyA',

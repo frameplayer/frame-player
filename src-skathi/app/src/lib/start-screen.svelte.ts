@@ -19,6 +19,7 @@ import { abandonOpening, refreshTorrents } from './open.svelte';
 import { player } from './player.svelte';
 import { title } from './title.svelte';
 import { releaseTorrent, torrent } from './torrent.svelte';
+import { undoStartsOver } from './undo-log';
 
 class StartScreen {
   // Debounced "empty" state: switching files in the playlist blanks filename
@@ -101,6 +102,8 @@ export function enterStartScreen() {
 /// has to mean — leaving a queue behind would have the next episode start
 /// itself the moment anything nudged playback.
 export async function backToStart() {
+  // Left for good: there is no film here to go back within, or to go back from.
+  undoStartsOver();
   // The picker goes up BEFORE mpv is told to stop, rather than 300 ms after
   // it already has. That debounce exists for a playlist transition, where the
   // blank is involuntary and momentary; here the destination is known, and

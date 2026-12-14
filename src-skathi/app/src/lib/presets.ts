@@ -479,7 +479,7 @@ export function behaviourFromV1(entries: Readonly<Record<string, string>>): Part
     else if (win.videoClick === 'fullscreen') Object.assign(out, { clickOne: 'none', clickTwo: 'none' });
   }
   const seek = json('seek');
-  if (seek.wheel === 'volume' || seek.wheel === 'seek') out.wheel = seek.wheel;
+  if (seek.wheel === 'volume' || seek.wheel === 'seek' || seek.wheel === 'zoom') out.wheel = seek.wheel;
   const step = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 600 ? v : undefined);
   if (step(seek.short)) out.short = step(seek.short);
   if (step(seek.long)) out.long = step(seek.long);

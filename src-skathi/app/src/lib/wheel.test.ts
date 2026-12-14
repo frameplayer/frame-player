@@ -13,10 +13,12 @@ import {
   unshiftSideways,
   wheelChannel,
   wheelFeel,
+  wheelModeFor,
   wheelSensIndex,
   type WheelInput,
   type WheelMode,
   type WheelPrefs,
+  type WheelSource,
 } from './wheel';
 
 const ev = (deltaX: number, deltaY: number, shiftKey = false, deltaMode = 0): WheelInput => ({
@@ -173,6 +175,142 @@ describe('WheelGesture', () => {
   });
 });
 
+describe('wheelModeFor', () => {
+  it('is the control\'s over a control, the viewer\'s choice elsewhere', () => {
+    expect(wheelModeFor('zoom', 'seekbar', true, false)).toBe('seek');
+    expect(wheelModeFor('zoom', 'volume', true, false)).toBe('volume');
+    expect(wheelModeFor('zoom', null, true, false)).toBe('zoom');
+    expect(wheelModeFor('seek', null, true, false)).toBe('seek');
+  });
+
+  it('is the volume with nothing to zoom, and on a television', () => {
+    expect(wheelModeFor('zoom', null, false, false)).toBe('volume');
+    expect(wheelModeFor('seek', null, false, false)).toBe('seek');
+    for (const m of ['volume', 'seek', 'zoom'] as const) expect(wheelModeFor(m, 'seekbar', false, true)).toBe('volume');
+  });
+});
+
+describe('the wheel set to zoom', () => {
+  const zoomOf = (e: WheelInput, feel = WIN) => {
+    const r = new WheelGesture().feed(e, 'zoom', 5, feel, true);
+    return r && 'zoom' in r ? r.zoom : null;
+  };
+
+  it('zooms one Ctrl+wheel step per notch, up is in, and never more per event', () => {
+    expect(zoomOf(ev(0, -100))).toBeCloseTo(0.1);
+    expect(zoomOf(ev(0, 100))).toBeCloseTo(-0.1);
+    expect(zoomOf(ev(0, -900))).toBeCloseTo(0.1);
+  });
+
+  it('follows the system\'s inversion, the viewer\'s reverse and the sensitivity', () => {
+    expect(zoomOf(ev(0, 100), MAC)).toBeCloseTo(0.1);
+    expect(zoomOf(ev(0, -100), wheelFeel(false, prefs({ reverseY: true })))).toBeCloseTo(-0.1);
+    expect(zoomOf(ev(0, -100), wheelFeel(false, prefs({ sensY: 50 })))).toBeCloseTo(0.05);
+  });
+
+  it('adds a trackpad\'s small deltas up to the same zoom, with no step', () => {
+    const g = new WheelGesture();
+    let total = 0;
+    for (let i = 0; i < 25; i++) {
+      const r = g.feed(ev(0, -4), 'zoom', 5, WIN, true);
+      if (r && 'zoom' in r) total += r.zoom;
+    }
+    expect(total).toBeCloseTo(0.1);
+  });
+
+  it('makes a slow notch of a Mac\'s wheel worth seeing', () => {
+    expect(zoomOf({ ...ev(0, -4), source: 'notch' })).toBeCloseTo(0.05);
+    expect(zoomOf({ ...ev(0, -4), source: 'smooth' })).toBeCloseTo(0.004);
+  });
+
+  it('gives Shift+wheel the volume, sideways as macOS sends it too', () => {
+    expect(run([ev(0, -100, true)], 'zoom')).toEqual([{ volume: 5 }]);
+    expect(run([ev(100, 0, true)], 'zoom', 5, true)).toEqual([{ volume: 5 }]);
+  });
+
+  it('scrubs a sideways swipe, and zooms no more once the pointer is on the seekbar', () => {
+    expect(run([ev(100, 0)], 'zoom')).toEqual([{ seek: 5 }]);
+    const g = new WheelGesture();
+    g.feed(ev(0, -100), 'zoom', 5, WIN, true);
+    expect(g.feed(ev(0, -100), 'seek', 5, WIN, true)).toEqual({ seek: 5 });
+  });
+});
+
+describe('two fingers over a zoomed picture', () => {
+  const at = (source: WheelSource, dx: number, dy: number, shift = false): WheelInput => ({ ...ev(dx, dy, shift), source });
+  const swipe = (g: WheelGesture, e: WheelInput, mode: WheelMode = 'volume', zoomed = true, feel = MAC) => g.feed(e, mode, 5, feel, true, zoomed);
+
+  it('move it on both axes, where the fingers go, from the first pixel', () => {
+    const g = new WheelGesture();
+    expect(swipe(g, at('began', 0, 0))).toBeNull();
+    expect(swipe(g, at('moved', -1, 0))).toEqual({ pan: { x: 1, y: 0 } });
+    expect(swipe(g, at('moved', -30, 12))).toEqual({ pan: { x: 30, y: -12 } });
+    expect(swipe(new WheelGesture(), at('began', 0, 40), 'seek')).toEqual({ pan: { x: 0, y: -40 } });
+  });
+
+  it('take the viewer\'s reverse and no sensitivity', () => {
+    const feel = wheelFeel(true, prefs({ reverseY: true, sensX: 10, sensY: 400 }));
+    expect(swipe(new WheelGesture(), at('began', -30, 12), 'volume', true, feel)).toEqual({ pan: { x: 30, y: 12 } });
+  });
+
+  it('keep moving it to the end of the momentum, whatever changes on the way', () => {
+    const g = new WheelGesture();
+    swipe(g, at('began', 0, 10));
+    expect(swipe(g, at('moved', 0, 10), 'volume', false)).toEqual({ pan: { x: 0, y: -10 } });
+    expect(swipe(g, at('moved', 0, 10, true), 'seek')).toEqual({ pan: { x: 0, y: -10 } });
+    swipe(g, at('ended', 0, 0));
+    g.lifted();
+    expect(swipe(g, at('momentum', 0, 60), 'zoom', false)).toEqual({ pan: { x: 0, y: -60 } });
+    // The next swipe is asked afresh.
+    expect(swipe(g, at('began', 0, 100), 'volume', false)).toEqual({ volume: 5 });
+  });
+
+  it('do not start moving it in the middle of a swipe that was the volume', () => {
+    const g = new WheelGesture();
+    expect(swipe(g, at('began', 0, 100), 'volume', false)).toEqual({ volume: 5 });
+    expect(swipe(g, at('moved', 0, 100))).toEqual({ volume: 5 });
+    // Momentum has no hand on it: a mode changed under it changes nothing.
+    expect(swipe(g, at('momentum', 0, 100), 'seek')).toEqual({ volume: 5 });
+  });
+
+  it('may rest without ending the gesture', () => {
+    const g = new WheelGesture();
+    swipe(g, at('began', 0, 10));
+    g.idle();
+    expect(swipe(g, at('moved', 0, 10), 'volume', false)).toEqual({ pan: { x: 0, y: -10 } });
+    swipe(g, at('ended', 0, 0));
+    g.idle();
+    expect(g.channel).toBeNull();
+  });
+
+  it('keep their ordinary meaning with Shift held', () => {
+    expect(swipe(new WheelGesture(), at('began', 0, 100, true), 'seek')).toEqual({ volume: 5 });
+    expect(swipe(new WheelGesture(), at('began', 0, 100, true), 'volume')).toEqual({ seek: 5 });
+  });
+
+  it('move it only sideways where the wheel is set to zoom', () => {
+    expect(swipe(new WheelGesture(), at('began', -30, 2), 'zoom')).toEqual({ pan: { x: 30, y: -2 } });
+    expect(swipe(new WheelGesture(), at('began', 0, 50), 'zoom')).toEqual({ zoom: expect.closeTo(0.05) });
+    expect(swipe(new WheelGesture(), at('began', -100, 0), 'zoom', false)).toEqual({ seek: 5 });
+  });
+
+  it('leave a wheel its job, also straight after a swipe', () => {
+    const g = new WheelGesture();
+    swipe(g, at('began', 0, 10));
+    swipe(g, at('momentum', 0, 10));
+    expect(swipe(g, at('notch', 0, 100))).toEqual({ volume: 5 });
+    // Windows says nothing of the device: everything is a wheel.
+    expect(swipe(new WheelGesture(), ev(0, -100), 'volume', true, WIN)).toEqual({ volume: 5 });
+    expect(swipe(new WheelGesture(), ev(100, 0), 'zoom', true, WIN)).toEqual({ seek: 5 });
+  });
+
+  it('hand over no momentum of a swipe that began elsewhere', () => {
+    const g = new WheelGesture();
+    expect(swipe(g, at('momentum', 0, 100), 'volume', false)).toBeNull();
+    expect(swipe(g, at('momentum', 0, 100), 'volume', false)).toBeNull();
+  });
+});
+
 describe('SpeedWheel', () => {
   it('moves a rung per notch, up is faster, with the macOS sign turned', () => {
     const w = new SpeedWheel();
@@ -228,8 +366,8 @@ describe('the feel of a wheel', () => {
   });
 
   it('turns an axis around again where the viewer asked, and only that axis', () => {
-    expect(wheelFeel(true, prefs({ reverseY: true }))).toEqual({ invertedX: true, invertedY: false, reverseY: true, sensX: 1, sensY: 1 });
-    expect(wheelFeel(false, prefs({ reverseX: true }))).toEqual({ invertedX: true, invertedY: false, reverseY: false, sensX: 1, sensY: 1 });
+    expect(wheelFeel(true, prefs({ reverseY: true }))).toEqual({ invertedX: true, invertedY: false, reverseX: false, reverseY: true, sensX: 1, sensY: 1 });
+    expect(wheelFeel(false, prefs({ reverseX: true }))).toEqual({ invertedX: true, invertedY: false, reverseX: true, reverseY: false, sensX: 1, sensY: 1 });
   });
 
   it('gives a classic mouse on macOS the classic direction: up is louder, right is forward', () => {

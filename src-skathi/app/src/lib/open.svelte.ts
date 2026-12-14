@@ -25,6 +25,7 @@ import { isDemoSource } from './demo.svelte';
 import { ytdlpInstall, ytdlpUpdate } from '$host/system';
 import { torrentClearCache, torrentForgetFiles, torrentSetDir } from '$host/torrents';
 import { open as pickPath } from '$host/dialogs';
+import { pathsExist } from '$host/files';
 import { tick } from 'svelte';
 
 import { withFileDialog } from './chrome.svelte';
@@ -57,8 +58,8 @@ import {
   startPlayer,
   ytdlp,
 } from './player.svelte';
-import { queueTorrent } from './playlist.svelte';
-import { isMagnet, isTorrentLink, magnetFor, parseTorrentUrl, torrentId } from './source';
+import { queueChosen, queueTorrent } from './playlist.svelte';
+import { isLocalFile, isMagnet, isTorrentLink, magnetFor, parseTorrentUrl, torrentId } from './source';
 import { isStandInTitle } from './stand-in-title';
 import {
   findFeedUpdate,
@@ -80,6 +81,7 @@ import {
   listTorrents,
   readFeed,
   refreshPortStatus,
+  rememberedTorrent,
   rememberedTorrents,
   rememberTorrent,
   resolveFeedItem,
@@ -1078,6 +1080,53 @@ async function openTorrentById(id: string): Promise<boolean> {
   }
   await queueTorrent(torrentVideos(resolved.info), resolved.url);
   return true;
+}
+
+/**
+ * Open a source again as it was left: undo bringing back the film another one replaced (`undo.ts`),
+ * within the open `run`. Nothing is written down about it: unlike a link submitted or a torrent
+ * opened, it was already, or was not to be. `'failed'` has been said on screen, and the film playing
+ * meanwhile plays on.
+ */
+export async function reopenSource(
+  src: { path: string; queue: string[] | null; magnet: string | null },
+  run: Attempt,
+): Promise<'opened' | 'overtaken' | 'failed'> {
+  const ref = parseTorrentUrl(src.path);
+  try {
+    if (!ref) {
+      if (isLocalFile(src.path)) {
+        // Asked first: mpv lets go of the film it has before it finds that this one is gone.
+        const [there] = await pathsExist({ paths: [src.path] }).catch(() => [true]);
+        if (run.stale) return 'overtaken';
+        if (!there) {
+          showOsd(t('osd.open_failed_file', { name: baseName(src.path) }), { sub: t('start.gone') });
+          return 'failed';
+        }
+      }
+      if (!(await loadFiles([src.path], run, true))) return 'overtaken';
+      if (src.queue && !run.stale) await queueChosen(src.queue, src.path);
+      return 'opened';
+    }
+    const magnet = src.magnet ?? rememberedTorrent(ref.infoHash)?.magnet;
+    if (!magnet) {
+      showOsd(t('start.torrent_lost'));
+      return 'failed';
+    }
+    const info = await addTorrent(magnet, { claim: run });
+    if (overtaken(run, info)) return 'overtaken';
+    const file = info.files.find((f) => f.index === ref.index);
+    if (!file) {
+      showOsd(t('start.torrent_lost'));
+      return 'failed';
+    }
+    await playTorrentFile(info, file, run);
+    return run.stale ? 'overtaken' : 'opened';
+  } catch (e) {
+    if (run.stale) return 'overtaken';
+    showOsd(ref ? t('torrent.error') : t('osd.open_failed'), ref ? { sub: torrentFailureText(e) } : {});
+    return 'failed';
+  }
 }
 
 /**

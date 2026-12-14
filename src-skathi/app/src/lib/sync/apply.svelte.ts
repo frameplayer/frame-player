@@ -48,6 +48,7 @@ import { issueSeek, seek, wantExact } from '../seek.svelte';
 import { addTorrent, releaseTorrent, torrent, torrentFailureText, torrentVideos } from '../torrent.svelte';
 import { followRoomTrack } from '../tracks.svelte';
 import { parseTorrentUrl, sourceId } from '../source';
+import { notTheViewers } from '../undo-log';
 import { capFor, clientCaps } from './caps';
 import { compareLocal, contentOf, localOpen, restated, sameContent, type MatchVerdict } from './content';
 import { cannotOpen } from './panel';
@@ -678,6 +679,7 @@ async function openContent(ref: ContentRef | null) {
     // rejoin it) stops this after whichever wait it was in — the look for
     // yt-dlp and mpv's first start above all — before anything reaches mpv.
     const claim = beginOpen();
+    notTheViewers(claim);
     const left = roomLeaves();
     const gone = () => run.stale || claim.stale || roomLeaves() !== left;
     // Asked first: before the player's first open nothing has looked for it yet.
@@ -1303,7 +1305,9 @@ export async function backToRoom(): Promise<boolean> {
   if (roomCopy && restated(roomCopy.content, room)) {
     endElsewhere();
     openedFor = room;
-    await loadFiles([roomCopy.src]);
+    const claim = beginOpen();
+    notTheViewers(claim);
+    await loadFiles([roomCopy.src], claim);
     return true;
   }
   // Nothing to reopen: the viewer picks their copy, and `shareWhatIsPlaying`

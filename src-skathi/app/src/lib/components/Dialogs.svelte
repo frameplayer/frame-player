@@ -59,7 +59,8 @@
     toggleInfo,
   } from '$lib/overlays.svelte';
   import { startOnboarding } from '$lib/onboarding.svelte';
-  import { cycleAbLoop, cycleLoop, jumpChapter, player, setPicture } from '$lib/player.svelte';
+  import { cycleAbLoop, cycleLoop, player, setPicture } from '$lib/player.svelte';
+  import { stepChapter } from '$lib/playback.svelte';
   import { backToStart } from '$lib/start-screen.svelte';
   import { subs } from '$lib/subs.svelte';
   import { answerVpnAsk, net, torrentPositions, watchedFiles } from '$lib/torrent.svelte';
@@ -80,7 +81,7 @@
       toggleFullscreen: () => void toggleFullscreen(),
       cycleLoop,
       cycleAbLoop,
-      jumpChapter,
+      jumpChapter: stepChapter,
       setPicture,
     };
 </script>

@@ -184,15 +184,19 @@ export function seekChapter(index: number) {
  * the neighbouring playlist entry, and "previous chapter" silently opening the
  * previous episode is not what the key says it does. At the first chapter,
  * "previous" restarts it — which is what every other player does too.
+ *
+ * Answers with the chapter it went to, or null. Called by `playback`'s
+ * `stepChapter` alone, which is the verb: it knows the television and the room.
  */
-export function jumpChapter(delta: number) {
-  if (!player.hasFile || player.chapters.length === 0) return;
+export function jumpChapter(delta: number): Chapter | null {
+  if (!player.hasFile || player.chapters.length === 0) return null;
   // The mirror can be stale (a dropped property-change), and it is -1 until mpv
   // reports the first one — derive the current chapter from the position.
   const current = player.chapterIndex >= 0
     ? player.chapterIndex
     : (chapterAt(player.timePos)?.index ?? 0);
   const target = current + delta;
-  if (target >= player.chapters.length) return;
+  if (target >= player.chapters.length) return null;
   seekChapter(Math.max(0, target));
+  return player.chapters[Math.max(0, target)];
 }

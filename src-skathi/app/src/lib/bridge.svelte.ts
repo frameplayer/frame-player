@@ -63,6 +63,7 @@ import { syncNoteFileLoaded, syncNoteLoadFailed, syncNoteLoadStarting, syncNoteP
 import { noteFileOpened, notePlaying } from './skip-detect.svelte';
 import { maybeStartThumbs } from './thumbs.svelte';
 import { playlistReordered, slideTitle, title } from './title.svelte';
+import { noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
 import { upNextFileLoaded } from './up-next';
 import { attachTorrentSubtitles, releaseTorrent, torrent } from './torrent.svelte';
 import { applyTiming, restoreTrackChoice } from './tracks.svelte';
@@ -108,6 +109,8 @@ function releaseUnlessReplaced(hash: string) {
 /// What `initPlayer` is handed: the page's side of every mpv event.
 export const playerHooks: PlayerHooks = {
   beforeLoad: async (path) => {
+    // First: the lines below let go of the queue and end the cast it reads.
+    noteFilmLeaving();
     // Whatever opens now replaces mpv's playlist: the queued folder's look
     // must not write into the new one (`filesOpened` watches again for one file).
     forgetFolder();
@@ -139,7 +142,8 @@ export const playerHooks: PlayerHooks = {
   fileLoaded: onFileLoaded,
   // Opening ONE file queues the rest of its folder; opening several is an
   // explicit selection and is left exactly as it was given.
-  filesOpened: (videos) => {
+  filesOpened: (videos, run) => {
+    noteFilmOpened(videos, run);
     if (videos.length === 1) void queueFolder(videos[0]);
     else {
       forgetFolder();
@@ -161,6 +165,7 @@ export const playerHooks: PlayerHooks = {
   playbackRestart: () => {
     armVideoReady();
     noteLanding();
+    noteSeekLanded();
     notePlaying();
     // Frames are being produced, which is the one thing the curtain is
     // waiting to hear and the picture's own properties may not say: a
@@ -309,6 +314,7 @@ async function checkReorder(pos: number, path: string | null) {
 }
 
 function onFileLoaded() {
+  noteFilmUp();
   noteFileOpened();
   upNextFileLoaded();
   demoFileLoaded();

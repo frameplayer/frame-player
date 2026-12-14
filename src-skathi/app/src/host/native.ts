@@ -141,6 +141,8 @@ export interface OptionalCalls {
    * whether it was. `cursor: none` hides nothing there (the engine draws it as the arrow).
    */
   cursorRest(): boolean;
+  /** macOS: what the scroll event being handled came from (scroll_phase.rs), null before the first one. */
+  scrollSource(): string | null;
   /** macOS: the keyboard across the mini player's way: `begin` notes whether the app has it, `end` gives it to the window the player is in now. */
   playerKeys(what: 'begin' | 'end'): boolean;
   fsQueued(): boolean;
