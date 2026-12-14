@@ -895,12 +895,8 @@ pub fn drawing() -> bool {
 pub fn empty() {
     use objc2_metal::{MTLClearColor, MTLCommandEncoder, MTLLoadAction, MTLRenderPassDescriptor, MTLStoreAction};
     let Some(c) = CHILD.get() else { return };
-    let _ = crate::sys::on_main(std::time::Duration::ZERO, || {
-        // Another one draws already: the format is its.
-        if let (false, Some(c)) = (drawing(), CHILD.get()) {
-            configure(&c.layer, false);
-        }
-    });
+    want_format(false);
+    let _ = crate::sys::on_main(std::time::Duration::ZERO, apply_format);
     set_drawable_size(&c.layer, (1, 1));
     objc2::rc::autoreleasepool(|_| unsafe {
         let (Some(drawable), Some(cb)) = (c.layer.nextDrawable(), c.queue.commandBuffer()) else { return };
@@ -1207,6 +1203,21 @@ unsafe fn make(window: *mut AnyObject) -> Result<Child, String> {
 /// The layer's pool of drawables (`make`): 2, or `FPUI_CHILD_DRAWABLES`.
 fn drawable_count() -> usize {
     std::env::var("FPUI_CHILD_DRAWABLES").ok().and_then(|v| v.parse().ok()).unwrap_or(2)
+}
+
+/// The format the video layer is to have: HDR or not. Set where it is decided, read when it lands on the main
+/// thread, so that a change still queued there when the next render context starts sets that one's format.
+static WANT_HDR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn want_format(hdr: bool) {
+    WANT_HDR.store(hdr, Ordering::Release);
+}
+
+/// Main thread: the video layer takes the format asked for last.
+pub fn apply_format() {
+    if let Some(c) = CHILD.get() {
+        configure(&c.layer, WANT_HDR.load(Ordering::Acquire));
+    }
 }
 
 /// SDR: BGRA8Unorm, sRGB. HDR: RGBA16Float, extended linear sRGB, EDR.

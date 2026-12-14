@@ -174,7 +174,10 @@ fn mpv_log_in_force(recorded: Option<&Path>, ours: &Path) -> Option<(PathBuf, &'
 /// The end of a file: at most `want` bytes, starting on a whole line when it does not start at the
 /// beginning. `(text, total, shown)`.
 fn tail(path: &Path, want: u64) -> Option<(String, u64, u64)> {
-    let mut file = std::fs::File::open(path).ok()?;
+    tail_of(std::fs::File::open(path).ok()?, want)
+}
+
+fn tail_of(mut file: std::fs::File, want: u64) -> Option<(String, u64, u64)> {
     let total = file.metadata().ok()?.len();
     let start = total.saturating_sub(want);
     file.seek(SeekFrom::Start(start)).ok()?;
@@ -204,11 +207,14 @@ fn want() -> u64 {
 /// `{ source, tail, total, shown }` of mpv's log, or null when there is no file to read: mpv has not
 /// started, writes no log, or could not open the one it was given.
 pub fn diag_mpv_tail() -> Value {
-    let recorded = MPV_LOG.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    // Opened under the lock: the unload renames the file under the same one (`mpv_log_closed`).
+    let recorded = MPV_LOG.lock().unwrap_or_else(|p| p.into_inner());
     let Some((path, source)) = mpv_log_in_force(recorded.as_deref(), &mpv_log_dir().join("mpv.log")) else {
         return Value::Null;
     };
-    match tail(&path, want()) {
+    let file = std::fs::File::open(&path);
+    drop(recorded);
+    match file.ok().and_then(|f| tail_of(f, want())) {
         Some((text, total, shown)) => json!({ "source": source, "tail": text, "total": total, "shown": shown }),
         None => Value::Null,
     }
@@ -236,7 +242,15 @@ pub fn diag_native_tail() -> Value {
 pub fn diag_log_file() -> Option<String> {
     let path = match crate::velo::log_file() {
         Some(p) => p.to_path_buf(),
-        None => mpv_log_dir().join("mpv.log"),
+        None => {
+            let ours = mpv_log_dir().join("mpv.log");
+            // After the start screen's unload the player's own log is `mpv.prev.log`.
+            let recorded = MPV_LOG.lock().unwrap_or_else(|p| p.into_inner());
+            match mpv_log_in_force(recorded.as_deref(), &ours) {
+                Some((path, "player")) => path,
+                _ => ours,
+            }
+        }
     };
     path.exists().then(|| path.to_string_lossy().into_owned())
 }

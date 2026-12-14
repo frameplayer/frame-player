@@ -193,7 +193,15 @@ function savedVolume(): number {
  */
 export function startPlayer(): Promise<boolean> {
   wantedAt = performance.now();
-  starting ??= createPlayer();
+  if (!starting) {
+    const mine = createPlayer();
+    starting = mine;
+    // A start that failed is not the session's last word: the next open tries again.
+    const failed = () => {
+      if (starting === mine) starting = null;
+    };
+    void mine.then((up) => up || failed(), failed);
+  }
   return starting;
 }
 
@@ -392,6 +400,11 @@ async function createPlayer(): Promise<boolean> {
    * plugin, and that costs nothing: the second failure lands on the same
    * `initError` the single attempt used to produce.
    */
+  // This mpv's answers, not those of one that was here before it.
+  const refusedBefore = player.confError;
+  player.confError = null;
+  player.initError = null;
+  setUserConfKeys(new Set());
   const start = async (): Promise<boolean> => {
     const attempt = async (options: Record<string, string | number | boolean>) => {
       const config: MpvConfig = { initialOptions: options, observedProperties: OBSERVED };
@@ -423,7 +436,8 @@ async function createPlayer(): Promise<boolean> {
   // Said out loud rather than left in the console: the viewer's settings are
   // silently not in force, and the alternative to a popup is finding out weeks
   // later that the subtitle size in that file never applied.
-  if (player.confError) showOsd(t('osd.conf_ignored'), { sub: player.confError });
+  // Once: mpv made again after an unload refuses the same line each time.
+  if (player.confError && player.confError !== refusedBefore) showOsd(t('osd.conf_ignored'), { sub: player.confError });
   // The user's mpv.conf is merged over `initialOptions`, so a `loop-file` line
   // in it would win — and the repeat button would then be lying about what the
   // player is doing. A control with its own persisted state has to be the

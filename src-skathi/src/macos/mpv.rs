@@ -1436,12 +1436,11 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                     // On the main thread: a layer change made here sits in this thread's implicit
                     // CATransaction, which nothing commits (measured: EDR never took effect). Not waited for:
                     // the main thread may be waiting for mpv's core, and the core for this thread (above).
-                    let (h, done) = (hdr, Arc::new(AtomicBool::new(false)));
+                    let done = Arc::new(AtomicBool::new(false));
                     switching = Some((done.clone(), Instant::now()));
+                    child::want_format(hdr);
                     let _ = crate::sys::on_main(Duration::ZERO, move || {
-                        if let Some(c) = child::get() {
-                            child::configure(&c.layer, h);
-                        }
+                        child::apply_format();
                         done.store(true, Ordering::Release);
                         child::kick();
                     });
@@ -1844,7 +1843,8 @@ impl Core {
         // anything reads it (the page's held writes come after `init`, so a setting changed meanwhile wins).
         let options = all_options(&api, handle);
         let options_ms = t0.elapsed().as_secs_f64() * 1e3 - loaded_ms;
-        let carried = std::mem::take(&mut *self.carried.lock().unwrap());
+        // A copy: a start that fails below leaves them for the next attempt (the page's, without mpv.conf).
+        let carried = self.carried.lock().unwrap().clone();
         for (name, value) in &carried {
             let (Ok(n), Ok(v)) = (cstr(name), cstr(value)) else { continue };
             let e = unsafe { (api.set_property_string)(handle.0, n.as_ptr(), v.as_ptr()) };
@@ -1864,9 +1864,6 @@ impl Core {
         let stop = Arc::new(AtomicBool::new(false));
         let geo = Arc::new(VideoGeo::default());
         let shape = geo.clone();
-        if bench::on() {
-            bench::start(api.clone(), handle);
-        }
         let render = match self.start_render(&api, handle, &geo) {
             Ok(r) => r,
             Err(e) => {
@@ -2012,8 +2009,12 @@ impl Core {
         self.preview.start(api.clone(), handle);
         // Says when one render call runs long (a shader compiling): render_watch.rs.
         let mut threads = vec![events, control];
+        if bench::on() {
+            threads.push(bench::start(api.clone(), handle, stop.clone()));
+        }
         threads.extend(crate::render_watch::spawn(self.ui.get().cloned(), stop.clone()));
         *live = Some(Live { api, handle, stop, threads, render: Some(render), geo: shape, options });
+        self.carried.lock().unwrap().clear();
         eprintln!(
             "[fpui mpv] t={:.1}ms up in {:.1} ms: initialized {loaded_ms:.1}, options read and {} carried {options_ms:.1}, render context {render_ms:.1}",
             crate::child::ms(), t0.elapsed().as_secs_f64() * 1e3, carried.len()
@@ -2026,9 +2027,11 @@ impl Core {
     fn start_render(&self, api: &Arc<Api>, handle: Raw, geo: &Arc<VideoGeo>) -> Result<(Arc<AtomicBool>, JoinHandle<()>), String> {
         let surface = self.surface.get().cloned().ok_or("no video surface")?;
         // This is the main thread, where the layer's changes land (section 26).
-        if self.route == Route::Child && geo.hdr.load(Ordering::Relaxed) {
-            if let Some(c) = crate::child::get() {
-                crate::child::configure(&c.layer, true);
+        if self.route == Route::Child {
+            let hdr = geo.hdr.load(Ordering::Relaxed);
+            crate::child::want_format(hdr);
+            if hdr {
+                crate::child::apply_format();
             }
         }
         let stop = Arc::new(AtomicBool::new(false));
@@ -2301,7 +2304,7 @@ pub mod bench {
     use super::{Api, Raw, RenderParam, FORMAT_STRING, Handle};
     use std::collections::VecDeque;
     use std::ffi::{c_char, c_int, c_void, CStr, CString};
-    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
     use std::sync::{Arc, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
@@ -2422,14 +2425,20 @@ pub mod bench {
         }
     }
 
-    pub(super) fn start(api: Arc<Api>, mpv: Raw) {
+    /// The sampler, every 5 s until `stop`: joined before the handle it reads is destroyed.
+    pub(super) fn start(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>) -> std::thread::JoinHandle<()> {
         t0();
         // Held drawables are timed by the page frames that took their pictures (backdrop.rs).
         crate::backdrop::bench_pages();
         std::thread::Builder::new()
             .name("fpui-bench".into())
             .spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(5));
+                for _ in 0..100 {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
                 static ONCE: std::sync::Once = std::sync::Once::new();
                 ONCE.call_once(|| eprintln!("[bench] vo-passes: {:?}", prop(&api, mpv, "vo-passes")));
                 let mut o = [0f64; 17];
@@ -2458,6 +2467,6 @@ pub mod bench {
                     passes, gpu_avg / 1e6, gpu_peak / 1e6, bins.join(",")
                 );
             })
-            .unwrap();
+            .unwrap()
     }
 }
