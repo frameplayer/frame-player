@@ -47,4 +47,13 @@ describe('the backdrop shaders', () => {
     expect(second.split('\n').filter(Boolean)).toEqual(['//!HOOK MAIN', '//!BIND HOOKED', '//!BIND SUNBASE', '//!WIDTH OUTPUT.w', '//!HEIGHT OUTPUT.h']);
     expect(source).not.toMatch(/^\/\/!(WIDTH|HEIGHT) /m);
   });
+
+  it('take the same options in the star\'s shader, which the demo passes to whichever it draws with', () => {
+    const star = read('onboarding-star.glsl');
+    const names = (text: string) => [...text.matchAll(/^\/\/!PARAM (\w+)$/gm)].map((m) => m[1]);
+    for (const name of ['sun_x', 'sun_y', 'sun_r', 'sun_detail', 'sun_glow', 'sun_fps', 'sun_kindle', 'sun_freeze']) expect(names(star)).toContain(name);
+    expect(star.match(/^\/\/!HOOK .*$/gm)).toEqual(['//!HOOK MAIN']);
+    expect(star).toContain('float unit = min(res.y, res.x * 0.75);');
+    expect(detail).toContain('float unit = min(res.y, res.x * 0.75);');
+  });
 });

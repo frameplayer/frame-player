@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { SUN_DEFAULT, SUN_LEVELS, sunArg, sunPicture } from './demo-sun';
+import { STAR_CLIP, SUN_DEFAULT, SUN_LEVELS, sunArg, sunPicture } from './demo-sun';
 
 describe("the backdrop's level", () => {
   it('is the default when the switch is unset or not understood', () => {
     const base = sunArg('');
     expect(sunArg(undefined)).toEqual(base);
     expect(sunArg('sharpest')).toEqual(base);
-    expect(base).toMatchObject({ width: 1280, height: 720, fps: 30, opts: '', ...SUN_LEVELS[SUN_DEFAULT] });
+    expect(base).toMatchObject({ fps: 30, opts: '', ...SUN_LEVELS[SUN_DEFAULT] });
   });
 
   it('takes a level by name', () => {
+    expect(sunArg('star')).toMatchObject({ shader: 'onboarding-star.glsl', clip: STAR_CLIP });
+    expect(sunArg('detail').clip).toBe('');
     expect(sunArg('source').shader).toBe('onboarding-sun.glsl');
     expect(sunArg(' Detail ').shader).toBe('onboarding-sun-detail.glsl');
     expect(sunArg('1080')).toMatchObject({ width: 1920, height: 1080, shader: 'onboarding-sun.glsl' });
@@ -22,11 +24,17 @@ describe("the backdrop's level", () => {
   });
 
   it('ignores what could break the source or the option list', () => {
-    const sun = sunArg('size=0x0,fps=1000,sun_x=1;rm,other=3,sun_glow=abc');
+    const sun = sunArg('detail,size=0x0,fps=1000,sun_x=1;rm,other=3,sun_glow=abc');
     expect(sun).toMatchObject({ width: 1280, height: 720, fps: 30, opts: '' });
   });
 
   it('names an endless black picture of that size and rate', () => {
     expect(sunPicture(sunArg('1080,fps=60'))).toBe('color=c=black:s=1920x1080:r=60');
+  });
+
+  it('plays a clip without end, its path escaped for the graph', () => {
+    const graph = sunPicture(sunArg('star,clip=C:/Program Files/a, b/star.mp4'));
+    expect(graph).toBe('movie=C\\\\:/Program Files/a:loop=0:dec_threads=2,setpts=N/(30*TB)');
+    expect(sunPicture({ ...sunArg('star'), clip: "/it's, here.mp4" })).toContain("movie=/it\\\\\\'s\\, here.mp4:loop=0");
   });
 });

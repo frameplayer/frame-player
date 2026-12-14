@@ -70,6 +70,8 @@ grep -q '"../../../Frameworks/libMoltenVK.dylib"' "$c/Resources/vulkan/icd.d/Mol
 
 cp -R "$here/resources/lua" "$here/resources/shaders" "$c/Resources/"
 # Onboarding's backdrop and its music travel in shaders/: a bundle without them has a silent or no setup.
+test -f "$c/Resources/shaders/onboarding-star.glsl"
+test -f "$c/Resources/shaders/onboarding-star.mp4"
 test -f "$c/Resources/shaders/onboarding-sun.glsl"
 test -f "$c/Resources/shaders/onboarding-sun-detail.glsl"
 test -f "$c/Resources/shaders/onboarding-ambience.ogg"

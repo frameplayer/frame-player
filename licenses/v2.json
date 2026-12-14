@@ -386,6 +386,16 @@
       "source": "https://github.com/AN3223/dotfiles",
       "libs": [],
       "note": "The grain filter that follows a driver upscaler (src-skathi/app/src/lib/upscale.svelte.ts): .config/mpv/shaders/nlmeans.glsl, shipped verbatim as src-skathi/shaders/nlmeans.glsl from commit bd8864ff. Beside it src-skathi/shaders/nlmeans-rgb.glsl, the same file with one change, stated at its top: each `//!HOOK LUMA` + `//!HOOK CHROMA` pair is one `//!HOOK RGB`, for the picture RTX Video HDR hands over as RGB. A shader mpv compiles at run time rather than a library, hence no `libs`; it is a separate file in the player's shaders folder, which anybody may replace with a modified one, and its own copy of the LGPL notice is at the top of the file."
+    },
+    {
+      "id": "skathi-shader-collections",
+      "name": "skathi-shader-collections (star)",
+      "license": "MIT",
+      "text": "skathi-shader-collections",
+      "url": "https://github.com/argon-chat/skathi-shader-collections",
+      "source": "https://github.com/argon-chat/skathi-shader-collections",
+      "libs": [],
+      "note": "The star behind the first-run setup: src-skathi/shaders/onboarding-star.mp4 is a clip rendered from a modified src/shaders/star.slang of commit 420898d (docs/onboarding-star.md says what was changed), and src-skathi/shaders/onboarding-star.glsl draws one layer of it after that file. A clip and a shader rather than a library, hence no `libs`."
     }
   ],
   "elections": {

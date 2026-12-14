@@ -39,6 +39,7 @@ import {
   demoLoaded,
   demoSeek,
   isDemoSource,
+  letGo,
   parkDemo,
   pauseDemo,
   restoreShaders,
@@ -46,6 +47,7 @@ import {
   stopDemo,
 } from './demo.svelte';
 import { AMBIENCE_FILE } from './demo-audio';
+import { SUN_DETAIL } from './demo-sun';
 import { DEMO_FRAME } from './demo-frame';
 import { locale, t } from './i18n.svelte';
 import { importV1, lookForVersion1, runImport, unwatchVersion1 } from './import-v1.svelte';
@@ -399,15 +401,27 @@ export async function makeRoom(by: number): Promise<boolean> {
 }
 
 /// mpv loaded a file while the demo is up: the demo's own source, if it is
-/// (a real one is `yieldToFile`'s).
-export function demoFileLoaded() {
+/// (a real one is `yieldToFile`'s). Answers whether it was the demo's: with a
+/// file of the viewer's on its way only mpv knows which of the two it loaded.
+export async function demoFileLoaded(): Promise<boolean> {
+  if (!demo.on) return false;
+  const path = await getProperty('path', 'string').catch(() => null);
+  if (!isDemoSource(path)) {
+    // Not waited for: the answer settles this open, and during the hand-over another may begin.
+    void yieldToFile(path);
+    return false;
+  }
   if (demo.on) void demoLoaded();
+  return true;
 }
 
 /// mpv failed to open something while the demo is up. Answers whether that
 /// was the demo's to deal with: the viewer is told nothing then.
 export function demoLoadFailed(): boolean {
-  return demoFailed();
+  if (demoFailed()) return true;
+  // The file set-up was left for did not open: `finishOnboarding` had left the demo's end to it.
+  if (demo.on && !onboarding.active && !onboarding.starting) void letGo().then((ours) => ours && clearBar());
+  return false;
 }
 
 /**
@@ -433,6 +447,8 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   // An absolute path on either system (the measuring switch's `shader=`): a drive letter is one too.
   const shader = /^(?:\/|[a-z]:[\\/])/i.test(sun.shader) ? sun.shader : await shaderFile(sun.shader);
   if (!shader) return false;
+  // The clip beside the shaders, and the sun without one should it not open.
+  if (sun.clip && !/^(?:\/|[a-z]:[\\/])/i.test(sun.clip)) demo.sun = { ...sun, clip: (await shaderFile(sun.clip)) ?? '' };
   if (player.hasFile) {
     await backToStart();
     // mpv's word that the file is gone comes after the command's answer: waited for, or the file
@@ -463,7 +479,7 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   if (onboarding.step === 'from') showOrigin();
   dressBar();
   try {
-    await startDemo(shader, `${SUN},sun_fps=${sun.fps}${sun.opts ? `,${sun.opts}` : ''}`, await shaderFile(AMBIENCE_FILE));
+    await startDemo(shader, `${SUN},sun_fps=${sun.fps}${sun.opts ? `,${sun.opts}` : ''}`, await shaderFile(AMBIENCE_FILE), await shaderFile(SUN_DETAIL));
   } catch (e) {
     console.warn('onboarding: the backdrop did not start:', e);
     unwatchVersion1();
@@ -508,7 +524,17 @@ export async function finishOnboarding() {
   void ungrowWindow();
   // The start screen at once, not after mpv has answered the stop.
   enterStartScreen();
-  await stopDemo();
+  if (!(await stopDemo())) {
+    // A file opened meanwhile has the bar and mpv. If its path is known by now this hands them over;
+    // if it is still on its way, the path's report does, or `demoLoadFailed`.
+    await yieldToFile(await getProperty('path', 'string').catch(() => null));
+    return;
+  }
+  clearBar();
+}
+
+/// Nothing of the demo's left on the start screen.
+function clearBar() {
   undressBar();
   upscaleForget();
 }

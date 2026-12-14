@@ -698,12 +698,13 @@ function renderV2() {
   w('distributed under any terms as part of a larger work that is not a parser');
   w('generator, so it places no GPL obligation on what links it.');
   w();
-  w('**Frame Player\'s own assets.** The backdrop and the music of the first-run setup');
-  w('(`shaders/onboarding-sun.glsl`, `shaders/onboarding-ambience.ogg`) are original');
+  w('**Frame Player\'s own assets.** The music of the first-run setup and the plain sun');
+  w('behind it (`shaders/onboarding-ambience.ogg`, `shaders/onboarding-sun*.glsl`) are original');
   w('works of the Frame Player project, made for it and carrying nobody else\'s');
   w('material: the picture is drawn by the shader, the music was synthesised by a');
   w('program written for the purpose, from no recording and no sample. Both are');
-  w('under the application\'s own license.');
+  w('under the application\'s own license. The star shown there first is a clip rendered');
+  w('from somebody else\'s shader: skathi-shader-collections, below.');
   w();
   w('---');
   w();

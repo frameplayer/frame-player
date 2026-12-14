@@ -21,7 +21,7 @@ import { windowPictureGate, windowPictureLaidOut, windowPictureShown } from '$ho
 import { command, getProperty } from '$host/mpv';
 
 import { demoAudioGraph, demoFileGraph, type DemoSound } from './demo-audio';
-import { sunArg, sunPicture, type Sun } from './demo-sun';
+import { sunArg, sunPicture, SUN_LEVELS, type Sun } from './demo-sun';
 
 /// The source: libavfilter's `color`, an endless black picture whose size
 /// and frame rate are the backdrop's level (`demo-sun.ts`); the frame rate is
@@ -152,6 +152,40 @@ function laidOut(on: boolean) {
 /// demo: a viewer's own, from their mpv.conf, come back when it ends.
 let saved: { shaders: string; opts: string; keepaspect: string } | null = null;
 
+/// The source's packets are raw frames, 16 MB each for the clip: mpv's own limit of 150 MiB is ten
+/// of them, a third of a second. An audio output that buffers more than that found no sound behind
+/// the full queue, took the track for ended and restarted it, over and over, and the picture ran at
+/// three quarters of its speed with no frame counted as dropped (measured on Windows with
+/// `audio-buffer=0.3` and with `ao=null`). So there is room for what the output asks, and nothing
+/// is read ahead beyond it. Options of this file only: the next one has the viewer's own.
+const QUEUE = 'demuxer-max-bytes=800MiB,demuxer-readahead-secs=0';
+function load(source: string): Promise<unknown> {
+  pending = true;
+  return command('loadfile', [source, 'replace', '-1', QUEUE]);
+}
+
+/// The demo's source was asked for and mpv has not loaded it yet: only then is a failure to open the
+/// demo's own. `leaving`: the demo is being stopped, and what fails is `rinse`'s.
+let pending = false;
+let leaving = false;
+
+/// The viewer is opening a file. From here, before mpv has been handed it, the demo asks mpv for
+/// nothing more: any load or stop of its own could land after the file's and take its place.
+let taken = false;
+
+/// The page is about to load a file of the viewer's (`beforeLoad`).
+export function demoGivesWay() {
+  if (demo.on) taken = true;
+}
+
+/// Whether what mpv loads next may be the viewer's rather than the demo's.
+export function demoTaken(): boolean {
+  return demo.on && taken;
+}
+
+/// The shader of the sun that needs no clip: what is drawn when the clip does not open.
+let spare: string | null = null;
+
 /// Whether the source now loading was asked for with a sound: what a failure
 /// to open it is answered by.
 let withSound = false;
@@ -254,6 +288,7 @@ async function dropGain() {
  * after the file has loaded.
  */
 export async function demoLoaded() {
+  pending = false;
   const read = async () => {
     if (!demo.on) return;
     const aid = withSound ? await getProperty('aid', 'string').catch(() => 'no') : 'no';
@@ -267,15 +302,40 @@ export async function demoLoaded() {
  * mpv could not open the demo's source. With a sound in it, the sound is the
  * likeliest reason (the file is gone, this FFmpeg lacks a filter the graph
  * names): the picture is asked for again alone, and nothing is said. Answers
- * whether the failure was taken care of.
+ * whether the failure was taken care of. A clip that does not open either way
+ * gives its place to the sun its shader draws alone. A file of the viewer's
+ * that did not open (`taken`) is never the demo's to deal with: they are told.
  */
 export function demoFailed(): boolean {
-  if (!demo.on || !withSound) return false;
+  if (!demo.on) return false;
+  if (taken) {
+    taken = false;
+    return false;
+  }
+  if (leaving) return true;
+  if (!pending) return false;
+  if (!withSound) return drawSpare();
   withSound = false;
   demo.heard = false;
   console.warn('demo: the source with its sound did not open; playing the picture alone');
   void dropGain();
-  void command('loadfile', [picture(demo.sun)]).catch(() => {});
+  void load(picture(demo.sun)).catch(() => {});
+  return true;
+}
+
+function drawSpare(): boolean {
+  if (!demo.sun.clip || !spare) return false;
+  const shader = spare;
+  spare = null;
+  console.warn('demo: the clip did not open; drawing the sun instead');
+  demo.sun = { ...demo.sun, width: 1280, height: 720, clip: '', ...SUN_LEVELS.detail };
+  // Asked again before each: a file opened meanwhile has mpv and its shader list.
+  const ours = () => demo.on && !taken && !leaving;
+  void (async () => {
+    await command('change-list', ['glsl-shaders', 'clr', '']);
+    if (ours()) await command('change-list', ['glsl-shaders', 'append', shader]);
+    if (ours()) await load(picture(demo.sun));
+  })().catch(() => {});
   return true;
 }
 
@@ -285,7 +345,10 @@ export function demoFailed(): boolean {
  * `glsl-shaders` is an option, it outlives the file that set it, and an
  * upscaler left from the last film would run over the sun.
  */
-export async function startDemo(shader: string, opts = '', audioFile: string | null = null) {
+export async function startDemo(shader: string, opts = '', audioFile: string | null = null, without: string | null = null) {
+  spare = without;
+  leaving = false;
+  taken = false;
   demo.on = true;
   demo.heard = false;
   parked = false;
@@ -314,7 +377,7 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
       await command('af', ['remove', `@${GAIN}`]).catch(() => {});
       await command('af', ['add', `@${GAIN}:lavfi=[volume=${held ? '0.0' : '1.0'}]`]).catch(() => {});
     }
-    await command('loadfile', [source]);
+    await load(source);
     if (held) {
       void windowPictureShown()
         .catch(() => {})
@@ -334,9 +397,10 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
 /// mpv's shader list and the picture's shape back to what they were. `set`
 /// takes the list in the form the property was read in. Called before a real
 /// file is shown: a film stretched to the window would be the demo's option
-/// outliving it.
+/// outliving it. Once for a demo: by a second call the list is the film's.
 export async function restoreShaders() {
-  const was = saved ?? { shaders: '', opts: '', keepaspect: 'yes' };
+  if (!saved) return;
+  const was = saved;
   saved = null;
   laidOut(false);
   await command('set', ['keepaspect', was.keepaspect]).catch(() => {});
@@ -352,13 +416,44 @@ export async function restoreShaders() {
   withSound = false;
 }
 
+/// A black picture of nothing at a thousand frames a second: what `rinse` plays.
+const RINSE = `${PREFIX}color=c=black:s=16x16:r=1000`;
+const RINSE_MS = 250;
+
+/**
+ * Have mpv let go of the clip's raw frames. At the end of a file it puts the packets still queued
+ * into a pool for the next one, with their data, and frees that only as new packets are asked for
+ * (demux/packet_pool.c). After set-up nothing is played: the start screen kept up to 400 MB of
+ * frames until the first film (measured on macOS). So a source whose packets are many and tiny goes
+ * through first; a second's read-ahead of it is more than the pool can hold.
+ */
+async function rinse() {
+  if (!demo.sun.clip) return;
+  await command('loadfile', [RINSE]).catch(() => {});
+  await new Promise((done) => setTimeout(done, RINSE_MS));
+}
+
 /// Stop it and leave mpv as it was found: its shaders back, nothing loaded.
 /// The flag goes last, after mpv has let go of the source, so the reports of
 /// its going are still a demo's.
-export async function stopDemo() {
-  if (!demo.on) return;
+///
+/// Answers false when a file was opened meanwhile: mpv, its options and the
+/// bar are that file's then, and the rest is `yieldToFile`'s, run or still to run.
+export async function stopDemo(): Promise<boolean> {
+  if (!demo.on) return false;
+  leaving = true;
+  if (!taken) await rinse();
+  const path = await getProperty('path', 'string').catch(() => null);
+  if (!demo.on || taken || (path && !isDemoSource(path))) return false;
   await command('stop').catch(() => {});
+  return letGo();
+}
+
+/// The demo's end without a word to mpv's player: its options back, and the flag.
+export async function letGo(): Promise<boolean> {
   await restoreShaders();
+  if (!demo.on) return false;
   demo.on = false;
   demo.heard = false;
+  return true;
 }
