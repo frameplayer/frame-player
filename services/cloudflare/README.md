@@ -139,28 +139,21 @@ bunx wrangler secret put RELAY_MIRROR_KEY -c relay/wrangler.jsonc  # the mirror'
 A fork that wants its own changes the names, `routes` and the KV namespace id in
 the two `wrangler.jsonc` files; the Go images are less work.
 
-## Moving the players over, and back
+## Where the players are, and the way back
 
-The workers answer at addresses of their own, `relay-cf` and `tmdb-cf`, and no
-player uses those. The players' addresses are DNS records proxied by Cloudflare
-to the Go services, and a Worker **route** on the same host takes over in front
-of the record, so nothing in DNS changes:
-
-1. Set the mirror's real keys on both workers, and check that the mirror reaches
-   the services by the public host name and not by the machine's address: a room
-   must not exist in two relays.
-2. Move TMDB first, it is the one that only the catalog notices. Add
-   `{ "pattern": "tmdb.frameplayer.app/*", "zone_name": "frameplayer.app" }` to
-   `routes` in `tmdb/wrangler.jsonc` and merge. Watch for 429s from TMDB.
-3. The relay the same way, at an hour when few people are watching. Open sockets
-   stay on the Go relay until they close; a room in progress is split if
-   somebody reconnects, so this ends the evenings of those in one at the time,
-   once.
-4. Say it where the relay is described as keeping nothing on a disk (the README
-   in three languages, `site/src/content/pages/watch-together.mdx`): a room is now
-   stored encrypted while it lives, and its key deleted after it.
+The players' addresses are DNS records proxied by Cloudflare to the Go services,
+and a Worker **route** on the same host answers in front of the record, so
+nothing in DNS changed. The workers also have addresses of their own, `relay-cf`
+and `tmdb-cf`, which is how they are compared with the Go ones.
 
 **Back** is deleting the route in the dashboard (Workers → the worker → Domains
 & Routes): the Go services answer again within seconds, as long as they are
 still running. Take the line out of `wrangler.jsonc` too, or the next deploy
 puts it back.
+
+The mirror, outside Cloudflare, has to reach the services by the public host
+name and not by a machine's address, or one code would be a room in two relays.
+To see where it ends: `/health` of the TMDB mirror has no counters, and the first
+page of the relay's mirror says that a room is kept encrypted. Without its key
+on the workers everything works, but the viewers behind it share the limits of
+one address.

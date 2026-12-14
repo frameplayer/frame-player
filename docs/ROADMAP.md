@@ -346,19 +346,17 @@ was found, so it would be ours to train; scenes during the credits and credits
 over the film are where it goes wrong. Only ever a button, never an automatic
 skip.
 
-### Moving the relay and the TMDB proxy to Cloudflare Workers
+### After the move to Cloudflare Workers
 
-Both are written, deployed beside the Go services at addresses of their own and
-compared with them ([`services/cloudflare`](../services/cloudflare/README.md):
-how it works, what differs, what it costs as measured). No player uses them yet.
-What is left:
+The relay and the TMDB proxy that players use are Workers now
+([`services/cloudflare`](../services/cloudflare/README.md): how it works, what
+differs, what it costs as measured). What is left:
 
-- **The move itself**: a Worker route on the players' two addresses, TMDB first.
-  Moving back is deleting the route, so the Go services keep running for a while
-  after. Before it: spending limits on the account, the mirror's keys on the
-  workers, and the mirror forwarding to the public host name.
+- **The Go services behind the players' addresses** run until the Workers have
+  had a few weeks, since moving back is deleting a route. They stay as the images
+  for anybody running their own.
 - **TMDB's limit is per address**, and a Worker's outgoing addresses are shared
-  with other people's projects. Nothing was throttled in testing; the first weeks
+  with other people's projects. Nothing was throttled in testing; those weeks
   under real traffic are the test.
 - **Version 2's player names its room in the socket's address** as version 1's
   now does. Without it everything works, by the slightly dearer way in.

@@ -2,11 +2,15 @@
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "frame-player-tmdb",
   "compatibility_date": "2026-12-01",
-  /* The TMDB proxy (index.ts), on an address of its own for now: see README.md. */
+  /* The TMDB proxy (index.ts): see README.md. */
   "main": "index.ts",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "tmdb-cf.frameplayer.app", "custom_domain": true }],
+  "routes": [
+    /* The players' address, in front of the DNS record of the Go service. */
+    { "pattern": "tmdb.frameplayer.app/*", "zone_name": "frameplayer.app" },
+    { "pattern": "tmdb-cf.frameplayer.app", "custom_domain": true }
+  ],
   /*
     The cache in front of the worker. Shared between versions, or every deploy
     would send the whole catalog back to TMDB; a change to what is *stored*

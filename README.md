@@ -340,7 +340,9 @@ can also hand the role to another member.
 
 **The relay** is a small Go server in [`services/relay/`](services/relay/) — no database,
 nothing written to disk, and a room ceases to exist a few minutes after the last
-person leaves. Builds point at a default instance; the address is a field in
+person leaves. The default instance that builds point at is the same relay as a
+Cloudflare Worker, [`services/cloudflare/`](services/cloudflare/), where a room is
+stored encrypted while it lives and its key is deleted after it. The address is a field in
 **Settings → General**, so running your own is a setting rather than a fork.
 See [services/relay/README.md](services/relay/README.md) to deploy one and
 [docs/watch-together.md](docs/watch-together.md) for the design.

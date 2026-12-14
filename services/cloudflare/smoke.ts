@@ -9,7 +9,7 @@
 
 import assert from 'node:assert/strict'
 
-const [relay = 'wss://relay-cf.frameplayer.app', tmdb = 'https://tmdb-cf.frameplayer.app'] = process.argv.slice(2)
+const [relay = 'wss://relay.frameplayer.app', tmdb = 'https://tmdb.frameplayer.app'] = process.argv.slice(2)
 const APP = { app: 'fp1/smoke', caps: ['resume'] }
 
 /** Joins, and gives back the code of the room and a way out. */

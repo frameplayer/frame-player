@@ -7,14 +7,18 @@
     The watch-together relay (index.ts): a Durable Object per room. The Go relay
     beside it stays the one for anybody running their own.
 
-    An address of its own for now, beside the Go relay's. The move is a route on
-    the player's address, whose DNS record stays where it is, so moving back is
-    deleting the route. See README.md.
+    It has the players' address by a route, with the DNS record of the Go relay
+    left where it is, so moving back is deleting the route; and an address of
+    its own, for comparing the two. See README.md.
   */
   "main": "index.ts",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "relay-cf.frameplayer.app", "custom_domain": true }],
+  "routes": [
+    /* The players' address, in front of the DNS record of the Go service. */
+    { "pattern": "relay.frameplayer.app/*", "zone_name": "frameplayer.app" },
+    { "pattern": "relay-cf.frameplayer.app", "custom_domain": true }
+  ],
   "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.svg"], "fallthrough": true }],
   "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "RoomObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
