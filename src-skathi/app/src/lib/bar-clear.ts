@@ -72,6 +72,9 @@ export function clearOf(own: number, { above, under }: Sides): number {
 /// What a line whose place only its writer knows is placed by: the two-line sides, and the one-line
 /// ones that hold instead at the very place the viewer dropped it at.
 export interface Rule {
+  /// Where the line's bottom reaches the window's: the settings go lower (`sub-pos` up to 150), and a line
+  /// pushed out of the window is brought back into it while the bar is up.
+  lowest: number;
   sides: Sides;
   drop: { pos: number; sides: Sides } | null;
 }
@@ -79,13 +82,14 @@ export interface Rule {
 /// Positions are kept to a tenth, and mpv answers in single precision.
 const SAME_POS = 0.05;
 
-export function underRule(own: number, { sides, drop }: Rule): number {
-  return clearOf(own, drop && Math.abs(own - drop.pos) < SAME_POS ? drop.sides : sides);
+export function underRule(own: number, { lowest, sides, drop }: Rule): number {
+  return clearOf(Math.min(own, lowest), drop && Math.abs(own - drop.pos) < SAME_POS ? drop.sides : sides);
 }
 
 export function sameRule(a: Rule | null, b: Rule | null, step: number): boolean {
   if (a === null || b === null) return a === b;
   return (
+    Math.abs(a.lowest - b.lowest) < step &&
     sameSides(a.sides, b.sides, step) &&
     a.drop?.pos === b.drop?.pos &&
     sameSides(a.drop?.sides ?? null, b.drop?.sides ?? null, step)

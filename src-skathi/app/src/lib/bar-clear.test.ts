@@ -50,6 +50,7 @@ describe('clearOf', () => {
 
 describe('underRule', () => {
   const rule = {
+    lowest: 105,
     sides: { above: 78, under: null },
     drop: { pos: 99.1, sides: { above: 78, under: 98 } },
   };
@@ -58,6 +59,13 @@ describe('underRule', () => {
     expect(underRule(99.0999984741211, rule)).toBe(99.0999984741211);
     expect(underRule(100, rule)).toBe(78);
     expect(underRule(99.1, { ...rule, drop: null })).toBe(78);
+  });
+
+  it('brings a line pushed out of the window back into it', () => {
+    const room = { lowest: 105, sides: { above: 66, under: 93 }, drop: null };
+    expect(underRule(150, room)).toBe(105);
+    expect(underRule(103, room)).toBe(103);
+    expect(underRule(150, rule)).toBe(78);
   });
 
   it('is another rule once the drop is another', () => {

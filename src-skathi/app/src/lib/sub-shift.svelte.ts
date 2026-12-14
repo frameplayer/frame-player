@@ -184,7 +184,8 @@ class SubShift {
       const sides = mainSides(bars.windowPx, band, room, room.two, SUB_GAP);
       const pos = this.dropOf('main');
       const one = pos === null ? null : mainSides(bars.windowPx, band, room, room.one, SUB_GAP);
-      return sides && { sides, drop: pos !== null && one ? { pos, sides: one } : null };
+      const lowest = ((1 - room.top) / room.range) * 100;
+      return sides && { lowest, sides, drop: pos !== null && one ? { pos, sides: one } : null };
     }
     // A line whose place and height are its own (ASS, an image): over the bar
     // while the bar is in the window's lower part, and left alone otherwise.
@@ -192,7 +193,7 @@ class SubShift {
     // edge covers that much more of the picture (bars.svelte.ts).
     if (!bars.floor) return null;
     const above = liftCeiling(bars.windowPx, bars.floor, this.marginY, SUB_GAP);
-    return above === null ? null : { sides: { above, under: null }, drop: null };
+    return above === null ? null : { lowest: 100, sides: { above, under: null }, drop: null };
   });
 }
 
