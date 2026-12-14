@@ -7,7 +7,7 @@
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { appearance } from '$lib/appearance.svelte';
-  import { BAR_ICON_CHOICES } from '$lib/bar-icons';
+  import { BAR_ICON_STYLES } from '$lib/bar-icons';
   import { barIcons, setBarIcons } from '$lib/bar-icons.svelte';
   import { DIGITS_CHOICES, FACES, FACE_NAME } from '$lib/face';
   import { setDigits, setFace, typeface } from '$lib/face.svelte';
@@ -100,14 +100,13 @@
   </div>
 {/if}
 
-<!-- The control bar's glyph set (bar-icons.ts): "auto" follows the bar's style, as the look's other
-     linked choices do. Not in onboarding, which has no room for it. -->
+<!-- The control bar's glyphs, outline or solid (bar-icons.ts), the same on every bar. Not in onboarding, which has no room for it. -->
 <div class="set-group">{t('sec.look_icons')}</div>
 <div class="set-panel">
   <SettingRow id="set.bar_icons" hint={t('set.bar_icons_hint')}>
     <div class="segmented">
-      {#each BAR_ICON_CHOICES as c (c)}
-        <button class="segopt" class:sel={barIcons.choice === c} aria-pressed={barIcons.choice === c} onclick={() => setBarIcons(c)}>
+      {#each BAR_ICON_STYLES as c (c)}
+        <button class="segopt" class:sel={barIcons.style === c} aria-pressed={barIcons.style === c} onclick={() => setBarIcons(c)}>
           {t(`set.bar_icons_${c}`)}
         </button>
       {/each}

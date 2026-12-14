@@ -1,31 +1,30 @@
 /**
- * The control bar's glyph set in force (`bar-icons.ts`): the viewer's choice, stored only when made
- * by hand, and what it resolves to under the bar in force. Changed in Settings → Appearance; not in
- * onboarding, which has no room for it.
+ * The control bar's glyph style in force (`bar-icons.ts`), stored only when it is not the default.
+ * Changed in Settings → Appearance; not in onboarding, which has no room for it.
  */
 import { appearance } from './appearance.svelte';
-import { BAR_ICONS_KEY, parseBarIconChoice, resolveBarIcons, type BarIconChoice, type BarIconSet } from './bar-icons';
+import { BAR_ICONS_KEY, barIconLine, parseBarIconStyle, type BarIconStyle } from './bar-icons';
 
-function read(): BarIconChoice {
+function read(): BarIconStyle {
   try {
-    return parseBarIconChoice(localStorage.getItem(BAR_ICONS_KEY));
+    return parseBarIconStyle(localStorage.getItem(BAR_ICONS_KEY));
   } catch {
-    return 'auto';
+    return 'outline';
   }
 }
 
 class BarIconsState {
-  choice = $state<BarIconChoice>(read());
-  set = $derived<BarIconSet>(resolveBarIcons(this.choice, appearance.look.bar));
+  style = $state<BarIconStyle>(read());
+  line = $derived(barIconLine(this.style, appearance.look.width === 'floating'));
 }
 
 export const barIcons = new BarIconsState();
 
-export function setBarIcons(choice: BarIconChoice) {
-  barIcons.choice = choice;
+export function setBarIcons(style: BarIconStyle) {
+  barIcons.style = style;
   try {
-    if (choice === 'auto') localStorage.removeItem(BAR_ICONS_KEY);
-    else localStorage.setItem(BAR_ICONS_KEY, choice);
+    if (style === 'outline') localStorage.removeItem(BAR_ICONS_KEY);
+    else localStorage.setItem(BAR_ICONS_KEY, style);
   } catch {
     // not kept past this run
   }

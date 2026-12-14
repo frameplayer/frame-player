@@ -404,16 +404,16 @@
      on a panel, which left the speaker 4.75px and the fullscreen corners 6.6px inside the seekbar's
      ends (measured). The ink's place in each glyph's 24-unit box, from its path:
        the speaker, 3 units in:  (42 - 22) / 2 + 22 * 3 / 24 = 12.75
-       fullscreen,  5 units in:  (42 - 26) / 2 + 26 * 5 / 24 = 13.4
-       previous,    6 units in:  (28 - 22) / 2 + 22 * 6 / 24 = 8.5    (the transport first: its own boxes, below)
-       pause,       6 units in:  (32 - 32) / 2 + 32 * 6 / 24 = 8      (one file: play is first)
+       fullscreen,  2.95 units in:  (42 - 22) / 2 + 22 * 2.95 / 24 = 12.7
+       previous,    4.8 units in:  (28 - 22) / 2 + 22 * 4.8 / 24 = 7.4    (the transport first: its own boxes, below)
+       pause,       6.45 units in:  (32 - 32) / 2 + 32 * 6.45 / 24 = 8.6  (one file: play is first)
      taken to a whole pixel, so that every glyph in the row stays on the pixels it was drawn on at 1x. */
   :global(html[data-glass][data-bar^='v1'] .osc) {
     --hang-l: 13px;
     --hang-r: 13px;
   }
   :global(html[data-glass][data-bar^='v1'][data-transport='left'] .osc) {
-    --hang-l: 8px;
+    --hang-l: 7px;
   }
   :global(html[data-glass][data-bar^='v1'] .osc .controls) {
     margin: 6px calc(0px - var(--hang-r)) 0 calc(0px - var(--hang-l));
@@ -453,9 +453,13 @@
     display: flex;
     align-items: center;
     /* The classic bar's row reaches 11px past the padding for the speaker's ink; previous, first
-       here, has its ink 8px inside its box ((26 - 20) / 2 + 20 * 6 / 24), and so has the pause
-       glyph when play is first (one file: (32 - 32) / 2 + 32 * 6 / 24). A panel's rule above
+       here, has its ink 7px inside its box ((26 - 20) / 2 + 20 * 4.8 / 24). A panel's rule above
        outranks this. */
+    margin-left: -7px;
+  }
+  /* One file: play is first, and the pause bars' ink is 8.6px inside its box (32 * 6.45 / 24). */
+  :global(html[data-transport='left'] .osc .controls.lone),
+  :global(html[data-glass][data-bar^='v1'][data-transport='left'] .osc .controls.lone) {
     margin-left: -8px;
   }
   /* The transport first is one group with the volume after it, and keeps the volume's rhythm: its
@@ -483,12 +487,12 @@
   :global(html[data-glass][data-bar^='v1'][data-transport='left'] .osc .controls .cl-center button.play) {
     width: 32px;
   }
-  /* One file: play is first, and its two glyphs do not start at one place (the pause bars 6 units
-     in, the triangle 8, which centres it by eye). The row is placed for the pause bars; the
-     triangle is drawn 32 * 2 / 24 px further left, so neither stands past the seekbar's end (the
+  /* One file: play is first, and its two glyphs do not start at one place (the pause bars 6.45
+     units in, the triangle 7.8, which centres it by eye). The row is placed for the pause bars; the
+     triangle is drawn 32 * 1.35 / 24 px further left, so neither stands past the seekbar's end (the
      pause bars did, by 3px) nor short of it. */
   :global(html[data-transport='left'] .osc .controls.lone button.play svg.tri) {
-    transform: translateX(-2.667px);
+    transform: translateX(-1.8px);
   }
   :global(html[data-transport='left'] .osc .controls .cl-center) {
     order: 1;
@@ -533,15 +537,15 @@
   /* The floating bar (appearance.ts `width`; its box, `left`, `bottom` and `width`, is written on the
      element by bar-place.svelte.ts): a panel of its own width, so a lighter one than the bar across the
      window, as the owner chose from the mock of 2026-12-12. Buttons 32x32 with 2px between them (36 and
-     6 across the window), glyphs 20, play 38x32 with its 28 glyph, fullscreen 24 (20 x 1.2, as across
-     the window); 16px at the sides. Compact, its default (appearance.ts): 12px over the seekbar's line
+     6 across the window), glyphs 20, play 38x32 with its 28 glyph; 16px at the sides. Compact, its default (appearance.ts): 12px over the seekbar's line
      and 5 under the row, which is about 15 seen from the edge to the digits' tops and 14 from the
      glyphs' bottoms (measured at 2x: the seekbar's band and the button's air are the rest); 520 wide,
      72 high. With the times above the seekbar, 12px over them.
      The row's two end glyphs end on the seekbar's ends, as across the window (`--hang-*`):
        the speaker,   3 units in: (32 - 20) / 2 + 20 * 3 / 24 = 8.5
-       fullscreen,    5 units in: (32 - 24) / 2 + 24 * 5 / 24 = 9
-       previous first, 6 units in: (26 - 20) / 2 + 20 * 6 / 24 = 8
+       fullscreen,    3.1 units in: (32 - 20) / 2 + 20 * 3.1 / 24 = 8.6
+       previous first, 4.8 units in: (26 - 20) / 2 + 20 * 4.8 / 24 = 7   (below)
+       pause first,   6.45 units in: (30 - 28) / 2 + 28 * 6.45 / 24 = 8.5
      taken to a whole pixel. Not in the mini player, which has no row. */
   :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc) {
     --pad-x: 16px;
@@ -550,6 +554,9 @@
     --hang-r: 9px;
     --bar-head: 36px; /* 1 + 12 + 17 + 6 */
     padding: 12px var(--pad-x) var(--pad-b);
+  }
+  :global(html[data-glass][data-bar^='v1'][data-width='floating'][data-transport='left'] .player:not(.mini) .osc) {
+    --hang-l: 7px;
   }
   :global(html[data-glass][data-bar^='v1'][data-width='floating'][data-density='compact'] .player:not(.mini) .osc) {
     --pad-b: 5px;
@@ -579,10 +586,6 @@
   :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button.play svg) {
     width: 28px;
     height: 28px;
-  }
-  :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button.fs svg) {
-    width: 24px;
-    height: 24px;
   }
   /* The leveling button keeps its own narrow box (Controls.svelte), the speed its width by its text. */
   :global(html[data-glass][data-bar^='v1'][data-width='floating'] .player:not(.mini) .osc .controls .cluster > button.leveling) {
@@ -646,12 +649,9 @@
     width: 22px;
     height: 22px;
   }
-  /* Two glyphs keep the sizes version 1 gave them against their neighbours. The rule above is more
-     specific than Controls.svelte's own for these two, so on a panel it had flattened both: the
-     fullscreen corners, drawn more compactly than the rest, were 22 like everything else (version 1:
-     24 beside 20), and play / pause was 26 beside 22, its ink 13px wide against prev's 11 (version 1:
-     32 beside 20, 16 against 10). Fullscreen is 26 (22 x 1.2); play is version 1's own 32 in a 46px
-     box of the row's height, so the bar is as tall as it was. */
+  /* Play / pause keeps the size version 1 gave it against its neighbours: its own 32 in a 46px box of
+     the row's height, so the bar is as tall as it was. The rule above is more specific than
+     Controls.svelte's own and had flattened it to the row's 22. */
   :global(html[data-glass][data-bar^='v1'] .osc .controls button.play) {
     width: 46px;
   }
@@ -666,15 +666,6 @@
   :global(html[data-glass][data-bar^='v1'] .osc .controls button.play svg) {
     width: 32px;
     height: 32px;
-  }
-  :global(html[data-glass][data-bar^='v1'] .osc .controls button.fs svg) {
-    width: 26px;
-    height: 26px;
-  }
-  /* The thin set's corners are drawn to the box like the rest (bar-icons.ts): the row's 22. */
-  :global(html[data-glass][data-bar^='v1'] .osc .controls.thin button.fs svg) {
-    width: 22px;
-    height: 22px;
   }
   /* The overflow panel is inside the row, and none of the above is about its rows. */
   :global(html[data-glass][data-bar^='v1'] .osc .controls .moremenu button) {

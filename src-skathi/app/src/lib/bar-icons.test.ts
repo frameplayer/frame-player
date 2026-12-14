@@ -1,29 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { BAR_STYLES } from './appearance';
-import { GLYPHS, parseBarIconChoice, resolveBarIcons } from './bar-icons';
+import { barIconLine, BAR_ICON_STYLES, GLYPHS, parseBarIconStyle } from './bar-icons';
 
 describe('bar icons', () => {
-  it('follows the bar until a set is chosen by hand', () => {
-    expect(resolveBarIcons('auto', 'minimal')).toBe('classic');
-    expect(resolveBarIcons('auto', 'glass')).toBe('thin');
-    expect(resolveBarIcons('auto', 'matte')).toBe('thin');
-    for (const bar of BAR_STYLES) {
-      expect(resolveBarIcons('classic', bar)).toBe('classic');
-      expect(resolveBarIcons('thin', bar)).toBe('thin');
-    }
+  it('is the outline unless the filled style was picked', () => {
+    expect(parseBarIconStyle(null)).toBe('outline');
+    expect(parseBarIconStyle('bold')).toBe('outline');
+    expect(parseBarIconStyle('solid')).toBe('solid');
   });
 
-  it('reads anything unknown as auto', () => {
-    expect(parseBarIconChoice(null)).toBe('auto');
-    expect(parseBarIconChoice('bold')).toBe('auto');
-    expect(parseBarIconChoice('thin')).toBe('thin');
+  it('keeps a pick of the two sets there were before', () => {
+    expect(parseBarIconStyle('thin')).toBe('outline');
+    expect(parseBarIconStyle('classic')).toBe('solid');
   });
 
-  it('draws every glyph in both sets', () => {
-    const names = Object.keys(GLYPHS.classic).sort();
-    expect(Object.keys(GLYPHS.thin).sort()).toEqual(names);
-    for (const set of [GLYPHS.classic, GLYPHS.thin]) {
-      for (const g of Object.values(set)) expect(g.fill || g.line).toBeTruthy();
+  it('draws a thinner line on the floating bar', () => {
+    expect(barIconLine('outline', false)).toBe(2.1);
+    expect(barIconLine('outline', true)).toBe(1.8);
+    expect(barIconLine('solid', true)).toBe(1.9);
+  });
+
+  it('draws every glyph in both styles', () => {
+    const names = Object.keys(GLYPHS.outline).sort();
+    expect(Object.keys(GLYPHS.solid).sort()).toEqual(names);
+    for (const style of BAR_ICON_STYLES) {
+      for (const g of Object.values(GLYPHS[style])) expect(g.fill || g.line).toBeTruthy();
     }
   });
 });

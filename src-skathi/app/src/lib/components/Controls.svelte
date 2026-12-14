@@ -575,15 +575,14 @@
   /// up behind play, whose triangle then moves onto the pause bars' edge (`.controls.lone svg.tri`,
   /// Overrides.svelte).
   const lone = $derived(player.playlistCount <= 1);
-  /// The glyph set the bar draws (bar-icons.ts): thin on a panel, classic on the minimal bar, unless
-  /// the viewer picked one.
-  const glyphs = $derived(GLYPHS[barIcons.set]);
+  /// The glyphs in the style the viewer picked, outline or solid (bar-icons.ts).
+  const glyphs = $derived(GLYPHS[barIcons.style]);
 </script>
 
-<!-- A glyph of the set in force: a filled path, a stroked one, or both (bar-icons.ts). -->
+<!-- A glyph of the style in force: a filled path, a stroked one, or both (bar-icons.ts). -->
 {#snippet paths(name: GlyphName, mask?: string)}
   {#if glyphs[name].fill}<path fill="currentColor" {mask} d={glyphs[name].fill} />{/if}
-  {#if glyphs[name].line}<path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" {mask} d={glyphs[name].line} />{/if}
+  {#if glyphs[name].line}<path fill="none" stroke="currentColor" stroke-width={barIcons.line} stroke-linecap="round" stroke-linejoin="round" {mask} d={glyphs[name].line} />{/if}
 {/snippet}
 
 {#snippet glyph(name: GlyphName, cls?: string)}
@@ -607,7 +606,7 @@
   </svg>
 {/snippet}
 
-<div class="controls" class:mini class:lone class:thin={barIcons.set === 'thin'} bind:this={rowEl}>
+<div class="controls" class:mini class:lone bind:this={rowEl}>
   <div class="cluster cl-left" class:vol-popped={volPopped} bind:this={leftEl}>
   <!-- Disabled with the slider beside it, and for the same reason: a
        receiver that will not take a volume will not take a mute either, and
@@ -914,8 +913,8 @@
      menus, the skip button, the torrent and room readouts, the OSD — and the
      system's own traffic lights and window buttons, which is why the line is
      20 rather than anything rounder: they are the two things here nobody gets
-     to move. A button's glyph sits 11px inside its 36px box (fullscreen: 6 of
-     box, 5 of path; volume: 8 and 2.5), so the row reaches 11px past the bar's
+     to move. A button's glyph sits 11px inside its 36px box (8 of
+     box, 2.5 to 3 of path), so the row reaches 11px past the bar's
      padding for the glyphs to land on the line. It used to stop at the padding,
      which put the fullscreen glyph 35px in against a logo at 20 and a menu at
      24 — three edges on one side of the window.
@@ -1156,19 +1155,6 @@
   .volslider:hover .volknob,
   .volslider.dragging .volknob {
     transform: scale(1.25);
-  }
-
-  /* The "corners" glyph is drawn more compactly than the rest — even out the
-     optical size */
-  .controls button.fs svg {
-    width: 24px;
-    height: 24px;
-  }
-
-  /* The thin set's corners fill the box like its other glyphs (bar-icons.ts): no larger box. */
-  .controls.thin button.fs svg {
-    width: 20px;
-    height: 20px;
   }
 
   /* The accent means on: a live cast session is a boolean "on", same rule as
