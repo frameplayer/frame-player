@@ -33,6 +33,7 @@
 import { tick } from 'svelte';
 import { command, getProperty, setProperty } from '$host/mpv';
 
+import { barMoving } from './bar-motion';
 import { cast, castSeek } from './cast.svelte';
 import { previewWidth } from './floating';
 import { formatTime } from './format';
@@ -145,9 +146,16 @@ let dragResume = false;
 /// The drag has moved at all — a plain click must not touch playback.
 let seekMoved = false;
 
+/// The track's left edge and width as the viewer sees them. While the bar travels to a new layout
+/// (bar-motion.ts) the row already has its final box, and the track is drawn somewhere else.
+function trackSpan(wrap: HTMLElement): { left: number; width: number } {
+  const track = barMoving() ? wrap.querySelector('.seektrack') : null;
+  const drawn = track?.getBoundingClientRect();
+  return drawn && drawn.width > 0 ? drawn : wrap.getBoundingClientRect();
+}
+
 function seekFrac(e: PointerEvent): number {
-  const el = seek.wrapEl ?? (e.currentTarget as HTMLElement);
-  const rect = el.getBoundingClientRect();
+  const rect = trackSpan(seek.wrapEl ?? (e.currentTarget as HTMLElement));
   return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
 }
 
@@ -272,7 +280,7 @@ function dragFrac(e: PointerEvent): number {
   if (!precise) return seekFrac(e);
   seek.precise = pastThreshold(lift, precise.start);
   seek.preciseScale = preciseFactor(lift, precise.start, precise.full);
-  return precise.move(e.clientX, lift, rect.width);
+  return precise.move(e.clientX, lift, trackSpan(el).width);
 }
 
 /// Pause for the duration of the drag. Playing video drifts forward between
@@ -500,8 +508,9 @@ export function onSeekHover(e: MouseEvent, at?: number) {
   if (at === undefined) lastHoverX = e.clientX;
   const wrap = seek.wrapEl ?? (e.currentTarget as HTMLElement);
   const rect = wrap.getBoundingClientRect();
-  const frac = at !== undefined ? at / player.duration : Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-  const x = rect.left + frac * rect.width;
+  const span = trackSpan(wrap);
+  const frac = at !== undefined ? at / player.duration : Math.min(1, Math.max(0, (e.clientX - span.left) / span.width));
+  const x = span.left + frac * span.width;
   seek.hoverTime = frac * player.duration;
   if (!seek.dragging) seek.held = false;
   // The frame shrinks when the window cannot hold it — in practice, a mini

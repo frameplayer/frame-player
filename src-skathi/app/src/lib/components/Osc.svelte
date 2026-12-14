@@ -82,10 +82,11 @@
   onpointermove={barPointerMove}
   onpointerup={barPointerUp}
   onpointercancel={barPointerUp}
-  onlostpointercapture={(e) => {
+  onlostpointercapture={() => {
     // a bar taken out of the page mid-drag (Ctrl+W back to the start) loses the capture and gets
     // no pointerup; a capture lost on release comes after the pointerup, when nothing is left to cancel
-    if (!(e.currentTarget as HTMLElement).isConnected) barDragCancel();
+    // (the bar's own element, not the event's: that one is null when the seekbar's capture bubbles here)
+    if (!bars.oscEl?.isConnected) barDragCancel();
   }}
   onmouseenter={() => (chrome.oscHover = true)}
   onmouseleave={() => (chrome.oscHover = false)}

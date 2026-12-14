@@ -41,6 +41,7 @@
  *   fallback its rule had as a constant.
  */
 
+import { onBarLaidOut } from './bar-motion';
 import { isLow } from './bar-place';
 import { chrome } from './chrome.svelte';
 
@@ -159,7 +160,11 @@ function measureEffect() {
       frame = requestAnimationFrame(measure);
     });
     restyled.observe(document.documentElement, { attributes: true });
+    // A change of layout that the bar travels to (bar-motion.ts): a floating bar is placed by its height,
+    // which has to be the new one before the places the parts travel to are read.
+    const unread = onBarLaidOut(measure);
     return () => {
+      unread();
       window.removeEventListener('resize', size);
       cancelAnimationFrame(frame);
       resized.disconnect();
