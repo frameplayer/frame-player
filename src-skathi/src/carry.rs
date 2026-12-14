@@ -17,6 +17,21 @@ pub fn changed(start: &HashMap<String, String>, now: &HashMap<String, String>, s
     kept
 }
 
+/// What one mpv leaves to the next: the options `changed` kept, and what that mpv had started with.
+#[derive(Default)]
+pub struct Carried {
+    pub options: Vec<(String, String)>,
+    pub start: HashMap<String, String>,
+}
+
+impl Carried {
+    /// Those to write to an mpv that started with `start`. One it was started with another value of than the last
+    /// is left out: somebody said so since (a new line of mpv.conf, a volume saved meanwhile), and that is later.
+    pub fn for_start(&self, start: &HashMap<String, String>) -> Vec<(String, String)> {
+        self.options.iter().filter(|(name, _)| self.start.get(name) == start.get(name)).cloned().collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -44,6 +59,16 @@ mod tests {
         let start = map(&[("target-peak", "203"), ("mute", "no")]);
         let now = map(&[("target-peak", "1600"), ("mute", "yes")]);
         assert_eq!(changed(&start, &now, &["target-peak"]), [("mute".to_string(), "yes".to_string())]);
+    }
+
+    #[test]
+    fn a_line_changed_in_mpv_conf_since_wins_over_what_was_carried() {
+        let carried = Carried {
+            options: vec![("gamma-factor".into(), "1.12".into()), ("speed".into(), "1.5".into())],
+            start: map(&[("gamma-factor", "1"), ("speed", "1")]),
+        };
+        assert_eq!(carried.for_start(&map(&[("gamma-factor", "1.5"), ("speed", "1")])), [("speed".to_string(), "1.5".to_string())]);
+        assert_eq!(carried.for_start(&carried.start).len(), 2);
     }
 
     #[test]

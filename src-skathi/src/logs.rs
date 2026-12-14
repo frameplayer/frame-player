@@ -158,8 +158,9 @@ pub fn mpv_log_closed() {
     let ours = mpv_log_dir().join("mpv.log");
     if recorded.as_deref() == Some(ours.as_path()) {
         let kept = mpv_log_dir().join("mpv.prev.log");
-        if std::fs::rename(&ours, &kept).is_ok() {
-            *recorded = Some(kept);
+        match std::fs::rename(&ours, &kept) {
+            Ok(()) => *recorded = Some(kept),
+            Err(e) => eprintln!("[logs] mpv.log was not kept as mpv.prev.log, the next mpv begins it anew: {e}"),
         }
     }
 }

@@ -1717,7 +1717,7 @@ pub struct Core {
     /// An unload under way (`unload`): joined before mpv is made again, and before the process ends.
     unloading: Mutex<Option<JoinHandle<()>>>,
     /// The options the unloaded mpv had that a new one would not (carry.rs).
-    carried: Arc<Mutex<Vec<(String, String)>>>,
+    carried: Arc<Mutex<crate::carry::Carried>>,
 }
 
 impl Core {
@@ -1847,7 +1847,7 @@ impl Core {
         let options = all_options(&api, handle);
         let options_ms = t0.elapsed().as_secs_f64() * 1e3 - loaded_ms;
         // A copy: a start that fails below leaves them for the next attempt (the page's, without mpv.conf).
-        let carried = self.carried.lock().unwrap().clone();
+        let carried = self.carried.lock().unwrap().for_start(&options);
         for (name, value) in &carried {
             let (Ok(n), Ok(v)) = (cstr(name), cstr(value)) else { continue };
             let e = unsafe { (api.set_property_string)(handle.0, n.as_ptr(), v.as_ptr()) };
@@ -2017,7 +2017,7 @@ impl Core {
         }
         threads.extend(crate::render_watch::spawn(self.ui.get().cloned(), stop.clone()));
         *live = Some(Live { api, handle, stop, threads, render: Some(render), geo: shape, options });
-        self.carried.lock().unwrap().clear();
+        *self.carried.lock().unwrap() = Default::default();
         eprintln!(
             "[fpui mpv] t={:.1}ms up in {:.1} ms: initialized {loaded_ms:.1}, options read and {} carried {options_ms:.1}, render context {render_ms:.1}",
             crate::child::ms(), t0.elapsed().as_secs_f64() * 1e3, carried.len()
@@ -2084,6 +2084,11 @@ impl Core {
     /// Whether there was an mpv to unload.
     pub fn unload(&self, context_only: bool) -> bool {
         self.join_unload();
+        // Quitting: the pause under way holds the handle, and `destroy` ends mpv after it.
+        let halting = self.halting.lock().unwrap();
+        if halting.is_some() {
+            return false;
+        }
         let mut slot = self.live.lock().unwrap();
         let t0 = Instant::now();
         let ms = move || t0.elapsed().as_secs_f64() * 1e3;
@@ -2122,7 +2127,7 @@ impl Core {
                 eprintln!("[fpui mpv] carried: {:?}", kept.iter().map(|(name, _)| name).collect::<Vec<_>>());
             }
             let n = kept.len();
-            *carried.lock().unwrap() = kept;
+            *carried.lock().unwrap() = crate::carry::Carried { options: kept, start: std::mem::take(&mut live.options) };
             let options_ms = ms();
             live.stop.store(true, Ordering::Relaxed);
             live.stop_render();
@@ -2242,11 +2247,12 @@ impl Core {
     /// Paused, not stopped: the page still reads the position it saves for the next start.
     /// On its own thread, so a core busy with a slow read cannot hold the main thread.
     pub fn halt(&self) {
-        let Ok((api, handle)) = self.handle() else { return };
+        // Before the handle is looked at: `unload` takes the two in the same order.
         let mut halting = self.halting.lock().unwrap();
         if halting.is_some() {
             return;
         }
+        let Ok((api, handle)) = self.handle() else { return };
         quit_log("halt");
         *halting = Some(std::thread::spawn(move || {
             let handle = handle; // the whole `Raw` (Send), not its pointer field
