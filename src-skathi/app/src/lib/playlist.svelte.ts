@@ -568,13 +568,15 @@ async function growFolder(w: FolderWatch): Promise<boolean> {
  * Ordered by the *path inside the torrent*, not the torrent's own file order,
  * which is whatever the person who packed it happened to use.
  */
-export async function queueTorrent(files: { path: string; url: string }[], openedUrl: string) {
-  if (!playlist.queueFolder || files.length < 2) return;
+export async function queueTorrent(files: { path: string; url: string }[], openedUrl: string, run?: Attempt) {
+  if (run?.stale || !playlist.queueFolder || files.length < 2) return;
   const sorted = [...files].sort((a, b) => naturalOrder.compare(a.path, b.path));
   await queueAround(
     sorted.map((f) => f.url),
     sorted.findIndex((f) => f.url === openedUrl),
     'torrent',
+    QUEUE_LIMIT,
+    run,
   );
 }
 

@@ -106,6 +106,10 @@ export function noteSeek(origin: Origin | null, to: number, run: SeekRun | null 
   headFor(origin.id, target);
 }
 
+/// Where playback was before the drag and before the wheel scrub under way (`seek.svelte.ts`): what
+/// undo goes back to. Read as the gesture begins, since its previews move the position from then on.
+export const began: { drag: Origin | null; scrub: Origin | null } = { drag: null, scrub: null };
+
 // ---- Films ------------------------------------------------------------------
 
 /// Files mpv has opened, counted: whether the film handed to it last ever came up.
@@ -227,10 +231,12 @@ export const filmFailures = () => failed;
 
 /**
  * The history forgot these sources, or everything (null): so does undo, a film on its way into the
- * list included. A queue kept with another film loses them and stays.
+ * list and a gesture still going included. A queue kept with another film loses them and stays.
  */
 export function undoForgets(matches: ((id: string) => boolean) | null) {
   if (leaving?.film && (!matches || matches(leaving.film.id))) leaving.film = null;
+  if (began.drag && (!matches || matches(began.drag.id))) began.drag = null;
+  if (began.scrub && (!matches || matches(began.scrub.id))) began.scrub = null;
   if (!matches) {
     undoStack.clear();
     return;

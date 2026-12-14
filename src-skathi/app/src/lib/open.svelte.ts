@@ -836,7 +836,7 @@ export async function playTorrentFile(info: TorrentInfo, file: TorrentFile, run?
   if (left !== departures) return;
   // After the load, like the folder queue: the entry being played is already in
   // the playlist and the rest go around it.
-  await queueTorrent(torrentVideos(info), file.url);
+  await queueTorrent(torrentVideos(info), file.url, run);
 }
 
 /**
@@ -1078,7 +1078,7 @@ async function openTorrentById(id: string): Promise<boolean> {
     if (!run.stale) opening.busy = false;
     return false;
   }
-  await queueTorrent(torrentVideos(resolved.info), resolved.url);
+  await queueTorrent(torrentVideos(resolved.info), resolved.url, run);
   return true;
 }
 

@@ -54,7 +54,7 @@ import {
   type PlayerHooks,
 } from './player.svelte';
 import { dropPosters, forgetFolder, loadPlaylist, queueFolder } from './playlist.svelte';
-import { applyResume, prepareResume } from './resume.svelte';
+import { applyResume, prepareResume, resumeLoadFailed } from './resume.svelte';
 import { resetSeekProbe, seek } from './seek.svelte';
 import { backBufferFor, parseTorrentUrl } from './source';
 import { armVideoReady, enterStartScreen, startGround, startScreen } from './start-screen.svelte';
@@ -161,6 +161,7 @@ export const playerHooks: PlayerHooks = {
     // has been said (`syncNoteLoadFailed`).
     const backToRoom = syncNoteLoadFailed(opening.attempting);
     noteFilmFailed();
+    resumeLoadFailed();
     fileOpenFailed();
     if (!demoLoadFailed()) reportLoadFailure(backToRoom ?? undefined);
   },

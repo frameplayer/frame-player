@@ -86,10 +86,10 @@ import { cast } from './cast/state.svelte';
 import { clearRecent, forgetRecent } from './history.svelte';
 import { setLocale } from './i18n.svelte';
 import { osd } from './osd.svelte';
-import { jumpToChapter, seekBy, seekFraction, seekToTime } from './playback.svelte';
+import { jumpToChapter, seekBy, seekFraction, seekToTime, stepChapter } from './playback.svelte';
 import { beginOpen, initPlayer, loadFiles, player } from './player.svelte';
 import { endScrub, issueSeek, onSeekCancel, onSeekDown, onSeekMove, scrubBy, seek } from './seek.svelte';
-import { playlist, queueChosen } from './playlist.svelte';
+import { playlist, queueChosen, queueTorrent } from './playlist.svelte';
 import { redo, undo } from './undo';
 import { sourceId } from './source';
 import { notTheViewers, noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, undoForgets, undoStack } from './undo-log';
@@ -125,8 +125,19 @@ function up(path: string, pos = 0) {
   playerHooks.fileLoaded?.();
 }
 
+/** The seekbar, 100 px of it, and the pointer at `x` on it. */
+const bar = {
+  setPointerCapture() {},
+  releasePointerCapture() {},
+  matches: () => false,
+  querySelector: () => null,
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 10, right: 100, bottom: 10 }),
+};
+const at = (clientX: number) => ({ clientX, clientY: 5, pointerId: 1, button: 0, currentTarget: bar }) as unknown as PointerEvent;
+
 beforeEach(async () => {
   vi.useFakeTimers();
+  seek.wrapEl = null;
   localStorage.clear();
   gone.clear();
   published.length = 0;
@@ -206,24 +217,40 @@ describe('undoing a seek', () => {
   });
 
   it('takes back a cancelled drag whose preview landed after it', async () => {
-    const bar = {
-      setPointerCapture() {},
-      releasePointerCapture() {},
-      matches: () => false,
-      querySelector: () => null,
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 10, right: 100, bottom: 10 }),
-    };
     seek.wrapEl = bar as unknown as HTMLElement;
-    const at = (clientX: number) => ({ clientX, clientY: 5, pointerId: 1, button: 0, currentTarget: bar }) as unknown as PointerEvent;
     onSeekDown(at(50));
     onSeekMove(at(60));
     onSeekCancel();
-    expect(undoStack.size.past).toBe(0);
-    await vi.advanceTimersByTimeAsync(3000);
-    seek.wrapEl = null;
+    // Its place in the list is where it was cancelled: a seek made before the preview lands is newer.
     expect(undoStack.size.past).toBe(1);
+    vi.advanceTimersByTime(100);
+    seekToTime(3000);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(undoStack.size.past).toBe(2);
+    land(3000);
+    undo();
+    const preview = Number(seeks().at(-1)!.split(' ')[1]);
+    expect(preview).toBeGreaterThan(1000);
+    expect(preview).toBeLessThan(2500);
+    land(preview);
     undo();
     expect(Number(seeks().at(-1)!.split(' ')[1])).toBeCloseTo(100, 0);
+  });
+
+  it('forgets where a gesture began when the history is cleared under it', async () => {
+    seek.wrapEl = bar as unknown as HTMLElement;
+    onSeekDown(at(50));
+    onSeekMove(at(60));
+    clearRecent();
+    onSeekCancel();
+    await vi.advanceTimersByTimeAsync(3000);
+    scrubBy(10);
+    undoForgets((id) => id === sourceId(A));
+    endScrub();
+    expect(undoStack.size.past).toBe(0);
+    await vi.advanceTimersByTimeAsync(3000);
+    seekToTime(3000);
+    expect(undoStack.size.past).toBe(1);
   });
 
   it('keeps out of a cast queue that is between two films', () => {
@@ -233,7 +260,14 @@ describe('undoing a seek', () => {
     cast.following = 1;
     sent.length = 0;
     seekToTime(1000);
+    // The chapters are the next film's, the television has the last one.
+    cast.time = 500;
+    player.chapters = [{ index: 0, title: 'One', time: 900 }];
+    jumpToChapter(player.chapters[0]);
+    stepChapter(1);
+    expect(cast.time).toBe(500);
     undo();
+    player.chapters = [];
     cast.following = 0;
     cast.active = false;
     expect(undoStack.size).toEqual({ past: 1, future: 0 });
@@ -441,6 +475,28 @@ describe('undoing another film opened', () => {
     expect(player.timePos).toBeCloseTo(40, 0);
   });
 
+  it('keeps no place and no pause for a film mpv could not open', async () => {
+    pause(true);
+    await loadFiles([B]);
+    await settle();
+    pause(false);
+    load = () => {
+      player.filePath = null;
+      player.filename = null;
+      playerHooks.loadFailed?.();
+    };
+    undo();
+    await settle();
+    load = (path) => up(path, Number(props.start) || 0);
+    localStorage.clear();
+    pause(false);
+    sent.length = 0;
+    await loadFiles([A]);
+    await settle();
+    expect(sent).not.toContain('start 100');
+    expect(props.pause).toBe(false);
+  });
+
   describe('from a torrent', () => {
     const HASH = 'a'.repeat(40);
     const URL = `http://127.0.0.1:1/t/${HASH}/0/film.mkv`;
@@ -523,6 +579,14 @@ describe('undoing another film opened', () => {
     const queueing = queueChosen(many, many[0], run);
     beginOpen();
     await queueing;
+    expect(sent.filter((s) => s.endsWith(' append')).length).toBeLessThan(3);
+    // A torrent's season as well.
+    sent.length = 0;
+    const season = beginOpen();
+    const files = many.map((path) => ({ path, url: path }));
+    const filling = queueTorrent(files, many[0], season);
+    beginOpen();
+    await filling;
     expect(sent.filter((s) => s.endsWith(' append')).length).toBeLessThan(3);
   });
 });

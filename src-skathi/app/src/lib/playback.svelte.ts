@@ -336,6 +336,10 @@ export function returnTo(target: number): boolean {
   return true;
 }
 
+/// The queue is moving on under a cast: the chapters are the next film's already, and the
+/// television still has the last one.
+const chaptersAhead = () => cast.remote && cast.following > 0;
+
 /// Go to a chapter by its entry in the list.
 ///
 /// Locally this is mpv's `chapter` property rather than a seek to the
@@ -346,7 +350,7 @@ export function returnTo(target: number): boolean {
 /// raised here because `seekChapter` raises its own and the two paths owe the
 /// viewer the same feedback.
 export function jumpToChapter(chapter: Chapter) {
-  if (refusedByRoom()) return;
+  if (refusedByRoom() || chaptersAhead()) return;
   const origin = whereNow();
   if (!cast.remote) {
     seekChapter(chapter.index);
@@ -365,7 +369,7 @@ export function jumpToChapter(chapter: Chapter) {
 /// walks off into the neighbouring playlist entry, and "previous chapter"
 /// opening the previous episode is not what the key says.
 export function stepChapter(dir: 1 | -1) {
-  if (refusedByRoom()) return;
+  if (refusedByRoom() || chaptersAhead()) return;
   if (!cast.remote) {
     const origin = whereNow();
     const chapter = jumpChapter(dir);

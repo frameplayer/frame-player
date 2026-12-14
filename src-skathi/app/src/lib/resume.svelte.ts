@@ -60,7 +60,8 @@ let holdTimer: ReturnType<typeof setTimeout> | undefined;
 /// A place handed over for the next load: the snapshot an update left behind, or
 /// the film undo is bringing back (`undo.ts`). With an `id` it is for that source
 /// alone: the open may be overtaken, and another film must not start there.
-type Pending = { pos: number; paused: boolean; id?: string; dur?: number };
+/// `used`: the load it is for went out with it.
+type Pending = { pos: number; paused: boolean; id?: string; dur?: number; used?: boolean };
 let pending: Pending | null = null;
 /// The load went out with mpv's `start` pointing at the resume position, so
 /// `applyResume` must not seek again.
@@ -80,6 +81,11 @@ export function setPendingResume(pos: number, paused: boolean, exact?: { id: str
   };
 }
 
+/** mpv gave up on the file undo was bringing back: opened again by hand, it starts as any other. */
+export function resumeLoadFailed() {
+  if (pending?.id !== undefined && pending.used) pending = null;
+}
+
 /**
  * Everything that has to happen before `loadfile`.
  *
@@ -90,6 +96,7 @@ export function setPendingResume(pos: number, paused: boolean, exact?: { id: str
 export async function prepareResume(path: string) {
   if (pending?.id !== undefined && pending.id !== sourceId(path)) pending = null;
   primeResumeKnob(path);
+  if (pending) pending.used = true;
   if (pending?.dur) holdKnob(pending.pos, pending.dur);
   const target = pending?.pos ?? resume.hint?.pos;
   startPrimed = target !== undefined;

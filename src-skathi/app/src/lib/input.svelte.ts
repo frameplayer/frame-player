@@ -498,6 +498,9 @@ function onDemoWheel(e: WheelEvent) {
 
 export function onWheel(e: WheelEvent) {
   if (onboarding.active) return onDemoWheel(e);
+  // A swipe that begins over a menu, or as the speed, never reaches `feed`, and its momentum must
+  // not be taken for the rest of the one before it.
+  if (scrollSource() === 'began') wheel.reset();
   const onSurface = !!(e.target as HTMLElement | null)?.closest(WHEEL_SURFACES);
   // The speed, ahead of everything else: the chosen modifier may include Ctrl
   // (Ctrl+Shift), which below is the zoom.
