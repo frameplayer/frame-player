@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises'
+import { readdir, writeFile } from 'node:fs/promises'
 import type { AstroIntegration } from 'astro'
 import { defineConfig } from 'astro/config'
 import mdx from '@astrojs/mdx'
@@ -30,6 +30,8 @@ function headers(): AstroIntegration {
           '  X-Content-Type-Options: nosniff',
           '  Referrer-Policy: strict-origin-when-cross-origin',
           '  X-Frame-Options: DENY',
+          // A page's address answers with Markdown too, when asked for it (README.md, "What an agent reads").
+          '  Vary: Accept',
           ...(preview ? ['  X-Robots-Tag: noindex, nofollow'] : []),
           /*
             The player's YouTube wrapper is the one page meant to be framed —
@@ -55,6 +57,7 @@ function headers(): AstroIntegration {
           '  ! Link',
           `  Link: <${site.origin}/>; rel="canonical"`,
           '/_astro/*',
+          '  ! Vary',
           '  Cache-Control: public, max-age=31536000, immutable',
           /*
             Everything under /gen carries a hash of the bytes that made it, so a
@@ -63,11 +66,39 @@ function headers(): AstroIntegration {
             hand-placed set, which does not.
           */
           '/gen/*',
+          '  ! Vary',
           '  Cache-Control: public, max-age=31536000, immutable',
           '/img/*',
+          '  ! Vary',
           '  Cache-Control: public, max-age=604800',
         ]
         await writeFile(new URL('_headers', dir), `${lines.join('\n')}\n`)
+      },
+    },
+  }
+}
+
+/**
+ * Pages without a Markdown twin. The rule that sends a request for
+ * `text/markdown` to the twin is kept outside this repository and leaves out
+ * these, the 404 pages aside. A page missing from here would answer such a
+ * request with a 404: give a new page a twin, or add it both here and to the
+ * rule.
+ */
+const WITHOUT_TWIN = ['404', 'ru/404', 'zh/404', 'embed', 'support', 'ru/support', 'zh/support', 'ru/updates', 'zh/updates']
+
+/** Fails the build on a page with neither a twin nor a line in {@link WITHOUT_TWIN}. */
+function twins(): AstroIntegration {
+  return {
+    name: 'site-twins',
+    hooks: {
+      'astro:build:done': async ({ dir }) => {
+        const files = new Set((await readdir(dir, { recursive: true })).map((file) => file.replaceAll('\\', '/')))
+        const lone = [...files]
+          .filter((file) => file.endsWith('.html'))
+          .map((file) => file.slice(0, -'.html'.length))
+          .filter((page) => !files.has(`${page}.md`) && !WITHOUT_TWIN.includes(page))
+        if (lone.length > 0) throw new Error(`no Markdown twin, and not in WITHOUT_TWIN (astro.config.ts): ${lone.join(', ')}`)
       },
     },
   }
@@ -130,7 +161,7 @@ export default defineConfig({
     the canonical link, the sitemap and what the server answers all agree.
   */
   trailingSlash: 'never',
-  integrations: [mdx(), headers(), downloads()],
+  integrations: [mdx(), headers(), twins(), downloads()],
   /*
     The stylesheet is one page's worth and compresses to a few kilobytes; a
     separate request for it only delays the first paint.

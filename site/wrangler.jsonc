@@ -3,37 +3,20 @@
   "name": "frame-player-site",
   "compatibility_date": "2026-09-01",
   /*
-    The worker sits in front of the documents only, to answer a request for
-    `text/markdown` with the page's Markdown twin (worker/index.ts). Everything
-    with an extension — the hashed bundles, the pictures, the manifests — is
-    served straight from the CDN and never wakes it.
+    The worker runs for the three kinds of address that are not files
+    (worker/index.ts). The pages are not among them on purpose: a worker over
+    the account's limit fails, and static assets do not.
 
-    Its other job is `/s/*`, the page counter's own address (src/analytics.ts).
-    `/s/script.js` has an extension, and a negative pattern wins over a positive
-    one, so the exclusions name the extensions the site serves (`.js` lives only
-    under `/_astro`) rather than `!/*.*`, which would hand the counter's script
-    to the CDN as a 404.
-
-    A Markdown twin at its own address is a file too: the `Link` that names its
-    page as the canonical one is in `_headers` (astro.config.ts).
+    A request that asks a page for `text/markdown` gets the page's twin from a
+    URL rewrite rule of the zone, which turns the path into the twin's before
+    it gets here (README.md, "What an agent reads").
   */
   "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": [
-      "/*",
-      "!/_astro/*",
-      "!/gen/*",
-      "!/og/*",
-      "!/*.html",
-      "!/*.txt",
-      "!/*.md",
-      "!/*.xml",
-      "!/*.png",
-      "!/*.svg"
-    ]
+    "run_worker_first": ["/api/*", "/s/*", "/download/*"]
   },
   "routes": [{ "pattern": "frameplayer.app", "custom_domain": true }],
   /*

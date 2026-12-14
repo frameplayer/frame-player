@@ -1,25 +1,17 @@
 /**
- * Content negotiation in front of the static site: a request that asks for
- * `text/markdown` gets Markdown, everything else gets the page.
+ * The addresses of the site that are not files. Everything else — the pages,
+ * their Markdown twins, the pictures — is served by the static assets without
+ * running this worker (`run_worker_first` in wrangler.jsonc), so the pages stay
+ * up, and cost nothing, when the account is over its limit for workers.
  *
- * This is Cloudflare's "Markdown for Agents" without Cloudflare's plan for it.
- * The Markdown is not converted at the edge — it is built with the site
- * (`src/pages/[...slug].md.ts`), so what an agent reads is the page's own
- * source rather than a rendering of its markup, and `/llms.txt` lists it.
- *
- * Everything else is served by the assets binding exactly as before. Only the
- * document routes run this worker at all (`run_worker_first` in
- * wrangler.jsonc); `/_astro/*`, `/gen/*` and the rest never leave the CDN.
- *
- * Its second job is `/s/*`, the page counter's own address (src/analytics.ts),
- * which it forwards to Rybbit — see {@link counter}. Its third is the
- * installation count: `/api/install` goes to the counter worker and
- * `/api/installs` says the current number — see {@link installs}. Its
- * fourth is `/api/feedback`, a report or a request sent from the player, which
- * goes to the feedback worker — see {@link feedback}. Its fifth is where a
- * download comes from: `/download/*` redirects to the GitHub Release or the
- * update bucket by the visitor's country, and `/api/update-source` tells the
- * v2 player the same choice — see {@link download} and {@link updateSource}.
+ * `/s/*` is the page counter's own address (src/analytics.ts), forwarded to
+ * Rybbit — see {@link counter}. `/api/install` goes to the installation
+ * counter and `/api/installs` says the current number — see {@link installs}.
+ * `/api/feedback` is a report or a request sent from the player, which goes to
+ * the feedback worker — see {@link feedback}. `/download/*` redirects to the
+ * GitHub Release or the update bucket by the visitor's country, and
+ * `/api/update-source` tells the v2 player the same choice — see
+ * {@link download} and {@link updateSource}.
  */
 import { ANALYTICS_PREFIX, RYBBIT_UPSTREAM } from '../src/analytics.ts'
 import { INSTALLS_PATH, readInstalls } from '../src/installs.ts'
@@ -317,43 +309,6 @@ async function feedback(request: Request, env: Env): Promise<Response> {
   })
 }
 
-/**
- * Does this request want Markdown more than it wants a page?
- *
- * The header is a list with quality values, so the answer is a comparison and
- * not a substring search: a browser sends `text/html,…;q=0.9,*\/*;q=0.8` and
- * must never be handed Markdown, while an agent sending `text/markdown` — or
- * `text/markdown, text/html;q=0.5` — must be.
- */
-function wantsMarkdown(accept: string): boolean {
-  let markdown = 0
-  let html = 0
-  for (const part of accept.split(',')) {
-    const [type = '', ...params] = part.trim().split(';')
-    const q = Number(params.find((p) => p.trim().startsWith('q='))?.split('=')[1] ?? '1')
-    const quality = Number.isFinite(q) ? q : 0
-    const name = type.trim().toLowerCase()
-    if (name === 'text/markdown') markdown = Math.max(markdown, quality)
-    if (name === 'text/html' || name === 'application/xhtml+xml') html = Math.max(html, quality)
-  }
-  return markdown > 0 && markdown >= html
-}
-
-/**
- * The Markdown twin of a document address, or null for a path that has none.
- *
- * Only a page's one address has a twin. `/page/`, `//page` and `/index` go on
- * to the assets, which redirect them to it: answered here, they would name
- * themselves canonical, and `new URL('//page.md', url)` reads `page.md` as a
- * host, so the answer would be another page.
- */
-function twinOf(pathname: string): string | null {
-  if (pathname !== '/' && /\/\/|\/$|\/index$/.test(pathname)) return null
-  if (pathname === '/') return '/index.md'
-  if (/\.[a-z0-9]+$/i.test(pathname)) return null
-  return `${pathname}.md`
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
@@ -367,33 +322,7 @@ export default {
       if (redirect) return redirect
     }
 
-    /* `url.origin` is the site's own name on the mirror too: the mirror
-       forwards under it rather than its own, so a canonical link, a redirect
-       from the assets and everything else built from the request keep naming
-       the site. */
-
-    if ((request.method === 'GET' || request.method === 'HEAD') && wantsMarkdown(request.headers.get('accept') ?? '')) {
-      const twin = twinOf(url.pathname)
-      if (twin) {
-        const markdown = await env.ASSETS.fetch(new URL(twin, url))
-        // A page with no twin falls through to the page itself rather than 404.
-        if (markdown.ok) {
-          const headers = new Headers(markdown.headers)
-          headers.set('content-type', 'text/markdown; charset=utf-8')
-          headers.set('vary', 'Accept')
-          // The page is the canonical address; this is one representation of it.
-          headers.set('link', `<${url.origin}${url.pathname}>; rel="canonical"`)
-          return new Response(markdown.body, { status: 200, headers })
-        }
-      }
-    }
-
-    const response = await env.ASSETS.fetch(request)
-    /* The same address now answers with two kinds of thing, so every cache
-       between here and the reader has to key on what was asked for. */
-    const headers = new Headers(response.headers)
-    const vary = headers.get('vary')
-    headers.set('vary', vary && !/\baccept\b/i.test(vary) ? `${vary}, Accept` : 'Accept')
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    // An address with no file behind it may still arrive here: the assets answer with the 404 page.
+    return env.ASSETS.fetch(request)
   },
 }

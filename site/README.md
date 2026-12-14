@@ -311,21 +311,24 @@ under the heading, the lede, the source address and the date the page was last
 checked. `/llms.txt` is the index of those — the llms.txt convention, generated
 like the sitemap, so a new page appears in it by existing.
 
-The same address answers with either, by content negotiation:
-`worker/index.ts` is a worker in front of the assets that hands back the
-Markdown twin when the request asks for `text/markdown` at least as strongly as
-for `text/html`, and the page otherwise, with `Vary: Accept` on both. That is
-Cloudflare's "Markdown for Agents" without its plan: the Markdown is built with
-the site rather than converted at the edge, so what an agent reads is the
-page's own source. `run_worker_first` in `wrangler.jsonc` keeps everything with
-an extension — the hashed bundles, the pictures — on the CDN, where the worker
-never sees it, except `.md`: a twin fetched at its own address goes out with
-`Link: <page>; rel="canonical"`, because the page's head links to it and
-without that header a search engine finds a second copy of every page. Only a
-page's one address is negotiated: `/page/`, `//page` and `/index` redirect to it
-whatever was asked for.
+The same address answers with either. A URL rewrite rule of the zone turns a
+page's path into its twin's (`/` into `/index.md`, any other page into itself
+plus `.md`) when `Accept` names `text/markdown`, before the request reaches the
+site, and both go out with `Vary: Accept`. That is Cloudflare's "Markdown for
+Agents" without its plan: the Markdown is built with the site rather than
+converted at the edge, so what an agent reads is the page's own source. The rule
+is kept with the owner's infrastructure, not here, so a preview and a local run
+serve the twins at their own addresses only. It leaves out the pages that have no
+twin, and the build fails on a page that has none and is not in `WITHOUT_TWIN`
+(`astro.config.ts`): a new one goes into both lists or gets a twin. A twin goes
+out with `Link: <page>; rel="canonical"`, because the page's head links to it
+and without that header a search engine finds a second copy of every page.
 
-The same worker is the page counter's address. Visits are counted by
+No page runs a worker. `run_worker_first` in `wrangler.jsonc` names the only
+addresses that do — `/api/*`, `/s/*`, `/download/*` — so over the account's limit
+for workers the site still opens, with the installation count of its last build.
+
+`worker/index.ts` is the page counter's address. Visits are counted by
 [Rybbit](https://rybbit.com) — no cookies, nothing written to the device — and
 the script and its events go through `/s/*` on this domain rather than to
 Rybbit's host: `src/analytics.ts` holds the site id, `Analytics.astro` puts the
