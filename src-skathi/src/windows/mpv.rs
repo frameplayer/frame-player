@@ -614,7 +614,9 @@ const FORMAT_NODE: c_int = 6;
 type Handle = *mut c_void;
 
 struct Api {
-    _lib: libloading::Library,
+    /// Never unloaded: a thread libmpv has detached can still be on its way out when `terminate_destroy`
+    /// returns, and Windows takes the code from under it (an access violation as the player closes).
+    _lib: std::mem::ManuallyDrop<libloading::Library>,
     create: unsafe extern "C" fn() -> Handle,
     initialize: unsafe extern "C" fn(Handle) -> c_int,
     terminate_destroy: unsafe extern "C" fn(Handle),
@@ -713,7 +715,7 @@ impl Api {
                 render_report_swap: sym!("mpv_render_context_report_swap"),
                 render_get_info: sym!("mpv_render_context_get_info"),
                 render_free: sym!("mpv_render_context_free"),
-                _lib: lib,
+                _lib: std::mem::ManuallyDrop::new(lib),
             })
         }
     }
