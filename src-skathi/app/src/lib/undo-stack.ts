@@ -151,6 +151,11 @@ export class UndoStack<P extends { id: string }> {
     this.future = this.future.filter(keep);
   }
 
+  /** Every film the list keeps. */
+  films(): P[] {
+    return [...this.past, ...this.future].flatMap((e) => (e.kind === 'film' ? [e.from, e.to] : []));
+  }
+
   clear() {
     this.past = [];
     this.future = [];

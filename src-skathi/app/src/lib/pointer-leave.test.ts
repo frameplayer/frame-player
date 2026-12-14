@@ -114,6 +114,15 @@ describe('PointerAway', () => {
     expect(gone).toHaveBeenCalledTimes(1);
   });
 
+  it('is called off by a press that comes while it waits', () => {
+    const { gone, away, wait } = rig();
+    expect(away.moved(edge, full, true)).toBe(true);
+    wait(100);
+    away.seen(mouse(1));
+    wait(1000);
+    expect(gone).not.toHaveBeenCalled();
+  });
+
   it('stays for a finger', () => {
     const { gone, away, wait } = rig();
     away.seen({ buttons: 0, pointerType: 'touch' });

@@ -88,9 +88,11 @@ import { setLocale } from './i18n.svelte';
 import { osd } from './osd.svelte';
 import { jumpToChapter, seekBy, seekFraction, seekToTime } from './playback.svelte';
 import { beginOpen, initPlayer, loadFiles, player } from './player.svelte';
-import { endScrub, issueSeek, scrubBy } from './seek.svelte';
+import { endScrub, issueSeek, onSeekCancel, onSeekDown, onSeekMove, scrubBy, seek } from './seek.svelte';
+import { playlist, queueChosen } from './playlist.svelte';
 import { redo, undo } from './undo';
-import { notTheViewers, noteFilmUp, undoStack } from './undo-log';
+import { sourceId } from './source';
+import { notTheViewers, noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, undoForgets, undoStack } from './undo-log';
 
 initPlayer(playerHooks);
 setLocale('en');
@@ -188,6 +190,53 @@ describe('undoing a seek', () => {
     endScrub();
     undo();
     expect(osd()?.text).toBe('Nothing to undo');
+  });
+
+  it('writes down where a press in an A–B loop went, the mirror still behind', () => {
+    player.loopA = 10;
+    player.loopB = 20;
+    player.timePos = 19;
+    seekBy(5);
+    seekBy(5);
+    player.loopA = player.loopB = null;
+    expect(seeks()).toEqual(['seek 14 absolute+exact', 'seek 14 absolute+exact']);
+    land(14);
+    undo();
+    expect(seeks()).toEqual(['seek 19 absolute+exact']);
+  });
+
+  it('takes back a cancelled drag whose preview landed after it', async () => {
+    const bar = {
+      setPointerCapture() {},
+      releasePointerCapture() {},
+      matches: () => false,
+      querySelector: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 10, right: 100, bottom: 10 }),
+    };
+    seek.wrapEl = bar as unknown as HTMLElement;
+    const at = (clientX: number) => ({ clientX, clientY: 5, pointerId: 1, button: 0, currentTarget: bar }) as unknown as PointerEvent;
+    onSeekDown(at(50));
+    onSeekMove(at(60));
+    onSeekCancel();
+    expect(undoStack.size.past).toBe(0);
+    await vi.advanceTimersByTimeAsync(3000);
+    seek.wrapEl = null;
+    expect(undoStack.size.past).toBe(1);
+    undo();
+    expect(Number(seeks().at(-1)!.split(' ')[1])).toBeCloseTo(100, 0);
+  });
+
+  it('keeps out of a cast queue that is between two films', () => {
+    seekFraction(50);
+    cast.state = 'playing';
+    cast.active = true;
+    cast.following = 1;
+    sent.length = 0;
+    seekToTime(1000);
+    undo();
+    cast.following = 0;
+    cast.active = false;
+    expect(undoStack.size).toEqual({ past: 1, future: 0 });
   });
 
   it('knows a chapter and a skip, and not a seek nobody made', () => {
@@ -350,6 +399,48 @@ describe('undoing another film opened', () => {
     expect(undoStack.size.past).toBe(0);
   });
 
+  it('forgets a film on its way into the list, and one kept in the queue of another', async () => {
+    const run = beginOpen();
+    noteFilmLeaving(run);
+    clearRecent();
+    noteFilmOpened([B], run);
+    expect(undoStack.size.past).toBe(0);
+
+    playlist.entries = [B, A].map((path, index) => ({ index, path, title: path, named: false }));
+    undoStack.film(
+      { id: B, path: B, title: 'b', pos: 1, dur: 10, paused: false, queue: [B, A], magnet: null, announcement: false },
+      { id: 'c', path: 'c', title: 'c', pos: 1, dur: 10, paused: false, queue: null, magnet: null, announcement: false },
+    );
+    undoForgets((id) => id === sourceId(A));
+    expect(undoStack.films()[0].queue).toEqual([B]);
+  });
+
+  it('keeps the newer of two opens', async () => {
+    const first = loadFiles([B]);
+    const second = loadFiles(['/films/c.mkv']);
+    await Promise.all([first, second]);
+    await settle();
+    expect(undoStack.films().map((f) => f.path)).toEqual([A, '/films/c.mkv']);
+  });
+
+  it('leaves the film it replaced a redo away when mpv cannot open the one before', async () => {
+    await loadFiles([B]);
+    await settle();
+    player.timePos = 40;
+    load = () => {
+      player.filePath = null;
+      player.filename = null;
+      noteFilmFailed();
+    };
+    undo();
+    await settle();
+    load = (path) => up(path, Number(props.start) || 0);
+    redo();
+    await settle();
+    expect(player.filePath).toBe(B);
+    expect(player.timePos).toBeCloseTo(40, 0);
+  });
+
   describe('from a torrent', () => {
     const HASH = 'a'.repeat(40);
     const URL = `http://127.0.0.1:1/t/${HASH}/0/film.mkv`;
@@ -382,7 +473,20 @@ describe('undoing another film opened', () => {
       expect(added).toHaveLength(1);
       expect(player.filePath).toBe(URL);
       expect(sent).toContain('start 700');
-      expect(JSON.stringify({ ...localStorage })).not.toContain(HASH);
+      const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!));
+      expect(stored.join('\n')).not.toContain(HASH);
+    });
+
+    it('finds one again that was left before it came up', async () => {
+      const { torrent } = await import('./torrent.svelte');
+      torrent.info = info as unknown as typeof torrent.info;
+      load = () => {
+        player.filePath = null;
+        player.filename = null;
+      };
+      await loadFiles([URL]);
+      torrent.info = null;
+      expect(undoStack.films().at(-1)?.magnet).toContain(HASH);
     });
 
     it('leaves the film playing when nobody has it', async () => {
@@ -399,7 +503,6 @@ describe('undoing another film opened', () => {
   });
 
   it('gives back a queue that was chosen', async () => {
-    const { playlist } = await import('./playlist.svelte');
     await loadFiles([A, B]);
     await settle();
     playlist.entries = [A, B].map((path, index) => ({ index, path, title: path, named: false }));
@@ -409,5 +512,17 @@ describe('undoing another film opened', () => {
     undo();
     await settle();
     expect(sent.filter((s) => s.startsWith('loadfile'))).toEqual([`loadfile ${A}`, `loadfile ${B} append`]);
+  });
+
+  it('gives back the whole of a long one, and stops once another open has the list', async () => {
+    const many = Array.from({ length: 301 }, (_, i) => `/films/${i}.mkv`);
+    await queueChosen(many, many[0], beginOpen());
+    expect(sent.filter((s) => s.endsWith(' append'))).toHaveLength(300);
+    sent.length = 0;
+    const run = beginOpen();
+    const queueing = queueChosen(many, many[0], run);
+    beginOpen();
+    await queueing;
+    expect(sent.filter((s) => s.endsWith(' append')).length).toBeLessThan(3);
   });
 });

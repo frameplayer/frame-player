@@ -250,6 +250,8 @@ export class WheelGesture {
   /// It may move the picture: zoomed in, and no Shift, when it began. Asked
   /// once, so that zooming in during a swipe does not turn its rest into a pan.
   private pans = false;
+  /// The pointer is over the seekbar or the volume slider.
+  private control = false;
 
   reset() {
     this.channel = null;
@@ -259,6 +261,7 @@ export class WheelGesture {
     this.fingers = false;
     this.down = false;
     this.pans = false;
+    this.control = false;
   }
 
   /// No event for a while: the end of a gesture, unless fingers rest on the
@@ -270,19 +273,21 @@ export class WheelGesture {
   /// The host says the fingers left the trackpad. A gesture whose events say
   /// what they came from holds its meaning through the momentum that follows;
   /// the next one begins with its own event.
+  /// The last of its own may have gone elsewhere (a menu under the pointer), so `idle` may end it now.
   lifted() {
+    this.down = false;
     if (!this.fingers) this.reset();
   }
 
   /**
    * `zoomed`: the picture is zoomed in and the pointer is over it, so fingers
-   * may move it.
+   * may move it. `control`: it is over the seekbar or the volume slider, whose wheel it then is.
    *
    * `feel` says which axes the system turned around and how fast each is.
    * `notchSeconds` is how far one notch seeks. `canSeek` is false with nothing
    * to seek in — the gesture still locks, so it does not turn into volume.
    */
-  feed(e: WheelInput, mode: WheelMode, notchSeconds: number, feel: WheelFeel, canSeek: boolean, zoomed = false): WheelResult {
+  feed(e: WheelInput, mode: WheelMode, notchSeconds: number, feel: WheelFeel, canSeek: boolean, zoomed = false, control = false): WheelResult {
     const scale = unitScale(e.deltaMode);
     const fingers = fromFingers(e);
     // Fingers put down anew, or another device: another gesture.
@@ -295,24 +300,26 @@ export class WheelGesture {
       this.pans = fingers && zoomed && !e.shiftKey;
     }
     this.down = e.source === 'began' || e.source === 'moved';
-    const shifted = mode === 'zoom' ? e.shiftKey : shiftedOf(e);
+    const shifted = mode === 'zoom' || this.pans ? e.shiftKey : shiftedOf(e);
     // Shift going down — or coming back up — part-way through a gesture is an
     // explicit ask rather than the diagonal noise the lock exists for, so it
     // re-decides the channel instead of waiting the gesture out. The
     // accumulator goes with it, or the fraction of a second already collected
     // lands as volume, and the other way round. The mode changing is the same
     // kind of ask: the pointer crossing onto the seekbar or the volume slider.
-    // Neither touches a pan, whose rest would become volume, nor momentum,
-    // which no hand is on.
-    const held = this.channel === 'pan' || (this.channel !== null && e.source === 'momentum');
-    if (!held && (shifted !== this.shifted || mode !== this.mode)) {
+    // None of them touches momentum, which no hand is on, and the setting or the
+    // zoom changing under a pan does not turn its rest into volume.
+    const held = this.channel !== null && e.source === 'momentum';
+    const asked = shifted !== this.shifted || control !== this.control;
+    if (!held && (asked || (mode !== this.mode && this.channel !== 'pan'))) {
       this.shifted = shifted;
       this.mode = mode;
+      this.control = control;
       this.channel = null;
       this.accum = 0;
     }
     if (this.channel === null) {
-      this.channel = wheelChannel(e, mode, this.pans);
+      this.channel = wheelChannel(e, mode, this.pans && !control);
       if (this.channel === null) return null;
     }
 

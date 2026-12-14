@@ -1105,7 +1105,7 @@ export async function reopenSource(
         }
       }
       if (!(await loadFiles([src.path], run, true))) return 'overtaken';
-      if (src.queue && !run.stale) await queueChosen(src.queue, src.path);
+      if (src.queue && !run.stale) await queueChosen(src.queue, src.path, run);
       return 'opened';
     }
     const magnet = src.magnet ?? rememberedTorrent(ref.infoHash)?.magnet;

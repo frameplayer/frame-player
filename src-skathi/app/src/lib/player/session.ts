@@ -51,13 +51,15 @@ export type PlayerHooks = {
   /// and gestures can stand down and the UI can pre-fill what it already knows
   /// about that file. Awaited: the page uses it to set load-time mpv options
   /// (`start`), which must land before the loadfile command.
-  beforeLoad?: (path: string) => void | Promise<void>;
+  beforeLoad?: (path: string, run: Attempt) => void | Promise<void>;
+  /// The videos are about to be handed to mpv, in the same step as the command: the open `run`
+  /// (`beginOpen`) is still the newest here, which after the waits that follow it may not be.
+  handingOver?: (videos: string[], run: Attempt) => void;
   /// After the videos of a drop have been handed to mpv, with the list that was
   /// opened. The queue-the-folder rule hangs off this rather than off
   /// `loadFiles` itself, because this module must not know that a playlist
-  /// module exists — the dependency runs the other way. `run` is the open they
-  /// belong to (`beginOpen`).
-  filesOpened?: (videos: string[], run: Attempt) => void;
+  /// module exists — the dependency runs the other way.
+  filesOpened?: (videos: string[]) => void;
   /// mpv gave up on the file it was opening.
   loadFailed?: () => void;
   /// A `.torrent` file was opened. mpv never sees it — the torrent client does —
@@ -550,7 +552,7 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
   if (mine.stale) return false;
   // The poster of the file being replaced, from its picture (before-close.ts).
   if (player.hasFile) await beforeClose();
-  await hooks.beforeLoad?.(videos[0]);
+  await hooks.beforeLoad?.(videos[0], mine);
   if (mine.stale) return false;
   // A link may be a web page's, which only yt-dlp opens: its path reaches mpv
   // first. Started with mpv's creation, so this is a wait only for a link opened
@@ -571,12 +573,13 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
     },
   ].slice(-LOADS_KEPT);
   noteSubmitted(videos[0], mine);
+  hooks.handingOver?.(videos, mine);
   await command('loadfile', [videos[0]]);
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);
   }
   await setProperty('pause', false);
-  hooks.filesOpened?.(videos, mine);
+  hooks.filesOpened?.(videos);
   return true;
 }
 

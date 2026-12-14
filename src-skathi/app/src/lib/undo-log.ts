@@ -64,6 +64,8 @@ function reported(): number {
 export function whereNow(): Origin | null {
   const path = player.filePath;
   if (!player.hasFile || !path || isDemoSource(path)) return null;
+  // The queue moves on under a cast: mpv has the next film already and the television the last one.
+  if (cast.remote && cast.following > 0) return null;
   if (!((cast.remote ? cast.duration : player.duration) > 0)) return null;
   const id = sourceId(path);
   const now = performance.now();
@@ -113,8 +115,11 @@ let opened = 0;
 let up: { path: string; magnet: string | null } | null = null;
 /// A film was handed to mpv and has not come up.
 let waiting = false;
-/// The film being replaced, as it was when the open began.
-let leaving: { film: Film | null; opened: number } | null = null;
+/// Opens mpv gave up on, counted.
+let failed = 0;
+/// The film being replaced, as it was when the open `run` began. The newest open's alone: an older
+/// one that is overtaken reaches mpv no more.
+let leaving: { run: Attempt; film: Film | null; opened: number } | null = null;
 
 /// Opens that are not the viewer's choice of a film: the room's.
 const notViewers = new WeakSet<Attempt>();
@@ -155,18 +160,18 @@ function filmNow(): Film | null {
 }
 
 /** A film is about to be replaced (`beforeLoad`): before the queue, the cast or the position go. */
-export function noteFilmLeaving() {
-  leaving = { film: filmNow(), opened };
+export function noteFilmLeaving(run: Attempt) {
+  leaving = { run, film: filmNow(), opened };
 }
 
 /**
- * The film of the open `run` was handed to mpv (`filesOpened`), so the one before it is gone.
+ * The film of the open `run` is being handed to mpv (`handingOver`), so the one before it is gone.
  *
  * Opened over a film it is an entry. Opened over nothing, or by the room, it is a new beginning:
  * what came before is not "the film before this one" any more.
  */
 export function noteFilmOpened(videos: string[], run: Attempt) {
-  const was = leaving;
+  const was = leaving?.run === run ? leaving : null;
   leaving = null;
   const missed = waiting;
   waiting = was !== null && opened === was.opened;
@@ -184,7 +189,8 @@ export function noteFilmOpened(videos: string[], run: Attempt) {
     dur: 0,
     paused: false,
     queue: videos.length > 1 ? [...videos] : null,
-    magnet: null,
+    // Already known, and this film may be left before it comes up.
+    magnet: magnetOf(path),
     announcement: isAnnouncementSource(path),
   };
   if (was?.film?.id === to.id) return;
@@ -202,12 +208,37 @@ export function noteFilmUp() {
   heading = null;
   const path = player.filePath;
   if (!path) return;
+  up = { path, magnet: magnetOf(path) };
+}
+
+/// The magnet of the torrent open now, when `path` is a file of it.
+function magnetOf(path: string): string | null {
   const ref = parseTorrentUrl(path);
   const info = torrent.info;
-  up = {
-    path,
-    magnet: ref && info?.info_hash.toLowerCase() === ref.infoHash ? magnetFor(info.info_hash, info.name, info.trackers) : null,
-  };
+  return ref && info?.info_hash.toLowerCase() === ref.infoHash ? magnetFor(info.info_hash, info.name, info.trackers) : null;
+}
+
+/** mpv gave up on the file it was opening. */
+export function noteFilmFailed() {
+  failed++;
+}
+
+export const filmFailures = () => failed;
+
+/**
+ * The history forgot these sources, or everything (null): so does undo, a film on its way into the
+ * list included. A queue kept with another film loses them and stays.
+ */
+export function undoForgets(matches: ((id: string) => boolean) | null) {
+  if (leaving?.film && (!matches || matches(leaving.film.id))) leaving.film = null;
+  if (!matches) {
+    undoStack.clear();
+    return;
+  }
+  undoStack.drop(matches);
+  for (const film of [...undoStack.films(), leaving?.film]) {
+    if (film?.queue) film.queue = film.queue.filter((path) => !matches(sourceId(path)));
+  }
 }
 
 /** The viewer went back to the start screen: nothing plays for undo to take back. */

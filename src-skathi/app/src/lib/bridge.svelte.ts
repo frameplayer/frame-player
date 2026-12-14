@@ -64,7 +64,7 @@ import { syncNoteFileLoaded, syncNoteLoadFailed, syncNoteLoadStarting, syncNoteP
 import { noteFileOpened, notePlaying } from './skip-detect.svelte';
 import { maybeStartThumbs } from './thumbs.svelte';
 import { playlistReordered, slideTitle, title } from './title.svelte';
-import { noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
+import { noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
 import { upNextFileLoaded } from './up-next';
 import { attachTorrentSubtitles, releaseTorrent, torrent } from './torrent.svelte';
 import { applyTiming, restoreTrackChoice } from './tracks.svelte';
@@ -109,9 +109,9 @@ function releaseUnlessReplaced(hash: string) {
 
 /// What `initPlayer` is handed: the page's side of every mpv event.
 export const playerHooks: PlayerHooks = {
-  beforeLoad: async (path) => {
+  beforeLoad: async (path, run) => {
     // First: the lines below let go of the queue and end the cast it reads.
-    noteFilmLeaving();
+    noteFilmLeaving(run);
     demoGivesWay();
     // Whatever opens now replaces mpv's playlist: the queued folder's look
     // must not write into the new one (`filesOpened` watches again for one file).
@@ -142,10 +142,10 @@ export const playerHooks: PlayerHooks = {
   },
   property: onPlayerProperty,
   fileLoaded: onFileLoaded,
+  handingOver: noteFilmOpened,
   // Opening ONE file queues the rest of its folder; opening several is an
   // explicit selection and is left exactly as it was given.
-  filesOpened: (videos, run) => {
-    noteFilmOpened(videos, run);
+  filesOpened: (videos) => {
     if (videos.length === 1) void queueFolder(videos[0]);
     else {
       forgetFolder();
@@ -160,6 +160,7 @@ export const playerHooks: PlayerHooks = {
     // viewer's own, the way back to the room's film is run once the failure
     // has been said (`syncNoteLoadFailed`).
     const backToRoom = syncNoteLoadFailed(opening.attempting);
+    noteFilmFailed();
     fileOpenFailed();
     if (!demoLoadFailed()) reportLoadFailure(backToRoom ?? undefined);
   },

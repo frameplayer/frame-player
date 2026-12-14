@@ -1286,7 +1286,7 @@ export const en = {
   'set.wheel_seek': 'Seek',
   'set.wheel_zoom': 'Zoom',
   'set.wheel_hint_win': 'With Shift held, the wheel changes the volume, or seeks if it is set to volume. Over the seekbar and the volume slider it always controls those.',
-  'set.wheel_hint_mac': 'With Shift held, the wheel changes the volume, or seeks if it is set to volume. Over the seekbar and the volume slider it always controls those. A two-finger swipe on the trackpad works as the wheel does, and moves the picture once it is zoomed in.',
+  'set.wheel_hint_mac': 'With Shift held, the wheel changes the volume, or seeks if it is set to volume. Over the seekbar and the volume slider it always controls those. A two-finger swipe on the trackpad works as the wheel does, and moves the picture once it is zoomed in. With the wheel set to zoom, only a sideways swipe moves it.',
   'set.speed_wheel': 'Speed with the wheel and a key',
   'set.speed_wheel_off': 'Off',
   'set.speed_wheel_hint': 'The wheel with this key held changes the playback speed. Over the speed on the control bar, the wheel changes it without a key.',

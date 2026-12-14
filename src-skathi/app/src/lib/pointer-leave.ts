@@ -83,6 +83,7 @@ export class PointerAway {
   seen(e: { buttons: number; pointerType: string }) {
     this.held = e.buttons !== 0;
     this.touch = e.pointerType === 'touch';
+    if (this.held) this.cancel();
   }
 
   left(p: Point, f: Frame) {

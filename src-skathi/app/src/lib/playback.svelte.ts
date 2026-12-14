@@ -277,9 +277,10 @@ export function togglePause() {
 export function seekBy(delta: number, precise = false) {
   if (refusedByRoom()) return;
   const origin = whereNow();
+  const landing = origin && !cast.remote ? relativeLanding(origin.pos, delta) : null;
   if (cast.remote) castSeekBy(delta);
   else seekRelative(delta, precise);
-  if (origin) noteSeek(origin, cast.remote ? origin.pos + delta : relativeLanding(origin.pos + delta), 'step');
+  if (origin) noteSeek(origin, landing ?? origin.pos + delta, 'step');
   // The intended landing rather than the observed one: a coarse arrow may land
   // on a keyframe up to a GOP away, and telling the room about *that* would
   // make everyone else's position depend on this machine's codec.

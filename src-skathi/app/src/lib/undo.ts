@@ -11,6 +11,7 @@
 import { setProperty } from '$host/mpv';
 
 import { markAnnouncementSource } from './announce/played';
+import { cast } from './cast/state.svelte';
 import { sayOnceShown } from './endscreen.svelte';
 import { formatTime } from './format';
 import { onRecentCleared, onStoresDropped } from './history.svelte';
@@ -23,13 +24,13 @@ import { beginOpen, player } from './player.svelte';
 import { setPendingResume } from './resume.svelte';
 import { endScrub, seek } from './seek.svelte';
 import { sourceId } from './source';
-import { type Film, restoresFilm, undoStack, whereNow } from './undo-log';
+import { type Film, filmFailures, restoresFilm, undoForgets, undoStack, whereNow } from './undo-log';
 import type { FilmEntry, UndoDir } from './undo-stack';
 
 // What the viewer had forgotten is not to be brought back by a key either: these fire for a card
 // forgotten, a torrent deleted, a folder excluded and a history cleared.
-onStoresDropped((matches) => undoStack.drop(matches));
-onRecentCleared(() => undoStack.clear());
+onStoresDropped((matches) => undoForgets(matches));
+onRecentCleared(() => undoForgets(null));
 
 /// The film undo is bringing back, until it is up. A press meanwhile does nothing: the place it
 /// would start from is neither film's.
@@ -50,6 +51,8 @@ function step(dir: UndoDir) {
   if (bringing && !bringing.stale) return;
   // A held knob is a gesture not finished yet. A scrub has no end but a pause, so it ends here.
   if (seek.dragging) return;
+  // Between two films of a cast's queue there is no one place to go back from.
+  if (cast.remote && cast.following > 0) return;
   endScrub();
   const here = whereNow();
   const entry = undoStack.find(dir, here?.id ?? null);
@@ -71,6 +74,7 @@ function step(dir: UndoDir) {
 async function bringBack(dir: UndoDir, entry: FilmEntry<Film>) {
   const film = dir === 'undo' ? entry.from : entry.to;
   const from = player.filePath;
+  const failures = filmFailures();
   const run = beginOpen();
   bringing = run;
   // The entry moves when the film is handed to mpv (`noteFilmOpened`): until then the one playing
@@ -91,11 +95,12 @@ async function bringBack(dir: UndoDir, entry: FilmEntry<Film>) {
     // paused by `applyResume` before that.
     if (film.paused && !run.stale && player.filePath && isIt(player.filePath)) void setProperty('pause', true);
     const until = Date.now() + UP_WAIT_MS;
-    while (!run.stale && Date.now() < until && whereNow()?.id !== film.id) await new Promise((r) => setTimeout(r, UP_POLL_MS));
+    while (!run.stale && filmFailures() === failures && Date.now() < until && whereNow()?.id !== film.id) await new Promise((r) => setTimeout(r, UP_POLL_MS));
   } finally {
     if (bringing === run) bringing = null;
   }
-  if (run.stale) return;
+  // A film mpv gave up on has been said. The one it replaced is a redo away, where it was left.
+  if (run.stale || filmFailures() !== failures) return;
   void sayOnceShown(from, isIt, () =>
     showOsd(t(dir === 'undo' ? 'osd.undo_film' : 'osd.redo_film', { title: film.title }), film.pos === null ? {} : { sub: formatTime(film.pos) }),
   );

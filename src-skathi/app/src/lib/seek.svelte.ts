@@ -149,6 +149,8 @@ let seekMoved = false;
 /// the gesture begins, since its previews move the position from then on.
 let dragFrom: Origin | null = null;
 let scrubFrom: Origin | null = null;
+/// `dragFrom` of a drag cancelled while a preview was on its way: written down when that lands.
+let cancelledFrom: Origin | null = null;
 
 function seekFrac(e: PointerEvent): number {
   const el = seek.wrapEl ?? (e.currentTarget as HTMLElement);
@@ -349,6 +351,8 @@ function pumpDragSeek(exact: boolean) {
     dragShownAt = target;
     dragShownExact = exact;
     dragInFlight = false;
+    if (cancelledFrom) noteSeek(cancelledFrom, target);
+    cancelledFrom = null;
     const again = dragPending;
     dragPending = false;
     if (again && seek.dragging) pumpDragSeek(wantExact(true));
@@ -460,8 +464,9 @@ export function onSeekUp(e: PointerEvent) {
 export function onSeekCancel() {
   if (!seek.dragging) return;
   seek.dragging = false;
-  // The previews have moved playback all the same.
-  if (dragShownAt !== null) noteSeek(dragFrom, dragShownAt);
+  // The previews have moved playback all the same, one still on its way included.
+  if (dragInFlight) cancelledFrom = dragFrom;
+  else if (dragShownAt !== null) noteSeek(dragFrom, dragShownAt);
   precise = null;
   seek.precise = false;
   seek.preciseOn = false;
@@ -602,9 +607,10 @@ function scrubRange(): { min: number; max: number } {
   return { min: 0, max: player.duration };
 }
 
-/// Where a relative seek aimed at `target` goes.
-export function relativeLanding(target: number): number {
-  return wrapInAbLoop(target) ?? target;
+/// Where `seekRelative(delta)` sent now goes, from `from` (`whereNow`). In an A–B loop it wraps from
+/// mpv's own report, as `seekRelativeNow` does; otherwise mpv adds it to the seek still on its way.
+export function relativeLanding(from: number, delta: number): number {
+  return wrapInAbLoop(player.timePos + delta) ?? from + delta;
 }
 
 function wrapInAbLoop(target: number): number | null {

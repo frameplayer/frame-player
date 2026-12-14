@@ -418,6 +418,8 @@ const WHEEL_SURFACES = '.ctxmenu, .popmenu, .menu, .settings, .settings-backdrop
  */
 export function resetWheelGesture() {
   wheel.lifted();
+  clearTimeout(wheelAxisTimer);
+  wheelAxisTimer = setTimeout(() => wheel.idle(), WHEEL_AXIS_RESET_MS);
   speedWheel.reset();
 }
 
@@ -550,6 +552,7 @@ export function onWheel(e: WheelEvent) {
     feelOf(e),
     player.hasFile && player.duration > 0,
     zooms && over === null && isZoomed(),
+    over !== null,
   );
   if (!r) return;
   // A seek, a zoom or a pan can still come out while casting, from a gesture

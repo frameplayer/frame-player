@@ -257,12 +257,33 @@ describe('two fingers over a zoomed picture', () => {
     const g = new WheelGesture();
     swipe(g, at('began', 0, 10));
     expect(swipe(g, at('moved', 0, 10), 'volume', false)).toEqual({ pan: { x: 0, y: -10 } });
-    expect(swipe(g, at('moved', 0, 10, true), 'seek')).toEqual({ pan: { x: 0, y: -10 } });
+    expect(swipe(g, at('moved', 0, 10), 'seek', false)).toEqual({ pan: { x: 0, y: -10 } });
     swipe(g, at('ended', 0, 0));
     g.lifted();
     expect(swipe(g, at('momentum', 0, 60), 'zoom', false)).toEqual({ pan: { x: 0, y: -60 } });
     // The next swipe is asked afresh.
     expect(swipe(g, at('began', 0, 100), 'volume', false)).toEqual({ volume: 5 });
+  });
+
+  it('become the volume when Shift goes down or the pointer comes onto a control, and the pan again after', () => {
+    const g = new WheelGesture();
+    swipe(g, at('began', -30, 2), 'zoom');
+    expect(swipe(g, at('moved', 0, 100, true), 'zoom')).toEqual({ volume: 5 });
+    expect(swipe(g, at('moved', -30, 2), 'zoom')).toEqual({ pan: { x: 30, y: -2 } });
+    expect(g.feed(at('moved', 0, 100), 'volume', 5, MAC, true, false, true)).toEqual({ volume: 5 });
+    const v = new WheelGesture();
+    swipe(v, at('began', 0, 10));
+    // The same mode as the setting's: the control itself is what asks.
+    expect(v.feed(at('moved', 0, 100), 'volume', 5, MAC, true, false, true)).toEqual({ volume: 5 });
+  });
+
+  it('end where the fingers lift over a menu, whose events come to nobody here', () => {
+    const g = new WheelGesture();
+    swipe(g, at('began', 0, 10));
+    g.lifted();
+    expect(g.channel).toBe('pan');
+    g.idle();
+    expect(swipe(g, at('momentum', 0, 60))).toBeNull();
   });
 
   it('do not start moving it in the middle of a swipe that was the volume', () => {
