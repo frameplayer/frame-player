@@ -54,18 +54,19 @@ License alone. One file of glslang (macOS) is: the parser Bison generated, under
 distributed under any terms as part of a larger work that is not a parser
 generator, so it places no GPL obligation on what links it.
 
-**Frame Player's own assets.** The backdrop and the music of the first-run setup
-(`shaders/onboarding-sun.glsl`, `shaders/onboarding-ambience.ogg`) are original
+**Frame Player's own assets.** The music of the first-run setup and the plain sun
+behind it (`shaders/onboarding-ambience.ogg`, `shaders/onboarding-sun*.glsl`) are original
 works of the Frame Player project, made for it and carrying nobody else's
 material: the picture is drawn by the shader, the music was synthesised by a
 program written for the purpose, from no recording and no sample. Both are
-under the application's own license.
+under the application's own license. The star shown there first is a clip rendered
+from somebody else's shader: skathi-shader-collections, below.
 
 ---
 
 ## Contents
 
-- [Native components](#native-components) (48)
+- [Native components](#native-components) (49)
 - [Windows](#windows)
 - [Rust crates](#rust-crates) (704)
 - [JavaScript packages](#javascript-packages) (2)
@@ -127,6 +128,7 @@ under the application's own license.
 | ArtCNN | MIT | [github.com/Artoriuz/ArtCNN](https://github.com/Artoriuz/ArtCNN) |
 | Anime4K | MIT | [github.com/bloc97/Anime4K](https://github.com/bloc97/Anime4K) |
 | nlmeans.glsl | LGPL-2.1-or-later | [github.com/AN3223/dotfiles](https://github.com/AN3223/dotfiles) |
+| skathi-shader-collections (star) | MIT | [github.com/argon-chat/skathi-shader-collections](https://github.com/argon-chat/skathi-shader-collections) |
 
 Notes on individual components:
 
@@ -171,6 +173,7 @@ Notes on individual components:
 - **ArtCNN** — The "video" upscaler (src-skathi/app/src/lib/upscale.svelte.ts): GLSL/ArtCNN_C4F16_DS.glsl, shipped verbatim as src-skathi/shaders/ArtCNN_C4F16_DS.glsl from commit 0837e5326e710f49e2ab0a8d995da0708047442e. A shader mpv compiles at run time rather than a library, hence no `libs`; its own copy of the MIT notice is at the top of the file.
 - **Anime4K** — The "anime" and "strong" upscalers (src-skathi/app/src/lib/upscale.svelte.ts): glsl/Upscale/Anime4K_Upscale_CNN_x2_M.glsl and glsl/Upscale/Anime4K_Upscale_GAN_x2_M.glsl, shipped verbatim under the same names in src-skathi/shaders/ from commit 7684e9586f8dcc738af08a1cdceb024cc184f426. Shaders rather than libraries, hence no `libs`; each carries its own copy of the MIT notice at the top.
 - **nlmeans.glsl** — The grain filter that follows a driver upscaler (src-skathi/app/src/lib/upscale.svelte.ts): .config/mpv/shaders/nlmeans.glsl, shipped verbatim as src-skathi/shaders/nlmeans.glsl from commit bd8864ff. Beside it src-skathi/shaders/nlmeans-rgb.glsl, the same file with one change, stated at its top: each `//!HOOK LUMA` + `//!HOOK CHROMA` pair is one `//!HOOK RGB`, for the picture RTX Video HDR hands over as RGB. A shader mpv compiles at run time rather than a library, hence no `libs`; it is a separate file in the player's shaders folder, which anybody may replace with a modified one, and its own copy of the LGPL notice is at the top of the file.
+- **skathi-shader-collections (star)** — The star behind the first-run setup: src-skathi/shaders/onboarding-star.mp4 is a clip rendered from a modified src/shaders/star.slang of commit 420898d (docs/onboarding-star.md says what was changed), and src-skathi/shaders/onboarding-star.glsl draws one layer of it after that file. A clip and a shader rather than a library, hence no `libs`.
 
 ---
 
@@ -9714,6 +9717,34 @@ necessary.  Here is a sample; alter the names:
   Moe Ghoul, President of Vice
 
 That's all there is to it!
+```
+
+### skathi-shader-collections (star)
+
+MIT — <https://github.com/argon-chat/skathi-shader-collections>
+
+```
+MIT License
+
+Copyright (c) 2026 Argon Inc
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### Rust and JavaScript dependencies

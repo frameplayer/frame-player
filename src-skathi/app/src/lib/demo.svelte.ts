@@ -21,7 +21,7 @@ import { windowPictureGate, windowPictureLaidOut, windowPictureShown } from '$ho
 import { command, getProperty } from '$host/mpv';
 
 import { demoAudioGraph, demoFileGraph, type DemoSound } from './demo-audio';
-import { sunArg, sunPicture, type Sun } from './demo-sun';
+import { sunArg, sunPicture, SUN_LEVELS, type Sun } from './demo-sun';
 
 /// The source: libavfilter's `color`, an endless black picture whose size
 /// and frame rate are the backdrop's level (`demo-sun.ts`); the frame rate is
@@ -152,6 +152,9 @@ function laidOut(on: boolean) {
 /// demo: a viewer's own, from their mpv.conf, come back when it ends.
 let saved: { shaders: string; opts: string; keepaspect: string } | null = null;
 
+/// The shader of the sun that needs no clip: what is drawn when the clip does not open.
+let spare: string | null = null;
+
 /// Whether the source now loading was asked for with a sound: what a failure
 /// to open it is answered by.
 let withSound = false;
@@ -267,15 +270,31 @@ export async function demoLoaded() {
  * mpv could not open the demo's source. With a sound in it, the sound is the
  * likeliest reason (the file is gone, this FFmpeg lacks a filter the graph
  * names): the picture is asked for again alone, and nothing is said. Answers
- * whether the failure was taken care of.
+ * whether the failure was taken care of. A clip that does not open either way
+ * gives its place to the sun its shader draws alone.
  */
 export function demoFailed(): boolean {
-  if (!demo.on || !withSound) return false;
+  if (!demo.on) return false;
+  if (!withSound) return drawSpare();
   withSound = false;
   demo.heard = false;
   console.warn('demo: the source with its sound did not open; playing the picture alone');
   void dropGain();
   void command('loadfile', [picture(demo.sun)]).catch(() => {});
+  return true;
+}
+
+function drawSpare(): boolean {
+  if (!demo.sun.clip || !spare) return false;
+  const shader = spare;
+  spare = null;
+  console.warn('demo: the clip did not open; drawing the sun instead');
+  demo.sun = { ...demo.sun, width: 1280, height: 720, clip: '', ...SUN_LEVELS.detail };
+  void (async () => {
+    await command('change-list', ['glsl-shaders', 'clr', '']);
+    await command('change-list', ['glsl-shaders', 'append', shader]);
+    await command('loadfile', [picture(demo.sun)]);
+  })().catch(() => {});
   return true;
 }
 
@@ -285,7 +304,8 @@ export function demoFailed(): boolean {
  * `glsl-shaders` is an option, it outlives the file that set it, and an
  * upscaler left from the last film would run over the sun.
  */
-export async function startDemo(shader: string, opts = '', audioFile: string | null = null) {
+export async function startDemo(shader: string, opts = '', audioFile: string | null = null, without: string | null = null) {
+  spare = without;
   demo.on = true;
   demo.heard = false;
   parked = false;

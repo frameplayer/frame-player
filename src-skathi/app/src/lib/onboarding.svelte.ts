@@ -46,6 +46,7 @@ import {
   stopDemo,
 } from './demo.svelte';
 import { AMBIENCE_FILE } from './demo-audio';
+import { SUN_DETAIL } from './demo-sun';
 import { DEMO_FRAME } from './demo-frame';
 import { locale, t } from './i18n.svelte';
 import { importV1, lookForVersion1, runImport, unwatchVersion1 } from './import-v1.svelte';
@@ -433,6 +434,8 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   // An absolute path on either system (the measuring switch's `shader=`): a drive letter is one too.
   const shader = /^(?:\/|[a-z]:[\\/])/i.test(sun.shader) ? sun.shader : await shaderFile(sun.shader);
   if (!shader) return false;
+  // The clip beside the shaders, and the sun without one should it not open.
+  if (sun.clip && !/^(?:\/|[a-z]:[\\/])/i.test(sun.clip)) demo.sun = { ...sun, clip: (await shaderFile(sun.clip)) ?? '' };
   if (player.hasFile) {
     await backToStart();
     // mpv's word that the file is gone comes after the command's answer: waited for, or the file
@@ -463,7 +466,7 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   if (onboarding.step === 'from') showOrigin();
   dressBar();
   try {
-    await startDemo(shader, `${SUN},sun_fps=${sun.fps}${sun.opts ? `,${sun.opts}` : ''}`, await shaderFile(AMBIENCE_FILE));
+    await startDemo(shader, `${SUN},sun_fps=${sun.fps}${sun.opts ? `,${sun.opts}` : ''}`, await shaderFile(AMBIENCE_FILE), await shaderFile(SUN_DETAIL));
   } catch (e) {
     console.warn('onboarding: the backdrop did not start:', e);
     unwatchVersion1();

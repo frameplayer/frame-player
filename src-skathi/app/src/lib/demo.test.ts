@@ -6,7 +6,9 @@ vi.mock('$host/mpv', async (orig) => ({
   getProperty: vi.fn(async () => ''),
 }));
 
-import { DEMO, demoChapterAt, demoPosition, demoSeek, startDemo } from './demo.svelte';
+import { command } from '$host/mpv';
+import { DEMO, demo, demoChapterAt, demoFailed, demoPosition, demoSeek, startDemo } from './demo.svelte';
+import { sunArg } from './demo-sun';
 
 describe("the demo's playhead", () => {
   it('creeps on from the made-up position', async () => {
@@ -43,5 +45,21 @@ describe("the demo's playhead", () => {
     expect(demoChapterAt(7 * 60 + 5)).toBe(1);
     expect(demoChapterAt(DEMO.position)).toBe(2);
     expect(demoChapterAt(DEMO.duration)).toBe(4);
+  });
+});
+
+describe('a source that does not open', () => {
+  it('loses its sound, then its clip, and then is reported', async () => {
+    demo.sun = { ...sunArg('star'), clip: '/r/star.mp4' };
+    await startDemo('/r/star.glsl', '', '/r/a.ogg', '/r/sun.glsl');
+    vi.mocked(command).mockClear();
+    expect(demoFailed()).toBe(true);
+    expect(demo.sun.clip).toBe('/r/star.mp4');
+    expect(demoFailed()).toBe(true);
+    await new Promise((done) => setTimeout(done));
+    expect(demo.sun).toMatchObject({ clip: '', shader: 'onboarding-sun-detail.glsl' });
+    expect(command).toHaveBeenCalledWith('change-list', ['glsl-shaders', 'append', '/r/sun.glsl']);
+    expect(vi.mocked(command).mock.lastCall).toEqual(['loadfile', ['av://lavfi:color=c=black:s=1280x720:r=30']]);
+    expect(demoFailed()).toBe(false);
   });
 });
