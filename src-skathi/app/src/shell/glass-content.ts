@@ -39,7 +39,9 @@ import { IS_WINDOWS } from '$host/platform';
 import { BAR_DRAG_EVENT, BAR_MOVED_EVENT } from '$lib/bar-place';
 
 /** The default glass (the user's pick "N8r0", 2026-11-26), without the rectangle. */
-export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate)';
+export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate, 0px, 26px, 0)';
+/** `lens`, `lensPull`, `rimTint`: the rim before they existed. */
+const OLD_RIM = '0px, 26px, 0';
 /** The rectangle that covers any bar: no clamp at all. */
 export const CONTENT_ALL = '-100000px, -100000px, 100000px, 100000px';
 
@@ -70,14 +72,16 @@ export function isolateArg(env: string): string {
   return env === '0' || env === '1' ? env : '2';
 }
 
-/** A `liquid-plus(...)` string from before `isolate` existed (the measurement scripts' twenty
- *  arguments, `@content` standing for four of them) with its place added: Skathi takes no effect
- *  with an argument missing, and the bar would be drawn without its glass. Anything else as it is. */
+/** A `liquid-plus(...)` string from before its last arguments existed (the measurement scripts' twenty
+ *  arguments, `@content` standing for four of them, or twenty-one with `isolate`) with their places added,
+ *  the rim's as it was before `lens`: Skathi takes no effect with an argument missing, and the bar would
+ *  be drawn without its glass. Anything else as it is. */
 export function withIsolate(template: string): string {
   const m = /^\s*liquid-plus\(([^()]*)\)\s*$/.exec(template);
   if (!m) return template;
   const count = m[1].split(',').reduce((n, a) => n + (a.trim() === '@content' ? 4 : 1), 0);
-  return count === 20 ? `liquid-plus(${m[1].trimEnd()}, @isolate)` : template;
+  if (count !== 20 && count !== 21) return template;
+  return `liquid-plus(${m[1].trimEnd()}${count === 20 ? ', @isolate' : ''}, ${OLD_RIM})`;
 }
 
 /** FPUI_GLASS_QUALITY as the `effect-quality` value: `full`, `reduced` or `minimal`; anything else is `auto`. */

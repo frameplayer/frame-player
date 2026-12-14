@@ -35,13 +35,14 @@ describe('the isolate argument', () => {
     const old = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content)';
     expect(withIsolate(old)).toBe(GLASS_BASE);
     const spelled = old.replace('@content', CONTENT_ALL);
-    expect(withIsolate(spelled)).toBe(`${spelled.slice(0, -1)}, @isolate)`);
+    expect(withIsolate(spelled)).toBe(`${spelled.slice(0, -1)}, @isolate, 0px, 26px, 0)`);
+    expect(withIsolate(`${spelled.slice(0, -1)}, 1)`)).toBe(`${spelled.slice(0, -1)}, 1, 0px, 26px, 0)`);
   });
 
   it('leaves a complete string and any other effect as they are', () => {
     expect(withIsolate(GLASS_BASE)).toBe(GLASS_BASE);
-    expect(withIsolate('liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2)')).toBe(
-      'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2)',
+    expect(withIsolate('liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2, 24px, 26px, 0)')).toBe(
+      'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2, 24px, 26px, 0)',
     );
     expect(withIsolate('liquid-clear(12px)')).toBe('liquid-clear(12px)');
   });

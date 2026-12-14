@@ -52,7 +52,7 @@
   }
   :global(html[data-glass='slang'] .osc),
   :global(html[data-glass='slang'] .start-glass) {
-    --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2);
+    --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2, 0px, 26px, 0);
     /* Skathi's tier for the effect's `[SkQuality]` slot: fewer taps on battery, in energy saving and
        under CPU pressure (liquid-plus.slang, `quality`), the full bar otherwise. */
     effect-quality: auto;

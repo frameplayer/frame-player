@@ -115,6 +115,23 @@ struct LiquidPlus : IEffect
     [SkDefault("2")] [SkRange(0.0, 2.0)]
     float isolate;
 
+    // The rim bent as light bends through a quarter-round bezel: `lens` px wide, pulled `lensPull` px
+    // inward at the very edge, the pull fading as 1 - sqrt((2 - x) x) toward the bezel's inner end, where
+    // it and its slope are both nothing. 0: the old rim (`bevel`, `depth`), whose pull starts with a slope
+    // of its own, so the picture folds back on itself along a line `bevel` px in (a straight line crossing
+    // it breaks at an angle). `depth` stays the backdrop's reach either way. The profile is the "bezel" of
+    // github.com/bilalgursen/liquid-glass (MIT), after Glisse's.
+    [SkLength] [SkDefault("0")] [SkRange(0.0, 64.0)]
+    float lens;
+
+    [SkLength] [SkDefault("26")] [SkRange(0.0, 64.0)]
+    float lensPull;
+
+    // How much of the colour just outside the glass the rim's light takes (0: white). Only the hue is
+    // taken, at full strength of light, and nothing from a dark or a grey surrounding.
+    [SkDefault("0")] [SkRange(0.0, 1.0)]
+    float rimTint;
+
     // Skathi's quality tier (Overrides.svelte, `effect-quality: auto`): 0 full, 1 reduced (fair CPU pressure,
     // the system's energy saving, or on battery), 2 minimal (serious or critical pressure). Full is the bar as
     // it was drawn before the slot existed, the same arithmetic; the lower tiers read fewer taps of the three
@@ -191,6 +208,17 @@ struct LiquidPlus : IEffect
         return q;
     }
 
+    // The way out of the glass at `p` (from its centre), by a rounded box whose corners are at least `r`
+    // round. On the panel's own corners, tighter than the bezel is wide, the direction would turn at once
+    // along the corner's diagonal; the drawn outline keeps its own radius.
+    float2 wayOut(float2 p, float2 halfSize, float r)
+    {
+        r = min(r, min(halfSize.x, halfSize.y));
+        float2 q = abs(p) - halfSize + r;
+        float2 g = (q.x > 0.0 && q.y > 0.0) ? normalize(q) : (q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
+        return float2(p.x < 0.0 ? -g.x : g.x, p.y < 0.0 ? -g.y : g.y);
+    }
+
     float4 shade(EffectInput input)
     {
         float2 gradient = float2(ddx(input.sd), ddy(input.sd));
@@ -202,6 +230,13 @@ struct LiquidPlus : IEffect
         float e = min(edge, 0.97);
         float bend = saturate((e / sqrt(1.0 - e * e)) / 2.0);
         float2 shift = -normal * depth * bend;
+        if (lens > 0.0)
+        {
+            float x = saturate(-input.sd / lens);
+            float2 halfSize = input.size * 0.5;
+            // A little rounder than the bezel is wide: its inner end is then still on the arc.
+            shift = -wayOut(input.px - halfSize, halfSize, lens * 1.1) * lensPull * (1.0 - sqrt((2.0 - x) * x));
+        }
         float r = max(blur, edgeBlur * edge);
         float2 at = stayOut(input.px, input.px + shift, r + 1.0);
 
@@ -433,7 +468,16 @@ struct LiquidPlus : IEffect
         float line = saturate(1.0 - (-input.sd) / (1.5 * input.scale));
         float light = line * (0.30 + 0.70 * saturate(facing) + 0.40 * saturate(-facing));
         float glow = pow(edge, 4.0) * saturate(facing) * 0.18;
-        rgb += specular * (light + glow);
+        float3 lit = float3(1.0);
+        if (rimTint > 0.0)
+        {
+            // The blurred picture 10 px outside the rim: what this side of the glass faces.
+            float4 seen = soft(input, input.px + normal * (10.0 * input.scale - input.sd));
+            float3 hue = saturate(seen.rgb / max(seen.a, 1e-4));
+            float top = max(hue.r, max(hue.g, hue.b));
+            lit = lerp(lit, hue / max(top, 1e-3), smoothstep(0.08, 0.5, top) * rimTint);
+        }
+        rgb += specular * (light + glow) * lit;
         rgb = saturate(rgb);
 
         return float4(rgb * a, a);
