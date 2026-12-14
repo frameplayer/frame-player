@@ -152,6 +152,17 @@ function laidOut(on: boolean) {
 /// demo: a viewer's own, from their mpv.conf, come back when it ends.
 let saved: { shaders: string; opts: string; keepaspect: string } | null = null;
 
+/// The source's packets are raw frames, 16 MB each for the clip: mpv's own limit of 150 MiB is ten
+/// of them, a third of a second. An audio output that buffers more than that found no sound behind
+/// the full queue, took the track for ended and restarted it, over and over, and the picture ran at
+/// three quarters of its speed with no frame counted as dropped (measured on Windows with
+/// `audio-buffer=0.3` and with `ao=null`). So there is room for what the output asks, and nothing
+/// is read ahead beyond it. Options of this file only: the next one has the viewer's own.
+const QUEUE = 'demuxer-max-bytes=800MiB,demuxer-readahead-secs=0';
+function load(source: string): Promise<unknown> {
+  return command('loadfile', [source, 'replace', '-1', QUEUE]);
+}
+
 /// The shader of the sun that needs no clip: what is drawn when the clip does not open.
 let spare: string | null = null;
 
@@ -280,7 +291,7 @@ export function demoFailed(): boolean {
   demo.heard = false;
   console.warn('demo: the source with its sound did not open; playing the picture alone');
   void dropGain();
-  void command('loadfile', [picture(demo.sun)]).catch(() => {});
+  void load(picture(demo.sun)).catch(() => {});
   return true;
 }
 
@@ -293,7 +304,7 @@ function drawSpare(): boolean {
   void (async () => {
     await command('change-list', ['glsl-shaders', 'clr', '']);
     await command('change-list', ['glsl-shaders', 'append', shader]);
-    await command('loadfile', [picture(demo.sun)]);
+    await load(picture(demo.sun));
   })().catch(() => {});
   return true;
 }
@@ -334,7 +345,7 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
       await command('af', ['remove', `@${GAIN}`]).catch(() => {});
       await command('af', ['add', `@${GAIN}:lavfi=[volume=${held ? '0.0' : '1.0'}]`]).catch(() => {});
     }
-    await command('loadfile', [source]);
+    await load(source);
     if (held) {
       void windowPictureShown()
         .catch(() => {})

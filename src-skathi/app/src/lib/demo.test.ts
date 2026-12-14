@@ -59,7 +59,7 @@ describe('a source that does not open', () => {
     await new Promise((done) => setTimeout(done));
     expect(demo.sun).toMatchObject({ clip: '', shader: 'onboarding-sun-detail.glsl' });
     expect(command).toHaveBeenCalledWith('change-list', ['glsl-shaders', 'append', '/r/sun.glsl']);
-    expect(vi.mocked(command).mock.lastCall).toEqual(['loadfile', ['av://lavfi:color=c=black:s=1280x720:r=30']]);
+    expect(vi.mocked(command).mock.lastCall).toEqual(['loadfile', ['av://lavfi:color=c=black:s=1280x720:r=30', 'replace', '-1', expect.stringContaining('demuxer-max-bytes=')]]);
     expect(demoFailed()).toBe(false);
   });
 });

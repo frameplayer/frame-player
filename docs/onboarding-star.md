@@ -57,9 +57,19 @@ not worth the second generation.
 
 ## What it costs
 
-Set-up in a 1728x997 window at 2x on an M3 Max, the whole player: 65 to 72 % of a core against 45 % for the sun
+Set-up in a 1728x997 window at 2x on an M3 Max, the whole player: 71 % of a core against 43 % for the sun
 drawn by its shader (`FPUI_ONBOARDING_SUN=detail`), and 1.6 GB against 1.0 GB. The clip is decoded in
 software, inside the demo's filter graph, where it and the music are one source. `movie` is told two
 decoding threads: with one per core the decoder alone held 150 MB more.
+
+On Windows (Ryzen 7 9800X3D, RTX 5080, a 4K display in HDR), in a window and in fullscreen: 82 and 90 % of a
+core against 71 and 64 %, private memory 1.12 and 1.28 GB against 0.59 and 0.76 GB, GPU load 10 and 15 %
+against 9 and 14 %. It goes back down when set-up ends.
+
+**The queue has to be wide.** The packets of the demo's source are raw frames, 16 MB each, and mpv's own
+limit of 150 MiB holds ten. An audio output that buffers more than that third of a second drained the
+sound, restarted it over and over, and the picture ran at three quarters of its speed while no counter
+showed a dropped frame. `demo.svelte.ts` (`QUEUE`) raises the limit for this source alone and reads
+nothing ahead. A test run with `ao=null` is such an output: judge speed by the clock in the bar.
 
 If the clip does not open, the demo draws the earlier sun (`demoFailed`).
