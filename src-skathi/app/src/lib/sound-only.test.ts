@@ -97,6 +97,18 @@ describe('previews', () => {
     expect(thumbStop).toHaveBeenCalledOnce();
   });
 
+  it('come back for a film opened again after a song', async () => {
+    open('/films/g.mkv', 1);
+    maybeStartThumbs();
+    open('/music/g.flac', null);
+    maybeStartThumbs();
+    expect(thumbs.available).toBe(false);
+    open('/films/g.mkv', 1);
+    maybeStartThumbs();
+    expect(thumbs.available).toBe(true);
+    expect(thumbStart).toHaveBeenCalledTimes(2);
+  });
+
   it('are not started by a torrent lookup that answers after the tracks say it is a song', async () => {
     const url = `http://127.0.0.1:1234/t/${'a'.repeat(40)}/0/x.mkv`;
     let answer = (_: unknown) => {};
@@ -129,6 +141,17 @@ describe('the scrub by gesture', () => {
     open('/music/e.flac', 0);
     await vi.advanceTimersByTimeAsync(5000);
     expect(seeks).toHaveLength(1);
+  });
+
+  it('seeks the next song to a place the last one was sought to', async () => {
+    open('/music/h.flac', 0);
+    scrubBy(1);
+    await vi.advanceTimersByTimeAsync(170);
+    scrubBy(0);
+    open('/music/i.flac', 0);
+    scrubBy(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks.filter((s) => s.startsWith('51 '))).toHaveLength(2);
   });
 
   it('leaves a song its sound, and ends where the fingers stopped', async () => {

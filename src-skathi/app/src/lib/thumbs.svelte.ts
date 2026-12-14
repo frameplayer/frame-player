@@ -228,7 +228,10 @@ export function maybeStartThumbs() {
   if (isDemoSource(src)) return;
   // Nor has a song: the popup is its time alone. A file taken for one by its extension that turns out to have
   // a picture is started once its tracks say so (audio-screen.svelte.ts).
-  if (soundOnly(player)) return;
+  if (soundOnly(player)) {
+    if (startedFor) dropStoryboard();
+    return;
+  }
 
   // Never a storyboard for a stream. It decodes the WHOLE file in the
   // background to fill the hover previews — over a network source that means
@@ -320,6 +323,8 @@ let storyboard: Promise<void> | null = null;
 /// making any. Only once it has begun, and only while nothing newer was started.
 export function dropStoryboard() {
   resetThumbCache();
+  // Nothing is started any more: the same film opened again, or a picture found later, starts anew.
+  startedFor = null;
   const begun = storyboard;
   void begun?.then(() => {
     if (storyboard !== begun) return;

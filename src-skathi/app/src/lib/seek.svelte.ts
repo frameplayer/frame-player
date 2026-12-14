@@ -750,7 +750,7 @@ export function scheduleScrubEnd() {
 export function scrubBy(deltaSeconds: number) {
   if (!player.hasFile || player.duration <= 0) return;
   if (roomRefuses()) return;
-  if (scrubFile !== player.filePath) scrubTarget = null;
+  if (scrubFile !== player.filePath) scrubTarget = scrubSeekedTo = null;
   scrubFile = player.filePath;
   const base = scrubTarget ?? player.timePos;
   const range = scrubRange();
@@ -799,7 +799,7 @@ function pumpScrubSeek() {
     scrubPendingSeek = true;
     return;
   }
-  if (scrubFile !== player.filePath) scrubTarget = null;
+  if (scrubFile !== player.filePath) scrubTarget = scrubSeekedTo = null;
   if (scrubTarget === null || scrubTarget === scrubSeekedTo) {
     // Nothing to catch up with. If the gesture is over, the target is no
     // longer needed: the next one starts from the actual position.
