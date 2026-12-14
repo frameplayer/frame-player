@@ -58,6 +58,7 @@
   /// **It is one panel**, with the look and the accent on it. A step is a branch of the `{#if}` below
   /// and an entry in `ALL_STEPS` (onboarding-steps.ts); the frame around it (the title, the language,
   /// skip, done, and with a second step the dots, back and next) is this component's.
+  import { barMoving } from '../bar-motion';
   import { windowPointerRefresh } from '$host/window';
   import { mainWindow } from '$host/window';
 
@@ -251,6 +252,8 @@
     dragged = false;
     under = whatIsUnder(e);
     if (e.button === 0 && under === 'seek') {
+      // As `onSeekDown`: the track is on its way to another place.
+      if (barMoving()) return;
       scrubbing = true;
       // The drag stays the shield's past its edges where the engine can hold it.
       try {

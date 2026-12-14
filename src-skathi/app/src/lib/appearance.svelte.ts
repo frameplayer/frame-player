@@ -39,7 +39,7 @@ import {
   type Caps,
   type Picks,
 } from './appearance';
-import { barOnScreen, moveBar, stopBarMotion } from './bar-motion';
+import { barOnScreen, moveBar, seekHeld, stopBarMotion } from './bar-motion';
 import { reducedMotion } from './loop';
 
 /// What the host says about itself, once, at start.
@@ -199,7 +199,7 @@ function apply() {
       appearance.switching = false;
       return;
     }
-    if (bar && !fading && changed.every((name) => LAYOUT.has(name)) && !reducedMotion()) {
+    if (bar && !fading && changed.every((name) => LAYOUT.has(name)) && !reducedMotion() && !seekHeld(bar)) {
       void untrack(() => moveBar(bar, write, tick));
       return;
     }

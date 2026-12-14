@@ -117,6 +117,11 @@ function parts(osc: HTMLElement): [Element, PartKind][] {
   return PARTS.flatMap(([selector, kind]) => [...osc.querySelectorAll(selector)].map((el): [Element, PartKind] => [el, kind]));
 }
 
+/** Whether the seekbar is held (SeekBar.svelte): the track must not travel under a pointer that seeks by it. */
+export function seekHeld(osc: HTMLElement): boolean {
+  return osc.querySelector('.seekwrap.held') !== null;
+}
+
 /** The control bar when it is on screen; null while it is away or has no place on the page. */
 export function barOnScreen(): HTMLElement | null {
   const osc = document.querySelector<HTMLElement>('.osc');
