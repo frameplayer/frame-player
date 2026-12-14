@@ -235,7 +235,7 @@ async function counter(request: Request, env: Env, path: string): Promise<Respon
 const INSTALLS_TTL_MS = 10 * 1000
 
 /** The count last read, null when it could not be; `at` is when somebody last went to ask. */
-let installsCache: { count: number | null; at: number } | null = null
+const installsCache: { count: number | null; at: number } = { count: null, at: 0 }
 
 /**
  * `GET /api/installs`: the current count, for the hero (src/scripts/installs.ts).
@@ -248,17 +248,17 @@ let installsCache: { count: number | null; at: number } | null = null
  */
 async function currentInstalls(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
-  if (!installsCache || Date.now() - installsCache.at >= INSTALLS_TTL_MS) {
-    const before = installsCache?.count ?? null
-    if (installsCache) installsCache.at = Date.now()
+  const now = Date.now()
+  if (now - installsCache.at >= INSTALLS_TTL_MS) {
+    installsCache.at = now
     const count = await env.INSTALLS.fetch('https://installs/count')
       .then(async (res) => (res.ok ? readInstalls(await res.json()) : null))
       .catch(() => null)
-    // An old count is better than none.
-    installsCache = { count: count ?? before, at: Date.now() }
+    // An old count is better than none, and a slow answer must not replace the one asked for after it.
+    if (count !== null && installsCache.at === now) installsCache.count = count
   }
   const headers = { 'cache-control': 'no-store' }
-  const installs = installsCache?.count ?? null
+  const installs = installsCache.count
   // The page has the number of its build.
   if (installs === null) return new Response('unavailable', { status: 503, headers })
   return Response.json({ installs }, { headers })
