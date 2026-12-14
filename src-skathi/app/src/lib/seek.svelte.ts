@@ -154,6 +154,15 @@ function trackSpan(wrap: HTMLElement): { left: number; width: number } {
   return drawn && drawn.width > 0 ? drawn : wrap.getBoundingClientRect();
 }
 
+/// Whether a press is beside the track while the bar travels: the row takes presses over its final box,
+/// and one where no track is drawn yet would be a seek to the film's start or end. The knob hangs over
+/// the track's ends by half its width.
+function offTrack(e: PointerEvent): boolean {
+  if (!barMoving()) return false;
+  const { left, width } = trackSpan(seek.wrapEl ?? (e.currentTarget as HTMLElement));
+  return e.clientX < left - 8 || e.clientX > left + width + 8;
+}
+
 function seekFrac(e: PointerEvent): number {
   const rect = trackSpan(seek.wrapEl ?? (e.currentTarget as HTMLElement));
   return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
@@ -248,6 +257,7 @@ function shareSeek(position: number) {
 
 export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   if (!player.hasFile || player.duration <= 0) return;
+  if (offTrack(e)) return;
   if (roomRefuses()) return;
   if (hooks.stepMode()) hooks.cancelStep();
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
