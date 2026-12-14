@@ -818,7 +818,7 @@ function pumpScrubSeek() {
   if (scrubTarget === null || scrubTarget === scrubSeekedTo) {
     // Nothing to catch up with. If the gesture is over, the target is no
     // longer needed: the next one starts from the actual position.
-    if (!seek.scrubbing) scrubTarget = null;
+    if (!seek.scrubbing) scrubTarget = scrubSeekedTo = null;
     return;
   }
   scrubInFlight = true;
@@ -853,7 +853,9 @@ export function endScrub() {
   seek.scrubbing = false;
   endSoundBit();
   pumpScrubSeek();
-  scrubSeekedTo = null;
+  // A film's target still on its way is sent once more, exactly. A song's is where it plays already, and again
+  // would be heard: the pump forgets it once there is nothing left to send.
+  if (!(scrubInFlight && soundOnly(player))) scrubSeekedTo = null;
   if (scrubUnmute) {
     scrubUnmute = false;
     void setProperty('mute', false);

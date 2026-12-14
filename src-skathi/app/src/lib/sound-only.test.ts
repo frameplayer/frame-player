@@ -154,6 +154,19 @@ describe('the scrub by gesture', () => {
     expect(seeks.filter((s) => s.startsWith('51 '))).toHaveLength(2);
   });
 
+  it('does not play a landing twice when the gesture ends on it', async () => {
+    open('/music/k.flac', 0);
+    scrubBy(1);
+    await vi.advanceTimersByTimeAsync(10);
+    endScrub();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks).toHaveLength(1);
+    // The next gesture may go to the same place.
+    scrubBy(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks).toHaveLength(2);
+  });
+
   it('gives way to a jump made after it', async () => {
     open('/music/j.flac', 0);
     scrubBy(1);
