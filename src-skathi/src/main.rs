@@ -20,6 +20,8 @@ mod airplay_hls;
 mod announce;
 mod audio_meta;
 mod audio_output;
+// Windows keeps its mpv on the start screen (`unload` in src/windows/app.rs), so nothing is carried there yet.
+#[cfg(target_os = "macos")]
 mod carry;
 mod cast;
 mod cast_module;

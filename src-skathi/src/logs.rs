@@ -152,6 +152,7 @@ pub fn mpv_log_opened(expanded: Option<String>) {
 
 /// mpv is gone (the start screen's unload), and the next one truncates the file it opens: what this one wrote
 /// stays as `mpv.prev.log`, and is what a report reads until then. A viewer's own `log-file` is not touched.
+#[cfg(target_os = "macos")]
 pub fn mpv_log_closed() {
     let mut recorded = MPV_LOG.lock().unwrap_or_else(|p| p.into_inner());
     let ours = mpv_log_dir().join("mpv.log");
