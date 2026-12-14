@@ -695,6 +695,8 @@ export function seekPercent(percent: number) {
   if (!player.hasFile || player.duration <= 0) return;
   if (hooks.stepMode()) hooks.flushStepThenCancel();
   const target = (player.duration * Math.min(100, Math.max(0, percent))) / 100;
+  // As in `seekExactly`: the newer word wins over a scrub's seek still waiting.
+  scrubTarget = null;
   const exact = wantExact(true);
   const seek = issueSeek(target, exact);
   showSeekOsd(target);
@@ -731,6 +733,8 @@ let scrubPendingSeek = false;
 /// as the last one landed; a song's lands in a few milliseconds, and cut that often its sound is a buzz. This
 /// long, each landing is heard as a piece of the song.
 const SOUND_BIT_MS = 100;
+/// Ends that wait at once: the gesture is over, and its last seek goes out as a film's does.
+let endSoundBit = () => {};
 /// Target of the last seek sent, so the same one is not sent twice.
 let scrubSeekedTo: number | null = null;
 
@@ -793,6 +797,16 @@ export function scrubBy(deltaSeconds: number) {
   scheduleScrubEnd();
 }
 
+function soundBit(): Promise<void> {
+  return new Promise((done) => {
+    const timer = setTimeout(done, SOUND_BIT_MS);
+    endSoundBit = () => {
+      clearTimeout(timer);
+      done();
+    };
+  });
+}
+
 /// Keeps exactly one seek in flight, always aimed at the freshest target.
 function pumpScrubSeek() {
   if (scrubInFlight) {
@@ -813,7 +827,7 @@ function pumpScrubSeek() {
   // In flight until the frame is there, as the seekbar's drag (`DRAG_LAND_MS`).
   void issueSeek(scrubTarget, wantExact(seek.scrubbing))
     .then(() => waitPlaybackSettled(DRAG_LAND_MS))
-    .then(() => (soundOnly(player) ? new Promise<void>((r) => setTimeout(r, SOUND_BIT_MS)) : undefined))
+    .then(() => (soundOnly(player) && seek.scrubbing ? soundBit() : undefined))
     .finally(() => {
       scrubInFlight = false;
       scrubPendingSeek = false;
@@ -836,6 +850,7 @@ export function endScrub() {
   // previews plus an exact tail); here the whole gesture is uniform, and
   // pumpScrubSeek does not replay a target already reached.
   seek.scrubbing = false;
+  endSoundBit();
   pumpScrubSeek();
   scrubSeekedTo = null;
   if (scrubUnmute) {

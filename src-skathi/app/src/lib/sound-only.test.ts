@@ -24,7 +24,7 @@ vi.mock('$host/thumbs', async (orig) => ({ ...(await orig<typeof import('$host/t
 vi.mock('$host/torrents', async (orig) => ({ ...(await orig<typeof import('$host/torrents')>()), torrentLocalPath: localPath }));
 
 import { player, soundOnly } from './player.svelte';
-import { endScrub, scrubBy } from './seek.svelte';
+import { endScrub, scrubBy, seekPercent } from './seek.svelte';
 import { dropStoryboard, maybeStartThumbs, resetThumbCache, thumbs } from './thumbs.svelte';
 
 /// `pictures` null: the tracks are not read yet.
@@ -152,6 +152,16 @@ describe('the scrub by gesture', () => {
     scrubBy(1);
     await vi.advanceTimersByTimeAsync(5000);
     expect(seeks.filter((s) => s.startsWith('51 '))).toHaveLength(2);
+  });
+
+  it('gives way to a jump made after it', async () => {
+    open('/music/j.flac', 0);
+    scrubBy(1);
+    scrubBy(5);
+    endScrub();
+    seekPercent(50);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks.at(-1)).toMatch(/^100 /);
   });
 
   it('leaves a song its sound, and ends where the fingers stopped', async () => {
