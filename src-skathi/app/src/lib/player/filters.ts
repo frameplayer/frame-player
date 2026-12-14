@@ -116,10 +116,18 @@ export function setUserConfKeys(keys: Set<string>) {
 
 /// What is in force in mpv right now. Ours, for the reason `normalize` is:
 /// `vf` answers in its own form, and the three options may be the user's.
-let sdrColorActive = false;
+/// `null`: mpv was made again since it was on, and was given back what it had; the next decision is sent whole.
+let sdrColorActive: boolean | null = false;
 /// The last (mode, transfer) pair decided on. The 1 s sweep re-reports the
 /// transfer, and without this every tick would re-send four commands.
 let sdrColorDecided = '';
+
+/// mpv goes (`unloadPlayer`). The next one may have other lines of mpv.conf in
+/// force, and the mode may change before it is there.
+export function forgetSdrColor() {
+  sdrColorDecided = '';
+  if (sdrColorActive) sdrColorActive = null;
+}
 
 export function loadSdrColor(): SdrColor {
   try {

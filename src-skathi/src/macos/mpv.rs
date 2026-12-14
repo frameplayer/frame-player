@@ -1287,7 +1287,10 @@ fn render_thread_vk(
 /// Section 26: mpv renders straight into the child layer's drawables (or, `FPUI_CHILD_COPY=1`,
 /// into one slot of our own that a Metal blit copies into the drawable). No Skathi surface, no
 /// ring beyond the layer's own drawables.
-fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Arc<RenderState>, geo: Arc<VideoGeo>) {
+///
+/// `hdr`: the format the layer was given for this start (`start_render`). A file can open before this thread
+/// looks at `geo` itself, and what changed since is then a change to ask for.
+fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Arc<RenderState>, geo: Arc<VideoGeo>, mut hdr: bool) {
     use crate::child;
     let fail = |e: String| {
         eprintln!("[fpui mpv] {e}");
@@ -1359,7 +1362,6 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
             *kicked.pending.lock().unwrap() = true;
             kicked.cond.notify_one();
         })));
-        let mut hdr = geo.hdr.load(Ordering::Relaxed);
         // A format asked of the main thread for the layer, and when; whether it has landed.
         let mut switching: Option<(Arc<AtomicBool>, Instant)> = None;
         // The layer has its format already: `make`'s and `empty`'s SDR one, or `start_render`'s. Not asked of the
@@ -1503,8 +1505,9 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
             } else {
                 let ios = child::drawable_iosurface(&drawable);
                 if ios.is_null() {
-                    child::set_kick(None);
-                    return fail("a drawable without an IOSurface".into());
+                    // Through the end of this thread: mpv still has the callback and the context.
+                    fail("a drawable without an IOSurface".into());
+                    break;
                 }
                 frame_no += 1;
                 let i = match slots.iter().position(|(k, _, _)| *k == ios as usize) {
@@ -2027,8 +2030,8 @@ impl Core {
     fn start_render(&self, api: &Arc<Api>, handle: Raw, geo: &Arc<VideoGeo>) -> Result<(Arc<AtomicBool>, JoinHandle<()>), String> {
         let surface = self.surface.get().cloned().ok_or("no video surface")?;
         // This is the main thread, where the layer's changes land (section 26).
+        let hdr = geo.hdr.load(Ordering::Relaxed);
         if self.route == Route::Child {
-            let hdr = geo.hdr.load(Ordering::Relaxed);
             crate::child::want_format(hdr);
             if hdr {
                 crate::child::apply_format();
@@ -2045,7 +2048,7 @@ impl Core {
                     if route == Route::Gl {
                         render_thread(api, handle, surface, stop, state)
                     } else if route == Route::Child {
-                        render_thread_child(api, handle, stop, state, geo)
+                        render_thread_child(api, handle, stop, state, geo, hdr)
                     } else {
                         render_thread_vk(api, handle, surface, overlay, stop, state, route, geo, ui)
                     }
@@ -2115,7 +2118,8 @@ impl Core {
                 kept.push(("target-trc".into(), trc));
             }
             if std::env::var("FPUI_MPV_LOG").is_ok_and(|v| v == "1") {
-                eprintln!("[fpui mpv] carried: {kept:?}");
+                // Names alone: a value may be a path or a header.
+                eprintln!("[fpui mpv] carried: {:?}", kept.iter().map(|(name, _)| name).collect::<Vec<_>>());
             }
             let n = kept.len();
             *carried.lock().unwrap() = kept;

@@ -34,7 +34,7 @@ import { IS_MAC, IS_WINDOWS } from '../platform';
 import { loadChapters } from './chapters';
 import { applyLoopMode, loadAmplify, loadLoopMode, loopOptions, volumeCeiling } from './commands';
 import { AUDIO_EXTENSIONS, isAudioPath, PATH_LIST_SEP, SUB_DIRS, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS } from './files';
-import { applyNormalize, applySdrColor, loadNormalize, loadSdrColor, setUserConfKeys } from './filters';
+import { applyNormalize, applySdrColor, forgetSdrColor, loadNormalize, loadSdrColor, setUserConfKeys } from './filters';
 import { applyProperty, OBSERVED, resyncState, type ObservedName } from './mirrors';
 import { player } from './state.svelte';
 import { attachTrack, loadTracks } from './tracks';
@@ -218,6 +218,7 @@ export function unloadPlayer(contextOnly = false): void {
   player.ready = false;
   // The next mpv's first report is a change again, not a repeat of this one's.
   player.voConfigured = false;
+  forgetSdrColor();
   starting = null;
 }
 
