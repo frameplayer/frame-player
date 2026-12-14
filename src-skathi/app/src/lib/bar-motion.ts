@@ -98,7 +98,8 @@ const readers = new Set<() => void>();
 
 /** Whether the bar is on its way: a box read inside it now is not where the layout has it. */
 export function barMoving(): boolean {
-  return move !== null;
+  // A bar taken out of the page on its way (back to the start screen) holds up nothing of the next one.
+  return move !== null && move.osc.isConnected;
 }
 
 /** Calls `read` when a new layout is in place and nothing moves yet, and again when the move is over. */
