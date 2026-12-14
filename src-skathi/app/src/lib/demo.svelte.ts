@@ -169,6 +169,20 @@ function load(source: string): Promise<unknown> {
 let pending = false;
 let leaving = false;
 
+/// The viewer is opening a file. From here, before mpv has been handed it, the demo asks mpv for
+/// nothing more: any load or stop of its own could land after the file's and take its place.
+let taken = false;
+
+/// The page is about to load a file of the viewer's (`beforeLoad`).
+export function demoGivesWay() {
+  if (demo.on) taken = true;
+}
+
+/// Whether what mpv loads next may be the viewer's rather than the demo's.
+export function demoTaken(): boolean {
+  return demo.on && taken;
+}
+
 /// The shader of the sun that needs no clip: what is drawn when the clip does not open.
 let spare: string | null = null;
 
@@ -290,10 +304,14 @@ export async function demoLoaded() {
  * names): the picture is asked for again alone, and nothing is said. Answers
  * whether the failure was taken care of. A clip that does not open either way
  * gives its place to the sun its shader draws alone. A file of the viewer's
- * that did not open (`viewers`) is never the demo's to deal with: they are told.
+ * that did not open (`taken`) is never the demo's to deal with: they are told.
  */
-export function demoFailed(viewers = false): boolean {
-  if (!demo.on || viewers) return false;
+export function demoFailed(): boolean {
+  if (!demo.on) return false;
+  if (taken) {
+    taken = false;
+    return false;
+  }
   if (leaving) return true;
   if (!pending) return false;
   if (!withSound) return drawSpare();
@@ -311,10 +329,12 @@ function drawSpare(): boolean {
   spare = null;
   console.warn('demo: the clip did not open; drawing the sun instead');
   demo.sun = { ...demo.sun, width: 1280, height: 720, clip: '', ...SUN_LEVELS.detail };
+  // Asked again before each: a file opened meanwhile has mpv and its shader list.
+  const ours = () => demo.on && !taken && !leaving;
   void (async () => {
     await command('change-list', ['glsl-shaders', 'clr', '']);
-    await command('change-list', ['glsl-shaders', 'append', shader]);
-    await load(picture(demo.sun));
+    if (ours()) await command('change-list', ['glsl-shaders', 'append', shader]);
+    if (ours()) await load(picture(demo.sun));
   })().catch(() => {});
   return true;
 }
@@ -328,6 +348,7 @@ function drawSpare(): boolean {
 export async function startDemo(shader: string, opts = '', audioFile: string | null = null, without: string | null = null) {
   spare = without;
   leaving = false;
+  taken = false;
   demo.on = true;
   demo.heard = false;
   parked = false;
@@ -421,10 +442,15 @@ async function rinse() {
 export async function stopDemo(): Promise<boolean> {
   if (!demo.on) return false;
   leaving = true;
-  await rinse();
+  if (!taken) await rinse();
   const path = await getProperty('path', 'string').catch(() => null);
-  if (!demo.on || (path && !isDemoSource(path))) return false;
+  if (!demo.on || taken || (path && !isDemoSource(path))) return false;
   await command('stop').catch(() => {});
+  return letGo();
+}
+
+/// The demo's end without a word to mpv's player: its options back, and the flag.
+export async function letGo(): Promise<boolean> {
   await restoreShaders();
   if (!demo.on) return false;
   demo.on = false;

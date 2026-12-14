@@ -39,6 +39,7 @@ import {
   demoLoaded,
   demoSeek,
   isDemoSource,
+  letGo,
   parkDemo,
   pauseDemo,
   restoreShaders,
@@ -400,16 +401,26 @@ export async function makeRoom(by: number): Promise<boolean> {
 }
 
 /// mpv loaded a file while the demo is up: the demo's own source, if it is
-/// (a real one is `yieldToFile`'s).
-export function demoFileLoaded() {
+/// (a real one is `yieldToFile`'s). Answers whether it was the demo's: with a
+/// file of the viewer's on its way only mpv knows which of the two it loaded.
+export async function demoFileLoaded(): Promise<boolean> {
+  if (!demo.on) return false;
+  const path = await getProperty('path', 'string').catch(() => null);
+  if (!isDemoSource(path)) {
+    await yieldToFile(path);
+    return false;
+  }
   if (demo.on) void demoLoaded();
+  return true;
 }
 
 /// mpv failed to open something while the demo is up. Answers whether that
-/// was the demo's to deal with: the viewer is told nothing then. `attempted`
-/// is the file the viewer was opening, if any.
-export function demoLoadFailed(attempted: string): boolean {
-  return demoFailed(!!attempted);
+/// was the demo's to deal with: the viewer is told nothing then.
+export function demoLoadFailed(): boolean {
+  if (demoFailed()) return true;
+  // The file set-up was left for did not open: `finishOnboarding` had left the demo's end to it.
+  if (demo.on && !onboarding.active && !onboarding.starting) void letGo().then((ours) => ours && clearBar());
+  return false;
 }
 
 /**
@@ -513,11 +524,16 @@ export async function finishOnboarding() {
   // The start screen at once, not after mpv has answered the stop.
   enterStartScreen();
   if (!(await stopDemo())) {
-    // A file opened meanwhile has the bar and mpv. Its path is usually reported by now and this does
-    // nothing; a report that was lost is made up for here.
+    // A file opened meanwhile has the bar and mpv. If its path is known by now this hands them over;
+    // if it is still on its way, the path's report does, or `demoLoadFailed`.
     await yieldToFile(await getProperty('path', 'string').catch(() => null));
     return;
   }
+  clearBar();
+}
+
+/// Nothing of the demo's left on the start screen.
+function clearBar() {
   undressBar();
   upscaleForget();
 }

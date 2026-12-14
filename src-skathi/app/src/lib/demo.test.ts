@@ -7,7 +7,7 @@ vi.mock('$host/mpv', async (orig) => ({
 }));
 
 import { command, getProperty } from '$host/mpv';
-import { DEMO, demo, demoChapterAt, demoFailed, demoLoaded, demoPosition, demoSeek, restoreShaders, startDemo, stopDemo } from './demo.svelte';
+import { DEMO, demo, demoChapterAt, demoFailed, demoGivesWay, demoLoaded, demoPosition, demoSeek, restoreShaders, startDemo, stopDemo } from './demo.svelte';
 import { sunArg } from './demo-sun';
 
 describe("the demo's playhead", () => {
@@ -67,10 +67,29 @@ describe('a source that does not open', () => {
     demo.sun = { ...sunArg('star'), clip: '/r/star.mp4' };
     await startDemo('/r/star.glsl', '', null, '/r/sun.glsl');
     // Opened over a demo still loading, and over one that has loaded.
-    expect(demoFailed(true)).toBe(false);
+    demoGivesWay();
+    expect(demoFailed()).toBe(false);
     await demoLoaded();
     expect(demoFailed()).toBe(false);
     expect(demo.sun.clip).toBe('/r/star.mp4');
+  });
+
+  it('does not load its spare sun over a file opened meanwhile', async () => {
+    demo.sun = { ...sunArg('star'), clip: '/r/star.mp4' };
+    await startDemo('/r/star.glsl', '', null, '/r/sun.glsl');
+    vi.mocked(command).mockClear();
+    expect(demoFailed()).toBe(true);
+    demoGivesWay();
+    await new Promise((done) => setTimeout(done));
+    expect(vi.mocked(command).mock.calls).toEqual([['change-list', ['glsl-shaders', 'clr', '']]]);
+  });
+
+  it('is told apart from an open that failed before the demo', async () => {
+    demo.on = false;
+    demoGivesWay();
+    demo.sun = { ...sunArg('star'), clip: '/r/star.mp4' };
+    await startDemo('/r/star.glsl', '', null, '/r/sun.glsl');
+    expect(demoFailed()).toBe(true);
   });
 });
 
@@ -97,6 +116,19 @@ describe('the end of a demo with a clip', () => {
     // Neither stopped nor given the options from before the demo: both are `yieldToFile`'s.
     expect(vi.mocked(command).mock.calls.map(([name]) => name)).toEqual(['loadfile']);
     expect(demo.on).toBe(true);
+  });
+
+  it('asks mpv for nothing once a file is being opened', async () => {
+    await start();
+    demoGivesWay();
+    expect(await stopDemo()).toBe(false);
+    expect(command).not.toHaveBeenCalled();
+    // Nor when the opening began while the rinse ran.
+    await start();
+    const stopping = stopDemo();
+    demoGivesWay();
+    expect(await stopping).toBe(false);
+    expect(vi.mocked(command).mock.calls.map(([name]) => name)).toEqual(['loadfile']);
   });
 
   it('leaves the options alone once the file has taken over', async () => {

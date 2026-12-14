@@ -11,6 +11,7 @@
  * hook — see the `$effect` rule in docs/rules/frontend.md.
  */
 
+import { demoGivesWay, demoTaken } from './demo.svelte';
 import { demoFileLoaded, demoLoadFailed, yieldToFile } from './onboarding.svelte';
 import { mainWindow, ProgressBarStatus, windowPictureCovered } from '$host/window';
 import { getProperty, setProperty } from '$host/mpv';
@@ -108,6 +109,7 @@ function releaseUnlessReplaced(hash: string) {
 /// What `initPlayer` is handed: the page's side of every mpv event.
 export const playerHooks: PlayerHooks = {
   beforeLoad: async (path) => {
+    demoGivesWay();
     // Whatever opens now replaces mpv's playlist: the queued folder's look
     // must not write into the new one (`filesOpened` watches again for one file).
     forgetFolder();
@@ -153,10 +155,9 @@ export const playerHooks: PlayerHooks = {
     // is told when what failed was its film — and when it was a file of the
     // viewer's own, the way back to the room's film is run once the failure
     // has been said (`syncNoteLoadFailed`).
-    const attempted = opening.attempting;
-    const backToRoom = syncNoteLoadFailed(attempted);
+    const backToRoom = syncNoteLoadFailed(opening.attempting);
     fileOpenFailed();
-    if (!demoLoadFailed(attempted)) reportLoadFailure(backToRoom ?? undefined);
+    if (!demoLoadFailed()) reportLoadFailure(backToRoom ?? undefined);
   },
   openTorrentFile: (path) => void openTorrent(path),
   playbackRestart: () => {
@@ -312,9 +313,14 @@ async function checkReorder(pos: number, path: string | null) {
 function onFileLoaded() {
   noteFileOpened();
   upNextFileLoaded();
-  demoFileLoaded();
+  // The demo's own load, landing while a file of the viewer's is being opened, is not that file's
+  // arrival: the attempt stands, or its failure would have no name.
+  const unsure = demoTaken();
+  void demoFileLoaded().then((demos) => {
+    if (unsure && !demos) noteOpened();
+  });
   curtainFileLoaded();
-  noteOpened();
+  if (!unsure) noteOpened();
   resetZoom(true);
   // Rotation and aspect are global mpv options: a phone clip turned upright
   // would still be turned for the next episode. Loop points and track delays
