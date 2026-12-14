@@ -19,7 +19,7 @@
  * Pure: the arithmetic is tested.
  */
 
-import { bandSides, type Band, type Room, type Sides } from './bar-clear';
+import { bandSides, overAnyway, type Band, type Room, type Sides } from './bar-clear';
 import type { Box } from './second-line';
 
 /// mpv 0.41's own `sub-margin-y` — 22 in older versions — and the value assumed
@@ -70,8 +70,8 @@ export function liftCeiling(windowPx: number, barPx: number, marginY: number, ga
  * Where the main line may stand with the bar up, as `sub-pos`: over the bar and under it, where a floating bar dragged up leaves room for
  * `need` (a share of the window's height) above the window's bottom. Past 100,
  * the lowest place a drag reaches, `under` only says what is clear already
- * (`underRule`). With no room on either side it goes over the bar, as it always
- * has. Both sides are counted in the frame as measured (`room`), `sub-scale`
+ * (`underRule`). With no room on either side it goes over the bar, or
+ * stays (null) where the bar is high and there is less picture over it. Both sides are counted in the frame as measured (`room`), `sub-scale`
  * included; `liftCeiling` is the estimate for a track it is not measured for.
  */
 export function mainSides(windowPx: number, band: Band, room: Room, need: number, gap: number): Sides | null {
@@ -81,7 +81,10 @@ export function mainSides(windowPx: number, band: Band, room: Room, need: number
   const px = bandSides(band, need * windowPx, gap, top, windowPx);
   const at = (y: number) => Math.max(0, ((y - top) / range) * 100);
   const under = px.under === null ? null : at(px.under);
-  return { above: px.above === null && under !== null && under <= 100 ? null : Math.min(100, at(band.top - gap)), under };
+  const above = Math.min(100, at(band.top - gap));
+  if (px.above !== null) return { above, under };
+  if (under !== null && under <= 100) return { above: null, under };
+  return overAnyway(band, windowPx) ? { above, under } : null;
 }
 
 /// Where a vertical drag of `dyPx` CSS pixels takes a line that was at

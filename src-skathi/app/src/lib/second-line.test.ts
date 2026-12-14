@@ -71,6 +71,11 @@ describe('placeInForce', () => {
     expect(placeInForce(top, H, 48, { top: 60, bottom: 130 }, TWO, true).y * H).toBeCloseTo(134);
   });
 
+  it('stays where it is when too tall for either side of a high bar', () => {
+    const bottom: LinePlace = { x: 0.5, y: 0.98, edge: 'bottom' };
+    expect(placeInForce(bottom, H, 48, { top: 120, bottom: 192 }, 560, true)).toEqual(bottom);
+  });
+
   it('only ever goes over the bar before the height of a line is known', () => {
     const bottom: LinePlace = { x: 0.5, y: 0.98, edge: 'bottom' };
     expect(placeInForce(bottom, H, 48, { top: 440, bottom: 510 }, 0, true).y * H).toBeCloseTo(436);

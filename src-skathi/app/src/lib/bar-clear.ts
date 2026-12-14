@@ -60,6 +60,12 @@ export function bandSides(band: Band, need: number, gap: number, lo: number, hi:
   return { above: above - need >= lo ? above : null, under: under <= hi ? under : null };
 }
 
+/// Whether a line too tall for either side still goes over the bar: where there is more picture over it
+/// than under. Over a bar near the top it would be cut by the window's edge, and is left alone instead.
+export function overAnyway(band: Band, windowPx: number): boolean {
+  return band.top >= windowPx - band.bottom;
+}
+
 /// The place in force for a line the viewer has at `own`.
 export function clearOf(own: number, { above, under }: Sides): number {
   if (above !== null && own <= above) return own;

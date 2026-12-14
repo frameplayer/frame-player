@@ -27,7 +27,7 @@
  * Pure: the arithmetic is tested, and the component only applies it.
  */
 
-import { bandSides, clearOf, type Band } from './bar-clear';
+import { bandSides, clearOf, overAnyway, type Band } from './bar-clear';
 
 /// The height mpv's sizes are expressed against.
 const REFERENCE_H = 720;
@@ -92,8 +92,11 @@ export function placeInForce(
   if (!controls) return place;
   const own = place.y * windowH;
   const sides = need > 0 ? bandSides(controls, need, BAR_GAP, 0, windowH) : { above: null, under: null };
-  // No room on either side, or none known of: over the bar.
-  if (sides.above === null && sides.under === null) sides.above = controls.top - BAR_GAP;
+  // No room on either side, or none known of: over the bar, unless it is a high one.
+  if (sides.above === null && sides.under === null) {
+    if (!overAnyway(controls, windowH)) return place;
+    sides.above = controls.top - BAR_GAP;
+  }
   const bottom = clearOf(own, sides);
   return bottom === own ? place : { ...place, y: bottom / windowH };
 }

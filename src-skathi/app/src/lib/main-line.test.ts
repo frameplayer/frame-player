@@ -80,6 +80,10 @@ describe('mainSides', () => {
     expect(mainSides(135, { top: 90, bottom: 135 }, { ...room, two: 0.8 }, 0.8, 8)!.above).not.toBeNull();
   });
 
+  it('leaves a line too tall for either side alone under a high bar', () => {
+    expect(mainSides(720, { top: 120, bottom: 192 }, room, 0.8, 8)).toBeNull();
+  });
+
   it('counts in the measured frame, so a clear line stays at any scale', () => {
     // `sub-scale` 2: the margin is 68 px, and the line at 44.5 ends at 290 px, clear of 292.
     const s = mainSides(720, { top: 300, bottom: 372 }, { ...room, range: 652 / 720 }, 0.2, 8)!;
