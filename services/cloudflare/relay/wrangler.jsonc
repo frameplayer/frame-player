@@ -1,0 +1,35 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "frame-player-relay",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  /*
+    The watch-together relay (index.ts): a Durable Object per room. The Go relay
+    beside it stays the one for anybody running their own.
+
+    An address of its own for now, beside the Go relay's. The move is a route on
+    the player's address, whose DNS record stays where it is, so moving back is
+    deleting the route. See README.md.
+  */
+  "main": "index.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "relay-cf.frameplayer.app", "custom_domain": true }],
+  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.svg"], "fallthrough": true }],
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "RoomObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+  /* The rooms' keys, kept apart from the rooms so that they can be deleted (object.ts). */
+  "kv_namespaces": [{ "binding": "KEYS", "id": "4b2a949a6fd543888ab8f1ba9f3dabfc" }],
+  /*
+    Per address: the Go relay's ten joins and one more every six seconds, and
+    its thirty invitation pages and one more a second, as nearly as a window
+    says it. Counted per Cloudflare location and approximate, which is enough
+    for what they are: a billion codes cannot be walked either way.
+  */
+  "ratelimits": [
+    { "name": "JOINS", "namespace_id": "4101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "PROBES", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } }
+  ],
+  /* No logs: an invocation log would be a list of who joined which room. */
+  "observability": { "enabled": false }
+}

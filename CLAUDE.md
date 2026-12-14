@@ -115,6 +115,7 @@ because the root is not itself a module:
 go vet frameplayer/... && go test -race frameplayer/...
 go run ./services/relay                                  # :8080
 go run ./services/relay/cmd/probe -play -drive           # a second peer, so one machine is enough
+cd services/cloudflare && bun install && bun run typecheck && bun run test && bun run test:vectors   # the same two as Workers
 ```
 
 On macOS a test binary in a custom target dir cannot find the bundled dylibs

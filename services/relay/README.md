@@ -8,6 +8,11 @@ exist a few minutes after the last person leaves.
 
 That is the whole design, and the rest of this file is consequences of it.
 
+This is the relay for running your own, and the reference for the same thing as
+a Cloudflare Worker, [`../cloudflare`](../cloudflare/README.md), which is
+compared with it message by message. **A change to the rules of a room is made
+in both**: CI plays random evenings into the two and refuses a difference.
+
 ```bash
 go run ./services/relay                 # :8080
 go test -race frameplayer/relay/...

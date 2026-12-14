@@ -623,6 +623,11 @@ every send into a member's queue is non-blocking and the lock makes ordering
 total. What the actor adds on top is a lifecycle (start, stop, the race between
 the hub handing over a client and the room having exited) that has to be got
 right for nothing. The rule that keeps it true: **never do I/O under the lock**.
+
+The same relay also exists as a Cloudflare Worker with a Durable Object per
+room, [`services/cloudflare`](../services/cloudflare/README.md): a room there
+outlives a deploy, and there is no one machine to go down. Go stays the
+reference and the one to run yourself.
 A member's outbox is a buffered channel, and a full one costs that member their
 connection, never the room its progress.
 

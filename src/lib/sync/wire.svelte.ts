@@ -376,6 +376,17 @@ export function socketUrl(setting: string): string | null {
   return `${url.origin}${url.pathname.replace(/\/$/, '')}/ws`;
 }
 
+/**
+ * The same address with the room in it, `new` for one yet to be made.
+ *
+ * A relay that keeps each room in a place of its own has to know which before
+ * it accepts the socket, and the `hello` that says so comes after. One that
+ * does not (every relay of one's own) ignores the parameter.
+ */
+export function roomAddress(url: string, room: string | null): string {
+  return `${url}?room=${room || 'new'}`;
+}
+
 // ---- subscribers ------------------------------------------------------------
 //
 // `apply.svelte.ts` registers here. Callbacks rather than the module being
@@ -602,7 +613,7 @@ function open(index = 0) {
   const next = index + 1 < urls.length ? () => open(index + 1) : null;
   let sock: WebSocket;
   try {
-    sock = new WebSocket(url);
+    sock = new WebSocket(roomAddress(url, wantRoom));
   } catch {
     if (next) next();
     else fail('unreachable');
@@ -729,7 +740,7 @@ const RELEASE_MS = 5000;
 function releaseSeat(url: string, room: string, token: string) {
   let sock: WebSocket;
   try {
-    sock = new WebSocket(url);
+    sock = new WebSocket(roomAddress(url, room));
   } catch {
     return;
   }

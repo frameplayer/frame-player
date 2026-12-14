@@ -143,12 +143,16 @@ describe('a lost connection', () => {
     const first = FakeSocket.all.at(-1)!;
     await first.open();
     expect(first.last('hello')).toMatchObject({ room: '' });
+    // The address says the same as the `hello`: a relay that places a room by
+    // its address refuses a pair that disagrees.
+    expect(first.url).toMatch(/\/ws\?room=new$/);
     first.receive(welcome({ room: 'NEW777' }));
     first.drop();
     await vi.advanceTimersByTimeAsync(600);
     const second = FakeSocket.all.at(-1)!;
     await second.open();
     expect(second.last('hello')).toMatchObject({ room: 'NEW777', resume: 'TOKEN', recreate: true });
+    expect(second.url).toMatch(/\/ws\?room=NEW777$/);
   });
 
   it('after a relay restart, restates the film it was showing, not the one it last published', async () => {

@@ -346,79 +346,19 @@ was found, so it would be ours to train; scenes during the credits and credits
 over the film are where it goes wrong. Only ever a button, never an automatic
 skip.
 
-### The relay on Cloudflare Workers and Durable Objects
+### Moving the relay and the TMDB proxy to Cloudflare Workers
 
-Today the relay is one container, and its rooms live in that process's memory:
-a restart or a deploy ends every room in progress, and the one machine is the
-whole of the uptime. A Durable Object per room fits the relay's shape — the room
-code names the object, so everybody in a room reaches the same one wherever they
-are; the object starts near whoever opened the room; an alarm replaces the sweep
-that ends an empty room; a Worker in front takes the upgrade, the invitation
-page and the "does this room exist" probe.
+Both are written, deployed beside the Go services at addresses of their own and
+compared with them ([`services/cloudflare`](../services/cloudflare/README.md):
+how it works, what differs, what it costs as measured). No player uses them yet.
+What is left:
 
-It is a rewrite in TypeScript, not a move, and three things change on the way.
-The Hibernation API is required — without it an object is billed for as long as
-any socket is open — and hibernation can evict the object from memory, so the
-room (timeline, members, rules, readiness) has to live in the object's storage
-or the sockets' attachments rather than in variables. Our `ping` carries the
-relay's clock, which a fixed auto-response cannot, so every ping wakes the
-object. A deploy no longer has to drop the sockets: code updates are deferred by
-default (since 2026-10-30), and an object that hibernates before the deadline
-(`max_delay`, 300 s unless set) takes the new code with its hibernatable sockets
-still open. A room in play rarely hibernates, though — the pings wake it — so it
-is reset at the deadline, and a runtime update can reset an object at any time.
-With the room in storage the members reconnect and carry on, which is better than
-today, where a restart loses the room. One client change comes with that: version
-1's player retries the room it created with an empty code (`wantRoom` is not set
-from `welcome` in `src/lib/sync/wire.svelte.ts`), which opens a new room instead;
-version 2's page already goes back to the room's code.
-
-Cost is not the question. At one ping per 10 s plus the occasional timeline,
-a viewer sends ~400 messages an hour; WebSocket messages bill at 20:1, so the
-plan's included million requests is ~50 000 viewer-hours a month, and each
-million beyond it is $0.15. Duration with hibernation stays far inside the
-included allowance. What it does cost is a second server to keep: the protocol contract
-(`shared/sync-protocol.txt`) gains a third side, because the Go relay stays as
-the image for anybody running their own. Reachability from Russia does not change either way: the relay's domain is
-already behind Cloudflare's proxy, so the throttling Russian providers apply to
-Cloudflare (connections cut after ~16 KB, since mid-2025) already applies to it.
-
-### The TMDB proxy on Cloudflare Workers
-
-The metadata proxy (`services/tmdb`) could follow the relay, or go first: it is
-the smaller move, keeping nothing but a cache, and if it goes wrong only the
-catalog is affected. The reason to do it is one machine fewer to depend on, not
-money.
-
-Workers bill the requests that arrive, cached answers included; the traffic out
-and the requests a Worker makes to TMDB are free. Estimated rather than measured,
-with prices as of December 2026: a session is 6 metadata requests (the README's
-figure), and 30 % of viewers are assumed to take their posters through the proxy,
-about 100 each, which averages ~36 requests a session.
-
-| Catalog sessions a day | Requests a month | Cost a month |
-|---|---|---|
-| 1 000 | ~1.1 million | free plan |
-| 10 000 | ~11 million | ~$5 |
-| 100 000 | ~108 million | ~$35–40 |
-| 100 000, no posters through it | ~18 million | ~$7–8 |
-
-The free plan is 100 000 requests a day for the whole account, the site's workers
-included, so about 2 700 such sessions. The paid plan is $5 a month, also for the
-whole account and so shared with the relay: 10 million requests included, $0.30
-for each million after.
-
-What changes on the way:
-
-- **The cache is less shared.** The Cache API is local to a data centre and does
-  not work with Tiered Cache, so more requests reach TMDB. Tiered Cache through a
-  plain `fetch`, or R2 for the posters (10 GB free), are the ways around it.
+- **The move itself**: a Worker route on the players' two addresses, TMDB first.
+  Moving back is deleting the route, so the Go services keep running for a while
+  after. Before it: spending limits on the account, the mirror's keys on the
+  workers, and the mirror forwarding to the public host name.
 - **TMDB's limit is per address**, and a Worker's outgoing addresses are shared
-  with other people's projects. The Go service also holds itself to 16 requests
-  at once, which separate Worker instances do not do together. So it runs on an
-  address of its own first, watched for 429s, before the player's address moves.
-- **The mirror stays**, outside Cloudflare, and forwards to the Worker. Reaching
-  the proxy from Russia does not change: its domain is already behind Cloudflare.
-  Posters cached on the mirror would be requests not paid for.
-- **The Go service stays** as the image for anybody running their own, so there
-  are two implementations to keep.
+  with other people's projects. Nothing was throttled in testing; the first weeks
+  under real traffic are the test.
+- **Version 2's player names its room in the socket's address** as version 1's
+  now does. Without it everything works, by the slightly dearer way in.
