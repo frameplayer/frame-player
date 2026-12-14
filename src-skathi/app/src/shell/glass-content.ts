@@ -23,7 +23,7 @@
 // of it).
 //
 // FPUI_GLASS_SHADING (measurements) still replaces the string; `@content` in it stands for the four
-// rectangle arguments, `@isolate` for the argument after them, `@tint` for the last one.
+// rectangle arguments, `@isolate` for the argument after them, `@tint` for the rim's colour.
 //
 // FPUI_GLASS_ISOLATE=0|1|2 is that argument, the shader's `isolate`: whether a lone bright blob
 // behind a control keeps a darkening of its own. 0 not at all (a white control over a lone white
@@ -39,10 +39,11 @@ import { IS_WINDOWS } from '$host/platform';
 import { BAR_DRAG_EVENT, BAR_MOVED_EVENT } from '$lib/bar-place';
 import { GLASS_RIM_EVENT, glassRim } from '$lib/glass-rim.svelte';
 
-/** The default glass (the user's pick "N8r0", 2026-11-26), without the rectangle. */
-export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate, 24px, 26px, @tint)';
-/** `lens`, `lensPull`, `rimTint`: the rim before they existed. */
-const OLD_RIM = '0px, 26px, 0';
+/** The default glass, without the rectangle. The last argument, `limit` (2026-12-14), darkens only what is
+ *  bright under the bar; with 0 there it is the "N8r0" of 2026-11-26, which the arguments before it describe. */
+export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate, 24px, 26px, @tint, 0.2)';
+/** `lens`, `lensPull`, `rimTint`, `limit`: the rim and the darkening before they existed. */
+const OLD_LOOK = '0px, 26px, 0, 0';
 /** The rectangle that covers any bar: no clamp at all. */
 export const CONTENT_ALL = '-100000px, -100000px, 100000px, 100000px';
 
@@ -75,17 +76,17 @@ export function isolateArg(env: string): string {
 
 /** A `liquid-plus(...)` string from before its last arguments existed (the measurement scripts' twenty
  *  arguments, `@content` standing for four of them, or twenty-one with `isolate`) with their places added,
- *  the rim's as it was before `lens`: Skathi takes no effect with an argument missing, and the bar would
+ *  the rim's and the darkening's as they were before `lens` and `limit`: Skathi takes no effect with an argument missing, and the bar would
  *  be drawn without its glass. Anything else as it is. */
 export function withIsolate(template: string): string {
   const m = /^\s*liquid-plus\(([^()]*)\)\s*$/.exec(template);
   if (!m) return template;
   const count = m[1].split(',').reduce((n, a) => n + (a.trim() === '@content' ? 4 : 1), 0);
   if (count !== 20 && count !== 21) return template;
-  return `liquid-plus(${m[1].trimEnd()}${count === 20 ? ', @isolate' : ''}, ${OLD_RIM})`;
+  return `liquid-plus(${m[1].trimEnd()}${count === 20 ? ', @isolate' : ''}, ${OLD_LOOK})`;
 }
 
-/** The rim's light as the effect's last argument: how much of the neighbouring colour it takes. */
+/** The rim's light as the effect's `rimTint`: how much of the neighbouring colour it takes. */
 export function tintArg(tinted: boolean): string {
   return tinted ? '0.8' : '0';
 }

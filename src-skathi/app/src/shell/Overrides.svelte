@@ -45,7 +45,9 @@
      rule has the "whole bar" one until glass-content.ts writes the real one (it also takes
      FPUI_GLASS_SHADING). The next is `isolate`, a lone bright blob's own darkening: 2, decided by the
      blurred picture (glass-content.ts, FPUI_GLASS_ISOLATE), and after it the rim: its bezel 24px wide,
-     its pull 26px, its light white (Settings can have it take the picture's colour). */
+     its pull 26px, its light white (Settings can have it take the picture's colour). The last is `limit`: only what is
+     brighter than that luminance is darkened, each place by itself, in place of the darkening above
+     (2026-12-14, the user's pick "only what is bright"). */
   /* A start with a file given to the process (shell/start-cover.ts `installStartBase`, Windows): the base
      under the page is the video layer's black, not the start screen's dark, until the file is open. */
   :global(html[data-start-file] .player.no-video) {
@@ -53,7 +55,7 @@
   }
   :global(html[data-glass='slang'] .osc),
   :global(html[data-glass='slang'] .start-glass) {
-    --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2, 24px, 26px, 0);
+    --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2, 24px, 26px, 0, 0.2);
     /* Skathi's tier for the effect's `[SkQuality]` slot: fewer taps on battery, in energy saving and
        under CPU pressure (liquid-plus.slang, `quality`), the full bar otherwise. */
     effect-quality: auto;

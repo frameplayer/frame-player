@@ -297,6 +297,16 @@ bezel is wide. The idea is from github.com/bilalgursen/liquid-glass (MIT); its l
 by the page's theme, which over a film is worse than the darkening here. The light on the rim can take the
 colour of the picture beside it (`rimTint`), a switch in Settings, off by default.
 
+**How the glass darkens (2026-12-14).** Until then one level held for most of the bar, set by the brightest
+of nine places under it: one white bag took the whole bar down, and flat bright anime looked worst. Chroma
+was kept while lightness fell, and yellow turned to gold, so grass came out acid and a yellow shirt burnt
+orange. Now each place is brought under a luminance `limit` by itself (0.2, eased from half of it), chroma
+falls with lightness and an out-of-gamut colour goes toward its grey. White on the glass is then 3.5:1 or
+better over the sixteen frames it was chosen on (5 to 6.5:1 on most of them before, and 2.7:1 on the worst):
+above the 3:1 an icon needs, below the 4.5:1 small text does. Compared and not taken: denser zones under the
+controls (they read as dirt on a flat colour), a soft shadow round the controls over lighter glass (4.8:1
+and up), a stronger blur.
+
 **Ask Skathi** for a region-limited snapshot for `--shading` backdrop effects.
 `backdrop-filter` already snapshots only the blurred rectangles plus the blur's
 reach.

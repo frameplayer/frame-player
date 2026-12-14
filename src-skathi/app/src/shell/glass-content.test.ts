@@ -33,16 +33,16 @@ describe('the isolate argument', () => {
 
   it('is given a place in an effect string written before it existed', () => {
     const old = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content)';
-    expect(withIsolate(old)).toBe(`${old.slice(0, -1)}, @isolate, 0px, 26px, 0)`);
+    expect(withIsolate(old)).toBe(`${old.slice(0, -1)}, @isolate, 0px, 26px, 0, 0)`);
     const spelled = old.replace('@content', CONTENT_ALL);
-    expect(withIsolate(spelled)).toBe(`${spelled.slice(0, -1)}, @isolate, 0px, 26px, 0)`);
-    expect(withIsolate(`${spelled.slice(0, -1)}, 1)`)).toBe(`${spelled.slice(0, -1)}, 1, 0px, 26px, 0)`);
+    expect(withIsolate(spelled)).toBe(`${spelled.slice(0, -1)}, @isolate, 0px, 26px, 0, 0)`);
+    expect(withIsolate(`${spelled.slice(0, -1)}, 1)`)).toBe(`${spelled.slice(0, -1)}, 1, 0px, 26px, 0, 0)`);
   });
 
   it('leaves a complete string and any other effect as they are', () => {
     expect(withIsolate(GLASS_BASE)).toBe(GLASS_BASE);
-    expect(withIsolate('liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2, 24px, 26px, 0)')).toBe(
-      'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2, 24px, 26px, 0)',
+    expect(withIsolate('liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2, 24px, 26px, 0, 0.2)')).toBe(
+      'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, 2, 24px, 26px, 0, 0.2)',
     );
     expect(withIsolate('liquid-clear(12px)')).toBe('liquid-clear(12px)');
   });
@@ -69,6 +69,6 @@ describe('the strip a floating bar asks the host for', () => {
 describe('the rim', () => {
   it('is white unless the viewer chose the tint', () => {
     expect([false, true].map(tintArg)).toEqual(['0', '0.8']);
-    expect(GLASS_BASE).toContain('24px, 26px, @tint)');
+    expect(GLASS_BASE).toContain('24px, 26px, @tint,');
   });
 });

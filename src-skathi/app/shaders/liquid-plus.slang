@@ -21,6 +21,8 @@ import sk.tone;
 //   * edgeAware: the field as a bilateral average, so a bright area does not darken its darker
 //     neighbour and its own darkening does not fade before a dark one (the darkening sat up to 47 px
 //     off a colour edge, measured);
+//   * limit (2026-12-14, "only what is bright"; on by default in the page): in place of all the
+//     darkening above, each place is taken down only as far as its own brightness asks;
 //   * content*: the video's picture on screen; glass over the letterbox/pillarbox bars does not bend
 //     in the picture's rows (a coloured line along the rim over the black bars). The page sets it
 //     from mpv's margins (sk-port/glass-content.ts).
@@ -133,6 +135,15 @@ struct LiquidPlus : IEffect
     [SkDefault("0")] [SkRange(0.0, 1.0)]
     float rimTint;
 
+    // The most light the glass lets through, as relative luminance; what is brighter is eased under it and
+    // what is below half of it stays as it is. 0: off, and the darkening is `mode`'s. On, it replaces
+    // `localDark`, `mode`, `wide`'s curve, `levelMax`, `spread` and `isolate`: those took the whole bar down
+    // by its brightest region, so one white bag in an otherwise middling picture made all of it dark, and kept
+    // the chroma of what they darkened, which turned grass acid and a yellow shirt burnt orange. White on
+    // the glass is 3.5:1 or better at 0.2 (computed over sixteen frames of two films).
+    [SkDefault("0")] [SkRange(0.0, 1.0)]
+    float limit;
+
     // Skathi's quality tier (Overrides.svelte, `effect-quality: auto`): 0 full, 1 reduced (fair CPU pressure,
     // the system's energy saving, or on battery), 2 minimal (serious or critical pressure). Full is the bar as
     // it was drawn before the slot existed, the same arithmetic; the lower tiers read fewer taps of the three
@@ -183,7 +194,7 @@ struct LiquidPlus : IEffect
                       0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
     }
 
-    float3 fromOklab(float3 lab)
+    float3 linearFromOklab(float3 lab)
     {
         float l = lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z;
         float m = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z;
@@ -191,10 +202,41 @@ struct LiquidPlus : IEffect
         l = l * l * l;
         m = m * m * m;
         s = s * s * s;
-        float3 c = float3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        return float3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
                           -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
                           -0.0041960863 * l - 0.7034186147 * m + 1.7076926071 * s);
-        return saturate(Srgb.encode(c));
+    }
+
+    float3 fromOklab(float3 lab)
+    {
+        return saturate(Srgb.encode(linearFromOklab(lab)));
+    }
+
+    // What a place's lightness is multiplied by so that its luminance stays under `limit`: 1 up to half
+    // of it, then eased, never reaching it. `v` is the sRGB-encoded brightness of the place.
+    float keepUnder(float v)
+    {
+        float t = Srgb.decode(float3(saturate(v))).r / limit;
+        float eased = t < 0.5 ? t : 1.0 - 0.5 * exp(1.0 - 2.0 * t);
+        return pow(min(1.0, eased / max(t, 1e-3)), 1.0 / 3.0);
+    }
+
+    // Colour with light taken away, `keep` of its OKLab lightness left: chroma falls nearly as fast, as it
+    // does in a shadow. Yellows turn a little toward gold (a dark yellow reads as olive). A colour outside
+    // sRGB is brought in toward its own grey; clipping the channels one by one changed its hue.
+    float3 shadeColour(float3 srgb, float keep)
+    {
+        float3 lab = toOklab(srgb);
+        float ch = length(lab.yz);
+        // atan2(0, 0) is undefined (NaN on Apple GPUs, measured)
+        float hue = ch > 1e-6 ? atan2(lab.z, lab.y) : 0.0;
+        float gw = (hue - 1.75) / 0.35;
+        hue -= 0.18 * (1.0 - keep) * exp(-gw * gw) * smoothstep(0.02, 0.10, ch);
+        float3 c = linearFromOklab(float3(lab.x * keep, float2(cos(hue), sin(hue)) * ch * pow(keep, 0.8)));
+        float low = min(c.r, min(c.g, c.b));
+        float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+        if (low < 0.0) c = y + (c - y) * (y / max(y - low, 1e-5));
+        return saturate(Srgb.encode(max(c, 0.0)));
     }
 
     // A refracted sample position `q` for the glass pixel `p`: when `p` lies outside the picture's
@@ -245,6 +287,24 @@ struct LiquidPlus : IEffect
         // the luminance the edge-aware field is weighted by.
         float4 c0 = bd(input, at);
 
+        // Inside: liquid-clear.
+        float4 c = c0;
+        if (r > 0.0)
+        {
+            float4 ring = c * 0.2;
+            // Eight directions at full, four below it, each tap weighing as much more.
+            int ringStep = quality < 0.5 ? 1 : 2;
+            float w = 0.05 * ringStep;
+            [loop] for (int i = 0; i < 8; i += ringStep)
+            {
+                float t = i * 0.785398 + 0.3927;
+                float2 d = float2(cos(t), sin(t));
+                ring += bd(input, at + d * r) * w;
+                ring += bd(input, at + d * (0.5 * r)) * w;
+            }
+            c = ring;
+        }
+
         // The picture's brightness around this pixel, from the blurred picture.
         float r0 = localRadius * (1.0 + wide);
         float s0 = lum(soft(input, input.px));
@@ -278,7 +338,9 @@ struct LiquidPlus : IEffect
             // are up to `depth` apart, and a field read under the pixel stencilled what lies under the rim
             // (the glyphs of a subtitle line, darker or lighter than their surroundings) onto the
             // refracted picture drawn there.
-            float lc = lum(c0);
+            // For `limit` the centre is the blurred picture drawn here: weighted by one sharp pixel, a thin
+            // dark line kept a bright ghost of itself in the field.
+            float lc = lum(limit > 0.0 ? c : c0);
             float sum = lc;
             float wsum = 1.0;
             float nearMax = 0.0;
@@ -305,7 +367,7 @@ struct LiquidPlus : IEffect
                 if (far) farMax = max(farMax, v); else nearMax = max(nearMax, v);
             }
             around = lerp(around, sum / wsum, edgeAware);
-            if (isolate > 0.5)
+            if (isolate > 0.5 && limit <= 0.0)
             {
                 // The second use of these taps, off by default: a bright feature with no tap as bright at
                 // r0/2 and r0 counts as isolated and takes its own, stronger darkening (down to half its
@@ -341,7 +403,7 @@ struct LiquidPlus : IEffect
                 }
             }
         }
-        if (spread > 0.0 || levelMax > 0.0)
+        if (limit <= 0.0 && (spread > 0.0 || levelMax > 0.0))
         {
             float mean = 0.0;
             float top = 0.0;
@@ -366,23 +428,6 @@ struct LiquidPlus : IEffect
         }
         float bright = curve(around);
 
-        // Inside: liquid-clear.
-        float4 c = c0;
-        if (r > 0.0)
-        {
-            float4 ring = c * 0.2;
-            // Eight directions at full, four below it, each tap weighing as much more.
-            int ringStep = quality < 0.5 ? 1 : 2;
-            float w = 0.05 * ringStep;
-            [loop] for (int i = 0; i < 8; i += ringStep)
-            {
-                float t = i * 0.785398 + 0.3927;
-                float2 d = float2(cos(t), sin(t));
-                ring += bd(input, at + d * r) * w;
-                ring += bd(input, at + d * (0.5 * r)) * w;
-            }
-            c = ring;
-        }
         float a = max(c.a, 1e-4);
         // Clamped: 8-bit premultiplied colour over a small alpha can exceed 1 once divided.
         float3 rgb = saturate(c.rgb / a);
@@ -420,7 +465,13 @@ struct LiquidPlus : IEffect
             darken = lerp(darken, max(darken, min(own, cap)), isolated);
         }
 
-        if (mode < 0.5)
+        if (limit > 0.0)
+        {
+            // Half of the way to the blurred picture where that is brighter, so a small dark thing on a
+            // bright field does not stand out of the darkened field as it did not in the picture.
+            rgb = shadeColour(saturate(rgb), keepUnder(lerp(around, max(around, s0), 0.5)));
+        }
+        else if (mode < 0.5)
         {
             rgb *= 1.0 - darken;
             float sm = smoke * darken;
