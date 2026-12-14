@@ -20,6 +20,7 @@ mod airplay_hls;
 mod announce;
 mod audio_meta;
 mod audio_output;
+mod carry;
 mod cast;
 mod cast_module;
 mod catalog;

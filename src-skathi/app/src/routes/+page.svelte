@@ -68,6 +68,7 @@
   import { faded } from '$lib/faded.svelte';
   import { chromeFadeCss } from '$lib/chrome-fade';
   import { initStallWatch } from '$lib/stall.svelte';
+  import { initMpvIdle } from '$lib/mpv-idle.svelte';
   import { initSubShift } from '$lib/sub-shift.svelte';
   import { initUpNext } from '$lib/up-next';
   import {
@@ -281,6 +282,8 @@
   $effect(() => {
     if (player.ready) return initUpscaleDisplayWatch();
   });
+  // Ends mpv once the start screen has stood a while with nothing that needs it.
+  initMpvIdle();
   // Restores the remembered audio/subtitle choice as the track list fills up —
   // a standing effect, not a one-shot, because external subtitles arrive after
   // `file-loaded`.

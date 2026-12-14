@@ -19,6 +19,7 @@ export const fake = {
     return '';
   },
   destroy() {},
+  unload: (_contextOnly: boolean) => false,
   takePendingFiles: none<string[]>([]),
   takeFullscreenRequest: none(false),
   openDialog: (_m: boolean, _d: boolean) => Promise.resolve<string[]>([]),

@@ -21,6 +21,7 @@
 //! and calls only `mpv_render_*` (render.h forbids the rest there), mpv's event loop, and a control
 //! thread that keeps `target-peak` on the element's headroom.
 
+use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -197,7 +198,7 @@ const FORMAT_NODE: c_int = 6;
 type Handle = *mut c_void;
 
 struct Api {
-    _lib: libloading::Library,
+    _lib: std::mem::ManuallyDrop<libloading::Library>,
     create: unsafe extern "C" fn() -> Handle,
     initialize: unsafe extern "C" fn(Handle) -> c_int,
     terminate_destroy: unsafe extern "C" fn(Handle),
@@ -301,7 +302,7 @@ impl Api {
                 render_get_info: sym!("mpv_render_context_get_info"),
                 get_time_ns: sym!("mpv_get_time_ns"),
                 vtsuperres_support: lib.get(b"mpv_fp_vtsuperres_support\0").ok().map(|f| *f),
-                _lib: lib,
+                _lib: std::mem::ManuallyDrop::new(lib),
             })
         }
     }
@@ -1329,8 +1330,9 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
         if e != 0 {
             return fail(format!("mpv_render_context_create (vulkan): {}", api.err(e)));
         }
-        let wake = Box::leak(Box::new(Wake { pending: Mutex::new(false), cond: Condvar::new() }));
-        (api.render_set_update_callback)(ctx, Some(on_update), (wake as *const Wake) as *mut c_void);
+        // Held to the end of this thread, after mpv has been told to forget the callback.
+        let wake = Arc::new(Wake { pending: Mutex::new(false), cond: Condvar::new() });
+        (api.render_set_update_callback)(ctx, Some(on_update), Arc::as_ptr(&wake) as *mut c_void);
         state.phase.store(1, Ordering::Release);
         // Section 27: the layer is made by the first attach of <sk-layer name="video">.
         let waited = Instant::now();
@@ -1339,6 +1341,8 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                 break c;
             }
             if stop.load(Ordering::Relaxed) || waited.elapsed() > Duration::from_secs(20) {
+                (api.render_set_update_callback)(ctx, None, std::ptr::null_mut());
+                (api.render_free)(ctx);
                 return fail("no <sk-layer name=\"video\"> attached".into());
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -1349,24 +1353,19 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
             eprintln!("[v] clock ms={:.3} host={:.6}", child::ms(), bench::now_ns() as f64 / 1e9);
         }
         static KICKED: AtomicBool = AtomicBool::new(false);
-        let wake_addr = wake as *const Wake as usize;
-        let _ = child::KICK.set(Box::new(move || {
+        let kicked = wake.clone();
+        child::set_kick(Some(Box::new(move || {
             KICKED.store(true, Ordering::Release);
-            let w = &*(wake_addr as *const Wake);
-            *w.pending.lock().unwrap() = true;
-            w.cond.notify_one();
-        }));
+            *kicked.pending.lock().unwrap() = true;
+            kicked.cond.notify_one();
+        })));
         let mut hdr = geo.hdr.load(Ordering::Relaxed);
-        // The layer's format for what is known now, on the main thread (section 26: layer changes
-        // made on this thread do not land).
-        {
-            let h = hdr;
-            let _ = crate::sys::on_main(Duration::from_millis(500), move || {
-                if let Some(c) = child::get() {
-                    child::configure(&c.layer, h);
-                }
-            });
-        }
+        // A format asked of the main thread for the layer, and when; whether it has landed.
+        let mut switching: Option<(Arc<AtomicBool>, Instant)> = None;
+        // The layer has its format already: `make`'s and `empty`'s SDR one, or `start_render`'s. Not asked of the
+        // main thread here: it is in a read of the page's by now, which waits for mpv's core, which waits for this
+        // thread to draw (`mpv_render_context_render() not being called or stuck`). The three stood until the
+        // timeouts, 500 ms, at the first picture of nearly every new mpv (measured).
         // direct: one slot per drawable IOSurface; copy: one slot and its Metal texture.
         // Section 30 (b): each entry is (IOSurface, its imported slot, the frame it was last drawn
         // into). slot_ext CFRetains the IOSurface and MoltenVK's image holds it too, so a surface
@@ -1435,18 +1434,31 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                 if now_hdr != hdr {
                     hdr = now_hdr;
                     // On the main thread: a layer change made here sits in this thread's implicit
-                    // CATransaction, which nothing commits (measured: EDR never took effect).
-                    let h = hdr;
-                    let _ = crate::sys::on_main(Duration::from_millis(500), move || {
+                    // CATransaction, which nothing commits (measured: EDR never took effect). Not waited for:
+                    // the main thread may be waiting for mpv's core, and the core for this thread (above).
+                    let (h, done) = (hdr, Arc::new(AtomicBool::new(false)));
+                    switching = Some((done.clone(), Instant::now()));
+                    let _ = crate::sys::on_main(Duration::ZERO, move || {
                         if let Some(c) = child::get() {
                             child::configure(&c.layer, h);
                         }
+                        done.store(true, Ordering::Release);
+                        child::kick();
                     });
                     eprintln!("[fpui mpv] section 26: layer now {}", if !hdr { "BGRA8, sRGB" } else if hdr_pq() { "BT.2100 PQ, EDR" } else { "RGBA16Float, extended linear sRGB, EDR" });
                 }
                 child::set_drawable_size(&c.layer, want);
                 size = want;
                 eprintln!("[fpui mpv] section 26: drawables {}x{}", size.0, size.1);
+            }
+            // The layer's new format has not landed: mpv goes on, and the frame it has then is drawn at the
+            // landing's kick, in the new format.
+            if let Some((done, since)) = &switching {
+                if !done.load(Ordering::Acquire) && since.elapsed() < Duration::from_millis(500) {
+                    skip();
+                    continue;
+                }
+                switching = None;
             }
             if stats_on && st_last.elapsed() >= Duration::from_secs(5) {
                 let n = st_rendered.max(1);
@@ -1492,6 +1504,7 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
             } else {
                 let ios = child::drawable_iosurface(&drawable);
                 if ios.is_null() {
+                    child::set_kick(None);
                     return fail("a drawable without an IOSurface".into());
                 }
                 frame_no += 1;
@@ -1608,6 +1621,7 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                 }
             }
         }
+        child::set_kick(None);
         retire_all(&env, &mut slots, &mut own);
         (api.render_set_update_callback)(ctx, None, std::ptr::null_mut());
         (api.render_free)(ctx);
@@ -1623,7 +1637,64 @@ struct Live {
     handle: Raw,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
-    render: Option<JoinHandle<()>>,
+    /// The render thread, and its own stop: `FPUI_GLASS_MPV_UNLOAD=context:<s>` ends it alone. `None` then.
+    render: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
+    geo: Arc<VideoGeo>,
+    /// Every option as it was right after `mpv_initialize` (carry.rs).
+    options: HashMap<String, String>,
+}
+
+impl Live {
+    /// The render context goes: before the handle it was made from, on the thread that made it (render.h).
+    fn stop_render(&mut self) {
+        if let Some((stop, r)) = self.render.take() {
+            stop.store(true, Ordering::Relaxed);
+            child_kick();
+            let _ = r.join();
+        }
+    }
+
+    /// The render context, the host's threads and the handle. Any thread but the render thread; blocks.
+    fn teardown(mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.stop_render();
+        unsafe { (self.api.wakeup)(self.handle.0) };
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
+        quit_log("destroy");
+        unsafe { (self.api.terminate_destroy)(self.handle.0) };
+        quit_log("destroyed");
+    }
+}
+
+/// The render thread looks at its stop now rather than at the end of its 50 ms wait.
+fn child_kick() {
+    crate::child::kick();
+}
+
+/// What this host sets on mpv itself (the target it draws for, and what `init` passes whatever the page says)
+/// or what belongs to one handle: not carried over an unload. `force-window` mpv turns off by itself when it
+/// finds no render context yet.
+const HOSTS_OWN: [&str; 15] = [
+    "vo", "wid", "force-window", "target-prim", "target-peak", "target-trc", "hdr-compute-peak", "video-sync", "log-file", "gpu-shader-cache-dir", "ao", "pause", "load-stats-overlay", "config-dir", "input-ipc-server",
+];
+
+fn all_options(api: &Api, mpv: Raw) -> HashMap<String, String> {
+    let get = |name: &str| -> Option<String> {
+        let n = cstr(name).ok()?;
+        unsafe {
+            let mut p: *mut c_char = std::ptr::null_mut();
+            if (api.get_property)(mpv.0, n.as_ptr(), FORMAT_STRING, (&raw mut p).cast()) < 0 || p.is_null() {
+                return None;
+            }
+            let s = CStr::from_ptr(p).to_string_lossy().into_owned();
+            (api.free)(p.cast());
+            Some(s)
+        }
+    };
+    let names = get("options").unwrap_or_default();
+    names.split(',').filter(|n| !n.is_empty()).filter_map(|n| get(&format!("options/{n}")).map(|v| (n.to_string(), v))).collect()
 }
 
 pub struct Core {
@@ -1637,12 +1708,19 @@ pub struct Core {
     /// `halt`'s pause, joined before the handle goes.
     halting: Mutex<Option<JoinHandle<()>>>,
     /// The second core, for the frame under a resting cursor (preview_host.rs).
-    preview: preview_host::Host,
+    preview: Arc<preview_host::Host>,
+    /// The library, never unloaded: a thread libmpv has detached can still be in it when
+    /// `terminate_destroy` returns, and the next file needs it again.
+    api: OnceLock<Arc<Api>>,
+    /// An unload under way (`unload`): joined before mpv is made again, and before the process ends.
+    unloading: Mutex<Option<JoinHandle<()>>>,
+    /// The options the unloaded mpv had that a new one would not (carry.rs).
+    carried: Arc<Mutex<Vec<(String, String)>>>,
 }
 
 impl Core {
     pub fn new(lib_dir: String, mute: bool, route: Route) -> Self {
-        Self { lib_dir, mute, route, ui: OnceLock::new(), surface: OnceLock::new(), overlay: OnceLock::new(), live: Mutex::new(None), halting: Mutex::new(None), preview: preview_host::Host::default() }
+        Self { lib_dir, mute, route, ui: OnceLock::new(), surface: OnceLock::new(), overlay: OnceLock::new(), live: Mutex::new(None), halting: Mutex::new(None), preview: Arc::default(), api: OnceLock::new(), unloading: Mutex::new(None), carried: Arc::default() }
     }
 
     /// VideoToolbox's super resolution (ROADMAP-v2 V2-28): the largest source it takes, when the loaded
@@ -1665,12 +1743,21 @@ impl Core {
     }
 
     pub fn init(&self, options: Vec<(String, Value)>, observed: Vec<(String, String)>) -> Result<(), String> {
+        let t0 = Instant::now();
+        // The page waits for `unloaded` before it asks for another mpv, so this is only a net.
+        self.join_unload();
         let mut live = self.live.lock().unwrap();
         if live.is_some() {
             return Err("mpv is already initialized".into());
         }
         let surface = self.surface.get().cloned().ok_or("no video surface")?;
-        let api = Arc::new(Api::load(&self.lib_dir)?);
+        let api = match self.api.get() {
+            Some(api) => api.clone(),
+            None => {
+                let api = Arc::new(Api::load(&self.lib_dir)?);
+                self.api.get_or_init(|| api).clone()
+            }
+        };
         let handle = Raw(unsafe { (api.create)() });
         if handle.0.is_null() {
             return Err("mpv_create failed".into());
@@ -1752,6 +1839,20 @@ impl Core {
         }
         // The log file this mpv was started with, for the report (logs.rs): not re-read from mpv.conf later.
         crate::logs::mpv_log_opened(log_file_expanded(&api, handle));
+        let loaded_ms = t0.elapsed().as_secs_f64() * 1e3;
+        // Not the first mpv of this run: what the last one had that this one was not started with, before
+        // anything reads it (the page's held writes come after `init`, so a setting changed meanwhile wins).
+        let options = all_options(&api, handle);
+        let options_ms = t0.elapsed().as_secs_f64() * 1e3 - loaded_ms;
+        let carried = std::mem::take(&mut *self.carried.lock().unwrap());
+        for (name, value) in &carried {
+            let (Ok(n), Ok(v)) = (cstr(name), cstr(value)) else { continue };
+            let e = unsafe { (api.set_property_string)(handle.0, n.as_ptr(), v.as_ptr()) };
+            if e < 0 {
+                eprintln!("[fpui mpv] carried option {name}: {}", api.err(e));
+            }
+            self.preview.changed(name, value);
+        }
         for (i, (name, format)) in observed.iter().enumerate() {
             let n = cstr(name)?;
             let e = unsafe { (api.observe_property)(handle.0, i as u64 + 1, n.as_ptr(), format_code(format)) };
@@ -1761,39 +1862,19 @@ impl Core {
         }
 
         let stop = Arc::new(AtomicBool::new(false));
-        let state = Arc::new(RenderState { phase: AtomicU64::new(0), error: Mutex::new(String::new()) });
         let geo = Arc::new(VideoGeo::default());
+        let shape = geo.clone();
         if bench::on() {
             bench::start(api.clone(), handle);
         }
-        let render = {
-            let (api, surface, stop, state) = (api.clone(), surface.clone(), stop.clone(), state.clone());
-            let (route, overlay, geo, ui) = (self.route, self.overlay.get().cloned(), geo.clone(), self.ui.get().cloned());
-            std::thread::Builder::new()
-                .name("mpv-render".into())
-                .spawn(move || {
-                    if route == Route::Gl {
-                        render_thread(api, handle, surface, stop, state)
-                    } else if route == Route::Child {
-                        render_thread_child(api, handle, stop, state, geo)
-                    } else {
-                        render_thread_vk(api, handle, surface, overlay, stop, state, route, geo, ui)
-                    }
-                })
-                .unwrap()
+        let render = match self.start_render(&api, handle, &geo) {
+            Ok(r) => r,
+            Err(e) => {
+                destroy(&api);
+                return Err(e);
+            }
         };
-        // vo=libmpv needs the render context before a file opens.
-        let began = Instant::now();
-        while state.phase.load(Ordering::Acquire) == 0 && began.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        if state.phase.load(Ordering::Acquire) != 1 {
-            stop.store(true, Ordering::Relaxed);
-            let _ = render.join();
-            destroy(&api);
-            let e = state.error.lock().unwrap().clone();
-            return Err(if e.is_empty() { "the render context did not start".into() } else { e });
-        }
+        let render_ms = t0.elapsed().as_secs_f64() * 1e3 - loaded_ms - options_ms;
 
         let events = {
             let (api, ui, stop) = (api.clone(), self.ui.get().cloned(), stop.clone());
@@ -1932,7 +2013,140 @@ impl Core {
         // Says when one render call runs long (a shader compiling): render_watch.rs.
         let mut threads = vec![events, control];
         threads.extend(crate::render_watch::spawn(self.ui.get().cloned(), stop.clone()));
-        *live = Some(Live { api, handle, stop, threads, render: Some(render) });
+        *live = Some(Live { api, handle, stop, threads, render: Some(render), geo: shape, options });
+        eprintln!(
+            "[fpui mpv] t={:.1}ms up in {:.1} ms: initialized {loaded_ms:.1}, options read and {} carried {options_ms:.1}, render context {render_ms:.1}",
+            crate::child::ms(), t0.elapsed().as_secs_f64() * 1e3, carried.len()
+        );
+        Ok(())
+    }
+
+    /// The render thread with its context, up. Blocks until mpv has the context: vo=libmpv needs it before a file
+    /// opens.
+    fn start_render(&self, api: &Arc<Api>, handle: Raw, geo: &Arc<VideoGeo>) -> Result<(Arc<AtomicBool>, JoinHandle<()>), String> {
+        let surface = self.surface.get().cloned().ok_or("no video surface")?;
+        // This is the main thread, where the layer's changes land (section 26).
+        if self.route == Route::Child && geo.hdr.load(Ordering::Relaxed) {
+            if let Some(c) = crate::child::get() {
+                crate::child::configure(&c.layer, true);
+            }
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let state = Arc::new(RenderState { phase: AtomicU64::new(0), error: Mutex::new(String::new()) });
+        let render = {
+            let (api, surface, stop, state) = (api.clone(), surface.clone(), stop.clone(), state.clone());
+            let (route, overlay, geo, ui) = (self.route, self.overlay.get().cloned(), geo.clone(), self.ui.get().cloned());
+            std::thread::Builder::new()
+                .name("mpv-render".into())
+                .spawn(move || {
+                    if route == Route::Gl {
+                        render_thread(api, handle, surface, stop, state)
+                    } else if route == Route::Child {
+                        render_thread_child(api, handle, stop, state, geo)
+                    } else {
+                        render_thread_vk(api, handle, surface, overlay, stop, state, route, geo, ui)
+                    }
+                })
+                .unwrap()
+        };
+        // vo=libmpv needs the render context before a file opens.
+        let began = Instant::now();
+        while state.phase.load(Ordering::Acquire) == 0 && began.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if state.phase.load(Ordering::Acquire) != 1 {
+            stop.store(true, Ordering::Relaxed);
+            let _ = render.join();
+            let e = state.error.lock().unwrap().clone();
+            return Err(if e.is_empty() { "the render context did not start".into() } else { e });
+        }
+        Ok((stop, render))
+    }
+
+    fn join_unload(&self) {
+        let pending = self.unloading.lock().unwrap().take();
+        if let Some(u) = pending {
+            let _ = u.join();
+        }
+    }
+
+    /// The start screen has been up for a while with nothing that needs mpv (the page decides: `mpv-idle.svelte.ts`):
+    /// mpv goes, with its render context, its device, the layer's drawables and its threads, and `init` makes
+    /// another for the next file. Returns at once: everything that waits (the GPU, mpv's own threads, the preview
+    /// core's close) is on a thread of its own, and the `unloaded` event says it is over. What the page sets
+    /// meanwhile it holds itself (`mpv-gate.ts`). `context_only`: the handle stays, for measuring against.
+    /// Whether there was an mpv to unload.
+    pub fn unload(&self, context_only: bool) -> bool {
+        self.join_unload();
+        let mut slot = self.live.lock().unwrap();
+        let t0 = Instant::now();
+        let ms = move || t0.elapsed().as_secs_f64() * 1e3;
+        eprintln!("[fpui mpv] t={:.1}ms unload begins{}", crate::child::ms(), if context_only { " (the render context only)" } else { "" });
+        let preview = self.preview.clone();
+        if context_only {
+            let Some((stop, render)) = slot.as_mut().and_then(|l| l.render.take()) else { return false };
+            let work = move || {
+                preview.close();
+                stop.store(true, Ordering::Relaxed);
+                crate::child::kick();
+                let _ = render.join();
+                after_render();
+                eprintln!("[fpui mpv] t={:.1}ms render context unloaded in {:.1} ms", crate::child::ms(), ms());
+            };
+            *self.unloading.lock().unwrap() = Some(std::thread::Builder::new().name("mpv-unload".into()).spawn(work).unwrap());
+            return true;
+        }
+        let Some(mut live) = slot.take() else { return false };
+        drop(slot);
+        let (ui, carried) = (self.ui.get().cloned(), self.carried.clone());
+        let work = move || {
+            preview.detach();
+            let now = all_options(&live.api, live.handle);
+            let mut kept = crate::carry::changed(&live.options, &now, &HOSTS_OWN);
+            // The SDR curve is the page's while an SDR file plays; an HDR file's is this host's (`PAGE_TRC`).
+            let trc = PAGE_TRC.lock().unwrap().clone();
+            let trc = if HDR_NOW.load(Ordering::Relaxed) { trc } else { now.get("target-trc").cloned().unwrap_or(trc) };
+            if !trc.is_empty() {
+                kept.push(("target-trc".into(), trc));
+            }
+            if std::env::var("FPUI_MPV_LOG").is_ok_and(|v| v == "1") {
+                eprintln!("[fpui mpv] carried: {kept:?}");
+            }
+            let n = kept.len();
+            *carried.lock().unwrap() = kept;
+            let options_ms = ms();
+            live.stop.store(true, Ordering::Relaxed);
+            live.stop_render();
+            let render_ms = ms() - options_ms;
+            after_render();
+            live.teardown();
+            HDR_NOW.store(false, Ordering::Relaxed);
+            crate::logs::mpv_log_closed();
+            // Freed blocks the allocator keeps count as this process's memory until they are asked back.
+            unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+            eprintln!(
+                "[fpui mpv] t={:.1}ms unloaded in {:.1} ms: {n} options kept {options_ms:.1}, render context {render_ms:.1}, the rest {:.1}",
+                crate::child::ms(), ms(), ms() - options_ms - render_ms
+            );
+            if let Some(ui) = &ui {
+                let _ = ui.emit_to("mpv", "event", &json!({ "event": "unloaded" }));
+            }
+        };
+        *self.unloading.lock().unwrap() = Some(std::thread::Builder::new().name("mpv-unload".into()).spawn(work).unwrap());
+        true
+    }
+
+    /// `context_only`'s way back: a render context before the file that needs one.
+    fn rejoin_render(&self) -> Result<(), String> {
+        if !self.live.lock().unwrap().as_ref().is_some_and(|l| l.render.is_none()) {
+            return Ok(());
+        }
+        self.join_unload();
+        let mut live = self.live.lock().unwrap();
+        let Some(l) = live.as_mut() else { return Ok(()) };
+        let t0 = Instant::now();
+        l.render = Some(self.start_render(&l.api, l.handle, &l.geo)?);
+        eprintln!("[fpui mpv] t={:.1}ms render context again in {:.1} ms", crate::child::ms(), t0.elapsed().as_secs_f64() * 1e3);
         Ok(())
     }
 
@@ -1949,6 +2163,9 @@ impl Core {
         // Another file: the preview core's decoder session is free before playback asks for one.
         if matches!(name, "loadfile" | "loadlist" | "stop" | "playlist-next" | "playlist-prev" | "playlist-play-index") {
             self.preview.close();
+        }
+        if matches!(name, "loadfile" | "loadlist") {
+            self.rejoin_render()?;
         }
         let mut owned = vec![cstr(name)?];
         for a in args {
@@ -2038,20 +2255,23 @@ impl Core {
             let _ = h.join();
         }
         self.preview.detach();
-        let Some(mut live) = self.live.lock().unwrap().take() else { return };
-        live.stop.store(true, Ordering::Relaxed);
-        // The render context goes before the handle it was made from.
-        if let Some(r) = live.render.take() {
-            let _ = r.join();
+        // Quitting while the start screen's unload runs: it finishes first.
+        self.join_unload();
+        let live = self.live.lock().unwrap().take();
+        if let Some(live) = live {
+            live.teardown();
         }
-        unsafe { (live.api.wakeup)(live.handle.0) };
-        for t in live.threads.drain(..) {
-            let _ = t.join();
-        }
-        quit_log("destroy");
-        unsafe { (live.api.terminate_destroy)(live.handle.0) };
-        quit_log("destroyed");
     }
+}
+
+/// The render thread has ended: what the window still holds of its pictures goes too.
+fn after_render() {
+    crate::child::empty();
+    crate::backdrop::forget();
+}
+
+extern "C" {
+    fn malloc_zone_pressure_relief(zone: *mut c_void, goal: usize) -> usize;
 }
 
 /// `FPUI_QUIT_LOG`: the quit's steps on the system's uptime clock, for lining up with a capture.

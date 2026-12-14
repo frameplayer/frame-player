@@ -8,7 +8,7 @@
 import { call } from './calls';
 import { signal } from './events';
 import { MpvGate } from './mpv-gate';
-import { mpv } from './native';
+import { hostCall, mpv } from './native';
 import { notYet } from './unavailable';
 
 export type MpvFormat = 'string' | 'flag' | 'int64' | 'double';
@@ -63,7 +63,9 @@ type Plain =
   | 'audio-reconfig'
   | 'seek'
   | 'playback-restart'
-  | 'queue-overflow';
+  | 'queue-overflow'
+  // The host's own: the mpv `unload` ended is gone.
+  | 'unloaded';
 export type MpvEvent =
   | { event: Plain }
   | MpvEndFileEvent
@@ -105,13 +107,47 @@ export function createOnOpen(create: () => Promise<unknown>): void {
   gate.creator(create);
 }
 
+/** An `unload` under way; `init` waits for it, so an open that comes during one gets the next mpv. */
+let unloading: Promise<void> | null = null;
+
 export async function init(config: MpvConfig = {}): Promise<void> {
+  await unloading;
   await call('mpv.init', () => {
     // One entry per name, at the place of its first mention and with the format of its last.
     const observed = Object.entries(Object.fromEntries((config.observedProperties ?? []).map(([name, format]) => [name, format])));
     mpv.init(Object.entries(config.initialOptions ?? {}), [...observed, ...alsoObserved]);
   });
   gate.opened();
+}
+
+/**
+ * End mpv, or its render context alone, without holding the page: the host does it on a thread of its
+ * own. Whether it began (a host that cannot says no, and mpv stays). When it did, there is no mpv for
+ * the page from the return on, and calls go through the gate as they did before the first one.
+ */
+export function unload(contextOnly: boolean): boolean {
+  if (!gate.up) return false;
+  let ended = () => {};
+  const gone = new Promise<void>((resolve) => (ended = resolve));
+  const off = mpvEvents.on((e) => {
+    if (e.event === 'unloaded') ended();
+  });
+  void gone.then(off);
+  let began = false;
+  void call('mpv.unload', () => {
+    began = mpv.unload(contextOnly);
+  }).catch((e) => console.warn('unload failed:', e));
+  if (!began || contextOnly) ended();
+  else {
+    gate.closed();
+    unloading = gone;
+  }
+  return began;
+}
+
+/** `FPUI_GLASS_MPV_UNLOAD` (README, "Developer switches"). */
+export function unloadSwitch(): string {
+  return hostCall(() => mpv.glassEnv('FPUI_GLASS_MPV_UNLOAD'), '');
 }
 
 export function destroy(): Promise<void> {

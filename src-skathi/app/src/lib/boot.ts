@@ -91,6 +91,10 @@ import { loadAnnouncements } from './announce.svelte';
 /// Everything that has to be torn down with the page.
 const unlisteners: Array<() => void> = [];
 
+/// The 1 s resync of the mpv there is (`mpvStarted`).
+let resyncTimer: ReturnType<typeof setInterval> | undefined;
+unlisteners.push(() => clearInterval(resyncTimer));
+
 /// Drains the "Open with" files buffered in Rust and opens them. Called from
 /// several places (the signal, window focus), hence the re-entry guard: two
 /// drains at once would split the list between them.
@@ -165,7 +169,7 @@ async function mpvStarted() {
 
   // Position bookkeeping rides the same timer as the resync: it needs fresh
   // mirrors, and one interval is easier to reason about than two.
-  const resyncTimer = setInterval(() => {
+  resyncTimer = setInterval(() => {
     // Not while a seek gesture runs: its 34 reads each wait for mpv's core on
     // the page's thread, and a core busy with the gesture's seeks held the page
     // 22 to 77 ms at once, a hitch of the knob a second (KNOWN-ISSUES 66). The
@@ -176,7 +180,15 @@ async function mpvStarted() {
       tickFramePoster();
     });
   }, 1000);
-  unlisteners.push(() => clearInterval(resyncTimer));
+}
+
+/// mpv goes while the start screen stands (`unloadPlayer`): what `mpvStarted` set up on it goes first.
+function mpvLeaving() {
+  clearInterval(resyncTimer);
+  markZoomLuaLoaded(false);
+  secondSub.drawer = false;
+  // The dark fill stands in for the next mpv until it paints, as for the first.
+  startScreen.videoReady = false;
 }
 
 export async function boot() {
@@ -297,7 +309,7 @@ export async function boot() {
   // mpv is armed here and created on the first open (`startPlayer`): on the
   // start screen it would only cost wakeups. The module owns the option surface
   // and the mirrors, and hands back everything that has to be torn down.
-  unlisteners.push(...initPlayer(playerHooks, mpvStarted));
+  unlisteners.push(...initPlayer(playerHooks, mpvStarted, mpvLeaving));
   // Launched with something to play (a file, the resume after an update, the
   // onboarding's demo): mpv is created here, where it always was, so the first
   // frame comes no later than it did — the open below waits on this same start.

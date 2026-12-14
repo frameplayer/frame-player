@@ -60,6 +60,11 @@ impl MpvModule {
         self.core.destroy();
     }
 
+    /// mpv goes while the start screen stands (mpv.rs `unload`); `unloaded` on the `event` event says when it has.
+    pub fn unload(&self, context_only: bool) -> bool {
+        self.core.unload(context_only)
+    }
+
     /// The command line's files and those the system opened the app with since, once.
     pub fn take_pending_files(&self) -> Vec<String> {
         std::mem::take(&mut *self.pending.lock().unwrap())

@@ -820,6 +820,26 @@ export function installSeq(): void {
             await p.command('set', ['ab-loop-b', b]);
           });
           else if (act.startsWith('load:')) void import('$host/mpv').then((p) => p.command('loadfile', [`${mpv.glassEnv('FPUI_GLASS_SEQ_DIR')}/${act.slice(5)}`]));
+          // open:<file in FPUI_GLASS_SEQ_DIR>: the file opened as the open button opens it (`loadFiles`), whatever
+          // state mpv is in, with the time of the call. unload / unload:context: mpv ended now (`unloadPlayer`).
+          else if (act.startsWith('open:')) void import('$lib/player.svelte').then((m) => {
+            const path = `${mpv.glassEnv('FPUI_GLASS_SEQ_DIR')}/${act.slice(5)}`;
+            const t = mpv.glassMs();
+            console.log(`[unload] open t=${t.toFixed(1)} ready ${m.player.ready} ${act.slice(5)}`);
+            void m.loadFiles([path]).then(() => console.log(`[unload] handed t=${mpv.glassMs().toFixed(1)}`));
+            console.log(`[unload] open held ${(mpv.glassMs() - t).toFixed(1)}`);
+          });
+          else if (act === 'unload' || act === 'unload:context') void import('$lib/player.svelte').then((m) => {
+            const t = mpv.glassMs();
+            m.unloadPlayer(act === 'unload:context');
+            console.log(`[unload] asked t=${t.toFixed(1)} held ${(mpv.glassMs() - t).toFixed(2)}`);
+          });
+          // props:<name>|<name>...: those mpv properties' values now, a `[props]` line.
+          else if (act.startsWith('props:')) void import('$host/mpv').then(async (p) => {
+            const got = [];
+            for (const name of act.slice(6).split('|')) got.push(`${name}=${await p.getProperty(name, 'string').catch(() => '?')}`);
+            console.log(`[props] t=${mpv.glassMs().toFixed(1)} ${got.join(' | ')}`);
+          });
           // ranges:<a>-<b>;<a>-<b>;...: several bands on disk (a torrent's scattered pieces), none to
           // clear them. rng:<candidate>: the look of those bands, as FPUI_GLASS_SEEK_RANGES sets it.
           else if (act.startsWith('ranges:')) void import('$lib/torrent.svelte').then((m) => {

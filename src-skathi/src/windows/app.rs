@@ -58,6 +58,12 @@ impl MpvModule {
         self.core.destroy();
     }
 
+    /// macOS ends mpv while the start screen stands; not here yet: the layer's chain and its visual belong to the
+    /// render thread's device (mpv.rs `SkVisual`), and a second one over them has not been tried. `false`: mpv stays.
+    pub fn unload(&self, _context_only: bool) -> bool {
+        false
+    }
+
     /// The command line's files, once.
     pub fn take_pending_files(&self) -> Vec<String> {
         std::mem::take(&mut *self.pending.lock().unwrap())

@@ -5,6 +5,8 @@ declare module 'native:mpv' {
   export function setProperty(name: string, value: Value): void;
   export function getProperty(name: string, format: string): Value;
   export function destroy(): void;
+  /** mpv, or its render context alone, ended on a thread; the `event` `unloaded` is its end. Whether there was one. */
+  export function unload(contextOnly: boolean): boolean;
   export function takePendingFiles(): string[];
   export function takeFullscreenRequest(): boolean;
   export function openDialog(multiple: boolean, directory: boolean): Promise<string[]>;

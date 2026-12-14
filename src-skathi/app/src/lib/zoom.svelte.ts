@@ -23,8 +23,8 @@ let panY = 0;
 /// zoompan.lua is loaded, so the atomic path is available.
 let luaOk = false;
 
-export function markZoomLuaLoaded() {
-  luaOk = true;
+export function markZoomLuaLoaded(loaded = true) {
+  luaOk = loaded;
 }
 
 /** Is the video magnified? Decides whether a video drag pans or moves the window. */

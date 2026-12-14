@@ -409,7 +409,7 @@ fn watch_reads(picture: skathi::SurfaceHandle) {
             // Before mpv's render thread exists (mpv is created on the first open, so the start screen
             // has none) there is no frame to keep and no redraw to ask for: a slow look, not 66 wakeups
             // a second for nothing. Up within a quarter of a second of mpv.
-            if crate::child::KICK.get().is_none() {
+            if !crate::child::drawing() {
                 std::thread::sleep(std::time::Duration::from_millis(250));
                 continue;
             }
@@ -583,6 +583,19 @@ pub fn ring_bytes() -> i64 {
 /// UI thread, once per window (child.rs `attach`): what the window can be seen as is followed.
 pub fn watch_window(window: *mut c_void) {
     unsafe { fp_backdrop_watch_window(window) };
+}
+
+/// mpv's render context is gone (mpv.rs `unload`): the glass's picture is the last film's, and goes with it, so
+/// that the next film's glass starts as the first one's did.
+pub fn forget() {
+    HAS_FRAME.store(false, Ordering::Release);
+    CONTENT_STALE.store(false, Ordering::Relaxed);
+    KEPT_SIZE.store(0, Ordering::Relaxed);
+    HANDED.store(0, Ordering::Relaxed);
+    if let Some(p) = picture() {
+        p.clear();
+        unsafe { fp_backdrop_trim(released(p)) };
+    }
 }
 
 /// `FPUI_GLASS_RETURN=0`: the picture is not handed over anew when the window comes back into sight, as

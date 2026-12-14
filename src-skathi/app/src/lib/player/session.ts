@@ -18,6 +18,7 @@ import {
   observeProperties,
   setProperty,
   type MpvConfig,
+  unload,
 } from '$host/mpv';
 
 import { beforeClose } from '../before-close';
@@ -104,9 +105,14 @@ async function libmpvLoadError(): Promise<string | null> {
  * the page sets up on a running mpv (its scripts, its timers) and could not set
  * up before.
  */
-export function initPlayer(config: PlayerHooks, started?: () => Promise<void>): Array<() => void> {
+export function initPlayer(
+  config: PlayerHooks,
+  started?: () => Promise<void>,
+  leaving?: () => void,
+): Array<() => void> {
   hooks = config;
   afterStart = started ?? null;
+  beforeUnload = leaving ?? null;
   const unlisteners: Array<() => void> = [];
 
   // Before the options: both the ceiling and the restored volume depend on it,
@@ -160,8 +166,16 @@ export function initPlayer(config: PlayerHooks, started?: () => Promise<void>): 
 
 /// What `initPlayer` was handed to run once mpv is up.
 let afterStart: (() => Promise<void>) | null = null;
+/// And what it was handed to run as mpv goes (`unloadPlayer`).
+let beforeUnload: (() => void) | null = null;
 /// The one creation of mpv: every open waits on the same promise.
 let starting: Promise<boolean> | null = null;
+/// When something last asked for mpv (`performance.now()`).
+let wantedAt = -Infinity;
+
+export function playerWantedAt(): number {
+  return wantedAt;
+}
 
 /// The saved volume, held under the ceiling the amplification switch sets.
 function savedVolume(): number {
@@ -174,13 +188,29 @@ function savedVolume(): number {
  * so that whatever else the open does (a torrent's metadata, the folder's
  * external tracks) runs while mpv starts — and at start when the player was
  * launched with something to play, where it stands where the creation always
- * stood. Not torn down when the viewer goes back to the start screen: a second
- * creation would cost the next open what the first one did, and an mpv with
- * no file is quiet on the page's side (its polls stand on `player.hasFile`).
+ * stood. On the start screen it may have been ended since (`unloadPlayer`),
+ * and then this creates it again.
  */
 export function startPlayer(): Promise<boolean> {
+  wantedAt = performance.now();
   starting ??= createPlayer();
   return starting;
+}
+
+/**
+ * mpv ends while the start screen stands (`mpv-idle.svelte.ts` says when), and
+ * the page is where it was before the first open: settings written meanwhile are
+ * held, and the next open creates mpv, waiting for this one to be gone. The
+ * host carries over what this mpv was told (`carry.rs`). Nothing here waits.
+ * `contextOnly` keeps mpv and ends its render context, for measuring.
+ */
+export function unloadPlayer(contextOnly = false): void {
+  if (!player.ready || !unload(contextOnly) || contextOnly) return;
+  beforeUnload?.();
+  player.ready = false;
+  // The next mpv's first report is a change again, not a repeat of this one's.
+  player.voConfigured = false;
+  starting = null;
 }
 
 async function createPlayer(): Promise<boolean> {

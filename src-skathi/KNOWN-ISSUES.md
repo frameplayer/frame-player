@@ -4662,3 +4662,31 @@ saved frames only). The mini player's way in and out and fullscreen in and out t
 frames as before, with no black frame. **Left**: the main thread is busy as a fit starts (the page's change of
 file), so a way still has holds of up to 120 ms in all, as before. **Not checked**: a real pointer, a 60 Hz
 display, a second display.
+
+## 113. The first film of a session 0.3-0.5 s late, and black after mpv was made again (macOS)
+
+**Seen** while mpv was made to leave on the start screen (`app/src/lib/mpv-idle.svelte.ts`). Two separate things:
+
+1. The first picture of every new mpv came 0.4-0.75 s after a running one's, the first film of every session
+   included. mpv's log named it: `mpv_render_context_render() not being called or stuck`.
+2. After mpv had been ended and made again, the window stayed black while the host logged ordinary presents.
+
+**Cause** (measured). 1: three threads waited for each other. The render thread waited on the main one (up to
+500 ms, for the layer's format and colour space); the main thread sat in a property read, waiting for mpv's core;
+and the core waited for the render thread to draw its first frame. Only a timeout ended it. 2: the layer had been
+emptied with `contents = nil`, which takes a `CAMetalLayer` off its drawables for good.
+
+**Changed** (`src/macos/{mpv,child}.rs`). The render thread asks the main thread for the layer's change and does
+not wait: it skips frames until the change has landed (or 500 ms have passed). The layer is emptied by presenting
+one black 1x1 drawable (`child::empty`). Presents in the log do not prove a picture; a capture of the window does.
+
+**After** (ms from the open to mpv's first frame on the layer, median of 3, warm shader cache):
+
+| First film of a session | Before | After |
+|---|---|---|
+| 1080p | 542 | 255 |
+| 4K HDR | 850 | 301 |
+| 720p with the upscaler | 571 | 160 |
+
+A film opened with mpv already there is as before. **Not checked**: Windows (its render thread and layer are other
+code), a Mac with another graphics chip, a second display.
