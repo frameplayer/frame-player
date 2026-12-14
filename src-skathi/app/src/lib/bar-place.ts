@@ -53,6 +53,9 @@ export interface BarPos {
 export const BAR_MOVED_EVENT = 'fp-bar-moved';
 /** A drag of the bar has begun: the glass is given the whole picture until it ends (shell/glass-content.ts). */
 export const BAR_DRAG_EVENT = 'fp-bar-drag';
+/** The bar is on its way to another layout (bar-motion.ts), `detail` the highest its top gets, in px from the
+ *  window's: the glass is given the picture up to there. BAR_MOVED_EVENT says it has arrived. */
+export const BAR_MOVING_EVENT = 'fp-bar-moving';
 
 export const HOME: BarPos = { x: 0.5, gap: HOME_GAP, y: 1 };
 

@@ -56,10 +56,10 @@ class BarPlace {
   /// Whether the bar floats: the floating width in force, on a panel bar, not in the mini player, and
   /// no developer's switch drawing a layout of its own (`data-width` is not written then).
   on = $derived(
-    appearance.look.width === 'floating' && appearance.panel && appearance.host.env?.bar === undefined && !mini.on,
+    appearance.drawn.width === 'floating' && appearance.panel && appearance.host.env?.bar === undefined && !mini.on,
   );
 
-  width = $derived(floatWidth(appearance.look.density, bars.windowW || window.innerWidth));
+  width = $derived(floatWidth(appearance.drawn.density, bars.windowW || window.innerWidth));
 
   /// Where the bar stands, or null while it does not float (it is the panel across the window then).
   placed = $derived.by((): Placed | null => {

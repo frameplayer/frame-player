@@ -7,6 +7,7 @@
   /// as `.player.mini .controls`, since the player root is the page's and a
   /// scoped selector cannot reach across that boundary.
   import { tick } from 'svelte';
+  import { barMoving, onBarLaidOut } from '$lib/bar-motion';
   import { rightFolds, sliderFolds } from '$lib/bar-fit';
   import { cast } from '$lib/cast.svelte';
   import { deferWhileResizing, forgetDeferred, holdBars } from '$lib/chrome.svelte';
@@ -201,6 +202,8 @@
       // The bar is away while the window is resized by hand, and every read
       // below lays the page out again: once, at the release.
       if (deferWhileResizing(measure)) return;
+      // On its way to another layout every box below is drawn elsewhere than it stands.
+      if (barMoving()) return;
       avail = row.clientWidth;
       const centerBox = center.getBoundingClientRect();
       centerW = centerBox.width;
@@ -236,7 +239,9 @@
     // clusters without resizing any of them.
     const restyled = new MutationObserver(measure);
     restyled.observe(document.documentElement, { attributes: true });
+    const forgetLayout = onBarLaidOut(measure);
     return () => {
+      forgetLayout();
       observer.disconnect();
       restyled.disconnect();
       forgetDeferred(measure);

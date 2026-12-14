@@ -120,6 +120,8 @@
     {/key}
   {/if}
 
+  <!-- The panel while it travels to another layout (bar-motion.ts); nothing at rest. -->
+  <div class="oscplate" aria-hidden="true"></div>
   <div class="oscscrim" class:hdr={hdrPicture.on} aria-hidden="true"></div>
   <SeekBar
     barDuration={resume.barDuration}
@@ -162,6 +164,19 @@
     transition: opacity var(--chrome-fade, 0.25s) ease, transform var(--chrome-fade, 0.25s) ease;
   }
 
+  /* On the bar's own border box, under everything in it. */
+  .oscplate {
+    display: none;
+    position: absolute;
+    left: -1px;
+    top: -1px;
+    width: calc(100% + 2px);
+    height: calc(100% + 2px);
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: -1;
+  }
+
   /* An element and not a pseudo-element: Skathi paints no gradient on one (see `.topscrim`). */
   .oscscrim {
     position: absolute;
@@ -194,6 +209,7 @@
       rgba(0, 0, 0, 0.000) 100%
     );
     pointer-events: none;
+    transform-origin: 50% 100%;
     /* MANDATORY. By the painting rules an absolutely positioned box lands
        ABOVE ordinary in-flow children (.seekrow, .controls), and the gradient
        darkened the buttons — they looked disabled. This did not happen before,

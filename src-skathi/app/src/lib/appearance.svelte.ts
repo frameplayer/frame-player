@@ -22,6 +22,7 @@
  * there, everything resolves to the classic look and no attribute is written.
  */
 
+import { tick, untrack } from 'svelte';
 import {
   APPEARANCE_KEY,
   LEGACY_PREVIEW_KEY,
@@ -38,6 +39,8 @@ import {
   type Caps,
   type Picks,
 } from './appearance';
+import { barOnScreen, moveBar, stopBarMotion } from './bar-motion';
+import { reducedMotion } from './loop';
 
 /// What the host says about itself, once, at start.
 export interface AppearanceHost {
@@ -75,12 +78,16 @@ class AppearanceState {
   caps = $derived<Caps>({ panel: this.host.panel && this.host.env?.glass !== '' });
   /// The six values in force.
   look = $derived<Appearance>(resolve(this.picks, this.caps));
+  /// The look the bar is drawn in: `look`, but for the moment a fade takes to reach it (`apply`). What
+  /// sets the bar's own box and parts from script reads this one, or the bar would jump to its new width
+  /// before it has faded.
+  drawn = $state.raw<Appearance>(resolve({}, { panel: false }));
 
   /// Whether the control bar is a panel with an edge. Under a developer's
   /// glass switch it is whatever that switch drew.
   get panel(): boolean {
     const forced = this.host.env?.glass;
-    return forced !== undefined ? forced !== '' : this.look.bar !== 'minimal';
+    return forced !== undefined ? forced !== '' : this.drawn.bar !== 'minimal';
   }
 
   /// A switch of look under way: the bar is faded out while its attributes
@@ -150,36 +157,50 @@ function attributes(look: Appearance, host: AppearanceHost): Record<string, stri
 /// stylesheet's `[data-look-switch]` rule says the same.
 const SWITCH_MS = 140;
 
+/// The attributes a move takes the bar between (bar-motion.ts).
+const LAYOUT = new Set(['data-transport', 'data-density', 'data-width']);
+
 /**
- * Write a look's attributes. The first time at once; after that the control
- * bar is faded out, changed while it cannot be seen and faded back in: a bar
- * that changes its box, its corners and its material in one frame jumps, and
- * a layout property is not something the host's engine animates.
+ * Write a look's attributes. The first time at once, and so while the bar is
+ * away. After that a change of the bar's layout moves it there
+ * (bar-motion.ts); a change of its material, and any under reduced motion,
+ * fades the bar out, changes it while it cannot be seen and fades it back in.
  */
 function apply() {
   let first = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    if (!appearance.host.panel) return;
-    const next = attributes(appearance.look, appearance.host);
+    const look = appearance.look;
+    if (!appearance.host.panel) {
+      appearance.drawn = look;
+      return;
+    }
+    const next = attributes(look, appearance.host);
     const root = document.documentElement;
     const write = () => {
+      // Whoever reads the bar's boxes is called from here, and what they read is not this effect's.
+      untrack(stopBarMotion);
+      appearance.drawn = look;
       for (const [name, value] of Object.entries(next)) {
         if (value === null) root.removeAttribute(name);
         else if (root.getAttribute(name) !== value) root.setAttribute(name, value);
       }
     };
-    const changed = Object.entries(next).some(([name, value]) => root.getAttribute(name) !== value);
-    // The theme alone changes no box: it needs no fade.
-    const moves = Object.entries(next).some(
-      ([name, value]) => name !== 'data-theme' && root.getAttribute(name) !== value,
-    );
+    // The theme alone changes nothing of the bar.
+    const changed = Object.keys(next).filter((name) => name !== 'data-theme' && root.getAttribute(name) !== next[name]);
+    const bar = barOnScreen();
+    // A fade under way has the bar half gone: it is the fade that ends in the new look then.
+    const fading = root.hasAttribute('data-look-switch');
     clearTimeout(timer);
-    if (first || !changed || !moves) {
+    if (first || !changed.length || (!bar && !fading)) {
       first = false;
       write();
       root.removeAttribute('data-look-switch');
       appearance.switching = false;
+      return;
+    }
+    if (bar && !fading && changed.every((name) => LAYOUT.has(name)) && !reducedMotion()) {
+      void untrack(() => moveBar(bar, write, tick));
       return;
     }
     appearance.switching = true;

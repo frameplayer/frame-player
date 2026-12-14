@@ -36,7 +36,7 @@
 // shader reads through its `[SkQuality]` slot (fewer taps in the lower tiers).
 
 import { IS_WINDOWS } from '$host/platform';
-import { BAR_DRAG_EVENT, BAR_MOVED_EVENT } from '$lib/bar-place';
+import { BAR_DRAG_EVENT, BAR_MOVED_EVENT, BAR_MOVING_EVENT } from '$lib/bar-place';
 import { GLASS_RIM_EVENT, glassRim } from '$lib/glass-rim.svelte';
 
 /** The default glass, without the rectangle. The last argument, `limit` (2026-12-14), darkens only what is
@@ -121,6 +121,8 @@ function barBox(el: Element | null): { left: number; top: number } | undefined {
 /// (24px). The host hands the glass only the picture's bottom strip (backdrop.rs, 320 CSS px); a floating
 /// bar dragged above it asks for a strip up to its top and this much over it.
 const READS_BEYOND = 64;
+/** That strip of the host's own. */
+const HOST_STRIP = 320;
 
 /** The strip a bar standing `top` px down a window `height` px tall needs: 0 (the host's own) for a bar
  *  across the window, which the strip was made for; steps of 32 px, so a small move asks for nothing new. */
@@ -161,6 +163,9 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
       }
       return;
     }
+    // On its way to another layout the bar is drawn elsewhere than it is laid out, and a style sheet
+    // compiled then costs the move a frame: BAR_MOVED_EVENT comes at its end.
+    if (document.querySelector('.osc[data-moving]')) return;
     const have = KEYS.every((k) => Number.isFinite(osd[k]));
     const box = barBox(document.querySelector('.osc'));
     const args = have && box
@@ -237,6 +242,12 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
     if (!mpv.glassStrip) return;
     lastStrip = stripFor(true, 0, window.innerHeight);
     mpv.glassStrip(lastStrip);
+  });
+  window.addEventListener(BAR_MOVING_EVENT, (e) => {
+    const strip = stripFor(true, Number((e as CustomEvent<number>).detail) || 0, window.innerHeight);
+    if (!mpv.glassStrip || strip <= Math.max(lastStrip, HOST_STRIP)) return;
+    lastStrip = strip;
+    mpv.glassStrip(strip);
   });
   read();
   apply();

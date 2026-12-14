@@ -15,7 +15,7 @@ function read(): BarIconStyle {
 
 class BarIconsState {
   style = $state<BarIconStyle>(read());
-  line = $derived(barIconLine(this.style, appearance.look.width === 'floating'));
+  line = $derived(barIconLine(this.style, appearance.drawn.width === 'floating'));
 }
 
 export const barIcons = new BarIconsState();
