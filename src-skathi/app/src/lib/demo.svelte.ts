@@ -160,8 +160,14 @@ let saved: { shaders: string; opts: string; keepaspect: string } | null = null;
 /// is read ahead beyond it. Options of this file only: the next one has the viewer's own.
 const QUEUE = 'demuxer-max-bytes=800MiB,demuxer-readahead-secs=0';
 function load(source: string): Promise<unknown> {
+  pending = true;
   return command('loadfile', [source, 'replace', '-1', QUEUE]);
 }
+
+/// The demo's source was asked for and mpv has not loaded it yet: only then is a failure to open the
+/// demo's own. `leaving`: the demo is being stopped, and what fails is `rinse`'s.
+let pending = false;
+let leaving = false;
 
 /// The shader of the sun that needs no clip: what is drawn when the clip does not open.
 let spare: string | null = null;
@@ -268,6 +274,7 @@ async function dropGain() {
  * after the file has loaded.
  */
 export async function demoLoaded() {
+  pending = false;
   const read = async () => {
     if (!demo.on) return;
     const aid = withSound ? await getProperty('aid', 'string').catch(() => 'no') : 'no';
@@ -282,10 +289,13 @@ export async function demoLoaded() {
  * likeliest reason (the file is gone, this FFmpeg lacks a filter the graph
  * names): the picture is asked for again alone, and nothing is said. Answers
  * whether the failure was taken care of. A clip that does not open either way
- * gives its place to the sun its shader draws alone.
+ * gives its place to the sun its shader draws alone. A file of the viewer's
+ * that did not open (`viewers`) is never the demo's to deal with: they are told.
  */
-export function demoFailed(): boolean {
-  if (!demo.on) return false;
+export function demoFailed(viewers = false): boolean {
+  if (!demo.on || viewers) return false;
+  if (leaving) return true;
+  if (!pending) return false;
   if (!withSound) return drawSpare();
   withSound = false;
   demo.heard = false;
@@ -317,6 +327,7 @@ function drawSpare(): boolean {
  */
 export async function startDemo(shader: string, opts = '', audioFile: string | null = null, without: string | null = null) {
   spare = without;
+  leaving = false;
   demo.on = true;
   demo.heard = false;
   parked = false;
@@ -365,9 +376,10 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
 /// mpv's shader list and the picture's shape back to what they were. `set`
 /// takes the list in the form the property was read in. Called before a real
 /// file is shown: a film stretched to the window would be the demo's option
-/// outliving it.
+/// outliving it. Once for a demo: by a second call the list is the film's.
 export async function restoreShaders() {
-  const was = saved ?? { shaders: '', opts: '', keepaspect: 'yes' };
+  if (!saved) return;
+  const was = saved;
   saved = null;
   laidOut(false);
   await command('set', ['keepaspect', was.keepaspect]).catch(() => {});
@@ -403,13 +415,19 @@ async function rinse() {
 /// Stop it and leave mpv as it was found: its shaders back, nothing loaded.
 /// The flag goes last, after mpv has let go of the source, so the reports of
 /// its going are still a demo's.
-export async function stopDemo() {
-  if (!demo.on) return;
+///
+/// Answers false when a file was opened meanwhile: mpv, its options and the
+/// bar are that file's then, and the rest is `yieldToFile`'s, run or still to run.
+export async function stopDemo(): Promise<boolean> {
+  if (!demo.on) return false;
+  leaving = true;
   await rinse();
-  // A file opened meanwhile is not the demo's to stop.
   const path = await getProperty('path', 'string').catch(() => null);
-  if (!path || isDemoSource(path)) await command('stop').catch(() => {});
+  if (!demo.on || (path && !isDemoSource(path))) return false;
+  await command('stop').catch(() => {});
   await restoreShaders();
+  if (!demo.on) return false;
   demo.on = false;
   demo.heard = false;
+  return true;
 }

@@ -406,9 +406,10 @@ export function demoFileLoaded() {
 }
 
 /// mpv failed to open something while the demo is up. Answers whether that
-/// was the demo's to deal with: the viewer is told nothing then.
-export function demoLoadFailed(): boolean {
-  return demoFailed();
+/// was the demo's to deal with: the viewer is told nothing then. `attempted`
+/// is the file the viewer was opening, if any.
+export function demoLoadFailed(attempted: string): boolean {
+  return demoFailed(!!attempted);
 }
 
 /**
@@ -511,7 +512,12 @@ export async function finishOnboarding() {
   void ungrowWindow();
   // The start screen at once, not after mpv has answered the stop.
   enterStartScreen();
-  await stopDemo();
+  if (!(await stopDemo())) {
+    // A file opened meanwhile has the bar and mpv. Its path is usually reported by now and this does
+    // nothing; a report that was lost is made up for here.
+    await yieldToFile(await getProperty('path', 'string').catch(() => null));
+    return;
+  }
   undressBar();
   upscaleForget();
 }

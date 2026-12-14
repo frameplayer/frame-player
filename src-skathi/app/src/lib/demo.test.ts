@@ -7,7 +7,7 @@ vi.mock('$host/mpv', async (orig) => ({
 }));
 
 import { command, getProperty } from '$host/mpv';
-import { DEMO, demo, demoChapterAt, demoFailed, demoPosition, demoSeek, startDemo, stopDemo } from './demo.svelte';
+import { DEMO, demo, demoChapterAt, demoFailed, demoLoaded, demoPosition, demoSeek, restoreShaders, startDemo, stopDemo } from './demo.svelte';
 import { sunArg } from './demo-sun';
 
 describe("the demo's playhead", () => {
@@ -62,6 +62,16 @@ describe('a source that does not open', () => {
     expect(vi.mocked(command).mock.lastCall).toEqual(['loadfile', ['av://lavfi:color=c=black:s=1280x720:r=30', 'replace', '-1', expect.stringContaining('demuxer-max-bytes=')]]);
     expect(demoFailed()).toBe(false);
   });
+
+  it("is not a file of the viewer's", async () => {
+    demo.sun = { ...sunArg('star'), clip: '/r/star.mp4' };
+    await startDemo('/r/star.glsl', '', null, '/r/sun.glsl');
+    // Opened over a demo still loading, and over one that has loaded.
+    expect(demoFailed(true)).toBe(false);
+    await demoLoaded();
+    expect(demoFailed()).toBe(false);
+    expect(demo.sun.clip).toBe('/r/star.mp4');
+  });
 });
 
 describe('the end of a demo with a clip', () => {
@@ -73,7 +83,7 @@ describe('the end of a demo with a clip', () => {
 
   it("rinses the clip's frames out of mpv before it stops", async () => {
     await start();
-    await stopDemo();
+    expect(await stopDemo()).toBe(true);
     const calls = vi.mocked(command).mock.calls.filter(([name]) => name === 'loadfile' || name === 'stop');
     expect(calls).toEqual([['loadfile', [expect.stringContaining('s=16x16')]], ['stop']]);
     expect(demo.on).toBe(false);
@@ -82,8 +92,30 @@ describe('the end of a demo with a clip', () => {
   it('leaves a file opened meanwhile alone', async () => {
     await start();
     vi.mocked(getProperty).mockImplementation(async (name) => (name === 'path' ? '/films/a.mkv' : ''));
-    await stopDemo();
+    expect(await stopDemo()).toBe(false);
     vi.mocked(getProperty).mockImplementation(async () => '');
-    expect(vi.mocked(command).mock.calls.map(([name]) => name)).not.toContain('stop');
+    // Neither stopped nor given the options from before the demo: both are `yieldToFile`'s.
+    expect(vi.mocked(command).mock.calls.map(([name]) => name)).toEqual(['loadfile']);
+    expect(demo.on).toBe(true);
+  });
+
+  it('leaves the options alone once the file has taken over', async () => {
+    await start();
+    const stopping = stopDemo();
+    // What `yieldToFile` does, while the rinse runs.
+    demo.on = false;
+    await restoreShaders();
+    vi.mocked(command).mockClear();
+    expect(await stopping).toBe(false);
+    await restoreShaders();
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("keeps a failure of the rinse to itself", async () => {
+    await start();
+    const stopping = stopDemo();
+    expect(demoFailed()).toBe(true);
+    await stopping;
+    expect(vi.mocked(command).mock.calls.filter(([name]) => name === 'loadfile')).toHaveLength(1);
   });
 });
