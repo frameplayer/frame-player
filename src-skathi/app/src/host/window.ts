@@ -587,6 +587,15 @@ export function windowPictureCovered(arg: { on: boolean; glow: string; strength:
 }
 
 /**
+ * macOS: what the next `windowPictureCovered` with a `ground` draws over that colour, a picture `width` across and
+ * stretched over the window: its pixels as `rrggbb` one after another, the audio screen's blurred cover. Empty: the
+ * colour alone. A host without the call (Windows) has the colour.
+ */
+export function windowPictureWash(arg: { width: number; pixels: string }): Promise<void> {
+  return call('window.pictureWash', () => optional.pictureWash?.(arg.width, arg.pixels));
+}
+
+/**
  * Feature `nativeVideoWindow`: refused, so `Curtain.svelte` draws the dark. That is the right path here
  * rather than a fallback: mpv draws into a box in the page's own tree, so a fill over it lands in the
  * same frame as the window's size, which version 1's web view could not do.

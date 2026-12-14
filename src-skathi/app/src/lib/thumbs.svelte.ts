@@ -19,7 +19,7 @@ import { crop } from './crop.svelte';
 import { parseRect } from './crop-geometry';
 import { isDemoSource } from './demo.svelte';
 import { EXACT_LIMIT_DEFAULT, EXACT_LIMIT_MAX, EXACT_MODE_DEFAULT, EXACT_LIMIT_MIN, isAutoOff, isTransient, parseExactLimit, parseExactPrefs, type ExactMode } from './exact-mode';
-import { isNetworkSource, player } from './player.svelte';
+import { isNetworkSource, player, soundOnly } from './player.svelte';
 import { parseTorrentUrl } from './source';
 import { positionBuffered } from './torrent.svelte';
 
@@ -226,6 +226,9 @@ export function maybeStartThumbs() {
   if (suspended || !src || player.duration <= 0 || startedFor === src) return;
   // Onboarding's demo has no frames to decode; its preview is dressed by hand.
   if (isDemoSource(src)) return;
+  // Nor has a song: the popup is its time alone. A file taken for one by its extension that turns out to have
+  // a picture is started once its tracks say so (audio-screen.svelte.ts).
+  if (soundOnly(player)) return;
 
   // Never a storyboard for a stream. It decodes the WHOLE file in the
   // background to fill the hover previews — over a network source that means

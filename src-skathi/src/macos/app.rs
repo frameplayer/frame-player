@@ -397,9 +397,15 @@ impl MpvModule {
     /// No frame of mpv's shown while a television plays: the casting screen's ground over the picture, under
     /// the page (child.rs `set_covered`), which a fullscreen transition does not hide; `glow` the accent
     /// (`#rrggbb`) and `strength` its alpha at the middle; `ground` (`#rrggbb`, or empty) a plain cover of
-    /// that colour instead, the start screen's. Main thread (the page's).
+    /// that colour instead, the start screen's or a song's. Main thread (the page's).
     pub fn picture_covered(&self, on: bool, glow: String, strength: f64, ground: String) {
         crate::child::set_covered(on, &glow, strength, &ground);
+    }
+
+    /// What the next `picture_covered` with a `ground` draws over its colour (child.rs `set_wash`): the audio
+    /// screen's blurred cover, `width` pixels across, `rrggbb` after `rrggbb`; empty for none. Main thread.
+    pub fn picture_wash(&self, width: u32, pixels: String) {
+        crate::child::set_wash(width as usize, &pixels);
     }
 
     /// The mini player's way in or out, the frame animated with the picture held (morph.rs): CSS px, `y`

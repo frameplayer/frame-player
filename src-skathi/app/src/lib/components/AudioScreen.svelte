@@ -7,7 +7,7 @@
   /// Takes no pointer events at all: a click on it is a click on the video —
   /// pause, a double click for fullscreen, the wheel for the volume — which
   /// `onVideoClick` only answers when the click lands on the player itself.
-  import Blurred from '$lib/components/Blurred.svelte';
+  import AudioGround from '$lib/components/AudioGround.svelte';
   import { audioScreen } from '$lib/audio-screen.svelte';
   import { player } from '$lib/player.svelte';
   import Parts from './Parts.svelte';
@@ -20,9 +20,7 @@
 </script>
 
 <div class="audio-screen" aria-hidden="true">
-  {#if audioScreen.cover}
-    <div class="audio-wash"><Blurred src={audioScreen.cover} /></div>
-  {/if}
+  <AudioGround />
   <div class="audio-body">
     <div class="audio-cover" class:empty={!audioScreen.cover}>
       {#if audioScreen.cover}
@@ -47,26 +45,15 @@
 </div>
 
 <style>
-  /* Opaque: with no picture mpv paints only its black field, and the blurred
-     wash is the whole of the background — and where there is no cover, the
-     player's own dark (gotcha 10 holds either way). */
   .audio-screen {
     position: absolute;
     inset: 0;
     overflow: hidden;
-    background: var(--base);
     pointer-events: none;
     /* The screen's own box, asked by the `@container` rules below. Since the Skathi pin `9d8757e3` a container
        query no longer costs every screen a whole restyle at each step of a live resize (it did on `06671c4e`,
        KNOWN-ISSUES 89): measured the same or faster, and the same pictures, against the window-size version. */
     container-type: size;
-  }
-
-  /* Dark enough that the quietest text reads over a white cover. */
-  .audio-wash {
-    position: absolute;
-    inset: 0;
-    opacity: 0.3;
   }
 
   /* The space between the title bar and the control bar, so neither ever

@@ -39,7 +39,7 @@ import { formatTime } from './format';
 import { frameStepBeforeSeek } from './frame-step.svelte';
 import { t } from './i18n.svelte';
 import { osdSeq, showOsd } from './osd.svelte';
-import { player, waitPlaybackSettled } from './player.svelte';
+import { player, soundOnly, waitPlaybackSettled } from './player.svelte';
 import { publishState, wire } from './sync/wire.svelte';
 import { requestThumb, thumbs } from './thumbs.svelte';
 import { began, noteSeek, whereNow } from './undo-log';
@@ -725,6 +725,10 @@ let scrubTarget: number | null = null;
 let scrubUnmute = false;
 let scrubInFlight = false;
 let scrubPendingSeek = false;
+/// How long a song plays between two seeks of the gesture, at least. Over a film the next seek goes out as soon
+/// as the last one landed; a song's lands in a few milliseconds, and cut that often its sound is a buzz. This
+/// long, each landing is heard as a piece of the song.
+const SOUND_BIT_MS = 100;
 /// Target of the last seek sent, so the same one is not sent twice.
 let scrubSeekedTo: number | null = null;
 
@@ -761,15 +765,20 @@ export function scrubBy(deltaSeconds: number) {
     // The sound is muted for the gesture: 10 seeks per second machine-gun it.
     // A fresh value, not the mirror: mute may have drifted after an mpv event
     // queue overflow.
-    void getProperty('mute', 'flag')
-      .then((m) => {
-        if (!m && seek.scrubbing) {
-          scrubUnmute = true;
-          seek.gestureMuted = true;
-          void setProperty('mute', true);
-        }
-      })
-      .catch(() => {});
+    //
+    // Not over a song: there the sound is all the gesture has to go by, and
+    // its seeks are spaced for it (`SOUND_BIT_MS`).
+    if (!soundOnly(player)) {
+      void getProperty('mute', 'flag')
+        .then((m) => {
+          if (!m && seek.scrubbing) {
+            scrubUnmute = true;
+            seek.gestureMuted = true;
+            void setProperty('mute', true);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   showSeekOsd(scrubTarget);
@@ -799,6 +808,7 @@ function pumpScrubSeek() {
   // In flight until the frame is there, as the seekbar's drag (`DRAG_LAND_MS`).
   void issueSeek(scrubTarget, wantExact(seek.scrubbing))
     .then(() => waitPlaybackSettled(DRAG_LAND_MS))
+    .then(() => (soundOnly(player) ? new Promise<void>((r) => setTimeout(r, SOUND_BIT_MS)) : undefined))
     .finally(() => {
       scrubInFlight = false;
       scrubPendingSeek = false;

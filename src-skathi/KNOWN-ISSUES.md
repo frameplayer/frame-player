@@ -4662,3 +4662,22 @@ saved frames only). The mini player's way in and out and fullscreen in and out t
 frames as before, with no black frame. **Left**: the main thread is busy as a fit starts (the page's change of
 file), so a way still has holds of up to 120 ms in all, as before. **Not checked**: a real pointer, a 60 Hz
 display, a second display.
+
+## 113. Black through a fullscreen change while a song plays (both systems)
+
+**Seen** by the owner: with a song on, the window's ground was the cover's blurred colours before and after a
+fullscreen change and black during it. The audio screen is part of the interface, which is away for the change, and
+under it was mpv's empty picture.
+
+**Changed**. The ground is drawn under the whole interface too (`AudioGround.svelte` in `shell/Root.svelte`), and the
+page says there is no picture to move (`audioGround`, beside `startGround`, in `bridge.svelte.ts`). macOS hides the
+page for the change, so the host draws the same ground over the video layer: the page hands it the blur's 48x27
+pixels, already over the theme's base (`wash.ts`, `pictureWash`, child.rs `set_wash`). Windows switches at once, as
+from the start screen (entry 106), its cover in the blur's mean colour until the page is drawn at the new size.
+
+**Found on the way**: the sublayers of the video layer that follow its size (the casting screen's glow as well) took
+the end size at the start of the way in, because an animation of a layer's bounds resizes nothing inside it; they
+stood off the box and were cut by the window. `fp_layer_move` now animates them with it.
+
+**Checked** on macOS without a Space of its own, the way in slowed to 4 s: the ground fills the growing box at each
+capture, no black in it. **Not checked**: Windows, fullscreen in a Space of its own, the casting screen's glow.

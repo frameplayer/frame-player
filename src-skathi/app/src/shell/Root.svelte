@@ -2,6 +2,8 @@
   import Layout from '../routes/+layout.svelte';
   import Page from '../routes/+page.svelte';
   import Overrides from './Overrides.svelte';
+  import AudioGround from '$lib/components/AudioGround.svelte';
+  import { audioGround, audioScreen } from '$lib/audio-screen.svelte';
   import { cast } from '$lib/cast.svelte';
   import { startGround } from '$lib/start-screen.svelte';
 </script>
@@ -30,7 +32,9 @@
      The start screen itself stands on this colour (`.player.no-video`), so its parts go and come back on it. On
      macOS the page is hidden through the transition once mpv exists, and the host draws the same colour over the
      video layer (bridge.svelte.ts, `windowPictureCovered`). -->
-{:else if startGround()}<div class="sk-start-ground"></div>{/if}
+{:else if startGround()}<div class="sk-start-ground"></div>
+<!-- A song's ground, the audio screen's own, for the same reason: black through a fullscreen change otherwise. -->
+{:else if audioGround()}<div class="sk-audio-ground"><AudioGround onbaked={(pixels) => (audioScreen.wash = pixels)} /></div>{/if}
 <div class="sk-ui"><Layout><Page /></Layout></div>
 <Overrides />
 
@@ -71,6 +75,11 @@
     inset: 0;
     pointer-events: none;
     background: var(--base);
+  }
+  .sk-audio-ground {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
   }
   .sk-ui {
     position: fixed;

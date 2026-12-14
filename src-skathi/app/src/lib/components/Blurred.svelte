@@ -1,14 +1,17 @@
 <script lang="ts">
+  import { WASH_H, WASH_W } from '$lib/wash';
+
   /// A picture far out of focus, filling the box it is put in.
   ///
   /// Baked, not filtered: it is drawn 48 pixels wide, blurred there once and left
   /// as a picture that size. A `filter: blur()` this wide would be drawn again
   /// with every frame, and Skathi does not draw the darkening half of one at all.
-  const W = 48;
-  const H = 27;
+  const W = WASH_W;
+  const H = WASH_H;
   const RADIUS = 4;
 
-  let { src }: { src: string } = $props();
+  /// `onbaked`: the picture as it was baked, RGBA, `W` by `H`.
+  let { src, onbaked }: { src: string; onbaked?: (pixels: Uint8ClampedArray) => void } = $props();
   let canvas = $state<HTMLCanvasElement | undefined>();
 
   /// One pass of a box blur along one axis, edges held.
@@ -45,6 +48,7 @@
         pass(b, a, 0, 1);
       }
       ctx.putImageData(picture, 0, 0);
+      onbaked?.(picture.data);
     };
     img.src = src;
     return () => {

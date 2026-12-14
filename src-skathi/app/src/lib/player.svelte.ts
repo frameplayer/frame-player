@@ -35,6 +35,7 @@
 export {
   AUDIO_EXTENSIONS,
   isAudioPath,
+  soundOnly,
   isNetworkSource,
   isSong,
   SONG_MAX_S,
