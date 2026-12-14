@@ -7,7 +7,7 @@
   /// Svelte scopes a selector to the component that wrote it, so neither could
   /// have reached this element from there; they arrive as props and are written
   /// on the bar itself.
-  import type { Snippet } from 'svelte';
+  import { onDestroy, type Snippet } from 'svelte';
   import AppMark from './AppMark.svelte';
   import Parts from './Parts.svelte';
   import { APP_NAME } from '$lib/app-name';
@@ -15,7 +15,8 @@
   import { borderHeight } from '$lib/dom';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
   import { t } from '$lib/i18n.svelte';
-  import { chipPulse } from '$lib/loop';
+  import { chipPulse, reducedMotion } from '$lib/loop';
+  import { markMorph, type MarkShape } from '$lib/mark-home';
   import { withKey } from '$lib/keys.svelte';
   import { faded } from '$lib/faded.svelte';
   import { IS_MAC } from '$lib/platform';
@@ -174,6 +175,17 @@
     return e.me ? t('sync.ev_host_you') : t('sync.ev_host', { name });
   }
 
+  /// The mark under the pointer turns into a house (mark-home.ts). Held here and not in the mark: going
+  /// to the start screen takes the button away, and the mark left in its place turns back from there.
+  let overHome = $state(false);
+  let markShape = $state.raw<MarkShape | null>(null);
+  const mark = markMorph((shape) => (markShape = shape), reducedMotion);
+  onDestroy(mark.stop);
+  $effect(() => {
+    // A bar that went, or a button that did, is not sure to be told the pointer left it.
+    if (idle || !player.hasFile) overHome = false;
+    mark.to(overHome);
+  });
 </script>
 
 {#snippet brandMark()}
@@ -185,6 +197,9 @@
       class="home"
       data-tip={withKey(t('ctx.back_to_start'), 'back_to_start')}
       aria-label={t('ctx.back_to_start')}
+      onpointerenter={() => (overHome = true)}
+      onpointermove={() => (overHome = true)}
+      onpointerleave={() => (overHome = false)}
       onclick={() => void backToStart()}
     >{@render brandGlyphs()}</button>
   {:else}
@@ -193,7 +208,7 @@
 {/snippet}
 
 {#snippet brandGlyphs()}
-  <AppMark class="logo" bright />
+  <AppMark class="logo" bright shape={markShape} />
   <span class="appname">{APP_NAME}</span>
 {/snippet}
 
@@ -614,6 +629,7 @@
     background: none;
     color: inherit;
     pointer-events: auto;
+    cursor: pointer;
   }
 
   .brand .home:hover .appname {

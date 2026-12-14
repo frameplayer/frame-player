@@ -33,6 +33,11 @@ function reducedMotionQuery(): MediaQueryList | null {
   }
 }
 
+/** Whether the viewer asked the system for less motion, now. */
+export function reducedMotion(): boolean {
+  return reducedMotionQuery()?.matches === true;
+}
+
 /** An attachment that runs `keyframes` endlessly on its element and cancels them on teardown. A
  *  `calm` one follows the reduced-motion preference while the element is there, as the media query
  *  of a CSS rule did: cancelled when it turns on, started again when it turns off. */
