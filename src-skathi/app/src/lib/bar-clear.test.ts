@@ -61,6 +61,17 @@ describe('underRule', () => {
     expect(underRule(99.1, { ...rule, drop: null })).toBe(78);
   });
 
+  it('lets the drop go once one line no longer clears the bar there', () => {
+    const grown = { ...rule, drop: { pos: 99.1, sides: { above: 78, under: 99.8 } } };
+    expect(underRule(99.1, grown)).toBe(78);
+  });
+
+  it('leaves a line clear past 100 alone, and sends none there', () => {
+    const tight = { lowest: 105, sides: { above: 79, under: 103.6 }, drop: null };
+    expect(underRule(104, tight)).toBe(104);
+    expect(underRule(100, tight)).toBe(79);
+  });
+
   it('brings a line pushed out of the window back into it', () => {
     const room = { lowest: 105, sides: { above: 66, under: 93 }, drop: null };
     expect(underRule(150, room)).toBe(105);

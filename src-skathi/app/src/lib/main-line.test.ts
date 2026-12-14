@@ -65,7 +65,8 @@ describe('mainSides', () => {
   });
 
   it('asks for two lines unless told one is enough', () => {
-    expect(sides(530, 602).under).toBeNull();
+    expect(sides(550, 622).under).toBeGreaterThan(100);
+    expect(sides(600, 672).under).toBeNull();
     expect(sides(530, 602, room.one).under).not.toBeNull();
   });
 

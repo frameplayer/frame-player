@@ -38,8 +38,14 @@
   const need = $derived.by(() => {
     const room = subShift.room;
     if (!room) return 0;
-    const dropped = secondSub.place !== null && subShift.dropOf('second') === secondSub.place.y;
-    return (dropped ? room.one : room.two) * windowH;
+    const place = secondSub.place;
+    const one = room.one * windowH;
+    // Dropped there, and one line is still clear there: a larger text may have outgrown it.
+    const dropped =
+      place !== null &&
+      subShift.dropOf('second') === place.y &&
+      placeInForce(place, windowH, chrome.topBarPx, subShift.band, one, true).y === place.y;
+    return dropped ? one : room.two * windowH;
   });
   const controls = $derived(subShift.enabled && (need > 0 || bars.low) ? subShift.band : null);
 

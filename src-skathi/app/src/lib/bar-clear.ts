@@ -83,7 +83,13 @@ export interface Rule {
 const SAME_POS = 0.05;
 
 export function underRule(own: number, { lowest, sides, drop }: Rule): number {
-  return clearOf(Math.min(own, lowest), drop && Math.abs(own - drop.pos) < SAME_POS ? drop.sides : sides);
+  const at = Math.min(own, lowest);
+  const settle = (s: Sides) =>
+    // Under the bar but past 100 is the viewer's to choose, never a place a line is sent to.
+    clearOf(at, s.under !== null && s.under > 100 && at < s.under ? { ...s, under: null } : s);
+  // The drop stands only while one line is still clear there: a larger text may have outgrown it.
+  if (drop && Math.abs(own - drop.pos) < SAME_POS && settle(drop.sides) === at) return at;
+  return settle(sides);
 }
 
 export function sameRule(a: Rule | null, b: Rule | null, step: number): boolean {
