@@ -27,6 +27,8 @@
  * Pure: the arithmetic is tested, and the component only applies it.
  */
 
+import { bandSides, clearOf, type Band } from './bar-clear';
+
 /// The height mpv's sizes are expressed against.
 const REFERENCE_H = 720;
 
@@ -66,22 +68,34 @@ export function defaultPlace(marginY: number): LinePlace {
 /// The place in force: the viewer's, kept clear of a bar while it is up — the
 /// title bar for a line hanging from the top, the control bar for one standing
 /// on the bottom (only where the viewer lets subtitles get out of its way:
-/// `avoidControls`, the main line's own setting). The mirror of the main
-/// line's lift.
+/// `controls` is null otherwise, the main line's own setting). The mirror of the
+/// main line's lift: off the band the bar covers, on the nearer side with room
+/// for a line `need` pixels tall (bar-clear.ts) — for a line hanging from the
+/// top as well, which a floating bar can be dragged onto.
 export function placeInForce(
   place: LinePlace,
   windowH: number,
   topBarPx: number,
-  controlsPx: number,
+  controls: Band | null,
+  need: number,
   chromeUp: boolean,
-  avoidControls: boolean,
 ): LinePlace {
   if (!chromeUp || windowH <= 0) return place;
+  const lo = topBarPx + BAR_GAP;
   if (place.edge === 'top') {
-    return { ...place, y: Math.max(place.y, (topBarPx + BAR_GAP) / windowH) };
+    const y = Math.max(place.y, lo / windowH);
+    if (!controls || need <= 0) return { ...place, y };
+    const own = y * windowH + need;
+    const bottom = clearOf(own, bandSides(controls, need, BAR_GAP, lo, windowH));
+    return { ...place, y: bottom === own ? y : (bottom - need) / windowH };
   }
-  if (!avoidControls || controlsPx <= 0) return place;
-  return { ...place, y: Math.min(place.y, 1 - (controlsPx + BAR_GAP) / windowH) };
+  if (!controls) return place;
+  const own = place.y * windowH;
+  const sides = need > 0 ? bandSides(controls, need, BAR_GAP, 0, windowH) : { above: null, under: null };
+  // No room on either side, or none known of: over the bar.
+  if (sides.above === null && sides.under === null) sides.above = controls.top - BAR_GAP;
+  const bottom = clearOf(own, sides);
+  return bottom === own ? place : { ...place, y: bottom / windowH };
 }
 
 /// `user-data/sublines/second`, or null while nothing is drawn. mpv keeps

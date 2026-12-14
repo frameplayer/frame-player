@@ -40,6 +40,12 @@
 --   user-data/sublines/main    "x0 y0 x1 y1 pos range" — the main line's bounds
 --       for a plain-text track, the `sub-pos` it was measured at, and how much
 --       of the window's height 100 units of `sub-pos` span.
+--   user-data/sublines/room    "one two top range plain" — how far one line of
+--       text and two reach over the bottom of their line box in the style in
+--       force, where the main line's frame begins and its `range`, and 1 for a
+--       plain-text main track, 0 for any other. Not about the cue on screen:
+--       the player keeps room for two lines whatever the cue holds. "" until
+--       the first cue, so that no font is loaded for it at the start.
 
 local overlay = mp.create_osd_overlay("ass-events")
 local probe = mp.create_osd_overlay("ass-events")
@@ -177,6 +183,50 @@ end
 -- (measured on 0.41: exact to 2 px at margins 0–60, `sub-scale` 1.5 and a
 -- 900-high window). The frame is the window — `sub-use-margins`, mpv's default
 -- — or the picture without it. Past the top the block is clamped to it.
+local function main_frame()
+    local top, h = 0, dims.h
+    if sub["use-margins"] == false then
+        top = dims.mt or 0
+        h = dims.h - top - (dims.mb or 0)
+    end
+    local margin = (tonumber(sub["margin-y"]) or 34) * factor() * dims.h / 720
+    return top, h - margin
+end
+
+-- The probe is set where nothing can clip it: bounds are cut at the window's
+-- edges.
+local PROBE_AT = 0.75
+
+local function probe_bounds(data)
+    probe.res_x = res_x
+    probe.res_y = res_y
+    probe.data = string.format("{\\an2\\pos(%.2f,%.2f)}%s", res_x / 2, PROBE_AT * res_y, data)
+    return bounds(probe:update())
+end
+
+-- A capital with an accent and a descender: as tall as a line gets.
+local TALL = "\195\129g"
+local one_line, two_lines = nil, nil
+local room_stale = true
+
+local function measure_room()
+    if not dims then return end
+    if room_stale and (trim(main_text) ~= "" or trim(text) ~= "") then
+        local _, y1 = probe_bounds(TALL)
+        local _, y2 = probe_bounds(TALL .. "\\N" .. TALL)
+        one_line = y1 and PROBE_AT - y1
+        two_lines = y2 and PROBE_AT - y2
+        room_stale = false
+    end
+    if not one_line or not two_lines then
+        report("room", "")
+        return
+    end
+    local top, range = main_frame()
+    report("room", string.format("%.5f %.5f %.5f %.5f %d", one_line, two_lines, top / dims.h, range / dims.h,
+        TEXT_CODECS[main_codec or ""] and 1 or 0))
+end
+
 local function measure_main()
     local t = trim(main_text)
     local pos = tonumber(sub["pos"]) or 100
@@ -184,28 +234,17 @@ local function measure_main()
         report("main", "")
         return
     end
-    local top, h = 0, dims.h
-    if sub["use-margins"] == false then
-        top = dims.mt or 0
-        h = dims.h - top - (dims.mb or 0)
-    end
-    local margin = (tonumber(sub["margin-y"]) or 34) * factor() * dims.h / 720
-    local range = h - margin
+    local top, range = main_frame()
     local bottom = (top + range * math.min(pos, 150) / 100) / dims.h
-    -- Measured where nothing can clip it — bounds are cut at the window's
-    -- edges, and a block pushed against the top would come back short — and
-    -- then moved to where the line is.
-    local probe_at = 0.75
-    probe.res_x = res_x
-    probe.res_y = res_y
-    probe.data = string.format("{\\an2\\pos(%.2f,%.2f)}%s", res_x / 2, probe_at * res_y, escape(t))
-    local x0, y0, x1, y1 = bounds(probe:update())
+    -- Measured where nothing can clip it — a block pushed against the top would
+    -- come back short — and then moved to where the line is.
+    local x0, y0, x1, y1 = probe_bounds(escape(t))
     if not x0 then
         report("main", "")
         return
     end
     local height = y1 - y0
-    y1 = bottom + (y1 - probe_at)
+    y1 = bottom + (y1 - PROBE_AT)
     y0 = y1 - height
     -- libass stops a line pushed past the top at the frame's top edge.
     local floor = top / dims.h
@@ -217,6 +256,8 @@ local function measure_main()
 end
 
 local function render()
+    room_stale = true
+    measure_room()
     render_second()
     measure_main()
 end
@@ -255,16 +296,19 @@ end
 
 mp.observe_property("secondary-sub-text", "string", function(_, value)
     text = value or ""
+    measure_room()
     render_second()
 end)
 
 mp.observe_property("sub-text", "string", function(_, value)
     main_text = value or ""
+    measure_room()
     measure_main()
 end)
 
 mp.observe_property("current-tracks/sub/codec", "string", function(_, value)
     main_codec = value
+    measure_room()
     measure_main()
 end)
 
@@ -289,3 +333,4 @@ end)
 
 report("second", "")
 report("main", "")
+report("room", "")

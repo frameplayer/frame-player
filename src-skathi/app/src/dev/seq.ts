@@ -595,7 +595,7 @@ export function installSeq(): void {
             look();
           }
           // sublog:<ms>: for that long, once a frame, the control bar's opacity, whether the page has the bars
-          // idle, the subtitle lift's ceiling and mpv's `sub-pos` as it answers (asked every frame): a line
+          // idle, where the lift lets the main line stand (over the bar/under it) and mpv's `sub-pos` as it answers (asked every frame): a line
           // whenever one of them changes, with the native clock. The lift against the bar's first frame.
           else if (act.startsWith('sublog:')) void Promise.all([import('$host/mpv'), import('$lib/sub-shift.svelte')]).then(([p, s]) => {
             const until = performance.now() + Number(act.slice(7));
@@ -604,7 +604,7 @@ export function installSeq(): void {
             const look = () => {
               void p.getProperty('sub-pos', 'double').then((v) => { pos = typeof v === 'number' ? v.toFixed(2) : String(v); });
               const el = document.querySelector('.osc');
-              const now = `idle ${c.chrome.idle ? 1 : 0} osc ${el ? Number(getComputedStyle(el).opacity).toFixed(2) : '-'} ceiling ${s.subShift.ceiling === null ? '-' : s.subShift.ceiling.toFixed(2)} sub-pos ${pos}`;
+              const now = `idle ${c.chrome.idle ? 1 : 0} osc ${el ? Number(getComputedStyle(el).opacity).toFixed(2) : '-'} sides ${[s.subShift.sides?.above, s.subShift.sides?.under].map((v) => v?.toFixed(2) ?? '-').join('/')} sub-pos ${pos}`;
               if (now !== last) console.log(`[glass] sublog t=${mpv.glassMs().toFixed(1)} ${now}`);
               last = now;
               if (performance.now() < until) requestAnimationFrame(look);
@@ -980,7 +980,8 @@ export function installSeq(): void {
             console.log(`[glass] ${tag} vars ${['--bar-reach', '--bar-inset-x', '--top-reach'].map((v) => `${v}=${root.getPropertyValue(v).trim() || '-'}`).join(' ')}`);
             const props = await Promise.all(['sub-pos', 'osd-dimensions/mt', 'osd-dimensions/mb', 'osd-height'].map((k) => p.getProperty(k, 'double').catch(() => -1)));
             const line = await p.getProperty('user-data/sublines/main', 'string').catch(() => '');
-            console.log(`[glass] ${tag} mpv sub-pos ${props[0]} mt ${props[1]} mb ${props[2]} osd-h ${props[3]} main ${line || '-'}`);
+            const [second, room] = await Promise.all(['second', 'room'].map((k) => p.getProperty(`user-data/sublines/${k}`, 'string').catch(() => '')));
+            console.log(`[glass] ${tag} mpv sub-pos ${props[0]} mt ${props[1]} mb ${props[2]} osd-h ${props[3]} main ${line || '-'} second ${second || '-'} room ${room || '-'}`);
           });
           // bgeo: the control row, box by box: every button and its glyph, the volume bar, the clusters
           // and the bar's two edges, with the cursor and the corner radii each asks for (CSS px).

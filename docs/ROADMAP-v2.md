@@ -435,9 +435,10 @@ kept across launches since 8.5.10, no reset):
   middle line and to the home gap (8px). A double click on the background or the
   context menu's "Put the bar back" returns it home. `bar-place.ts`.
 - **What stands against it:** the skip button over its right end; the menus at
-  its right edge, and under it when it stands high; the subtitles lifted over it
-  only while it is in the window's lower 35 % (`bars.floor`), the end screen, the
-  audio and cast screens and the room's panel likewise. The glass's picture
+  its right edge, and under it when it stands high; the subtitles keep off
+  the band it covers and may stand under it (`bar-clear.ts`); the end screen, the
+  audio and cast screens and the room's panel make way for it only while it is in
+  the window's lower 35 % (`bars.floor`). The glass's picture
   rectangle is written again at the drag's release, not per move.
 - **The glass's strip.** The host hands the glass only the picture's bottom
   320 CSS px (backdrop.rs, both systems); a bar standing higher asks for a strip

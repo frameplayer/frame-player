@@ -24,7 +24,7 @@
     type LinePlace,
   } from '$lib/second-line';
   import { bars } from '$lib/bars.svelte';
-  import { subShift } from '$lib/sub-shift.svelte';
+  import { noteDrop, subShift } from '$lib/sub-shift.svelte';
   import { secondSub, secondTrack, setSecondPlace } from '$lib/tracks.svelte';
   import SubHandle from './SubHandle.svelte';
 
@@ -33,16 +33,21 @@
   const shown = $derived(secondSub.shown && !playback.remote && secondTrack() !== undefined);
   const windowH = $derived(bars.windowPx || window.innerHeight);
 
+  /// How tall the line may be, in CSS pixels; 0 until sublines.lua has measured, and then the line only
+  /// goes over a bar in the window's lower part.
+  const need = $derived(subShift.room ? subShift.need('second', subShift.room) * windowH : 0);
+  const controls = $derived(subShift.enabled && (need > 0 || bars.low) ? subShift.band : null);
+
   /// The viewer's place, clear of the bars while they are up.
   const inForce = $derived(
     placeInForce(
       secondSub.place ?? defaultPlace(subShift.marginY),
       windowH,
       chrome.topBarPx,
-      bars.floor,
+      controls,
+      need,
       // Out of the bars' way at once, back only once they have faded.
       !subShift.faded,
-      subShift.enabled,
     ),
   );
 
@@ -115,6 +120,9 @@
   function end(moved: boolean) {
     if (moved && draft) {
       setSecondPlace(draft);
+      const one = (subShift.room?.one ?? 0) * windowH;
+      const kept = placeInForce(draft, windowH, chrome.topBarPx, subShift.band, one, true);
+      noteDrop('second', one > 0 && kept.y === draft.y);
       held = draft;
     }
     drag = null;

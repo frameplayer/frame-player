@@ -19,6 +19,7 @@
  * Pure: the arithmetic is tested.
  */
 
+import { bandSides, type Band, type Room, type Sides } from './bar-clear';
 import type { Box } from './second-line';
 
 /// mpv 0.41's own `sub-margin-y` — 22 in older versions — and the value assumed
@@ -63,6 +64,23 @@ export function liftCeiling(windowPx: number, barPx: number, marginY: number, ga
   if (windowPx <= 0 || range <= 0) return null;
   const limit = windowPx - barPx - gap;
   return Math.min(100, Math.max(0, (limit / range) * 100));
+}
+
+/**
+ * Where the main line may stand with the bar up, as `sub-pos`: over the bar, by
+ * `liftCeiling`, and under it, where a floating bar dragged up leaves room for
+ * `need` (a share of the window's height) above the lowest place a drag
+ * reaches (100). With no room on either side it goes over the bar, as it always
+ * has.
+ */
+export function mainSides(windowPx: number, band: Band, room: Room, need: number, marginY: number, gap: number): Sides | null {
+  const ceiling = liftCeiling(windowPx, windowPx - band.top, marginY, gap);
+  if (ceiling === null) return null;
+  const top = room.top * windowPx;
+  const range = room.range * windowPx;
+  const px = bandSides(band, need * windowPx, gap, top, top + range);
+  const under = px.under === null ? null : ((px.under - top) / range) * 100;
+  return { above: px.above === null && under !== null ? null : ceiling, under };
 }
 
 /// Where a vertical drag of `dyPx` CSS pixels takes a line that was at

@@ -160,6 +160,8 @@ class Player {
   /// Where the main line is (`user-data/sublines/main`): "x0 y0 x1 y1 pos
   /// range" for a plain-text track, "" otherwise.
   mainBox = $state('');
+  /// How tall lines of text are (`user-data/sublines/room`, bar-clear.ts), "" until measured.
+  lineRoom = $state('');
   /// Fill of the network cache, 0..100, or null when there is no cache — which
   /// is the normal state for a local file.
   cacheBuffering = $state<number | null>(null);

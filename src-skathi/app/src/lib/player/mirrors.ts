@@ -76,6 +76,9 @@ export const OBSERVED = [
   // ("x0 y0 x1 y1 pos range", see sublines.lua): mpv draws it, the handle
   // that moves it is ours.
   ['user-data/sublines/main', 'string', 'none'],
+  // How tall one and two lines of text are in the style in force, by the same
+  // script (bar-clear.ts): whether there is room for them under the bar.
+  ['user-data/sublines/room', 'string', 'none'],
   // Picture geometry. Observed rather than read when the menu opens, so the
   // menu can tick the value that is actually in force — including one that came
   // from the user's own mpv.conf.
@@ -249,6 +252,9 @@ const RESYNC: Record<ObservedName, boolean> = {
   // The next cue reports it again; until then the handle is over the old box.
   'user-data/sublines/second': false,
   'user-data/sublines/main': false,
+  // Said once per style and track and then stands: a lost one would keep the
+  // line off the free picture under the bar.
+  'user-data/sublines/room': true,
   'dwidth': false,
   'dheight': false,
   // Set once per file and then stands, and what hangs off it is the shape the
@@ -425,6 +431,7 @@ export function applyProperty(ev: PropertyChange) {
     case 'sub-text': player.subText = ev.data ?? ''; break;
     case 'user-data/sublines/second': player.secondBox = ev.data ?? ''; break;
     case 'user-data/sublines/main': player.mainBox = ev.data ?? ''; break;
+    case 'user-data/sublines/room': player.lineRoom = ev.data ?? ''; break;
     case 'cache-buffering-state': player.cacheBuffering = ev.data; break;
     case 'paused-for-cache': player.stalled = ev.data ?? false; break;
     case 'cache-speed': player.cacheSpeed = ev.data; break;

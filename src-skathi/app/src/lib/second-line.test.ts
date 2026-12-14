@@ -19,6 +19,9 @@ import {
 
 const W = 1280;
 const H = 720;
+/// The bar at the window's bottom, 90 px of it, and two lines of text.
+const BAR = { top: H - 90, bottom: H };
+const TWO = 88;
 
 describe('defaultPlace', () => {
   it("is centred at mpv's own subtitle margin from the top", () => {
@@ -30,30 +33,51 @@ describe('placeInForce', () => {
   const top = defaultPlace(22);
 
   it('is the place itself while the bars are away', () => {
-    expect(placeInForce(top, H, 48, 90, false, true)).toEqual(top);
+    expect(placeInForce(top, H, 48, BAR, TWO, false)).toEqual(top);
   });
 
   it('goes under the title bar while it is up', () => {
-    expect(placeInForce(top, H, 48, 90, true, true).y * H).toBeCloseTo(52);
+    expect(placeInForce(top, H, 48, BAR, TWO, true).y * H).toBeCloseTo(52);
   });
 
   it('stays where it is when that is already below the bar', () => {
     const low: LinePlace = { x: 0.3, y: 0.2, edge: 'top' };
-    expect(placeInForce(low, H, 48, 90, true, true)).toEqual(low);
+    expect(placeInForce(low, H, 48, BAR, TWO, true)).toEqual(low);
   });
 
   it('stands on the control bar when it hangs from the bottom', () => {
     const bottom: LinePlace = { x: 0.5, y: 0.98, edge: 'bottom' };
-    expect(placeInForce(bottom, H, 48, 90, true, true).y * H).toBeCloseTo(H - 94);
+    expect(placeInForce(bottom, H, 48, BAR, TWO, true).y * H).toBeCloseTo(H - 94);
   });
 
   it('lets the control bar cover it when the viewer turned the lift off', () => {
     const bottom: LinePlace = { x: 0.5, y: 0.98, edge: 'bottom' };
-    expect(placeInForce(bottom, H, 48, 90, true, false)).toEqual(bottom);
+    expect(placeInForce(bottom, H, 48, null, TWO, true)).toEqual(bottom);
+  });
+
+  it('stays under a floating bar dragged up, where two lines fit', () => {
+    const bottom: LinePlace = { x: 0.5, y: 0.98, edge: 'bottom' };
+    expect(placeInForce(bottom, H, 48, { top: 440, bottom: 510 }, TWO, true)).toEqual(bottom);
+  });
+
+  it('comes out from under a bar on the nearer side', () => {
+    const own: LinePlace = { x: 0.5, y: 570 / H, edge: 'bottom' };
+    expect(placeInForce(own, H, 48, { top: 440, bottom: 510 }, TWO, true).y * H).toBeCloseTo(510 + 4 + TWO);
+    const high: LinePlace = { x: 0.5, y: 460 / H, edge: 'bottom' };
+    expect(placeInForce(high, H, 48, { top: 440, bottom: 510 }, TWO, true).y * H).toBeCloseTo(436);
+  });
+
+  it('goes under a bar dragged onto a line hanging from the top', () => {
+    expect(placeInForce(top, H, 48, { top: 60, bottom: 130 }, TWO, true).y * H).toBeCloseTo(134);
+  });
+
+  it('only ever goes over the bar before the height of a line is known', () => {
+    const bottom: LinePlace = { x: 0.5, y: 0.98, edge: 'bottom' };
+    expect(placeInForce(bottom, H, 48, { top: 440, bottom: 510 }, 0, true).y * H).toBeCloseTo(436);
   });
 
   it('survives a window not measured yet', () => {
-    expect(placeInForce(top, 0, 48, 90, true, true)).toEqual(top);
+    expect(placeInForce(top, 0, 48, BAR, TWO, true)).toEqual(top);
   });
 });
 

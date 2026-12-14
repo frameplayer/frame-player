@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { dragSubPos, liftCeiling, parseMainLine } from './main-line';
+import { clearOf, type Room } from './bar-clear';
+import { dragSubPos, liftCeiling, mainSides, parseMainLine } from './main-line';
 
 describe('parseMainLine', () => {
   it('reads what the script reports, quoted as mpv formats a node', () => {
@@ -42,6 +43,39 @@ describe('liftCeiling', () => {
 
   it('has nothing to say about a window not measured yet', () => {
     expect(liftCeiling(0, 90, 34, 8)).toBeNull();
+  });
+});
+
+describe('mainSides', () => {
+  const room: Room = { one: 0.06, two: 0.12, top: 0, range: 686 / 720, plain: true };
+  const sides = (top: number, bottom: number, need = room.two) =>
+    mainSides(720, { top, bottom }, room, need, 34, 8)!;
+
+  it('is the ceiling alone with the bar at the bottom', () => {
+    expect(sides(632, 704)).toEqual({ above: liftCeiling(720, 88, 34, 8), under: null });
+  });
+
+  it('leaves a line under a bar dragged up where the viewer put it', () => {
+    const s = sides(440, 512);
+    expect(clearOf(100, s)).toBe(100);
+    expect(clearOf(30, s)).toBe(30);
+    // Two lines, 86.4 px, end 8 px under the bar.
+    expect((686 * s.under!) / 100).toBeCloseTo(512 + 8 + 86.4);
+  });
+
+  it('asks for two lines unless told one is enough', () => {
+    expect(sides(530, 602).under).toBeNull();
+    expect(sides(530, 602, room.one).under).not.toBeNull();
+  });
+
+  it('offers only the picture under a bar at the top', () => {
+    const s = sides(60, 132);
+    expect(s.above).toBeNull();
+    expect(clearOf(5, s)).toBe(s.under);
+  });
+
+  it('goes over the bar when neither side has room', () => {
+    expect(mainSides(135, { top: 90, bottom: 135 }, { ...room, two: 0.8 }, 0.8, 34, 8)!.above).not.toBeNull();
   });
 });
 
