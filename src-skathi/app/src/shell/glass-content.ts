@@ -23,9 +23,9 @@
 // of it).
 //
 // FPUI_GLASS_SHADING (measurements) still replaces the string; `@content` in it stands for the four
-// rectangle arguments, `@isolate` for the argument after them.
+// rectangle arguments, `@isolate` for the argument after them, `@tint` for the last one.
 //
-// FPUI_GLASS_ISOLATE=0|1|2 is that last argument, the shader's `isolate`: whether a lone bright blob
+// FPUI_GLASS_ISOLATE=0|1|2 is that argument, the shader's `isolate`: whether a lone bright blob
 // behind a control keeps a darkening of its own. 0 not at all (a white control over a lone white
 // disc is then 1.0-1.1:1); 1 as it was until 2026-11-28 (it put dark holes into white subtitles
 // under the bar); 2 (default) decided by the blurred picture, which leaves a line of text alone and
@@ -37,9 +37,10 @@
 
 import { IS_WINDOWS } from '$host/platform';
 import { BAR_DRAG_EVENT, BAR_MOVED_EVENT } from '$lib/bar-place';
+import { GLASS_RIM_EVENT, glassRim } from '$lib/glass-rim.svelte';
 
 /** The default glass (the user's pick "N8r0", 2026-11-26), without the rectangle. */
-export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate, 0px, 26px, 0)';
+export const GLASS_BASE = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content, @isolate, 24px, 26px, @tint)';
 /** `lens`, `lensPull`, `rimTint`: the rim before they existed. */
 const OLD_RIM = '0px, 26px, 0';
 /** The rectangle that covers any bar: no clamp at all. */
@@ -82,6 +83,11 @@ export function withIsolate(template: string): string {
   const count = m[1].split(',').reduce((n, a) => n + (a.trim() === '@content' ? 4 : 1), 0);
   if (count !== 20 && count !== 21) return template;
   return `liquid-plus(${m[1].trimEnd()}${count === 20 ? ', @isolate' : ''}, ${OLD_RIM})`;
+}
+
+/** The rim's light as the effect's last argument: how much of the neighbouring colour it takes. */
+export function tintArg(tinted: boolean): string {
+  return tinted ? '0.8' : '0';
 }
 
 /** FPUI_GLASS_QUALITY as the `effect-quality` value: `full`, `reduced` or `minimal`; anything else is `auto`. */
@@ -169,7 +175,7 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
         mpv.glassStrip(strip);
       }
     }
-    const text = `${selector} { --shading: ${template.replace('@content', args)}; effect-quality: ${tier}; }`;
+    const text = `${selector} { --shading: ${template.replace('@content', args).replace('@tint', tintArg(glassRim.tinted))}; effect-quality: ${tier}; }`;
     if (text === last) return;
     last = text;
     style.textContent = text;
@@ -223,6 +229,7 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
   // A floating bar put somewhere new (lib/bar-place.svelte.ts, at the end of a drag): its box moved
   // and nothing was resized.
   window.addEventListener(BAR_MOVED_EVENT, () => requestAnimationFrame(apply));
+  window.addEventListener(GLASS_RIM_EVENT, () => requestAnimationFrame(apply));
   // Over the drag the bar outruns any strip measured for it: the glass has the whole picture until the
   // release (BAR_MOVED_EVENT, which every end of a drag sends) measures it again.
   window.addEventListener(BAR_DRAG_EVENT, () => {

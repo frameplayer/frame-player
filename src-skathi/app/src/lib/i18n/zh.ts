@@ -1242,6 +1242,8 @@ export const zh = {
   'prev.torrent_3': '夏日花园 合集',
   'set.home_layout_classic_desc': '与版本 1 相同：名称、按钮、横排、种子',
   'set.home_layout_preview': '主页将是这样',
+  'set.glass_rim': '玻璃边缘着色',
+  'set.glass_rim_hint': '玻璃控制栏的边缘会带上旁边画面的颜色。关闭后，边缘高光为白色。',
   'set.holiday_hat': '节日帽',
   'set.holiday_hat_hint': '戴在主页名称的“2”上，显示到 1 月 7 日。关闭后，将于 {year} 年 12 月 20 日再次出现。',
   'set.excluded': '已排除的文件夹',

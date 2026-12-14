@@ -41,10 +41,11 @@
   /* The default glass (glass9's "C1+/2px+smoke" with the darkening of 2026-11-26, the user's pick
      "N8r0"): liquid-plus.slang, an inward refracting rim over a 2px-blurred clear panel, darkened in
      OKLab by the picture's brightness around each pixel (edge-aware, raised toward the bar's
-     brightest region). The four arguments before the last are the video's picture rectangle; this
+     brightest region). The four lengths after the sixteen are the video's picture rectangle; this
      rule has the "whole bar" one until glass-content.ts writes the real one (it also takes
-     FPUI_GLASS_SHADING). The last is `isolate`, a lone bright blob's own darkening: 2, decided by the
-     blurred picture (glass-content.ts, FPUI_GLASS_ISOLATE). */
+     FPUI_GLASS_SHADING). The next is `isolate`, a lone bright blob's own darkening: 2, decided by the
+     blurred picture (glass-content.ts, FPUI_GLASS_ISOLATE), and after it the rim: its bezel 24px wide,
+     its pull 26px, its light white (Settings can have it take the picture's colour). */
   /* A start with a file given to the process (shell/start-cover.ts `installStartBase`, Windows): the base
      under the page is the video layer's black, not the start screen's dark, until the file is open. */
   :global(html[data-start-file] .player.no-video) {
@@ -52,7 +53,7 @@
   }
   :global(html[data-glass='slang'] .osc),
   :global(html[data-glass='slang'] .start-glass) {
-    --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2, 0px, 26px, 0);
+    --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2, 24px, 26px, 0);
     /* Skathi's tier for the effect's `[SkQuality]` slot: fewer taps on battery, in energy saving and
        under CPU pressure (liquid-plus.slang, `quality`), the full bar otherwise. */
     effect-quality: auto;

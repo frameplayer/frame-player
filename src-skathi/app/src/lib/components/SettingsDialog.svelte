@@ -220,6 +220,8 @@
       // The holiday hat's switch is there only in season (holiday-hat.ts).
       case 'holiday':
         return holidayHat.season !== null;
+      case 'glass':
+        return appearance.caps.panel && appearance.look.bar === 'glass';
     }
   }
 

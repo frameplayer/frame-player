@@ -289,6 +289,14 @@ measured: it needs `powermetrics`, which needs root, on a machine off its charge
 them, Glass is the default on macOS 26 and later. Otherwise the default is
 frost, and Glass stays an option.
 
+**The rim's shape (2026-12-14).** Until then the pull at the rim started with a slope of its own, so the
+picture folded back along a line 14 px in: lines broke at an angle and a subtitle line under the bar showed
+an upside-down copy along its edge. It is now a quarter-round bezel (`lens`, `lensPull` in `liquid-plus`):
+the pull and its slope both end at nothing, and the direction follows corners at least as round as the
+bezel is wide. The idea is from github.com/bilalgursen/liquid-glass (MIT); its legibility is a fixed tint
+by the page's theme, which over a film is worse than the darkening here. The light on the rim can take the
+colour of the picture beside it (`rimTint`), a switch in Settings, off by default.
+
 **Ask Skathi** for a region-limited snapshot for `--shading` backdrop effects.
 `backdrop-filter` already snapshots only the blurred rectangles plus the blur's
 reach.

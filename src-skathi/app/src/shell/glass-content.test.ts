@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTENT_ALL, GLASS_BASE, contentArgs, isolateArg, qualityArg, withIsolate, stripFor } from './glass-content';
+import { CONTENT_ALL, GLASS_BASE, contentArgs, isolateArg, qualityArg, withIsolate, stripFor, tintArg } from './glass-content';
 
 const bar = { left: 100, top: 600 };
 
@@ -33,7 +33,7 @@ describe('the isolate argument', () => {
 
   it('is given a place in an effect string written before it existed', () => {
     const old = 'liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, @content)';
-    expect(withIsolate(old)).toBe(GLASS_BASE);
+    expect(withIsolate(old)).toBe(`${old.slice(0, -1)}, @isolate, 0px, 26px, 0)`);
     const spelled = old.replace('@content', CONTENT_ALL);
     expect(withIsolate(spelled)).toBe(`${spelled.slice(0, -1)}, @isolate, 0px, 26px, 0)`);
     expect(withIsolate(`${spelled.slice(0, -1)}, 1)`)).toBe(`${spelled.slice(0, -1)}, 1, 0px, 26px, 0)`);
@@ -63,5 +63,12 @@ describe('the strip a floating bar asks the host for', () => {
     expect(stripFor(true, 552, 720)).toBe(256);
     // dragged under the title bar: nearly the whole window
     expect(stripFor(true, 44, 720)).toBe(768);
+  });
+});
+
+describe('the rim', () => {
+  it('is white unless the viewer chose the tint', () => {
+    expect([false, true].map(tintArg)).toEqual(['0', '0.8']);
+    expect(GLASS_BASE).toContain('24px, 26px, @tint)');
   });
 });

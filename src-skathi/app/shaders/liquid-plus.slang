@@ -127,8 +127,9 @@ struct LiquidPlus : IEffect
     [SkLength] [SkDefault("26")] [SkRange(0.0, 64.0)]
     float lensPull;
 
-    // How much of the colour just outside the glass the rim's light takes (0: white). Only the hue is
-    // taken, at full strength of light, and nothing from a dark or a grey surrounding.
+    // How much of the colour just outside the glass the rim takes (0: none, its light white): the light
+    // the hue, at full strength, and the glass inside it the colour itself, fading over `bevel`, where
+    // that is a colour and not a grey. Nothing from a dark surrounding.
     [SkDefault("0")] [SkRange(0.0, 1.0)]
     float rimTint;
 
@@ -393,10 +394,13 @@ struct LiquidPlus : IEffect
             // tap differs from the centre tap. Replacing them with single unblurred taps left green
             // alone blurred, so every fine bright detail (a subtitle's strokes) turned magenta with a
             // green halo, also where the glass does not bend at all. Limited, so a white edge on a
-            // dark picture gets a tint of a fringe and not a full-strength one.
+            // dark picture gets a tint of a fringe and not a full-strength one. Less on the bezel: where
+            // its pull turns the picture round it stretches it, and a field of fine lights (a city at
+            // night) came out there as rainbow streaks.
+            float most = lens > 0.0 ? 0.04 : 0.12;
             float a0 = max(c0.a, 1e-4);
-            rgb.r += clamp(cr.r / max(cr.a, 1e-4) - c0.r / a0, -0.12, 0.12);
-            rgb.b += clamp(cb.b / max(cb.a, 1e-4) - c0.b / a0, -0.12, 0.12);
+            rgb.r += clamp(cr.r / max(cr.a, 1e-4) - c0.r / a0, -most, most);
+            rgb.b += clamp(cb.b / max(cb.a, 1e-4) - c0.b / a0, -most, most);
         }
 
         float l = luminance709(rgb);
@@ -476,6 +480,8 @@ struct LiquidPlus : IEffect
             float3 hue = saturate(seen.rgb / max(seen.a, 1e-4));
             float top = max(hue.r, max(hue.g, hue.b));
             lit = lerp(lit, hue / max(top, 1e-3), smoothstep(0.08, 0.5, top) * rimTint);
+            float vivid = smoothstep(0.08, 0.4, top - min(hue.r, min(hue.g, hue.b)));
+            rgb = lerp(rgb, hue, 0.7 * rimTint * vivid * edge * edge);
         }
         rgb += specular * (light + glow) * lit;
         rgb = saturate(rgb);

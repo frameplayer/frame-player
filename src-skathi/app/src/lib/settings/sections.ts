@@ -51,7 +51,7 @@ export const SECTION_GROUPS: readonly { label: MessageKey; sections: readonly Se
 export const SECTIONS: readonly SectionId[] = SECTION_GROUPS.flatMap((g) => g.sections);
 
 /** What a row may need to be on its page at all. */
-export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'defaultApp' | 'defaultAppRow' | 'updates' | 'holiday';
+export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'defaultApp' | 'defaultAppRow' | 'updates' | 'holiday' | 'glass';
 
 export interface RowDef {
   id: MessageKey;
@@ -113,6 +113,7 @@ export const ROWS: readonly RowDef[] = [
     ['look.drag_preview', [], 'panel'],
     ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
     ['look.compact', [], 'panel'],
+    ['set.glass_rim', ['set.glass_rim_hint'], 'glass'],
   ]),
   ...card('look', 'sec.look_icons', [
     ['set.bar_icons', ['set.bar_icons_hint', 'set.bar_icons_auto', 'set.bar_icons_thin', 'set.bar_icons_classic']],

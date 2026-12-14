@@ -12,6 +12,7 @@
   import { DIGITS_CHOICES, FACES, FACE_NAME } from '$lib/face';
   import { setDigits, setFace, typeface } from '$lib/face.svelte';
   import { t } from '$lib/i18n.svelte';
+  import { glassRim, setGlassRimTint } from '$lib/glass-rim.svelte';
   import { holidayHat, setHatWorn } from '$lib/holiday-hat.svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
   import {
@@ -97,6 +98,15 @@
     </div>
     <div class="settings-foot set-note lines">{t('look.hint')}</div>
     <div class="settings-foot set-note lines">{t('set.preview_place_hint')}</div>
+    <!-- The glass bar's own, so only under it. Not in onboarding. -->
+    {#if appearance.look.bar === 'glass'}
+      <SwitchRow
+        id="set.glass_rim"
+        hint={t('set.glass_rim_hint')}
+        on={glassRim.tinted}
+        onclick={() => setGlassRimTint(!glassRim.tinted)}
+      />
+    {/if}
   </div>
 {/if}
 

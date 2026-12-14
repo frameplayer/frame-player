@@ -1331,6 +1331,8 @@ export const en = {
   'prev.torrent_3': 'Summer Garden — Collection',
   'set.home_layout_classic_desc': 'As in version 1: the name, the buttons, the rail, torrents under it',
   'set.home_layout_preview': 'How the home screen will look',
+  'set.glass_rim': 'Tinted glass edge',
+  'set.glass_rim_hint': 'The edge of the glass bar takes the colour of the picture beside it. Off, its light is white.',
   'set.holiday_hat': 'Holiday hat',
   'set.holiday_hat_hint': 'On the “2” of the name on the home screen, until 7 January. Turned off, it comes back on 20 December {year}.',
   'set.excluded': 'Excluded folders',
