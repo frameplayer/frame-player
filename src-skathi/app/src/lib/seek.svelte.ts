@@ -33,6 +33,7 @@
 import { tick } from 'svelte';
 import { command, getProperty, setProperty } from '$host/mpv';
 
+import { barMoving } from './bar-motion';
 import { cast, castSeek } from './cast.svelte';
 import { previewWidth } from './floating';
 import { formatTime } from './format';
@@ -240,6 +241,9 @@ function shareSeek(position: number) {
 
 export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   if (!player.hasFile || player.duration <= 0) return;
+  // Not while the bar travels to another layout: the row has its final box already, the track is drawn
+  // somewhere else and goes on moving under a still pointer, so a press has no one timestamp.
+  if (barMoving()) return;
   if (roomRefuses()) return;
   if (hooks.stepMode()) hooks.cancelStep();
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);

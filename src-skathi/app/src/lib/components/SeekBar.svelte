@@ -574,6 +574,8 @@
        Controls.svelte). It used to be 8px narrower on each side to meet those
        glyphs from the inside, when they stopped short of the bar's padding. */
     flex: 1 0 100%;
+    /* The row's, never the track's: while the bar changes its layout the track is wider than it at times. */
+    min-width: 0;
     margin: 6px 0 0;
     position: relative;
     display: flex;
@@ -585,6 +587,8 @@
 
   .seektrack {
     position: relative;
+    /* Its width is its own while the bar changes its layout (bar-motion.ts), wider than the row too. */
+    flex: none;
     width: 100%;
     height: var(--track-h, 4px);
     border-radius: calc(var(--track-h, 4px) / 2);

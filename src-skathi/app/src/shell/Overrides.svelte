@@ -16,6 +16,20 @@
     background: var(--glass-tint, rgba(255, 255, 255, 0.04));
     border: 1px solid var(--glass-rim, rgba(255, 255, 255, 0.18));
   }
+  /* The panel on its way to another layout (lib/bar-motion.ts): its material is the plate's, which moves,
+     and the bar itself has none. Every rule that gives the bar a material gives it to the plate as well. */
+  :global(html[data-glass] .player .osc[data-moving]) {
+    background: transparent;
+    border-color: transparent;
+    backdrop-filter: none;
+    --shading: none;
+  }
+  :global(html[data-glass] .osc[data-moving] > .oscplate) {
+    display: block;
+    border-radius: var(--panel-r, 18px);
+    background: var(--glass-tint, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--glass-rim, rgba(255, 255, 255, 0.18));
+  }
   :global(html[data-glass-shown] .osc.hidden) {
     opacity: 1;
     transform: none;
@@ -33,7 +47,8 @@
     padding: 2px 8px 4px;
     border-radius: 12px;
   }
-  :global(html[data-glass='css'] .osc) {
+  :global(html[data-glass='css'] .osc),
+  :global(html[data-glass='css'] .osc > .oscplate) {
     backdrop-filter: blur(24px);
   }
   /* The bar drawn by a Slang backdrop effect over the default route, the video composited under
@@ -54,6 +69,7 @@
     background: #000;
   }
   :global(html[data-glass='slang'] .osc),
+  :global(html[data-glass='slang'] .osc > .oscplate),
   :global(html[data-glass='slang'] .start-glass) {
     --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2, 24px, 26px, 0, 0.2);
     /* Skathi's tier for the effect's `[SkQuality]` slot: fewer taps on battery, in energy saving and
@@ -74,7 +90,7 @@
   }
   :global(html[data-glass][data-bar='compact'] .osc .seekwrap) {
     order: 2;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     margin: 0 10px;
   }
   :global(html[data-glass][data-bar='compact'] .osc .seekrow .time:first-child) {
@@ -106,7 +122,8 @@
     --pad-x: 22px;
     --pad-b: 7px;
   }
-  :global(html[data-glass][data-bar='v1-dark'] .osc) {
+  :global(html[data-glass][data-bar='v1-dark'] .osc),
+  :global(html[data-glass][data-bar='v1-dark'] .osc[data-moving] > .oscplate) {
     background: rgba(10, 10, 14, 0.72);
   }
   :global(html[data-glass][data-bar^='v1'] .osc .seekrow .time),
@@ -524,7 +541,7 @@
   }
   :global(html[data-density='compact'] .player:not(.mini) .osc .seekrow .seekwrap) {
     order: 2;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     margin: 0 14px;
   }
   :global(html[data-density='compact'] .player:not(.mini) .osc .seekrow .time:first-child) {
@@ -708,7 +725,8 @@
      gives it `backdrop-filter`); `minimal` is version 1's bar, where `data-glass` is absent and no
      rule here applies. Over white the matte plate keeps the bar's white text at 9:1 (measured for
      the preview's plate, the same fill). */
-  :global(html[data-bar-style='matte'] .osc) {
+  :global(html[data-bar-style='matte'] .osc),
+  :global(html[data-bar-style='matte'] .osc[data-moving] > .oscplate) {
     background: rgba(20, 20, 26, 0.72);
   }
   /* A switch of look: the bar is away while its box, corners and material change
@@ -976,7 +994,8 @@
   :global(html[data-hdr-window][data-glass][data-bar^='v1'] .osc .hovertip[data-place='near']),
   :global(html[data-hdr-window][data-theme='glass'] .volplate),
   :global(html[data-hdr-window][data-theme='glass'] .speedplate),
-  :global(html[data-hdr-window][data-bar-style='matte'] .osc) {
+  :global(html[data-hdr-window][data-bar-style='matte'] .osc),
+  :global(html[data-hdr-window][data-bar-style='matte'] .osc[data-moving] > .oscplate) {
     background: rgba(20, 20, 26, 0.874);
   }
   :global(html[data-hdr-window][data-theme='matte'] .volplate),
