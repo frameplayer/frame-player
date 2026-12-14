@@ -511,6 +511,7 @@
   class:blocked={under === 'control' && !scrubbing}
   class:seek={under === 'seek' || scrubbing}
   role="presentation"
+  data-scrubbing={scrubbing || null}
   bind:this={shieldEl}
   onclick={onClick}
   ondblclick={onDblClick}
