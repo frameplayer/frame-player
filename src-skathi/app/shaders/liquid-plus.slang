@@ -171,10 +171,14 @@ struct LiquidPlus : IEffect
         return lerp(b, b * b * (3.0 - 2.0 * b), wide);
     }
 
-    // Luminance of a premultiplied backdrop sample.
+    // Brightness of a premultiplied backdrop sample: the encoded channels weighted, as the old darkening was
+    // tuned on. That reads a vivid green or cyan as darker than it is (pure green 0.47 of luminance for 0.72),
+    // which `limit` would let through too bright, so there the channels are weighted in (nearly) linear light:
+    // squares for the transfer curve, exact on greys and within 5 % on pure green, cyan and yellow, without its powers.
     float lum(float4 c)
     {
-        return luminance709(c.rgb / max(c.a, 1e-4));
+        float3 s = c.rgb / max(c.a, 1e-4);
+        return limit > 0.0 ? sqrt(luminance709(s * s)) : luminance709(s);
     }
 
     // OKLab from sRGB-encoded colour, with the direct linear-sRGB -> LMS matrix (Ottosson's). Skathi's
