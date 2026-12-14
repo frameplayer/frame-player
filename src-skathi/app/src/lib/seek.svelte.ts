@@ -695,8 +695,9 @@ export function seekPercent(percent: number) {
   if (!player.hasFile || player.duration <= 0) return;
   if (hooks.stepMode()) hooks.flushStepThenCancel();
   const target = (player.duration * Math.min(100, Math.max(0, percent))) / 100;
-  // As in `seekExactly`: the newer word wins over a scrub's seek still waiting.
-  scrubTarget = null;
+  // As in `seekExactly`: the newer word wins over a finished scrub's seek still waiting. One still going on
+  // keeps its target, which its end writes down for undo.
+  if (!seek.scrubbing) scrubTarget = null;
   const exact = wantExact(true);
   const seek = issueSeek(target, exact);
   showSeekOsd(target);
