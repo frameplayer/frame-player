@@ -149,6 +149,21 @@ static NSView *fp_video_view(NSWindow *w) {
     return nil;
 }
 
+// A layer's box from `from` to `to`, both in its superlayer's coordinates; `ap` is its anchor point.
+static CAAnimation *fp_box_animation(CGPoint ap, NSRect from, NSRect to, NSTimeInterval duration) {
+    CABasicAnimation *b = [CABasicAnimation animationWithKeyPath:@"bounds"];
+    b.fromValue = [NSValue valueWithRect:NSMakeRect(0, 0, from.size.width, from.size.height)];
+    b.toValue = [NSValue valueWithRect:NSMakeRect(0, 0, to.size.width, to.size.height)];
+    CABasicAnimation *p = [CABasicAnimation animationWithKeyPath:@"position"];
+    p.fromValue = [NSValue valueWithPoint:NSMakePoint(from.origin.x + ap.x * from.size.width, from.origin.y + ap.y * from.size.height)];
+    p.toValue = [NSValue valueWithPoint:NSMakePoint(to.origin.x + ap.x * to.size.width, to.origin.y + ap.y * to.size.height)];
+    CAAnimationGroup *g = [CAAnimationGroup animation];
+    g.animations = @[ b, p ];
+    g.duration = duration;
+    g.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    return g;
+}
+
 // The video view from `from` to `to` (its superview's coordinates) over `duration`, ease in and out; `done`
 // runs when the animation is over.
 // `before` runs inside the same transaction, first: the window's frame change (AppKit ties it to the commit),
@@ -161,22 +176,17 @@ static void fp_layer_move(NSView *v, NSRect from, NSRect to, NSTimeInterval dura
     v.autoresizingMask = 0;
     if (before) before();
     v.frame = to;
-    CGPoint ap = l.anchorPoint;
-    CGRect fb = CGRectMake(0, 0, from.size.width, from.size.height), tb = CGRectMake(0, 0, to.size.width, to.size.height);
-    CGPoint fp = CGPointMake(from.origin.x + ap.x * from.size.width, from.origin.y + ap.y * from.size.height);
-    CGPoint tp = CGPointMake(to.origin.x + ap.x * to.size.width, to.origin.y + ap.y * to.size.height);
     [CATransaction setCompletionBlock:done];
-    CABasicAnimation *b = [CABasicAnimation animationWithKeyPath:@"bounds"];
-    b.fromValue = [NSValue valueWithRect:NSRectFromCGRect(fb)];
-    b.toValue = [NSValue valueWithRect:NSRectFromCGRect(tb)];
-    CABasicAnimation *p = [CABasicAnimation animationWithKeyPath:@"position"];
-    p.fromValue = [NSValue valueWithPoint:NSPointFromCGPoint(fp)];
-    p.toValue = [NSValue valueWithPoint:NSPointFromCGPoint(tp)];
-    CAAnimationGroup *g = [CAAnimationGroup animation];
-    g.animations = @[ b, p ];
-    g.duration = duration;
-    g.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    [l addAnimation:g forKey:@"fpui-fs"];
+    [l addAnimation:fp_box_animation(l.anchorPoint, from, to, duration) forKey:@"fpui-fs"];
+    // The grounds over the picture that are the layer's size (child.rs `follow_video`) took the end size with the
+    // frame above; an animation of the layer's bounds is only what is shown of it and resizes nothing in it. So they
+    // run the same way themselves, or they stand at the end size from the start, cut by the window.
+    const CAAutoresizingMask sized = kCALayerWidthSizable | kCALayerHeightSizable;
+    for (CALayer *s in l.sublayers) {
+        if ((s.autoresizingMask & sized) != sized) continue;
+        NSRect sf = NSMakeRect(0, 0, from.size.width, from.size.height), st = NSMakeRect(0, 0, to.size.width, to.size.height);
+        [s addAnimation:fp_box_animation(s.anchorPoint, sf, st, duration) forKey:@"fpui-fs"];
+    }
     [CATransaction commit];
     if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] layer move %@ -> %@ in %.3f s", NSStringFromRect(from), NSStringFromRect(to), duration);
 }

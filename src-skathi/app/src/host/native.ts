@@ -62,6 +62,8 @@ export interface OptionalCalls {
    * Windows takes only `ground`, for a fullscreen change made from the start screen (windows/mpv.rs `ground_show`).
    */
   pictureCovered(on: boolean, glow: string, strength: number, ground: string): void;
+  /** macOS: a picture over `pictureCovered`'s plain colour, `width` across, as `rrggbb` after `rrggbb`; empty for none (child.rs `set_wash`). */
+  pictureWash(width: number, pixels: string): void;
   /** macOS: the system material behind every menu window of the engine's, shown or hidden. */
   popupMaterial(shown: boolean): void;
   /**

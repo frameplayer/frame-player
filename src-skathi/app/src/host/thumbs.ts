@@ -102,6 +102,11 @@ export function thumbStart(arg: { path: string; duration: number }): Promise<voi
   return call('thumbs.start', () => mpv.thumbStart(String(arg.path ?? ''), Number(arg.duration) || 0));
 }
 
+/** Ends the storyboard being made. Sent at once, so before any later `thumbStart`; not before an earlier one has answered. */
+export function thumbStop(): Promise<void> {
+  return call('thumbs.stop', () => mpv.thumbStop());
+}
+
 /** One preview: `[f64 key, little endian][JPEG]`, the key being the time of the frame that was decoded. */
 export function thumbGet(arg: { path: string; pos: number; exact: boolean }): Promise<ArrayBuffer> {
   return call('thumbs.get', () => mpv.thumbGet(String(arg.path ?? ''), Number(arg.pos) || 0, !!arg.exact).then(arrayBuffer));

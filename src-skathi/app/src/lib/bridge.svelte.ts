@@ -13,10 +13,11 @@
 
 import { demoGivesWay, demoTaken } from './demo.svelte';
 import { demoFileLoaded, demoLoadFailed, yieldToFile } from './onboarding.svelte';
-import { mainWindow, ProgressBarStatus, windowPictureCovered } from '$host/window';
+import { mainWindow, ProgressBarStatus, windowPictureCovered, windowPictureWash } from '$host/window';
 import { getProperty, setProperty } from '$host/mpv';
 import { WHITE } from './accent';
 import { START_BASE } from './appearance';
+import { audioGround, audioScreen } from './audio-screen.svelte';
 import { appearance } from './appearance.svelte';
 import { fsPicture } from '$host/fullscreen';
 import { accent } from './accent.svelte';
@@ -63,6 +64,7 @@ import { cancelStep, schedulePrewarm, step, USE_STEP_ENGINE } from './step-engin
 import { syncNoteFileLoaded, syncNoteLoadFailed, syncNoteLoadStarting, syncNotePlaybackRestart } from './sync/apply.svelte';
 import { noteFileOpened, notePlaying } from './skip-detect.svelte';
 import { maybeStartThumbs } from './thumbs.svelte';
+import { WASH_W, washOver } from './wash';
 import { playlistReordered, slideTitle, title } from './title.svelte';
 import { noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
 import { upNextFileLoaded } from './up-next';
@@ -427,17 +429,22 @@ export function initCastFollow() {
   // that frame (start-screen.svelte.ts `startGround`). Windows is told, for its transition, that there is no
   // picture (`fsPicture`), and takes the colour (`ground`) to cover the window while the page catches up with
   // the one-step change; it ignores the casting screen's call, the page's ground being enough there.
+  // A song is covered as the start screen is, in its screen's own ground: the cover's blur where the host can
+  // draw one (macOS, `windowPictureWash`), its mean colour on Windows, where the cover stands for a few frames.
   $effect(() => {
     const colors = accent.colors;
-    const ground = !cast.remote && startGround();
+    const song = !cast.remote && audioGround();
+    const ground = song || (!cast.remote && startGround());
     fsPicture.none = ground;
     // No `data-theme` without the panel bar: the root's base, the glass theme's.
     const theme = appearance.host.panel ? appearance.look.theme : 'glass';
+    const wash = washOver(START_BASE[theme], song ? audioScreen.wash : null);
+    void windowPictureWash({ width: WASH_W, pixels: wash.pixels }).catch(() => {});
     void windowPictureCovered({
       on: cast.remote || ground,
       glow: colors.fill,
       strength: colors === WHITE ? CAST_GLOW.white : CAST_GLOW.color,
-      ground: ground ? START_BASE[theme] : '',
+      ground: ground ? wash.mean : '',
     }).catch(() => {});
   });
 }

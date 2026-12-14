@@ -28,6 +28,14 @@ export function isAudioPath(path: string | null): boolean {
   return dot > 0 && AUDIO_EXTENSIONS.includes(path.slice(dot + 1).toLowerCase());
 }
 
+/// The open file has a sound and nothing to watch: by its tracks once they are read for it, by its extension
+/// until then, so that an album going from one track to the next is sound the whole way.
+export function soundOnly(p: { filePath: string | null; tracksOf: string | null; audioTracks: unknown[]; pictureTracks: number }): boolean {
+  if (!p.filePath) return false;
+  if (p.tracksOf !== p.filePath) return isAudioPath(p.filePath);
+  return p.audioTracks.length > 0 && p.pictureTracks === 0;
+}
+
 /// Longer than this, an audio file is listened to the way a film is watched —
 /// an audiobook chapter, a podcast, a concert — and resumes where it stopped.
 /// Shorter, it is a song: it starts from the top and stays out of the history.

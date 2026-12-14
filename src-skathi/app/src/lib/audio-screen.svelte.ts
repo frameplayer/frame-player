@@ -28,15 +28,19 @@
  * auto-advance off.
  */
 
+import { untrack } from 'svelte';
+
 import { coverArt } from '$host/files';
 import { command, getProperty } from '$host/mpv';
 
 import { curtain, liftCurtain } from './curtain.svelte';
 import { playback } from './playback.svelte';
 import { lyricLine } from './music';
-import { isAudioPath, isNetworkSource, player } from './player.svelte';
+import { isAudioPath, isNetworkSource, player, soundOnly } from './player.svelte';
 import { playlist } from './playlist.svelte';
+import { startGround } from './start-screen.svelte';
 import { wire } from './sync/wire.svelte';
+import { dropStoryboard, maybeStartThumbs } from './thumbs.svelte';
 
 export interface AudioTags {
   artist: string | null;
@@ -49,6 +53,9 @@ class AudioScreen {
   on = $state(false);
   /// An object URL of the cover, or null for none (yet).
   cover = $state<string | null>(null);
+  /// The cover's blur as it was baked (`Blurred.svelte`, RGBA), or null for none: the ground's colours, for the
+  /// host to draw where the page is not (bridge.svelte.ts).
+  wash = $state.raw<Uint8ClampedArray | null>(null);
   tags = $state<AudioTags>({ artist: null, album: null, year: null });
   /// The line of the lyrics being sung, when the file has any (an `.lrc`
   /// beside it is found by `sub-auto` like a subtitle) and they are on.
@@ -56,6 +63,13 @@ class AudioScreen {
 }
 
 export const audioScreen = new AudioScreen();
+
+/// The audio screen is what the window shows, and its ground is all there is under the interface. As under the
+/// start screen (`startGround`), a fullscreen change then has no picture to move, and shows this ground while
+/// the interface is away: shell/Root.svelte on the page, the host's cover where the page is not drawn.
+export function audioGround(): boolean {
+  return audioScreen.on && !startGround();
+}
 
 /// What the cover and the tags were last read for, so a track-list re-read
 /// (tracks keep arriving after `file-loaded`) does not read them again.
@@ -92,6 +106,8 @@ async function readCover(path: string) {
   if (player.filePath !== path) return;
   const old = audioScreen.cover;
   audioScreen.cover = bytes && bytes.byteLength > 0 ? URL.createObjectURL(new Blob([bytes])) : null;
+  // The last cover's colours are not this one's; Root's ground hands over the new ones as it bakes them.
+  audioScreen.wash = null;
   coverFor = path;
   if (old) URL.revokeObjectURL(old);
 }
@@ -116,7 +132,11 @@ export function initAudioScreen() {
       if (!isAudioPath(path)) audioScreen.on = false;
       return;
     }
-    audioScreen.on = player.audioTracks.length > 0 && player.pictureTracks === 0;
+    audioScreen.on = soundOnly(player);
+    // The seekbar's previews go by the same word. Started on a file whose extension did not say it was sound:
+    // dropped. Not started on one whose extension did, and which has a picture: started now.
+    const sound = audioScreen.on;
+    untrack(() => (sound ? dropStoryboard() : maybeStartThumbs()));
   });
 
   // What it shows. Not before the tracks are read for this file: the screen
@@ -141,6 +161,7 @@ export function initAudioScreen() {
     if (coverFor !== null && audioScreen.cover) URL.revokeObjectURL(audioScreen.cover);
     coverFor = null;
     audioScreen.cover = null;
+    audioScreen.wash = null;
     audioScreen.tags = { artist: null, album: null, year: null };
   });
 
