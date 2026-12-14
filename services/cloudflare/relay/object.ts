@@ -373,6 +373,9 @@ export class RoomObject extends DurableObject<RelayEnv> {
     const { room, keyName } = this
     if (!room || room.s.emptySince || now - this.keptAt < KEY_RENEWED_EVERY) return
     this.keptAt = now
+    // Said at once: a ping changes nothing else, so nothing else would write it,
+    // and the next time the object woke it would renew the key again.
+    if (this.saved) this.write()
     this.ctx.waitUntil(
       this.env.KEYS.put(keyName, this.key, { expirationTtl: KEY_TTL_SECONDS }).catch(() => {
         if (this.keyName !== keyName) return

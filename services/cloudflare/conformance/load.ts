@@ -46,9 +46,8 @@ async function member(room: string, host: boolean, n: number): Promise<string> {
   ws.onopen = () => send({ t: 'hello', ver: 1, room, name: `viewer ${n}`, app: 'fp1/load', caps: ['resume'] })
   const code = await new Promise<string>((resolve, reject) => {
     ws.onerror = (e) => reject(new Error((e as ErrorEvent).message))
-    let refused = 'closed before a welcome'
     ws.onclose = () => {
-      reject(new Error(`viewer ${n}: ${refused}`)) // Nothing after a welcome.
+      reject(new Error(`viewer ${n}: closed before a welcome`)) // Nothing after one.
       if (!over) count.lost += 1
     }
     ws.onmessage = (e) => {
@@ -56,8 +55,8 @@ async function member(room: string, host: boolean, n: number): Promise<string> {
       const m = JSON.parse(String(e.data))
       if (m.t === 'welcome') resolve(m.room)
       if (m.t === 'error') {
-        refused = m.code
         console.error(`viewer ${n}: ${m.code}`)
+        reject(new Error(`viewer ${n}: ${m.code}`)) // Nothing after a welcome.
       }
       if (m.t === 'pong') trips.push(Date.now() - m.c)
     }
