@@ -6,8 +6,8 @@ vi.mock('$host/mpv', async (orig) => ({
   getProperty: vi.fn(async () => ''),
 }));
 
-import { command } from '$host/mpv';
-import { DEMO, demo, demoChapterAt, demoFailed, demoPosition, demoSeek, startDemo } from './demo.svelte';
+import { command, getProperty } from '$host/mpv';
+import { DEMO, demo, demoChapterAt, demoFailed, demoPosition, demoSeek, startDemo, stopDemo } from './demo.svelte';
 import { sunArg } from './demo-sun';
 
 describe("the demo's playhead", () => {
@@ -61,5 +61,29 @@ describe('a source that does not open', () => {
     expect(command).toHaveBeenCalledWith('change-list', ['glsl-shaders', 'append', '/r/sun.glsl']);
     expect(vi.mocked(command).mock.lastCall).toEqual(['loadfile', ['av://lavfi:color=c=black:s=1280x720:r=30', 'replace', '-1', expect.stringContaining('demuxer-max-bytes=')]]);
     expect(demoFailed()).toBe(false);
+  });
+});
+
+describe('the end of a demo with a clip', () => {
+  const start = async () => {
+    demo.sun = { ...sunArg('star'), clip: '/r/star.mp4' };
+    await startDemo('/r/star.glsl');
+    vi.mocked(command).mockClear();
+  };
+
+  it("rinses the clip's frames out of mpv before it stops", async () => {
+    await start();
+    await stopDemo();
+    const calls = vi.mocked(command).mock.calls.filter(([name]) => name === 'loadfile' || name === 'stop');
+    expect(calls).toEqual([['loadfile', [expect.stringContaining('s=16x16')]], ['stop']]);
+    expect(demo.on).toBe(false);
+  });
+
+  it('leaves a file opened meanwhile alone', async () => {
+    await start();
+    vi.mocked(getProperty).mockImplementation(async (name) => (name === 'path' ? '/films/a.mkv' : ''));
+    await stopDemo();
+    vi.mocked(getProperty).mockImplementation(async () => '');
+    expect(vi.mocked(command).mock.calls.map(([name]) => name)).not.toContain('stop');
   });
 });

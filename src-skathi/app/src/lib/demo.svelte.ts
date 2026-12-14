@@ -383,12 +383,32 @@ export async function restoreShaders() {
   withSound = false;
 }
 
+/// A black picture of nothing at a thousand frames a second: what `rinse` plays.
+const RINSE = `${PREFIX}color=c=black:s=16x16:r=1000`;
+const RINSE_MS = 250;
+
+/**
+ * Have mpv let go of the clip's raw frames. At the end of a file it puts the packets still queued
+ * into a pool for the next one, with their data, and frees that only as new packets are asked for
+ * (demux/packet_pool.c). After set-up nothing is played: the start screen kept up to 400 MB of
+ * frames until the first film (measured on macOS). So a source whose packets are many and tiny goes
+ * through first; a second's read-ahead of it is more than the pool can hold.
+ */
+async function rinse() {
+  if (!demo.sun.clip) return;
+  await command('loadfile', [RINSE]).catch(() => {});
+  await new Promise((done) => setTimeout(done, RINSE_MS));
+}
+
 /// Stop it and leave mpv as it was found: its shaders back, nothing loaded.
 /// The flag goes last, after mpv has let go of the source, so the reports of
 /// its going are still a demo's.
 export async function stopDemo() {
   if (!demo.on) return;
-  await command('stop').catch(() => {});
+  await rinse();
+  // A file opened meanwhile is not the demo's to stop.
+  const path = await getProperty('path', 'string').catch(() => null);
+  if (!path || isDemoSource(path)) await command('stop').catch(() => {});
   await restoreShaders();
   demo.on = false;
   demo.heard = false;

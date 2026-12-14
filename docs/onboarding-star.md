@@ -64,7 +64,13 @@ decoding threads: with one per core the decoder alone held 150 MB more.
 
 On Windows (Ryzen 7 9800X3D, RTX 5080, a 4K display in HDR), in a window and in fullscreen: 82 and 90 % of a
 core against 71 and 64 %, private memory 1.12 and 1.28 GB against 0.59 and 0.76 GB, GPU load 10 and 15 %
-against 9 and 14 %. It goes back down when set-up ends.
+against 9 and 14 %.
+
+**Afterwards.** At the end of a file mpv keeps the packets still queued in a pool, data and all, and frees
+them as the next file asks for new ones. On the start screen nothing asks, and up to 400 MB of raw frames
+stayed until the first film. `stopDemo` therefore plays a 16x16 picture at 1000 frames a second for a
+quarter of a second first (`rinse`): on the M3 Max the player settles at 418 MB after the star and 406 MB
+after the earlier sun, where it was 936 MB.
 
 **The queue has to be wide.** The packets of the demo's source are raw frames, 16 MB each, and mpv's own
 limit of 150 MiB holds ten. An audio output that buffers more than that third of a second drained the
