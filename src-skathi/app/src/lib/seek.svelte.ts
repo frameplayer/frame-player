@@ -699,9 +699,9 @@ export function seekPercent(percent: number) {
   // keeps its target, which its end writes down for undo.
   if (!seek.scrubbing) scrubTarget = null;
   const exact = wantExact(true);
-  const seek = issueSeek(target, exact);
+  const sent = issueSeek(target, exact);
   showSeekOsd(target);
-  if (!exact) refineSeekOsd(seek);
+  if (!exact) refineSeekOsd(sent);
 }
 
 /// To this very position, exact whatever the file costs: undo and redo. It
