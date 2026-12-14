@@ -407,7 +407,8 @@ export async function demoFileLoaded(): Promise<boolean> {
   if (!demo.on) return false;
   const path = await getProperty('path', 'string').catch(() => null);
   if (!isDemoSource(path)) {
-    await yieldToFile(path);
+    // Not waited for: the answer settles this open, and during the hand-over another may begin.
+    void yieldToFile(path);
     return false;
   }
   if (demo.on) void demoLoaded();
