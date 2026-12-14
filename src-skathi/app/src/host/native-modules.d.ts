@@ -92,6 +92,7 @@ declare module 'native:mpv' {
   export function fsAnimExit(ms: number): boolean;
   /** thumb_service.rs (src/thumbs.rs). The bytes are [f64 key LE][JPEG], as the player's raw Response. */
   export function thumbStart(path: string, duration: number): Promise<void>;
+  export function thumbStop(): void;
   export function thumbGet(path: string, pos: number, exact: boolean): Promise<Uint8Array>;
   export function setPrivatePaths(paths: string[], all: boolean, allowed: string[], links: boolean, torrentRoot: string): void;
   export function forgetThumbs(path: string): Promise<void>;

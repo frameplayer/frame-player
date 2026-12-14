@@ -2282,6 +2282,12 @@ impl Drop for QosGuard {
 const SAVE_FIRST: std::time::Duration = std::time::Duration::from_secs(15);
 const SAVE_MOST: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// Ends the background pass at its next cell: the file turned out to have no picture. No lock and no path, so it
+/// answers at once and is called on the page's thread, which keeps it before the start of whatever opens next.
+pub fn thumb_stop() {
+    state().generation.fetch_add(1, Ordering::SeqCst);
+}
+
 /// Starts background storyboard generation for a file.
 pub fn thumb_start(path: String, duration: f64) {
     init();

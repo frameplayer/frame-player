@@ -12,7 +12,7 @@
  * `scheduleDragSettle()` makes with the video itself.
  */
 
-import { hasPreviewCore, previewAsked, previewFrame, thumbGet, thumbLayered, thumbShow, thumbStart } from '$host/thumbs';
+import { hasPreviewCore, previewAsked, previewFrame, thumbGet, thumbLayered, thumbShow, thumbStart, thumbStop } from '$host/thumbs';
 import { torrentLocalPath } from '$host/torrents';
 
 import { crop } from './crop.svelte';
@@ -261,7 +261,8 @@ export function maybeStartThumbs() {
       // Still the same video? This awaited a round trip, and a torrent file
       // completes long after it starts playing — by which time the viewer may
       // be two episodes on.
-      if (!local || player.filePath !== src) return;
+      // Or a song, its tracks read meanwhile.
+      if (!local || player.filePath !== src || soundOnly(player)) return;
 
       if (local.complete) {
         startedFor = src;
@@ -312,11 +313,26 @@ function startStream(src: string) {
   thumbs.stream = true;
 }
 
+/// The storyboard asked for last, until `dropStoryboard` takes it: settled once the service has it.
+let storyboard: Promise<void> | null = null;
+
+/// The open file turned out to have no picture (audio-screen.svelte.ts): no previews, and the service stops
+/// making any. Only once it has begun, and only while nothing newer was started.
+export function dropStoryboard() {
+  resetThumbCache();
+  const begun = storyboard;
+  void begun?.then(() => {
+    if (storyboard !== begun) return;
+    storyboard = null;
+    return thumbStop();
+  }).catch(() => {});
+}
+
 function startStoryboard(path: string, duration: number) {
   thumbPath = path;
   thumbs.available = true;
   thumbs.partial = false;
-  void thumbStart({ path, duration }).catch((e) => {
+  storyboard = thumbStart({ path, duration }).catch((e) => {
     thumbs.available = false;
     console.warn('thumb_start failed:', e);
   });

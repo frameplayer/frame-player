@@ -721,6 +721,8 @@ export function seekExactly(target: number) {
 // gesture into 0.8 frames per second. On a fast file there is no difference
 // in cost, so everything is exact.
 let scrubTarget: number | null = null;
+/// The file the target is a place in: the next one of an album may start while a seek waits for its turn.
+let scrubFile: string | null = null;
 /// We muted the sound for the gesture — restore it afterwards.
 let scrubUnmute = false;
 let scrubInFlight = false;
@@ -748,6 +750,8 @@ export function scheduleScrubEnd() {
 export function scrubBy(deltaSeconds: number) {
   if (!player.hasFile || player.duration <= 0) return;
   if (roomRefuses()) return;
+  if (scrubFile !== player.filePath) scrubTarget = null;
+  scrubFile = player.filePath;
   const base = scrubTarget ?? player.timePos;
   const range = scrubRange();
   scrubTarget = Math.min(range.max, Math.max(range.min, base + deltaSeconds));
@@ -795,6 +799,7 @@ function pumpScrubSeek() {
     scrubPendingSeek = true;
     return;
   }
+  if (scrubFile !== player.filePath) scrubTarget = null;
   if (scrubTarget === null || scrubTarget === scrubSeekedTo) {
     // Nothing to catch up with. If the gesture is over, the target is no
     // longer needed: the next one starts from the actual position.
@@ -823,7 +828,7 @@ export function endScrub() {
   // The other of the two places a gesture ends. Read before `scrubTarget` is
   // cleared below, and before `scrubbing` goes false — the fingers stopping is
   // what the room is being told about.
-  if (scrubTarget !== null) {
+  if (scrubTarget !== null && scrubFile === player.filePath) {
     noteSeek(began.scrub, scrubTarget, 'scrub');
     shareSeek(scrubTarget);
   }

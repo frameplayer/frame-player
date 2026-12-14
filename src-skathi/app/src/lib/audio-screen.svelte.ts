@@ -40,7 +40,7 @@ import { isAudioPath, isNetworkSource, player, soundOnly } from './player.svelte
 import { playlist } from './playlist.svelte';
 import { startGround } from './start-screen.svelte';
 import { wire } from './sync/wire.svelte';
-import { maybeStartThumbs, resetThumbCache } from './thumbs.svelte';
+import { dropStoryboard, maybeStartThumbs } from './thumbs.svelte';
 
 export interface AudioTags {
   artist: string | null;
@@ -106,7 +106,8 @@ async function readCover(path: string) {
   if (player.filePath !== path) return;
   const old = audioScreen.cover;
   audioScreen.cover = bytes && bytes.byteLength > 0 ? URL.createObjectURL(new Blob([bytes])) : null;
-  if (!audioScreen.cover) audioScreen.wash = null;
+  // The last cover's colours are not this one's; Root's ground hands over the new ones as it bakes them.
+  audioScreen.wash = null;
   coverFor = path;
   if (old) URL.revokeObjectURL(old);
 }
@@ -135,7 +136,7 @@ export function initAudioScreen() {
     // The seekbar's previews go by the same word. Started on a file whose extension did not say it was sound:
     // dropped. Not started on one whose extension did, and which has a picture: started now.
     const sound = audioScreen.on;
-    untrack(() => (sound ? resetThumbCache() : maybeStartThumbs()));
+    untrack(() => (sound ? dropStoryboard() : maybeStartThumbs()));
   });
 
   // What it shows. Not before the tracks are read for this file: the screen

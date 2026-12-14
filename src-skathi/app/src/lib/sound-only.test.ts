@@ -15,12 +15,17 @@ vi.mock('$host/mpv', async (orig) => ({
   getProperty: vi.fn(async () => false),
   setProperty: vi.fn(async (name: string, value: unknown) => void writes.push([name, value])),
 }));
-const thumbStart = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock('$host/thumbs', async (orig) => ({ ...(await orig<typeof import('$host/thumbs')>()), thumbStart }));
+const { thumbStart, thumbStop, localPath } = vi.hoisted(() => ({
+  thumbStart: vi.fn(async () => undefined),
+  thumbStop: vi.fn(async () => undefined),
+  localPath: vi.fn(),
+}));
+vi.mock('$host/thumbs', async (orig) => ({ ...(await orig<typeof import('$host/thumbs')>()), thumbStart, thumbStop }));
+vi.mock('$host/torrents', async (orig) => ({ ...(await orig<typeof import('$host/torrents')>()), torrentLocalPath: localPath }));
 
 import { player, soundOnly } from './player.svelte';
 import { endScrub, scrubBy } from './seek.svelte';
-import { maybeStartThumbs, resetThumbCache, thumbs } from './thumbs.svelte';
+import { dropStoryboard, maybeStartThumbs, resetThumbCache, thumbs } from './thumbs.svelte';
 
 /// `pictures` null: the tracks are not read yet.
 function open(path: string, pictures: number | null) {
@@ -37,6 +42,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   writes.length = seeks.length = 0;
   thumbStart.mockClear();
+  thumbStop.mockClear();
   resetThumbCache();
 });
 
@@ -73,6 +79,36 @@ describe('previews', () => {
     expect(thumbs.available).toBe(true);
     expect(thumbStart).toHaveBeenCalledOnce();
   });
+
+  it('stop being made when the file turns out to be a song, but not a newer file\'s', async () => {
+    open('/films/d.mkv', null);
+    maybeStartThumbs();
+    dropStoryboard();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(thumbs.available).toBe(false);
+    expect(thumbStop).toHaveBeenCalledOnce();
+
+    open('/films/e.mkv', null);
+    maybeStartThumbs();
+    dropStoryboard();
+    open('/films/f.mkv', 1);
+    maybeStartThumbs();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(thumbStop).toHaveBeenCalledOnce();
+  });
+
+  it('are not started by a torrent lookup that answers after the tracks say it is a song', async () => {
+    const url = `http://127.0.0.1:1234/t/${'a'.repeat(40)}/0/x.mkv`;
+    let answer = (_: unknown) => {};
+    localPath.mockImplementation(() => new Promise((r) => (answer = r)));
+    open(url, null);
+    maybeStartThumbs();
+    expect(localPath).toHaveBeenCalledOnce();
+    open(url, 0);
+    answer({ path: '/downloads/x.mkv', complete: false });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(thumbs.available).toBe(false);
+  });
 });
 
 describe('the scrub by gesture', () => {
@@ -83,6 +119,16 @@ describe('the scrub by gesture', () => {
     expect(writes).toContainEqual(['mute', true]);
     endScrub();
     expect(writes).toContainEqual(['mute', false]);
+  });
+
+  it('does not carry its target into the next song', async () => {
+    open('/music/d.flac', 0);
+    scrubBy(1);
+    scrubBy(30);
+    await vi.advanceTimersByTimeAsync(10);
+    open('/music/e.flac', 0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks).toHaveLength(1);
   });
 
   it('leaves a song its sound, and ends where the fingers stopped', async () => {

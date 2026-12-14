@@ -670,6 +670,11 @@ impl MpvModule {
         thumbs::thumb_start(path, duration)
     }
 
+    /// The storyboard being made is for a file with no picture: no more of it (thumbs.rs `thumb_stop`).
+    pub fn thumb_stop(&self) {
+        thumbs::thumb_stop()
+    }
+
     #[task]
     pub fn thumb_get(&self, path: String, pos: f64, exact: bool) -> Result<Vec<u8>, String> {
         thumbs::thumb_get(path, pos, exact)
