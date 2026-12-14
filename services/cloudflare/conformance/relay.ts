@@ -16,6 +16,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { keepsTheKey } from './target.ts'
 
 type Msg = Record<string, any>
 
@@ -29,9 +30,8 @@ if (!reference || !worker || !mirrorKey) {
   process.exit(2)
 }
 
-// The key is worth something to whoever sees it on the way.
 for (const url of [reference, worker]) {
-  if (url.startsWith('wss://') || /^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(url)) continue
+  if (keepsTheKey(url)) continue
   console.error(`${url}: a relay that is not on this machine has to be wss://`)
   process.exit(2)
 }

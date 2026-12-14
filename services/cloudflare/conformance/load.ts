@@ -11,7 +11,7 @@
  * few minutes later, when the analytics have caught up.
  */
 
-export {}
+import { keepsTheKey } from './target.ts'
 
 const args = process.argv.slice(2) as string[]
 const [base, rooms, members, minutes] = args.filter((a) => !a.startsWith('--'))
@@ -22,8 +22,7 @@ if (!base || !rooms || !members || !minutes || !key) {
   process.exit(2)
 }
 
-// The key is worth something to whoever sees it on the way.
-if (!base.startsWith('wss://') && !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(base)) {
+if (!keepsTheKey(base)) {
   console.error('a relay that is not on this machine has to be wss://')
   process.exit(2)
 }
