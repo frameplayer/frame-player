@@ -22,6 +22,12 @@ if (!base || !rooms || !members || !minutes || !key) {
   process.exit(2)
 }
 
+// The key is worth something to whoever sees it on the way.
+if (!base.startsWith('wss://') && !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(base)) {
+  console.error('a relay that is not on this machine has to be wss://')
+  process.exit(2)
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const until = Date.now() + Number(minutes) * 60_000
 const count = { sent: 0, heard: 0, lost: 0 }
@@ -38,17 +44,22 @@ async function member(room: string, host: boolean, n: number): Promise<string> {
     count.sent += 1
   }
   let over = false
-  ws.onclose = () => {
-    if (!over) count.lost += 1
-  }
   ws.onopen = () => send({ t: 'hello', ver: 1, room, name: `viewer ${n}`, app: 'fp1/load', caps: ['resume'] })
   const code = await new Promise<string>((resolve, reject) => {
     ws.onerror = (e) => reject(new Error((e as ErrorEvent).message))
+    let refused = 'closed before a welcome'
+    ws.onclose = () => {
+      reject(new Error(`viewer ${n}: ${refused}`)) // Nothing after a welcome.
+      if (!over) count.lost += 1
+    }
     ws.onmessage = (e) => {
       count.heard += 1
       const m = JSON.parse(String(e.data))
       if (m.t === 'welcome') resolve(m.room)
-      if (m.t === 'error') console.error(`viewer ${n}: ${m.code}`)
+      if (m.t === 'error') {
+        refused = m.code
+        console.error(`viewer ${n}: ${m.code}`)
+      }
       if (m.t === 'pong') trips.push(Date.now() - m.c)
     }
   })

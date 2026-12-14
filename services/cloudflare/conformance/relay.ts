@@ -29,6 +29,13 @@ if (!reference || !worker || !mirrorKey) {
   process.exit(2)
 }
 
+// The key is worth something to whoever sees it on the way.
+for (const url of [reference, worker]) {
+  if (url.startsWith('wss://') || /^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(url)) continue
+  console.error(`${url}: a relay that is not on this machine has to be wss://`)
+  process.exit(2)
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const v6 = () => `2001:db8:${[...crypto.getRandomValues(new Uint16Array(6))].map((n) => n.toString(16)).join(':')}`
 
@@ -252,6 +259,14 @@ const scenarios: Record<string, (e: Evening) => Promise<void>> = {
     const a = await e.join()
     const code = a.welcome!.room as string
     await e.join(` ${code.slice(0, 3).toLowerCase()}-${code.slice(3)} `)
+  },
+  async 'frames that are binary'(e) {
+    const a = await e.join()
+    const b = await e.open(a.welcome!.room as string)
+    const binary = (m: Msg) => b.raw(new TextEncoder().encode(JSON.stringify(m)))
+    binary({ t: 'hello', ver: 1, room: a.welcome!.room, name: 'b', app: 'fp1/t', caps: CAPS })
+    binary({ t: 'ping', c: 7 })
+    await b.until((m) => m.t === 'pong' && m.c === 7)
   },
   async 'bad messages are answered and survived'(e) {
     const a = await e.join()
@@ -515,7 +530,11 @@ async function run(name: string): Promise<boolean> {
   return problems.length === 0
 }
 
-const names = Object.keys(scenarios).filter((n) => n.includes(only))
+const names = Object.keys(scenarios).filter((n) => n.includes(only) && (slow || !n.startsWith('slow:')))
+if (!names.length) {
+  console.error(`no scenario has "${only}" in its name${slow ? '' : ' (the long ones need --slow)'}`)
+  process.exit(2)
+}
 let ok = true
 for (const n of names.filter((n) => !n.startsWith('slow:'))) ok = (await run(n)) && ok
 // The long ones are mostly waiting, so they wait together.

@@ -5,7 +5,7 @@
  *
  * The figures are Cloudflare's own (the GraphQL analytics the dashboard draws),
  * so this counts what is billed and not what the code believes it does. The
- * token needs "Account Analytics: Read". The included amounts are the
+ * token needs "Account Analytics: Read" and "Workers Scripts: Read". The included amounts are the
  * account's, shared with everything else on it: the money is worked out as if
  * none of them were left, so it is a ceiling.
  */

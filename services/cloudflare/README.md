@@ -51,6 +51,9 @@ answer asks an upper tier before it asks TMDB. How long an answer is stored is
 the Go service's table, bounded by TMDB's six months in a test. The miss limit is
 the same 8 a second per address, counted over ten seconds.
 
+There is no `TMDB_TOKEN` on the project's own proxy. Setting one later needs the
+stored answers purged: those from before are given to anybody until they expire.
+
 `/health` answers `{"ok":true}` without the Go service's counters: no one
 instance has them.
 
@@ -69,7 +72,7 @@ Two checks, for two kinds of mistake:
   and the transcripts compared: the handshake, storage, alarms, limits, pages.
 
 ```bash
-RELAY_MIRROR_KEY=test go run ./services/relay &
+(cd ../relay && RELAY_MIRROR_KEY=test go run .) &
 CONFORMANCE_MIRROR_KEY=test bun run conformance:relay ws://127.0.0.1:8080 ws://127.0.0.1:8787
 #   --slow adds the waits of 45 seconds, two minutes and five
 bun run conformance:tmdb http://127.0.0.1:8090 https://tmdb-cf.frameplayer.app

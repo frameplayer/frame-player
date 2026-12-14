@@ -39,6 +39,9 @@ a.leave()
 b.leave()
 console.log('the relay: a room opened by the address and joined by the hello')
 
+// Nothing stored and nothing counted: the Go service's /health has its counters in it.
+assert.deepEqual(await (await fetch(`${tmdb}/health`)).json(), { ok: true }, 'the Go service answered')
+
 const film = await fetch(`${tmdb}/3/movie/603?language=en-US`)
 assert.equal(film.status, 200, `TMDB answered ${film.status}`)
 assert.equal(((await film.json()) as { id: number }).id, 603)

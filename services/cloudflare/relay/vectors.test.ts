@@ -129,6 +129,8 @@ function rounded(msg: unknown): unknown {
   return JSON.parse(JSON.stringify(msg), (k, v) => (k === 'position' ? Math.round(v * 1e6) / 1e6 : v))
 }
 
+const SWITCHES = ['ready', 'hostOnly', 'shareAudio', 'shareSubs']
+
 test('a frame is refused, or read, as Go does it', { skip }, () => {
   assert.ok(recorded.frames.length > 70)
   for (const { raw, err, msg } of recorded.frames) {
@@ -146,7 +148,10 @@ test('a frame is refused, or read, as Go does it', { skip }, () => {
     // Go leaves out what is empty; the comparison is of what is there.
     for (const [k, v] of Object.entries(msg!)) assert.deepEqual(got[k as keyof ClientMsg], v, `${where}: ${k}`)
     for (const [k, v] of Object.entries(got)) {
-      if (!(k in msg!)) assert.ok(!v || (Array.isArray(v) && v.length === 0), `${where}: ${k} is not empty`)
+      if (k in msg!) continue
+      // "Not said" and "no" are two answers for a switch: one leaves it alone.
+      if (SWITCHES.includes(k)) assert.equal(v, null, `${where}: ${k} was not said`)
+      else assert.ok(!v || (Array.isArray(v) && v.length === 0), `${where}: ${k} is not empty`)
     }
   }
 })

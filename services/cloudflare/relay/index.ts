@@ -22,6 +22,8 @@ import { bytes, MAX_FRAME_BYTES, newCode, normalizeCode, parseClient, Refusal } 
 export { RoomObject } from './object.ts'
 
 const HANDSHAKE_TIMEOUT = 10_000
+/** What a player may send before its room has answered: the room's own burst. */
+const EARLY_FRAMES = 40
 
 const TEXT = { 'content-type': 'text/plain; charset=utf-8' }
 
@@ -59,21 +61,26 @@ async function websocket(request: Request, env: RelayEnv, ctx: ExecutionContext,
   }
   const address = visitorAddress(request, env.RELAY_MIRROR_KEY)
   const code = hint === 'new' ? '' : normalizeCode(hint ?? '')
+  // One past its limit is refused here, after its `hello` as everywhere, and
+  // costs no object anything.
+  let allowed: boolean | null = null
   if (hint === 'new' || code) {
-    const { success } = await env.JOINS.limit({ key: address })
-    return reach(env, code, success)
+    allowed = (await env.JOINS.limit({ key: address })).success
+    if (allowed) return reach(env, code)
   }
   const { 0: client, 1: server } = new WebSocketPair()
+  // A binary frame would come as a Blob, which nothing here reads.
+  server.binaryType = 'arraybuffer'
   server.accept()
-  ctx.waitUntil(relay(server, env, address))
+  ctx.waitUntil(relay(server, env, address, allowed))
   return new Response(null, { status: 101, webSocket: client })
 }
 
 /** The upgrade to a room's object; an empty code draws one nobody holds. */
-async function reach(env: RelayEnv, code: string, allowed: boolean): Promise<Response> {
+async function reach(env: RelayEnv, code: string): Promise<Response> {
   for (let tries = 0; tries < 8; tries++) {
     const room = code || newCode()
-    const query = new URLSearchParams({ room, allowed: allowed ? '1' : '0', create: code ? '0' : '1' })
+    const query = new URLSearchParams({ room, create: code ? '0' : '1' })
     const response = await env.ROOM.get(env.ROOM.idFromName(room)).fetch(`https://room/?${query}`, {
       headers: { upgrade: 'websocket' },
     })
@@ -82,8 +89,11 @@ async function reach(env: RelayEnv, code: string, allowed: boolean): Promise<Res
   return new Response('busy\n', { status: 503, headers: TEXT })
 }
 
-/** A player that named no room in its address: read its `hello`, then pass messages both ways. */
-async function relay(player: WebSocket, env: RelayEnv, address: string) {
+/**
+ * A player that named no room in its address: read its `hello`, then pass
+ * messages both ways. `allowed` is the join limit's answer where it has been asked.
+ */
+async function relay(player: WebSocket, env: RelayEnv, address: string, allowed: boolean | null) {
   const early: (string | ArrayBuffer)[] = []
   let room: WebSocket | null = null
   let closed = false
@@ -93,7 +103,12 @@ async function relay(player: WebSocket, env: RelayEnv, address: string) {
       first(data)
       first = null
     } else if (room) pass(room, data)
-    else early.push(data)
+    else if (closed) return
+    else if (early.length < EARLY_FRAMES && sizeOf(data) <= MAX_FRAME_BYTES) early.push(data)
+    else {
+      closed = true
+      end(player, 1009, 'message too big')
+    }
   })
   const gone = () => {
     closed = true
@@ -123,22 +138,25 @@ async function relay(player: WebSocket, env: RelayEnv, address: string) {
   try {
     const msg = parseClient(text)
     if (msg.t !== 'hello') throw new Refusal('bad_message')
-    const { success } = await env.JOINS.limit({ key: address })
-    const response = await reach(env, msg.room, success)
+    if (!(allowed ?? (await env.JOINS.limit({ key: address })).success)) throw new Refusal('rate_limited')
+    const response = await reach(env, msg.room)
     if (!response.webSocket) throw new Refusal('busy')
     room = response.webSocket
   } catch (e) {
     if (!(e instanceof Refusal)) throw e
     return refuse(e.message)
   }
+  room.binaryType = 'arraybuffer'
   room.accept()
   room.addEventListener('message', ({ data }) => pass(player, data))
   room.addEventListener('close', ({ code, reason }) => end(player, code, reason))
   room.addEventListener('error', () => end(player, 1011, ''))
   if (closed) return end(room, 1000, '')
   pass(room, hello)
-  for (const data of early) pass(room, data)
+  for (const data of early.splice(0)) pass(room, data)
 }
+
+const sizeOf = (data: string | ArrayBuffer) => (typeof data === 'string' ? bytes(data) : data.byteLength)
 
 function pass(to: WebSocket, data: string | ArrayBuffer) {
   try {

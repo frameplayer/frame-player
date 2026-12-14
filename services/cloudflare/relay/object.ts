@@ -44,6 +44,8 @@ const NOTICED_AFTER = 20_000
 
 /** A KV entry nobody deleted (an object that never woke again) goes by itself. */
 const KEY_TTL_SECONDS = 7 * 24 * 60 * 60
+/** How often a room that is still in use puts its entry's end off. */
+const KEY_RENEWED_EVERY = 24 * 60 * 60_000
 
 export interface RelayEnv {
   ROOM: DurableObjectNamespace<RoomObject>
@@ -61,8 +63,6 @@ interface Attachment {
   code: string
   /** May make the room rather than only find it: the code was drawn for this socket. */
   create: boolean
-  /** The join limit's answer, given at the upgrade and said after the `hello`. */
-  allowed: boolean
   joined: boolean
   seen: number
   key: string
@@ -70,6 +70,7 @@ interface Attachment {
 
 interface Sealed {
   keyName: string
+  keptAt: number
   data: Uint8Array
 }
 
@@ -79,6 +80,8 @@ export class RoomObject extends DurableObject<RelayEnv> {
   private saved = ''
   private key = ''
   private keyName = ''
+  /** When the key was last put in KV; 0 for not yet, or not successfully. */
+  private keptAt = 0
   private alarmAt: number | null = null
   private sockets = new Map<WebSocket, Attachment>()
   private timers = new Map<WebSocket, ReturnType<typeof setTimeout>>()
@@ -95,6 +98,7 @@ export class RoomObject extends DurableObject<RelayEnv> {
     ctx.blockConcurrencyWhile(async () => {
       this.alarmAt = await ctx.storage.getAlarm()
       this.keyName = sealed.keyName
+      this.keptAt = sealed.keptAt
       const held = [...this.sockets.values()].find((a) => a.key)?.key
       this.key = held ?? (await env.KEYS.get(sealed.keyName)) ?? ''
       try {
@@ -124,7 +128,6 @@ export class RoomObject extends DurableObject<RelayEnv> {
       conn: newId(),
       code: url.searchParams.get('room') ?? '',
       create,
-      allowed: url.searchParams.get('allowed') === '1',
       joined: false,
       seen: Date.now(),
       key: '',
@@ -187,7 +190,6 @@ export class RoomObject extends DurableObject<RelayEnv> {
     try {
       const msg = parseClient(text)
       if (msg.t !== 'hello') throw new Refusal('bad_message')
-      if (!a.allowed) throw new Refusal('rate_limited')
       this.expire(now)
       // The address and the `hello` are written by the same player, so a pair
       // that disagrees is a broken client, not a person.
@@ -350,6 +352,7 @@ export class RoomObject extends DurableObject<RelayEnv> {
     }
     this.flush()
     this.expire(now)
+    this.keepKey(now)
     this.save()
     this.schedule()
   }
@@ -358,7 +361,25 @@ export class RoomObject extends DurableObject<RelayEnv> {
     this.room = new Room(newRoom(code, now))
     this.key = randomBytes(32).toString('base64')
     this.keyName = newToken()
-    this.ctx.waitUntil(this.env.KEYS.put(this.keyName, this.key, { expirationTtl: KEY_TTL_SECONDS }))
+    this.keptAt = 0
+  }
+
+  /**
+   * The copy of the key that outlives the sockets. One that failed is tried
+   * again at the next message. Never for an empty room: a write overtaken by
+   * the deletion would keep the key of a room that is gone.
+   */
+  private keepKey(now: number) {
+    const { room, keyName } = this
+    if (!room || room.s.emptySince || now - this.keptAt < KEY_RENEWED_EVERY) return
+    this.keptAt = now
+    this.ctx.waitUntil(
+      this.env.KEYS.put(keyName, this.key, { expirationTtl: KEY_TTL_SECONDS }).catch(() => {
+        if (this.keyName !== keyName) return
+        this.keptAt = 0
+        this.write()
+      }),
+    )
   }
 
   private expire(now: number) {
@@ -379,7 +400,12 @@ export class RoomObject extends DurableObject<RelayEnv> {
     const state = JSON.stringify({ ...this.room.s, latest: 0 })
     if (state === this.saved) return
     this.saved = state
-    this.ctx.storage.kv.put('room', { keyName: this.keyName, data: seal(this.key, state) } satisfies Sealed)
+    this.write()
+  }
+
+  private write() {
+    const { keyName, keptAt } = this
+    this.ctx.storage.kv.put('room', { keyName, keptAt, data: seal(this.key, this.saved) } satisfies Sealed)
   }
 
   /**
