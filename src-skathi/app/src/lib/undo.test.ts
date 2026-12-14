@@ -9,6 +9,8 @@ const sent: string[] = [];
 const props: Record<string, unknown> = { pause: false };
 /// Files that are not on the disk any more.
 const gone = new Set<string>();
+/// How long the disk takes to say so, ms.
+let slowDisk = 0;
 /// What a `loadfile` does, put in by the test once the modules are up.
 let load: (path: string) => void = () => {};
 
@@ -35,7 +37,10 @@ vi.mock('$host/mpv', async (orig) => ({
 }));
 vi.mock('$host/files', async (orig) => ({
   ...(await orig<typeof import('$host/files')>()),
-  pathsExist: vi.fn(async ({ paths }: { paths: string[] }) => paths.map((p) => !gone.has(p))),
+  pathsExist: vi.fn(async ({ paths }: { paths: string[] }) => {
+    if (slowDisk) await new Promise((r) => setTimeout(r, slowDisk));
+    return paths.map((p) => !gone.has(p));
+  }),
   folderEntries: vi.fn(async () => []),
   setPrivatePaths: vi.fn(async () => undefined),
 }));
@@ -81,6 +86,7 @@ vi.mock('./sync/wire.svelte', async (orig) => {
   };
 });
 
+import { onBeforeClose } from './before-close';
 import { playerHooks } from './bridge.svelte';
 import { cast } from './cast/state.svelte';
 import { clearRecent, forgetRecent } from './history.svelte';
@@ -473,6 +479,57 @@ describe('undoing another film opened', () => {
     await settle();
     expect(player.filePath).toBe(B);
     expect(player.timePos).toBeCloseTo(40, 0);
+  });
+
+  it('keeps its place from the same film opened by hand meanwhile', async () => {
+    await loadFiles([B]);
+    await settle();
+    localStorage.clear();
+    sent.length = 0;
+    // Undo is still looking for the file when the other open has it up.
+    slowDisk = 200;
+    undo();
+    await loadFiles([A]);
+    slowDisk = 0;
+    await settle();
+    expect(player.filePath).toBe(A);
+    expect(sent).not.toContain('start 100');
+  });
+
+  it('opens a film from its beginning when the history is cleared on its way', async () => {
+    await loadFiles([B]);
+    await settle();
+    sent.length = 0;
+    undo();
+    clearRecent();
+    await settle();
+    expect(player.filePath).toBe(A);
+    expect(sent).not.toContain('start 100');
+    expect(undoStack.size).toEqual({ past: 0, future: 0 });
+  });
+
+  it('asks nothing of the page for an open overtaken while the poster was taken', async () => {
+    const waits: (() => void)[] = [];
+    let holds = true;
+    onBeforeClose(() => (holds ? new Promise<void>((done) => waits.push(done)) : Promise.resolve()));
+    const seen: string[] = [];
+    const real = playerHooks.beforeLoad!;
+    playerHooks.beforeLoad = (path, run) => (seen.push(path), real(path, run));
+    try {
+      const older = loadFiles([B]);
+      await vi.advanceTimersByTimeAsync(0);
+      const newer = loadFiles(['/films/c.mkv']);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(waits).toHaveLength(2);
+      waits[1]();
+      waits[0]();
+      await settle();
+      await Promise.all([older, newer]);
+      expect(seen).toEqual(['/films/c.mkv']);
+    } finally {
+      playerHooks.beforeLoad = real;
+      holds = false;
+    }
   });
 
   it('keeps no place and no pause for a film mpv could not open', async () => {

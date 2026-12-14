@@ -138,7 +138,7 @@ export const playerHooks: PlayerHooks = {
     // rather than in turn.
     // The external-track folders join them: `sub-file-paths` and
     // `audio-file-paths` are read when the file opens, like `start`.
-    await Promise.all([prepareResume(path), raiseCurtain(), pointAtExternalTracks(path)]);
+    await Promise.all([prepareResume(path, run), raiseCurtain(), pointAtExternalTracks(path)]);
   },
   property: onPlayerProperty,
   fileLoaded: onFileLoaded,

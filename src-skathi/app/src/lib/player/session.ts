@@ -552,6 +552,8 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
   if (mine.stale) return false;
   // The poster of the file being replaced, from its picture (before-close.ts).
   if (player.hasFile) await beforeClose();
+  // The waits of two opens end in any order, and `beforeLoad` writes down the film being left.
+  if (mine.stale) return false;
   await hooks.beforeLoad?.(videos[0], mine);
   if (mine.stale) return false;
   // A link may be a web page's, which only yt-dlp opens: its path reaches mpv

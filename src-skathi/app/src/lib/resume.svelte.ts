@@ -29,6 +29,7 @@ import { command, setProperty } from '$host/mpv';
 import { formatTime } from './format';
 import { RESUME_OFFSET, hiddenByRules, positionsLoad } from './history.svelte';
 import { t } from './i18n.svelte';
+import type { Attempt } from './latest';
 import { showOsd } from './osd.svelte';
 import { player } from './player.svelte';
 import { seek } from './seek.svelte';
@@ -59,9 +60,10 @@ export const resume = new Resume();
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 /// A place handed over for the next load: the snapshot an update left behind, or
 /// the film undo is bringing back (`undo.ts`). With an `id` it is for that source
-/// alone: the open may be overtaken, and another film must not start there.
+/// and the open `run` alone: another film must not start there, nor the same one
+/// opened by hand meanwhile.
 /// `used`: the load it is for went out with it.
-type Pending = { pos: number; paused: boolean; id?: string; dur?: number; used?: boolean };
+type Pending = { pos: number; paused: boolean; id?: string; dur?: number; run?: Attempt; used?: boolean };
 let pending: Pending | null = null;
 /// The load went out with mpv's `start` pointing at the resume position, so
 /// `applyResume` must not seek again.
@@ -71,9 +73,9 @@ let startPrimed = false;
 /// store: the snapshot was written seconds ago and the store's last write may
 /// be up to five seconds older. With `exact` it is undo's: that very place, in
 /// that source only. Returns what takes it back if nothing was opened after all.
-export function setPendingResume(pos: number, paused: boolean, exact?: { id: string; dur: number }): () => void {
+export function setPendingResume(pos: number, paused: boolean, exact?: { id: string; dur: number; run: Attempt }): () => void {
   const mine: Pending = exact
-    ? { pos, paused, id: exact.id, dur: exact.dur }
+    ? { pos, paused, id: exact.id, dur: exact.dur, run: exact.run }
     : { pos: Math.max(0, pos - RESUME_OFFSET), paused };
   pending = mine;
   return () => {
@@ -93,8 +95,8 @@ export function resumeLoadFailed() {
  * load-time option, so it has to land first or mpv opens at zero and the seek
  * becomes visible again.
  */
-export async function prepareResume(path: string) {
-  if (pending?.id !== undefined && pending.id !== sourceId(path)) pending = null;
+export async function prepareResume(path: string, run: Attempt) {
+  if (pending?.id !== undefined && (pending.id !== sourceId(path) || pending.run !== run)) pending = null;
   primeResumeKnob(path);
   if (pending) pending.used = true;
   if (pending?.dur) holdKnob(pending.pos, pending.dur);
