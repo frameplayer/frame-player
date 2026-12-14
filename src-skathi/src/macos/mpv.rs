@@ -2100,6 +2100,8 @@ impl Core {
         drop(slot);
         let (ui, carried) = (self.ui.get().cloned(), self.carried.clone());
         let work = move || {
+            // Dropped at the end of this thread, a panic's included: the page's next open waits for the event.
+            let _over = Unloaded(ui);
             preview.detach();
             let now = all_options(&live.api, live.handle);
             let mut kept = crate::carry::changed(&live.options, &now, &HOSTS_OWN);
@@ -2128,9 +2130,6 @@ impl Core {
                 "[fpui mpv] t={:.1}ms unloaded in {:.1} ms: {n} options kept {options_ms:.1}, render context {render_ms:.1}, the rest {:.1}",
                 crate::child::ms(), ms(), ms() - options_ms - render_ms
             );
-            if let Some(ui) = &ui {
-                let _ = ui.emit_to("mpv", "event", &json!({ "event": "unloaded" }));
-            }
         };
         *self.unloading.lock().unwrap() = Some(std::thread::Builder::new().name("mpv-unload".into()).spawn(work).unwrap());
         true
@@ -2260,6 +2259,18 @@ impl Core {
         let live = self.live.lock().unwrap().take();
         if let Some(live) = live {
             live.teardown();
+        }
+    }
+}
+
+/// Says `unloaded` to the page when it is dropped, however the unload ended: without the event the page's next
+/// `init` would wait for good.
+struct Unloaded(Option<skathi::Handle>);
+
+impl Drop for Unloaded {
+    fn drop(&mut self) {
+        if let Some(ui) = &self.0 {
+            let _ = ui.emit_to("mpv", "event", &json!({ "event": "unloaded" }));
         }
     }
 }
