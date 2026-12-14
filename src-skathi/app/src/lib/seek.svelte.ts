@@ -146,25 +146,9 @@ let dragResume = false;
 /// The drag has moved at all — a plain click must not touch playback.
 let seekMoved = false;
 
-/// The track's left edge and width as the viewer sees them. While the bar travels to a new layout
-/// (bar-motion.ts) the row already has its final box, and the track is drawn somewhere else.
-function trackSpan(wrap: HTMLElement): { left: number; width: number } {
-  const track = barMoving() ? wrap.querySelector('.seektrack') : null;
-  const drawn = track?.getBoundingClientRect();
-  return drawn && drawn.width > 0 ? drawn : wrap.getBoundingClientRect();
-}
-
-/// Whether a press is beside the track while the bar travels: the row takes presses over its final box,
-/// and one where no track is drawn yet would be a seek to the film's start or end. The knob hangs over
-/// the track's ends by half its width.
-function offTrack(e: PointerEvent): boolean {
-  if (!barMoving()) return false;
-  const { left, width } = trackSpan(seek.wrapEl ?? (e.currentTarget as HTMLElement));
-  return e.clientX < left - 8 || e.clientX > left + width + 8;
-}
-
 function seekFrac(e: PointerEvent): number {
-  const rect = trackSpan(seek.wrapEl ?? (e.currentTarget as HTMLElement));
+  const el = seek.wrapEl ?? (e.currentTarget as HTMLElement);
+  const rect = el.getBoundingClientRect();
   return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
 }
 
@@ -257,7 +241,9 @@ function shareSeek(position: number) {
 
 export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   if (!player.hasFile || player.duration <= 0) return;
-  if (offTrack(e)) return;
+  // Not while the bar travels to another layout: the row has its final box already, the track is drawn
+  // somewhere else and goes on moving under a still pointer, so a press has no one timestamp.
+  if (barMoving()) return;
   if (roomRefuses()) return;
   if (hooks.stepMode()) hooks.cancelStep();
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -290,7 +276,7 @@ function dragFrac(e: PointerEvent): number {
   if (!precise) return seekFrac(e);
   seek.precise = pastThreshold(lift, precise.start);
   seek.preciseScale = preciseFactor(lift, precise.start, precise.full);
-  return precise.move(e.clientX, lift, trackSpan(el).width);
+  return precise.move(e.clientX, lift, rect.width);
 }
 
 /// Pause for the duration of the drag. Playing video drifts forward between
@@ -518,9 +504,8 @@ export function onSeekHover(e: MouseEvent, at?: number) {
   if (at === undefined) lastHoverX = e.clientX;
   const wrap = seek.wrapEl ?? (e.currentTarget as HTMLElement);
   const rect = wrap.getBoundingClientRect();
-  const span = trackSpan(wrap);
-  const frac = at !== undefined ? at / player.duration : Math.min(1, Math.max(0, (e.clientX - span.left) / span.width));
-  const x = span.left + frac * span.width;
+  const frac = at !== undefined ? at / player.duration : Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  const x = rect.left + frac * rect.width;
   seek.hoverTime = frac * player.duration;
   if (!seek.dragging) seek.held = false;
   // The frame shrinks when the window cannot hold it — in practice, a mini
