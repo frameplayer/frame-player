@@ -604,7 +604,7 @@ export function installSeq(): void {
             const look = () => {
               void p.getProperty('sub-pos', 'double').then((v) => { pos = typeof v === 'number' ? v.toFixed(2) : String(v); });
               const el = document.querySelector('.osc');
-              const now = `idle ${c.chrome.idle ? 1 : 0} osc ${el ? Number(getComputedStyle(el).opacity).toFixed(2) : '-'} sides ${[s.subShift.sides?.above, s.subShift.sides?.under].map((v) => v?.toFixed(2) ?? '-').join('/')} sub-pos ${pos}`;
+              const now = `idle ${c.chrome.idle ? 1 : 0} osc ${el ? Number(getComputedStyle(el).opacity).toFixed(2) : '-'} sides ${[s.subShift.rule?.sides.above, s.subShift.rule?.sides.under].map((v) => v?.toFixed(2) ?? '-').join('/')} sub-pos ${pos}`;
               if (now !== last) console.log(`[glass] sublog t=${mpv.glassMs().toFixed(1)} ${now}`);
               last = now;
               if (performance.now() < until) requestAnimationFrame(look);

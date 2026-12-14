@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { bandSides, clearOf, parseRoom, sameSides } from './bar-clear';
+import { bandSides, clearOf, parseRoom, sameRule, sameSides, underRule } from './bar-clear';
 
 describe('parseRoom', () => {
   it('reads what the script reports, quoted as mpv formats a node', () => {
@@ -45,6 +45,24 @@ describe('clearOf', () => {
     expect(clearOf(440, both)).toBe(458);
     expect(clearOf(440, { above: 292, under: null })).toBe(292);
     expect(clearOf(300, { above: null, under: 458 })).toBe(458);
+  });
+});
+
+describe('underRule', () => {
+  const rule = {
+    sides: { above: 78, under: null },
+    drop: { pos: 99.1, sides: { above: 78, under: 98 } },
+  };
+
+  it('takes a drop at its word only where it was made', () => {
+    expect(underRule(99.0999984741211, rule)).toBe(99.0999984741211);
+    expect(underRule(100, rule)).toBe(78);
+    expect(underRule(99.1, { ...rule, drop: null })).toBe(78);
+  });
+
+  it('is another rule once the drop is another', () => {
+    expect(sameRule(rule, { ...rule }, 0.2)).toBe(true);
+    expect(sameRule(rule, { ...rule, drop: null }, 0.2)).toBe(false);
   });
 });
 

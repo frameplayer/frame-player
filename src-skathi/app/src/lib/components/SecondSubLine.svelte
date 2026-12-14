@@ -35,7 +35,12 @@
 
   /// How tall the line may be, in CSS pixels; 0 until sublines.lua has measured, and then the line only
   /// goes over a bar in the window's lower part.
-  const need = $derived(subShift.room ? subShift.need('second', subShift.room) * windowH : 0);
+  const need = $derived.by(() => {
+    const room = subShift.room;
+    if (!room) return 0;
+    const dropped = secondSub.place !== null && subShift.dropOf('second') === secondSub.place.y;
+    return (dropped ? room.one : room.two) * windowH;
+  });
   const controls = $derived(subShift.enabled && (need > 0 || bars.low) ? subShift.band : null);
 
   /// The viewer's place, clear of the bars while they are up.
@@ -117,12 +122,12 @@
     snapped = next.snapped;
   }
 
-  function end(moved: boolean) {
+  function end(moved: boolean, released: boolean) {
     if (moved && draft) {
       setSecondPlace(draft);
       const one = (subShift.room?.one ?? 0) * windowH;
       const kept = placeInForce(draft, windowH, chrome.topBarPx, subShift.band, one, true);
-      noteDrop('second', one > 0 && kept.y === draft.y);
+      noteDrop('second', released && one > 0 && kept.y === draft.y ? draft.y : null);
       held = draft;
     }
     drag = null;

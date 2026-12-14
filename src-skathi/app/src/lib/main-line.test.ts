@@ -49,10 +49,11 @@ describe('liftCeiling', () => {
 describe('mainSides', () => {
   const room: Room = { one: 0.06, two: 0.12, top: 0, range: 686 / 720, plain: true };
   const sides = (top: number, bottom: number, need = room.two) =>
-    mainSides(720, { top, bottom }, room, need, 34, 8)!;
+    mainSides(720, { top, bottom }, room, need, 8)!;
 
   it('is the ceiling alone with the bar at the bottom', () => {
-    expect(sides(632, 704)).toEqual({ above: liftCeiling(720, 88, 34, 8), under: null });
+    expect(sides(632, 704).above).toBeCloseTo(liftCeiling(720, 88, 34, 8)!);
+    expect(sides(632, 704).under).toBeNull();
   });
 
   it('leaves a line under a bar dragged up where the viewer put it', () => {
@@ -75,7 +76,14 @@ describe('mainSides', () => {
   });
 
   it('goes over the bar when neither side has room', () => {
-    expect(mainSides(135, { top: 90, bottom: 135 }, { ...room, two: 0.8 }, 0.8, 34, 8)!.above).not.toBeNull();
+    expect(mainSides(135, { top: 90, bottom: 135 }, { ...room, two: 0.8 }, 0.8, 8)!.above).not.toBeNull();
+  });
+
+  it('counts in the measured frame, so a clear line stays at any scale', () => {
+    // `sub-scale` 2: the margin is 68 px, and the line at 44.5 ends at 290 px, clear of 292.
+    const s = mainSides(720, { top: 300, bottom: 372 }, { ...room, range: 652 / 720 }, 0.2, 8)!;
+    expect(s.above).toBeCloseTo((292 / 652) * 100);
+    expect(clearOf(44.5, s)).toBe(44.5);
   });
 });
 

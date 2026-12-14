@@ -67,20 +67,20 @@ export function liftCeiling(windowPx: number, barPx: number, marginY: number, ga
 }
 
 /**
- * Where the main line may stand with the bar up, as `sub-pos`: over the bar, by
- * `liftCeiling`, and under it, where a floating bar dragged up leaves room for
+ * Where the main line may stand with the bar up, as `sub-pos`: over the bar and under it, where a floating bar dragged up leaves room for
  * `need` (a share of the window's height) above the lowest place a drag
  * reaches (100). With no room on either side it goes over the bar, as it always
- * has.
+ * has. Both sides are counted in the frame as measured (`room`), `sub-scale`
+ * included; `liftCeiling` is the estimate for a track it is not measured for.
  */
-export function mainSides(windowPx: number, band: Band, room: Room, need: number, marginY: number, gap: number): Sides | null {
-  const ceiling = liftCeiling(windowPx, windowPx - band.top, marginY, gap);
-  if (ceiling === null) return null;
+export function mainSides(windowPx: number, band: Band, room: Room, need: number, gap: number): Sides | null {
+  if (windowPx <= 0) return null;
   const top = room.top * windowPx;
   const range = room.range * windowPx;
   const px = bandSides(band, need * windowPx, gap, top, top + range);
-  const under = px.under === null ? null : ((px.under - top) / range) * 100;
-  return { above: px.above === null && under !== null ? null : ceiling, under };
+  const at = (y: number) => Math.min(100, Math.max(0, ((y - top) / range) * 100));
+  const under = px.under === null ? null : at(px.under);
+  return { above: px.above === null && under !== null ? null : at(band.top - gap), under };
 }
 
 /// Where a vertical drag of `dyPx` CSS pixels takes a line that was at

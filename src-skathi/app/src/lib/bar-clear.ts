@@ -69,6 +69,29 @@ export function clearOf(own: number, { above, under }: Sides): number {
   return own - above <= under - own ? above : under;
 }
 
+/// What a line whose place only its writer knows is placed by: the two-line sides, and the one-line
+/// ones that hold instead at the very place the viewer dropped it at.
+export interface Rule {
+  sides: Sides;
+  drop: { pos: number; sides: Sides } | null;
+}
+
+/// Positions are kept to a tenth, and mpv answers in single precision.
+const SAME_POS = 0.05;
+
+export function underRule(own: number, { sides, drop }: Rule): number {
+  return clearOf(own, drop && Math.abs(own - drop.pos) < SAME_POS ? drop.sides : sides);
+}
+
+export function sameRule(a: Rule | null, b: Rule | null, step: number): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    sameSides(a.sides, b.sides, step) &&
+    a.drop?.pos === b.drop?.pos &&
+    sameSides(a.drop?.sides ?? null, b.drop?.sides ?? null, step)
+  );
+}
+
 /// Whether two answers are near enough to be one: each is a property write that
 /// re-renders the subtitle.
 export function sameSides(a: Sides | null, b: Sides | null, step: number): boolean {

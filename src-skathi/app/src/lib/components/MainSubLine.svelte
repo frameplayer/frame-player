@@ -59,8 +59,8 @@
     moveSubtitles(pos);
   }
 
-  function end(moved: boolean) {
-    if (moved && last !== null) keepSubtitlesPos(last);
+  function end(moved: boolean, released: boolean) {
+    if (moved && last !== null) keepSubtitlesPos(last, released);
     drag = null;
   }
 </script>

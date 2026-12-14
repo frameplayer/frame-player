@@ -25,8 +25,9 @@
     onstart: () => void;
     /// The pointer has moved this far, in CSS pixels, since the press.
     onmove: (dx: number, dy: number) => void;
-    /// The drag is over; `moved` is false for a press that never moved.
-    onend: (moved: boolean) => void;
+    /// The drag is over; `moved` is false for a press that never moved, `released` for a drag the
+    /// system cancelled rather than the viewer let go of.
+    onend: (moved: boolean, released: boolean) => void;
   } = $props();
 
   let drag = $state<{ id: number; x: number; y: number; moved: boolean } | null>(null);
@@ -66,7 +67,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     const moved = drag.moved;
     drag = null;
-    onend(moved);
+    onend(moved, e.type === 'pointerup');
     // Released outside the line: nothing is over it any more.
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
