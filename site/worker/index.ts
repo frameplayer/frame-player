@@ -234,21 +234,34 @@ async function counter(request: Request, env: Env, path: string): Promise<Respon
 /** How long one isolate trusts the count it last read: the page asks every twenty seconds. */
 const INSTALLS_TTL_MS = 10 * 1000
 
-let installsCache: { count: number; at: number } | null = null
+/** The count last read, null when it could not be; `at` is when somebody last went to ask. */
+let installsCache: { count: number | null; at: number } | null = null
 
-/** `GET /api/installs`: the current count, for the hero (src/scripts/installs.ts). */
+/**
+ * `GET /api/installs`: the current count, for the hero (src/scripts/installs.ts).
+ *
+ * The counter behind it is one object that also takes the players' reports, so
+ * an isolate asks it once in {@link INSTALLS_TTL_MS}, answered or not: readers
+ * must not crowd out a first launch. Whoever comes while one is asking gets the
+ * count from before and does not wait for an answer that belongs to another
+ * request, which a worker may never see.
+ */
 async function currentInstalls(request: Request, env: Env): Promise<Response> {
   if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
-  const headers = { 'cache-control': 'no-store' }
   if (!installsCache || Date.now() - installsCache.at >= INSTALLS_TTL_MS) {
+    const before = installsCache?.count ?? null
+    if (installsCache) installsCache.at = Date.now()
     const count = await env.INSTALLS.fetch('https://installs/count')
       .then(async (res) => (res.ok ? readInstalls(await res.json()) : null))
       .catch(() => null)
-    if (count !== null) installsCache = { count, at: Date.now() }
+    // An old count is better than none.
+    installsCache = { count: count ?? before, at: Date.now() }
   }
-  // An old count is a count; none at all is an error, and the page has its own.
-  if (!installsCache) return new Response('unavailable', { status: 503, headers })
-  return Response.json({ installs: installsCache.count }, { headers })
+  const headers = { 'cache-control': 'no-store' }
+  const installs = installsCache?.count ?? null
+  // The page has the number of its build.
+  if (installs === null) return new Response('unavailable', { status: 503, headers })
+  return Response.json({ installs }, { headers })
 }
 
 /**
