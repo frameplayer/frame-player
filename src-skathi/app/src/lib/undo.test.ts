@@ -508,6 +508,52 @@ describe('undoing another film opened', () => {
     expect(undoStack.size).toEqual({ past: 0, future: 0 });
   });
 
+  it('takes the place back from mpv when the history is cleared before the load goes out', async () => {
+    await loadFiles([B]);
+    await settle();
+    sent.length = 0;
+    const real = playerHooks.beforeLoad!;
+    playerHooks.beforeLoad = async (path, run) => {
+      await real(path, run);
+      clearRecent();
+    };
+    undo();
+    await settle();
+    playerHooks.beforeLoad = real;
+    expect(player.filePath).toBe(A);
+    expect(sent).toContain('start 100');
+    const load = sent.findIndex((s) => s.startsWith('loadfile'));
+    expect(sent.slice(0, load).filter((s) => s.startsWith('start ')).at(-1)).toBe('start none');
+    expect(player.timePos).toBe(0);
+    expect(seek.settling).toBe(false);
+  });
+
+  it('keeps its place from an older open that was waiting for the television', async () => {
+    await loadFiles([B]);
+    await settle();
+    localStorage.clear();
+    sent.length = 0;
+    let stopped = () => {};
+    const handback = await import('./cast/handback');
+    const end = vi.spyOn(handback, 'endCast').mockImplementation(async () => {
+      cast.active = false;
+      await new Promise<void>((done) => (stopped = done));
+    });
+    cast.active = true;
+    slowDisk = 50;
+    const older = loadFiles([A]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(end).toHaveBeenCalled();
+    undo();
+    stopped();
+    await older;
+    await settle();
+    slowDisk = 0;
+    end.mockRestore();
+    expect(player.filePath).toBe(A);
+    expect(sent).toContain('start 100');
+  });
+
   it('asks nothing of the page for an open overtaken while the poster was taken', async () => {
     const waits: (() => void)[] = [];
     let holds = true;

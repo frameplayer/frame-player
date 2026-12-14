@@ -123,6 +123,8 @@ export const playerHooks: PlayerHooks = {
     // episode on purpose and hands it over (`castFollowing`).
     if (cast.active && !castFollowing()) {
       await endCast({ osd: t('cast.stopped'), resumeLocal: false });
+      // The television takes its time, and the place and the rest below may be a newer open's by now.
+      if (run.stale) return;
     }
     cancelStep();
     fileOpening();

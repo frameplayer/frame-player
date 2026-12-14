@@ -79,7 +79,16 @@ export function setPendingResume(pos: number, paused: boolean, exact?: { id: str
     : { pos: Math.max(0, pos - RESUME_OFFSET), paused };
   pending = mine;
   return () => {
-    if (pending === mine) pending = null;
+    if (pending !== mine) return;
+    pending = null;
+    if (!mine.used) return;
+    // `prepareResume` has told mpv already, and the load may not have gone out yet.
+    startPrimed = false;
+    clearTimeout(holdTimer);
+    resume.hint = null;
+    seek.value = 0;
+    seek.settling = false;
+    void setProperty('start', 'none').catch(() => {});
   };
 }
 
