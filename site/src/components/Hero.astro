@@ -1,12 +1,16 @@
 ---
 import PlayerMock from './mocks/PlayerMock.astro'
 import { downloads } from '../release.ts'
-import { INSTALLS_BASE, installsLabel } from '../installs.ts'
+import { installsAtBuild, installsCount } from '../installs.ts'
 import T from '../i18n/T.astro'
 import { useLocale } from '../i18n/index.ts'
 
 const { windows, windowsArm, macos } = await downloads()
 const { lang, s, href } = useLocale(Astro)
+const installs = await installsAtBuild()
+/* The words around the number stay the page's; the script (scripts/installs.ts)
+   touches nothing but the number. */
+const [before, after] = s.download.installs.split('{n}')
 /* The two systems in the facts line lead to their own pages, by position:
    Windows first, the Mac second, as the string has them. */
 const systems = s.download.platforms.split('{sep}').map((label, i) => ({ label, to: href(i === 0 ? '/windows' : '/mac') }))
@@ -32,7 +36,7 @@ const systems = s.download.platforms.split('{sep}').map((label, i) => ({ label, 
         </a>
       </div>
       <p class="fine facts-line mid enter" style="--dl:3">
-        <span class="nb" data-installs={s.download.installs}>{installsLabel(s.download.installs, INSTALLS_BASE, lang)}</span><span class="sep"></span>{systems.map((x, i) => <>{i > 0 && <span class="sep"></span>}<span class="nb"><a class="sys" href={x.to}><T s={x.label} /></a></span></>)}<span class="sep"></span>{windowsArm && <><span class="nb"><a class="dl-arm" href={windowsArm} data-rybbit-event="download" data-rybbit-prop-platform="windows-arm64" data-rybbit-prop-place="hero"><T s={s.download.windowsArm} /></a></span><span class="sep"></span></>}<span class="nb"><T s={s.download.license} /></span>
+        <span class="nb">{before}<span class="installs" data-installs={installs}>{installsCount(installs, lang)}</span>{after}</span><span class="sep"></span>{systems.map((x, i) => <>{i > 0 && <span class="sep"></span>}<span class="nb"><a class="sys" href={x.to}><T s={x.label} /></a></span></>)}<span class="sep"></span>{windowsArm && <><span class="nb"><a class="dl-arm" href={windowsArm} data-rybbit-event="download" data-rybbit-prop-platform="windows-arm64" data-rybbit-prop-place="hero"><T s={s.download.windowsArm} /></a></span><span class="sep"></span></>}<span class="nb"><T s={s.download.license} /></span>
       </p>
       <p class="hero-sup enter" style="--dl:3">
         <a href={href('/support')} data-rybbit-event="support" data-rybbit-prop-place="hero">

@@ -14,9 +14,8 @@
     under `/_astro`) rather than `!/*.*`, which would hand the counter's script
     to the CDN as a 404.
 
-    `.md` is deliberately not excluded: a Markdown twin fetched at its own
-    address gets a `Link: rel="canonical"` header naming its page, or a search
-    engine counts it as a duplicate of that page.
+    A Markdown twin at its own address is a file too: the `Link` that names its
+    page as the canonical one is in `_headers` (astro.config.ts).
   */
   "main": "worker/index.ts",
   "assets": {
@@ -30,6 +29,7 @@
       "!/og/*",
       "!/*.html",
       "!/*.txt",
+      "!/*.md",
       "!/*.xml",
       "!/*.png",
       "!/*.svg"

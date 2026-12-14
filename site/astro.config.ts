@@ -42,6 +42,18 @@ function headers(): AstroIntegration {
           '  ! X-Frame-Options',
           '  Content-Security-Policy: frame-ancestors tauri: tauri://localhost http://tauri.localhost https://tauri.localhost',
           '  X-Robots-Tag: noindex, nofollow',
+          /*
+            A Markdown twin at its own address is a second copy of the page as
+            far as a search engine knows: it is linked from the page's head, so
+            it gets crawled. `Link` names the page as the canonical one, which
+            keeps the twin out of the index without hiding it from anybody. The
+            home page's twin is the one whose name is not its address.
+          */
+          '/*.md',
+          `  Link: <${site.origin}/:splat>; rel="canonical"`,
+          '/index.md',
+          '  ! Link',
+          `  Link: <${site.origin}/>; rel="canonical"`,
           '/_astro/*',
           '  Cache-Control: public, max-age=31536000, immutable',
           /*

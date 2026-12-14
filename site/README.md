@@ -110,16 +110,18 @@ drawing stands. The pointing hand is the Mac's in both.
 ## The installation count
 
 The hero's "870+ installs" is live: the player reports its first launch once
-(`src-tauri/src/install_count.rs`), `POST /api/install` hands that to the
+(`src-tauri/src/install_count.rs`), and `POST /api/install` hands that to the
 counter worker in `installs/` (a Durable Object, reached only through the
-`INSTALLS` service binding), and `worker/index.ts` writes the current number
-into the home page's `data-installs` element, read at most every ten minutes
-per isolate. The element's value is the label in the page's language with `{n}`
-where the number goes, so the worker writes the number into `/ru` and `/zh` too
-without knowing a word of either. The built page carries the starting number, `INSTALLS_BASE` in
-`src/installs.ts`, so a counter that cannot be reached shows that rather than
-nothing. `site.yml` deploys the counter before the site; locally both run in
-one session with `wrangler dev -c wrangler.jsonc -c installs/wrangler.jsonc`.
+`INSTALLS` service binding). The page itself is a file and knows none of it:
+`src/scripts/installs.ts` asks `GET /api/installs`, counts up to the answer, and
+asks again every 20 seconds while the line is on the screen and the tab in
+front, rolling the digits that changed. One isolate trusts a count for 10
+seconds. Until the first answer a bar holds the number's place. What is under
+the bar is the count at the time of the build (`installsAtBuild`, read from the
+production site), which is also what a reader without scripts sees, and everybody
+when the counter does not answer within 2.5 seconds. `site.yml` deploys the
+counter before the site; locally both run in one session with
+`wrangler dev -c wrangler.jsonc -c installs/wrangler.jsonc`.
 
 ## Reports from the player
 

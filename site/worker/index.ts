@@ -13,8 +13,8 @@
  *
  * Its second job is `/s/*`, the page counter's own address (src/analytics.ts),
  * which it forwards to Rybbit — see {@link counter}. Its third is the
- * installation count: `/api/install` goes to the counter worker, and the home
- * page gets the current number written into it — see {@link installs}. Its
+ * installation count: `/api/install` goes to the counter worker and
+ * `/api/installs` says the current number — see {@link installs}. Its
  * fourth is `/api/feedback`, a report or a request sent from the player, which
  * goes to the feedback worker — see {@link feedback}. Its fifth is where a
  * download comes from: `/download/*` redirects to the GitHub Release or the
@@ -22,8 +22,7 @@
  * v2 player the same choice — see {@link download} and {@link updateSource}.
  */
 import { ANALYTICS_PREFIX, RYBBIT_UPSTREAM } from '../src/analytics.ts'
-import { INSTALLS_ATTR, installsLabel } from '../src/installs.ts'
-import { basePath, localeOf } from '../src/i18n/locales.ts'
+import { INSTALLS_PATH, readInstalls } from '../src/installs.ts'
 import { DOWNLOAD_TARGETS, downloadTarget, firstSource, type DownloadTargets, type UpdateSource } from '../src/update-source.ts'
 
 interface Env {
@@ -118,15 +117,6 @@ async function download(request: Request, env: Env, path: string): Promise<Respo
   const target = targets && downloadTarget(targets, path, sourceOf(request, env))
   if (!target) return null
   return new Response(null, { status: 302, headers: { location: target, ...BY_COUNTRY } })
-}
-
-/** The part of the Workers runtime's `HTMLRewriter` used here; the DOM types do not know it. */
-declare class HTMLRewriter {
-  on(
-    selector: string,
-    handler: { element(element: { getAttribute(name: string): string | null; setInnerContent(content: string): void }): void },
-  ): HTMLRewriter
-  transform(response: Response): Response
 }
 
 /** Workers add `cf` to `fetch`; the DOM types do not know it. */
@@ -241,32 +231,28 @@ async function counter(request: Request, env: Env, path: string): Promise<Respon
   return response
 }
 
-/// How long one isolate trusts the count it last read before asking again.
-const INSTALLS_TTL_MS = 10 * 60 * 1000
+/** How long one isolate trusts the count it last read: the page asks every twenty seconds. */
+const INSTALLS_TTL_MS = 10 * 1000
 
 let installsCache: { count: number; at: number } | null = null
 
-/**
- * The current count, or null when the counter cannot be reached — the page then
- * keeps the starting number it was built with, which is never more than the
- * truth.
- */
-async function currentInstalls(env: Env): Promise<number | null> {
-  if (installsCache && Date.now() - installsCache.at < INSTALLS_TTL_MS) return installsCache.count
-  try {
-    const res = await env.INSTALLS.fetch('https://installs/count')
-    if (!res.ok) return installsCache?.count ?? null
-    const { installs } = (await res.json()) as { installs?: unknown }
-    if (typeof installs !== 'number' || !Number.isFinite(installs)) return installsCache?.count ?? null
-    installsCache = { count: installs, at: Date.now() }
-    return installs
-  } catch {
-    return installsCache?.count ?? null
+/** `GET /api/installs`: the current count, for the hero (src/scripts/installs.ts). */
+async function currentInstalls(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
+  const headers = { 'cache-control': 'no-store' }
+  if (!installsCache || Date.now() - installsCache.at >= INSTALLS_TTL_MS) {
+    const count = await env.INSTALLS.fetch('https://installs/count')
+      .then(async (res) => (res.ok ? readInstalls(await res.json()) : null))
+      .catch(() => null)
+    if (count !== null) installsCache = { count, at: Date.now() }
   }
+  // An old count is a count; none at all is an error, and the page has its own.
+  if (!installsCache) return new Response('unavailable', { status: 503, headers })
+  return Response.json({ installs: installsCache.count }, { headers })
 }
 
 /**
- * The installation count, both directions.
+ * The installation count, the way in.
  *
  * `POST /api/install` is the player's one report of its first launch
  * (`src-tauri/src/install_count.rs`). It goes on to the counter with the
@@ -350,11 +336,7 @@ function wantsMarkdown(accept: string): boolean {
  */
 function twinOf(pathname: string): string | null {
   if (pathname !== '/' && /\/\/|\/$|\/index$/.test(pathname)) return null
-  /* A home page's twin is its language's llms.txt: `/llms.txt`, `/ru/llms.txt`. */
-  if (basePath(pathname) === '/' && !/\.[a-z0-9]+$/i.test(pathname)) {
-    const lang = localeOf(pathname)
-    return lang === 'en' ? '/llms.txt' : `/${lang}/llms.txt`
-  }
+  if (pathname === '/') return '/index.md'
   if (/\.[a-z0-9]+$/i.test(pathname)) return null
   return `${pathname}.md`
 }
@@ -363,6 +345,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith(ANALYTICS_PREFIX)) return counter(request, env, url.pathname.slice(ANALYTICS_PREFIX.length))
+    if (url.pathname === INSTALLS_PATH) return currentInstalls(request, env)
     if (url.pathname === '/api/install') return installs(request, env)
     if (url.pathname === '/api/feedback') return feedback(request, env)
     if (url.pathname === '/api/update-source') return updateSource(request, env)
@@ -375,18 +358,6 @@ export default {
        forwards under it rather than its own, so a canonical link, a redirect
        from the assets and everything else built from the request keep naming
        the site. */
-
-    /* A twin at its own address is a second copy of the page as far as a search
-       engine knows: it is linked from the page's head, so it gets crawled. The
-       Link header names the page as the canonical one, which keeps the twin
-       out of the index without hiding it from anybody reading it. */
-    if (url.pathname.endsWith('.md')) {
-      const twin = await env.ASSETS.fetch(request)
-      if (!twin.ok) return twin
-      const headers = new Headers(twin.headers)
-      headers.set('link', `<${url.origin}${url.pathname.slice(0, -'.md'.length)}>; rel="canonical"`)
-      return new Response(twin.body, { status: twin.status, statusText: twin.statusText, headers })
-    }
 
     if ((request.method === 'GET' || request.method === 'HEAD') && wantsMarkdown(request.headers.get('accept') ?? '')) {
       const twin = twinOf(url.pathname)
@@ -410,25 +381,6 @@ export default {
     const headers = new Headers(response.headers)
     const vary = headers.get('vary')
     headers.set('vary', vary && !/\baccept\b/i.test(vary) ? `${vary}, Accept` : 'Accept')
-    const page = new Response(response.body, { status: response.status, statusText: response.statusText, headers })
-
-    /* Only the home page carries the count — in each language, `/` and `/ru`
-       alike — so only it pays for reading one. */
-    if (basePath(url.pathname) !== '/' || !response.ok || !(headers.get('content-type') ?? '').includes('text/html')) return page
-    const count = await currentInstalls(env)
-    if (count === null) return page
-    const lang = localeOf(url.pathname)
-    /* The asset's validator describes the file as built, not the page as sent:
-       kept, a browser revalidating would get a 304 and keep yesterday's number. */
-    page.headers.delete('etag')
-    return new HTMLRewriter()
-      .on(`[${INSTALLS_ATTR}]`, {
-        /* The words are the page's own, in its language; the number is ours. */
-        element: (element) => {
-          const template = element.getAttribute(INSTALLS_ATTR)
-          if (template) element.setInnerContent(installsLabel(template, count, lang))
-        },
-      })
-      .transform(page)
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
   },
 }
