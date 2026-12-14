@@ -211,6 +211,53 @@ describe('details that failed', () => {
   });
 });
 
+describe('what TMDB said long ago', () => {
+  const DAY = 24 * 3600 * 1000;
+  const put = (scope: string, days: number, extra = {}) =>
+    localStorage.setItem(
+      'frameplayer.covers',
+      JSON.stringify({ [scope]: { ts: Date.now() - days * DAY, state: 'match', kind: 'movie', id: 300, title: 'Old', poster: '/old.jpg', sure: true, rejected: ['movie:9'], ...extra } }),
+    );
+
+  it('is read again by its id, without a search, and stays as certain as it was', async () => {
+    const item = film(30);
+    const s = covers.subjectOfItem(item);
+    h.recent.push(item);
+    put(s.scope, 151);
+    details.mockImplementation(async (arg) => detailed(arg.id));
+    covers.renewCovers();
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+    expect(details).toHaveBeenCalledTimes(1);
+    expect(readCovers()[s.scope]).toMatchObject({ state: 'match', id: 300, title: 'Dune', poster: '/p.jpg', sure: true, rejected: ['movie:9'] });
+    expect(Date.now() - readCovers()[s.scope].ts).toBeLessThan(DAY);
+  });
+
+  it('is let go after half a year when it cannot be read again, and the viewer’s decisions stay', async () => {
+    const item = film(31);
+    const s = covers.subjectOfItem(item);
+    h.recent.push(item);
+    put(s.scope, 181);
+    details.mockRejectedValue(new Error('offline'));
+    covers.renewCovers();
+    await settle();
+    const kept = readCovers()[s.scope];
+    expect(kept.title).toBeUndefined();
+    expect(kept.poster).toBeUndefined();
+    expect(kept).toMatchObject({ id: 300, sure: true, rejected: ['movie:9'] });
+  });
+
+  it('nothing is looked up because the start screen showed it', async () => {
+    const item = film(32);
+    h.recent.push(item, film(33));
+    put(covers.subjectOfItem(item).scope, 100);
+    covers.renewCovers();
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+    expect(details).not.toHaveBeenCalled();
+  });
+});
+
 describe('a throttled service', () => {
   it('retries, and leaves the lookup undecided rather than deciding without the runtime', async () => {
     const item = film(5);

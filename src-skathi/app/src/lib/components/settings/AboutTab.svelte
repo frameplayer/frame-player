@@ -2,6 +2,7 @@
   /// Settings → About: which player this is and where it lives, what it is made
   /// of, and reporting a problem, beside the version it is about.
   import AppMark from '../AppMark.svelte';
+  import TmdbNote from '../TmdbNote.svelte';
   import { openUrl } from '$host/app';
   import { APP_NAME, isBeta } from '$lib/app-name';
   import { REPO_URL, SITE_URL, supportUrl } from '$lib/links';
@@ -128,6 +129,8 @@
   <SettingRow id="lic.title" hint={t('set.licenses_foot')}>
     <button class="btn-outline btn-sm" onclick={onLicenses}>{t('set.licenses_open')}</button>
   </SettingRow>
+  <!-- Always here, whether or not the catalog and the covers are on: it is what the player uses. -->
+  <div class="about-tmdb"><TmdbNote /></div>
 </div>
 
 <!-- The switch is here as well as in the report itself because the order of use
@@ -147,6 +150,15 @@
 </div>
 
 <style>
+  .about-tmdb {
+    padding: 0 10px 12px;
+  }
+
+  /* The row above has its own padding; the note's margin is for a dialog's text. */
+  .about-tmdb :global(.tmdb-note) {
+    margin-top: 0;
+  }
+
   .about-top {
     padding: 14px 10px 4px;
   }

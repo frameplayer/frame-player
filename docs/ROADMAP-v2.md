@@ -2118,6 +2118,17 @@ where the unmeasured share of QuickTime Player is the whole spread; together
 the more numerous. So the default stays one window, and the switch is for the
 rest, who are mostly on a Mac.
 
+**Settings across open windows (planned, 2026-12-14).** A setting changed in one
+window reaches the windows already open only at their next start: the hand-over
+writes the first player's storage, not its memory, and a guest never hears of a
+change made in the first. For most settings that is a nuisance; for those that
+decide what is sent or remembered it is a promise not kept. The case that raised
+it: *Look up covers* switched off in a second window, while the first goes on
+looking covers up until it is restarted. To do, for all settings in one
+mechanism rather than one by one: a change is applied live in every open window,
+in both directions, starting with the privacy ones (the cover lookup, the
+catalog) and with the host's own copy of each gate (`syncCoverGate`).
+
 The option, off by default: **"Open each file in a new window"**, plus "Open in a
 new window" in the context menu, the start screen's history and the macOS Dock
 menu. It is what MPC-HC/BE and IINA offer, against the single window most players

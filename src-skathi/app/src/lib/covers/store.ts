@@ -49,6 +49,11 @@ export interface CoverEntry {
 /// A "nothing found" is looked up again after this long: TMDB adds titles, and a name it did not
 /// know last month it may know now.
 export const NONE_TTL = 30 * 24 * 3600 * 1000;
+/// What TMDB said is read again once it is this old, and let go at `KEPT_MAX`: their terms forbid
+/// keeping it for longer than six months (§1.C), here as in the service's own cache. The month
+/// between the two is for a machine that was offline.
+export const RENEW_AFTER = 150 * 24 * 3600 * 1000;
+export const KEPT_MAX = 180 * 24 * 3600 * 1000;
 /// How many entries are kept; the oldest go first.
 const LIMIT = 600;
 
@@ -128,9 +133,29 @@ export function writeCover(scope: string, change: (old: CoverEntry | undefined) 
   }
 }
 
+/** Whether an entry holds what TMDB said long enough ago to be read again. */
+export function dueRenewal(entry: CoverEntry | undefined, now = Date.now()): boolean {
+  return (entry?.state === 'match' || entry?.state === 'ask') && !!entry.id && !!entry.kind && now - entry.ts >= RENEW_AFTER;
+}
+
+/**
+ * Let go of what TMDB said more than `KEPT_MAX` ago. What the viewer decided stays, with the id it
+ * was about: which title a file is, so it can be read again, and what it is not.
+ */
+export function dropOldContent(now = Date.now()): void {
+  for (const [scope, e] of Object.entries(readCovers())) {
+    if (e.title === undefined || now - e.ts < KEPT_MAX) continue;
+    writeCover(scope, (old) => {
+      if (!old) return null;
+      const { title: _t, year: _y, poster: _p, backdrop: _b, seasons: _s, ...kept } = old;
+      return kept;
+    });
+  }
+}
+
 /** Whether an entry still answers, or the scope is due a lookup. */
 export function settled(entry: CoverEntry | undefined, now = Date.now()): boolean {
   if (!entry) return false;
   if (entry.state === 'none') return now - entry.ts < NONE_TTL;
-  return true;
+  return !dueRenewal(entry, now);
 }

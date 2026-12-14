@@ -52,7 +52,6 @@
   import CardMenu, { type CardMenuState, type MenuRow } from './start/CardMenu.svelte';
   import DropHint from './start/DropHint.svelte';
   import Glyph from './start/Glyph.svelte';
-  import TmdbNote from './TmdbNote.svelte';
   import NameBlock from './start/NameBlock.svelte';
   import Rail from './start/Rail.svelte';
   import RecentCard from './start/RecentCard.svelte';
@@ -71,6 +70,7 @@
     covers,
     lookAgain,
     rejectCover,
+    renewCovers,
     stopLookingUp,
     subjectOfItem,
     subjectOfTorrent,
@@ -252,6 +252,14 @@
     untrack(() => coverRowsEntered(list));
   });
 
+  /// What was kept from TMDB is read again before it is half a year old, the longest their terms
+  /// let it be kept (`renewCovers`): by the id already found, never by a name.
+  $effect(() => {
+    void history.recent;
+    void coversOn();
+    untrack(renewCovers);
+  });
+
   /// The one question about covers, on the home screen, until it is answered: asked only where it
   /// can mean something (the catalog on, the history kept, something on the screen to cover).
   const askCovers = $derived(
@@ -334,12 +342,6 @@
     const found = coverOfTorrent(row);
     return catalogArt(row) ?? (found && !found.ask ? (backdropUrl(found.backdrop) ?? posterUrl(found.poster)) : null);
   }
-
-  /// Whether a card on the screen shows something from TMDB — a cover, a title the lookup took, the
-  /// catalog's picture of a torrent: the attribution line under the cards goes with it (`TmdbNote`).
-  const tmdbShown = $derived(
-    [...cards, ...seen].some((g) => !!coverOfItem(g.head)) || torrents.some((row) => !!catalogArt(row) || !!coverOfTorrent(row)),
-  );
 
   function torrentTitle(row: TorrentRow): string | null {
     const found = coverOfTorrent(row);
@@ -708,10 +710,6 @@
   </section>
 {/snippet}
 
-{#snippet tmdbCredit()}
-  {#if tmdbShown}<div class="home-credit"><TmdbNote label={t('covers.credit')} /></div>{/if}
-{/snippet}
-
 {#snippet torrentGridOf()}
   <div class="tgrid" role="list" aria-label={t('start.torrents')} style="width: {grid.columns * grid.width + (grid.columns - 1) * TORRENT_GAP}px; gap: {TORRENT_GAP}px">
     {#each torrents as row (row.folder)}
@@ -752,7 +750,6 @@
         {@render coverAsk()}
       </div>
       {@render panel()}
-      {@render tmdbCredit()}
     </div>
   {:else if size.layout === 'columns'}
     <div class="home-page columns {size.size}">
@@ -764,7 +761,6 @@
       <div class="main" style="width: {size.body + size.railPad.right}px; padding-right: {size.railPad.right}px">
         {#if has.recent || has.seen}{@render recents(false)}{/if}
         {@render torrentSection(false)}
-        {@render tmdbCredit()}
       </div>
     </div>
   {:else}
@@ -775,7 +771,6 @@
       <div class="column" style="width: {size.body}px">
         {#if has.recent || has.seen}{@render recents(true)}{/if}
         {@render torrentSection(true)}
-        {@render tmdbCredit()}
       </div>
     </div>
   {/if}
@@ -1025,12 +1020,6 @@
   .home-page.classic.low {
     gap: 14px;
     padding-top: 0;
-  }
-
-  /* The TMDB attribution: last, and as quiet as the catalog's. */
-  .home-credit {
-    width: 100%;
-    margin-top: 14px;
   }
 
   .column {

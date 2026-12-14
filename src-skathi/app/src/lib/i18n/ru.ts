@@ -1791,7 +1791,6 @@ export const ru = {
   'covers.season_eps': 'серий в {season} сезоне: {n}',
   'covers.not_aired': 'ещё не вышла',
   'covers.not_aired_on': 'выйдет {date}',
-  'covers.credit': 'Обложки и названия:',
 } as const;
 
 export type MessageKey = keyof typeof ru;

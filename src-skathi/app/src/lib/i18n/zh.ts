@@ -1644,5 +1644,4 @@ export const zh = {
   'covers.season_eps': '第 {season} 季共 {n} 集',
   'covers.not_aired': '尚未播出',
   'covers.not_aired_on': '{date} 播出',
-  'covers.credit': '封面和片名：',
 } satisfies Record<MessageKey, string>;

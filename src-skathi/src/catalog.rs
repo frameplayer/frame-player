@@ -320,11 +320,13 @@ pub(crate) async fn tmdb_get(
     let base = proxy_base(proxy)?;
     let url = reqwest::Url::parse_with_params(&format!("{base}/3{path}"), params)
         .map_err(|e| e.to_string())?;
-    let response = proxy_http(&base).get(url).send().await.map_err(|e| e.to_string())?;
+    // Without its address, which carries the title searched for: the page logs the error, and the log
+    // goes into an issue report, where an address of our own is left as it is (`redact.ts`).
+    let response = proxy_http(&base).get(url).send().await.map_err(|e| e.without_url().to_string())?;
     if !response.status().is_success() {
         return Err(format!("http_{}", response.status().as_u16()));
     }
-    response.json().await.map_err(|e| e.to_string())
+    response.json().await.map_err(|e| e.without_url().to_string())
 }
 
 /// Read one search/trending row into a `CatalogItem`, or nothing.

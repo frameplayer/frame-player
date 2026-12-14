@@ -31,7 +31,7 @@ import { rememberedTorrent, rememberedTorrents, watchedFiles, type CatalogOrigin
 import { foldersOf, parseName, skipReason, type ParsedName } from './parse';
 import { torrentFileScope, torrentOrigin } from './torrent-scope';
 import { candidateKey, decide, titleSimilarity, type Candidate } from './score';
-import { identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
+import { dropOldContent, dueRenewal, identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
 
 class Covers {
   /// Bumped by every write of this module, so what reads the store is read again.
@@ -454,9 +454,11 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   // "Don't look up for this" holds for a forced lookup too: it was queued before the viewer said so.
   if (old?.state === 'off' || seriesOff(s.scope)) return;
   const season = seasonWanted(s);
+  // Found long enough ago to be read again: by the id it was found to be.
+  const renew = !force && dueRenewal(old) ? { kind: old!.kind!, id: old!.id! } : null;
   // A series already found, missing only this season's episodes: one request for them.
   const missing =
-    !force && old?.state === 'match' && old.kind === 'tv' && old.id && season !== null && !old.posterOnly && !old.seasons?.[String(season)] ? old.id : null;
+    !force && !renew && old?.state === 'match' && old.kind === 'tv' && old.id && season !== null && !old.posterOnly && !old.seasons?.[String(season)] ? old.id : null;
   if (!force && (failed.has(s.scope) || (missing === null && settled(old)))) return;
   // Known to a clear while it waits, which can be long: the configuration is read when the panel opens.
   waiting.add(s.scope);
@@ -476,6 +478,18 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
       check();
       const list = keptEpisodes(await details(s, 'tv', missing, season)) ?? [];
       commit(s.scope, t, (now) => (now?.id === missing ? { ...now, seasons: { ...now.seasons, [String(season)]: list } } : (now ?? null)));
+    });
+  }
+  if (renew) {
+    return await withBusy(s, async () => {
+      check();
+      const d = await details(s, renew.kind, renew.id, renew.kind === 'tv' ? season : null);
+      commit(s.scope, t, (now) =>
+        // Still the same answer, and still as certain; the seasons read long ago go, and are asked for again when shown.
+        now?.id === renew.id && now.kind === renew.kind && dueRenewal(now)
+          ? matchEntry(d, { state: now.state, sure: now.sure, posterOnly: now.posterOnly }, { ...now, seasons: {} })
+          : (now ?? null),
+      );
     });
   }
   await withBusy(s, async () => {
@@ -659,6 +673,25 @@ export function backfillCovers() {
     .slice(0, BACKFILL_TORRENTS)) {
     const s = subjectOfTorrent(t.infoHash, t.name);
     if (!seen.has(s.scope)) enqueue(s);
+  }
+}
+
+/**
+ * What was kept from TMDB long ago, read again for the cards the start screen has: only entries
+ * already found (`dueRenewal`), so nothing new is looked up because the player started, and by their
+ * id, so no name is sent. What is too old to keep goes first, the lookup switched off or not.
+ */
+export function renewCovers() {
+  dropOldContent();
+  if (!coversOn() || !history.prefs.enabled) return;
+  const kept = readCovers();
+  if (!Object.values(kept).some((e) => dueRenewal(e))) return;
+  const seen = new Set<string>();
+  const subjects = [...history.recent.map(subjectOfItem), ...rememberedTorrents().map((r) => subjectOfTorrent(r.infoHash, r.name))];
+  for (const s of subjects) {
+    if (seen.has(s.scope) || !dueRenewal(kept[s.scope])) continue;
+    seen.add(s.scope);
+    enqueue(s);
   }
 }
 
