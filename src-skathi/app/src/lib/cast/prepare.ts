@@ -119,6 +119,18 @@ export function holdLoading(path: string): () => void {
   };
 }
 
+/// Track switches and the AirPlay fallback hand their copies to the receiver one at a time: the host
+/// runs each load as a job of its own and does not keep the order they were sent in, so the page does.
+/// `run` decides, once its turn has come, whether it still loads (a switch picked since overtakes it).
+/// The line is the session's: a new session does not wait behind a load left from the last one.
+let replacing: { attempt: number; tail: Promise<unknown> } = { attempt: -1, tail: Promise.resolve() };
+export function inLoadOrder<T>(run: () => Promise<T>): Promise<T> {
+  const ahead = replacing.attempt === session.attempt ? replacing.tail : Promise.resolve();
+  const mine = ahead.then(run, run);
+  replacing = { attempt: session.attempt, tail: mine.catch(() => {}) };
+  return mine;
+}
+
 /// A copy made for a load that is gone: a private one is forgotten now, since no end is left to.
 export function dropPrepared(path: string, hidden: boolean): void {
   // The copy the session serves now (the same track asked for again, one cache path) is not let go,

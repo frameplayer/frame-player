@@ -22,7 +22,7 @@ import { player, soundOnly, type Track } from '../player.svelte';
 import { endCast } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
-import { copyIsPrivate, dropPrepared, holdLoading, prepareSound, recordPrepared, withPrepareProgress } from './prepare';
+import { copyIsPrivate, dropPrepared, holdLoading, inLoadOrder, prepareSound, recordPrepared, withPrepareProgress } from './prepare';
 import { soundCopy, soundEncode } from './sound';
 import { cast, session } from './state.svelte';
 
@@ -67,7 +67,7 @@ export async function prepareAirPlayCopy(src: string, track?: Track): Promise<st
   // it, and the file's own first stream is re-encoded.
   if (soundOnly(player)) {
     const sound = track ?? (player.tracksOf === player.filePath ? audio : undefined);
-    if (sound) return prepareSound(src, soundCopy(sound.codec ?? '', 'airplay'), sound);
+    if (sound) return prepareSound(src, soundCopy(sound.codec ?? '', 'airplay', sound.sampleRate ?? 0), sound);
     // With no track, the decoder's codec may be of a track other than the first: a guess that only
     // chooses lossless or not for a re-encode, never a copy (`soundEncode`).
     const guess = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
@@ -193,8 +193,13 @@ export async function airplayFallback(known: boolean): Promise<void> {
       return;
     }
     const release = path !== src ? holdLoading(path) : () => {};
+    let loaded: boolean;
     try {
-      await airplayReplace({ path, position: cast.time, hidden: copyIsPrivate(path, hidden), fresh: true });
+      loaded = await inLoadOrder(async () => {
+        if (!cast.active || session.attempt !== mine || session.switchSeq !== turn) return false;
+        await airplayReplace({ path, position: cast.time, hidden: copyIsPrivate(path, hidden), fresh: true });
+        return true;
+      });
     } catch (e) {
       release();
       // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
@@ -202,8 +207,8 @@ export async function airplayFallback(known: boolean): Promise<void> {
       throw e;
     }
     release();
-    // A switch whose replace landed after this one's is what the receiver plays: its record stays.
-    if (session.attempt !== mine || session.switchLoaded > turn) {
+    // Overtaken while it waited for its turn, or replaced since by another session: its record stays.
+    if (!loaded || session.attempt !== mine || session.switchLoaded > turn) {
       if (path !== src) dropPrepared(path, hidden);
       return;
     }
@@ -258,8 +263,13 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       return;
     }
     const release = holdLoading(prepared);
+    let loaded: boolean;
     try {
-      await airplayReplace({ path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
+      loaded = await inLoadOrder(async () => {
+        if (overtaken()) return false;
+        await airplayReplace({ path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
+        return true;
+      });
     } catch (e) {
       release();
       if (prepared !== session.preparedPath) dropPrepared(prepared, hidden);
@@ -267,7 +277,7 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
     }
     release();
     // A newer switch still preparing does not count: until it replaces this, this copy is served.
-    if (!cast.active || session.attempt !== mine || session.switchLoaded > turn) {
+    if (!loaded || !cast.active || session.attempt !== mine || session.switchLoaded > turn) {
       dropPrepared(prepared, hidden);
       return;
     }

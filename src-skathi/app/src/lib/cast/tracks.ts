@@ -12,7 +12,7 @@ import { dlnaRefusal, loadSuperseded } from './devices';
 import { endCast } from './handback';
 import { convertAudioIndex } from './conversion';
 import { CAST_AUDIO_COPY } from './ladder';
-import { copyIsPrivate, dropPrepared, holdLoading, prepareForCast, prepareHls, prepareSound, recordPrepared } from './prepare';
+import { copyIsPrivate, dropPrepared, holdLoading, inLoadOrder, prepareForCast, prepareHls, prepareSound, recordPrepared } from './prepare';
 import { soundCopy } from './sound';
 import { noteMime, noteRefusal } from './record';
 import { restartConversion } from './session';
@@ -94,13 +94,19 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     }
     const secret = copyIsPrivate(prepared, hidden);
     const release = progressive ? holdLoading(prepared) : () => {};
+    let loaded: boolean;
     try {
-      await castLoad({
-        path: prepared,
-        position: cast.time,
-        title: hidden ? null : title,
-        hidden: secret,
-        hls: session.sessionHls,
+      loaded = await inLoadOrder(async () => {
+        // A switch picked while this one waited for its turn goes instead: this one does not load.
+        if (overtaken()) return false;
+        await castLoad({
+          path: prepared,
+          position: cast.time,
+          title: hidden ? null : title,
+          hidden: secret,
+          hls: session.sessionHls,
+        });
+        return true;
       });
     } catch (e) {
       release();
@@ -108,12 +114,12 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       if (progressive && prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
     }
-    // Another session took over while the copy was loaded, or a newer switch's load has already
-    // landed (loads are taken in order, so it came after this one and is what is served): the copy
-    // is not this one's to record, and a private one is let go. A newer switch still preparing does
-    // not count — until it loads, this copy is the one on the receiver.
+    // Not loaded, another session took over while the copy was loaded, or a newer switch's load has
+    // already landed (loads go one at a time, in order, so it came after this one and is what is
+    // served): the copy is not this one's to record, and a private one is let go. A newer switch
+    // still preparing does not count — until it loads, this copy is the one on the receiver.
     release();
-    if (!cast.active || session.attempt !== mine || session.switchLoaded > turn) {
+    if (!loaded || !cast.active || session.attempt !== mine || session.switchLoaded > turn) {
       if (progressive) dropPrepared(prepared, hidden);
       return;
     }

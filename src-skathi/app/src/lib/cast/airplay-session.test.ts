@@ -147,4 +147,37 @@ describe('the fallback to the copy and a track switch', () => {
     expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
     history.prefs = { enabled: true, excluded: [] };
   });
+
+  it('a switch picked while the fallback replaces waits for it, then goes over it', async () => {
+    history.prefs = { enabled: true, excluded: ['/f'] };
+    player.audioTracks = [{ id: 1, label: 'English', selected: false } as unknown as Track, { id: 2, label: 'Russian', selected: true } as unknown as Track];
+    const started = castOverAirPlay(null);
+    await settle();
+    host.opens[0].resolve();
+    expect(await started).toBe(true);
+    cast.state = 'playing';
+    let replacedF!: () => void;
+    vi.mocked(hostCast.airplayReplace).mockClear();
+    vi.mocked(hostCast.airplayReplace).mockImplementationOnce(() => new Promise<void>((r) => (replacedF = () => r())));
+    const fallback = airplayFallback(true);
+    await settle();
+    host.copies[0].resolve('/c/film-russian.mp4');
+    await settle();
+    // The fallback's replace is out; the viewer goes back to English and that copy is ready at once.
+    expect(hostCast.airplayReplace).toHaveBeenCalledTimes(1);
+    const switched = airplaySwitch({ audio: player.audioTracks[0] });
+    await settle();
+    host.copies[1].resolve('/c/film-english.mp4');
+    await settle();
+    // Its replace waits for the fallback's: the host would not keep their order.
+    expect(hostCast.airplayReplace).toHaveBeenCalledTimes(1);
+    replacedF();
+    await fallback;
+    await switched;
+    expect(hostCast.airplayReplace).toHaveBeenCalledTimes(2);
+    expect(session.preparedPath).toBe('/c/film-english.mp4');
+    expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-english.mp4' });
+    expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
+    history.prefs = { enabled: true, excluded: [] };
+  });
 });

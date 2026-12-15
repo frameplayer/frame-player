@@ -735,7 +735,7 @@ describe('a sound track switched while the television plays a prepared copy', ()
     player.filename = null;
   });
 
-  it('a switch overtaken by a newer one never lets go of the copy the newer one loaded', async () => {
+  it('a newer switch loads after the one whose load is out, and its copy is the one kept', async () => {
     history.prefs = { enabled: true, excluded: ['/f'] };
     player.filePath = '/f/film.mkv';
     player.filename = 'film.mkv';
@@ -746,6 +746,7 @@ describe('a sound track switched while the television plays a prepared copy', ()
     player.audioTracks = [track(1, 'English'), track(2, 'Russian'), track(3, 'French')];
     vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-russian.mp4').mockResolvedValueOnce('/c/film-french.mp4');
     let loadedB!: () => void;
+    vi.mocked(hostCast.castLoad).mockClear();
     vi.mocked(hostCast.castLoad)
       .mockImplementationOnce(() => new Promise<void>((r) => (loadedB = () => r())))
       .mockResolvedValueOnce(undefined);
@@ -753,11 +754,13 @@ describe('a sound track switched while the television plays a prepared copy', ()
     const b = castSwitchAudio(player.audioTracks[1]);
     await settle();
     const c = castSwitchAudio(player.audioTracks[2]);
-    await c;
-    // C's load answered first and is recorded; B's answer comes back after it.
-    expect(session.preparedPath).toBe('/c/film-french.mp4');
+    await settle();
+    // C's copy is ready while B's load is out: C waits for it, since the host would not keep their order.
+    expect(hostCast.castLoad).toHaveBeenCalledTimes(1);
     loadedB();
     await b;
+    await c;
+    expect(hostCast.castLoad).toHaveBeenCalledTimes(2);
     expect(session.preparedPath).toBe('/c/film-french.mp4');
     expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-french.mp4' });
     expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
@@ -796,7 +799,7 @@ describe('a sound track switched while the television plays a prepared copy', ()
     player.filename = null;
   });
 
-  it('a copy a newer load is handing over is not forgotten by an older load landing first', async () => {
+  it('a copy a newer load is handing over is not forgotten by the load ahead of it', async () => {
     history.prefs = { enabled: true, excluded: ['/f'] };
     player.filePath = '/f/film.mkv';
     player.filename = 'film.mkv';
@@ -809,7 +812,7 @@ describe('a sound track switched while the television plays a prepared copy', ()
     vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-russian.mp4');
     await castSwitchAudio(player.audioTracks[1]);
     expect(session.preparedPath).toBe('/c/film-russian.mp4');
-    // B (French) and C (Russian again, the cached copy) both have their loads out.
+    // B (French) has its load out; C (Russian again, the cached copy) is ready behind it.
     vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-french.mp4').mockResolvedValueOnce('/c/film-russian.mp4');
     let loadedB!: () => void;
     let loadedC!: () => void;
@@ -821,48 +824,13 @@ describe('a sound track switched while the television plays a prepared copy', ()
     await settle();
     const c = castSwitchAudio(player.audioTracks[1]);
     await settle();
-    // B's reply comes first: A is what C's load registered, so it stays.
+    // C waits for B's load; B records its copy, and A — the copy C is about to hand over — stays.
     loadedB();
     await b;
     expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
+    await settle();
     loadedC();
     await c;
-    expect(session.preparedPath).toBe('/c/film-russian.mp4');
-    expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
-    expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-french.mp4' });
-    player.filename = null;
-  });
-
-  it('a copy a newer load is handing over is not forgotten when both replies land together', async () => {
-    history.prefs = { enabled: true, excluded: ['/f'] };
-    player.filePath = '/f/film.mkv';
-    player.filename = 'film.mkv';
-    props['video-format'] = 'h264';
-    expect(await castCurrentFile(chromecast)).toBe(true);
-    session.castSrcPath = '/f/film.mkv';
-    session.sessionHls = null;
-    player.audioTracks = [track(1, 'English'), track(2, 'Russian'), track(3, 'French')];
-    // A: the Russian copy, served.
-    vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-russian.mp4');
-    await castSwitchAudio(player.audioTracks[1]);
-    expect(session.preparedPath).toBe('/c/film-russian.mp4');
-    // B (French) and C (Russian again, the cached copy) both have their loads out.
-    vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-french.mp4').mockResolvedValueOnce('/c/film-russian.mp4');
-    let loadedB!: () => void;
-    let loadedC!: () => void;
-    vi.mocked(hostCast.castLoad)
-      .mockImplementationOnce(() => new Promise<void>((r) => (loadedB = () => r())))
-      .mockImplementationOnce(() => new Promise<void>((r) => (loadedC = () => r())));
-    vi.mocked(hostCast.castForgetPrepared).mockClear();
-    const b = castSwitchAudio(player.audioTracks[2]);
-    await settle();
-    const c = castSwitchAudio(player.audioTracks[1]);
-    await settle();
-    // Both replies settle in one turn: each load's hold lasts until its own record, so B's record
-    // still sees A held by C.
-    loadedB();
-    loadedC();
-    await Promise.all([b, c]);
     expect(session.preparedPath).toBe('/c/film-russian.mp4');
     expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
     expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-french.mp4' });
