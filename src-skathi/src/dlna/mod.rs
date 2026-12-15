@@ -255,12 +255,18 @@ pub fn discover_start(service: &Arc<DlnaService>, hints: Vec<String>) -> Result<
     let sink = list.clone();
     // Re-searched rather than searched once: SSDP replies are UDP and a device
     // that missed the first M-SEARCH would otherwise never appear.
+    // The round's whole list replaces the shown one, which is how a renderer that left goes; an
+    // empty round does so only after another, since one search whose datagrams were all lost
+    // must not blank the picker for a round.
     let task = crate::net_runtime::spawn(async move {
+        let mut empty_before = false;
         loop {
             let found = collect_renderers(Duration::from_secs(3), &hints, &sink).await;
-            if !found.is_empty() {
+            let empty = found.is_empty();
+            if !empty || empty_before {
                 *sink.lock().unwrap_or_else(|p| p.into_inner()) = found;
             }
+            empty_before = empty;
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
     });
