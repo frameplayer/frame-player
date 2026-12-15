@@ -118,6 +118,9 @@ export async function castCurrentFile(
   if (!keep && !opts.forceTransport) fellBack = false;
   if (device.airplay) return castOverAirPlay(null, keep);
   const mine = beginAttempt();
+  // The file this start is for, as the player names it: a verdict read again later plans this one,
+  // not one opened meanwhile.
+  const opened = player.filePath;
   // An end still under way would let go of this start's connection and clear what it sets.
   await endSettled();
   if (!live(mine)) return false;
@@ -175,7 +178,7 @@ export async function castCurrentFile(
     return castOverDlna(device, src, keep, mine, title);
   }
 
-  const verdict = await castVerdict(src);
+  const verdict = await castVerdict(src, opened);
   if (!live(mine)) return false;
   if (verdict.kind === 'refuse') {
     if (verdict.convert) {
@@ -251,7 +254,7 @@ export async function castCurrentFile(
   let castPath = src;
   // A sound file's plan is read again for the track that goes now: the viewer may have picked
   // another while the connection was being made, and the copy has to be of the track it describes.
-  const plan = soundOnly(player) ? await castVerdict(src) : verdict;
+  const plan = soundOnly(player) ? await castVerdict(src, opened) : verdict;
   if (!live(mine)) return false;
   const sound = plan.kind === 'prepare' ? plan.sound : undefined;
   // The mode the copy is made in, not one a newer load may install while it is made.

@@ -41,8 +41,8 @@ export const CAST_AUDIO_COPY = ['aac', 'mp3', 'opus', 'vorbis', 'flac', 'ac3', '
  * (it is playing this same content); the container comes from the resolved
  * source path.
  */
-export async function castVerdict(src: string): Promise<CastVerdict> {
-  const file = await tracksArrived();
+export async function castVerdict(src: string, opened: string | null = player.filePath): Promise<CastVerdict> {
+  const file = await tracksArrived(opened);
   const ext = src.split('.').pop()?.toLowerCase() ?? '';
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
   if (soundOnly(player)) return soundVerdict(audio, ext, 'cast', file);
@@ -69,9 +69,10 @@ export async function castVerdict(src: string): Promise<CastVerdict> {
 /// — a sound file sent as it is plays its first track, whichever mpv picked. A list that does not
 /// come in time leaves the verdict to what it can do without one (the file's first track,
 /// re-encoded where it is lossless). The wait is for the file open when it began: another opened
-/// meanwhile ends it, and nothing of that one's — its tracks or its decoder — plans this one.
-async function tracksArrived(): Promise<string | null> {
-  const file = player.filePath;
+/// meanwhile ends it, and nothing of that one's — its tracks or its decoder — plans this one. A
+/// caller whose work began earlier names the file it began for (`opened`: the player's, never the
+/// resolved source, which for a torrent is a path on disk).
+async function tracksArrived(file: string | null): Promise<string | null> {
   for (let waited = 0; soundOnly(player) && player.filePath === file && player.tracksOf !== file && waited < 2000; waited += 50) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -137,8 +138,8 @@ const AIRPLAY_DIRECT = ['mp4', 'm4v', 'mov'];
  * against a black screen with no error if the tag was `hev1`. AV1 passes as an
  * attempt; it plays only where the receiver's hardware has it.
  */
-export async function airplayVerdict(src: string): Promise<CastVerdict> {
-  const file = await tracksArrived();
+export async function airplayVerdict(src: string, opened: string | null = player.filePath): Promise<CastVerdict> {
+  const file = await tracksArrived(opened);
   const ext = extensionOf(src);
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
   if (soundOnly(player)) return soundVerdict(audio, ext, 'airplay', file);

@@ -140,6 +140,16 @@ describe('a sound file', () => {
     expect(await verdict).toMatchObject({ kind: 'prepare', sound: { ext: 'm4a', codec: 'aac' }, track: null });
   });
 
+  it('plans the file a start began for, though another is open when it reads the verdict again', async () => {
+    song('/m/b.m4a', 'aac', null);
+    player.audioTracks = [
+      { ...player.audioTracks[0], id: 1, selected: false },
+      { ...player.audioTracks[0], id: 2, selected: true },
+    ];
+    // The start began for A; B is open and its tracks are in by the time the plan is read again.
+    expect(await castVerdict('/m/a.flac', '/m/a.flac')).toMatchObject({ kind: 'prepare', track: null });
+  });
+
   it('sends nothing as it is when the tracks never come: the first stream is re-encoded', async () => {
     vi.useFakeTimers();
     try {
