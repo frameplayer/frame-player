@@ -49,6 +49,10 @@ pub(super) async fn protocol_info(client: &reqwest::Client, control_url: &str) -
         .send()
         .await
         .ok()?;
+    // A refusal is no list: a fault's body is not the renderer's word on what it takes.
+    if !response.status().is_success() {
+        return None;
+    }
     let text = response.text().await.ok()?;
     tag(&text, "Sink").map(|s| s.to_string())
 }
@@ -74,7 +78,13 @@ pub(super) async fn soap(
         .await
         .map_err(|e| format!("{action}: {e}"))?;
     let status = response.status();
-    let text = response.text().await.unwrap_or_default();
+    // An answer that was cut off is no answer: a caller takes `Ok` for "the renderer did it" (a
+    // seek remembers its unit by it). A refusal's body is only its details.
+    let text = match response.text().await {
+        Ok(text) => text,
+        Err(e) if status.is_success() => return Err(format!("{action}: {e}")),
+        Err(_) => String::new(),
+    };
     if !status.is_success() {
         // A renderer's refusal is a SOAP fault with a UPnP error code inside,
         // and the code is the whole message: 701 is "transition not available",
