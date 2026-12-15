@@ -65,7 +65,7 @@ mod util;
 pub use discovery::CastDeviceInfo;
 pub use prepare::{SoundOut, TrackSource};
 pub(crate) use castv2::probe_receiver;
-pub(crate) use prepare::{ffmpeg_bin, ffmpeg_command, run_ffmpeg_job, HLS_DIR};
+pub(crate) use prepare::{ffmpeg_bin, ffmpeg_command, run_ffmpeg_job, HLS_DIR, PRIVATE_DIR};
 pub(crate) use server::{
     attach_caption, caption_mime, cast_mime_for, lan_ip_for_device, release_server, serve_conversion, serve_dir,
     serve_one_file, server_hits, server_peers, server_remote_hits, torrent_served_as, CAPTION_DIR, LIVE_FEATURES,
@@ -145,6 +145,10 @@ pub struct CastService {
     /// A test's pause between a conversion's probe and its install: the window a stop must close.
     #[cfg(test)]
     pub(crate) convert_pause: AtomicU64,
+    /// Prepared copies the page let go of that could not be deleted then (a file the server still
+    /// held open, on Windows): retried at the next cast start and when the player quits
+    /// (`retry_forgotten`), and taken off the list when a prepare hands the copy out again.
+    forgotten: Mutex<Vec<PathBuf>>,
     /// A test's deadline for an unanswered LOAD, in milliseconds (0: `castv2::LOAD_DEADLINE`).
     #[cfg(test)]
     pub(crate) load_deadline_ms: AtomicU64,
@@ -196,9 +200,20 @@ impl CastService {
         }
     }
 
-    /// `<data>/cache/cast`: prepared copies, and the transient `.hls` and `.subs` under it.
+    /// `<data>/cache/cast`: prepared copies, and the transient `.hls`, `.subs` and `.private` under it.
     pub(crate) fn cache_dir(&self) -> PathBuf {
         self.cache.clone().unwrap_or_else(|| crate::commands::cache_dir().join("cast"))
+    }
+
+    /// Where a prepared copy of a file goes: `.private` for a private one ([`PRIVATE_DIR`]).
+    fn copies_dir(&self, private: bool) -> PathBuf {
+        let dir = self.cache_dir();
+        if private { dir.join(PRIVATE_DIR) } else { dir }
+    }
+
+    /// A copy handed out again is wanted: a delete still owed for it is not made.
+    fn unforget(&self, copy: &std::path::Path) {
+        self.forgotten.lock().unwrap_or_else(|p| p.into_inner()).retain(|p| p != copy);
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -211,6 +226,9 @@ pub fn service() -> &'static Arc<CastService> {
     static SERVICE: OnceLock<Arc<CastService>> = OnceLock::new();
     SERVICE.get_or_init(|| {
         let service: Arc<CastService> = Default::default();
+        // A private file's copy left by a previous run (a crash, a delete the system refused): no
+        // private copy outlives the run it was made in. Before anything can prepare one.
+        sweep_private(&service);
         // A conversion a previous run left (ended without its quit path) is film-sized and
         // nobody's: swept once, off the caller's thread, sparing one this run may already have
         // started.
@@ -660,6 +678,8 @@ pub fn shutdown(service: &Arc<CastService>) {
             let _ = tokio::time::timeout(GOODBYE, task).await;
         });
     }
+    // The server has let go of what it served: a delete owed since may go through now.
+    retry_forgotten(service);
 }
 
 // ---- Prepare: remux / audio-transcode into a Cast-ready MP4 ----------------
@@ -687,8 +707,14 @@ pub fn prepare_cached(
         Some(sound) => Some(resolve_sound(sound, &sound_caps(&ffmpeg_bin()?))),
         None => None,
     };
-    let out = service.cache_dir().join(prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref()));
-    made(&out).then(|| out.to_string_lossy().into_owned())
+    let out = service
+        .copies_dir(crate::thumbs::is_private(&path))
+        .join(prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref()));
+    if !made(&out) {
+        return None;
+    }
+    service.unforget(&out);
+    Some(out.to_string_lossy().into_owned())
 }
 
 /// The prepared copy's file name in the cache: a sound copy under its own key and container, the
@@ -740,13 +766,14 @@ pub async fn prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<Strin
     let generation = prepare_generation(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
-    let dir = service.cache_dir();
+    let dir = service.copies_dir(crate::thumbs::is_private(&a.path));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
     let sound = a.sound.clone().map(|sound| resolve_sound(sound, &sound_caps(&ffmpeg)));
     let name = prepared_name(&src, &meta, a.audio_index, a.transcode_audio, sound.as_ref());
     let out = dir.join(&name);
+    service.unforget(&out);
     if made(&out) {
         return Ok(out.to_string_lossy().into_owned());
     }
@@ -804,11 +831,16 @@ pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result
     let generation = prepare_generation(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
-    let dir = service.cache_dir();
+    // Private when the film is, or any file a track comes from.
+    let private = std::iter::once(a.path.as_str())
+        .chain(a.audio.iter().chain(&a.subs).filter_map(|t| t.file.as_deref()))
+        .any(crate::thumbs::is_private);
+    let dir = service.copies_dir(private);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     let key = tracks_key(&src, &meta, &a.audio, &a.subs, a.hevc_tag);
     let out = dir.join(format!("{key}.mp4"));
+    service.unforget(&out);
     if made(&out) {
         return Ok(Some(out.to_string_lossy().into_owned()));
     }
@@ -1069,25 +1101,92 @@ pub fn forget_prepared(service: &Arc<CastService>, path: String) -> Result<(), S
                 if real.is_some() && real == served(service).and_then(|p| p.canonicalize().ok()) {
                     return Ok(());
                 }
-                let _ = std::fs::remove_dir_all(&target);
+                delete_or_owe(service, &target);
                 Ok(())
             }
             (None, _) | (_, Err(_)) => Ok(()),
             _ => Err("not a prepared file".into()),
         };
     }
-    let inside = match (target.parent().and_then(|p| p.canonicalize().ok()), dir.canonicalize()) {
-        (Some(parent), Ok(dir)) => parent == dir,
+    // Directly inside the cache, or inside its private copies' folder.
+    let parent = target.parent().and_then(|p| p.canonicalize().ok());
+    let inside = match (&parent, dir.canonicalize()) {
+        (Some(parent), Ok(dir)) => *parent == dir || *parent == dir.join(PRIVATE_DIR),
         // No such folder: nothing was prepared, so there is nothing to forget.
         _ => return if target.starts_with(&dir) && !path.contains("..") { Ok(()) } else { Err("not a prepared file".into()) },
     };
     if !inside {
         return Err("not a prepared file".into());
     }
-    // Best-effort: the server may still hold the file open for a beat after
-    // disconnect; a leftover is caught by the LRU pruning either way.
-    let _ = std::fs::remove_file(&target);
+    delete_or_owe(service, &target);
     Ok(())
+}
+
+/// Delete a copy the page let go of, or put it on the list of deletes still owed: the server may
+/// hold the file open for a beat after a disconnect, and Windows refuses to delete an open file.
+fn delete_or_owe(service: &Arc<CastService>, target: &std::path::Path) {
+    let gone = if target.is_dir() { std::fs::remove_dir_all(target) } else { std::fs::remove_file(target) };
+    match gone {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            // The error, never the path: a private copy's name is a key, but its folder is the user's.
+            if crate::logs::verbose() {
+                eprintln!("[cast] a prepared copy was not deleted ({e}); retried later");
+            }
+            let mut owed = service.forgotten.lock().unwrap_or_else(|p| p.into_inner());
+            if !owed.iter().any(|p| p == target) {
+                owed.push(target.to_path_buf());
+            }
+        }
+    }
+}
+
+/// The deletes still owed (`forget_prepared`), tried again: at the start of a cast and when the
+/// player quits. A copy the LAN server answers for now is left for the next time; one that is gone
+/// already, or goes now, leaves the list.
+pub fn retry_forgotten(service: &Arc<CastService>) {
+    let owed = std::mem::take(&mut *service.forgotten.lock().unwrap_or_else(|p| p.into_inner()));
+    if owed.is_empty() {
+        return;
+    }
+    let served = served(service);
+    let mut left = Vec::new();
+    for path in owed {
+        if served.as_ref() == Some(&path) {
+            left.push(path);
+            continue;
+        }
+        let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        match gone {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => left.push(path),
+        }
+    }
+    if !left.is_empty() && crate::logs::verbose() {
+        eprintln!("[cast] {} prepared cop{} still not deleted", left.len(), if left.len() == 1 { "y" } else { "ies" });
+    }
+    // A delete owed meanwhile (a forget while this ran) is kept beside what is left.
+    let mut owed = service.forgotten.lock().unwrap_or_else(|p| p.into_inner());
+    for path in left {
+        if !owed.contains(&path) {
+            owed.push(path);
+        }
+    }
+}
+
+/// At start: the private copies' folder and the converted subtitles a previous run left are
+/// deleted whole. Nothing is served yet, and no prepare has run.
+pub(crate) fn sweep_private(service: &CastService) {
+    let dir = service.cache_dir();
+    for leftover in [PRIVATE_DIR, CAPTION_DIR] {
+        match std::fs::remove_dir_all(dir.join(leftover)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => eprintln!("[cast] the copies a previous run left were not all deleted: {e}"),
+        }
+    }
 }
 
 // ---- Tests -----------------------------------------------------------------

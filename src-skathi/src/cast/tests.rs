@@ -767,6 +767,76 @@ async fn a_prepared_copy_is_made_cached_and_served() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A private file's copy lives in the cache's `.private` folder: forgetting it deletes it there, a
+/// file of another folder is still refused, and a run's start deletes the folder whole (with the
+/// converted subtitles) and leaves the public copies.
+#[test]
+fn private_copies_go_at_the_forget_and_at_the_next_start() {
+    let dir = scratch("private-copies");
+    let cache = dir.join("cache");
+    let private = cache.join(PRIVATE_DIR);
+    std::fs::create_dir_all(&private).unwrap();
+    std::fs::create_dir_all(cache.join(CAPTION_DIR)).unwrap();
+    let service = CastService::with_cache(cache.clone());
+
+    let copy = private.join("aaaa.mp4");
+    std::fs::write(&copy, b"copy").unwrap();
+    forget_prepared(&service, copy.to_string_lossy().into_owned()).unwrap();
+    assert!(!copy.exists());
+    let nested = private.join("deeper");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(nested.join("x.mp4"), b"x").unwrap();
+    assert!(forget_prepared(&service, nested.join("x.mp4").to_string_lossy().into_owned()).is_err());
+
+    // What a run that ended without its deletes left behind.
+    std::fs::write(private.join("bbbb.mp4"), b"left").unwrap();
+    std::fs::write(cache.join(CAPTION_DIR).join("c.srt"), b"1").unwrap();
+    let public = cache.join("cccc.mp4");
+    std::fs::write(&public, b"kept").unwrap();
+    sweep_private(&service);
+    assert!(!private.exists());
+    assert!(!cache.join(CAPTION_DIR).exists());
+    assert!(public.exists());
+    // Nothing to sweep is not a failure.
+    sweep_private(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A delete the system refuses is owed, not dropped: retried later it goes through, and a copy a
+/// prepare hands out again in the meantime is no longer owed.
+#[cfg(unix)]
+#[test]
+fn a_refused_delete_is_retried() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("owed");
+    let cache = dir.join("cache");
+    let private = cache.join(PRIVATE_DIR);
+    std::fs::create_dir_all(&private).unwrap();
+    let service = CastService::with_cache(cache.clone());
+    let (a, b) = (private.join("aaaa.mp4"), private.join("bbbb.mp4"));
+    std::fs::write(&a, b"a").unwrap();
+    std::fs::write(&b, b"b").unwrap();
+
+    // A folder nothing may be deleted from: the delete fails, and the forget still answers.
+    std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o555)).unwrap();
+    forget_prepared(&service, a.to_string_lossy().into_owned()).unwrap();
+    forget_prepared(&service, b.to_string_lossy().into_owned()).unwrap();
+    assert!(a.exists() && b.exists());
+    assert_eq!(service.forgotten.lock().unwrap().len(), 2);
+    // Still refused: still owed.
+    retry_forgotten(&service);
+    assert_eq!(service.forgotten.lock().unwrap().len(), 2);
+
+    // `b` is handed out again before the retry: it is wanted, and stays.
+    service.unforget(&b);
+    std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o755)).unwrap();
+    retry_forgotten(&service);
+    assert!(!a.exists());
+    assert!(b.exists());
+    assert!(service.forgotten.lock().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The paths a film has on Windows, each through the prepare (ffmpeg is handed the path as an
 /// argument), the cache and the server: a name with spaces and letters outside the system's code
 /// page, a path longer than 260 characters, the same in its `\\?\` form, and a network share. The

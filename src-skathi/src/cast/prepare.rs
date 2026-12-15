@@ -33,6 +33,12 @@ use super::CastService;
 /// dot name keeps them out of the file-only LRU maths.
 pub(crate) const HLS_DIR: &str = ".hls";
 
+/// Copies made of a private file (`thumbs::is_private`, judged by the host when the copy is asked
+/// for) live under this dot-dir of the cast cache, apart from the others: the folder is the mark.
+/// Nothing in it survives a restart (`cast::sweep_private` at start), and what the page forgets is
+/// deleted from it at once or retried (`cast::forget_prepared`, `cast::retry_forgotten`).
+pub(crate) const PRIVATE_DIR: &str = ".private";
+
 #[cfg(windows)]
 const FFMPEG_BIN: &str = "ffmpeg.exe";
 #[cfg(not(windows))]
