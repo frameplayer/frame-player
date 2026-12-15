@@ -339,7 +339,9 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
             tokio::time::sleep(Duration::from_millis(900)).await;
             let (loaded, media) = {
                 let s = poll_state.lock().unwrap_or_else(|p| p.into_inner());
-                (!matches!(s.state.as_str(), "connecting" | "stopped" | "error"), s.media)
+                // Not while a load runs: until it hands over (`buffering`), the renderer may still
+                // hold the previous URI, and the load asks after the new one's start itself.
+                (!matches!(s.state.as_str(), "connecting" | "loading" | "stopped" | "error"), s.media)
             };
             if !loaded {
                 continue;
