@@ -102,7 +102,7 @@ export type CastVerdict =
   /// `sound`: a sound file, copied or re-encoded into a container of its own (`sound.ts`) rather
   /// than repacked as a film; `track` is the one that plan was made for, so the copy is of it even
   /// when the viewer picks another while the copy is being started.
-  | { kind: 'prepare'; transcodeAudio: boolean; sound?: SoundShape; track?: Track }
+  | { kind: 'prepare'; transcodeAudio: boolean; sound?: SoundShape; track?: Track | null }
   /// `convert`: the refusal is for the video codec and the picture can be converted for the
   /// television (`conversion.ts`), so the viewer is offered that instead of only being told no.
   | { kind: 'refuse'; reason: string; convert?: boolean };

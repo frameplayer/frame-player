@@ -260,7 +260,7 @@ export async function castCurrentFile(
     cast.state = 'preparing';
     try {
       // A sound copy is of the track its plan was made for, with nothing awaited in between.
-      if (sound && !session.sessionHls) castPath = await prepareSound(src, sound, plan.kind === 'prepare' ? plan.track : undefined);
+      if (sound && !session.sessionHls) castPath = await prepareSound(src, sound, plan.kind === 'prepare' ? (plan.track ?? null) : null);
       else {
         const { audioIndex, channels } = await selectedAudioParams();
         castPath = session.sessionHls

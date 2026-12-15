@@ -118,10 +118,26 @@ describe('a sound file', () => {
     player.audioTracks = [{ ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/old.ru.m4a' } as unknown as Track];
     cached.mockClear();
     await prepareAirPlayCopy('/m/new.flac');
-    expect(cached).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/new.flac', audioIndex: 0 }));
+    // The decoder's codec still plans it: a FLAC copied losslessly into an MP4, not made AAC.
+    expect(cached).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/m/new.flac', audioIndex: 0, sound: expect.objectContaining({ ext: 'm4a', codec: 'copy' }) }),
+    );
     cached.mockClear();
     await prepareSound('/m/new.flac', { ext: 'flac', codec: 'flac' });
     expect(cached).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/new.flac', audioIndex: 0 }));
+  });
+
+  it('plans nothing from a file opened while the verdict waited for the tracks', async () => {
+    song('/m/a.flac', 'flac', null);
+    player.tracksOf = '/m/old.m4a';
+    const verdict = castVerdict('/m/a.flac');
+    player.filePath = '/m/b.m4a';
+    player.tracksOf = '/m/b.m4a';
+    player.audioTracks = [
+      { ...player.audioTracks[0], id: 1, selected: false, codec: 'aac' },
+      { ...player.audioTracks[0], id: 2, selected: true, codec: 'aac' },
+    ];
+    expect(await verdict).toMatchObject({ kind: 'prepare', sound: { ext: 'm4a', codec: 'aac' }, track: null });
   });
 
   it('prepares an external track from its own file, and refuses one without a file', async () => {

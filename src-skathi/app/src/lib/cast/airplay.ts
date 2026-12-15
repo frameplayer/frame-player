@@ -67,7 +67,9 @@ export async function prepareAirPlayCopy(src: string, track?: Track): Promise<st
   // it, and the file's own first stream is re-encoded.
   if (soundOnly(player)) {
     const sound = track ?? (player.tracksOf === player.filePath ? audio : undefined);
-    return prepareSound(src, soundCopy(sound?.codec ?? '', 'airplay'), sound);
+    // With no track, the decoder still knows the codec (a FLAC stays lossless in its copy).
+    const codec = sound?.codec || ((await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '');
+    return prepareSound(src, soundCopy(codec, 'airplay'), sound ?? null);
   }
   const source = audio ? airplayAudioSource(audio, player.audioTracks) : null;
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';

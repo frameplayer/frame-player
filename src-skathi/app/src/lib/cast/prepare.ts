@@ -76,11 +76,12 @@ export async function prepareForCast(
  * file mpv opened, at the track's place among that file's own audio streams, or from the track's own
  * file when it is an external one — never an external track's place read as one of the file's.
  */
-export async function prepareSound(path: string, sound: SoundShape, track?: Track): Promise<string> {
+export async function prepareSound(path: string, sound: SoundShape, track?: Track | null): Promise<string> {
   // With no track given, the list is read only while it is the open file's: a list still left from
   // the previous file would name its track (an external one, even), so the file's first is taken.
   const listed = player.tracksOf === player.filePath ? player.audioTracks : [];
-  const audio = track ?? listed.find((tr) => tr.selected) ?? listed[0];
+  // `null`: the plan was made with no track known — the file's first stream, and no list is read.
+  const audio = track === null ? undefined : (track ?? listed.find((tr) => tr.selected) ?? listed[0]);
   // An external track without its file cannot be prepared: the file mpv opened would give another.
   if (audio?.external && !audio.path) throw new Error('external track without a path');
   const external = audio?.external ? audio.path : null;

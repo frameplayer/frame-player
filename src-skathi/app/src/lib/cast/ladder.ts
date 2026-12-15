@@ -42,10 +42,10 @@ export const CAST_AUDIO_COPY = ['aac', 'mp3', 'opus', 'vorbis', 'flac', 'ac3', '
  * source path.
  */
 export async function castVerdict(src: string): Promise<CastVerdict> {
-  await tracksArrived();
+  const file = await tracksArrived();
   const ext = src.split('.').pop()?.toLowerCase() ?? '';
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
-  if (soundOnly(player)) return soundVerdict(audio, ext, 'cast');
+  if (soundOnly(player)) return soundVerdict(audio, ext, 'cast', file);
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   if (video && !CAST_VIDEO.includes(video)) {
     // The one refusal the conversion rung answers: the picture is re-encoded on this machine
@@ -68,11 +68,14 @@ export async function castVerdict(src: string): Promise<CastVerdict> {
 /// verdict waits for them, a short while, so it is not planned without knowing which track plays
 /// — a sound file sent as it is plays its first track, whichever mpv picked. A list that does not
 /// come in time leaves the verdict to what it can do without one (the file's first track,
-/// re-encoded where it is lossless).
-async function tracksArrived(): Promise<void> {
-  for (let waited = 0; soundOnly(player) && player.tracksOf !== player.filePath && waited < 2000; waited += 50) {
+/// re-encoded where it is lossless). The wait is for the file open when it began: another opened
+/// meanwhile ends it, and nothing of that one's — its tracks or its decoder — plans this one.
+async function tracksArrived(): Promise<string | null> {
+  const file = player.filePath;
+  for (let waited = 0; soundOnly(player) && player.filePath === file && player.tracksOf !== file && waited < 2000; waited += 50) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  return file;
 }
 
 /**
@@ -81,11 +84,14 @@ async function tracksArrived(): Promise<void> {
  * as it is, it gets copied or re-encoded (`sound.ts`). The codec is the selected track's — the one
  * the plan is carried with — else the decoder's when the track list has not said.
  */
-function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver): CastVerdict {
+function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver, file: string | null): CastVerdict {
   // The track list may still be the previous file's (`soundOnly` accepts a new one by its name
-  // before its tracks arrive): then nothing is read from it, the rate is unknown, and a lossless
-  // track is re-encoded under the rate filter rather than sent at a rate nobody checked.
-  const ours = player.tracksOf === player.filePath;
+  // before its tracks arrive), or another file may have opened while the verdict waited: then
+  // nothing is read from either, the rate is unknown, and a lossless track is re-encoded under the
+  // rate filter rather than sent at a rate nobody checked.
+  const same = player.filePath === file;
+  const ours = same && player.tracksOf === file;
+  if (!same) decoder = '';
   const selected = ours ? player.audioTracks.find((tr) => tr.selected) : undefined;
   const codec = selected?.codec || decoder;
   // A receiver given the file plays its first track: any other is cut out of it, and an external one
@@ -95,7 +101,7 @@ function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver): Ca
   const rate = selected?.sampleRate ?? 0;
   const sound = another ? soundCopy(codec, receiver, rate) : soundPlan(codec, ext, receiver, rate);
   return sound
-    ? { kind: 'prepare', transcodeAudio: sound.codec !== 'copy', sound, track: selected }
+    ? { kind: 'prepare', transcodeAudio: sound.codec !== 'copy', sound, track: selected ?? null }
     : { kind: 'direct', transcodeAudio: false };
 }
 
@@ -125,10 +131,10 @@ const AIRPLAY_DIRECT = ['mp4', 'm4v', 'mov'];
  * attempt; it plays only where the receiver's hardware has it.
  */
 export async function airplayVerdict(src: string): Promise<CastVerdict> {
-  await tracksArrived();
+  const file = await tracksArrived();
   const ext = extensionOf(src);
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
-  if (soundOnly(player)) return soundVerdict(audio, ext, 'airplay');
+  if (soundOnly(player)) return soundVerdict(audio, ext, 'airplay', file);
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   if (video && !AIRPLAY_VIDEO.includes(video)) {
     return { kind: 'refuse', reason: t('cast.err_format', { what: video }) };
