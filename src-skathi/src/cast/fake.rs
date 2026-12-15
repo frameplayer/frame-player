@@ -36,6 +36,9 @@ pub(crate) enum Fault {
     NoFetch,
     /// The connection is dropped right after LOAD.
     Vanish,
+    /// A LOAD after the first is answered with LOAD_FAILED, after a status of the media it
+    /// displaces (the order a receiver may send them in).
+    StaleThenFail,
 }
 
 /// One request the receiver made of the URL it was given.
@@ -273,6 +276,10 @@ async fn serve(stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, f
                         send(&mut wr, TRANSPORT, NS_MEDIA, json!({ "type": "LOAD_FAILED", "requestId": request })).await
                     }
                     Fault::Vanish => return,
+                    Fault::StaleThenFail if p.url.is_some() => {
+                        send(&mut wr, TRANSPORT, NS_MEDIA, media_status(&p, &json!(0), None)).await
+                            && send(&mut wr, TRANSPORT, NS_MEDIA, json!({ "type": "LOAD_FAILED", "requestId": request })).await
+                    }
                     Fault::NoFetch => {
                         p.url = Some(url);
                         p.playing = false;

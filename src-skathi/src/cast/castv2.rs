@@ -625,6 +625,18 @@ impl Pump {
                     };
                     let player_state = entry["playerState"].as_str().unwrap_or("");
                     let idle_reason = entry["idleReason"].as_str().unwrap_or("");
+                    // While our LOAD is pending, a status of the media it displaces (an answer to
+                    // the poll, a broadcast) says nothing about the new media: taken as its answer,
+                    // it cleared the pending LOAD, and the LOAD's own failure that followed was then
+                    // nobody's — the page went on showing playback. The answer to the LOAD carries
+                    // its requestId, whatever session number the receiver gives the new media.
+                    if let Some(load) = self.load_request {
+                        let answers_load = payload["requestId"].as_u64() == Some(load);
+                        let displaced = self.media_session.is_some() && entry["mediaSessionId"].as_i64() == self.media_session;
+                        if displaced && !answers_load {
+                            return Ok(false);
+                        }
+                    }
                     // A LOAD in flight displaces the previous media session,
                     // and the receiver announces that as MEDIA_STATUS
                     // IDLE/INTERRUPTED for the OLD session before the new one

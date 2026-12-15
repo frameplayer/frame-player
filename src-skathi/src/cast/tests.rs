@@ -220,6 +220,18 @@ async fn each_failure_is_its_own_error() {
         disconnect(&service);
     }
 
+    // A second LOAD that fails after a status of the media it displaces: the failure is the new
+    // LOAD's, and the status of the old media does not stand in for its answer.
+    let tv = fake::start(Fault::StaleThenFail).await;
+    let service = CastService::with_cache(dir.join("cache"));
+    connect(&service, tv.device()).unwrap();
+    load(&service, path.clone(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, "playing").await;
+    load(&service, path.clone(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, "error").await;
+    assert_eq!(status(&service).error.as_deref(), Some("load_failed"));
+    disconnect(&service);
+
     // LOAD accepted, nothing fetched: no error from the receiver, and zero requests.
     let tv = fake::start(Fault::NoFetch).await;
     let service = CastService::with_cache(dir.join("cache"));
