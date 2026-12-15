@@ -151,6 +151,9 @@ export function airplayNeedsCopy(): boolean {
 export async function airplayFallback(known: boolean): Promise<void> {
   const src = session.castSrcPath;
   if (!src) return;
+  // The session this fallback is for: one that ended, or another that began, while it waited is
+  // not its to change or to end.
+  const mine = session.attempt;
   session.airplayFellBack = true;
   if (airplayMode() === 'tracks') {
     await endCast({ osd: t('cast.airplay_hls_refused'), resumeLocal: true });
@@ -169,8 +172,9 @@ export async function airplayFallback(known: boolean): Promise<void> {
     const verdict = await airplayVerdict(src);
     const hidden = isPrivatePath(src);
     const path = verdict.kind === 'prepare' || airplayNeedsCopy() ? await prepareAirPlayCopy(src) : src;
-    if (!cast.active) return;
+    if (!cast.active || session.attempt !== mine) return;
     await airplayReplace({ path, position: cast.time, hidden, fresh: true });
+    if (session.attempt !== mine) return;
     if (path !== src) {
       session.preparedPath = path;
       session.preparedHidden = hidden;
@@ -179,7 +183,7 @@ export async function airplayFallback(known: boolean): Promise<void> {
     showOsd(t('cast.airplay_hls_fallback'));
   } catch (e) {
     console.warn('airplay fallback failed:', e);
-    if (cast.active) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: true });
+    if (cast.active && session.attempt === mine) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: true });
   }
 }
 

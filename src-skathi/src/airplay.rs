@@ -259,11 +259,16 @@ pub struct AirPlay<B: Backend> {
     backend: B,
     shared: Mutex<Shared>,
     swap_pause: Duration,
+    /// An open and a replace run one at a time, each to its end: a replace waiting out a fresh
+    /// swap must not resume after a newer session opened and put its file and its item on that
+    /// session's server and player. A disconnect takes no turn: it ends `live`, which a replace
+    /// asks after every wait.
+    turn: tokio::sync::Mutex<()>,
 }
 
 impl<B: Backend> AirPlay<B> {
     pub fn new(backend: B) -> Self {
-        Self { backend, shared: Mutex::default(), swap_pause: SWAP_PAUSE }
+        Self { backend, shared: Mutex::default(), swap_pause: SWAP_PAUSE, turn: tokio::sync::Mutex::new(()) }
     }
 
     fn shared<T>(&self, f: impl FnOnce(&mut Shared) -> T) -> T {
@@ -290,12 +295,27 @@ impl<B: Backend> AirPlay<B> {
     }
 
     pub async fn open(&self, cast: &Arc<CastService>, path: String, position: f64, hidden: bool, anchor: Option<Anchor>) -> Result<(), String> {
+        let _turn = self.turn.lock().await;
         // One session: whatever an earlier one left goes before this one's file is registered.
-        if self.shared(|s| s.live) {
+        let was_live = self.shared(|s| s.live);
+        if was_live {
             self.backend.close();
             drop_session_dir(self.shared(|s| s.hls_dir.take()), None);
         }
-        let url = self.serve(cast, &path, hidden).await?;
+        let url = match self.serve(cast, &path, hidden).await {
+            Ok(url) => url,
+            Err(e) => {
+                // The earlier session's player is closed already: the rest of it goes too, or the
+                // status would read idle while its registration and its browse stayed up and
+                // a control still answered as if there were a session.
+                if was_live {
+                    self.shared(|s| s.live = false);
+                    crate::cast::release_server(cast);
+                    self.backend.names(false);
+                }
+                return Err(e);
+            }
+        };
         if crate::logs::verbose() {
             eprintln!("{TAG} open {url} at {position:.1}");
         }
@@ -315,6 +335,7 @@ impl<B: Backend> AirPlay<B> {
     /// prepared with another audio track. The player and its route stay; only
     /// the item changes.
     pub async fn replace(&self, cast: &Arc<CastService>, path: String, position: f64, hidden: bool, fresh: bool) -> Result<(), String> {
+        let _turn = self.turn.lock().await;
         if !self.shared(|s| s.live) {
             return Err("not connected".into());
         }
@@ -326,6 +347,9 @@ impl<B: Backend> AirPlay<B> {
             self.shared(|s| s.swapping_until = Some(Instant::now() + SWAP_PATIENCE));
             self.backend.set_item(None, 0.0)?;
             tokio::time::sleep(self.swap_pause).await;
+            if !self.shared(|s| s.live) {
+                return Err("not connected".into());
+            }
         }
         let url = self.serve(cast, &path, hidden).await?;
         // The session may have ended while the item was away or the file was registered: the

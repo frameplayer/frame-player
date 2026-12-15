@@ -373,3 +373,50 @@ fn a_held_seek_to_the_end_is_not_the_end() {
     assert_eq!(judge(&mut sh, &external(Control::Paused, 99.5, 100.0), t0 + Duration::from_secs(1)).0, "ended");
 }
 
+/// A second open whose file is gone ends the session it replaced: nothing of it stays live.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_open_that_fails_leaves_no_session() {
+    let dir = scratch("airplay-second-open");
+    let file = dir.join("a.mp4");
+    blob(&file, 100);
+    let cast = CastService::with_cache(dir.join("cache"));
+    let (fake, airplay) = session(Fake::default());
+    airplay.open(&cast, file.to_string_lossy().into_owned(), 0.0, false, None).await.unwrap();
+    fake.calls();
+    let gone = dir.join("gone.mp4").to_string_lossy().into_owned();
+    assert_eq!(airplay.open(&cast, gone, 0.0, false, None).await.unwrap_err(), "no such file");
+    assert_eq!(fake.calls(), ["close", "names false"]);
+    assert_eq!(airplay.status(&cast).state, "idle");
+    assert_eq!(airplay.control("play", None).unwrap_err(), "not connected");
+    assert!(crate::cast::served_url_for_tests(&cast).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A fresh replace waiting out its swap when the session ends and a new one opens: it puts nothing
+/// on the new session, which keeps its own file and item.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replace_from_an_ended_session_touches_nothing_of_the_next() {
+    let dir = scratch("airplay-stale-replace");
+    let (old, new) = (dir.join("old.mp4"), dir.join("new.mp4"));
+    blob(&old, 100);
+    blob(&new, 100);
+    let cast = CastService::with_cache(dir.join("cache"));
+    let fake = Arc::new(Fake::default());
+    let mut airplay = AirPlay::new(fake.clone());
+    airplay.swap_pause = Duration::from_millis(300);
+    let airplay = Arc::new(airplay);
+    airplay.open(&cast, old.to_string_lossy().into_owned(), 0.0, false, None).await.unwrap();
+    fake.calls();
+    let replacing = {
+        let (airplay, cast, path) = (airplay.clone(), cast.clone(), old.to_string_lossy().into_owned());
+        tokio::spawn(async move { airplay.replace(&cast, path, 10.0, false, true).await })
+    };
+    crate::cast::tests::wait_for("the item away", 5, || fake.calls.lock().unwrap().iter().any(|c| c == "item away")).await;
+    airplay.disconnect(&cast);
+    airplay.open(&cast, new.to_string_lossy().into_owned(), 0.0, false, None).await.unwrap();
+    assert_eq!(replacing.await.unwrap().unwrap_err(), "not connected");
+    assert_eq!(fake.calls(), ["item away", "close", "names false", "names true", "open new.mp4 at 0 anchor 90,8 40x40"]);
+    assert_eq!(crate::cast::served_path(&cast), Some(new.clone()));
+    airplay.disconnect(&cast);
+    let _ = std::fs::remove_dir_all(&dir);
+}
