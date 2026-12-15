@@ -1507,7 +1507,7 @@ row per member with one state and, when it is bad, one cause with a name in it a
 | One guest is short while the others get enough from the same sender | Boris's connection is slow: 4 of 11 Mbit/s |
 | No direct connection between two members, though each connects to somebody else | Boris and Anna cannot connect directly; the film reaches Boris through Vera |
 | A member connects to nobody, while at least two others connect to each other | Boris's network does not let direct connections through; a VPN, a proxy or a strict router may be why |
-| Nobody connects to anybody, or there are only two in the room | Boris and Anna cannot connect directly, with no side named; each player's own STUN check is shown to its viewer as advice ("your network changes its outside port for every connection") |
+| Connecting failed, and no two members are connected to each other (always so when only two are in the room) | Boris and Anna cannot connect directly, with no side named; each player's own STUN check is shown to its viewer as advice ("your network changes its outside port for every connection") |
 | Writing fails at the guest: no space | No space left on Boris's disk |
 | Writing fails at the guest: anything else | Boris's player cannot write to its disk |
 | The sender's file is not found | The file is no longer where it was on Anna's computer |
