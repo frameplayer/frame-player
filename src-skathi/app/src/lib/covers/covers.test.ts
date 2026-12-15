@@ -41,7 +41,7 @@ vi.mock('$lib/player/files', () => ({ isAudioPath: () => false, isNetworkSource 
 
 const { coverDetails, coverSearch } = await import('$host/catalog');
 const covers = await import('./covers.svelte');
-const { readCovers } = await import('./store');
+const { readCovers, settled } = await import('./store');
 
 const search = vi.mocked(coverSearch);
 const details = vi.mocked(coverDetails);
@@ -255,6 +255,15 @@ describe('what TMDB said long ago', () => {
     await settle();
     expect(search).not.toHaveBeenCalled();
     expect(details).not.toHaveBeenCalled();
+  });
+});
+
+describe('a name read differently now', () => {
+  it('looks up again a "nothing found" an older reading made, and not one the viewer’s "not this" left', () => {
+    const now = Date.now();
+    expect(settled({ ts: now, state: 'none' }, now)).toBe(false);
+    expect(settled({ ts: now, state: 'none', pv: 1 }, now)).toBe(true);
+    expect(settled({ ts: now, state: 'none', rejected: ['tv:1'] }, now)).toBe(true);
   });
 });
 

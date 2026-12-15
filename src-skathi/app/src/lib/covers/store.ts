@@ -11,7 +11,7 @@
 import { normalizePath } from '../format';
 import { COVERS_KEY, history, isPrivatePath } from '../history.svelte';
 import { torrentFolderKey } from '../source';
-import { foldName, type ParsedName } from './parse';
+import { foldName, PARSE_VERSION, type ParsedName } from './parse';
 
 /** One episode of a season, as kept. */
 export interface KeptEpisode {
@@ -44,6 +44,8 @@ export interface CoverEntry {
   rejected?: string[];
   /// The episodes of the seasons asked for, by season number.
   seasons?: Record<string, KeptEpisode[]>;
+  /// A search's "nothing found": the reading of names it was made by (`PARSE_VERSION`); none before 1.
+  pv?: number;
 }
 
 /// A "nothing found" is looked up again after this long: TMDB adds titles, and a name it did not
@@ -156,6 +158,11 @@ export function dropOldContent(now = Date.now()): void {
 /** Whether an entry still answers, or the scope is due a lookup. */
 export function settled(entry: CoverEntry | undefined, now = Date.now()): boolean {
   if (!entry) return false;
-  if (entry.state === 'none') return now - entry.ts < NONE_TTL;
+  if (entry.state === 'none') {
+    // A search that found nothing under an older reading of the name is tried again now: the viewer
+    // saying "not this" is not a search, and waits as before.
+    if (!entry.rejected?.length && (entry.pv ?? 0) < PARSE_VERSION) return false;
+    return now - entry.ts < NONE_TTL;
+  }
   return !dueRenewal(entry, now);
 }

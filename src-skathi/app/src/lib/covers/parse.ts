@@ -87,6 +87,15 @@ const ABSOLUTE = /(?:\s[-–—]\s*|(?:^|\s)(?:ep|episode|эпизод|сери�
 /// A name that is only an episode number: `03`, `E03`, `Episode 3`, `Серия 3`.
 const BARE_EPISODE = /^(?:e|ep|episode|серия|эпизод)?[ ._-]*(\d{1,3})$/i;
 const YEAR = /(?:^|[^0-9a-zа-я])((?:19|20)\d{2})(?![0-9a-zа-я])/gi;
+/// The years a series ran, as a whole series' release names them: `Show 2008-2015`, `Show (2008–2015)`.
+const YEARS = /(?:^|[^0-9a-zа-я])((?:19|20)\d{2}) ?[-–—] ?((?:19|20)\d{2})(?![0-9a-zа-я])/i;
+
+/**
+ * Which reading of names the stored answers were made by. A "nothing found" made by an older one is
+ * looked up again at once rather than after `NONE_TTL` (`settled`, `store.ts`): the name may now read
+ * as a title TMDB has. Raised whenever a change here makes a name read as a different title.
+ */
+export const PARSE_VERSION = 1;
 
 /** Case, `ё`, and the accents: the comparison and the marker words read this. */
 export function foldName(s: string): string {
@@ -148,15 +157,26 @@ function techAt(s: string): number {
   return -1;
 }
 
-/** The year in a spaced name, and where it stands; a year that opens the name is a title (`1917`). */
-function yearIn(s: string): { year: number; at: number } | null {
-  let found: { year: number; at: number } | null = null;
+/**
+ * The year in a spaced name, and where it stands; a year that opens the name is a title (`1917`).
+ * Two years joined by a dash are the years a series ran: the first is its year, as TMDB dates a
+ * series by its first episode, and it is a series (`run`). The last of them was read as the year
+ * once, and the first left in the title: "The Mentalist 2008", 2015, which nothing matches.
+ */
+function yearIn(s: string): { year: number; at: number; run: boolean } | null {
+  const years = YEARS.exec(s);
+  if (years) {
+    const at = years.index + years[0].indexOf(years[1]);
+    const [from, to] = [Number(years[1]), Number(years[2])];
+    if (at > 0 && to >= from && to <= new Date().getFullYear() + 1) return { year: from, at, run: true };
+  }
+  let found: { year: number; at: number; run: boolean } | null = null;
   for (const m of s.matchAll(YEAR)) {
     const at = (m.index ?? 0) + m[0].indexOf(m[1]);
     if (at === 0) continue;
     const year = Number(m[1]);
     if (year > new Date().getFullYear() + 1) continue;
-    found = { year, at };
+    found = { year, at, run: false };
   }
   return found;
 }
@@ -223,7 +243,7 @@ function parseOne(raw: string): ParsedName {
   if (absolute && !year && Number(absolute[1]) > 0) {
     return { title: tidy(head.slice(0, absolute.index)), year: null, season: null, episode: null, absolute: Number(absolute[1]), tv: true };
   }
-  return { title: titleBefore(s, [year?.at ?? -1, tech]), year: year?.year ?? null, season: null, episode: null, absolute: null, tv: false };
+  return { title: titleBefore(s, [year?.at ?? -1, tech]), year: year?.year ?? null, season: null, episode: null, absolute: null, tv: !!year?.run };
 }
 
 /**

@@ -60,8 +60,9 @@ export const TORRENT_MIN = TORRENT_PICTURE + 120;
 /// The centred layout's large recent card, in a tall window: as tall with its caption as two rows of
 /// torrents, which is why it is a number of its own and not the torrent card's width.
 const LARGE_CARD = 320;
-/// Under a frame: the gap, the line of the name, the line of what is left.
-export const CAPTION = 49;
+/// Under a frame: the progress line with its gaps (`StillBar`, 6 + 5 + 2), the line of the name,
+/// the line of what is left.
+export const CAPTION = 56;
 
 /// A window this tall has the panel of the centred layout at its larger size.
 const TALL = 720;

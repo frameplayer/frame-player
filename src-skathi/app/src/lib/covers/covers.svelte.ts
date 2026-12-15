@@ -28,7 +28,7 @@ import { seriesOf, type RecentGroup, type RecentItem } from '../recents';
 import { parseTorrentUrl, sourceId, torrentFolderKey } from '../source';
 import type { TorrentRow } from '../torrent/disk';
 import { rememberedTorrent, rememberedTorrents, watchedFiles, type CatalogOrigin } from '../torrent/remembered';
-import { foldersOf, parseName, skipReason, type ParsedName } from './parse';
+import { foldersOf, PARSE_VERSION, parseName, skipReason, type ParsedName } from './parse';
 import { torrentFileScope, torrentOrigin } from './torrent-scope';
 import { candidateKey, decide, titleSimilarity, type Candidate } from './score';
 import { dropOldContent, dueRenewal, identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
@@ -512,7 +512,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
     const verdict = await resolve(s, q, rejected, check);
     commit(s.scope, t, (now) => {
       if (now?.sure) return now;
-      if (verdict.state === 'none') return { ts: Date.now(), state: 'none', rejected: now?.rejected };
+      if (verdict.state === 'none') return { ts: Date.now(), state: 'none', rejected: now?.rejected, pv: PARSE_VERSION };
       return { ...matchEntry(verdict.details, { posterOnly: verdict.state === 'match' && verdict.posterOnly }, now), state: verdict.state };
     });
   });

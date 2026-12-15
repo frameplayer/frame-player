@@ -29,7 +29,7 @@
     top: 120, side: 80, bottom: 60, 'center-side': 40, 'center-bottom': 24, 'col-top': 60, 'col-w': 460, 'col-pad-top': 80, 'col-pad': 48, 'main-top': 40,
     'name-gap': 14, 'title-h': 64, 'hint-h': 24, 'ways-gap': 12, 'ways-top': 10, 'way-y': 12, 'way-x': 26,
     'way-h': 24, 'way-r': 10, 'body-top': 70, 'tabs-gap': 22, 'tabs-below': 16, 'head-below': 14, 'head-h': 24,
-    'rail-gap': 16, 'rail-below': 30, 'card-gap': 8, 'name-h': 22, 'pic-r': 9, seen: 3,
+    'rail-gap': 16, 'rail-below': 30, 'card-gap': 4, 'name-h': 22, 'pic-r': 9, seen: 3, 'seen-gap': 6,
     'tor-h': 108, 'tor-pic': 192, 'tor-gap': 12, 'tor-x': 12, 'tor-r': 12, 'tor-bar': 3, hair: 1,
   } as const;
   /// Type sizes: not rounded, the rasterizer takes any size; their line boxes are lengths above.
@@ -80,6 +80,8 @@
   };
   /// How far a sample has been watched, in whole device pixels of its card.
   const seen = (i: number, of = cardW) => Math.round(of * SEEN[i] * dpr) / dpr;
+  /// How far one of the viewer's own has been watched, the same way.
+  const watched = (item: { pos: number; dur: number }) => (item.dur > 0 ? Math.round(cardW * Math.min(1, item.pos / item.dur) * dpr) / dpr : 0);
   const left = $derived(layout === 'columns');
 </script>
 
@@ -101,13 +103,18 @@
     {#each cards.slice(0, count) as item, i (i)}
       <div class="hp-card">
         {#if item}
-          <span class="hp-still"><Still {item} /></span>
+          <span class="hp-pic">
+            <span class="hp-still"><Still {item} /></span>
+            <span class="hp-seen"><span style="width: {watched(item)}px"></span></span>
+          </span>
           <span class="hp-cardname">{item.title ?? item.name}</span>
         {:else}
-          <span class="hp-sample" style={palette(i)}>
-            <span class="hp-sun"></span>
-            <span class="hp-hill"></span>
-            <span class="hp-seen" style="width: {seen(i)}px"></span>
+          <span class="hp-pic">
+            <span class="hp-sample" style={palette(i)}>
+              <span class="hp-sun"></span>
+              <span class="hp-hill"></span>
+            </span>
+            <span class="hp-seen"><span style="width: {seen(i)}px"></span></span>
           </span>
           <span class="hp-cardname">{t(FILMS[i])}</span>
         {/if}
@@ -337,12 +344,25 @@
     background: linear-gradient(180deg, var(--hill1), var(--hill2));
   }
 
+  /* The progress line under the picture, as the home's card has it (`StillBar`). */
+  .hp-pic {
+    display: flex;
+    flex-direction: column;
+    gap: var(--hp-seen-gap);
+  }
+
   .hp-seen {
-    position: absolute;
-    left: 0;
-    bottom: 0;
+    display: block;
     height: var(--hp-seen);
-    background: var(--accent-bar);
+    border-radius: var(--hp-seen);
+    overflow: hidden;
+    background: var(--line-hi);
+  }
+
+  .hp-seen > span {
+    display: block;
+    height: 100%;
+    background: var(--accent-hi);
   }
 
   .hp-cardname,

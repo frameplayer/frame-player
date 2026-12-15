@@ -14,6 +14,7 @@
   import Parts from '../Parts.svelte';
   import Glyph from './Glyph.svelte';
   import Still from './Still.svelte';
+  import StillBar from './StillBar.svelte';
   import { cardTip, leftLine } from './lines';
 
   interface Props {
@@ -59,7 +60,8 @@
     aria-label={group.missing ? t('start.locate_label', { name }) : `${name}, ${plainLine(line)}`}
     onclick={() => (group.missing ? onLocate(group) : onOpen(group))}
   >
-    <Still item={group.head} cover={coverSrc && cover ? { src: coverSrc, width: coverW, ask: cover.ask } : null} {segments} />
+    <Still item={group.head} cover={coverSrc && cover ? { src: coverSrc, width: coverW, ask: cover.ask } : null} />
+    <StillBar item={group.head} {segments} />
     <!-- The tip is on the caption: it answers "which one is this", asked by
          reading a name that was cut — and, under a title the lookup found, by the file's own name. -->
     <span class="rcard-text" data-tip={tip} data-tip-below>
@@ -134,9 +136,10 @@
     width: var(--w);
   }
 
+  /* Under the progress line (`StillBar`): 2px past its 5, which is drawn at 3. */
   .rcard-text {
     display: block;
-    margin-top: 6px;
+    margin-top: 2px;
   }
 
   /* The "…" stands at the end of this line. */

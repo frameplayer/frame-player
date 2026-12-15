@@ -32,6 +32,17 @@ describe('parseName', () => {
     expect(of('/Users/anna/Series/The.Show.2019.S01E02.mkv')).toMatchObject({ title: 'The Show', year: 2019, season: 1, episode: 2 });
   });
 
+  it('reads the years a series ran as its first year, and as a series', () => {
+    const run = { title: 'The Mentalist', year: 2008, season: null, episode: null, absolute: null, tv: true };
+    expect(parseName('The Mentalist 2008-2015 Complete Series 1080p', [], { bare: true })).toEqual(run);
+    expect(parseName('The.Mentalist.2008-2015.Complete.Series.WEB-DL', [], { bare: true })).toEqual(run);
+    expect(parseName('The Mentalist (2008–2015) [Complete]', [], { bare: true })).toEqual(run);
+    // An episode named only by its number takes the series from the torrent's name.
+    expect(parseName('s01e01.mkv', ['The Mentalist 2008-2015 Complete'])).toMatchObject({ title: 'The Mentalist', year: 2008, season: 1, episode: 1 });
+    // Backwards, or a year to come, is not a run: the ordinary reading of years.
+    expect(parseName('Show 2015-2008', [], { bare: true })).toMatchObject({ tv: false });
+  });
+
   it('reads an episode numbered through the series, and never a resolution as one', () => {
     expect(of('/Users/anna/Anime/[Group] Show - 137 [1080p].mkv')).toMatchObject({ title: 'Show', absolute: 137, season: null, tv: true });
     expect(of('/Users/anna/Anime/[Group] Show - 137 (1080p) [ABCD1234].mkv')).toMatchObject({ title: 'Show', absolute: 137 });

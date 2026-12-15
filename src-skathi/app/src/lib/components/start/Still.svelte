@@ -7,11 +7,10 @@
   /// moves nothing.
   ///
   /// A card the cover lookup found a title for has that title's poster in its top-left corner
-  /// (`cover`), over the frame, and a series' card has its bar in segments, one per episode of the
-  /// season (`segments`). A film's bar is the same bar in one piece, so every card of a rail matches.
+  /// (`cover`), over the frame. How far it was watched is not drawn here: it is a line under the frame
+  /// (`StillBar`), clear of the picture.
   import { isNetworkSource } from '$lib/player.svelte';
   import { notePosterFailed, notePosterOk, proxiedImage } from '$lib/catalog.svelte';
-  import type { Segment } from '$lib/covers/covers.svelte';
   import { linkHost, type RecentItem } from '$lib/recents';
   import { parseTorrentUrl } from '$lib/source';
   import Blurred from '$lib/components/Blurred.svelte';
@@ -22,16 +21,11 @@
     /// The poster in the corner: its address, its width in px, and whether it is only a question
     /// (shown fainter until the viewer says yes).
     cover?: { src: string; width: number; ask: boolean } | null;
-    /// The season's episodes as the bar's segments; null for one bar.
-    segments?: Segment[] | null;
   }
 
-  let { item, cover = null, segments = null }: Props = $props();
+  let { item, cover = null }: Props = $props();
 
   const torrent = $derived(parseTorrentUrl(item.path) !== null);
-  const done = $derived(item.dur > 0 ? Math.min(100, (item.pos / item.dur) * 100) : 0);
-  /// The bar's pieces: a season's episodes, or the one piece of this file.
-  const pieces = $derived<Segment[]>(segments?.length ? segments : done > 0 ? [{ fill: done / 100, dim: false }] : []);
 
   /// The corner poster again through the proxy after its CDN address failed (`proxiedImage`), as the
   /// torrent card's picture is; its loading is the catalog's evidence about the CDN.
@@ -94,13 +88,6 @@
       />
     </span>
   {/if}
-  {#if !item.missing && pieces.length}
-    <span class="still-bar">
-      {#each pieces as piece, i (i)}
-        <span class="still-seg" class:dim={piece.dim}><span style="width: {piece.fill * 100}%"></span></span>
-      {/each}
-    </span>
-  {/if}
 </span>
 
 <style>
@@ -120,8 +107,8 @@
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
-  /* Under the pointer (or the keyboard's focus) on the card, the frame comes closer and the progress
-     line thickens, as version 1's rail did. Never quite at scale 1: a picture on fractional
+  /* Under the pointer (or the keyboard's focus) on the card, the frame comes closer (and the progress
+     line under it thickens, `StillBar`), as version 1's rail did. Never quite at scale 1: a picture on fractional
      coordinates is snapped at an exact identity and not while scaled, which was a one-pixel jump at
      the end of the zoom back. */
   .still img {
@@ -208,53 +195,9 @@
     transform: none;
   }
 
-  /* Inside the frame, by its bottom edge: 5px drawn at 3, and the whole 5 under the pointer —
-     thickened with `scaleY` from its bottom edge, never with `height`, so nothing is laid out again.
-     One piece for a film, one per episode of the season for a series (2px apart), so every card of a
-     rail has the same bar. */
-  .still-bar {
-    position: absolute;
-    left: 8px;
-    right: 8px;
-    bottom: 7px;
-    height: 5px;
-    display: flex;
-    gap: 2px;
-    transform: scaleY(0.6);
-    transform-origin: bottom;
-    transition: transform 140ms ease;
-  }
-
-  .still-seg {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    border-radius: 1px;
-    /* Dark enough over any picture for every accent to be 3:1 on it. */
-    background: rgba(0, 0, 0, 0.8);
-  }
-
-  /* Not aired yet: the same track, fainter. */
-  .still-seg.dim {
-    opacity: 0.45;
-  }
-
-  :global(.card-open:hover) .still-bar,
-  :global(.card-open:focus-visible) .still-bar {
-    transform: none;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .still img,
-    .still-bar {
+    .still img {
       transition: none;
     }
-  }
-
-  .still-seg span {
-    display: block;
-    height: 100%;
-    background: var(--accent-hi);
   }
 </style>
