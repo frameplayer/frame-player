@@ -281,10 +281,12 @@ class Session {
   /// a session bumps it, and code that awaited anything compares it before acting — a start, a
   /// poll, a load or a failure that belongs to a session already replaced or ended does nothing.
   attempt = 0;
-  /// The number of the last audio switch inside a session: a switch overtaken by a newer one neither
-  /// loads nor records its copy, so replies that come back out of order never make an older switch's
-  /// bookkeeping drop the copy the receiver was given last.
+  /// The number of the last audio switch inside a session, and of the last one whose load the
+  /// receiver took. A switch overtaken before its load does not load; one whose load returns after a
+  /// newer switch's has (`switchLoaded` past it) lets its copy go, since the newer one is what is
+  /// served — and one that returns first is recorded, being served until the newer one loads.
   switchSeq = 0;
+  switchLoaded = 0;
   /// The attempt that last started a conversion, so one that was superseded stops its encoder
   /// only when nobody newer took the conversion over.
   convertAttempt = 0;

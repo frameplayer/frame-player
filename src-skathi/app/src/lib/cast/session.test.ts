@@ -764,6 +764,38 @@ describe('a sound track switched while the television plays a prepared copy', ()
     player.filename = null;
   });
 
+  it('a switch whose load lands while a newer one still prepares keeps its copy, which is served', async () => {
+    history.prefs = { enabled: true, excluded: ['/f'] };
+    player.filePath = '/f/film.mkv';
+    player.filename = 'film.mkv';
+    props['video-format'] = 'h264';
+    expect(await castCurrentFile(chromecast)).toBe(true);
+    session.castSrcPath = '/f/film.mkv';
+    session.sessionHls = null;
+    player.audioTracks = [track(1, 'English'), track(2, 'Russian'), track(3, 'French')];
+    let failC!: () => void;
+    vi.mocked(hostCast.castPrepare)
+      .mockResolvedValueOnce('/c/film-russian.mp4')
+      .mockImplementationOnce(() => new Promise((_, reject) => (failC = () => reject(new Error('ffmpeg failed')))));
+    let loadedB!: () => void;
+    vi.mocked(hostCast.castLoad).mockImplementationOnce(() => new Promise<void>((r) => (loadedB = () => r())));
+    vi.mocked(hostCast.castForgetPrepared).mockClear();
+    const b = castSwitchAudio(player.audioTracks[1]);
+    await settle();
+    // C begins while B's load is out, and is still preparing when B's load lands.
+    const c = castSwitchAudio(player.audioTracks[2]);
+    await settle();
+    loadedB();
+    await b;
+    expect(session.preparedPath).toBe('/c/film-russian.mp4');
+    failC();
+    await c;
+    // C never loaded: B is what the receiver plays, and it is still there.
+    expect(session.preparedPath).toBe('/c/film-russian.mp4');
+    expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
+    player.filename = null;
+  });
+
   it('a private MP4 copy is let go when an HLS session replaces this one during its load', async () => {
     history.prefs = { enabled: true, excluded: ['/f'] };
     player.filePath = '/f/film.mkv';

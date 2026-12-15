@@ -106,13 +106,15 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       if (progressive && prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
     }
-    // Another session or a newer switch took over while the copy was loaded: the copy is not this
-    // one's to record (the newer switch loads after it, so its copy is the one served), and a private
-    // one is let go now rather than left behind.
-    if (overtaken()) {
+    // Another session took over while the copy was loaded, or a newer switch's load has already
+    // landed (loads are taken in order, so it came after this one and is what is served): the copy
+    // is not this one's to record, and a private one is let go. A newer switch still preparing does
+    // not count — until it loads, this copy is the one on the receiver.
+    if (!cast.active || session.attempt !== mine || session.switchLoaded > turn) {
       if (progressive) dropPrepared(prepared, hidden);
       return;
     }
+    session.switchLoaded = turn;
     // The predecessor is read now, at the commit, not before the waits: a switch that overlapped
     // this one may have recorded its own copy since. A private one it replaces is let go.
     if (progressive) recordPrepared(prepared, hidden);

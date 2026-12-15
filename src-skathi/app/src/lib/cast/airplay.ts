@@ -255,10 +255,12 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       if (prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
     }
-    if (overtaken()) {
+    // A newer switch still preparing does not count: until it replaces this, this copy is served.
+    if (!cast.active || session.attempt !== mine || session.switchLoaded > turn) {
       dropPrepared(prepared, hidden);
       return;
     }
+    session.switchLoaded = turn;
     recordPrepared(prepared, hidden);
     showOsd(label);
   } catch (e) {
