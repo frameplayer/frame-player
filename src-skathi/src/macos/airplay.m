@@ -29,7 +29,9 @@ static AVPlayer *g_player;
 static AVRoutePickerView *g_picker;
 static FPAirPlayDelegate *g_delegate;
 static AVRouteDetector *g_detector;
-static CFAbsoluteTime g_closed_at = -1;
+// When the system's list closed, on the system's uptime (monotonic: a change of the wall clock does
+// not move the grace period); -1 while it is open or has never been.
+static NSTimeInterval g_closed_at = -1;
 static BOOL g_log;
 
 @implementation FPAirPlayDelegate
@@ -39,7 +41,7 @@ static BOOL g_log;
 }
 - (void)routePickerViewDidEndPresentingRoutes:(AVRoutePickerView *)picker {
     if (g_log) NSLog(@"[airplay] the system's list closed");
-    g_closed_at = CFAbsoluteTimeGetCurrent();
+    g_closed_at = NSProcessInfo.processInfo.systemUptime;
     // An invisible view still takes clicks; once the list is gone it must not sit over the page.
     picker.hidden = YES;
 }
@@ -145,7 +147,7 @@ int fpui_airplay_open(const char *url, double position, double x, double y, doub
 
 void fpui_airplay_snapshot(FpAirPlaySnapshot *s) {
     memset(s, 0, sizeof *s);
-    s->closed_for = g_closed_at < 0 ? -1 : CFAbsoluteTimeGetCurrent() - g_closed_at;
+    s->closed_for = g_closed_at < 0 ? -1 : NSProcessInfo.processInfo.systemUptime - g_closed_at;
     if (!g_player) return;
     AVPlayerItem *item = g_player.currentItem;
     s->session = 1;
