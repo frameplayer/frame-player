@@ -60,8 +60,8 @@ export interface Subject {
   dur: number;
   origin?: CatalogOrigin;
   parsed: ParsedName | null;
-  /// Where an older reading of the name filed it, when that differs (`adoptFormer`): a sibling
-  /// season's "Don't look up" may still be filed under it (`seriesOff`).
+  /// Where an older reading of the name filed it, when that differs (`adoptFormer`): a "Don't look
+  /// up" may still be filed there (`formerOff`), a sibling season's too (`seriesOff`).
   former?: string;
 }
 
@@ -459,7 +459,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   if (force ? !speakable(s) : !lookable(s)) return;
   const old = readCovers()[s.scope];
   // "Don't look up for this" holds for a forced lookup too: it was queued before the viewer said so.
-  if (old?.state === 'off' || seriesOff(s.scope, s.former)) return;
+  if (old?.state === 'off' || formerOff(s) || seriesOff(s.scope, s.former)) return;
   const season = seasonWanted(s);
   // Found long enough ago to be read again: by the id it was found to be.
   const renew = !force && dueRenewal(old) ? { kind: old!.kind!, id: old!.id! } : null;
@@ -478,7 +478,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   if (!ready) return;
   // Before every request: the work is let go once its scope is erased or turned off.
   const check = () => {
-    if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || seriesOff(s.scope, s.former)) throw new Dropped();
+    if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || formerOff(s) || seriesOff(s.scope, s.former)) throw new Dropped();
   };
   if (missing !== null) {
     return await withBusy(s, async () => {
@@ -523,6 +523,20 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
       return { ...matchEntry(verdict.details, { posterOnly: verdict.state === 'match' && verdict.posterOnly }, now), state: verdict.state };
     });
   });
+}
+
+/**
+ * Where an older reading filed this card alone: its own file's key, or a local series' title in its
+ * folder; not a torrent's own place, which the torrent's card owns and this card may not take back.
+ */
+function ownFormer(s: Subject): string | null {
+  return s.former && (s.former === s.source || !s.former.startsWith('torrent:')) ? s.former : null;
+}
+
+/** "Don't look up", said where an older reading filed this card: it holds where the copy could not be made. */
+function formerOff(s: Subject): boolean {
+  const former = ownFormer(s);
+  return !!former && readCovers()[former]?.state === 'off';
 }
 
 /**
@@ -719,7 +733,7 @@ export function noteSubtitleMatch(path: string, dur: number, hit: { hash_match: 
   const old = readCovers()[subject.scope];
   const named = { kind: series ? ('tv' as const) : ('movie' as const), id };
   // What the viewer said: sure already, not to be looked up, or not this title ("Wrong cover").
-  if (old?.sure || old?.state === 'off' || seriesOff(subject.scope, subject.former) || old?.rejected?.includes(candidateKey(named))) return;
+  if (old?.sure || old?.state === 'off' || formerOff(subject) || seriesOff(subject.scope, subject.former) || old?.rejected?.includes(candidateKey(named))) return;
   exact.set(subject.scope, named);
   if (coversOn()) enqueue(subject, true);
 }
@@ -788,6 +802,9 @@ export function stopLookingUp(scope: string, off: boolean) {
 /** "Look up a cover again", after "Don't look up": the mark goes and the subject is looked up as new. */
 export function lookAgain(s: Subject) {
   writeCover(s.scope, (old) => (old?.rejected?.length ? { ts: 0, state: 'none', rejected: old.rejected } : null));
+  // And where an older reading filed the same mark for this card alone, or it would still hold.
+  const former = ownFormer(s);
+  if (former) writeCover(former, (old) => (old?.state === 'off' ? null : (old ?? null)));
   failed.delete(s.scope);
   covers.rev++;
   enqueue(s, false);

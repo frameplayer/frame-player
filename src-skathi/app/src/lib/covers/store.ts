@@ -80,27 +80,17 @@ export function scopeOf(source: { id: string; path: string }, parsed: ParsedName
 }
 
 /**
- * An entry filed where an older reading of names put it, moved to where it is read now: a series'
- * years once left "The Mentalist 2008" as its title, and its scope (a viewer's "Don't look up", a
- * title found by hand, what was rejected) would be lost with the new title. Into an empty place it
- * moves whole; onto an entry already there, its "Don't look up" and its rejections are kept and the
- * rest goes, so the old place blocks nothing the viewer later takes back. One write, the old place
- * gone in it, so the store's limit counts the pair as one. Nothing about a private scope.
+ * An entry filed where an older reading of names put it, copied to where it is read now: a series'
+ * years once left "The Mentalist 2008" as its title, and what was stored under it (a viewer's "Don't
+ * look up", a title found by hand, what was rejected) would be lost with the new title. Copied as it
+ * is, its time included, and only into an empty place; the old place stays, since another card (a
+ * torrent's own) may still read it. Nothing about a private scope (`writeCover`).
  */
 export function adoptFormer(scope: string, former: string): void {
-  if (former === scope || !readCovers()[former] || !keptScope(scope) || !keptScope(former)) return;
-  rewrite((map) => {
-    const old = map[former];
-    if (!old) return;
-    delete map[former];
-    const now = map[scope];
-    if (!now) {
-      map[scope] = old;
-      return;
-    }
-    const rejected = [...new Set([...(now.rejected ?? []), ...(old.rejected ?? [])])];
-    map[scope] = old.state === 'off' ? { ts: Date.now(), state: 'off', ...(rejected.length && { rejected }) } : { ...now, ...(rejected.length && { rejected }) };
-  });
+  if (former === scope) return;
+  const map = readCovers();
+  const entry = map[former];
+  if (entry && !map[scope]) writeCover(scope, () => entry);
 }
 
 /** The identity an entry is filed under, for the privacy rules: the part before the title. */
@@ -142,18 +132,11 @@ export function keptScope(scope: string): boolean {
  */
 export function writeCover(scope: string, change: (old: CoverEntry | undefined) => CoverEntry | null): boolean {
   if (!keptScope(scope)) return false;
-  return rewrite((map) => {
+  try {
+    const map = { ...readCovers() };
     const next = change(map[scope]);
     if (next) map[scope] = next;
     else delete map[scope];
-  });
-}
-
-/** The store changed in one write, its limit applied after the change; whether it was written. */
-function rewrite(change: (map: Record<string, CoverEntry>) => void): boolean {
-  try {
-    const map = { ...readCovers() };
-    change(map);
     const keys = Object.keys(map);
     if (keys.length > LIMIT) {
       keys.sort((a, b) => map[a].ts - map[b].ts);

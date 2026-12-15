@@ -273,7 +273,7 @@ describe('a name read differently now', () => {
     const item = { id: path, path, dur: 2700 };
     const s = covers.subjectOfItem(item);
     expect(s.scope).toBe('/videos/the mentalist 2008-2015\nthe mentalist');
-    expect(readCovers()).toEqual({ [s.scope]: { ts: 1, state: 'off', rejected: ['tv:7'] } });
+    expect(readCovers()).toEqual({ [former]: { ts: 1, state: 'off', rejected: ['tv:7'] }, [s.scope]: { ts: 1, state: 'off', rejected: ['tv:7'] } });
     // "Don't look up" still holds: the start screen's backfill sends nothing about it.
     h.recent.push(item);
     covers.backfillCovers();
@@ -296,23 +296,28 @@ describe('a name read differently now', () => {
     expect(readCovers()).toEqual({ [off]: { ts: 1, state: 'off' } });
   });
 
-  it('keeps the former place’s "Don’t look up" over an entry the new title has, and "Look up again" takes it', async () => {
-    const path = '/Videos/The Mentalist 2008-2015/s01e01.mkv';
-    const former = '/videos/the mentalist 2008-2015\nthe mentalist 2008';
-    const scope = '/videos/the mentalist 2008-2015\nthe mentalist';
+  it('holds the former place’s "Don’t look up" over an entry the new title has, until "Look up again"', async () => {
+    // A file of its own once, now a series' (`tv`): its old key was the file.
+    const path = '/Videos/The Mentalist 2008-2015 Complete.mkv';
+    const former = path;
+    const scope = '/videos\nthe mentalist';
     const item = { id: path, path, dur: 2700 };
-    localStorage.setItem(
-      'frameplayer.covers',
-      JSON.stringify({ [former]: { ts: 1, state: 'off', rejected: ['tv:7'] }, [scope]: { ts: 2, state: 'none', pv: 1, rejected: ['tv:8'] } }),
-    );
+    // A "nothing found" long expired: looked up again, but for the former place's mark.
+    const both = { [former]: { ts: 1, state: 'off' }, [scope]: { ts: 2, state: 'none', pv: 1 } };
+    localStorage.setItem('frameplayer.covers', JSON.stringify(both));
     const s = covers.subjectOfItem(item);
-    expect(Object.keys(readCovers())).toEqual([scope]);
-    expect(readCovers()[scope]).toMatchObject({ state: 'off', rejected: ['tv:8', 'tv:7'] });
-    search.mockResolvedValue({ results: [] } as never);
+    expect(readCovers()).toEqual(both);
+    h.recent.push(item);
+    covers.backfillCovers();
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+    search.mockResolvedValue([]);
     covers.lookAgain(s);
     await settle();
     expect(search).toHaveBeenCalled();
     expect(readCovers()[former]).toBeUndefined();
+    expect(readCovers()[scope]).toMatchObject({ state: 'none', pv: 1 });
+    expect(Date.now() - readCovers()[scope].ts).toBeLessThan(60_000);
   });
 
   it('keeps a torrent file’s "Don’t look up" when its name now reads as a series', async () => {
@@ -321,24 +326,11 @@ describe('a name read differently now', () => {
     localStorage.setItem('frameplayer.covers', JSON.stringify({ [id]: { ts: 1, state: 'off' } }));
     const s = covers.subjectOfItem(item);
     expect(s.scope).not.toBe(id);
-    expect(readCovers()).toEqual({ [s.scope]: { ts: 1, state: 'off' } });
+    expect(readCovers()).toEqual({ [id]: { ts: 1, state: 'off' }, [s.scope]: { ts: 1, state: 'off' } });
     h.recent.push(item);
     covers.backfillCovers();
     await settle();
     expect(search).not.toHaveBeenCalled();
-  });
-
-  it('moves an entry at the store’s limit without losing another', () => {
-    const path = '/Videos/The Mentalist 2008-2015/s01e01.mkv';
-    const former = '/videos/the mentalist 2008-2015\nthe mentalist 2008';
-    const full: Record<string, object> = { [former]: { ts: 5, state: 'off' } };
-    for (let i = 0; i < 599; i++) full[`/f/${i}.mkv`] = { ts: i === 0 ? 1 : 10 + i, state: 'none', pv: 1 };
-    localStorage.setItem('frameplayer.covers', JSON.stringify(full));
-    covers.subjectOfItem({ id: path, path, dur: 2700 });
-    const kept = readCovers();
-    expect(Object.keys(kept)).toHaveLength(600);
-    expect(kept['/f/0.mkv']).toBeDefined();
-    expect(kept['/videos/the mentalist 2008-2015\nthe mentalist']).toMatchObject({ state: 'off' });
   });
 });
 
