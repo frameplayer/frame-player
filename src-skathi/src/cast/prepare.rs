@@ -443,7 +443,18 @@ pub(crate) fn run_ffmpeg_job(
 
     // Parked in the service so `cast_prepare_cancel` can kill it.
     let job = service.jobs.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-    let displaced = service.prepare.lock().unwrap_or_else(|p| p.into_inner()).replace((job, child));
+    let displaced = {
+        let mut parked = service.prepare.lock().unwrap_or_else(|p| p.into_inner());
+        // A cancel since the check above: this attempt is stale, and it ends its own child rather
+        // than displace one a start after the cancel parked there.
+        if canceled() {
+            drop(parked);
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("canceled".into());
+        }
+        parked.replace((job, child))
+    };
     if let Some((_, mut old)) = displaced {
         let _ = old.kill();
         let _ = old.wait();
