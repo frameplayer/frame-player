@@ -335,7 +335,7 @@ async fn the_growing_stream_follows_the_encoder_to_its_end() {
     let conversion = convert::by_hand(&cast);
     let path = conversion.info.path.clone();
     append(&path, &full[..5000]);
-    let url = crate::cast::serve_conversion(&cast, loopback, conversion.clone(), "video/mp2t").await.unwrap();
+    let url = crate::cast::serve_conversion(&cast, loopback, conversion.clone(), "video/mp2t", || true).await.unwrap();
 
     // What exists, and no length yet.
     let (status, range, body) = ranged(&client, &url, 1000).await;
@@ -400,8 +400,8 @@ async fn the_growing_stream_follows_the_encoder_to_its_end() {
     let stale = conversion;
     let conversion = convert::by_hand(&cast);
     append(&conversion.info.path, &full[..5000]);
-    assert_eq!(crate::cast::serve_conversion(&cast, loopback, stale, "video/mp2t").await.unwrap_err(), "canceled");
-    let url = crate::cast::serve_conversion(&cast, loopback, conversion.clone(), "video/mp2t").await.unwrap();
+    assert_eq!(crate::cast::serve_conversion(&cast, loopback, stale, "video/mp2t", || true).await.unwrap_err(), "canceled");
+    let url = crate::cast::serve_conversion(&cast, loopback, conversion.clone(), "video/mp2t", || true).await.unwrap();
     let res = client.get(&url).send().await.unwrap();
     assert_eq!(res.status().as_u16(), 200);
     let mut stream = res.bytes_stream();

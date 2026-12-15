@@ -609,11 +609,13 @@ pub(crate) async fn serve_conversion(
     device_ip: IpAddr,
     conversion: Arc<super::convert::Conversion>,
     mime: &'static str,
+    still: impl Fn() -> bool,
 ) -> Result<String, String> {
     use super::convert::{Target, PLAYLIST, STREAM};
     // A listener bound for a conversion a newer start has replaced meanwhile does not take the
-    // newer one's place: see `commit_server`.
-    let wanted = || super::convert::current(service).is_some_and(|c| Arc::ptr_eq(&c, &conversion));
+    // newer one's place: see `commit_server`. Nor does one for a load the caller no longer wants
+    // (`still`: a newer load, a disconnect), asked under the same lock and so never a lock itself.
+    let wanted = || still() && super::convert::current(service).is_some_and(|c| Arc::ptr_eq(&c, &conversion));
     let (ip, port, shared) = ensure_server_for(service, device_ip, wanted).await?;
     let token = format!("{:032x}", rand::random::<u128>());
     let hls = conversion.info.target == Target::Hls;
@@ -625,15 +627,21 @@ pub(crate) async fn serve_conversion(
     // Registered only while it is still the current conversion: one a newer start replaced while
     // the server was being bound (its directory already gone) must not take the newer one's place.
     let owner = conversion.clone();
-    super::convert::while_current(service, &owner, || {
+    let registered = super::convert::while_current(service, &owner, || {
+        if !still() {
+            return false;
+        }
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         *reg = Some(Registered { token: token.clone(), path, mime, dir: hls, caption: None, torrent: None });
         *shared.live.lock().unwrap_or_else(|p| p.into_inner()) = Some((token, conversion));
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
         shared.remote_hits.store(0, Ordering::Relaxed);
-    })
-    .ok_or("canceled")?;
+        true
+    });
+    if registered != Some(true) {
+        return Err("canceled".into());
+    }
     Ok(url)
 }
 

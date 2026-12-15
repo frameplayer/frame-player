@@ -353,6 +353,26 @@ async fn a_disconnect_supersedes_a_torrent_on_its_way() {
     assert!(service.lock().server.is_none(), "a listener outlived the session");
 }
 
+/// A conversion's registration the caller no longer wants (a newer load asked for, a disconnect)
+/// installs no listener of its own: the one serving the newer load stays up, and serves.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unwanted_conversion_does_not_replace_the_listener() {
+    let dir = scratch("conversion-unwanted");
+    let file = dir.join("a.mp4");
+    blob(&file, 2000);
+    let service = CastService::with_cache(dir.join("cache"));
+    let newer = serve_one_file(&service, "127.0.0.1".parse().unwrap(), &file, false, None).await.unwrap();
+    let conversion = convert::by_hand_for(&service, convert::Target::Hls);
+    // Another address, so the commit would replace the listener if it were let.
+    let other: IpAddr = "::1".parse().unwrap();
+    let refused = serve_conversion(&service, other, conversion, "application/x-mpegURL", || false).await;
+    assert_eq!(refused.unwrap_err(), "canceled");
+    assert_eq!(fetch("GET", &newer, None, &[]).await.status, 200);
+    release_server(&service);
+    convert::stop(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A load waiting for the turn takes its listener only once it has it: the load ahead may let go of
 /// the listener on its way out, and a URL taken before that would name one that is stopped.
 #[tokio::test(flavor = "multi_thread")]

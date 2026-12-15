@@ -433,7 +433,10 @@ pub async fn load_converted(service: &Arc<CastService>, position: f64, title: Op
     if !service.newest_load(ticket) {
         return Err(SUPERSEDED.into());
     }
-    let url = serve_conversion(service, device_ip, conversion.clone(), "application/x-mpegURL").await?;
+    // Committed and registered only while this is the newest load, which a disconnect is not.
+    let url = serve_conversion(service, device_ip, conversion.clone(), "application/x-mpegURL", || service.newest_load(ticket))
+        .await
+        .map_err(|e| if service.newest_load(ticket) { e } else { SUPERSEDED.into() })?;
     let current = service.lock().session.as_ref().is_some_and(|s| s.cmd_tx.same_channel(&cmd_tx));
     if !current {
         // What this load registered, and only that: the token is the URL's segment after `/c/`.

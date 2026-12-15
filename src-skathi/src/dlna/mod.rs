@@ -575,7 +575,7 @@ pub async fn load_converted(
     let ip: std::net::IpAddr = ip.parse().map_err(|_| "bad device address".to_string())?;
     let mime = ts_mime(&advertised);
     let left = (conversion.info.duration - conversion.info.start).max(1.0);
-    let url = crate::cast::serve_conversion(cast_service, ip, conversion, mime).await?;
+    let url = crate::cast::serve_conversion(cast_service, ip, conversion, mime, || service.newest_load(ticket)).await?;
     let title = if hidden { None } else { title };
     let loaded = avtransport::load_url(service, ticket, &control, url, mime.to_string(), 0, Some(left), 0.0, title, None, true).await;
     if loaded.is_err() && service.inner.lock().unwrap_or_else(|p| p.into_inner()).session.is_none() {
