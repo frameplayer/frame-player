@@ -288,6 +288,30 @@ async fn an_unanswered_load_fails_at_its_deadline() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A switch's LOAD that times out while the previous media goes on playing: the receiver's statuses
+/// of that media do not cover the timeout before the page reads it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_timed_out_switch_stays_failed_under_the_old_medias_status() {
+    let dir = scratch("silent-switch");
+    let file = dir.join("a.mp4");
+    blob(&file, 2000);
+    let path = file.to_string_lossy().into_owned();
+    let tv = fake::start(Fault::SilentSwitch).await;
+    let service = CastService::with_cache(dir.join("cache"));
+    service.load_deadline_ms.store(800, std::sync::atomic::Ordering::Relaxed);
+    connect(&service, tv.device()).unwrap();
+    load(&service, path.clone(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, "playing").await;
+    load(&service, path.clone(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, "error").await;
+    // The media poll runs every second: two of its answers about the first media arrive here.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(status(&service).state, "error");
+    assert_eq!(status(&service).error.as_deref(), Some("load_timeout"));
+    disconnect(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A load and the end of its session, in either order, leave no server behind.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_load_that_lost_its_session_leaves_no_server() {

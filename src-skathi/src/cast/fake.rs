@@ -42,6 +42,9 @@ pub(crate) enum Fault {
     /// LOAD is never answered and nothing is fetched, while the heartbeat goes on: after the LOAD
     /// the receiver pings, and pings again a moment after each answer.
     Silent,
+    /// The first LOAD plays; every later one is never answered, and the first media goes on
+    /// playing and answering the polls.
+    SilentSwitch,
 }
 
 /// One request the receiver made of the URL it was given.
@@ -292,6 +295,7 @@ async fn serve(stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, f
                 let url = payload["media"]["contentId"].as_str().unwrap_or("").to_string();
                 match fault {
                     Fault::Silent => send(&mut wr, "receiver-0", NS_HEARTBEAT, json!({ "type": "PING" })).await,
+                    Fault::SilentSwitch if p.url.is_some() => true,
                     Fault::Load => {
                         send(&mut wr, TRANSPORT, NS_MEDIA, json!({ "type": "LOAD_FAILED", "requestId": request })).await
                     }

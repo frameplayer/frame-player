@@ -346,6 +346,10 @@ pub(super) struct Pump {
     pub(super) load_deadline: Option<tokio::time::Instant>,
     /// `LOAD_DEADLINE`, or a test's shorter one.
     pub(super) load_timeout: Duration,
+    /// A LOAD missed its deadline: the `load_timeout` stands until a newer LOAD, and no status of
+    /// the media it was meant to replace (still playing on the receiver) may cover it before the
+    /// page has read it and handed playback back.
+    pub(super) timed_out: bool,
 }
 
 impl Pump {
@@ -405,6 +409,7 @@ impl Pump {
         eprintln!("[cast] LOAD unanswered for {} s", self.load_timeout.as_secs());
         self.load_request = None;
         self.load_deadline = None;
+        self.timed_out = true;
         set_status(&self.status, |s| {
             s.state = "error".into();
             s.error = Some("load_timeout".into());
@@ -424,8 +429,9 @@ impl Pump {
         };
         let id = self.next_id();
         self.load_request = Some(id);
-        // A newer LOAD supersedes the older one's deadline with its own.
+        // A newer LOAD supersedes the older one's deadline with its own, and a timeout before it.
         self.load_deadline = Some(tokio::time::Instant::now() + self.load_timeout);
+        self.timed_out = false;
         let mut media = json!({
             "contentId": url,
             "streamType": "BUFFERED",
@@ -652,6 +658,11 @@ impl Pump {
             },
             NS_MEDIA => match kind {
                 "MEDIA_STATUS" => {
+                    // After a timeout the receiver still reports the media it kept playing: the
+                    // failure stands until the page has acted on it.
+                    if self.timed_out {
+                        return Ok(false);
+                    }
                     let Some(entry) = payload["status"].as_array().and_then(|a| a.first()) else {
                         return Ok(false);
                     };
@@ -816,6 +827,7 @@ pub(super) async fn run_session(
         load_request: None,
         load_deadline: None,
         load_timeout,
+        timed_out: false,
     };
 
     // The platform handshake: CONNECT to the platform receiver, ask it what is
@@ -960,6 +972,7 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
         load_request: None,
         load_deadline: None,
         load_timeout: LOAD_DEADLINE,
+        timed_out: false,
     };
     pump.send(NS_CONNECTION, RECEIVER_ID, json!({ "type": "CONNECT" }))
         .await?;
