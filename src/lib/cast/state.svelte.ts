@@ -8,6 +8,7 @@
 import type { PictureKind } from '../airplay-choice';
 import type { Admitted } from './admission';
 import type { SoundShape } from './sound';
+import type { Track } from '../player.svelte';
 
 export interface CastDevice {
   id: string;
@@ -93,8 +94,9 @@ export type DeviceKind = 'tv' | 'box' | 'speaker';
 export type CastVerdict =
   | { kind: 'direct'; transcodeAudio: boolean }
   /// `sound`: a sound file, copied or re-encoded into a container of its own (`sound.ts`) rather
-  /// than repacked as a film.
-  | { kind: 'prepare'; transcodeAudio: boolean; sound?: SoundShape }
+  /// than repacked as a film; `track` is the one that plan was made for, so the copy is of it even
+  /// when the viewer picks another while the copy is being started.
+  | { kind: 'prepare'; transcodeAudio: boolean; sound?: SoundShape; track?: Track }
   | { kind: 'refuse'; reason: string };
 
 class Cast {

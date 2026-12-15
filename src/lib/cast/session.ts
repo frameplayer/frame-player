@@ -202,13 +202,15 @@ export async function castCurrentFile(
   if (session.sessionHls || plan.kind === 'prepare') {
     cast.state = 'preparing';
     try {
-      const { audioIndex, channels } = await selectedAudioParams();
-      if (!current(a)) return abandon(a);
-      castPath = session.sessionHls
-        ? await prepareHls(src, verdict.transcodeAudio, audioIndex, channels, session.sessionHls === 'fmp4')
-        : sound
-          ? await prepareSound(src, sound)
+      // A sound copy is of the track its plan was made for, with nothing awaited in between.
+      if (sound && !session.sessionHls) castPath = await prepareSound(src, sound, plan.kind === 'prepare' ? plan.track : undefined);
+      else {
+        const { audioIndex, channels } = await selectedAudioParams();
+        if (!current(a)) return abandon(a);
+        castPath = session.sessionHls
+          ? await prepareHls(src, verdict.transcodeAudio, audioIndex, channels, session.sessionHls === 'fmp4')
           : await prepareForCast(src, verdict.transcodeAudio, audioIndex, channels);
+      }
     } catch (e) {
       console.warn('cast prepare failed:', e);
       // Canceled by an endCast from elsewhere — that path already spoke.
