@@ -152,6 +152,23 @@ it('is ended by what began it: the key does not end a held press', () => {
   expect(speeds()).toEqual([2, 1]);
 });
 
+it('does not end a later hold by the release of one a chosen speed had ended', () => {
+  onKeydown(key('Backslash'));
+  setSpeed(1.5);
+  player.speed = 1.5;
+  onVideoPointerDown(pointer());
+  vi.advanceTimersByTime(500);
+  onKeyup(key('Backslash'));
+  expect(speeds()).toEqual([2, 1.5, 2]);
+  setSpeed(1.25);
+  player.speed = 1.25;
+  onKeydown(key('Backslash'));
+  onVideoPointerUp(pointer());
+  expect(speeds()).toEqual([2, 1.5, 2, 1.25, 2]);
+  onKeyup(key('Backslash'));
+  expect(speeds()).toEqual([2, 1.5, 2, 1.25, 2, 1.25]);
+});
+
 it('ends with a modifier of its own chord only', () => {
   assign('speed_hold', 'ctrl+Backslash');
   onKeydown({ ...key('Backslash'), ctrlKey: true } as KeyboardEvent);

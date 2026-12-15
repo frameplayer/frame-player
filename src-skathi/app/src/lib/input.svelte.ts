@@ -48,6 +48,7 @@ import {
   setSpeed,
   showTime,
   stepSpeed,
+  type SpeedHold,
   nudgeVolume,
   playback,
   refusedBySession,
@@ -130,8 +131,7 @@ export function initInput(): () => void {
   // A key or a button let go in another window is never heard of here.
   const onBlur = () => {
     endHold();
-    heldChord = null;
-    releaseSpeed();
+    endKeyHold();
   };
   window.addEventListener('focus', onFocus);
   window.addEventListener('blur', onBlur);
@@ -183,7 +183,7 @@ let panLast: { x: number; y: number } | null = null;
 /// than this it is a click, and moved further than a click may be it is a drag or a pan.
 const HOLD_MS = 500;
 let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
-let holding = false;
+let pressHold: SpeedHold | null = null;
 
 function armHold(e: PointerEvent) {
   endHold();
@@ -194,8 +194,8 @@ function armHold(e: PointerEvent) {
   const { pointerId, clientX: x, clientY: y } = e;
   const timer = setTimeout(() => {
     hold = null;
-    if (!holdSpeed()) return;
-    holding = true;
+    pressHold = holdSpeed();
+    if (!pressHold) return;
     suppressNextClick = true;
     // From here the hand may shake: neither the window nor a zoomed picture moves with it.
     videoDragStart = null;
@@ -215,15 +215,20 @@ function disarmHold() {
 /// The press is over: let go, taken away by the system, or the window lost the keyboard.
 export function endHold() {
   disarmHold();
-  if (!holding) return;
-  holding = false;
-  releaseSpeed();
+  releaseSpeed(pressHold);
+  pressHold = null;
 }
 
 /// The chord that holds the speed, until it comes up. Only one that took it: a key pressed while the
 /// picture holds it must not end that by coming up.
 let heldChord: string | null = null;
-let keyTookHold = false;
+let keyHold: SpeedHold | null = null;
+
+function endKeyHold() {
+  heldChord = null;
+  releaseSpeed(keyHold);
+  keyHold = null;
+}
 
 const MODIFIERS: Record<string, string> = { Control: 'ctrl+', Alt: 'alt+', Shift: 'shift+', Meta: 'meta+' };
 
@@ -233,8 +238,7 @@ export function onKeyup(e: KeyboardEvent) {
   if (heldChord === null) return;
   const modifier = MODIFIERS[e.code.replace(/(Left|Right)$/, '')];
   if (e.code !== codeOf(heldChord) && !(modifier && heldChord.includes(modifier))) return;
-  heldChord = null;
-  releaseSpeed();
+  endKeyHold();
 }
 
 /// The pending single-click toggle while casting, if any.
@@ -685,7 +689,7 @@ export function runAction(id: ActionId) {
     case 'speed_down': stepSpeed(-1); break;
     case 'speed_up': stepSpeed(1); break;
     case 'speed_reset': setSpeed(1); break;
-    case 'speed_hold': keyTookHold = holdSpeed(); break;
+    case 'speed_hold': keyHold = holdSpeed() ?? keyHold; break;
     case 'loop': cycleLoop(); break;
     case 'ab_loop': cycleAbLoop(); break;
     case 'ab_clear': clearAbLoop(); break;
@@ -844,9 +848,9 @@ export function onKeydown(e: KeyboardEvent) {
     // moment keys became movable: Ctrl+= is the webview's zoom whichever
     // action a viewer puts on it, and Space scrolls whatever it lands on.
     e.preventDefault();
-    keyTookHold = false;
+    const before = keyHold;
     runAction(action.id);
-    if (keyTookHold) heldChord = chordOf(e);
+    if (keyHold !== before) heldChord = chordOf(e);
     // `quiet` rides on the action rather than on the key, because "already
     // has a popup of its own" is a fact about what happens, not about which
     // button was pressed.

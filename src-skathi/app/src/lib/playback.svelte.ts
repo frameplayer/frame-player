@@ -585,7 +585,8 @@ export function setSpeed(value: number) {
 const HOLD_SPEED = 2;
 
 /// The speed to go back to when the hold ends, and the popup that says it is on.
-let held: { base: number; fast: number; osd: number } | null = null;
+export type SpeedHold = { base: number; fast: number; osd: number };
+let held: SpeedHold | null = null;
 
 /// The last hold, for as long as mpv's report of the speed it went back to may still be on its way:
 /// a second hold right after it would take the mirror's old 2× for the viewer's own speed.
@@ -594,25 +595,26 @@ const REPORT_MS = 1000;
 
 /**
  * Play faster until `releaseSpeed`. Already at 2× or above it, one rung more, or holding would slow
- * the film down. Answers whether it took: not while paused (there is nothing to skim), casting, or in
+ * the film down. Answers the hold, which is what `releaseSpeed` ends, or null: not while paused (there is nothing to skim), casting, or in
  * a room, whose speed is everybody's.
  */
-export function holdSpeed(): boolean {
-  if (held || !player.hasFile || playback.paused || !playback.can.speed || wire.shared) return false;
+export function holdSpeed(): SpeedHold | null {
+  if (held || !player.hasFile || playback.paused || !playback.can.speed || wire.shared) return null;
   const late = released && player.speed === released.fast && performance.now() - released.at < REPORT_MS;
   const base = late ? released!.base : player.speed || 1;
   const fast = base < HOLD_SPEED ? HOLD_SPEED : nextSpeed(base, 1);
-  if (fast <= base) return false;
+  if (fast <= base) return null;
   applySpeed(fast);
   showOsd(t('osd.speed', { value: fast }), { sticky: true });
   held = { base, fast, osd: osdSeq() };
-  return true;
+  return held;
 }
 
-/// Back to the speed from before the hold; a room joined meanwhile has its own.
-export function releaseSpeed() {
-  if (!held) return;
-  const { base, fast, osd } = held;
+/// Back to the speed from before the hold; a room joined meanwhile has its own. A hold that a chosen
+/// speed has ended already is nothing to end, whoever holds it now.
+export function releaseSpeed(hold: SpeedHold | null) {
+  if (!hold || hold !== held) return;
+  const { base, fast, osd } = hold;
   held = null;
   released = { base, fast, at: performance.now() };
   applySpeed(wire.shared ? wire.timeline.speed || 1 : base);
