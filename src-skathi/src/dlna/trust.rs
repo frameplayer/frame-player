@@ -18,13 +18,22 @@
 //!   answers (any port: the renderer's own other port is still the renderer), and never more
 //!   than a few times.
 //!
-//! A test's renderer is on loopback, so a test build allows loopback ([`LOOPBACK_ALLOWED`]); the
+//! A test's renderer is on loopback, and so is a development run's under `FPUI_CAST_DEVICES` (the
+//! tests' renderers, named in a file; no discovery runs then, and the file's rows are held to
+//! loopback by `cast::listed_devices`). So loopback is allowed in a test build, and in a run whose
+//! devices file names a DLNA renderer ([`loopback_allowed`]) — never in a run that discovers; the
 //! pure decision ([`ip_allowed`]) takes it as an argument and is tested both ways.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-/// Loopback is a test's renderer and nothing else.
-pub(super) const LOOPBACK_ALLOWED: bool = cfg!(test);
+/// Loopback is a test's renderer, or the one a devices file names, and nothing else.
+pub(super) fn loopback_allowed() -> bool {
+    static LISTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(test)
+        || *LISTED.get_or_init(|| {
+            crate::cast::listed_devices().is_some_and(|l| l["dlna"].as_array().is_some_and(|rows| !rows.is_empty()))
+        })
+}
 
 /// How many hops a redirect may take before it is refused.
 const MAX_REDIRECTS: usize = 3;
@@ -73,7 +82,7 @@ pub(super) fn host_port(url: &str) -> String {
 /// an allowed address, or a name (judged when it is resolved, by [`LanOnly`]). The error says why,
 /// with the host and port only.
 pub(super) fn check_url(url: &str) -> Result<(), String> {
-    check_url_with(url, LOOPBACK_ALLOWED)
+    check_url_with(url, loopback_allowed())
 }
 
 pub(super) fn check_url_with(url: &str, loopback: bool) -> Result<(), String> {
@@ -133,7 +142,7 @@ impl reqwest::dns::Resolve for LanOnly {
         let host = name.as_str().to_string();
         Box::pin(async move {
             let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
-            judge_resolved(&host, &addrs, LOOPBACK_ALLOWED)?;
+            judge_resolved(&host, &addrs, loopback_allowed())?;
             Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
         })
     }
