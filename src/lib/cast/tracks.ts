@@ -11,7 +11,7 @@ import { endCast } from './handback';
 import { CAST_AUDIO_COPY } from './ladder';
 import { prepareForCast, prepareHls, prepareSound } from './prepare';
 import { soundCopy } from './sound';
-import { cast, discardPrepared, session } from './state.svelte';
+import { cast, copyIsPrivate, discardPrepared, session } from './state.svelte';
 
 /**
  * Switch the TV to another audio track mid-session.
@@ -65,19 +65,27 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       else discardPrepared(prepared, hidden);
       return;
     }
-    await invoke('cast_load', {
-      path: prepared,
-      position: cast.time,
-      title: a.title,
-      hidden,
-      hls: session.sessionHls,
-    });
+    const secret = copyIsPrivate(prepared, hidden);
+    try {
+      await invoke('cast_load', {
+        path: prepared,
+        position: cast.time,
+        title: a.title,
+        hidden: secret,
+        hls: session.sessionHls,
+      });
+    } catch (e) {
+      // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
+      if (!session.sessionHls && prepared !== session.preparedPath) discardPrepared(prepared, hidden);
+      throw e;
+    }
     if (!session.sessionHls) {
+      const previousHidden = session.preparedHidden;
       session.preparedPath = prepared;
-      session.preparedHidden = hidden;
+      session.preparedHidden = secret;
       // The variant just replaced must not linger for a private file; a public
       // one stays cached for switching back.
-      if (hidden && previous && previous !== prepared) {
+      if ((secret || previousHidden) && previous && previous !== prepared) {
         void invoke('cast_forget_prepared', { path: previous }).catch(() => {});
       }
     }

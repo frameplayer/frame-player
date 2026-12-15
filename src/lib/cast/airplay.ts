@@ -210,7 +210,13 @@ export async function airplayFallback(known: boolean): Promise<void> {
       if (path !== src) discardPrepared(path, hidden);
       return;
     }
-    await invoke('airplay_replace', { path, position: cast.time, hidden: copyIsPrivate(path, hidden), fresh: true });
+    try {
+      await invoke('airplay_replace', { path, position: cast.time, hidden: copyIsPrivate(path, hidden), fresh: true });
+    } catch (e) {
+      // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
+      if (path !== src && path !== session.preparedPath) discardPrepared(path, hidden);
+      throw e;
+    }
     if (path !== src) recordPrepared(path, hidden);
     session.loadStartedAt = Date.now();
     showOsd(t('cast.airplay_hls_fallback'));
@@ -271,7 +277,12 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       discardPrepared(prepared, hidden);
       return;
     }
-    await invoke('airplay_replace', { path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
+    try {
+      await invoke('airplay_replace', { path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
+    } catch (e) {
+      if (prepared !== session.preparedPath) discardPrepared(prepared, hidden);
+      throw e;
+    }
     recordPrepared(prepared, hidden);
     showOsd(label);
   } catch (e) {
