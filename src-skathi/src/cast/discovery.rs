@@ -214,7 +214,7 @@ pub(super) async fn probe_cast(ip: Ipv4Addr) -> Option<CastDeviceInfo> {
         .await
         .ok()?
         .ok()?;
-    let info = crate::dlna::http()
+    let info = eureka_http()
         .get(format!("http://{ip}:8008/setup/eureka_info?params=name,ssdp_udn"))
         .timeout(Duration::from_secs(2))
         .send()
@@ -246,6 +246,14 @@ pub(super) async fn probe_cast(ip: Ipv4Addr) -> Option<CastDeviceInfo> {
         port: 8009,
         video: None,
     })
+}
+
+/// The client the setup endpoint is asked with. It follows no redirect: the sweep asks every host
+/// of the LAN, and whichever answers on 8008 could otherwise send the request to any address at
+/// all. A receiver answers this endpoint itself, with a 200.
+fn eureka_http() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default())
 }
 
 /// The name and the UDN out of an `eureka_info` answer; empty strings count as
