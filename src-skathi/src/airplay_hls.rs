@@ -215,14 +215,16 @@ pub fn cut_vtt(cues: &[Cue], durations: &[f64], prefix: &str) -> (String, Vec<(S
 }
 
 /// A rendition's NAME: the release's title for the track, else its language,
-/// else a number — and unique within its group, which the spec requires.
+/// else a number — and unique within its group, which the spec requires. A
+/// quoted string of a playlist holds no `"` and no line break, so a title's
+/// own become `'` and a space.
 fn names(tracks: &[TrackSource], hidden: bool, fallback: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for (k, t) in tracks.iter().enumerate() {
         let title = if hidden { None } else { t.title.as_deref().filter(|s| !s.trim().is_empty()) };
         let base = title
             .or(t.lang.as_deref().filter(|s| !s.trim().is_empty()))
-            .map(|s| s.replace('"', "'"))
+            .map(|s| s.replace('"', "'").replace(['\r', '\n'], " "))
             .unwrap_or_else(|| format!("{fallback} {}", k + 1));
         let mut name = base.clone();
         let mut n = 2;
@@ -425,6 +427,16 @@ mod tests {
         assert!(m.contains("NAME=\"Full\",LANGUAGE=\"eng\""));
         assert!(m.contains("NAME=\"Full (2)\""));
         assert!(m.contains("#EXT-X-STREAM-INF:BANDWIDTH=20000000,RESOLUTION=3840x2160,FRAME-RATE=23.976,VIDEO-RANGE=PQ,AUDIO=\"aud\",SUBTITLES=\"sub\"\nvideo.m3u8\n"));
+    }
+
+    /// A line break in a title would end the `#EXT-X-MEDIA` line inside its quoted NAME.
+    #[test]
+    fn a_name_is_one_line() {
+        let mut p = plan();
+        p.audio[0].title = Some("Dub\r\nby \"them\"".into());
+        let m = master(&p, 1);
+        assert!(m.contains("NAME=\"Dub  by 'them'\",LANGUAGE=\"rus\""), "{m}");
+        assert!(m.lines().all(|l| l.starts_with('#') || l.ends_with(".m3u8")), "{m}");
     }
 
     #[test]
