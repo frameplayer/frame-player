@@ -177,10 +177,13 @@ export async function airplayFallback(known: boolean): Promise<void> {
   cast.notice = t('cast.airplay_original_note');
   showOsd(t('cast.airplay_hls_fallback'), { sticky: true });
   try {
+    // The session this fallback belongs to: a queue move made while it worked owns the route and its
+    // record, and this one's result is let go rather than put over them.
+    const mine = session.attempt;
     const verdict = await airplayVerdict(src);
     const hidden = isPrivatePath(src);
     const path = verdict.kind === 'prepare' || airplayNeedsCopy() ? await prepareAirPlayCopy(src) : src;
-    if (!cast.active) {
+    if (!cast.active || session.attempt !== mine) {
       if (path !== src) dropPrepared(path, hidden);
       return;
     }
@@ -190,6 +193,10 @@ export async function airplayFallback(known: boolean): Promise<void> {
       // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
       if (path !== src && path !== session.preparedPath) dropPrepared(path, hidden);
       throw e;
+    }
+    if (session.attempt !== mine) {
+      if (path !== src) dropPrepared(path, hidden);
+      return;
     }
     if (path !== src) recordPrepared(path, hidden);
     session.loadStartedAt = Date.now();

@@ -105,7 +105,8 @@ export function copyIsPrivate(path: string, hidden: boolean): boolean {
 export function dropPrepared(path: string, hidden: boolean): void {
   // The copy the session serves now (the same track asked for again, one cache path) is not let go.
   if (path === session.preparedPath) return;
-  if (copyIsPrivate(path, hidden)) void castForgetPrepared({ path }).catch(() => {});
+  // A public copy goes too when the cache is to keep nothing: the cache's own sweep spares a copy just made.
+  if (copyIsPrivate(path, hidden) || castCacheCapGb() === 0) void castForgetPrepared({ path }).catch(() => {});
 }
 
 /// A prepared copy is the session's now: the one it replaces is let go when it was a private file's,
