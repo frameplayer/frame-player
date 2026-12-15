@@ -661,3 +661,64 @@ saved offset. Version 2 strips the prefix before reporting (`audio_output.rs` `m
 `starts_with("magnet:")` before reading a local file, so `MAGNET:?xt=…` is read as a path and fails
 at `std::fs::read`; librqbit itself dispatches only on a lowercase `magnet:`. Version 2 lowercases the
 scheme right after trimming the source and leaves the rest of the link as it came (`add_inner`).
+
+## 23. Casting: what review of version 2's copy found in version 1's code
+
+The full review of version 2's casting (PR #285) and the follow-ups stacked on it fixed these in
+version 2's `src-skathi/src/{cast,dlna}/`, `airplay*.rs` and `app/src/lib/cast/`. Version 1's
+`src-tauri/src/{cast,dlna}/`, `airplay*.rs` and `src/lib/cast*` began as the same code. Each line
+gives the version 2 commit, the bug, and what version 1 has: **from source** where version 1's code
+on `main` was read for it, **not checked** where it was not. Version 2's tests for each (`cast/tests.rs`,
+`dlna/tests.rs`, `airplay.rs`, the page's `cast/*.test.ts`) are the place to start a port from.
+
+**Google Cast**
+
+- **The device check could wait forever on a stalled frame** (`89a621ab`). The six-second deadline covered a frame's length, not its body. Version 1: the same code in `cast/castv2.rs` (from source).
+- **The device check waited out its deadline after the receiver closed** (`78f70e51`). A close before a frame's first byte was not a result, so each such address in a sweep cost six seconds. Version 1: the same code (from source).
+- **A status of the displaced media cleared a pending LOAD** (`5619a716`). The LOAD's own failure that followed then matched nothing, and the page went on showing playback. Version 1: the same shape — any status that is not IDLE clears `load_request` (from source).
+- **A LOAD nobody answers waits forever** (`dcfc7581`, a follow-up to #285). The heartbeat keeps the connection alive, so a receiver that takes the LOAD and says nothing leaves the session loading. Version 1: the same, `castv2.rs` has no deadline on `load_request` (from source).
+- **A range with a capitalised unit got the whole file** (`6d3ef874`). `Range: Bytes=0-1` was not understood. Version 1: the same, `parse_range` in `torrent/http.rs` strips only `bytes=` and the casting server uses it for files too (from source).
+- **A private file with no extension put its name in the URL** (`39cf7d0d`). The "extension" of a name without a dot was the whole name. Version 1: the same in `cast/mod.rs` and `cast/server.rs` (from source).
+- **A torrent was served with another type than the renderer was told** (`3311974b`). Version 1: the same, the torrent branch of `cast/server.rs` keeps the torrent server's guess (from source).
+- **A request for the previous file counted as a fetch of the new one** (`4136b5c6`). The peers and the remote count were recorded before the token was read. Version 1: the same in `cast/server.rs` (from source).
+- **Anything answering on port 8008 could redirect the sweep's name request** (`581fee59`). It went through the DLNA client, which follows redirects. Version 1: the same in `cast/discovery.rs` (from source).
+- **Any TLS service on port 8009 was listed as a television** (`9a04809f`). Version 1: the same (from source).
+- **Swept receivers appeared late and left after one missed answer** (`57907e43`). Version 1: the same in `cast/discovery.rs` (from source).
+- **A film without sound could not be prepared** (`0f80a7bf`). The first audio track was mapped as required. Version 1: the same (from source).
+- **Two runs of one track copy shared a partial file** (`b4e68bac`), **and the cache's prune deleted a running prepare's partial file** (`7e737575`). Version 1: `cast_prepare` already names each run's partial file, `cast_prepare_tracks` does not; the prune is the same (from source).
+- **A cancel too early or too late did not stop a prepare** (`976893ea`, with `fe2e2a83`). A copy was still written after the session ended, a private file's included. Version 1: the same shape, the cancel only kills a parked child (from source).
+- **An HLS load served, and later deleted, any folder** (`8c270210`). Version 1: the same, `cast_load` serves `file.parent()` for any HLS load (from source).
+- **Overlapping loads undid each other** (`8adb9f35`, `cb9212c7`, `1c41e0fb`, `53d5a115`, `cc3f1dd5`, `18a8676a`). An older load could stop a newer one's listener or send its LOAD last; a disconnect did not stop loads on their way. Version 1: no load numbering at all (from source; see item 14). Whether version 1 needs the whole design is open.
+
+**DLNA**
+
+- **A renderer's URLs were fetched wherever they pointed** (`5655a3f4`, a follow-up to #285). An SSDP answer's LOCATION, the description's control URLs and redirects reached loopback, link-local and public addresses. Version 1: the same, `dlna/description.rs` fetches the LOCATION as given and `control.rs`'s client follows redirects (from source).
+- **A renderer's error and state were misread, and one film's state carried into the next** (`87e345b0`, with `754d5d21`). PLAYING beside ERROR_OCCURRED counted as playback; a refused paused seek was held; the next film inherited the hold and the length. Version 1: the same (from source).
+- **A poll during a load was applied to the new film** (`da6043c3`, `ec16ee20`). Version 1: similar, the poll does not skip `loading` (from source).
+- **A stop at the very end did not advance the queue** (`8e83f8ab`, `3656aa3a`, replacing `a67189f8`). Judged by the previous poll's position, and never the end with an unknown length. Version 1: the same (from source).
+- **The mute always read "not muted"** (`e24f328b`, with `e7b35564` and `ebe34dd9`). Version 1: the same, `dlna_status` returns `muted: false` (from source).
+- **A disconnect during a load left the LAN server running** (`d5d9562b`). Version 1: similar, no load turn (from source).
+- **The last renderer never left the picker** (`8eb7487c`). Version 1: the same (from source).
+- **A cut-off SOAP answer counted as success**, and a refused `GetProtocolInfo` listed formats (`fb1582ae`). Version 1: the same (from source).
+- **A description's services borrowed each other's URLs** (`f43dce87`). Version 1: the same in `dlna/description.rs` (from source).
+- **A duration of 59.9996 s was written `0:00:60.000`** (`fb9cc4b3`). Version 1: the same (from source).
+- **A subtitle could be attached to the next film** (`df6699a4`). Version 1: the same, `attach_caption` takes whatever registration is current (from source).
+- **A viewer's own subtitle in a folder named `.subs` was deleted at the disconnect** (`fa0b7e8f`; `dfeb3a68` before a rebase). **Being fixed in version 1 by a separate pull request to `main`, in progress.**
+
+**AirPlay**
+
+- **A seek to the last second read as the end** (`18b6c22c`, with `6f6eaa74`). Version 1: the same shape in `airplay.rs` (from source).
+- **One session's open or replace acted on the next** (`fd55daa6`, `c7dcf71a`, `910c92f7`). Version 1: similar, no turn and no disconnect count (from source).
+- **A line break in a track's name broke the HLS master** (`ef67fb1a`). Version 1: the same in `airplay_hls.rs` (from source).
+
+**The page and the cache**
+
+- **A private file's prepared copy could outlive its session** (`1d2e8662`, a follow-up to #285). The delete was best-effort, and nothing on disk marked a copy private. Version 1: the same, `cast_forget_prepared` ignores a failed `remove_file` and there is no mark or sweep at start (from source).
+- **Late results from an earlier search or check showed up** (`7628eff9`, less the conversion dialog). Version 1: similar in `cast-diagnosis.svelte.ts` and `cast/discovery.ts` (from source; the menu's part not checked).
+- **A set listing `VIDEO/MP4` was not a television, and a file named with `#` or `?` lost its extension** (`9f80cba4`). Version 1: the same in `cast/devices.ts` (from source).
+- **A start, a queue move or a track pick answered for another** (`cceb7d3e`, `81cb03e2`, with `0951da2d` and `f04d71aa`). Version 1: partly similar (from source for some lines; each case not checked).
+- **A superseded torrent start disconnected the newer one's transport** (`1fbff804`), **a refused queue move left the television and the player on different files** (`aef278fb`), **repeat-all on one file ended the session** (`f880d8af`), **an AirPlay rendition nobody took stayed in the cache** (`0afea850`). Version 1: not checked.
+
+**Version 2 only.** The picture conversion (`f2596fdb`, `8c2ce49f`, `484e9a62`, `45cd3b9e`, `9b71e87a`, `2252ad2c`, `d4440e36`, `c0626bc7`, `3dc58543`), the host layer's job numbers (`88db4ec7`), a first load overtaken by a track pick (`704c86c1`, which answers the host's `superseded`), the AirPlay picker's clock (`6088a8cd`; version 1 already uses `Instant`), tests only (`ea61b429`, `855e1338`, `747a6e12`), the changeset (`c76fd0e6`). The one-transport rule written down with the follow-ups (`aba68e94`) holds for version 1's shared server as well, and is a description, not a fix.
+
+**Check before porting.** Version 2's tests carried over, against version 1's fake receivers where it has them; then a session per transport on a real television, including a disconnect while a slow television is still starting.
