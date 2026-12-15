@@ -1297,7 +1297,9 @@ pub async fn start(service: &Arc<CastService>, a: ConvertArgs) -> Result<Convert
 
         // The first of it, or the reason there is none.
         let ready = match a.target {
-            Target::Hls => conversion.wait_segment(first).await,
+            // A run that failed right after its first segment made the conversion end: the receiver
+            // would be given a playlist whose next segments nothing will make.
+            Target::Hls => conversion.wait_segment(first).await && !matches!(conversion.phase(), Phase::Failed),
             Target::Ts => {
                 let until = Instant::now() + HOLD;
                 loop {
