@@ -899,6 +899,13 @@ fn a_start_beside_a_live_player_does_not_sweep() {
     let third = CastService::with_cache(cache.clone());
     assert!(!sweep_private(&third), "a start swept beside the early one");
     drop(third);
+    // The worker publishes the lock before it lets go of its handle: wait for that too, or the
+    // shared lock may outlive `early` for a moment and the sweep below would see a live player.
+    let wait = Instant::now();
+    while Arc::strong_count(&early) > 1 && wait.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(Arc::strong_count(&early), 1, "the lock worker kept its handle");
     drop(early);
 
     let third = CastService::with_cache(cache.clone());
