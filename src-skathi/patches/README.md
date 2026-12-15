@@ -75,9 +75,16 @@ before, so the frame a seek lands on and those after it are the same.
 
 It comes from [deckard-ffmpeg](https://github.com/timsoret/deckard-ffmpeg) (commits `84b17cd338`
 and `47f6338d59`, Tim Soret, LGPL-2.1-or-later), written for FFmpeg 9.1 and applying to 8.1.2 as it
-is. One change of ours: the headers are read in every packet. The original stopped reading them
-while nothing was being skipped, and would then not know of a keyframe sent ahead of its display
-(a forward keyframe) when skipping started later without a flush.
+is. Changes of ours, all about a keyframe sent ahead of its display (a forward keyframe), whose
+slot has to be known for the header that later shows it to be kept, except the last:
+
+- The headers are read in every packet. The original stopped reading them while nothing was being
+  skipped, and skipping can start later without a flush.
+- A reserved OBU type is passed over, as the specification asks of a decoder. The original gave up
+  on the packet there, skipping nothing in it and missing what followed.
+- Where a packet cannot be read to its end, every slot counts as holding such a keyframe until a
+  frame that was read takes it; and a second one no longer erases the first one's slot.
+- A packet with side data and no payload is released. The original leaked it.
 
 Measured on an M3 Max with FFmpeg 8.1.2 and dav1d 1.5.4, a public 4K60 10-bit HDR10 clip (a
 keyframe every 5.35 s), 12 exact seeks, median, the fields set as mpv sets them:
@@ -90,9 +97,10 @@ keyframe every 5.35 s), 12 exact seeks, median, the fields set as mpv sets them:
 | all | 380 ms | 350 ms |
 
 Frames handed over per seek: 150 against 76. Compared frame by frame with a plain decode of the
-same file, on that clip and on two SVT-AV1 ones (forward keyframes and overlays; film grain): 30
-seeks each with the 24 frames after the target, and a pass with skipping switched on and off at
-random. No frame differed. A file the graphics hardware decodes gains nothing.
+same file, on that clip, on two SVT-AV1 ones (overlays; film grain) and on two libaom ones with
+forward keyframes (`--enable-fwd-kf=1 --fwd-kf-dist`): 30 seeks each with the 24 frames after the
+target, and a pass with skipping switched on and off at random. No frame differed, nor with a
+reserved OBU put in front of every packet. A file the graphics hardware decodes gains nothing.
 
 Drop it when FFmpeg's own wrapper follows `skip_frame` (not in its master at the time of writing).
 

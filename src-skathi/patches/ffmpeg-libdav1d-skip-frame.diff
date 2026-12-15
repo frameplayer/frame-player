@@ -1,5 +1,5 @@
 diff --git a/libavcodec/libdav1d.c b/libavcodec/libdav1d.c
-index 14ec984..e07c6ea 100644
+index 14ec984..6074b95 100644
 --- a/libavcodec/libdav1d.c
 +++ b/libavcodec/libdav1d.c
 @@ -30,12 +30,14 @@
@@ -59,7 +59,7 @@ index 14ec984..e07c6ea 100644
      dav1d_flush(dav1d->c);
  }
  
-@@ -296,6 +309,270 @@ static void libdav1d_user_data_free(const uint8_t *data, void *opaque) {
+@@ -296,6 +309,277 @@ static void libdav1d_user_data_free(const uint8_t *data, void *opaque) {
      av_packet_free(&pkt);
  }
  
@@ -254,8 +254,9 @@ index 14ec984..e07c6ea 100644
 +                if (skip >= AVDISCARD_ALL)
 +                    keep = 0;
 +                else if (is_delayed_key) {
++                    /* The bit stays until a later frame takes the slot: the mask may be
++                     * a guess (see keep_full_verbatim), and this frame not a keyframe. */
 +                    keep = 1;
-+                    dav1d->delayed_key_mask = 0;
 +                } else if (skip >= AVDISCARD_NONREF) {
 +                    keep = 0;
 +                } else {
@@ -274,7 +275,7 @@ index 14ec984..e07c6ea 100644
 +                    keep = 1;
 +
 +                if (ft == AV1_FRAME_KEY)
-+                    dav1d->delayed_key_mask = sf ? 0 : refresh_flags;
++                    dav1d->delayed_key_mask = sf ? 0 : dav1d->delayed_key_mask | refresh_flags;
 +                else if (keep && refresh_flags)
 +                    dav1d->delayed_key_mask &= ~refresh_flags;
 +            }
@@ -289,7 +290,10 @@ index 14ec984..e07c6ea 100644
 +            keep = !drop_tiles;
 +            break;
 +        default:
-+            goto keep_full_verbatim;
++            /* Reserved types are ignored by a decoder; what follows them still counts. */
++            keep = 1;
++            is_core = 0;
++            break;
 +        }
 +
 +        if (keep) {
@@ -324,13 +328,16 @@ index 14ec984..e07c6ea 100644
 +    return 0;
 +
 +keep_full_verbatim:
++    /* The rest of the packet was not read and may hold a keyframe that is not shown yet: any slot
++     * may have it now, so the headers that show a slot are kept until a frame known to us takes it. */
++    dav1d->delayed_key_mask = 0xFF;
 +    return 1;
 +}
 +
  static int libdav1d_receive_frame_internal(AVCodecContext *c, Dav1dPicture *p)
  {
      Libdav1dContext *dav1d = c->priv_data;
-@@ -303,37 +580,74 @@ static int libdav1d_receive_frame_internal(AVCodecContext *c, Dav1dPicture *p)
+@@ -303,37 +587,76 @@ static int libdav1d_receive_frame_internal(AVCodecContext *c, Dav1dPicture *p)
      int res;
  
      if (!data->sz) {
@@ -420,10 +427,12 @@ index 14ec984..e07c6ea 100644
 -            pkt = NULL;
          } else {
 -            av_packet_free(&pkt);
++            /* A packet of side data alone still owns that data. */
++            av_packet_unref(pkt);
              if (res >= 0)
                  return AVERROR(EAGAIN);
          }
-@@ -630,6 +944,7 @@ static av_cold int libdav1d_close(AVCodecContext *c)
+@@ -630,6 +953,7 @@ static av_cold int libdav1d_close(AVCodecContext *c)
      av_buffer_pool_uninit(&dav1d->pool);
      ff_dovi_ctx_unref(&dav1d->dovi);
      dav1d_data_unref(&dav1d->data);
