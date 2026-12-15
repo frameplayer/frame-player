@@ -461,7 +461,9 @@ jobs:
           curl -fsSL --retry 3 -o "$base/set.tar.gz" "$FP_LIBS_URL/$BASELINE_SET.tar.gz"
           /c/Windows/System32/tar.exe -xzf "$(cygpath -w "$base/set.tar.gz")" -C "$(cygpath -w "$base")"
           curl -fsSL --retry 3 -o "$base/ffmpeg.zip" "$BASELINE_FFMPEG"
-          unzip -q "$base/ffmpeg.zip" -d "$base/btbn"
+          # Windows' own tar reads a zip; the runner's image of 2026-12-07 has no unzip for this shell.
+          mkdir -p "$base/btbn"
+          /c/Windows/System32/tar.exe -xf "$(cygpath -w "$base/ffmpeg.zip")" -C "$(cygpath -w "$base/btbn")"
           bin="$(ls -d "$base"/btbn/*/bin)"
           cp "$base"/lib-win/*.dll "$base/ships/"
           for l in avcodec avformat avutil swscale swresample avfilter avdevice; do cp "$bin/$l"-*.dll "$base/ships/"; done
