@@ -12,7 +12,7 @@ import { dlnaRefusal, loadSuperseded } from './devices';
 import { endCast } from './handback';
 import { convertAudioIndex } from './conversion';
 import { CAST_AUDIO_COPY } from './ladder';
-import { copyIsPrivate, dropPrepared, prepareForCast, prepareHls, prepareSound, recordPrepared } from './prepare';
+import { copyIsPrivate, dropPrepared, prepareForCast, prepareHls, prepareSound, recordPrepared, whileLoading } from './prepare';
 import { soundCopy } from './sound';
 import { noteMime, noteRefusal } from './record';
 import { restartConversion } from './session';
@@ -94,13 +94,15 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     }
     const secret = copyIsPrivate(prepared, hidden);
     try {
-      await castLoad({
-        path: prepared,
-        position: cast.time,
-        title: hidden ? null : title,
-        hidden: secret,
-        hls: session.sessionHls,
-      });
+      const load = () =>
+        castLoad({
+          path: prepared,
+          position: cast.time,
+          title: hidden ? null : title,
+          hidden: secret,
+          hls: session.sessionHls,
+        });
+      await (progressive ? whileLoading(prepared, load) : load());
     } catch (e) {
       // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
       if (progressive && prepared !== session.preparedPath) dropPrepared(prepared, hidden);

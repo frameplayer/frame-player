@@ -101,10 +101,26 @@ export function copyIsPrivate(path: string, hidden: boolean): boolean {
   return hidden || privateCopies.has(path);
 }
 
+/// Copies a load in flight names, by count (two switches may ask for the same cached copy). The host
+/// serves a copy from the moment the load registers it, before its reply reaches the page, so another
+/// switch's bookkeeping must not forget it in between; the load's own owner records or drops it after.
+const loading = new Map<string, number>();
+export async function whileLoading<T>(path: string, load: () => Promise<T>): Promise<T> {
+  loading.set(path, (loading.get(path) ?? 0) + 1);
+  try {
+    return await load();
+  } finally {
+    const left = (loading.get(path) ?? 1) - 1;
+    if (left > 0) loading.set(path, left);
+    else loading.delete(path);
+  }
+}
+
 /// A copy made for a load that is gone: a private one is forgotten now, since no end is left to.
 export function dropPrepared(path: string, hidden: boolean): void {
-  // The copy the session serves now (the same track asked for again, one cache path) is not let go.
-  if (path === session.preparedPath) return;
+  // The copy the session serves now (the same track asked for again, one cache path) is not let go,
+  // nor one another load is handing to the receiver.
+  if (path === session.preparedPath || loading.has(path)) return;
   // A public copy goes too when the cache is to keep nothing: the cache's own sweep spares a copy just made.
   if (copyIsPrivate(path, hidden) || castCacheCapGb() === 0) void castForgetPrepared({ path }).catch(() => {});
 }
@@ -114,7 +130,7 @@ export function dropPrepared(path: string, hidden: boolean): void {
 /// and the end of the session forgets only the last).
 export function recordPrepared(path: string, hidden: boolean): void {
   const previous = session.preparedPath;
-  if (previous && previous !== path && session.preparedHidden) void castForgetPrepared({ path: previous }).catch(() => {});
+  if (previous && previous !== path && session.preparedHidden && !loading.has(previous)) void castForgetPrepared({ path: previous }).catch(() => {});
   session.preparedPath = path;
   session.preparedHidden = copyIsPrivate(path, hidden);
 }

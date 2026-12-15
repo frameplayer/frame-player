@@ -796,6 +796,43 @@ describe('a sound track switched while the television plays a prepared copy', ()
     player.filename = null;
   });
 
+  it('a copy a newer load is handing over is not forgotten by an older load landing first', async () => {
+    history.prefs = { enabled: true, excluded: ['/f'] };
+    player.filePath = '/f/film.mkv';
+    player.filename = 'film.mkv';
+    props['video-format'] = 'h264';
+    expect(await castCurrentFile(chromecast)).toBe(true);
+    session.castSrcPath = '/f/film.mkv';
+    session.sessionHls = null;
+    player.audioTracks = [track(1, 'English'), track(2, 'Russian'), track(3, 'French')];
+    // A: the Russian copy, served.
+    vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-russian.mp4');
+    await castSwitchAudio(player.audioTracks[1]);
+    expect(session.preparedPath).toBe('/c/film-russian.mp4');
+    // B (French) and C (Russian again, the cached copy) both have their loads out.
+    vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-french.mp4').mockResolvedValueOnce('/c/film-russian.mp4');
+    let loadedB!: () => void;
+    let loadedC!: () => void;
+    vi.mocked(hostCast.castLoad)
+      .mockImplementationOnce(() => new Promise<void>((r) => (loadedB = () => r())))
+      .mockImplementationOnce(() => new Promise<void>((r) => (loadedC = () => r())));
+    vi.mocked(hostCast.castForgetPrepared).mockClear();
+    const b = castSwitchAudio(player.audioTracks[2]);
+    await settle();
+    const c = castSwitchAudio(player.audioTracks[1]);
+    await settle();
+    // B's reply comes first: A is what C's load registered, so it stays.
+    loadedB();
+    await b;
+    expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
+    loadedC();
+    await c;
+    expect(session.preparedPath).toBe('/c/film-russian.mp4');
+    expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
+    expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-french.mp4' });
+    player.filename = null;
+  });
+
   it('a private MP4 copy is let go when an HLS session replaces this one during its load', async () => {
     history.prefs = { enabled: true, excluded: ['/f'] };
     player.filePath = '/f/film.mkv';

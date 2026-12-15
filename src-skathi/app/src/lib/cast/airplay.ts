@@ -22,7 +22,7 @@ import { player, soundOnly, type Track } from '../player.svelte';
 import { endCast } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
-import { copyIsPrivate, dropPrepared, prepareSound, recordPrepared, withPrepareProgress } from './prepare';
+import { copyIsPrivate, dropPrepared, prepareSound, recordPrepared, whileLoading, withPrepareProgress } from './prepare';
 import { soundCopy, soundEncode } from './sound';
 import { cast, session } from './state.svelte';
 
@@ -250,7 +250,7 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       return;
     }
     try {
-      await airplayReplace({ path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
+      await whileLoading(prepared, () => airplayReplace({ path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) }));
     } catch (e) {
       if (prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
