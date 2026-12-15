@@ -400,10 +400,11 @@ fn song(dir: &Path) -> Option<PathBuf> {
     let out = dir.join("song.mka");
     let made = ffmpeg_command(&ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=192000:duration=3"])
-        .args(["-f", "lavfi", "-i", "testsrc2=size=64x64:duration=1"])
-        .args(["-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:a", "pcm_s16le", "-ac", "2", "-c:v", "png", "-disposition:v", "attached_pic"])
+        .args(["-f", "lavfi", "-i", "testsrc=size=64x64:duration=1"])
+        .args(["-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:a", "pcm_s16le", "-ac", "2", "-c:v", "png", "-pix_fmt", "rgb24", "-disposition:v", "attached_pic"])
         // Named, since the Windows build's trimmed muxer list has no `matroska_audio`, which is
-        // what the .mka extension alone would pick.
+        // what the .mka extension alone would pick; the cover is RGB from the source on, since
+        // that build's PNG encoder was handed an unconverted frame and asserted.
         .args(["-f", "matroska"])
         .arg(&out)
         .output()
