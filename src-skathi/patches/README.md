@@ -57,11 +57,50 @@ fullscreen, 5 in 10 minutes without it and none in 40 minutes with it.
 Drop it when libplacebo reads the driver properties on import itself (not in its master
 at the time of writing).
 
+And one patch to FFmpeg itself, in both sets:
+
+| Patch | Platform | What it changes |
+|---|---|---|
+| `ffmpeg-libdav1d-skip-frame.diff` | both | The libdav1d wrapper obeys `skip_frame` as it changes during decoding, not only as it was at `avcodec_open2`. 1 file: `libavcodec/libdav1d.c` |
+
+### `ffmpeg-libdav1d-skip-frame.diff`, why
+
+On an exact seek mpv sets `AVCodecContext.skip_frame` to `nonref` for every packet before the
+target and back for the target's (`vd_lavc.c`, "hr-seek framedrop"). FFmpeg's H.264 and HEVC
+decoders read the field per frame; its dav1d wrapper passed it on once, at opening, so for AV1
+decoded in software the request did nothing and every frame of the group of pictures was decoded
+and handed over. The patch reads the AV1 frame headers itself and leaves a frame out before dav1d
+sees it when nothing refers to it (`refresh_frame_flags` is 0). What is referred to is decoded as
+before, so the frame a seek lands on and those after it are the same.
+
+It comes from [deckard-ffmpeg](https://github.com/timsoret/deckard-ffmpeg) (commits `84b17cd338`
+and `47f6338d59`, Tim Soret, LGPL-2.1-or-later), written for FFmpeg 9.1 and applying to 8.1.2 as it
+is. One change of ours: the headers are read in every packet. The original stopped reading them
+while nothing was being skipped, and would then not know of a keyframe sent ahead of its display
+(a forward keyframe) when skipping started later without a flush.
+
+Measured on an M3 Max with FFmpeg 8.1.2 and dav1d 1.5.4, a public 4K60 10-bit HDR10 clip (a
+keyframe every 5.35 s), 12 exact seeks, median, the fields set as mpv sets them:
+
+| Decoder threads | Without | With |
+|---|---|---|
+| 2 | 1165 ms | 620 ms |
+| 3 (the hover preview's) | 870 ms | 440 ms |
+| 4 | 670 ms | 350 ms |
+| all | 380 ms | 350 ms |
+
+Frames handed over per seek: 150 against 76. Compared frame by frame with a plain decode of the
+same file, on that clip and on two SVT-AV1 ones (forward keyframes and overlays; film grain): 30
+seeks each with the 24 frames after the target, and a pass with skipping switched on and off at
+random. No frame differed. A file the graphics hardware decodes gains nothing.
+
+Drop it when FFmpeg's own wrapper follows `skip_frame` (not in its master at the time of writing).
+
 The macOS build links libplacebo (7.398) and MoltenVK. `scripts/build-macos-libs.sh --v2`
 (`scripts/build-macos-libs-v2.sh`) builds this libmpv and its whole closure from pinned
 sources into `src-skathi/lib`, applying `mpv-vulkan-render-api.diff` to the PR head
-above and `mpv-vtsuperres.diff` after it, and `libplacebo-import-driver-props.diff` to
-libplacebo; a development build points `MPV_LIB_DIR` at that directory.
+above and `mpv-vtsuperres.diff` after it, `libplacebo-import-driver-props.diff` to
+libplacebo and `ffmpeg-libdav1d-skip-frame.diff` to FFmpeg; a development build points `MPV_LIB_DIR` at that directory.
 
 The Windows set is built by `scripts/build-windows-libs.ps1`, in CI by
 `.github/workflows/windows-libs-v2.yml`: mpv's own Windows CI recipe at `a98335f5` with

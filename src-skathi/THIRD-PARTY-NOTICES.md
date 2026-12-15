@@ -12,8 +12,8 @@ GPL this application uses. On macOS they are **separate shared libraries** in
 executable, so you may replace any of them with your own build. On Windows see
 [Windows](#windows) below.
 
-**Source code.** Every component below is unmodified upstream code except mpv
-and libplacebo, whose changes are listed next, and the build files of FFmpeg,
+**Source code.** Every component below is unmodified upstream code except mpv,
+libplacebo and FFmpeg, whose changes are listed next, and the build files of FFmpeg,
 nv-codec-headers, libvpl and shaderc on Windows, also listed. The "Source" link
 for each goes to the project that publishes it. In Frame Player's repository,
 <https://github.com/frameplayer/frame-player>, `scripts/build-macos-libs.sh --v2`
@@ -22,10 +22,11 @@ configure flags, and `src-skathi/scripts/build-windows-libs.ps1` builds the
 Windows set from the sources `src-skathi/patches/windows-libmpv.txt` and
 `src-skathi/patches/windows/libs.lock` pin.
 
-**Modifications to mpv, libplacebo and the build of FFmpeg.** mpv is built from
+**Modifications to mpv, libplacebo and FFmpeg.** mpv is built from
 the head of its pull request #18845 with patches of ours, and libplacebo on macOS
-with one; on Windows the meson build of FFmpeg is given three changes to its build
-file. All of them are published in `src-skathi/patches/` of the repository:
+with one; FFmpeg is built with one change to a source file, and on Windows its meson
+build is given three changes to its build file. All of them are published in
+`src-skathi/patches/` of the repository:
 
 - `mpv-vulkan-render-api.diff` (macOS), against mpv pull request #18845 at aade20e8cd7cbe43e39f4ffc4e00da8e044119c1; scripts/build-macos-libs.sh --v2 applies it. Adds MPV_RENDER_API_TYPE_VULKAN to the render API (include/mpv/render_vk.h, video/out/vulkan/libmpv_vk.c): mpv renders with the gpu-next renderer into Vulkan images the host application owns, on MoltenVK. It also adds an overlay target, so that subtitles and the OSD can be drawn apart from the picture, and a picture layout in which the whole of the element's layout is scaled to the picture image. Files changed: `include/mpv/render_vk.h`, `meson.build`, `video/out/gpu/libmpv_gpu.c`, `video/out/gpu/libmpv_gpu.h`, `video/out/gpu_next/context.c`, `video/out/gpu_next/libmpv_gpu_next.c`, `video/out/gpu_next/video.c`, `video/out/gpu_next/video.h`, `video/out/vulkan/libmpv_vk.c`.
 - `mpv-vtsuperres.diff` (macOS), against mpv pull request #18845 at aade20e8cd7cbe43e39f4ffc4e00da8e044119c1, after mpv-vulkan-render-api.diff; scripts/build-macos-libs.sh --v2 applies it. Adds a video filter, vtsuperres: Apple VideoToolbox's low-latency super resolution scaler (macOS 26, Apple silicon) enlarging the decoded frame twice before mpv's renderer, on the pixel buffers VideoToolbox decoding produces. It reports its state through the filter's metadata, passes frames through unchanged where the scaler does not take the source, and exports a probe that says whether the system offers the scaler and for what sizes. Files changed: `filters/f_output_chain.c`, `filters/f_output_chain.h`, `filters/filter.h`, `filters/user_filters.c`, `filters/user_filters.h`, `meson.build`, `meson.options`, `player/playloop.c`, `video/filter/vf_vtsuperres.m`.
@@ -34,6 +35,7 @@ file. All of them are published in `src-skathi/patches/` of the repository:
 - `ffmpeg-meson-amf.diff` (Windows), against the meson port's meson-8.1 branch at ff04763ef7cd858605cb118c5626070498f2c49c; src-skathi/scripts/build-windows-libs.ps1 applies it, first. A change to the port's build file only: its check for the AMF headers stores 1 or 0, as its other checks do, instead of a boolean that the checks after it read as not found. No FFmpeg source is changed. Files changed: `meson.build`.
 - `ffmpeg-meson-libvpl.diff` (Windows), against the meson port's meson-8.1 branch at ff04763ef7cd858605cb118c5626070498f2c49c; src-skathi/scripts/build-windows-libs.ps1 applies it, second. A change to the port's build file only: when libvpl is found it also enables FFmpeg's libmfx switch and its libraries, as FFmpeg's own configure script does, without which the port builds no QSV encoder. No FFmpeg source is changed. Files changed: `meson.build`.
 - `ffmpeg-meson-static-deps.diff` (Windows), against the meson port's meson-8.1 branch at ff04763ef7cd858605cb118c5626070498f2c49c; src-skathi/scripts/build-windows-libs.ps1 applies it, third. A change to the port's build file only: a library it takes from a meson subproject is built static, so that it is linked into FFmpeg's DLLs instead of becoming a DLL of its own beside them. No FFmpeg source is changed. Files changed: `meson.build`.
+- `ffmpeg-libdav1d-skip-frame.diff` (macOS and Windows), against FFmpeg 8.1.2 (libavcodec/libdav1d.c, the same file in the meson port at ff04763ef7cd858605cb118c5626070498f2c49c); scripts/build-macos-libs.sh --v2 applies it, and src-skathi/scripts/build-windows-libs.ps1, after the three above. The libdav1d wrapper obeys AVCodecContext.skip_frame as it changes during decoding, not only as it was when the decoder was opened: AV1 frames no other frame refers to are left out before they reach dav1d while an exact seek is on its way to its target. From the deckard-ffmpeg fork (https://github.com/timsoret/deckard-ffmpeg, commits 84b17cd338 and 47f6338d59, by Tim Soret, LGPL-2.1-or-later), with one change of ours: the frame headers are read in every packet, not only while frames are skipped. Files changed: `libavcodec/libdav1d.c`.
 
 **Modifications to libplacebo.** `src/glsl/meson.build`, by `scripts/build-macos-libs-v2.sh`: One line of the build file: the lookup of the glslang library is given the same search directories (`dirs: vulkan_lib_dirs`) as its other glslang libraries, so that it finds the glslang built beside it.
 

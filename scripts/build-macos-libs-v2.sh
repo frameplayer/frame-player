@@ -100,6 +100,10 @@ mpv_patches=(
 libplacebo_patches=(
   "$repo_root"/src-skathi/patches/libplacebo-import-driver-props.diff
 )
+# Applied to FFmpeg after its tarball is unpacked, against FFMPEG_VERSION.
+ffmpeg_patches=(
+  "$repo_root"/src-skathi/patches/ffmpeg-libdav1d-skip-frame.diff
+)
 
 case "$(uname -m)" in
   arm64)  arch=arm64 ;;
@@ -308,9 +312,15 @@ if step dav1d "$DAV1D_VERSION"; then
   done_step dav1d "$DAV1D_VERSION"
 fi
 
-if step ffmpeg "$FFMPEG_VERSION"; then
+# The stamp carries the patch, as mpv's does: a changed patch rebuilds the tree.
+ffmpeg_stamp="$FFMPEG_VERSION-$(cat "${ffmpeg_patches[@]}" | shasum -a 256 | cut -c1-12)"
+if step ffmpeg "$ffmpeg_stamp"; then
   fetch ffmpeg.tar.xz "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz" "$FFMPEG_SHA256"
   unpack ffmpeg.tar.xz ffmpeg
+  for patch_file in "${ffmpeg_patches[@]}"; do
+    echo "    applying $(basename "$patch_file")"
+    run ffmpeg patch -d "$src/ffmpeg" -p1 -i "$patch_file"
+  done
   # Version 1's configure line, word for word (scripts/build-macos-libs.sh):
   # the same decoders, encoders and licence. Only the dav1d it finds differs —
   # ours, through the fence.
@@ -324,7 +334,7 @@ if step ffmpeg "$FFMPEG_VERSION"; then
       --disable-debug )
   run ffmpeg make -C "$src/ffmpeg" -j"$jobs"
   run ffmpeg make -C "$src/ffmpeg" install
-  done_step ffmpeg "$FFMPEG_VERSION"
+  done_step ffmpeg "$ffmpeg_stamp"
 fi
 # Read out of the built binary, not the flags (see build-macos-libs.sh for why
 # this is a `case` and not a pipe into grep).

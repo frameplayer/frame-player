@@ -12,12 +12,12 @@
 // macOS: src-skathi/lib and src-skathi/ffmpeg-macos, built by `scripts/build-macos-libs.sh --v2`. The
 //   name hashes scripts/build-macos-libs-v2.sh (whole-line comments and blank lines taken out, as
 //   version 1's key does: a reworded note must not ask for a forty-minute rebuild) and the patches it
-//   applies, mpv's and libplacebo's (verbatim).
+//   applies, mpv's, libplacebo's and FFmpeg's (verbatim).
 // Windows: src-skathi/lib-win (libmpv-2.dll, the FFmpeg DLLs, ffmpeg.exe and the MSVC runtime: what
 //   ships beside the executable) and src-skathi/ffmpeg (the FFmpeg SDK the thumbnail decoder is built
 //   against), built by scripts/build-windows-libs.ps1 in .github/workflows/windows-libs-v2.yml. The name
 //   hashes every input of that build: patches/windows-libmpv.txt (the recipe and its pins), the script,
-//   patches/windows/ (the lock and the two meson files the build lays over other sources), and the four
+//   patches/windows/ (the lock and the two meson files the build lays over other sources), and the five
 //   patches it applies, each with whole-line comments taken out except the patches.
 //
 // The sets live beside version 1's in the libs bucket (FP_LIBS_URL, default its public address), under
@@ -48,6 +48,7 @@ const SETS = {
       readFileSync(join(skathi, 'patches/mpv-vulkan-render-api.diff')),
       readFileSync(join(skathi, 'patches/mpv-vtsuperres.diff')),
       readFileSync(join(skathi, 'patches/libplacebo-import-driver-props.diff')),
+      readFileSync(join(skathi, 'patches/ffmpeg-libdav1d-skip-frame.diff')),
     ],
     dirs: ['lib', 'ffmpeg-macos'],
     marker: 'lib/libmpv.dylib',
@@ -62,7 +63,7 @@ const SETS = {
       ),
       // Verbatim, as a diff's lines are content; line ends normalised, so a checkout with CRLF
       // computes the same name.
-      ...['mpv-d3d11-overlay.diff', 'ffmpeg-meson-amf.diff', 'ffmpeg-meson-libvpl.diff', 'ffmpeg-meson-static-deps.diff'].map((f) =>
+      ...['mpv-d3d11-overlay.diff', 'ffmpeg-meson-amf.diff', 'ffmpeg-meson-libvpl.diff', 'ffmpeg-meson-static-deps.diff', 'ffmpeg-libdav1d-skip-frame.diff'].map((f) =>
         readFileSync(join(skathi, 'patches', f), 'utf8').replace(/\r\n/g, '\n'),
       ),
     ],
