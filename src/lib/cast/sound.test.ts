@@ -11,17 +11,20 @@ describe('soundPlan', () => {
   it('sends what the receiver plays as it is', () => {
     expect(soundPlan('aac', 'm4a', 'cast')).toBeNull();
     expect(soundPlan('mp3', 'MP3', 'cast')).toBeNull();
-    expect(soundPlan('flac', 'flac', 'cast')).toBeNull();
+    expect(soundPlan('flac', 'flac', 'cast', 44_100)).toBeNull();
     expect(soundPlan('opus', 'opus', 'cast')).toBeNull();
-    expect(soundPlan('pcm_s16le', 'wav', 'cast')).toBeNull();
+    expect(soundPlan('pcm_s16le', 'wav', 'cast', 48_000)).toBeNull();
     expect(soundPlan('alac', 'm4a', 'airplay')).toBeNull();
     expect(soundPlan('pcm_s16be', 'aiff', 'airplay')).toBeNull();
   });
 
   it('copies a codec the receiver plays out of a container it does not open', () => {
     expect(soundPlan('aac', 'aac', 'cast')).toEqual({ ext: 'm4a', codec: 'copy' });
-    expect(soundPlan('flac', 'mka', 'cast')).toEqual({ ext: 'flac', codec: 'copy' });
+    expect(soundPlan('flac', 'mka', 'cast', 96_000)).toEqual({ ext: 'flac', codec: 'copy' });
     expect(soundPlan('opus', 'mka', 'cast')).toEqual({ ext: 'ogg', codec: 'copy' });
+    // A lossless track of an unknown rate is re-encoded for Cast, whose filter holds it to 96 kHz.
+    expect(soundPlan('flac', 'mka', 'cast')).toEqual({ ext: 'flac', codec: 'flac' });
+    expect(soundPlan('flac', 'flac', 'cast')).toEqual({ ext: 'flac', codec: 'flac' });
     // AirPlay takes FLAC in an MP4, not in its own container.
     expect(soundPlan('flac', 'flac', 'airplay')).toEqual({ ext: 'm4a', codec: 'copy' });
   });
