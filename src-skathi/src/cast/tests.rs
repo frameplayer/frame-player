@@ -394,17 +394,18 @@ fn args(path: &Path, transcode: bool, duration: f64) -> PrepareArgs {
 
 /// A song with its cover: a still picture as a second stream, the way a tagged file carries it. Made
 /// with what every build of the CLI has (version 2's Windows build lists its encoders and muxers):
-/// PCM in Matroska, a PNG cover. `None` only when there is no CLI; one that fails is a failure.
+/// PCM in Matroska beside a one-frame MPEG-4 picture, which stands for a cover: what is tested is
+/// that the copy leaves it behind. `None` only when there is no CLI; one that fails is a failure.
 fn song(dir: &Path) -> Option<PathBuf> {
     let ffmpeg = ffmpeg_bin()?;
     let out = dir.join("song.mka");
     let made = ffmpeg_command(&ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=192000:duration=3"])
         .args(["-f", "lavfi", "-i", "testsrc=size=64x64:duration=1"])
-        .args(["-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:a", "pcm_s16le", "-ac", "2", "-c:v", "png", "-pix_fmt", "rgb24", "-disposition:v", "attached_pic"])
+        .args(["-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:a", "pcm_s16le", "-ac", "2", "-c:v", "mpeg4", "-pix_fmt", "yuv420p"])
         // Named, since the Windows build's trimmed muxer list has no `matroska_audio`, which is
-        // what the .mka extension alone would pick; the cover is RGB from the source on, since
-        // that build's PNG encoder was handed an unconverted frame and asserted.
+        // what the .mka extension alone would pick. Not a PNG cover: that build's PNG encoder
+        // asserts (`pngenc.c`, `bpp || !pred`) whatever pixel format it is given.
         .args(["-f", "matroska"])
         .arg(&out)
         .output()
