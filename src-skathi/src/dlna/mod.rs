@@ -169,6 +169,9 @@ struct DlnaSession {
     device: DlnaDeviceInfo,
     state: Arc<Mutex<DlnaState>>,
     poll: crate::net_runtime::JoinHandle<()>,
+    /// One mute at a time, from the optimistic value to the renderer's answer and the rollback: two
+    /// overlapping presses would each capture the other's unconfirmed value and roll back to it.
+    mute: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// The list a search fills as it goes.
@@ -468,7 +471,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
             }
         }
     });
-    inner.session = Some(DlnaSession { device, state, poll });
+    inner.session = Some(DlnaSession { device, state, poll, mute: Arc::default() });
     Ok(())
 }
 
@@ -634,13 +637,14 @@ pub fn status(service: &Arc<DlnaService>, cast_service: &Arc<crate::cast::CastSe
 }
 
 pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f64>) -> Result<(), String> {
-    let (control, rendering, state) = {
+    let (control, rendering, state, mute_gate) = {
         let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
         let session = inner.session.as_ref().ok_or("not connected")?;
         (
             session.device.control_url.clone(),
             session.device.rendering_url.clone(),
             session.state.clone(),
+            session.mute.clone(),
         )
     };
     let client = http();
@@ -732,7 +736,9 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 if on { 1 } else { 0 }
             );
             // Armed before the round trip, as play and pause are: a poll in the gap would report the
-            // old mute and the button would flip back. A refusal rolls it back.
+            // old mute and the button would flip back. A refusal rolls it back — to a value the
+            // renderer confirmed, since the press before this one has had its answer.
+            let _one_at_a_time = mute_gate.lock().await;
             let previous = {
                 let mut s = state.lock().unwrap_or_else(|p| p.into_inner());
                 std::mem::replace(&mut s.muted, on)
