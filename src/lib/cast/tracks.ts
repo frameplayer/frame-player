@@ -53,6 +53,8 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     // The switch follows the session's transport: an HLS session gets a fresh
     // rendition (the displaced session dir is cleaned by cast_load Rust-side),
     // a progressive one re-prepares the MP4 (cached per track).
+    // The mode this copy is made in, not the one a newer load may have installed by the time it is done.
+    const progressive = !session.sessionHls;
     const prepared = session.sessionHls
       ? await prepareHls(src, transcode, audioIndex, channels, session.sessionHls === 'fmp4')
       : sound
@@ -61,7 +63,7 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     if (!cast.active || !reloadCurrent(a)) {
       // A rendition is cut fresh each time and nothing serves it; a copy is
       // cached per track and may be the one the newer reload loads.
-      if (session.sessionHls) forgetRendition(prepared);
+      if (!progressive) forgetRendition(prepared);
       else discardPrepared(prepared, hidden);
       return;
     }
@@ -76,7 +78,7 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       });
     } catch (e) {
       // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
-      if (!session.sessionHls && prepared !== session.preparedPath) discardPrepared(prepared, hidden);
+      if (progressive && prepared !== session.preparedPath) discardPrepared(prepared, hidden);
       throw e;
     }
     if (!session.sessionHls) {

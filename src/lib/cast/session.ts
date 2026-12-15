@@ -201,6 +201,8 @@ export async function castCurrentFile(
   const plan = soundOnly(player) ? await castVerdict(src) : verdict;
   if (!current(a)) return abandon(a);
   const sound = plan.kind === 'prepare' ? plan.sound : undefined;
+  // The mode the copy is made in, not one a newer load may install while it is made.
+  const progressive = !session.sessionHls;
   if (session.sessionHls || plan.kind === 'prepare') {
     cast.state = 'preparing';
     try {
@@ -215,13 +217,14 @@ export async function castCurrentFile(
       }
     } catch (e) {
       console.warn('cast prepare failed:', e);
-      // Canceled by an endCast from elsewhere — that path already spoke.
-      if (cast.active) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
+      // Canceled by an endCast from elsewhere — that path already spoke; and a load the queue has
+      // moved past does not end the one that replaced it.
+      if (cast.active && current(a)) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
       return false;
     }
     if (!cast.active) {
       // The session ended while the copy was being made: nothing will forget it but this.
-      if (!session.sessionHls && castPath !== src) discardPrepared(castPath, hidden);
+      if (progressive && castPath !== src) discardPrepared(castPath, hidden);
       return false;
     }
     if (!session.sessionHls) recordPrepared(castPath, hidden);
@@ -570,7 +573,7 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
       }
     } catch (e) {
       console.warn('airplay prepare failed:', e);
-      if (cast.active) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
+      if (cast.active && current(a)) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
       return false;
     }
     if (!cast.active) {

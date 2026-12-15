@@ -317,7 +317,8 @@ export interface AirPlayHlsIds {
 /// A copy prepared for a reload that went stale before it was loaded: a
 /// private one is remembered for the end of the session (`discarded`).
 export function discardPrepared(path: string, hidden: boolean) {
-  if (!copyIsPrivate(path, hidden)) return;
+  // The copy the session serves now (the same track asked for again, one cache path) is not let go.
+  if (!copyIsPrivate(path, hidden) || path === session.preparedPath) return;
   // A copy that finished after its session ended has no end left to forget it: forgotten now.
   if (!cast.active) void invoke('cast_forget_prepared', { path }).catch(() => {});
   else if (!session.discarded.includes(path)) session.discarded.push(path);
@@ -339,9 +340,11 @@ export function copyIsPrivate(path: string, hidden: boolean): boolean {
 /// not leave a copy of each behind (only the last was forgotten before).
 export function recordPrepared(path: string, hidden: boolean) {
   const previous = session.preparedPath;
-  if (previous && previous !== path && session.preparedHidden) discardPrepared(previous, true);
+  const previousHidden = session.preparedHidden;
   session.preparedPath = path;
   session.preparedHidden = copyIsPrivate(path, hidden);
+  // After the new one is recorded: `discardPrepared` keeps whatever the session serves.
+  if (previous && previous !== path && previousHidden) discardPrepared(previous, true);
 }
 
 /// The load the television now plays — what a reload mid-session sends from,
