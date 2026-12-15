@@ -45,6 +45,9 @@ pub(crate) enum Fault {
     /// The first LOAD plays; every later one is never answered, and the first media goes on
     /// playing and answering the polls.
     SilentSwitch,
+    /// The first LOAD is answered only when the second arrives (as playing, in a session the
+    /// sender has not heard of); the second is never answered, and the polls report the first.
+    SlowFirst,
 }
 
 /// One request the receiver made of the URL it was given.
@@ -239,6 +242,8 @@ fn media_status(p: &Player, request: &Value, idle: Option<&str>) -> Value {
 async fn serve(stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, fault: Fault, log: Arc<Mutex<Log>>) {
     let (mut rd, mut wr) = tokio::io::split(stream);
     let mut p = Player { launched: false, volume: 0.5, muted: false, url: None, total: 0, time: 0.0, playing: false };
+    // `Fault::SlowFirst`: the first LOAD's requestId and URL, answered when the second arrives.
+    let mut first: Option<(Value, String)> = None;
     loop {
         let mut len = [0u8; 4];
         if rd.read_exact(&mut len).await.is_err() {
@@ -296,6 +301,18 @@ async fn serve(stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, f
                 match fault {
                     Fault::Silent => send(&mut wr, "receiver-0", NS_HEARTBEAT, json!({ "type": "PING" })).await,
                     Fault::SilentSwitch if p.url.is_some() => true,
+                    Fault::SlowFirst => match first.take() {
+                        None if p.url.is_none() => {
+                            first = Some((request.clone(), url));
+                            true
+                        }
+                        Some((first_request, first_url)) => {
+                            p.url = Some(first_url);
+                            p.playing = true;
+                            send(&mut wr, TRANSPORT, NS_MEDIA, media_status(&p, &first_request, None)).await
+                        }
+                        None => true,
+                    },
                     Fault::Load => {
                         send(&mut wr, TRANSPORT, NS_MEDIA, json!({ "type": "LOAD_FAILED", "requestId": request })).await
                     }
