@@ -166,7 +166,12 @@ pub(super) fn prepare_key(path: &std::path::Path, meta: &std::fs::Metadata, audi
 /// LRU by mtime; the file just produced is never pruned — a cap of zero
 /// therefore means "keep nothing but the current session's file", and the
 /// frontend deletes that one too when the session ends.
+///
+/// A partial file written to lately is another run's, still going (one that began as this one
+/// ended): it is not a cache entry, and deleting it fails that run at its rename. One untouched
+/// for `STALE_PART` is what a run that never finished left, and is pruned like the rest.
 pub(super) fn prune_cast_cache(dir: &std::path::Path, keep: &std::path::Path, cap: u64) {
+    const STALE_PART: std::time::Duration = std::time::Duration::from_secs(3600);
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -178,7 +183,12 @@ pub(super) fn prune_cast_cache(dir: &std::path::Path, keep: &std::path::Path, ca
                 return None;
             }
             let m = e.metadata().ok()?;
-            Some((p, m.len(), m.modified().ok()?))
+            let modified = m.modified().ok()?;
+            let writing = p.extension().is_some_and(|x| x == "part") && !modified.elapsed().is_ok_and(|age| age >= STALE_PART);
+            if writing {
+                return None;
+            }
+            Some((p, m.len(), modified))
         })
         .collect();
     let keep_size = keep.metadata().map(|m| m.len()).unwrap_or(0);
@@ -507,6 +517,28 @@ pub(crate) fn run_ffmpeg_job(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A run's partial file is spared while it is being written, and pruned once it is a leftover.
+    #[test]
+    fn the_prune_spares_a_partial_file_being_written() {
+        let dir = std::env::temp_dir().join(format!("frameplayer2-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let keep = dir.join("new.mp4");
+        std::fs::write(&keep, b"new").unwrap();
+        let old = dir.join("old.mp4");
+        std::fs::write(&old, b"old").unwrap();
+        let running = dir.join("k.7.part");
+        std::fs::write(&running, b"part").unwrap();
+        let left = dir.join("k.3.part");
+        std::fs::write(&left, b"part").unwrap();
+        let day_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+        std::fs::File::options().write(true).open(&left).unwrap().set_modified(day_ago).unwrap();
+        prune_cast_cache(&dir, &keep, 0);
+        assert!(keep.exists() && running.exists());
+        assert!(!old.exists() && !left.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn tracks_args_map_every_track_and_dedupe_inputs() {
