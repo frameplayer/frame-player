@@ -12,28 +12,26 @@ use std::sync::Arc;
 /// copy lives in the casting cache under a name derived from the source, so it
 /// says nothing about the file, and only for as long as the session: it is a
 /// copy of what a private file contains, and making it again takes a moment.
-async fn caption_file(app: &tauri::AppHandle, sub: &std::path::Path) -> Option<std::path::PathBuf> {
+///
+/// The file to send, and whether it is such a copy (`true`) or the viewer's own.
+async fn caption_file(app: &tauri::AppHandle, sub: &std::path::Path) -> Option<(std::path::PathBuf, bool)> {
     if !sub.is_file() {
         return None;
     }
     let ext = sub.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     if matches!(ext.as_str(), "srt" | "smi" | "sami") {
-        return Some(sub.to_path_buf());
+        return Some((sub.to_path_buf(), false));
     }
     let ffmpeg = crate::cast::ffmpeg_bin(app)?;
-    let dir = crate::portable::cache_dir(app).ok()?.join("cast").join(crate::cast::CAPTION_DIR);
+    let dir = caption_dir(app)?;
     std::fs::create_dir_all(&dir).ok()?;
     let out = dir.join(format!("{}.srt", caption_key(sub)));
     if out.is_file() {
-        return Some(out);
+        return Some((out, true));
     }
     // One session's worth at a time: whatever an earlier one left (a switch to
     // another subtitle, a session that never reached its disconnect) goes now.
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
+    clear(&dir);
     let src = sub.to_path_buf();
     let target = out.clone();
     let made = tauri::async_runtime::spawn_blocking(move || {
@@ -69,7 +67,23 @@ async fn caption_file(app: &tauri::AppHandle, sub: &std::path::Path) -> Option<s
     .await
     .ok()
     .flatten();
-    made.map(|_| out)
+    made.map(|_| (out, true))
+}
+
+/// Where converted copies are kept: a folder of the casting cache that holds
+/// nothing else.
+fn caption_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    Some(crate::portable::cache_dir(app).ok()?.join("cast").join(crate::cast::CAPTION_DIR))
+}
+
+/// Every converted copy in the folder (the folder is ours: nothing else is
+/// ever written there).
+fn clear(dir: &std::path::Path) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// The source's identity (path, size, mtime), the convention the casting and
@@ -94,7 +108,20 @@ pub(super) async fn attach_subtitle(
     cast_service: &Arc<crate::cast::CastService>,
     subtitle: Option<String>,
 ) -> Option<(String, &'static str)> {
-    let file = caption_file(app, std::path::Path::new(&subtitle?)).await?;
-    let url = crate::cast::attach_caption(cast_service, &file)?;
+    let made = match subtitle {
+        Some(sub) => caption_file(app, std::path::Path::new(&sub)).await,
+        None => None,
+    };
+    // The registration this load made replaced the one before, and with it the
+    // converted copy that one may have sent: unless this load sends a copy too
+    // (which cleared the folder as it made its own), the folder is emptied
+    // here, or the copy stays until a later conversion.
+    if !made.as_ref().is_some_and(|(_, owned)| *owned) {
+        if let Some(dir) = caption_dir(app) {
+            clear(&dir);
+        }
+    }
+    let (file, owned) = made?;
+    let url = crate::cast::attach_caption(cast_service, &file, owned)?;
     Some((url, crate::cast::caption_mime(&file)))
 }
