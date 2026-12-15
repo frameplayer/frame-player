@@ -39,12 +39,13 @@ export function castTogglePause() {
 
 export function castSeek(time: number) {
   const clamped = Math.max(0, Math.min(cast.duration || time, time));
-  cast.time = clamped;
-  // A DLNA conversion is one stream that cannot be seeked by bytes: it is begun again at the target.
+  // A DLNA conversion is one stream that cannot be seeked by bytes: it is begun again at the target,
+  // and the restart moves the playhead when it takes the seek.
   if (session.convertSeek) {
     session.convertSeek(clamped);
     return;
   }
+  cast.time = clamped;
   void transportControl(cast.transport, { action: 'seek', value: clamped }).catch(reportControlFailure);
 }
 

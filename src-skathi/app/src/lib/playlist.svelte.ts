@@ -251,18 +251,24 @@ export function neighbour(offset: number): PlaylistEntry | null {
   return playlist.entries[((target % count) + count) % count] ?? null;
 }
 
-/** Switch to a queue entry and play it. */
-export async function playEntry(entry: PlaylistEntry) {
+/** Switch to a queue entry and play it. False: mpv refused to (the queue changed under the entry),
+ * and the file it has is left as it was — not unpaused on the next one's account. */
+export async function playEntry(entry: PlaylistEntry): Promise<boolean> {
   // The previous picture goes dark before mpv is told, not while it is
   // already opening the next one — see curtain.svelte.ts.
   // A queue built from one folder shares one answer, but a selection dropped
   // from several does not — so the entry's own folder is asked for alongside.
   // The poster of the file being left is taken meanwhile (before-close.ts).
   await Promise.all([raiseCurtain(), pointAtExternalTracks(entry.path), beforeClose()]);
-  await command('playlist-play-index', [String(entry.index)]).catch(() => {});
+  const opened = await command('playlist-play-index', [String(entry.index)]).then(
+    () => true,
+    () => false,
+  );
+  if (!opened) return false;
   // `keep-open` paused us at the end of the previous file, and pause survives a
   // file change — without this the next episode opens on a still frame.
   await setProperty('pause', false).catch(() => {});
+  return true;
 }
 
 // ---- Posters --------------------------------------------------------------

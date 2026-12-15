@@ -11,6 +11,7 @@ import { isTextSub } from '../airplay-choice';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
 import { player } from '../player.svelte';
+import { convertAudioIndex } from './conversion';
 import { castCacheCapGb } from './prefs';
 
 /**
@@ -38,6 +39,7 @@ export async function prepareForCast(
   transcodeAudio: boolean,
   audioIndex: number,
   channels: number,
+  alive?: () => boolean,
 ): Promise<string> {
   // A variant already in the cache needs no popup at all: "preparing 0%" over
   // work that takes no time reads as a glitch, and anything that delays its
@@ -50,6 +52,7 @@ export async function prepareForCast(
   if (cached) return cached;
 
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
+  stillWanted(alive);
   return withPrepareProgress(() =>
     castPrepare({
       path,
@@ -61,6 +64,14 @@ export async function prepareForCast(
       capBytes: castCacheCapGb() * 1024 ** 3,
     }),
   );
+}
+
+/// The caller's session still wants the work (`alive`, when it gave one). A disconnect while the
+/// cache was asked found no encoder to stop: nothing is started for it after that, and no
+/// "preparing" popup is put up that nobody is left to replace. The caller's own check after the
+/// rejection says nothing, since the session that ended has spoken.
+export function stillWanted(alive?: () => boolean): void {
+  if (alive && !alive()) throw new Error('canceled');
 }
 
 /// ffmpeg's progress on the sticky OSD for as long as `run` takes. The popup is
@@ -98,7 +109,9 @@ export async function prepareHls(
   audioIndex: number,
   channels: number,
   fmp4: boolean,
+  alive?: () => boolean,
 ): Promise<string> {
+  stillWanted(alive);
   return withPrepareProgress(() =>
     castHlsPrepare({
       path,
@@ -112,10 +125,12 @@ export async function prepareHls(
 }
 
 /// The selected audio track as the prepare rung needs it: its index among the
-/// audio streams and its channel count (falling back to the live decoder's).
-export async function selectedAudioParams(): Promise<{ audioIndex: number; channels: number }> {
+/// film's own audio streams — ffmpeg opens the film and nothing beside it — and its channel count
+/// (falling back to the live decoder's). `audioIndex` is `null` for a dub from a separate file,
+/// which neither the copy nor the rendition can carry.
+export async function selectedAudioParams(): Promise<{ audioIndex: number | null; channels: number }> {
   const selected = player.audioTracks.find((track) => track.selected) ?? null;
-  const audioIndex = selected ? Math.max(0, player.audioTracks.indexOf(selected)) : 0;
+  const audioIndex = selected ? convertAudioIndex(player.audioTracks, selected) : 0;
   const channels =
     selected?.channels ??
     (await getProperty('audio-params/channel-count', 'int64').catch(() => null)) ??

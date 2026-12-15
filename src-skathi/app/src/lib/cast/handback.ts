@@ -138,6 +138,18 @@ export async function endCast(opts: {
   }
 }
 
+/**
+ * A prepared MP4 copy no session records any more — made for a session that ended or was replaced
+ * while it was made, or put aside by the copy that took its place on the television — let go by the
+ * rule `endCast` applies to the session's own: when its source is private, or when the cache keeps
+ * nothing. Never the copy the session records now, which the same file and track share. Not for an
+ * HLS rendition, which the host cleans with its server.
+ */
+export function releasePrepared(path: string | null | undefined, hidden: boolean): void {
+  if (!path || path === session.preparedPath) return;
+  if (hidden || castCacheCapGb() === 0) void castForgetPrepared({ path }).catch(() => {});
+}
+
 /** The user's own "continue here" action. */
 export async function disconnectCast(): Promise<void> {
   await endCast({ osd: t('cast.stopped'), resumeLocal: true });

@@ -546,6 +546,7 @@ export const ru = {
   'cast.follow_timeout': 'Следующий файл не открылся вовремя — трансляция остановлена',
   'cast.preparing': 'Подготовка файла… {pct}%',
   'cast.prepare_failed': 'Не удалось подготовить файл для ТВ',
+  'cast.external_audio': 'Звуковую дорожку из отдельного файла нельзя передать на ТВ. Выберите одну из дорожек самого фильма',
   'cast.state_preparing': 'подготовка файла…',
   'cast.state_connecting': 'подключение…',
   'cast.state_loading': 'буферизация…',

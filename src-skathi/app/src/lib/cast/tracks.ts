@@ -1,6 +1,6 @@
 /** A track picked in the player while a television plays: each transport answers it its own way. */
 
-import { castForgetPrepared, castLoad, dlnaLoad } from '$host/cast';
+import { castLoad, dlnaLoad } from '$host/cast';
 
 import { isTextSub } from '../airplay-choice';
 import { isPrivatePath } from '../history.svelte';
@@ -9,7 +9,7 @@ import { showOsd } from '../osd.svelte';
 import { player, type Track } from '../player.svelte';
 import { airplaySwitch } from './airplay';
 import { dlnaRefusal, loadSuperseded } from './devices';
-import { endCast } from './handback';
+import { endCast, releasePrepared } from './handback';
 import { convertAudioIndex } from './conversion';
 import { CAST_AUDIO_COPY } from './ladder';
 import { prepareForCast, prepareHls } from './prepare';
@@ -61,28 +61,40 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     await airplaySwitch({ audio: track });
     return;
   }
+  // The prepare opens the film and nothing beside it: a dub from a separate file cannot go, and the
+  // television keeps the track it has.
+  const audioIndex = convertAudioIndex(player.audioTracks, track);
+  if (audioIndex === null) {
+    showOsd(t('cast.external_audio'));
+    return;
+  }
   const codec = track.codec?.toLowerCase() ?? null;
   const transcode = !(codec && CAST_AUDIO_COPY.includes(codec));
-  const audioIndex = Math.max(0, player.audioTracks.indexOf(track));
   const channels = track.channels ?? 6;
   const hidden = isPrivatePath(src);
-  const previous = session.preparedPath;
   // The session this switch belongs to, and what its receiver was told the film is called: a session
-  // that ended or was replaced while the copy was made gets nothing of it.
+  // that ended or was replaced while the copy was made gets nothing of it. And the pick: a later one
+  // (a track already cached, loaded while this one is still being made) is what the viewer chose.
   const mine = session.attempt;
+  const pick = ++session.trackPick;
+  const current = () => cast.active && session.attempt === mine && session.trackPick === pick;
   const title = session.castTitle;
   // The kind of copy is fixed now: a session that replaces this one may be HLS while this copy is an MP4.
   const progressive = !session.sessionHls;
+  // The copy made, until the session records it: a load that fails or is overtaken lets it go.
+  let made: string | null = null;
   try {
     // The switch follows the session's transport: an HLS session gets a fresh
     // rendition (the displaced session dir is cleaned by cast_load Rust-side),
     // a progressive one re-prepares the MP4 (cached per track).
     const prepared = session.sessionHls
-      ? await prepareHls(src, transcode, audioIndex, channels, session.sessionHls === 'fmp4')
-      : await prepareForCast(src, transcode, audioIndex, channels);
-    if (!cast.active || session.attempt !== mine) {
-      // Made for a session that is gone: a private copy is not left in the cache.
-      if (progressive && hidden) void castForgetPrepared({ path: prepared }).catch(() => {});
+      ? await prepareHls(src, transcode, audioIndex, channels, session.sessionHls === 'fmp4', current)
+      : await prepareForCast(src, transcode, audioIndex, channels, current);
+    if (progressive) made = prepared;
+    if (!current()) {
+      // Made for a session that is gone, or for a pick the viewer has since changed: a private copy is
+      // not left in the cache.
+      if (progressive) releasePrepared(prepared, hidden);
       return;
     }
     await castLoad({
@@ -95,24 +107,29 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     // Another session took over while the copy was loaded: the copy is not this one's to record, and
     // a private one is let go now rather than left behind.
     if (session.attempt !== mine) {
-      if (progressive && hidden) void castForgetPrepared({ path: prepared }).catch(() => {});
+      if (progressive) releasePrepared(prepared, hidden);
       return;
     }
-    if (!session.sessionHls) {
+    if (progressive) {
+      // On the television now, whatever was picked since: recorded, so the copy that replaces it, or
+      // the end of the session, lets it go.
+      const previous = session.preparedPath;
+      const previousHidden = session.preparedHidden;
       session.preparedPath = prepared;
       session.preparedHidden = hidden;
+      made = null;
       // The variant just replaced must not linger for a private file; a public
       // one stays cached for switching back.
-      if (hidden && previous && previous !== prepared) {
-        void castForgetPrepared({ path: previous }).catch(() => {});
-      }
+      if (previous !== prepared) releasePrepared(previous, previousHidden);
     }
-    showOsd(track.parts ?? track.label);
+    if (session.trackPick === pick) showOsd(track.parts ?? track.label);
   } catch (e) {
     console.warn('castSwitchAudio failed:', e);
-    if (session.attempt !== mine || loadSuperseded(String(e))) return;
+    // A copy the television never took is nobody's.
+    if (made) releasePrepared(made, hidden);
+    if (!current() || loadSuperseded(String(e))) return;
     // The session survives on the old track; the popup must still be replaced.
-    if (cast.active) showOsd(t('cast.prepare_failed'));
+    showOsd(t('cast.prepare_failed'));
   }
 }
 
@@ -159,8 +176,9 @@ async function dlnaSwitchSub(track: Track | null): Promise<void> {
   const mine = session.attempt;
   session.dlnaSubPath = next;
   // The load begins with a Stop, and the poll must not read that as the
-  // viewer stopping the film — the same guard as moving to the next episode.
-  session.advancing = true;
+  // viewer stopping the film — the same guard as moving to the next episode. Counted: a reload
+  // overtaken by another must not lift it while that one still sends its Stop.
+  session.advancing++;
   try {
     const mime = await dlnaLoad({
       path: src,
@@ -174,7 +192,6 @@ async function dlnaSwitchSub(track: Track | null): Promise<void> {
     showOsd(track!.parts ?? track!.label);
   } catch (e) {
     console.warn('dlna subtitle switch failed:', e);
-    session.advancing = false;
     // A newer load (another subtitle picked, the queue) took the renderer over: nothing ended.
     if (session.attempt !== mine || loadSuperseded(String(e))) return;
     // A reload the renderer refused says so in the report, with the MIME this load offered.
@@ -182,6 +199,6 @@ async function dlnaSwitchSub(track: Track | null): Promise<void> {
     if (refusal) noteRefusal(refusal.phase, refusal.mime);
     if (cast.active) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
   } finally {
-    session.advancing = false;
+    session.advancing = Math.max(0, session.advancing - 1);
   }
 }

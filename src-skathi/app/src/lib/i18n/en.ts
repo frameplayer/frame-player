@@ -543,6 +543,7 @@ export const en = {
   'cast.follow_timeout': 'The next file did not open in time, so casting stopped',
   'cast.preparing': 'Preparing the file… {pct}%',
   'cast.prepare_failed': 'Could not prepare the file for the TV',
+  'cast.external_audio': 'A sound track from a separate file cannot go to the TV. Choose one of the film’s own tracks',
   'cast.state_preparing': 'preparing the file…',
   'cast.state_connecting': 'connecting…',
   'cast.state_loading': 'buffering…',

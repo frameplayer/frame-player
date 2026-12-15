@@ -81,11 +81,12 @@ import { player, type Track } from '../player.svelte';
 import { playlist } from '../playlist.svelte';
 import { selectTrack } from '../tracks.svelte';
 import { history } from '../history.svelte';
-import { dlnaRefusal, dlnaRefused, refusedKey } from './devices';
+import { dlnaRefusal, dlnaRefused, extensionOf, refusedKey } from './devices';
 import { lastCastSession } from './record';
 import { castSeek, castTogglePause } from './controls';
 import { endCast } from './handback';
-import { acceptConversion, castCurrentFile, castFollow, restartConversion } from './session';
+import { acceptConversion, castCurrentFile, castFollow, castFollowing, restartConversion } from './session';
+import { frameStepFileChanged } from '../frame-step.svelte';
 import { forgetConversions, loadAllowances, type ConvertSignature } from './convert-memory';
 import { cast, castPrivacy, session, type TvDevice } from './state.svelte';
 import { castSwitchAudio, castSwitchSub } from './tracks';
@@ -312,7 +313,6 @@ describe('one attempt in charge', () => {
       return 0;
     };
     vi.mocked(hostCast.transportDisconnect).mockImplementationOnce(moveOn);
-    vi.mocked(hostCast.dlnaDisconnect).mockImplementationOnce(moveOn);
     cast.offer = { device: both, reason: 'no', target: 'hls', path: '/f/film.avi', signature: SIGNATURE };
     expect(await acceptConversion()).toBe(false);
     expect(player.filePath).toBe('/f/another.avi');
@@ -331,7 +331,8 @@ describe('one attempt in charge', () => {
     expect(await started).toBe(true);
     const status = host.held<null>();
     vi.mocked(hostCast.transportStatus).mockClear();
-    vi.mocked(hostCast.transportStatus).mockReturnValue(status.promise as never);
+    // One held answer: the polls after this test get the default status again.
+    vi.mocked(hostCast.transportStatus).mockReturnValueOnce(status.promise as never);
     await vi.advanceTimersByTimeAsync(2000);
     expect(hostCast.transportStatus).toHaveBeenCalledTimes(1);
     status.resolve(null);
@@ -763,11 +764,11 @@ describe('the queue handing the next file to a live session', () => {
     expect(cast.active).toBe(false);
   });
 
-  it('counts overlapping moves, so the first one ending does not end what Now Playing waits for', async () => {
+  it('a second move overtakes the first: the television and mpv end on the same file', async () => {
     await casting();
     const other = { index: 2, path: '/f/third.avi', title: 'Third' } as unknown as Parameters<typeof castFollow>[0];
     // mpv takes its time switching to the second entry: that move is still opening it when the
-    // first one has finished.
+    // first one's file arrives.
     const opening = host.held<void>();
     vi.mocked(mpv.command).mockImplementation(async (name, args) =>
       name === 'playlist-play-index' && String(args?.[0]) === '2' ? opening.promise : undefined,
@@ -778,19 +779,44 @@ describe('the queue handing the next file to a live session', () => {
       await vi.advanceTimersByTimeAsync(100);
       const second = castFollow(other);
       await vi.advanceTimersByTimeAsync(100);
-      expect(cast.following).toBe(2);
-      // The first one's file arrives and is handed to the television; the second is still opening.
+      expect(cast.following).toBe(1);
+      // The first one's file arrives: overtaken, it hands nothing to the television.
       player.filePath = '/f/next.avi';
       player.tracksOf = '/f/next.avi';
       await vi.advanceTimersByTimeAsync(200);
-      expect(await first).toBe(true);
-      expect(cast.following).toBe(1);
+      expect(await first).toBe(false);
+      expect(hostCast.dlnaLoad).not.toHaveBeenCalled();
+      // Now Playing still waits for the move under way, and so does the poll.
       expect(castPrivacy().unknown).toBe(true);
-      // The second gets its file opened — by then superseded by the first's start, it ends.
+      expect(castFollowing()).toBe(true);
+      // The second gets its file opened and hands it over.
       opening.resolve(undefined);
-      await second;
+      await vi.advanceTimersByTimeAsync(0);
+      player.filePath = '/f/third.avi';
+      player.tracksOf = '/f/third.avi';
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await second).toBe(true);
+      expect(hostCast.dlnaLoad).toHaveBeenCalledTimes(1);
+      expect(hostCast.dlnaLoad).toHaveBeenCalledWith(expect.objectContaining({ path: '/f/third.avi' }));
       expect(cast.following).toBe(0);
+      expect(castFollowing()).toBe(false);
       expect(castPrivacy().unknown).toBe(false);
+    } finally {
+      vi.mocked(mpv.command).mockImplementation(async () => undefined);
+    }
+  });
+
+  it('an entry mpv refuses to open moves nothing and unpauses nothing', async () => {
+    await casting();
+    vi.mocked(mpv.command).mockImplementation(async (name) => {
+      if (name === 'playlist-play-index') throw new Error('index out of range');
+    });
+    try {
+      expect(await castFollow(entry)).toBe(false);
+      expect(mpv.setProperty).not.toHaveBeenCalledWith('pause', false);
+      expect(hostCast.dlnaLoad).not.toHaveBeenCalled();
+      expect(cast.active).toBe(true);
+      expect(castFollowing()).toBe(false);
     } finally {
       vi.mocked(mpv.command).mockImplementation(async () => undefined);
     }
@@ -883,12 +909,19 @@ describe('the queue onto a file of another kind', () => {
     expect(mpv.command).not.toHaveBeenCalledWith('seek', expect.anything());
   });
 
-  it('repeat-all on one entry hands the same file over again', async () => {
+  it('repeat-all on one entry hands the same file over again, once mpv has opened it again', async () => {
     expect(await castCurrentFile(renderer)).toBe(true);
     player.tracksOf = '/f/film.avi';
     vi.mocked(hostCast.dlnaLoad).mockClear();
     const again = { index: 0, path: '/f/film.avi', title: 'Film' } as unknown as Parameters<typeof castFollow>[0];
-    expect(await castFollow(again)).toBe(true);
+    vi.useFakeTimers();
+    const following = castFollow(again);
+    await vi.advanceTimersByTimeAsync(300);
+    // The finished file is still the one open: not handed over as the new one.
+    expect(hostCast.dlnaLoad).not.toHaveBeenCalled();
+    frameStepFileChanged();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await following).toBe(true);
     expect(hostCast.dlnaLoad).toHaveBeenCalledWith(expect.objectContaining({ path: '/f/film.avi' }));
   });
 });
@@ -1247,14 +1280,14 @@ describe('a remembered "convert without asking"', () => {
     dlnaRefused.add(refusedKey(tv, 'avi'));
     await converting(tv, { remembered: false });
     player.filePath = '/f/show-e01.avi';
-    session.advancing = true;
+    session.advancing = 1;
     try {
       session.convertSeek?.(100);
       expect(await restartConversion(100)).toBe(false);
       await settle();
       expect(host.convertStart).toHaveLength(1);
     } finally {
-      session.advancing = false;
+      session.advancing = 0;
     }
     // Back on its own file with the queue still: a seek begins the conversion again there.
     session.convertSeek?.(100);
@@ -1287,5 +1320,161 @@ describe('a remembered "convert without asking"', () => {
     expect(cast.offer).toBeNull();
     expect(host.convertStart).toHaveLength(2);
     expect(loadAllowances()).toEqual([]);
+  });
+});
+
+describe('a copy prepared for Cast', () => {
+  const dub = (id: number, selected = false) => ({ ...track(id, 'Dub'), external: true, selected }) as unknown as Track;
+  const own = (id: number, selected = false) => ({ ...track(id, 'Own'), external: false, selected }) as unknown as Track;
+
+  beforeEach(() => {
+    player.filePath = '/f/film.mkv';
+    props['video-format'] = 'h264';
+    props['audio-codec-name'] = 'aac';
+  });
+
+  afterEach(() => {
+    history.prefs = { enabled: true, excluded: [] };
+    player.audioTracks = [];
+  });
+
+  it('asks for the sound track by its place among the film’s own', async () => {
+    player.audioTracks = [dub(1), own(2), own(3, true)];
+    expect(await castCurrentFile(chromecast)).toBe(true);
+    expect(hostCast.castPrepare).toHaveBeenCalledWith(expect.objectContaining({ audioIndex: 1 }));
+  });
+
+  it('is not made with a dub from a separate file, which it cannot carry', async () => {
+    player.audioTracks = [own(1), dub(2, true)];
+    expect(await castCurrentFile(chromecast)).toBe(false);
+    expect(hostCast.castPrepare).not.toHaveBeenCalled();
+    expect(cast.active).toBe(false);
+    expect(osd()?.text).toBe(t('cast.external_audio'));
+  });
+
+  it('a prepare that fails for the queue’s next file hands that file back playing', async () => {
+    player.paused = false;
+    player.filePath = '/f/film.mp4';
+    expect(await castCurrentFile(chromecast)).toBe(true);
+    // The queue moved on, and paused the next file for the television.
+    player.filePath = '/f/next.mkv';
+    player.paused = true;
+    vi.mocked(mpv.setProperty).mockClear();
+    vi.mocked(hostCast.castPrepare).mockRejectedValueOnce('ffmpeg failed');
+    expect(await castCurrentFile(chromecast, { keepSession: true })).toBe(false);
+    expect(cast.active).toBe(false);
+    expect(mpv.setProperty).toHaveBeenCalledWith('pause', false);
+  });
+
+  it('a private copy finished after the session ended does not stay in the cache', async () => {
+    history.prefs = { enabled: true, excluded: ['/f'] };
+    let made!: (path: string) => void;
+    vi.mocked(hostCast.castPrepare).mockImplementationOnce(() => new Promise((r) => (made = r)));
+    const started = castCurrentFile(chromecast);
+    await settle();
+    await endCast({ osd: '', resumeLocal: false });
+    made('/c/film-private.mp4');
+    expect(await started).toBe(false);
+    expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-private.mp4' });
+  });
+
+  it('the queue’s private copy is let go once the next one plays in its place', async () => {
+    history.prefs = { enabled: true, excluded: ['/f'] };
+    vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/first.mp4');
+    expect(await castCurrentFile(chromecast)).toBe(true);
+    player.filePath = '/f/next.mkv';
+    vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/second.mp4');
+    expect(await castCurrentFile(chromecast, { keepSession: true })).toBe(true);
+    expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/first.mp4' });
+    expect(session.preparedPath).toBe('/c/second.mp4');
+  });
+
+  it('a sound track picked while another is still being made is the one that stays', async () => {
+    player.filePath = '/f/film.mp4';
+    expect(await castCurrentFile(chromecast)).toBe(true);
+    session.castSrcPath = '/f/film.mkv';
+    session.sessionHls = null;
+    player.audioTracks = [own(1), own(2)];
+    let made!: (path: string) => void;
+    vi.mocked(hostCast.castPrepare).mockImplementationOnce(() => new Promise((r) => (made = r)));
+    const slow = castSwitchAudio(player.audioTracks[1]);
+    await settle();
+    vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/film-own1.mp4');
+    await castSwitchAudio(player.audioTracks[0]);
+    vi.mocked(hostCast.castLoad).mockClear();
+    made('/c/film-own2.mp4');
+    await slow;
+    expect(hostCast.castLoad).not.toHaveBeenCalled();
+    expect(session.preparedPath).toBe('/c/film-own1.mp4');
+  });
+
+  it('a sound track from a separate file is not asked of the copy by another track’s place', async () => {
+    player.filePath = '/f/film.mp4';
+    expect(await castCurrentFile(chromecast)).toBe(true);
+    session.castSrcPath = '/f/film.mkv';
+    player.audioTracks = [own(1), dub(2)];
+    vi.mocked(hostCast.castPrepare).mockClear();
+    await castSwitchAudio(player.audioTracks[1]);
+    expect(hostCast.castPrepare).not.toHaveBeenCalled();
+    expect(osd()?.text).toBe(t('cast.external_audio'));
+  });
+});
+
+describe('the queue onto a download the renderer takes, from a Cast session', () => {
+  const hash = 'b'.repeat(40);
+  const both: TvDevice = { ...chromecast, key: 'cs', dlna: { ...renderer.dlna!, ip: chromecast.ip, mimes: ['video/x-matroska'] } };
+
+  it('lets the receiver go and connects the renderer first', async () => {
+    player.filePath = '/f/film.mp4';
+    props['video-format'] = 'h264';
+    props['audio-codec-name'] = 'aac';
+    expect(await castCurrentFile(both, { forceTransport: 'cast' })).toBe(true);
+    expect(cast.transport).toBe('cast');
+    vi.mocked(hostCast.transportDisconnect).mockClear();
+    player.filePath = `http://127.0.0.1:3030/t/${hash}/0/next.mkv`;
+    expect(await castCurrentFile(both, { keepSession: true })).toBe(true);
+    expect(hostCast.transportDisconnect).toHaveBeenCalledWith('cast');
+    expect(hostCast.dlnaConnect).toHaveBeenCalled();
+    expect(cast.transport).toBe('dlna');
+    expect(lastCastSession()?.mime).toBe('video/x-matroska');
+  });
+});
+
+describe('a seek in a converted DLNA stream', () => {
+  it('begins it again with the sound track picked just before, not the one it had', async () => {
+    cast.offer = { device: renderer, reason: 'no', target: 'ts', path: '/f/film.avi', signature: SIGNATURE };
+    const first = acceptConversion();
+    await settle();
+    host.convertStart[0].answer.resolve(info('ts', 30));
+    expect(await first).toBe(true);
+    void restartConversion(cast.time, 1);
+    await settle();
+    expect(host.convertStart[1].arg.audioIndex).toBe(1);
+    // The seek lands before the encoder has answered the track switch.
+    castSeek(200);
+    await settle();
+    expect(host.convertStart[2].arg).toMatchObject({ position: 200, audioIndex: 1 });
+  });
+
+  it('a seek the restart does not take leaves the playhead where the television is', async () => {
+    cast.offer = { device: renderer, reason: 'no', target: 'ts', path: '/f/film.avi', signature: SIGNATURE };
+    const first = acceptConversion();
+    await settle();
+    host.convertStart[0].answer.resolve(info('ts', 30));
+    expect(await first).toBe(true);
+    const at = cast.time;
+    // The queue has moved mpv on: the conversion's file is not open any more.
+    player.filePath = '/f/next.avi';
+    castSeek(300);
+    expect(cast.time).toBe(at);
+    expect(host.convertStart).toHaveLength(1);
+  });
+});
+
+describe('a file’s extension', () => {
+  it('keeps a `#` or a `?` of a local name, and drops a URL’s query and fragment', () => {
+    expect(extensionOf('/films/Film #1.mp4')).toBe('mp4');
+    expect(extensionOf('C:\\films\\What?.mkv')).toBe('mkv');
+    expect(extensionOf('http://127.0.0.1:1/t/film.mkv?x=1#t=3')).toBe('mkv');
   });
 });

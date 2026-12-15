@@ -105,6 +105,16 @@ export function noteSession(status: Pick<CastStatusMsg, 'state' | 'error' | 'fet
   }
 }
 
+/// The queue moved the session to its next file: what was said of the previous one — the type it was
+/// sent as, its conversion, a refusal — does not describe this one. The connection, the device and
+/// the start stay, since the session does.
+export function noteNextItem(): void {
+  if (!castRecord || castRecord.endedAt !== null) return;
+  castRecord.mime = null;
+  castRecord.conversion = null;
+  castRecord.error = null;
+}
+
 /// The MIME type a DLNA renderer was sent the file as (`null` when the load failed before one).
 export function noteMime(mime: string | null): void {
   if (!mime) return;

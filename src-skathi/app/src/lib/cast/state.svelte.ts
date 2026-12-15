@@ -206,9 +206,8 @@ class Cast {
   closing = $state(0);
   /// How many queue moves are under way (`castFollow`): mpv already names the next file while the
   /// session's paths still describe the previous one, and Now Playing names nothing until every
-  /// move has ended. Reactive, so the last move ending lets the title back at once; a count, and
-  /// not `session.advancing`, which a subtitle reload or an earlier move clears while a later one
-  /// is still resolving its file.
+  /// move has ended. Reactive, so the last move ending lets the title back at once; a count of its
+  /// own, and not `session.advancing`, which a DLNA subtitle reload holds as well.
   following = $state(0);
   deviceName = $state<string | null>(null);
   /// The session's device as its row drew it, for the same icon over the
@@ -339,6 +338,10 @@ class Session {
   /// The sound track that conversion carries, by its place among the film's own tracks: what a
   /// restart (a DLNA seek) begins again with — not the local pick, which may be a dub it refused.
   convertAudio = 0;
+  /// The sound track of the conversion last begun, before the encoder has answered — what a seek
+  /// begins the stream again with, so a track picked a moment before is not undone by it.
+  /// `convertAudio` stays the track of the stream the television has.
+  convertAudioAsked = 0;
   /// Seconds the transport's clock is behind the film's: where a DLNA conversion's stream begins
   /// (the renderer counts from it). 0 for everything else.
   convertOffset = 0;
@@ -354,8 +357,12 @@ class Session {
   pauseAfterLoad = false;
   /// Guard against the poll starting a second advance while one is in flight —
   /// the TV keeps reporting the old session as ended for the second or two the
-  /// handover takes.
-  advancing = false;
+  /// handover takes. A count of what holds it (queue moves, a DLNA subtitle reload): one that ends
+  /// while another is still under way does not lift the guard from under it.
+  advancing = 0;
+  /// The number of the latest track picked while the television plays (`castSwitchAudio`,
+  /// `airplaySwitch`): a pick that finishes after a later one began never loads over it.
+  trackPick = 0;
 }
 
 export const session = new Session();

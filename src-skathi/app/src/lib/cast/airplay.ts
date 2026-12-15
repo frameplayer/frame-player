@@ -4,7 +4,7 @@
  * plays. The pure decisions behind it are in airplay-choice.ts.
  */
 
-import { airplayHlsPrepare, airplayReplace, airplaySelect, castForgetPrepared, castPrepareTracks } from '$host/cast';
+import { airplayHlsPrepare, airplayReplace, airplaySelect, castPrepareTracks } from '$host/cast';
 import { getProperty } from '$host/mpv';
 
 import {
@@ -19,10 +19,10 @@ import { isPrivatePath } from '../history.svelte';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
 import { player, type Track } from '../player.svelte';
-import { endCast } from './handback';
+import { endCast, releasePrepared } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
-import { withPrepareProgress } from './prepare';
+import { stillWanted, withPrepareProgress } from './prepare';
 import { cast, session } from './state.svelte';
 
 /**
@@ -58,7 +58,7 @@ export function airplayAudioSource(track: Track, audioTracks: Track[]): TrackSou
  * made in the copy, where every receiver has to honour it. Cached per track,
  * as the Cast rung's copies are.
  */
-export async function prepareAirPlayCopy(src: string, track?: Track): Promise<string> {
+export async function prepareAirPlayCopy(src: string, track?: Track, alive?: () => boolean): Promise<string> {
   const audio = track ?? player.audioTracks.find((tr) => tr.selected) ?? player.audioTracks[0];
   const source = audio ? airplayAudioSource(audio, player.audioTracks) : null;
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
@@ -73,9 +73,9 @@ export async function prepareAirPlayCopy(src: string, track?: Track): Promise<st
   // A copy already in the cache needs no popup: "preparing 0%" over work that
   // takes no time reads as a glitch.
   const cached = await castPrepareTracks({ ...args, probe: true }).catch(() => null);
-  const path =
-    cached ??
-    (await withPrepareProgress(() => castPrepareTracks({ ...args, probe: false })));
+  if (cached) return cached;
+  stillWanted(alive);
+  const path = await withPrepareProgress(() => castPrepareTracks({ ...args, probe: false }));
   if (!path) throw new Error('no copy');
   return path;
 }
@@ -86,7 +86,7 @@ export async function prepareAirPlayCopy(src: string, track?: Track): Promise<st
  * decides by (docs/airplay.md: one refuses 4K and HDR from the declaration
  * alone), and AVFoundation itself refuses an HDR rendition without a range.
  */
-export async function prepareAirPlayHls(src: string): Promise<string> {
+export async function prepareAirPlayHls(src: string, alive?: () => boolean): Promise<AirPlayHls> {
   const plan = tracksPlan(player.audioTracks, player.subTracks);
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   // The container's rate, else the decoder's estimate; the master needs one
@@ -95,6 +95,7 @@ export async function prepareAirPlayHls(src: string): Promise<string> {
     (await getProperty('container-fps', 'double').catch(() => null)) ??
     (await getProperty('estimated-vf-fps', 'double').catch(() => null)) ??
     0;
+  stillWanted(alive);
   const dir = await withPrepareProgress(() =>
     airplayHlsPrepare({
       path: src,
@@ -111,9 +112,20 @@ export async function prepareAirPlayHls(src: string): Promise<string> {
       duration: player.duration,
     }),
   );
-  session.airplayHls = { audioIds: plan.audioIds, subIds: plan.subIds };
+  return { dir, ids: { audioIds: plan.audioIds, subIds: plan.subIds } };
+}
+
+/// A rendition and the tracks it carries by mpv id, in its master's order.
+export interface AirPlayHls {
+  dir: string;
+  ids: { audioIds: number[]; subIds: number[] };
+}
+
+/// The rendition's tracks become the session's — by the start or the switch still in charge once the
+/// receiver has it, never by one a disconnect or a later pick overtook while it was cut.
+export function adoptAirPlayHls(ids: AirPlayHls['ids']): void {
+  session.airplayHls = ids;
   cast.airplayTracks = true;
-  return dir;
 }
 
 /// The rendition's indices for a choice: `audio`/`sub` override the current
@@ -193,38 +205,60 @@ export async function airplayFallback(known: boolean): Promise<void> {
 export async function airplaySwitch(over: { audio?: Track; sub?: Track | null }): Promise<void> {
   const src = session.castSrcPath;
   if (!cast.remote || !src) return;
+  // The session this switch is for, and the pick: a session that ended or was replaced, or a later
+  // pick (one the rendition carries, answered at once), while this one waited for its copy or its
+  // rendition takes over from here — nothing of this one reaches the receiver or the session.
+  const mine = session.attempt;
+  const pick = ++session.trackPick;
+  const current = () => cast.active && session.attempt === mine && session.trackPick === pick;
   const hidden = isPrivatePath(src);
   const label = over.audio?.label ?? (over.sub ? over.sub.label : t('osd.subs_off'));
+  // The copy made, until the session records it: one the receiver never took is let go.
+  let made: string | null = null;
   try {
     if (session.airplayHls) {
       const carried = over.audio
         ? session.airplayHls.audioIds.includes(over.audio.id)
         : !over.sub || session.airplayHls.subIds.includes(over.sub.id);
       if (!carried) {
-        const dir = await prepareAirPlayHls(src);
-        if (!cast.active) return;
-        await airplayReplace({ path: dir, position: cast.time, hidden });
+        const rendition = await prepareAirPlayHls(src, current);
+        if (!current()) return;
+        await airplayReplace({ path: rendition.dir, position: cast.time, hidden });
+        if (session.attempt !== mine) return;
+        adoptAirPlayHls(rendition.ids);
       }
-      await airplaySelect(airplaySelection(over));
-      showOsd(label);
+      // A later pick, answered on the rendition this one has just replaced, is what the new one selects.
+      await airplaySelect(airplaySelection(session.trackPick === pick ? over : {}));
+      if (current()) showOsd(label);
       return;
     }
     if (!over.audio) {
       showOsd(t('cast.airplay_no_subs'));
       return;
     }
-    const prepared = await prepareAirPlayCopy(src, over.audio);
-    if (!cast.active) return;
+    const prepared = await prepareAirPlayCopy(src, over.audio, current);
+    made = prepared;
+    if (!current()) {
+      releasePrepared(prepared, hidden);
+      return;
+    }
     await airplayReplace({ path: prepared, position: cast.time, hidden });
+    if (session.attempt !== mine) {
+      releasePrepared(prepared, hidden);
+      return;
+    }
+    // On the receiver now, whatever was picked since: recorded, so the copy that replaces it, or the
+    // end of the session, lets it go — and the one it replaced goes now, by the same rule.
     const previous = session.preparedPath;
+    const previousHidden = session.preparedHidden;
     session.preparedPath = prepared;
     session.preparedHidden = hidden;
-    if (hidden && previous && previous !== prepared) {
-      void castForgetPrepared({ path: previous }).catch(() => {});
-    }
-    showOsd(label);
+    made = null;
+    if (previous !== prepared) releasePrepared(previous, previousHidden);
+    if (session.trackPick === pick) showOsd(label);
   } catch (e) {
     console.warn('airplay track switch failed:', e);
-    if (cast.active) showOsd(t('cast.prepare_failed'));
+    if (made) releasePrepared(made, hidden);
+    if (current()) showOsd(t('cast.prepare_failed'));
   }
 }

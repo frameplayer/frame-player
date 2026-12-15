@@ -488,6 +488,7 @@ export const zh = {
   'cast.follow_timeout': '下一个文件未能及时打开，投屏已停止',
   'cast.preparing': '正在准备文件… {pct}%',
   'cast.prepare_failed': '无法为电视准备文件',
+  'cast.external_audio': '来自单独文件的音轨无法发送到电视。请选择影片自带的音轨',
   'cast.state_preparing': '正在准备文件…',
   'cast.state_connecting': '正在连接…',
   'cast.state_loading': '正在缓冲…',
