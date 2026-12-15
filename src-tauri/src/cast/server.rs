@@ -450,6 +450,34 @@ pub(crate) fn attach_caption(
     Some(url)
 }
 
+/// Delete every converted copy in `dir` except the one the current
+/// registration still serves. Loads are not serialised — a stale one keeps
+/// running after a newer one registered its own copy — so emptying the folder
+/// outright could take the newer load's caption from under it. Done under the
+/// registration's lock, so no `attach_caption` lands between the look and the
+/// delete.
+pub(crate) fn clear_unregistered_captions(service: &Arc<CastService>, dir: &std::path::Path) {
+    let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
+    let reg = inner
+        .server
+        .as_ref()
+        .map(|s| s.shared.reg.lock().unwrap_or_else(|p| p.into_inner()));
+    let keep = reg
+        .as_ref()
+        .and_then(|r| r.as_ref())
+        .and_then(|r| r.caption.as_ref())
+        .filter(|c| c.owned)
+        .map(|c| c.path.clone());
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if keep.as_ref() != Some(&path) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
 /// The subtitle formats a renderer is handed, by the types DLNA servers
 /// announce them under.
 pub(crate) fn caption_mime(file: &std::path::Path) -> &'static str {

@@ -350,3 +350,33 @@ async fn only_a_converted_caption_goes_with_the_session() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// A load that clears the converted copies' folder keeps the one the current
+/// registration serves: loads overlap, and a stale one (overtaken while it
+/// converted, or failing to) must not take the newer load's caption.
+#[tokio::test]
+async fn clearing_the_copies_keeps_the_registered_one() {
+    let base = std::env::temp_dir().join(format!("fp-caption-{:016x}", rand::random::<u64>()));
+    let dir = base.join(crate::cast::CAPTION_DIR);
+    let film = base.join("film.mp4");
+    let newer = dir.join("1111111111111111.srt");
+    let stale = dir.join("2222222222222222.srt");
+    for path in [&film, &newer, &stale] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "1\n00:00:01,000 --> 00:00:02,000\nHello\n").unwrap();
+    }
+    let service = Arc::new(CastService::default());
+    serve_one_file(&service, "127.0.0.1".parse().unwrap(), &film, false).await.unwrap();
+    attach_caption(&service, &newer, true).unwrap();
+
+    clear_unregistered_captions(&service, &dir);
+    assert!(newer.is_file(), "the registered copy was deleted");
+    assert!(!stale.exists(), "an unregistered copy was kept");
+
+    // With nothing registered, every copy goes.
+    release_server(&service);
+    std::fs::write(&stale, "").unwrap();
+    clear_unregistered_captions(&service, &dir);
+    assert!(!stale.exists());
+    let _ = std::fs::remove_dir_all(&base);
+}

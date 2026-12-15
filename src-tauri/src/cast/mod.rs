@@ -60,7 +60,7 @@ pub use prepare::{SoundOut, TrackSource};
 pub(crate) use castv2::probe_receiver;
 pub(crate) use prepare::{ffmpeg_bin, run_ffmpeg_job, HLS_DIR};
 pub(crate) use server::{
-    attach_caption, caption_mime, cast_mime_for, lan_ip_for_device, release_server,
+    attach_caption, caption_mime, clear_unregistered_captions, cast_mime_for, lan_ip_for_device, release_server,
     serve_one_file, served_path, server_hits, CAPTION_DIR,
 };
 #[cfg(target_os = "macos")]

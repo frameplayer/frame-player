@@ -14,7 +14,11 @@ use std::sync::Arc;
 /// copy of what a private file contains, and making it again takes a moment.
 ///
 /// The file to send, and whether it is such a copy (`true`) or the viewer's own.
-async fn caption_file(app: &tauri::AppHandle, sub: &std::path::Path) -> Option<(std::path::PathBuf, bool)> {
+async fn caption_file(
+    app: &tauri::AppHandle,
+    cast_service: &Arc<crate::cast::CastService>,
+    sub: &std::path::Path,
+) -> Option<(std::path::PathBuf, bool)> {
     if !sub.is_file() {
         return None;
     }
@@ -30,8 +34,10 @@ async fn caption_file(app: &tauri::AppHandle, sub: &std::path::Path) -> Option<(
         return Some((out, true));
     }
     // One session's worth at a time: whatever an earlier one left (a switch to
-    // another subtitle, a session that never reached its disconnect) goes now.
-    clear(&dir);
+    // another subtitle, a session that never reached its disconnect) goes now —
+    // except a copy the current registration serves, which a newer load may
+    // have made while this one was still on its way.
+    crate::cast::clear_unregistered_captions(cast_service, &dir);
     let src = sub.to_path_buf();
     let target = out.clone();
     let made = tauri::async_runtime::spawn_blocking(move || {
@@ -76,15 +82,6 @@ fn caption_dir(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     Some(crate::portable::cache_dir(app).ok()?.join("cast").join(crate::cast::CAPTION_DIR))
 }
 
-/// Every converted copy in the folder (the folder is ours: nothing else is
-/// ever written there).
-fn clear(dir: &std::path::Path) {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-}
 
 /// The source's identity (path, size, mtime), the convention the casting and
 /// thumbnail caches already share.
@@ -109,16 +106,18 @@ pub(super) async fn attach_subtitle(
     subtitle: Option<String>,
 ) -> Option<(String, &'static str)> {
     let made = match subtitle {
-        Some(sub) => caption_file(app, std::path::Path::new(&sub)).await,
+        Some(sub) => caption_file(app, cast_service, std::path::Path::new(&sub)).await,
         None => None,
     };
     // The registration this load made replaced the one before, and with it the
     // converted copy that one may have sent: unless this load sends a copy too
     // (which cleared the folder as it made its own), the folder is emptied
-    // here, or the copy stays until a later conversion.
+    // here, or the copy stays until a later conversion. Not the copy the
+    // current registration serves, though: a stale load (one a newer load
+    // overtook while it converted) must not take the newer one's caption.
     if !made.as_ref().is_some_and(|(_, owned)| *owned) {
         if let Some(dir) = caption_dir(app) {
-            clear(&dir);
+            crate::cast::clear_unregistered_captions(cast_service, &dir);
         }
     }
     let (file, owned) = made?;
