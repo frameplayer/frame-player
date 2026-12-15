@@ -805,7 +805,7 @@ pub(super) async fn ensure_server(
 
 /// `ensure_server` for a caller that may stop being wanted while the listener is bound (`wanted`,
 /// asked when it is committed).
-async fn ensure_server_for(
+pub(super) async fn ensure_server_for(
     service: &Arc<CastService>,
     device_ip: IpAddr,
     wanted: impl Fn() -> bool,
@@ -813,19 +813,13 @@ async fn ensure_server_for(
     let lan_ip = lan_ip_for(device_ip).ok_or("no usable network interface")?;
 
     {
-        let mut inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
-        match inner.server.as_ref() {
-            Some(server) if server.ip == lan_ip => {
-                return Ok((server.ip, server.port, server.shared.clone()));
-            }
-            Some(_) => {
-                // Bound for a device on another subnet; that listener is of no
-                // use to this TV.
-                if let Some(server) = inner.server.take() {
-                    server.halt();
-                }
-            }
-            None => {}
+        let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
+        // One bound for a device on another subnet is of no use to this TV, but it is replaced
+        // only when a new listener is committed, and only by a caller still wanted then
+        // (`commit_server`): a load that a newer one superseded while it waited here must not take
+        // the newer one's listener down on its way out.
+        if let Some(server) = inner.server.as_ref().filter(|s| s.ip == lan_ip) {
+            return Ok((server.ip, server.port, server.shared.clone()));
         }
     }
 
@@ -960,6 +954,21 @@ fn is_converted_caption(path: &std::path::Path) -> bool {
 /// never starts.
 pub(crate) fn lan_ip_for_device(device_ip: IpAddr) -> Option<IpAddr> {
     lan_ip_for(device_ip)
+}
+
+/// Release the LAN server only while it still answers for the registration behind `token`: a load
+/// that ends without sending anything lets go of what it registered, never of a listener a newer
+/// load has registered its own file with since.
+pub(super) fn release_registration(service: &Arc<CastService>, token: &str) {
+    let server = {
+        let mut inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let ours = inner
+            .server
+            .as_ref()
+            .is_some_and(|s| s.shared.reg.lock().unwrap_or_else(|p| p.into_inner()).as_ref().is_some_and(|r| r.token == token));
+        if ours { inner.server.take() } else { None }
+    };
+    stop_server(server);
 }
 
 /// Release the LAN server on behalf of a transport with its own disconnect

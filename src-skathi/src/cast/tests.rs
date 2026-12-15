@@ -282,6 +282,27 @@ async fn a_load_that_lost_its_session_leaves_no_server() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A load that ends without sending lets go of what it registered, never of what a newer load
+/// registered on the same listener since.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_load_releases_only_its_own_registration() {
+    let dir = scratch("own-registration");
+    let file = dir.join("a.mp4");
+    blob(&file, 2000);
+    let tv = fake::start(Fault::None).await;
+    let service = CastService::with_cache(dir.join("cache"));
+    connect(&service, tv.device()).unwrap();
+    load(&service, file.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, "playing").await;
+    let url = tv.log.lock().unwrap().loads[0]["media"]["contentId"].as_str().unwrap().to_string();
+    server::release_registration(&service, "0123456789abcdef0123456789abcdef");
+    assert!(served_url_for_tests(&service).is_some(), "another load's registration was released");
+    server::release_registration(&service, token_of(&url));
+    assert!(served_url_for_tests(&service).is_none());
+    disconnect(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A subtitle's extension cannot put anything into the URL or the header it is named in.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caption_url_is_made_of_the_token() {

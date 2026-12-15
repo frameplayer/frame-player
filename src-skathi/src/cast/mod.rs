@@ -74,7 +74,7 @@ pub(crate) use server::{
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
 use prepare::{prepare_key, prune_cast_cache, run_prepare, tracks_command, tracks_key};
-use server::{cast_mime, ensure_server, stop_server, Registered, Server};
+use server::{cast_mime, ensure_server, ensure_server_for, release_registration, stop_server, Registered, Server};
 use util::{dir_size, urlencode};
 
 // ---- The cast session ------------------------------------------------------
@@ -341,7 +341,11 @@ pub async fn load(
     };
     let device_ip: IpAddr = device_ip.parse().map_err(|_| "bad device ip".to_string())?;
 
-    let (ip, port, shared) = ensure_server(service, device_ip).await?;
+    // A load a newer one has superseded does not bind a listener, nor replace the newer one's.
+    if !service.newest_load(ticket) {
+        return Err(SUPERSEDED.into());
+    }
+    let (ip, port, shared) = ensure_server_for(service, device_ip, || service.newest_load(ticket)).await?;
 
     let basename = file
         .file_name()
@@ -366,7 +370,7 @@ pub async fn load(
     let replaced = {
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         let old = reg.take();
-        *reg = Some(Registered { token, path: serve_root.clone(), mime, dir: is_hls, caption: None, torrent: None });
+        *reg = Some(Registered { token: token.clone(), path: serve_root.clone(), mime, dir: is_hls, caption: None, torrent: None });
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
         shared.remote_hits.store(0, Ordering::Relaxed);
@@ -386,7 +390,7 @@ pub async fn load(
     // stay up with its file and its token and nobody to end it. It goes, and the load with it.
     let current = service.lock().session.as_ref().is_some_and(|s| s.cmd_tx.same_channel(&cmd_tx));
     if !current {
-        release_server(service);
+        release_registration(service, &token);
         return Err("session ended".into());
     }
     cmd_tx
@@ -418,7 +422,10 @@ pub async fn load_converted(service: &Arc<CastService>, position: f64, title: Op
     let url = serve_conversion(service, device_ip, conversion.clone(), "application/x-mpegURL").await?;
     let current = service.lock().session.as_ref().is_some_and(|s| s.cmd_tx.same_channel(&cmd_tx));
     if !current {
-        release_server(service);
+        // What this load registered, and only that: the token is the URL's segment after `/c/`.
+        if let Some(token) = url.split("/c/").nth(1).and_then(|rest| rest.split('/').next()) {
+            release_registration(service, token);
+        }
         return Err("session ended".into());
     }
     // Sent while the conversion is still the current one: a newer conversion's load, on this same
