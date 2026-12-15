@@ -577,6 +577,7 @@ export function setSpeed(value: number) {
   if (refusedByRoom()) return;
   // A speed asked for while one is held is the viewer's new one: the release has nothing to undo.
   held = null;
+  released = null;
   share({ speed: mpvSetSpeed(value) });
 }
 
@@ -584,7 +585,12 @@ export function setSpeed(value: number) {
 const HOLD_SPEED = 2;
 
 /// The speed to go back to when the hold ends, and the popup that says it is on.
-let held: { base: number; osd: number } | null = null;
+let held: { base: number; fast: number; osd: number } | null = null;
+
+/// The last hold, for as long as mpv's report of the speed it went back to may still be on its way:
+/// a second hold right after it would take the mirror's old 2× for the viewer's own speed.
+let released: { base: number; fast: number; at: number } | null = null;
+const REPORT_MS = 1000;
 
 /**
  * Play faster until `releaseSpeed`. Already at 2× or above it, one rung more, or holding would slow
@@ -593,20 +599,22 @@ let held: { base: number; osd: number } | null = null;
  */
 export function holdSpeed(): boolean {
   if (held || !player.hasFile || playback.paused || !playback.can.speed || wire.shared) return false;
-  const base = player.speed || 1;
+  const late = released && player.speed === released.fast && performance.now() - released.at < REPORT_MS;
+  const base = late ? released!.base : player.speed || 1;
   const fast = base < HOLD_SPEED ? HOLD_SPEED : nextSpeed(base, 1);
   if (fast <= base) return false;
   applySpeed(fast);
   showOsd(t('osd.speed', { value: fast }), { sticky: true });
-  held = { base, osd: osdSeq() };
+  held = { base, fast, osd: osdSeq() };
   return true;
 }
 
 /// Back to the speed from before the hold; a room joined meanwhile has its own.
 export function releaseSpeed() {
   if (!held) return;
-  const { base, osd } = held;
+  const { base, fast, osd } = held;
   held = null;
+  released = { base, fast, at: performance.now() };
   applySpeed(wire.shared ? wire.timeline.speed || 1 : base);
   dismissOsd(osd);
 }

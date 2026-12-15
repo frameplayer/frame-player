@@ -21,6 +21,7 @@ vi.mock('$host/mpv', async (orig) => ({
 }));
 
 import { onKeydown, onKeyup, onVideoPointerDown, onVideoPointerMove, onVideoPointerUp, armClickSuppression, clickEndsDrag, clearClickSuppression, endHold } from './input.svelte';
+import { assign, resetAction } from './keys.svelte';
 import { osd } from './osd.svelte';
 import { setSpeed } from './playback.svelte';
 import { player } from './player.svelte';
@@ -120,6 +121,46 @@ it('leaves a click, a drag, a press over a menu and a paused film as they were',
   onVideoPointerUp(pointer());
   expect(clickEndsDrag()).toBe(false);
   expect(speeds()).toEqual([]);
+});
+
+it('goes back to the first speed when held again before mpv has reported it', () => {
+  onKeydown(key('Backslash'));
+  player.speed = 2;
+  onKeyup(key('Backslash'));
+  onKeydown(key('Backslash'));
+  onKeyup(key('Backslash'));
+  expect(speeds()).toEqual([2, 1, 2, 1]);
+});
+
+it('takes 2× for the viewer’s own speed once the report had its time', () => {
+  onKeydown(key('Backslash'));
+  player.speed = 2;
+  onKeyup(key('Backslash'));
+  vi.spyOn(performance, 'now').mockReturnValue(1e9 + 5000);
+  onKeydown(key('Backslash'));
+  onKeyup(key('Backslash'));
+  expect(speeds()).toEqual([2, 1, 2.5, 2]);
+});
+
+it('is ended by what began it: the key does not end a held press', () => {
+  onVideoPointerDown(pointer());
+  vi.advanceTimersByTime(500);
+  onKeydown(key('Backslash'));
+  onKeyup(key('Backslash'));
+  expect(speeds()).toEqual([2]);
+  onVideoPointerUp(pointer());
+  expect(speeds()).toEqual([2, 1]);
+});
+
+it('ends with a modifier of its own chord only', () => {
+  assign('speed_hold', 'ctrl+Backslash');
+  onKeydown({ ...key('Backslash'), ctrlKey: true } as KeyboardEvent);
+  expect(speeds()).toEqual([2]);
+  onKeyup(key('ShiftLeft'));
+  expect(speeds()).toEqual([2]);
+  onKeyup(key('ControlLeft'));
+  expect(speeds()).toEqual([2, 1]);
+  resetAction('speed_hold');
 });
 
 it('does not change the speed of a shared room', () => {

@@ -35,7 +35,7 @@ import { backToStart } from './start-screen.svelte';
 import { copiesSelection, dropStraySelection, inTextField } from './dom';
 import { endOfFile, openFromEnd, refuseAutoSkip, takeSkip } from './endscreen.svelte';
 import { menuTakesSettings } from './app-menu';
-import { actionFor, chordOf, codeOf, isDigitJump, isModifierCode, type ActionId } from './keys.svelte';
+import { actionFor, chordOf, codeOf, isDigitJump, type ActionId } from './keys.svelte';
 import { toggleLeveling } from './leveling.svelte';
 import { openFileDialog, openLinkDialog } from './open.svelte';
 import { closeContextMenu, closeTopmost, dismissTopmostOnClick, openSettings, overlays, toggleInfo } from './overlays.svelte';
@@ -220,14 +220,19 @@ export function endHold() {
   releaseSpeed();
 }
 
-/// The chord that holds the speed, until it comes up.
+/// The chord that holds the speed, until it comes up. Only one that took it: a key pressed while the
+/// picture holds it must not end that by coming up.
 let heldChord: string | null = null;
+let keyTookHold = false;
+
+const MODIFIERS: Record<string, string> = { Control: 'ctrl+', Alt: 'alt+', Shift: 'shift+', Meta: 'meta+' };
 
 /// Any part of the chord coming up ends it. macOS sends no keyup for a letter while ⌘ is down, so the
 /// modifier's own has to do.
 export function onKeyup(e: KeyboardEvent) {
   if (heldChord === null) return;
-  if (e.code !== codeOf(heldChord) && !(isModifierCode(e.code) && heldChord.includes('+'))) return;
+  const modifier = MODIFIERS[e.code.replace(/(Left|Right)$/, '')];
+  if (e.code !== codeOf(heldChord) && !(modifier && heldChord.includes(modifier))) return;
   heldChord = null;
   releaseSpeed();
 }
@@ -680,7 +685,7 @@ export function runAction(id: ActionId) {
     case 'speed_down': stepSpeed(-1); break;
     case 'speed_up': stepSpeed(1); break;
     case 'speed_reset': setSpeed(1); break;
-    case 'speed_hold': holdSpeed(); break;
+    case 'speed_hold': keyTookHold = holdSpeed(); break;
     case 'loop': cycleLoop(); break;
     case 'ab_loop': cycleAbLoop(); break;
     case 'ab_clear': clearAbLoop(); break;
@@ -839,8 +844,9 @@ export function onKeydown(e: KeyboardEvent) {
     // moment keys became movable: Ctrl+= is the webview's zoom whichever
     // action a viewer puts on it, and Space scrolls whatever it lands on.
     e.preventDefault();
-    if (action.id === 'speed_hold') heldChord = chordOf(e);
+    keyTookHold = false;
     runAction(action.id);
+    if (keyTookHold) heldChord = chordOf(e);
     // `quiet` rides on the action rather than on the key, because "already
     // has a popup of its own" is a fact about what happens, not about which
     // button was pressed.
