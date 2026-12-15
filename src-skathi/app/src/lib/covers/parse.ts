@@ -256,7 +256,7 @@ export function parseName(
   name: string,
   folders: readonly string[] = [],
   /// `formerYears`: the years a series ran read as before `PARSE_VERSION` 1, the last the year and the
-  /// first left in the title, only to find where an entry was filed then (`adoptFormer`, `store.ts`).
+  /// first left in the title, only to find where an entry was filed then (`Subject.former`, `covers.svelte.ts`).
   opts: { bare?: boolean; formerYears?: boolean } = {},
 ): ParsedName | null {
   const runs = !opts.formerYears;

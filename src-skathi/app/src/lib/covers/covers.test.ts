@@ -273,7 +273,8 @@ describe('a name read differently now', () => {
     const item = { id: path, path, dur: 2700 };
     const s = covers.subjectOfItem(item);
     expect(s.scope).toBe('/videos/the mentalist 2008-2015\nthe mentalist');
-    expect(readCovers()).toEqual({ [former]: { ts: 1, state: 'off', rejected: ['tv:7'] }, [s.scope]: { ts: 1, state: 'off', rejected: ['tv:7'] } });
+    // Read where it is, nothing written: another card may own that place.
+    expect(readCovers()).toEqual({ [former]: { ts: 1, state: 'off', rejected: ['tv:7'] } });
     // "Don't look up" still holds: the start screen's backfill sends nothing about it.
     h.recent.push(item);
     covers.backfillCovers();
@@ -333,6 +334,8 @@ describe('a name read differently now', () => {
     localStorage.setItem('frameplayer.covers', JSON.stringify({ [path]: { ts: 1, state: 'off', rejected: ['tv:5920'] }, '/videos\nthe mentalist': { ts: 2, state: 'match', kind: 'tv', id: 1, title: 'X' } }));
     covers.lookAgain(covers.subjectOfItem({ id: path, path, dur: 2700 }));
     expect(readCovers()[path]).toEqual({ ts: 0, state: 'none', rejected: ['tv:5920'] });
+    // The cover the new title has is not the mark, and stays.
+    expect(readCovers()['/videos\nthe mentalist']).toMatchObject({ state: 'match', id: 1 });
   });
 
 
@@ -356,7 +359,7 @@ describe('a name read differently now', () => {
     localStorage.setItem('frameplayer.covers', JSON.stringify({ [id]: { ts: 1, state: 'off' } }));
     const s = covers.subjectOfItem(item);
     expect(s.scope).not.toBe(id);
-    expect(readCovers()).toEqual({ [id]: { ts: 1, state: 'off' }, [s.scope]: { ts: 1, state: 'off' } });
+    expect(readCovers()).toEqual({ [id]: { ts: 1, state: 'off' } });
     h.recent.push(item);
     covers.backfillCovers();
     await settle();

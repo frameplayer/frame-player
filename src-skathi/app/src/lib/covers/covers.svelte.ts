@@ -31,7 +31,7 @@ import { rememberedTorrent, rememberedTorrents, watchedFiles, type CatalogOrigin
 import { foldersOf, PARSE_VERSION, parseName, skipReason, type ParsedName } from './parse';
 import { torrentFileScope, torrentOrigin } from './torrent-scope';
 import { candidateKey, decide, titleSimilarity, type Candidate } from './score';
-import { adoptFormer, dropOldContent, dueRenewal, identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
+import { dropOldContent, dueRenewal, identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
 
 class Covers {
   /// Bumped by every write of this module, so what reads the store is read again.
@@ -60,8 +60,9 @@ export interface Subject {
   dur: number;
   origin?: CatalogOrigin;
   parsed: ParsedName | null;
-  /// Where an older reading of the name filed it, when that differs (`adoptFormer`): a "Don't look
-  /// up" may still be filed there (`formerOff`), a sibling season's too (`seriesOff`).
+  /// Where an older reading of the name filed it (`PARSE_VERSION`), when that differs: a "Don't look
+  /// up" and rejections may still be filed there (`formerOff`, `rejectedFor`), a sibling season's
+  /// "Don't look up" too (`seriesOff`). Read, never moved: another card may own that place.
   former?: string;
 }
 
@@ -90,10 +91,10 @@ export function subjectOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): Su
   const scopeFor = (p: ParsedName | null, t: typeof inTorrent) =>
     t ? (t.whole ? torrentFolderKey(hash!) + (t.series ? `\n${t.series}` : '') : item.id) : scopeOf(item, p, folders);
   const scope = scopeFor(parsed, inTorrent);
-  // A file whose name reads differently now keeps what was stored about it (`adoptFormer`).
+  // Where an older reading of the name filed it: what the viewer said there still holds, read and
+  // never moved (`formerOff`, `rejectedFor`, `seriesOff`).
   const was = parseName(name, folders, { formerYears: true });
   const former = scopeFor(was, hash ? torrentFileScope(item.id, known, was, true) : null);
-  adoptFormer(scope, former);
   return {
     scope,
     ...(former !== scope && { former }),
@@ -541,7 +542,7 @@ function ownFormer(s: Subject): string | null {
 
 /**
  * "Don't look up", said where an older reading filed this card, its torrent's own place included
- * (read, never cleared from here): it holds where the copy was not made.
+ * (read, never cleared from here).
  */
 function formerOff(s: Subject): boolean {
   return !!s.former && readCovers()[s.former]?.state === 'off';
@@ -815,7 +816,9 @@ export function stopLookingUp(scope: string, off: boolean) {
 
 /** "Look up a cover again", after "Don't look up": the mark goes and the subject is looked up as new. */
 export function lookAgain(s: Subject) {
-  writeCover(s.scope, (old) => (old?.rejected?.length ? { ts: 0, state: 'none', rejected: old.rejected } : null));
+  // The mark is here, or only where an older reading filed this card (`coverMenuOf`): what is here
+  // then is a cover or a miss, and stays.
+  if (readCovers()[s.scope]?.state === 'off') writeCover(s.scope, (old) => (old?.rejected?.length ? { ts: 0, state: 'none', rejected: old.rejected } : null));
   // And where an older reading filed the same mark for this card alone, or it would still hold;
   // its rejections stay, as they do here.
   const former = ownFormer(s);
