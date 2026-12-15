@@ -318,8 +318,9 @@ pub(super) fn sound_caps(ffmpeg: &std::path::Path) -> SoundCaps {
 }
 
 /// The shape this ffmpeg can write: the one asked for, else AAC or a copy in an MP4 (`.m4a`), which
-/// every build writes and every receiver plays. A FLAC or MP3 track copies into an MP4 losslessly;
-/// a copy into Ogg or WAV, and a re-encode to FLAC or ALAC, becomes AAC.
+/// every build writes and every receiver plays. A FLAC track copies into an MP4 losslessly; an MP3
+/// does not — the MP4 muxer refuses MP3 below 16 kHz, and the rate is not known here — so it becomes
+/// AAC with a copy into Ogg or WAV and a re-encode to FLAC or ALAC.
 pub(super) fn resolve_sound(sound: SoundOut, caps: &SoundCaps) -> SoundOut {
     let muxer = match sound.ext.as_str() {
         "m4a" => "mp4",
@@ -330,7 +331,7 @@ pub(super) fn resolve_sound(sound: SoundOut, caps: &SoundCaps) -> SoundOut {
         return sound;
     }
     let m4a = |codec: &str| SoundOut { ext: "m4a".into(), codec: codec.into(), channels: sound.channels };
-    if sound.codec == "copy" && matches!(sound.ext.as_str(), "flac" | "mp3") && caps.muxes("mp4") {
+    if sound.codec == "copy" && sound.ext == "flac" && caps.muxes("mp4") {
         return m4a("copy");
     }
     m4a("aac")
@@ -759,7 +760,7 @@ mod tests {
         assert_eq!(resolve_sound(sound("flac", "flac", 0), &trimmed), sound("m4a", "aac", 0));
         assert_eq!(resolve_sound(sound("m4a", "alac", 0), &trimmed), sound("m4a", "aac", 0));
         assert_eq!(resolve_sound(sound("flac", "copy", 0), &trimmed), sound("m4a", "copy", 0));
-        assert_eq!(resolve_sound(sound("mp3", "copy", 0), &trimmed), sound("m4a", "copy", 0));
+        assert_eq!(resolve_sound(sound("mp3", "copy", 0), &trimmed), sound("m4a", "aac", 0));
         assert_eq!(resolve_sound(sound("ogg", "copy", 0), &trimmed), sound("m4a", "aac", 0));
         assert_eq!(resolve_sound(sound("wav", "copy", 0), &trimmed), sound("m4a", "aac", 0));
         assert_eq!(resolve_sound(sound("m4a", "copy", 0), &trimmed), sound("m4a", "copy", 0));
