@@ -358,6 +358,8 @@
   const heights = $state<Partial<Record<OnboardingStep, number>>>({});
   const most = (of: Partial<Record<OnboardingStep, number>>) =>
     Math.max(0, ...onboarding.steps.map((step) => of[step] ?? 0));
+  /** "Later" stands beside the import button: the footer's tight case. */
+  const crowded = $derived(importReady() && !onboarding.finishing);
   const BODY_PAD = 12;
   const bodyPx = $derived(most(heights) ? Math.ceil(most(heights)) + BODY_PAD : 0);
   /// **A window too low for the panel is asked to be taller.** By what the
@@ -609,7 +611,10 @@
       {/if}
     </div>
 
-    <footer class="onb-foot">
+    <!-- Two buttons on the end side ("Later" beside the import) leave the panel's
+         316px no room for the dots as well; on the last step they say nothing the
+         button does not, so they give way there, and the quiet buttons narrow. -->
+    <footer class="onb-foot" class:crowded>
       <span class="onb-side">
         {#if onboarding.first}
           <button class="onb-btn quiet" onclick={() => void finishOnboarding()}>{t('onb.skip')}</button>
@@ -617,7 +622,7 @@
           <button class="onb-btn quiet" onclick={prevStep}>{t('onb.back')}</button>
         {/if}
       </span>
-      {#if onboarding.steps.length > 1}
+      {#if onboarding.steps.length > 1 && !(crowded && onboarding.last)}
         <ol class="onb-dots" aria-label={t('onb.progress', { n: onboarding.index + 1, total: onboarding.steps.length })}>
           {#each onboarding.steps as step, i (step)}
             <li
@@ -630,7 +635,7 @@
         </ol>
       {/if}
       <span class="onb-side end">
-        {#if importReady() && !onboarding.finishing}
+        {#if crowded}
           <button class="onb-btn quiet" onclick={nextStep}>{t('onb.import_later')}</button>
         {/if}
         <button class="onb-btn primary" disabled={importV1.busy || onboarding.finishing || (onboarding.step === 'import' && importV1.reading)} onclick={() => void primaryStep()}>
@@ -1054,6 +1059,11 @@
 
   .onb-side.end {
     justify-content: flex-end;
+    gap: 2px;
+  }
+
+  .crowded .onb-btn.quiet {
+    padding: 0 8px;
   }
 
   .onb-dots {
