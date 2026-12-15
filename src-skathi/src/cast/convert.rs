@@ -477,6 +477,13 @@ pub(crate) fn frame_step(width: u32, height: u32, fps: f64) -> u32 {
     (macroblocks * fps.max(1.0) / MAX_MACROBLOCK_RATE).ceil().max(1.0) as u32
 }
 
+/// The source's rate as the plan uses it: the probed average, or 25 when there is none or it is
+/// past any real camera's (a broken header). A high-speed source keeps its own rate, so
+/// `frame_step` brings it down to what the level decodes rather than taking it for 25.
+pub(crate) fn source_rate(fps: f64) -> f64 {
+    if fps.is_finite() && fps > 0.0 && fps <= 1000.0 { fps } else { 25.0 }
+}
+
 /// Everything that decides the encode, fixed for the conversion's life.
 #[derive(Clone, Debug)]
 pub(crate) struct Plan {
@@ -498,7 +505,7 @@ pub(crate) struct Plan {
 
 impl Plan {
     pub(crate) fn new(target: Target, encoder: Encoder, source: &Source, audio_index: usize) -> Plan {
-        let fps = if source.fps > 0.0 && source.fps < 241.0 { source.fps } else { 25.0 };
+        let fps = source_rate(source.fps);
         // The output's rate: a picture faster than the level allows is brought down to one it
         // does, and the level and the keyframe interval are the output's.
         let step = frame_step(source.width, source.height, fps);
@@ -608,7 +615,7 @@ pub(crate) fn args(src: &str, plan: &Plan, start: f64, segment: usize, length: O
 /// A length that only runs past a boundary without a frame beginning there (23.976 drifts off the
 /// grid) is no segment: the encoder never makes it. The length includes the last frame's own.
 pub(crate) fn segment_count(duration: f64, fps: f64) -> usize {
-    let frame = 1.0 / if fps > 0.0 && fps < 241.0 { fps } else { 25.0 };
+    let frame = 1.0 / source_rate(fps);
     let last_frame = (duration - frame).max(0.0);
     // The tolerance absorbs floating-point error and a probed length's rounding, and nothing more:
     // 2998 frames at 29.97 end their last frame's start 0.1 ms before a boundary.
@@ -1670,6 +1677,13 @@ mod tests {
         assert_eq!(frame_step(1920, 1080, 90.0), 2);
         assert_eq!(frame_step(1920, 1080, 240.0), 4);
         assert_eq!(frame_step(1280, 720, 120.0), 1);
+        // Above 240 the probed rate still decides: 1080p at 300 keeps every fifth frame, at 60.
+        for (fps, step) in [(241.0, 4), (300.0, 5)] {
+            let plan = Plan::new(Target::Hls, Encoder::VideoToolbox, &Source { fps, ..source(1920, 1080, None) }, 0);
+            assert_eq!((plan.step, plan.level), (step, "4.2"), "{fps}");
+            assert!(fps / step as f64 * 8160.0 <= MAX_MACROBLOCK_RATE, "{fps}");
+        }
+        assert_eq!(Plan::new(Target::Hls, Encoder::VideoToolbox, &Source { fps: 90000.0, ..source(1920, 1080, None) }, 0).step, 1);
         let fast = Plan::new(Target::Hls, Encoder::VideoToolbox, &Source { fps: 120.0, ..source(1920, 1080, None) }, 0);
         assert_eq!((fast.step, fast.level, fast.gop), (2, "4.2", 240));
         let s = args("/m/x.mp4", &fast, 0.0, 0, None, "/c/d").join(" ");
