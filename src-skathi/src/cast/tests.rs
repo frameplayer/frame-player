@@ -336,6 +336,38 @@ async fn a_torrent_supersedes_an_older_local_load() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A load waiting for the turn takes its listener only once it has it: the load ahead may let go of
+/// the listener on its way out, and a URL taken before that would name one that is stopped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_load_waiting_for_the_turn_serves_from_a_live_listener() {
+    let dir = scratch("turn-listener");
+    let (a, b) = (dir.join("a.mp4"), dir.join("b.mp4"));
+    blob(&a, 2000);
+    blob(&b, 3000);
+    let tv = fake::start(Fault::None).await;
+    let service = CastService::with_cache(dir.join("cache"));
+    connect(&service, tv.device()).unwrap();
+    state_is(&service, "connected").await;
+    load(&service, a.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap();
+    let first = served_url_for_tests(&service).unwrap();
+    let turn = service.load_turn.lock().await;
+    let next = {
+        let (svc, path) = (service.clone(), b.to_string_lossy().into_owned());
+        tokio::spawn(async move { load(&svc, path, 0.0, None, false, None).await })
+    };
+    wait_for("the second load's number", 10, || service.loads.load(Ordering::SeqCst) == 2).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    // The load ahead lets go of what it registered, as one whose session ended does.
+    server::release_registration(&service, token_of(&first));
+    drop(turn);
+    next.await.unwrap().unwrap();
+    wait_for("the second LOAD", 10, || tv.log.lock().unwrap().loads.len() == 2).await;
+    let sent = tv.log.lock().unwrap().loads[1]["media"]["contentId"].as_str().unwrap().to_string();
+    assert_eq!(fetch("GET", &sent, None, &[]).await.status, 200);
+    disconnect(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A request for the file registered before is answered 404 and is nobody's fetch of the file
 /// registered now: who asked is counted only for what they asked for.
 #[tokio::test(flavor = "multi_thread")]

@@ -353,6 +353,13 @@ pub async fn load(
     };
     let device_ip: IpAddr = device_ip.parse().map_err(|_| "bad device ip".to_string())?;
 
+    // From here to the send, one load at a time, and only the newest: two loads that both bound
+    // their server would otherwise register and send in either order, the receiver ending on the
+    // older item — under the older item's title — while its token no longer served anything. The
+    // listener is taken inside the turn too: one taken before it could be released by the load
+    // ahead (its session gone) while this one waited, and this one's URL would name a listener
+    // that is stopped.
+    let _turn = service.load_turn.lock().await;
     // A load a newer one has superseded does not bind a listener, nor replace the newer one's.
     if !service.newest_load(ticket) {
         return Err(SUPERSEDED.into());
@@ -371,14 +378,6 @@ pub async fn load(
         urlencode(&basename)
     };
     let url = format!("http://{}/c/{token}/{url_name}", std::net::SocketAddr::new(ip, port));
-
-    // From here to the send, one load at a time, and only the newest: two loads that both bound
-    // their server would otherwise register and send in either order, the receiver ending on the
-    // older item — under the older item's title — while its token no longer served anything.
-    let _turn = service.load_turn.lock().await;
-    if !service.newest_load(ticket) {
-        return Err(SUPERSEDED.into());
-    }
     let replaced = {
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         let old = reg.take();
@@ -498,14 +497,15 @@ pub async fn serve_torrent(
 ) -> Result<String, String> {
     let ticket = service.begin_load();
     let device_ip: IpAddr = device_ip.parse().map_err(|_| "bad device address".to_string())?;
-    let (ip, port, shared) = server_for_load(service, device_ip, ticket).await?;
-    let token = format!("{:032x}", rand::random::<u128>());
-    let url_name = if hidden { util::private_url_name(&token, &name) } else { urlencode(&name) };
-    let url = format!("http://{}/c/{token}/{url_name}", std::net::SocketAddr::new(ip, port));
+    // The listener is taken inside the turn, as `load` takes it.
     let _turn = service.load_turn.lock().await;
     if !service.newest_load(ticket) {
         return Err(SUPERSEDED.into());
     }
+    let (ip, port, shared) = server_for_load(service, device_ip, ticket).await?;
+    let token = format!("{:032x}", rand::random::<u128>());
+    let url_name = if hidden { util::private_url_name(&token, &name) } else { urlencode(&name) };
+    let url = format!("http://{}/c/{token}/{url_name}", std::net::SocketAddr::new(ip, port));
     {
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         *reg = Some(Registered {
