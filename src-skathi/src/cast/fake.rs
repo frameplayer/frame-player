@@ -39,6 +39,9 @@ pub(crate) enum Fault {
     /// A LOAD after the first is answered with LOAD_FAILED, after a status of the media it
     /// displaces (the order a receiver may send them in).
     StaleThenFail,
+    /// LOAD is never answered and nothing is fetched, while the heartbeat goes on: after the LOAD
+    /// the receiver pings, and pings again a moment after each answer.
+    Silent,
 }
 
 /// One request the receiver made of the URL it was given.
@@ -63,6 +66,8 @@ pub(crate) struct Log {
     pub fetches: Vec<Fetch>,
     pub seeks: Vec<f64>,
     pub pings: u32,
+    /// Answers to the receiver's own pings (`Fault::Silent`).
+    pub pongs: u32,
     pub closed: bool,
 }
 
@@ -253,6 +258,11 @@ async fn serve(stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, f
                 log.lock().unwrap().pings += 1;
                 send(&mut wr, "receiver-0", NS_HEARTBEAT, json!({ "type": "PONG" })).await
             }
+            (NS_HEARTBEAT, "PONG") if fault == Fault::Silent => {
+                log.lock().unwrap().pongs += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                send(&mut wr, "receiver-0", NS_HEARTBEAT, json!({ "type": "PING" })).await
+            }
             (NS_CONNECTION, "CLOSE") if msg.destination == "receiver-0" => return,
             (NS_RECEIVER, "GET_STATUS") => send(&mut wr, "receiver-0", NS_RECEIVER, receiver_status(&p, &request)).await,
             (NS_RECEIVER, "LAUNCH") => {
@@ -281,6 +291,7 @@ async fn serve(stream: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, f
                 log.lock().unwrap().loads.push(payload.clone());
                 let url = payload["media"]["contentId"].as_str().unwrap_or("").to_string();
                 match fault {
+                    Fault::Silent => send(&mut wr, "receiver-0", NS_HEARTBEAT, json!({ "type": "PING" })).await,
                     Fault::Load => {
                         send(&mut wr, TRANSPORT, NS_MEDIA, json!({ "type": "LOAD_FAILED", "requestId": request })).await
                     }

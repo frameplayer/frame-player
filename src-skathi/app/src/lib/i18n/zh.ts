@@ -497,6 +497,7 @@ export const zh = {
   'cast.err_unreachable': '电视无响应',
   'cast.err_launch': '无法在电视上启动播放器',
   'cast.err_load': '电视无法打开此文件',
+  'cast.err_load_timeout': '电视未响应播放此文件的请求',
   'cast.err_firewall': '电视无法连接到这台电脑，可能是被防火墙拦截了',
   'cast.err_closed': '与电视的连接已断开',
   'cast.err_format': '电视无法播放此文件（{what}）',

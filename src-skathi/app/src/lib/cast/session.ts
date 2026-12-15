@@ -867,6 +867,8 @@ async function pollOnce(mine: number) {
         kind === 'unreachable' ? 'cast.err_unreachable'
         : kind === 'launch_failed' ? 'cast.err_launch'
         : kind === 'load_failed' ? 'cast.err_load'
+        // The receiver took the LOAD and said nothing about it for a minute (Google Cast).
+        : kind === 'load_timeout' ? 'cast.err_load_timeout'
         : kind === 'not_started' ? 'cast.airplay_not_started'
         : 'cast.err_closed';
       await endCast({ osd: t(key), resumeLocal: true });

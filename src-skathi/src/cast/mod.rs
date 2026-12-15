@@ -145,6 +145,9 @@ pub struct CastService {
     /// A test's pause between a conversion's probe and its install: the window a stop must close.
     #[cfg(test)]
     pub(crate) convert_pause: AtomicU64,
+    /// A test's deadline for an unanswered LOAD, in milliseconds (0: `castv2::LOAD_DEADLINE`).
+    #[cfg(test)]
+    pub(crate) load_deadline_ms: AtomicU64,
 }
 
 #[derive(Default)]
@@ -165,6 +168,15 @@ impl CastService {
 
     fn newest_load(&self, ticket: u64) -> bool {
         self.loads.load(Ordering::SeqCst) == ticket
+    }
+
+    /// How long a LOAD a session sends may go unanswered.
+    fn load_deadline(&self) -> std::time::Duration {
+        #[cfg(test)]
+        if let Some(ms) = Some(self.load_deadline_ms.load(Ordering::Relaxed)).filter(|&ms| ms > 0) {
+            return std::time::Duration::from_millis(ms);
+        }
+        castv2::LOAD_DEADLINE
     }
 
     /// A service with a cache of its own: a test's.
@@ -297,7 +309,7 @@ pub fn connect(service: &Arc<CastService>, device: CastDeviceInfo) -> Result<(),
         ..Default::default()
     }));
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
-    let task = crate::net_runtime::spawn(run_session(device.clone(), status.clone(), cmd_rx));
+    let task = crate::net_runtime::spawn(run_session(device.clone(), status.clone(), cmd_rx, service.load_deadline()));
 
     // Two connects at once: the later one wins, and the earlier one's session, parked here a
     // moment ago, is told to hang up rather than left running with nobody to end it.

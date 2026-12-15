@@ -251,6 +251,43 @@ async fn each_failure_is_its_own_error() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A LOAD the receiver never answers fails as `load_timeout` once its deadline has passed from the
+/// moment it was sent, however busy the heartbeat is meanwhile; a newer LOAD moves the deadline to
+/// its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unanswered_load_fails_at_its_deadline() {
+    let dir = scratch("silent");
+    let file = dir.join("a.mp4");
+    blob(&file, 2000);
+    let path = file.to_string_lossy().into_owned();
+    let tv = fake::start(Fault::Silent).await;
+    let service = CastService::with_cache(dir.join("cache"));
+    service.load_deadline_ms.store(1500, std::sync::atomic::Ordering::Relaxed);
+    connect(&service, tv.device()).unwrap();
+    state_is(&service, "connected").await;
+
+    let first = Instant::now();
+    load(&service, path.clone(), 0.0, None, false, None).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    // A newer LOAD before the first one's deadline: the first one's passes with nothing said.
+    load(&service, path.clone(), 0.0, None, false, None).await.unwrap();
+    let second = Instant::now();
+    tokio::time::sleep(Duration::from_millis(1500).saturating_sub(first.elapsed()) + Duration::from_millis(600)).await;
+    assert!(second.elapsed() < Duration::from_millis(1500), "the test overslept the second deadline");
+    assert_eq!(status(&service).state, "loading");
+    assert_eq!(status(&service).error, None);
+
+    state_is(&service, "error").await;
+    assert_eq!(status(&service).error.as_deref(), Some("load_timeout"));
+    assert!(second.elapsed() >= Duration::from_millis(1500), "failed before its deadline");
+    // The heartbeat went on the whole time, and did not hold the deadline off.
+    assert!(tv.log.lock().unwrap().pongs >= 5, "the heartbeat stopped");
+    assert_eq!(tv.messages().iter().filter(|m| *m == "media:LOAD").count(), 2);
+    assert_eq!(status(&service).fetches, 0);
+    disconnect(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A load and the end of its session, in either order, leave no server behind.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_load_that_lost_its_session_leaves_no_server() {

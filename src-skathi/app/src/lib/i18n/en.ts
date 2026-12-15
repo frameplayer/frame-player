@@ -552,6 +552,7 @@ export const en = {
   'cast.err_unreachable': 'The TV is not responding',
   'cast.err_launch': 'Could not start the player on the TV',
   'cast.err_load': 'The TV could not open this file',
+  'cast.err_load_timeout': 'The TV did not respond to the request to play this file',
   'cast.err_firewall': 'The TV could not reach this computer — a firewall is probably blocking it',
   'cast.err_closed': 'The connection to the TV was lost',
   'cast.err_format': 'The TV cannot play this file ({what})',
