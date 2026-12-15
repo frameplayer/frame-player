@@ -1,5 +1,5 @@
 diff --git a/libavcodec/libdav1d.c b/libavcodec/libdav1d.c
-index 14ec984..6074b95 100644
+index 14ec984..10acb83 100644
 --- a/libavcodec/libdav1d.c
 +++ b/libavcodec/libdav1d.c
 @@ -30,12 +30,14 @@
@@ -59,7 +59,7 @@ index 14ec984..6074b95 100644
      dav1d_flush(dav1d->c);
  }
  
-@@ -296,6 +309,277 @@ static void libdav1d_user_data_free(const uint8_t *data, void *opaque) {
+@@ -296,6 +309,292 @@ static void libdav1d_user_data_free(const uint8_t *data, void *opaque) {
      av_packet_free(&pkt);
  }
  
@@ -195,6 +195,9 @@ index 14ec984..6074b95 100644
 +    int span_count = 0;
 +    int total = 0;
 +    int dropped_any = 0;
++    AV1ObuSpan hdr[4];
++    int hdr_count = 0;
++    int hdr_total = 0;
 +
 +    *nb_spans = 0;
 +    *kept_bytes = 0;
@@ -225,11 +228,22 @@ index 14ec984..6074b95 100644
 +            keep = 1;
 +            break;
 +        }
-+        case AV1_OBU_TEMPORAL_DELIMITER:
 +        case AV1_OBU_METADATA:
++            /* The light level and the mastering display hold until they are sent again, so they
++             * reach dav1d also when the frame they came with does not. The rest (T.35: captions,
++             * HDR10+) belongs to that frame, and would end up on the next one. */
++            if (obu_size > 0 && (buf[off + start_pos] == AV1_METADATA_TYPE_HDR_CLL ||
++                                 buf[off + start_pos] == AV1_METADATA_TYPE_HDR_MDCV)) {
++                if (append_obu_span(hdr, &hdr_count, FF_ARRAY_ELEMS(hdr), off, len) < 0)
++                    goto keep_full_verbatim;
++                hdr_total += len;
++            }
++            keep = 1;
++            is_core = 0;
++            break;
++        case AV1_OBU_TEMPORAL_DELIMITER:
 +        case AV1_OBU_PADDING:
-+            /* Preserve TU wrappers and persistent HDR/T.35 metadata if any
-+             * sequence header or frame in this packet is kept, without forcing
++            /* Kept if any sequence header or frame in this packet is, without forcing
 +             * an otherwise all-dropped packet to be retained. */
 +            keep = 1;
 +            is_core = 0;
@@ -318,8 +332,9 @@ index 14ec984..6074b95 100644
 +
 +    *all_kept = 0;
 +    if (!kept_core) {
-+        *nb_spans = 0;
-+        *kept_bytes = 0;
++        memcpy(spans, hdr, hdr_count * sizeof(*hdr));
++        *nb_spans = hdr_count;
++        *kept_bytes = hdr_total;
 +        return 0;
 +    }
 +
@@ -337,7 +352,7 @@ index 14ec984..6074b95 100644
  static int libdav1d_receive_frame_internal(AVCodecContext *c, Dav1dPicture *p)
  {
      Libdav1dContext *dav1d = c->priv_data;
-@@ -303,37 +587,76 @@ static int libdav1d_receive_frame_internal(AVCodecContext *c, Dav1dPicture *p)
+@@ -303,37 +602,76 @@ static int libdav1d_receive_frame_internal(AVCodecContext *c, Dav1dPicture *p)
      int res;
  
      if (!data->sz) {
@@ -432,7 +447,7 @@ index 14ec984..6074b95 100644
              if (res >= 0)
                  return AVERROR(EAGAIN);
          }
-@@ -630,6 +953,7 @@ static av_cold int libdav1d_close(AVCodecContext *c)
+@@ -630,6 +968,7 @@ static av_cold int libdav1d_close(AVCodecContext *c)
      av_buffer_pool_uninit(&dav1d->pool);
      ff_dovi_ctx_unref(&dav1d->dovi);
      dav1d_data_unref(&dav1d->data);

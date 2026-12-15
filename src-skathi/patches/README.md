@@ -75,8 +75,8 @@ before, so the frame a seek lands on and those after it are the same.
 
 It comes from [deckard-ffmpeg](https://github.com/timsoret/deckard-ffmpeg) (commits `84b17cd338`
 and `47f6338d59`, Tim Soret, LGPL-2.1-or-later), written for FFmpeg 9.1 and applying to 8.1.2 as it
-is. Changes of ours, all about a keyframe sent ahead of its display (a forward keyframe), whose
-slot has to be known for the header that later shows it to be kept, except the last:
+is. Changes of ours; the first three are about a keyframe sent ahead of its display (a forward
+keyframe), whose slot has to be known for the header that later shows it to be kept:
 
 - The headers are read in every packet. The original stopped reading them while nothing was being
   skipped, and skipping can start later without a flush.
@@ -84,6 +84,8 @@ slot has to be known for the header that later shows it to be kept, except the l
   on the packet there, skipping nothing in it and missing what followed.
 - Where a packet cannot be read to its end, every slot counts as holding such a keyframe until a
   frame that was read takes it; and a second one no longer erases the first one's slot.
+- The HDR light level and mastering display reach dav1d also when the frame they came with is left
+  out: they hold until sent again, and the original lost the new values with the frame.
 - A packet with side data and no payload is released. The original leaked it.
 
 Measured on an M3 Max with FFmpeg 8.1.2 and dav1d 1.5.4, a public 4K60 10-bit HDR10 clip (a
