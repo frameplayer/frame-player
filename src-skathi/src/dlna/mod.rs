@@ -765,6 +765,11 @@ pub async fn disconnect(service: &Arc<DlnaService>, cast_service: &Arc<crate::ca
     // waited for: a `Play` from a load still retrying must not start the television after its Stop.
     service.begin_load();
     let _turn = service.loading.lock().await;
+    // Again once the load in flight has left its turn: one that was registering a file when the
+    // server went above brought a server up for itself, and it skipped its own release because
+    // the session was still there. No newer load can have registered anything yet: it waits for
+    // this turn.
+    crate::cast::release_server(cast_service);
     let session = {
         let mut inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
         inner.session.take()
