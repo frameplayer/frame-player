@@ -83,6 +83,20 @@ pub(crate) fn chunks<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
     out
 }
 
+/// Each `<name …>` element of the document, from just past its opening tag to its own `</name>`:
+/// [`chunks`] cut at the close, so a child the element lacks is not read off the next one. An
+/// element with no close runs to the end of the document, as a chunk does. Not for an element
+/// that nests itself (a `device` holds a `deviceList` of `device`s): there the first close is a
+/// child's.
+pub(crate) fn elements<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
+    chunks(xml, name).into_iter().map(|chunk| until_close(chunk, name)).collect()
+}
+
+/// A chunk cut at its first `</name>`, or whole when there is none.
+pub(crate) fn until_close<'a>(chunk: &'a str, name: &str) -> &'a str {
+    close_tag_start(chunk, name).map_or(chunk, |end| &chunk[..end])
+}
+
 /// XML text, decoded. Without this a television called "Living Room &amp; Kitchen"
 /// is listed under its markup — the picker is the one place these strings are
 /// read by a person.

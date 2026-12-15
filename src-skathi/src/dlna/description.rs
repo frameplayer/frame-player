@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use super::xml::{chunks, tag, unescape};
+use super::xml::{chunks, elements, tag, unescape, until_close};
 
 #[derive(Debug, Default)]
 // `location` and `device_type` are read by version 1's headless probe, which is not here.
@@ -64,7 +64,7 @@ pub(crate) fn absolute(base: &str, url: &str) -> String {
         return url.to_string();
     };
     let after = &base[scheme_end + 3..];
-    let host_end = after.find('/').map(|i| i + scheme_end + 3).unwrap_or(base.len());
+    let host_end = after.find(['/', '?', '#']).map(|i| i + scheme_end + 3).unwrap_or(base.len());
     let origin = &base[..host_end];
     // A scheme-relative URL keeps the base's scheme and nothing else.
     if let Some(rest) = url.strip_prefix("//") {
@@ -73,8 +73,10 @@ pub(crate) fn absolute(base: &str, url: &str) -> String {
     if url.starts_with('/') {
         return format!("{origin}{url}");
     }
-    // Everything after the origin, up to and including the last separator.
-    let dir_end = base[host_end..]
+    // Everything after the origin, up to and including the last separator of the path: a query
+    // or a fragment of the base is not part of it, and may hold a `/` of its own.
+    let path_end = base[host_end..].find(['?', '#']).map_or(base.len(), |i| host_end + i);
+    let dir_end = base[host_end..path_end]
         .rfind('/')
         .map(|i| host_end + i + 1)
         .unwrap_or(host_end);
@@ -108,8 +110,9 @@ pub(crate) fn host_of(location: &str) -> String {
 /// different question from what the screen can decode.
 ///
 /// A device's own `serviceList` precedes its `deviceList` in a well-formed
-/// description, so cutting the chunk at the nested list leaves exactly this
-/// device's services and identity.
+/// description, so cutting the chunk at the nested list — or at its own close,
+/// for a device with none that a sibling follows — leaves exactly this device's
+/// services and identity.
 ///
 /// Narrowing only happens on a positive identification: with no MediaRenderer
 /// anywhere the whole document is returned, which is what this always did.
@@ -122,6 +125,7 @@ fn renderer_device(xml: &str) -> &str {
             Some(i) => &chunk[..i],
             None => chunk,
         };
+        let own = until_close(own, "device");
         if tag(own, "deviceType").is_some_and(|t| t.contains("MediaRenderer")) {
             return own;
         }
@@ -153,7 +157,9 @@ fn parse_description(location: &str, xml: &str) -> Renderer {
         ..Default::default()
     };
     let services = tag(scope, "serviceList").unwrap_or(scope);
-    for chunk in chunks(services, "service") {
+    // Each service read inside its own element: one that lacks a `controlURL` or an `SCPDURL`
+    // must not take the next service's.
+    for chunk in elements(services, "service") {
         let Some(service_type) = tag(chunk, "serviceType") else {
             continue;
         };
@@ -195,8 +201,12 @@ pub(super) async fn describe(client: &reqwest::Client, location: &str) -> Result
     if !status.is_success() {
         return Err(format!("HTTP {status}"));
     }
+    // Relative control URLs resolve against the document actually read, which a redirect may have
+    // moved; the row keeps the LOCATION it was asked at.
+    let read_from = response.url().to_string();
     let xml = response.text().await.map_err(|e| without_url(&e))?;
-    let renderer = parse_description(location, &xml);
+    let mut renderer = parse_description(&read_from, &xml);
+    renderer.location = location.to_string();
     // The name its owner gave it, whichever path read the description — the
     // picker, the device check, the recon probe. A report replaces it.
     crate::logs::remember("device", &renderer.friendly_name);
@@ -245,6 +255,38 @@ mod tests {
         assert_eq!(absolute("http://192.0.2.48:9197", "ctl"), "http://192.0.2.48:9197/ctl");
         assert_eq!(absolute(loc, "//other:80/x"), "http://other:80/x");
         assert_eq!(absolute(loc, "http://other/x"), "http://other/x");
+        // A query on the description's URL is not part of its directory.
+        assert_eq!(absolute("http://192.0.2.48:9197/dmr/description.xml?path=/a/b", "ctl"), "http://192.0.2.48:9197/dmr/ctl");
+        assert_eq!(absolute("http://192.0.2.48:9197?x=/a", "ctl"), "http://192.0.2.48:9197/ctl");
+    }
+
+    /// A service without an `SCPDURL` or a `controlURL` takes nothing from the service after it,
+    /// and a device without a `deviceList` nothing from its sibling.
+    #[test]
+    fn each_service_is_read_inside_its_own_element() {
+        let xml = r#"<root><device>
+            <deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType><UDN>uuid:root</UDN>
+            <deviceList>
+              <device>
+                <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><UDN>uuid:r</UDN>
+                <serviceList>
+                  <service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/av</controlURL></service>
+                  <service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType></service>
+                  <service><serviceType>urn:schemas-upnp-org:service:X:1</serviceType><controlURL>/x</controlURL><SCPDURL>/x.xml</SCPDURL></service>
+                </serviceList>
+              </device>
+              <device>
+                <deviceType>urn:schemas-upnp-org:device:Other:1</deviceType><UDN>uuid:o</UDN>
+                <friendlyName>Sibling</friendlyName>
+              </device>
+            </deviceList>
+        </device></root>"#;
+        let r = parse_description("http://192.0.2.5:7676/d.xml", xml);
+        assert_eq!(r.udn, "r");
+        assert_eq!(r.avtransport.as_deref(), Some("http://192.0.2.5:7676/av"));
+        assert_eq!(r.avtransport_scpd, None);
+        assert_eq!(r.rendering_control, None);
+        assert_eq!(r.friendly_name, "?");
     }
 
     /// A combined MediaServer + MediaRenderer, which is what the whole-document

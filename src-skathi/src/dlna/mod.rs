@@ -914,9 +914,9 @@ pub async fn diagnose(ip: String, cast_port: Option<u16>, dlna_location: Option<
     if let Some(scpd) = &renderer.avtransport_scpd {
         if let Ok(r) = client.get(scpd).timeout(Duration::from_secs(5)).send().await {
             let xml = r.text().await.unwrap_or_default();
-            let actions: Vec<String> = xml
-                .split("<action>")
-                .skip(1)
+            // By local name, each inside its own element: a prefixed `<av:action>` is an action too.
+            let actions: Vec<String> = xml::elements(&xml, "action")
+                .into_iter()
                 .filter_map(|c| tag(c, "name").map(|s| s.to_string()))
                 .collect();
             let seekable = actions.iter().any(|a| a == "Seek");
