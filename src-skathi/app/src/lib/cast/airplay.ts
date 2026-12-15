@@ -181,25 +181,33 @@ export async function airplayFallback(known: boolean): Promise<void> {
   // The session this fallback belongs to: a queue move made while it worked owns the route and its
   // record, and this one's result — or its failure — is let go rather than put over them.
   const mine = session.attempt;
+  // The fallback replaces what the receiver plays, as a track switch does, and takes its place in
+  // their order: a switch picked while the copy is made goes over it, never under it.
+  const turn = ++session.switchSeq;
   try {
     const verdict = await airplayVerdict(src);
     const hidden = isPrivatePath(src);
     const path = verdict.kind === 'prepare' || airplayNeedsCopy() ? await prepareAirPlayCopy(src) : src;
-    if (!cast.active || session.attempt !== mine) {
+    if (!cast.active || session.attempt !== mine || session.switchSeq !== turn) {
       if (path !== src) dropPrepared(path, hidden);
       return;
     }
+    const release = path !== src ? holdLoading(path) : () => {};
     try {
       await airplayReplace({ path, position: cast.time, hidden: copyIsPrivate(path, hidden), fresh: true });
     } catch (e) {
+      release();
       // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
       if (path !== src && path !== session.preparedPath) dropPrepared(path, hidden);
       throw e;
     }
-    if (session.attempt !== mine) {
+    release();
+    // A switch whose replace landed after this one's is what the receiver plays: its record stays.
+    if (session.attempt !== mine || session.switchLoaded > turn) {
       if (path !== src) dropPrepared(path, hidden);
       return;
     }
+    session.switchLoaded = turn;
     if (path !== src) recordPrepared(path, hidden);
     session.loadStartedAt = Date.now();
     showOsd(t('cast.airplay_hls_fallback'));

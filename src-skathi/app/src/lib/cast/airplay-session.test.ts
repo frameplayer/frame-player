@@ -19,7 +19,7 @@ vi.mock('$host/mpv', async (orig) => ({
 
 type Held = { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void };
 
-const host = vi.hoisted(() => ({ opens: [] as Held[] }));
+const host = vi.hoisted(() => ({ opens: [] as Held[], copies: [] as { resolve: (path: string) => void }[] }));
 
 vi.mock('$host/cast', async (orig) => ({
   ...(await orig<typeof import('$host/cast')>()),
@@ -34,6 +34,9 @@ vi.mock('$host/cast', async (orig) => ({
     return promise;
   }),
   airplayReplace: vi.fn(async () => undefined),
+  castPrepareTracks: vi.fn((args: { probe: boolean }) =>
+    args.probe ? Promise.resolve(null) : new Promise<string>((resolve) => host.copies.push({ resolve })),
+  ),
   airplaySelect: vi.fn(async () => undefined),
   castPrepareCancel: vi.fn(async () => undefined),
   castConvertStop: vi.fn(async () => undefined),
@@ -45,8 +48,11 @@ vi.mock('$host/cast', async (orig) => ({
 
 import * as hostCast from '$host/cast';
 
+import { history } from '../history.svelte';
 import { setLocale } from '../i18n.svelte';
 import { player } from '../player.svelte';
+import type { Track } from '../player.svelte';
+import { airplayFallback, airplaySwitch } from './airplay';
 import { endCast } from './handback';
 import { castOverAirPlay } from './session';
 import { cast, session } from './state.svelte';
@@ -60,6 +66,7 @@ beforeEach(async () => {
   setLocale('en');
   props = { 'video-format': 'h264', 'audio-codec-name': 'aac' };
   host.opens.length = 0;
+  host.copies.length = 0;
   player.audioTracks = [];
   player.subTracks = [];
   player.filePath = '/f/film.mp4';
@@ -106,5 +113,38 @@ describe('an AirPlay load that was superseded', () => {
     expect(cast.active).toBe(true);
     // The poll is still the replacement's: the old start did not stop it and start one of its own.
     expect(session.pollTimer).toBe(poll);
+  });
+});
+
+describe('the fallback to the copy and a track switch', () => {
+  it('a switch picked while the fallback prepares goes over it: the fallback lets its copy go', async () => {
+    history.prefs = { enabled: true, excluded: ['/f'] };
+    player.audioTracks = [{ id: 1, label: 'English', selected: true } as unknown as Track, { id: 2, label: 'Russian', selected: false } as unknown as Track];
+    const started = castOverAirPlay(null);
+    await settle();
+    host.opens[0].resolve();
+    expect(await started).toBe(true);
+    // The receiver reported playing: the window is its remote.
+    cast.state = 'playing';
+    // The receiver refused the rendition with Russian selected: its copy (the copy carries one track) is being made.
+    player.audioTracks = [{ ...player.audioTracks[0], selected: false }, { ...player.audioTracks[1], selected: true }];
+    const fallback = airplayFallback(true);
+    await settle();
+    expect(host.copies).toHaveLength(1);
+    // The viewer goes back to English meanwhile, and that copy reaches the receiver first.
+    const switched = airplaySwitch({ audio: player.audioTracks[0] });
+    await settle();
+    host.copies[1].resolve('/c/film-english.mp4');
+    await switched;
+    expect(session.preparedPath).toBe('/c/film-english.mp4');
+    vi.mocked(hostCast.airplayReplace).mockClear();
+    host.copies[0].resolve('/c/film-russian.mp4');
+    await fallback;
+    // The fallback's copy never replaced the switch's, and the switch's is still there.
+    expect(hostCast.airplayReplace).not.toHaveBeenCalled();
+    expect(session.preparedPath).toBe('/c/film-english.mp4');
+    expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/film-english.mp4' });
+    expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/film-russian.mp4' });
+    history.prefs = { enabled: true, excluded: [] };
   });
 });
