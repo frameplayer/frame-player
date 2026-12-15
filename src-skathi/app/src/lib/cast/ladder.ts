@@ -42,6 +42,7 @@ export const CAST_AUDIO_COPY = ['aac', 'mp3', 'opus', 'vorbis', 'flac', 'ac3', '
  * source path.
  */
 export async function castVerdict(src: string): Promise<CastVerdict> {
+  await tracksArrived();
   const ext = src.split('.').pop()?.toLowerCase() ?? '';
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
   if (soundOnly(player)) return soundVerdict(audio, ext, 'cast');
@@ -61,6 +62,17 @@ export async function castVerdict(src: string): Promise<CastVerdict> {
     return { kind: 'prepare', transcodeAudio: !audioCopy };
   }
   return { kind: 'refuse', reason: t('cast.err_format', { what: ext || '?' }) };
+}
+
+/// A file just opened is named before its tracks arrive (`soundOnly` accepts it by its name): the
+/// verdict waits for them, a short while, so it is not planned without knowing which track plays
+/// — a sound file sent as it is plays its first track, whichever mpv picked. A list that does not
+/// come in time leaves the verdict to what it can do without one (the file's first track,
+/// re-encoded where it is lossless).
+async function tracksArrived(): Promise<void> {
+  for (let waited = 0; soundOnly(player) && player.tracksOf !== player.filePath && waited < 2000; waited += 50) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 /**
@@ -113,6 +125,7 @@ const AIRPLAY_DIRECT = ['mp4', 'm4v', 'mov'];
  * attempt; it plays only where the receiver's hardware has it.
  */
 export async function airplayVerdict(src: string): Promise<CastVerdict> {
+  await tracksArrived();
   const ext = extensionOf(src);
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
   if (soundOnly(player)) return soundVerdict(audio, ext, 'airplay');
