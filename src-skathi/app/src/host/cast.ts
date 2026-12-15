@@ -188,14 +188,17 @@ export function castServeTorrent<R>(arg: { infoHash: string; index: number; name
 // ---- Preparing a file for a receiver, and the cache of what was prepared.
 
 /** A copy the receiver can play (video copied, audio copied or E-AC-3): its path in the cache. */
-/** A sound file's copy (`SoundOut` of cast/prepare.rs): the container, and the track copied or re-encoded. */
+/**
+ * A sound file's copy (`SoundOut` of cast/prepare.rs): the container, the track copied or
+ * re-encoded, and the track's channels (more than two get a larger AAC bitrate).
+ */
 export interface SoundOut {
   ext: 'm4a' | 'mp3' | 'flac' | 'ogg' | 'wav';
   codec: 'copy' | 'aac' | 'flac' | 'alac';
-  sampleRate?: number;
+  channels?: number;
 }
 function soundArg(sound: SoundOut | null | undefined) {
-  return sound ? { ext: sound.ext, codec: sound.codec, sample_rate: number(sound.sampleRate ?? 0) } : null;
+  return sound ? { ext: sound.ext, codec: sound.codec, channels: number(sound.channels ?? 2) } : null;
 }
 export function castPrepare(arg: {
   path: string;

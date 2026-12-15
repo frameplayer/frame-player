@@ -8,15 +8,16 @@
  * container; the track **copied** into a container the receiver does play (seconds, nothing lost);
  * or **re-encoded** — a lossless source to a lossless format (FLAC for Cast, ALAC for AirPlay), any
  * other to AAC 256k. Never asked: encoding sound runs far faster than it plays, a lossless source
- * loses nothing, and the copy is cached like the film rung's.
+ * loses nothing, and the copy is cached like the film rung's. A shape the host's ffmpeg cannot write
+ * (version 2's Windows build lists its encoders and muxers) it writes as AAC or a copy in an MP4.
  */
 
 import type { SoundOut } from '$host/cast';
 
 export type SoundReceiver = 'cast' | 'airplay';
 
-/// The shape of a sound copy, before the source's rate is known.
-export type SoundShape = Omit<SoundOut, 'sampleRate'>;
+/// The shape of a sound copy: the container, and the track copied or re-encoded into it.
+export type SoundShape = Pick<SoundOut, 'ext' | 'codec'>;
 
 /// What a receiver plays as it is: codec (mpv's / FFmpeg's name) → the containers it takes it in.
 /// Cast is the Default Media Receiver's list (a Nest speaker's included); AirPlay is what
@@ -67,6 +68,10 @@ const COPY_INTO: Record<SoundReceiver, Record<string, SoundOut['ext']>> = {
   },
 };
 
+/// The most a Cast receiver takes of a lossless track (FLAC up to 96 kHz on a Nest speaker or a
+/// Chromecast Audio): above it the track is re-encoded, which brings it down (the host's `aformat`).
+const CAST_MAX_RATE = 96_000;
+
 /// Codecs that lose nothing, re-encoded into one that loses nothing either.
 const LOSSLESS = ['alac', 'flac', 'ape', 'wavpack', 'tta', 'tak', 'truehd', 'mlp', 'shorten', 'mp4als'];
 
@@ -75,17 +80,24 @@ function lossless(codec: string): boolean {
 }
 
 /// The answer for a sound file: `null` when the receiver plays it as it is, else the copy to make.
-/// An unknown codec is re-encoded to AAC, which every receiver plays.
-export function soundPlan(codec: string, ext: string, receiver: SoundReceiver): SoundShape | null {
+/// An unknown codec is re-encoded to AAC, which every receiver plays. `rate`: the track's sample rate
+/// (0 when not known).
+export function soundPlan(codec: string, ext: string, receiver: SoundReceiver, rate = 0): SoundShape | null {
   const c = codec.toLowerCase();
-  if (DIRECT[receiver][c]?.includes(ext.toLowerCase())) return null;
-  return soundCopy(c, receiver);
+  if (DIRECT[receiver][c]?.includes(ext.toLowerCase()) && !tooFine(c, receiver, rate)) return null;
+  return soundCopy(c, receiver, rate);
+}
+
+/// A lossless track finer than a Cast receiver takes: neither sent as it is nor copied.
+function tooFine(codec: string, receiver: SoundReceiver, rate: number): boolean {
+  return receiver === 'cast' && rate > CAST_MAX_RATE && lossless(codec);
 }
 
 /// The copy for this codec, even where the file would play as it is: a track other than the file's
 /// first has to be cut out of it, since a receiver given the file plays the first.
-export function soundCopy(codec: string, receiver: SoundReceiver): SoundShape {
+export function soundCopy(codec: string, receiver: SoundReceiver, rate = 0): SoundShape {
   const c = codec.toLowerCase();
+  if (tooFine(c, receiver, rate)) return { ext: 'flac', codec: 'flac' };
   const into = COPY_INTO[receiver][c];
   if (into) return { ext: into, codec: 'copy' };
   if (c && lossless(c)) return receiver === 'cast' ? { ext: 'flac', codec: 'flac' } : { ext: 'm4a', codec: 'alac' };

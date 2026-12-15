@@ -392,49 +392,56 @@ fn args(path: &Path, transcode: bool, duration: f64) -> PrepareArgs {
     PrepareArgs { path: path.to_string_lossy().into_owned(), audio_index: 0, transcode_audio: transcode, channels: 6, hevc_tag: false, duration, cap_bytes: 1e12, fmp4: false, sound: None }
 }
 
-/// A song with its cover: a still picture as a second stream, the way a tagged file carries it.
+/// A song with its cover: a still picture as a second stream, the way a tagged file carries it. Made
+/// with what every build of the CLI has (version 2's Windows build lists its encoders and muxers):
+/// PCM in Matroska, a PNG cover. `None` only when there is no CLI; one that fails is a failure.
 fn song(dir: &Path) -> Option<PathBuf> {
     let ffmpeg = ffmpeg_bin()?;
-    let out = dir.join("song.m4a");
-    let status = ffmpeg_command(&ffmpeg)
+    let out = dir.join("song.mka");
+    let made = ffmpeg_command(&ffmpeg)
         .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=192000:duration=3"])
-        .args(["-f", "lavfi", "-i", "testsrc2=size=64x64:duration=1", "-frames:v", "1"])
-        .args(["-map", "0:a", "-map", "1:v", "-c:a", "alac", "-ac", "2", "-c:v", "mjpeg", "-disposition:v", "attached_pic"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=64x64:duration=1"])
+        .args(["-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:a", "pcm_s16le", "-ac", "2", "-c:v", "png", "-disposition:v", "attached_pic"])
         .arg(&out)
-        .status()
-        .ok()?;
-    status.success().then_some(out)
+        .output()
+        .expect("ffmpeg runs");
+    assert!(made.status.success(), "the song fixture: {}", String::from_utf8_lossy(&made.stderr));
+    Some(out)
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sound_copy_carries_the_sound_alone_in_its_own_container() {
     let dir = scratch("sound");
     let Some(src) = song(&dir) else {
-        eprintln!("SKIPPED: no ffmpeg CLI (src-skathi/ffmpeg-macos/bin or src-skathi/ffmpeg/bin)");
+        eprintln!("SKIPPED: no ffmpeg CLI (src-skathi/ffmpeg-macos/bin or src-skathi/lib-win)");
         return;
     };
     let service = CastService::with_cache(dir.join("cache"));
     let path = src.to_string_lossy().into_owned();
-    let flac = SoundOut { ext: "flac".into(), codec: "flac".into(), sample_rate: 192_000 };
+    let flac = SoundOut { ext: "flac".into(), codec: "flac".into(), channels: 2 };
     let args = |sound: SoundOut| PrepareArgs {
         path: path.clone(), audio_index: 0, transcode_audio: true, channels: 2, hevc_tag: false,
         duration: 3.0, cap_bytes: 1e12, fmp4: false, sound: Some(sound),
     };
+    // What this CLI writes of the shape asked for: FLAC where it has the encoder, AAC in an MP4 where
+    // it does not (version 2's Windows build).
+    let caps = prepare::sound_caps(&ffmpeg_bin().unwrap());
+    let resolved = prepare::resolve_sound(flac.clone(), &caps);
     assert_eq!(prepare_cached(&service, path.clone(), 0, true, Some(flac.clone())), None);
     let out = prepare(&service, args(flac.clone())).await.unwrap();
-    assert!(out.ends_with(".flac"), "{out}");
-    // FLAC at the most a receiver takes, and the cover left behind.
+    assert!(out.ends_with(&format!(".{}", resolved.ext)), "{out}");
+    // The rate brought down to the most a receiver takes, and the cover left behind.
     let held = streams(Path::new(&out));
-    assert!(held.contains("Audio: flac") && held.contains("96000 Hz"), "{held}");
+    assert!(held.contains(&format!("Audio: {}", resolved.codec)) && held.contains("96000 Hz"), "{held}");
     assert!(!held.contains("Video:"), "{held}");
     assert_eq!(prepare_cached(&service, path.clone(), 0, true, Some(flac)).as_deref(), Some(out.as_str()));
     // Another shape is another copy, served by its own name.
-    let aac = prepare(&service, args(SoundOut { ext: "m4a".into(), codec: "aac".into(), sample_rate: 192_000 })).await.unwrap();
+    let aac = prepare(&service, args(SoundOut { ext: "m4a".into(), codec: "aac".into(), channels: 2 })).await.unwrap();
     assert!(aac.ends_with(".m4a") && aac != out, "{aac}");
     assert!(streams(Path::new(&aac)).contains("Audio: aac"));
     assert_eq!(super::server::cast_mime_for(Path::new(&aac)), "audio/mp4");
-    // A shape this rung does not make is refused before ffmpeg runs.
-    assert!(prepare(&service, args(SoundOut { ext: "flac".into(), codec: "aac".into(), sample_rate: 0 })).await.is_err());
+    // No partial file is left behind.
+    assert!(std::fs::read_dir(dir.join("cache")).unwrap().flatten().all(|e| e.path().extension().is_none_or(|x| x != "part")));
 }
 
 #[tokio::test(flavor = "multi_thread")]

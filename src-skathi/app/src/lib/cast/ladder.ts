@@ -72,10 +72,12 @@ export async function castVerdict(src: string): Promise<CastVerdict> {
 function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver): CastVerdict {
   const selected = player.audioTracks.find((tr) => tr.selected);
   const codec = decoder || (selected?.codec ?? '');
-  // A receiver given the file plays its first track: any other is cut out of it.
+  // A receiver given the file plays its first track: any other is cut out of it, and an external one
+  // is taken from its own file (`prepareSound`).
   const first = player.audioTracks.find((tr) => !tr.external);
-  const another = !!selected && selected.id !== first?.id;
-  const sound = another ? soundCopy(codec, receiver) : soundPlan(codec, ext, receiver);
+  const another = !!selected && (selected.external || selected.id !== first?.id);
+  const rate = selected?.sampleRate ?? 0;
+  const sound = another ? soundCopy(codec, receiver, rate) : soundPlan(codec, ext, receiver, rate);
   return sound ? { kind: 'prepare', transcodeAudio: sound.codec !== 'copy', sound } : { kind: 'direct', transcodeAudio: false };
 }
 

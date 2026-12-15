@@ -38,6 +38,18 @@ describe('soundPlan', () => {
   });
 });
 
+describe('a lossless track above 96 kHz', () => {
+  it('is re-encoded for Cast, which takes FLAC up to 96 kHz, and goes as it is to AirPlay', () => {
+    expect(soundPlan('flac', 'flac', 'cast', 192_000)).toEqual({ ext: 'flac', codec: 'flac' });
+    expect(soundPlan('flac', 'flac', 'cast', 96_000)).toBeNull();
+    expect(soundPlan('pcm_s24le', 'wav', 'cast', 192_000)).toEqual({ ext: 'flac', codec: 'flac' });
+    expect(soundCopy('flac', 'cast', 176_400)).toEqual({ ext: 'flac', codec: 'flac' });
+    expect(soundPlan('alac', 'm4a', 'airplay', 192_000)).toBeNull();
+    // Lossy codecs are not held to it: none of them goes above 96 kHz.
+    expect(soundPlan('aac', 'm4a', 'cast', 192_000)).toBeNull();
+  });
+});
+
 describe('soundCopy', () => {
   it('makes a copy even of a file that would play as it is', () => {
     expect(soundCopy('aac', 'cast')).toEqual({ ext: 'm4a', codec: 'copy' });

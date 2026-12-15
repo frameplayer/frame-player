@@ -68,10 +68,10 @@ describe('a call the host answers later', () => {
   });
 
   it('names a sound copy in the host\'s own fields', async () => {
-    const sound = { ext: 'flac', codec: 'flac', sampleRate: 192000 } as const;
+    const sound = { ext: 'flac', codec: 'flac', channels: 6 } as const;
     void cast.castPrepare({ path: '/a.mka', audioIndex: 0, transcodeAudio: true, channels: 2, hevcTag: false, duration: 60, capBytes: 5, sound });
     await Promise.resolve();
-    expect(started[0].args[0]).toMatchObject({ sound: { ext: 'flac', codec: 'flac', sample_rate: 192000 } });
+    expect(started[0].args[0]).toMatchObject({ sound: { ext: 'flac', codec: 'flac', channels: 6 } });
   });
 
   it('rejects with the message, and an answer nobody waits for is nothing', async () => {

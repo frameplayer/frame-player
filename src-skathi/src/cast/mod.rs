@@ -73,7 +73,9 @@ pub(crate) use server::{
 
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
-use prepare::{prepare_key, prune_cast_cache, run_prepare, run_sound_prepare, sound_key, tracks_command, tracks_key};
+use prepare::{
+    prepare_key, prune_cast_cache, resolve_sound, run_prepare, run_sound_prepare, sound_caps, sound_key, tracks_command, tracks_key,
+};
 use server::{cast_mime, ensure_server, stop_server, Registered, Server};
 use util::{dir_size, urlencode};
 
@@ -607,6 +609,10 @@ pub fn prepare_cached(
 ) -> Option<String> {
     let src = PathBuf::from(&path);
     let meta = src.metadata().ok()?;
+    let sound = match sound {
+        Some(sound) => Some(resolve_sound(sound, &sound_caps(&ffmpeg_bin()?))),
+        None => None,
+    };
     let out = service.cache_dir().join(prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref()));
     made(&out).then(|| out.to_string_lossy().into_owned())
 }
@@ -653,23 +659,25 @@ pub async fn prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<Strin
     let dir = service.cache_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-    let name = prepared_name(&src, &meta, a.audio_index, a.transcode_audio, a.sound.as_ref());
+    let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
+    let sound = a.sound.clone().map(|sound| resolve_sound(sound, &sound_caps(&ffmpeg)));
+    let name = prepared_name(&src, &meta, a.audio_index, a.transcode_audio, sound.as_ref());
     let out = dir.join(&name);
     if made(&out) {
         return Ok(out.to_string_lossy().into_owned());
     }
-    let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
+    // A name of its own for each run: a run that a newer one displaced cleans up its own partial
+    // file, never the newer one's under the same key.
+    static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let stem = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(&name);
-    let tmp = dir.join(format!("{stem}.part"));
+    let tmp = dir.join(format!("{stem}.{}.part", RUN.fetch_add(1, Ordering::Relaxed)));
 
     let service = service.clone();
     let out_result = out.clone();
     crate::net_runtime::spawn_blocking(move || {
         let cap = a.cap_bytes.max(0.0) as u64;
-        match &a.sound {
-            Some(sound) => run_sound_prepare(
-                &service, &ffmpeg, &src, &tmp, &out_result, a.audio_index, sound, a.channels, a.duration, cap,
-            ),
+        match &sound {
+            Some(sound) => run_sound_prepare(&service, &ffmpeg, &src, &tmp, &out_result, a.audio_index, sound, a.duration, cap),
             None => run_prepare(
                 &service, &ffmpeg, &src, &tmp, &out_result,
                 a.audio_index, a.transcode_audio, a.channels, a.hevc_tag, a.duration, cap,

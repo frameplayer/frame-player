@@ -347,7 +347,13 @@ export function initSkipDetect() {
     if (!path || !player.hasFile || player.duration <= 0 || found.playing !== path) return;
     // A song, an album, an audiobook: no opening or credits to skip, and their neighbours in the
     // queue share a voice or a sound often enough for a search to find one where there is none.
-    if (soundOnly(player)) return sayOnce(path, 'a sound file: no opening or credits are looked for');
+    // What was shown before the tracks said so (a sound file in a container a film uses, read as a
+    // film until then) is taken back.
+    if (soundOnly(player)) {
+      if (found.intro?.path === path) found.intro = null;
+      if (found.credits?.path === path) found.credits = null;
+      return sayOnce(path, 'a sound file: no opening or credits are looked for');
+    }
     if (player.hasChapters) return sayOnce(path, 'the file has chapters: the button follows their names, nothing is searched');
     if (!found.whole) return sayOnce(path, 'nothing is searched yet: the torrent\'s file is not all on disk');
     // Re-read when the queue grows, which it does after a torrent's first

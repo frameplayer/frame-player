@@ -252,6 +252,7 @@ export function deviceSummary(device: TvDevice): string[] {
   }
   const verdict = cast.plan?.verdict;
   if (verdict?.kind === 'refuse') return [verdict.convert ? t('cast.sum_convert') : t('cast.sum_refuse')];
-  if (castMode() === 'hls') return [t('cast.sum_hls'), t('cast.sum_hls_sound')];
+  // A sound file never goes through the segmenter (`hlsVariant`), whatever the mode.
+  if (castMode() === 'hls' && !soundOnly(player)) return [t('cast.sum_hls'), t('cast.sum_hls_sound')];
   return verdict?.kind === 'prepare' ? [t('cast.sum_prepare')] : [t('cast.sum_direct')];
 }

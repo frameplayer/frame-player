@@ -222,7 +222,7 @@ declare module 'native:cast' {
     path: string,
     audioIndex: number,
     transcodeAudio: boolean,
-    sound: { ext: string; codec: string; sample_rate: number } | null,
+    sound: { ext: string; codec: string; channels: number } | null,
   ): Promise<string | null>;
   /** Answers the prepared copy's path. */
   export function castPrepare(
@@ -235,7 +235,7 @@ declare module 'native:cast' {
       hevc_tag: boolean;
       duration: number;
       cap_bytes: number;
-      sound: { ext: string; codec: string; sample_rate: number } | null;
+      sound: { ext: string; codec: string; channels: number } | null;
     },
   ): void;
   /** Answers the copy's path, or null for a probe that found none. */
