@@ -70,9 +70,10 @@ import { formatTime } from './format';
 import { nextSpeed } from './speed';
 import { t } from './i18n.svelte';
 import type { ActionId } from './keys.svelte';
-import { showOsd } from './osd.svelte';
+import { dismissOsd, osdSeq, showOsd } from './osd.svelte';
 import {
   type Chapter,
+  applySpeed,
   setSpeed as mpvSetSpeed,
   chapterAt,
   chapterTitle,
@@ -574,7 +575,40 @@ export function toggleMute() {
  */
 export function setSpeed(value: number) {
   if (refusedByRoom()) return;
+  // A speed asked for while one is held is the viewer's new one: the release has nothing to undo.
+  held = null;
   share({ speed: mpvSetSpeed(value) });
+}
+
+/// What a held key or a held press on the picture plays at.
+const HOLD_SPEED = 2;
+
+/// The speed to go back to when the hold ends, and the popup that says it is on.
+let held: { base: number; osd: number } | null = null;
+
+/**
+ * Play faster until `releaseSpeed`. Already at 2× or above it, one rung more, or holding would slow
+ * the film down. Answers whether it took: not while paused (there is nothing to skim), casting, or in
+ * a room, whose speed is everybody's.
+ */
+export function holdSpeed(): boolean {
+  if (held || !player.hasFile || playback.paused || !playback.can.speed || wire.shared) return false;
+  const base = player.speed || 1;
+  const fast = base < HOLD_SPEED ? HOLD_SPEED : nextSpeed(base, 1);
+  if (fast <= base) return false;
+  applySpeed(fast);
+  showOsd(t('osd.speed', { value: fast }), { sticky: true });
+  held = { base, osd: osdSeq() };
+  return true;
+}
+
+/// Back to the speed from before the hold; a room joined meanwhile has its own.
+export function releaseSpeed() {
+  if (!held) return;
+  const { base, osd } = held;
+  held = null;
+  applySpeed(wire.shared ? wire.timeline.speed || 1 : base);
+  dismissOsd(osd);
 }
 
 /// The position, the length and what is left — the last in real time, so at
@@ -642,6 +676,7 @@ const CAST_BEHAVIOR: Record<ActionId, 'local' | Feature> = {
   speed_down: 'speed',
   speed_up: 'speed',
   speed_reset: 'speed',
+  speed_hold: 'speed',
   loop: 'loop',
   ab_loop: 'loop',
   ab_clear: 'loop',
@@ -744,6 +779,8 @@ const SYNC_BEHAVIOR: Record<ActionId, 'shared' | 'personal' | 'solo'> = {
   speed_down: 'shared',
   speed_up: 'shared',
   speed_reset: 'shared',
+  // Two changes of everybody's speed for one viewer's skim, and the second lost with a connection.
+  speed_hold: 'solo',
   ab_loop: 'solo',
   ab_clear: 'solo',
   frame_prev: 'shared',

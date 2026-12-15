@@ -107,6 +107,7 @@
     onContextMenu,
     onVideoClick,
     onVideoDblClick,
+    endHold,
     onVideoPointerDown,
     onVideoPointerMove,
     onVideoPointerUp,
@@ -349,6 +350,7 @@
   onpointerdown={onVideoPointerDown}
   onpointermove={onVideoPointerMove}
   onpointerup={onVideoPointerUp}
+  onpointercancel={endHold}
   role="presentation"
 >
   <Curtain />

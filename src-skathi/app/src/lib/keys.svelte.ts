@@ -63,6 +63,7 @@ export type ActionId =
   | 'speed_down'
   | 'speed_up'
   | 'speed_reset'
+  | 'speed_hold'
   | 'loop'
   | 'ab_loop'
   | 'ab_clear'
@@ -149,6 +150,8 @@ export const ACTIONS: ActionDef[] = [
   { id: 'speed_up', group: 'playback', def: ['BracketRight'] },
   // VLC's key for it, and free: Ctrl+= is the audio delay, not this.
   { id: 'speed_reset', group: 'playback', def: ['Equal'], noRepeat: true },
+  // Beside the two that step the speed. The one action with a release: `onKeyup` ends it.
+  { id: 'speed_hold', group: 'playback', def: ['Backslash'], noRepeat: true, quiet: true },
   { id: 'loop', group: 'playback', def: ['shift+KeyL'], noRepeat: true, quiet: true },
   { id: 'ab_loop', group: 'playback', def: ['KeyA'], noRepeat: true },
   { id: 'ab_clear', group: 'playback', def: ['shift+KeyA'], noRepeat: true },

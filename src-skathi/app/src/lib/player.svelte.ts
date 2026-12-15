@@ -57,6 +57,7 @@ export { initPlayer, beginOpen, watchOpens, loadFiles, pickAndLoadFiles, playerW
 export {
   applyLoopMode,
   ASPECT_AUTO,
+  applySpeed,
   setSpeed,
   clearAbLoop,
   cycleAbLoop,

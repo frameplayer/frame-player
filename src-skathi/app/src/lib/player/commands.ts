@@ -173,12 +173,18 @@ export function cycleLoop() {
   showOsd(t(next === 'off' ? 'osd.loop_off' : next === 'all' ? 'osd.loop_all' : 'osd.loop_one'));
 }
 
+/// The speed without the popup, for a caller that raises one of its own.
+export function applySpeed(value: number): number {
+  const next = clampSpeed(value);
+  void setProperty('speed', next);
+  return next;
+}
+
 /// Returns what it settled on, so a caller that has to report the change —
 /// `playback.setSpeed`, which tells a shared room — does not have to repeat
 /// the clamping and rounding and end up disagreeing with what mpv was given.
 export function setSpeed(value: number): number {
-  const next = clampSpeed(value);
-  void setProperty('speed', next);
+  const next = applySpeed(value);
   showOsd(t('osd.speed', { value: next }), { progress: (next - SPEED_MIN) / (SPEED_MAX - SPEED_MIN) });
   return next;
 }

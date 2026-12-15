@@ -626,6 +626,8 @@ export function installSeq(): void {
             const held = (m: string) => mods.includes(m);
             document.body.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, metaKey: held('meta'), ctrlKey: held('ctrl'), shiftKey: held('shift'), altKey: held('alt'), bubbles: true, cancelable: true }));
           }
+          // keyup:<code>: that key let go, for an action that ends with it (`speed_hold`).
+          else if (act.startsWith('keyup:')) document.body.dispatchEvent(new KeyboardEvent('keyup', { code: act.slice(6), key: act.slice(6), bubbles: true, cancelable: true }));
           // open:<file in FPUI_GLASS_SEQ_DIR>: opened as a drop or the Open dialog opens it, where `load:` is mpv's alone.
           // The log has the call's time, how long it held the page, and when the file was handed to mpv.
           else if (act.startsWith('open:')) void import('$lib/player.svelte').then((p) => {
