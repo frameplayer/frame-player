@@ -439,9 +439,11 @@ async fn a_sound_copy_carries_the_sound_alone_in_its_own_container() {
     assert!(held.contains(&format!("Audio: {}", resolved.codec)) && held.contains("96000 Hz"), "{held}");
     assert!(!held.contains("Video:"), "{held}");
     assert_eq!(prepare_cached(&service, path.clone(), 0, true, Some(flac)).as_deref(), Some(out.as_str()));
-    // Another shape is another copy, served by its own name.
+    // Another shape is another copy, served by its own name — unless this CLI had already made the
+    // FLAC an AAC, when it is the same copy.
     let aac = prepare(&service, args(SoundOut { ext: "m4a".into(), codec: "aac".into(), channels: 2 })).await.unwrap();
-    assert!(aac.ends_with(".m4a") && aac != out, "{aac}");
+    let same = resolved.ext == "m4a" && resolved.codec == "aac";
+    assert!(aac.ends_with(".m4a") && (aac == out) == same, "{aac}");
     assert!(streams(Path::new(&aac)).contains("Audio: aac"));
     assert_eq!(super::server::cast_mime_for(Path::new(&aac)), "audio/mp4");
     // No partial file is left behind.

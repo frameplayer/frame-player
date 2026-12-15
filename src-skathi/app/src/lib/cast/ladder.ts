@@ -78,7 +78,9 @@ function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver): Ca
   const another = !!selected && (selected.external || selected.id !== first?.id);
   const rate = selected?.sampleRate ?? 0;
   const sound = another ? soundCopy(codec, receiver, rate) : soundPlan(codec, ext, receiver, rate);
-  return sound ? { kind: 'prepare', transcodeAudio: sound.codec !== 'copy', sound } : { kind: 'direct', transcodeAudio: false };
+  return sound
+    ? { kind: 'prepare', transcodeAudio: sound.codec !== 'copy', sound, track: selected }
+    : { kind: 'direct', transcodeAudio: false };
 }
 
 /// Whether the open picture is one the conversion rung takes, from what mpv says of it.

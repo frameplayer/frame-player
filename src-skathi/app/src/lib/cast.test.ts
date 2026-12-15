@@ -15,6 +15,12 @@ vi.mock('$host/mpv', async (orig) => ({
   setProperty: vi.fn(async () => undefined),
 }));
 
+const cached = vi.fn(async (arg: { path: string; audioIndex: number }) => `/cache/${arg.audioIndex}`);
+vi.mock('$host/cast', async (orig) => ({
+  ...(await orig<typeof import('$host/cast')>()),
+  castPrepareCached: (arg: { path: string; audioIndex: number }) => cached(arg),
+}));
+
 import {
   airplayAudioSource,
   airplayVerdict,
@@ -23,6 +29,7 @@ import {
   deviceKind,
   type TvDevice,
 } from './cast.svelte';
+import { prepareSound } from './cast/prepare';
 import { setLocale } from './i18n.svelte';
 import { player, type Track } from './player.svelte';
 
@@ -57,11 +64,11 @@ describe('a sound file', () => {
 
   it('is copied or re-encoded, never refused', async () => {
     song('/m/a.mka', 'flac', null);
-    expect(await castVerdict('/m/a.mka')).toEqual({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'flac', codec: 'copy' } });
+    expect(await castVerdict('/m/a.mka')).toMatchObject({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'flac', codec: 'copy' } });
     song('/m/a.wma', 'wmav2', null);
-    expect(await castVerdict('/m/a.wma')).toEqual({ kind: 'prepare', transcodeAudio: true, sound: { ext: 'm4a', codec: 'aac' } });
+    expect(await castVerdict('/m/a.wma')).toMatchObject({ kind: 'prepare', transcodeAudio: true, sound: { ext: 'm4a', codec: 'aac' } });
     song('/m/a.m4a', 'alac', null);
-    expect(await castVerdict('/m/a.m4a')).toEqual({ kind: 'prepare', transcodeAudio: true, sound: { ext: 'flac', codec: 'flac' } });
+    expect(await castVerdict('/m/a.m4a')).toMatchObject({ kind: 'prepare', transcodeAudio: true, sound: { ext: 'flac', codec: 'flac' } });
   });
 
   it('cuts out a track other than the first, which the receiver would not pick', async () => {
@@ -70,7 +77,21 @@ describe('a sound file', () => {
       { ...player.audioTracks[0], id: 1, selected: false },
       { ...player.audioTracks[0], id: 2, selected: true },
     ];
-    expect(await castVerdict('/m/book.m4b')).toEqual({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' } });
+    expect(await castVerdict('/m/book.m4b')).toMatchObject({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' }, track: { id: 2 } });
+  });
+
+  it('copies the track its plan was made for, though another is picked before the copy starts', async () => {
+    song('/m/book.m4b', 'aac', null);
+    player.audioTracks = [
+      { ...player.audioTracks[0], id: 1, selected: false },
+      { ...player.audioTracks[0], id: 2, selected: true },
+    ];
+    const plan = await castVerdict('/m/book.m4b');
+    player.audioTracks = player.audioTracks.map((tr) => ({ ...tr, selected: tr.id === 1 }));
+    if (plan.kind !== 'prepare' || !plan.sound) throw new Error('a sound copy was planned');
+    cached.mockClear();
+    expect(await prepareSound('/m/book.m4b', plan.sound, plan.track)).toBe('/cache/1');
+    expect(cached).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/book.m4b', audioIndex: 1 }));
   });
 
   it('copies an external track, which the receiver could not find in the file', async () => {
@@ -79,7 +100,7 @@ describe('a sound file', () => {
       { ...player.audioTracks[0], id: 1, selected: false },
       { ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/book.ru.m4a' } as unknown as Track,
     ];
-    expect(await castVerdict('/m/book.m4a')).toEqual({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' } });
+    expect(await castVerdict('/m/book.m4a')).toMatchObject({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' }, track: { external: true } });
   });
 });
 
