@@ -279,7 +279,7 @@ async fn a_caption_url_is_made_of_the_token() {
     let service = CastService::with_cache(dir.join("cache"));
     serve_one_file(&service, "127.0.0.1".parse().unwrap(), &file, false, None).await.unwrap();
     for (name, ext) in [("x.SRT", "srt"), ("x.s r\rt", "srt"), ("x.a/b", "srt"), ("x", "srt"), ("x.vtt", "vtt")] {
-        let url = attach_caption(&service, &dir.join(name)).unwrap();
+        let url = attach_caption(&service, &dir.join(name), false).unwrap();
         let token = token_of(&url).to_string();
         assert_eq!(url.rsplit('/').next(), Some(format!("{token}.{ext}").as_str()), "{name}");
     }

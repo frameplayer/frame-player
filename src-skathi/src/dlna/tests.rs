@@ -687,3 +687,24 @@ async fn a_refused_paused_seek_is_not_held() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The viewer's own subtitle is sent as it is and never deleted, whatever its folder is called.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_viewers_subtitle_outlives_the_session() {
+    let dir = scratch("dlna-own-subtitle");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let subs = dir.join(crate::cast::CAPTION_DIR);
+    std::fs::create_dir_all(&subs).unwrap();
+    let sub = subs.join("film.srt");
+    std::fs::write(&sub, "1\n00:00:01,000 --> 00:00:02,000\nHello\n").unwrap();
+    let tv = fake::start(Habits::default()).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 0.0, None, false, Some(sub.to_string_lossy().into_owned()))
+        .await
+        .unwrap();
+    assert_eq!(tv.log.lock().unwrap().captions[0].status, 200);
+    disconnect(&service, &cast).await.unwrap();
+    assert!(sub.is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
