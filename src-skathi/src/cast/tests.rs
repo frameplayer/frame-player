@@ -839,6 +839,10 @@ fn private_copies_go_at_the_forget_and_at_the_next_start() {
     assert!(forget_prepared(&service, cache.join("..").to_string_lossy().into_owned()).is_err());
     assert!(forget_prepared(&service, private.join("..").join("x.mp4").to_string_lossy().into_owned()).is_err());
     assert!(private.join("kept.mp4").is_file() && nested.is_dir());
+    // The players' lock is the cache's own, never a prepared copy.
+    std::fs::write(cache.join(".instance"), b"").unwrap();
+    assert!(forget_prepared(&service, cache.join(".instance").to_string_lossy().into_owned()).is_err());
+    assert!(cache.join(".instance").is_file());
 
     // What a run that ended without its deletes left behind.
     std::fs::write(private.join("bbbb.mp4"), b"left").unwrap();

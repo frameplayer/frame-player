@@ -1116,7 +1116,10 @@ pub fn forget_prepared(service: &Arc<CastService>, path: String) -> Result<(), S
     }
     // A file, named: never a folder (the cache's own, `.private`) nor a path with `..` in it,
     // whose parent is the cache however far up the `..` leads.
-    if target.components().any(|c| matches!(c, std::path::Component::ParentDir)) || target.file_name().is_none() || target.is_dir() {
+    // Nor a dot-file: the cache's own (the players' `.instance` lock), never a copy, which are named
+    // by their keys.
+    let dotted = target.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+    if target.components().any(|c| matches!(c, std::path::Component::ParentDir)) || target.file_name().is_none() || target.is_dir() || dotted {
         return Err("not a prepared file".into());
     }
     // Directly inside the cache, or inside its private copies' folder.
@@ -1136,6 +1139,9 @@ pub fn forget_prepared(service: &Arc<CastService>, path: String) -> Result<(), S
 /// Delete a copy the page let go of, or put it on the list of deletes still owed: the server may
 /// hold the file open for a beat after a disconnect, and Windows refuses to delete an open file.
 fn delete_or_owe(service: &Arc<CastService>, target: &std::path::Path) {
+    // The list's lock from before the delete to the copy going on it: a prepare handing the same
+    // copy out again (`unforget`) comes wholly before the delete or after the copy is owed.
+    let mut owed = service.forgotten.lock().unwrap_or_else(|p| p.into_inner());
     let gone = if target.is_dir() { std::fs::remove_dir_all(target) } else { std::fs::remove_file(target) };
     match gone {
         Ok(()) => {}
@@ -1145,7 +1151,6 @@ fn delete_or_owe(service: &Arc<CastService>, target: &std::path::Path) {
             if crate::logs::verbose() {
                 eprintln!("[cast] a prepared copy was not deleted ({e}); retried later");
             }
-            let mut owed = service.forgotten.lock().unwrap_or_else(|p| p.into_inner());
             if !owed.iter().any(|p| p == target) {
                 owed.push(target.to_path_buf());
             }
