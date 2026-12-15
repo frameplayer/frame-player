@@ -105,7 +105,7 @@
         {#if item}
           <span class="hp-pic">
             <span class="hp-still"><Still {item} /></span>
-            <span class="hp-seen"><span style="width: {watched(item)}px"></span></span>
+            <span class="hp-seen" class:none={!watched(item)}><span style="width: {watched(item)}px"></span></span>
           </span>
           <span class="hp-cardname">{item.title ?? item.name}</span>
         {:else}
@@ -357,6 +357,11 @@
     border-radius: var(--hp-seen);
     overflow: hidden;
     background: var(--line-hi);
+  }
+
+  /* Nothing watched: its room, and no track, as on the home (`StillBar`). */
+  .hp-seen.none {
+    visibility: hidden;
   }
 
   .hp-seen > span {
