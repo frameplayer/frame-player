@@ -26,6 +26,7 @@ import {
 } from './cast.svelte';
 import { player, type Track } from './player.svelte';
 import { prepareSound } from './cast/prepare';
+import { prepareAirPlayCopy } from './cast/airplay';
 import { copyIsPrivate, markPrivateCopy, recordPrepared, session } from './cast/state.svelte';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -123,6 +124,21 @@ describe('a sound file', () => {
     recordPrepared('/cache/public', false);
     expect(session.preparedHidden).toBe(false);
     expect(called).toHaveBeenCalledWith('cast_forget_prepared', { path: '/cache/private-ru' });
+  });
+
+  it('takes nothing from a track list still left from the previous file', async () => {
+    song('/m/new.flac', 'flac', null);
+    player.tracksOf = '/m/old.m4a';
+    player.audioTracks = [{ ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/old.ru.m4a' } as unknown as Track];
+    const called = vi.mocked(invoke);
+    called.mockClear();
+    called.mockImplementationOnce(async () => '/cache/new');
+    expect(await prepareAirPlayCopy('/m/new.flac')).toBe('/cache/new');
+    expect(called).toHaveBeenCalledWith('cast_prepare_cached', expect.objectContaining({ path: '/m/new.flac', audioIndex: 0 }));
+    called.mockClear();
+    called.mockImplementationOnce(async () => '/cache/new2');
+    expect(await prepareSound('/m/new.flac', { ext: 'flac', codec: 'flac' })).toBe('/cache/new2');
+    expect(called).toHaveBeenCalledWith('cast_prepare_cached', expect.objectContaining({ path: '/m/new.flac', audioIndex: 0 }));
   });
 
   it('prepares an external track from its own file, and refuses one without a file', async () => {
