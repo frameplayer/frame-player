@@ -102,9 +102,14 @@ pub(crate) fn fnv(bytes: &[u8]) -> u64 {
 }
 
 /// One request as a receiver makes it, recorded.
+///
+/// Only ever on loopback (no test speaks to a device on the network): a URL whose host is not a
+/// loopback address is not fetched, and a redirect is not followed — it is the answer.
 pub(crate) async fn fetch(method: &str, url: &str, range: Option<&str>, headers: &[(&str, &str)]) -> Fetch {
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    let client = CLIENT.get_or_init(|| reqwest::Client::builder().no_proxy().build().expect("client"));
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().expect("client")
+    });
     let mut req = client.request(reqwest::Method::from_bytes(method.as_bytes()).expect("method"), url);
     if let Some(range) = range {
         req = req.header("Range", range);
@@ -122,6 +127,10 @@ pub(crate) async fn fetch(method: &str, url: &str, range: Option<&str>, headers:
         bytes: 0,
         hash: 0,
     };
+    if !super::url_on_loopback(url) {
+        eprintln!("[fake] not fetched, not on loopback: {url}");
+        return out;
+    }
     let Ok(res) = req.timeout(std::time::Duration::from_secs(10)).send().await else {
         return out;
     };
