@@ -790,7 +790,14 @@ impl Conversion {
         run.moved_at = Some(Instant::now());
         run.encoded = false;
         run.killed_for = None;
-        let length = (self.plan.target == Target::Hls && limit < self.segments).then(|| (limit - segment) as f64 * SEGMENT);
+        // Never past the picture's end, even to the end of the film: the film's length is its
+        // picture's (`probe`), and a sound track that runs on would otherwise run on in the output
+        // — a DLNA stream longer than the length it was announced with.
+        let length = Some(if self.plan.target == Target::Hls && limit < self.segments {
+            (limit - segment) as f64 * SEGMENT
+        } else {
+            (self.info.duration - start).max(0.0)
+        });
         if let Some(child) = run.child.take() {
             run.retired.push(child);
         }
