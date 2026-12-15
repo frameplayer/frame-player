@@ -714,3 +714,52 @@ async fn the_viewers_subtitle_outlives_the_session() {
     assert!(sub.is_file());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// DLNA's loads overlap: a load the page has overtaken still finishes its subtitle after a newer
+/// load registered its film and its converted copy. Neither the stale load's clearing of the
+/// copies' folder (it sends no copy) nor its refused attach (it converted the same subtitle, so
+/// its copy is the newer one's file) may take the copy the current registration serves.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stale_load_leaves_the_newer_loads_subtitle() {
+    if crate::cast::ffmpeg_bin().is_none() {
+        eprintln!("no ffmpeg: skipped");
+        return;
+    }
+    let dir = scratch("dlna-stale-caption");
+    let (old_film, new_film) = (dir.join("old.mp4"), dir.join("new.mp4"));
+    blob(&old_film, 1000);
+    blob(&new_film, 1000);
+    let ass = dir.join("film.ass");
+    std::fs::write(
+        &ass,
+        "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n\
+         [Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,Hello\n",
+    )
+    .unwrap();
+    let cast = CastService::with_cache(dir.join("cache"));
+    let here: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+    let old = crate::cast::serve_one_file(&cast, here, &old_film, false, None).await.unwrap();
+    let new = crate::cast::serve_one_file(&cast, here, &new_film, false, None).await.unwrap();
+
+    // The newer load converts the subtitle and serves the copy beside its film.
+    assert!(caption::attach_subtitle(&cast, Some(ass.to_string_lossy().into_owned()), &new).await.is_some());
+    let copies = |d: &std::path::Path| -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(d).map(|e| e.flatten().map(|e| e.path()).collect()).unwrap_or_default()
+    };
+    let subs = dir.join("cache").join(crate::cast::CAPTION_DIR);
+    let served = copies(&subs);
+    assert_eq!(served.len(), 1);
+
+    // The stale load with the same subtitle: refused, and the shared copy stays.
+    assert!(caption::attach_subtitle(&cast, Some(ass.to_string_lossy().into_owned()), &old).await.is_none());
+    assert!(served[0].is_file(), "a refused load deleted the copy the newer one serves");
+
+    // The stale load with no subtitle: a leftover goes, the served copy stays.
+    let leftover = subs.join("0000000000000000.srt");
+    std::fs::write(&leftover, "1\n").unwrap();
+    assert!(caption::attach_subtitle(&cast, None, &old).await.is_none());
+    assert!(!leftover.exists());
+    assert!(served[0].is_file(), "a load that sent no copy emptied the folder");
+    crate::cast::disconnect(&cast);
+    let _ = std::fs::remove_dir_all(&dir);
+}

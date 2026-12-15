@@ -67,7 +67,7 @@ pub use prepare::{SoundOut, TrackSource};
 pub(crate) use castv2::probe_receiver;
 pub(crate) use prepare::{ffmpeg_bin, ffmpeg_command, run_ffmpeg_job, HLS_DIR, PRIVATE_DIR};
 pub(crate) use server::{
-    attach_caption, caption_mime, cast_mime_for, lan_ip_for_device, release_server, serve_conversion, serve_dir,
+    attach_caption, caption_mime, cast_mime_for, clear_unregistered_captions, forget_unattached_caption, lan_ip_for_device, release_server, serve_conversion, serve_dir,
     serve_one_file, server_hits, server_peers, server_remote_hits, torrent_served_as, CAPTION_DIR, LIVE_FEATURES,
 };
 

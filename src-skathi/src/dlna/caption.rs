@@ -34,8 +34,10 @@ async fn caption_file(cast_service: &Arc<crate::cast::CastService>, sub: &std::p
         return Some((out, true));
     }
     // One session's worth at a time: whatever an earlier one left (a switch to
-    // another subtitle, a session that never reached its disconnect) goes now.
-    clear(&dir);
+    // another subtitle, a session that never reached its disconnect) goes now —
+    // except the copy the current registration serves, which a newer load may
+    // have made while this one was still on its way.
+    crate::cast::clear_unregistered_captions(cast_service, &dir);
     let src = sub.to_path_buf();
     let target = out.clone();
     let made = crate::net_runtime::spawn_blocking(move || {
@@ -73,15 +75,6 @@ fn caption_dir(cast_service: &Arc<crate::cast::CastService>) -> std::path::PathB
     cast_service.cache_dir().join(crate::cast::CAPTION_DIR)
 }
 
-/// Every converted copy in the folder (the folder is ours: nothing else is ever written there).
-fn clear(dir: &std::path::Path) {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-}
-
 /// The source's identity (path, size, mtime), the convention the casting and
 /// thumbnail caches already share.
 fn caption_key(path: &std::path::Path) -> String {
@@ -110,15 +103,18 @@ pub(super) async fn attach_subtitle(
     };
     // The registration this load made replaced the one before, and with it the converted copy
     // that one may have sent: unless this load sends a copy too (which cleared the folder as it
-    // made its own), the folder is emptied here, or the copy stays until a later conversion.
+    // made its own), the folder is emptied here, or the copy stays until a later conversion. Not
+    // of the copy the current registration serves: a stale load (one a newer load overtook while it
+    // converted) must not take the newer one's caption.
     if !made.as_ref().is_some_and(|(_, owned)| *owned) {
-        clear(&caption_dir(cast_service));
+        crate::cast::clear_unregistered_captions(cast_service, &caption_dir(cast_service));
     }
     let (file, owned) = made?;
     let Some(url) = crate::cast::attach_caption(cast_service, &file, owned, video) else {
-        // The registration it was for was replaced meanwhile: a copy made for it goes too.
+        // The registration it was for was replaced meanwhile: a copy made for it goes too — unless
+        // the newer registration sent the same subtitle and serves this very file.
         if owned {
-            let _ = std::fs::remove_file(&file);
+            crate::cast::forget_unattached_caption(cast_service, &file);
         }
         return None;
     };

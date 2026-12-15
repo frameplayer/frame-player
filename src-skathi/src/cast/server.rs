@@ -519,6 +519,40 @@ pub(crate) fn attach_caption(service: &Arc<CastService>, file: &std::path::Path,
     Some(url)
 }
 
+/// Delete every converted copy in `dir` except the one the current registration serves. DLNA's loads
+/// overlap — one the page has overtaken keeps running after a newer one registered its own copy — so
+/// emptying the folder outright could take the newer load's caption from under it. Done under the
+/// registration's lock, so no `attach_caption` lands between the look and the delete.
+pub(crate) fn clear_unregistered_captions(service: &Arc<CastService>, dir: &std::path::Path) {
+    let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
+    let reg = inner.server.as_ref().map(|s| s.shared.reg.lock().unwrap_or_else(|p| p.into_inner()));
+    let keep = served_caption(reg.as_deref());
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if keep.as_ref() != Some(&path) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
+/// Delete a converted copy a load made and could not attach (its registration was replaced) — unless
+/// the current registration serves that same file. A copy is named after its source, so a stale load
+/// and the newer one that sent the same subtitle share it. Under the registration's lock, as above.
+pub(crate) fn forget_unattached_caption(service: &Arc<CastService>, file: &std::path::Path) {
+    let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
+    let reg = inner.server.as_ref().map(|s| s.shared.reg.lock().unwrap_or_else(|p| p.into_inner()));
+    if served_caption(reg.as_deref()).as_deref() != Some(file) {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// The converted copy the registration serves, if it serves one of this player's own.
+fn served_caption(reg: Option<&Option<Registered>>) -> Option<std::path::PathBuf> {
+    reg?.as_ref()?.caption.as_ref().filter(|c| c.owned).map(|c| c.path.clone())
+}
+
 /// The torrent registered behind `url` is answered as `mime` from now on: the type a DLNA load put
 /// in its metadata, which a renderer may refuse to see contradicted by the answer (the same rule
 /// as `serve_one_file`'s `mime`). `false` when `url` is not the torrent registered now.
