@@ -1456,6 +1456,91 @@ is small, or a button ("Catch up with the room") that the member presses. And wh
 steered toward the room's position meanwhile (librqbit's piece priority follows the playhead today), which helps
 the catch-up and costs the member's own playback.
 
+### V2-37. Watching a local file together: the player sends it to the room (planned, 2026-12-15; a prototype first)
+
+**Asked for by the owner, 2026-12-15. Size: large.**
+
+A torrent or a link opens for everyone in a room by itself. A file on somebody's disk does not: today only enough to
+recognise a copy travels ([watch-together.md](watch-together.md), "Identifying what is playing"), and each guest has
+to get the film some other way first. With this item the person who has the file presses "Share with the room", the
+guests accept, and it starts playing for them while it is still arriving.
+
+**The shape: the torrent engine over direct connections.** The room's state goes through the relay exactly as now.
+The film goes from player to player and never through the relay. The viewer is never told about torrents.
+
+- **The engine stays** (vendored librqbit): pieces fetched from the playhead, the buffer map, seeking into what has
+  not arrived, resuming, and guests passing on to each other what they already have, so the sender's connection is not
+  the only source. A torrent is made from the file on the sender's machine and lives in the room only.
+- **It is not a public torrent.** No DHT, no trackers, no local discovery, the private flag set, and peers only from
+  the room. `create_torrent_file.rs` writes `private: false` today, and what the engine's peer exchange does for a
+  private torrent has to be checked. The metainfo carries random data of its own, so its info hash never matches a
+  public release of the same file. A connection is accepted only from a member of the room, proved with a secret
+  from the room rather than by knowing the hash, and the relay is not given that secret.
+- **The connections are made directly between homes.** Two routes to compare. First, UDP hole punching on the engine's
+  own uTP socket, with the members' outside addresses found through STUN and exchanged over the relay: the smallest
+  change, since the engine already speaks uTP and takes peers by address. Second, a QUIC or WebRTC data channel handed
+  to the engine as a byte stream, which its peer connections already are inside (`BoxAsyncReadVectored`,
+  `BoxAsyncWrite`): more code, and encryption and the harder networks come with it.
+- **Encrypted between the players**, with keys the relay cannot read. The engine's own obfuscation (MSE) is not that.
+
+**Asked before anything is sent.** A dialog of its own, not a line in the settings, on both sides and for each share.
+Nothing is hashed, announced or connected until it is accepted, and closing it is a no.
+
+- *The sender* sees the file's name and size, who is in the room now, and that: the file itself is sent to everyone in
+  the room, including those who join later while it is shared; guests keep what they received until it is cleared, and
+  stopping does not take it back; guests see the sender's IP address, and the sender theirs; it uses the upload, with
+  an estimate per guest; they have the right to share this file with these people. The button names the action ("Share
+  with 3 people"). The last point is a checkbox, never ticked in advance.
+- *A guest* sees who offers what and how large it is, that the others in the room will see their IP address, that what
+  arrives takes disk space and is passed on to the other guests while they watch, and may refuse: then they open a
+  copy of their own, as now.
+- "Do not ask again" is not offered for the sender. For somebody who joins later the sender is told by name and can
+  stop. A file from a folder excluded from the history is asked about with that said in the dialog.
+
+**Saying on whose side the problem is.** Each player reports its own links to the room, and the room's panel shows a
+row per member with one state and, when it is bad, one cause with a name in it and what can be done:
+
+| What is measured | What the row says |
+|---|---|
+| The sender's player is offline or asleep | Anna, who shares the film, is offline |
+| The total leaving the sender is at its ceiling and several guests are short | Anna's upload is too slow for 3 people: 12 of 33 Mbit/s |
+| One guest is short while the others get enough from the same sender | Boris's connection is slow: 4 of 11 Mbit/s |
+| No direct connection between two members, though each connects to somebody else | Boris and Anna cannot connect directly; the film reaches Boris through Vera |
+| A member connects to nobody | Boris's network does not let direct connections through (a VPN, a proxy or a strict router) |
+| The guest's disk is full or cannot be written | No space left on Boris's disk |
+| The sender's file is gone, changed or cannot be read | The file is no longer on Anna's disk |
+| The relay is lost and the film still arrives | The connection to the room is lost; the film goes on arriving |
+
+The same table is the rule for the code: a cause is named only when the measurement tells the sides apart, and
+otherwise the row says that the two cannot connect, without blaming either. While connecting, a row says which step
+it is at (asking, connecting, receiving). Everybody sees the same rows; the member at fault sees the advice for them.
+"Waiting for Boris" over the picture takes its reason from the same place. What the relay is told is the state and
+the figures: no addresses in the panel, the log or an issue report. Addresses go to the other members only, and only
+after both have accepted.
+
+**Before it starts, the numbers.** The film's average bitrate (size ÷ duration) times the number of guests against the
+sender's measured upload, best and worst case, because guests pass pieces on. When it does not fit, the player says so
+and offers to let the guests download first and start when there is enough ("ready in about 12 minutes").
+
+**Limits accepted.** Some pairs of homes will not connect without a server in the middle; carrying the film through
+one costs its traffic and is against "no media through the relay", so it is not part of this. With a proxy set, or
+"past the VPN" chosen, the share follows the same setting as torrents and never goes around it. The whole file is
+hashed before the first byte is sent: how long that takes on a hard disk is to be measured, and pieces may have to be
+hashed as they are asked for.
+
+**The law.** Anti-piracy firms find people by joining public swarms and writing down the addresses there; a share
+that is in no tracker and no DHT gives them nothing to join. That is about being found, not about being allowed. In
+Germany making a work available is the rightholder's when it is to the *public*, and the public is whoever is not
+connected to the others by personal relations (UrhG § 15(3)); the private-copy exception (§ 53(1)) does not cover a
+copy made from an obviously unlawful source. So a few friends and a room whose code was posted on a forum are two
+different cases. Hence: no list of shared films or of rooms, no links that open a share without the sender's knowledge,
+a small limit on the number of guests (eight to begin with), and the sender's confirmation above. A lawyer's reading
+of the dialog's wording, and of what the project itself answers for, before this is in a release.
+
+**First: a prototype, no interface.** Two players in two homes, one file, both routes above. It answers how many pairs
+of networks connect (a home router, a phone's hotspot, a VPN, a provider's shared address), the speed against the
+sender's upload, whether seeking stays usable, and whether the engine can stay. The rest is sized after it.
+
 ### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (planned, 2026-12-13)
 
 **Size: small to medium.** From a measured report, #201.

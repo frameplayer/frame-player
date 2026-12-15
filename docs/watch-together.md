@@ -665,7 +665,9 @@ comes out at exactly **−250 ms** against a `-skew 250ms`, cancelling it.
 - **No sharing of a local file.** Making a torrent out of one's own copy is
   technically within reach (librqbit can create one, and the seeding, port and
   UPnP machinery exists) but it is a different feature with a legal dimension of
-  its own, and it is not this one.
+  its own, and it is not this one. It is planned for version 2 as that separate
+  feature, from player to player and never through the relay:
+  [ROADMAP-v2.md](ROADMAP-v2.md), V2-37.
 - **No chat.** The bus would carry it; a room is not a messenger.
 - **No discovery of who else is watching.** A room exists because somebody sent
   a code.
