@@ -15,13 +15,15 @@
   import { playback } from '$lib/playback.svelte';
   import { THICKNESS_PX, barIsPanel, hoverRest, previewShown, remainingSeconds, seekbarLook, timeReadout, toggleRemaining } from '$lib/seekbar.svelte';
   import { hoverEngaged } from '$lib/hover-rest';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { chapterTitle, isNetworkSource, player, positionNow, type Chapter } from '$lib/player.svelte';
   import { parseTorrentUrl } from '$lib/source';
   import { isIdeographic } from '$lib/ideographic';
   import { step } from '$lib/step-engine.svelte';
-  import { onSeekCancel, onSeekDown, onSeekMove, onSeekUp, seek } from '$lib/seek.svelte';
+  import { onSeekCancel, onSeekDown, onSeekMove, onSeekUp, rehover, seek } from '$lib/seek.svelte';
+  import { glideTip, onBarLaidOut, tipBox, type PartBox } from '$lib/bar-motion';
+  import { reducedMotion } from '$lib/loop';
   import { thumbLoaded, thumbs, thumbsClosed } from '$lib/thumbs.svelte';
   import { crop } from '$lib/crop.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
@@ -271,6 +273,42 @@
   let textEl = $state<HTMLElement | null>(null);
   let timeEl = $state<HTMLElement | null>(null);
   let totalEl = $state<HTMLElement | null>(null);
+  /// A new place for an open preview (the set-up holds it open while its place is chosen) takes it
+  /// there rather than drawing it there: how it was drawn is read before the page changes, where it is
+  /// once the page has (bar-motion.ts `glideTip`).
+  let tipWas: PartBox | null = null;
+  let tipPlace: string | null = null;
+  let tipGlide: Animation | null = null;
+  $effect.pre(() => {
+    void place;
+    untrack(() => {
+      tipWas = tipPlace !== null && tipEl && !tipEl.classList.contains('closed') ? tipBox(tipEl) : null;
+    });
+  });
+  $effect(() => {
+    const now = place;
+    const was = tipWas;
+    const el = untrack(() => tipEl);
+    tipWas = null;
+    if (tipPlace === now) return;
+    const first = tipPlace === null;
+    tipPlace = now;
+    if (first || !was || !el || now === 'mini' || reducedMotion()) return;
+    void tick().then(() => {
+      if (tipPlace !== now || el.classList.contains('closed')) return;
+      tipGlide?.cancel();
+      tipGlide = glideTip(el, was);
+    });
+  });
+  /// The bar moving to another layout (bar-motion.ts) takes an open preview with it: placed here for
+  /// the pointer where it is, on the new track, before the move reads where it goes. Placed for its
+  /// old time instead, the next move of the pointer took it back under the pointer half-way.
+  $effect(() =>
+    onBarLaidOut(() => {
+      if (!mini) rehover();
+    }),
+  );
+
   /// The bar's own readouts step aside for a preview that comes down to their
   /// row: half a readout under a plate, or two times one over the other, is
   /// worse than the one the pointer is asking about. A readout steps aside only

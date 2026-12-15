@@ -37,8 +37,9 @@ export interface PartBox {
   glyph: number;
 }
 
-/** How a part travels: whole about its middle, by its left edge and width, or by its whole box. */
-export type PartKind = 'whole' | 'slider' | 'plate' | 'shade';
+/** How a part travels: whole about its middle, by its left edge and width, by its whole box, or (the seek
+ *  preview) by the middle of its bottom edge, where it stands on the bar. */
+export type PartKind = 'whole' | 'slider' | 'plate' | 'shade' | 'tip';
 
 const px = (v: number): string => `${Math.round(v * 100) / 100}px`;
 
@@ -54,6 +55,13 @@ export function partFrames(kind: PartKind, from: PartBox, to: PartBox, margin: n
       { transform: `translate(${px(dx)}, ${px(dy)}) scale(${Math.round(k * 1000) / 1000})` },
       { transform: 'translate(0px, 0px) scale(1)' },
     ];
+  }
+  if (kind === 'tip') {
+    // The preview is centred on its place by a transform of its own (SeekBar.svelte), which stays.
+    const dx = from.x + from.w / 2 - to.x - to.w / 2;
+    const dy = from.y + from.h - to.y - to.h;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return null;
+    return [{ transform: `translateX(-50%) translate(${px(dx)}, ${px(dy)})` }, { transform: 'translateX(-50%) translate(0px, 0px)' }];
   }
   if (kind === 'shade') {
     if (to.h <= 0 || Math.abs(from.h - to.h) < 0.5) return null;
@@ -84,6 +92,9 @@ const PARTS: [string, PartKind][] = [
   ['.controls > .cluster > .volumebar', 'slider'],
   ['.seekrow .seektrack', 'slider'],
   ['.oscscrim', 'shade'],
+  // Open over the bar (the set-up holds it open to show its place): where it points is kept, a time, and
+  // SeekBar.svelte places it for the new track before the boxes are read.
+  ['.seekwrap > .hovertip:not(.closed):not([data-place="mini"])', 'tip'],
 ];
 
 type Shot = Map<Element, PartBox>;
@@ -163,9 +174,13 @@ export async function moveBar(osc: HTMLElement, write: () => void, laidOut: () =
   write();
   const mine: Move = { osc, running: [] };
   await laidOut();
-  // What fits the row is decided from its boxes (Controls.svelte), and may take a slider out of it.
-  for (const read of readers) read();
-  await laidOut();
+  // What fits the row is decided from its boxes (Controls.svelte), and may take a slider out of it; and
+  // the seekbar's track has its place only once that is laid out, so the readers are asked twice: the
+  // open preview is placed on the track (SeekBar.svelte), and placed on the old one the first time.
+  for (let pass = 0; pass < 2; pass++) {
+    for (const read of readers) read();
+    await laidOut();
+  }
   // Another choice, or the bar's removal, between the two.
   if (move || !osc.isConnected) return;
 
@@ -203,4 +218,20 @@ export async function moveBar(osc: HTMLElement, write: () => void, laidOut: () =
   const late = new Promise((r) => setTimeout(r, BAR_MOTION_MS + 250));
   await Promise.race([over, late]);
   if (move === mine) stopBarMotion();
+}
+
+/** Where the seek preview is drawn now. */
+export function tipBox(tip: HTMLElement): PartBox {
+  return box(tip);
+}
+
+/**
+ * Takes the seek preview from where it was drawn to where its new place has it (the place is a choice,
+ * SeekBar.svelte). Its plate, which one place has and another not, comes and goes by the stylesheet's
+ * own transition (Overrides.svelte): Skathi reports no colour in a computed style to animate from.
+ * Null when it stands where it stood.
+ */
+export function glideTip(tip: HTMLElement, was: PartBox): Animation | null {
+  const frames = partFrames('tip', was, box(tip));
+  return frames ? tip.animate(frames, { duration: BAR_MOTION_MS, easing: EASE }) : null;
 }

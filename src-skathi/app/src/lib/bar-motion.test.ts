@@ -29,4 +29,11 @@ describe('how a part of the bar travels', () => {
     expect(a).toEqual({ transform: 'translate(0px, -33px)', width: '900px', height: '122px' });
     expect(b).toEqual({ transform: 'translate(0px, 0px)', width: '900px', height: '89px' });
   });
+
+  it('takes the preview by the middle of its bottom edge and keeps its own centring', () => {
+    const [a, b] = partFrames('tip', at(308, 394, 184, 137), at(302, 434.5, 196, 131.5))!;
+    expect(a.transform).toBe('translateX(-50%) translate(0px, -35px)');
+    expect(b.transform).toBe('translateX(-50%) translate(0px, 0px)');
+    expect(partFrames('tip', at(308, 394, 184, 137), at(308, 394.2, 184, 137))).toBeNull();
+  });
 });

@@ -489,14 +489,19 @@ let lastHoverX: number | null = null;
 /// The rest gate has just opened (`hoverRest` in `seekbar.svelte.ts`): fit the popup, now in the document,
 /// to the hover it waited on and make the storyboard request the hover held back, as a move would have.
 export function refitHover() {
-  void tick().then(() => {
-    const wrap = seek.wrapEl;
-    if (!wrap || lastHoverX === null || seek.hoverTime === null || seek.dragging) return;
-    // A refit is not a new hover: the onboarding demo's press, held without a drag, stays held.
-    const held = seek.held;
-    onSeekHover({ currentTarget: wrap, clientX: lastHoverX } as unknown as MouseEvent);
-    seek.held = held;
-  });
+  void tick().then(rehover);
+}
+
+/// The popup placed again for the hover it has, the pointer where it last was: the rest gate opening
+/// (`refitHover`) and the bar laid out anew under a pointer that has not moved (bar-motion.ts), which
+/// keeps the popup under the pointer as the bar travels.
+export function rehover() {
+  const wrap = seek.wrapEl;
+  if (!wrap || lastHoverX === null || seek.hoverTime === null || seek.dragging) return;
+  // A refit is not a new hover: the onboarding demo's press, held without a drag, stays held.
+  const held = seek.held;
+  onSeekHover({ currentTarget: wrap, clientX: lastHoverX } as unknown as MouseEvent);
+  seek.held = held;
 }
 
 export function onSeekHover(e: MouseEvent, at?: number) {

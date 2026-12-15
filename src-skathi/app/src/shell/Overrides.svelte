@@ -161,6 +161,15 @@
     bottom: calc(100% + var(--bar-head) + 8px);
     /* Over the picture, not over the glass: the shadow the bar's own text does without. */
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 6px rgba(0, 0, 0, 0.45);
+    /* A new place for an open preview takes it there (bar-motion.ts `glideTip`), and the plate of
+       `near` comes or goes on the way. The colour its border fades from is none, not the text's white.
+       A preview that opens has been undisplayed, so nothing of this runs at a hover. */
+    border-color: transparent;
+    transition:
+      background-color 0.42s ease,
+      border-color 0.42s ease,
+      box-shadow 0.42s ease,
+      backdrop-filter 0.42s ease;
   }
   /* That is `above`, the default, one of three places (seekbar.svelte.ts `PREVIEW_PLACES`, a setting).
      The rule for all of them: the bar's top edge never runs through a line of text.
