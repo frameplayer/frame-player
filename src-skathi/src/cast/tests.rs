@@ -287,6 +287,25 @@ async fn a_caption_url_is_made_of_the_token() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A torrent registration takes the type a DLNA load negotiated, and only the torrent registered now.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_is_answered_with_the_type_its_load_named() {
+    let dir = scratch("torrent-type");
+    let service = CastService::with_cache(dir.join("cache"));
+    let hash = "ab".repeat(20);
+    let url = serve_torrent(&service, hash.clone(), 0, "Film.mkv".into(), "127.0.0.1".into(), false).await.unwrap();
+    assert!(!torrent_served_as(&service, "http://127.0.0.1:1/c/another/Film.mkv", "video/x-mkv"));
+    assert!(torrent_served_as(&service, &url, "video/x-mkv"));
+    {
+        let inner = service.inner.lock().unwrap();
+        let reg = inner.server.as_ref().unwrap().shared.reg.lock().unwrap();
+        assert_eq!(reg.as_ref().unwrap().torrent.as_ref().unwrap().mime.as_deref(), Some("video/x-mkv"));
+    }
+    release_server(&service);
+    assert!(!torrent_served_as(&service, &url, "video/x-mkv"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Two picks in a row: the second device has the session, the first is told to hang up.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_connect_ends_the_first() {

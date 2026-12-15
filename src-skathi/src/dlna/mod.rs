@@ -549,6 +549,8 @@ pub async fn load_url(
     // The torrent path arrives with a MIME the frontend picked from its own
     // table; the renderer's list still gets the last word on how to spell it.
     let mime = negotiate_mime(&advertised, &extension_of(&url), &mime).to_string();
+    // The server answers with the type the metadata names, as for a local file (`load`).
+    crate::cast::torrent_served_as(cast_service, &url, &mime);
     let duration = (duration > 0.0).then_some(duration);
     let caption = attach_subtitle(cast_service, subtitle).await;
     avtransport::load_url(service, ticket, &control, url, mime, size, duration, position, title, caption, false).await

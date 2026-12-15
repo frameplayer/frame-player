@@ -50,10 +50,20 @@ pub(super) struct Registered {
     /// was attached to, like everything else this server answers for.
     pub(super) caption: Option<Caption>,
     /// A torrent still downloading, served through librqbit's blocking stream
-    /// (`TorrentService::serve_file`) rather than from `path`: `(info hash,
-    /// file index, name)`. The television's Range requests become piece
-    /// priority exactly as mpv's do.
-    pub(super) torrent: Option<(String, usize, String)>,
+    /// (`TorrentService::serve_file`) rather than from `path`. The television's
+    /// Range requests become piece priority exactly as mpv's do.
+    pub(super) torrent: Option<TorrentSource>,
+}
+
+/// What a torrent registration serves.
+#[derive(Clone)]
+pub(super) struct TorrentSource {
+    pub(super) hash: String,
+    pub(super) index: usize,
+    pub(super) name: String,
+    /// The type the answer names in place of the torrent server's own reading of the name: the
+    /// spelling a DLNA load negotiated and put in its metadata (`torrent_served_as`).
+    pub(super) mime: Option<String>,
 }
 
 pub(super) struct Caption {
@@ -282,12 +292,16 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.trim() == "1")
     });
-    if let Some((hash, index, name)) = torrent {
+    if let Some(TorrentSource { hash, index, name, mime }) = torrent {
         shared.hits.fetch_add(1, Ordering::Relaxed);
         let range = req.headers().get(header::RANGE).and_then(|v| v.to_str().ok()).map(|v| v.to_string());
         let mut res = crate::torrent::service()
             .serve_file(&hash, index, &name, range, req.method() == Method::HEAD)
             .await;
+        // Only over an answer that has a type: a refusal keeps its own.
+        if let Some(value) = mime.filter(|_| res.headers().contains_key(header::CONTENT_TYPE)).and_then(|m| hyper::header::HeaderValue::from_str(&m).ok()) {
+            res.headers_mut().insert(header::CONTENT_TYPE, value);
+        }
         if let Some(value) = caption_header.and_then(|u| hyper::header::HeaderValue::from_str(&u).ok()) {
             res.headers_mut().insert("CaptionInfo.sec", value);
         }
@@ -496,6 +510,22 @@ pub(crate) fn attach_caption(service: &Arc<CastService>, file: &std::path::Path)
     let url = format!("http://{}:{}/c/{token}/{token}.{ext}", server.ip, server.port);
     r.caption = Some(Caption { token, path: file.to_path_buf(), url: url.clone() });
     Some(url)
+}
+
+/// The torrent registered behind `url` is answered as `mime` from now on: the type a DLNA load put
+/// in its metadata, which a renderer may refuse to see contradicted by the answer (the same rule
+/// as `serve_one_file`'s `mime`). `false` when `url` is not the torrent registered now.
+pub(crate) fn torrent_served_as(service: &Arc<CastService>, url: &str, mime: &str) -> bool {
+    let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(server) = inner.server.as_ref() else { return false };
+    let mut reg = server.shared.reg.lock().unwrap_or_else(|p| p.into_inner());
+    match reg.as_mut() {
+        Some(Registered { token, torrent: Some(t), .. }) if url.contains(&format!("/c/{token}/")) => {
+            t.mime = Some(mime.to_string());
+            true
+        }
+        _ => false,
+    }
 }
 
 /// The subtitle formats a renderer is handed, by the types DLNA servers

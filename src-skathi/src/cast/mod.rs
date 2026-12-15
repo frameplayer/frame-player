@@ -68,13 +68,13 @@ pub(crate) use castv2::probe_receiver;
 pub(crate) use prepare::{ffmpeg_bin, ffmpeg_command, run_ffmpeg_job, HLS_DIR};
 pub(crate) use server::{
     attach_caption, caption_mime, cast_mime_for, lan_ip_for_device, release_server, serve_conversion, serve_dir,
-    serve_one_file, server_hits, server_peers, server_remote_hits, CAPTION_DIR, LIVE_FEATURES,
+    serve_one_file, server_hits, server_peers, server_remote_hits, torrent_served_as, CAPTION_DIR, LIVE_FEATURES,
 };
 
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
 use prepare::{prepare_key, prune_cast_cache, run_prepare, tracks_command, tracks_key};
-use server::{cast_mime, ensure_server, stop_server, Registered, Server};
+use server::{cast_mime, ensure_server, stop_server, Registered, Server, TorrentSource};
 use util::{dir_size, urlencode};
 
 // ---- The cast session ------------------------------------------------------
@@ -483,7 +483,7 @@ pub async fn serve_torrent(
             mime: cast_mime(&name),
             dir: false,
             caption: None,
-            torrent: Some((info_hash.to_ascii_lowercase(), index, name)),
+            torrent: Some(TorrentSource { hash: info_hash.to_ascii_lowercase(), index, name, mime: None }),
         });
         shared.hits.store(0, Ordering::Relaxed);
         shared.peers.lock().unwrap_or_else(|p| p.into_inner()).clear();
