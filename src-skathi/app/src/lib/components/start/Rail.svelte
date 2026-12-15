@@ -160,14 +160,21 @@
 </div>
 
 <style>
+  /* A flex box, so the view's margins below stay inside the rail. In a block the top one collapsed
+     through the rail (it has no border or padding) and took the rail up 5px instead of the view:
+     the cards then stood 5px under the rail's top, and the arrows, placed from that top, 5px above
+     the frames' middle. */
   .rail {
     position: relative;
+    display: flex;
+    flex-direction: column;
     flex: none;
   }
 
   /* The margin is the focus ring's: a ring lies outside its box, and what scrolls clips (the sides'
      are written by the script, `RING`). */
   .rail-view {
+    flex: none;
     margin-top: -5px;
     margin-bottom: -5px;
     padding: 5px 0;

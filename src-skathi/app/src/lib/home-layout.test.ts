@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { TORRENT_GAP, TORRENT_H, TORRENT_MIN, TORRENT_PICTURE, asLayout, asTab, gridCard, homeSize, inView, posterWidth, listIn, railLength, railStep, tabIn, tabsOf, torrentGrid } from './home-layout';
+import { CAPTION, CARD_MIN, TORRENT_GAP, TORRENT_H, TORRENT_MIN, TORRENT_PICTURE, asLayout, asTab, gridCard, homeSize, inView, posterWidth, listIn, railLength, railStep, tabIn, tabsOf, torrentGrid } from './home-layout';
 
 describe('what is remembered', () => {
   it('takes what it knows and falls back', () => {
@@ -50,6 +50,36 @@ describe('homeSize', () => {
       // The panel leaves the name block its room, except where the screen scrolls anyway.
       if (!s.low) expect(h - 48 - (34 + 12 + s.rail + 22)).toBeGreaterThan(290);
     }
+  });
+
+  it('makes the rail fit a short window that does not scroll', () => {
+    // The room above the rail and below it, as measured (`ABOVE_RAIL`, `BELOW_RAIL`).
+    const above = { center: { wide: 339, mid: 339, narrow: 333 }, classic: { wide: 377, mid: 359, narrow: 353 } };
+    const below = { center: 22, classic: 32 };
+    for (const layout of ['center', 'classic'] as const) {
+      for (const w of [480, 600, 700, 900, 1100, 1600]) {
+        for (let h = 400; h < 720; h += 10) {
+          const s = homeSize(layout, w, h);
+          const full = w < (layout === 'center' ? 700 : 500) ? 176 : 200;
+          expect(s.card).toBeGreaterThanOrEqual(CARD_MIN);
+          expect(s.card).toBeLessThanOrEqual(full);
+          // Whole, unless the card is already at its least.
+          if (s.card > CARD_MIN) expect(above[layout][s.size] + s.rail + below[layout]).toBeLessThanOrEqual(h);
+          // Never smaller than it has to be.
+          if (s.card < full) expect(above[layout][s.size] + Math.ceil(((s.card + 1) * 9) / 16) + CAPTION + below[layout]).toBeGreaterThan(h);
+        }
+      }
+    }
+    expect(homeSize('center', 900, 500).card).toBe(147);
+    expect(homeSize('center', 1100, 661).card).toBe(200);
+    expect(homeSize('classic', 1100, 661).card).toBe(200);
+  });
+
+  it('keeps the card of a tall window and of one that scrolls', () => {
+    expect(homeSize('center', 900, 720).card).toBe(320);
+    expect(homeSize('center', 480, 399).card).toBe(176);
+    expect(homeSize('center', 900, 320).card).toBe(200);
+    expect(homeSize('classic', 900, 320).card).toBe(200);
   });
 
   it('never gives a column less than nothing', () => {

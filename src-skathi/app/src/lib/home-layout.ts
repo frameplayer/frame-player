@@ -66,6 +66,36 @@ export const CAPTION = 56;
 
 /// A window this tall has the panel of the centred layout at its larger size.
 const TALL = 720;
+
+/// The least a card of the rail is made in a short window: below it the name and the line of what
+/// is left have too little to stand on, and the window scrolls instead.
+export const CARD_MIN = 140;
+/// What stands above the rail and below it in a window that does not scroll (not `low`), by `size`:
+/// measured in the running app (getBoundingClientRect, 2026-12-15) rather than added up from the
+/// stylesheets, so a change there is a change here. The title bar is 48; the name block with its
+/// buttons is 233 (227 when narrow, its line of ways being shorter); a heading over the rail is
+/// 34 and 12 under it.
+/// - Centred, paged: 48 + the name block + 12 (`.center-top`'s padding) + 34 + 12 above, 22 (the
+///   page's padding) below.
+/// - Classic: 48 + the page's top padding (24 wide, 12 otherwise) + the name block + the gap (26
+///   wide, 20 otherwise) + 34 + 12 above, 32 (the page's padding) below. What follows the rail there
+///   (the torrents) is reached by scrolling, as before.
+/// The notes that can stand in the name's place (history off, the covers' question) are not counted:
+/// while one is up the rail may be cut, and it scrolls.
+const ABOVE_RAIL: Record<'center' | 'classic', Record<HomeSize['size'], number>> = {
+  center: { wide: 339, mid: 339, narrow: 333 },
+  classic: { wide: 377, mid: 359, narrow: 353 },
+};
+const BELOW_RAIL: Record<'center' | 'classic', number> = { center: 22, classic: 32 };
+
+/**
+ * The card of a rail in a window that is not tall enough for `full`: as wide as lets the frame and
+ * its caption (`cardHeight`) fit in `room`, never under `CARD_MIN` nor over `full`.
+ */
+function fitCard(full: number, room: number): number {
+  const fits = Math.floor(((room - CAPTION) * 16) / 9);
+  return Math.max(CARD_MIN, Math.min(full, fits));
+}
 /// Under this two columns are one.
 const FOLD = 760;
 
@@ -103,11 +133,15 @@ export function homeSize(chosen: HomeLayout, w: number, h: number): HomeSize {
   const layout = chosen === 'columns' && w < FOLD ? 'classic' : chosen;
   const size = w >= 1000 ? 'wide' : w >= 700 ? 'mid' : 'narrow';
   const pad = { wide: 40, mid: 24, narrow: 20 }[size];
-  const base = { layout, size, low: h < 400, pad, large: false, torrentRows: 1, aside: 0 } as const;
+  const low = h < 400;
+  const base = { layout, size, low, pad, large: false, torrentRows: 1, aside: 0 } as const;
+  /// A short window that does not scroll: the rail's card made to fit under what stands above it.
+  /// A low one scrolls from its top, and keeps its card.
+  const fit = (full: number, at: 'center' | 'classic') => (low ? full : fitCard(full, h - ABOVE_RAIL[at][size] - BELOW_RAIL[at]));
 
   if (layout === 'center') {
     const tall = h >= TALL;
-    const card = tall ? LARGE_CARD : size === 'narrow' ? 176 : 200;
+    const card = tall ? LARGE_CARD : fit(size === 'narrow' ? 176 : 200, 'center');
     return {
       ...base,
       card,
@@ -143,7 +177,7 @@ export function homeSize(chosen: HomeLayout, w: number, h: number): HomeSize {
 
   const inner = size === 'narrow' ? pad : 24;
   const body = Math.min(900, w - 2 * inner);
-  const card = w < 500 ? 176 : 200;
+  const card = fit(w < 500 ? 176 : 200, 'classic');
   return {
     ...base,
     card,
