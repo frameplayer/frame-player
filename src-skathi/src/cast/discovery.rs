@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::net::TcpStream;
 
-use super::castv2::tls_connect;
 
 // ---- Discovery -------------------------------------------------------------
 
@@ -205,9 +204,10 @@ const SWEEP_CONNECT: Duration = Duration::from_secs(3);
 /// `:8008/setup/eureka_info` — measured answering on a Cast soundbar that
 /// ignores unicast mDNS, and the receiver's own setup endpoint rather than
 /// anything a third party serves. A device that keeps 8008 closed (newer
-/// firmware may) is still admitted if 8009 completes a TLS handshake, which is
-/// what tells a receiver from, say, a Tomcat AJP port; it is listed under its
-/// address, the one name it is known by.
+/// firmware may) is still admitted if 8009 answers a receiver status request
+/// (`probe_receiver`: CONNECT and GET_STATUS, never a LAUNCH) — a TLS handshake
+/// alone would admit any TLS service that happens to listen there; it is listed
+/// under its address, the one name it is known by.
 pub(super) async fn probe_cast(ip: Ipv4Addr) -> Option<CastDeviceInfo> {
     let addr = IpAddr::V4(ip);
     tokio::time::timeout(SWEEP_CONNECT, TcpStream::connect((addr, 8009)))
@@ -232,7 +232,7 @@ pub(super) async fn probe_cast(ip: Ipv4Addr) -> Option<CastDeviceInfo> {
             name
         }
         None => {
-            tls_connect(addr, 8009).await.ok()?;
+            super::castv2::probe_receiver(addr, 8009).await.ok()?;
             ip.to_string()
         }
     };
