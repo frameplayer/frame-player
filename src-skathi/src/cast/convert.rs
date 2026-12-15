@@ -1111,6 +1111,12 @@ fn slot(service: &CastService) -> std::sync::MutexGuard<'_, ConvertSlot> {
     service.convert.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// The number of the newest attempt: a test's way to know an attempt has taken its own.
+#[cfg(test)]
+pub(crate) fn epoch_for_tests(service: &CastService) -> u64 {
+    slot(service).epoch
+}
+
 /// What the page asks for.
 #[derive(serde::Deserialize)]
 pub struct ConvertArgs {

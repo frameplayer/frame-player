@@ -921,11 +921,13 @@ async fn a_stop_while_the_file_is_read_leaves_nothing() {
     let service = CastService::with_cache(dir.join("cache"));
     service.convert_pause.store(600, std::sync::atomic::Ordering::Relaxed);
     let args = convert::ConvertArgs { path: src.to_string_lossy().into_owned(), target: convert::Target::Hls, position: 0.0, audio_index: 0 };
+    // The stop comes once the attempt holds its number, whenever the task first runs.
+    let before = convert::epoch_for_tests(&service);
     let attempt = {
         let service = service.clone();
         tokio::spawn(async move { convert::start(&service, args).await })
     };
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    wait_for("the attempt to take its number", 10, || convert::epoch_for_tests(&service) > before).await;
     convert::stop(&service);
     assert_eq!(attempt.await.unwrap().unwrap_err(), "canceled");
     assert!(convert::current(&service).is_none());
@@ -935,12 +937,13 @@ async fn a_stop_while_the_file_is_read_leaves_nothing() {
     // Of two attempts, the later one owns the conversion and the earlier one ends.
     service.convert_pause.store(300, std::sync::atomic::Ordering::Relaxed);
     let args = |p: f64| convert::ConvertArgs { path: src.to_string_lossy().into_owned(), target: convert::Target::Hls, position: p, audio_index: 0 };
+    let before = convert::epoch_for_tests(&service);
     let first = {
         let service = service.clone();
         let a = args(0.0);
         tokio::spawn(async move { convert::start(&service, a).await })
     };
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    wait_for("the first attempt to take its number", 10, || convert::epoch_for_tests(&service) > before).await;
     let second = convert::start(&service, args(4.5)).await.unwrap();
     assert_eq!(first.await.unwrap().unwrap_err(), "canceled");
     assert_eq!(convert::current(&service).map(|c| c.info.start), Some(second.start));
