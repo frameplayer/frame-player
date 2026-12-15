@@ -697,6 +697,9 @@ struct Run {
     /// earlier run made, or the end of the film.
     first: usize,
     limit: usize,
+    /// The first of the run's segments not made yet, as last seen: kept and moved on as segments
+    /// appear, rather than counted again from `first` on every poll of a waiting request.
+    cursor: usize,
     /// The current run's ffmpeg, while it runs. Replaced only under this lock.
     child: Option<std::process::Child>,
     /// Encoders replaced and not yet reaped. Whichever launch takes the hand-over next reaps every
@@ -782,6 +785,7 @@ impl Conversion {
         };
         run.first = segment;
         run.limit = limit;
+        run.cursor = segment;
         run.outcome = None;
         run.moved_at = Some(Instant::now());
         run.encoded = false;
@@ -1052,8 +1056,12 @@ impl Conversion {
 
     /// Whether a request for `index` moves the encoder: it is behind where the run began, past
     /// what the run will make, far ahead of it, or the run has ended without it.
-    fn should_move(&self, run: &Run, index: usize) -> bool {
-        let cursor = (run.first..run.limit).find(|&i| !self.has_segment(i)).unwrap_or(run.limit);
+    fn should_move(&self, run: &mut Run, index: usize) -> bool {
+        run.cursor = run.cursor.max(run.first);
+        while run.cursor < run.limit && self.has_segment(run.cursor) {
+            run.cursor += 1;
+        }
+        let cursor = run.cursor;
         index < run.first || index >= run.limit || index > cursor + AHEAD || run.outcome.is_some()
     }
 
@@ -1092,11 +1100,11 @@ impl Conversion {
                     return false;
                 }
                 if !may_move {
-                    if self.should_move(&run, index) {
+                    if self.should_move(&mut run, index) {
                         return false;
                     }
                     None
-                } else if !moved && run.generation == *seen.get_or_insert(run.generation) && self.should_move(&run, index) {
+                } else if !moved && run.generation == *seen.get_or_insert(run.generation) && self.should_move(&mut run, index) {
                     moved = true;
                     self.begin(&mut run, index)
                 } else {
