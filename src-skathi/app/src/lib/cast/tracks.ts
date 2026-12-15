@@ -91,13 +91,19 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       return;
     }
     const secret = copyIsPrivate(prepared, hidden);
-    await castLoad({
-      path: prepared,
-      position: cast.time,
-      title: hidden ? null : title,
-      hidden: secret,
-      hls: session.sessionHls,
-    });
+    try {
+      await castLoad({
+        path: prepared,
+        position: cast.time,
+        title: hidden ? null : title,
+        hidden: secret,
+        hls: session.sessionHls,
+      });
+    } catch (e) {
+      // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
+      if (progressive && prepared !== session.preparedPath) dropPrepared(prepared, hidden);
+      throw e;
+    }
     // Another session took over while the copy was loaded: the copy is not this one's to record, and
     // a private one is let go now rather than left behind.
     if (session.attempt !== mine) {
