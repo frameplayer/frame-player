@@ -154,6 +154,7 @@ pub(super) async fn load_url(
         s.saw_playing = false;
         s.seek_target = None;
         s.settle_until = None;
+        s.media += 1;
     });
 
     let client = http();

@@ -132,6 +132,9 @@ struct DlnaState {
     /// has, a `TransportStatus` of `ERROR_OCCURRED` is a failed load; after it
     /// has, it is noise from a device that recovered.
     saw_playing: bool,
+    /// Which film the state describes: a load counts it up, and a poll's answer about an earlier
+    /// one (asked before the load reset the state) is not applied.
+    media: u64,
 }
 
 /// How long an optimistic state outranks the renderer's own report. Long
@@ -329,9 +332,9 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
         let client = http();
         loop {
             tokio::time::sleep(Duration::from_millis(900)).await;
-            let loaded = {
+            let (loaded, media) = {
                 let s = poll_state.lock().unwrap_or_else(|p| p.into_inner());
-                !matches!(s.state.as_str(), "connecting" | "stopped" | "error")
+                (!matches!(s.state.as_str(), "connecting" | "stopped" | "error"), s.media)
             };
             if !loaded {
                 continue;
@@ -355,6 +358,9 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 // error: one that says both is the failure, not the playback.
                 let failed = avtransport::errored(&info);
                 set_state(&poll_state, |s| {
+                    if s.media != media {
+                        return;
+                    }
                     if failed && !s.saw_playing {
                         s.state = "error".into();
                         s.error = Some("load_failed".into());
@@ -398,6 +404,9 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                     .or_else(|| tag(&pos, "AbsTime").and_then(parse_hms));
                 let dur = tag(&pos, "TrackDuration").and_then(parse_hms);
                 set_state(&poll_state, |s| {
+                    if s.media != media {
+                        return;
+                    }
                     if let Some(t) = time {
                         // A pending paused seek outranks a report that has not
                         // caught up with it; the moment one lands near the
