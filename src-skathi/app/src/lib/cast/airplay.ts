@@ -4,7 +4,7 @@
  * plays. The pure decisions behind it are in airplay-choice.ts.
  */
 
-import { airplayHlsPrepare, airplayReplace, airplaySelect, castForgetPrepared, castPrepareTracks } from '$host/cast';
+import { airplayHlsPrepare, airplayReplace, airplaySelect, castPrepareTracks } from '$host/cast';
 import { getProperty } from '$host/mpv';
 
 import {
@@ -22,7 +22,7 @@ import { player, soundOnly, type Track } from '../player.svelte';
 import { endCast } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
-import { prepareSound, recordPrepared, withPrepareProgress } from './prepare';
+import { copyIsPrivate, dropPrepared, prepareSound, recordPrepared, withPrepareProgress } from './prepare';
 import { soundCopy } from './sound';
 import { cast, session } from './state.svelte';
 
@@ -173,8 +173,11 @@ export async function airplayFallback(known: boolean): Promise<void> {
     const verdict = await airplayVerdict(src);
     const hidden = isPrivatePath(src);
     const path = verdict.kind === 'prepare' || airplayNeedsCopy() ? await prepareAirPlayCopy(src) : src;
-    if (!cast.active) return;
-    await airplayReplace({ path, position: cast.time, hidden, fresh: true });
+    if (!cast.active) {
+      if (path !== src) dropPrepared(path, hidden);
+      return;
+    }
+    await airplayReplace({ path, position: cast.time, hidden: copyIsPrivate(path, hidden), fresh: true });
     if (path !== src) recordPrepared(path, hidden);
     session.loadStartedAt = Date.now();
     showOsd(t('cast.airplay_hls_fallback'));
@@ -219,12 +222,12 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
     const mine = session.attempt;
     const prepared = await prepareAirPlayCopy(src, over.audio);
     if (!cast.active || session.attempt !== mine) {
-      if (hidden) void castForgetPrepared({ path: prepared }).catch(() => {});
+      dropPrepared(prepared, hidden);
       return;
     }
-    await airplayReplace({ path: prepared, position: cast.time, hidden });
+    await airplayReplace({ path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
     if (session.attempt !== mine) {
-      if (hidden) void castForgetPrepared({ path: prepared }).catch(() => {});
+      dropPrepared(prepared, hidden);
       return;
     }
     recordPrepared(prepared, hidden);

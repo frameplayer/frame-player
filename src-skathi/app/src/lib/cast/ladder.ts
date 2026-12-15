@@ -66,12 +66,12 @@ export async function castVerdict(src: string): Promise<CastVerdict> {
 /**
  * A sound file — no picture, or only a cover, which mpv lists as a video track and the film's
  * ladder would refuse as a codec (`soundOnly`). It is never refused: what the receiver does not play
- * as it is, it gets copied or re-encoded (`sound.ts`). The codec is the decoder's, else the selected
- * track's when the decoder has not said yet.
+ * as it is, it gets copied or re-encoded (`sound.ts`). The codec is the selected track's — the one
+ * the plan is carried with — else the decoder's when the track list has not said.
  */
 function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver): CastVerdict {
   const selected = player.audioTracks.find((tr) => tr.selected);
-  const codec = decoder || (selected?.codec ?? '');
+  const codec = selected?.codec || decoder;
   // A receiver given the file plays its first track: any other is cut out of it, and an external one
   // is taken from its own file (`prepareSound`).
   const first = player.audioTracks.find((tr) => !tr.external);

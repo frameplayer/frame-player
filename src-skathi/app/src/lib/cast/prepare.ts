@@ -14,6 +14,7 @@ import { player, soundOnly, type Track } from '../player.svelte';
 import { castCacheCapGb } from './prefs';
 import type { SoundShape } from './sound';
 import { session } from './state.svelte';
+import { isPrivatePath } from '../history.svelte';
 
 /**
  * The subtitle a DLNA renderer gets beside the file: the external one chosen
@@ -83,7 +84,22 @@ export async function prepareSound(path: string, sound: SoundShape, track?: Trac
   // By id, not by identity: the track may come from a list mpv has replaced since (a plan made
   // before the viewer picked another).
   const index = audio && !audio.external ? Math.max(0, player.audioTracks.filter((tr) => !tr.external).findIndex((tr) => tr.id === audio.id)) : 0;
-  return prepareForCast(external ?? path, sound.codec !== 'copy', index, audio?.channels ?? 2, sound);
+  const copy = await prepareForCast(external ?? path, sound.codec !== 'copy', index, audio?.channels ?? 2, sound);
+  if (external && isPrivatePath(external)) privateCopies.add(copy);
+  return copy;
+}
+
+/// Copies made of a private file that the load itself did not mark private: a public sound file's
+/// external track from a private root (`prepareSound`). The copy is as private as what it was made
+/// of, whatever the item it plays for.
+const privateCopies = new Set<string>();
+export function copyIsPrivate(path: string, hidden: boolean): boolean {
+  return hidden || privateCopies.has(path);
+}
+
+/// A copy made for a load that is gone: a private one is forgotten now, since no end is left to.
+export function dropPrepared(path: string, hidden: boolean): void {
+  if (copyIsPrivate(path, hidden)) void castForgetPrepared({ path }).catch(() => {});
 }
 
 /// A prepared copy is the session's now: the one it replaces is let go when it was a private file's,
@@ -93,7 +109,7 @@ export function recordPrepared(path: string, hidden: boolean): void {
   const previous = session.preparedPath;
   if (previous && previous !== path && session.preparedHidden) void castForgetPrepared({ path: previous }).catch(() => {});
   session.preparedPath = path;
-  session.preparedHidden = hidden;
+  session.preparedHidden = copyIsPrivate(path, hidden);
 }
 
 /// ffmpeg's progress on the sticky OSD for as long as `run` takes. The popup is

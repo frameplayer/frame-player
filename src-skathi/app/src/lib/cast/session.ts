@@ -54,7 +54,17 @@ import { cannotOpenText, convertAudioIndex, convertFailureText, convertTarget } 
 import { allowConversion, conversionAllowed, convertSignature, type ConvertScope, type ConvertSignature } from './convert-memory';
 import { airplayVerdict, castVerdict, conversionLimit, resolveCastSource } from './ladder';
 import { castMode } from './prefs';
-import { dlnaSubtitle, hlsVariant, prepareForCast, prepareHls, prepareSound, recordPrepared, selectedAudioParams } from './prepare';
+import {
+  copyIsPrivate,
+  dlnaSubtitle,
+  dropPrepared,
+  hlsVariant,
+  prepareForCast,
+  prepareHls,
+  prepareSound,
+  recordPrepared,
+  selectedAudioParams,
+} from './prepare';
 import { noteConversion, noteMime, noteRefusal, noteSession } from './record';
 import { AIRPLAY_DEVICE, cast, session, type Anchor, type CastStatusMsg, type TvDevice, type Transport } from './state.svelte';
 
@@ -261,7 +271,11 @@ export async function castCurrentFile(
       if (live(mine)) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
       return false;
     }
-    if (!live(mine)) return false;
+    if (!live(mine)) {
+      // Made for a load that is gone: nothing else will forget a private copy.
+      if (!session.sessionHls && castPath !== src) dropPrepared(castPath, hidden);
+      return false;
+    }
     if (!session.sessionHls) recordPrepared(castPath, hidden);
   }
 
@@ -279,7 +293,7 @@ export async function castCurrentFile(
       path: castPath,
       position: player.timePos,
       title: hidden ? null : title,
-      hidden,
+      hidden: copyIsPrivate(castPath, hidden),
       hls: session.sessionHls,
     });
   } catch (e) {
@@ -639,21 +653,24 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
       if (cast.active && live(mine)) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
       return false;
     }
-    if (!cast.active || !live(mine)) return false;
+    if (!cast.active || !live(mine)) {
+      if (!hls && castPath !== src) dropPrepared(castPath, hidden);
+      return false;
+    }
     if (!hls) recordPrepared(castPath, hidden);
     if (!keep) cast.state = 'connecting';
   }
 
   try {
     if (keep) {
-      await airplayReplace({ path: castPath, position: player.timePos, hidden });
+      await airplayReplace({ path: castPath, position: player.timePos, hidden: copyIsPrivate(castPath, hidden) });
       if (!live(mine)) return false;
       session.loadStartedAt = Date.now();
     } else {
       // Up until the television takes over — replaced by "playing on" from
       // the poll, or by whatever ends the session.
       showOsd(t('cast.airplay_pick'), { sticky: true });
-      await airplayOpen({ path: castPath, position: player.timePos, hidden, anchor });
+      await airplayOpen({ path: castPath, position: player.timePos, hidden: copyIsPrivate(castPath, hidden), anchor });
     }
     if (!live(mine)) return false;
     if (session.airplayHls) await airplaySelect(airplaySelection());

@@ -12,7 +12,7 @@ import { dlnaRefusal, loadSuperseded } from './devices';
 import { endCast } from './handback';
 import { convertAudioIndex } from './conversion';
 import { CAST_AUDIO_COPY } from './ladder';
-import { prepareForCast, prepareHls, prepareSound } from './prepare';
+import { copyIsPrivate, dropPrepared, prepareForCast, prepareHls, prepareSound } from './prepare';
 import { soundCopy } from './sound';
 import { noteMime, noteRefusal } from './record';
 import { restartConversion } from './session';
@@ -87,28 +87,30 @@ export async function castSwitchAudio(track: Track): Promise<void> {
         : await prepareForCast(src, transcode, audioIndex, channels);
     if (!cast.active || session.attempt !== mine) {
       // Made for a session that is gone: a private copy is not left in the cache.
-      if (progressive && hidden) void castForgetPrepared({ path: prepared }).catch(() => {});
+      if (progressive) dropPrepared(prepared, hidden);
       return;
     }
+    const secret = copyIsPrivate(prepared, hidden);
     await castLoad({
       path: prepared,
       position: cast.time,
       title: hidden ? null : title,
-      hidden,
+      hidden: secret,
       hls: session.sessionHls,
     });
     // Another session took over while the copy was loaded: the copy is not this one's to record, and
     // a private one is let go now rather than left behind.
     if (session.attempt !== mine) {
-      if (progressive && hidden) void castForgetPrepared({ path: prepared }).catch(() => {});
+      if (progressive) dropPrepared(prepared, hidden);
       return;
     }
     if (!session.sessionHls) {
+      const previousHidden = session.preparedHidden;
       session.preparedPath = prepared;
-      session.preparedHidden = hidden;
+      session.preparedHidden = secret;
       // The variant just replaced must not linger for a private file; a public
       // one stays cached for switching back.
-      if (hidden && previous && previous !== prepared) {
+      if ((hidden || previousHidden) && previous && previous !== prepared) {
         void castForgetPrepared({ path: previous }).catch(() => {});
       }
     }
