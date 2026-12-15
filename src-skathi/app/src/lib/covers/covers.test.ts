@@ -265,6 +265,31 @@ describe('a name read differently now', () => {
     expect(settled({ ts: now, state: 'none', pv: 1 }, now)).toBe(true);
     expect(settled({ ts: now, state: 'none', rejected: ['tv:1'] }, now)).toBe(true);
   });
+
+  it('keeps what the viewer said under the title an older reading gave', async () => {
+    const path = '/Videos/The Mentalist 2008-2015/s01e01.mkv';
+    const former = '/videos/the mentalist 2008-2015\nthe mentalist 2008';
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [former]: { ts: 1, state: 'off', rejected: ['tv:7'] } }));
+    const item = { id: path, path, dur: 2700 };
+    const s = covers.subjectOfItem(item);
+    expect(s.scope).toBe('/videos/the mentalist 2008-2015\nthe mentalist');
+    expect(readCovers()).toEqual({ [s.scope]: { ts: 1, state: 'off', rejected: ['tv:7'] } });
+    // "Don't look up" still holds: the start screen's backfill sends nothing about it.
+    h.recent.push(item);
+    covers.backfillCovers();
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('moves nothing over an entry the new title already has', () => {
+    const path = '/Videos/The Mentalist 2008-2015/s01e01.mkv';
+    const former = '/videos/the mentalist 2008-2015\nthe mentalist 2008';
+    const scope = '/videos/the mentalist 2008-2015\nthe mentalist';
+    const both = { [former]: { ts: 1, state: 'off' }, [scope]: { ts: 2, state: 'none', pv: 1 } };
+    localStorage.setItem('frameplayer.covers', JSON.stringify(both));
+    covers.subjectOfItem({ id: path, path, dur: 2700 });
+    expect(JSON.parse(localStorage.getItem('frameplayer.covers')!)).toEqual(both);
+  });
 });
 
 describe('a throttled service', () => {

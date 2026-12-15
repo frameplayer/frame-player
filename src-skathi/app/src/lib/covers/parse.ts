@@ -163,8 +163,8 @@ function techAt(s: string): number {
  * series by its first episode, and it is a series (`run`). The last of them was read as the year
  * once, and the first left in the title: "The Mentalist 2008", 2015, which nothing matches.
  */
-function yearIn(s: string): { year: number; at: number; run: boolean } | null {
-  const years = YEARS.exec(s);
+function yearIn(s: string, runs = true): { year: number; at: number; run: boolean } | null {
+  const years = runs ? YEARS.exec(s) : null;
   if (years) {
     const at = years.index + years[0].indexOf(years[1]);
     const [from, to] = [Number(years[1]), Number(years[2])];
@@ -208,10 +208,10 @@ function seasonOfFolder(folder: string): number | null {
  * The parts of one name (a file's stem, a folder's or a torrent's name), without the folders.
  * `title` may be empty: a name that opens with its episode marker.
  */
-function parseOne(raw: string): ParsedName {
+function parseOne(raw: string, runs = true): ParsedName {
   const s = spaced(raw);
   const marker = episodeMarker(s);
-  const year = yearIn(s);
+  const year = yearIn(s, runs);
   const tech = techAt(s);
   if (marker) {
     return {
@@ -252,8 +252,15 @@ function parseOne(raw: string): ParsedName {
  * nearest first (`foldersOf`), and a torrent's name stands in for its folder. Null when no title
  * can be read at all.
  */
-export function parseName(name: string, folders: readonly string[] = [], opts: { bare?: boolean } = {}): ParsedName | null {
-  const own = parseOne(stemOf(name, opts.bare));
+export function parseName(
+  name: string,
+  folders: readonly string[] = [],
+  /// `formerYears`: the years a series ran read as before `PARSE_VERSION` 1, the last the year and the
+  /// first left in the title, only to find where an entry was filed then (`adoptFormer`, `store.ts`).
+  opts: { bare?: boolean; formerYears?: boolean } = {},
+): ParsedName | null {
+  const runs = !opts.formerYears;
+  const own = parseOne(stemOf(name, opts.bare), runs);
   let season = own.season;
   let title = own.title;
   let year = own.year;
@@ -266,7 +273,7 @@ export function parseName(name: string, folders: readonly string[] = [], opts: {
   }
   if (!title) {
     for (const folder of rest.slice(0, 2)) {
-      const up = parseOne(folder);
+      const up = parseOne(folder, runs);
       if (up.title) {
         title = up.title;
         year ??= up.year;

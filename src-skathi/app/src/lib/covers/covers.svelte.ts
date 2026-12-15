@@ -31,7 +31,7 @@ import { rememberedTorrent, rememberedTorrents, watchedFiles, type CatalogOrigin
 import { foldersOf, PARSE_VERSION, parseName, skipReason, type ParsedName } from './parse';
 import { torrentFileScope, torrentOrigin } from './torrent-scope';
 import { candidateKey, decide, titleSimilarity, type Candidate } from './score';
-import { dropOldContent, dueRenewal, identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
+import { adoptFormer, dropOldContent, dueRenewal, identityOf, readCovers, scopeOf, settled, writeCover, type CoverEntry, type KeptEpisode } from './store';
 
 class Covers {
   /// Bumped by every write of this module, so what reads the store is read again.
@@ -84,12 +84,15 @@ export function subjectOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): Su
   // A torrent's file is the whole torrent's title only where its release speaks for every file
   // (`torrentFileScope`): a pack's files are looked up one by one, by their own names.
   const inTorrent = hash ? torrentFileScope(item.id, known, parsed) : null;
+  const scope = inTorrent
+    ? inTorrent.whole
+      ? torrentFolderKey(hash!) + (inTorrent.series ? `\n${inTorrent.series}` : '')
+      : item.id
+    : scopeOf(item, parsed, folders);
+  // A local file whose name reads differently now keeps what was stored about it (`adoptFormer`).
+  if (!hash) adoptFormer(scope, scopeOf(item, parseName(name, folders, { formerYears: true }), folders));
   return {
-    scope: inTorrent
-      ? inTorrent.whole
-        ? torrentFolderKey(hash!) + (inTorrent.series ? `\n${inTorrent.series}` : '')
-        : item.id
-      : scopeOf(item, parsed, folders),
+    scope,
     source: hash ? item.id : item.path,
     name,
     folders,

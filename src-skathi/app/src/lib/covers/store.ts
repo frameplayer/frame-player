@@ -79,6 +79,20 @@ export function scopeOf(source: { id: string; path: string }, parsed: ParsedName
   return source.id;
 }
 
+/**
+ * An entry filed where an older reading of names put it, moved to where it is read now: a series'
+ * years once left "The Mentalist 2008" as its title, and its scope (a viewer's "Don't look up", a
+ * title found by hand, what was rejected) would be lost with the new title. Only into an empty
+ * place, and never about a private scope (`writeCover`).
+ */
+export function adoptFormer(scope: string, former: string): void {
+  if (former === scope) return;
+  const map = readCovers();
+  const entry = map[former];
+  if (!entry || map[scope]) return;
+  if (writeCover(scope, () => entry)) writeCover(former, () => null);
+}
+
 /** The identity an entry is filed under, for the privacy rules: the part before the title. */
 export function identityOf(scope: string): string {
   return scope.split('\n')[0];
