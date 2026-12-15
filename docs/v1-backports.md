@@ -703,8 +703,8 @@ on `main` was read for it, **not checked** where it was not. Version 2's tests f
 - **A description's services borrowed each other's URLs** (`f43dce87`). Version 1: the same in `dlna/description.rs` (from source).
 - **A duration of 59.9996 s was written `0:00:60.000`** (`fb9cc4b3`). Version 1: the same (from source).
 - **A subtitle could be attached to the next film** (`df6699a4`). Version 1: the same, `attach_caption` takes whatever registration is current (from source).
-- **A viewer's own subtitle in a folder named `.subs` was deleted at the disconnect** (`fa0b7e8f`; `dfeb3a68` before a rebase). **Being fixed in version 1 by a separate pull request to `main`, in progress.**
-- **A stale DLNA load deleted the converted subtitle a newer load serves** (a follow-up to #285, `v2 DLNA: a stale load leaves the newer load's converted subtitle`). The fix above emptied the copies' folder without a guard when a load sent no converted copy, and before each conversion; and a load refused because its registration was replaced deleted its copy, which is the newer load's own file when both sent the same subtitle. Version 1: the same race in its copy of that fix; covered by #286 (`clear_unregistered_captions`), which version 2 now ports, with the refused copy kept when the current registration serves it.
+- **A viewer's own subtitle in a folder named `.subs` was deleted at the disconnect** (`fa0b7e8f`; `dfeb3a68` on the review branch). **Fixed in version 1 by #286.**
+- **A stale DLNA load deleted the converted subtitle a newer load serves** (a follow-up to #285, `v2 DLNA: a stale load leaves the newer load's converted subtitle`). The fix above emptied the copies' folder without a guard when a load sent no converted copy, and before each conversion; and a load refused because its registration was replaced deleted its copy, which is the newer load's own file when both sent the same subtitle. Version 1: the same race in its copy of that fix; fixed there by #286 (`clear_unregistered_captions`), which version 2 now ports, with the refused copy kept when the current registration serves it.
 
 **AirPlay**
 
