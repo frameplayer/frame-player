@@ -610,7 +610,9 @@ pub(crate) fn args(src: &str, plan: &Plan, start: f64, segment: usize, length: O
 pub(crate) fn segment_count(duration: f64, fps: f64) -> usize {
     let frame = 1.0 / if fps > 0.0 && fps < 241.0 { fps } else { 25.0 };
     let last_frame = (duration - frame).max(0.0);
-    ((last_frame + 0.001) / SEGMENT).floor() as usize + 1
+    // The tolerance absorbs floating-point error and a probed length's rounding, and nothing more:
+    // 2998 frames at 29.97 end their last frame's start 0.1 ms before a boundary.
+    ((last_frame + 1e-5) / SEGMENT).floor() as usize + 1
 }
 
 /// The playlist the receiver reads: the whole film, before a frame of it is encoded.
@@ -1740,6 +1742,9 @@ mod tests {
         // 192 frames at 23.976 end 8 ms past a boundary that no frame begins at.
         assert_eq!(segment_count(192.0 * 1001.0 / 24000.0, 24000.0 / 1001.0), 2);
         assert_eq!(segment_count(4.0, 0.0), 1);
+        // 2998 frames at 29.97: the last begins at 99.9999 s, before the boundary at 100.
+        assert_eq!(segment_count(2998.0 * 1001.0 / 30000.0, 30000.0 / 1001.0), 25);
+        assert_eq!(segment_count(2999.0 * 1001.0 / 30000.0, 30000.0 / 1001.0), 26);
         assert_eq!(segment_index("seg00012.ts"), Some(12));
         for bad in ["seg12.ts", "seg0001x.ts", "index.m3u8", "seg00012.ts.tmp", "xseg00012.ts"] {
             assert_eq!(segment_index(bad), None, "{bad}");
