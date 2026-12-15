@@ -264,11 +264,14 @@ pub struct AirPlay<B: Backend> {
     /// session's server and player. A disconnect takes no turn: it ends `live`, which a replace
     /// asks after every wait.
     turn: tokio::sync::Mutex<()>,
+    /// How many disconnects there have been, live session or not: an open that a disconnect
+    /// overtook while it registered its file (there was no session yet to end) starts none.
+    ends: std::sync::atomic::AtomicU64,
 }
 
 impl<B: Backend> AirPlay<B> {
     pub fn new(backend: B) -> Self {
-        Self { backend, shared: Mutex::default(), swap_pause: SWAP_PAUSE, turn: tokio::sync::Mutex::new(()) }
+        Self { backend, shared: Mutex::default(), swap_pause: SWAP_PAUSE, turn: tokio::sync::Mutex::new(()), ends: Default::default() }
     }
 
     fn shared<T>(&self, f: impl FnOnce(&mut Shared) -> T) -> T {
@@ -296,6 +299,7 @@ impl<B: Backend> AirPlay<B> {
 
     pub async fn open(&self, cast: &Arc<CastService>, path: String, position: f64, hidden: bool, anchor: Option<Anchor>) -> Result<(), String> {
         let _turn = self.turn.lock().await;
+        let ends = self.ends.load(std::sync::atomic::Ordering::SeqCst);
         // One session: whatever an earlier one left goes before this one's file is registered.
         let was_live = self.shared(|s| s.live);
         if was_live {
@@ -319,10 +323,23 @@ impl<B: Backend> AirPlay<B> {
         if crate::logs::verbose() {
             eprintln!("{TAG} open {url} at {position:.1}");
         }
+        // Live from here, unless a disconnect came while the file was registered: it found no
+        // session to end, so this open must not make one after it. Asked and set under one lock,
+        // which the disconnect's own test of `live` takes too.
+        let started = self.shared(|s| {
+            if self.ends.load(std::sync::atomic::Ordering::SeqCst) != ends {
+                return false;
+            }
+            let (lan_ip, hls_dir) = (s.lan_ip, s.hls_dir.take());
+            *s = Shared { lan_ip, hls_dir, live: true, ..Default::default() };
+            true
+        });
+        if !started {
+            crate::cast::release_server(cast);
+            drop_session_dir(self.shared(|s| s.hls_dir.take()), None);
+            return Err("not connected".into());
+        }
         self.backend.names(true);
-        let lan_ip = self.shared(|s| s.lan_ip);
-        let hls_dir = self.shared(|s| s.hls_dir.take());
-        self.shared(|s| *s = Shared { lan_ip, hls_dir, live: true, ..Default::default() });
         let opened = self.backend.open(&url, position, anchor.unwrap_or(NO_ANCHOR));
         // No player was made: there is no session, and the file is not left being served.
         if opened.is_err() && !self.backend.snapshot().session {
@@ -474,6 +491,7 @@ impl<B: Backend> AirPlay<B> {
     /// The session ended: the player and the route let go, the rendition deleted, the LAN server
     /// and its token gone, the name browse stopped. Where the player was.
     pub fn disconnect(&self, cast: &Arc<CastService>) -> f64 {
+        self.ends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if !self.shared(|s| std::mem::replace(&mut s.live, false)) {
             return 0.0;
         }
