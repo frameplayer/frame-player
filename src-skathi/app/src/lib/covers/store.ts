@@ -84,10 +84,12 @@ export function scopeOf(source: { id: string; path: string }, parsed: ParsedName
  * years once left "The Mentalist 2008" as its title, and what was stored under it (a viewer's "Don't
  * look up", a title found by hand, what was rejected) would be lost with the new title. Copied as it
  * is, its time included, and only into an empty place; the old place stays, since another card (a
- * torrent's own) may still read it. Nothing about a private scope (`writeCover`).
+ * torrent's own) may still read it. Nothing about a private scope (`writeCover`), and nothing into
+ * a torrent's own place, which its card decides.
  */
 export function adoptFormer(scope: string, former: string): void {
-  if (former === scope) return;
+  // Never into a torrent's own place: a file's decision does not speak for the whole torrent.
+  if (former === scope || /^torrent:[0-9a-f]{40}\/$/.test(scope)) return;
   const map = readCovers();
   const entry = map[former];
   if (entry && !map[scope]) writeCover(scope, () => entry);

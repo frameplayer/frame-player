@@ -320,6 +320,28 @@ describe('a name read differently now', () => {
     expect(Date.now() - readCovers()[scope].ts).toBeLessThan(60_000);
   });
 
+  it('offers "Look up again" for a "Don’t look up" an older reading filed for the card', () => {
+    const path = '/Videos/The Mentalist 2008-2015 Complete.mkv';
+    const scope = '/videos\nthe mentalist';
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [path]: { ts: 1, state: 'off' }, [scope]: { ts: 2, state: 'none', pv: 1 } }));
+    const s = covers.subjectOfItem({ id: path, path, dur: 2700 });
+    expect(covers.coverMenuOf(s).entry?.state).toBe('off');
+  });
+
+  it('keeps a rejection an older reading filed for the card against a subtitle’s hint', async () => {
+    const path = '/Videos/The Mentalist 2008-2015 Complete.mkv';
+    const scope = '/videos\nthe mentalist';
+    localStorage.setItem(
+      'frameplayer.covers',
+      JSON.stringify({ [path]: { ts: 1, state: 'none', rejected: ['tv:5920'] }, [scope]: { ts: Date.now(), state: 'none', pv: 1 } }),
+    );
+    details.mockImplementation(async (arg) => detailed(arg.id));
+    covers.noteSubtitleMatch(path, 2700, { hash_match: true, feature_type: 'Tvshow', tmdb_id: 5920 });
+    await settle();
+    expect(details).not.toHaveBeenCalled();
+    expect(readCovers()[scope].state).toBe('none');
+  });
+
   it('keeps a torrent file’s "Don’t look up" when its name now reads as a series', async () => {
     const id = 'torrent:0123456789abcdef0123456789abcdef01234567/3';
     const item = { id, path: 'The.Mentalist.2008-2015.Complete.1080p.mkv', dur: 2700 };

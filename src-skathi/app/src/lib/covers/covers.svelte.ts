@@ -178,7 +178,11 @@ export function coverOfTorrent(row: Pick<TorrentRow, 'info_hash'>): CoverView | 
 
 /** What a card's menu needs about a subject: what is kept for it, and whether its name may be sent at all. */
 export function coverMenuOf(s: Subject): { entry: CoverEntry | undefined; speakable: boolean } {
-  return { entry: entryAt(s.scope), speakable: speakable(s) };
+  const entry = entryAt(s.scope);
+  // A "Don't look up" an older reading filed for this card alone holds, so the menu offers its way back.
+  const former = ownFormer(s);
+  const formerEntry = former && entry?.state !== 'off' ? entryAt(former) : undefined;
+  return { entry: formerEntry?.state === 'off' ? formerEntry : entry, speakable: speakable(s) };
 }
 
 /** The episodes of one season of what a scope was found to be, when they were read. */
@@ -501,7 +505,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   }
   await withBusy(s, async () => {
     check();
-    const rejected = new Set(old?.rejected ?? []);
+    const rejected = rejectedFor(s, old);
     const certain = await exactId(s, rejected);
     if (certain) {
       check();
@@ -533,10 +537,18 @@ function ownFormer(s: Subject): string | null {
   return s.former && (s.former === s.source || !s.former.startsWith('torrent:')) ? s.former : null;
 }
 
-/** "Don't look up", said where an older reading filed this card: it holds where the copy could not be made. */
+/**
+ * "Don't look up", said where an older reading filed this card, its torrent's own place included
+ * (read, never cleared from here): it holds where the copy was not made.
+ */
 function formerOff(s: Subject): boolean {
+  return !!s.former && readCovers()[s.former]?.state === 'off';
+}
+
+/** What the viewer said is not this title, here and where an older reading filed this card alone. */
+function rejectedFor(s: Subject, now: CoverEntry | undefined): Set<string> {
   const former = ownFormer(s);
-  return !!former && readCovers()[former]?.state === 'off';
+  return new Set([...(now?.rejected ?? []), ...((former && readCovers()[former]?.rejected) || [])]);
 }
 
 /**
@@ -733,7 +745,7 @@ export function noteSubtitleMatch(path: string, dur: number, hit: { hash_match: 
   const old = readCovers()[subject.scope];
   const named = { kind: series ? ('tv' as const) : ('movie' as const), id };
   // What the viewer said: sure already, not to be looked up, or not this title ("Wrong cover").
-  if (old?.sure || old?.state === 'off' || formerOff(subject) || seriesOff(subject.scope, subject.former) || old?.rejected?.includes(candidateKey(named))) return;
+  if (old?.sure || old?.state === 'off' || formerOff(subject) || seriesOff(subject.scope, subject.former) || rejectedFor(subject, old).has(candidateKey(named))) return;
   exact.set(subject.scope, named);
   if (coversOn()) enqueue(subject, true);
 }
