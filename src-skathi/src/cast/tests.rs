@@ -811,6 +811,12 @@ fn private_copies_go_at_the_forget_and_at_the_next_start() {
     std::fs::create_dir_all(&nested).unwrap();
     std::fs::write(nested.join("x.mp4"), b"x").unwrap();
     assert!(forget_prepared(&service, nested.join("x.mp4").to_string_lossy().into_owned()).is_err());
+    // A folder, or `..`, is never a prepared file: not `.private` itself, not the cache's parent.
+    std::fs::write(private.join("kept.mp4"), b"k").unwrap();
+    assert!(forget_prepared(&service, private.to_string_lossy().into_owned()).is_err());
+    assert!(forget_prepared(&service, cache.join("..").to_string_lossy().into_owned()).is_err());
+    assert!(forget_prepared(&service, private.join("..").join("x.mp4").to_string_lossy().into_owned()).is_err());
+    assert!(private.join("kept.mp4").is_file() && nested.is_dir());
 
     // What a run that ended without its deletes left behind.
     std::fs::write(private.join("bbbb.mp4"), b"left").unwrap();

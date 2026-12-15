@@ -1116,6 +1116,11 @@ pub fn forget_prepared(service: &Arc<CastService>, path: String) -> Result<(), S
             _ => Err("not a prepared file".into()),
         };
     }
+    // A file, named: never a folder (the cache's own, `.private`) nor a path with `..` in it,
+    // whose parent is the cache however far up the `..` leads.
+    if target.components().any(|c| matches!(c, std::path::Component::ParentDir)) || target.file_name().is_none() || target.is_dir() {
+        return Err("not a prepared file".into());
+    }
     // Directly inside the cache, or inside its private copies' folder.
     let parent = target.parent().and_then(|p| p.canonicalize().ok());
     let inside = match (&parent, dir.canonicalize()) {
