@@ -402,6 +402,9 @@ fn song(dir: &Path) -> Option<PathBuf> {
         .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=192000:duration=3"])
         .args(["-f", "lavfi", "-i", "testsrc2=size=64x64:duration=1"])
         .args(["-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:a", "pcm_s16le", "-ac", "2", "-c:v", "png", "-disposition:v", "attached_pic"])
+        // Named, since the Windows build's trimmed muxer list has no `matroska_audio`, which is
+        // what the .mka extension alone would pick.
+        .args(["-f", "matroska"])
         .arg(&out)
         .output()
         .expect("ffmpeg runs");
