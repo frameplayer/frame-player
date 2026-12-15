@@ -433,6 +433,13 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                             s.duration = d;
                         }
                     }
+                    // A stop was judged by the position of the poll before it, which lags the end
+                    // by up to a poll: on a clip shorter than the end margin that lag is most of
+                    // the slack. The position the renderer reports at its stop may still say it
+                    // was the end (never the other way: a stop is not made an end by a later 0).
+                    if s.state == "stopped" && s.duration > 0.0 && time.is_some_and(|t| t >= s.duration - end_slack(s.duration)) {
+                        s.state = "ended".into();
+                    }
                 });
             }
             if let Some(rc) = &rendering {
