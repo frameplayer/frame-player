@@ -350,8 +350,10 @@ pub(super) struct Pump {
     /// the media it was meant to replace (still playing on the receiver) may cover it before the
     /// page has read it and handed playback back.
     pub(super) timed_out: bool,
-    /// The requestIds of LOADs a newer one replaced before they were answered (the last few).
-    pub(super) replaced_loads: Vec<u64>,
+    /// The requestId of the last LOAD sent, kept past its answer and its timeout. Request ids only
+    /// grow, so a status answering a request sent before it (an older LOAD, replaced or timed out,
+    /// or a poll) describes the media that LOAD displaces, however late it comes.
+    pub(super) last_load: u64,
 }
 
 impl Pump {
@@ -430,12 +432,8 @@ impl Pump {
             return Ok(());
         };
         let id = self.next_id();
-        if let Some(old) = self.load_request.replace(id) {
-            if self.replaced_loads.len() >= 8 {
-                self.replaced_loads.remove(0);
-            }
-            self.replaced_loads.push(old);
-        }
+        self.load_request = Some(id);
+        self.last_load = id;
         // A newer LOAD supersedes the older one's deadline with its own, and a timeout before it.
         self.load_deadline = Some(tokio::time::Instant::now() + self.load_timeout);
         self.timed_out = false;
@@ -682,10 +680,11 @@ impl Pump {
                     // its requestId, whatever session number the receiver gives the new media.
                     if let Some(load) = self.load_request {
                         let answers_load = payload["requestId"].as_u64() == Some(load);
-                        // The late answer to a LOAD this one replaced is about the media this one
-                        // displaces, whatever its session number: it settles nothing, and its
-                        // session is the displaced one from here on (the polls about it neither).
-                        let older = payload["requestId"].as_u64().is_some_and(|id| self.replaced_loads.contains(&id));
+                        // The answer to a request sent before this LOAD — an older LOAD, replaced or
+                        // timed out, or a poll — is about the media this one displaces, whatever its
+                        // session number: it settles nothing, and its session is the displaced one
+                        // from here on (the polls about it neither). Request ids only grow.
+                        let older = payload["requestId"].as_u64().is_some_and(|id| id != 0 && id < self.last_load);
                         if older && !answers_load {
                             if let Some(id) = entry["mediaSessionId"].as_i64() {
                                 self.media_session = Some(id);
@@ -845,7 +844,7 @@ pub(super) async fn run_session(
         load_deadline: None,
         load_timeout,
         timed_out: false,
-        replaced_loads: Vec::new(),
+        last_load: 0,
     };
 
     // The platform handshake: CONNECT to the platform receiver, ask it what is
@@ -991,7 +990,7 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
         load_deadline: None,
         load_timeout: LOAD_DEADLINE,
         timed_out: false,
-        replaced_loads: Vec::new(),
+        last_load: 0,
     };
     pump.send(NS_CONNECTION, RECEIVER_ID, json!({ "type": "CONNECT" }))
         .await?;
