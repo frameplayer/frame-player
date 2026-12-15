@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use super::control::{http, protocol_info, summarize_sink};
 use super::description::{describe, host_of};
+use super::trust::location_elsewhere;
 use super::{DlnaDeviceInfo, SSDP_ADDR};
 
 /// One SSDP search round, **sent from every LAN interface separately**.
@@ -33,6 +34,11 @@ use super::{DlnaDeviceInfo, SSDP_ADDR};
 /// at the end of the round: what a caller does with one (an HTTP description
 /// fetch) must not wait for the slowest part of the search, and a duplicate is
 /// the receiver's to drop. Returns when the round is over.
+///
+/// **A LOCATION on another address than the one that answered is passed on, not refused**: a
+/// device with two interfaces may announce the other one. Whether such devices exist is what the
+/// verbose line (`location_elsewhere`, host and port only) is there to show; the LOCATION is held
+/// to the local network either way, when it is read (`describe`).
 async fn ssdp_search(
     timeout: Duration,
     hints: &[std::net::Ipv4Addr],
@@ -83,6 +89,9 @@ async fn ssdp_search(
                     if !heard.contains(&loc) {
                         if crate::logs::verbose() {
                             eprintln!("[dlna] {from} -> {loc}");
+                            if let Some(line) = location_elsewhere(from.ip(), &loc) {
+                                eprintln!("{line}");
+                            }
                         }
                         heard.push(loc.clone());
                         let _ = found.send(loc);
@@ -155,6 +164,9 @@ async fn ssdp_sweep(
             if !heard.contains(&loc) {
                 if crate::logs::verbose() {
                     eprintln!("[dlna] unicast {from} -> {loc}");
+                    if let Some(line) = location_elsewhere(from.ip(), &loc) {
+                        eprintln!("{line}");
+                    }
                 }
                 heard.push(loc.clone());
                 let _ = found.send(loc);
@@ -321,5 +333,28 @@ mod tests {
         assert_eq!(found.id, "fake-dlna");
         // An address that answers with an error page is not a renderer.
         assert!(renderer_at(format!("http://{}/nope.xml", tv.addr)).await.is_none());
+    }
+
+    /// A LOCATION that redirects is followed on its own host and refused anywhere else — here
+    /// `localhost`, which is the same loopback renderer under another host name.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_redirect_is_followed_only_on_the_same_host() {
+        let tv = super::super::fake::start(super::super::fake::Habits::default()).await;
+        let client = http();
+        let here = describe(client, &format!("http://{}/moved.xml", tv.addr)).await.expect("the same host");
+        assert_eq!(here.udn, "fake-dlna");
+        assert!(here.avtransport.is_some());
+        let away = describe(client, &format!("http://{}/away.xml", tv.addr)).await.expect_err("another host");
+        assert!(away.contains("refused") && away.contains("localhost"), "{away}");
+    }
+
+    /// A LOCATION outside the local network is not fetched at all, and a description whose control
+    /// URLs point outside it offers nothing to push to.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_location_off_the_network_is_not_read() {
+        for location in ["http://203.0.113.7:1400/d.xml", "http://169.254.1.1/d.xml", "http://[fe80::1]/d.xml"] {
+            let why = describe(http(), location).await.expect_err(location);
+            assert!(why.starts_with("refused"), "{location}: {why}");
+        }
     }
 }

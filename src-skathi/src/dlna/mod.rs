@@ -43,9 +43,10 @@ mod control;
 mod description;
 pub mod discovery;
 mod metadata;
+mod trust;
 mod xml;
 
-pub(crate) use control::http;
+pub(crate) use control::{http, router_http};
 // What `upnp.rs` (the router's port check) borrows: SSDP and the description's XML.
 pub(crate) use description::absolute;
 pub(crate) use discovery::{header, ssdp_sockets};
@@ -976,7 +977,7 @@ pub async fn diagnose(ip: String, cast_port: Option<u16>, dlna_location: Option<
 
     // The two capabilities users notice missing, both read from the device's own
     // description rather than discovered by failing.
-    if let Some(scpd) = &renderer.avtransport_scpd {
+    if let Some(scpd) = renderer.avtransport_scpd.as_ref().filter(|u| trust::check_url(u).is_ok()) {
         if let Ok(r) = client.get(scpd).timeout(Duration::from_secs(5)).send().await {
             let xml = r.text().await.unwrap_or_default();
             // By local name, each inside its own element: a prefixed `<av:action>` is an action too.

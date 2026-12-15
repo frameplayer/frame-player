@@ -32,7 +32,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::dlna::{absolute, chunks, header, http, ssdp_sockets, tag, SSDP_ADDR};
+use crate::dlna::{absolute, chunks, header, router_http as http, ssdp_sockets, tag, SSDP_ADDR};
 
 /// An Internet Gateway Device announces itself under one of these, and the
 /// connection service that owns port mappings is one of the two below. Both

@@ -190,7 +190,13 @@ fn parse_description(location: &str, xml: &str) -> Renderer {
 /// parsed as one gives a renderer named `?` with no services — which the device
 /// check used to report as a renderer found, at a URL that had never been the
 /// device's description.
+///
+/// **The LOCATION and every URL the description resolves are held to the local network**
+/// ([`super::trust`]): a refused LOCATION is not fetched, a redirect leaves only for the same host,
+/// and a control URL that points elsewhere is dropped as if the service were not listed — so a
+/// description that names nothing reachable gives no renderer.
 pub(super) async fn describe(client: &reqwest::Client, location: &str) -> Result<Renderer, String> {
+    super::trust::check_url(location)?;
     let response = client
         .get(location)
         .timeout(Duration::from_secs(5))
@@ -207,10 +213,29 @@ pub(super) async fn describe(client: &reqwest::Client, location: &str) -> Result
     let xml = response.text().await.map_err(|e| without_url(&e))?;
     let mut renderer = parse_description(&read_from, &xml);
     renderer.location = location.to_string();
+    keep_reachable(&mut renderer);
     // The name its owner gave it, whichever path read the description — the
     // picker, the device check, the recon probe. A report replaces it.
     crate::logs::remember("device", &renderer.friendly_name);
     Ok(renderer)
+}
+
+/// Drop each of the description's URLs that is not on the local network, with a verbose line naming
+/// its host and port.
+fn keep_reachable(renderer: &mut Renderer) {
+    for url in [
+        &mut renderer.avtransport,
+        &mut renderer.avtransport_scpd,
+        &mut renderer.connection_manager,
+        &mut renderer.rendering_control,
+    ] {
+        if let Some(e) = url.as_deref().and_then(|u| super::trust::check_url(u).err()) {
+            if crate::logs::verbose() {
+                eprintln!("[dlna] a control URL of the description: {e}");
+            }
+            *url = None;
+        }
+    }
 }
 
 /// reqwest's error with the URL taken out: the caller writes the location
@@ -408,5 +433,20 @@ mod tests {
         assert_eq!(host_of("http://192.0.2.48/d.xml"), "192.0.2.48");
         assert_eq!(host_of("http://[2001:db8::1]:8080/d.xml"), "2001:db8::1");
         assert_eq!(host_of("nonsense"), "");
+    }
+
+    /// A control URL a description resolves outside the local network is dropped, so the renderer
+    /// has nothing to push to rather than a URL the player would post to.
+    #[test]
+    fn control_urls_off_the_network_are_dropped() {
+        let xml = r#"<root><URLBase>http://203.0.113.7:80/</URLBase><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+<serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/av</controlURL><SCPDURL>/av.xml</SCPDURL></service>
+<service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>http://192.168.1.20/rc</controlURL></service></serviceList></device></root>"#;
+        let mut r = parse_description("http://192.168.1.20:9197/d.xml", xml);
+        assert!(r.avtransport.is_some());
+        keep_reachable(&mut r);
+        assert_eq!(r.avtransport, None);
+        assert_eq!(r.avtransport_scpd, None);
+        assert_eq!(r.rendering_control.as_deref(), Some("http://192.168.1.20/rc"));
     }
 }

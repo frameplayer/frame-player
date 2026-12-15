@@ -168,6 +168,10 @@ fn fault(code: u32, description: &str) -> Response<Full<Bytes>> {
     Response::builder().status(StatusCode::INTERNAL_SERVER_ERROR).body(Full::new(Bytes::from(xml))).unwrap()
 }
 
+fn moved(to: String) -> Response<Full<Bytes>> {
+    Response::builder().status(StatusCode::FOUND).header("Location", to).body(Full::new(Bytes::new())).unwrap()
+}
+
 fn plain(status: StatusCode, body: &'static str) -> Response<Full<Bytes>> {
     Response::builder().status(status).header("Content-Type", "text/xml").body(Full::new(Bytes::from(body))).unwrap()
 }
@@ -212,6 +216,17 @@ async fn handle(req: Request<hyper::body::Incoming>, state: Arc<Mutex<State>>, l
         other => other.to_string(),
     };
     if req.method() == hyper::Method::GET {
+        // Two redirects: one to the description on this same host, one to it under another host
+        // name (`localhost`, which is this same loopback renderer by another name).
+        let port = req.uri().port_u16().or_else(|| {
+            let host = req.headers().get("host")?.to_str().ok()?;
+            host.rsplit_once(':')?.1.parse().ok()
+        });
+        match path.as_str() {
+            "/moved.xml" => return moved("/desc.xml".into()),
+            "/away.xml" => return moved(format!("http://localhost:{}/desc.xml", port.unwrap_or(80))),
+            _ => {}
+        }
         return match path.as_str() {
             "/desc.xml" => plain(StatusCode::OK, DESCRIPTION),
             "/dmr/description.xml" => plain(StatusCode::OK, SAMSUNG_DESCRIPTION),
