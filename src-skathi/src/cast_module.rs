@@ -263,11 +263,13 @@ impl CastModule {
     // ---- Preparing a file, and the cache.
 
     #[task]
-    pub fn cast_prepare_cached(&self, path: String, audio_index: f64, transcode_audio: bool) -> Option<String> {
-        cast::prepare_cached(cast::service(), path, audio_index as i64, transcode_audio)
+    /// `sound`: a sound file's copy, `{ext, codec}` (`cast::SoundOut`), or null for the picture's MP4.
+    pub fn cast_prepare_cached(&self, path: String, audio_index: f64, transcode_audio: bool, sound: Value) -> Option<String> {
+        let sound = serde_json::from_value::<Option<cast::SoundOut>>(sound).ok().flatten();
+        cast::prepare_cached(cast::service(), path, audio_index as i64, transcode_audio, sound)
     }
 
-    /// `args`: `{path, audio_index, transcode_audio, channels, hevc_tag, duration, cap_bytes}`.
+    /// `args`: `{path, audio_index, transcode_audio, channels, hevc_tag, duration, cap_bytes, sound?}`.
     pub fn cast_prepare(&self, id: f64, args: Value) {
         job(id, async move { cast::prepare(cast::service(), parse("prepare", args)?).await });
     }

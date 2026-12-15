@@ -188,6 +188,15 @@ export function castServeTorrent<R>(arg: { infoHash: string; index: number; name
 // ---- Preparing a file for a receiver, and the cache of what was prepared.
 
 /** A copy the receiver can play (video copied, audio copied or E-AC-3): its path in the cache. */
+/** A sound file's copy (`SoundOut` of cast/prepare.rs): the container, and the track copied or re-encoded. */
+export interface SoundOut {
+  ext: 'm4a' | 'mp3' | 'flac' | 'ogg' | 'wav';
+  codec: 'copy' | 'aac' | 'flac' | 'alac';
+  sampleRate?: number;
+}
+function soundArg(sound: SoundOut | null | undefined) {
+  return sound ? { ext: sound.ext, codec: sound.codec, sample_rate: number(sound.sampleRate ?? 0) } : null;
+}
 export function castPrepare(arg: {
   path: string;
   audioIndex: number;
@@ -196,6 +205,8 @@ export function castPrepare(arg: {
   hevcTag: boolean;
   duration: number;
   capBytes: number;
+  /** A sound file's copy in place of the MP4 with a picture. */
+  sound?: SoundOut | null;
 }): Promise<string> {
   return job('cast.prepare', (m, n) =>
     m.castPrepare(n, {
@@ -206,6 +217,7 @@ export function castPrepare(arg: {
       hevc_tag: !!arg.hevcTag,
       duration: number(arg.duration),
       cap_bytes: number(arg.capBytes),
+      sound: soundArg(arg.sound),
     }),
   );
 }
@@ -316,8 +328,11 @@ export function castDiagnose(arg: { ip: string; castPort: number | null; dlnaLoc
   return job('cast.diagnose', (m, n) => m.castDiagnose(n, String(arg.ip), typeof arg.castPort === 'number' ? arg.castPort : null, text(arg.dlnaLocation)), []);
 }
 /** The prepared copy of this file, if the cache has it. */
-export function castPrepareCached(arg: { path: string; audioIndex: number; transcodeAudio: boolean }): Promise<string | null> {
-  return call('cast.prepareCached', () => cast?.castPrepareCached(String(arg.path), number(arg.audioIndex), !!arg.transcodeAudio) ?? null);
+export function castPrepareCached(arg: { path: string; audioIndex: number; transcodeAudio: boolean; sound?: SoundOut | null }): Promise<string | null> {
+  return call(
+    'cast.prepareCached',
+    () => cast?.castPrepareCached(String(arg.path), number(arg.audioIndex), !!arg.transcodeAudio, soundArg(arg.sound)) ?? null,
+  );
 }
 /** Ends the prepare that is running, if one is; its call is rejected with "canceled". */
 export function castPrepareCancel(): Promise<void> {

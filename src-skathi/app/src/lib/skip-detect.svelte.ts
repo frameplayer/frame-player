@@ -29,7 +29,7 @@ import { untrack } from 'svelte';
 import { creditsFind, introFind, thumbCacheClears } from '$host/thumbs';
 import { torrentLocalPath } from '$host/torrents';
 import { latest } from './latest';
-import { player } from './player.svelte';
+import { isAudioPath, player, soundOnly } from './player.svelte';
 import { neighbour, playlist } from './playlist.svelte';
 import { skipLog } from './skip-log';
 import { isLocalFile, parseTorrentUrl } from './source';
@@ -310,7 +310,7 @@ async function searchCredits(path: string, subtitles: string[], candidates: stri
 function neighbours(path: string): string[] {
   return [neighbour(1), neighbour(-1)]
     .map((entry) => entry?.path)
-    .filter((p): p is string => !!p && p !== path);
+    .filter((p): p is string => !!p && p !== path && !isAudioPath(p));
 }
 
 /// The next file's opening, found while this one plays: both fingerprints are
@@ -320,7 +320,8 @@ function neighbours(path: string): string[] {
 async function searchAhead(path: string) {
   const run = aheadSearches.begin();
   const next = neighbour(1)?.path;
-  if (!next || next === path || remembered(next)) return;
+  // A sound file next is not searched when it opens, so not ahead of it either.
+  if (!next || next === path || isAudioPath(next) || remembered(next)) return;
   const clears = thumbCacheClears();
   const here = await wholeOnDisk(path);
   if (!here || run.stale) return;
@@ -344,6 +345,9 @@ export function initSkipDetect() {
   $effect(() => {
     const path = player.filePath;
     if (!path || !player.hasFile || player.duration <= 0 || found.playing !== path) return;
+    // A song, an album, an audiobook: no opening or credits to skip, and their neighbours in the
+    // queue share a voice or a sound often enough for a search to find one where there is none.
+    if (soundOnly(player)) return sayOnce(path, 'a sound file: no opening or credits are looked for');
     if (player.hasChapters) return sayOnce(path, 'the file has chapters: the button follows their names, nothing is searched');
     if (!found.whole) return sayOnce(path, 'nothing is searched yet: the torrent\'s file is not all on disk');
     // Re-read when the queue grows, which it does after a torrent's first
@@ -371,6 +375,7 @@ export function initSkipDetect() {
   $effect(() => {
     const path = player.filePath;
     if (!path || !player.hasFile || player.hasChapters || player.duration <= 0 || !found.whole || found.playing !== path) return;
+    if (soundOnly(player)) return;
     // The queue, for the song's neighbours, as the opening's search reads it,
     // and a neighbour that has finished downloading since.
     void playlist.entries.length;
@@ -395,6 +400,7 @@ export function initSkipDetect() {
   $effect(() => {
     const path = player.filePath;
     if (!path || !player.hasFile || player.hasChapters || player.duration <= 0 || !found.whole || found.playing !== path) return;
+    if (soundOnly(player)) return;
     void playlist.entries.length;
     void player.playlistPos;
     const timer = setTimeout(() => void searchAhead(path), AHEAD_DELAY_MS);

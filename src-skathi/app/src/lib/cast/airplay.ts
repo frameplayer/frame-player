@@ -18,11 +18,12 @@ import {
 import { isPrivatePath } from '../history.svelte';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
-import { player, type Track } from '../player.svelte';
+import { player, soundOnly, type Track } from '../player.svelte';
 import { endCast } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
-import { withPrepareProgress } from './prepare';
+import { prepareForCast, withPrepareProgress } from './prepare';
+import { soundCopy } from './sound';
 import { cast, session } from './state.svelte';
 
 /**
@@ -60,6 +61,13 @@ export function airplayAudioSource(track: Track, audioTracks: Track[]): TrackSou
  */
 export async function prepareAirPlayCopy(src: string, track?: Track): Promise<string> {
   const audio = track ?? player.audioTracks.find((tr) => tr.selected) ?? player.audioTracks[0];
+  // A sound file: its track alone, in a container AVFoundation opens (`sound.ts`), never the film's
+  // copy, which needs a picture to carry.
+  if (soundOnly(player)) {
+    const sound = soundCopy(audio?.codec ?? '', 'airplay');
+    const index = audio && !audio.external ? Math.max(0, player.audioTracks.filter((tr) => !tr.external).indexOf(audio)) : 0;
+    return prepareForCast(src, sound.codec !== 'copy', index, audio?.channels ?? 2, sound);
+  }
   const source = audio ? airplayAudioSource(audio, player.audioTracks) : null;
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   const args = {

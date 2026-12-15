@@ -3,6 +3,7 @@
 import type { ConvertInfo } from '$host/cast';
 
 import { conversionText } from './conversion';
+import { soundText } from './sound';
 import { cast, session, type CastStatusMsg, type CastVerdict, type TvDevice, type Transport } from './state.svelte';
 
 /**
@@ -61,6 +62,7 @@ function deviceCapabilities(device: TvDevice | null): string {
 function verdictText(v: CastVerdict | null | undefined): string | null {
   if (!v) return null;
   if (v.kind === 'refuse') return `refuse (${v.reason})`;
+  if (v.kind === 'prepare' && v.sound) return `prepare sound (${soundText(v.sound)})`;
   return `${v.kind}${v.transcodeAudio ? ' + audio transcode' : ''}`;
 }
 

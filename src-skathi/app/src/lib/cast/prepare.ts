@@ -10,8 +10,9 @@ import { getProperty } from '$host/mpv';
 import { isTextSub } from '../airplay-choice';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
-import { player } from '../player.svelte';
+import { player, soundOnly } from '../player.svelte';
 import { castCacheCapGb } from './prefs';
+import type { SoundShape } from './sound';
 
 /**
  * The subtitle a DLNA renderer gets beside the file: the external one chosen
@@ -33,11 +34,14 @@ export function dlnaSubtitle(): string | null {
  * ffmpeg starts, carries the real figure (ffmpeg's own out_time against the
  * known duration), and every exit path of the caller replaces it.
  */
+///
+/// `sound`: a sound file's copy (`sound.ts`) in place of the film's MP4.
 export async function prepareForCast(
   path: string,
   transcodeAudio: boolean,
   audioIndex: number,
   channels: number,
+  sound?: SoundShape,
 ): Promise<string> {
   // A variant already in the cache needs no popup at all: "preparing 0%" over
   // work that takes no time reads as a glitch, and anything that delays its
@@ -46,10 +50,12 @@ export async function prepareForCast(
     path,
     audioIndex,
     transcodeAudio,
+    sound: sound ?? null,
   }).catch(() => null);
   if (cached) return cached;
 
-  const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
+  const video = sound ? '' : ((await getProperty('video-format', 'string').catch(() => null)) ?? '');
+  const sampleRate = sound ? ((await getProperty('audio-params/samplerate', 'int64').catch(() => null)) ?? 0) : 0;
   return withPrepareProgress(() =>
     castPrepare({
       path,
@@ -59,6 +65,7 @@ export async function prepareForCast(
       hevcTag: video === 'hevc',
       duration: player.duration,
       capBytes: castCacheCapGb() * 1024 ** 3,
+      sound: sound ? { ...sound, sampleRate } : null,
     }),
   );
 }
@@ -140,6 +147,8 @@ export async function selectedAudioParams(): Promise<{ audioIndex: number; chann
 /// TS rather than fMP4 for the H.264 case: both play, and TS is the format the
 /// Default Media Receiver has always taken.
 export async function hlsVariant(): Promise<'ts' | 'fmp4' | null> {
+  // A sound file has no picture to segment against, and a cover is not one.
+  if (soundOnly(player)) return null;
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   return video === 'h264' ? 'ts' : null;
 }

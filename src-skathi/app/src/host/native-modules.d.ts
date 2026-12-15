@@ -218,11 +218,25 @@ declare module 'native:cast' {
   /** Answers the lines of the check: `{id, state, detail}[]`. */
   export function castDiagnose(job: number, ip: string, castPort: number | null, dlnaLocation: string | null): void;
 
-  export function castPrepareCached(path: string, audioIndex: number, transcodeAudio: boolean): Promise<string | null>;
+  export function castPrepareCached(
+    path: string,
+    audioIndex: number,
+    transcodeAudio: boolean,
+    sound: { ext: string; codec: string; sample_rate: number } | null,
+  ): Promise<string | null>;
   /** Answers the prepared copy's path. */
   export function castPrepare(
     job: number,
-    args: { path: string; audio_index: number; transcode_audio: boolean; channels: number; hevc_tag: boolean; duration: number; cap_bytes: number },
+    args: {
+      path: string;
+      audio_index: number;
+      transcode_audio: boolean;
+      channels: number;
+      hevc_tag: boolean;
+      duration: number;
+      cap_bytes: number;
+      sound: { ext: string; codec: string; sample_rate: number } | null;
+    },
   ): void;
   /** Answers the copy's path, or null for a probe that found none. */
   export function castPrepareTracks(

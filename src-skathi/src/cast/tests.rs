@@ -379,7 +379,7 @@ async fn shutdown_ends_a_live_session() {
     assert!(tv.messages().ends_with(&GOODBYES.map(String::from)), "{:?}", tv.messages());
     assert_eq!(fetch("GET", &url, None, &[]).await.status, 0);
     // And nothing starts after it.
-    let late = prepare(&service, PrepareArgs { path: file.to_string_lossy().into_owned(), audio_index: 0, transcode_audio: false, channels: 2, hevc_tag: false, duration: 1.0, cap_bytes: 0.0, fmp4: false }).await;
+    let late = prepare(&service, PrepareArgs { path: file.to_string_lossy().into_owned(), audio_index: 0, transcode_audio: false, channels: 2, hevc_tag: false, duration: 1.0, cap_bytes: 0.0, fmp4: false, sound: None }).await;
     if ffmpeg_bin().is_some() {
         assert_eq!(late.unwrap_err(), "canceled");
     }
@@ -389,7 +389,52 @@ async fn shutdown_ends_a_live_session() {
 // ---- Preparing a file.
 
 fn args(path: &Path, transcode: bool, duration: f64) -> PrepareArgs {
-    PrepareArgs { path: path.to_string_lossy().into_owned(), audio_index: 0, transcode_audio: transcode, channels: 6, hevc_tag: false, duration, cap_bytes: 1e12, fmp4: false }
+    PrepareArgs { path: path.to_string_lossy().into_owned(), audio_index: 0, transcode_audio: transcode, channels: 6, hevc_tag: false, duration, cap_bytes: 1e12, fmp4: false, sound: None }
+}
+
+/// A song with its cover: a still picture as a second stream, the way a tagged file carries it.
+fn song(dir: &Path) -> Option<PathBuf> {
+    let ffmpeg = ffmpeg_bin()?;
+    let out = dir.join("song.m4a");
+    let status = ffmpeg_command(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=192000:duration=3"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=64x64:duration=1", "-frames:v", "1"])
+        .args(["-map", "0:a", "-map", "1:v", "-c:a", "alac", "-ac", "2", "-c:v", "mjpeg", "-disposition:v", "attached_pic"])
+        .arg(&out)
+        .status()
+        .ok()?;
+    status.success().then_some(out)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sound_copy_carries_the_sound_alone_in_its_own_container() {
+    let dir = scratch("sound");
+    let Some(src) = song(&dir) else {
+        eprintln!("SKIPPED: no ffmpeg CLI (src-skathi/ffmpeg-macos/bin or src-skathi/ffmpeg/bin)");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let path = src.to_string_lossy().into_owned();
+    let flac = SoundOut { ext: "flac".into(), codec: "flac".into(), sample_rate: 192_000 };
+    let args = |sound: SoundOut| PrepareArgs {
+        path: path.clone(), audio_index: 0, transcode_audio: true, channels: 2, hevc_tag: false,
+        duration: 3.0, cap_bytes: 1e12, fmp4: false, sound: Some(sound),
+    };
+    assert_eq!(prepare_cached(&service, path.clone(), 0, true, Some(flac.clone())), None);
+    let out = prepare(&service, args(flac.clone())).await.unwrap();
+    assert!(out.ends_with(".flac"), "{out}");
+    // FLAC at the most a receiver takes, and the cover left behind.
+    let held = streams(Path::new(&out));
+    assert!(held.contains("Audio: flac") && held.contains("96000 Hz"), "{held}");
+    assert!(!held.contains("Video:"), "{held}");
+    assert_eq!(prepare_cached(&service, path.clone(), 0, true, Some(flac)).as_deref(), Some(out.as_str()));
+    // Another shape is another copy, served by its own name.
+    let aac = prepare(&service, args(SoundOut { ext: "m4a".into(), codec: "aac".into(), sample_rate: 192_000 })).await.unwrap();
+    assert!(aac.ends_with(".m4a") && aac != out, "{aac}");
+    assert!(streams(Path::new(&aac)).contains("Audio: aac"));
+    assert_eq!(super::server::cast_mime_for(Path::new(&aac)), "audio/mp4");
+    // A shape this rung does not make is refused before ffmpeg runs.
+    assert!(prepare(&service, args(SoundOut { ext: "flac".into(), codec: "aac".into(), sample_rate: 0 })).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -405,7 +450,7 @@ async fn a_prepared_copy_is_made_cached_and_served() {
     service.on_progress(move |f| sink.lock().unwrap().push(f));
     let path = src.to_string_lossy().into_owned();
 
-    assert_eq!(prepare_cached(&service, path.clone(), 0, true), None);
+    assert_eq!(prepare_cached(&service, path.clone(), 0, true, None), None);
     let out = prepare(&service, args(&src, true, 6.0)).await.unwrap();
     assert!(out.ends_with(".mp4") && Path::new(&out).starts_with(dir.join("cache")));
     // Video copied, audio to E-AC-3, six channels kept.
@@ -418,7 +463,7 @@ async fn a_prepared_copy_is_made_cached_and_served() {
     assert!(fractions.windows(2).all(|w| w[0] <= w[1]) && fractions.iter().all(|f| (0.0..=1.0).contains(f)), "{fractions:?}");
     // No partial file is left, the probe finds the copy, and asking again makes nothing.
     assert!(std::fs::read_dir(dir.join("cache")).unwrap().flatten().all(|e| e.path().extension().is_some_and(|x| x == "mp4")));
-    assert_eq!(prepare_cached(&service, path.clone(), 0, true).as_deref(), Some(out.as_str()));
+    assert_eq!(prepare_cached(&service, path.clone(), 0, true, None).as_deref(), Some(out.as_str()));
     let made_at = std::fs::metadata(&out).unwrap().modified().unwrap();
     assert_eq!(prepare(&service, args(&src, true, 6.0)).await.unwrap(), out);
     assert_eq!(std::fs::metadata(&out).unwrap().modified().unwrap(), made_at);
@@ -489,7 +534,7 @@ async fn a_windows_path_is_prepared_and_served() {
     for (what, film) in &films {
         let out = prepare(&service, args(film, true, 4.0)).await.unwrap_or_else(|e| panic!("{what}: {e}"));
         assert!(streams(Path::new(&out)).contains("Audio: eac3"), "{what}");
-        assert_eq!(prepare_cached(&service, film.to_string_lossy().into_owned(), 0, true).as_deref(), Some(out.as_str()), "{what}");
+        assert_eq!(prepare_cached(&service, film.to_string_lossy().into_owned(), 0, true, None).as_deref(), Some(out.as_str()), "{what}");
         // The film itself, by its own name in the URL.
         connect(&service, tv.device()).unwrap();
         load(&service, film.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -538,7 +583,7 @@ async fn a_prepare_is_canceled_and_leaves_nothing() {
     assert_eq!(job.await.unwrap().unwrap_err(), "canceled");
     assert!(started.elapsed() < Duration::from_secs(3));
     assert_eq!(std::fs::read_dir(dir.join("cache")).unwrap().count(), 0, "a partial file was left");
-    assert_eq!(prepare_cached(&service, src.to_string_lossy().into_owned(), 0, true), None);
+    assert_eq!(prepare_cached(&service, src.to_string_lossy().into_owned(), 0, true, None), None);
     // A cancel with nothing running is nothing.
     prepare_cancel(&service);
 

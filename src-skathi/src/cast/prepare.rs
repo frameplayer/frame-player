@@ -239,6 +239,119 @@ pub(super) fn tracks_key(
     format!("t{:015x}", h.finish() >> 4)
 }
 
+/// A sound file's copy: no picture to carry, so neither the MP4 with a video stream the prepare
+/// rung makes nor its E-AC-3, which is a television's sound and not a speaker's. The page decides
+/// the shape (`lib/cast/sound.ts`): the container the receiver plays (`ext`) and what goes in it —
+/// the track copied, or re-encoded to AAC, FLAC or ALAC (`codec`).
+#[derive(Deserialize, Clone, Debug)]
+pub struct SoundOut {
+    pub ext: String,
+    pub codec: String,
+    /// The source's rate, when mpv gave one: a re-encode above 96 kHz is brought down to it, the
+    /// most a Cast receiver takes in FLAC.
+    #[serde(default)]
+    pub sample_rate: i64,
+}
+
+/// The most a re-encoded sound keeps of its rate.
+const SOUND_MAX_RATE: i64 = 96_000;
+
+/// A sound copy's key: the source's, the track, and the shape — a FLAC and an AAC of one file are
+/// two copies. Its own prefix, so no key of the picture's rung can be one.
+pub(super) fn sound_key(path: &std::path::Path, meta: &std::fs::Metadata, audio_index: i64, sound: &SoundOut) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    "sound-v1".hash(&mut h);
+    prepare_key(path, meta, audio_index, false).hash(&mut h);
+    sound.ext.hash(&mut h);
+    sound.codec.hash(&mut h);
+    format!("s{:015x}", h.finish() >> 4)
+}
+
+/// The codec and container arguments of a sound copy, or why the shape is not one this rung makes.
+/// Pure, so the pairs are pinned by a test: AAC and ALAC go in an MP4 (`.m4a`), FLAC in its own
+/// container, and a copy in whichever of the five the page named.
+pub(super) fn sound_args(sound: &SoundOut, channels: i64) -> Result<Vec<String>, String> {
+    let format = match sound.ext.as_str() {
+        "m4a" => "mp4",
+        "mp3" => "mp3",
+        "flac" => "flac",
+        "ogg" => "ogg",
+        "wav" => "wav",
+        other => return Err(format!("no sound copy in .{other}")),
+    };
+    let mut a: Vec<String> = Vec::new();
+    match (sound.codec.as_str(), sound.ext.as_str()) {
+        ("copy", _) => a.extend(["-c:a".into(), "copy".into()]),
+        ("aac", "m4a") => {
+            // 256k is transparent for stereo; more channels get more.
+            let rate = if channels > 2 { "448k" } else { "256k" };
+            a.extend(["-c:a".into(), "aac".into(), "-b:a".into(), rate.into()]);
+        }
+        ("alac", "m4a") => a.extend(["-c:a".into(), "alac".into()]),
+        // FLAC above 24 bits is not one every decoder takes; ffmpeg's encoder stops at 24 unless
+        // told otherwise, which is what is wanted here.
+        ("flac", "flac") => a.extend(["-c:a".into(), "flac".into()]),
+        (codec, ext) => return Err(format!("no {codec} sound copy in .{ext}")),
+    }
+    if sound.codec != "copy" && sound.sample_rate > SOUND_MAX_RATE {
+        a.extend(["-ar".into(), SOUND_MAX_RATE.to_string()]);
+    }
+    if format == "mp4" {
+        a.extend(["-movflags".into(), "+faststart".into()]);
+    }
+    a.extend(["-f".into(), format.into()]);
+    Ok(a)
+}
+
+/// The sound copy: the chosen audio track and nothing else — no cover art (a picture stream the
+/// receiver would have to skip), no subtitles.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_sound_prepare(
+    service: &Arc<CastService>,
+    ffmpeg: &std::path::Path,
+    src: &std::path::Path,
+    tmp: &std::path::Path,
+    out: &std::path::Path,
+    audio_index: i64,
+    sound: &SoundOut,
+    channels: i64,
+    duration: f64,
+    cap_bytes: u64,
+) -> Result<(), String> {
+    let args = sound_args(sound, channels)?;
+    let mut cmd = ffmpeg_command(ffmpeg);
+    cmd.arg("-y")
+        .args(["-hide_banner", "-loglevel", "error", "-nostats"])
+        .args(["-progress", "pipe:1"])
+        .arg("-i")
+        .arg(src)
+        .args(["-map", &format!("0:a:{}", audio_index.max(0))])
+        .args(["-vn", "-sn", "-dn"])
+        .args(&args)
+        .arg(tmp);
+    finish_prepare(service, cmd, tmp, out, duration, cap_bytes)
+}
+
+/// Run a prepare's ffmpeg and put its file in place: the partial file goes on failure, the cache
+/// is pruned around the new one on success.
+fn finish_prepare(
+    service: &Arc<CastService>,
+    cmd: std::process::Command,
+    tmp: &std::path::Path,
+    out: &std::path::Path,
+    duration: f64,
+    cap_bytes: u64,
+) -> Result<(), String> {
+    if let Err(e) = run_ffmpeg_job(service, cmd, duration) {
+        let _ = std::fs::remove_file(tmp);
+        return Err(e);
+    }
+    std::fs::rename(tmp, out).map_err(|e| format!("{e}"))?;
+    prune_cast_cache(out.parent().unwrap_or(std::path::Path::new(".")), out, cap_bytes);
+    Ok(())
+}
+
 /// Pure, so the argument list is pinned by a test: inputs deduplicated in
 /// order of first use, one `-map` per track, per-stream codecs, and metadata
 /// written only where the stream itself has none to carry (an external file).
@@ -368,18 +481,7 @@ pub(super) fn run_prepare(
         cmd.args(["-c:a", "copy"]);
     }
     cmd.args(["-movflags", "+faststart", "-f", "mp4"]).arg(tmp);
-
-    if let Err(e) = run_ffmpeg_job(service, cmd, duration) {
-        let _ = std::fs::remove_file(tmp);
-        return Err(e);
-    }
-    std::fs::rename(tmp, out).map_err(|e| format!("{e}"))?;
-    prune_cast_cache(
-        out.parent().unwrap_or(std::path::Path::new(".")),
-        out,
-        cap_bytes,
-    );
-    Ok(())
+    finish_prepare(service, cmd, tmp, out, duration, cap_bytes)
 }
 
 /// Spawn one ffmpeg, park it for cancellation, forward its progress, reap it.
@@ -541,6 +643,37 @@ mod tests {
         // be told which to play.
         assert!(s.contains("-disposition:a 0 -disposition:a:0 default"));
         assert!(!s.contains("hvc1"));
+    }
+
+    fn sound(ext: &str, codec: &str, sample_rate: i64) -> SoundOut {
+        SoundOut { ext: ext.into(), codec: codec.into(), sample_rate }
+    }
+
+    #[test]
+    fn sound_args_pair_each_codec_with_its_container() {
+        let s = |o: SoundOut, ch: i64| sound_args(&o, ch).map(|a| a.join(" "));
+        assert_eq!(s(sound("m4a", "copy", 44_100), 2).unwrap(), "-c:a copy -movflags +faststart -f mp4");
+        assert_eq!(s(sound("ogg", "copy", 48_000), 2).unwrap(), "-c:a copy -f ogg");
+        assert_eq!(s(sound("m4a", "aac", 44_100), 2).unwrap(), "-c:a aac -b:a 256k -movflags +faststart -f mp4");
+        assert_eq!(s(sound("m4a", "aac", 48_000), 6).unwrap(), "-c:a aac -b:a 448k -movflags +faststart -f mp4");
+        assert_eq!(s(sound("m4a", "alac", 44_100), 2).unwrap(), "-c:a alac -movflags +faststart -f mp4");
+        // A re-encode above 96 kHz comes down to it; a copy is never touched.
+        assert_eq!(s(sound("flac", "flac", 192_000), 2).unwrap(), "-c:a flac -ar 96000 -f flac");
+        assert_eq!(s(sound("flac", "copy", 192_000), 2).unwrap(), "-c:a copy -f flac");
+        assert!(s(sound("flac", "aac", 0), 2).is_err());
+        assert!(s(sound("mkv", "copy", 0), 2).is_err());
+        assert!(s(sound("m4a", "eac3", 0), 2).is_err());
+    }
+
+    #[test]
+    fn sound_key_follows_the_track_and_the_shape() {
+        let (path, meta) = scratch("song.mka", b"sound");
+        let key = sound_key(&path, &meta, 0, &sound("flac", "flac", 0));
+        assert_eq!(key, sound_key(&path, &meta, 0, &sound("flac", "flac", 192_000)));
+        assert_ne!(key, sound_key(&path, &meta, 1, &sound("flac", "flac", 0)));
+        assert_ne!(key, sound_key(&path, &meta, 0, &sound("flac", "copy", 0)));
+        assert_ne!(key, sound_key(&path, &meta, 0, &sound("m4a", "aac", 0)));
+        assert_ne!(key, prepare_key(&path, &meta, 0, false));
     }
 
     /// A temporary file with the given bytes, for a key that reads metadata.

@@ -543,10 +543,12 @@ pub(super) fn cast_mime(name: &str) -> &'static str {
         "3gp" => "video/3gpp",
         "ogv" => "video/ogg",
         "mp3" => "audio/mpeg",
-        "m4a" | "aac" => "audio/mp4",
+        "m4a" | "m4b" | "aac" => "audio/mp4",
         "flac" => "audio/flac",
         "ogg" | "oga" | "opus" => "audio/ogg",
+        "weba" => "audio/webm",
         "wav" => "audio/wav",
+        "aif" | "aiff" => "audio/aiff",
         _ => "application/octet-stream",
     }
 }

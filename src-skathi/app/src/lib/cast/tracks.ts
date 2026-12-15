@@ -6,13 +6,14 @@ import { isTextSub } from '../airplay-choice';
 import { isPrivatePath } from '../history.svelte';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
-import { player, type Track } from '../player.svelte';
+import { player, soundOnly, type Track } from '../player.svelte';
 import { airplaySwitch } from './airplay';
 import { dlnaRefusal, loadSuperseded } from './devices';
 import { endCast } from './handback';
 import { convertAudioIndex } from './conversion';
 import { CAST_AUDIO_COPY } from './ladder';
 import { prepareForCast, prepareHls } from './prepare';
+import { soundCopy } from './sound';
 import { noteMime, noteRefusal } from './record';
 import { restartConversion } from './session';
 import { cast, session } from './state.svelte';
@@ -62,7 +63,9 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     return;
   }
   const codec = track.codec?.toLowerCase() ?? null;
-  const transcode = !(codec && CAST_AUDIO_COPY.includes(codec));
+  // A sound file's track is cut out into a copy of its own, whatever the file is in (`sound.ts`).
+  const sound = soundOnly(player) ? soundCopy(codec ?? '', 'cast') : undefined;
+  const transcode = sound ? sound.codec !== 'copy' : !(codec && CAST_AUDIO_COPY.includes(codec));
   const audioIndex = Math.max(0, player.audioTracks.indexOf(track));
   const channels = track.channels ?? 6;
   const hidden = isPrivatePath(src);
@@ -79,7 +82,7 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     // a progressive one re-prepares the MP4 (cached per track).
     const prepared = session.sessionHls
       ? await prepareHls(src, transcode, audioIndex, channels, session.sessionHls === 'fmp4')
-      : await prepareForCast(src, transcode, audioIndex, channels);
+      : await prepareForCast(src, transcode, audioIndex, channels, sound);
     if (!cast.active || session.attempt !== mine) {
       // Made for a session that is gone: a private copy is not left in the cache.
       if (progressive && hidden) void castForgetPrepared({ path: prepared }).catch(() => {});

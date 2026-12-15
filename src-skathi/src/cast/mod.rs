@@ -63,7 +63,7 @@ mod server;
 mod util;
 
 pub use discovery::CastDeviceInfo;
-pub use prepare::TrackSource;
+pub use prepare::{SoundOut, TrackSource};
 pub(crate) use castv2::probe_receiver;
 pub(crate) use prepare::{ffmpeg_bin, ffmpeg_command, run_ffmpeg_job, HLS_DIR};
 pub(crate) use server::{
@@ -73,7 +73,7 @@ pub(crate) use server::{
 
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
-use prepare::{prepare_key, prune_cast_cache, run_prepare, tracks_command, tracks_key};
+use prepare::{prepare_key, prune_cast_cache, run_prepare, run_sound_prepare, sound_key, tracks_command, tracks_key};
 use server::{cast_mime, ensure_server, stop_server, Registered, Server};
 use util::{dir_size, urlencode};
 
@@ -598,12 +598,32 @@ fn made(out: &std::path::Path) -> bool {
 /// "preparing…" popup entirely for a variant that already exists: a progress
 /// popup for work that takes no time reads as a glitch when it flashes and as
 /// a hang when anything delays its replacement.
-pub fn prepare_cached(service: &Arc<CastService>, path: String, audio_index: i64, transcode_audio: bool) -> Option<String> {
+pub fn prepare_cached(
+    service: &Arc<CastService>,
+    path: String,
+    audio_index: i64,
+    transcode_audio: bool,
+    sound: Option<SoundOut>,
+) -> Option<String> {
     let src = PathBuf::from(&path);
     let meta = src.metadata().ok()?;
-    let key = prepare_key(&src, &meta, audio_index, transcode_audio);
-    let out = service.cache_dir().join(format!("{key}.mp4"));
+    let out = service.cache_dir().join(prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref()));
     made(&out).then(|| out.to_string_lossy().into_owned())
+}
+
+/// The prepared copy's file name in the cache: a sound copy under its own key and container, the
+/// picture's MP4 under the rung's.
+fn prepared_name(
+    src: &std::path::Path,
+    meta: &std::fs::Metadata,
+    audio_index: i64,
+    transcode_audio: bool,
+    sound: Option<&SoundOut>,
+) -> String {
+    match sound {
+        Some(sound) => format!("{}.{}", sound_key(src, meta, audio_index, sound), sound.ext),
+        None => format!("{}.mp4", prepare_key(src, meta, audio_index, transcode_audio)),
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -622,6 +642,9 @@ pub struct PrepareArgs {
     /// HLS only: fMP4 segments instead of TS.
     #[serde(default)]
     pub fmp4: bool,
+    /// A sound file's copy (`SoundOut`), in place of the MP4 with a picture.
+    #[serde(default)]
+    pub sound: Option<SoundOut>,
 }
 
 pub async fn prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<String, String> {
@@ -630,21 +653,28 @@ pub async fn prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<Strin
     let dir = service.cache_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-    let key = prepare_key(&src, &meta, a.audio_index, a.transcode_audio);
-    let out = dir.join(format!("{key}.mp4"));
+    let name = prepared_name(&src, &meta, a.audio_index, a.transcode_audio, a.sound.as_ref());
+    let out = dir.join(&name);
     if made(&out) {
         return Ok(out.to_string_lossy().into_owned());
     }
     let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
-    let tmp = dir.join(format!("{key}.part"));
+    let stem = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(&name);
+    let tmp = dir.join(format!("{stem}.part"));
 
     let service = service.clone();
     let out_result = out.clone();
     crate::net_runtime::spawn_blocking(move || {
-        run_prepare(
-            &service, &ffmpeg, &src, &tmp, &out_result,
-            a.audio_index, a.transcode_audio, a.channels, a.hevc_tag, a.duration, a.cap_bytes.max(0.0) as u64,
-        )
+        let cap = a.cap_bytes.max(0.0) as u64;
+        match &a.sound {
+            Some(sound) => run_sound_prepare(
+                &service, &ffmpeg, &src, &tmp, &out_result, a.audio_index, sound, a.channels, a.duration, cap,
+            ),
+            None => run_prepare(
+                &service, &ffmpeg, &src, &tmp, &out_result,
+                a.audio_index, a.transcode_audio, a.channels, a.hevc_tag, a.duration, cap,
+            ),
+        }
     })
     .await
     .map_err(|e| e.to_string())??;

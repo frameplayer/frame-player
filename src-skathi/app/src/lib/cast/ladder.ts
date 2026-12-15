@@ -10,11 +10,12 @@ import { getProperty } from '$host/mpv';
 import { AIRPLAY_AUDIO_COPY, airplayMode, hlsWorthIt, tracksPlan } from '../airplay-choice';
 import { hasPrivateInside } from '../history.svelte';
 import { t } from '../i18n.svelte';
-import { isNetworkSource, player } from '../player.svelte';
+import { isNetworkSource, player, soundOnly } from '../player.svelte';
 import { IS_MAC } from '../platform';
 import { parseTorrentUrl } from '../source';
 import { codecName, pictureLimit, type PictureLimit } from './conversion';
 import { extensionOf } from './devices';
+import { soundCopy, soundPlan, type SoundReceiver } from './sound';
 import { cast, type CastVerdict } from './state.svelte';
 
 /// Containers the receiver takes as-is over HTTP.
@@ -42,8 +43,9 @@ export const CAST_AUDIO_COPY = ['aac', 'mp3', 'opus', 'vorbis', 'flac', 'ac3', '
  */
 export async function castVerdict(src: string): Promise<CastVerdict> {
   const ext = src.split('.').pop()?.toLowerCase() ?? '';
-  const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
+  if (soundOnly(player)) return soundVerdict(audio, ext, 'cast');
+  const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   if (video && !CAST_VIDEO.includes(video)) {
     // The one refusal the conversion rung answers: the picture is re-encoded on this machine
     // while it plays — when it is a picture the rung takes (up to 1080p, SDR, 8-bit).
@@ -59,6 +61,22 @@ export async function castVerdict(src: string): Promise<CastVerdict> {
     return { kind: 'prepare', transcodeAudio: !audioCopy };
   }
   return { kind: 'refuse', reason: t('cast.err_format', { what: ext || '?' }) };
+}
+
+/**
+ * A sound file — no picture, or only a cover, which mpv lists as a video track and the film's
+ * ladder would refuse as a codec (`soundOnly`). It is never refused: what the receiver does not play
+ * as it is, it gets copied or re-encoded (`sound.ts`). The codec is the decoder's, else the selected
+ * track's when the decoder has not said yet.
+ */
+function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver): CastVerdict {
+  const selected = player.audioTracks.find((tr) => tr.selected);
+  const codec = decoder || (selected?.codec ?? '');
+  // A receiver given the file plays its first track: any other is cut out of it.
+  const first = player.audioTracks.find((tr) => !tr.external);
+  const another = !!selected && selected.id !== first?.id;
+  const sound = another ? soundCopy(codec, receiver) : soundPlan(codec, ext, receiver);
+  return sound ? { kind: 'prepare', transcodeAudio: sound.codec !== 'copy', sound } : { kind: 'direct', transcodeAudio: false };
 }
 
 /// Whether the open picture is one the conversion rung takes, from what mpv says of it.
@@ -88,8 +106,9 @@ const AIRPLAY_DIRECT = ['mp4', 'm4v', 'mov'];
  */
 export async function airplayVerdict(src: string): Promise<CastVerdict> {
   const ext = extensionOf(src);
-  const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   const audio = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
+  if (soundOnly(player)) return soundVerdict(audio, ext, 'airplay');
+  const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   if (video && !AIRPLAY_VIDEO.includes(video)) {
     return { kind: 'refuse', reason: t('cast.err_format', { what: video }) };
   }
@@ -114,7 +133,7 @@ export function airplaySummary(): string[] {
   if (verdict.kind === 'refuse') return [t('cast.sum_refuse')];
   // Tracks and subtitles mean an HLS rendition is cut first — seconds, but a
   // preparation all the same.
-  const tracks = hlsWorthIt(tracksPlan(player.audioTracks, player.subTracks));
+  const tracks = !soundOnly(player) && hlsWorthIt(tracksPlan(player.audioTracks, player.subTracks));
   if (airplayMode() !== 'original' && tracks) return [t('cast.sum_prepare'), t('cast.airplay_sum_tracks')];
   return verdict.kind === 'prepare' ? [t('cast.sum_prepare')] : [t('cast.sum_direct')];
 }

@@ -5,7 +5,7 @@
  */
 
 import { t } from '../i18n.svelte';
-import { isNetworkSource, player } from '../player.svelte';
+import { isNetworkSource, player, soundOnly } from '../player.svelte';
 import { castMode } from './prefs';
 import { cast, type DeviceKind, type TvDevice, type Transport } from './state.svelte';
 
@@ -220,7 +220,8 @@ export function castStateLabel(): string {
 /// A row's second line, as the parts of it (`Parts`): most answers are one.
 export function deviceSummary(device: TvDevice): string[] {
   const path = cast.plan?.src ?? player.filePath;
-  if (!deviceIsVideoCapable(device)) return [t('cast.sum_audio_only')];
+  // A speaker says so for a film; for a sound file it is a row like any other.
+  if (!deviceIsVideoCapable(device) && !soundOnly(player)) return [t('cast.sum_audio_only')];
   // **A row must not pass judgement on what it does not know yet.** SSDP is
   // still sweeping for the first seconds, so a device whose DLNA half has not
   // arrived is not a device without DLNA — and for a torrent still downloading

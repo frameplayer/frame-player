@@ -60,11 +60,18 @@ describe('a call the host answers later', () => {
     expect(started.map((s) => s.name)).toEqual(['castLoad', 'castPrepare']);
     expect(started[0].args).toEqual(['/a.mp4', 3, null, true, null]);
     // The host's own field names: what `PrepareArgs` reads.
-    expect(started[1].args).toEqual([{ path: '/a.mkv', audio_index: 1, transcode_audio: true, channels: 6, hevc_tag: false, duration: 60, cap_bytes: 5 }]);
+    expect(started[1].args).toEqual([{ path: '/a.mkv', audio_index: 1, transcode_audio: true, channels: 6, hevc_tag: false, duration: 60, cap_bytes: 5, sound: null }]);
     done({ id: started[1].job, ok: true, value: '/cache/x.mp4' });
     done({ id: started[0].job, ok: true });
     await expect(prepare).resolves.toBe('/cache/x.mp4');
     await expect(load).resolves.toBeNull();
+  });
+
+  it('names a sound copy in the host\'s own fields', async () => {
+    const sound = { ext: 'flac', codec: 'flac', sampleRate: 192000 } as const;
+    void cast.castPrepare({ path: '/a.mka', audioIndex: 0, transcodeAudio: true, channels: 2, hevcTag: false, duration: 60, capBytes: 5, sound });
+    await Promise.resolve();
+    expect(started[0].args[0]).toMatchObject({ sound: { ext: 'flac', codec: 'flac', sample_rate: 192000 } });
   });
 
   it('rejects with the message, and an answer nobody waits for is nothing', async () => {
