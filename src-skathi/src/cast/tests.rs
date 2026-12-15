@@ -594,6 +594,32 @@ async fn a_prepare_is_canceled_and_leaves_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The same copy asked for twice: the later run displaces the earlier one and puts the copy in
+/// place, its partial file untouched by the earlier one's cleanup.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_run_of_the_same_copy_is_the_one_that_lands() {
+    let dir = scratch("same-copy");
+    let Some(src) = clip(&dir, 600) else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    service.on_progress(move |f| {
+        let _ = tx.send(f);
+    });
+    let run = |service: Arc<CastService>, src: PathBuf| tokio::spawn(async move { prepare(&service, args(&src, true, 600.0)).await });
+    let one = run(service.clone(), src.clone());
+    let _ = tokio::time::timeout(Duration::from_secs(30), rx.recv()).await.expect("progress");
+    let two = run(service.clone(), src.clone());
+    assert_eq!(one.await.unwrap().unwrap_err(), "canceled");
+    let out = two.await.unwrap().expect("the second run lands");
+    assert!(Path::new(&out).is_file());
+    let parts: Vec<_> = std::fs::read_dir(dir.join("cache")).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "part")).collect();
+    assert!(parts.is_empty(), "{parts:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The player of the test below: with `FP_TEST_HOLD=<folder>` it prepares `<folder>/clip.mkv`, writes
 /// ffmpeg's process id to `<folder>/pid` and waits to be killed. Off without the variable.
 #[cfg(windows)]
