@@ -63,7 +63,12 @@ export async function prepareAirPlayCopy(src: string, track?: Track): Promise<st
   const audio = track ?? player.audioTracks.find((tr) => tr.selected) ?? player.audioTracks[0];
   // A sound file: its track alone, in a container AVFoundation opens (`sound.ts`), never the film's
   // copy, which needs a picture to carry.
-  if (soundOnly(player)) return prepareSound(src, soundCopy(audio?.codec ?? '', 'airplay'), audio);
+  // A list still left from the previous file names none of this one's tracks: nothing is taken from
+  // it, and the file's own first stream is re-encoded.
+  if (soundOnly(player)) {
+    const sound = track ?? (player.tracksOf === player.filePath ? audio : undefined);
+    return prepareSound(src, soundCopy(sound?.codec ?? '', 'airplay'), sound);
+  }
   const source = audio ? airplayAudioSource(audio, player.audioTracks) : null;
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   const args = {

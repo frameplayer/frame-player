@@ -30,6 +30,7 @@ import {
   type TvDevice,
 } from './cast.svelte';
 import { prepareSound } from './cast/prepare';
+import { prepareAirPlayCopy } from './cast/airplay';
 import { setLocale } from './i18n.svelte';
 import { player, type Track } from './player.svelte';
 
@@ -111,6 +112,18 @@ describe('a sound file', () => {
     ];
     expect(await castVerdict('/m/book.m4a')).toMatchObject({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' }, track: { external: true } });
   });
+  it('takes nothing from a track list still left from the previous file', async () => {
+    song('/m/new.flac', 'flac', null);
+    player.tracksOf = '/m/old.m4a';
+    player.audioTracks = [{ ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/old.ru.m4a' } as unknown as Track];
+    cached.mockClear();
+    await prepareAirPlayCopy('/m/new.flac');
+    expect(cached).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/new.flac', audioIndex: 0 }));
+    cached.mockClear();
+    await prepareSound('/m/new.flac', { ext: 'flac', codec: 'flac' });
+    expect(cached).toHaveBeenCalledWith(expect.objectContaining({ path: '/m/new.flac', audioIndex: 0 }));
+  });
+
   it('prepares an external track from its own file, and refuses one without a file', async () => {
     song('/m/book.m4a', 'aac', null);
     const ext = { ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/book.ru.m4a' } as unknown as Track;
