@@ -227,8 +227,12 @@ export async function castCurrentFile(
       if (progressive && castPath !== src) discardPrepared(castPath, hidden);
       return false;
     }
-    if (!session.sessionHls) recordPrepared(castPath, hidden);
-    if (!current(a)) return abandon(a);
+    if (!current(a)) {
+      // A newer load owns the session's record now: this copy is let go, not recorded over it.
+      if (progressive && castPath !== src) discardPrepared(castPath, hidden);
+      return abandon(a);
+    }
+    if (progressive) recordPrepared(castPath, hidden);
   }
 
   // The remote takes over: local playback stands down but keeps the file, so

@@ -11,7 +11,7 @@ import { endCast } from './handback';
 import { CAST_AUDIO_COPY } from './ladder';
 import { prepareForCast, prepareHls, prepareSound } from './prepare';
 import { soundCopy } from './sound';
-import { cast, copyIsPrivate, discardPrepared, session } from './state.svelte';
+import { cast, copyIsPrivate, discardPrepared, recordPrepared, session } from './state.svelte';
 
 /**
  * Switch the TV to another audio track mid-session.
@@ -48,7 +48,6 @@ export async function castSwitchAudio(track: Track): Promise<void> {
   const audioIndex = Math.max(0, player.audioTracks.indexOf(track));
   const channels = track.channels ?? 6;
   const hidden = a.hidden;
-  const previous = session.preparedPath;
   try {
     // The switch follows the session's transport: an HLS session gets a fresh
     // rendition (the displaced session dir is cleaned by cast_load Rust-side),
@@ -81,15 +80,15 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       if (progressive && prepared !== session.preparedPath) discardPrepared(prepared, hidden);
       throw e;
     }
-    if (!session.sessionHls) {
-      const previousHidden = session.preparedHidden;
-      session.preparedPath = prepared;
-      session.preparedHidden = secret;
-      // The variant just replaced must not linger for a private file; a public
-      // one stays cached for switching back.
-      if ((secret || previousHidden) && previous && previous !== prepared) {
-        void invoke('cast_forget_prepared', { path: previous }).catch(() => {});
+    if (progressive) {
+      // The session ended while the copy was loaded: it is nobody's, and is let go.
+      if (!cast.active) {
+        discardPrepared(prepared, hidden);
+        return;
       }
+      // The predecessor is read now, at the commit, not before the waits: a switch that overlapped
+      // this one may have recorded its own copy since. A private one it replaces is let go.
+      recordPrepared(prepared, hidden);
     }
     showOsd(track.label);
   } catch (e) {
