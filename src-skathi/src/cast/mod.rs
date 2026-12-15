@@ -345,6 +345,15 @@ pub async fn load(
     } else {
         file.clone()
     };
+    // A session directory is served whole and removed when it is displaced, so it must be one the
+    // segmenter made: directly inside the cache's HLS folder, compared after both are resolved.
+    if is_hls {
+        let base = service.cache_dir().join(HLS_DIR).canonicalize().ok();
+        let parent = serve_root.canonicalize().ok().and_then(|d| d.parent().map(std::path::Path::to_path_buf));
+        if base.is_none() || parent != base {
+            return Err("not a prepared session".into());
+        }
+    }
 
     let (device_ip, cmd_tx) = {
         let inner = service.lock();

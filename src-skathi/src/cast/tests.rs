@@ -490,6 +490,15 @@ async fn a_rendition_is_one_flat_directory() {
     let service = CastService::with_cache(dir.join("cache"));
     connect(&service, tv.device()).unwrap();
     state_is(&service, "connected").await;
+    // A playlist anywhere else is not served as a session: its folder would be served whole, and
+    // removed when displaced.
+    let elsewhere = dir.join("index.m3u8");
+    std::fs::write(&elsewhere, "#EXTM3U\n").unwrap();
+    let refused = load(&service, elsewhere.to_string_lossy().into_owned(), 0.0, None, false, Some("ts".into())).await;
+    assert_eq!(refused.unwrap_err(), "not a prepared session");
+    let nested = session.join("inner").join("index.m3u8");
+    std::fs::write(&nested, "#EXTM3U\n").unwrap();
+    assert!(load(&service, nested.to_string_lossy().into_owned(), 0.0, None, false, Some("ts".into())).await.is_err());
     load(&service, session.join("index.m3u8").to_string_lossy().into_owned(), 0.0, Some("T".into()), true, Some("ts".into())).await.unwrap();
     state_is(&service, "playing").await;
     let sent = tv.log.lock().unwrap().loads[0].clone();
