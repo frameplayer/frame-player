@@ -850,6 +850,7 @@ fn private_copies_go_at_the_forget_and_at_the_next_start() {
     let public = cache.join("cccc.mp4");
     std::fs::write(&public, b"kept").unwrap();
     sweep_private(&service);
+    share_instance_lock(&service);
     assert!(!private.exists());
     assert!(!cache.join(CAPTION_DIR).exists());
     assert!(public.exists());
@@ -868,6 +869,10 @@ fn a_start_beside_a_live_player_does_not_sweep() {
     std::fs::create_dir_all(&private).unwrap();
     let first = CastService::with_cache(cache.clone());
     assert!(sweep_private(&first));
+    // While the first start's sweeps run, a second start does not sweep either.
+    let early = CastService::with_cache(cache.clone());
+    assert!(!sweep_private(&early));
+    share_instance_lock(&first);
     std::fs::create_dir_all(&private).unwrap();
     let live = private.join("aaaa.mp4");
     std::fs::write(&live, b"served").unwrap();
@@ -885,6 +890,16 @@ fn a_start_beside_a_live_player_does_not_sweep() {
     assert!(!sweep_private(&second));
     drop(second);
     drop(first);
+    // The early start took its shared lock once the first shared its own; it too has to go.
+    let wait = Instant::now();
+    while early.instance.lock().unwrap().is_none() && wait.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(early.instance.lock().unwrap().is_some(), "the early start never took its shared lock");
+    let third = CastService::with_cache(cache.clone());
+    assert!(!sweep_private(&third), "a start swept beside the early one");
+    drop(third);
+    drop(early);
 
     let third = CastService::with_cache(cache.clone());
     assert!(sweep_private(&third));

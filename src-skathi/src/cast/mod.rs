@@ -237,9 +237,14 @@ pub fn service() -> &'static Arc<CastService> {
         // A conversion a previous run left (ended without its quit path) is film-sized and
         // nobody's: swept once, off the caller's thread, sparing one this run may already have
         // started — and, like the private copies, not while another player may be serving one.
+        // The lock stays exclusive until this sweep is done too, so a player starting meanwhile
+        // waits for it rather than finding the cache half swept.
         if alone {
             let sweeper = service.clone();
-            std::thread::spawn(move || convert::sweep_stale(&sweeper));
+            std::thread::spawn(move || {
+                convert::sweep_stale(&sweeper);
+                share_instance_lock(&sweeper);
+            });
         }
         service
     })
@@ -1192,13 +1197,17 @@ const INSTANCE_LOCK: &str = ".instance";
 /// development run beside the installed player, a second start the single instance does not catch
 /// (`SK_SINGLE_INSTANCE=0`, `open -n`). Each holds a shared lock on `<cache>/cast/.instance` for its
 /// life; a start first asks for the lock exclusively, and sweeps only when it gets it — nobody else
-/// holds one — then keeps it shared. With another player live the sweep is left to the next start
-/// that finds itself alone (that player's own copies are deleted at its own sessions' ends). A lock
-/// the system cannot give at all (no such folder, a file system without locks) sweeps, as before.
-/// What a sweep cannot delete is owed (`forgotten`), retried as any refused delete is.
+/// holds one. It keeps it exclusive through every sweep of the start, this one and the conversions'
+/// that follows off the thread, and only then shares it (`share_instance_lock`): a player starting
+/// meanwhile finds it held, does not sweep, and takes its own shared lock once the sweeps are done
+/// (on a thread of its own, so its start does not wait). With another player live the sweep is left
+/// to the next start that finds itself alone (that player's own copies are deleted at its own
+/// sessions' ends). A lock the system cannot give at all (no such folder, a file system without
+/// locks) sweeps, as before. What a sweep cannot delete is owed (`forgotten`), retried as any
+/// refused delete is.
 ///
-/// Returns whether it swept.
-pub(crate) fn sweep_private(service: &CastService) -> bool {
+/// Returns whether it swept; if it did, the caller shares the lock when its last sweep is done.
+pub(crate) fn sweep_private(service: &Arc<CastService>) -> bool {
     let dir = service.cache_dir();
     let _ = std::fs::create_dir_all(&dir);
     let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(INSTANCE_LOCK));
@@ -1228,13 +1237,38 @@ pub(crate) fn sweep_private(service: &CastService) -> bool {
     } else if crate::logs::verbose() {
         eprintln!("[cast] another player uses the cast cache: its private copies are left to it");
     }
-    if let Ok(file) = lock {
-        // Shared from here on: the next start sees this player as live.
-        let _ = file.unlock();
-        let _ = file.lock_shared();
+    let Ok(file) = lock else { return alone };
+    if alone {
+        // Still exclusive: the caller shares it once the conversions are swept too.
         *service.instance.lock().unwrap_or_else(|p| p.into_inner()) = Some(file);
+        return alone;
+    }
+    // Shared from here on, so the next start sees this player as live — at once, or after the
+    // start that holds it exclusively has finished sweeping.
+    match file.try_lock_shared() {
+        Ok(()) | Err(std::fs::TryLockError::Error(_)) => {
+            *service.instance.lock().unwrap_or_else(|p| p.into_inner()) = Some(file);
+        }
+        Err(std::fs::TryLockError::WouldBlock) => {
+            let service = service.clone();
+            std::thread::spawn(move || {
+                let _ = file.lock_shared();
+                *service.instance.lock().unwrap_or_else(|p| p.into_inner()) = Some(file);
+            });
+        }
     }
     alone
+}
+
+/// The start's sweeps are done: the exclusive lock `sweep_private` took becomes this player's shared
+/// one for the rest of its life. Not atomic (a lock cannot be turned into the other kind in place on
+/// every system), so a start in the instant between finds the cache free — before this player has
+/// served or prepared anything a sweep could take.
+pub(crate) fn share_instance_lock(service: &CastService) {
+    if let Some(file) = service.instance.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+        let _ = file.unlock();
+        let _ = file.lock_shared();
+    }
 }
 
 // ---- Tests -----------------------------------------------------------------
