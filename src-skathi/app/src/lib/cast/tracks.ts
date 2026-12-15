@@ -72,6 +72,8 @@ export async function castSwitchAudio(track: Track): Promise<void> {
   // The session this switch belongs to, and what its receiver was told the film is called: a session
   // that ended or was replaced while the copy was made gets nothing of it.
   const mine = session.attempt;
+  const turn = ++session.switchSeq;
+  const overtaken = () => !cast.active || session.attempt !== mine || session.switchSeq !== turn;
   const title = session.castTitle;
   // The kind of copy is fixed now: a session that replaces this one may be HLS while this copy is an MP4.
   const progressive = !session.sessionHls;
@@ -84,8 +86,9 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       : sound
         ? await prepareSound(src, sound, track)
         : await prepareForCast(src, transcode, audioIndex, channels);
-    if (!cast.active || session.attempt !== mine) {
-      // Made for a session that is gone: a private copy is not left in the cache.
+    if (overtaken()) {
+      // Made for a session that is gone, or a switch a newer one overtook: a private copy is not left
+      // in the cache, and the receiver is not given a track the viewer has already moved past.
       if (progressive) dropPrepared(prepared, hidden);
       return;
     }
@@ -103,9 +106,10 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       if (progressive && prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
     }
-    // Another session took over while the copy was loaded: the copy is not this one's to record, and
-    // a private one is let go now rather than left behind.
-    if (!cast.active || session.attempt !== mine) {
+    // Another session or a newer switch took over while the copy was loaded: the copy is not this
+    // one's to record (the newer switch loads after it, so its copy is the one served), and a private
+    // one is let go now rather than left behind.
+    if (overtaken()) {
       if (progressive) dropPrepared(prepared, hidden);
       return;
     }

@@ -242,8 +242,10 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
     // The session this switch belongs to: one that ended or was replaced (the queue moved on, a new
     // start) while the copy was made gets nothing of it, and a private copy is let go.
     const mine = session.attempt;
+    const turn = ++session.switchSeq;
+    const overtaken = () => !cast.active || session.attempt !== mine || session.switchSeq !== turn;
     const prepared = await prepareAirPlayCopy(src, over.audio);
-    if (!cast.active || session.attempt !== mine) {
+    if (overtaken()) {
       dropPrepared(prepared, hidden);
       return;
     }
@@ -253,7 +255,7 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       if (prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
     }
-    if (session.attempt !== mine) {
+    if (overtaken()) {
       dropPrepared(prepared, hidden);
       return;
     }
