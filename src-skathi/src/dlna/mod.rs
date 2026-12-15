@@ -367,10 +367,14 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 // slack, and the page acts on `stopped` the moment it is published: so the position
                 // is asked now, before the state is. The later of the two counts, since a renderer
                 // may report 0 once it has stopped.
-                let at_stop = if matches!(transport.as_str(), "STOPPED" | "NO_MEDIA_PRESENT") {
-                    soap(client, &control, AVTRANSPORT, "GetPositionInfo", "").await.ok().and_then(|p| position_of(&p))
+                // Its length too, from the same answer, for a film whose length was not known.
+                let (at_stop, length_at_stop) = if matches!(transport.as_str(), "STOPPED" | "NO_MEDIA_PRESENT") {
+                    match soap(client, &control, AVTRANSPORT, "GetPositionInfo", "").await {
+                        Ok(p) => (position_of(&p), tag(&p, "TrackDuration").and_then(parse_hms).filter(|d| *d > 0.0)),
+                        Err(_) => (None, None),
+                    }
                 } else {
-                    None
+                    (None, None)
                 };
                 set_state(&poll_state, |s| {
                     if s.media != media {
@@ -401,6 +405,9 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         // seconds of a known duration it is the end of a film,
                         // anything earlier is somebody stopping it.
                         "STOPPED" | "NO_MEDIA_PRESENT" => {
+                            if s.duration <= 0.0 {
+                                s.duration = length_at_stop.unwrap_or(0.0);
+                            }
                             let last = s.time.max(at_stop.unwrap_or(0.0));
                             let finished = s.duration > 0.0 && last >= s.duration - end_slack(s.duration);
                             if finished { "ended".into() } else { "stopped".into() }
