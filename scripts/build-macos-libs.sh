@@ -209,6 +209,10 @@ ninja -C build
 
 echo "==> Installing into $lib_dir"
 mkdir -p "$lib_dir"
+# fetch-macos-libs.sh trusts this receipt and skips the download while it names
+# the current set, so a set built here over a fetched one has to drop it — or a
+# checkout switched back later fetches nothing and keeps this build's libmpv.
+rm -f "$lib_dir/.libs-key"
 cp "build/libmpv.2.dylib" "$lib_dir/libmpv.dylib"
 # Homebrew/meson artifacts can land read-only; tauri-build's resource copy then
 # fails with a bare EACCES.
