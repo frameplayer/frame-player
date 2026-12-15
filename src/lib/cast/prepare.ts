@@ -14,6 +14,8 @@ import { showOsd } from '../osd.svelte';
 import { player, soundOnly, type Track } from '../player.svelte';
 import { castCacheCapGb } from './prefs';
 import type { SoundShape } from './sound';
+import { isPrivatePath } from '../history.svelte';
+import { markPrivateCopy } from './state.svelte';
 
 const PREPARE_EVENT = 'frameplayer://cast-prepare';
 
@@ -85,7 +87,9 @@ export async function prepareSound(path: string, sound: SoundShape, track?: Trac
   // By id, not by identity: the track may come from a list mpv has replaced since (a plan made
   // before the viewer picked another).
   const index = audio && !audio.external ? Math.max(0, player.audioTracks.filter((tr) => !tr.external).findIndex((tr) => tr.id === audio.id)) : 0;
-  return prepareForCast(external ?? path, sound.codec !== 'copy', index, audio?.channels ?? 2, sound);
+  const copy = await prepareForCast(external ?? path, sound.codec !== 'copy', index, audio?.channels ?? 2, sound);
+  if (external && isPrivatePath(external)) markPrivateCopy(copy);
+  return copy;
 }
 
 /// ffmpeg's progress on the sticky OSD for as long as `run` takes. The popup is

@@ -45,6 +45,8 @@ import {
   cast,
   holdLoad,
   nextLoad,
+  copyIsPrivate,
+  discardPrepared,
   recordPrepared,
   session,
   type AirPlayHlsIds,
@@ -217,7 +219,11 @@ export async function castCurrentFile(
       if (cast.active) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
       return false;
     }
-    if (!cast.active) return false;
+    if (!cast.active) {
+      // The session ended while the copy was being made: nothing will forget it but this.
+      if (!session.sessionHls && castPath !== src) discardPrepared(castPath, hidden);
+      return false;
+    }
     if (!session.sessionHls) recordPrepared(castPath, hidden);
     if (!current(a)) return abandon(a);
   }
@@ -569,6 +575,8 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
     }
     if (!cast.active) {
       if (hlsIds) forgetRendition(castPath);
+      // The session ended while the copy was being made: nothing will forget it but this.
+      else if (castPath !== src) discardPrepared(castPath, hidden);
       return false;
     }
     if (!hls) recordPrepared(castPath, hidden);
@@ -581,13 +589,13 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
 
   try {
     if (keep) {
-      await invoke('airplay_replace', { path: castPath, position: player.timePos, hidden });
+      await invoke('airplay_replace', { path: castPath, position: player.timePos, hidden: copyIsPrivate(castPath, hidden) });
       session.loadStartedAt = Date.now();
     } else {
       // Up until the television takes over — replaced by "playing on" from
       // the poll, or by whatever ends the session.
       showOsd(t('cast.airplay_pick'), { sticky: true });
-      await invoke('airplay_open', { path: castPath, position: player.timePos, hidden, anchor });
+      await invoke('airplay_open', { path: castPath, position: player.timePos, hidden: copyIsPrivate(castPath, hidden), anchor });
     }
     if (!current(a)) return abandon(a);
     if (hlsIds) {

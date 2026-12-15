@@ -74,6 +74,15 @@ describe('a sound file', () => {
     expect(await castVerdict('/m/book.m4b')).toMatchObject({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' }, track: { id: 2 } });
   });
 
+  it('plans from the codec of the track it carries, not the decoder that has not followed yet', async () => {
+    song('/m/two.mka', 'flac', null);
+    player.audioTracks = [
+      { ...player.audioTracks[0], id: 1, selected: false },
+      { ...player.audioTracks[0], id: 2, selected: true, codec: 'aac' },
+    ];
+    expect(await castVerdict('/m/two.mka')).toMatchObject({ kind: 'prepare', sound: { ext: 'm4a', codec: 'copy' }, track: { id: 2 } });
+  });
+
   it('copies the track its plan was made for, though another is picked before the copy starts', async () => {
     song('/m/book.m4b', 'aac', null);
     player.audioTracks = [

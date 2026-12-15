@@ -5,6 +5,7 @@
  * this one writes.
  */
 
+import { invoke } from '@tauri-apps/api/core';
 import type { PictureKind } from '../airplay-choice';
 import type { Admitted } from './admission';
 import type { SoundShape } from './sound';
@@ -316,7 +317,21 @@ export interface AirPlayHlsIds {
 /// A copy prepared for a reload that went stale before it was loaded: a
 /// private one is remembered for the end of the session (`discarded`).
 export function discardPrepared(path: string, hidden: boolean) {
-  if (hidden && !session.discarded.includes(path)) session.discarded.push(path);
+  if (!copyIsPrivate(path, hidden)) return;
+  // A copy that finished after its session ended has no end left to forget it: forgotten now.
+  if (!cast.active) void invoke('cast_forget_prepared', { path }).catch(() => {});
+  else if (!session.discarded.includes(path)) session.discarded.push(path);
+}
+
+/// Copies made of a private file that the load itself did not mark private: a public sound file's
+/// external track from a private root (`prepareSound`). The copy is as private as what it was made
+/// of, whatever the item it plays for.
+const privateCopies = new Set<string>();
+export function markPrivateCopy(path: string) {
+  privateCopies.add(path);
+}
+export function copyIsPrivate(path: string, hidden: boolean): boolean {
+  return hidden || privateCopies.has(path);
 }
 
 /// A prepared copy is the session's now. The one it replaces, when it was a private file's, joins
@@ -326,7 +341,7 @@ export function recordPrepared(path: string, hidden: boolean) {
   const previous = session.preparedPath;
   if (previous && previous !== path && session.preparedHidden) discardPrepared(previous, true);
   session.preparedPath = path;
-  session.preparedHidden = hidden;
+  session.preparedHidden = copyIsPrivate(path, hidden);
 }
 
 /// The load the television now plays — what a reload mid-session sends from,

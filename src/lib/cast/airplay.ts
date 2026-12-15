@@ -24,7 +24,7 @@ import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
 import { prepareSound, withPrepareProgress } from './prepare';
 import { soundCopy } from './sound';
-import { cast, discardPrepared, holdLoad, nextLoad, recordPrepared, session, type AirPlayHlsIds } from './state.svelte';
+import { cast, copyIsPrivate, discardPrepared, holdLoad, nextLoad, recordPrepared, session, type AirPlayHlsIds } from './state.svelte';
 
 /**
  * The session's load, renumbered for a reload the session makes itself (a
@@ -210,7 +210,7 @@ export async function airplayFallback(known: boolean): Promise<void> {
       if (path !== src) discardPrepared(path, hidden);
       return;
     }
-    await invoke('airplay_replace', { path, position: cast.time, hidden, fresh: true });
+    await invoke('airplay_replace', { path, position: cast.time, hidden: copyIsPrivate(path, hidden), fresh: true });
     if (path !== src) recordPrepared(path, hidden);
     session.loadStartedAt = Date.now();
     showOsd(t('cast.airplay_hls_fallback'));
@@ -271,7 +271,7 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       discardPrepared(prepared, hidden);
       return;
     }
-    await invoke('airplay_replace', { path: prepared, position: cast.time, hidden });
+    await invoke('airplay_replace', { path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
     recordPrepared(prepared, hidden);
     showOsd(label);
   } catch (e) {
