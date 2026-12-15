@@ -445,6 +445,18 @@ async fn a_prepared_copy_is_made_cached_and_served() {
     disconnect(&service);
     forget_prepared(&service, out.clone()).unwrap();
     assert!(!Path::new(&out).exists());
+
+    // An AirPlay rendition nobody took goes whole; a directory of another name does not.
+    let root = crate::airplay_hls::sessions_root(&service);
+    let rendition = root.join("ap-00000000000000aa");
+    std::fs::create_dir_all(&rendition).unwrap();
+    std::fs::write(rendition.join("master.m3u8"), "#EXTM3U").unwrap();
+    let other = root.join("conv-1");
+    std::fs::create_dir_all(&other).unwrap();
+    forget_prepared(&service, rendition.to_string_lossy().into_owned()).unwrap();
+    assert!(!rendition.exists());
+    assert!(forget_prepared(&service, other.to_string_lossy().into_owned()).is_err());
+    assert!(other.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -48,7 +48,7 @@ import { suspendThumbs } from '../thumbs.svelte';
 import { frameStepLoadToken } from '../frame-step.svelte';
 import { IS_MAC } from '../platform';
 import { neighbour, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
-import { adoptAirPlayHls, airplayFallback, airplayNeedsCopy, airplaySelection, prepareAirPlayCopy, prepareAirPlayHls } from './airplay';
+import { adoptAirPlayHls, airplayFallback, dropRendition, airplayNeedsCopy, airplaySelection, prepareAirPlayCopy, prepareAirPlayHls } from './airplay';
 import { deviceKind, dlnaRefusal, dlnaRefused, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, transportFor } from './devices';
 import { endCast, endSettled, releasePrepared, stopPoll } from './handback';
 import { cannotOpenText, convertAudioIndex, convertFailureText, convertTarget } from './conversion';
@@ -675,8 +675,10 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
       return false;
     }
     if (!alive()) {
-      // Made for a session that is gone: a private copy does not stay in the cache.
-      if (!hls) releasePrepared(castPath, hidden);
+      // Made for a session that is gone: a private copy does not stay in the cache, and a rendition
+      // nobody registered does not stay at all.
+      if (rendition) dropRendition(rendition.dir);
+      else releasePrepared(castPath, hidden);
       return false;
     }
     if (rendition) adoptAirPlayHls(rendition.ids);

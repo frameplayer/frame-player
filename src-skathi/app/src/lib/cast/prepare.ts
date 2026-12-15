@@ -63,6 +63,7 @@ export async function prepareForCast(
       duration: player.duration,
       capBytes: castCacheCapGb() * 1024 ** 3,
     }),
+    alive,
   );
 }
 
@@ -76,14 +77,18 @@ export function stillWanted(alive?: () => boolean): void {
 
 /// ffmpeg's progress on the sticky OSD for as long as `run` takes. The popup is
 /// up before the work starts and every caller replaces it on every exit path.
-export async function withPrepareProgress<T>(run: () => Promise<T>): Promise<T> {
+///
+/// `alive`: whether the caller still wants the work. Once it does not (the session ended, a later
+/// track pick took over and has said its own word), no figure of this run is put up again over
+/// whatever replaced it — a sticky popup with no owner left is one that hangs.
+export async function withPrepareProgress<T>(run: () => Promise<T>, alive?: () => boolean): Promise<T> {
   showOsd(t('cast.preparing', { pct: 0 }), { sticky: true, progress: 0 });
   // `live` guards against a progress event already dispatched into the JS
   // queue landing AFTER the caller's final popup: a resurrected sticky has no
   // owner left to replace it, which is a popup that hangs for good.
   let live = true;
   const unlisten = onCastPrepareProgress((fraction) => {
-    if (!live) return;
+    if (!live || (alive && !alive())) return;
     const frac = Math.max(0, Math.min(1, fraction));
     showOsd(t('cast.preparing', { pct: Math.round(frac * 100) }), {
       sticky: true,
@@ -121,6 +126,7 @@ export async function prepareHls(
       fmp4,
       duration: player.duration,
     }),
+    alive,
   );
 }
 

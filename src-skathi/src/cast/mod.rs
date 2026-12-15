@@ -926,6 +926,25 @@ pub fn prepare_cancel(service: &Arc<CastService>) {
 pub fn forget_prepared(service: &Arc<CastService>, path: String) -> Result<(), String> {
     let dir = service.cache_dir();
     let target = PathBuf::from(&path);
+    // An AirPlay rendition the page cut and the receiver never took (a later pick overtook it, its
+    // replace failed): a session directory of `airplay_hls`, directly under its root, never the one
+    // being served. Nothing registers it, so nothing else would take it away at the end.
+    if crate::airplay_hls::is_session_dir(&target) {
+        let root = crate::airplay_hls::sessions_root(service).canonicalize();
+        let parent = target.parent().and_then(|p| p.canonicalize().ok());
+        return match (parent, root) {
+            (Some(parent), Ok(root)) if parent == root => {
+                let real = target.canonicalize().ok();
+                if real.is_some() && real == served(service).and_then(|p| p.canonicalize().ok()) {
+                    return Ok(());
+                }
+                let _ = std::fs::remove_dir_all(&target);
+                Ok(())
+            }
+            (None, _) | (_, Err(_)) => Ok(()),
+            _ => Err("not a prepared file".into()),
+        };
+    }
     let inside = match (target.parent().and_then(|p| p.canonicalize().ok()), dir.canonicalize()) {
         (Some(parent), Ok(dir)) => parent == dir,
         // No such folder: nothing was prepared, so there is nothing to forget.
