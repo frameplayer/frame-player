@@ -1506,9 +1506,13 @@ row per member with one state and, when it is bad, one cause with a name in it a
 | The total leaving the sender is at its ceiling and several guests are short | Anna's upload is too slow for 3 people: 12 of 33 Mbit/s |
 | One guest is short while the others get enough from the same sender | Boris's connection is slow: 4 of 11 Mbit/s |
 | No direct connection between two members, though each connects to somebody else | Boris and Anna cannot connect directly; the film reaches Boris through Vera |
-| A member connects to nobody | Boris's network does not let direct connections through (a VPN, a proxy or a strict router) |
-| The guest's disk is full or cannot be written | No space left on Boris's disk |
-| The sender's file is gone, changed or cannot be read | The file is no longer on Anna's disk |
+| A member connects to nobody, while at least two others connect to each other | Boris's network does not let direct connections through; a VPN, a proxy or a strict router may be why |
+| Nobody connects to anybody, or there are only two in the room | Boris and Anna cannot connect directly, with no side named; each player's own STUN check is shown to its viewer as advice ("your network changes its outside port for every connection") |
+| Writing fails at the guest: no space | No space left on Boris's disk |
+| Writing fails at the guest: anything else | Boris's player cannot write to its disk |
+| The sender's file is not found | The file is no longer where it was on Anna's computer |
+| The sender's file has another size or date than when it was shared | The file was changed on Anna's computer; it has to be shared again |
+| The sender's file is there and cannot be read | Anna's player cannot read the file |
 | The relay is lost and the film still arrives | The connection to the room is lost; the film goes on arriving |
 
 The same table is the rule for the code: a cause is named only when the measurement tells the sides apart, and
