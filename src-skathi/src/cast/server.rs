@@ -787,7 +787,7 @@ const LIVE_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// `bytes=a-` or `bytes=a-b` of a stream whose length is not known: `(a, b)`. A suffix range
 /// (`bytes=-n`) needs the length and is not one.
 fn parse_live_range(value: &str) -> Option<(u64, Option<u64>)> {
-    let spec = value.trim().strip_prefix("bytes=")?;
+    let spec = super::util::bytes_spec(value)?;
     let (a, b) = spec.split(',').next()?.split_once('-')?;
     let start = a.trim().parse().ok()?;
     let end = match b.trim() {
@@ -1021,6 +1021,15 @@ mod tests {
 
     /// What a receiver is told a file is, before it fetches a byte of it — a
     /// Cast receiver or a DLNA renderer refuses or mis-plays on a wrong type.
+    /// A growing stream's range, whatever the case of its unit; another unit is not one.
+    #[test]
+    fn live_ranges_read_the_unit_in_any_case() {
+        assert_eq!(parse_live_range("bytes=10-"), Some((10, None)));
+        assert_eq!(parse_live_range("Bytes=10-20"), Some((10, Some(20))));
+        assert_eq!(parse_live_range("items=10-"), None);
+        assert_eq!(parse_live_range("bytes=-10"), None);
+    }
+
     /// By the extension, in any case; an unknown one is octet-stream.
     #[test]
     fn content_types_by_extension() {

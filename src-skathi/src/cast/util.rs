@@ -14,12 +14,20 @@ pub(crate) fn urlencode(s: &str) -> String {
     out
 }
 
+/// What follows `bytes=` in a `Range` header. The unit's name is case-insensitive (RFC 9110, 14.1):
+/// `Bytes=0-1` is the same two bytes, not a header to ignore.
+pub(crate) fn bytes_spec(value: &str) -> Option<&str> {
+    let value = value.trim();
+    let (unit, spec) = value.split_once('=')?;
+    unit.trim().eq_ignore_ascii_case("bytes").then_some(spec)
+}
+
 /// `Some(Some((start, end_inclusive)))` for a usable range, `Some(None)` for one that is present but
 /// unsatisfiable, `None` for a header we do not understand (which is served as the whole file, per
 /// RFC 9110). Only the single-range `bytes=` form: that is what a receiver sends, and a multipart
 /// response to a media player would be answering a question nobody asked.
 pub(crate) fn parse_range(value: &str, total: u64) -> Option<Option<(u64, u64)>> {
-    let spec = value.trim().strip_prefix("bytes=")?;
+    let spec = bytes_spec(value)?;
     if spec.contains(',') {
         return None;
     }
@@ -90,6 +98,9 @@ mod tests {
         assert_eq!(parse_range("bytes=5-2", 1000), Some(None));
         assert_eq!(parse_range("bytes=0-1,5-6", 1000), None);
         assert_eq!(parse_range("items=0-1", 1000), None);
+        // The unit's name is case-insensitive.
+        assert_eq!(parse_range("Bytes=0-1", 1000), Some(Some((0, 1))));
+        assert_eq!(parse_range("BYTES=-100", 1000), Some(Some((900, 999))));
     }
 
     #[test]
