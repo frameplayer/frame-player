@@ -465,6 +465,18 @@ pub(crate) fn video_level(width: u32, height: u32, fps: f64) -> &'static str {
     }
 }
 
+/// The most macroblocks a second level 4.2 decodes (H.264 Table A-1): the highest level asked for,
+/// and Chromecast's own limit (1080p at 60).
+const MAX_MACROBLOCK_RATE: f64 = 522_240.0;
+
+/// How many of the source's frames make one of the output's: 1 while level 4.2 holds the picture
+/// at its own rate, more for a faster one (1080p at 120 keeps every second frame, at 60). Only
+/// whole steps, so the frames kept are the source's own, evenly spaced.
+pub(crate) fn frame_step(width: u32, height: u32, fps: f64) -> u32 {
+    let macroblocks = (width.div_ceil(16) * height.div_ceil(16)) as f64;
+    (macroblocks * fps.max(1.0) / MAX_MACROBLOCK_RATE).ceil().max(1.0) as u32
+}
+
 /// Everything that decides the encode, fixed for the conversion's life.
 #[derive(Clone, Debug)]
 pub(crate) struct Plan {
@@ -480,11 +492,17 @@ pub(crate) struct Plan {
     /// The keyframe interval in frames, beside the forced ones: a stream with no frame near a
     /// multiple of 4 s still gets keyframes.
     pub gop: u32,
+    /// One frame of the output for this many of the source's (`frame_step`).
+    pub step: u32,
 }
 
 impl Plan {
     pub(crate) fn new(target: Target, encoder: Encoder, source: &Source, audio_index: usize) -> Plan {
         let fps = if source.fps > 0.0 && source.fps < 241.0 { source.fps } else { 25.0 };
+        // The output's rate: a picture faster than the level allows is brought down to one it
+        // does, and the level and the keyframe interval are the output's.
+        let step = frame_step(source.width, source.height, fps);
+        let fps = fps / step as f64;
         Plan {
             target,
             encoder,
@@ -495,6 +513,7 @@ impl Plan {
             bitrate: video_bitrate(source.width, source.height),
             level: video_level(source.width, source.height, fps),
             gop: (fps * SEGMENT).round().max(1.0) as u32,
+            step,
         }
     }
 
@@ -540,7 +559,8 @@ pub(crate) fn args(src: &str, plan: &Plan, start: f64, segment: usize, length: O
     }
     // An interlaced picture is deinterlaced (`deint=interlaced` leaves a progressive one alone);
     // H.264 4:2:0 wants even sides; and 8-bit 4:2:0 is what the hardware encoders take.
-    a.extend(["-vf".into(), "bwdif=mode=send_frame:deint=interlaced,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=nv12".into()]);
+    let step = if plan.step > 1 { format!("framestep={},", plan.step) } else { String::new() };
+    a.extend(["-vf".into(), format!("bwdif=mode=send_frame:deint=interlaced,{step}scale=trunc(iw/2)*2:trunc(ih/2)*2,format=nv12")]);
     a.extend(plan.encoder.args(plan.bitrate, plan.level));
     a.extend(["-g".into(), plan.gop.to_string(), "-force_key_frames".into(), format!("expr:gte(t,n_forced*{SEGMENT})")]);
     match &audio {
@@ -1622,6 +1642,19 @@ mod tests {
         assert_eq!(video_level(1920, 1080, 30.0), "4.1");
         assert_eq!(video_level(1920, 1080, 50.0), "4.2");
         assert_eq!(video_level(1280, 720, 60.0), "4.1");
+        // Faster than level 4.2 decodes: brought down by whole steps, to a rate it does.
+        assert_eq!(frame_step(1920, 1080, 60.0), 1);
+        assert_eq!(frame_step(1920, 1080, 120.0), 2);
+        assert_eq!(frame_step(1920, 1080, 90.0), 2);
+        assert_eq!(frame_step(1920, 1080, 240.0), 4);
+        assert_eq!(frame_step(1280, 720, 120.0), 1);
+        let fast = Plan::new(Target::Hls, Encoder::VideoToolbox, &Source { fps: 120.0, ..source(1920, 1080, None) }, 0);
+        assert_eq!((fast.step, fast.level, fast.gop), (2, "4.2", 240));
+        let s = args("/m/x.mp4", &fast, 0.0, 0, None, "/c/d").join(" ");
+        assert!(s.contains("deint=interlaced,framestep=2,scale="), "{s}");
+        let film = Plan::new(Target::Hls, Encoder::VideoToolbox, &source(1920, 1080, None), 0);
+        assert_eq!(film.step, 1);
+        assert!(!args("/m/x.mp4", &film, 0.0, 0, None, "/c/d").join(" ").contains("framestep"));
     }
 
     #[test]
