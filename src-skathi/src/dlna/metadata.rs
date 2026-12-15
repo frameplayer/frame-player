@@ -8,12 +8,12 @@
 use super::xml::{escape_attr, escape_text};
 
 /// `H:MM:SS.mmm`, the only duration format DIDL-Lite takes.
+/// Rounded to the millisecond before it is split, so 59.9996 s is a whole minute rather than
+/// `0:00:60.000`.
 fn didl_duration(seconds: f64) -> String {
-    let total = seconds.max(0.0);
-    let h = (total / 3600.0).floor() as u64;
-    let m = ((total % 3600.0) / 60.0).floor() as u64;
-    let s = total % 60.0;
-    format!("{h}:{m:02}:{s:06.3}")
+    let ms = (seconds.max(0.0) * 1000.0).round() as u64;
+    let (h, m, s, frac) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
+    format!("{h}:{m:02}:{s:02}.{frac:03}")
 }
 
 /// Duration in seconds, straight from the container header.
@@ -258,6 +258,8 @@ mod tests {
         assert_eq!(didl_duration(0.0), "0:00:00.000");
         assert_eq!(didl_duration(3415.92), "0:56:55.920");
         assert_eq!(didl_duration(7265.5), "2:01:05.500");
+        assert_eq!(didl_duration(59.9996), "0:01:00.000");
+        assert_eq!(didl_duration(3599.9999), "1:00:00.000");
     }
 
     #[test]
