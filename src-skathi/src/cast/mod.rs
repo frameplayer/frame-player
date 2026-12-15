@@ -306,6 +306,18 @@ pub fn connect(service: &Arc<CastService>, device: CastDeviceInfo) -> Result<(),
     Ok(())
 }
 
+/// The LAN server for a load, bound only while the load is the newest: one a newer load superseded
+/// while its listener was being bound answers `superseded`, as it would at any later check.
+async fn server_for_load(
+    service: &Arc<CastService>,
+    device_ip: IpAddr,
+    ticket: u64,
+) -> Result<(IpAddr, u16, Arc<server::ServeShared>), String> {
+    ensure_server_for(service, device_ip, || service.newest_load(ticket))
+        .await
+        .map_err(|e| if service.newest_load(ticket) { e } else { SUPERSEDED.into() })
+}
+
 /// Register the file with the LAN server and tell the TV to open it.
 ///
 /// `hidden` is the privacy gate: the URL carries the token instead of the
@@ -345,7 +357,7 @@ pub async fn load(
     if !service.newest_load(ticket) {
         return Err(SUPERSEDED.into());
     }
-    let (ip, port, shared) = ensure_server_for(service, device_ip, || service.newest_load(ticket)).await?;
+    let (ip, port, shared) = server_for_load(service, device_ip, ticket).await?;
 
     let basename = file
         .file_name()
@@ -486,7 +498,7 @@ pub async fn serve_torrent(
 ) -> Result<String, String> {
     let ticket = service.begin_load();
     let device_ip: IpAddr = device_ip.parse().map_err(|_| "bad device address".to_string())?;
-    let (ip, port, shared) = ensure_server_for(service, device_ip, || service.newest_load(ticket)).await?;
+    let (ip, port, shared) = server_for_load(service, device_ip, ticket).await?;
     let token = format!("{:032x}", rand::random::<u128>());
     let url_name = if hidden { util::private_url_name(&token, &name) } else { urlencode(&name) };
     let url = format!("http://{}/c/{token}/{url_name}", std::net::SocketAddr::new(ip, port));
