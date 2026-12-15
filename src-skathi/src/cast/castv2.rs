@@ -939,8 +939,12 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
             return Err("no RECEIVER_STATUS within 6 s".into());
         }
         let mut len = [0u8; 4];
-        if tokio::time::timeout(left, rd.read_exact(&mut len)).await.is_err() {
-            return Err("no RECEIVER_STATUS within 6 s".into());
+        match tokio::time::timeout(left, rd.read_exact(&mut len)).await {
+            Err(_) => return Err("no RECEIVER_STATUS within 6 s".into()),
+            // Closed before a frame began: nothing more will come, so the check ends now rather than
+            // reading an empty socket until its deadline.
+            Ok(Err(_)) => return Err("connection closed".into()),
+            Ok(Ok(_)) => {}
         }
         let n = u32::from_be_bytes(len) as usize;
         if n > MAX_FRAME {
