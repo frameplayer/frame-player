@@ -148,6 +148,11 @@ const SETTLE: Duration = Duration::from_millis(2500);
 /// deliberately.
 const END_SLACK: f64 = 8.0;
 
+/// The position a `GetPositionInfo` answer gives: `RelTime`, else `AbsTime` (see the poll).
+fn position_of(pos: &str) -> Option<f64> {
+    tag(pos, "RelTime").and_then(parse_hms).or_else(|| tag(pos, "AbsTime").and_then(parse_hms))
+}
+
 /// [`END_SLACK`] for a film of this length: never more than a quarter of it, so a stop early in a
 /// short clip is still a stop.
 fn end_slack(duration: f64) -> f64 {
@@ -357,6 +362,16 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 // "Before the first `PLAYING`" means before a report of `PLAYING` without the
                 // error: one that says both is the failure, not the playback.
                 let failed = avtransport::errored(&info);
+                // A stop is judged by where the film was. The position a poll earlier lags the
+                // end by up to a poll, which on a clip shorter than the end margin is most of the
+                // slack, and the page acts on `stopped` the moment it is published: so the position
+                // is asked now, before the state is. The later of the two counts, since a renderer
+                // may report 0 once it has stopped.
+                let at_stop = if matches!(transport.as_str(), "STOPPED" | "NO_MEDIA_PRESENT") {
+                    soap(client, &control, AVTRANSPORT, "GetPositionInfo", "").await.ok().and_then(|p| position_of(&p))
+                } else {
+                    None
+                };
                 set_state(&poll_state, |s| {
                     if s.media != media {
                         return;
@@ -386,7 +401,8 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         // seconds of a known duration it is the end of a film,
                         // anything earlier is somebody stopping it.
                         "STOPPED" | "NO_MEDIA_PRESENT" => {
-                            let finished = s.duration > 0.0 && s.time >= s.duration - end_slack(s.duration);
+                            let last = s.time.max(at_stop.unwrap_or(0.0));
+                            let finished = s.duration > 0.0 && last >= s.duration - end_slack(s.duration);
                             if finished { "ended".into() } else { "stopped".into() }
                         }
                         _ => s.state.clone(),
@@ -399,9 +415,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 // leaves the seekbar frozen at zero for the whole film. `AbsTime`
                 // carries the same number on a single-track stream, so it is the
                 // fallback rather than a second feature.
-                let time = tag(&pos, "RelTime")
-                    .and_then(parse_hms)
-                    .or_else(|| tag(&pos, "AbsTime").and_then(parse_hms));
+                let time = position_of(&pos);
                 let dur = tag(&pos, "TrackDuration").and_then(parse_hms);
                 set_state(&poll_state, |s| {
                     if s.media != media {
@@ -432,13 +446,6 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         if d > 0.0 {
                             s.duration = d;
                         }
-                    }
-                    // A stop was judged by the position of the poll before it, which lags the end
-                    // by up to a poll: on a clip shorter than the end margin that lag is most of
-                    // the slack. The position the renderer reports at its stop may still say it
-                    // was the end (never the other way: a stop is not made an end by a later 0).
-                    if s.state == "stopped" && s.duration > 0.0 && time.is_some_and(|t| t >= s.duration - end_slack(s.duration)) {
-                        s.state = "ended".into();
                     }
                 });
             }
