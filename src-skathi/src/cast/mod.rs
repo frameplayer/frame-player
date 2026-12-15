@@ -378,9 +378,12 @@ pub async fn load(
     };
     // A displaced HLS session (the audio switch) leaves its segment directory
     // behind; it is transient by contract, so it goes now rather than at
-    // disconnect. Never the one just registered.
+    // disconnect. Never the one just registered, and never a conversion's that is
+    // still the current one: that directory is its owner's to remove (`convert::stop`),
+    // and a later converted load would serve it again.
     if let Some(old) = replaced {
-        if old.dir && old.path != serve_root {
+        let converting = convert::current(service).is_some_and(|c| c.dir == old.path);
+        if old.dir && old.path != serve_root && !converting {
             let _ = std::fs::remove_dir_all(&old.path);
         }
     }
