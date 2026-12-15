@@ -13,6 +13,11 @@ is split the way it is.
   pixel: the finest layer of the surface (convection cells), the wide halo, the kindling, the grain
   against banding, and the shift of the palette towards red (`sun_red`, 0.7).
 
+- **The still** (`src-skathi/app/src/lib/demo-frame.ts`) is one frame of both, 320x180, for the seek
+  preview and the pictures beside the choices: a synthetic source has no storyboard. It was taken by mpv
+  with the shader and the options onboarding passes, in a 1280x720 window, at 4 s with `sun_kindle=0`
+  and `sun_freeze=4`. A new backdrop needs a new still.
+
 The shader lays the picture out in the window's own pixels, as `onboarding-sun.glsl` does, and fades
 the clip out along an ellipse inside its frame. The halo has no edge, so a window of any shape shows
 no bars and no cut light.

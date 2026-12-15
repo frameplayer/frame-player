@@ -15,6 +15,8 @@ import { HoverRest } from './hover-rest';
 import { appearance, setAppearance } from './appearance.svelte';
 import { player } from './player.svelte';
 import { chapterIndexAt } from './seek-segments';
+import { demo } from './demo.svelte';
+import { DEMO_FRAME_ASPECT } from './demo-frame';
 import { resume } from './resume.svelte';
 import { refitHover, seek } from './seek.svelte';
 import { thumbs } from './thumbs.svelte';
@@ -99,7 +101,11 @@ export const hoverRest = new HoverRest(HOVER_REST_MS, HOVER_GRACE_MS, (open) => 
 /// see the `$effect` rule in docs/rules/frontend.md.
 export function initThumbAspect() {
   $effect(() => {
-    if (player.videoW > 0 && player.videoH > 0) {
+    // The demo's picture is the window, whatever the size of the clip under it, and its preview
+    // is one still of that picture (`DEMO_FRAME`): the box takes the still's shape.
+    if (demo.on) {
+      seekbar.lastAspect = DEMO_FRAME_ASPECT;
+    } else if (player.videoW > 0 && player.videoH > 0) {
       seekbar.lastAspect = `${player.videoW} / ${player.videoH}`;
     }
   });
