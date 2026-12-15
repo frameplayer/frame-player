@@ -277,9 +277,11 @@ async fn a_caption_url_is_made_of_the_token() {
     let file = dir.join("a.mp4");
     blob(&file, 100);
     let service = CastService::with_cache(dir.join("cache"));
-    serve_one_file(&service, "127.0.0.1".parse().unwrap(), &file, false, None).await.unwrap();
+    let video = serve_one_file(&service, "127.0.0.1".parse().unwrap(), &file, false, None).await.unwrap();
+    // Not to a registration it was not made for.
+    assert!(attach_caption(&service, &dir.join("x.srt"), false, "http://127.0.0.1:1/c/another/a.mp4").is_none());
     for (name, ext) in [("x.SRT", "srt"), ("x.s r\rt", "srt"), ("x.a/b", "srt"), ("x", "srt"), ("x.vtt", "vtt")] {
-        let url = attach_caption(&service, &dir.join(name), false).unwrap();
+        let url = attach_caption(&service, &dir.join(name), false, &video).unwrap();
         let token = token_of(&url).to_string();
         assert_eq!(url.rsplit('/').next(), Some(format!("{token}.{ext}").as_str()), "{name}");
     }

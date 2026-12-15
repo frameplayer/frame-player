@@ -102,6 +102,7 @@ fn caption_key(path: &std::path::Path) -> String {
 pub(super) async fn attach_subtitle(
     cast_service: &Arc<crate::cast::CastService>,
     subtitle: Option<String>,
+    video: &str,
 ) -> Option<(String, &'static str)> {
     let made = match subtitle {
         Some(sub) => caption_file(cast_service, std::path::Path::new(&sub)).await,
@@ -114,6 +115,12 @@ pub(super) async fn attach_subtitle(
         clear(&caption_dir(cast_service));
     }
     let (file, owned) = made?;
-    let url = crate::cast::attach_caption(cast_service, &file, owned)?;
+    let Some(url) = crate::cast::attach_caption(cast_service, &file, owned, video) else {
+        // The registration it was for was replaced meanwhile: a copy made for it goes too.
+        if owned {
+            let _ = std::fs::remove_file(&file);
+        }
+        return None;
+    };
     Some((url, crate::cast::caption_mime(&file)))
 }

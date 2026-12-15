@@ -497,12 +497,14 @@ pub(crate) fn server_peers(service: &Arc<CastService>) -> Vec<IpAddr> {
 /// told about alongside the video. Always named by its token, whatever the
 /// file is called: the renderer reads the format off the extension and has no
 /// use for the name, which therefore never leaves the machine. `owned`: the file is a copy this
-/// player made, deleted with the registration.
-pub(crate) fn attach_caption(service: &Arc<CastService>, file: &std::path::Path, owned: bool) -> Option<String> {
+/// player made, deleted with the registration. `video` is the URL of the registration the caption
+/// goes with: a caption is attached to that one only, never to one that replaced it meanwhile (a
+/// load waiting for its subtitle's conversion while the next one registered its own film).
+pub(crate) fn attach_caption(service: &Arc<CastService>, file: &std::path::Path, owned: bool, video: &str) -> Option<String> {
     let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
     let server = inner.server.as_ref()?;
     let mut reg = server.shared.reg.lock().unwrap_or_else(|p| p.into_inner());
-    let r = reg.as_mut()?;
+    let r = reg.as_mut().filter(|r| video.contains(&format!("/c/{}/", r.token)))?;
     let token = format!("{:032x}", rand::random::<u128>());
     // The extension goes into a URL, and the URL into a response header (`CaptionInfo.sec`) and into
     // the metadata: letters and digits only, or it is not one a renderer reads anyway.

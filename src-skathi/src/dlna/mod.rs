@@ -531,7 +531,7 @@ pub async fn load(
     let mime = mime.to_string();
     let size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
     let duration = media_duration(&file);
-    let caption = attach_subtitle(cast_service, subtitle).await;
+    let caption = attach_subtitle(cast_service, subtitle, &url).await;
     // The privacy gate, as in `cast::load`: a hidden file's title stays here.
     let title = if hidden { None } else { title };
     let loaded = avtransport::load_url(service, ticket, &control, url, mime.clone(), size, duration, position, title, caption, false).await;
@@ -568,7 +568,7 @@ pub async fn load_url(
     // The server answers with the type the metadata names, as for a local file (`load`).
     crate::cast::torrent_served_as(cast_service, &url, &mime);
     let duration = (duration > 0.0).then_some(duration);
-    let caption = attach_subtitle(cast_service, subtitle).await;
+    let caption = attach_subtitle(cast_service, subtitle, &url).await;
     avtransport::load_url(service, ticket, &control, url, mime, size, duration, position, title, caption, false).await
 }
 
