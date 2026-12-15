@@ -90,6 +90,11 @@ describe('deviceKind', () => {
     expect(deviceKind(nest)).toBe('speaker');
   });
 
+  it('reads a renderer that spells its formats in capitals as a television', () => {
+    expect(deviceIsVideoCapable(tv({ dlna: dlnaHalf(['VIDEO/MP4']) }))).toBe(true);
+    expect(deviceIsVideoCapable(tv({ dlna: dlnaHalf(['audio/mpeg']) }))).toBe(false);
+  });
+
   it('keeps a sweep-found receiver, which said nothing, a screen', () => {
     expect(deviceKind(tv({ cast: castHalf('', null) }))).toBe('tv');
   });
@@ -169,11 +174,12 @@ describe('castVerdict, when the picture is the problem', () => {
   it('offers nothing for a picture the conversion does not take', async () => {
     picture('mpeg4', 3840, 2160);
     const large = await castVerdict('/f/a.avi');
+    expect(large.kind).toBe('refuse');
     expect(large.kind === 'refuse' && large.convert).toBeFalsy();
     expect(large.kind === 'refuse' && large.reason).toMatch(/1080p/);
     picture('vc1', 1920, 1080, 'pq', 'yuv420p10');
     const hdr = await castVerdict('/f/a.mkv');
-    expect(hdr.kind === 'refuse' && hdr.convert).toBe(false);
+    expect(hdr).toMatchObject({ kind: 'refuse', convert: false });
   });
 
   it('does not offer it for a file Cast plays as it is', async () => {

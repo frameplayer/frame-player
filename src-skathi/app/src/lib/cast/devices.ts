@@ -110,8 +110,10 @@ export function loadSuperseded(error: string): boolean {
 }
 
 export function extensionOf(path: string): string {
+  // A URL's query and fragment are not its name; a file's `#` and `?` are (`Film #1.mp4`).
+  const bare = /^[a-z][a-z0-9+.-]*:\/\//i.test(path) ? path.split(/[?#]/)[0] : path;
   // The basename first, or a dotted *directory* becomes the extension.
-  const name = path.split(/[?#]/)[0].split(/[/\\]/).pop() ?? '';
+  const name = bare.split(/[/\\]/).pop() ?? '';
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
@@ -135,7 +137,8 @@ export function mimeAdvertised(advertised: string[], ext: string): string | null
 }
 
 export function deviceIsVideoCapable(device: TvDevice): boolean {
-  if (device.dlna?.mimes.some((m) => m.startsWith('video/'))) return true;
+  // Case-insensitive, as `mimeAdvertised` reads the same list: a set that shouts `VIDEO/MP4` is a television.
+  if (device.dlna?.mimes.some((m) => m.toLowerCase().startsWith('video/'))) return true;
   // A Nest speaker answers on the Cast service like any Chromecast; only the
   // capability bit in its announcement says it has no picture. Unknown (the
   // sweep found it) counts as video, which is what every Cast row used to be.
