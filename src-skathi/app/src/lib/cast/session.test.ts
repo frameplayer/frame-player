@@ -143,6 +143,26 @@ afterEach(async () => {
 });
 
 describe('one attempt in charge', () => {
+  it('a start for a sound file stops when a film opens while it waits for the tracks', async () => {
+    player.filePath = '/m/a.flac';
+    player.tracksOf = '/f/old.avi';
+    player.pictureTracks = 0;
+    const started = castCurrentFile(chromecast);
+    await flush();
+    // A film the receiver plays as it is opens with its tracks while the start still waits for the
+    // sound file's: without the stop, its codecs would plan the sound file and the start connect.
+    props = { ...props, 'video-format': 'h264', 'audio-codec-name': 'aac' };
+    player.filePath = '/f/film.mp4';
+    player.tracksOf = '/f/film.mp4';
+    player.pictureTracks = 1;
+    player.audioTracks = [track(1, 'English')];
+    expect(await started).toBe(false);
+    // Planned with the film's codecs, the sound file was refused as a container the TV cannot play.
+    expect(osd()?.text ?? '').not.toMatch(/cannot play/);
+    expect(hostCast.castConnect).not.toHaveBeenCalled();
+    expect(cast.active).toBe(false);
+  });
+
   it('a conversion start that was superseded does not end the session that replaced it', async () => {
     cast.offer = { device: chromecast, reason: 'no', target: 'hls', path: '/f/film.avi', signature: SIGNATURE };
     const first = acceptConversion();

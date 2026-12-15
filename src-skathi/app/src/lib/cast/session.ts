@@ -179,7 +179,9 @@ export async function castCurrentFile(
   }
 
   const verdict = await castVerdict(src, opened);
-  if (!live(mine)) return false;
+  // Another file opened while the verdict waited for this one's tracks: nothing is connected yet,
+  // so the start simply stops — its verdict could be of the other file's codecs.
+  if (!live(mine) || player.filePath !== opened) return false;
   if (verdict.kind === 'refuse') {
     if (verdict.convert) {
       // Following the queue inside a conversion the viewer already accepted: the next episode is
@@ -609,8 +611,9 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
     showOsd(t('cast.local_only'));
     return false;
   }
-  const verdict = await airplayVerdict(src);
-  if (!live(mine)) return false;
+  const verdict = await airplayVerdict(src, path);
+  // Another file opened while the verdict waited for this one's tracks: the start stops there.
+  if (!live(mine) || player.filePath !== path) return false;
   if (verdict.kind === 'refuse') {
     showOsd(verdict.reason);
     return false;
