@@ -84,6 +84,12 @@ async fn a_session_serves_the_file_and_is_controlled() {
     state_is(&service, &cast, "playing").await;
     control(&service, "volume".into(), Some(0.5)).await.unwrap();
     assert!(tv.actions().contains(&"SetVolume 50".to_string()));
+    // The mute the renderer took is what the status says, so the next press unmutes.
+    assert!(!status(&service, &cast).muted);
+    control(&service, "mute".into(), Some(1.0)).await.unwrap();
+    assert!(status(&service, &cast).muted);
+    control(&service, "mute".into(), Some(0.0)).await.unwrap();
+    assert!(!status(&service, &cast).muted);
     assert!(control(&service, "rewind".into(), None).await.is_err());
 
     // The end: the renderer is stopped and the server is gone with its token.
