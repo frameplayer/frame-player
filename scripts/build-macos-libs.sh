@@ -186,6 +186,11 @@ if [ ! -d build ]; then
   # Homebrew's curl is visible it would pull curl and its TLS stack into the
   # set — new dylibs, new notices — for nothing this player asked for. FFmpeg's
   # own HTTP stays what streams are read with, as it was on 0.41.
+  # libbluray, javascript (mujs) and zimg off for the same reason: each is `auto`,
+  # none is installed above, and a machine whose Homebrew happens to have them
+  # built a set with five more dylibs (fontconfig and udfread came along) than
+  # the runner — the same inputs giving two sets. Disc menus (ROADMAP 49) turn
+  # libbluray on deliberately.
   PKG_CONFIG_PATH="$ff_prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" \
   meson setup build \
     -Dlibmpv=true \
@@ -193,6 +198,9 @@ if [ ! -d build ]; then
     -Dgpl=false \
     -Drubberband=disabled \
     -Dlibcurl=disabled \
+    -Dlibbluray=disabled \
+    -Djavascript=disabled \
+    -Dzimg=disabled \
     -Dvulkan=enabled \
     -Dlua=luajit \
     -Dbuildtype=release
