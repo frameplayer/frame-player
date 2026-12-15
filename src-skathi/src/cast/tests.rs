@@ -303,6 +303,39 @@ async fn a_load_releases_only_its_own_registration() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A torrent asked for while an older local load is still on its way supersedes it: the older
+/// load sends nothing, and what the server answers for is the torrent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_torrent_supersedes_an_older_local_load() {
+    let dir = scratch("torrent-newest");
+    let file = dir.join("a.mp4");
+    blob(&file, 2000);
+    let tv = fake::start(Fault::None).await;
+    let service = CastService::with_cache(dir.join("cache"));
+    connect(&service, tv.device()).unwrap();
+    state_is(&service, "connected").await;
+    // Both are held at the turn until both have taken their numbers.
+    let turn = service.load_turn.lock().await;
+    let older = {
+        let (svc, path) = (service.clone(), file.to_string_lossy().into_owned());
+        tokio::spawn(async move { load(&svc, path, 0.0, None, false, None).await })
+    };
+    wait_for("the local load's number", 10, || service.loads.load(Ordering::SeqCst) == 1).await;
+    let torrent = {
+        let svc = service.clone();
+        let ip = tv.device().ip;
+        tokio::spawn(async move { serve_torrent(&svc, "ab".repeat(20), 0, "film.mkv".into(), ip, false).await })
+    };
+    wait_for("the torrent's number", 10, || service.loads.load(Ordering::SeqCst) == 2).await;
+    drop(turn);
+    assert_eq!(older.await.unwrap().unwrap_err(), SUPERSEDED);
+    let url = torrent.await.unwrap().unwrap();
+    assert_eq!(token_of(&served_url_for_tests(&service).unwrap()), token_of(&url));
+    assert!(tv.log.lock().unwrap().loads.is_empty(), "the older load reached the receiver");
+    disconnect(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A subtitle's extension cannot put anything into the URL or the header it is named in.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caption_url_is_made_of_the_token() {

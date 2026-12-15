@@ -74,7 +74,7 @@ pub(crate) use server::{
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
 use prepare::{prepare_key, prune_cast_cache, run_prepare, tracks_command, tracks_key};
-use server::{cast_mime, ensure_server, ensure_server_for, release_registration, stop_server, Registered, Server};
+use server::{cast_mime, ensure_server_for, release_registration, stop_server, Registered, Server};
 use util::{dir_size, urlencode};
 
 // ---- The cast session ------------------------------------------------------
@@ -469,6 +469,10 @@ pub fn load_url(
 /// they feed mpv, turning the television's own Range requests into piece
 /// priority. The privacy rule is unchanged: one source behind a random token,
 /// and a private-root file is named after the token instead of itself.
+///
+/// It is a load like the others in what it replaces: it takes a number when it is asked for, so a
+/// local load asked for earlier and still binding answers `superseded` instead of replacing the
+/// torrent with an older film, and it registers only while it is itself the newest.
 pub async fn serve_torrent(
     service: &Arc<CastService>,
     info_hash: String,
@@ -477,11 +481,16 @@ pub async fn serve_torrent(
     device_ip: String,
     hidden: bool,
 ) -> Result<String, String> {
+    let ticket = service.begin_load();
     let device_ip: IpAddr = device_ip.parse().map_err(|_| "bad device address".to_string())?;
-    let (ip, port, shared) = ensure_server(service, device_ip).await?;
+    let (ip, port, shared) = ensure_server_for(service, device_ip, || service.newest_load(ticket)).await?;
     let token = format!("{:032x}", rand::random::<u128>());
     let url_name = if hidden { util::private_url_name(&token, &name) } else { urlencode(&name) };
     let url = format!("http://{}/c/{token}/{url_name}", std::net::SocketAddr::new(ip, port));
+    let _turn = service.load_turn.lock().await;
+    if !service.newest_load(ticket) {
+        return Err(SUPERSEDED.into());
+    }
     {
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         *reg = Some(Registered {

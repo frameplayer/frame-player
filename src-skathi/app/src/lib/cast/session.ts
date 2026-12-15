@@ -391,7 +391,8 @@ async function castTorrentStream(
     });
   } catch (e) {
     console.warn('cast_serve_torrent failed:', e);
-    if (live(mine)) showOsd(t('cast.err_load'));
+    // Replaced by a newer load, whose start owns the session now.
+    if (live(mine) && !loadSuperseded(String(e))) showOsd(t('cast.err_load'));
     return false;
   }
   if (!live(mine)) return false;
