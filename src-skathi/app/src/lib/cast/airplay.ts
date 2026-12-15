@@ -23,7 +23,7 @@ import { endCast } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
 import { copyIsPrivate, dropPrepared, prepareSound, recordPrepared, withPrepareProgress } from './prepare';
-import { soundCopy } from './sound';
+import { soundCopy, soundEncode } from './sound';
 import { cast, session } from './state.svelte';
 
 /**
@@ -67,9 +67,11 @@ export async function prepareAirPlayCopy(src: string, track?: Track): Promise<st
   // it, and the file's own first stream is re-encoded.
   if (soundOnly(player)) {
     const sound = track ?? (player.tracksOf === player.filePath ? audio : undefined);
-    // With no track, the decoder still knows the codec (a FLAC stays lossless in its copy).
-    const codec = sound?.codec || ((await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '');
-    return prepareSound(src, soundCopy(codec, 'airplay'), sound ?? null);
+    if (sound) return prepareSound(src, soundCopy(sound.codec ?? '', 'airplay'), sound);
+    // With no track, the decoder's codec may be of a track other than the first: a guess that only
+    // chooses lossless or not for a re-encode, never a copy (`soundEncode`).
+    const guess = (await getProperty('audio-codec-name', 'string').catch(() => null)) ?? '';
+    return prepareSound(src, soundEncode(guess, 'airplay'), null);
   }
   const source = audio ? airplayAudioSource(audio, player.audioTracks) : null;
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';

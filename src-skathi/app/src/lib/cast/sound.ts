@@ -106,6 +106,15 @@ export function soundCopy(codec: string, receiver: SoundReceiver, rate = 0): Sou
   return { ext: 'm4a', codec: 'aac' };
 }
 
+/// A re-encode of a stream whose codec is only a guess (the decoder's, with no track list to say
+/// which stream it is): never a copy, which would carry whatever the stream really is; lossless
+/// to lossless when the guess is, AAC otherwise — under the rate filter either way.
+export function soundEncode(guess: string, receiver: SoundReceiver): SoundShape {
+  const c = guess.toLowerCase();
+  if (c && lossless(c)) return receiver === 'cast' ? { ext: 'flac', codec: 'flac' } : { ext: 'm4a', codec: 'alac' };
+  return { ext: 'm4a', codec: 'aac' };
+}
+
 /// The shape as the issue report says it: "copied into FLAC", "AAC in M4A".
 export function soundText(shape: SoundShape): string {
   return shape.codec === 'copy' ? `copied into ${shape.ext}` : `${shape.codec} in ${shape.ext}`;

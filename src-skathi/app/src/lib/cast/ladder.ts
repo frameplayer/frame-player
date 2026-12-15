@@ -15,7 +15,7 @@ import { IS_MAC } from '../platform';
 import { parseTorrentUrl } from '../source';
 import { codecName, pictureLimit, type PictureLimit } from './conversion';
 import { extensionOf } from './devices';
-import { soundCopy, soundPlan, type SoundReceiver } from './sound';
+import { soundCopy, soundEncode, soundPlan, type SoundReceiver } from './sound';
 import { cast, type CastVerdict } from './state.svelte';
 
 /// Containers the receiver takes as-is over HTTP.
@@ -99,7 +99,14 @@ function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver, fil
   const first = ours ? player.audioTracks.find((tr) => !tr.external) : undefined;
   const another = !!selected && (selected.external || selected.id !== first?.id);
   const rate = selected?.sampleRate ?? 0;
-  const sound = another ? soundCopy(codec, receiver, rate) : soundPlan(codec, ext, receiver, rate);
+  // With no list, what the decoder says is of the track mpv picked, which need not be the first —
+  // the one a copy or the receiver would take. So nothing is sent or copied on its word: the first
+  // stream is re-encoded under the rate filter (`soundEncode`), the guess only choosing lossless.
+  const sound = !ours
+    ? soundEncode(decoder, receiver)
+    : another
+      ? soundCopy(codec, receiver, rate)
+      : soundPlan(codec, ext, receiver, rate);
   return sound
     ? { kind: 'prepare', transcodeAudio: sound.codec !== 'copy', sound, track: selected ?? null }
     : { kind: 'direct', transcodeAudio: false };

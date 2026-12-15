@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { soundCopy, soundPlan } from './sound';
+import { soundCopy, soundEncode, soundPlan } from './sound';
 
 describe('soundPlan', () => {
   it('sends what the receiver plays as it is', () => {
@@ -57,5 +57,14 @@ describe('soundCopy', () => {
   it('makes a copy even of a file that would play as it is', () => {
     expect(soundCopy('aac', 'cast')).toEqual({ ext: 'm4a', codec: 'copy' });
     expect(soundCopy('mp3', 'airplay')).toEqual({ ext: 'mp3', codec: 'copy' });
+  });
+});
+
+describe('soundEncode', () => {
+  it('never copies on a guess: lossless to lossless, anything else to AAC', () => {
+    expect(soundEncode('flac', 'cast')).toEqual({ ext: 'flac', codec: 'flac' });
+    expect(soundEncode('alac', 'airplay')).toEqual({ ext: 'm4a', codec: 'alac' });
+    expect(soundEncode('aac', 'cast')).toEqual({ ext: 'm4a', codec: 'aac' });
+    expect(soundEncode('', 'airplay')).toEqual({ ext: 'm4a', codec: 'aac' });
   });
 });
