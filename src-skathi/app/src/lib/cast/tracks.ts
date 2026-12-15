@@ -1,6 +1,6 @@
 /** A track picked in the player while a television plays: each transport answers it its own way. */
 
-import { castForgetPrepared, castLoad, dlnaLoad } from '$host/cast';
+import { castLoad, dlnaLoad } from '$host/cast';
 
 import { isTextSub } from '../airplay-choice';
 import { isPrivatePath } from '../history.svelte';
@@ -12,7 +12,7 @@ import { dlnaRefusal, loadSuperseded } from './devices';
 import { endCast } from './handback';
 import { convertAudioIndex } from './conversion';
 import { CAST_AUDIO_COPY } from './ladder';
-import { copyIsPrivate, dropPrepared, prepareForCast, prepareHls, prepareSound } from './prepare';
+import { copyIsPrivate, dropPrepared, prepareForCast, prepareHls, prepareSound, recordPrepared } from './prepare';
 import { soundCopy } from './sound';
 import { noteMime, noteRefusal } from './record';
 import { restartConversion } from './session';
@@ -69,7 +69,6 @@ export async function castSwitchAudio(track: Track): Promise<void> {
   const audioIndex = Math.max(0, player.audioTracks.indexOf(track));
   const channels = track.channels ?? 6;
   const hidden = isPrivatePath(src);
-  const previous = session.preparedPath;
   // The session this switch belongs to, and what its receiver was told the film is called: a session
   // that ended or was replaced while the copy was made gets nothing of it.
   const mine = session.attempt;
@@ -106,20 +105,13 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     }
     // Another session took over while the copy was loaded: the copy is not this one's to record, and
     // a private one is let go now rather than left behind.
-    if (session.attempt !== mine) {
+    if (!cast.active || session.attempt !== mine) {
       if (progressive) dropPrepared(prepared, hidden);
       return;
     }
-    if (!session.sessionHls) {
-      const previousHidden = session.preparedHidden;
-      session.preparedPath = prepared;
-      session.preparedHidden = secret;
-      // The variant just replaced must not linger for a private file; a public
-      // one stays cached for switching back.
-      if ((hidden || previousHidden) && previous && previous !== prepared) {
-        void castForgetPrepared({ path: previous }).catch(() => {});
-      }
-    }
+    // The predecessor is read now, at the commit, not before the waits: a switch that overlapped
+    // this one may have recorded its own copy since. A private one it replaces is let go.
+    if (progressive) recordPrepared(prepared, hidden);
     showOsd(track.parts ?? track.label);
   } catch (e) {
     console.warn('castSwitchAudio failed:', e);

@@ -278,7 +278,7 @@ export async function castCurrentFile(
       if (progressive && castPath !== src) dropPrepared(castPath, hidden);
       return false;
     }
-    if (!session.sessionHls) recordPrepared(castPath, hidden);
+    if (progressive) recordPrepared(castPath, hidden);
   }
 
   // The remote takes over: local playback stands down but keeps the file, so
