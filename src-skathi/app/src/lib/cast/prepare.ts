@@ -77,7 +77,9 @@ export async function prepareForCast(
  */
 export async function prepareSound(path: string, sound: SoundShape, track?: Track): Promise<string> {
   const audio = track ?? player.audioTracks.find((tr) => tr.selected) ?? player.audioTracks[0];
-  const external = audio?.external && audio.path ? audio.path : null;
+  // An external track without its file cannot be prepared: the file mpv opened would give another.
+  if (audio?.external && !audio.path) throw new Error('external track without a path');
+  const external = audio?.external ? audio.path : null;
   // By id, not by identity: the track may come from a list mpv has replaced since (a plan made
   // before the viewer picked another).
   const index = audio && !audio.external ? Math.max(0, player.audioTracks.filter((tr) => !tr.external).findIndex((tr) => tr.id === audio.id)) : 0;
