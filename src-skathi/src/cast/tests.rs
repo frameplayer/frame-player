@@ -336,6 +336,23 @@ async fn a_torrent_supersedes_an_older_local_load() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A disconnect while a torrent is still on its way supersedes it: no listener and no file are left
+/// behind after the session.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disconnect_supersedes_a_torrent_on_its_way() {
+    let service = CastService::with_cache(scratch("torrent-disconnect"));
+    let turn = service.load_turn.lock().await;
+    let torrent = {
+        let svc = service.clone();
+        tokio::spawn(async move { serve_torrent(&svc, "ab".repeat(20), 0, "film.mkv".into(), "127.0.0.1".into(), false).await })
+    };
+    wait_for("the torrent's number", 10, || service.loads.load(Ordering::SeqCst) == 1).await;
+    disconnect(&service);
+    drop(turn);
+    assert_eq!(torrent.await.unwrap().unwrap_err(), SUPERSEDED);
+    assert!(service.lock().server.is_none(), "a listener outlived the session");
+}
+
 /// A load waiting for the turn takes its listener only once it has it: the load ahead may let go of
 /// the listener on its way out, and a URL taken before that would name one that is stopped.
 #[tokio::test(flavor = "multi_thread")]

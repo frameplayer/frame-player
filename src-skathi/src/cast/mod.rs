@@ -507,6 +507,15 @@ pub async fn serve_torrent(
     let url_name = if hidden { util::private_url_name(&token, &name) } else { urlencode(&name) };
     let url = format!("http://{}/c/{token}/{url_name}", std::net::SocketAddr::new(ip, port));
     {
+        // Under the service's lock, where a disconnect supersedes it: the listener is still the
+        // installed one and this is still the newest load, or nothing is registered.
+        let inner = service.lock();
+        if !service.newest_load(ticket) {
+            return Err(SUPERSEDED.into());
+        }
+        if !inner.server.as_ref().is_some_and(|s| Arc::ptr_eq(&s.shared, &shared)) {
+            return Err("canceled".into());
+        }
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         *reg = Some(Registered {
             token,
@@ -578,6 +587,9 @@ pub fn disconnect(service: &Arc<CastService>) -> f64 {
 fn end_session(service: &Arc<CastService>) -> (f64, Option<crate::net_runtime::JoinHandle<()>>) {
     let (session, server) = {
         let mut inner = service.lock();
+        // Every load still on its way is superseded, under the lock its listener is committed and a
+        // torrent registered under: none of them installs a listener or a file after the session.
+        service.begin_load();
         (inner.session.take(), inner.server.take())
     };
     let mut last = 0.0;
