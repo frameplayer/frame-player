@@ -1047,7 +1047,8 @@ pub fn clear_cache(service: &Arc<CastService>) -> u64 {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if keep.contains(&path) {
+        // The players' lock: deleting it would let the next start take another one and sweep.
+        if keep.contains(&path) || entry.file_name() == INSTANCE_LOCK {
             continue;
         }
         if path.is_dir() {
@@ -1183,6 +1184,9 @@ pub fn retry_forgotten(service: &Arc<CastService>) {
     }
 }
 
+/// The file every player holds a shared lock on (`sweep_private`).
+const INSTANCE_LOCK: &str = ".instance";
+
 /// At start: the private copies' folder and the converted subtitles a previous run left are
 /// deleted whole. Nothing is served yet, and no prepare has run.
 ///
@@ -1199,7 +1203,7 @@ pub fn retry_forgotten(service: &Arc<CastService>) {
 pub(crate) fn sweep_private(service: &CastService) -> bool {
     let dir = service.cache_dir();
     let _ = std::fs::create_dir_all(&dir);
-    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(".instance"));
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(INSTANCE_LOCK));
     let alone = match &lock {
         Ok(file) => match file.try_lock() {
             Ok(()) => true,

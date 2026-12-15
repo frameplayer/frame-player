@@ -845,7 +845,15 @@ fn a_start_beside_a_live_player_does_not_sweep() {
     assert!(live.is_file(), "a second player deleted a live player's copy");
 
     drop(second);
+    // Clearing the cache keeps the lock: the next start must still see the live player.
+    std::fs::write(cache.join("bbbb.mp4"), b"copy").unwrap();
+    clear_cache(&first);
+    assert!(cache.join(".instance").is_file());
+    let second = CastService::with_cache(cache.clone());
+    assert!(!sweep_private(&second));
+    drop(second);
     drop(first);
+
     let third = CastService::with_cache(cache.clone());
     assert!(sweep_private(&third));
     assert!(!live.exists());

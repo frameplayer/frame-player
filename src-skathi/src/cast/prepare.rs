@@ -195,7 +195,8 @@ pub(super) fn prune_cast_cache(dir: &std::path::Path, keep: &std::path::Path, ca
         .into_iter()
         .filter_map(|e| {
             let p = e.path();
-            if !p.is_file() || p == keep {
+            // A dot-file is the cache's own (the players' `.instance` lock), never a copy.
+            if !p.is_file() || p == keep || e.file_name().to_string_lossy().starts_with('.') {
                 return None;
             }
             let m = e.metadata().ok()?;
