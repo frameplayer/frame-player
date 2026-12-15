@@ -33,6 +33,11 @@ export function castRefusesAudio(track: Track): boolean {
  * runs, and flipping to 'preparing' would hand the whole UI back to the paused
  * local player mid-cast.
  */
+/// The audio switches' loads asked of the host, counted: see `castSwitchAudio`.
+let audioLoads = 0;
+/// The copy the last of them carried.
+let lastLoaded: string | null = null;
+
 export async function castSwitchAudio(track: Track): Promise<void> {
   const src = session.castSrcPath;
   if (!cast.remote || !src) return;
@@ -83,6 +88,8 @@ export async function castSwitchAudio(track: Track): Promise<void> {
   const progressive = !session.sessionHls;
   // The copy made, until the session records it: a load that fails or is overtaken lets it go.
   let made: string | null = null;
+  // This switch's place among the loads asked of the host, once it asks for one.
+  let load = 0;
   try {
     // The switch follows the session's transport: an HLS session gets a fresh
     // rendition (the displaced session dir is cleaned by cast_load Rust-side),
@@ -97,6 +104,10 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       if (progressive) releasePrepared(prepared, hidden);
       return;
     }
+    // Loads go to the host in this order, and the host registers the last one asked for; their
+    // answers may come back in another. Only the last one asked for is what the television plays.
+    load = ++audioLoads;
+    lastLoaded = prepared;
     await castLoad({
       path: prepared,
       position: cast.time,
@@ -104,10 +115,12 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       hidden,
       hls: session.sessionHls,
     });
-    // Another session took over while the copy was loaded: the copy is not this one's to record, and
-    // a private one is let go now rather than left behind.
-    if (session.attempt !== mine) {
-      if (progressive) releasePrepared(prepared, hidden);
+    // Another session took over while the copy was loaded, or a later pick's load was asked for
+    // after this one: the copy is not this one's to record — the later load replaced it on the
+    // server — and a private one is let go now rather than left behind.
+    if (session.attempt !== mine || load !== audioLoads) {
+      // …unless the later load is of this same copy (the same track picked again).
+      if (progressive && !(load !== audioLoads && prepared === lastLoaded)) releasePrepared(prepared, hidden);
       return;
     }
     if (progressive) {
@@ -125,8 +138,8 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     if (session.trackPick === pick) showOsd(track.parts ?? track.label);
   } catch (e) {
     console.warn('castSwitchAudio failed:', e);
-    // A copy the television never took is nobody's.
-    if (made) releasePrepared(made, hidden);
+    // A copy the television never took is nobody's — unless a later load carries the same one.
+    if (made && !(load !== audioLoads && made === lastLoaded)) releasePrepared(made, hidden);
     if (!current() || loadSuperseded(String(e))) return;
     // The session survives on the old track; the popup must still be replaced.
     showOsd(t('cast.prepare_failed'));

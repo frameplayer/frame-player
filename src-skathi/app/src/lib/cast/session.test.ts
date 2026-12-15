@@ -1478,3 +1478,37 @@ describe('a file’s extension', () => {
     expect(extensionOf('http://127.0.0.1:1/t/film.mkv?x=1#t=3')).toBe('mkv');
   });
 });
+
+describe('audio switches whose loads answer out of order', () => {
+  it('the later load stays recorded, and its copy is not let go by the earlier answer', async () => {
+    history.prefs = { enabled: true, excluded: ['/f'] };
+    try {
+      player.filePath = '/f/film.mp4';
+      props['video-format'] = 'h264';
+      expect(await castCurrentFile(chromecast)).toBe(true);
+      session.castSrcPath = '/f/film.mkv';
+      session.sessionHls = null;
+      player.audioTracks = [track(1, 'A'), track(2, 'B')];
+      vi.mocked(hostCast.castPrepare).mockResolvedValueOnce('/c/a.mp4').mockResolvedValueOnce('/c/b.mp4');
+      let loadA!: () => void;
+      let loadB!: () => void;
+      vi.mocked(hostCast.castLoad)
+        .mockImplementationOnce(() => new Promise<void>((r) => (loadA = () => r())))
+        .mockImplementationOnce(() => new Promise<void>((r) => (loadB = () => r())));
+      vi.mocked(hostCast.castForgetPrepared).mockClear();
+      const a = castSwitchAudio(player.audioTracks[0]);
+      await settle();
+      const b = castSwitchAudio(player.audioTracks[1]);
+      await settle();
+      loadB();
+      await b;
+      loadA();
+      await a;
+      expect(session.preparedPath).toBe('/c/b.mp4');
+      expect(hostCast.castForgetPrepared).not.toHaveBeenCalledWith({ path: '/c/b.mp4' });
+      expect(hostCast.castForgetPrepared).toHaveBeenCalledWith({ path: '/c/a.mp4' });
+    } finally {
+      history.prefs = { enabled: true, excluded: [] };
+    }
+  });
+});
