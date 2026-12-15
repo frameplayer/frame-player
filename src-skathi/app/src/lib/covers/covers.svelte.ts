@@ -87,13 +87,12 @@ export function subjectOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): Su
   // A torrent's file is the whole torrent's title only where its release speaks for every file
   // (`torrentFileScope`): a pack's files are looked up one by one, by their own names.
   const inTorrent = hash ? torrentFileScope(item.id, known, parsed) : null;
-  const scope = inTorrent
-    ? inTorrent.whole
-      ? torrentFolderKey(hash!) + (inTorrent.series ? `\n${inTorrent.series}` : '')
-      : item.id
-    : scopeOf(item, parsed, folders);
-  // A local file whose name reads differently now keeps what was stored about it (`adoptFormer`).
-  const former = hash ? scope : scopeOf(item, parseName(name, folders, { formerYears: true }), folders);
+  const scopeFor = (p: ParsedName | null, t: typeof inTorrent) =>
+    t ? (t.whole ? torrentFolderKey(hash!) + (t.series ? `\n${t.series}` : '') : item.id) : scopeOf(item, p, folders);
+  const scope = scopeFor(parsed, inTorrent);
+  // A file whose name reads differently now keeps what was stored about it (`adoptFormer`).
+  const was = parseName(name, folders, { formerYears: true });
+  const former = scopeFor(was, hash ? torrentFileScope(item.id, known, was, true) : null);
   adoptFormer(scope, former);
   return {
     scope,

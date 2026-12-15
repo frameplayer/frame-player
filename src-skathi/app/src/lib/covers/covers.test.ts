@@ -296,14 +296,49 @@ describe('a name read differently now', () => {
     expect(readCovers()).toEqual({ [off]: { ts: 1, state: 'off' } });
   });
 
-  it('moves nothing over an entry the new title already has', () => {
+  it('keeps the former place’s "Don’t look up" over an entry the new title has, and "Look up again" takes it', async () => {
     const path = '/Videos/The Mentalist 2008-2015/s01e01.mkv';
     const former = '/videos/the mentalist 2008-2015\nthe mentalist 2008';
     const scope = '/videos/the mentalist 2008-2015\nthe mentalist';
-    const both = { [former]: { ts: 1, state: 'off' }, [scope]: { ts: 2, state: 'none', pv: 1 } };
-    localStorage.setItem('frameplayer.covers', JSON.stringify(both));
+    const item = { id: path, path, dur: 2700 };
+    localStorage.setItem(
+      'frameplayer.covers',
+      JSON.stringify({ [former]: { ts: 1, state: 'off', rejected: ['tv:7'] }, [scope]: { ts: 2, state: 'none', pv: 1, rejected: ['tv:8'] } }),
+    );
+    const s = covers.subjectOfItem(item);
+    expect(Object.keys(readCovers())).toEqual([scope]);
+    expect(readCovers()[scope]).toMatchObject({ state: 'off', rejected: ['tv:8', 'tv:7'] });
+    search.mockResolvedValue({ results: [] } as never);
+    covers.lookAgain(s);
+    await settle();
+    expect(search).toHaveBeenCalled();
+    expect(readCovers()[former]).toBeUndefined();
+  });
+
+  it('keeps a torrent file’s "Don’t look up" when its name now reads as a series', async () => {
+    const id = 'torrent:0123456789abcdef0123456789abcdef01234567/3';
+    const item = { id, path: 'The.Mentalist.2008-2015.Complete.1080p.mkv', dur: 2700 };
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [id]: { ts: 1, state: 'off' } }));
+    const s = covers.subjectOfItem(item);
+    expect(s.scope).not.toBe(id);
+    expect(readCovers()).toEqual({ [s.scope]: { ts: 1, state: 'off' } });
+    h.recent.push(item);
+    covers.backfillCovers();
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('moves an entry at the store’s limit without losing another', () => {
+    const path = '/Videos/The Mentalist 2008-2015/s01e01.mkv';
+    const former = '/videos/the mentalist 2008-2015\nthe mentalist 2008';
+    const full: Record<string, object> = { [former]: { ts: 5, state: 'off' } };
+    for (let i = 0; i < 599; i++) full[`/f/${i}.mkv`] = { ts: i === 0 ? 1 : 10 + i, state: 'none', pv: 1 };
+    localStorage.setItem('frameplayer.covers', JSON.stringify(full));
     covers.subjectOfItem({ id: path, path, dur: 2700 });
-    expect(JSON.parse(localStorage.getItem('frameplayer.covers')!)).toEqual(both);
+    const kept = readCovers();
+    expect(Object.keys(kept)).toHaveLength(600);
+    expect(kept['/f/0.mkv']).toBeDefined();
+    expect(kept['/videos/the mentalist 2008-2015\nthe mentalist']).toMatchObject({ state: 'off' });
   });
 });
 

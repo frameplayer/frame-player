@@ -35,6 +35,8 @@ export function torrentFileScope(
   id: string,
   known: TorrentKnown | null | undefined,
   parsed: ParsedName | null,
+  /// The torrent's own name read as `parsed` was (`formerYears`, `parseName`).
+  formerYears = false,
 ): { whole: boolean; origin: RememberedTorrent['origin']; series: string | null } {
   if (recentFilm(id, () => known) !== null) return { whole: true, origin: known?.origin, series: null };
   if (known && filmOf({ known: known as RememberedTorrent })) {
@@ -46,7 +48,7 @@ export function torrentFileScope(
     return { whole: false, origin: undefined, series: null };
   }
   if (parsed?.tv) {
-    const own = known?.name ? parseName(known.name, [], { bare: true }) : null;
+    const own = known?.name ? parseName(known.name, [], { bare: true, formerYears }) : null;
     return { whole: true, origin: undefined, series: own && sameTitle(own.title, parsed.title) ? null : foldName(parsed.title) };
   }
   return { whole: known?.videos === 1, origin: undefined, series: null };
