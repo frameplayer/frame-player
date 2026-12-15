@@ -378,10 +378,7 @@ export function onVideoClick(e: MouseEvent) {
   }
   if (playback.remote) {
     clearCastClick();
-    castClickTimer = setTimeout(() => {
-      castClickTimer = null;
-      togglePause();
-    }, doubleClickMs);
+    castClickTimer = setTimeout(castClickDone, doubleClickMs);
     return;
   }
   togglePause();
@@ -407,10 +404,15 @@ export function onCastScreenClick(e: MouseEvent) {
     return;
   }
   clearCastClick();
-  castClickTimer = setTimeout(() => {
-    castClickTimer = null;
-    togglePause();
-  }, doubleClickMs);
+  castClickTimer = setTimeout(castClickDone, doubleClickMs);
+}
+
+/// A click on the television's picture, once no second click made it a double: the television's
+/// pause — and nothing once the cast has ended meanwhile (Continue here, a handback quicker than
+/// the double-click interval), when it would pause the film just handed back.
+function castClickDone() {
+  castClickTimer = null;
+  if (playback.remote) togglePause();
 }
 
 export function clearCastClick() {

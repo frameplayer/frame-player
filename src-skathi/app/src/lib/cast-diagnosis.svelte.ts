@@ -19,7 +19,13 @@ class CastDiagnosis {
 
 export const diag = new CastDiagnosis();
 
+/// The check the dialog shows, by number: one started for another television since (its dialog
+/// closed, another opened) owns the lines and the busy mark, and an earlier one finishing late
+/// touches neither.
+let request = 0;
+
 export async function runDiagnosis(device: TvDevice) {
+  const mine = ++request;
   diag.busy = device.key;
   diag.device = device;
   diag.lines = [];
@@ -28,9 +34,10 @@ export async function runDiagnosis(device: TvDevice) {
   // visible for that long reads as a button that did nothing.
   diag.open = true;
   try {
-    diag.lines = await diagnoseDevice(device);
+    const lines = await diagnoseDevice(device);
+    if (mine === request) diag.lines = lines;
   } finally {
-    diag.busy = null;
+    if (mine === request) diag.busy = null;
   }
 }
 

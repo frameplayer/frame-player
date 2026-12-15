@@ -147,7 +147,9 @@
               data-tip={t('cast.looking_for_transports')}
               aria-label={t('cast.looking_for_transports')}
             ><span class="tv-sweep-ring" {@attach spin}></span></div>
-          {:else if device.cast && device.dlna}
+          {:else}
+            <!-- Every row has one: the device check is behind it, whatever reaches the set; the
+                 transport choice inside is only for a set both reach. -->
             <button
               class="tv-gear"
               class:open={tvSettingsFor === device.key}
@@ -172,6 +174,7 @@
                  when the choice is not the problem. The check used to sit
                  between the control and its own hint, which split one
                  thought in half. -->
+            {#if device.cast && device.dlna}
             <div class="tv-block">
               <div class="tv-settings-label">{t('cast.transport')}</div>
               <div class="segmented">
@@ -195,6 +198,7 @@
                 {/if}
               </div>
             </div>
+            {/if}
             <!-- The row says what the button is FOR. "Проверить устройство"
                  on its own is a button whose purpose a viewer has to guess;
                  the question in front of it is the whole affordance, and the
@@ -513,6 +517,13 @@
     gap: 10px;
     padding-top: 10px;
     border-top: 1px solid var(--line);
+  }
+
+  /* A set one protocol reaches has no transport to choose: the check is all the panel holds, and a
+     hairline with nothing above it separates nothing. */
+  .tv-block.tv-trouble:first-child {
+    padding-top: 0;
+    border-top: none;
   }
 
   .tv-trouble-q {

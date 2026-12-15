@@ -45,6 +45,21 @@
   let { device, reason, subtitles, ownAudio, onPickAudio, onAnswer, kind }: Props = $props();
 
   let remember = $state<ConvertScope | null>(null);
+  let group = $state<HTMLElement | null>(null);
+
+  /// The arrows move the choice along the pills and focus with it, as a radio group's do — and stop
+  /// there, or the player's seek on the same keys would act behind the dialog.
+  function onScopeKey(e: KeyboardEvent) {
+    const by = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.code];
+    const values = scopes.map(([value]) => value);
+    const at = values.indexOf(remember);
+    const to = e.code === 'Home' ? 0 : e.code === 'End' ? values.length - 1 : by ? (at + by + values.length) % values.length : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    remember = values[to];
+    group?.querySelectorAll<HTMLElement>('[role=radio]')[to]?.focus();
+  }
   const scopes = $derived<[ConvertScope | null, string][]>([
     [null, t('cast.convert_scope_ask')],
     ...(kind === null ? [] : [['kind', t('cast.convert_scope_kind')] as [ConvertScope, string]]),
@@ -68,13 +83,15 @@
   <div class="note wait"><Glyph name="warn" />{t('cast.convert_cost')}</div>
   <div class="convert-remember">
     <div class="convert-remember-label" id="convert-remember-label">{t('cast.convert_remember')}</div>
-    <div class="segmented" role="radiogroup" aria-labelledby="convert-remember-label">
+    <!-- svelte-ignore a11y_interactive_supports_focus -->
+    <div class="segmented" role="radiogroup" aria-labelledby="convert-remember-label" bind:this={group} onkeydown={onScopeKey}>
       {#each scopes as [value, label] (value ?? 'ask')}
         <button
           class="segopt"
           class:sel={remember === value}
           role="radio"
           aria-checked={remember === value}
+          tabindex={remember === value ? 0 : -1}
           onclick={() => (remember = value)}
         >{label}</button>
       {/each}

@@ -30,8 +30,14 @@ const REBUILD_AFTER_EMPTY_POLLS = 9;
 
 let deviceTimer: ReturnType<typeof setInterval> | null = null;
 
+/// The search under way, by number: the menu closing ends it (`stopCastDiscovery`), and a poll or a
+/// deadline of a search already ended writes nothing and restarts nothing — not over a search the
+/// menu opened again since.
+let search = 0;
+
 export function startCastDiscovery() {
   if (devicetimerRunning()) return;
+  const mine = ++search;
   cast.discovering = true;
   emptyPolls = 0;
   cast.rebuilds = 0;
@@ -47,7 +53,9 @@ export function startCastDiscovery() {
   if (IS_MAC) void airplayDetect({ on: true }).catch(() => {});
   // Cleared by the first sweep that finds anything, or by this deadline — a
   // spinner that never stops is worse than one that gives up.
-  setTimeout(() => (cast.dlnaSweeping = false), DLNA_SWEEP_MS);
+  setTimeout(() => {
+    if (search === mine) cast.dlnaSweeping = false;
+  }, DLNA_SWEEP_MS);
   void refreshCastPlan();
   const pull = async () => {
     const [castList, dlnaList, airplayRoutes] = await Promise.all([
@@ -55,6 +63,7 @@ export function startCastDiscovery() {
       dlnaDevices().catch(() => []),
       IS_MAC ? airplayRoutesHost().catch(() => false) : false,
     ]);
+    if (search !== mine) return;
     cast.devices = castList;
     cast.dlnaDevices = dlnaList;
     cast.airplayRoutes = airplayRoutes;
@@ -63,7 +72,7 @@ export function startCastDiscovery() {
     if (castList.length || dlnaList.length) {
       emptyPolls = 0;
     } else if (++emptyPolls >= REBUILD_AFTER_EMPTY_POLLS) {
-      void rebuildDiscovery();
+      void rebuildDiscovery(mine);
     }
     // Only while the source is a torrent still downloading: it is the one plan
     // that changes under the panel, and re-reading it for a plain file would be
@@ -76,10 +85,12 @@ export function startCastDiscovery() {
 
 /// Tear Cast discovery down and start it again. Cheap: one mDNS daemon. DLNA
 /// is left running — see `REBUILD_AFTER_EMPTY_POLLS`.
-async function rebuildDiscovery() {
+async function rebuildDiscovery(mine: number) {
   emptyPolls = 0;
   cast.rebuilds++;
   await castDiscoverStop().catch(() => {});
+  // The menu closed meanwhile: its stop is the last word, and nothing is started behind it.
+  if (search !== mine) return;
   await castDiscoverStart({ hints: loadHosts() }).catch(() => {});
 }
 
@@ -128,6 +139,7 @@ function devicetimerRunning(): boolean {
 }
 
 export function stopCastDiscovery() {
+  search++;
   if (deviceTimer !== null) {
     clearInterval(deviceTimer);
     deviceTimer = null;

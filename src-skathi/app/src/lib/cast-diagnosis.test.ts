@@ -19,6 +19,7 @@ vi.mock('$host/cast', async (orig) => ({
 }));
 
 import { diagnoseDevice } from './cast/diagnosis';
+import { diag, runDiagnosis } from './cast-diagnosis.svelte';
 import type { TvDevice } from './cast/state.svelte';
 
 const samsung: TvDevice = {
@@ -76,5 +77,25 @@ describe('mimeAdvertised', () => {
     expect(mimeAdvertised(['video/x-divx'], 'divx')).toBe('video/x-divx');
     expect(mimeAdvertised(['video/avi'], 'divx')).toBe('video/avi');
     expect(mimeAdvertised(['video/mp4'], 'divx')).toBeNull();
+  });
+});
+
+describe('the dialog', () => {
+  it('shows the check of the television it was opened for, not an earlier one finishing late', async () => {
+    const other: TvDevice = { ...samsung, key: 'other', name: 'Other' };
+    const { castDiagnose } = await import('$host/cast');
+    let first!: (lines: typeof answer) => void;
+    vi.mocked(castDiagnose).mockImplementationOnce(() => new Promise((r) => (first = r as never)));
+    const a = runDiagnosis(samsung);
+    answer = [{ id: 'subnet', state: 'ok', detail: 'the second' }];
+    const b = runDiagnosis(other);
+    await b;
+    expect(diag.busy).toBeNull();
+    const shown = diag.lines;
+    first([{ id: 'subnet', state: 'fail', detail: 'the first' }]);
+    await a;
+    expect(diag.device?.key).toBe('other');
+    expect(diag.lines).toBe(shown);
+    expect(diag.busy).toBeNull();
   });
 });
