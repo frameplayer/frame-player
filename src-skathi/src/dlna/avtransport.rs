@@ -92,6 +92,11 @@ enum PlayOutcome {
     Lost,
 }
 
+/// Whether a `GetTransportInfo` answer says the renderer gave up on the stream.
+pub(super) fn errored(info: &str) -> bool {
+    tag(info, "CurrentTransportStatus").is_some_and(|s| s.eq_ignore_ascii_case("ERROR_OCCURRED"))
+}
+
 fn play_outcome(playing: bool, starting: bool, heard: bool) -> PlayOutcome {
     if playing {
         PlayOutcome::Started
@@ -137,14 +142,18 @@ pub(super) async fn load_url(
         }
         session.state.clone()
     };
+    // What belongs to the film goes with it: a load on a session that already played one (the next
+    // episode) must not inherit its playback, its paused seek, its held state or its length. What
+    // belongs to the renderer stays: the seek unit it answered to and what it says of its volume.
     set_state(&state, |s| {
         s.state = "loading".into();
         s.error = None;
         s.time = position;
         s.reported_at = None;
-        if let Some(d) = duration {
-            s.duration = d;
-        }
+        s.duration = duration.unwrap_or(0.0);
+        s.saw_playing = false;
+        s.seek_target = None;
+        s.settle_until = None;
     });
 
     let client = http();
@@ -245,6 +254,15 @@ pub(super) async fn load_url(
         };
         lost = info.as_ref().err().filter(|_| !heard).cloned();
         if let Ok(info) = info {
+            // The device saying outright that it could not take the stream — no reason to spend
+            // the rest of the budget asking again. Read before the state: a renderer reports it in
+            // the same breath as `PLAYING` or `STOPPED` (see the poll in mod.rs), and an earlier
+            // `TRANSITIONING` was a television preparing for a stream it has since given up on.
+            if errored(&info) {
+                refusal = Some("renderer reported ERROR_OCCURRED".into());
+                starting = false;
+                break;
+            }
             match tag(&info, "CurrentTransportState").unwrap_or("") {
                 "PLAYING" => {
                     playing = true;
@@ -252,14 +270,6 @@ pub(super) async fn load_url(
                 }
                 "TRANSITIONING" => starting = true,
                 _ => {}
-            }
-            // The device saying outright that it could not take the stream —
-            // no reason to spend the rest of the budget asking again.
-            if tag(&info, "CurrentTransportStatus")
-                .is_some_and(|s| s.eq_ignore_ascii_case("ERROR_OCCURRED"))
-            {
-                refusal = Some("renderer reported ERROR_OCCURRED".into());
-                break;
             }
         }
         if std::time::Instant::now() >= deadline {
@@ -301,6 +311,10 @@ pub(super) async fn load_url(
             return Err(e);
         }
         let _ = seek_to(client, control, &state, position).await;
+        // A newer load or a disconnect asked for while the seek was on the wire owns the state.
+        if let Some(e) = superseded() {
+            return Err(e);
+        }
     }
     // **Not "playing" — "buffering".** A renderer accepting `Play` says nothing
     // about it managing to decode what it fetched, and claiming playback here

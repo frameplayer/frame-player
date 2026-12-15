@@ -605,3 +605,85 @@ async fn a_disconnect_ends_a_load_still_retrying_play() {
     assert_eq!(commands, ["Stop", "SetAVTransportURI", "Play", "Stop"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `ERROR_OCCURRED` is a failed load whatever state it comes with: after a `TRANSITIONING` while
+/// `Play` is refused, the load is refused; in the same breath as `PLAYING`, the poll says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renderer_that_gives_up_fails_the_load() {
+    let dir = scratch("dlna-gives-up");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let cast = CastService::with_cache(dir.join("cache"));
+
+    let refusing = fake::start(Habits { play_refusals: 5, gives_up: true, ..Default::default() }).await;
+    let service = Arc::new(DlnaService::default());
+    connect(&service, refusing.device()).unwrap();
+    let err = load(&service, &cast, film.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap_err();
+    assert!(err.starts_with("refused:play:video/mp4:"), "{err}");
+    assert_eq!(status(&service, &cast).error.as_deref(), Some("load_failed"));
+    disconnect(&service, &cast).await.unwrap();
+
+    let playing = fake::start(Habits { gives_up: true, ..Default::default() }).await;
+    let service = Arc::new(DlnaService::default());
+    connect(&service, playing.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, &cast, "error").await;
+    assert_eq!(status(&service, &cast).error.as_deref(), Some("load_failed"));
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The next film on the same session starts clean: nothing of the last one's paused seek, held
+/// state or length; the renderer's seek unit stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_load_forgets_the_first_film() {
+    let dir = scratch("dlna-second-load");
+    let (first, second) = (dir.join("first.mp4"), dir.join("second.mp4"));
+    blob(&first, 1000);
+    blob(&second, 1000);
+    let tv = fake::start(Habits::default()).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, first.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, &cast, "playing").await;
+    let state = service.inner.lock().unwrap().session.as_ref().unwrap().state.clone();
+    {
+        let mut s = state.lock().unwrap();
+        s.duration = 5400.0;
+        s.seek_target = Some((3000.0, std::time::Instant::now() + Duration::from_secs(120)));
+        s.settle_until = Some(std::time::Instant::now() + Duration::from_secs(120));
+        s.seek_unit = Some("ABS_TIME");
+        assert!(s.saw_playing);
+    }
+    load(&service, &cast, second.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap();
+    {
+        let s = state.lock().unwrap();
+        // `saw_playing` is not asked here: the poll may already have seen the second film play.
+        assert!(s.seek_target.is_none() && s.settle_until.is_none());
+        assert_eq!(s.duration, 0.0);
+        assert_eq!(s.seek_unit, Some("ABS_TIME"));
+    }
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A paused seek the renderer refused holds nothing: the next report puts the knob back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_paused_seek_is_not_held() {
+    let dir = scratch("dlna-refused-seek");
+    let film = dir.join("film.mp4");
+    blob(&film, 1000);
+    let tv = fake::start(Habits { no_seek: true, ..Default::default() }).await;
+    let (service, cast) = (Arc::new(DlnaService::default()), CastService::with_cache(dir.join("cache")));
+    connect(&service, tv.device()).unwrap();
+    load(&service, &cast, film.to_string_lossy().into_owned(), 0.0, None, false, None).await.unwrap();
+    state_is(&service, &cast, "playing").await;
+    control(&service, "pause".into(), None).await.unwrap();
+    assert!(control(&service, "seek".into(), Some(50.0)).await.is_err());
+    let state = service.inner.lock().unwrap().session.as_ref().unwrap().state.clone();
+    assert!(state.lock().unwrap().seek_target.is_none());
+    wait_for("the renderer's position", 5, || status(&service, &cast).time < 1.0).await;
+    disconnect(&service, &cast).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+

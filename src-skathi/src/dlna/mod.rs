@@ -145,6 +145,12 @@ const SETTLE: Duration = Duration::from_millis(2500);
 /// deliberately.
 const END_SLACK: f64 = 8.0;
 
+/// [`END_SLACK`] for a film of this length: never more than a quarter of it, so a stop early in a
+/// short clip is still a stop.
+fn end_slack(duration: f64) -> f64 {
+    END_SLACK.min(duration / 4.0)
+}
+
 /// How long a paused seek's target outranks the renderer's own position. Long
 /// enough to cover a viewer studying the frame before pressing play, bounded so
 /// a renderer that never catches up cannot freeze the knob for good.
@@ -339,17 +345,18 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                 // "fetched and never played" timeout; read afterwards it is a
                 // device that stumbled and recovered, and acting on it would
                 // tear down a session that is still watchable.
-                let failed = tag(&info, "CurrentTransportStatus")
-                    .is_some_and(|s| s.eq_ignore_ascii_case("ERROR_OCCURRED"));
+                // "Before the first `PLAYING`" means before a report of `PLAYING` without the
+                // error: one that says both is the failure, not the playback.
+                let failed = avtransport::errored(&info);
                 set_state(&poll_state, |s| {
-                    if transport == "PLAYING" {
-                        s.saw_playing = true;
-                    }
                     if failed && !s.saw_playing {
                         s.state = "error".into();
                         s.error = Some("load_failed".into());
                         s.settle_until = None;
                         return;
+                    }
+                    if transport == "PLAYING" && !failed {
+                        s.saw_playing = true;
                     }
                     if s.settle_until.map(|t| t > std::time::Instant::now()).unwrap_or(false) {
                         return;
@@ -367,7 +374,7 @@ pub fn connect(service: &Arc<DlnaService>, device: DlnaDeviceInfo) -> Result<(),
                         // seconds of a known duration it is the end of a film,
                         // anything earlier is somebody stopping it.
                         "STOPPED" | "NO_MEDIA_PRESENT" => {
-                            let finished = s.duration > 0.0 && s.time >= s.duration - END_SLACK;
+                            let finished = s.duration > 0.0 && s.time >= s.duration - end_slack(s.duration);
                             if finished { "ended".into() } else { "stopped".into() }
                         }
                         _ => s.state.clone(),
@@ -694,15 +701,28 @@ pub async fn control(service: &Arc<DlnaService>, action: String, value: Option<f
                 tokio::time::sleep(Duration::from_millis(150)).await;
                 let seeked = seek_to(client, &control, &state, target).await;
                 tokio::time::sleep(Duration::from_millis(150)).await;
-                let _ = soap(client, &control, AVTRANSPORT, "Pause", "").await;
+                // Paused again whatever the seek did: the Play above started the film.
+                let paused = soap(client, &control, AVTRANSPORT, "Pause", "").await;
                 set_state(&state, |s| {
-                    s.state = "paused".into();
-                    s.settle_until = Some(std::time::Instant::now() + SETTLE);
-                    s.time = target;
-                    s.reported_at = Some(std::time::Instant::now());
-                    s.seek_target = Some((target, std::time::Instant::now() + PAUSED_SEEK_HOLD));
+                    // Only what the renderer did is held against its reports. A refused seek
+                    // leaves the position to the next report, a refused Pause the state: either
+                    // held, the knob or the icon would claim for two minutes what never happened.
+                    if seeked.is_ok() {
+                        s.time = target;
+                        s.reported_at = Some(std::time::Instant::now());
+                        if paused.is_ok() {
+                            s.seek_target = Some((target, std::time::Instant::now() + PAUSED_SEEK_HOLD));
+                        }
+                    }
+                    if paused.is_ok() {
+                        s.state = "paused".into();
+                        s.settle_until = Some(std::time::Instant::now() + SETTLE);
+                    } else {
+                        s.settle_until = None;
+                    }
                 });
                 seeked?;
+                paused?;
             } else {
                 seek_to(client, &control, &state, target).await?;
             }
