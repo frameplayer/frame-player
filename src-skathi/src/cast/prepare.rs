@@ -352,6 +352,7 @@ pub(super) fn run_prepare(
     hevc_tag: bool,
     duration: f64,
     cap_bytes: u64,
+    generation: u64,
 ) -> Result<(), String> {
     let mut cmd = ffmpeg_command(ffmpeg);
     cmd.arg("-y")
@@ -379,7 +380,7 @@ pub(super) fn run_prepare(
     }
     cmd.args(["-movflags", "+faststart", "-f", "mp4"]).arg(tmp);
 
-    if let Err(e) = run_ffmpeg_job(service, cmd, duration) {
+    if let Err(e) = run_ffmpeg_job(service, cmd, duration, generation) {
         let _ = std::fs::remove_file(tmp);
         return Err(e);
     }
@@ -409,10 +410,15 @@ pub(super) fn audio_map(audio_index: i64) -> String {
 /// One job at a time is what the page asks for, and what is kept when it does not: a job that
 /// starts while another runs ends the other (its child is killed, and it answers "canceled"), and a
 /// job that ends takes back the child with its own number only.
+///
+/// `generation` is the cancel generation the job was asked for in (`prepare_generation`): a
+/// cancel since then ends it wherever it is — before its ffmpeg starts, once it is parked, and
+/// after it has finished, before the caller puts its output in place.
 pub(crate) fn run_ffmpeg_job(
     service: &Arc<CastService>,
     mut cmd: std::process::Command,
     duration: f64,
+    generation: u64,
 ) -> Result<(), String> {
     use std::io::BufRead as _;
 
@@ -420,8 +426,13 @@ pub(crate) fn run_ffmpeg_job(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
 
-    // The service is going away (the player is quitting): nothing new starts.
-    if service.closing.load(std::sync::atomic::Ordering::Relaxed) {
+    let canceled = || {
+        service.closing.load(std::sync::atomic::Ordering::Relaxed)
+            || service.cancels.load(std::sync::atomic::Ordering::SeqCst) != generation
+    };
+    // The service is going away (the player is quitting), or the job was canceled while it waited
+    // to start: nothing new starts.
+    if canceled() {
         return Err("canceled".into());
     }
     let mut child = cmd.spawn().map_err(|e| format!("ffmpeg: {e}"))?;
@@ -437,10 +448,17 @@ pub(crate) fn run_ffmpeg_job(
         let _ = old.kill();
         let _ = old.wait();
     }
-    // A quit that came between the check above and the parking has already looked for a child to
-    // kill and found none: this one must not outlive the player.
-    if service.closing.load(std::sync::atomic::Ordering::Relaxed) {
-        super::prepare_cancel(service);
+    // A quit or a cancel that came between the check above and the parking has already looked
+    // for a child to kill and found none: this one, if it is still the parked one, is ended here.
+    if canceled() {
+        let mine = {
+            let mut parked = service.prepare.lock().unwrap_or_else(|p| p.into_inner());
+            if parked.as_ref().is_some_and(|(id, _)| *id == job) { parked.take() } else { None }
+        };
+        if let Some((_, mut child)) = mine {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 
     // Drain stderr on its own thread: `-loglevel error` keeps it tiny, but a
@@ -510,6 +528,11 @@ pub(crate) fn run_ffmpeg_job(
         let err = err_buf.lock().unwrap_or_else(|p| p.into_inner());
         let tail = err.lines().last().unwrap_or("ffmpeg failed").to_string();
         return Err(tail);
+    }
+    // A cancel after the child left the slot found nothing to kill: the output it made is not put
+    // in place (a private file's copy must not outlive the session that ended).
+    if canceled() {
+        return Err("canceled".into());
     }
     Ok(())
 }

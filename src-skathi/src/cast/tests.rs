@@ -594,6 +594,31 @@ async fn a_prepare_is_canceled_and_leaves_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A cancel that comes before the job's ffmpeg exists (nothing parked to kill) still ends it: the
+/// job never starts, and a prepare asked for after the cancel runs as usual.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_before_ffmpeg_starts_ends_the_job() {
+    let dir = scratch("cancel-early");
+    let Some(ffmpeg) = ffmpeg_bin() else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let out = dir.join("out.mkv");
+    let command = || {
+        let mut cmd = ffmpeg_command(&ffmpeg);
+        cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=5:duration=1", "-c:v", "mpeg4"]).arg(&out);
+        cmd
+    };
+    let asked = prepare_generation(&service);
+    prepare_cancel(&service);
+    assert_eq!(run_ffmpeg_job(&service, command(), 1.0, asked).unwrap_err(), "canceled");
+    assert!(!out.exists(), "ffmpeg ran for a canceled job");
+    run_ffmpeg_job(&service, command(), 1.0, prepare_generation(&service)).unwrap();
+    assert!(out.is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The same copy asked for twice: the later run displaces the earlier one and puts the copy in
 /// place, its partial file untouched by the earlier one's cleanup.
 #[tokio::test(flavor = "multi_thread")]

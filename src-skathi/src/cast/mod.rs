@@ -115,6 +115,10 @@ pub struct CastService {
     /// so canceling never contends with the session lock.
     prepare: Mutex<Option<(u64, std::process::Child)>>,
     jobs: AtomicU64,
+    /// Bumped by every `prepare_cancel`. A prepare reads it when it is asked for, and a cancel
+    /// that comes before its ffmpeg is parked (nothing there to kill yet), or after its ffmpeg
+    /// has left the slot, still ends it: `run_ffmpeg_job` checks it at both ends.
+    cancels: AtomicU64,
     /// Set by `shutdown`: no ffmpeg starts after it.
     closing: AtomicBool,
     /// Who hears how far a prepare has got, 0..1 (`native:cast`'s `prepare` event).
@@ -632,6 +636,7 @@ fn partial_path(dir: &std::path::Path, key: &str) -> PathBuf {
 }
 
 pub async fn prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<String, String> {
+    let generation = prepare_generation(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     let dir = service.cache_dir();
@@ -650,7 +655,7 @@ pub async fn prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<Strin
     crate::net_runtime::spawn_blocking(move || {
         run_prepare(
             &service, &ffmpeg, &src, &tmp, &out_result,
-            a.audio_index, a.transcode_audio, a.channels, a.hevc_tag, a.duration, a.cap_bytes.max(0.0) as u64,
+            a.audio_index, a.transcode_audio, a.channels, a.hevc_tag, a.duration, a.cap_bytes.max(0.0) as u64, generation,
         )
     })
     .await
@@ -685,6 +690,7 @@ pub struct TracksArgs {
 ///
 /// `probe` answers only from the cache: `Some` if this exact copy exists.
 pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result<Option<String>, String> {
+    let generation = prepare_generation(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     let dir = service.cache_dir();
@@ -705,7 +711,7 @@ pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result
     let out_result = out.clone();
     let (duration, cap) = (a.duration, a.cap_bytes.max(0.0) as u64);
     crate::net_runtime::spawn_blocking(move || {
-        if let Err(e) = run_ffmpeg_job(&service, cmd, duration) {
+        if let Err(e) = run_ffmpeg_job(&service, cmd, duration, generation) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e);
         }
@@ -757,6 +763,7 @@ fn served(service: &Arc<CastService>) -> Option<PathBuf> {
 /// here — skipping whatever directory is currently being served.
 pub async fn hls_prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<String, String> {
     let PrepareArgs { path, audio_index, transcode_audio, channels, fmp4, duration, .. } = a;
+    let generation = prepare_generation(service);
     let src = PathBuf::from(&path);
     if !src.is_file() {
         return Err("no such file".into());
@@ -858,7 +865,7 @@ pub async fn hls_prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<S
         }
         cmd.arg(&playlist);
 
-        let result = run_ffmpeg_job(&service, cmd, duration);
+        let result = run_ffmpeg_job(&service, cmd, duration, generation);
         if result.is_err() {
             let _ = std::fs::remove_dir_all(&dir);
         }
@@ -918,7 +925,13 @@ pub fn clear_cache(service: &Arc<CastService>) -> u64 {
     freed
 }
 
+/// The cancel generation a prepare asked for now belongs to (`CastService::cancels`).
+pub(crate) fn prepare_generation(service: &Arc<CastService>) -> u64 {
+    service.cancels.load(Ordering::SeqCst)
+}
+
 pub fn prepare_cancel(service: &Arc<CastService>) {
+    service.cancels.fetch_add(1, Ordering::SeqCst);
     let child = service.prepare.lock().unwrap_or_else(|p| p.into_inner()).take();
     if let Some((_, mut child)) = child {
         let _ = child.kill();

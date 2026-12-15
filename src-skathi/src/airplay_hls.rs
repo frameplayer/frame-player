@@ -295,6 +295,7 @@ pub fn is_session_dir(path: &Path) -> bool {
 
 /// Cut the rendition. Returns the session directory, to be served whole.
 pub async fn prepare(service: &Arc<CastService>, path: String, plan: HlsPlan, duration: f64) -> Result<String, String> {
+    let generation = crate::cast::prepare_generation(service);
     let src = PathBuf::from(&path);
     let size = src.metadata().map_err(|e| e.to_string())?.len();
     let root = sessions_root(service);
@@ -321,7 +322,7 @@ pub async fn prepare(service: &Arc<CastService>, path: String, plan: HlsPlan, du
     let service = service.clone();
     let work = dir.clone();
     let result = crate::net_runtime::spawn_blocking(move || -> Result<(), String> {
-        crate::cast::run_ffmpeg_job(&service, cmd, duration)?;
+        crate::cast::run_ffmpeg_job(&service, cmd, duration, generation)?;
         let video = std::fs::read_to_string(work.join("video.m3u8")).map_err(|e| e.to_string())?;
         let durations = segment_durations(&video);
         for k in 0..plan.subs.len() {
