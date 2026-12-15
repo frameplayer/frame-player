@@ -67,7 +67,9 @@ export interface CheckLine {
 
 const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (message: string) => void }>();
 const prepareProgress = signal<number>();
-let nextJob = 0;
+// From a random start, not 0, as in host/catalog.ts: a job the page started before a reload (a
+// prepare can run for minutes) answers into the new page's numbering, and must not settle its call.
+let nextJob = Math.floor(Math.random() * 2 ** 40);
 let listening = false;
 
 function listen(): void {
