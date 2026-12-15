@@ -11,7 +11,7 @@ import { getProperty } from 'tauri-plugin-libmpv-api';
 import { isTextSub } from '../airplay-choice';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
-import { player, soundOnly } from '../player.svelte';
+import { player, soundOnly, type Track } from '../player.svelte';
 import { castCacheCapGb } from './prefs';
 import type { SoundShape } from './sound';
 
@@ -53,12 +53,11 @@ export async function prepareForCast(
     path,
     audioIndex,
     transcodeAudio,
-    sound: sound ?? null,
+    sound: sound ? { ...sound, channels } : null,
   }).catch(() => null);
   if (cached) return cached;
 
   const video = sound ? '' : ((await getProperty('video-format', 'string').catch(() => null)) ?? '');
-  const sampleRate = sound ? ((await getProperty('audio-params/samplerate', 'int64').catch(() => null)) ?? 0) : 0;
   return withPrepareProgress(() =>
     invoke<string>('cast_prepare', {
       path,
@@ -68,9 +67,21 @@ export async function prepareForCast(
       hevcTag: video === 'hevc',
       duration: player.duration,
       capBytes: castCacheCapGb() * 1024 ** 3,
-      sound: sound ? { ...sound, sampleRate } : null,
+      sound: sound ? { ...sound, channels } : null,
     }),
   );
+}
+
+/**
+ * A sound file's copy of `track` (the selected one when none is given), in `sound`'s shape: from the
+ * file mpv opened, at the track's place among that file's own audio streams, or from the track's own
+ * file when it is an external one — never an external track's place read as one of the file's.
+ */
+export async function prepareSound(path: string, sound: SoundShape, track?: Track): Promise<string> {
+  const audio = track ?? player.audioTracks.find((tr) => tr.selected) ?? player.audioTracks[0];
+  const external = audio?.external && audio.path ? audio.path : null;
+  const index = audio && !audio.external ? Math.max(0, player.audioTracks.filter((tr) => !tr.external).indexOf(audio)) : 0;
+  return prepareForCast(external ?? path, sound.codec !== 'copy', index, audio?.channels ?? 2, sound);
 }
 
 /// ffmpeg's progress on the sticky OSD for as long as `run` takes. The popup is

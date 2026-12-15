@@ -22,9 +22,9 @@ import { stillCurrent, type Admitted } from './admission';
 import { endCast } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
-import { prepareForCast, withPrepareProgress } from './prepare';
+import { prepareSound, withPrepareProgress } from './prepare';
 import { soundCopy } from './sound';
-import { cast, discardPrepared, holdLoad, nextLoad, session, type AirPlayHlsIds } from './state.svelte';
+import { cast, discardPrepared, holdLoad, nextLoad, recordPrepared, session, type AirPlayHlsIds } from './state.svelte';
 
 /**
  * The session's load, renumbered for a reload the session makes itself (a
@@ -82,11 +82,7 @@ export async function prepareAirPlayCopy(src: string, track?: Track): Promise<st
   const audio = track ?? player.audioTracks.find((tr) => tr.selected) ?? player.audioTracks[0];
   // A sound file: its track alone, in a container AVFoundation opens (`sound.ts`), never the film's
   // copy, which needs a picture to carry.
-  if (soundOnly(player)) {
-    const sound = soundCopy(audio?.codec ?? '', 'airplay');
-    const index = audio && !audio.external ? Math.max(0, player.audioTracks.filter((tr) => !tr.external).indexOf(audio)) : 0;
-    return prepareForCast(src, sound.codec !== 'copy', index, audio?.channels ?? 2, sound);
-  }
+  if (soundOnly(player)) return prepareSound(src, soundCopy(audio?.codec ?? '', 'airplay'), audio);
   const source = audio ? airplayAudioSource(audio, player.audioTracks) : null;
   const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
   const args = {
@@ -215,10 +211,7 @@ export async function airplayFallback(known: boolean): Promise<void> {
       return;
     }
     await invoke('airplay_replace', { path, position: cast.time, hidden, fresh: true });
-    if (path !== src) {
-      session.preparedPath = path;
-      session.preparedHidden = hidden;
-    }
+    if (path !== src) recordPrepared(path, hidden);
     session.loadStartedAt = Date.now();
     showOsd(t('cast.airplay_hls_fallback'));
   } catch (e) {
@@ -279,12 +272,7 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       return;
     }
     await invoke('airplay_replace', { path: prepared, position: cast.time, hidden });
-    const previous = session.preparedPath;
-    session.preparedPath = prepared;
-    session.preparedHidden = hidden;
-    if (hidden && previous && previous !== prepared) {
-      void invoke('cast_forget_prepared', { path: previous }).catch(() => {});
-    }
+    recordPrepared(prepared, hidden);
     showOsd(label);
   } catch (e) {
     console.warn('airplay track switch failed:', e);

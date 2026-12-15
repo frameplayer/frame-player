@@ -165,31 +165,33 @@ pub(super) fn tracks_key(
 pub struct SoundOut {
     pub ext: String,
     pub codec: String,
-    /// The source's rate, when mpv gave one: a re-encode above 96 kHz is brought down to it, the
-    /// most a Cast receiver takes in FLAC.
+    /// The track's channels: more than two get a larger AAC bitrate.
     #[serde(default)]
-    pub sample_rate: i64,
+    pub channels: i64,
 }
 
-/// The most a re-encoded sound keeps of its rate.
-const SOUND_MAX_RATE: i64 = 96_000;
+/// The rates a re-encoded sound may keep: its own when it is one of them, else the nearest — 96 kHz
+/// for anything above, the most a Cast receiver takes in FLAC. A filter rather than a rate read
+/// from the player, so the copy never depends on a reading that can fail or be of another track.
+const SOUND_RATES: &str = "aformat=sample_rates=8000|11025|12000|16000|22050|24000|32000|44100|48000|88200|96000";
 
-/// A sound copy's key: the source's, the track, and the shape — a FLAC and an AAC of one file are
-/// two copies. Its own prefix, so no key of the picture's rung can be one.
+/// A sound copy's key: the source's, the track, the shape, and the bitrate tier the channels pick
+/// — everything the output depends on. Its own prefix, so no key of the picture's rung can be one.
 pub(super) fn sound_key(path: &std::path::Path, meta: &std::fs::Metadata, audio_index: i64, sound: &SoundOut) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    "sound-v1".hash(&mut h);
+    "sound-v2".hash(&mut h);
     prepare_key(path, meta, audio_index, false).hash(&mut h);
     sound.ext.hash(&mut h);
     sound.codec.hash(&mut h);
+    (sound.channels > 2).hash(&mut h);
     format!("s{:015x}", h.finish() >> 4)
 }
 
 /// The codec and container arguments of a sound copy, or why the shape is not one this rung makes.
 /// Pure, so the pairs are pinned by a test: AAC and ALAC go in an MP4 (`.m4a`), FLAC in its own
 /// container, and a copy in whichever of the five the page named.
-pub(super) fn sound_args(sound: &SoundOut, channels: i64) -> Result<Vec<String>, String> {
+pub(super) fn sound_args(sound: &SoundOut) -> Result<Vec<String>, String> {
     let format = match sound.ext.as_str() {
         "m4a" => "mp4",
         "mp3" => "mp3",
@@ -203,7 +205,7 @@ pub(super) fn sound_args(sound: &SoundOut, channels: i64) -> Result<Vec<String>,
         ("copy", _) => a.extend(["-c:a".into(), "copy".into()]),
         ("aac", "m4a") => {
             // 256k is transparent for stereo; more channels get more.
-            let rate = if channels > 2 { "448k" } else { "256k" };
+            let rate = if sound.channels > 2 { "448k" } else { "256k" };
             a.extend(["-c:a".into(), "aac".into(), "-b:a".into(), rate.into()]);
         }
         ("alac", "m4a") => a.extend(["-c:a".into(), "alac".into()]),
@@ -212,8 +214,8 @@ pub(super) fn sound_args(sound: &SoundOut, channels: i64) -> Result<Vec<String>,
         ("flac", "flac") => a.extend(["-c:a".into(), "flac".into()]),
         (codec, ext) => return Err(format!("no {codec} sound copy in .{ext}")),
     }
-    if sound.codec != "copy" && sound.sample_rate > SOUND_MAX_RATE {
-        a.extend(["-ar".into(), SOUND_MAX_RATE.to_string()]);
+    if sound.codec != "copy" {
+        a.extend(["-af".into(), SOUND_RATES.into()]);
     }
     if format == "mp4" {
         a.extend(["-movflags".into(), "+faststart".into()]);
@@ -233,11 +235,10 @@ pub(super) fn run_sound_prepare(
     out: &std::path::Path,
     audio_index: i64,
     sound: &SoundOut,
-    channels: i64,
     duration: f64,
     cap_bytes: u64,
 ) -> Result<(), String> {
-    let args = sound_args(sound, channels)?;
+    let args = sound_args(sound)?;
     let mut cmd = std::process::Command::new(ffmpeg);
     cmd.arg("-y")
         .args(["-hide_banner", "-loglevel", "error", "-nostats"])
@@ -550,21 +551,22 @@ mod tests {
         assert!(!s.contains("hvc1"));
     }
 
-    fn sound(ext: &str, codec: &str, sample_rate: i64) -> SoundOut {
-        SoundOut { ext: ext.into(), codec: codec.into(), sample_rate }
+    fn sound(ext: &str, codec: &str, channels: i64) -> SoundOut {
+        SoundOut { ext: ext.into(), codec: codec.into(), channels }
     }
 
     #[test]
     fn sound_args_pair_each_codec_with_its_container() {
-        let s = |o: SoundOut, ch: i64| sound_args(&o, ch).map(|a| a.join(" "));
+        let s = |o: SoundOut, ch: i64| sound_args(&SoundOut { channels: ch, ..o }).map(|a| a.join(" "));
         assert_eq!(s(sound("m4a", "copy", 44_100), 2).unwrap(), "-c:a copy -movflags +faststart -f mp4");
         assert_eq!(s(sound("ogg", "copy", 48_000), 2).unwrap(), "-c:a copy -f ogg");
-        assert_eq!(s(sound("m4a", "aac", 44_100), 2).unwrap(), "-c:a aac -b:a 256k -movflags +faststart -f mp4");
-        assert_eq!(s(sound("m4a", "aac", 48_000), 6).unwrap(), "-c:a aac -b:a 448k -movflags +faststart -f mp4");
-        assert_eq!(s(sound("m4a", "alac", 44_100), 2).unwrap(), "-c:a alac -movflags +faststart -f mp4");
-        // A re-encode above 96 kHz comes down to it; a copy is never touched.
-        assert_eq!(s(sound("flac", "flac", 192_000), 2).unwrap(), "-c:a flac -ar 96000 -f flac");
-        assert_eq!(s(sound("flac", "copy", 192_000), 2).unwrap(), "-c:a copy -f flac");
+        let rates = format!("-af {SOUND_RATES}");
+        assert_eq!(s(sound("m4a", "aac", 2), 2).unwrap(), format!("-c:a aac -b:a 256k {rates} -movflags +faststart -f mp4"));
+        assert_eq!(s(sound("m4a", "aac", 2), 6).unwrap(), format!("-c:a aac -b:a 448k {rates} -movflags +faststart -f mp4"));
+        assert_eq!(s(sound("m4a", "alac", 2), 2).unwrap(), format!("-c:a alac {rates} -movflags +faststart -f mp4"));
+        // A re-encode is held to the rates a receiver takes; a copy is never touched.
+        assert_eq!(s(sound("flac", "flac", 2), 2).unwrap(), format!("-c:a flac {rates} -f flac"));
+        assert_eq!(s(sound("flac", "copy", 2), 2).unwrap(), "-c:a copy -f flac");
         assert!(s(sound("flac", "aac", 0), 2).is_err());
         assert!(s(sound("mkv", "copy", 0), 2).is_err());
         assert!(s(sound("m4a", "eac3", 0), 2).is_err());
@@ -572,18 +574,19 @@ mod tests {
 
     #[test]
     fn sound_out_reads_the_page_s_field_names() {
-        let o: SoundOut = serde_json::from_str(r#"{"ext":"flac","codec":"flac","sampleRate":192000}"#).unwrap();
-        assert_eq!((o.ext.as_str(), o.codec.as_str(), o.sample_rate), ("flac", "flac", 192_000));
+        let o: SoundOut = serde_json::from_str(r#"{"ext":"flac","codec":"flac","channels":6}"#).unwrap();
+        assert_eq!((o.ext.as_str(), o.codec.as_str(), o.channels), ("flac", "flac", 6));
     }
 
     #[test]
     fn sound_key_follows_the_track_and_the_shape() {
         let (path, meta) = scratch("song.mka", b"sound");
-        let key = sound_key(&path, &meta, 0, &sound("flac", "flac", 0));
-        assert_eq!(key, sound_key(&path, &meta, 0, &sound("flac", "flac", 192_000)));
-        assert_ne!(key, sound_key(&path, &meta, 1, &sound("flac", "flac", 0)));
-        assert_ne!(key, sound_key(&path, &meta, 0, &sound("flac", "copy", 0)));
-        assert_ne!(key, sound_key(&path, &meta, 0, &sound("m4a", "aac", 0)));
+        let key = sound_key(&path, &meta, 0, &sound("flac", "flac", 2));
+        assert_eq!(key, sound_key(&path, &meta, 0, &sound("flac", "flac", 1)));
+        assert_ne!(key, sound_key(&path, &meta, 1, &sound("flac", "flac", 2)));
+        assert_ne!(key, sound_key(&path, &meta, 0, &sound("flac", "copy", 2)));
+        assert_ne!(key, sound_key(&path, &meta, 0, &sound("m4a", "aac", 2)));
+        assert_ne!(key, sound_key(&path, &meta, 0, &sound("flac", "flac", 6)));
         assert_ne!(key, prepare_key(&path, &meta, 0, false));
     }
 

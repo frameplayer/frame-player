@@ -317,6 +317,16 @@ export function discardPrepared(path: string, hidden: boolean) {
   if (hidden && !session.discarded.includes(path)) session.discarded.push(path);
 }
 
+/// A prepared copy is the session's now. The one it replaces, when it was a private file's, joins
+/// `discarded`, which the end of the session forgets: the queue moving through private files must
+/// not leave a copy of each behind (only the last was forgotten before).
+export function recordPrepared(path: string, hidden: boolean) {
+  const previous = session.preparedPath;
+  if (previous && previous !== path && session.preparedHidden) discardPrepared(previous, true);
+  session.preparedPath = path;
+  session.preparedHidden = hidden;
+}
+
 /// The load the television now plays — what a reload mid-session sends from,
 /// and whether the session is private.
 export function holdLoad(a: Admitted | null) {

@@ -38,13 +38,14 @@ import { deviceKind, dlnaRefused, extensionOf, mimeAdvertised, refusedKey, trans
 import { endCast, stopPoll } from './handback';
 import { airplayVerdict, castVerdict, resolveCastSource } from './ladder';
 import { castMode } from './prefs';
-import { dlnaSubtitle, hlsVariant, prepareForCast, prepareHls, selectedAudioParams } from './prepare';
+import { dlnaSubtitle, hlsVariant, prepareForCast, prepareHls, prepareSound, selectedAudioParams } from './prepare';
 import { noteSession } from './record';
 import {
   AIRPLAY_DEVICE,
   cast,
   holdLoad,
   nextLoad,
+  recordPrepared,
   session,
   type AirPlayHlsIds,
   type Anchor,
@@ -193,14 +194,21 @@ export async function castCurrentFile(
   session.sessionHls = mode === 'hls' ? await hlsVariant() : null;
   if (!current(a)) return abandon(a);
   let castPath = src;
-  if (session.sessionHls || verdict.kind === 'prepare') {
+  // A sound file's plan is read again for the track that goes now: the viewer may have picked
+  // another while the connection was being made, and the copy has to be of the track it describes.
+  const plan = soundOnly(player) ? await castVerdict(src) : verdict;
+  if (!current(a)) return abandon(a);
+  const sound = plan.kind === 'prepare' ? plan.sound : undefined;
+  if (session.sessionHls || plan.kind === 'prepare') {
     cast.state = 'preparing';
     try {
       const { audioIndex, channels } = await selectedAudioParams();
       if (!current(a)) return abandon(a);
       castPath = session.sessionHls
         ? await prepareHls(src, verdict.transcodeAudio, audioIndex, channels, session.sessionHls === 'fmp4')
-        : await prepareForCast(src, verdict.transcodeAudio, audioIndex, channels, verdict.kind === 'prepare' ? verdict.sound : undefined);
+        : sound
+          ? await prepareSound(src, sound)
+          : await prepareForCast(src, verdict.transcodeAudio, audioIndex, channels);
     } catch (e) {
       console.warn('cast prepare failed:', e);
       // Canceled by an endCast from elsewhere — that path already spoke.
@@ -208,10 +216,7 @@ export async function castCurrentFile(
       return false;
     }
     if (!cast.active) return false;
-    if (!session.sessionHls) {
-      session.preparedPath = castPath;
-      session.preparedHidden = hidden;
-    }
+    if (!session.sessionHls) recordPrepared(castPath, hidden);
     if (!current(a)) return abandon(a);
   }
 
@@ -539,7 +544,8 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
   // refuse this kind of picture; the copy otherwise (see airplay-choice.ts).
   // A sound file goes as its own copy or as it is: a rendition is cut against a picture.
   const worth = !soundOnly(player) && hlsWorthIt(tracksPlan(player.audioTracks, player.subTracks));
-  const hls = wantsHls(airplayMode(), worth, airplayRefusals(), session.airplayReceiver, session.airplayKind);
+  // Not even when the viewer asked for tracks: the rendition maps a picture a sound file does not have.
+  const hls = !soundOnly(player) && wantsHls(airplayMode(), worth, airplayRefusals(), session.airplayReceiver, session.airplayKind);
   // Going to the copy because this receiver refused this kind before is the
   // same loss as the fallback, and is said the same way.
   cast.notice = !hls && worth && airplayMode() === 'auto' ? t('cast.airplay_original_note') : null;
@@ -563,10 +569,7 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
       if (hlsIds) forgetRendition(castPath);
       return false;
     }
-    if (!hls) {
-      session.preparedPath = castPath;
-      session.preparedHidden = hidden;
-    }
+    if (!hls) recordPrepared(castPath, hidden);
     if (!keep) cast.state = 'connecting';
   }
   if (!current(a)) {

@@ -523,14 +523,17 @@ pub async fn cast_prepare(
         return Ok(out.to_string_lossy().into_owned());
     }
     let ffmpeg = ffmpeg_bin(&app).ok_or("no ffmpeg binary")?;
+    // A name of its own for each run: a run that a newer one displaced cleans up its own partial
+    // file, never the newer one's under the same key.
+    static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let stem = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(&name);
-    let tmp = dir.join(format!("{stem}.part"));
+    let tmp = dir.join(format!("{stem}.{}.part", RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
 
     let service = service.inner().clone();
     let out_result = out.clone();
     tauri::async_runtime::spawn_blocking(move || match &sound {
         Some(sound) => run_sound_prepare(
-            &app, &service, &ffmpeg, &src, &tmp, &out_result, audio_index, sound, channels, duration, cap_bytes,
+            &app, &service, &ffmpeg, &src, &tmp, &out_result, audio_index, sound, duration, cap_bytes,
         ),
         None => run_prepare(
             &app, &service, &ffmpeg, &src, &tmp, &out_result,

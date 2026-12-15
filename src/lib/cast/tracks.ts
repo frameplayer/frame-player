@@ -9,7 +9,7 @@ import { player, soundOnly, type Track } from '../player.svelte';
 import { airplaySwitch, forgetRendition, reloadCurrent, reloadOfSession } from './airplay';
 import { endCast } from './handback';
 import { CAST_AUDIO_COPY } from './ladder';
-import { prepareForCast, prepareHls } from './prepare';
+import { prepareForCast, prepareHls, prepareSound } from './prepare';
 import { soundCopy } from './sound';
 import { cast, discardPrepared, session } from './state.svelte';
 
@@ -43,7 +43,7 @@ export async function castSwitchAudio(track: Track): Promise<void> {
   if (!a) return;
   const codec = track.codec?.toLowerCase() ?? null;
   // A sound file's track is cut out into a copy of its own, whatever the file is in (`sound.ts`).
-  const sound = soundOnly(player) ? soundCopy(codec ?? '', 'cast') : undefined;
+  const sound = soundOnly(player) ? soundCopy(codec ?? '', 'cast', track.sampleRate ?? 0) : undefined;
   const transcode = sound ? sound.codec !== 'copy' : !(codec && CAST_AUDIO_COPY.includes(codec));
   const audioIndex = Math.max(0, player.audioTracks.indexOf(track));
   const channels = track.channels ?? 6;
@@ -55,7 +55,9 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     // a progressive one re-prepares the MP4 (cached per track).
     const prepared = session.sessionHls
       ? await prepareHls(src, transcode, audioIndex, channels, session.sessionHls === 'fmp4')
-      : await prepareForCast(src, transcode, audioIndex, channels, sound);
+      : sound
+        ? await prepareSound(src, sound, track)
+        : await prepareForCast(src, transcode, audioIndex, channels);
     if (!cast.active || !reloadCurrent(a)) {
       // A rendition is cut fresh each time and nothing serves it; a copy is
       // cached per track and may be the one the newer reload loads.

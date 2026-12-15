@@ -37,6 +37,9 @@ export interface Track {
   /// (above 6 channels) — and, crucially, that a stereo source must not get
   /// one, which would be an upmix.
   channels: number | null;
+  /// Sample rate from the demuxer, audio tracks only: a sound file's lossless track above 96 kHz is
+  /// re-encoded for a Cast receiver (`cast/sound.ts`). Absent on a track made by hand (tests).
+  sampleRate?: number | null;
 }
 
 /**

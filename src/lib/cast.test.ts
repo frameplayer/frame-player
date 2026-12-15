@@ -71,6 +71,15 @@ describe('a sound file', () => {
     ];
     expect(await castVerdict('/m/book.m4b')).toEqual({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' } });
   });
+
+  it('copies an external track, which the receiver could not find in the file', async () => {
+    song('/m/book.m4a', 'aac', null);
+    player.audioTracks = [
+      { ...player.audioTracks[0], id: 1, selected: false },
+      { ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/book.ru.m4a' } as unknown as Track,
+    ];
+    expect(await castVerdict('/m/book.m4a')).toEqual({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' } });
+  });
 });
 
 describe('airplayVerdict', () => {
