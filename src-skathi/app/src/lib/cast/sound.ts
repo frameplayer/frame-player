@@ -88,9 +88,11 @@ export function soundPlan(codec: string, ext: string, receiver: SoundReceiver, r
   return soundCopy(c, receiver, rate);
 }
 
-/// A lossless track finer than a Cast receiver takes: neither sent as it is nor copied.
+/// A lossless track finer than a Cast receiver takes, or one whose rate is not known (`0`): neither
+/// sent as it is nor copied, but re-encoded to FLAC, whose filter holds it to 96 kHz — losing
+/// nothing at or below that, where a copy of an unknown rate could cache a 192 kHz track as it is.
 function tooFine(codec: string, receiver: SoundReceiver, rate: number): boolean {
-  return receiver === 'cast' && rate > CAST_MAX_RATE && lossless(codec);
+  return receiver === 'cast' && (rate <= 0 || rate > CAST_MAX_RATE) && lossless(codec);
 }
 
 /// The copy for this codec, even where the file would play as it is: a track other than the file's

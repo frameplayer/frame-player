@@ -52,7 +52,7 @@ function song(path: string, codec: string, cover: string | null) {
   player.filePath = path;
   player.tracksOf = path;
   player.pictureTracks = 0;
-  player.audioTracks = [{ id: 1, selected: true, secondary: false, label: '', lang: null, title: null, codec, forced: false, external: false } as unknown as Track];
+  player.audioTracks = [{ id: 1, selected: true, secondary: false, label: '', lang: null, title: null, codec, forced: false, external: false, sampleRate: 44_100 } as unknown as Track];
 }
 
 describe('a sound file', () => {
