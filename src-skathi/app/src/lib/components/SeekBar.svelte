@@ -303,11 +303,18 @@
   /// The bar moving to another layout (bar-motion.ts) takes an open preview with it: placed here for
   /// the pointer where it is, on the new track, before the move reads where it goes. Placed for its
   /// old time instead, the next move of the pointer took it back under the pointer half-way.
-  $effect(() =>
-    onBarLaidOut(() => {
-      if (!mini) rehover();
-    }),
-  );
+  /// Not while the window is resized by hand (a resize ends a move too): then once it has been.
+  $effect(() => {
+    const refit = () => {
+      if (mini || deferWhileResizing(refit)) return;
+      rehover();
+    };
+    const off = onBarLaidOut(refit);
+    return () => {
+      off();
+      forgetDeferred(refit);
+    };
+  });
 
   /// The bar's own readouts step aside for a preview that comes down to their
   /// row: half a readout under a plate, or two times one over the other, is
