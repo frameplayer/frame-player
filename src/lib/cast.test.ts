@@ -26,6 +26,7 @@ import {
 } from './cast.svelte';
 import { player, type Track } from './player.svelte';
 import { prepareSound } from './cast/prepare';
+import { copyIsPrivate, markPrivateCopy, recordPrepared, session } from './cast/state.svelte';
 import { invoke } from '@tauri-apps/api/core';
 
 function file(video: string, audio: string) {
@@ -107,6 +108,23 @@ describe('a sound file', () => {
     ];
     expect(await castVerdict('/m/book.m4a')).toMatchObject({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' }, track: { external: true } });
   });
+  it('keeps a copy of a private external track private, and lets it go when another replaces it', () => {
+    markPrivateCopy('/cache/private-ru');
+    expect(copyIsPrivate('/cache/private-ru', false)).toBe(true);
+    expect(copyIsPrivate('/cache/public', false)).toBe(false);
+    session.preparedPath = null;
+    session.preparedHidden = false;
+    session.discarded = [];
+    recordPrepared('/cache/private-ru', false);
+    expect(session.preparedHidden).toBe(true);
+    // No session is active here, so the copy replaced is forgotten at once rather than queued.
+    const called = vi.mocked(invoke);
+    called.mockClear();
+    recordPrepared('/cache/public', false);
+    expect(session.preparedHidden).toBe(false);
+    expect(called).toHaveBeenCalledWith('cast_forget_prepared', { path: '/cache/private-ru' });
+  });
+
   it('prepares an external track from its own file, and refuses one without a file', async () => {
     song('/m/book.m4a', 'aac', null);
     const ext = { ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/book.ru.m4a' } as unknown as Track;

@@ -242,7 +242,7 @@ export async function castCurrentFile(
       path: castPath,
       position: player.timePos,
       title: a.title,
-      hidden,
+      hidden: copyIsPrivate(castPath, hidden),
       hls: session.sessionHls,
     });
   } catch (e) {
