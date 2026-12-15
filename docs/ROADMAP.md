@@ -261,6 +261,21 @@ people. Where this lives: `reconcile()` in `src/lib/sync/apply.svelte.ts`, the
 buffer map in `src/lib/torrent/state.svelte.ts`, piece priority in
 `docs/torrents.md`.
 
+### 49. Disc menus and `.iso` images
+
+mpv 0.42 plays a disc image directly and navigates DVD-Video, Blu-ray HDMV and
+BD-J menus. None of it reaches a viewer by itself here, because the menu is drawn
+by mpv *under* the interface: a click or an arrow key lands on the HTML on top
+and never reaches mpv's disc navigation. The work is to forward them while a
+menu is up (mpv reports it) — pointer position mapped into the video's
+coordinates, Enter and the arrows, and the chrome getting out of the way — plus
+`.iso` in the open dialog and the file associations, and the title, chapters
+and seekbar behaving on a source whose "file" is a disc. **Licensing decides the
+scope before any code**: our libmpv is built with `-Dgpl=false`, libdvdnav is
+GPL and libbluray LGPL, so DVD menus may be out of reach while Blu-ray stays in;
+what each platform's build actually links has to be read from the build, not
+assumed. A pull request of its own, after the libraries are on 0.42.
+
 ## Under consideration
 
 No firm plans. Each of these is either large, dependent on somebody else's

@@ -36,13 +36,8 @@
         "applies": "This concerns the macOS build only: on Windows mpv is upstream's own build, unmodified.",
         "list": [
           {
-            "file": "mpv-0.41.0-coreaudio-init-cleanup.patch",
-            "date": "2026-09-29",
-            "summary": "A fix that mpv has merged and not yet released (mpv-player/mpv#18383). The CoreAudio device listener is registered only once the audio output has initialized, and an initialization that fails releases what it had set up."
-          },
-          {
-            "file": "mpv-0.41.0-macos-wid-embedding.patch",
-            "date": "2026-08-05",
+            "file": "mpv-0.42.0-macos-wid-embedding.patch",
+            "date": "2026-12-15",
             "summary": "The --wid option on macOS, which upstream accepts and ignores there: mpv renders into a view of the host application's window instead of opening a window of its own."
           }
         ]

@@ -28,7 +28,7 @@
 # Requires: Xcode Command Line Tools, Homebrew, nasm (for FFmpeg's asm).
 set -euo pipefail
 
-MPV_VERSION="0.41.0"
+MPV_VERSION="0.42.0"
 # Pinned to the patch level, not the series: `8.1` is a real tarball too, and
 # taking it would mean two runs of this script producing different libraries
 # from identical inputs — which the content-addressed artifact key would then
@@ -182,12 +182,17 @@ if [ ! -d build ]; then
   # PKG_CONFIG_PATH first, so meson finds our FFmpeg rather than Homebrew's —
   # this is the whole point and it is silent when it goes wrong: a build against
   # the wrong ffmpeg links and runs, and is GPL.
+  # libcurl off: mpv 0.42's HTTP backend is `auto`, and on a runner where
+  # Homebrew's curl is visible it would pull curl and its TLS stack into the
+  # set — new dylibs, new notices — for nothing this player asked for. FFmpeg's
+  # own HTTP stays what streams are read with, as it was on 0.41.
   PKG_CONFIG_PATH="$ff_prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" \
   meson setup build \
     -Dlibmpv=true \
     -Dcplayer=false \
     -Dgpl=false \
     -Drubberband=disabled \
+    -Dlibcurl=disabled \
     -Dvulkan=enabled \
     -Dlua=luajit \
     -Dbuildtype=release

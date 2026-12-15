@@ -25,8 +25,7 @@ changes below applied, in this order. They are published as patches in the
 <https://github.com/frameplayer/frame-player>, and the build script applies every
 patch found there. This concerns the macOS build only: on Windows mpv is upstream's own build, unmodified.
 
-- `mpv-0.41.0-coreaudio-init-cleanup.patch`, changed 2026-09-29. A fix that mpv has merged and not yet released (mpv-player/mpv#18383). The CoreAudio device listener is registered only once the audio output has initialized, and an initialization that fails releases what it had set up. Files changed: `audio/out/ao_coreaudio.c`.
-- `mpv-0.41.0-macos-wid-embedding.patch`, changed 2026-08-05. The --wid option on macOS, which upstream accepts and ignores there: mpv renders into a view of the host application's window instead of opening a window of its own. Files changed: `DOCS/man/options.rst`, `video/out/mac/common.swift`, `video/out/mac_common.swift`, `video/out/vulkan/context_mac.m`.
+- `mpv-0.42.0-macos-wid-embedding.patch`, changed 2026-12-15. The --wid option on macOS, which upstream accepts and ignores there: mpv renders into a view of the host application's window instead of opening a window of its own. Files changed: `DOCS/man/options.rst`, `video/out/mac/common.swift`, `video/out/mac_common.swift`, `video/out/vulkan/context_mac.m`.
 
 No component is licensed under the GNU General Public License. FFmpeg and mpv
 are built with `--disable-gpl` and `-Dgpl=false` respectively, and

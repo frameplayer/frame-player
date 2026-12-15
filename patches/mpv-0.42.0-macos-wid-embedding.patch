@@ -1,8 +1,8 @@
 diff --git a/DOCS/man/options.rst b/DOCS/man/options.rst
-index fa71dc0..8460af2 100644
+index dddff27..4e831ae 100644
 --- a/DOCS/man/options.rst
 +++ b/DOCS/man/options.rst
-@@ -3768,6 +3768,16 @@ Window
+@@ -3865,6 +3865,16 @@ Window
      ``--hwdec=mediacodec`` for direct rendering using MediaCodec, or with
      ``--vo=gpu --gpu-context=android`` (with or without ``--hwdec=mediacodec``).
  
@@ -20,7 +20,7 @@ index fa71dc0..8460af2 100644
  
          On win32, if desktop wallpaper transition occurs (e.g. setting desktop
 diff --git a/video/out/mac/common.swift b/video/out/mac/common.swift
-index 77557bb..0196c23 100644
+index 07b9f83..0fc117c 100644
 --- a/video/out/mac/common.swift
 +++ b/video/out/mac/common.swift
 @@ -28,6 +28,42 @@ class Common: NSObject {
@@ -237,7 +237,7 @@ index 77557bb..0196c23 100644
  
              size[0] = Int32(rect.size.width)
 diff --git a/video/out/mac_common.swift b/video/out/mac_common.swift
-index 45f922d..96efc8c 100644
+index e2e9dd1..1f03638 100644
 --- a/video/out/mac_common.swift
 +++ b/video/out/mac_common.swift
 @@ -53,7 +53,11 @@ class MacCommon: Common {
@@ -265,7 +265,7 @@ index 45f922d..96efc8c 100644
          return window?.occlusionState.contains(.visible) ?? false ||
                 option.vo.force_render ||
                 needsInitialDraw
-@@ -167,7 +176,7 @@ class MacCommon: Common {
+@@ -175,7 +184,7 @@ class MacCommon: Common {
      }
  
      override func windowDidChangeBackingProperties() {
@@ -275,7 +275,7 @@ index 45f922d..96efc8c 100644
      }
  
 diff --git a/video/out/vulkan/context_mac.m b/video/out/vulkan/context_mac.m
-index 281a4bd..c8c0100 100644
+index 559e361..852f593 100644
 --- a/video/out/vulkan/context_mac.m
 +++ b/video/out/vulkan/context_mac.m
 @@ -114,10 +114,11 @@ static bool resize(struct ra_ctx *ctx)
