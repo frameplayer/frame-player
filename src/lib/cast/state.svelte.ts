@@ -7,6 +7,7 @@
 
 import type { PictureKind } from '../airplay-choice';
 import type { Admitted } from './admission';
+import type { SoundShape } from './sound';
 
 export interface CastDevice {
   id: string;
@@ -91,7 +92,9 @@ export type DeviceKind = 'tv' | 'box' | 'speaker';
 
 export type CastVerdict =
   | { kind: 'direct'; transcodeAudio: boolean }
-  | { kind: 'prepare'; transcodeAudio: boolean }
+  /// `sound`: a sound file, copied or re-encoded into a container of its own (`sound.ts`) rather
+  /// than repacked as a film.
+  | { kind: 'prepare'; transcodeAudio: boolean; sound?: SoundShape }
   | { kind: 'refuse'; reason: string };
 
 class Cast {

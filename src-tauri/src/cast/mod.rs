@@ -56,7 +56,7 @@ mod prepare;
 mod server;
 
 pub use discovery::CastDeviceInfo;
-pub use prepare::TrackSource;
+pub use prepare::{SoundOut, TrackSource};
 pub(crate) use castv2::probe_receiver;
 pub(crate) use prepare::{ffmpeg_bin, run_ffmpeg_job, HLS_DIR};
 pub(crate) use server::{
@@ -68,7 +68,7 @@ pub(crate) use server::{serve_dir, server_peers, server_remote_hits};
 
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
-use prepare::{prepare_key, prune_cast_cache, run_prepare, tracks_command, tracks_key};
+use prepare::{prepare_key, prune_cast_cache, run_prepare, run_sound_prepare, sound_key, tracks_command, tracks_key};
 use server::{cast_mime, ensure_server, stop_server, Registered, Server};
 
 // ---- The cast session ------------------------------------------------------
@@ -473,16 +473,32 @@ pub fn cast_prepare_cached(
     path: String,
     audio_index: i64,
     transcode_audio: bool,
+    sound: Option<SoundOut>,
 ) -> Option<String> {
     let src = PathBuf::from(&path);
     let meta = src.metadata().ok()?;
     let dir = crate::portable::cache_dir(&app).ok()?.join("cast");
-    let key = prepare_key(&src, &meta, audio_index, transcode_audio);
-    let out = dir.join(format!("{key}.mp4"));
+    let out = dir.join(prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref()));
     (out.is_file() && out.metadata().map(|m| m.len() > 0).unwrap_or(false))
         .then(|| out.to_string_lossy().into_owned())
 }
 
+/// The prepared copy's file name in the cache: a sound copy under its own key and container, the
+/// picture's MP4 under the rung's.
+fn prepared_name(
+    src: &std::path::Path,
+    meta: &std::fs::Metadata,
+    audio_index: i64,
+    transcode_audio: bool,
+    sound: Option<&SoundOut>,
+) -> String {
+    match sound {
+        Some(sound) => format!("{}.{}", sound_key(src, meta, audio_index, sound), sound.ext),
+        None => format!("{}.mp4", prepare_key(src, meta, audio_index, transcode_audio)),
+    }
+}
+
+/// `sound`: a sound file's copy (`SoundOut`) in place of the MP4 with a picture.
 #[tauri::command]
 pub async fn cast_prepare(
     app: tauri::AppHandle,
@@ -494,27 +510,32 @@ pub async fn cast_prepare(
     hevc_tag: bool,
     duration: f64,
     cap_bytes: u64,
+    sound: Option<SoundOut>,
 ) -> Result<String, String> {
     let src = PathBuf::from(&path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     let dir = crate::portable::cache_dir(&app)?.join("cast");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-    let key = prepare_key(&src, &meta, audio_index, transcode_audio);
-    let out = dir.join(format!("{key}.mp4"));
+    let name = prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref());
+    let out = dir.join(&name);
     if out.is_file() && out.metadata().map(|m| m.len() > 0).unwrap_or(false) {
         return Ok(out.to_string_lossy().into_owned());
     }
     let ffmpeg = ffmpeg_bin(&app).ok_or("no ffmpeg binary")?;
-    let tmp = dir.join(format!("{key}.part"));
+    let stem = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(&name);
+    let tmp = dir.join(format!("{stem}.part"));
 
     let service = service.inner().clone();
     let out_result = out.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        run_prepare(
+    tauri::async_runtime::spawn_blocking(move || match &sound {
+        Some(sound) => run_sound_prepare(
+            &app, &service, &ffmpeg, &src, &tmp, &out_result, audio_index, sound, channels, duration, cap_bytes,
+        ),
+        None => run_prepare(
             &app, &service, &ffmpeg, &src, &tmp, &out_result,
             audio_index, transcode_audio, channels, hevc_tag, duration, cap_bytes,
-        )
+        ),
     })
     .await
     .map_err(|e| e.to_string())??;

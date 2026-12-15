@@ -24,7 +24,7 @@ import {
   deviceKind,
   type TvDevice,
 } from './cast.svelte';
-import type { Track } from './player.svelte';
+import { player, type Track } from './player.svelte';
 
 function file(video: string, audio: string) {
   props = { 'video-format': video, 'audio-codec-name': audio };
@@ -32,6 +32,45 @@ function file(video: string, audio: string) {
 
 beforeEach(() => {
   props = {};
+  player.filePath = null;
+  player.tracksOf = null;
+  player.audioTracks = [];
+  player.pictureTracks = 0;
+});
+
+/// A sound file open in the player: its tracks read, with a cover or without.
+function song(path: string, codec: string, cover: string | null) {
+  props = { 'video-format': cover ?? '', 'audio-codec-name': codec };
+  player.filePath = path;
+  player.tracksOf = path;
+  player.pictureTracks = 0;
+  player.audioTracks = [{ id: 1, selected: true, secondary: false, label: '', lang: null, title: null, codec, forced: false, external: false } as unknown as Track];
+}
+
+describe('a sound file', () => {
+  it('plays an AAC M4A as it is, the cover no picture to refuse', async () => {
+    song('/m/loop.m4a', 'aac', 'mjpeg');
+    expect(await castVerdict('/m/loop.m4a')).toEqual({ kind: 'direct', transcodeAudio: false });
+    expect(await airplayVerdict('/m/loop.m4a')).toEqual({ kind: 'direct', transcodeAudio: false });
+  });
+
+  it('is copied or re-encoded, never refused', async () => {
+    song('/m/a.mka', 'flac', null);
+    expect(await castVerdict('/m/a.mka')).toEqual({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'flac', codec: 'copy' } });
+    song('/m/a.wma', 'wmav2', null);
+    expect(await castVerdict('/m/a.wma')).toEqual({ kind: 'prepare', transcodeAudio: true, sound: { ext: 'm4a', codec: 'aac' } });
+    song('/m/a.m4a', 'alac', null);
+    expect(await castVerdict('/m/a.m4a')).toEqual({ kind: 'prepare', transcodeAudio: true, sound: { ext: 'flac', codec: 'flac' } });
+  });
+
+  it('cuts out a track other than the first, which the receiver would not pick', async () => {
+    song('/m/book.m4b', 'aac', null);
+    player.audioTracks = [
+      { ...player.audioTracks[0], id: 1, selected: false },
+      { ...player.audioTracks[0], id: 2, selected: true },
+    ];
+    expect(await castVerdict('/m/book.m4b')).toEqual({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' } });
+  });
 });
 
 describe('airplayVerdict', () => {

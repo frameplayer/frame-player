@@ -37,6 +37,7 @@ export {
   isNetworkSource,
   isSong,
   SONG_MAX_S,
+  soundOnly,
   pointAtExternalTracks,
   SUBTITLE_EXTENSIONS,
   VIDEO_EXTENSIONS,

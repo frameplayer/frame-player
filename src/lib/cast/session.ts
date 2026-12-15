@@ -20,7 +20,7 @@ import {
 import { isPrivatePath } from '../history.svelte';
 import { t } from '../i18n.svelte';
 import { osd, showOsd } from '../osd.svelte';
-import { isNetworkSource, player } from '../player.svelte';
+import { isNetworkSource, player, soundOnly } from '../player.svelte';
 import { suspendThumbs } from '../thumbs.svelte';
 import { IS_MAC } from '../platform';
 import { neighbour, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
@@ -200,7 +200,7 @@ export async function castCurrentFile(
       if (!current(a)) return abandon(a);
       castPath = session.sessionHls
         ? await prepareHls(src, verdict.transcodeAudio, audioIndex, channels, session.sessionHls === 'fmp4')
-        : await prepareForCast(src, verdict.transcodeAudio, audioIndex, channels);
+        : await prepareForCast(src, verdict.transcodeAudio, audioIndex, channels, verdict.kind === 'prepare' ? verdict.sound : undefined);
     } catch (e) {
       console.warn('cast prepare failed:', e);
       // Canceled by an endCast from elsewhere — that path already spoke.
@@ -537,7 +537,8 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
   session.airplayKind = pictureKind(player.videoW, player.videoH, player.sourceTransfer);
   // HLS where it buys tracks or subtitles and the receiver is not known to
   // refuse this kind of picture; the copy otherwise (see airplay-choice.ts).
-  const worth = hlsWorthIt(tracksPlan(player.audioTracks, player.subTracks));
+  // A sound file goes as its own copy or as it is: a rendition is cut against a picture.
+  const worth = !soundOnly(player) && hlsWorthIt(tracksPlan(player.audioTracks, player.subTracks));
   const hls = wantsHls(airplayMode(), worth, airplayRefusals(), session.airplayReceiver, session.airplayKind);
   // Going to the copy because this receiver refused this kind before is the
   // same loss as the fallback, and is said the same way.
