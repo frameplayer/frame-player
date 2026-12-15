@@ -22,7 +22,7 @@ import { player, soundOnly, type Track } from '../player.svelte';
 import { endCast } from './handback';
 import { airplayVerdict } from './ladder';
 import { castCacheCapGb } from './prefs';
-import { copyIsPrivate, dropPrepared, prepareSound, recordPrepared, whileLoading, withPrepareProgress } from './prepare';
+import { copyIsPrivate, dropPrepared, holdLoading, prepareSound, recordPrepared, withPrepareProgress } from './prepare';
 import { soundCopy, soundEncode } from './sound';
 import { cast, session } from './state.svelte';
 
@@ -178,10 +178,10 @@ export async function airplayFallback(known: boolean): Promise<void> {
   cast.airplayTracks = false;
   cast.notice = t('cast.airplay_original_note');
   showOsd(t('cast.airplay_hls_fallback'), { sticky: true });
+  // The session this fallback belongs to: a queue move made while it worked owns the route and its
+  // record, and this one's result — or its failure — is let go rather than put over them.
+  const mine = session.attempt;
   try {
-    // The session this fallback belongs to: a queue move made while it worked owns the route and its
-    // record, and this one's result is let go rather than put over them.
-    const mine = session.attempt;
     const verdict = await airplayVerdict(src);
     const hidden = isPrivatePath(src);
     const path = verdict.kind === 'prepare' || airplayNeedsCopy() ? await prepareAirPlayCopy(src) : src;
@@ -205,7 +205,7 @@ export async function airplayFallback(known: boolean): Promise<void> {
     showOsd(t('cast.airplay_hls_fallback'));
   } catch (e) {
     console.warn('airplay fallback failed:', e);
-    if (cast.active) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: true });
+    if (cast.active && session.attempt === mine) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: true });
   }
 }
 
@@ -249,12 +249,15 @@ export async function airplaySwitch(over: { audio?: Track; sub?: Track | null })
       dropPrepared(prepared, hidden);
       return;
     }
+    const release = holdLoading(prepared);
     try {
-      await whileLoading(prepared, () => airplayReplace({ path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) }));
+      await airplayReplace({ path: prepared, position: cast.time, hidden: copyIsPrivate(prepared, hidden) });
     } catch (e) {
+      release();
       if (prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
     }
+    release();
     // A newer switch still preparing does not count: until it replaces this, this copy is served.
     if (!cast.active || session.attempt !== mine || session.switchLoaded > turn) {
       dropPrepared(prepared, hidden);

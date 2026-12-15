@@ -103,17 +103,20 @@ export function copyIsPrivate(path: string, hidden: boolean): boolean {
 
 /// Copies a load in flight names, by count (two switches may ask for the same cached copy). The host
 /// serves a copy from the moment the load registers it, before its reply reaches the page, so another
-/// switch's bookkeeping must not forget it in between; the load's own owner records or drops it after.
+/// switch's bookkeeping must not forget it in between. The hold lasts until its owner decides: the
+/// returned release is called right before that load's own record or drop, never in a `finally` that
+/// two replies arriving together would both run first.
 const loading = new Map<string, number>();
-export async function whileLoading<T>(path: string, load: () => Promise<T>): Promise<T> {
+export function holdLoading(path: string): () => void {
   loading.set(path, (loading.get(path) ?? 0) + 1);
-  try {
-    return await load();
-  } finally {
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
     const left = (loading.get(path) ?? 1) - 1;
     if (left > 0) loading.set(path, left);
     else loading.delete(path);
-  }
+  };
 }
 
 /// A copy made for a load that is gone: a private one is forgotten now, since no end is left to.

@@ -12,7 +12,7 @@ import { dlnaRefusal, loadSuperseded } from './devices';
 import { endCast } from './handback';
 import { convertAudioIndex } from './conversion';
 import { CAST_AUDIO_COPY } from './ladder';
-import { copyIsPrivate, dropPrepared, prepareForCast, prepareHls, prepareSound, recordPrepared, whileLoading } from './prepare';
+import { copyIsPrivate, dropPrepared, holdLoading, prepareForCast, prepareHls, prepareSound, recordPrepared } from './prepare';
 import { soundCopy } from './sound';
 import { noteMime, noteRefusal } from './record';
 import { restartConversion } from './session';
@@ -93,17 +93,17 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       return;
     }
     const secret = copyIsPrivate(prepared, hidden);
+    const release = progressive ? holdLoading(prepared) : () => {};
     try {
-      const load = () =>
-        castLoad({
-          path: prepared,
-          position: cast.time,
-          title: hidden ? null : title,
-          hidden: secret,
-          hls: session.sessionHls,
-        });
-      await (progressive ? whileLoading(prepared, load) : load());
+      await castLoad({
+        path: prepared,
+        position: cast.time,
+        title: hidden ? null : title,
+        hidden: secret,
+        hls: session.sessionHls,
+      });
     } catch (e) {
+      release();
       // Refused or cut off: the copy is nobody's yet, so it is let go here or it outlives the session.
       if (progressive && prepared !== session.preparedPath) dropPrepared(prepared, hidden);
       throw e;
@@ -112,6 +112,7 @@ export async function castSwitchAudio(track: Track): Promise<void> {
     // landed (loads are taken in order, so it came after this one and is what is served): the copy
     // is not this one's to record, and a private one is let go. A newer switch still preparing does
     // not count — until it loads, this copy is the one on the receiver.
+    release();
     if (!cast.active || session.attempt !== mine || session.switchLoaded > turn) {
       if (progressive) dropPrepared(prepared, hidden);
       return;
