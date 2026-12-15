@@ -802,6 +802,32 @@ fn private_copies_go_at_the_forget_and_at_the_next_start() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A player starting while another runs on the same cache leaves that one's private copies alone;
+/// once it has gone, the next start sweeps.
+#[test]
+fn a_start_beside_a_live_player_does_not_sweep() {
+    let dir = scratch("private-beside");
+    let cache = dir.join("cache");
+    let private = cache.join(PRIVATE_DIR);
+    std::fs::create_dir_all(&private).unwrap();
+    let first = CastService::with_cache(cache.clone());
+    assert!(sweep_private(&first));
+    std::fs::create_dir_all(&private).unwrap();
+    let live = private.join("aaaa.mp4");
+    std::fs::write(&live, b"served").unwrap();
+
+    let second = CastService::with_cache(cache.clone());
+    assert!(!sweep_private(&second));
+    assert!(live.is_file(), "a second player deleted a live player's copy");
+
+    drop(second);
+    drop(first);
+    let third = CastService::with_cache(cache.clone());
+    assert!(sweep_private(&third));
+    assert!(!live.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A delete the system refuses is owed, not dropped: retried later it goes through, and a copy a
 /// prepare hands out again in the meantime is no longer owed.
 #[cfg(unix)]

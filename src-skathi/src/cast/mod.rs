@@ -149,6 +149,10 @@ pub struct CastService {
     /// held open, on Windows): retried at the next cast start and when the player quits
     /// (`retry_forgotten`), and taken off the list when a prepare hands the copy out again.
     forgotten: Mutex<Vec<PathBuf>>,
+    /// This process's shared lock on the cast cache's `.instance` file, held for its life: how a
+    /// player starting beside it knows the cache's private copies are not a previous run's
+    /// (`sweep_private`).
+    instance: Mutex<Option<std::fs::File>>,
     /// A test's deadline for an unanswered LOAD, in milliseconds (0: `castv2::LOAD_DEADLINE`).
     #[cfg(test)]
     pub(crate) load_deadline_ms: AtomicU64,
@@ -227,13 +231,16 @@ pub fn service() -> &'static Arc<CastService> {
     SERVICE.get_or_init(|| {
         let service: Arc<CastService> = Default::default();
         // A private file's copy left by a previous run (a crash, a delete the system refused): no
-        // private copy outlives the run it was made in. Before anything can prepare one.
-        sweep_private(&service);
+        // private copy outlives the run it was made in. Before anything can prepare one, and only
+        // with no other player live on the same cache.
+        let alone = sweep_private(&service);
         // A conversion a previous run left (ended without its quit path) is film-sized and
         // nobody's: swept once, off the caller's thread, sparing one this run may already have
-        // started.
-        let sweeper = service.clone();
-        std::thread::spawn(move || convert::sweep_stale(&sweeper));
+        // started — and, like the private copies, not while another player may be serving one.
+        if alone {
+            let sweeper = service.clone();
+            std::thread::spawn(move || convert::sweep_stale(&sweeper));
+        }
         service
     })
 }
@@ -1178,15 +1185,54 @@ pub fn retry_forgotten(service: &Arc<CastService>) {
 
 /// At start: the private copies' folder and the converted subtitles a previous run left are
 /// deleted whole. Nothing is served yet, and no prepare has run.
-pub(crate) fn sweep_private(service: &CastService) {
+///
+/// **Only when no other player is running on the same cache.** Two processes can share it: a
+/// development run beside the installed player, a second start the single instance does not catch
+/// (`SK_SINGLE_INSTANCE=0`, `open -n`). Each holds a shared lock on `<cache>/cast/.instance` for its
+/// life; a start first asks for the lock exclusively, and sweeps only when it gets it — nobody else
+/// holds one — then keeps it shared. With another player live the sweep is left to the next start
+/// that finds itself alone (that player's own copies are deleted at its own sessions' ends). A lock
+/// the system cannot give at all (no such folder, a file system without locks) sweeps, as before.
+/// What a sweep cannot delete is owed (`forgotten`), retried as any refused delete is.
+///
+/// Returns whether it swept.
+pub(crate) fn sweep_private(service: &CastService) -> bool {
     let dir = service.cache_dir();
-    for leftover in [PRIVATE_DIR, CAPTION_DIR] {
-        match std::fs::remove_dir_all(dir.join(leftover)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => eprintln!("[cast] the copies a previous run left were not all deleted: {e}"),
+    let _ = std::fs::create_dir_all(&dir);
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(".instance"));
+    let alone = match &lock {
+        Ok(file) => match file.try_lock() {
+            Ok(()) => true,
+            Err(std::fs::TryLockError::WouldBlock) => false,
+            Err(std::fs::TryLockError::Error(_)) => true,
+        },
+        Err(_) => true,
+    };
+    if alone {
+        for leftover in [PRIVATE_DIR, CAPTION_DIR] {
+            let path = dir.join(leftover);
+            match std::fs::remove_dir_all(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    eprintln!("[cast] the copies a previous run left were not all deleted: {e}");
+                    // What is left is owed, file by file, and retried with the rest.
+                    let left: Vec<PathBuf> =
+                        std::fs::read_dir(&path).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+                    service.forgotten.lock().unwrap_or_else(|p| p.into_inner()).extend(left);
+                }
+            }
         }
+    } else if crate::logs::verbose() {
+        eprintln!("[cast] another player uses the cast cache: its private copies are left to it");
     }
+    if let Ok(file) = lock {
+        // Shared from here on: the next start sees this player as live.
+        let _ = file.unlock();
+        let _ = file.lock_shared();
+        *service.instance.lock().unwrap_or_else(|p| p.into_inner()) = Some(file);
+    }
+    alone
 }
 
 // ---- Tests -----------------------------------------------------------------
