@@ -86,6 +86,8 @@ keyframe), whose slot has to be known for the header that later shows it to be k
   frame that was read takes it; and a second one no longer erases the first one's slot.
 - The HDR light level and mastering display reach dav1d also when the frame they came with is left
   out: they hold until sent again, and the original lost the new values with the frame.
+- Captions and HDR10+ (T.35) go when the shown frame they belong to goes. The original kept them if
+  anything else of the packet was kept, and they ended up on the next frame.
 - A packet with side data and no payload is released. The original leaked it.
 
 Measured on an M3 Max with FFmpeg 8.1.2 and dav1d 1.5.4, a public 4K60 10-bit HDR10 clip (a
