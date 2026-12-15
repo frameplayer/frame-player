@@ -3,10 +3,10 @@
 //!
 //! Finding Cast devices: the mDNS browse and the unicast sweep's probe.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
@@ -39,17 +39,21 @@ pub(super) struct Discovery {
     daemon: mdns_sd::ServiceDaemon,
     pub(super) devices: Arc<Mutex<HashMap<String, CastDeviceInfo>>>,
     /// Devices that answered a unicast query (see [`crate::lan_sweep`]), with
-    /// when they last did — the ones multicast never delivered. Kept apart from
-    /// `devices` because nothing announces their departure: they age out.
-    swept: Arc<Mutex<HashMap<String, (CastDeviceInfo, Instant)>>>,
+    /// how many rounds since have ended without their answer — the ones
+    /// multicast never delivered. Kept apart from `devices` because nothing
+    /// announces their departure: they age out.
+    swept: Swept,
     sweep: crate::net_runtime::JoinHandle<()>,
 }
 
-/// How long a sweep waits between rounds, and how long a device that stopped
-/// answering stays listed — two missed rounds, so one lost probe does not
-/// blink the row.
+/// How long a sweep waits between rounds, and how many whole rounds a device
+/// that stopped answering stays listed through — two, so one lost probe does
+/// not blink the row. Counted in rounds, not seconds: a round over a /22 takes
+/// longer than any fixed time a second one would have to fit in.
 const SWEEP_EVERY: Duration = Duration::from_secs(12);
-const SWEEP_FORGET: Duration = Duration::from_secs(30);
+const SWEEP_MISSES: u32 = 2;
+
+type Swept = Arc<Mutex<HashMap<String, (CastDeviceInfo, u32)>>>;
 
 const CAST_SERVICE: &str = "_googlecast._tcp.local.";
 
@@ -127,7 +131,7 @@ impl Discovery {
                 }
             }
         });
-        let swept: Arc<Mutex<HashMap<String, (CastDeviceInfo, Instant)>>> = Arc::default();
+        let swept: Swept = Arc::default();
         let sweep = crate::net_runtime::spawn(sweep_loop(hints, swept.clone()));
         Ok(Discovery { daemon, devices, swept, sweep })
     }
@@ -159,33 +163,41 @@ impl Discovery {
 /// The unicast half of discovery: every sweep target asked directly, repeated
 /// while the picker is open. See [`crate::lan_sweep`] for why this is not an
 /// mDNS query aimed at each host — that was measured and Cast does not answer.
-async fn sweep_loop(
-    hints: Vec<Ipv4Addr>,
-    sink: Arc<Mutex<HashMap<String, (CastDeviceInfo, Instant)>>>,
-) {
+///
+/// A device is listed the moment it answers, not when the round ends: a
+/// remembered address is asked in the first wave, and a round over a /22 is
+/// mostly silent addresses waiting out their connect.
+async fn sweep_loop(hints: Vec<Ipv4Addr>, sink: Swept) {
     loop {
         let targets = crate::lan_sweep::sweep_targets(&hints);
         if crate::logs::verbose() {
             eprintln!("[cast] unicast sweep of {} addresses", targets.len());
         }
-        let found: Vec<CastDeviceInfo> = futures_util::stream::iter(targets)
-            .map(probe_cast)
-            .buffer_unordered(SWEEP_PARALLEL)
-            .filter_map(|d| async move { d })
-            .collect()
-            .await;
-        {
+        let mut answered: HashSet<String> = HashSet::new();
+        let mut probes = futures_util::stream::iter(targets).map(probe_cast).buffer_unordered(SWEEP_PARALLEL);
+        while let Some(found) = probes.next().await {
+            let Some(device) = found else { continue };
+            answered.insert(device.id.clone());
             let mut map = sink.lock().unwrap_or_else(|p| p.into_inner());
-            for device in found {
-                if crate::logs::verbose() && !map.contains_key(&device.id) {
-                    eprintln!("[cast] unicast: {} at {}", device.name, device.ip);
-                }
-                map.insert(device.id.clone(), (device, Instant::now()));
+            if crate::logs::verbose() && !map.contains_key(&device.id) {
+                eprintln!("[cast] unicast: {} at {}", device.name, device.ip);
             }
-            map.retain(|_, (_, seen)| seen.elapsed() < SWEEP_FORGET);
+            map.insert(device.id.clone(), (device, 0));
         }
+        forget_missing(&mut sink.lock().unwrap_or_else(|p| p.into_inner()), &answered);
         tokio::time::sleep(SWEEP_EVERY).await;
     }
+}
+
+/// The end of a round: a device that did not answer in it has missed one more, and one that has
+/// missed `SWEEP_MISSES` in a row is no longer listed.
+fn forget_missing(map: &mut HashMap<String, (CastDeviceInfo, u32)>, answered: &HashSet<String>) {
+    for (id, (_, missed)) in map.iter_mut() {
+        if !answered.contains(id) {
+            *missed += 1;
+        }
+    }
+    map.retain(|_, (_, missed)| *missed < SWEEP_MISSES);
 }
 
 /// How many addresses are in flight at once. Most of a sweep is addresses with
@@ -271,6 +283,25 @@ fn eureka_identity(info: Option<&Value>) -> (Option<String>, Option<String>) {
 
 #[cfg(test)]
 mod tests {
+    /// A device stays through one round without its answer and goes after the second.
+    #[test]
+    fn a_swept_device_goes_after_two_silent_rounds() {
+        use super::{forget_missing, CastDeviceInfo};
+        use std::collections::{HashMap, HashSet};
+        let device = CastDeviceInfo { id: "unicast:x".into(), name: "x".into(), model: String::new(), ip: "192.0.2.1".into(), port: 8009, video: None };
+        let mut map = HashMap::from([(device.id.clone(), (device.clone(), 0))]);
+        let none = HashSet::new();
+        forget_missing(&mut map, &none);
+        assert_eq!(map.len(), 1);
+        // An answer in between starts the count again (the sweep lists it anew).
+        map.insert(device.id.clone(), (device.clone(), 0));
+        forget_missing(&mut map, &HashSet::from([device.id.clone()]));
+        forget_missing(&mut map, &none);
+        assert_eq!(map.len(), 1);
+        forget_missing(&mut map, &none);
+        assert!(map.is_empty());
+    }
+
     #[test]
     fn eureka_names_the_device_and_blank_is_absent() {
         use super::eureka_identity;
