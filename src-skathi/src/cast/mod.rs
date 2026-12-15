@@ -786,7 +786,7 @@ pub async fn hls_prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<S
             .arg("-i")
             .arg(&src)
             .args(["-map", "0:v:0"])
-            .args(["-map", &format!("0:a:{}", audio_index.max(0))])
+            .args(["-map", &prepare::audio_map(audio_index)])
             .args(["-c:v", "copy"]);
         // **The audio ladder is a property of the transport, not of the file.**
         // The progressive path passes E-AC-3 through to the TV's own decoder

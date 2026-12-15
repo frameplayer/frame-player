@@ -350,7 +350,7 @@ pub(super) fn run_prepare(
         .arg("-i")
         .arg(src)
         .args(["-map", "0:v:0"])
-        .args(["-map", &format!("0:a:{}", audio_index.max(0))])
+        .args(["-map", &audio_map(audio_index)])
         .args(["-c:v", "copy"]);
     if hevc_tag {
         // The tag the receiver's MP4 parser expects for HEVC; wrong on H.264,
@@ -380,6 +380,16 @@ pub(super) fn run_prepare(
         cap_bytes,
     );
     Ok(())
+}
+
+/// The audio `-map` of a prepare. The first track is what the page asks for when a file has no
+/// sound at all (it names no track), so that one is optional: a film without sound is copied
+/// without it. Any other is a track somebody chose, and a file without it is an error.
+pub(super) fn audio_map(audio_index: i64) -> String {
+    match audio_index.max(0) {
+        0 => "0:a:0?".to_string(),
+        n => format!("0:a:{n}"),
+    }
 }
 
 /// Spawn one ffmpeg, park it for cancellation, forward its progress, reap it.

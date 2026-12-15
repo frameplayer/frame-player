@@ -404,6 +404,32 @@ fn args(path: &Path, transcode: bool, duration: f64) -> PrepareArgs {
     PrepareArgs { path: path.to_string_lossy().into_owned(), audio_index: 0, transcode_audio: transcode, channels: 6, hevc_tag: false, duration, cap_bytes: 1e12, fmp4: false }
 }
 
+/// A film with no sound at all is copied as it is: the page names the first track for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_film_without_sound_is_prepared_without_it() {
+    let dir = scratch("silent");
+    let Some(ffmpeg) = ffmpeg_bin() else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let src = dir.join("silent.mkv");
+    let made = ffmpeg_command(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=5:duration=2", "-c:v", "mpeg4"])
+        .arg(&src)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let service = CastService::with_cache(dir.join("cache"));
+    let out = prepare(&service, args(&src, true, 2.0)).await.unwrap();
+    let held = streams(Path::new(&out));
+    assert!(held.contains("Video: mpeg4") && !held.contains("Audio:"), "{held}");
+    let playlist = hls_prepare(&service, args(&src, false, 2.0)).await.unwrap();
+    assert!(Path::new(&playlist).parent().unwrap().join("seg00000.ts").exists());
+    // A track somebody chose that the file does not have is still an error.
+    assert!(prepare(&service, PrepareArgs { audio_index: 1, ..args(&src, true, 2.0) }).await.is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_prepared_copy_is_made_cached_and_served() {
     let dir = scratch("prepare");
