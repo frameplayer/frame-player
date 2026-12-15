@@ -346,8 +346,7 @@ pub async fn load(
     let mime = if is_hls { "application/x-mpegURL" } else { cast_mime(&basename) };
     let token = format!("{:032x}", rand::random::<u128>());
     let url_name = if !is_hls && hidden {
-        let ext = basename.rsplit('.').next().unwrap_or("mp4").to_ascii_lowercase();
-        format!("{token}.{ext}")
+        util::private_url_name(&token, &basename)
     } else {
         urlencode(&basename)
     };
@@ -470,8 +469,7 @@ pub async fn serve_torrent(
     let device_ip: IpAddr = device_ip.parse().map_err(|_| "bad device address".to_string())?;
     let (ip, port, shared) = ensure_server(service, device_ip).await?;
     let token = format!("{:032x}", rand::random::<u128>());
-    let ext = name.rsplit('.').next().unwrap_or("mkv").to_ascii_lowercase();
-    let url_name = if hidden { format!("{token}.{ext}") } else { urlencode(&name) };
+    let url_name = if hidden { util::private_url_name(&token, &name) } else { urlencode(&name) };
     let url = format!("http://{}/c/{token}/{url_name}", std::net::SocketAddr::new(ip, port));
     {
         let mut reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());

@@ -579,8 +579,7 @@ pub(crate) async fn serve_one_file(
     // name never reaches the wire or the television's screen. DLNA made this
     // the sixth enforcement point the day it started using this function.
     let url_name = if hidden {
-        let ext = basename.rsplit('.').next().unwrap_or("mp4").to_ascii_lowercase();
-        format!("{token}.{ext}")
+        super::util::private_url_name(&token, &basename)
     } else {
         super::util::urlencode(&basename)
     };

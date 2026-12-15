@@ -14,6 +14,21 @@ pub(crate) fn urlencode(s: &str) -> String {
     out
 }
 
+/// The last segment of a URL for a file under a private root: the token, and the name's extension
+/// when it has one a receiver can read (the receiver probes the type by it), never anything else of
+/// the name. A name with no such extension (`Private Recording`, `a.tar/ep`) gives the token alone,
+/// since whatever follows its last dot is a piece of the name.
+pub(crate) fn private_url_name(token: &str, name: &str) -> String {
+    let ext = name
+        .rsplit_once('.')
+        .filter(|(stem, ext)| !stem.is_empty() && (1..=8).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .map(|(_, ext)| ext.to_ascii_lowercase());
+    match ext {
+        Some(ext) => format!("{token}.{ext}"),
+        None => token.to_string(),
+    }
+}
+
 /// What follows `bytes=` in a `Range` header. The unit's name is case-insensitive (RFC 9110, 14.1):
 /// `Bytes=0-1` is the same two bytes, not a header to ignore.
 pub(crate) fn bytes_spec(value: &str) -> Option<&str> {
@@ -87,6 +102,16 @@ pub(crate) fn dir_size(path: &std::path::Path) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_private_name_leaves_only_its_extension() {
+        assert_eq!(private_url_name("t", "Film.MKV"), "t.mkv");
+        assert_eq!(private_url_name("t", "Private Recording"), "t");
+        assert_eq!(private_url_name("t", "Season 1/Episode"), "t");
+        assert_eq!(private_url_name("t", "Season 1.5/Episode"), "t");
+        assert_eq!(private_url_name("t", "notes.my secret plans"), "t");
+        assert_eq!(private_url_name("t", ".hidden"), "t");
+    }
 
     #[test]
     fn ranges() {
