@@ -202,20 +202,8 @@ fn simple(status: StatusCode) -> Response<Body> {
 /// that fetched init.mp4 and a segment failed at decoding, and one that asked
 /// for nothing at all is the firewall case the connect flow already warns about.
 async fn serve_cast(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming>, peer: IpAddr) -> Response<Body> {
-    // Per request, not per connection: a receiver keeps its connection alive
-    // across a change of file, and the list is cleared on every registration —
-    // recorded at accept, the next episode's fetches would come from nobody.
-    {
-        let mut peers = shared.peers.lock().unwrap_or_else(|p| p.into_inner());
-        if peers.len() < 16 && !peers.contains(&peer) {
-            peers.push(peer);
-        }
-    }
-    if peer != shared.own_ip {
-        shared.remote_hits.fetch_add(1, Ordering::Relaxed);
-    }
     if !crate::logs::verbose() {
-        return serve_cast_inner(shared, req).await;
+        return serve_cast_inner(shared, req, peer).await;
     }
     let line = format!(
         "{peer} {} {} range={} timeseek={}",
@@ -233,7 +221,7 @@ async fn serve_cast(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming
             .and_then(|v| v.to_str().ok())
             .unwrap_or("-"),
     );
-    let res = serve_cast_inner(shared, req).await;
+    let res = serve_cast_inner(shared, req, peer).await;
     // The type answered, beside the status: what a renderer that refuses a
     // file it was told is `video/avi` was actually given.
     let content_type = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("-");
@@ -241,7 +229,22 @@ async fn serve_cast(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming
     res
 }
 
-async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming>) -> Response<Body> {
+/// Who asked, counted for the registration they asked for (`peers`, `remote_hits`). Per request,
+/// not per connection: a receiver keeps its connection alive across a change of file, and the list
+/// is cleared on every registration — recorded at accept, the next episode's fetches would come
+/// from nobody. Called under the registration's lock, and only for a request that names it: a
+/// request still in flight for the file before is not a fetch of this one (AirPlay reads both).
+fn count_peer(shared: &ServeShared, peer: IpAddr) {
+    let mut peers = shared.peers.lock().unwrap_or_else(|p| p.into_inner());
+    if peers.len() < 16 && !peers.contains(&peer) {
+        peers.push(peer);
+    }
+    if peer != shared.own_ip {
+        shared.remote_hits.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::Incoming>, peer: IpAddr) -> Response<Body> {
     if req.method() == Method::OPTIONS {
         return simple(StatusCode::NO_CONTENT);
     }
@@ -258,14 +261,12 @@ async fn serve_cast_inner(shared: Arc<ServeShared>, req: Request<hyper::body::In
     let (base, base_mime, is_dir, torrent, caption) = {
         let reg = shared.reg.lock().unwrap_or_else(|p| p.into_inner());
         match reg.as_ref() {
-            Some(r) if r.token == token => (
-                r.path.clone(),
-                r.mime,
-                r.dir,
-                r.torrent.clone(),
-                r.caption.as_ref().map(|c| c.url.clone()),
-            ),
+            Some(r) if r.token == token => {
+                count_peer(&shared, peer);
+                (r.path.clone(), r.mime, r.dir, r.torrent.clone(), r.caption.as_ref().map(|c| c.url.clone()))
+            }
             Some(Registered { caption: Some(c), .. }) if c.token == token => {
+                count_peer(&shared, peer);
                 (c.path.clone(), caption_mime(&c.path), false, None, None)
             }
             _ => return simple(StatusCode::NOT_FOUND),

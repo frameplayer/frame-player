@@ -336,6 +336,26 @@ async fn a_torrent_supersedes_an_older_local_load() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A request for the file registered before is answered 404 and is nobody's fetch of the file
+/// registered now: who asked is counted only for what they asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_for_the_previous_file_is_not_counted_for_this_one() {
+    let dir = scratch("peers");
+    let (a, b) = (dir.join("a.mp4"), dir.join("b.mp4"));
+    blob(&a, 2000);
+    blob(&b, 3000);
+    let service = CastService::with_cache(dir.join("cache"));
+    let loopback: IpAddr = "127.0.0.1".parse().unwrap();
+    let old = serve_one_file(&service, loopback, &a, false, None).await.unwrap();
+    let new = serve_one_file(&service, loopback, &b, false, None).await.unwrap();
+    assert_eq!(fetch("GET", &old, None, &[]).await.status, 404);
+    assert!(server_peers(&service).is_empty(), "{:?}", server_peers(&service));
+    assert_eq!(fetch("GET", &new, None, &[]).await.status, 200);
+    assert_eq!(server_peers(&service), vec![loopback]);
+    release_server(&service);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A subtitle's extension cannot put anything into the URL or the header it is named in.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_caption_url_is_made_of_the_token() {
