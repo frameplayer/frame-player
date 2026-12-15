@@ -99,6 +99,8 @@ export function copyIsPrivate(path: string, hidden: boolean): boolean {
 
 /// A copy made for a load that is gone: a private one is forgotten now, since no end is left to.
 export function dropPrepared(path: string, hidden: boolean): void {
+  // The copy the session serves now (the same track asked for again, one cache path) is not let go.
+  if (path === session.preparedPath) return;
   if (copyIsPrivate(path, hidden)) void castForgetPrepared({ path }).catch(() => {});
 }
 

@@ -254,6 +254,8 @@ export async function castCurrentFile(
   const plan = soundOnly(player) ? await castVerdict(src) : verdict;
   if (!live(mine)) return false;
   const sound = plan.kind === 'prepare' ? plan.sound : undefined;
+  // The mode the copy is made in, not one a newer load may install while it is made.
+  const progressive = !session.sessionHls;
   if (session.sessionHls || plan.kind === 'prepare') {
     cast.state = 'preparing';
     try {
@@ -273,7 +275,7 @@ export async function castCurrentFile(
     }
     if (!live(mine)) {
       // Made for a load that is gone: nothing else will forget a private copy.
-      if (!session.sessionHls && castPath !== src) dropPrepared(castPath, hidden);
+      if (progressive && castPath !== src) dropPrepared(castPath, hidden);
       return false;
     }
     if (!session.sessionHls) recordPrepared(castPath, hidden);

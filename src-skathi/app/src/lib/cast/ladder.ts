@@ -70,11 +70,15 @@ export async function castVerdict(src: string): Promise<CastVerdict> {
  * the plan is carried with — else the decoder's when the track list has not said.
  */
 function soundVerdict(decoder: string, ext: string, receiver: SoundReceiver): CastVerdict {
-  const selected = player.audioTracks.find((tr) => tr.selected);
+  // The track list may still be the previous file's (`soundOnly` accepts a new one by its name
+  // before its tracks arrive): then nothing is read from it, the rate is unknown, and a lossless
+  // track is re-encoded under the rate filter rather than sent at a rate nobody checked.
+  const ours = player.tracksOf === player.filePath;
+  const selected = ours ? player.audioTracks.find((tr) => tr.selected) : undefined;
   const codec = selected?.codec || decoder;
   // A receiver given the file plays its first track: any other is cut out of it, and an external one
   // is taken from its own file (`prepareSound`).
-  const first = player.audioTracks.find((tr) => !tr.external);
+  const first = ours ? player.audioTracks.find((tr) => !tr.external) : undefined;
   const another = !!selected && (selected.external || selected.id !== first?.id);
   const rate = selected?.sampleRate ?? 0;
   const sound = another ? soundCopy(codec, receiver, rate) : soundPlan(codec, ext, receiver, rate);
