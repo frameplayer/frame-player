@@ -717,11 +717,9 @@ pub fn prepare_cached(
     let out = service
         .copies_dir(crate::thumbs::is_private(&path))
         .join(prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref()));
-    if !made(&out) {
-        return None;
-    }
+    // Wanted again before it is looked at: an owed delete retried meanwhile is not made after this.
     service.unforget(&out);
-    Some(out.to_string_lossy().into_owned())
+    made(&out).then(|| out.to_string_lossy().into_owned())
 }
 
 /// The prepared copy's file name in the cache: a sound copy under its own key and container, the
@@ -1159,33 +1157,23 @@ fn delete_or_owe(service: &Arc<CastService>, target: &std::path::Path) {
 /// player quits. A copy the LAN server answers for now is left for the next time; one that is gone
 /// already, or goes now, leaves the list.
 pub fn retry_forgotten(service: &Arc<CastService>) {
-    let owed = std::mem::take(&mut *service.forgotten.lock().unwrap_or_else(|p| p.into_inner()));
+    // Held through the deletes: a prepare handing one of these copies out again (`unforget`, which
+    // takes the same lock before it looks at the file) comes wholly before — the copy is no longer
+    // owed and stays — or wholly after, and finds it gone and makes it again.
+    let mut owed = service.forgotten.lock().unwrap_or_else(|p| p.into_inner());
     if owed.is_empty() {
         return;
     }
     let served = served(service);
-    let mut left = Vec::new();
-    for path in owed {
-        if served.as_ref() == Some(&path) {
-            left.push(path);
-            continue;
+    owed.retain(|path| {
+        if served.as_ref() == Some(path) {
+            return true;
         }
-        let gone = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
-        match gone {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => left.push(path),
-        }
-    }
-    if !left.is_empty() && crate::logs::verbose() {
-        eprintln!("[cast] {} prepared cop{} still not deleted", left.len(), if left.len() == 1 { "y" } else { "ies" });
-    }
-    // A delete owed meanwhile (a forget while this ran) is kept beside what is left.
-    let mut owed = service.forgotten.lock().unwrap_or_else(|p| p.into_inner());
-    for path in left {
-        if !owed.contains(&path) {
-            owed.push(path);
-        }
+        let gone = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+        matches!(gone, Err(e) if e.kind() != std::io::ErrorKind::NotFound)
+    });
+    if !owed.is_empty() && crate::logs::verbose() {
+        eprintln!("[cast] {} prepared cop{} still not deleted", owed.len(), if owed.len() == 1 { "y" } else { "ies" });
     }
 }
 
