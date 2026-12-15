@@ -281,6 +281,21 @@ describe('a name read differently now', () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it('keeps a sibling season’s "Don’t look up" filed under the former title', async () => {
+    const off = '/videos/show 2008-2015/season 1\nshow 2008';
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [off]: { ts: 1, state: 'off' } }));
+    const path = '/Videos/Show 2008-2015/Season 2/s02e01.mkv';
+    const item = { id: path, path, dur: 2700 };
+    const s = covers.subjectOfItem(item);
+    expect(s.scope).toBe('/videos/show 2008-2015/season 2\nshow');
+    expect(s.former).toBe('/videos/show 2008-2015/season 2\nshow 2008');
+    h.recent.push(item);
+    covers.backfillCovers();
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+    expect(readCovers()).toEqual({ [off]: { ts: 1, state: 'off' } });
+  });
+
   it('moves nothing over an entry the new title already has', () => {
     const path = '/Videos/The Mentalist 2008-2015/s01e01.mkv';
     const former = '/videos/the mentalist 2008-2015\nthe mentalist 2008';

@@ -60,6 +60,9 @@ export interface Subject {
   dur: number;
   origin?: CatalogOrigin;
   parsed: ParsedName | null;
+  /// Where an older reading of the name filed it, when that differs (`adoptFormer`): a sibling
+  /// season's "Don't look up" may still be filed under it (`seriesOff`).
+  former?: string;
 }
 
 function decoded(s: string): string {
@@ -90,9 +93,11 @@ export function subjectOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): Su
       : item.id
     : scopeOf(item, parsed, folders);
   // A local file whose name reads differently now keeps what was stored about it (`adoptFormer`).
-  if (!hash) adoptFormer(scope, scopeOf(item, parseName(name, folders, { formerYears: true }), folders));
+  const former = hash ? scope : scopeOf(item, parseName(name, folders, { formerYears: true }), folders);
+  adoptFormer(scope, former);
   return {
     scope,
+    ...(former !== scope && { former }),
     source: hash ? item.id : item.path,
     name,
     folders,
@@ -455,7 +460,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   if (force ? !speakable(s) : !lookable(s)) return;
   const old = readCovers()[s.scope];
   // "Don't look up for this" holds for a forced lookup too: it was queued before the viewer said so.
-  if (old?.state === 'off' || seriesOff(s.scope)) return;
+  if (old?.state === 'off' || seriesOff(s.scope, s.former)) return;
   const season = seasonWanted(s);
   // Found long enough ago to be read again: by the id it was found to be.
   const renew = !force && dueRenewal(old) ? { kind: old!.kind!, id: old!.id! } : null;
@@ -474,7 +479,7 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
   if (!ready) return;
   // Before every request: the work is let go once its scope is erased or turned off.
   const check = () => {
-    if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || seriesOff(s.scope)) throw new Dropped();
+    if (stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || seriesOff(s.scope, s.former)) throw new Dropped();
   };
   if (missing !== null) {
     return await withBusy(s, async () => {
@@ -523,18 +528,21 @@ async function lookUp(s: Subject, force: boolean, t: number): Promise<void> {
 
 /**
  * "Don't look up for this series", said on a card of another season: a local series' scope is its
- * season's folder, so the mark is found on a sibling folder's entry of the same title.
+ * season's folder, so the mark is found on a sibling folder's entry of the same title, or of the
+ * title an older reading gave it (`former`): that sibling's entry moves only when its own card is read.
  */
-function seriesOff(scope: string): boolean {
+function seriesOff(scope: string, former?: string): boolean {
   if (!scope.includes('\n') || scope.startsWith('torrent:')) return false;
   const parentOf = (k: string) => {
     const folder = identityOf(k);
     return folder.slice(0, folder.lastIndexOf('/'));
   };
-  const title = scope.slice(scope.indexOf('\n') + 1);
+  const titleOf = (k: string) => k.slice(k.indexOf('\n') + 1);
   const parent = parentOf(scope);
   if (!parent) return false;
-  return Object.entries(readCovers()).some(([k, e]) => e.state === 'off' && k.endsWith(`\n${title}`) && parentOf(k) === parent);
+  const titles = new Set([titleOf(scope)]);
+  if (former?.includes('\n') && parentOf(former) === parent) titles.add(titleOf(former));
+  return Object.entries(readCovers()).some(([k, e]) => e.state === 'off' && k.includes('\n') && titles.has(titleOf(k)) && parentOf(k) === parent);
 }
 
 async function withBusy(s: Subject, work: () => Promise<void>) {
@@ -712,7 +720,7 @@ export function noteSubtitleMatch(path: string, dur: number, hit: { hash_match: 
   const old = readCovers()[subject.scope];
   const named = { kind: series ? ('tv' as const) : ('movie' as const), id };
   // What the viewer said: sure already, not to be looked up, or not this title ("Wrong cover").
-  if (old?.sure || old?.state === 'off' || seriesOff(subject.scope) || old?.rejected?.includes(candidateKey(named))) return;
+  if (old?.sure || old?.state === 'off' || seriesOff(subject.scope, subject.former) || old?.rejected?.includes(candidateKey(named))) return;
   exact.set(subject.scope, named);
   if (coversOn()) enqueue(subject, true);
 }
