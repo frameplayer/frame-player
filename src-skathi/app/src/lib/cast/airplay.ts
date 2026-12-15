@@ -168,21 +168,32 @@ export async function airplayFallback(known: boolean): Promise<void> {
   cast.airplayTracks = false;
   cast.notice = t('cast.airplay_original_note');
   showOsd(t('cast.airplay_hls_fallback'), { sticky: true });
+  const hidden = isPrivatePath(src);
+  // A copy made here and never recorded on the session (it ended, another began, the replace
+  // failed) is nobody's to clean up at the handback: it goes now when the copies of a private file
+  // or a cache of zero must not stay, unless the session in charge records the same file.
+  let made: string | null = null;
+  const abandon = () => {
+    if (made && made !== session.preparedPath && (hidden || castCacheCapGb() === 0)) {
+      void castForgetPrepared({ path: made }).catch(() => {});
+    }
+  };
   try {
     const verdict = await airplayVerdict(src);
-    const hidden = isPrivatePath(src);
     const path = verdict.kind === 'prepare' || airplayNeedsCopy() ? await prepareAirPlayCopy(src) : src;
-    if (!cast.active || session.attempt !== mine) return;
+    if (path !== src) made = path;
+    if (!cast.active || session.attempt !== mine) return abandon();
     await airplayReplace({ path, position: cast.time, hidden, fresh: true });
-    if (session.attempt !== mine) return;
-    if (path !== src) {
-      session.preparedPath = path;
+    if (session.attempt !== mine) return abandon();
+    if (made) {
+      session.preparedPath = made;
       session.preparedHidden = hidden;
     }
     session.loadStartedAt = Date.now();
     showOsd(t('cast.airplay_hls_fallback'));
   } catch (e) {
     console.warn('airplay fallback failed:', e);
+    abandon();
     if (cast.active && session.attempt === mine) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: true });
   }
 }
