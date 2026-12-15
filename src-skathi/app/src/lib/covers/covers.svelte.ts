@@ -179,10 +179,12 @@ export function coverOfTorrent(row: Pick<TorrentRow, 'info_hash'>): CoverView | 
 /** What a card's menu needs about a subject: what is kept for it, and whether its name may be sent at all. */
 export function coverMenuOf(s: Subject): { entry: CoverEntry | undefined; speakable: boolean } {
   const entry = entryAt(s.scope);
-  // A "Don't look up" an older reading filed for this card alone holds, so the menu offers its way back.
-  const former = ownFormer(s);
-  const formerEntry = former && entry?.state !== 'off' ? entryAt(former) : undefined;
-  return { entry: formerEntry?.state === 'off' ? formerEntry : entry, speakable: speakable(s) };
+  if (entry?.state === 'off' || !s.former) return { entry, speakable: speakable(s) };
+  const formerEntry = entryAt(s.former);
+  if (formerEntry?.state !== 'off') return { entry, speakable: speakable(s) };
+  // A "Don't look up" an older reading filed for this card alone holds, so the menu offers its way
+  // back; one its torrent's card made is that card's to take back, and this one offers nothing.
+  return ownFormer(s) ? { entry: formerEntry, speakable: speakable(s) } : { entry, speakable: false };
 }
 
 /** The episodes of one season of what a scope was found to be, when they were read. */
@@ -814,9 +816,10 @@ export function stopLookingUp(scope: string, off: boolean) {
 /** "Look up a cover again", after "Don't look up": the mark goes and the subject is looked up as new. */
 export function lookAgain(s: Subject) {
   writeCover(s.scope, (old) => (old?.rejected?.length ? { ts: 0, state: 'none', rejected: old.rejected } : null));
-  // And where an older reading filed the same mark for this card alone, or it would still hold.
+  // And where an older reading filed the same mark for this card alone, or it would still hold;
+  // its rejections stay, as they do here.
   const former = ownFormer(s);
-  if (former) writeCover(former, (old) => (old?.state === 'off' ? null : (old ?? null)));
+  if (former) writeCover(former, (old) => (old?.state !== 'off' ? (old ?? null) : old.rejected?.length ? { ts: 0, state: 'none', rejected: old.rejected } : null));
   failed.delete(s.scope);
   covers.rev++;
   enqueue(s, false);

@@ -328,6 +328,14 @@ describe('a name read differently now', () => {
     expect(covers.coverMenuOf(s).entry?.state).toBe('off');
   });
 
+  it('takes back a former "Don’t look up" and keeps its rejections', () => {
+    const path = '/Videos/The Mentalist 2008-2015 Complete.mkv';
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [path]: { ts: 1, state: 'off', rejected: ['tv:5920'] }, '/videos\nthe mentalist': { ts: 2, state: 'match', kind: 'tv', id: 1, title: 'X' } }));
+    covers.lookAgain(covers.subjectOfItem({ id: path, path, dur: 2700 }));
+    expect(readCovers()[path]).toEqual({ ts: 0, state: 'none', rejected: ['tv:5920'] });
+  });
+
+
   it('keeps a rejection an older reading filed for the card against a subtitle’s hint', async () => {
     const path = '/Videos/The Mentalist 2008-2015 Complete.mkv';
     const scope = '/videos\nthe mentalist';
