@@ -98,6 +98,16 @@ describe('a sound file', () => {
     ];
     expect(await castVerdict('/m/book.m4a')).toMatchObject({ kind: 'prepare', transcodeAudio: false, sound: { ext: 'm4a', codec: 'copy' }, track: { external: true } });
   });
+  it('prepares an external track from its own file, and refuses one without a file', async () => {
+    song('/m/book.m4a', 'aac', null);
+    const ext = { ...player.audioTracks[0], id: 2, selected: true, external: true, path: '/m/book.ru.m4a' } as unknown as Track;
+    const called = vi.mocked(invoke);
+    called.mockClear();
+    called.mockImplementationOnce(async () => '/cache/ru');
+    expect(await prepareSound('/m/book.m4a', { ext: 'm4a', codec: 'copy' }, ext)).toBe('/cache/ru');
+    expect(called).toHaveBeenCalledWith('cast_prepare_cached', expect.objectContaining({ path: '/m/book.ru.m4a', audioIndex: 0 }));
+    await expect(prepareSound('/m/book.m4a', { ext: 'm4a', codec: 'copy' }, { ...ext, path: null } as unknown as Track)).rejects.toThrow();
+  });
 });
 
 describe('airplayVerdict', () => {
