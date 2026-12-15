@@ -231,7 +231,9 @@ fn judge(sh: &mut Shared, now: &Snapshot, at: Instant) -> (&'static str, Option<
     } else {
         match now.control {
             Control::Playing => ("playing", None),
-            Control::Paused if duration > 0.0 && time >= duration - 1.0 => ("ended", None),
+            // The player's own position, not a seek's target still held for the knob: a seek to
+            // the last second sent while paused has not moved the receiver, which has not ended.
+            Control::Paused if duration > 0.0 && now.time >= duration - 1.0 => ("ended", None),
             Control::Paused => ("paused", None),
             Control::Waiting if advancing => ("playing", None),
             Control::Waiting => ("buffering", None),

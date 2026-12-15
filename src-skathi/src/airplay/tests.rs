@@ -360,3 +360,16 @@ async fn what_cannot_start_leaves_nothing_behind() {
     airplay.disconnect(&cast);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Paused with a seek to the last second still held for the knob: the receiver has not moved, so
+/// it has not ended.
+#[test]
+fn a_held_seek_to_the_end_is_not_the_end() {
+    let t0 = Instant::now();
+    let mut sh = Shared { seek_target: Some((99.5, t0)), ..Default::default() };
+    let (state, _, time, _) = judge(&mut sh, &external(Control::Paused, 50.0, 100.0), t0 + Duration::from_millis(200));
+    assert_eq!((state, time), ("paused", 99.5));
+    // Landed: now it is the end.
+    assert_eq!(judge(&mut sh, &external(Control::Paused, 99.5, 100.0), t0 + Duration::from_secs(1)).0, "ended");
+}
+
