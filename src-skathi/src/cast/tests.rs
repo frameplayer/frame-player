@@ -874,7 +874,7 @@ fn the_film_is_as_long_as_its_picture_and_is_its_picture() {
         };
         let s = convert::probe(&file, 0).unwrap();
         assert!((s.duration - 12.0).abs() < 0.2, "{name}: {}", s.duration);
-        assert_eq!(convert::segment_count(s.duration), 3, "{name}");
+        assert_eq!(convert::segment_count(s.duration, s.fps), 3, "{name}");
     }
     // Two pictures (an alternative angle, larger, second) and a cover marked as one (MP4, which
     // lists it last): what is measured is the stream the encode maps, and never the cover.
