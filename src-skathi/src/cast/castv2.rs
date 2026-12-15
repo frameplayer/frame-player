@@ -934,9 +934,14 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
         if n > MAX_FRAME {
             return Err("oversized frame".into());
         }
+        // The body is held to the same deadline: a receiver that sends a length and then stalls
+        // must not keep the device check waiting with no limit.
         let mut buf = vec![0u8; n];
-        if rd.read_exact(&mut buf).await.is_err() {
-            return Err("connection closed mid-frame".into());
+        let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(left, rd.read_exact(&mut buf)).await {
+            Err(_) => return Err("no RECEIVER_STATUS within 6 s".into()),
+            Ok(Err(_)) => return Err("connection closed mid-frame".into()),
+            Ok(Ok(_)) => {}
         }
         let Some(msg) = wire::decode(&buf) else {
             continue;
