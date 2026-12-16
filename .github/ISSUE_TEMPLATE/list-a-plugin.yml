@@ -1,0 +1,71 @@
+name: List a plugin
+description: Ask for a Frame Player 2 plugin to be listed in the catalog. Read plugins/README.md first.
+title: 'List a plugin: '
+labels: [plugin-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The catalog lists plugins whose viewers are entitled to what they play: their own server, a service's official API, public-domain or openly licensed works, or a tool that plays nothing by itself. What may and may not be listed is in [plugins/README.md](https://github.com/frameplayer/frame-player/blob/v2/plugins/README.md).
+
+        A maintainer reads this and adds `plugin-approved` if the source fits. Then you open a pull request that adds `plugins/<id>.json` and says `Listing: #<this issue>` on a line of its own.
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: The plugin's repository on GitHub, where its source and its releases are.
+      placeholder: https://github.com/you/your-plugin
+    validations:
+      required: true
+  - type: input
+    id: id
+    attributes:
+      label: Plugin id
+      description: The `id` of its plugin.json.
+      placeholder: org.example.shelf
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - own-server — the viewer's own server or library
+        - official-api — a service's documented API, used as its terms allow
+        - public-domain — works out of copyright or given to the public domain
+        - open-licence — works under a licence that allows this
+        - tool — plays nothing by itself
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: What the source is, and why a viewer is entitled to use it
+      description: What the plugin plays or works with, who runs it, and what gives the viewer the right — their own files, their own account under the service's terms, the works' licence. Link the terms or the licence.
+    validations:
+      required: true
+  - type: textarea
+    id: hosts
+    attributes:
+      label: Hosts it reaches
+      description: Every host in its plugin.json's `hosts`, one per line, with what each is for. Say if it asks the viewer for their own server's address (`userHosts`).
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: Licence
+      description: The plugin's own licence, as an SPDX identifier.
+      placeholder: MIT
+    validations:
+      required: true
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Before you send it
+      options:
+        - label: The repository has the plugin's readable source, and its releases are made with `fp-plugin pack` from a tagged commit.
+          required: true
+        - label: The plugin does not get past a paywall, a sign-in, a region lock or any technical protection, and does not find or index copies the viewer has no right to.
+          required: true

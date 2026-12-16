@@ -148,7 +148,9 @@ export function fill(text: string, values: Record<string, string | number> = {})
  * The pages every language carries, by their English address. The guides join
  * page by page as they are translated.
  */
-const EVERY_LANGUAGE = new Set(['/', '/updates'])
+const EVERY_LANGUAGE = new Set(['/', '/updates', '/plugins'])
+/* A plugin's page is in every language too: the page around its author's English words. */
+const everyLanguage = (path: string): boolean => EVERY_LANGUAGE.has(path) || /^\/plugins\/[a-z0-9.-]+$/.test(path)
 
 /*
   Which guides are translated, known without loading one: a translation is the
@@ -173,7 +175,7 @@ const TRANSLATED = new Set(
 /** The languages a page exists in, by its English address. */
 export function pageLocales(path: string): Locale[] {
   const enabled = enabledLocales()
-  if (EVERY_LANGUAGE.has(path)) return enabled
+  if (everyLanguage(path)) return enabled
   return enabled.filter((l) => l === DEFAULT_LOCALE || TRANSLATED.has(`${l}${path}`))
 }
 

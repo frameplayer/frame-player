@@ -1,0 +1,125 @@
+---
+/*
+  One listed plugin: what it is, what it reaches and may do (in the words the player's consent sheet
+  uses), the button that hands it to Frame Player 2, and the package itself, always in view, for a
+  viewer whose browser does not open the player.
+
+  The button is `frameplayer2://plugin/install?catalog=<id>`: the player only asks, fetches nothing
+  until the viewer agrees, and then takes this id's package from the signed index. A browser says
+  nothing when no application owns the scheme, so after 1.5 s with the page still in front the panel
+  under the button offers the player's download (scripts/plugin-install.ts).
+*/
+import Page from '../layouts/Page.astro'
+import Icons from '../components/Icons.astro'
+import Nav from '../components/Nav.astro'
+import Footer from '../components/Footer.astro'
+import T from '../i18n/T.astro'
+import { useLocale } from '../i18n/index.ts'
+import { V2_DOWNLOADS, installLink, type Plugin } from '../plugins.ts'
+import '../styles/plugins.css'
+
+interface Props {
+  plugin: Plugin
+}
+
+const { plugin } = Astro.props
+const p = plugin.data
+const { lang, s, href } = useLocale(Astro)
+const authors = lang === 'en' ? undefined : 'en'
+const kb = Math.max(1, Math.round(p.size / 1024))
+
+const url = new URL(href(`/plugins/${p.id}`), Astro.site).href
+const schema = [
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Frame Player', item: new URL(href('/'), Astro.site).href },
+      { '@type': 'ListItem', position: 2, name: s.plugins.h, item: new URL(href('/plugins'), Astro.site).href },
+      { '@type': 'ListItem', position: 3, name: p.name, item: url },
+    ],
+  },
+]
+---
+
+<Page title={`${p.name} — ${s.plugins.h}`} description={p.summary} schema={schema}>
+  <Icons />
+  <Nav />
+  <main id="top">
+    <header class="art-head">
+      <div class="hero-light" aria-hidden="true"></div>
+      <div class="wrap art-head-in">
+        <nav class="crumbs" aria-label={s.article.breadcrumb}>
+          <a href={href('/')}>Frame Player</a><span class="slash" aria-hidden="true">/</span><a href={href('/plugins')}><T s={s.plugins.h} /></a><span class="slash" aria-hidden="true">/</span><span aria-current="page" lang={authors}>{p.name}</span>
+        </nav>
+        <p><span class="tag">{s.plugins.category[p.category]}</span></p>
+        <h1 lang={authors}>{p.name}</h1>
+        <p class="lede" lang={authors}>{p.summary}</p>
+
+        <div class="pl-install" data-plugin-install>
+          <p class="pl-cta">
+            <a class="btn btn-primary btn-lg" href={installLink(p.id)} data-install><T s={s.plugins.install} /></a>
+          </p>
+          <p class="fine"><T s={s.plugins.installNote} /></p>
+          <div class="pl-fallback" data-fallback hidden role="status">
+            <b><T s={s.plugins.fallbackH} /></b>
+            <p><T s={s.plugins.fallback} /></p>
+            <p><a class="btn btn-ghost" href={V2_DOWNLOADS}><T s={s.plugins.fallbackDownload} /></a></p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="wrap pl-body">
+      <section aria-labelledby="pl-content-h">
+        <h2 id="pl-content-h"><T s={s.plugins.contentH} /></h2>
+        <p lang={authors}>{p.content}</p>
+      </section>
+
+      <div class="pl-cols">
+        <section aria-labelledby="pl-hosts-h">
+          <h2 id="pl-hosts-h"><T s={s.plugins.hostsH} /></h2>
+          {p.hosts.length > 0 ? <ul class="pl-hosts">{p.hosts.map((h) => <li class="mono">{h}</li>)}</ul> : !p.userHosts && <p><T s={s.plugins.hostsNone} /></p>}
+          {p.userHosts && <p><T s={s.plugins.userHosts} /></p>}
+        </section>
+        <section aria-labelledby="pl-perms-h">
+          <h2 id="pl-perms-h"><T s={s.plugins.permsH} /></h2>
+          {p.permissions.length > 0 ? <ul class="pl-perms">{p.permissions.map((name) => <li>{s.plugins.perm[name]}</li>)}</ul> : <p><T s={s.plugins.permsNone} /></p>}
+        </section>
+      </div>
+
+      <section aria-labelledby="pl-package-h">
+        <h2 id="pl-package-h"><T s={s.plugins.package} /></h2>
+        <dl class="pl-facts">
+          <dt><T s={s.plugins.version} /></dt><dd>{p.version}</dd>
+          <dt><T s={s.plugins.licence} /></dt><dd>{p.license}</dd>
+          <dt><T s={s.plugins.source} /></dt><dd><a href={p.repository}>{p.repository.replace('https://', '')}</a></dd>
+          <dt><T s={s.plugins.reviewed} /></dt><dd><a class="mono" href={`${p.repository}/tree/${p.commit}`}>{p.commit.slice(0, 12)}</a></dd>
+        </dl>
+        <p class="pl-actions">
+          <a class="btn btn-ghost" href={p.package} download><T s={s.plugins.packageLink} /></a>
+          <span class="fine"><T s={s.plugins.size} p={{ kb }} /></span>
+        </p>
+        <p class="fine"><T s={s.plugins.packageNote} p={{ hash: p.hash }} /></p>
+      </section>
+
+      <p class="pl-back"><a href={href('/plugins')}>← <T s={s.plugins.back} /></a></p>
+    </div>
+  </main>
+  <Footer />
+
+  <script>
+    import { initTheme } from '../scripts/theme.ts'
+    import { initMotion } from '../scripts/motion.ts'
+    import { initNav } from '../scripts/nav.ts'
+    import { initPointer } from '../scripts/pointer.ts'
+    import { initLang } from '../scripts/lang.ts'
+    import { initPluginInstall } from '../scripts/plugin-install.ts'
+
+    initTheme()
+    initLang()
+    initNav()
+    initPointer()
+    initMotion()
+    initPluginInstall()
+  </script>
+</Page>

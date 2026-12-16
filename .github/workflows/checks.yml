@@ -18,10 +18,14 @@
 # contract with one signature.
 name: Checks
 
+# The plugin catalog (plugins/) is checked by plugins.yml alone: an entry is data about somebody
+# else's release, and nothing in it can break the player's gates.
 on:
   push:
     branches: [main, v2]
+    paths-ignore: ['plugins/**']
   pull_request:
+    paths-ignore: ['plugins/**']
 
 jobs:
   gates:
@@ -72,6 +76,13 @@ jobs:
           cd src-skathi/app
           bun run stage
           bun run gates
+
+      - name: The plugin kit's tests
+        run: |
+          set -euo pipefail
+          cd src-skathi/plugin-kit
+          bun install --frozen-lockfile
+          bun run test
 
   services:
     runs-on: ubuntu-latest

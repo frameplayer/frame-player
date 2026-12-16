@@ -2,3 +2,5 @@ node_modules/
 dist/
 .astro/
 .wrangler/
+# The catalog's author pictures, fetched by scripts/plugin-avatars.mjs at build time.
+public/plugins/avatars/

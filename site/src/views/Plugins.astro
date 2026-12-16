@@ -1,0 +1,120 @@
+---
+/*
+  The plugin catalog: every plugin listed in plugins/<id>.json, each linking to its own page
+  (views/Plugin.astro). It starts empty, so the empty state is the page most people see first: what
+  will be listed, how to make a plugin and how to get one listed. The policy and the contact are
+  printed whatever the list holds. plugins/README.md is the whole of the policy.
+*/
+import Page from '../layouts/Page.astro'
+import Icons from '../components/Icons.astro'
+import Nav from '../components/Nav.astro'
+import Footer from '../components/Footer.astro'
+import T from '../i18n/T.astro'
+import { html, useLocale } from '../i18n/index.ts'
+import '../styles/plugins.css'
+import { COMPLAINTS, KIT, LISTING, LIST_ISSUE, V2_DOWNLOADS, listedPlugins } from '../plugins.ts'
+
+const { lang, s, href } = useLocale(Astro)
+const authors = lang === 'en' ? undefined : 'en'
+const plugins = await listedPlugins()
+const mail = html(`<a href="mailto:${COMPLAINTS}">${COMPLAINTS}</a>`)
+
+const url = new URL(href('/plugins'), Astro.site).href
+const home = new URL(href('/'), Astro.site).href
+const schema = [
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Frame Player', item: home },
+      { '@type': 'ListItem', position: 2, name: s.plugins.h, item: url },
+    ],
+  },
+]
+---
+
+<Page title={s.plugins.title} description={s.plugins.description} schema={schema} markdown="/plugins.md">
+  <Icons />
+  <Nav />
+  <main id="top">
+    <header class="art-head">
+      <div class="hero-light" aria-hidden="true"></div>
+      <div class="wrap art-head-in">
+        <nav class="crumbs" aria-label={s.article.breadcrumb}>
+          <a href={href('/')}>Frame Player</a><span class="slash" aria-hidden="true">/</span><span aria-current="page"><T s={s.plugins.h} /></span>
+        </nav>
+        <h1><T s={s.plugins.h} /></h1>
+        <p class="lede"><T s={s.plugins.lede} /></p>
+        <p class="fine art-meta">
+          <T s={s.plugins.v2} /><span aria-hidden="true"> · </span><a href={V2_DOWNLOADS}><T s={s.plugins.fallbackDownload} /></a>
+        </p>
+        {authors && plugins.length > 0 && <p class="fine art-meta"><T s={s.plugins.english} /></p>}
+      </div>
+    </header>
+
+    <div class="wrap pl-body">
+      {plugins.length > 0 ? (
+        <section aria-labelledby="pl-list-h">
+          <h2 id="pl-list-h" class="vh"><T s={s.plugins.count} p={{ n: plugins.length }} /></h2>
+          <ul class="pl-grid">
+            {plugins.map((p) => (
+              <li>
+                <a class="pl-card" href={href(`/plugins/${p.id}`)}>
+                  <span class="tag">{s.plugins.category[p.data.category]}</span>
+                  <b lang={authors}>{p.data.name}</b>
+                  <span class="pl-sum" lang={authors}>{p.data.summary}</span>
+                  <span class="fine pl-ver">{p.data.version}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <section class="pl-empty" aria-labelledby="pl-empty-h">
+          <h2 id="pl-empty-h"><T s={s.plugins.emptyH} /></h2>
+          <p><T s={s.plugins.empty} /></p>
+        </section>
+      )}
+
+      <div class="pl-cols">
+        <section aria-labelledby="pl-make-h">
+          <h2 id="pl-make-h"><T s={s.plugins.makeH} /></h2>
+          <p><T s={s.plugins.make} /></p>
+          <p><a class="btn btn-ghost" href={KIT}><T s={s.plugins.makeKit} /></a></p>
+        </section>
+        <section aria-labelledby="pl-list-how-h">
+          <h2 id="pl-list-how-h"><T s={s.plugins.listH} /></h2>
+          <p><T s={s.plugins.list} /></p>
+          <p class="pl-actions">
+            <a class="btn btn-ghost" href={LIST_ISSUE}><T s={s.plugins.listIssue} /></a>
+            <a href={LISTING}><T s={s.plugins.listHow} /></a>
+          </p>
+        </section>
+      </div>
+
+      <section class="pl-policy" aria-labelledby="pl-what-h">
+        <h2 id="pl-what-h"><T s={s.plugins.whatH} /></h2>
+        <ul>
+          {s.plugins.what.map((line) => <li><T s={line} /></li>)}
+        </ul>
+        <p><T s={s.plugins.notWhat} /></p>
+        <h3><T s={s.plugins.complaintH} /></h3>
+        <p><T s={s.plugins.complaint} p={{ mail }} /></p>
+      </section>
+    </div>
+  </main>
+  <Footer />
+
+  <script>
+    import { initTheme } from '../scripts/theme.ts'
+    import { initMotion } from '../scripts/motion.ts'
+    import { initNav } from '../scripts/nav.ts'
+    import { initPointer } from '../scripts/pointer.ts'
+    import { initLang } from '../scripts/lang.ts'
+
+    initTheme()
+    initLang()
+    initNav()
+    initPointer()
+    initMotion()
+  </script>
+</Page>

@@ -237,7 +237,7 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': [website, app, ...s
         if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
       } catch {}
     </script>
-    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />
     <Analytics />
   </head>
   <body>

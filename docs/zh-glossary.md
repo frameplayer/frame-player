@@ -193,6 +193,16 @@ Frame Player, mpv, mpv.conf, FFmpeg, yt-dlp, OpenSubtitles, BitTorrent, DHT, MSE
 | upscaling (the picture panel's neural-network scaler) / shader | 超分辨率 / 着色器 | not yet read by the native reviewer; 超分辨率 is the term Chinese players use for the same switch |
 | off (as a mode pill) / animation / strong (the generative mode) | 关闭 / 动画 / 强化 | the Pills rule; 动画, not 动漫, since the mode is for drawn animation of any origin |
 
+### Plugins (version 2)
+| English | zh-CN | Note |
+|---|---|---|
+| plugin | 插件 | not yet read by the native reviewer; the word every mainland app uses |
+| the plugin catalog (the reviewed list on the site, and the badge on the consent sheet) | 插件库 | after 片库 (the film catalog); never 插件目录 |
+| a plugin's section (of the start screen) | 栏目 | the plugin's own area; 分区 reads as a disk partition |
+| allow / revoke (an address granted to a plugin) | 允许 / 撤销 | |
+| network access (what a plugin may connect to, Settings, Plugins) | 网络访问 | |
+| isolate (a plugin from the player) | 隔离 | |
+
 ### Rejected suggestions (so they are not re-litigated)
 | Suggestion | Why not |
 |---|---|

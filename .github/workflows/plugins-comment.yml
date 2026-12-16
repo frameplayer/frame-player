@@ -1,0 +1,62 @@
+# Posts the catalog check's comment (plugins.yml) on its pull request, or updates the one it posted
+# before. This runs with a token that can comment, so it runs nothing from the pull request: it reads
+# the artifact as text, takes the number only if it is a number and only if that pull request's head
+# is the commit, the repository and the branch the check ran on. The body is the run's word and nothing
+# signs it, and a pull request can rewrite the check or what its run executes (plugins.yml,
+# plugins/tools, plugins/schema, the plugin kit the tool tests import, the toolchain `.prototools`
+# installs): for one that changes any of those, the verdict is not posted, only a line saying a person
+# reads it.
+name: Plugin catalog comment
+
+on:
+  workflow_run:
+    workflows: ['Plugin catalog']
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin-catalog-comment
+          path: ${{ runner.temp }}/in
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Post or update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RAN_ON: ${{ github.event.workflow_run.head_sha }}
+          RAN_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RAN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          IN: ${{ runner.temp }}/in
+        run: |
+          set -euo pipefail
+          number=$(head -c 16 "$IN/number" | tr -d '\n')
+          [[ "$number" =~ ^[0-9]{1,9}$ ]] || { echo "not a pull request number"; exit 1; }
+          head=$(gh api "repos/$REPO/pulls/$number" --jq '[.head.sha, .head.repo.full_name // "", .head.ref] | join(" ")')
+          [ "$head" = "$RAN_ON $RAN_REPO $RAN_BRANCH" ] || { echo "pull request $number is not where the check ran ($RAN_ON)"; exit 0; }
+          # Read whole before it is searched: under pipefail a `grep -q` that stops early fails the pipe.
+          files=$(gh api --paginate "repos/$REPO/pulls/$number/files" --jq '.[].filename')
+          if grep -qE '^(\.github/|plugins/tools/|plugins/schema/|src-skathi/plugin-kit/|\.prototools$)' <<< "$files"; then
+            printf '<!-- plugin-catalog-check -->\nThis pull request changes the catalog check itself, so what the check says here is not posted: a maintainer reads the change and the run.\n' > "$RUNNER_TEMP/body.md"
+          else
+            [ -f "$IN/comment.md" ] || printf '<!-- plugin-catalog-check -->\nThe check stopped before it could say anything: see the run.\n' > "$IN/comment.md"
+            head -c 60000 "$IN/comment.md" > "$RUNNER_TEMP/body.md"
+          fi
+          grep -q '^<!-- plugin-catalog-check -->' "$RUNNER_TEMP/body.md" || { echo "not the check's comment"; exit 1; }
+          id=$(gh api --paginate "repos/$REPO/issues/$number/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- plugin-catalog-check -->"))) | .id' | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$number/comments" -F "body=@$RUNNER_TEMP/body.md" > /dev/null
+          fi

@@ -32,7 +32,10 @@
       "!/*.txt",
       "!/*.xml",
       "!/*.png",
-      "!/*.svg"
+      "!/*.svg",
+      "!/plugins/index.json",
+      "!/plugins/index.json.sig",
+      "!/plugins/avatars/*"
     ]
   },
   "routes": [{ "pattern": "frameplayer.app", "custom_domain": true }],

@@ -18,6 +18,8 @@ name: Release v2
 on:
   push:
     branches: [v2]
+    # A catalog entry is not a release of the player (plugins.yml checks it).
+    paths-ignore: ['plugins/**']
 
 # Two v2 releases never run at once (the second would read a feed the first is about to replace);
 # a v2 and a v1 release may, since they publish to different buckets.

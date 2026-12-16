@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://frameplayer.app/plugins/entry.schema.json",
+  "title": "A plugin listed in the Frame Player 2 catalog",
+  "description": "One file per plugin, plugins/<id>.json. It pins one reviewed release in the author's own repository: the player installs exactly the package whose files have `hash`, and nothing else. plugins/README.md says what may be listed and how an entry is checked.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "summary", "category", "content", "repository", "license", "maintainers", "version", "api", "tag", "commit", "package", "size", "hash", "hosts", "userHosts", "permissions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "description": "The plugin's id, as its plugin.json says it; also the file's name.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$"
+    },
+    "name": { "description": "The plugin's name in English, as the player reads it from the package (`check.mjs --fill` writes it).", "type": "string", "minLength": 1, "maxLength": 60 },
+    "names": {
+      "description": "The name in each language of the package whose words differ from English, by language; `en` too. Written by `check.mjs --fill`.",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 60 }
+    },
+    "description": {
+      "description": "The package's description by language (`en`, and every language whose words differ), as the player reads it: the first question of a catalog link shows it. Written by `check.mjs --fill`.",
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "author": { "description": "The manifest's author, as the player reads it.", "type": "string", "minLength": 1, "maxLength": 80 },
+    "glyph": { "description": "The manifest's glyph: SVG path data in a 24×24 box.", "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^ *[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE., +-]*$" },
+    "summary": { "description": "One sentence for the catalog page, in English: what the plugin does.", "type": "string", "minLength": 10, "maxLength": 160 },
+    "category": {
+      "description": "What kind of source it is. The list is the listing policy (plugins/README.md): anything else is not listed.",
+      "enum": ["own-server", "official-api", "public-domain", "open-licence", "tool"]
+    },
+    "content": {
+      "description": "What the source is and why a viewer is entitled to use it. The reviewer holds the code to this sentence.",
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 400
+    },
+    "repository": {
+      "description": "The author's repository on GitHub, where the source and the release are.",
+      "type": "string",
+      "pattern": "^https://github\\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$"
+    },
+    "license": { "description": "The plugin's licence, an SPDX identifier.", "type": "string", "pattern": "^[A-Za-z0-9.+-]{2,40}$" },
+    "maintainers": {
+      "description": "The GitHub logins who may open a pull request that updates this entry.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$" }
+    },
+    "listing": { "description": "The number of the approved \"List a plugin\" issue.", "type": "integer", "minimum": 1 },
+    "version": {
+      "description": "The listed version, as its plugin.json says it: SemVer as the player and the kit read it (no leading zero in a numeric pre-release part, no empty part, build metadata allowed).",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "api": { "description": "The plugin API version, as its plugin.json says it.", "type": "integer", "minimum": 1 },
+    "tag": { "description": "The release's tag in the repository.", "type": "string", "pattern": "^[A-Za-z0-9._/-]{1,100}$" },
+    "commit": { "description": "The commit the tag points at, which the package is rebuilt from.", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "kit": {
+      "description": "A commit of the player's repository whose plugin kit the package was packed with, when it is not the current one: a commit on the default branch. The rebuild uses that kit.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "folder": { "description": "The plugin's folder inside the repository, when it is not the root: no part of it is `.` or `..`.", "type": "string", "pattern": "^(?!\\.\\.?(/|$))[A-Za-z0-9._-]+(/(?!\\.\\.?(/|$))[A-Za-z0-9._-]+)*$" },
+    "package": {
+      "description": "The .fpplugin file, an asset of the release.",
+      "type": "string",
+      "pattern": "^https://github\\.com/[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}/releases/download/[^\\s?#]+\\.fpplugin$"
+    },
+    "size": { "description": "The package's size in bytes. The player reads at most 16 MiB.", "type": "integer", "minimum": 1, "maximum": 16777216 },
+    "hash": {
+      "description": "The player's hash of the package's files, as `fp-plugin pack` prints it and the consent sheet shows it.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "hosts": {
+      "description": "The hosts its plugin.json names, exactly; the check compares them with the package.",
+      "type": "array",
+      "maxItems": 64,
+      "items": { "type": "string", "minLength": 1, "maxLength": 260 }
+    },
+    "userHosts": { "description": "Its plugin.json's `userHosts`.", "type": "boolean" },
+    "permissions": {
+      "description": "The permissions its plugin.json asks for, by name; the check compares them with the package.",
+      "type": "array",
+      "maxItems": 32,
+      "items": { "enum": ["net", "storage", "storage.synced", "secrets", "player.open", "playback", "catalog.open", "toast", "image", "browser"] }
+    }
+  }
+}
