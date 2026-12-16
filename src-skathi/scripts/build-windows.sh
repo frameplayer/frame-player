@@ -15,7 +15,9 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 what=${1:-all}
 
 if [ "$what" != exe ]; then
-  (cd "$here/app" && bun install --frozen-lockfile && bun run payload)
+  (cd "$here/app" && bun install --frozen-lockfile)
+  node "$here/scripts/skathi-version.mjs" installed
+  (cd "$here/app" && bun run payload)
   node "$here/scripts/check-payload.mjs"
 fi
 if [ "$what" != payload ]; then

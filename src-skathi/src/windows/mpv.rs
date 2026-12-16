@@ -943,13 +943,27 @@ unsafe fn own_device(stop: &AtomicBool, surface: &SurfaceHandle) -> Result<ID3D1
     *SKATHI_ADAPTER.lock().unwrap() = Some(luid);
     let factory: IDXGIFactory4 = CreateDXGIFactory1().map_err(|e| e.to_string())?;
     let adapter: IDXGIAdapter = factory.EnumAdapterByLuid(luid).map_err(|e| format!("EnumAdapterByLuid: {e}"))?;
-    // Not D3D11_CREATE_DEVICE_SINGLETHREADED: with it d3d11va falls back to a copying decoder.
-    let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+    device_on(&adapter)
+}
+
+/// A D3D11 device as playback wants it on `adapter`: BGRA and video support, not single-threaded (with
+/// D3D11_CREATE_DEVICE_SINGLETHREADED d3d11va falls back to a copying decoder). An adapter without video
+/// support refuses the second flag (`DXGI_ERROR_UNSUPPORTED`): WARP, which Skathi falls back to where no GPU
+/// makes a D3D12 device. There the device is made without it and mpv decodes in software.
+pub(crate) unsafe fn device_on(adapter: &IDXGIAdapter) -> Result<ID3D11Device, String> {
     let levels = [D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0, D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
-    let mut dev = None;
-    D3D11CreateDevice(&adapter, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), flags, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, None)
-        .map_err(|e| format!("D3D11CreateDevice: {e}"))?;
-    dev.ok_or_else(|| "D3D11CreateDevice gave no device".to_string())
+    let make = |flags| {
+        let mut dev = None;
+        D3D11CreateDevice(adapter, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), flags, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, None).map(|()| dev)
+    };
+    let dev = match make(D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT) {
+        Err(e) if e.code() == DXGI_ERROR_UNSUPPORTED => {
+            eprintln!("[frameplayer mpv] the adapter has no video support ({e}): a device without it, decoding in software");
+            make(D3D11_CREATE_DEVICE_BGRA_SUPPORT)
+        }
+        other => other,
+    };
+    dev.map_err(|e| format!("D3D11CreateDevice: {e}"))?.ok_or_else(|| "D3D11CreateDevice gave no device".to_string())
 }
 
 pub(crate) unsafe fn make_slot(stop: &AtomicBool, dev: &ID3D11Device, w: u32, h: u32, format: DXGI_FORMAT) -> Result<Slot, String> {
@@ -4444,12 +4458,25 @@ impl Core {
             let _ = t.join();
         }
         unsafe { (live.api.terminate_destroy)(live.handle.0) };
+        crate::logs::mpv_log_closed();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WARP, which every Windows has and Skathi falls back to without a D3D12 GPU, refuses a device with video
+    /// support: playback's device is made there all the same.
+    #[test]
+    fn a_device_is_made_on_warp() {
+        unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory1().unwrap();
+            let warp: IDXGIAdapter = factory.EnumWarpAdapter().unwrap();
+            let dev = device_on(&warp).unwrap();
+            assert!(dev.GetFeatureLevel().0 >= D3D_FEATURE_LEVEL_11_0.0);
+        }
+    }
 
     fn layout(dw: i32, dh: i32) -> PicLayout {
         PicLayout { dw, dh, w: dw, h: dh, keepaspect: true, unscaled: 0, recenter: false, panscan: 0.0, zoom: 0.0, pan: [0.0; 2], align: [0.0; 2], scale: [1.0; 2], margin: [0.0; 4] }

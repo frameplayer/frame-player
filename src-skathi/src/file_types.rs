@@ -9,10 +9,10 @@
 
 use serde::Deserialize;
 
-/// One group of `file-types.json`: video, audio.
+/// One group of `file-types.json`: video, audio, plugin.
 #[derive(Deserialize)]
 pub struct Group {
-    /// `video`, `audio`.
+    /// `video`, `audio`, `plugin`.
     #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
     pub name: String,
     /// "Video file": the tail of each extension's type name on Windows.
@@ -63,8 +63,8 @@ pub mod registry {
     use super::Group;
 
     /// Raise it whenever what the registration writes changes: an installed copy whose marker
-    /// holds an older one writes it again at its next start. 2: the `magnet:` candidacy.
-    pub const SCHEME: &str = "2";
+    /// holds an older one writes it again at its next start. 2: the `magnet:` candidacy. 3: `.fpplugin`.
+    pub const SCHEME: &str = "3";
     /// One value per executable that registered itself, holding the [`SCHEME`] it wrote.
     pub const MARKERS: &str = "Software\\FramePlayer2\\Associations";
     pub const CAPABILITIES: &str = "Software\\FramePlayer2\\Capabilities";
@@ -256,7 +256,7 @@ mod tests {
     fn the_list_parses_with_both_groups() {
         let groups = parse(include_str!("../file-types.json")).unwrap();
         let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
-        assert_eq!(names, ["video", "audio"]);
+        assert_eq!(names, ["video", "audio", "plugin"]);
         assert!(groups[0].takes_default());
         assert!(!groups[1].takes_default());
         assert!(groups[0].extensions.iter().any(|e| e == "mkv"));

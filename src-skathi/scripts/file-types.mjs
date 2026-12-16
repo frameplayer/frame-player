@@ -1,6 +1,6 @@
 // The file types of `../file-types.json` as the keys of a macOS Info.plist: CFBundleDocumentTypes
-// (one entry per group, its rank and its content types) and UTImportedTypeDeclarations (the
-// identifiers the system has none of). bundle-macos.sh writes what this prints into the bundle's
+// (one entry per group, its rank and its content types), UTImportedTypeDeclarations (the
+// identifiers the system has none of) and UTExportedTypeDeclarations (the player's own: a plugin package). bundle-macos.sh writes what this prints into the bundle's
 // Info.plist, between the dictionary's other keys; the default-app commands (src/macos/default_app.rs)
 // and the Windows registration (src/file_types.rs) read the same file, so the three cannot drift.
 //
@@ -24,16 +24,20 @@ const problems = [];
 const claimed = new Set(types.groups.flatMap((g) => g.contentTypes));
 const extensions = new Map();
 for (const g of types.groups) {
-  if (!['Default', 'Alternate'].includes(g.rank)) problems.push(`${g.name}: rank ${g.rank}`);
+  if (!['Owner', 'Default', 'Alternate'].includes(g.rank)) problems.push(`${g.name}: rank ${g.rank}`);
   for (const e of g.extensions) {
     if (e !== e.toLowerCase() || e.startsWith('.')) problems.push(`${g.name}: extension ${e}`);
     if (extensions.has(e)) problems.push(`.${e} is in ${extensions.get(e)} and ${g.name}`);
     extensions.set(e, g.name);
   }
 }
-for (const t of types.imported) {
+const exported = types.exported ?? [];
+for (const t of [...types.imported, ...exported]) {
   if (!claimed.has(t.identifier)) problems.push(`${t.identifier} is declared and claimed by no group`);
   for (const e of t.extensions) if (!extensions.has(e)) problems.push(`${t.identifier}: .${e} is in no group`);
+}
+for (const t of exported) {
+  if (!t.identifier.startsWith('app.frameplayer2.')) problems.push(`${t.identifier}: an exported type is the player's own, under app.frameplayer2.`);
 }
 if (problems.length) {
   console.error(`file-types.json:\n  ${problems.join('\n  ')}`);
@@ -50,8 +54,7 @@ function plist() {
       ${array('      ', g.contentTypes)}
     </dict>`,
   );
-  const imported = types.imported.map(
-    (t) => `    <dict>
+  const declaration = (t) => `    <dict>
       <key>UTTypeIdentifier</key><string>${esc(t.identifier)}</string>
       <key>UTTypeDescription</key><string>${esc(t.description)}</string>
       <key>UTTypeConformsTo</key>
@@ -65,15 +68,18 @@ function plist() {
             : ''
         }
       </dict>
-    </dict>`,
-  );
+    </dict>`;
   return `  <key>CFBundleDocumentTypes</key>
   <array>
 ${docs.join('\n')}
   </array>
   <key>UTImportedTypeDeclarations</key>
   <array>
-${imported.join('\n')}
+${types.imported.map(declaration).join('\n')}
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+${exported.map(declaration).join('\n')}
   </array>`;
 }
 

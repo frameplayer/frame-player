@@ -45,6 +45,8 @@ mod net_runtime;
 mod oembed;
 mod opensubtitles;
 mod players;
+mod plugins;
+mod plugins_module;
 mod subtitle_fonts;
 mod subtitles_module;
 mod thumbs;
@@ -171,6 +173,12 @@ mod velo;
 compile_error!("version 2 runs on macOS and Windows only");
 
 fn main() {
+    // A plugin's isolate at the process level is this executable started again: it runs its helper here and
+    // never returns. Before everything else, since the helper starts with an empty environment and must
+    // not wait for a restart, sweep an import, meet Velopack or open a window.
+    skathi::isolator::run_helper_if_requested();
+    // `no_proxy` put where FFmpeg does not look (a plugin's film is held to its addresses by a proxy).
+    plugins::gate::at_start();
     // A restart of the player waits here for the process that started it (relaunch.rs).
     relaunch::wait_if_asked();
     // What an import's read left when the player ended under it (import_v1.rs).

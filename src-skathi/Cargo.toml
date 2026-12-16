@@ -18,8 +18,8 @@ path = "src/main.rs"
 # tells `effect-quality: auto` (the glass bar, Overrides.svelte) that the machine runs on battery. `badge` is
 # `appWindow.setProgressBar`: playback's progress on the Windows taskbar button (host/window.ts; the
 # page does not call it on a Mac). The version is the JS packages' too (app/package.json): the host
-# refuses a payload another version built.
-skathi = { version = "0.12", default-features = false, features = ["prod", "storages", "clipboard", "tray", "notifications", "dialogs", "share", "webauthn", "media-session", "capture", "network", "power", "battery", "badge"] }
+# refuses a payload another version built. 0.13 is the first with the plugins' isolates (`skathi:isolator`).
+skathi = { version = "0.13", default-features = false, features = ["prod", "storages", "clipboard", "tray", "notifications", "dialogs", "share", "webauthn", "media-session", "capture", "network", "power", "battery", "badge"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libloading = "0.8"
@@ -75,6 +75,9 @@ rand = "0.9"
 # librqbit and reqwest.
 librqbit = { version = "9.0.1", default-features = false, features = ["rust-tls", "disable-upload"] }
 anyhow = "1"
+# A plugin's package (src/plugins/package.rs): a zip of the two methods every archiver writes, stored
+# and deflated. The version librqbit's tree already locks.
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
 quick-xml = { version = "0.41", default-features = false }
 encoding_rs = "0.8"
 
@@ -96,7 +99,6 @@ ash = { version = "0.38", default-features = false, features = ["loaded", "std"]
 security-framework = "3"
 
 [target.'cfg(windows)'.dependencies]
-skathi = { version = "0.12", default-features = false, features = ["native-dx12"] }
 windows-numerics = "0.3"
 # The file types' registration (src/windows/shell.rs); the version Skathi already builds.
 windows-registry = "0.100"
@@ -192,9 +194,6 @@ cc = "1"
 embed-resource = "3"
 
 [patch.crates-io]
-# Skathi's embedding guide ("The async-task patch"): the waker fix it builds with, merged upstream
-# (smol-rs/async-task#108) and not yet released. [patch] applies only from the root of a build.
-async-task = { git = "https://github.com/smol-rs/async-task", rev = "41fd3359c75e221bd8b187a8ee361aa309c1714c" }
 # librqbit crates vendored with fixes upstream has in no release, shared with version 1 at the
 # repository root (`../vendor/README.md`): the DHT survives Windows' routine UDP receive errors,
 # librqbit carries MSE and two storage accessors, dualstack-sockets binds to an interface on Windows.
@@ -228,11 +227,6 @@ skathi-gpui.opt-level = 3
 skathi-gpui-windows.opt-level = 3
 skathi-gpui-macos.opt-level = 3
 skathi-gpui-wgpu.opt-level = 3
-skathi-gpui-refineable.opt-level = 3
-skathi-gpui-sum-tree.opt-level = 3
-skathi-gpui-collections.opt-level = 3
-skathi-gpui-util.opt-level = 3
-skathi-gpui-scheduler.opt-level = 3
 skathi-taffy.opt-level = 3
 # Pixel kernels: "s" turns off loop vectorisation (the posters, the thumbnails, Skathi's images).
 sk-resample.opt-level = 3

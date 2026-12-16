@@ -2135,7 +2135,7 @@ impl Core {
             after_render();
             live.teardown();
             HDR_NOW.store(false, Ordering::Relaxed);
-            crate::logs::mpv_log_closed();
+            crate::logs::mpv_log_unloaded();
             // Freed blocks the allocator keeps count as this process's memory until they are asked back.
             unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
             eprintln!(
@@ -2272,6 +2272,7 @@ impl Core {
         let live = self.live.lock().unwrap().take();
         if let Some(live) = live {
             live.teardown();
+            crate::logs::mpv_log_closed();
         }
     }
 }

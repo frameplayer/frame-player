@@ -1087,6 +1087,8 @@ pub fn main() {
         .module("subtitles", crate::subtitles_module::SubtitlesModule)
         .module("ytdlp", crate::ytdlp::YtdlpModule)
         .module("importv1", crate::import_v1::ImportModule)
+        .module("plugins", crate::plugins_module::PluginsModule)
+        .module("pluginapi", crate::plugins_module::PluginApiModule)
         .module("torrents", crate::torrent_module::TorrentModule)
         .on_display_change({
             // The window's display, when first known and when it changes (skathi#47).
@@ -1128,6 +1130,7 @@ pub fn main() {
                 }
                 crate::cast_module::attach(host.handle());
                 crate::catalog_module::attach(host.handle());
+                crate::plugins_module::attach(host.handle());
                 crate::subtitles_module::attach(host.handle());
                 crate::ytdlp::attach(host.handle());
                 crate::torrent_module::attach(host.handle());

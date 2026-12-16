@@ -70,7 +70,7 @@ from somebody else's shader: skathi-shader-collections, below.
 
 - [Native components](#native-components) (49)
 - [Windows](#windows)
-- [Rust crates](#rust-crates) (704)
+- [Rust crates](#rust-crates) (698)
 - [JavaScript packages](#javascript-packages) (2)
 - [Source of the MPL-2.0 components](#source-of-the-mpl-20-components)
 - [License texts](#license-texts)
@@ -225,7 +225,7 @@ lists every change and why it was made.
 | async-compression | 0.4.54 | MIT OR Apache-2.0 |
 | async-stream | 0.3.6 | MIT |
 | async-stream-impl | 0.3.6 | MIT |
-| async-task | 4.7.1 | Apache-2.0 OR MIT |
+| async-task | 4.8.0 | Apache-2.0 OR MIT |
 | async-trait | 0.1.92 | MIT OR Apache-2.0 |
 | atoi | 3.1.1 | MIT |
 | atomic-waker | 1.1.2 | Apache-2.0 OR MIT |
@@ -245,7 +245,6 @@ lists every change and why it was made.
 | base64ct | 1.8.3 | Apache-2.0 OR MIT |
 | bindgen | 0.72.1 | BSD-3-Clause |
 | bit_field | 0.10.4 | MIT OR Apache-2.0 |
-| bitflags | 1.3.2 | MIT/Apache-2.0 |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | bitstream-io | 4.10.0 | MIT/Apache-2.0 |
 | bitvec | 1.1.1 | MIT |
@@ -362,6 +361,7 @@ lists every change and why it was made.
 | foldhash | 0.2.0 | Zlib |
 | font-types | 0.12.7 | MIT OR Apache-2.0 |
 | fontdb | 0.23.0 | MIT |
+| fontdb | 0.24.0 | MIT |
 | foreign-types (macOS only) | 0.5.0 | MIT/Apache-2.0 |
 | foreign-types-macros (macOS only) | 0.2.4 | MIT/Apache-2.0 |
 | foreign-types-shared (macOS only) | 0.3.1 | MIT/Apache-2.0 |
@@ -392,6 +392,7 @@ lists every change and why it was made.
 | guillotiere | 0.7.0 | MIT/Apache-2.0 |
 | h2 | 0.4.20 | MIT |
 | half | 2.7.1 | MIT OR Apache-2.0 |
+| harfrust | 0.12.0 | MIT |
 | hash32 | 0.3.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.12.3 | MIT OR Apache-2.0 |
 | hashbrown | 0.14.5 | MIT OR Apache-2.0 |
@@ -429,7 +430,7 @@ lists every change and why it was made.
 | if-addrs | 0.15.0 | MIT OR BSD-3-Clause |
 | image | 0.25.10 | MIT OR Apache-2.0 |
 | image-webp | 0.2.4 | MIT OR Apache-2.0 |
-| imagesize | 0.14.0 | MIT |
+| imagesize | 0.15.0 | MIT |
 | imgref | 1.12.3 | CC0-1.0 OR Apache-2.0 |
 | indexmap | 1.9.3 | Apache-2.0 OR MIT |
 | indexmap | 2.14.2 | Apache-2.0 OR MIT |
@@ -447,6 +448,7 @@ lists every change and why it was made.
 | jiff | 1.1.0 | Unlicense OR MIT |
 | jiff-core | 0.1.8 | Unlicense OR MIT |
 | jiff-core | 1.1.0 | Unlicense OR MIT |
+| jiff-static | 0.2.46 | Unlicense OR MIT |
 | jiff-tzdb (Windows only) | 0.1.10 | Unlicense OR MIT |
 | jiff-tzdb (Windows only) | 1.0.0 | Unlicense OR MIT |
 | jiff-tzdb-platform (Windows only) | 0.1.3 | Unlicense OR MIT |
@@ -585,7 +587,6 @@ lists every change and why it was made.
 | pico-args | 0.5.0 | MIT |
 | pin-project-lite | 0.2.18 | Apache-2.0 OR MIT |
 | pkg-config | 0.3.34 | MIT OR Apache-2.0 |
-| png | 0.17.16 | MIT OR Apache-2.0 |
 | png | 0.18.1 | MIT OR Apache-2.0 |
 | pollster | 0.4.0 | Apache-2.0/MIT |
 | polycool | 0.4.0 | MIT OR Apache-2.0 |
@@ -629,15 +630,15 @@ lists every change and why it was made.
 | rc4 | 0.2.0 | MIT OR Apache-2.0 |
 | read-fonts | 0.41.0 | MIT OR Apache-2.0 |
 | realfft | 3.5.1 | MIT |
-| redjs | 0.12.0 | MIT OR Apache-2.0 |
-| redjs-macros | 0.12.0 | MIT OR Apache-2.0 |
+| redjs | 0.13.0 | MIT OR Apache-2.0 |
+| redjs-macros | 0.13.0 | MIT OR Apache-2.0 |
 | ref-cast | 1.0.27 | MIT OR Apache-2.0 |
 | ref-cast-impl | 1.0.27 | MIT OR Apache-2.0 |
 | regex | 1.13.2 | MIT OR Apache-2.0 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 |
 | reqwest | 0.13.5 | MIT OR Apache-2.0 |
-| resvg | 0.46.0 | Apache-2.0 OR MIT |
+| resvg | 0.49.0 | Apache-2.0 OR MIT |
 | rgb | 0.8.53 | MIT |
 | ring | 0.17.14 | Apache-2.0 AND ISC |
 | ringbuf | 0.4.8 | MIT/Apache-2.0 |
@@ -692,41 +693,33 @@ lists every change and why it was made.
 | simplecss | 0.2.2 | Apache-2.0 OR MIT |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | size_format | 1.0.2 | MIT OR Apache-2.0 |
-| sk-app | 0.12.0 | MIT OR Apache-2.0 |
-| sk-clipboard | 0.12.0 | MIT OR Apache-2.0 |
-| sk-css | 0.12.0 | MIT OR Apache-2.0 |
-| sk-desktop | 0.12.0 | MIT OR Apache-2.0 |
-| sk-editor | 0.12.0 | MIT OR Apache-2.0 |
-| sk-effects | 0.12.0 | MIT OR Apache-2.0 |
-| sk-elements | 0.12.0 | MIT OR Apache-2.0 |
-| sk-ffi | 0.12.0 | MIT OR Apache-2.0 |
-| sk-locale | 0.12.0 | MIT OR Apache-2.0 |
-| sk-payload | 0.12.0 | MIT OR Apache-2.0 |
-| sk-permissions | 0.12.0 | MIT OR Apache-2.0 |
-| sk-resample | 0.12.0 | MIT OR Apache-2.0 |
-| sk-runtime | 0.12.0 | MIT OR Apache-2.0 |
-| sk-storage | 0.12.0 | MIT OR Apache-2.0 |
-| sk-tree | 0.12.0 | MIT OR Apache-2.0 |
-| sk-windows (Windows only) | 0.12.0 | MIT OR Apache-2.0 |
-| skathi | 0.12.0 | MIT OR Apache-2.0 |
-| skathi-gpui | 0.12.0 | Apache-2.0 |
-| skathi-gpui-apple (macOS only) | 0.12.0 | Apache-2.0 |
-| skathi-gpui-collections | 0.12.0 | Apache-2.0 |
-| skathi-gpui-derive-refineable | 0.12.0 | Apache-2.0 |
-| skathi-gpui-http-client | 0.12.0 | Apache-2.0 |
-| skathi-gpui-macos (macOS only) | 0.12.0 | Apache-2.0 |
-| skathi-gpui-macros | 0.12.0 | Apache-2.0 |
-| skathi-gpui-platform | 0.12.0 | Apache-2.0 |
-| skathi-gpui-refineable | 0.12.0 | Apache-2.0 |
-| skathi-gpui-scheduler | 0.12.0 | Apache-2.0 |
-| skathi-gpui-shared-string | 0.12.0 | Apache-2.0 |
-| skathi-gpui-sum-tree | 0.12.0 | Apache-2.0 |
-| skathi-gpui-util | 0.12.0 | Apache-2.0 |
-| skathi-gpui-windows (Windows only) | 0.12.0 | Apache-2.0 |
-| skathi-gpui-ztracing | 0.12.0 | Apache-2.0 |
-| skathi-gpui-ztracing-macro | 0.12.0 | Apache-2.0 |
-| skathi-macros | 0.12.0 | MIT OR Apache-2.0 |
-| skathi-taffy | 0.16.1 | MIT |
+| sk-app | 0.13.0 | MIT OR Apache-2.0 |
+| sk-clipboard | 0.13.0 | MIT OR Apache-2.0 |
+| sk-css | 0.13.0 | MIT OR Apache-2.0 |
+| sk-desktop | 0.13.0 | MIT OR Apache-2.0 |
+| sk-editor | 0.13.0 | MIT OR Apache-2.0 |
+| sk-effects | 0.13.0 | MIT OR Apache-2.0 |
+| sk-elements | 0.13.0 | MIT OR Apache-2.0 |
+| sk-ffi | 0.13.0 | MIT OR Apache-2.0 |
+| sk-intrinsics | 0.13.0 | MIT OR Apache-2.0 |
+| sk-isolate | 0.13.0 | MIT OR Apache-2.0 |
+| sk-locale | 0.13.0 | MIT OR Apache-2.0 |
+| sk-payload | 0.13.0 | MIT OR Apache-2.0 |
+| sk-permissions | 0.13.0 | MIT OR Apache-2.0 |
+| sk-resample | 0.13.0 | MIT OR Apache-2.0 |
+| sk-runtime | 0.13.0 | MIT OR Apache-2.0 |
+| sk-storage | 0.13.0 | MIT OR Apache-2.0 |
+| sk-tree | 0.13.0 | MIT OR Apache-2.0 |
+| sk-windows (Windows only) | 0.13.0 | MIT OR Apache-2.0 |
+| skathi | 0.13.0 | MIT OR Apache-2.0 |
+| skathi-gpui | 0.13.0 | Apache-2.0 |
+| skathi-gpui-apple (macOS only) | 0.13.0 | Apache-2.0 |
+| skathi-gpui-macos (macOS only) | 0.13.0 | Apache-2.0 |
+| skathi-gpui-macros | 0.13.0 | Apache-2.0 |
+| skathi-gpui-platform | 0.13.0 | Apache-2.0 |
+| skathi-gpui-windows (Windows only) | 0.13.0 | Apache-2.0 |
+| skathi-macros | 0.13.0 | MIT OR Apache-2.0 |
+| skathi-taffy | 0.16.2 | MIT |
 | skrifa | 0.44.0 | MIT OR Apache-2.0 |
 | slab | 0.4.12 | MIT |
 | slotmap | 1.1.1 | Zlib |
@@ -768,8 +761,8 @@ lists every change and why it was made.
 | time | 0.3.55 | MIT OR Apache-2.0 |
 | time-core | 0.1.9 | MIT OR Apache-2.0 |
 | time-macros | 0.2.32 | MIT OR Apache-2.0 |
-| tiny-skia | 0.11.4 | BSD-3-Clause |
-| tiny-skia-path | 0.11.4 | BSD-3-Clause |
+| tiny-skia | 0.12.0 | BSD-3-Clause |
+| tiny-skia-path | 0.12.0 | BSD-3-Clause |
 | tinystr | 0.8.5 | Unicode-3.0 |
 | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
 | tokio | 1.54.1 | MIT |
@@ -817,7 +810,7 @@ lists every change and why it was made.
 | url | 2.5.9 | MIT OR Apache-2.0 |
 | urlencoding | 2.1.3 | MIT |
 | urlpattern | 0.6.0 | MIT |
-| usvg | 0.46.0 | Apache-2.0 OR MIT |
+| usvg | 0.49.0 | Apache-2.0 OR MIT |
 | utf_types | 1.0.0 | Apache-2.0 OR MIT |
 | utf8_iter | 1.1.0 | Apache-2.0 OR MIT |
 | utf8-zero | 0.8.1 | MIT OR Apache-2.0 |
@@ -861,6 +854,7 @@ lists every change and why it was made.
 | windows-link (Windows only) | 0.2.1 | MIT OR Apache-2.0 |
 | windows-numerics (Windows only) | 0.3.1 | MIT OR Apache-2.0 |
 | windows-registry (Windows only) | 0.100.0 | MIT OR Apache-2.0 |
+| windows-registry (Windows only) | 0.6.1 | MIT OR Apache-2.0 |
 | windows-result (Windows only) | 0.100.0 | MIT OR Apache-2.0 |
 | windows-result (Windows only) | 0.4.1 | MIT OR Apache-2.0 |
 | windows-strings (Windows only) | 0.100.0 | MIT OR Apache-2.0 |
@@ -911,7 +905,7 @@ Bundled into the interface (`app.skpk`).
 
 | Package | Version | License |
 |---|---|---|
-| @skathi-native/runtime | 0.12.0 | MIT OR Apache-2.0 |
+| @skathi-native/runtime | 0.13.0 | MIT OR Apache-2.0 |
 | svelte | 5.59.0 | MIT |
 
 ---

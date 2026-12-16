@@ -1153,16 +1153,21 @@ pub(crate) fn commit_cache_write(source: &str, epoch: u64, commit: impl FnOnce()
 
 /// `commit_cache_write` for a saved poster or its failure mark, which also belong to an entry: refused
 /// as well when that entry's poster was forgotten since `epoch` (`forget_poster`), as a capture or a
-/// decode under way when its entry left the list would otherwise file it after the removal.
+/// decode under way when its entry left the list would otherwise file it after the removal. So is a
+/// link's or a plugin film's begun before their posters were purged (`purge_link_posters`).
 fn commit_write(source: &str, id: Option<&str>, epoch: u64, commit: impl FnOnce() -> bool) -> bool {
     let gate = cache_gate();
     let forgotten = gate.forgotten.iter().flatten().any(|(what, at)| *at > epoch && path_under(source, what));
-    let entry_forgotten = id.is_some_and(|id| gate.forgotten.as_ref().and_then(|f| f.get(&poster_revocation(id))).is_some_and(|at| *at > epoch));
+    let revoked = |key: &str| gate.forgotten.as_ref().and_then(|f| f.get(key)).is_some_and(|at| *at > epoch);
+    let entry_forgotten = id.is_some_and(|id| revoked(&poster_revocation(id)) || (came_over_the_network(source) && revoked(NETWORK_POSTERS)));
     if is_private(source) || gate.cleared > epoch || forgotten || entry_forgotten {
         return false;
     }
     commit()
 }
+
+/// The key `purge_link_posters` revokes the posters of everything that came over the network by.
+const NETWORK_POSTERS: &str = "\0network";
 
 /// The key `forget_poster` revokes an entry's poster writes by, in the same table as the paths: no
 /// path starts with a NUL, so `path_under` never matches it against a source.
@@ -2625,6 +2630,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Turning the links' posters off refuses the ones whose capture was asked for before it, a link's and
+    /// a plugin film's, and no file's.
+    #[test]
+    fn a_capture_from_before_the_links_were_purged_is_not_filed() {
+        use super::{poster_file, poster_frame_path, poster_from_frame, purge_link_posters};
+        let picture = image::RgbImage::from_fn(64, 36, |x, y| image::Rgb([(x * 4) as u8, (y * 7) as u8, 90]));
+        let id = format!("fp-test-network-{}", std::process::id());
+        let captured = |source: &str, purged: bool| {
+            let frame = poster_frame_path();
+            picture.save(&frame).unwrap();
+            if purged {
+                purge_link_posters();
+            }
+            poster_from_frame(id.clone(), source.into()).unwrap()
+        };
+        let file = format!("/fp-test-{}-network/film.mkv", std::process::id());
+        for source in ["plugin://org.example.shelf/_/1", "https://media.example.com/a.mkv"] {
+            assert!(!captured(source, true), "{source}");
+            assert!(!poster_file(&id).unwrap().exists());
+            assert!(captured(source, false), "{source}: asked for after the purge");
+            std::fs::remove_file(poster_file(&id).unwrap()).unwrap();
+        }
+        assert!(captured(&file, true));
+        let _ = std::fs::remove_file(poster_file(&id).unwrap());
+    }
+
     /// A card's box is its width by 16:9, within the poster's limits; an upright picture stands whole
     /// in it, and nothing is enlarged.
     #[test]
@@ -3030,6 +3061,12 @@ mod tests {
         for path in ["/Users/me/Movies/a.mkv", r"C:\Films\a.mkv", "file:///a.mkv", "httpx://a", "edl://a"] {
             assert!(!is_network_source(path), "{path}");
         }
+        // A plugin's film is filed under its reference: not a link by its scheme, and still a frame
+        // of something that came over the network, which the links' switch takes away.
+        assert!(!is_network_source("plugin://org.example.shelf/item-1"));
+        assert!(came_over_the_network("plugin://org.example.shelf/item-1"));
+        assert!(came_over_the_network("https://media.example.com/a.mkv"));
+        assert!(!came_over_the_network("/Users/anna/Movies/plugin.mkv"));
     }
 }
 
@@ -3358,11 +3395,14 @@ pub fn purge_posters(root: &str) {
 /// name that late write would be taken for the next capture's frame, or left
 /// behind; under its own name it is only ever swept (`sweep_poster_frames`: at
 /// the next capture, at start, on clearing).
-static INCOMING_FRAME: Mutex<Option<PathBuf>> = Mutex::new(None);
+///
+/// With it, the purges counted when the capture was asked for (`cache_epoch`): the filing is held to
+/// that, however late it gets its turn.
+static INCOMING_FRAME: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
 static FRAME_SEQ: AtomicU64 = AtomicU64::new(0);
 const FRAME_PREFIX: &str = "poster-frame";
 
-fn incoming_frame() -> Option<PathBuf> {
+fn incoming_frame() -> Option<(PathBuf, u64)> {
     INCOMING_FRAME.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
@@ -3385,7 +3425,7 @@ pub fn poster_frame_path() -> String {
     sweep_poster_frames();
     let n = FRAME_SEQ.fetch_add(1, Ordering::Relaxed);
     let path = cache_dir().join(format!("{FRAME_PREFIX}-{}-{n}.jpg", std::process::id()));
-    *INCOMING_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(path.clone());
+    *INCOMING_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some((path.clone(), cache_epoch()));
     path.to_string_lossy().into_owned()
 }
 
@@ -3394,7 +3434,7 @@ pub fn poster_frame_path() -> String {
 /// nothing is filed from a grab that happened after the file changed (the page
 /// checks the file again once this answers).
 pub fn poster_frame_ready() -> bool {
-    incoming_frame().is_some_and(|frame| wait_for_frame(&frame).is_ok())
+    incoming_frame().is_some_and(|(frame, _)| wait_for_frame(&frame).is_ok())
 }
 
 /// The frame mpv is writing, once it is a whole JPEG. With the `async` prefix
@@ -3418,17 +3458,15 @@ fn wait_for_frame(frame: &Path) -> Result<Vec<u8>, String> {
 /// A poster from the frame mpv wrote, for a source that is not a file on this
 /// disk. The frame is deleted whatever happens.
 pub fn poster_from_frame(id: String, source: String) -> Result<bool, String> {
-    let frame = incoming_frame().ok_or("no frame asked for")?;
+    let (frame, epoch) = incoming_frame().ok_or("no frame asked for")?;
     // Waited for before anything else, the privacy refusal included: a delete
     // before mpv has written the file is undone by mpv.
-    let saved = wait_for_frame(&frame).and_then(|bytes| save_frame_poster(&id, &source, &bytes));
+    let saved = wait_for_frame(&frame).and_then(|bytes| save_frame_poster(&id, &source, epoch, &bytes));
     let _ = std::fs::remove_file(&frame);
     saved
 }
 
-fn save_frame_poster(id: &str, source: &str, frame: &[u8]) -> Result<bool, String> {
-    // Noted before anything is made: a purge or a clear after this refuses the commit.
-    let epoch = cache_epoch();
+fn save_frame_poster(id: &str, source: &str, epoch: u64, frame: &[u8]) -> Result<bool, String> {
     // History off is private wholesale, which `is_private` answers for a URL too.
     if is_private(source) {
         return Ok(false);
@@ -3500,7 +3538,7 @@ fn file_cache(file: &Path, source: &str, id: Option<&str>, epoch: u64, bytes: &[
 /// mpv is done with it — or gave up past the wait, and then the sweep at the
 /// next capture or at start takes what it writes late.
 pub fn discard_poster_frame() {
-    if let Some(frame) = incoming_frame() {
+    if let Some((frame, _)) = incoming_frame() {
         let _ = std::fs::remove_file(frame);
     }
 }
@@ -3525,9 +3563,18 @@ pub fn forget_poster(id: String) {
 /// going off. Hiding them on read would leave each file on disk with a frame of
 /// the film and its address in it. A torrent's saved poster names the file on
 /// this disk, not a URL, and stays; an unreadable one cannot be attributed and
-/// goes, as in `purge_posters`.
+/// goes, as in `purge_posters`. One still being made is refused at its commit (`commit_write`).
 pub fn purge_link_posters() -> usize {
-    remove_posters_where(|source| source.is_none_or(is_network_source))
+    let mut gate = cache_gate();
+    revoke(&mut gate, NETWORK_POSTERS);
+    remove_posters_where(|source| source.is_none_or(came_over_the_network))
+}
+
+/// Whether a saved poster is a frame of something that came over the network: a link, or a film a
+/// plugin opened, whose poster is filed under the film's reference (`plugin://<plugin>/<key>`) and
+/// never under its address. Both are kept only while the switch for links' posters is on.
+fn came_over_the_network(source: &str) -> bool {
+    is_network_source(source) || source.trim_start().starts_with("plugin://")
 }
 
 /// Drops every saved poster whose entry the page no longer holds (`keep`: the

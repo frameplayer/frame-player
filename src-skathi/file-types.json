@@ -1,5 +1,5 @@
 {
-  "$comment": "The file types version 2 opens: one list for the macOS bundle's Info.plist (scripts/file-types.mjs, run by bundle-macos.sh), the macOS default-app commands and the Windows registration (src/file_types.rs reads this file at compile time). A group's `rank` is macOS' LSHandlerRank and means the same on Windows: `Default` takes a type's default where nothing else is chosen, `Alternate` only offers the player. `contentTypes` are the system's identifiers the group claims in CFBundleDocumentTypes; `imported` declares the identifiers the system has none of (UTImportedTypeDeclarations), named as other players name them, so every extension has a real type rather than a dyn.* one.",
+  "$comment": "The file types version 2 opens: one list for the macOS bundle's Info.plist (scripts/file-types.mjs, run by bundle-macos.sh), the macOS default-app commands and the Windows registration (src/file_types.rs reads this file at compile time). A group's `rank` is macOS' LSHandlerRank and means the same on Windows: `Default` takes a type's default where nothing else is chosen, `Alternate` only offers the player. `contentTypes` are the system's identifiers the group claims in CFBundleDocumentTypes; `imported` declares the identifiers the system has none of (UTImportedTypeDeclarations), named as other players name them, so every extension has a real type rather than a dyn.* one. `exported` declares the types that are the player's own (UTExportedTypeDeclarations): a plugin package, `.fpplugin`, which the `Owner` rank opens in the player and nowhere else; double-clicking one opens the same consent sheet as Settings, Plugins, Install from a file.",
   "groups": [
     {
       "name": "video",
@@ -80,6 +80,13 @@
         "com.real.realaudio",
         "app.frameplayer2.weba"
       ]
+    },
+    {
+      "name": "plugin",
+      "description": "Plugin package",
+      "rank": "Owner",
+      "extensions": ["fpplugin"],
+      "contentTypes": ["app.frameplayer2.plugin"]
     }
   ],
   "imported": [
@@ -102,5 +109,8 @@
     { "identifier": "app.frameplayer2.dsf", "description": "DSD audio", "conformsTo": ["public.audio"], "extensions": ["dsf"], "mimeTypes": [] },
     { "identifier": "app.frameplayer2.dff", "description": "DSDIFF audio", "conformsTo": ["public.audio"], "extensions": ["dff"], "mimeTypes": [] },
     { "identifier": "app.frameplayer2.weba", "description": "WebM audio", "conformsTo": ["public.audio"], "extensions": ["weba"], "mimeTypes": ["audio/webm"] }
+  ],
+  "exported": [
+    { "identifier": "app.frameplayer2.plugin", "description": "Frame Player 2 plugin", "conformsTo": ["public.data"], "extensions": ["fpplugin"], "mimeTypes": [] }
   ]
 }

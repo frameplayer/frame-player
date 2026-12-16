@@ -40,8 +40,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use windows::core::{Interface, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE, LUID, WAIT_OBJECT_0};
-use windows::Win32::Graphics::Direct3D::*;
+use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID, WAIT_OBJECT_0};
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
@@ -110,12 +109,8 @@ impl Gpu {
             };
             let desc = a.GetDesc1().map_err(|e| e.to_string())?;
             let name = String::from_utf16_lossy(&desc.Description).trim_end_matches('\0').to_string();
-            let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
-            let levels = [D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0, D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
-            let mut dev = None;
-            D3D11CreateDevice(&a, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), flags, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, None)
-                .map_err(|e| format!("D3D11CreateDevice: {e}"))?;
-            let dev: ID3D11Device = dev.ok_or("D3D11CreateDevice gave no device")?;
+            // As playback's own (WARP has no video support: a device without it there).
+            let dev: ID3D11Device = super::device_on(&a)?;
             // mpv's d3d11va does this too; a software-decoding core on a shared device needs it as much.
             if let Ok(mt) = dev.cast::<ID3D11Multithread>() {
                 let _ = mt.SetMultithreadProtected(true);

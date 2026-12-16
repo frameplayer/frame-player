@@ -15,8 +15,14 @@
 /// folder of its own (`FPUI_DATA_DIR`: a test run, an isolated development run) files its items
 /// under a service of its own as well, named after that folder, so it never reads or replaces the
 /// installed player's sign-in.
+///
+/// A portable copy's plugins are its own the same way: their list is in its folder, and removing one
+/// there must not take the secret of the same plugin in the installed player. The OpenSubtitles
+/// items keep the name portable copies have filed them under.
 fn service(of: &str) -> String {
-    service_for(of, std::env::var_os("FPUI_DATA_DIR").as_deref())
+    let own = std::env::var_os("FPUI_DATA_DIR")
+        .or_else(|| crate::commands::portable_root().filter(|_| of.starts_with("plugin.")).map(|root| root.as_os_str().to_os_string()));
+    service_for(of, own.as_deref())
 }
 
 fn service_for(of: &str, data_dir: Option<&std::ffi::OsStr>) -> String {
@@ -168,6 +174,13 @@ mod imp {
     }
 }
 
+/// A secret a test's store does not let go of.
+#[cfg(test)]
+pub const STUCK: &str = "stuck";
+/// A secret a test's store does not take.
+#[cfg(test)]
+pub const REFUSED: &str = "refused";
+
 /// A test run keeps its secrets in memory: no test may put a keychain prompt on screen or leave an
 /// item in a developer's keychain.
 #[cfg(test)]
@@ -187,13 +200,22 @@ mod imp {
     }
 
     pub fn set(service: &str, account: &str, secret: &str) -> Result<(), String> {
+        if secret == super::REFUSED {
+            return Err("not now".into());
+        }
         with(|m| m.insert((service.into(), account.into()), secret.into()));
         Ok(())
     }
 
     pub fn delete(service: &str, account: &str) -> Result<(), String> {
-        with(|m| m.remove(&(service.into(), account.into())));
-        Ok(())
+        let key = (service.into(), account.into());
+        with(|m| {
+            if m.get(&key).is_some_and(|s| s == super::STUCK) {
+                return Err("not now".into());
+            }
+            m.remove(&key);
+            Ok(())
+        })
     }
 }
 
