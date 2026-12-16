@@ -180,7 +180,9 @@ class Playback {
   /// about the same file and stays valid; only the position has to come from
   /// whoever is playing.
   get chapterIndex(): number {
-    return cast.remote ? (chapterAt(cast.time)?.index ?? -1) : player.chapterIndex;
+    if (cast.remote) return chapterAt(cast.time)?.index ?? -1;
+    // A service's chapters are not mpv's, whose `chapter` says nothing of them.
+    return player.chaptersFromService ? (chapterAt(player.timePos)?.index ?? -1) : player.chapterIndex;
   }
 
   /// What this session can do. Read by the controls to disable themselves and

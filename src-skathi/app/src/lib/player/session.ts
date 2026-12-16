@@ -34,11 +34,12 @@ import { IS_MAC, IS_WINDOWS } from '../platform';
 import { loadChapters } from './chapters';
 import { applyLoopMode, loadAmplify, loadLoopMode, loopOptions, volumeCeiling } from './commands';
 import { AUDIO_EXTENSIONS, isAudioPath, PATH_LIST_SEP, SUB_DIRS, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS } from './files';
-import { applyNormalize, applySdrColor, forgetSdrColor, loadNormalize, loadSdrColor, setUserConfKeys } from './filters';
+import { applyNormalize, applySdrColor, forgetSdrColor, isUserConfKey, loadNormalize, loadSdrColor, setUserConfKeys } from './filters';
 import { applyProperty, OBSERVED, resyncState, type ObservedName } from './mirrors';
 import { player } from './state.svelte';
 import { attachTrack, loadTracks } from './tracks';
 import { ensureYtdlpPath } from './ytdlp.svelte';
+import { isPluginOpening, isPluginSource, optionsFor } from '$lib/plugins/sources';
 
 export type PlayerHooks = {
   /// Runs for every observed property, after the mirror has been updated —
@@ -526,7 +527,9 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
   const torrents: string[] = [];
   for (const path of paths) {
     const ext = extensionOf(path);
-    if (SUBTITLE_EXTENSIONS.includes(ext)) subs.push(path);
+    // A plugin opened it as a film: it is one, whatever its address ends in.
+    if (isPluginSource(path)) videos.push(path);
+    else if (SUBTITLE_EXTENSIONS.includes(ext)) subs.push(path);
     else if (AUDIO_EXTENSIONS.includes(ext)) audios.push(path);
     else if (ext === 'torrent') torrents.push(path);
     else videos.push(path);
@@ -608,6 +611,10 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
     await ensureYtdlpPath();
     if (mine.stale) return false;
   }
+  // A plugin's film goes only with its options, the gate's proxy among them: one whose options were let go of
+  // (many openings since) is not fetched by mpv on its own.
+  const own = optionsFor(videos[0]);
+  if (own === null && isPluginOpening(videos[0])) throw new Error('a plugin’s film is opened only through the player’s gate');
   loads = [
     ...loads,
     {
@@ -621,7 +628,10 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
   ].slice(-LOADS_KEPT);
   noteSubmitted(videos[0], mine);
   hooks.handingOver?.(videos, mine);
-  await command('loadfile', [videos[0]]);
+  // A plugin's film carries its own options for the one file: the headers its server wants, its
+  // title, where to start (plugins/sources.ts). Any other file has none. A `referrer` of the viewer's
+  // mpv.conf is not for a plugin's server.
+  await command('loadfile', own === null ? [videos[0]] : [videos[0], 'replace', '-1', isUserConfKey('referrer') ? `${own},referrer=%0%` : own]);
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);
   }

@@ -3,6 +3,7 @@ import { formatTime } from '$lib/format';
 import { t } from '$lib/i18n.svelte';
 import { episodeCode, type RecentGroup, type RecentItem } from '$lib/recents';
 import { plainLine } from '$lib/parts';
+import { isPluginRef } from '$lib/plugins/sources';
 import { parseTorrentUrl } from '$lib/source';
 import { rememberedTorrent } from '$lib/torrent.svelte';
 
@@ -30,6 +31,8 @@ export function leftLine(group: RecentGroup): string[] {
  */
 export function cardTip(item: RecentItem): string {
   const ref = parseTorrentUrl(item.path);
+  // A plugin's film is filed under the plugin's own key for it, which says nothing to anybody.
+  if (isPluginRef(item.path)) return item.name;
   if (!ref) return item.path;
   let file = item.path.split('/').pop() ?? '';
   try {

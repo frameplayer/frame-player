@@ -26,7 +26,8 @@ vi.mock('$host/mpv', async (orig) => ({
   listenEvents: vi.fn(() => () => {}),
   command: vi.fn(async (name: string, args: unknown[] = []) => {
     sent.push(`${name} ${args.join(' ')}`.trim());
-    if (name === 'loadfile' && args.length === 1) load(String(args[0]));
+    // A plugin's film goes with its own options, in `replace` mode.
+    if (name === 'loadfile' && (args.length === 1 || args[1] === 'replace')) load(String(args[0]));
   }),
   getProperty: vi.fn(async (name: string) => props[name] ?? null),
   setProperty: vi.fn(async (name: string, value: unknown) => {
@@ -98,6 +99,8 @@ import { endScrub, issueSeek, onSeekCancel, onSeekDown, onSeekMove, scrubBy, see
 import { playlist, queueChosen, queueTorrent } from './playlist.svelte';
 import { redo, undo } from './undo';
 import { sourceId } from './source';
+import { addPluginSource, addressOfOpening, pluginRef, setPluginOpener, type PluginSource, type RefOpened } from './plugins/sources';
+import type { Attempt } from './latest';
 import { notTheViewers, noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, undoForgets, undoStack } from './undo-log';
 
 initPlayer(playerHooks);
@@ -658,6 +661,76 @@ describe('undoing another film opened', () => {
       // Nor does its place wait for the next film.
       await loadFiles(['/films/c.mkv']);
       expect(sent.filter((s) => s.startsWith('start '))).not.toContain('start 700');
+    });
+  });
+
+  describe('from a plugin', () => {
+    const FILM = { plugin: 'org.example.shelf', source: '', key: '7' };
+    const REF = pluginRef(FILM);
+    /** An opening of the plugin's: an address of its own, for this one time. */
+    const opening = (): string => {
+      const url = addressOfOpening('https://media.example.org/films/7.mkv?key=s3cret');
+      const source: PluginSource = { ...FILM, group: '', url, title: 'Seven', session: 1, options: '', start: { pos: 0, dur: 0, resumed: false }, audio: null, subtitle: null };
+      addPluginSource(source);
+      return url;
+    };
+    let first: string;
+    let asked: [string, Attempt | undefined][];
+    /** What the plugin does when it is asked to play a reference: open a new address, or refuse. */
+    let plugin: (run: Attempt | undefined) => Promise<RefOpened>;
+
+    beforeEach(async () => {
+      asked = [];
+      plugin = async (run) => {
+        // As `player.open` does: the load is gated on the plugin staying on, a run narrower than the one it was given.
+        const gated: Attempt = { of: run, get stale() { return !!run?.stale; } };
+        return (await loadFiles([opening()], gated)) ? 'opened' : 'overtaken';
+      };
+      setPluginOpener((ref, run) => {
+        asked.push([ref, run]);
+        return plugin(run);
+      });
+      first = opening();
+      await loadFiles([first]);
+      await settle();
+      player.timePos = 900;
+      await loadFiles([B]);
+      await settle();
+      sent.length = 0;
+    });
+
+    it('keeps the reference, never the address the plugin gave for that one opening', () => {
+      const films = undoStack.films();
+      expect(films.map((f) => f.path)).toContain(REF);
+      expect(JSON.stringify(films)).not.toContain('s3cret');
+    });
+
+    it('asks the plugin to open it again, at a new address, where it was left', async () => {
+      undo();
+      await settle();
+      expect(asked.map(([ref]) => ref)).toEqual([REF]);
+      expect(sent.some((s) => s.includes(first))).toBe(false);
+      expect(player.filePath).not.toBe(first);
+      expect(player.filePath).toContain('#fp-film-');
+      expect(sent).toContain('start 900');
+      // The entry moved with it: the film it replaced is a redo away.
+      await vi.advanceTimersByTimeAsync(6000);
+      redo();
+      await settle();
+      expect(player.filePath).toBe(B);
+    });
+
+    it('opens nothing when the plugin is off or refuses, and goes on to what came before', async () => {
+      plugin = async () => 'failed';
+      undo();
+      await settle();
+      expect(asked).toHaveLength(1);
+      expect(player.filePath).toBe(B);
+      expect(sent.filter((s) => s.startsWith('loadfile'))).toEqual([]);
+      // Out of the way: the next press reaches the film before it.
+      undo();
+      await settle();
+      expect(player.filePath).toBe(A);
     });
   });
 

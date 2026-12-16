@@ -7,6 +7,7 @@ import { formatTime } from '../format';
 import { t } from '../i18n.svelte';
 import { latest } from '../latest';
 import { showOsd } from '../osd.svelte';
+import { pluginSourceOf } from '$lib/plugins/sources';
 import { player, type Chapter } from './state.svelte';
 import { readList } from './tracks';
 
@@ -49,7 +50,10 @@ export async function loadChapters() {
   if (run.stale) return;
   const still = await getProperty('path', 'string').catch(() => null);
   if (run.stale || still !== of) return;
-  player.chapters = list;
+  // A stream with no chapters of its own (a server's transcode) takes the ones its plugin's service gave.
+  const service = list.length ? [] : (pluginSourceOf(of)?.chapters ?? []);
+  player.chapters = service.length ? service.map((c, index) => ({ index, time: c.start, title: c.title || null })) : list;
+  player.chaptersFromService = service.length > 0;
   player.chaptersOf = of;
 }
 
@@ -158,6 +162,13 @@ export function skipKind(chapter: Chapter): SkipKind | null {
   return null;
 }
 
+/** What a seek waits for first (`frameStepBeforeSeek`), handed over by `initSeek`: frame-step imports the player. */
+let beforeSeek: () => Promise<void> | null = () => null;
+
+export function gateChapterSeeks(gate: () => Promise<void> | null): void {
+  beforeSeek = gate;
+}
+
 /**
  * Jump to the start of a chapter, by index.
  *
@@ -171,9 +182,15 @@ export function seekChapter(index: number) {
   const chapter = player.chapters[index];
   if (!chapter) return;
   // `set` with a string: mpv's own parser is guaranteed to understand the
-  // property, same as with aid/sid.
-  void command('set', ['chapter', String(index)]).catch(() => {});
-  player.chapterIndex = index;
+  // property, same as with aid/sid. A service's chapters are not mpv's: their time is where to go.
+  if (player.chaptersFromService) {
+    // A seek as any other: a frame step under way hands mpv back first, or it would land a frame off the chapter.
+    const seek = () => command('seek', [String(chapter.time), 'absolute+exact']).catch(() => {});
+    const settle = beforeSeek();
+    void (settle ? settle.then(seek, () => {}) : seek());
+  }
+  else void command('set', ['chapter', String(index)]).catch(() => {});
+  if (!player.chaptersFromService) player.chapterIndex = index;
   showOsd(chapterTitle(chapter), { sub: formatTime(chapter.time) });
 }
 
@@ -192,7 +209,7 @@ export function jumpChapter(delta: number): Chapter | null {
   if (!player.hasFile || player.chapters.length === 0) return null;
   // The mirror can be stale (a dropped property-change), and it is -1 until mpv
   // reports the first one — derive the current chapter from the position.
-  const current = player.chapterIndex >= 0
+  const current = player.chapterIndex >= 0 && !player.chaptersFromService
     ? player.chapterIndex
     : (chapterAt(player.timePos)?.index ?? 0);
   const target = current + delta;

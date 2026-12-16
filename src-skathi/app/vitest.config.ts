@@ -25,11 +25,13 @@ export default defineConfig({
       'native:catalog': here('src/host/native-absent.ts'),
       'native:subtitles': here('src/host/native-absent.ts'),
       'native:ytdlp': here('src/host/native-absent.ts'),
+      'native:plugins': here('src/host/native-absent.ts'),
       'native:importv1': here('src/host/native-absent.ts'),
       '@skathi-native/runtime': here('src/host/native-absent.ts'),
       'skathi:app': here('src/host/native-absent.ts'),
       'skathi:os': here('src/host/native-absent.ts'),
       'skathi:runtime': here('src/host/native-absent.ts'),
+      'skathi:isolator': here('src/host/native-absent.ts'),
       'skathi:network': here('src/host/native-absent.ts'),
     },
     // The browser build of svelte: `svelte/internal/client`, which is what a

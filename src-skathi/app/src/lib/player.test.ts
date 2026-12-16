@@ -55,6 +55,13 @@ describe('matchTrack', () => {
     expect(found?.track.id).toBe(2);
   });
 
+  it('takes a forced track named by its words, and the full one first when both answer to them', () => {
+    const want = { lang: 'de', title: null, codec: null, forced: null, index: -1 };
+    const list = [track({ id: 1, lang: 'ger', title: 'Signs', forced: true }), track({ id: 2, lang: 'ger' })];
+    expect(matchTrack(list, { ...want, lang: null, title: 'Signs' })?.track.id).toBe(1);
+    expect(matchTrack(list, want)?.track.id).toBe(2);
+  });
+
   it('never substitutes a forced track for a full one', () => {
     // A forced track carries the alien dialogue, not the script. The −50 has to
     // be enough to drop a language-only match below the floor.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { codeFromLink, magnetFromLink } from './link.svelte';
+import { codeFromLink, magnetFromLink, pluginLinkFrom } from './link.svelte';
 
 // This is the parser that decides what an arbitrary string from outside the
 // application may do to the player: a custom scheme is a surface any page on
@@ -94,5 +94,59 @@ describe('magnetFromLink', () => {
     expect(magnetFromLink('frameplayer://join/ABC123')).toBe('');
     expect(magnetFromLink('magnet:')).toBe('');
     expect(magnetFromLink('file:///tmp/film.mkv')).toBe('');
+  });
+});
+
+describe('pluginLinkFrom', () => {
+  const hash = `sha256:${'ab'.repeat(32)}`;
+  const at = 'https://plugins.example.com/releases/download/v1.2.0/org.example.shelf-1.2.0.fpplugin';
+  const link = (query: string) => `frameplayer2://plugin/install?${query}`;
+
+  it('takes an entry of the catalog by its id', () => {
+    expect(pluginLinkFrom(link('catalog=org.example.shelf'))).toEqual({ kind: 'catalog', id: 'org.example.shelf' });
+    expect(pluginLinkFrom(`  FramePlayer2://Plugin/Install/?Catalog=org.example.shelf#x  `)).toEqual({ kind: 'catalog', id: 'org.example.shelf' });
+  });
+
+  it('takes a package at an address with its hash', () => {
+    expect(pluginLinkFrom(link(`url=${encodeURIComponent(at)}&hash=${hash}`))).toEqual({ kind: 'url', url: at, hash });
+    // The hash in capitals, the parameters in another order, one it does not know.
+    expect(pluginLinkFrom(link(`from=readme&hash=${hash.toUpperCase().replace('SHA256', 'sha256')}&url=${at}`))).toEqual({ kind: 'url', url: at, hash });
+  });
+
+  it('refuses a link that cannot be trusted to mean one thing', () => {
+    expect(pluginLinkFrom(link(`catalog=org.example.shelf&url=${at}&hash=${hash}`))).toBeNull();
+    expect(pluginLinkFrom(link('catalog=org.example.shelf&catalog=org.example.other'))).toBeNull();
+    expect(pluginLinkFrom(link(`url=${at}&url=${at}&hash=${hash}`))).toBeNull();
+    expect(pluginLinkFrom(link(`catalog=org.example.shelf&hash=${hash}`))).toBeNull();
+  });
+
+  it('refuses what the player never downloads', () => {
+    // No hash, a hash without its name, a short one, another function.
+    expect(pluginLinkFrom(link(`url=${at}`))).toBeNull();
+    expect(pluginLinkFrom(link(`url=${at}&hash=${'ab'.repeat(32)}`))).toBeNull();
+    expect(pluginLinkFrom(link(`url=${at}&hash=sha256:abc`))).toBeNull();
+    expect(pluginLinkFrom(link(`url=${at}&hash=sha512:${'ab'.repeat(64)}`))).toBeNull();
+    // Not HTTPS, a name and password, no host, not an address.
+    expect(pluginLinkFrom(link(`url=${at.replace('https', 'http')}&hash=${hash}`))).toBeNull();
+    expect(pluginLinkFrom(link(`url=${encodeURIComponent('file:///etc/passwd')}&hash=${hash}`))).toBeNull();
+    expect(pluginLinkFrom(link(`url=${encodeURIComponent('https://me:pw@plugins.example.com/a.fpplugin')}&hash=${hash}`))).toBeNull();
+    expect(pluginLinkFrom(link(`url=nothing&hash=${hash}`))).toBeNull();
+    // An id that is not one.
+    expect(pluginLinkFrom(link('catalog=../../etc'))).toBeNull();
+    expect(pluginLinkFrom(link('catalog=A'))).toBeNull();
+  });
+
+  it('is version 2\'s own, at its one path', () => {
+    expect(pluginLinkFrom(`frameplayer://plugin/install?catalog=org.example.shelf`)).toBeNull();
+    expect(pluginLinkFrom(`frameplayer2://plugin/remove?catalog=org.example.shelf`)).toBeNull();
+    expect(pluginLinkFrom(`frameplayer2://plugin/install/more?catalog=org.example.shelf`)).toBeNull();
+    expect(pluginLinkFrom(`frameplayer2://join/ABC123`)).toBeNull();
+    expect(pluginLinkFrom(`https://frameplayer.app/plugins/org.example.shelf`)).toBeNull();
+    expect(pluginLinkFrom(link(`catalog=org.example.shelf&pad=${'x'.repeat(5000)}`))).toBeNull();
+  });
+
+  it('survives a malformed escape', () => {
+    expect(pluginLinkFrom(link('catalog=org.example.shelf%'))).toBeNull();
+    expect(pluginLinkFrom(link(`url=${at}%&hash=${hash}`))).toEqual({ kind: 'url', url: `${at}%`, hash });
   });
 });

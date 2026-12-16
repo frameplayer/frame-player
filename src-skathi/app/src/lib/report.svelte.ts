@@ -32,6 +32,8 @@ import { locale, t } from './i18n.svelte';
 import { REPO_URL } from './links';
 import { isNetworkSource, player, userConfOptionNames } from './player.svelte';
 import { playlist } from './playlist.svelte';
+import { plugins } from './plugins/runtime.svelte';
+import { carriedSecrets, isPluginSource } from './plugins/sources';
 import { redact, type Literal, type LiteralKind } from './redact';
 import { assemble, feedbackBody, redactedLine, settingsLines, splitCompat, utc, type FeedbackKind, type ReportParts } from './report-text';
 import { isLocalFile, parseTorrentUrl } from './source';
@@ -148,6 +150,8 @@ function sourceKind(path: string | null): string {
   const dotted = ext ? ` (.${ext})` : '';
   if (parseTorrentUrl(path)) return `torrent${dotted}`;
   if (isLocalFile(path)) return `local file${dotted}`;
+  // Before the stream it also is: whose film it is says which code opened it.
+  if (isPluginSource(path)) return `a plugin's stream${dotted}`;
   if (isNetworkSource(path)) return `network stream (${path.split(':')[0]})`;
   return 'other';
 }
@@ -242,6 +246,19 @@ function literals(collected: HostReport): Literal[] {
   } catch {
     // A broken store is a missing literal, and the shapes still apply.
   }
+  // A plugin's film is opened with its headers, which mpv writes into its log with its other options.
+  for (const value of carriedSecrets()) add('secret', value);
+  // The servers the viewer let a plugin reach, by name: in a URL the shapes take a host out, and a
+  // name standing alone in a log line (a failed lookup) is not a shape.
+  for (const plugin of plugins.list) {
+    for (const origin of plugin.origins) {
+      try {
+        add('host', new URL(origin).hostname);
+      } catch {
+        // Not an address: nothing to name.
+      }
+    }
+  }
   add('user', roomName());
   // The room's other members, by the names they chose — the report names them
   // by number.
@@ -316,6 +333,10 @@ export async function buildReport(): Promise<Report> {
     const { installed, portable } = collected.copy;
     summary.splice(2, 0, ['Copy', `${installed ? 'installed' : 'not installed'}${portable ? ', portable' : ''}`]);
   }
+  // Which plugins are on, by id and version: their code runs beside the player's, so a report says
+  // it is there. Nothing a plugin said or showed is in the report.
+  const on = plugins.active;
+  if (on.length) summary.push(['Plugins', on.map((p) => `${p.manifest.id} ${p.manifest.version}`).join(', ')]);
   if (player.confError) summary.push(['mpv.conf refused', player.confError]);
   if (resizeLoopCount()) summary.push(['ResizeObserver loop', String(resizeLoopCount())]);
 

@@ -1,5 +1,5 @@
 // What the unit tests resolve `native:mpv`, `native:cast`, `native:torrents`, `native:catalog`, `native:subtitles`,
-// `native:ytdlp`, `@skathi-native/runtime` and the
+// `native:ytdlp`, `native:plugins`, `@skathi-native/runtime` and the
 // `skathi:*` modules to (`vitest.config.ts`): node has none of them. `native.ts` then takes the JS
 // fake for mpv, and a test that needs an answer from the host mocks the typed module it goes through.
 export const appWindow = {};
@@ -32,3 +32,9 @@ export const network = Object.assign(new EventTarget(), {
   roaming: null as boolean | null,
   overDataLimit: null as boolean | null,
 });
+/** `skathi:isolator`: no level is available; a test of what is asked of it spies on `create`. */
+export const isolator = {
+  supports: (_level: string) => ({ available: false, reason: 'no host', jit: false, wasm: false, memoryLimit: 'none', taskTime: false }),
+  create: (_options: unknown): Promise<never> => Promise.reject(new Error('no host')),
+};
+export class IsolateError extends Error {}

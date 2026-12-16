@@ -12,6 +12,8 @@
 
 import { isGuestWindow } from '$host/new-window';
 import { isDemoSource } from './demo.svelte';
+import { groupOf, isPluginRef, isPluginSource, noteGone, parsePluginRef, pluginIsOn, pluginsKnown, refIsGone, refOf, refPrefixOf } from './plugins/sources';
+import type { OwnRecord } from './plugins/resume-decision';
 import { isAnnouncementSource } from './announce/played';
 
 /// Nobody's film: the demo, or a video an announcement played. Neither its place nor its title is kept.
@@ -438,6 +440,8 @@ const FOLDER_TRACKS_KEY = 'frameplayer.tracks.folder';
  * store that until now could never hold anything it was looking for.
  */
 function folderScopeKey(path: string): string | null {
+  // A plugin's film belongs to what its plugin says it does (a season), or to nothing, whatever its address looks like.
+  if (isPluginSource(path)) return groupOf(path);
   const torrent = parseTorrentUrl(path);
   // `parseTorrentUrl` lower-cases the hash, exactly as `sourceId` does.
   if (torrent) return torrentFolderKey(torrent.infoHash);
@@ -479,7 +483,7 @@ function entriesSave(key: string, map: Record<string, { ts: number }>, limit: nu
  * freeze it against later `alang`/`slang` changes for no benefit.
  */
 export function rememberTrack(path: string, kind: 'audio' | 'sub' | 'sub2', wish: TrackWish) {
-  if (isPrivatePath(path)) return;
+  if (refuses(path)) return;
   const scopes: [string, string, number][] = [[TRACKS_KEY, sourceId(path), 300]];
   const folder = folderScopeKey(path);
   if (folder) scopes.push([FOLDER_TRACKS_KEY, folder, 200]);
@@ -496,7 +500,7 @@ export function rememberTrack(path: string, kind: 'audio' | 'sub' | 'sub2', wish
  * the next would be inventing a fault the next one may not have.
  */
 export function rememberDelay(path: string, kind: 'sub' | 'audio' | 'sub2', seconds: number) {
-  if (isPrivatePath(path)) return;
+  if (refuses(path)) return;
   const map = entriesLoad(TRACKS_KEY);
   const id = sourceId(path);
   const field = kind === 'sub' ? 'subDelay' : kind === 'sub2' ? 'sub2Delay' : 'audioDelay';
@@ -513,7 +517,7 @@ export function rememberDelay(path: string, kind: 'sub' | 'audio' | 'sub2', seco
 /// be applied when there is no record: mpv keeps `sub-delay` across a file
 /// change (measured), so an unset one is the previous file's still in force.
 export function delaysFor(path: string): { sub: number; audio: number; sub2: number } {
-  if (isPrivatePath(path)) return { sub: 0, audio: 0, sub2: 0 };
+  if (refuses(path)) return { sub: 0, audio: 0, sub2: 0 };
   const entry = entriesLoad(TRACKS_KEY)[sourceId(path)];
   return { sub: entry?.subDelay ?? 0, audio: entry?.audioDelay ?? 0, sub2: entry?.sub2Delay ?? 0 };
 }
@@ -521,7 +525,7 @@ export function delaysFor(path: string): { sub: number; audio: number; sub2: num
 /// Record the subtitle stretch chosen for this source. 1 deletes the record,
 /// for the reason zero does for a delay.
 export function rememberSubSpeed(path: string, factor: number) {
-  if (isPrivatePath(path)) return;
+  if (refuses(path)) return;
   const map = entriesLoad(TRACKS_KEY);
   const id = sourceId(path);
   const entry: TrackEntry = { ...map[id], ts: Date.now() };
@@ -535,13 +539,13 @@ export function rememberSubSpeed(path: string, factor: number) {
 /// delay, has to be applied rather than assumed: mpv keeps `sub-speed` across
 /// a `loadfile` (measured on 0.41).
 export function subSpeedFor(path: string): number {
-  if (isPrivatePath(path)) return 1;
+  if (refuses(path)) return 1;
   return entriesLoad(TRACKS_KEY)[sourceId(path)]?.subSpeed ?? 1;
 }
 
 /// Record the crop chosen for this source; null deletes it.
 export function rememberCrop(path: string, crop: SavedCrop | null) {
-  if (isPrivatePath(path)) return;
+  if (refuses(path)) return;
   const map = entriesLoad(TRACKS_KEY);
   const id = sourceId(path);
   const entry: TrackEntry = { ...map[id], ts: Date.now() };
@@ -552,7 +556,7 @@ export function rememberCrop(path: string, crop: SavedCrop | null) {
 }
 
 export function cropFor(path: string): SavedCrop | null {
-  if (isPrivatePath(path)) return null;
+  if (refuses(path)) return null;
   return entriesLoad(TRACKS_KEY)[sourceId(path)]?.crop ?? null;
 }
 
@@ -564,7 +568,7 @@ export function hasPlaylistScope(path: string): boolean {
 /// Record the crop mode for this source's playlist. No-op for a link, which
 /// has none.
 export function rememberCropMode(path: string, mode: string) {
-  if (isPrivatePath(path)) return;
+  if (refuses(path)) return;
   const key = folderScopeKey(path);
   if (!key) return;
   const map = entriesLoad(FOLDER_TRACKS_KEY);
@@ -573,7 +577,7 @@ export function rememberCropMode(path: string, mode: string) {
 }
 
 export function cropModeFor(path: string): string | null {
-  if (isPrivatePath(path)) return null;
+  if (refuses(path)) return null;
   const key = folderScopeKey(path);
   return key ? (entriesLoad(FOLDER_TRACKS_KEY)[key]?.cropMode ?? null) : null;
 }
@@ -596,7 +600,7 @@ export function adjustScopes(path: string): {
   hasFolder: boolean;
 } {
   const folderKey = folderScopeKey(path);
-  const priv = isPrivatePath(path);
+  const priv = refuses(path);
   return {
     file: priv ? null : fullAdjust(entriesLoad(TRACKS_KEY)[sourceId(path)]?.adjust),
     folder: priv || !folderKey ? null : fullAdjust(entriesLoad(FOLDER_TRACKS_KEY)[folderKey]?.adjust),
@@ -627,7 +631,7 @@ export function writeAdjust(path: string, scope: AdjustScope, value: Adjust | nu
     }
     return;
   }
-  if (isPrivatePath(path)) return;
+  if (refuses(path)) return;
   const [key, id, limit] =
     scope === 'file'
       ? [TRACKS_KEY, sourceId(path), 300]
@@ -657,7 +661,7 @@ export function upscaleScopes(path: string): {
   hasFolder: boolean;
 } {
   const folderKey = folderScopeKey(path);
-  const priv = isPrivatePath(path);
+  const priv = refuses(path);
   return {
     file: priv ? null : storedMode(entriesLoad(TRACKS_KEY)[sourceId(path)]?.upscale),
     folder: priv || !folderKey ? null : storedMode(entriesLoad(FOLDER_TRACKS_KEY)[folderKey]?.upscale),
@@ -668,7 +672,7 @@ export function upscaleScopes(path: string): {
 /// Write one scope for this source; null deletes it. Nothing is kept for a
 /// file under a private root.
 export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMode | null) {
-  if (isPrivatePath(path)) return;
+  if (refuses(path)) return;
   const [key, id, limit] =
     scope === 'file'
       ? [TRACKS_KEY, sourceId(path), 300]
@@ -686,7 +690,7 @@ export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMo
 /// What to look for in this file: what was picked here before, or failing that
 /// what was picked in this folder.
 export function trackWishFor(path: string, kind: 'audio' | 'sub' | 'sub2'): TrackWish | null {
-  if (isPrivatePath(path)) return null;
+  if (refuses(path)) return null;
   const own = entriesLoad(TRACKS_KEY)[sourceId(path)]?.[kind];
   if (own) return own;
   const folder = folderScopeKey(path);
@@ -795,6 +799,35 @@ export function setSeenLimit(n: number) {
   saveHistoryPrefs();
   entriesSave(SEEN_KEY, seenLoad(), seenLimit());
   void loadRecent();
+}
+
+// ---- Plugins' films watched to their end -----------------------------------
+//
+// A finished film's position is deleted, and "Recently watched" keeps a few dozen files. A plugin's
+// service may hold an older place for the same film, half-way through: without a record that it was
+// finished here since, that place would win (`plugins/resume-decision.ts`). One of
+// `IDENTIFIED_STORES` like the rest, gone again when the film is being watched again.
+
+const FINISHED_KEY = 'frameplayer.finished';
+const FINISHED_LIMIT = 500;
+
+type Finished = { ts: number; dur: number; title?: string };
+
+function noteFinished(id: string, entry: Finished | null) {
+  const map = mapAt(FINISHED_KEY) as Record<string, Finished>;
+  if (entry) map[id] = entry;
+  else if (id in map) delete map[id];
+  else return;
+  entriesSave(FINISHED_KEY, map, FINISHED_LIMIT);
+}
+
+/** What is kept here of where a plugin's film was left, by its reference; null for nothing. */
+export function ownRecordOf(ref: string): OwnRecord | null {
+  if (hiddenByRules(ref)) return null;
+  const at = positionsLoad()[ref];
+  if (at) return { pos: at.pos, dur: at.dur, ts: at.ts };
+  const end = (mapAt(FINISHED_KEY) as Record<string, Finished>)[ref];
+  return end ? { pos: end.dur, dur: end.dur, ts: end.ts, done: true } : null;
 }
 
 // ---- The next file of a queue ---------------------------------------------
@@ -941,8 +974,27 @@ export function torrentRootExcluded(): boolean {
 /// Mirror of the Rust `is_private` check (privacy.ts): excluded folders, then the
 /// whitelist; matching on a path component boundary (otherwise "/Movies" would
 /// swallow "/Movies2"), case-insensitive.
+///
+/// The address of a film a plugin opened is private whatever the folders say (`plugins/sources.ts`):
+/// it is a server of the viewer's own, often with a key in it. Answering here is what keeps it out of
+/// every store keyed by or derived from a path, every room and every television's title at once. The
+/// one thing kept of such a film is its card, which `persistPosition` files under the film's
+/// reference instead of its address.
 export function isPrivatePath(path: string): boolean {
+  if (isPluginSource(path)) return true;
   return isPrivateUnder(path, privacyRules());
+}
+
+/**
+ * Whether nothing may be kept about what is at `path`, for the stores that file it under what it
+ * *is* (`sourceId`) and never under its address. A plugin's film is asked about by its reference,
+ * which the rules read as a link: the history's switch, and under a whitelist the links' own.
+ * A film of a plugin that was removed while it played is nobody's: nothing is written back.
+ */
+function refuses(path: string): boolean {
+  const ref = refOf(path);
+  if (!ref) return isPrivatePath(path);
+  return isPrivatePath(ref) || refIsGone(ref);
 }
 
 /**
@@ -1115,7 +1167,8 @@ export function onEntered(hook: (path: string, dur: number) => void) {
 
 /// Played past its start: on top of "Recently watched", and no longer an offered next file (its own
 /// position, or its end, says what it is now). A song is not something to come back to, as below.
-function noteSeen(id: string, path: string, pos: number, dur: number, title: string | undefined, done: boolean) {
+/// `src` is how it is opened again: for a plugin's film a reference, which says nothing of the kind of file.
+function noteSeen(id: string, path: string, src: string, pos: number, dur: number, title: string | undefined, done: boolean) {
   const next = upNextLoad();
   if (id in next) {
     delete next[id];
@@ -1125,9 +1178,9 @@ function noteSeen(id: string, path: string, pos: number, dur: number, title: str
   const map = seenLoad();
   // New to the history, or first played in this run: a cover that failed or expired is asked again
   // when the file is played, never because of a launch (the hook's own checks skip a decided one).
-  if (!(id in map) || !enteredThisRun.has(id)) for (const hook of enteredHooks) hook(path, dur);
+  if (!(id in map) || !enteredThisRun.has(id)) for (const hook of enteredHooks) hook(src, dur);
   enteredThisRun.add(id);
-  map[id] = { ts: Date.now(), pos, dur, title: title || map[id]?.title, src: path, done };
+  map[id] = { ts: Date.now(), pos, dur, title: title || map[id]?.title, src, done };
   entriesSave(SEEN_KEY, map, seenLimit());
 }
 
@@ -1139,19 +1192,28 @@ export function persistPosition(
   credits: number | null = creditsFrom(path),
 ) {
   // A demo is nobody's file: neither its place nor its made-up title is kept.
-  if (isPrivatePath(path) || notKept(path)) return;
+  if (notKept(path)) return;
+  // A plugin's film has a card of its own in "continue watching" and "recently watched", filed
+  // under its reference (plugins/sources.ts): which film of which plugin, its title, its place.
+  // Its address stays private (`isPrivatePath`), so nothing but this is ever kept of it; the
+  // rules are asked about the reference (`refuses`).
+  if (refuses(path)) return;
+  const ref = refOf(path);
   try {
     const map = positionsLoad();
     const id = sourceId(path);
+    // How it is opened again: for a plugin's film the reference, never the address.
+    const src = ref ?? path;
     const before = Object.keys(map);
     const finished = finishedAt(path, pos, dur, credits);
     if (finished) for (const hook of finishedHooks) hook(path);
-    if (startedAt(pos, dur)) noteSeen(id, path, pos, dur, title, finished);
+    if (startedAt(pos, dur)) noteSeen(id, path, src, pos, dur, title, finished);
+    if (ref && startedAt(pos, dur)) noteFinished(id, finished ? { ts: Date.now(), dur, title } : null);
     if (!positionKept(path, pos, dur, credits)) delete map[id];
     // The title is only overwritten by a real one: mpv reports `media-title` a
     // beat after the file opens, and a null in the meantime must not erase what
     // an earlier viewing recorded.
-    else map[id] = { pos, dur, ts: Date.now(), title: title || map[id]?.title, src: path };
+    else map[id] = { pos, dur, ts: Date.now(), title: title || map[id]?.title, src };
     const keys = Object.keys(map);
     if (keys.length > 300) {
       keys.sort((a, b) => map[a].ts - map[b].ts);
@@ -1299,7 +1361,9 @@ async function posterSource(item: RecentItem): Promise<string | null> {
     ).catch(() => null);
     return local?.path ?? null;
   }
-  return isNetworkSource(item.path) || item.missing ? null : item.path;
+  // A link and a plugin's film have no file to decode a frame from: the frame kept while they
+  // played is all there is (`posterSaved`, asked before this).
+  return isNetworkSource(item.path) || isPluginRef(item.path) || item.missing ? null : item.path;
 }
 
 /// Take entries off the list, with their pictures.
@@ -1323,6 +1387,10 @@ function dropRecent(gone: (item: RecentItem) => boolean) {
  * A file that is not there keeps its place, marked as missing: it can be found
  * again by hand (`relocateRecent`), and an unplugged drive comes back.
  */
+/// How long the start screen's list waits to learn which plugins are on (`pluginsKnown`): the list
+/// is one host call, a few milliseconds; this is the ceiling for a host that does not answer.
+const PLUGINS_WAIT_MS = 1500;
+
 export async function loadRecent() {
   const run = recentReads.begin();
   if (!history.prefs.enabled) {
@@ -1335,6 +1403,12 @@ export async function loadRecent() {
   const seen = Object.entries(seenLoad())
     .sort(([, a], [, b]) => b.ts - a.ts)
     .slice(0, seenLimit());
+  // A plugin's films are shown only while their plugin is on, and whether it is on is known a
+  // moment after the start: waited for, briefly, so the screen's first list is its last one.
+  if ([...Object.keys(positions), ...Object.keys(pins), ...seen.map(([id]) => id)].some(isPluginRef)) {
+    await pluginsKnown(PLUGINS_WAIT_MS);
+    if (run.stale) return;
+  }
   const seenOf = new Map(seen);
   prunePostersNow();
   const was = new Map(history.recent.map((r) => [r.id, r]));
@@ -1370,6 +1444,9 @@ export async function loadRecent() {
   ]
     // Both the identity and how it is opened: either may lie in an excluded folder.
     .filter((r) => !isPrivatePath(r.path) && !isPrivatePath(r.id))
+    // A film of a plugin that is off (or gone) is not shown: nothing could open it. Its record
+    // stays, and the card is back when the plugin is switched on again.
+    .filter((r) => !isPluginRef(r.id) || pluginIsOn(parsePluginRef(r.id)?.plugin ?? ''))
     .sort((a, b) => b.ts - a.ts);
   // **Verified before it is published**, as far as the screen can show: a card
   // that turns grey a moment after it appeared is a screen that moves. Only
@@ -1493,8 +1570,14 @@ function posterAllowed(item: RecentItem, token: PosterToken): boolean {
   if ((posterRevision.get(item.id) ?? 0) !== token.revision || token.clears !== clears) return false;
   if (token.exclusions !== exclusions) return false;
   if (isPrivatePath(item.path) || isPrivatePath(item.id)) return false;
-  const link = isNetworkSource(item.path) && !parseTorrentUrl(item.path);
-  return !link || (linkPostersOn() && token.switches === linkSwitches);
+  return !framedOverNetwork(item.path) || (linkPostersOn() && token.switches === linkSwitches);
+}
+
+/// Whether a card's picture is a frame of something that came over the network, which the switch
+/// for links' posters governs: a link, and a plugin's film (filed under its reference). A torrent's
+/// file plays from a loopback address and is a file on this disk.
+function framedOverNetwork(path: string): boolean {
+  return (isNetworkSource(path) && !parseTorrentUrl(path)) || isPluginRef(path);
 }
 
 function posterCovers(done: { width: number; wide: boolean } | undefined, ask: { width: number; wide: boolean }): boolean {
@@ -2059,6 +2142,7 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
   // Everything watched lately, finished files included, and the next file of a queue.
   mapStore(SEEN_KEY),
   mapStore(UP_NEXT_KEY),
+  mapStore(FINISHED_KEY),
   // Keyed by the bare info hash, so its identity is spelled the way a torrent's
   // is everywhere else. **It was missing entirely** — "forget everything" left
   // behind a magnet per torrent ever opened, which names what was watched as
@@ -2264,6 +2348,50 @@ export function purgeTorrentHistory(infoHash: string) {
   void loadRecent();
 }
 
+/**
+ * Forget everything recorded about a plugin's films: the plugin was removed, and a card nothing can
+ * open is a record of what was watched with no use left. An id-shaped question, as a torrent's is:
+ * every film of one plugin is filed under `plugin://<its id>/`. No "forgotten" marks are left: it is
+ * the plugin that was removed, not the viewer's wish that the films were never seen. Their posters go
+ * with them; one the host could not delete goes with the next prune, no card naming it any more.
+ *
+ * False when a store still has something of it, read back: a store that cannot be written says so nowhere else.
+ */
+export function purgePluginHistory(plugin: string): boolean {
+  const prefix = refPrefixOf(plugin);
+  const mine = (id: string) => id.startsWith(prefix);
+  // One may be playing: its next position would write the record straight back.
+  noteGone(plugin);
+  if (lastKnownPos && mine(refOf(lastKnownPos.path) ?? '')) lastKnownPos = null;
+  // A removal of one's card that could still be undone, which would put it back.
+  if (removed?.paths.some((path) => mine(sourceId(path)))) forgetUndo();
+  // The saved posters by name: the prune that follows a purge keeps the playing film's.
+  const kept = [positionsLoad(), pinsLoad(), seenLoad(), upNextLoad()].flatMap((store) => Object.keys(store));
+  for (const id of new Set([...kept, refOf(player.filePath) ?? ''])) if (mine(id)) dropPoster(id);
+  purgeStores(mine);
+  dropRecent((item) => mine(item.id));
+  void loadRecent();
+  try {
+    // Asked by identity, as the purge is: somebody's title may have the same words in it. Nothing is purged here.
+    let left = false;
+    for (const store of IDENTIFIED_STORES) {
+      const raw = localStorage.getItem(store.key);
+      if (!raw?.includes(prefix)) continue;
+      try {
+        JSON.parse(raw);
+      } catch {
+        // Unreadable, which the purge takes for empty: nothing can be read out of it any more, and it names the plugin.
+        localStorage.removeItem(store.key);
+        continue;
+      }
+      store.purge((id) => ((left ||= mine(id)), false));
+    }
+    return !left;
+  } catch {
+    return false;
+  }
+}
+
 /** Drop a magnet from the recent-links list — part of forgetting a torrent. */
 export function forgetLink(url: string) {
   try {
@@ -2444,7 +2572,7 @@ export async function toggleLinkPosters() {
     // for a link's card may have read one before it went: moving its revision on keeps that
     // read (and a renewal) from installing it when it lands (`wantPosters`, `posterRenewed`).
     for (const item of history.recent) {
-      if (isNetworkSource(item.path) && !parseTorrentUrl(item.path)) {
+      if (framedOverNetwork(item.path)) {
         posterInvalidated(item.id);
         posterDone.delete(item.id);
         if (item.poster) URL.revokeObjectURL(item.poster);

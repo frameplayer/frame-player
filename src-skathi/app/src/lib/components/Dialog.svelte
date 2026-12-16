@@ -17,7 +17,7 @@
   /// prunes CSS selectors it cannot statically see used in the template: a
   /// `class={sheetClass}` passed in from outside would leave `.link-dialog`
   /// looking unused and it would be dropped from the bundle.
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import Parts from '$lib/components/Parts.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
   import { blockContextMenu, keepFocusInView } from '$lib/dom';
@@ -38,6 +38,12 @@
     /// alone: no head and nothing that scrolls, two columns the caller fills
     /// (the settings).
     variant?: 'settings' | 'link' | 'subs' | 'diag' | 'catalog' | 'split';
+    /// A catalog sheet whose page is a form (a plugin's sign-in): as wide as the diagnosis sheet, and hung
+    /// from the same place, so a page that turns wide grows to the right and left and down, never moves up.
+    compact?: boolean;
+    /// Not shown yet, though laid out: its width is still to be decided (a plugin's section before its page's
+    /// first batch). The width it is first shown at is no turn.
+    pending?: boolean;
     /// Marks a sheet whose content scrolls. Purely documentation — the
     /// scrollbar skin in app.css is universal (see the note there).
     scrollable?: boolean;
@@ -51,6 +57,8 @@
     closeDisabled?: boolean;
     onclose: () => void;
     children: Snippet;
+    /// What stands between the head and the part that scrolls, always in sight.
+    bar?: Snippet;
     /// The dialog's actions, under the part that scrolls: secondary ones left,
     /// `.dlg-space`, then the primary one.
     footer?: Snippet;
@@ -62,14 +70,30 @@
     label,
     variant = 'settings',
     scrollable = false,
+    compact = false,
+    pending = false,
     closeDisabled = false,
     peek = false,
     onclose,
     children,
+    bar,
     footer,
   }: Props = $props();
 
   let sheetEl = $state<HTMLElement | undefined>();
+
+  /// A sheet that turns narrow or wide while open (a plugin's section, from its sign-in to its library)
+  /// comes in again, as a sheet that opens, rather than jumping: opacity and scale, which lay nothing out.
+  /// Two like animations by turns, since one restarts only when its name changes (in a browser, and in
+  /// Skathi's animator). The width it opens at is no turn.
+  let turns = $state(0);
+  let widthWas: boolean | null = null;
+  let pendingWas = false;
+  $effect.pre(() => {
+    if (widthWas !== null && widthWas !== compact && !pending && !pendingWas) untrack(() => turns++);
+    widthWas = compact;
+    pendingWas = pending;
+  });
   /// The body has more under the footer: then, and only then, a line stands over the footer, as a
   /// shade does under a head (the owner's choice of «Детали 2», 14: 20px round, no line at rest).
   let more = $state(false);
@@ -146,9 +170,12 @@
     class="settings"
     class:link-dialog={variant === 'link'}
     class:subs-dialog={variant === 'subs'}
-    class:diag-dialog={variant === 'diag'}
-    class:catalog-dialog={variant === 'catalog'}
+    class:catalog-dialog={variant === 'catalog' && !compact}
+    class:diag-dialog={variant === 'diag' || (variant === 'catalog' && compact)}
     class:split={variant === 'split'}
+    class:turn-a={turns % 2 === 1}
+    class:turn-b={turns > 0 && turns % 2 === 0}
+    class:pending
     role="dialog"
     aria-label={label ?? title}
     aria-modal="true"
@@ -181,6 +208,7 @@
           <svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 0l10 10M10 0L0 10"/></svg>
         </button>
       </div>
+      {#if bar}<div class="settings-bar">{@render bar()}</div>{/if}
       <div class="settings-body" class:scrollable class:footed={!!footer} onfocusin={keepFocusInView}>
         {@render children()}
         <!-- The body is the scroll container, so this belongs here rather than
@@ -233,6 +261,32 @@
     border-radius: var(--r3);
     box-shadow: var(--shade);
     color: var(--fg);
+  }
+
+  .settings.pending {
+    opacity: 0;
+  }
+
+  .settings.turn-a {
+    animation: sheet-turn-a 0.2s ease-out;
+  }
+
+  .settings.turn-b {
+    animation: sheet-turn-b 0.2s ease-out;
+  }
+
+  @keyframes sheet-turn-a {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+  }
+
+  @keyframes sheet-turn-b {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
+    }
   }
 
   /* Narrower than the default: it holds one field. */
@@ -348,6 +402,10 @@
       padding: 6px 8px 4px 16px;
     }
 
+    .plain .settings-bar {
+      padding: 2px 16px 6px;
+    }
+
     .plain .settings-body {
       padding: 2px 16px 10px;
     }
@@ -359,6 +417,11 @@
     .plain .settings-footer {
       padding: 8px 16px;
     }
+  }
+
+  .settings-bar {
+    flex: none;
+    padding: 4px 20px 10px;
   }
 
   /* The scrollbar is drawn over the padding and takes no width of its own. */
@@ -422,6 +485,11 @@
     .settings-backdrop,
     .split > :global(*) {
       transition: none;
+    }
+
+    .settings.turn-a,
+    .settings.turn-b {
+      animation: none;
     }
   }
 </style>

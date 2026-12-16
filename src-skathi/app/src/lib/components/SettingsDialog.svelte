@@ -34,6 +34,7 @@
   import SubsTab from '$lib/components/settings/SubsTab.svelte';
   import TorrentsTab from '$lib/components/settings/TorrentsTab.svelte';
   import TvTab from '$lib/components/settings/TvTab.svelte';
+  import PluginsTab from '$lib/components/settings/PluginsTab.svelte';
   import KeysTab from '$lib/components/settings/KeysTab.svelte';
   import HistoryTab from '$lib/components/settings/HistoryTab.svelte';
   import AboutTab from '$lib/components/settings/AboutTab.svelte';
@@ -420,6 +421,8 @@
       <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
     {:else if id === 'tv'}
       <path d="M3 5h18v12H3zM8 20.5h8" />
+    {:else if id === 'plugins'}
+      <path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v4.5a5.5 5.5 0 0 1-11 0zM12 17.5v3" />
     {:else if id === 'keys'}
       <path d="M3 6.5h18v11H3zM6.5 10h.1M10 10h.1M13.5 10h.1M17 10h.1M8 14h8" />
     {:else if id === 'history'}
@@ -554,6 +557,8 @@
         />
       {:else if section === 'tv'}
         <TvTab bind:castCacheBytes={castCacheBytes} />
+      {:else if section === 'plugins'}
+        <PluginsTab />
       {:else if section === 'playback'}
         <PlaybackTab />
       {:else if section === 'keys'}

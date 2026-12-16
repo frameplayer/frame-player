@@ -14,6 +14,7 @@ import PlaybackTab from '../components/settings/PlaybackTab.svelte?raw';
 import SubsTab from '../components/settings/SubsTab.svelte?raw';
 import TorrentsTab from '../components/settings/TorrentsTab.svelte?raw';
 import TvTab from '../components/settings/TvTab.svelte?raw';
+import PluginsTab from '../components/settings/PluginsTab.svelte?raw';
 import AudioTab from '../components/settings/AudioTab.svelte?raw';
 import VideoTab from '../components/settings/VideoTab.svelte?raw';
 import LookChoices from '../components/LookChoices.svelte?raw';
@@ -32,6 +33,7 @@ const PAGES: Partial<Record<SectionId, string>> = {
   subs: SubsTab,
   torrents: TorrentsTab,
   tv: TvTab,
+  plugins: PluginsTab,
   history: HistoryTab,
   about: AboutTab,
 };

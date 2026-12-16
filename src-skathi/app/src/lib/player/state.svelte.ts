@@ -233,6 +233,9 @@ class Player {
   /// list a read later, so between the two the list is the previous file's —
   /// which the history must not take for this one's credits.
   chaptersOf = $state<string | null>(null);
+  /// The list is a plugin's service's (`Film.chapters`), not mpv's: the stream had none of its own (a transcoded
+  /// one). mpv knows nothing of these, so a jump to one is a seek to its time.
+  chaptersFromService = $state(false);
   /// Index of the chapter being played, or -1 when the file has none.
   chapterIndex = $state(-1);
 

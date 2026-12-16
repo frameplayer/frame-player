@@ -24,6 +24,7 @@ import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, t
 import { locale } from '../i18n.svelte';
 import { onExactSubtitle } from '../subs.svelte';
 import { isAudioPath, isNetworkSource } from '../player/files';
+import { isPluginRef } from '../plugins/sources';
 import { seriesOf, type RecentGroup, type RecentItem } from '../recents';
 import { parseTorrentUrl, sourceId, torrentFolderKey } from '../source';
 import type { TorrentRow } from '../torrent/disk';
@@ -253,7 +254,8 @@ export function segmentsOf(group: Pick<RecentGroup, 'head' | 'episode' | 'items'
 /** Whether anything may be sent about a subject: the switches, the history on, the source neither a link nor private. */
 function speakable(s: Subject): boolean {
   if (!coversOn() || !history.prefs.enabled) return false;
-  if (isNetworkSource(s.source) && !parseTorrentUrl(s.source)) return false;
+  // A link, or a plugin's film: what somebody's own server calls it is not sent anywhere.
+  if ((isNetworkSource(s.source) && !parseTorrentUrl(s.source)) || isPluginRef(s.source)) return false;
   // Stricter than the shared decision for a torrent: its folder inside an excluded one refuses it
   // without a whitelist too, as the question on the home screen promises.
   const torrent = /^torrent:/i.test(s.source) || !!parseTorrentUrl(s.source);

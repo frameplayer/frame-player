@@ -28,7 +28,7 @@ import { samePath } from './format';
 import { frameStep } from './frame-step.svelte';
 import { t } from './i18n.svelte';
 import { osd, showOsd } from './osd.svelte';
-import { creditsOf, introOf, type FoundSpan } from './skip-detect.svelte';
+import { creditsOf, introOf, serviceMarked, type FoundSpan } from './skip-detect.svelte';
 import { skipLog } from './skip-log';
 import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelte';
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
@@ -226,7 +226,7 @@ class EndOfFile {
     // What was found here belongs to the file mpv has open. While casting, mpv
     // opens the next entry before the television switches to it, so the two
     // can disagree for a moment: no offer from it then.
-    if (!player.hasChapters) {
+    if (!player.hasChapters || serviceMarked(player.filePath)) {
       return playback.remote ? null : (foundIntroHint(now, this.skipUsed) ?? foundCreditsHint(now, this.skipUsed));
     }
     // From the position rather than the `chapter` mirror: the mirror lags a
@@ -339,7 +339,7 @@ function keepsItsButton(hint: SkipHint): string | null {
 function creditsWithoutNext(pos: number): boolean {
   const after = neighbour(1);
   if (after && after.path !== player.filePath && after.index !== player.playlistPos) return false;
-  if (!player.hasChapters) {
+  if (!player.hasChapters || serviceMarked(player.filePath)) {
     const found = creditsOf(player.filePath);
     return !!found && pos >= found.start && creditsReachEnd(found.end);
   }

@@ -42,6 +42,14 @@
 export interface Attempt {
   /** A newer attempt has begun — this one must not write anything. */
   readonly stale: boolean;
+  /** The attempt this one narrows, stale whenever it is (a plugin's film gated on its plugin staying on). */
+  readonly of?: Attempt;
+}
+
+/** Whether `run` is `attempt` itself or narrows it: what was noted of `attempt` holds for its narrower runs. */
+export function isOrNarrows(run: Attempt | undefined, attempt: Attempt): boolean {
+  for (let r = run; r; r = r.of) if (r === attempt) return true;
+  return false;
 }
 
 /** A family of attempts at one job. Usually a module-level constant. */

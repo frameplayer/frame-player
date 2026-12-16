@@ -6,6 +6,13 @@
   /// page's DOM is what it was before this left it.
   import CastConvertDialog from '$lib/components/CastConvertDialog.svelte';
   import CatalogDialog from '$lib/components/CatalogDialog.svelte';
+  import PluginAskDialog from '$lib/components/PluginAskDialog.svelte';
+  import PluginFetching from '$lib/components/PluginFetching.svelte';
+  import PluginLinkDialog from '$lib/components/PluginLinkDialog.svelte';
+  import { linkInstall } from '$lib/plugins/link-install.svelte';
+  import PluginSection from '$lib/components/plugins/PluginSection.svelte';
+  import { answerPluginAsk, plugins } from '$lib/plugins/runtime.svelte';
+  import { pluginSection } from '$lib/plugins/section.svelte';
   import ContextMenu from '$lib/components/ContextMenu.svelte';
   import type { MenuActions } from '$lib/components/ContextRows.svelte';
   import PopupContextMenu from '$lib/components/PopupContextMenu.svelte';
@@ -188,6 +195,14 @@
   />
 {/if}
 
+<!-- A plugin's section, over the start screen like the catalog. The catalog raised from a page of
+     the plugin's (`fp.catalog.open`) stands in the section's place, not over it: two sheets of one
+     shape, one dimmed behind the other, would make going back look like leaving. The section's
+     pages are kept (`pluginSection.stack`), and the sheet comes back scrolled to where it was. -->
+{#if pluginSection.open && !catalog.open}
+  <PluginSection />
+{/if}
+
 {#if subs.open}
   <SubsDialog />
 {/if}
@@ -213,6 +228,31 @@
 
   {#if overlays.report}
     <ReportDialog onclose={closeReport} />
+  {/if}
+
+  <!-- A question about a plugin, asked from the settings (an installation, a switch, an address its
+       own settings asked for): where the settings are. -->
+  {#if plugins.ask && overlays.settings}
+    {@render pluginQuestion(plugins.ask)}
+  {:else if overlays.settings}
+    {@render pluginFetching()}
+  {/if}
+{/snippet}
+
+<!-- A plugin link's package on its way, between "Look at it" and the sheet; or a catalog link's card being
+     read: where its question was, so in the settings' own window while the settings are open. -->
+{#snippet pluginFetching()}
+  {#if linkInstall.fetching !== null || linkInstall.reading}
+    <PluginFetching host={linkInstall.fetching ?? ''} reading={linkInstall.reading} />
+  {/if}
+{/snippet}
+
+<!-- A plugin's question: a link's own two (`PluginLinkDialog`) or the consent sheet. -->
+{#snippet pluginQuestion(ask: NonNullable<typeof plugins.ask>)}
+  {#if ask.kind === 'link' || ask.kind === 'notice'}
+    <PluginLinkDialog {ask} onAnswer={answerPluginAsk} />
+  {:else}
+    <PluginAskDialog {ask} onAnswer={answerPluginAsk} />
   {/if}
 {/snippet}
 
@@ -259,6 +299,13 @@
      it is answered, so it sits above everything, including the link box
      that may have raised it and the conversion offer above. Painted last because Escape
      (`closeTopmost`) answers it first. -->
+<!-- A plugin asks to reach an address the viewer gave it, from its section: it waits on the answer. -->
+{#if plugins.ask && !overlays.settings}
+  {@render pluginQuestion(plugins.ask)}
+{:else if !plugins.ask && !overlays.settings}
+  {@render pluginFetching()}
+{/if}
+
 {#if net.ask}
   <VpnRouteDialog
     via={net.ask.via}

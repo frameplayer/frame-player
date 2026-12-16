@@ -1,0 +1,479 @@
+// SPDX-License-Identifier: MIT
+// The plugin authors' kit (`plugin-kit/`, MIT) is generated from this file; the rest of `app/` is GPL-3.0-or-later.
+/**
+ * The interface a plugin may draw, as data: every tag, its props with their types and limits, its
+ * events, and what may stand inside it.
+ *
+ * One description, four readers: the decoder (`tree.ts`) coerces every value that arrives from an
+ * isolate by it, the components read their props through its types, and the kit generates from it the
+ * author's types, the build's checks and the reference page (`plugin-kit/scripts/generate.mjs`, run in
+ * Node: nothing of the page may be imported here).
+ *
+ * **Adding is free, changing is not.** A plugin is compiled against one state of this file and drawn by
+ * another. A tag or prop a player does not know is dropped and counted, so a new one needs no new `api`;
+ * a tag, prop or event that goes, or means something else, does.
+ */
+
+/** Limits of one surface and one batch. The decoder stops a surface that goes over one. */
+export const LIMITS = {
+  /** Live nodes of a surface, text included. */
+  nodes: 10_000,
+  /** Depth of a node, the surface itself being 0. */
+  depth: 64,
+  /** One string: 64 KB of UTF-16. */
+  stringUnits: 32_768,
+  /** All the texts a surface holds, its props' included, in UTF-16 units. */
+  textUnits: 4 * 1024 * 1024,
+  /** One batch. */
+  batchBytes: 2 * 1024 * 1024,
+} as const;
+
+/** The player's line icons a plugin may name. */
+export const ICONS = [
+  'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'info', 'link', 'list',
+  'next', 'people', 'pin', 'play', 'plus', 'refresh', 'search', 'trash', 'tv', 'warn',
+] as const;
+
+/** How a picture is cut: 2:3, 16:9, 1:1. */
+export const SHAPES = ['poster', 'wide', 'square'] as const;
+
+/**
+ * The colour of a short fact, by what it means: a rating that is good, middling or poor is `ok`, `warn`,
+ * `error`, as rating sites colour theirs. Each is a colour of the player's theme, never the plugin's.
+ */
+export const TONES = ['normal', 'muted', 'accent', 'ok', 'warn', 'error'] as const;
+export type Tone = (typeof TONES)[number];
+
+/**
+ * A plugin's own line icon: the path data (`d`) of a drawing in a 24 by 24 box, beginning with a move. The
+ * same rule as the manifest's `glyph` (`valid_glyph`, `src/plugins/manifest.rs`): letters of a path's
+ * commands, digits and what stands between numbers, so whatever it draws is lines in the player's box.
+ */
+export const GLYPH = { max: 2048, pattern: '^ *[Mm][0-9 .,+eEMmLlHhVvCcSsQqTtAaZz-]*$' } as const;
+const GLYPH_RE = new RegExp(GLYPH.pattern);
+
+export const validGlyph = (d: unknown): d is string => typeof d === 'string' && d.length <= GLYPH.max && GLYPH_RE.test(d);
+
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/** A short fact on a card: a rating, a year, a mark of quality. */
+export interface Mark {
+  text: string;
+  tone: Tone;
+}
+
+/** The type of a prop. `doc` is what the author reads. */
+export type PropSpec = (
+  /** `line`: one line, and a value with a line break or a tab is refused rather than changed. */
+  | { type: 'string'; max: number; line?: boolean }
+  | { type: 'number'; min: number; max: number; int?: boolean }
+  | { type: 'bool' }
+  | { type: 'enum'; of: readonly string[] }
+  /** An address of a picture. It is drawn only when the plugin may connect to its host. */
+  | { type: 'image' }
+  | { type: 'choices'; max: number }
+  | { type: 'strings'; max: number; each: number }
+  /** `{ text, tone }` each, one line of up to `each` characters; `tone` one of `TONES`, `normal` unless said. */
+  | { type: 'marks'; max: number; each: number }
+  /** Path data of a line icon (`GLYPH`). */
+  | { type: 'glyph' }
+) & {
+  doc: string;
+  /** The tag cannot do without it: the build refuses a tag that lacks it. */
+  required?: boolean;
+  /**
+   * The viewer changes this too, so the page owns it: what the plugin sets is taken only once the
+   * plugin has seen every change made so far ("Values the viewer changes" in `wire.ts`).
+   */
+  owned?: boolean;
+};
+
+/** An event and the fields its handler's argument carries. */
+export interface EventSpec {
+  doc: string;
+  fields: Record<string, 'string' | 'boolean' | 'Record<string, string | boolean>'>;
+}
+
+export interface TagSpec {
+  doc: string;
+  props: Record<string, PropSpec>;
+  events: Record<string, EventSpec>;
+  /** 'any' tag, 'text' alone, nothing, or the tags listed. What else arrives is not drawn. */
+  children: 'any' | 'text' | 'none' | readonly string[];
+}
+
+const GAP = ['none', 's', 'm', 'l'] as const;
+const label = { type: 'string', max: 200 } as const;
+const grow = {
+  type: 'bool',
+  doc: 'In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left.',
+} as const;
+const busy = { type: 'bool', doc: 'More is on its way: placeholders after the last card. `onend` comes all the same.' } as const;
+const PRESS = { doc: 'It was pressed, by the pointer or the keyboard.', fields: {} } as const;
+const END = {
+  doc: 'The viewer is near the last card. Comes once for each length, so load the next page here.',
+  fields: {},
+} as const;
+
+export const SCHEMA = {
+  'fp-stack': {
+    doc: 'Children one under another.',
+    props: {
+      gap: { type: 'enum', of: GAP, doc: 'Space between the children; `m` unless said.' },
+      align: { type: 'enum', of: ['stretch', 'start', 'center', 'end'], doc: 'Where children stand across.' },
+      narrow: { type: 'bool', doc: 'No wider than a comfortable line of text or a form.' },
+      grow,
+    },
+    events: {},
+    children: 'any',
+  },
+  'fp-row': {
+    doc: 'Children side by side, wrapping when they do not fit.',
+    props: {
+      gap: { type: 'enum', of: GAP, doc: 'Space between the children; `m` unless said.' },
+      align: { type: 'enum', of: ['center', 'start', 'end', 'stretch'], doc: 'Where children stand across.' },
+      justify: { type: 'enum', of: ['start', 'center', 'end', 'between'], doc: 'Where the children stand along the row.' },
+    },
+    events: {},
+    children: 'any',
+  },
+  'fp-text': {
+    doc: 'A paragraph. Line breaks in the text are kept.',
+    props: {
+      tone: { type: 'enum', of: ['normal', 'muted', 'faint', 'ok', 'warn', 'error'], doc: 'The colour, by meaning.' },
+      size: { type: 'enum', of: ['s', 'm', 'l'], doc: '`m` unless said.' },
+      strong: { type: 'bool', doc: 'Heavier than its neighbours.' },
+      lines: { type: 'number', min: 1, max: 20, int: true, doc: 'Cut after this many lines.' },
+      grow,
+    },
+    events: {},
+    children: 'text',
+  },
+  'fp-heading': {
+    doc: 'A heading.',
+    props: { level: { type: 'number', min: 1, max: 3, int: true, doc: '1 is the largest; 2 unless said.' }, grow },
+    events: {},
+    children: 'text',
+  },
+  'fp-button': {
+    doc: 'A button. Its text is what stands inside it.',
+    props: {
+      kind: { type: 'enum', of: ['normal', 'primary', 'quiet', 'danger'], doc: 'One `primary` at most on a screen.' },
+      icon: { type: 'enum', of: ICONS, doc: 'An icon of the player before the text.' },
+      glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`.' },
+      label: { ...label, doc: 'What a screen reader says; needed when there is only an icon.' },
+      disabled: { type: 'bool', doc: 'Cannot be pressed.' },
+      busy: { type: 'bool', doc: 'What it started is running: a spinner, and no second press.' },
+      submit: { type: 'bool', doc: 'Sends the form it stands in.' },
+    },
+    events: { press: PRESS },
+    children: 'text',
+  },
+  'fp-input': {
+    doc: 'A line of text the viewer types. The player keeps the text; `value` sets it.',
+    props: {
+      value: { type: 'string', max: 4096, owned: true, doc: 'The text. Keep it in step with `oninput` to be able to clear it.' },
+      name: { type: 'string', max: 64, doc: 'Its name among the `values` of the form around it.' },
+      label: { ...label, required: true, doc: 'Above the field, and what a screen reader says.' },
+      hidelabel: { type: 'bool', doc: 'The label is for screen readers alone.' },
+      hint: { type: 'string', max: 500, doc: 'A line of help under the field.' },
+      error: { type: 'string', max: 500, doc: 'What is wrong with it, under the field, in place of the hint.' },
+      placeholder: { type: 'string', max: 200, doc: 'Shown while it is empty.' },
+      kind: { type: 'enum', of: ['text', 'search', 'password', 'url'], doc: '`password` hides what is typed.' },
+      maxlength: { type: 'number', min: 1, max: 4096, int: true, doc: 'No more characters than this.' },
+      disabled: { type: 'bool', doc: 'Cannot be typed in.' },
+      autofocus: { type: 'bool', doc: 'Takes the keyboard when it appears.' },
+    },
+    events: {
+      input: { doc: 'The text changed. Fast typing may come as one event with the latest text.', fields: { value: 'string' } },
+      change: { doc: 'The viewer left the field after changing it.', fields: { value: 'string' } },
+      submit: { doc: 'Enter was pressed in it, outside a form.', fields: { value: 'string' } },
+    },
+    children: 'none',
+  },
+  'fp-select': {
+    doc: 'One of several values.',
+    props: {
+      value: { type: 'string', max: 200, owned: true, doc: 'The `value` of the chosen one.' },
+      choices: { type: 'choices', max: 200, required: true, doc: 'What can be chosen: `{ value, label }` each.' },
+      name: { type: 'string', max: 64, doc: 'Its name among the `values` of the form around it.' },
+      label: { ...label, required: true, doc: 'What is being chosen.' },
+      hidelabel: { type: 'bool', doc: 'The label is for screen readers alone.' },
+      disabled: { type: 'bool', doc: 'Cannot be changed.' },
+    },
+    events: { change: { doc: 'Another value was chosen.', fields: { value: 'string' } } },
+    children: 'none',
+  },
+  'fp-switch': {
+    doc: 'Something that is on or off.',
+    props: {
+      checked: { type: 'bool', owned: true, doc: 'It is on.' },
+      name: { type: 'string', max: 64, doc: 'Its name among the `values` of the form around it.' },
+      label: { ...label, required: true, doc: 'What it turns on.' },
+      hint: { type: 'string', max: 500, doc: 'A line of help under the label.' },
+      disabled: { type: 'bool', doc: 'Cannot be changed.' },
+    },
+    events: { change: { doc: 'It was turned on or off.', fields: { checked: 'boolean' } } },
+    children: 'none',
+  },
+  'fp-image': {
+    doc: 'A picture from a host the plugin may connect to.',
+    props: {
+      src: { type: 'image', required: true, doc: 'Its address.' },
+      alt: { ...label, doc: 'What it shows, for a screen reader. Leave it out for decoration.' },
+      shape: { type: 'enum', of: SHAPES, doc: 'How it is cut; `wide` unless said.' },
+      size: { type: 'enum', of: ['s', 'm', 'l', 'full'], doc: 'Its width; `m` unless said.' },
+    },
+    events: {},
+    children: 'none',
+  },
+  'fp-progress': {
+    doc: 'How much of something is done.',
+    props: {
+      value: { type: 'number', min: 0, max: 1, required: true, doc: 'From 0 to 1.' },
+      label: { ...label, doc: 'What is being done, above the bar.' },
+    },
+    events: {},
+    children: 'none',
+  },
+  'fp-spinner': {
+    doc: 'Something is loading and its length is not known.',
+    props: { label: { ...label, doc: 'What is loading, beside the ring.' } },
+    events: {},
+    children: 'none',
+  },
+  'fp-divider': { doc: 'A line between two parts.', props: {}, events: {}, children: 'none' },
+  'fp-code': {
+    doc: 'A short code shown large, to be typed elsewhere: a sign-in or pairing code. The player draws a Copy button beside it, which copies exactly the code when the viewer presses it; the plugin itself never reaches the clipboard.',
+    props: {
+      value: { type: 'string', max: 64, line: true, required: true, doc: 'The code. One line: a value with a line break or a tab is not drawn.' },
+      label: { ...label, required: true, doc: 'What the code is for, over it and for a screen reader.' },
+    },
+    events: {},
+    children: 'none',
+  },
+  'fp-tabs': {
+    doc: 'A row of tabs. The plugin draws what belongs to the chosen one, inside the tag or under it.',
+    props: {
+      value: { type: 'string', max: 200, owned: true, doc: 'The `value` of the chosen tab.' },
+      choices: { type: 'choices', max: 100, required: true, doc: 'The tabs: `{ value, label }` each.' },
+      label: { ...label, required: true, doc: 'What the tabs divide, for a screen reader.' },
+    },
+    events: { change: { doc: 'Another tab was chosen.', fields: { value: 'string' } } },
+    children: 'any',
+  },
+  'fp-shelf': {
+    doc: 'A titled row of cards that scrolls sideways. Only the cards in view are drawn.',
+    props: {
+      title: { ...label, required: true, doc: 'Above the row.' },
+      shape: { type: 'enum', of: SHAPES, doc: 'The shape of its cards; `poster` unless said.' },
+      more: { ...label, doc: 'A button at the title’s end with this text; `onmore` hears it.' },
+      busy,
+    },
+    events: { more: { doc: 'The button at the title’s end was pressed.', fields: {} }, end: END },
+    children: ['fp-card'],
+  },
+  'fp-grid': {
+    doc: 'Cards in as many columns as fit. Only the cards in view are drawn.',
+    props: {
+      label: { ...label, required: true, doc: 'What these cards are, for a screen reader.' },
+      shape: { type: 'enum', of: SHAPES, doc: 'The shape of its cards; `poster` unless said.' },
+      busy,
+    },
+    events: { end: END },
+    children: ['fp-card'],
+  },
+  'fp-list': {
+    doc: 'Cards as rows, the picture at the left: episodes, files. Only the rows in view are drawn.',
+    props: {
+      label: { ...label, required: true, doc: 'What these rows are, for a screen reader.' },
+      shape: { type: 'enum', of: SHAPES, doc: 'The shape of their pictures; `wide` unless said.' },
+      size: { type: 'enum', of: ['m', 'l'], doc: '`l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said.' },
+      numbered: { type: 'bool', doc: 'Each row’s place in the list, from 1, left of its picture.' },
+      busy,
+    },
+    events: { end: END },
+    children: ['fp-card'],
+  },
+  'fp-card': {
+    doc: 'A film, a series, an episode. In a shelf or a grid it is a picture over two lines, in a list a row.',
+    props: {
+      title: { type: 'string', max: 300, required: true, doc: 'The first line.' },
+      subtitle: { type: 'string', max: 300, doc: 'The second line.' },
+      text: { type: 'string', max: 600, doc: 'In a list: two more lines of description. Its line breaks are kept.' },
+      image: { type: 'image', doc: 'The picture. Without one the title stands in its place.' },
+      badge: { type: 'string', max: 24, doc: 'A few letters over the picture’s corner.' },
+      corner: { type: 'string', max: 12, line: true, doc: 'A value over the picture’s other top corner, opposite `badge`: a rating. Say it here or in `marks`, not in both: the corner is where ratings are compared across a grid or a list, so a rating goes here and `marks` keep the other facts.' },
+      cornertone: { type: 'enum', of: TONES, doc: 'The colour of `corner`, by meaning; `normal` unless said.' },
+      marks: {
+        type: 'marks',
+        max: 4,
+        each: 24,
+        doc: 'A few short facts, `{ text, tone }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating). At the start of the second line; in a large list (`size="l"`) a line of their own. What `corner` or `watched` already says is not repeated here.',
+      },
+      progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, under the words).' },
+      watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
+      disabled: { type: 'bool', doc: 'Cannot be opened.' },
+    },
+    events: { press: PRESS },
+    children: 'none',
+  },
+  'fp-detail': {
+    doc: 'The page of one title: the poster, the name, what is known of it. Its children stand under them.',
+    props: {
+      title: { type: 'string', max: 300, required: true, doc: 'The name.' },
+      subtitle: { type: 'string', max: 300, doc: 'A second name, the original one.' },
+      facts: { type: 'strings', max: 12, each: 80, doc: 'The year, the length, the genres: one line, divided by dots.' },
+      text: { type: 'string', max: 4000, doc: 'The description.' },
+      image: { type: 'image', doc: 'The picture at the left.' },
+      shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },
+      back: { ...label, doc: 'A way back over the name, with this text; `onback` hears it.' },
+    },
+    events: { back: { doc: 'The way back was pressed.', fields: {} } },
+    children: 'any',
+  },
+  'fp-form': {
+    doc: 'Fields that are sent together: Enter in any of them, or a button with `submit`.',
+    props: {
+      label: { ...label, doc: 'What the form is for, for a screen reader.' },
+      busy: { type: 'bool', doc: 'What was sent is being handled: it cannot be sent again.' },
+      error: { type: 'string', max: 500, doc: 'Why it was not accepted, under the fields.' },
+    },
+    events: {
+      submit: {
+        doc: 'The form was sent. `values` holds every field in it that has a `name`.',
+        fields: { values: 'Record<string, string | boolean>' },
+      },
+    },
+    children: 'any',
+  },
+  'fp-message': {
+    doc: 'A state instead of content: nothing found, not connected, an error. Its children are what can be done about it.',
+    props: {
+      title: { ...label, required: true, doc: 'What it is.' },
+      text: { type: 'string', max: 1000, doc: 'A sentence or two more.' },
+      kind: { type: 'enum', of: ['info', 'warn', 'error'], doc: '`info` unless said.' },
+      icon: { type: 'enum', of: ICONS, doc: 'An icon over the title.' },
+    },
+    events: {},
+    children: 'any',
+  },
+} as const satisfies Record<string, TagSpec>;
+
+export type Tag = keyof typeof SCHEMA;
+
+type Value<P> = P extends { type: 'string' | 'image' }
+  ? string
+  : P extends { type: 'number' }
+    ? number
+    : P extends { type: 'bool' }
+      ? boolean
+      : P extends { type: 'enum'; of: readonly (infer E)[] }
+        ? E
+        : P extends { type: 'choices' }
+          ? readonly Choice[]
+          : P extends { type: 'strings' }
+            ? readonly string[]
+            : P extends { type: 'glyph' }
+              ? string
+              : P extends { type: 'marks' }
+                ? readonly Mark[]
+                : never;
+
+/** A tag's props as the page reads them: any may be missing, `required` is the build's word, not the wire's. */
+export type TagProps<T extends Tag> = { readonly [K in keyof (typeof SCHEMA)[T]['props']]?: Value<(typeof SCHEMA)[T]['props'][K]> };
+export type TagEvents<T extends Tag> = keyof (typeof SCHEMA)[T]['events'];
+
+/** A prop's value after the decoder: one of the types above. */
+export type PropValue = string | number | boolean | readonly Choice[] | readonly string[] | readonly Mark[];
+
+const TAGS: ReadonlyMap<string, TagSpec> = new Map(Object.entries(SCHEMA));
+
+/** By name, and only an own one: `constructor` is not a tag. */
+export function tagSpec(name: string): TagSpec | undefined {
+  return TAGS.get(name);
+}
+
+export function propSpec(tag: TagSpec, name: string): PropSpec | undefined {
+  return Object.hasOwn(tag.props, name) ? tag.props[name] : undefined;
+}
+
+/** `parent` undefined: the surface itself. `child` null: a text. */
+export function mayHold(parent: TagSpec | undefined, child: string | null): boolean {
+  if (!parent) return child !== null && child !== 'fp-card';
+  if (child === null) return parent.children === 'text';
+  if (parent.children === 'any') return child !== 'fp-card';
+  return Array.isArray(parent.children) && parent.children.includes(child);
+}
+
+/** What a viewer must never be shown by a plugin's text: control characters, and marks that turn the order of a line. */
+// eslint-disable-next-line no-control-regex
+const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
+
+/** A text fit to draw: cut to `max`, its broken surrogates and unsafe characters gone. */
+export function cleanText(text: string, max: number): string {
+  const cut = text.length > max ? text.slice(0, max) : text;
+  return cut.toWellFormed().replace(UNSAFE, '');
+}
+
+/**
+ * A value as its prop allows it, or `undefined`: the wrong type, an unknown name of an enum, a picture
+ * from a host the plugin has no right to. Numbers are brought within their range and strings cut; nothing
+ * here throws, whatever it is given.
+ */
+export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: string) => boolean): PropValue | undefined {
+  switch (spec.type) {
+    case 'string':
+      if (typeof value === 'number' && Number.isFinite(value)) return cleanText(String(value), spec.max);
+      if (typeof value !== 'string' || (spec.line && /[\t\n]/.test(value))) return undefined;
+      return cleanText(value, spec.max);
+    case 'number': {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+      const n = Math.min(spec.max, Math.max(spec.min, value));
+      return spec.int ? Math.round(n) : n;
+    }
+    case 'bool':
+      // A bare attribute (`<fp-button disabled>`) is `true` after the compiler, or an empty string.
+      return typeof value === 'boolean' ? value : value === '' ? true : undefined;
+    case 'enum':
+      return typeof value === 'string' && spec.of.includes(value) ? value : undefined;
+    case 'image':
+      return typeof value === 'string' && value.length <= 4096 && allowedImage(value) ? value : undefined;
+    case 'choices': {
+      if (!Array.isArray(value)) return undefined;
+      const out: Choice[] = [];
+      const seen = new Set<string>();
+      for (const entry of value.slice(0, spec.max)) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const { value: v, label: l } = entry as Record<string, unknown>;
+        if (typeof v !== 'string' || typeof l !== 'string' || v.length > 200 || seen.has(v)) continue;
+        seen.add(v);
+        out.push({ value: v, label: cleanText(l, 200) });
+      }
+      return out;
+    }
+    case 'strings':
+      if (!Array.isArray(value)) return undefined;
+      return value
+        .slice(0, spec.max)
+        .filter((s): s is string => typeof s === 'string' && s !== '')
+        .map((s) => cleanText(s, spec.each));
+    case 'marks': {
+      if (!Array.isArray(value)) return undefined;
+      const out: Mark[] = [];
+      for (const entry of value.slice(0, spec.max)) {
+        if (typeof entry !== 'object' || entry === null) continue;
+        const { text, tone } = entry as Record<string, unknown>;
+        const words = typeof text === 'string' ? cleanText(text.replace(/[\t\n]+/g, ' '), spec.each).trim() : '';
+        // A tone this player does not know (a later one) is drawn as an ordinary fact, not left out.
+        if (words) out.push({ text: words, tone: TONES.includes(tone as Tone) ? (tone as Tone) : 'normal' });
+      }
+      return out;
+    }
+    case 'glyph':
+      return validGlyph(value) ? value : undefined;
+  }
+}

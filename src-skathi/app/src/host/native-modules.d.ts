@@ -393,6 +393,141 @@ declare module 'native:subtitles' {
   ): () => void;
 }
 
+/** The page's module for plugins (src/plugins_module.rs). An isolate is refused by it, whatever it was granted. */
+declare module 'native:plugins' {
+  interface Section {
+    id: string;
+    title: string;
+    search: boolean;
+  }
+  type Permission = 'net' | 'storage' | 'storage.synced' | 'secrets' | 'player.open' | 'playback' | 'catalog.open' | 'toast' | 'image' | 'browser';
+  type Level = 'vm' | 'process';
+  /** The package's own words, for one language. */
+  interface Labels {
+    name: string | null;
+    description: string | null;
+    sections: Record<string, string>;
+    /** By the key a permission's `reason` names. */
+    reasons: Record<string, string>;
+  }
+  /** Where a plugin was installed from (`plugins::state::Source`). */
+  type Source =
+    | { kind: 'file'; name: string }
+    | { kind: 'dev'; path: string }
+    | { kind: 'link'; url: string }
+    | { kind: 'catalog'; url: string };
+  /** An entry of the signed catalog index as the first question of a link shows it (`plugins/index.rs` `card`). */
+  interface CatalogCard {
+    id: string;
+    version: string;
+    name: string;
+    names: Record<string, string>;
+    description: Record<string, string>;
+    author: string | null;
+    glyph: string | null;
+    category: string | null;
+    hosts: string[];
+    userHosts: boolean;
+    avatar: { mime: string; data: string } | null;
+  }
+  /** A package downloaded for a plugin link and looked at, not installed (`plugins::fetch::Fetched`). */
+  interface Fetched {
+    ticket: string;
+    plugin: Info;
+    installed: Info | null;
+    /** Its files are the ones the signed catalog index names for its id. */
+    catalog: boolean;
+    url: string;
+  }
+  /** A plugin: its manifest and the viewer's decisions (`plugins::Info`). */
+  interface Info {
+    id: string;
+    name: string;
+    version: string;
+    api: number;
+    author: string;
+    description: string;
+    hosts: string[];
+    userHosts: boolean;
+    /** What it asks for, and what it has now; an optional one is granted by `setPermission`. */
+    permissions: { name: Permission; reason?: string; optional: boolean; granted: boolean }[];
+    sections: Section[];
+    settings: boolean;
+    /** The plugin's own mark: the path data of a line glyph in a 24 by 24 box, or null. */
+    glyph: string | null;
+    labels: Record<string, Labels>;
+    hash: string;
+    enabled: boolean;
+    /** The viewer approved exactly these files; always true for a developer's folder. */
+    approved: boolean;
+    /** Addresses of their own the viewer let it reach, `scheme://host:port`. */
+    origins: string[];
+    /** For a granted name, the addresses of the viewer's network it may lead to, as origins in digits. */
+    addresses: Record<string, string[]>;
+    /** The certificates the viewer accepted, by `https` origin: SHA-256 fingerprints, 64 small hex digits. */
+    pins: Record<string, string[]>;
+    level: Level;
+    /** Where it was installed from; null for a folder put there by hand and for a package not installed. */
+    source: Source | null;
+    /** What its isolate's `fetch` is granted, as URLPatterns: the hosts and the origins. */
+    fetch: string[];
+    /** Why the folder is not a plugin that can run. */
+    error: string | null;
+  }
+  export function list(): Promise<Info[]>;
+  /** The package at `path` (a `.fpplugin` file or a folder), looked at and not installed. */
+  export function inspect(path: string): Promise<{ plugin: Info; installed: Info | null; incumbent: string }>;
+  /** Installs the package at `path` if it is still the one inspected (`hash`) over the record the
+   *  inspection showed (`incumbent`: refused as `changed` if it is another now); off when new. `give` and
+   *  `refuse`: the consent sheet's switches of optional permissions, saved with the approval. */
+  export function install(path: string, hash: string, incumbent: string, give: Permission[], refuse: Permission[]): Promise<Info>;
+  /** After the viewer's press on a link's question: the package at `url` (HTTPS, public addresses, at most 16 MiB), refused unless its files have `hash` (`sha256:<hex>`). Started: the `Fetched` comes as `done` for `job`. */
+  export function fetchLink(job: number, url: string, hash: string): void;
+  /** The same for an entry of the signed catalog index, still the release the card showed (`hash`, `package`), or `catalogChanged` before anything is downloaded. */
+  export function fetchCatalog(job: number, id: string, hash: string, package_: string): void;
+  /** What the signed catalog index says of `id`, and its author's picture from beside the index (`{mime, data}`, base64): the first question of a catalog link. Nothing but the site is asked. Started: the `CatalogCard` comes as `done` for `job`. */
+  export function catalogCard(job: number, id: string): void;
+  /** The answer to a started call (`fetchLink`, `fetchCatalog`, `catalogCard`). */
+  export function on(event: 'done', handler: (answer: { id: number; ok: boolean; value?: unknown; error?: string }) => void): () => void;
+  /** Installs a download whose sheet the viewer confirmed (`hash`); off when new. `give` and `refuse`: the
+   *  sheet's switches of optional permissions, saved with the approval. */
+  export function installFetched(ticket: string, hash: string, give: Permission[], refuse: Permission[]): Promise<Info>;
+  /** The viewer said no: the download is deleted. */
+  export function forgetFetched(ticket: string): Promise<void>;
+  /** Runs a plugin from its author's folder, switched on (developer mode). */
+  export function devFolder(path: string): Promise<Info>;
+  /** Switches a plugin on, approving the files `hash` names with the sheet's switches (`give`, `refuse`), or off. */
+  export function setEnabled(id: string, on: boolean, hash: string, give: Permission[], refuse: Permission[]): Promise<Info>;
+  export function setLevel(id: string, level: Level): Promise<void>;
+  export function setPermission(id: string, permission: Permission, on: boolean): Promise<void>;
+  /** The plugin, its stores, its secrets, its grants and its partition. Its isolate has ended first. */
+  export function remove(id: string): Promise<void>;
+  /** The code of a plugin that is on and whose files are the approved ones. */
+  export function source(id: string): Promise<{ main: string; locales: Record<string, Record<string, string>>; hash: string }>;
+  /** The addresses the plugin has after one more is granted; for a name, with the private `addresses` it was shown to lead to. */
+  export function grantOrigin(id: string, address: string, addresses: string[]): Promise<string[]>;
+  /** What the name of `origin` resolves to that is an address of a private network, in digits; nothing for digits. */
+  export function privateAddresses(origin: string): Promise<string[]>;
+  /** The certificate the viewer accepted for a granted `https` origin: its SHA-256 fingerprint. */
+  export function pinOrigin(id: string, origin: string, fingerprint: string): Promise<void>;
+  export function revokeOrigin(id: string, origin: string): Promise<string[]>;
+  /**
+   * The plugin's session for mpv to open `url` with: what it reads as its `cookies-file`, and each cookie as
+   * `name=value`. With the cookies of `others` the plugin may reach. Rejects for a `url` it may not.
+   */
+  export function filmCookies(id: string, url: string, others: string[]): Promise<{ file: string; values: string[] } | null>;
+  /** Where the plugin's pictures are asked for (`plugins::gate`): a picture's address follows, percent-encoded. */
+  export function pictures(id: string): Promise<string>;
+  /** The proxy one film of the plugin's is opened through, for mpv's `http-proxy`. */
+  export function filmProxy(id: string): Promise<string>;
+  /** Blanks `values` and every address since a plugin's film was first opened, in mpv's log. */
+  export function blankLog(values: string[], url: string): Promise<void>;
+  /** Why pictures and films of the plugin's were refused since the last time this was asked. */
+  export function refusals(id: string): Promise<string[]>;
+  /** What this build decodes, by FFmpeg's codec names. */
+  export function capabilities(): Promise<{ video: string[]; audio: string[]; subtitle: string[] }>;
+}
+
 declare module 'native:importv1' {
   /** A copy of version 1 found on this computer (import_v1.rs). */
   interface Source {

@@ -123,6 +123,12 @@
   import { initThumbAspect } from '$lib/seekbar.svelte';
   import { tips } from '$lib/tooltip.svelte';
   import { initCastFollow } from '$lib/bridge.svelte';
+  import { connect as connectPlugins } from '$lib/plugins/connect';
+  import { initPluginPlayback } from '$lib/plugins/playback.svelte';
+  import { linkInstall, takePluginFile, takePluginLink } from '$lib/plugins/link-install.svelte';
+  import { initPlugins } from '$lib/plugins/runtime.svelte';
+  import { initPluginSection } from '$lib/plugins/section.svelte';
+  import { initPluginSurfaces } from '$lib/plugins/surfaces.svelte';
   import {
     initVideoReady,
     startScreen,
@@ -310,6 +316,16 @@
     void offerLink(magnet);
   });
 
+  // A plugin link (`frameplayer2://plugin/install?…`) only puts a question; nothing is downloaded
+  // before the viewer's press (plugins/link-install.svelte.ts).
+  $effect(() => {
+    if (invite.plugin) takePluginLink();
+  });
+  // A `.fpplugin` from the system: the consent sheet "Choose a file…" shows.
+  $effect(() => {
+    if (linkInstall.file) takePluginFile();
+  });
+
   // The seekbar and the taskbar follow the TV while casting — see bridge.svelte.ts.
   initCastFollow();
 
@@ -328,6 +344,14 @@
       onclick: () => openPost(entry),
     };
   });
+
+  // Plugins: the list is read, and the parts of the player a plugin may drive take their calls.
+  // No plugin runs until something of its own is asked for (plugins/runtime.svelte.ts).
+  connectPlugins();
+  initPluginSurfaces();
+  initPlugins();
+  initPluginSection();
+  initPluginPlayback();
 </script>
 
 <main

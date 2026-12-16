@@ -49,11 +49,17 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 16 }: { name: GlyphName; size?: number } = $props();
+  /// `path` is somebody else's drawing in the place of the named one: a plugin's own mark, the
+  /// path data its manifest gives (held to path data by the host). It is drawn as every glyph
+  /// here is, one stroke in the colour of the text around it, and cut to the box; without one the
+  /// named glyph stands for it.
+  let { name, size = 16, path = null }: { name: GlyphName; size?: number; path?: string | null } = $props();
 </script>
 
-<svg class="glyph" data-glyph={name} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-  {#if name === 'play'}
+<svg class="glyph" class:own={!!path} data-glyph={path ? 'own' : name} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+  {#if path}
+    <path d={path} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  {:else if name === 'play'}
     <path d="M7.5 4.5v15l12-7.5z" fill="currentColor" />
   {:else if name === 'heart'}
     <!-- Filled, and red by its own rule: the one colour in the home screen's quiet row. -->
@@ -76,5 +82,10 @@
   .glyph {
     display: block;
     flex: none;
+  }
+
+  /* Whatever a drawing that is not ours draws outside its box is not shown. */
+  .glyph.own {
+    overflow: hidden;
   }
 </style>

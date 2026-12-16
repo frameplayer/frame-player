@@ -895,6 +895,8 @@ export function installSeq(): void {
             const out = await f(arg ? JSON.parse(arg.replaceAll(';', ',')) : undefined).then((v) => `ok ${JSON.stringify(v)}`, (e) => `refused ${String(e)}`);
             console.log(`[catalog-seq] chost ${name} ${(performance.now() - t0).toFixed(0)}ms ${out.slice(0, 600)}`);
           });
+          // plugin:<step>: plugins, driven as the settings and a section drive them (plugin-seq.ts).
+          else if (act.startsWith('plugin:')) void import('./plugin-seq').then((m) => m.pluginStep(act.slice(7), String(at)));
           else if (act.startsWith('csearch:')) void import('$lib/catalog.svelte').then((m) => {
             m.catalog.query = act.slice(8);
             void m.runSearch();

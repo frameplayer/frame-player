@@ -9,8 +9,12 @@
   /// A card the cover lookup found a title for has that title's poster in its top-left corner
   /// (`cover`), over the frame. How far it was watched is not drawn here: it is a line under the frame
   /// (`StillBar`), clear of the picture.
+  import { locale } from '$lib/i18n.svelte';
   import { isNetworkSource } from '$lib/player.svelte';
   import { notePosterFailed, notePosterOk, proxiedImage } from '$lib/catalog.svelte';
+  import { parsePluginRef } from '$lib/plugins/sources';
+  import { pluginById } from '$lib/plugins/runtime.svelte';
+  import { pluginName } from '$lib/plugins/words';
   import { linkHost, type RecentItem } from '$lib/recents';
   import { parseTorrentUrl } from '$lib/source';
   import Blurred from '$lib/components/Blurred.svelte';
@@ -26,6 +30,10 @@
   let { item, cover = null }: Props = $props();
 
   const torrent = $derived(parseTorrentUrl(item.path) !== null);
+  /// A plugin's film (its card is filed under a reference, not an address): the plugin it is from,
+  /// when that plugin is still installed.
+  const film = $derived(parsePluginRef(item.path));
+  const plugin = $derived(film ? pluginById(film.plugin) : undefined);
 
   /// The corner poster again through the proxy after its CDN address failed (`proxiedImage`), as the
   /// torrent card's picture is; its loading is the catalog's evidence about the CDN.
@@ -69,6 +77,12 @@
     <span class="still-tile">
       <Glyph name="link" size={22} />
       <span class="still-host">{linkHost(item.path)}</span>
+    </span>
+  {:else if film}
+    <!-- No frame was kept of it: the plugin's mark and name stand for one, as a link's host does. -->
+    <span class="still-tile">
+      <Glyph name="grid" size={22} path={plugin?.manifest.glyph} />
+      <span class="still-host">{plugin ? pluginName(plugin, locale()) : film.plugin}</span>
     </span>
   {/if}
   {#if cover && coverSrc && !item.missing}

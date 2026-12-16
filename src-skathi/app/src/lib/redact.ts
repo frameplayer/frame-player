@@ -29,7 +29,7 @@
  * inside the player and permanent once the issue is posted.
  */
 
-export type LiteralKind = 'file' | 'title' | 'device' | 'user' | 'home' | 'host';
+export type LiteralKind = 'file' | 'title' | 'device' | 'user' | 'home' | 'host' | 'secret';
 
 export interface Literal {
   kind: LiteralKind;

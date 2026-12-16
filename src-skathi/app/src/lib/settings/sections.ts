@@ -22,6 +22,7 @@ export type SectionId =
   | 'subs'
   | 'torrents'
   | 'tv'
+  | 'plugins'
   | 'keys'
   | 'history'
   | 'about';
@@ -35,6 +36,7 @@ export const SECTION_LABEL: Record<SectionId, MessageKey> = {
   subs: 'set.tab_subs',
   torrents: 'set.tab_torrents',
   tv: 'set.tab_tv',
+  plugins: 'set.tab_plugins',
   keys: 'set.tab_keys',
   history: 'set.tab_history',
   about: 'set.tab_about',
@@ -43,7 +45,7 @@ export const SECTION_LABEL: Record<SectionId, MessageKey> = {
 export const SECTION_GROUPS: readonly { label: MessageKey; sections: readonly SectionId[] }[] = [
   { label: 'set.nav_player', sections: ['general', 'look', 'playback'] },
   { label: 'set.nav_media', sections: ['video', 'audio', 'subs'] },
-  { label: 'set.nav_sources', sections: ['torrents', 'tv'] },
+  { label: 'set.nav_sources', sections: ['torrents', 'tv', 'plugins'] },
   { label: 'set.nav_more', sections: ['keys', 'history', 'about'] },
 ];
 
@@ -248,6 +250,9 @@ export const ROWS: readonly RowDef[] = [
     ['report.verbose', ['report.verbose_hint']],
     ['report.row', ['report.foot']],
   ]),
+
+  ...card('plugins', 'sec.plugins', [['set.plugins_install', ['set.plugins_install_hint']]]),
+  ...card('plugins', 'sec.plugins_dev', [['set.plugins_dev', ['set.plugins_dev_hint']]]),
 ];
 
 /** A row with its words, in the language of the interface. */

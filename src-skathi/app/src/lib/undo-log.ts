@@ -17,6 +17,7 @@ import { displayName } from './format';
 import type { Attempt } from './latest';
 import { player, positionNow } from './player.svelte';
 import { playlist, queueFrom } from './playlist.svelte';
+import { isPluginSource, refOf } from './plugins/sources';
 import { isLocalFile, magnetFor, parseTorrentUrl, sourceId } from './source';
 import { torrent } from './torrent.svelte';
 import { SAME_PLACE_S, UndoStack, type FilmEntry, type Origin, type SeekRun, type UndoDir } from './undo-stack';
@@ -24,6 +25,8 @@ import { SAME_PLACE_S, UndoStack, type FilmEntry, type Origin, type SeekRun, typ
 /** A film as it was left: where, and what it takes to open it again. */
 export interface Film {
   id: string;
+  /// For a plugin's film its reference (`plugin://…`), never its address: that was for one opening, and
+  /// what opens it again is its plugin, which must still be on and may refuse (`reopenSource`).
   path: string;
   title: string;
   /// Null for a film that was not up yet when it was left: it opens as it would from the history.
@@ -138,9 +141,19 @@ export function restoresFilm(run: Attempt, dir: UndoDir, entry: FilmEntry<Film>)
   restoring.set(run, { dir, entry });
 }
 
+/**
+ * What undo keeps of an address: a plugin's film by its reference, the way the history keeps it. Null for
+ * a plugin's address whose reference is not known: there is nothing to open it again with.
+ */
+function kept(path: string): string | null {
+  return isPluginSource(path) ? refOf(path) : path;
+}
+
 function filmNow(): Film | null {
   const path = player.filePath;
   if (!player.hasFile || !path || isDemoSource(path) || waiting) return null;
+  const stored = kept(path);
+  if (!stored) return null;
   const here = up?.path === path ? whereNow() : null;
   const dur = cast.remote ? cast.duration : player.duration;
   // Left at its end, it comes back a second before it: opened on the end itself it would count
@@ -149,13 +162,13 @@ function filmNow(): Film | null {
   const entries = playlist.entries;
   return {
     id: sourceId(path),
-    path,
+    path: stored,
     title: entries.find((e) => e.path === path)?.title || player.mediaTitle || displayName(path, isLocalFile(path)),
     pos,
     dur,
     paused: cast.remote ? cast.paused : player.paused || player.eofReached,
     queue:
-      queueFrom() === 'chosen' && entries.length > 1 && !parseTorrentUrl(path) && entries.some((e) => e.path === path)
+      queueFrom() === 'chosen' && entries.length > 1 && !parseTorrentUrl(path) && entries.some((e) => e.path === path) && !entries.some((e) => isPluginSource(e.path))
         ? entries.map((e) => e.path)
         : null,
     magnet: up?.path === path ? up.magnet : null,
@@ -179,20 +192,27 @@ export function noteFilmOpened(videos: string[], run: Attempt) {
   leaving = null;
   const missed = waiting;
   waiting = was !== null && opened === was.opened;
-  const restored = restoring.get(run);
+  // Undo's own run, or one narrower made of it (a plugin's film, gated on its plugin).
+  const restored = restoring.get(run) ?? (run.of && restoring.get(run.of));
   if (restored) {
     undoStack.move(restored.dir, restored.entry, was?.film ?? null);
     return;
   }
   const path = videos[0];
+  const stored = kept(path);
+  // A plugin's opening nobody can name again: nothing before it is "the film before this one" any more.
+  if (!stored) {
+    undoStack.clear();
+    return;
+  }
   const to: Film = {
     id: sourceId(path),
-    path,
+    path: stored,
     title: displayName(path, isLocalFile(path)),
     pos: null,
     dur: 0,
     paused: false,
-    queue: videos.length > 1 ? [...videos] : null,
+    queue: videos.length > 1 && !videos.some(isPluginSource) ? [...videos] : null,
     // Already known, and this film may be left before it comes up.
     magnet: magnetOf(path),
     announcement: isAnnouncementSource(path),

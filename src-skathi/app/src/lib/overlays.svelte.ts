@@ -28,6 +28,8 @@ import { opening } from './open.svelte';
 import { menuLog } from './menu-log';
 import { loadChapters, loadTracks } from './player.svelte';
 import { ensureQueueTitles, loadPlaylist } from './playlist.svelte';
+import { answerPluginAsk, plugins } from './plugins/runtime.svelte';
+import { pluginSection, unwindPluginSection } from './plugins/section.svelte';
 import { clearReportDraft } from './report-draft.svelte';
 import { choosePlace } from './settings-place';
 import { canWindow, forcedPlace, requested, settingsAt, settingsHaveKey } from './settings-place.svelte';
@@ -100,7 +102,13 @@ class Overlays {
 
   /// A menu or a dialog is up.
   private over = $derived(
-    this.menu !== null || this.settingsSheet || catalog.open || net.ask !== null || cast.offer !== null,
+    this.menu !== null ||
+      this.settingsSheet ||
+      catalog.open ||
+      pluginSection.open !== null ||
+      (plugins.ask !== null && !this.settingsApart) ||
+      net.ask !== null ||
+      cast.offer !== null,
   );
 
   /// What can stand above onboarding's panel, for Escape to close first.
@@ -131,6 +139,8 @@ export function initOverlays() {
       overlays.settingsSheet ||
       home.series !== null ||
       catalog.open ||
+      pluginSection.open !== null ||
+      (plugins.ask !== null && !overlays.settingsApart) ||
       net.ask !== null ||
       cast.offer !== null;
   });
@@ -246,7 +256,9 @@ export function closeTopmost() {
   // nothing of theirs (the keys of both windows arrive in this one document).
   const apart = overlays.settingsApart;
   if (apart && settingsHaveKey()) {
-    if (overlays.licenses) overlays.licenses = false;
+    // A question about a plugin stands over the settings it was asked from; Escape is "no".
+    if (plugins.ask) answerPluginAsk(false);
+    else if (overlays.licenses) overlays.licenses = false;
     else if (overlays.report) closeReport();
     else if (!overlays.settingsOnKeys) closeSettings();
     return;
@@ -256,6 +268,13 @@ export function closeTopmost() {
   // time": the torrent still opens, only the route was being asked about.
   if (net.ask) {
     void answerVpnAsk('vpn', false);
+    return;
+  }
+  // A question about a plugin waits on its answer the same way; Escape is "no". With the settings
+  // in a window of their own it is that window's (above). Asked from the settings in this window it
+  // is painted with them, under the conversion offer, which goes first then (`Dialogs.svelte`).
+  if (plugins.ask && !apart && !(overlays.settings && cast.offer)) {
+    answerPluginAsk(false);
     return;
   }
   // "Convert for the TV?" waits on its answer as the VPN question does; Escape is "no".
@@ -276,25 +295,8 @@ export function closeTopmost() {
     else closeCatalog();
     return;
   }
-  if (opening.pick) {
-    opening.pick = null;
-    return;
-  }
-  if (opening.feedPick) {
-    opening.feedPick = null;
-    return;
-  }
-  if (opening.updateFor) {
-    // A swap under way is seen through, as its × says too.
-    if (!opening.updateBusy) opening.updateFor = null;
-    return;
-  }
   if (subs.open) {
     subs.open = false;
-    return;
-  }
-  if (diag.open) {
-    diag.open = false;
     return;
   }
   if (overlays.info) {
@@ -311,6 +313,26 @@ export function closeTopmost() {
   }
   if (overlays.settings && !apart) {
     if (!overlays.settingsOnKeys) closeSettings();
+    return;
+  }
+  // A plugin's section: its page gives the one before it back, and its first page closes it. After the
+  // sheets drawn over it (the settings opened from a page of its) and before those drawn under it.
+  if (unwindPluginSection()) return;
+  if (opening.pick) {
+    opening.pick = null;
+    return;
+  }
+  if (opening.feedPick) {
+    opening.feedPick = null;
+    return;
+  }
+  if (opening.updateFor) {
+    // A swap under way is seen through, as its × says too.
+    if (!opening.updateBusy) opening.updateFor = null;
+    return;
+  }
+  if (diag.open) {
+    diag.open = false;
     return;
   }
   // Painted under the sheets above (`Dialogs.svelte` draws them first), so they close after them.
