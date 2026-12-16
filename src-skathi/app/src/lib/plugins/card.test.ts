@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+
+import { cardOfIndex, cardOfPackage } from './card';
+import type { Manifest } from './types';
+
+const raw = {
+  id: 'org.example.shelf',
+  version: '1.2.0',
+  name: 'Shelf',
+  names: { en: 'Shelf', ru: 'Полка' },
+  description: { en: 'Films from a server at home.', ru: 'Фильмы с домашнего сервера.' },
+  author: 'Example Author',
+  glyph: 'M4 4h16v16H4z',
+  category: 'own-server',
+  hosts: ['api.example.com'],
+  userHosts: true,
+  avatar: { mime: 'image/webp', data: 'UklGRg==' },
+};
+
+describe('a card', () => {
+  it('is the index entry in the viewer’s language, English where it has none', () => {
+    expect(cardOfIndex(raw, 'ru')).toMatchObject({ name: 'Полка', description: 'Фильмы с домашнего сервера.', category: 'own-server', userHosts: true });
+    expect(cardOfIndex(raw, 'zh')).toMatchObject({ name: 'Shelf', description: 'Films from a server at home.' });
+  });
+
+  it('carries the release it shows, which a press is bound to', () => {
+    const release = { package: 'https://plugins.example.com/shelf-1.2.0.fpplugin', hash: 'sha256:aa' };
+    expect(cardOfIndex({ ...raw, ...release }, 'en')?.release).toEqual(release);
+    expect(cardOfIndex({ ...raw, package: release.package }, 'en')?.release).toBeNull();
+  });
+
+  it('keeps nothing of an entry that cannot be drawn safely', () => {
+    const bad = cardOfIndex({ ...raw, glyph: '<script>', category: 'piracy', avatar: { mime: 'image/svg+xml', data: 'PHN2Zz4=' }, author: 'A‮B' }, 'en');
+    expect(bad).toMatchObject({ glyph: null, category: null, avatar: null });
+    expect(bad?.author).not.toContain('‮');
+    expect(cardOfIndex('nothing', 'en')).toBeNull();
+    expect(cardOfIndex({ name: 'no id' }, 'en')).toBeNull();
+  });
+
+  it('of a package is its manifest’s, with the catalog’s category and picture only when given', () => {
+    const manifest: Manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, hosts: ['api.example.com'], permissions: [], description: 'manifest.description', author: 'Example Author' };
+    const locales = { en: { 'manifest.description': 'From home.' }, ru: { 'manifest.name': 'Полка' } };
+    expect(cardOfPackage({ manifest, locales }, 'ru')).toMatchObject({ name: 'Полка', description: 'From home.', category: null, avatar: null });
+    const from = cardOfIndex(raw, 'en')!;
+    expect(cardOfPackage({ manifest, locales }, 'en', from)).toMatchObject({ category: 'own-server', avatar: from.avatar });
+  });
+});

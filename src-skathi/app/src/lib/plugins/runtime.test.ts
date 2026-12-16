@@ -1,0 +1,1807 @@
+/**
+ * The plugin system as the page runs it, with the host, the isolator and the drawing pretended:
+ * what a plugin is given, what it may do and when, and what is left of it once it is off.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** The films handed to mpv: their addresses, and those with what makes each opening's its own. */
+const opened: string[] = [];
+const full: string[] = [];
+const latest = () => full.at(-1) as string;
+const blanked: [string[], string][] = [];
+const said: unknown[][] = [];
+vi.mock('$lib/player.svelte', async (orig) => ({
+  ...(await orig<typeof import('$lib/player.svelte')>()),
+  loadFiles: vi.fn(async (paths: string[], claim: { stale: boolean }) => {
+    if (claim.stale) return false;
+    full.push(...paths);
+    opened.push(...paths.map((path) => path.split('#')[0]));
+    return true;
+  }),
+}));
+vi.mock('$lib/osd.svelte', async (orig) => ({ ...(await orig<typeof import('$lib/osd.svelte')>()), showOsd: vi.fn((...args: unknown[]) => void said.push(args)) }));
+const browsed: string[] = [];
+vi.mock('$host/app', async (orig) => ({ ...(await orig<typeof import('$host/app')>()), openUrl: vi.fn(async (url: string) => void browsed.push(url)) }));
+vi.mock('$host/dialogs', async (orig) => ({ ...(await orig<typeof import('$host/dialogs')>()), open: vi.fn(async () => '/packages/shelf.fpplugin') }));
+// It imports a component of Skathi's, which Node does not have.
+vi.mock('$lib/overlays.svelte', async (orig) => ({ ...(await orig<typeof import('$lib/overlays.svelte')>()), openSettingsAt: vi.fn() }));
+vi.mock('$host/settings-window', () => ({ canHostWindow: () => false, forcedSettingsPlace: () => null, windowFrame: () => null, playerMinimized: () => false, restorePlayer: () => {} }));
+const commands: string[] = [];
+vi.mock('$host/mpv', async (orig) => ({ ...(await orig<typeof import('$host/mpv')>()), command: vi.fn(async (name: string) => void commands.push(name)) }));
+const raised: { title: string }[] = [];
+let still = () => true;
+let chosen = () => {};
+vi.mock('$lib/catalog.svelte', async (orig) => ({ ...(await orig<typeof import('$lib/catalog.svelte')>()), openNamedTitle: vi.fn(async (named: { title: string }, arrival: { still: () => boolean; played: () => void }) => {
+    raised.push(named);
+    chosen = arrival.played;
+    still = arrival.still;
+  }) }));
+
+import { open as openDialog } from '$host/dialogs';
+import { APP_NAME } from '$lib/app-name';
+import { beforeQuit } from '$lib/before-quit';
+import { catalog } from '$lib/catalog.svelte';
+import { ownRecordOf, persistPosition } from '$lib/history.svelte';
+import { t } from '$lib/i18n.svelte';
+import { opening } from '$lib/open.svelte';
+import { closeTopmost, overlays } from '$lib/overlays.svelte';
+import { beginOpen, player } from '$lib/player.svelte';
+
+import { FakeIsolator, type FakeIsolate, type FakePlugin } from './fake-isolator';
+import { pluginLog } from './log';
+import { initPluginPlayback, pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged } from './playback.svelte';
+import { answerPluginAsk, forgetGestures, initPlugins, installPluginFromFile, loadDevPlugin, manager, noteGesture, pluginById, plugins, refreshPlugins, removePlugin, revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission } from './runtime.svelte';
+import { connectPlugins, type FilmCookies, type PluginHost, type SurfaceOptions } from './seam';
+import { closePluginSection, initPluginSection, openPluginSection, parkPluginSection, pluginSection, setQuery, unparkPluginSection, unwindPluginSection } from './section.svelte';
+import { noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
+import { initPluginSurfaces } from './surfaces.svelte';
+import type { Choice } from './grants';
+import { linkInstall, offerPluginLink } from './link-install.svelte';
+import type { Manifest, Permission, PluginRecord } from './types';
+
+const ID = 'org.example.shelf';
+const FILM = 'https://media.example.org/films/1.mkv?key=s3cret';
+
+const manifest = (over: Partial<Manifest> = {}): Manifest => ({
+  id: ID, name: 'Shelf', version: '1.0.0', api: 1, hosts: ['media.example.org'], userHosts: true,
+  permissions: [{ name: 'net' }, { name: 'player.open' }, { name: 'playback' }, { name: 'toast' }, { name: 'catalog.open' }],
+  sections: [{ id: 'home', title: 'Films', search: true }], ...over,
+});
+const record = (over: Partial<PluginRecord> = {}): PluginRecord => ({
+  manifest: manifest(), locales: { ru: { 'manifest.name': 'Полка' } }, hash: 'h1', approved: true, on: true, level: 'vm', origins: [], ...over,
+});
+
+let disk: PluginRecord[];
+let next: PluginRecord;
+let cookies: FilmCookies | null;
+/** What each name leads to on the network, as the host would resolve it. */
+let addressesOf: Record<string, string[]> = {};
+let isolator: FakeIsolator;
+let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean }[];
+const find = (id: string) => disk.find((r) => r.manifest.id === id) as PluginRecord;
+
+const host: PluginHost = {
+  list: async () => structuredClone(disk),
+  inspect: async () => ({ manifest: next.manifest, locales: next.locales, hash: next.hash }),
+  install: async (_, hash, choice) => {
+    if (hash !== next.hash) throw new Error('not the package that was looked at');
+    const old = find(ID);
+    disk = disk.filter((r) => r !== old).concat(withSheet({ ...next, on: !!old?.on && !old.dev, approved: true, origins: old?.origins ?? [] }, choice));
+    return structuredClone(find(ID));
+  },
+  // As the host's: an approval and the sheet's switches are one change.
+  setEnabled: async (id, on, _, choice) => {
+    Object.assign(find(id), on ? { ...withSheet(find(id), choice), on, approved: true } : { on });
+    return structuredClone(find(id));
+  },
+  remove: async (id) => void (disk = disk.filter((r) => r.manifest.id !== id)),
+  source: async (id) => ({ code: 'code', locales: find(id).locales, hash: find(id).hash }),
+  grantOrigin: async (id, origin) => [...(find(id).origins = [...new Set([...find(id).origins, origin])])],
+  revokeOrigin: async (id, origin) => [...(find(id).origins = find(id).origins.filter((o) => o !== origin))],
+  setLevel: async (id, level) => void (find(id).level = level),
+  setPermission: async (id, permission, on) => {
+    const was = (find(id).refused ?? []).filter((p) => p !== permission);
+    find(id).refused = on ? was : [...was, permission];
+  },
+  filmCookies: async () => cookies,
+  pictures: async (id) => `http://127.0.0.1:9/p/${id}/`,
+  filmProxy: async () => 'http://fp:ticket@127.0.0.1:9',
+  refusals: async () => [],
+  blankLog: async (values, url) => void blanked.push([values, url]),
+  devFolder: async () => structuredClone(next),
+  fetchLink: async (url) => ({ ticket: (issued = 't-link'), inspection: { manifest: next.manifest, locales: next.locales, hash: next.hash, from: url }, catalog: false, url }),
+  // As the host's: the index's entry now must still be the release the card showed, or nothing is downloaded.
+  fetchCatalog: async (_id, shown) => {
+    if (shown.hash !== listed.hash || shown.package !== listed.package) throw new Error(`plugin-failure:{"kind":"catalogChanged","id":"${_id}"}`);
+    return { ticket: (issued = 't-catalog'), inspection: { manifest: next.manifest, locales: next.locales, hash: next.hash }, catalog: true, url: listed.package };
+  },
+  catalogCard: async (id) => ({
+    id, version: listed.version, package: listed.package, hash: listed.hash, name: 'Shelf', names: { ru: 'Полка' }, description: { en: 'Films from home.' }, author: 'Example Author', glyph: 'M4 4h16v16H4z',
+    category: 'own-server', hosts: ['media.example.org'], userHosts: true, avatar: { mime: 'image/webp', data: 'UklGRg==' },
+  }),
+  // As the host's: a ticket is taken by the installation whatever comes of it, and installs once.
+  installFetched: async (ticket, hash, choice) => {
+    if (ticket !== issued) throw new Error('plugin-failure:{"kind":"gone"}');
+    issued = null;
+    return host.install('', hash, choice, '');
+  },
+  forgetFetched: async (ticket) => {
+    if (ticket === issued) issued = null;
+    forgotten.push(ticket);
+  },
+  privateAddresses: async (origin) => addressesOf[origin] ?? [],
+  pinOrigin: async (id, origin, fingerprint) => void (find(id).pins = { ...find(id).pins, [origin]: [fingerprint] }),
+};
+const forgotten: string[] = [];
+/** The release the signed index lists now. */
+let listed = { version: '2.0.0', package: 'https://plugins.example.com/shelf-2.0.0.fpplugin', hash: 'sha256:h2' };
+/** The download the host keeps for its sheet, by its ticket. */
+let issued: string | null = null;
+
+/** The record with a consent sheet's switches in it, as the host saves them with an approval. */
+function withSheet(record: PluginRecord, choice: Choice): PluginRecord {
+  const named = Object.keys(choice) as Permission[];
+  const refused = [...(record.refused ?? []).filter((p) => !named.includes(p)), ...named.filter((p) => choice[p] === false)];
+  return { ...record, refused };
+}
+
+/** `work` while this function of the host's fails. */
+async function failing(name: 'list' | 'remove' | 'setPermission' | 'revokeOrigin' | 'install' | 'installFetched' | 'setEnabled', work: () => Promise<void>): Promise<void> {
+  const spy = vi.spyOn(host, name).mockRejectedValueOnce(new Error('the disk is full'));
+  await work();
+  spy.mockRestore();
+}
+
+type Player = Record<string, (...args: unknown[]) => Promise<unknown>>;
+const playerOf = (isolate: FakeIsolate) => isolate.options.expose.player as unknown as Player;
+const now = () => isolator.alive[0] as FakeIsolate;
+const callsOf = (isolate: FakeIsolate, name: string) => isolate.calls.filter(([n]) => n === name).map(([, args]) => args[0] as Record<string, unknown>);
+const settle = () => vi.advanceTimersByTimeAsync(0);
+const guest = (over: FakePlugin = {}): FakePlugin => ({ fpStart: () => ({ playback: true }), fpMount: () => undefined, fpUnmount: () => undefined, fpOpen: () => undefined, fpPlayback: () => undefined, ...over });
+
+vi.stubGlobal('document', { createElement: () => ({ className: '', replaceChildren() {}, remove() {} }) });
+connectPlugins({
+  host,
+  isolator: { create: (o) => isolator.create(o), supports: () => isolator.supports() },
+  mountSurface: (_, __, options) => {
+    const view = { options, applied: [] as unknown[], destroyed: false };
+    views.push(view);
+    return { apply: (b) => void view.applied.push(b), moved: () => {}, destroy: () => void (view.destroyed = true) };
+  },
+});
+initPluginSurfaces();
+initPluginPlayback();
+try {
+  initPluginSection();
+} catch {
+  // It registers its calls first; its `$effect`s have no component here.
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  commands.length = opened.length = full.length = said.length = raised.length = browsed.length = 0;
+  addressesOf = {};
+  views = [];
+  cookies = null;
+  isolator = new FakeIsolator(() => guest());
+  disk = [record()];
+  next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0' }) });
+  listed = { version: '2.0.0', package: 'https://plugins.example.com/shelf-2.0.0.fpplugin', hash: 'sha256:h2' };
+  initPlugins();
+  await settle();
+});
+
+afterEach(async () => {
+  answerPluginAsk(false);
+  player.filePath = '';
+  player.filename = null;
+  pluginPropertyChanged('filename');
+  // A film handed to mpv that the test never loaded is not the next test's.
+  pluginLoadFailed();
+  closePluginSection();
+  await manager.stopAll();
+  forgetGestures();
+  vi.useRealTimers();
+});
+
+/** The film as mpv has it: opened, with its place and its length. */
+function playing(url: string, at: number, length: number) {
+  player.filePath = url;
+  player.filename = 'film';
+  player.duration = length;
+  pluginFileLoaded();
+  player.timePos = at;
+  pluginPropertyChanged('time-pos');
+}
+
+describe('a plugin’s section', () => {
+  it('starts the plugin when it is opened, mounts it, and lets it go when it is closed', async () => {
+    expect(isolator.made).toHaveLength(0);
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(isolator.alive).toHaveLength(1);
+    const surface = pluginSection.open?.surface.n;
+    expect(now().calls.find(([n]) => n === 'fpMount')?.[1]).toEqual([surface, { kind: 'section', id: 'home' }]);
+    closePluginSection();
+    await settle();
+    expect(now().calls.at(-1)).toEqual(['fpUnmount', [surface]]);
+    expect(views[0].destroyed).toBe(true);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(isolator.alive).toHaveLength(0);
+  });
+
+  it('draws what comes for it, and nothing that comes for another surface', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const n = pluginSection.open?.surface.n as number;
+    now().send({ t: 'ops', s: n + 1, b: new ArrayBuffer(1) });
+    now().send({ t: 'ops', s: 'x', b: new ArrayBuffer(1) });
+    now().send(null);
+    expect(views[0].applied).toHaveLength(0);
+    now().send({ t: 'ops', s: n, b: new ArrayBuffer(1) });
+    now().send({ t: 'title', s: n, title: 'A‮page' });
+    expect(views[0].applied).toHaveLength(1);
+    expect(pluginSection.shown?.drawn).toBe(true);
+    expect(pluginSection.shown?.title).toBe('A page');
+  });
+
+  it('is empty, and not on its way, when the plugin mounted it with nothing in it', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(views[0].applied).toHaveLength(0);
+    expect(pluginSection.shown?.drawn).toBe(true);
+  });
+
+  it('closes after the settings over it, and before what is under it', async () => {
+    openPluginSection(ID, 'home');
+    overlays.settings = true;
+    overlays.settingsApart = false;
+    closeTopmost();
+    expect(overlays.settings).toBe(false);
+    expect(pluginSection.open).not.toBeNull();
+    closeTopmost();
+    expect(pluginSection.open).toBeNull();
+  });
+
+  it('is drawn again in its place after a crash', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const surface = pluginSection.open?.surface;
+    now().finish({ reason: 'crashed' });
+    await settle();
+    expect(isolator.made).toHaveLength(2);
+    expect(pluginSection.open?.surface).toBe(surface);
+    expect(now().calls.some(([n, args]) => n === 'fpMount' && args[0] === surface?.n)).toBe(true);
+  });
+
+  it('says what the plugin failed with when it cannot be mounted', async () => {
+    isolator.plugin = () => guest({ fpMount: () => Promise.reject(new Error('no such page')) });
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(pluginSection.shown?.error).toBe('no such page');
+    expect(isolator.alive).toHaveLength(1);
+  });
+
+  it('shows pictures only from where the plugin may reach', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(views[0].options.allowedImage('https://media.example.org/p.jpg')).toBe(true);
+    expect(views[0].options.allowedImage('https://tracker.example.net/p.gif')).toBe(false);
+  });
+
+  it('is put aside as it is for its film, and comes back', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const surface = pluginSection.open?.surface;
+    parkPluginSection();
+    expect(pluginSection.open).toBeNull();
+    expect(views[0].destroyed).toBe(false);
+    unparkPluginSection();
+    expect(pluginSection.open?.surface).toBe(surface);
+    expect(unwindPluginSection()).toBe(true);
+    expect(pluginSection.open).toBeNull();
+    expect(views[0].destroyed).toBe(true);
+  });
+});
+
+it('searches on where a film cut a search short, and not again where it was done', async () => {
+  openPluginSection(ID, 'home');
+  const words = () => callsOf(now(), 'fpMount').length && now().calls.filter(([n]) => n === 'fpMount').map(([, args]) => (args[1] as { query?: string }).query).filter(Boolean);
+  setQuery('river');
+  await vi.advanceTimersByTimeAsync(400);
+  parkPluginSection();
+  unparkPluginSection();
+  await settle();
+  expect(words()).toEqual(['river']);
+  setQuery('winter');
+  forgetGestures();
+  parkPluginSection();
+  await vi.advanceTimersByTimeAsync(400);
+  unparkPluginSection();
+  await settle();
+  expect(words()).toEqual(['river', 'winter']);
+  expect(pluginSection.next).not.toBeNull();
+  // Coming back is no press.
+  await expect(playerOf(now()).open({ key: '1', url: FILM })).rejects.toThrow('press');
+});
+
+describe('switching a plugin off', () => {
+  it('ends it at once, whatever it was doing, and refuses what it still asks', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const isolate = now();
+    const call = playerOf(isolate);
+    const off = setPluginEnabled(pluginById(ID) as PluginRecord, false);
+    expect(manager.live(ID)).toBeNull();
+    expect(plugins.active).toHaveLength(0);
+    await expect(call.open({ key: '1', url: FILM })).rejects.toThrow('off');
+    await off;
+    expect(isolate.dead).toBe(true);
+    expect(opened).toEqual([]);
+  });
+
+  it('holds for a film being opened at that moment', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    host.filmCookies = () => new Promise((resolve) => setTimeout(() => resolve(null), 50));
+    const film = playerOf(now()).open({ key: '1', url: FILM });
+    film.catch(() => {});
+    await settle();
+    void setPluginEnabled(pluginById(ID) as PluginRecord, false);
+    await vi.advanceTimersByTimeAsync(60);
+    await expect(film).rejects.toThrow('off');
+    expect(opened).toEqual([]);
+    host.filmCookies = async () => cookies;
+  });
+
+  it('is undone on the page when the host could not', async () => {
+    const was = host.setEnabled;
+    host.setEnabled = () => Promise.reject(new Error('the disk is full'));
+    await setPluginEnabled(pluginById(ID) as PluginRecord, false);
+    host.setEnabled = was;
+    expect(plugins.error).toBe('the disk is full');
+    expect(plugins.active).toHaveLength(1);
+  });
+
+  it('takes a list that cannot be read for no news: what runs goes on', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    await failing('list', refreshPlugins);
+    expect(plugins.list).toHaveLength(1);
+    expect(isolator.alive).toHaveLength(1);
+  });
+
+  it('ends one the host no longer lists', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    disk = [];
+    await refreshPlugins();
+    await settle();
+    expect(isolator.alive).toHaveLength(0);
+  });
+});
+
+describe('installing', () => {
+  it('holds a link back from the picker to the end of the picked file’s sheet', async () => {
+    let pick: (path: string) => void = () => {};
+    vi.mocked(openDialog).mockImplementationOnce(() => new Promise((resolve) => (pick = resolve)));
+    const work = installPluginFromFile();
+    await settle();
+    expect(plugins.picking).toBe(true);
+    // A link that arrives while the picker is open puts no question, which would take the sheet's place.
+    await offerPluginLink({ kind: 'url', url: 'https://plugins.example.com/a.fpplugin', hash: `sha256:${'ab'.repeat(32)}` });
+    expect(plugins.ask).toBeNull();
+    pick('/packages/shelf.fpplugin');
+    await settle();
+    expect(plugins.ask?.kind).toBe('install');
+    expect(plugins.picking).toBe(true);
+    answerPluginAsk(true);
+    await work;
+    expect(plugins.picking).toBe(false);
+    expect(pluginById(ID)?.hash).toBe('h2');
+  });
+
+  it('asks first, and leaves everything as it is on a no', async () => {
+    const work = installPluginFromFile();
+    await settle();
+    expect(plugins.ask?.kind).toBe('install');
+    answerPluginAsk(false);
+    await work;
+    expect(pluginById(ID)?.manifest.version).toBe('1.0.0');
+  });
+
+  it('updates a running plugin: the old code is gone before the new starts, and it stays on', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const old = now();
+    const work = installPluginFromFile();
+    await settle();
+    expect(old.dead).toBe(false);
+    answerPluginAsk(true);
+    await work;
+    await settle();
+    expect(old.dead).toBe(true);
+    expect(pluginById(ID)).toMatchObject({ on: true, approved: true, hash: 'h2' });
+    expect(isolator.alive).toHaveLength(1);
+    expect(now().calls.some(([n]) => n === 'fpMount')).toBe(true);
+  });
+
+  it('changes no file of a plugin whose old code does not stop', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const install = vi.spyOn(host, 'install');
+    // Waited for until `GONE_MS`, and still there (`manager.test.ts` has the wait itself).
+    const stuck = vi.spyOn(manager, 'stuck').mockReturnValue(true);
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true);
+    await work;
+    stuck.mockRestore();
+    expect(install).not.toHaveBeenCalled();
+    expect(plugins.error).not.toBe('');
+    expect(pluginById(ID)?.hash).not.toBe('h2');
+    install.mockRestore();
+  });
+
+  it('leaves the switch to the host, which keeps it', async () => {
+    const set = vi.spyOn(host, 'setEnabled');
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true);
+    await work;
+    expect(set).not.toHaveBeenCalled();
+    expect(pluginById(ID)).toMatchObject({ on: true, hash: 'h2' });
+    // A package in the place of a developer's folder comes off.
+    disk = [record({ dev: true })];
+    await refreshPlugins();
+    const again = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true);
+    await again;
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(pluginById(ID)).toMatchObject({ on: true, hash: 'h2' });
+    set.mockRestore();
+  });
+
+  it('says a package over a developer’s folder is installed and off when it cannot be switched back on', async () => {
+    disk = [record({ dev: true })];
+    await refreshPlugins();
+    const set = vi.spyOn(host, 'setEnabled').mockRejectedValueOnce(new Error('plugin-failure:{"kind":"locked"}'));
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true);
+    await work;
+    // Not "nothing was changed": the package is installed, off.
+    expect(plugins.error).toBe(t('plugin.installed_left_off', { id: ID }));
+    expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
+    set.mockRestore();
+  });
+
+  it('switches on only the record the sheet showed as replaced, never the list’s older copy', async () => {
+    const set = vi.spyOn(host, 'setEnabled');
+    const inspect = vi.spyOn(host, 'inspect');
+    // The list holds it on; another player removed it before the package was looked at: a new plugin.
+    expect(pluginById(ID)?.on).toBe(true);
+    disk = [];
+    inspect.mockResolvedValueOnce({ manifest: next.manifest, locales: next.locales, hash: next.hash, installed: null, incumbent: 'none' });
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true);
+    await work;
+    expect(set).not.toHaveBeenCalled();
+    expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
+    // Switched off by another player before the look: the host keeps it off, and so does the page.
+    disk = [record()];
+    await refreshPlugins();
+    find(ID).on = false;
+    inspect.mockResolvedValueOnce({ manifest: next.manifest, locales: next.locales, hash: next.hash, installed: record({ on: false }), incumbent: 'off' });
+    const again = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true);
+    await again;
+    expect(set).not.toHaveBeenCalled();
+    expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
+    set.mockRestore();
+    inspect.mockRestore();
+  });
+
+  it('gives what the sheet’s switches gave with the approval itself, before anything of it runs', async () => {
+    const asks = [{ name: 'net' }, { name: 'toast', optional: true }, { name: 'catalog.open', optional: true }] as Manifest['permissions'];
+    disk = [];
+    await refreshPlugins();
+    next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0', permissions: asks }), refused: ['toast', 'catalog.open'] });
+    const install = vi.spyOn(host, 'install');
+    const told = vi.spyOn(host, 'setPermission');
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true, { toast: true, 'catalog.open': false });
+    await work;
+    expect(install.mock.calls.at(-1)?.[2]).toEqual({ toast: true, 'catalog.open': false });
+    expect(pluginById(ID)?.refused).toEqual(['catalog.open']);
+    // An update keeps what was given; what is switched off on its sheet is taken back.
+    next = record({ hash: 'h3', manifest: manifest({ version: '3.0.0', permissions: asks }), refused: ['catalog.open'] });
+    const again = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true, { toast: false, 'catalog.open': false });
+    await again;
+    expect(pluginById(ID)?.refused?.toSorted()).toEqual(['catalog.open', 'toast']);
+    // Never a second call after the approval, which could fail and leave it approved with more.
+    expect(told).not.toHaveBeenCalled();
+    install.mockRestore();
+    told.mockRestore();
+  });
+
+  it('keeps the old files and what was agreed to for them when the host could not take an update', async () => {
+    const asks = [{ name: 'net' }, { name: 'toast', optional: true }] as Manifest['permissions'];
+    disk = [record({ manifest: manifest({ permissions: asks }) })];
+    await refreshPlugins();
+    next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0', permissions: asks }) });
+    const work = installPluginFromFile();
+    await settle();
+    await failing('install', async () => {
+      answerPluginAsk(true, { toast: false });
+      await work;
+    });
+    expect(plugins.error).toBe('the disk is full');
+    expect(find(ID)).toMatchObject({ hash: 'h1', approved: true });
+    expect(pluginById(ID)?.hash).toBe('h1');
+  });
+
+  it('asks again, and starts nothing, when the host could not take the approval with the sheet’s switches', async () => {
+    const asks = [{ name: 'net' }, { name: 'toast', optional: true }] as Manifest['permissions'];
+    // Given before, as files that changed since keep it; the sheet takes it back.
+    disk = [record({ manifest: manifest({ permissions: asks }), on: false, approved: false })];
+    await refreshPlugins();
+    const work = setPluginEnabled(pluginById(ID) as PluginRecord, true);
+    await settle();
+    expect(plugins.ask?.kind).toBe('enable');
+    await failing('setEnabled', async () => {
+      answerPluginAsk(true, { toast: false });
+      await work;
+    });
+    await settle();
+    expect(plugins.error).toBe('the disk is full');
+    expect(find(ID)).toMatchObject({ on: false, approved: false });
+    expect(pluginById(ID)).toMatchObject({ on: false, approved: false });
+    expect(isolator.alive).toHaveLength(0);
+    // The next switch shows the sheet again, and what it withholds is saved with the approval.
+    const again = setPluginEnabled(pluginById(ID) as PluginRecord, true);
+    await settle();
+    expect(plugins.ask?.kind).toBe('enable');
+    answerPluginAsk(true, { toast: false });
+    await again;
+    expect(find(ID)).toMatchObject({ on: true, approved: true, refused: ['toast'] });
+    expect(pluginById(ID)?.refused).toEqual(['toast']);
+  });
+
+  it('loads a developer’s folder over the one that runs: its open page is the new code’s', async () => {
+    disk = [record({ dev: true })];
+    await refreshPlugins();
+    openPluginSection(ID, 'home');
+    await settle();
+    const old = now();
+    next = { ...next, dev: true, on: true, approved: true };
+    disk = [next];
+    await loadDevPlugin('/work/shelf');
+    await settle();
+    expect(old.dead).toBe(true);
+    expect(isolator.alive).toHaveLength(1);
+    expect(now().calls.some(([n]) => n === 'fpMount')).toBe(true);
+  });
+
+  it('lists a package it cannot read as one that cannot run', async () => {
+    disk = [record({ manifest: { ...manifest(), hosts: ['*'] } })];
+    await refreshPlugins();
+    expect(pluginById(ID)?.problem).toContain('not a host name');
+    expect(plugins.active).toHaveLength(0);
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(isolator.made).toHaveLength(0);
+  });
+
+  it('removes the plugin with what the player kept of its films', async () => {
+    noteGesture(ID);
+    await manager.ensure(ID);
+    await playerOf(now()).open({ key: '1', url: FILM, title: 'A film' });
+    playing(latest(), 500, 3600);
+    persistPosition(latest(), 500, 3600);
+    expect(ownRecordOf(`plugin://${ID}/_/1`)?.pos).toBe(500);
+    await removePlugin(pluginById(ID) as PluginRecord);
+    expect(ownRecordOf(`plugin://${ID}/_/1`)).toBeNull();
+    expect(Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i) as string)).join()).not.toContain('org.example.shelf');
+    expect(plugins.list).toHaveLength(0);
+  });
+});
+
+it('switched off while the player prepares its film sends nothing to mpv', async () => {
+  noteGesture(ID);
+  await manager.ensure(ID);
+  const { loadFiles } = await import('$lib/player.svelte');
+  let go: () => void = () => {};
+  vi.mocked(loadFiles).mockImplementationOnce(async (paths: string[], claim?: { stale: boolean }) => {
+    await new Promise<void>((resolve) => (go = resolve));
+    if (claim?.stale) return false;
+    full.push(...paths);
+    return true;
+  });
+  const asked = playerOf(now()).open({ key: '1', url: FILM, title: 'A film' }).catch((e: unknown) => e);
+  await settle();
+  const off = setPluginEnabled(pluginById(ID) as PluginRecord, false);
+  await settle();
+  go();
+  expect(await asked).toBeInstanceOf(Error);
+  await off;
+  expect(full).toHaveLength(0);
+});
+
+describe('a plugin link', () => {
+  const hash = `sha256:${'ab'.repeat(32)}`;
+  const url = 'https://plugins.example.com/releases/shelf-2.0.0.fpplugin';
+  // The limit's clock goes on from one test to the next: each starts minutes after the last.
+  let clock = Date.UTC(2026, 0, 1);
+  beforeEach(() => {
+    forgotten.length = 0;
+    vi.setSystemTime((clock += 10 * 60_000));
+  });
+
+  it('only asks, and fetches nothing, until the viewer says yes', async () => {
+    const fetch = vi.spyOn(host, 'fetchLink');
+    const work = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    // A link's own address says nothing of what it is: no card before the press.
+    expect(plugins.ask).toEqual({ kind: 'link', link: { kind: 'url', url, hash }, card: null });
+    expect(fetch).not.toHaveBeenCalled();
+    answerPluginAsk(true);
+    await settle();
+    expect(fetch).toHaveBeenCalledWith(url, hash);
+    // The sheet a file gets, saying where it came from: a link, not the catalog.
+    expect(plugins.ask).toMatchObject({ kind: 'install', downloaded: { catalog: false, url } });
+    expect(linkInstall.fetching).toBe('plugins.example.com');
+    answerPluginAsk(true);
+    await work;
+    expect(pluginById(ID)).toMatchObject({ hash: 'h2' });
+    expect(linkInstall.fetching).toBeNull();
+    // Taken by the installation: nothing is left to forget.
+    expect(issued).toBeNull();
+    expect(forgotten).toEqual([]);
+    fetch.mockRestore();
+  });
+
+  it('holds a plugin’s certificate question until the link’s own sheet is answered', async () => {
+    const NAS = 'https://nas.example.com:8920';
+    const print = 'ef'.repeat(32);
+    disk = [record({ origins: [NAS] })];
+    await refreshPlugins();
+    await manager.ensure(ID);
+    const real = host.fetchLink;
+    let arrive = () => {};
+    const fetch = vi.spyOn(host, 'fetchLink').mockImplementationOnce((u, h) => new Promise((resolve) => (arrive = () => resolve(real(u, h)))));
+    const work = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    answerPluginAsk(true);
+    await settle();
+    // While the package downloads, the plugin meets a certificate and the viewer presses in it.
+    (now() as FakeIsolate & { onnetwork?: (e: unknown) => void }).onnetwork?.({ kind: 'certificate-refused', origin: NAS, fingerprint: print });
+    noteGesture(ID);
+    await settle();
+    expect(plugins.ask).toBeNull();
+    arrive();
+    await settle();
+    expect(plugins.ask?.kind).toBe('install');
+    answerPluginAsk(false);
+    await work;
+    // Not lost: put at the next press.
+    noteGesture(ID);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'certificate', origin: NAS, fingerprint: print });
+    fetch.mockRestore();
+  });
+
+  it('refuses a plugin’s address question for now while the link downloads, and asks it at the next request', async () => {
+    const HOME = 'http://192.168.1.20:8420';
+    await manager.ensure(ID);
+    const real = host.fetchLink;
+    let arrive = () => {};
+    const fetch = vi.spyOn(host, 'fetchLink').mockImplementationOnce((u, h) => new Promise((resolve) => (arrive = () => resolve(real(u, h)))));
+    const work = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    answerPluginAsk(true);
+    await settle();
+    // While the package downloads, the viewer presses in the plugin and it asks for an address.
+    noteGesture(ID);
+    expect(await playerOf(now()).requestOrigin(HOME)).toBe(false);
+    expect(plugins.ask).toBeNull();
+    arrive();
+    await settle();
+    // The link still gets its sheet.
+    expect(plugins.ask?.kind).toBe('install');
+    answerPluginAsk(false);
+    await work;
+    // Asked for again, it is asked about.
+    noteGesture(ID);
+    void playerOf(now()).requestOrigin(HOME);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'origin', origin: HOME });
+    fetch.mockRestore();
+  });
+
+  it('saves what the sheet withholds with the approval of the download, and nothing after it', async () => {
+    const asks = [{ name: 'net' }, { name: 'toast', optional: true }] as Manifest['permissions'];
+    disk = [];
+    await refreshPlugins();
+    next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0', permissions: asks }) });
+    const installed = vi.spyOn(host, 'installFetched');
+    const told = vi.spyOn(host, 'setPermission');
+    const work = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    answerPluginAsk(true);
+    await settle();
+    expect(plugins.ask?.kind).toBe('install');
+    answerPluginAsk(true, { toast: false });
+    await work;
+    expect(installed).toHaveBeenCalledWith('t-link', 'h2', { toast: false });
+    expect(find(ID)).toMatchObject({ approved: true, on: false, refused: ['toast'] });
+    expect(pluginById(ID)?.refused).toEqual(['toast']);
+    expect(told).not.toHaveBeenCalled();
+    installed.mockRestore();
+    told.mockRestore();
+  });
+
+  it('leaves a new plugin unapproved when the host could not install the download', async () => {
+    const asks = [{ name: 'net' }, { name: 'toast', optional: true }] as Manifest['permissions'];
+    disk = [];
+    await refreshPlugins();
+    next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0', permissions: asks }) });
+    const told = vi.spyOn(host, 'setPermission');
+    const work = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    answerPluginAsk(true);
+    await settle();
+    await failing('installFetched', async () => {
+      answerPluginAsk(true, { toast: false });
+      await settle();
+    });
+    if (plugins.ask?.kind === 'notice') answerPluginAsk(false);
+    await work;
+    expect(plugins.error).toBe('the disk is full');
+    expect(disk).toEqual([]);
+    expect(pluginById(ID)).toBeUndefined();
+    expect(told).not.toHaveBeenCalled();
+    expect(isolator.alive).toHaveLength(0);
+    told.mockRestore();
+  });
+
+  it('lets the download go when the installation stops before it is handed over', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const stuck = vi.spyOn(manager, 'stuck').mockReturnValue(true);
+    const work = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    answerPluginAsk(true);
+    await settle();
+    expect(plugins.ask?.kind).toBe('install');
+    answerPluginAsk(true);
+    await settle();
+    // The old code did not end: nothing is installed, the viewer is told, and the download goes.
+    expect(plugins.ask).toEqual({ kind: 'notice', message: t('plugin.end_stuck') });
+    expect(forgotten).toEqual(['t-link']);
+    expect(issued).toBeNull();
+    answerPluginAsk(false);
+    await work;
+    stuck.mockRestore();
+    expect(pluginById(ID)?.hash).toBe('h1');
+  });
+
+  it('is the catalog’s only by the host’s word, and a no lets the download go', async () => {
+    const fetch = vi.spyOn(host, 'fetchCatalog');
+    const work = offerPluginLink({ kind: 'catalog', id: ID });
+    await settle();
+    // The card is the signed index's, read before the question; nothing is downloaded yet.
+    expect(plugins.ask).toMatchObject({ kind: 'link', link: { kind: 'catalog', id: ID }, card: { id: ID, name: 'Полка', category: 'own-server', userHosts: true } });
+    expect(fetch).not.toHaveBeenCalled();
+    answerPluginAsk(true);
+    await settle();
+    // The sheet keeps the index's category and picture for the files the index names.
+    expect(plugins.ask).toMatchObject({ kind: 'install', downloaded: { catalog: true, from: { category: 'own-server', avatar: { mime: 'image/webp' } } } });
+    fetch.mockRestore();
+    answerPluginAsk(false);
+    await work;
+    expect(forgotten).toEqual(['t-catalog']);
+    expect(pluginById(ID)?.hash).toBe('h1');
+  });
+
+  it('downloads only the release its question showed, and asks again when the index lists another', async () => {
+    const fetch = vi.spyOn(host, 'fetchCatalog');
+    const work = offerPluginLink({ kind: 'catalog', id: ID });
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'link', card: { version: '2.0.0', release: { hash: 'sha256:h2' } } });
+    // A later verified index lists another release, from another host, while the question is up.
+    listed = { version: '2.1.0', package: 'https://elsewhere.example.net/shelf-2.1.0.fpplugin', hash: 'sha256:h3' };
+    next = record({ hash: 'h3', manifest: manifest({ version: '2.1.0' }) });
+    answerPluginAsk(true);
+    await settle();
+    // The press was for 2.0.0: nothing was downloaded, and the viewer is shown the new release first.
+    expect(fetch).toHaveBeenCalledWith(ID, { package: 'https://plugins.example.com/shelf-2.0.0.fpplugin', hash: 'sha256:h2' });
+    expect(issued).toBeNull();
+    expect(plugins.ask).toMatchObject({ kind: 'link', card: { version: '2.1.0', release: { hash: 'sha256:h3', package: listed.package } } });
+    answerPluginAsk(true);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'install', downloaded: { catalog: true, url: listed.package, from: { category: 'own-server' } } });
+    fetch.mockRestore();
+    answerPluginAsk(false);
+    await work;
+  });
+
+  it('keeps the card’s picture off the sheet of files other than the release it showed', async () => {
+    const work = offerPluginLink({ kind: 'catalog', id: ID });
+    await settle();
+    // The host's index check passes (same address and listed hash), but the files read are others.
+    next = record({ hash: 'h9', manifest: manifest({ version: '2.0.0' }) });
+    answerPluginAsk(true);
+    await settle();
+    expect(plugins.ask?.kind).toBe('install');
+    expect(plugins.ask && 'downloaded' in plugins.ask ? plugins.ask.downloaded?.from : 'none').toBeUndefined();
+    answerPluginAsk(false);
+    await work;
+  });
+
+  it('drops a second link while the first is asked, and is quiet for a while after a no', async () => {
+    const first = offerPluginLink({ kind: 'catalog', id: ID });
+    await settle();
+    await offerPluginLink({ kind: 'url', url, hash });
+    expect(plugins.ask).toMatchObject({ kind: 'link', link: { kind: 'catalog' } });
+    answerPluginAsk(false);
+    await first;
+    await offerPluginLink({ kind: 'url', url, hash });
+    expect(plugins.ask).toBeNull();
+    vi.advanceTimersByTime(10_000);
+    const later = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    expect(plugins.ask?.kind).toBe('link');
+    answerPluginAsk(false);
+    await later;
+  });
+
+  it('says why when the catalog cannot be read, and asks nothing', async () => {
+    const card = vi.spyOn(host, 'catalogCard').mockRejectedValueOnce(new Error('plugin-failure:{"kind":"catalogUnavailable"}'));
+    const work = offerPluginLink({ kind: 'catalog', id: ID });
+    await settle();
+    expect(plugins.ask).toEqual({ kind: 'notice', message: t('plugin.fail_catalog_unavailable', { app: APP_NAME }) });
+    answerPluginAsk(false);
+    await work;
+    expect(linkInstall.reading).toBe(false);
+    card.mockRestore();
+  });
+
+  it('says why when the host refused the download', async () => {
+    const fetch = vi.spyOn(host, 'fetchLink').mockRejectedValueOnce(new Error('plugin-failure:{"kind":"refused","host":"plugins.example.com","status":404}'));
+    const work = offerPluginLink({ kind: 'url', url, hash });
+    await settle();
+    answerPluginAsk(true);
+    await settle();
+    expect(plugins.ask).toEqual({ kind: 'notice', message: t('plugin.fail_refused', { host: 'plugins.example.com', status: 404 }) });
+    expect(plugins.error).toBe(t('plugin.fail_refused', { host: 'plugins.example.com', status: 404 }));
+    answerPluginAsk(false);
+    await work;
+    expect(pluginById(ID)?.hash).toBe('h1');
+    fetch.mockRestore();
+  });
+});
+
+describe('a removal', () => {
+  const REF = `plugin://${ID}/_/1`;
+  const LEAVING = 'frameplayer.pluginsLeaving';
+  const original = Object.getPrototypeOf(localStorage).setItem as Storage['setItem'];
+  const watched = async () => {
+    noteGesture(ID);
+    await manager.ensure(ID);
+    await playerOf(now()).open({ key: '1', url: FILM, title: 'A film' });
+    persistPosition(latest(), 500, 3600);
+  };
+
+  it('that the host could not do leaves the plugin on, and its films', async () => {
+    await watched();
+    await failing('remove', () => removePlugin(pluginById(ID) as PluginRecord));
+    expect(plugins.error).toBe('the disk is full');
+    expect(plugins.active).toHaveLength(1);
+    expect(ownRecordOf(REF)?.pos).toBe(500);
+    await refreshPlugins();
+    expect(ownRecordOf(REF)?.pos).toBe(500);
+  });
+
+  it('that the player cannot note down is not made: the plugin and its films stay', async () => {
+    await watched();
+    const removed = vi.spyOn(host, 'remove');
+    const set = vi.spyOn(Object.getPrototypeOf(localStorage), 'setItem').mockImplementation(function (this: Storage, ...args: unknown[]) {
+      if (args[0] === LEAVING) throw new Error('full');
+      return original.apply(this, args as [string, string]);
+    });
+    await removePlugin(pluginById(ID) as PluginRecord);
+    set.mockRestore();
+    expect(plugins.error).not.toBe('');
+    expect(removed).not.toHaveBeenCalled();
+    expect(plugins.list).toHaveLength(1);
+    expect(ownRecordOf(REF)?.pos).toBe(500);
+  });
+
+  it('that the player ended in is finished by the next run', async () => {
+    await watched();
+    const was = host.remove;
+    let done: () => void = () => {};
+    host.remove = async (id) => {
+      await was(id);
+      return new Promise((resolve) => (done = resolve));
+    };
+    const work = removePlugin(pluginById(ID) as PluginRecord);
+    await settle();
+    host.remove = was;
+    expect(ownRecordOf(REF)?.pos).toBe(500);
+    const kept = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string).map((key) => [key, localStorage.getItem(key) as string]);
+    expect(localStorage.getItem(LEAVING)).toContain(ID);
+    done();
+    await work;
+    // The next run, with what storage had at that moment.
+    for (const [key, value] of kept) localStorage.setItem(key, value);
+    expect(ownRecordOf(REF)?.pos).toBe(500);
+    await refreshPlugins();
+    expect(ownRecordOf(REF)).toBeNull();
+    expect(localStorage.getItem(LEAVING)).toBeNull();
+  });
+
+  it('closes its film first, and nothing of it is written or told under the plugin that comes after it', async () => {
+    await watched();
+    playing(latest(), 500, 3600);
+    const film = latest();
+    await removePlugin(pluginById(ID) as PluginRecord);
+    expect(commands).toContain('stop');
+    expect(ownRecordOf(REF)).toBeNull();
+    commands.length = 0;
+    // Another film is left alone.
+    player.filePath = '/films/mine.mkv';
+    disk = [record()];
+    await refreshPlugins();
+    await removePlugin(pluginById(ID) as PluginRecord);
+    expect(commands).not.toContain('stop');
+    expect(refOf(film)).toBe(REF);
+  });
+
+  it('is not over while a store keeps something: tried again, and nothing is installed under its id before', async () => {
+    await watched();
+    const set = vi.spyOn(Object.getPrototypeOf(localStorage), 'setItem').mockImplementation(function (this: Storage, ...args: unknown[]) {
+      if (args[0] === 'frameplayer.positions') throw new Error('full');
+      return original.apply(this, args as [string, string]);
+    });
+    await removePlugin(pluginById(ID) as PluginRecord);
+    expect(plugins.error).not.toBe('');
+    expect(plugins.list).toHaveLength(0);
+    expect(localStorage.getItem(LEAVING)).toContain(ID);
+    await installPluginFromFile();
+    expect(plugins.ask).toBeNull();
+    expect(plugins.list).toHaveLength(0);
+    set.mockRestore();
+    await refreshPlugins();
+    expect(ownRecordOf(REF)).toBeNull();
+    expect(localStorage.getItem(LEAVING)).toBeNull();
+  });
+});
+
+describe('what a plugin may call', () => {
+  it('is what it declares, and no more', async () => {
+    disk = [record({ manifest: manifest({ userHosts: false, permissions: [{ name: 'net' }] }) })];
+    await refreshPlugins();
+    await manager.ensure(ID);
+    expect(Object.keys(playerOf(now()))).toEqual(['log']);
+  });
+
+  it('loses an optional permission the viewer takes back, and starts again without it', async () => {
+    disk = [record({ manifest: manifest({ permissions: [{ name: 'net' }, { name: 'toast', optional: true }] }) })];
+    await refreshPlugins();
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(Object.keys(playerOf(now()))).toContain('toast');
+    await setPluginPermission(pluginById(ID) as PluginRecord, 'toast', false);
+    await settle();
+    expect(isolator.made).toHaveLength(2);
+    expect(Object.keys(playerOf(now()))).not.toContain('toast');
+    // Nor is it back with the next reading of the list.
+    await refreshPlugins();
+    await manager.stopAll();
+    await manager.ensure(ID);
+    expect(Object.keys(playerOf(now()))).not.toContain('toast');
+  });
+
+  it('has a permission back on the page when the host could not take it', async () => {
+    disk = [record({ manifest: manifest({ permissions: [{ name: 'net' }, { name: 'toast', optional: true }] }) })];
+    await refreshPlugins();
+    await failing('setPermission', () => setPluginPermission(pluginById(ID) as PluginRecord, 'toast', false));
+    expect(plugins.error).toBe('the disk is full');
+    expect(pluginById(ID)?.refused).toBeUndefined();
+  });
+
+  it('puts its films on only in the wake of a press', async () => {
+    await manager.ensure(ID);
+    const { open } = playerOf(now());
+    await expect(open({ key: '1', url: FILM })).rejects.toThrow('press');
+    noteGesture(ID);
+    await vi.advanceTimersByTimeAsync(60_001);
+    await expect(open({ key: '1', url: FILM })).rejects.toThrow('press');
+    noteGesture(ID);
+    expect(await open({ key: '1', url: FILM })).toEqual({ session: expect.any(Number) });
+    expect(opened).toEqual([FILM]);
+  });
+
+  it('does not put a late film over something the viewer opened meanwhile', async () => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    player.filePath = '/films/mine.mkv';
+    pluginFileLoaded();
+    await expect(playerOf(now()).open({ key: '1', url: FILM })).rejects.toThrow('press');
+  });
+
+  it('cannot open an address it may not reach, or name an mpv option', async () => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    const { open } = playerOf(now());
+    for (const url of ['https://other.example.net/1.mkv', 'file:///etc/passwd', 'http://media.example.org/1.mkv', 'memory://x']) {
+      await expect(open({ key: '1', url })).rejects.toThrow();
+    }
+    expect(opened).toEqual([]);
+    await open({ key: '1', url: FILM, title: 'a,script=/tmp/x.lua', headers: { 'X-A': 'b,log-file=/tmp/y' } });
+    expect(optionsFor(latest())).toContain('%19%a,script=/tmp/x.lua');
+  });
+
+  it('gives mpv its own session, each cookie held to its host, unless it wrote a Cookie itself', async () => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    cookies = { file: 'hex://6162', values: ['sid=abc'] };
+    const asked = vi.spyOn(host, 'filmCookies');
+    const { open } = playerOf(now());
+    await open({ key: '1', url: FILM, headers: { 'X-Token': 't', 'X-List': 'one,two' } });
+    expect(asked).toHaveBeenLastCalledWith(ID, FILM, ['https://media.example.org/']);
+    expect(optionsFor(latest())).toContain('http-header-fields=%27%X-Token: t,X-List: one\\,two,cookies=%3%yes,cookies-file=%10%hex://6162');
+    // mpv writes all of it to its log: blanked there once the film is open, or has failed to.
+    blanked.length = 0;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(blanked).toHaveLength(1);
+    expect(blanked[0][1]).toBe(FILM);
+    expect(blanked[0][0]).toEqual(expect.arrayContaining(['http://fp:ticket@127.0.0.1:9', 'sid=abc', 'hex://6162', 'one\\,two']));
+    await open({ key: '1', url: FILM, headers: { cookie: 'sid=own' } });
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(optionsFor(latest())).toContain('cookies=%2%no');
+  });
+
+  it('shows a word under its own name, one at a time', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const { toast } = playerOf(now());
+    expect(await toast('Added\n‮to the list')).toBe(true);
+    expect(await toast('Again')).toBe(false);
+    expect(said).toEqual([['Added to the list', { sub: 'Shelf' }]]);
+  });
+
+  it('writes to its log, which is cut and cleaned', async () => {
+    await manager.ensure(ID);
+    await playerOf(now()).log('warn', 'a\u0007b'.padEnd(5000, 'x'));
+    await playerOf(now()).log({}, { a: 1 });
+    expect(pluginLog(ID)).toContain('warn: a b');
+    expect(pluginLog(ID).length).toBeLessThan(1000);
+  });
+
+  it('opens an https page in the browser at a press, a few a minute, and says which server', async () => {
+    disk = [record({ manifest: manifest({ permissions: [...manifest().permissions, { name: 'browser' }] }) })];
+    await refreshPlugins();
+    await manager.ensure(ID);
+    const { openExternal } = playerOf(now());
+    await expect(openExternal('https://sign-in.example.com/pin?code=1234')).rejects.toThrow('press');
+    noteGesture(ID);
+    await expect(openExternal('http://sign-in.example.com/')).rejects.toThrow('https');
+    await expect(openExternal('javascript:alert(1)')).rejects.toThrow('https');
+    await openExternal('https://sign-in.example.com/pin?code=1234');
+    expect(browsed).toEqual(['https://sign-in.example.com/pin?code=1234']);
+    expect(pluginLog(ID)).toContain('sign-in.example.com');
+    expect(pluginLog(ID)).not.toContain('1234');
+    await openExternal('https://sign-in.example.com/2');
+    await openExternal('https://sign-in.example.com/3');
+    await expect(openExternal('https://sign-in.example.com/4')).rejects.toThrow('a minute');
+    expect(browsed).toHaveLength(3);
+  });
+
+  it('cannot open a page without asking for the browser', async () => {
+    await manager.ensure(ID);
+    expect(playerOf(now()).openExternal).toBeUndefined();
+  });
+
+  it('goes no further than the host for a call named after an object’s own', async () => {
+    await manager.ensure(ID);
+    expect(playerOf(now()).constructor).toBe(Object);
+    expect(Object.hasOwn(playerOf(now()), 'constructor')).toBe(false);
+  });
+});
+
+describe('an address the viewer gives', () => {
+  const HOME = 'http://192.168.1.20:8420';
+
+  it('is asked about, and is the next isolate’s: told which one, its page drawn again', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    const first = now();
+    const answer = playerOf(first).requestOrigin(`${HOME}/web/index.html`);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'origin', origin: HOME });
+    answerPluginAsk(true);
+    await settle();
+    void answer;
+    expect(first.dead).toBe(true);
+    expect(isolator.alive).toHaveLength(1);
+    expect(now().options.net?.fetch).toContain(`${HOME}/*`);
+    expect(callsOf(now(), 'fpStart')[0]).toMatchObject({ granted: HOME, origins: [HOME] });
+    expect(now().calls.some(([n]) => n === 'fpMount')).toBe(true);
+    expect(await playerOf(now()).requestOrigin(HOME)).toBe(true);
+    expect(plugins.ask).toBeNull();
+  });
+
+  it('is not asked about without a press, nor refused silently when it can never work', async () => {
+    await manager.ensure(ID);
+    const { requestOrigin } = playerOf(now());
+    expect(await requestOrigin(HOME)).toBe(false);
+    noteGesture(ID);
+    for (const name of ['http://media-box:8420', 'http://media.local', 'http://media.lan', 'http://nas.home.arpa', 'http://media.local.', 'http://nas.home.arpa.']) {
+      await expect(requestOrigin(name)).rejects.toThrow('digits');
+    }
+    await expect(requestOrigin('ftp://media.example.org')).rejects.toThrow();
+    expect(plugins.ask).toBeNull();
+  });
+
+  it('by name is granted with the addresses of this network it leads to, and asked about again when it leads elsewhere', async () => {
+    const NAS = 'http://nas.example.com:8420';
+    addressesOf[NAS] = ['192.168.1.20'];
+    await manager.ensure(ID);
+    noteGesture(ID);
+    const answer = playerOf(now()).requestOrigin(`${NAS}/web/`);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'origin', origin: NAS, addresses: ['192.168.1.20'] });
+    answerPluginAsk(true);
+    await answer;
+    await settle();
+    expect(pluginById(ID)?.addresses?.[NAS]).toEqual(['http://192.168.1.20:8420']);
+    expect(now().options.net?.fetch).toEqual(expect.arrayContaining([`${NAS}/*`, 'http://192.168.1.20:8420/*']));
+    expect(await playerOf(now()).requestOrigin(NAS)).toBe(true);
+    // The name moved: nothing without a press, the viewer asked about the new address with one.
+    addressesOf[NAS] = ['192.168.1.30'];
+    forgetGestures();
+    expect(await playerOf(now()).requestOrigin(NAS)).toBe(false);
+    noteGesture(ID);
+    void playerOf(now()).requestOrigin(NAS);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'origin', origin: NAS, addresses: ['192.168.1.30'] });
+  });
+
+  it('whose certificate the system does not trust is pinned once the viewer accepts it, and a named server never is', async () => {
+    const NAS = 'https://nas.example.com:8920';
+    const print = 'ab'.repeat(32);
+    disk = [record({ origins: [NAS] })];
+    await refreshPlugins();
+    await manager.ensure(ID);
+    const first = now() as FakeIsolate & { onnetwork?: (e: unknown) => void };
+    first.onnetwork?.({ kind: 'certificate-refused', origin: 'https://media.example.org', fingerprint: print });
+    expect(plugins.ask).toBeNull();
+    first.onnetwork?.({ kind: 'certificate-refused', origin: NAS, fingerprint: print.toUpperCase().replace(/(..)(?!$)/g, '$1:') });
+    await settle();
+    // Asked at the viewer's next press in the plugin, not out of nowhere.
+    expect(plugins.ask).toBeNull();
+    noteGesture(ID);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'certificate', origin: NAS, fingerprint: print, changed: false });
+    first.onnetwork?.({ kind: 'certificate-refused', origin: NAS, fingerprint: print });
+    answerPluginAsk(true);
+    await settle();
+    expect(find(ID).pins).toEqual({ [NAS]: [print] });
+    expect(first.dead).toBe(true);
+    // Heard again while the sheet was open: not asked a second time.
+    noteGesture(ID);
+    await settle();
+    expect(plugins.ask).toBeNull();
+    expect(now().options.net?.pins).toEqual({ [NAS]: [print] });
+    expect(pluginLog(ID)).not.toContain('nas.example.com');
+  });
+
+  it('whose certificate could not be saved is asked about again at the next press', async () => {
+    const NAS = 'https://nas.example.com:8920';
+    const print = 'cd'.repeat(32);
+    disk = [record({ origins: [NAS] })];
+    await refreshPlugins();
+    await manager.ensure(ID);
+    const first = now() as FakeIsolate & { onnetwork?: (e: unknown) => void };
+    first.onnetwork?.({ kind: 'certificate-refused', origin: NAS, fingerprint: print });
+    noteGesture(ID);
+    await settle();
+    const pin = vi.spyOn(host, 'pinOrigin').mockRejectedValueOnce(new Error('the disk is full'));
+    answerPluginAsk(true);
+    await settle();
+    pin.mockRestore();
+    expect(find(ID).pins ?? {}).toEqual({});
+    expect(first.dead).toBe(false);
+    expect(pluginLog(ID)).toContain('not saved');
+    noteGesture(ID);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'certificate', origin: NAS, fingerprint: print });
+    answerPluginAsk(true);
+    await settle();
+    expect(find(ID).pins).toEqual({ [NAS]: [print] });
+  });
+
+  it('is not written to the log when a connection to it is refused', async () => {
+    await manager.ensure(ID);
+    const isolate = now() as FakeIsolate & { onnetwork?: (e: unknown) => void };
+    isolate.onnetwork?.({ kind: 'address-refused', host: 'nas.example.com', address: '192.168.1.40', port: 8420 });
+    expect(pluginLog(ID)).toContain('requestOrigin');
+    expect(pluginLog(ID)).not.toMatch(/nas\.example|192\.168/);
+  });
+
+  it('is in no start from the moment it is taken back, and stays when the host could not', async () => {
+    disk = [record({ origins: [HOME] })];
+    await refreshPlugins();
+    const was = host.revokeOrigin;
+    let done: () => void = () => {};
+    host.revokeOrigin = async (id, origin) => {
+      await new Promise<void>((resolve) => (done = resolve));
+      return was(id, origin);
+    };
+    const work = revokePluginOrigin(pluginById(ID) as PluginRecord, HOME);
+    await settle();
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(now().options.net?.fetch).toEqual(['https://media.example.org/*']);
+    done();
+    await work;
+    host.revokeOrigin = was;
+    expect(isolator.alive).toHaveLength(1);
+    expect(now().options.net?.fetch).toEqual(['https://media.example.org/*']);
+
+    disk = [record({ origins: [HOME] })];
+    await refreshPlugins();
+    await failing('revokeOrigin', () => revokePluginOrigin(pluginById(ID) as PluginRecord, HOME));
+    expect(pluginById(ID)?.origins).toEqual([HOME]);
+  });
+
+  it('taken back is not brought back by a list asked for before that, nor by one of before the host wrote it', async () => {
+    disk = [record({ origins: [HOME] })];
+    await refreshPlugins();
+    const answers: (() => void)[] = [];
+    const list = vi.spyOn(host, 'list').mockImplementation(() => {
+      const then = structuredClone(disk);
+      return new Promise((resolve) => answers.push(() => resolve(then)));
+    });
+    const revoke = host.revokeOrigin;
+    let wrote: () => void = () => {};
+    host.revokeOrigin = async (id, origin) => {
+      await new Promise<void>((resolve) => (wrote = resolve));
+      return revoke(id, origin);
+    };
+    const before = refreshPlugins();
+    const work = revokePluginOrigin(pluginById(ID) as PluginRecord, HOME);
+    const during = refreshPlugins();
+    await settle();
+    answers.shift()?.();
+    await settle();
+    expect(pluginById(ID)?.origins).toEqual([]);
+    wrote();
+    await work;
+    for (let i = 0; i < 6; i++) {
+      answers.splice(0).forEach((answer) => answer());
+      await settle();
+      expect(pluginById(ID)?.origins).toEqual([]);
+    }
+    await Promise.all([before, during]);
+    host.revokeOrigin = revoke;
+    list.mockRestore();
+  });
+
+  it('taken back is not brought back by a list read while its isolate is waited for', async () => {
+    disk = [record({ origins: [HOME] })];
+    await refreshPlugins();
+    const stop = manager.stop.bind(manager);
+    let gone: () => void = () => {};
+    const slow = vi.spyOn(manager, 'stop').mockImplementation(async (...args) => {
+      await new Promise<void>((resolve) => (gone = resolve));
+      return stop(...args);
+    });
+    const work = revokePluginOrigin(pluginById(ID) as PluginRecord, HOME);
+    const during = refreshPlugins();
+    await settle();
+    expect(pluginById(ID)?.origins).toEqual([]);
+    gone();
+    slow.mockRestore();
+    await Promise.all([work, during]);
+    expect(pluginById(ID)?.origins).toEqual([]);
+  });
+
+  it('takes the addresses its name led to and the certificates accepted for them before the host is asked', async () => {
+    const NAS = 'https://nas.example.com:443';
+    const AT = 'https://192.168.1.40:443';
+    const OTHER = 'https://192.168.1.50:443';
+    const pin = ['a'.repeat(64)];
+    disk = [record({ origins: [NAS, OTHER], addresses: { [NAS]: [AT] }, pins: { [NAS]: pin, [AT]: pin, [OTHER]: pin } })];
+    await refreshPlugins();
+    const was = host.revokeOrigin;
+    let done: () => void = () => {};
+    host.revokeOrigin = async (id, origin) => {
+      await new Promise<void>((resolve) => (done = resolve));
+      return was(id, origin);
+    };
+    const work = revokePluginOrigin(pluginById(ID) as PluginRecord, NAS);
+    await settle();
+    expect(pluginById(ID)?.addresses).toEqual({});
+    expect(pluginById(ID)?.pins).toEqual({ [OTHER]: pin });
+    done();
+    await work;
+    host.revokeOrigin = was;
+  });
+
+  it('is gone from the plugin the moment it is taken back', async () => {
+    disk = [record({ origins: [HOME] })];
+    await refreshPlugins();
+    openPluginSection(ID, 'home');
+    await settle();
+    const first = now();
+    await revokePluginOrigin(pluginById(ID) as PluginRecord, HOME);
+    await settle();
+    expect(first.dead).toBe(true);
+    expect(now().options.net?.fetch).toEqual(['https://media.example.org/*']);
+  });
+});
+
+it('runs at the level the viewer chose, from the next isolate on', async () => {
+  openPluginSection(ID, 'home');
+  await settle();
+  await setPluginLevel(pluginById(ID) as PluginRecord, 'process');
+  await settle();
+  expect(isolator.made.map((i) => i.options.level)).toEqual(['vm', 'process']);
+  expect(isolator.alive).toHaveLength(1);
+});
+
+it('does not go on at a level that was not written down', async () => {
+  const was = host.setLevel;
+  let fail: () => void = () => {};
+  host.setLevel = () => new Promise((_, reject) => (fail = () => reject(new Error('the disk is full'))));
+  const work = setPluginLevel(pluginById(ID) as PluginRecord, 'process');
+  openPluginSection(ID, 'home');
+  await settle();
+  expect(now().options.level).toBe('process');
+  fail();
+  await work;
+  await settle();
+  host.setLevel = was;
+  expect(isolator.alive.map((i) => i.options.level)).toEqual(['vm']);
+});
+
+it('runs at the level chosen while it was starting', async () => {
+  const was = host.pictures;
+  host.pictures = (id) => new Promise((resolve) => setTimeout(() => resolve(`http://127.0.0.1:9/p/${id}/`), 50));
+  openPluginSection(ID, 'home');
+  await settle();
+  const work = setPluginLevel(pluginById(ID) as PluginRecord, 'process');
+  await vi.advanceTimersByTimeAsync(200);
+  await work;
+  host.pictures = was;
+  expect(isolator.made.map((i) => i.options.level)).toEqual(['process']);
+});
+
+describe('a film of a plugin’s', () => {
+  const start = async (over: Record<string, unknown> = {}) => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    await playerOf(now()).open({ key: '1', source: 's', group: 'g', url: FILM, title: 'A film', ...over });
+  };
+  const events = () => callsOf(now(), 'fpPlayback').map((e) => `${e.type} ${e.position}`);
+
+  it('is reported from its start to its end, and what plays after it is not', async () => {
+    await start();
+    playing(latest(), 12, 100);
+    player.timePos = 80;
+    pluginPropertyChanged('time-pos');
+    await settle();
+    player.eofReached = true;
+    pluginPropertyChanged('eof-reached');
+    await settle();
+    expect(events()).toEqual(['started 12', 'progress 80', 'ended 100']);
+    expect(callsOf(now(), 'fpPlayback')[0]).toMatchObject({ key: '1', source: 's', group: 'g', duration: 100 });
+    player.eofReached = false;
+    playing('/films/mine.mkv', 5, 50);
+    pluginPropertyChanged('pause');
+    await settle();
+    expect(events().at(-1)).toBe('stopped 100');
+    expect(events()).toHaveLength(4);
+    expect(JSON.stringify(now().calls)).not.toContain('mine');
+  });
+
+  it('that never loads still ends with one stopped, when it fails or another film replaces it', async () => {
+    await start();
+    pluginLoadFailed();
+    await settle();
+    expect(events()).toEqual(['stopped 0']);
+    await start({ key: '2' });
+    await start({ key: '3' });
+    await settle();
+    expect(callsOf(now(), 'fpPlayback').map((e) => `${e.type} ${e.key}`)).toEqual(['stopped 1', 'stopped 2']);
+    playing(latest(), 5, 100);
+    await settle();
+    expect(events().at(-1)).toBe('started 5');
+    expect(events().filter((e) => e.startsWith('stopped'))).toHaveLength(2);
+  });
+
+  it('keeps its plugin running while it plays', async () => {
+    await start();
+    playing(latest(), 12, 10_000);
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    expect(isolator.alive).toHaveLength(1);
+  });
+
+  it('is not reported to a plugin that did not ask to know', async () => {
+    disk = [record({ manifest: manifest({ permissions: [{ name: 'net' }, { name: 'player.open' }] }) })];
+    await refreshPlugins();
+    await start();
+    playing(latest(), 12, 100);
+    await settle();
+    expect(events()).toEqual([]);
+  });
+
+  it('may be followed by the next within half a minute of its end', async () => {
+    await start();
+    playing(latest(), 12, 100);
+    await vi.advanceTimersByTimeAsync(90_000);
+    const { open } = playerOf(now());
+    await expect(open({ key: '2', url: FILM })).rejects.toThrow('press');
+    player.eofReached = true;
+    pluginPropertyChanged('eof-reached');
+    player.eofReached = false;
+    await vi.advanceTimersByTimeAsync(20_000);
+    await open({ key: '2', url: FILM });
+    await expect(open({ key: '3', url: FILM })).rejects.toThrow('press');
+  });
+
+  it('is not replaced by another plugin’s next one, once the viewer turned to it', async () => {
+    const OTHER = 'org.example.other';
+    disk.push(record({ manifest: manifest({ id: OTHER }) }));
+    await refreshPlugins();
+    await start();
+    const first = now();
+    playing(latest(), 12, 100);
+    player.eofReached = true;
+    pluginPropertyChanged('eof-reached');
+    player.eofReached = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    await manager.ensure(OTHER);
+    noteGesture(OTHER);
+    await playerOf(isolator.alive[1]).open({ key: 'b', url: FILM });
+    playing(latest(), 1, 100);
+    await expect(playerOf(first).open({ key: '2', url: FILM })).rejects.toThrow('press');
+    // A press in the first one is the viewer's again.
+    await vi.advanceTimersByTimeAsync(10);
+    noteGesture(ID);
+    await playerOf(first).open({ key: '2', url: FILM });
+  });
+
+  it('that ends while another plugin’s is on its way is not followed over it', async () => {
+    const OTHER = 'org.example.other';
+    disk.push(record({ manifest: manifest({ id: OTHER }) }));
+    await refreshPlugins();
+    await start();
+    const first = now();
+    playing(latest(), 12, 100);
+    await manager.ensure(OTHER);
+    await vi.advanceTimersByTimeAsync(10);
+    noteGesture(OTHER);
+    const proxy = host.filmProxy;
+    host.filmProxy = () => new Promise((resolve) => setTimeout(() => resolve('http://127.0.0.1:9'), 50));
+    const second = playerOf(isolator.alive[1]).open({ key: 'b', url: FILM });
+    player.eofReached = true;
+    pluginPropertyChanged('eof-reached');
+    player.eofReached = false;
+    await expect(playerOf(first).open({ key: '2', url: FILM })).rejects.toThrow('press');
+    await vi.advanceTimersByTimeAsync(50);
+    host.filmProxy = proxy;
+    await second;
+  });
+
+  it('left a moment before the player closes is still waited for', async () => {
+    let saved: () => void = () => {};
+    isolator.plugin = () => guest({ fpPlayback: (e: { type: string }) => (e.type === 'stopped' ? new Promise<void>((resolve) => (saved = resolve)) : undefined) });
+    await start();
+    playing(latest(), 12, 100);
+    player.filename = null;
+    pluginPropertyChanged('filename', null);
+    let quit = false;
+    void beforeQuit().then(() => (quit = true));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(quit).toBe(false);
+    saved();
+    await settle();
+    expect(quit).toBe(true);
+  });
+
+  it('is waited for when the player closes, and not for long', async () => {
+    isolator.plugin = () => guest({ fpPlayback: (e: { type: string }) => (e.type === 'stopped' ? new Promise(() => {}) : undefined) });
+    await start();
+    playing(latest(), 12, 100);
+    let quit = false;
+    void beforeQuit();
+    // A second press of the close button waits for the same.
+    void beforeQuit().then(() => (quit = true));
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(quit).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(quit).toBe(true);
+    expect(events().at(-1)).toBe('stopped 12');
+  });
+
+  it('that never begins is said to the viewer and to the plugin, and one that moves is not', async () => {
+    await start();
+    playing(latest(), 0, 0);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(events().at(-1)).toBe('failed 0');
+    expect(said.at(-1)?.[0]).toContain('Shelf');
+    said.length = 0;
+    noteGesture(ID);
+    await playerOf(now()).open({ key: '2', source: 's', group: 'g', url: FILM, title: 'B' });
+    playing(latest(), 0, 100);
+    for (const at of [0.5, 1.5]) {
+      player.timePos = at;
+      pluginPropertyChanged('time-pos');
+    }
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(events()).not.toContain('failed 1.5');
+    expect(said).toEqual([]);
+  });
+
+  it('that never loads (a playlist with nothing in it) is said too, while it is still being opened', async () => {
+    await start();
+    // As the bridge's load hook has it for a network address, until a load or its failure settles it.
+    opening.busy = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(events().at(-1)).toBe('failed 0');
+    expect(said.at(-1)?.[0]).toContain('Shelf');
+    opening.busy = false;
+  });
+
+  it('that failed to load is not said twice', async () => {
+    await start();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(events().at(-1)).toBe('failed 0');
+    expect(said).toEqual([]);
+  });
+
+  it('says to its plugin which track the viewer picked', async () => {
+    await start();
+    playing(latest(), 12, 100);
+    pluginTrackPicked({ kind: 'subtitle', place: 2, lang: 'en', title: 'English', external: false });
+    await settle();
+    expect(callsOf(now(), 'fpPlayback').at(-1)).toMatchObject({ type: 'track', track: { kind: 'subtitle', place: 2, lang: 'en' } });
+  });
+
+  it('left while the player stays is waited for as any call, and a late goodbye costs the plugin nothing', async () => {
+    let calls = 0;
+    let goodbye: () => void = () => {};
+    isolator.plugin = () => guest({ fpPlayback: (e: { type: string }) => (e.type === 'stopped' ? (calls++, new Promise<void>((done) => (goodbye = done))) : undefined) });
+    await start();
+    playing(latest(), 12, 100);
+    const first = now();
+    const release = vi.spyOn(manager, 'release');
+    playing('/films/mine.mkv', 5, 50);
+    await vi.advanceTimersByTimeAsync(1600);
+    // Not cut at the closing time: the plugin still has its goodbye, and the film's hold with it.
+    expect(calls).toBe(1);
+    expect(release).not.toHaveBeenCalledWith(ID, 'film');
+    goodbye();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(release).toHaveBeenCalledWith(ID, 'film');
+    release.mockRestore();
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(first.dead).toBe(false);
+  });
+
+  it('is waited for no longer by a plugin that is starting again', async () => {
+    await start();
+    playing(latest(), 12, 100);
+    isolator.plugin = () => guest({ fpStart: () => new Promise(() => {}) as never });
+    void manager.restart(ID).catch(() => {});
+    await vi.advanceTimersByTimeAsync(100);
+    let quit = false;
+    void beforeQuit().then(() => (quit = true));
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(quit).toBe(true);
+  });
+
+  it('is not told to another plugin under the id of the removed one', async () => {
+    await start();
+    playing(latest(), 12, 100);
+    await settle();
+    noteGone(ID);
+    await setPluginEnabled(pluginById(ID) as PluginRecord, false);
+    await setPluginEnabled(pluginById(ID) as PluginRecord, true);
+    await manager.ensure(ID);
+    player.timePos = 50;
+    pluginPropertyChanged('time-pos');
+    await settle();
+    expect(callsOf(now(), 'fpPlayback')).toEqual([]);
+  });
+
+  it('does not come late over something else that is still opening, for a press or after an end', async () => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    beginOpen();
+    await expect(playerOf(now()).open({ key: '1', url: FILM })).rejects.toThrow('press');
+    await start();
+    playing(latest(), 12, 100);
+    forgetGestures();
+    player.eofReached = true;
+    pluginPropertyChanged('eof-reached');
+    player.eofReached = false;
+    beginOpen();
+    await expect(playerOf(now()).open({ key: '2', url: FILM })).rejects.toThrow('press');
+  });
+
+  it('is asked for again from its card, with the place the player has', async () => {
+    isolator.plugin = () => {
+      const p = guest();
+      p.fpOpen = (async ({ key, source, resume }: { key: string; source: string; resume: { position: number } }) => {
+        expect([key, source, resume.position]).toEqual(['1', 's', 500]);
+        await playerOf(now()).open({ key, source, url: `${FILM}&fresh=1` });
+      }) as never;
+      return p;
+    };
+    await start();
+    persistPosition(latest(), 500, 3600);
+    await manager.stopAll();
+    forgetGestures();
+    await openPluginRef(`plugin://${ID}/s/1`);
+    expect(opened).toEqual([FILM, `${FILM}&fresh=1`]);
+    expect(pluginSourceOf(latest())?.start).toMatchObject({ pos: 497, resumed: true });
+  });
+
+  it('opens from its card the film the plugin answers with, and says so when there is none', async () => {
+    let answer: unknown = { key: 'another', url: `${FILM}&fresh=1`, title: 'A film' };
+    isolator.plugin = () => guest({ fpOpen: (() => answer) as never });
+    await start();
+    await manager.stopAll();
+    forgetGestures();
+    await openPluginRef(`plugin://${ID}/s/1`);
+    expect(opened).toEqual([FILM, `${FILM}&fresh=1`]);
+    expect(pluginSourceOf(latest())).toMatchObject({ key: '1', source: 's', title: 'A film' });
+    said.length = 0;
+    answer = undefined;
+    await openPluginRef(`plugin://${ID}/s/1`);
+    expect(opened).toHaveLength(2);
+    expect(said).toHaveLength(1);
+    expect(pluginLog(ID)).toContain('opened nothing');
+  });
+
+  it('gives way to what the viewer opened while its plugin was asked', async () => {
+    let answer: (film: unknown) => void = () => {};
+    isolator.plugin = () => guest({ fpOpen: () => new Promise((resolve) => (answer = resolve)) });
+    const card = openPluginRef(`plugin://${ID}/s/1`);
+    await settle();
+    const mine = beginOpen();
+    opening.busy = true;
+    answer({ url: FILM });
+    await card;
+    expect(opened).toEqual([]);
+    expect(mine.stale).toBe(false);
+    // The busy state is the other open's, and it did not fail.
+    expect(opening.busy).toBe(true);
+    expect(said).toEqual([]);
+    opening.busy = false;
+  });
+
+  it('gives way to what the viewer opened while its own address was made ready', async () => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    host.filmProxy = () => new Promise((resolve) => setTimeout(() => resolve('http://127.0.0.1:9'), 50));
+    const film = playerOf(now()).open({ key: '1', url: FILM });
+    film.catch(() => {});
+    await settle();
+    beginOpen();
+    await vi.advanceTimersByTimeAsync(60);
+    host.filmProxy = async () => 'http://fp:ticket@127.0.0.1:9';
+    await expect(film).rejects.toThrow('something else');
+    expect(opened).toEqual([]);
+  });
+
+  it('is its own film however many are at one address', async () => {
+    await start();
+    playing(latest(), 12, 100);
+    const first = latest();
+    await start({ key: '2' });
+    expect(refOf(first)).toBe(`plugin://${ID}/s/1`);
+    expect(refOf(latest())).toBe(`plugin://${ID}/s/2`);
+    persistPosition(first, 50, 100);
+    expect(ownRecordOf(`plugin://${ID}/s/1`)?.pos).toBe(50);
+    expect(ownRecordOf(`plugin://${ID}/s/2`)).toBeNull();
+  });
+
+  it('is told of a jump to its beginning, and of no place once mpv has none', async () => {
+    await start();
+    playing(latest(), 80, 100);
+    player.timePos = 0;
+    pluginPropertyChanged('time-pos', 0);
+    await settle();
+    expect(events()).toEqual(['started 80', 'progress 0']);
+    player.timePos = 40;
+    pluginPropertyChanged('time-pos', 40);
+    player.timePos = 0;
+    pluginPropertyChanged('time-pos', null);
+    player.filename = null;
+    pluginPropertyChanged('filename', null);
+    await settle();
+    expect(events().at(-1)).toBe('stopped 40');
+  });
+
+  it('says which plugin to switch on when its card is pressed and it is off', async () => {
+    disk = [record({ on: false })];
+    await refreshPlugins();
+    await openPluginRef(`plugin://${ID}/s/1`);
+    expect(isolator.made).toHaveLength(0);
+    expect(String(said[0][0])).toContain('Shelf');
+  });
+});
+
+it('opens the player’s catalog from its page alone, and hears nothing of what is found', async () => {
+  catalog.enabled = true;
+  await manager.ensure(ID);
+  noteGesture(ID);
+  await expect(playerOf(now()).catalogOpen('A film')).rejects.toThrow('page');
+  openPluginSection(ID, 'home');
+  await settle();
+  expect(await playerOf(now()).catalogOpen({ title: 'A film', year: 1950 })).toBe(true);
+  expect(raised).toMatchObject([{ title: 'A film', year: 1950 }]);
+  expect(still()).toBe(true);
+  // Closed and opened again while the title is looked up: it was not asked for from there.
+  closePluginSection();
+  openPluginSection(ID, 'home');
+  expect(still()).toBe(false);
+  // Nor does what is chosen there close this one.
+  chosen();
+  expect(pluginSection.open).not.toBeNull();
+});
+
+
+it('keeps its own words over a change of the language', async () => {
+  const before = host.source;
+  host.source = async (id) => ({ code: 'code', hash: find(id).hash, locales: { en: { hi: 'Hello' }, ru: { hi: 'Привет' } } });
+  const { setLocale } = await import('$lib/i18n.svelte');
+  Object.assign(document, { documentElement: { setAttribute() {} } });
+  try {
+    isolator.plugin = () => guest({ fpLocale: () => undefined });
+    await manager.ensure(ID);
+    setLocale('ru');
+    await settle();
+    expect(now().calls.filter(([n]) => n === 'fpLocale').at(-1)?.[1]).toEqual(['ru', { hi: 'Привет' }]);
+  } finally {
+    host.source = before;
+    setLocale('en');
+  }
+});
+
+it('draws pictures from the host’s own address, never from theirs', async () => {
+  await openPluginSection(ID, 'home');
+  await settle();
+  const at = views[0].options.pictureAt('https://media.example.org/a b.jpg?t=1');
+  expect(at).toBe(`http://127.0.0.1:9/p/${ID}/https%3A%2F%2Fmedia.example.org%2Fa%20b.jpg%3Ft%3D1`);
+});
+
+it('runs a developer’s folder as it is now, its own server over plain http with it', async () => {
+  const hosts = ['http://localhost:8080'];
+  disk = [record({ dev: true, manifest: manifest({ hosts }) })];
+  await refreshPlugins();
+  expect(pluginById(ID)?.problem).toBeUndefined();
+  await manager.ensure(ID);
+  expect(now().options.net?.fetch).toEqual(['http://localhost:8080/*']);
+  await manager.stopAll();
+  Object.assign(find(ID), { hash: 'h9', manifest: manifest({ hosts, version: '1.0.1' }) });
+  await manager.ensure(ID);
+  expect(pluginById(ID)).toMatchObject({ hash: 'h9', manifest: { version: '1.0.1' } });
+  disk = [record({ manifest: manifest({ hosts }) })];
+  await refreshPlugins();
+  expect(pluginById(ID)?.problem).toContain('not a host name');
+});
