@@ -1,0 +1,18 @@
+{
+  // For a plugin's own tsconfig.json: { "extends": "@frameplayer/plugin/tsconfig.plugin.json", "include": ["src"] }
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "paths": { "svelte": ["${configDir}/node_modules/svelte"], "svelte/*": ["${configDir}/node_modules/svelte/*"] }
+  }
+}

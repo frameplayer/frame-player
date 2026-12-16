@@ -1,0 +1,132 @@
+<script>
+  import { player, t, toast } from '@frameplayer/plugin';
+  import { ARCHIVE, ask, play } from '../archive.js';
+
+  const GENRES = ['Drama', 'Comedy', 'Mystery', 'Adventure', 'Documentary'];
+
+  let tab = $state('all');
+  let words = $state('');
+  let genre = $state('');
+  let films = $state.raw([]);
+  let total = $state(0);
+  let loading = $state(false);
+  let failed = $state(false);
+  let open = $state.raw(null);
+  /** The viewer's list, `null` until it is known. */
+  let kept = $state.raw(null);
+  let listFailed = $state(false);
+  let keeping = $state(false);
+
+  const isKept = $derived(open && kept?.some((f) => f.id === open.id));
+
+  // Each question has a number: an answer, or a failure, that is not the last one's is nobody's.
+  let asked = 0;
+  let search = $state(0);
+  async function load(from) {
+    const mine = ++asked;
+    loading = true;
+    failed = false;
+    try {
+      const page = await ask(`/films?q=${encodeURIComponent(words.trim())}&genre=${genre}&from=${from}`);
+      if (mine !== asked) return;
+      total = page.total;
+      films = from ? [...films, ...page.films] : page.films;
+      if (!from) search = mine;
+    } catch {
+      if (mine === asked) failed = true;
+    } finally {
+      if (mine === asked) loading = false;
+    }
+  }
+
+  let lists = 0;
+  async function list() {
+    const mine = ++lists;
+    listFailed = false;
+    try {
+      const { films } = await ask('/list');
+      if (mine === lists) kept = films;
+    } catch {
+      if (mine === lists) listFailed = true;
+    }
+  }
+
+  // One press at a time: a second one before the answer would ask for the same again. And the film is the one
+  // that was open at the press, whatever is open by the time the answer comes.
+  // What the server took is shown at once: a list that then fails to come must not leave the old button behind.
+  async function keep() {
+    if (keeping) return;
+    const film = open;
+    const { id, title } = film;
+    const on = !isKept;
+    keeping = true;
+    try {
+      await ask(`/list/${id}`, on ? 'PUT' : 'DELETE');
+      if (kept) kept = on ? [...kept.filter((f) => f.id !== id), film] : kept.filter((f) => f.id !== id);
+      await list();
+      void toast(t(on ? 'kept' : 'let_go', { title }));
+    } finally {
+      keeping = false;
+    }
+  }
+
+  // The words and the genre are read here, so the list is asked for again when either changes.
+  $effect(() => {
+    void [words, genre];
+    const timer = setTimeout(() => load(0), 150);
+    return () => clearTimeout(timer);
+  });
+  $effect(() => void list());
+</script>
+
+{#snippet cards(of)}
+  {#each of as film (film.id)}
+    <fp-card title={film.title} subtitle={String(film.year)} image={ARCHIVE + film.art} onpress={() => (open = film)} />
+  {/each}
+{/snippet}
+
+{#if open}
+  <fp-detail
+    title={open.title}
+    facts={[String(open.year), open.genre, t('minutes', { minutes: open.minutes })]}
+    text={open.about}
+    image={ARCHIVE + open.art}
+    back={t('back')}
+    onback={() => (open = null)}
+  >
+    <fp-row gap="s">
+      <fp-button kind="primary" icon="play" onpress={() => player.open(play(open))}>{t('play')}</fp-button>
+      <fp-button icon={isKept ? 'check' : 'plus'} busy={keeping} onpress={keep}>{isKept ? t('in_list') : t('to_list')}</fp-button>
+    </fp-row>
+    <fp-divider />
+    <fp-text tone="faint" size="s">{t('rights')}</fp-text>
+    <fp-image src={ARCHIVE + open.art} alt={t('poster')} shape="wide" size="l" />
+  </fp-detail>
+{:else}
+  <fp-tabs label={t('parts')} value={tab} choices={[{ value: 'all', label: t('all') }, { value: 'list', label: t('my_list') }]} onchange={(e) => (tab = e.value)}>
+    {#if tab === 'all'}
+      <fp-row align="end">
+        <fp-input label={t('search')} value={words} kind="search" oninput={(e) => (words = e.value)} />
+        <fp-select label={t('genre')} value={genre} choices={[{ value: '', label: t('any') }, ...GENRES.map((g) => ({ value: g, label: t(`genre.${g}`) }))]} onchange={(e) => (genre = e.value)} />
+      </fp-row>
+      {#if failed}
+        <fp-message kind="error" title={t('failed')}><fp-button icon="refresh" onpress={() => load(0)}>{t('again')}</fp-button></fp-message>
+      {:else if !loading && films.length === 0}
+        <fp-message icon="search" title={t('nothing')} />
+      {:else}
+        <!-- A new grid for each search: one tells of its end once for a length, and the next films may be as many. -->
+        {#key search}
+          <fp-grid label={t('all')} busy={loading} onend={() => !loading && films.length < total && load(films.length)}>{@render cards(films)}</fp-grid>
+        {/key}
+      {/if}
+    {:else if listFailed}
+      <fp-message kind="error" title={t('failed')}><fp-button icon="refresh" onpress={list}>{t('again')}</fp-button></fp-message>
+    {:else if !kept}
+      <fp-spinner />
+    {:else if kept.length}
+      <fp-grid label={t('my_list')}>{@render cards(kept)}</fp-grid>
+    {:else}
+      <fp-message icon="pin" title={t('list_empty')} text={t('list_empty_text')} />
+    {/if}
+  </fp-tabs>
+{/if}

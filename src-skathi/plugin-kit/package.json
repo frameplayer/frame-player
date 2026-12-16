@@ -1,0 +1,47 @@
+{
+  "name": "@frameplayer/plugin",
+  "version": "0.1.0",
+  "description": "Write a plugin for Frame Player 2 in Svelte: the components, the player's handles, and the fp-plugin command.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=22.2.0"
+  },
+  "bin": {
+    "fp-plugin": "bin/fp-plugin.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./guest/index.js"
+    },
+    "./schema": "./generated/schema.js",
+    "./package.json": "./package.json",
+    "./tsconfig.plugin.json": "./tsconfig.plugin.json"
+  },
+  "files": [
+    "bin",
+    "generated",
+    "guest",
+    "lib",
+    "types",
+    "tsconfig.plugin.json",
+    "README.md",
+    "REFERENCE.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "test": "node scripts/generate.mjs --check && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@jridgewell/remapping": "^2.3.5",
+    "esbuild": "0.28.2",
+    "svelte": "5.59.0"
+  },
+  "devDependencies": {
+    "svelte-check": "^4.7.8",
+    "typescript": "^6"
+  }
+}

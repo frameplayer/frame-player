@@ -1,0 +1,18 @@
+{
+  "id": "example.media-server",
+  "name": "My media server",
+  "version": "0.1.0",
+  "description": "An example: a personal media server, at an address the viewer gives.",
+  "api": 1,
+  "userHosts": true,
+  "permissions": [
+    { "name": "net", "reason": "why.net" },
+    { "name": "storage" },
+    { "name": "secrets", "reason": "why.secrets" },
+    { "name": "player.open" },
+    { "name": "playback", "reason": "why.playback", "optional": true },
+    { "name": "toast" }
+  ],
+  "sections": [{ "id": "library", "title": "My server", "search": true }],
+  "settings": true
+}

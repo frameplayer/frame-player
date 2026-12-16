@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.plugin.json",
+  "compilerOptions": { "paths": { "@frameplayer/plugin": ["../../types/index.d.ts"] } },
+  "include": ["src", "../../types"]
+}

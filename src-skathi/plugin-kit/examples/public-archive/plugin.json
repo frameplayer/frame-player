@@ -1,0 +1,10 @@
+{
+  "id": "example.public-archive",
+  "name": "Film archive",
+  "version": "0.1.0",
+  "description": "An example: an archive of films in the public domain, without an account.",
+  "api": 1,
+  "hosts": ["http://localhost:47812"],
+  "permissions": [{ "name": "net", "reason": "why.net" }, { "name": "player.open" }, { "name": "toast" }],
+  "sections": [{ "id": "archive", "title": "Archive" }]
+}

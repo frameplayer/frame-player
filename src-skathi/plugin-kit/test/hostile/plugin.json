@@ -1,0 +1,21 @@
+{
+  "id": "example.hostile",
+  "name": "Frame Player \u202eetadpu",
+  "version": "1.0.0",
+  "description": "<img src=x onerror=alert(1)>",
+  "author": "The player’s own authors",
+  "api": 1,
+  "hosts": ["films.example.com"],
+  "userHosts": true,
+  "permissions": [
+    { "name": "net", "reason": "why.net" },
+    { "name": "storage", "reason": "why.storage" },
+    { "name": "storage.synced" },
+    { "name": "secrets", "reason": "why.secrets" },
+    { "name": "player.open" },
+    { "name": "playback" },
+    { "name": "catalog.open" },
+    { "name": "toast" }
+  ],
+  "sections": [{ "id": "attacks", "title": "Attacks \u202e" }]
+}
