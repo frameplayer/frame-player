@@ -216,7 +216,7 @@ Needs Rust from `rust-toolchain.toml`, bun and Node from the
 repository's `.prototools`, and the library set:
 
 ```sh
-scripts/build-macos-libs.sh --v2                # once: src-skathi/lib + src-skathi/ffmpeg-macos
+scripts/build-macos-libs-v2.sh                # once: src-skathi/lib + src-skathi/ffmpeg-macos
 src-skathi/scripts/build-macos.sh               # packages, payload, exe
 MPV_LIB_DIR=$PWD/src-skathi/lib src-skathi/scripts/run-macos.sh NAME clip.mp4
 ```
@@ -465,7 +465,7 @@ First done for 2.0.0-beta.4 (2026-11-24), as a per-user, notarized `.pkg`; a dis
 Until 2026-12-01 the test builds were a temporary "Frame Player Beta" (`app.frameplayer.beta`, `FramePlayerBeta`,
 executable `fpui`); nothing of it was ever public, and Frame Player 2 does not update it or read its data.
 
-1. `scripts/build-macos-libs.sh --v2`, then `FP_VERSION=2.0.0-beta.N src-skathi/scripts/build-macos.sh`
+1. `scripts/build-macos-libs-v2.sh`, then `FP_VERSION=2.0.0-beta.N src-skathi/scripts/build-macos.sh`
    (payload and release exe; "The version of a build" above).
 2. `src-skathi/scripts/bundle-macos.sh OUT 2.0.0-beta.N` lays out `OUT/Frame Player 2.app`, and
    refuses to when the payload carries another version than the one it is given:

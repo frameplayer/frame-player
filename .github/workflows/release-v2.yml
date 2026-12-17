@@ -171,7 +171,7 @@ jobs:
           else
             echo "::notice::no published set $name: building it"
             echo "built \`$name\` from source" >> "$GITHUB_STEP_SUMMARY"
-            CI=1 scripts/build-macos-libs.sh --v2
+            CI=1 scripts/build-macos-libs-v2.sh
             out="$RUNNER_TEMP/libs"
             node src-skathi/scripts/libs-v2.mjs pack macos "$out"
             command -v aws >/dev/null || brew install -q awscli
