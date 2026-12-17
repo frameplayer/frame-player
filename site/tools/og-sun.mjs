@@ -16,9 +16,9 @@
   Env:   SUN=cx,cy,r  the disc in card pixels from the top left
          TURN=radians how far round the star has turned (which regions face us)
          AT=seconds   the star's own clock when the still is taken
-         ROT=degrees  turns the picture clockwise about the disc's centre — the
-                      star's own tilt is fixed, and this is how a region on the
-                      limb is moved up or down it
+         ROT=degrees  turns the picture about the disc's centre, clockwise
+                      (negative: anticlockwise) — the star's own tilt is fixed,
+                      and this is how a region on the limb is moved up or down it
          OUT=path     somewhere other than tools/v2-sun.jpg
 */
 import puppeteer from 'puppeteer-core'
@@ -26,12 +26,13 @@ import puppeteer from 'puppeteer-core'
 const SITE = process.argv[2] ?? 'http://localhost:4321'
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const OUT = process.env.OUT ?? new URL('./v2-sun.jpg', import.meta.url).pathname
-const [cx, cy, r] = (process.env.SUN ?? '1560,315,680').split(',').map(Number)
-/* The committed still: a large eruption on the left limb, turned 12° up it,
-   15 s into the star's own clock. */
+/* The committed still: the disc raised above the card's middle, and a large
+   eruption on its left limb turned 24° down it — towards the bottom left
+   corner, short of the words — 14.5 s into the star's own clock. */
+const [cx, cy, r] = (process.env.SUN ?? '1560,200,680').split(',').map(Number)
 const turn = Number(process.env.TURN ?? (2 * Math.PI) / 3)
-const at = Number(process.env.AT ?? 15)
-const rot = Number(process.env.ROT ?? 12)
+const at = Number(process.env.AT ?? 14.5)
+const rot = Number(process.env.ROT ?? -24)
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
