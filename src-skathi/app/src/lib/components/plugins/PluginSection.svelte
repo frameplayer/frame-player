@@ -97,17 +97,23 @@
     min-height: min(520px, calc(var(--win-h) - 300px));
   }
 
+  /* The name is never cut: it is what tells the viewer whose page this is, so a long one wraps instead. */
   .ps-whose {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
     min-width: 0;
   }
 
+  .ps-whose > :global(svg),
+  .ps-turn {
+    flex: none;
+    margin-top: 2px;
+  }
+
   .ps-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   /* The start screen's search field, in the sheet. */

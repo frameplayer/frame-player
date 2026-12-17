@@ -191,7 +191,7 @@
     {:else}
       <!-- The head stands outside what scrolls, so the × is always in reach
            and nothing slides behind the title. -->
-      <div class="settings-head">
+      <div class="settings-head" class:tooled={!!tools}>
         <div class="settings-heads">
           <div class="settings-title">{title}</div>
           {#if typeof sub === 'function'}
@@ -417,6 +417,12 @@
     .plain .settings-footer {
       padding: 8px 16px;
     }
+  }
+
+  /* Beside a control the title keeps at least half the head: the line under it (whose page a plugin's section
+     is) must not be cut to nothing in a narrow window. */
+  .settings-head.tooled .settings-heads {
+    min-width: 45%;
   }
 
   /* As wide as it may be up to 280px, and no narrower than a field that still shows a word. */
