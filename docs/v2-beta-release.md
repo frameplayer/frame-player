@@ -619,6 +619,12 @@ download). Every version stays on its GitHub release.
 
 ### CI: a workflow on the v2 branch
 
+> **Since 2026-12-17 version 2 lives on `main`**, beside version 1: the owner chose to merge `v2`
+> into `main` before 2.0.0, so that the plugin catalog, its issue form and its workflows (which
+> GitHub runs only from the default branch) and the site work as they will after the launch.
+> `release-v2.yml`, `rust-v2.yml` and `windows-libs-v2.yml` trigger on `main` instead of `v2`;
+> what this section says about the `v2` branch is how it worked until then.
+
 Version 2 lives in this repository on its own branch (called `v2` here) until
 2.0.0 (decision 5).
 

@@ -22,7 +22,7 @@ name: Rust v2
 
 on:
   push:
-    branches: [v2]
+    branches: [main]
     paths: &paths
       - 'src-skathi/src/**'
       - 'src-skathi/build.rs'
@@ -43,7 +43,7 @@ on:
       - 'shared/path-under.txt'
       - '.github/workflows/rust-v2.yml'
   pull_request:
-    branches: [v2]
+    branches: [main]
     paths: *paths
   # No weekly schedule as rust.yml has: GitHub runs a schedule only from the default branch, where
   # this file is not. A run by hand checks a runner image that moved under a quiet week.
@@ -115,7 +115,7 @@ jobs:
         with:
           workspaces: src-skathi
           key: check-v2-windows
-          save-if: ${{ github.ref == 'refs/heads/v2' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # As release-v2.yml: the FFmpeg SDK the set carries, the image's LLVM for bindgen and
       # clang-cl, the STL/Clang mismatch let through, the set's DLLs on PATH for the test binary.
@@ -178,7 +178,7 @@ jobs:
         with:
           workspaces: src-skathi
           key: check-v2-macos
-          save-if: ${{ github.ref == 'refs/heads/v2' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Native libraries
         run: |

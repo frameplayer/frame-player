@@ -2,9 +2,9 @@
 # and published to the libs bucket once all of that is green (docs/v2-beta-release.md, "The libraries").
 #
 #   plan     the set's name for this commit (libs-v2.mjs key windows) and whether it is published. On
-#            `v2` a published set ends the run here: the branch that changed the set built, tested and
-#            published it before it was merged, so a push to v2 that only touches the host costs a
-#            minute, not hours. A set nobody published (its inputs changed on v2 itself) is built here.
+#            `main` a published set ends the run here: the branch that changed the set built, tested and
+#            published it before it was merged, so a push to main that only touches the host costs a
+#            minute, not hours. A set nobody published (its inputs changed on main itself) is built here.
 #   libs     builds the set with src-skathi/scripts/build-windows-libs.ps1 (mpv's own Windows CI recipe,
 #            FFmpeg as DLLs beside libmpv-2.dll), lists what its FFmpeg encodes, muxes and filters, runs
 #            ffmpeg.exe through what casting asks of it and libmpv through playback with no window and
@@ -28,7 +28,7 @@ name: Windows libraries v2
 
 on:
   push:
-    branches: ['v2', 'v2-win-ffmpeg', 'v2-win-ffmpeg-*', 'v2-win-libs-*']
+    branches: ['main', 'v2-win-ffmpeg', 'v2-win-ffmpeg-*', 'v2-win-libs-*']
     paths:
       - 'src-skathi/patches/windows-libmpv.txt'
       - 'src-skathi/patches/windows/**'
@@ -111,7 +111,7 @@ jobs:
           if [ -n "$RUN_ID" ]; then
             build=false
             echo "publishing run $RUN_ID (commit $sha), set \`$name\`" >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$GITHUB_REF" = refs/heads/v2 ] && [ "$RESOLVE" != true ] && node src-skathi/scripts/libs-v2.mjs exists windows; then
+          elif [ "$GITHUB_REF" = refs/heads/main ] && [ "$RESOLVE" != true ] && node src-skathi/scripts/libs-v2.mjs exists windows; then
             build=false
             echo "\`$name\` is published: nothing to build on v2" >> "$GITHUB_STEP_SUMMARY"
           fi

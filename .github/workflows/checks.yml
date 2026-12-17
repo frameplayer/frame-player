@@ -22,7 +22,7 @@ name: Checks
 # else's release, and nothing in it can break the player's gates.
 on:
   push:
-    branches: [main, v2]
+    branches: [main]
     paths-ignore: ['plugins/**']
   pull_request:
     paths-ignore: ['plugins/**']

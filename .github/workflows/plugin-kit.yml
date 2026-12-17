@@ -14,7 +14,7 @@ name: Plugin kit
 
 on:
   push:
-    branches: [v2, main]
+    branches: [main]
     paths: ['src-skathi/plugin-kit/**', 'plugins/tools/**', 'plugins/schema/**', '.prototools', '.github/workflows/plugin-kit.yml']
   workflow_dispatch:
 

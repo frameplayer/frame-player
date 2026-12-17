@@ -117,4 +117,4 @@ library sets fetched as the release fetches them and no secret read. `release-v2
 tests; `windows-libs-v2.yml` builds the Windows library set (`scripts/build-windows-libs.ps1`) on a
 `v2-win-ffmpeg*` / `v2-win-libs-*` branch that changes it, runs the same clippy and tests on Windows
 against it (`rust-v2.yml` skips Windows while a set is unpublished), and publishes it to the libs bucket when
-green (on `v2` it only builds a set nobody published); the release never builds it.
+green (on `main` it only builds a set nobody published); the release never builds it.
