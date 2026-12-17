@@ -94,6 +94,9 @@ jobs:
           VERSION: ${{ steps.wanted.outputs.version }}
         run: |
           set -euo pipefail
+          # Outside the checkout proto's shim finds no .prototools: the version it names, said outright.
+          PROTO_BUN_VERSION="$(sed -n 's/^bun = "\(.*\)"$/\1/p' .prototools)"
+          export PROTO_BUN_VERSION
           cd "$RUNNER_TEMP"
           bun "$GITHUB_WORKSPACE/src-skathi/plugin-kit/bin/fp-plugin.mjs" create smoke --yes --no-install
           cd smoke
