@@ -146,8 +146,18 @@
 
 .docs-lede { margin-top: 14px; max-width: none; font-size: 17px; }
 
-.docs-actions { display: flex; align-items: center; gap: 6px; margin-top: 22px; }
-.docs-actions .btn svg { width: 15px; height: 15px; }
+.docs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 22px; }
+.docs-actions .btn svg { width: 15px; height: 15px; flex: none; }
+/* The assistants after a gap: Copy page and its menu read as one control, these as the next. */
+.docs-actions .docs-more + .docs-ask { margin-left: 10px; }
+.docs-ask svg { fill: currentColor; }
+/* Claude's mark in its own colour, which sits in the sun's range; OpenAI's mark has none but black or white. */
+.docs-ask .docs-ask-claude { fill: #d97757; }
+/* A phone keeps the row on one line: the assistants by their marks alone (the name stays in aria-label). */
+@media (max-width: 520px) {
+  .docs-ask { padding-inline: 9px; }
+  .docs-ask span { display: none; }
+}
 .docs-more { position: relative; }
 .docs-more summary { list-style: none; padding-inline: 9px; }
 .docs-more summary::-webkit-details-marker { display: none; }

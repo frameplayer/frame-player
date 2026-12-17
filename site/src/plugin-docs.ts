@@ -130,6 +130,8 @@ export const UI = {
   viewMarkdown: 'View as Markdown',
   askClaude: 'Ask Claude about this page',
   askChatGPT: 'Ask ChatGPT about this page',
+  askClaudeShort: 'Ask Claude',
+  askChatGPTShort: 'Ask ChatGPT',
   allInOne: 'All pages in one file',
   edit: 'Source on GitHub',
   english: 'The plugin documentation is in English.',
