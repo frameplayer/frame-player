@@ -8,8 +8,8 @@ when it reaches the player some other way. A prop marked * has to be there.
 
 One surface holds up to 10,000 tags and texts, 64 deep, one text up to 32,768 characters, and
 4,194,304 characters in all its texts and props together.
-Over that the player stops drawing the surface and says so. A list in a prop may be as long as one text, written as
-JSON; a longer one is left out, and the plugin’s log says so.
+Over that the player stops drawing the surface and says so. A list in a prop is written as JSON, and may be up to
+524,288 characters so; a longer one is left out, and the plugin’s log says so.
 
 ## `<fp-stack>`
 
@@ -98,7 +98,7 @@ One of several values. Inside it: nothing.
 | Prop | Type | What it is |
 |---|---|---|
 | `value` | `string` | The `value` of the chosen one. Up to 200 characters. |
-| `choices` * | `readonly Choice[]` | What can be chosen: `{ value, label }` each. Up to 200. |
+| `choices` * | `readonly Choice[]` | What can be chosen: `{ value, label }` each. A list longer than 30 unfolds with a field to filter it: an episode list goes in whole. Up to 5000. |
 | `name` | `string` | Its name among the `values` of the form around it. Up to 64 characters. |
 | `label` * | `string` | What is being chosen. Up to 200 characters. |
 | `hidelabel` | `boolean` | The label is for screen readers alone. |
@@ -242,7 +242,7 @@ The page of one title: the poster, the name, what is known of it. Its children s
 | `title` * | `string` | The name. Up to 300 characters. |
 | `subtitle` | `string` | A second name, the original one. Up to 300 characters. |
 | `facts` | `readonly string[]` | The year, the length, the genres: one line, divided by dots. Up to 12, 80 characters each. |
-| `text` | `string` | The description. Up to 4000 characters. |
+| `text` | `string` | The description. A long one is cut to five lines, with a button to read the rest. Up to 4000 characters. |
 | `image` | `string` | The picture at the left. An address on a host of the manifest. |
 | `shape` | `'poster' \| 'wide' \| 'square'` | Its shape; `poster` unless said. |
 | `back` | `string` | A way back over the name, with this text; `onback` hears it. Up to 200 characters. |

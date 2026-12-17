@@ -8,7 +8,8 @@
 import { createRenderer } from 'svelte/renderer';
 import { follow } from './follow.svelte.js';
 import { log } from './index.js';
-import { NAME_UNITS, OP, ROOT_ID, STRING_UNITS, TEXT_TAGS, VALUE, WIRE_MAGIC, WIRE_VERSION, NAMES } from '../generated/wire.js';
+import { world } from './state.svelte.js';
+import { JSON_UNITS, NAME_UNITS, OP, ROOT_ID, STRING_UNITS, TEXT_TAGS, VALUE, WIRE_MAGIC, WIRE_VERSION, NAMES } from '../generated/wire.js';
 
 /** A batch is closed at this many words (1 MiB of the 2 MiB the page takes) and the rest follows in the next. */
 const FULL = 262_144;
@@ -36,9 +37,10 @@ export class Writer {
     this.#words = grown;
   }
 
-  /** Starts an operation. */
-  op(code, arg, name, id) {
-    if (this.#at >= FULL || (name !== null && this.#names.size >= NAMES && !this.#names.has(name))) this.flush();
+  /** Starts an operation; `more`, the words that will follow it, which go into a batch of their own sooner than
+   *  past `FULL` (a list as JSON may be a megabyte, and a batch is at most two). */
+  op(code, arg, name, id, more = 0) {
+    if ((this.#at > 0 && this.#at + more >= FULL) || (name !== null && this.#names.size >= NAMES && !this.#names.has(name))) this.flush();
     if (!this.#scheduled) {
       this.#scheduled = true;
       queueMicrotask(() => {
@@ -67,8 +69,8 @@ export class Writer {
     this.word(scratch.getUint32(4, true));
   }
 
-  string(text) {
-    const length = Math.min(text.length, STRING_UNITS);
+  string(text, max = STRING_UNITS) {
+    const length = Math.min(text.length, max);
     this.#room(1 + ((length + 1) >>> 1));
     this.#at = writeString(this.#words, this.#at, text, length);
   }
@@ -216,15 +218,18 @@ function writeProp(surface, node, name, value) {
   } else {
     value.stop = follow(value.list, (json) => {
       // Cut, it would not be JSON any more.
-      if (json.length > STRING_UNITS) {
-        log.error(`\`${name}\` of <${node.value}> is left out: ${json.length} characters as JSON, and the player takes ${STRING_UNITS}`);
+      // A player that does not say how long a list it reads takes one text's length: one before the longer lists,
+      // whose reader would stop the whole surface at a longer one.
+      const most = Math.min(JSON_UNITS, world.jsonUnits ?? STRING_UNITS);
+      if (json.length > most) {
+        log.error(`\`${name}\` of <${node.value}> is left out: ${json.length} characters as JSON, and the player takes ${most}`);
         json = '[]';
       }
       if (json === value.json && value.wid === node.wid) return;
       value.json = json;
       value.wid = node.wid;
-      w.op(OP.prop, VALUE.json, name, node.wid);
-      w.string(json);
+      w.op(OP.prop, VALUE.json, name, node.wid, 1 + ((json.length + 1) >>> 1));
+      w.string(json, most);
     });
   }
 }

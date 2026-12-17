@@ -12,6 +12,9 @@ export const world = $state({
   origins: [],
   /** @type {string | undefined} */
   granted: undefined,
+  /** How long a list in a prop the player reads, as JSON; a player before such lists says nothing (one text's length). */
+  /** @type {number | undefined} */
+  jsonUnits: undefined,
 });
 
 /** The words of a key in the viewer's language, `{name}` filled in from `params`. A key with no words is itself. */

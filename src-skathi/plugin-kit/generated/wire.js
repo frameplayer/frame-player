@@ -23,5 +23,6 @@ export const VALUE = {
 export const NAMES = 1024;
 export const NAME_UNITS = 64;
 export const STRING_UNITS = 32768;
+export const JSON_UNITS = 524288;
 /** Tags that hold text: the only ones whose texts are sent. */
 export const TEXT_TAGS = new Set(["fp-text","fp-heading","fp-button"]);

@@ -13,6 +13,7 @@ The documentation is in [docs/](docs/getting-started.md), and on the site at
 - [The API](docs/api.md): everything `@frameplayer/plugin` gives, with what it promises.
 - [What the player does with it](docs/player.md): the network, films, pictures, the limits.
 - [What of Svelte works](docs/svelte.md), and what the build refuses.
+- [Testing](docs/testing.md): a plugin run in `bun test`, its sections pressed, the player pretended.
 - [The command](docs/command.md): `fp-plugin create`, `dev`, `build`, `check`, `validate`, `pack`, `trace`, `catalog`.
 - [Publishing](docs/publishing.md): the package, install links and the catalog.
 - [For an agent](AGENTS.md): what an AI agent may and may not do on an author's behalf.

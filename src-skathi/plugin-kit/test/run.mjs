@@ -103,7 +103,7 @@ export async function start(dir, { host = {}, native = {}, init = {} } = {}) {
   const onmessage = globalThis.onmessage;
   // One process, several plugins: each posts through the one global.
   globalThis.postMessage = postMessage;
-  const started = await plugin.fpStart({ locale: 'en', strings: {}, appVersion: '2.0.0', api: 1, synced: false, capabilities: [], ...init });
+  const started = await plugin.fpStart({ locale: 'en', strings: {}, appVersion: '2.0.0', api: 1, synced: false, capabilities: [], jsonUnits: page.LIMITS.jsonUnits, ...init });
 
   return {
     plugin, built, log, messages, started,

@@ -25,6 +25,8 @@ author is writing for that service under its terms; use `example.com` and its ki
   as printed.
 - The plugin reaches only what its `plugin.json` names. Add a host or a permission only when the code needs it, and give
   each permission a reason a viewer understands; the viewer reads those words before agreeing.
+- Test the plugin with `@frameplayer/plugin/test` ([Testing](docs/testing.md)): it builds the plugin, draws its
+  sections and presses them, with the player and the network pretended. Do not decode the player's messages by hand.
 - Keep the `bun.lock` committed: the catalog rebuilds the release from it with `bun install --frozen-lockfile`, without
   install scripts, and a plugin with dependencies and no `bun.lock` does not pass.
 

@@ -22,6 +22,8 @@ export const LIMITS = {
   depth: 64,
   /** One string: 64 KB of UTF-16. */
   stringUnits: 32_768,
+  /** One list in a prop, as JSON: 1 MB of UTF-16, an `fp-select` of a few thousand episodes. */
+  jsonUnits: 524_288,
   /** All the texts a surface holds, its props' included, in UTF-16 units. */
   textUnits: 4 * 1024 * 1024,
   /** One batch. */
@@ -198,7 +200,7 @@ export const SCHEMA = {
     doc: 'One of several values.',
     props: {
       value: { type: 'string', max: 200, owned: true, doc: 'The `value` of the chosen one.' },
-      choices: { type: 'choices', max: 200, required: true, doc: 'What can be chosen: `{ value, label }` each.' },
+      choices: { type: 'choices', max: 5000, required: true, doc: 'What can be chosen: `{ value, label }` each. A list longer than 30 unfolds with a field to filter it: an episode list goes in whole.' },
       name: { type: 'string', max: 64, doc: 'Its name among the `values` of the form around it.' },
       label: { ...label, required: true, doc: 'What is being chosen.' },
       hidelabel: { type: 'bool', doc: 'The label is for screen readers alone.' },
@@ -327,7 +329,7 @@ export const SCHEMA = {
       title: { type: 'string', max: 300, required: true, doc: 'The name.' },
       subtitle: { type: 'string', max: 300, doc: 'A second name, the original one.' },
       facts: { type: 'strings', max: 12, each: 80, doc: 'The year, the length, the genres: one line, divided by dots.' },
-      text: { type: 'string', max: 4000, doc: 'The description.' },
+      text: { type: 'string', max: 4000, doc: 'The description. A long one is cut to five lines, with a button to read the rest.' },
       image: { type: 'image', doc: 'The picture at the left.' },
       shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },
       back: { ...label, doc: 'A way back over the name, with this text; `onback` hears it.' },

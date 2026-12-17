@@ -83,6 +83,13 @@ export const DOCS: readonly DocPage[] = [
     description: 'Which Svelte 5 features work in a plugin, which the build refuses and what to write instead.',
   },
   {
+    slug: 'testing',
+    file: 'src-skathi/plugin-kit/docs/testing.md',
+    group: 'build',
+    short: 'Testing',
+    description: 'Run a plugin in bun test without the player: draw its sections, press its buttons, answer its requests and read the films it opens.',
+  },
+  {
     slug: 'command',
     file: 'src-skathi/plugin-kit/docs/command.md',
     group: 'ship',

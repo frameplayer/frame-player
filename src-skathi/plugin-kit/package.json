@@ -29,6 +29,10 @@
       "default": "./guest/index.js"
     },
     "./schema": "./generated/schema.js",
+    "./test": {
+      "types": "./types/test.d.ts",
+      "default": "./lib/testing.mjs"
+    },
     "./package.json": "./package.json",
     "./tsconfig.plugin.json": "./tsconfig.plugin.json",
     "./create": "./lib/create.mjs"

@@ -117,7 +117,7 @@ export interface FpElements {
   'fp-select': {
     /** The `value` of the chosen one. (Up to 200 characters.) */
     value?: string | null;
-    /** What can be chosen: `{ value, label }` each. (Up to 200.) */
+    /** What can be chosen: `{ value, label }` each. A list longer than 30 unfolds with a field to filter it: an episode list goes in whole. (Up to 5000.) */
     choices: readonly Choice[];
     /** Its name among the `values` of the form around it. (Up to 64 characters.) */
     name?: string | null;
@@ -269,7 +269,7 @@ export interface FpElements {
     subtitle?: string | null;
     /** The year, the length, the genres: one line, divided by dots. (Up to 12, 80 characters each.) */
     facts?: readonly string[] | null;
-    /** The description. (Up to 4000 characters.) */
+    /** The description. A long one is cut to five lines, with a button to read the rest. (Up to 4000 characters.) */
     text?: string | null;
     /** The picture at the left. (An address on a host of the manifest.) */
     image?: string | null;

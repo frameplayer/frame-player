@@ -346,6 +346,17 @@
     width: min(856px, calc(var(--win-w) - 48px));
   }
 
+  /* A large window (full screen on a big display) gives the catalog's sheets three quarters of its width, up to
+     nine posters a row: at 856px they stood as a strip at the top of the screen. From the window at which three
+     quarters pass 856px; `max()` would say the same in one rule, and is avoided in a width that a media query can
+     decide. The plugin's grid counts its columns from the width it is given; the catalog's own grid has its
+     steps (`.cat-grid`). */
+  @media (min-width: 1142px) {
+    .catalog-dialog {
+      width: min(calc(var(--win-w) * 0.75), 1560px);
+    }
+  }
+
   .diag-dialog {
     width: min(500px, calc(var(--win-w) - 48px));
   }

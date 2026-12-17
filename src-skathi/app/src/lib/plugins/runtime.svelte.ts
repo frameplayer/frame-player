@@ -37,6 +37,7 @@ import { seam, type FetchedPackage, type HostFunctions, type NetworkEvent, type 
 import type { Launch, Session } from './session';
 import { noteGone, parsePluginRef, pluginsCameLate, refOf, setActivePlugins } from './sources';
 import { PERMISSIONS, type Level, type Locales, type Manifest, type Permission, type PluginInspection, type PluginRecord } from './types';
+import { LIMITS } from './ui/schema';
 import { stringsOf } from './words';
 
 /**
@@ -997,6 +998,8 @@ async function launch(id: string, apart: boolean): Promise<Launch> {
       synced: may(record, 'storage.synced'),
       capabilities: PERMISSIONS.filter((p) => may(record, p)),
       origins: [...record.origins],
+      // The kit sends a longer list only to a player that says it reads one (`ui/wire.ts`).
+      jsonUnits: LIMITS.jsonUnits,
       ...(origin ? { granted: origin } : {}),
     },
   };

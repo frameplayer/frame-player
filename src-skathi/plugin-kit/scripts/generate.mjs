@@ -135,8 +135,8 @@ function reference() {
     '',
     `One surface holds up to ${LIMITS.nodes.toLocaleString('en')} tags and texts, ${LIMITS.depth} deep, one text up to ${LIMITS.stringUnits.toLocaleString('en')} characters, and`,
     `${LIMITS.textUnits.toLocaleString('en')} characters in all its texts and props together.`,
-    'Over that the player stops drawing the surface and says so. A list in a prop may be as long as one text, written as',
-    'JSON; a longer one is left out, and the plugin’s log says so.',
+    'Over that the player stops drawing the surface and says so. A list in a prop is written as JSON, and may be up to',
+    `${LIMITS.jsonUnits.toLocaleString('en')} characters so; a longer one is left out, and the plugin’s log says so.`,
     '',
   ];
   for (const [name, tag] of Object.entries(SCHEMA)) {
@@ -176,6 +176,7 @@ const files = {
     `// ${NOTE} The format is described in app/src/lib/plugins/ui/wire.ts.\n` +
     ['WIRE_VERSION', 'WIRE_MAGIC', 'ROOT_ID', 'OP', 'VALUE', 'NAMES', 'NAME_UNITS'].map((n) => `export const ${n} = ${json(wire[n])};\n`).join('') +
     `export const STRING_UNITS = ${LIMITS.stringUnits};\n` +
+    `export const JSON_UNITS = ${LIMITS.jsonUnits};\n` +
     `/** Tags that hold text: the only ones whose texts are sent. */\nexport const TEXT_TAGS = new Set(${JSON.stringify(Object.keys(SCHEMA).filter((t) => SCHEMA[t].children === 'text'))});\n`,
   'types/elements.d.ts': elements(),
   'REFERENCE.md': reference(),
