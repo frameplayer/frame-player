@@ -1909,7 +1909,7 @@ export const en = {
   'plugin.perm_sections': 'Sections on the start screen: {n}',
   'plugin.perm_image': 'Works on pictures it has loaded',
   'plugin.perm_browser': 'Opens web pages in your browser when you press its buttons',
-  'plugin.whose': 'A section of the plugin “{name}”',
+  'plugin.whose': 'Plugin “{name}”',
   'plugin.search': 'Search',
   'plugin.loading': 'Loading…',
   'plugin.restarting': 'The plugin stopped. Starting it again…',

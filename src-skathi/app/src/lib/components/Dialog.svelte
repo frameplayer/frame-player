@@ -31,8 +31,9 @@
     /// the picker.
     title: string;
     /// A second line of the head: what the list in the body is, or where it is
-    /// from. A list is the parts of a line, drawn with `Parts`.
-    sub?: string | readonly Part[];
+    /// from. A list is the parts of a line, drawn with `Parts`; a snippet is a
+    /// line its caller draws (a plugin's section: its glyph, its name, a spinner).
+    sub?: string | readonly Part[] | Snippet;
     label?: string;
     /// Sheet geometry. `settings` is the default width. `split` is a frame
     /// alone: no head and nothing that scrolls, two columns the caller fills
@@ -57,8 +58,9 @@
     closeDisabled?: boolean;
     onclose: () => void;
     children: Snippet;
-    /// What stands between the head and the part that scrolls, always in sight.
-    bar?: Snippet;
+    /// What stands in the head between the title and the ×, always in sight: a
+    /// plugin's search field. The title is cut short before it narrows.
+    tools?: Snippet;
     /// The dialog's actions, under the part that scrolls: secondary ones left,
     /// `.dlg-space`, then the primary one.
     footer?: Snippet;
@@ -76,7 +78,7 @@
     peek = false,
     onclose,
     children,
-    bar,
+    tools,
     footer,
   }: Props = $props();
 
@@ -192,12 +194,15 @@
       <div class="settings-head">
         <div class="settings-heads">
           <div class="settings-title">{title}</div>
-          {#if typeof sub === 'string'}
+          {#if typeof sub === 'function'}
+            <div class="settings-sub">{@render sub()}</div>
+          {:else if typeof sub === 'string'}
             {#if sub}<div class="settings-sub">{sub}</div>{/if}
           {:else if sub && parts(...sub).length}
             <div class="settings-sub"><Parts line={sub} wrap /></div>
           {/if}
         </div>
+        {#if tools}<div class="settings-tools">{@render tools()}</div>{/if}
         <button
           class="settings-close"
           data-tip={t('set.close')}
@@ -208,7 +213,6 @@
           <svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 0l10 10M10 0L0 10"/></svg>
         </button>
       </div>
-      {#if bar}<div class="settings-bar">{@render bar()}</div>{/if}
       <div class="settings-body" class:scrollable class:footed={!!footer} onfocusin={keepFocusInView}>
         {@render children()}
         <!-- The body is the scroll container, so this belongs here rather than
@@ -402,10 +406,6 @@
       padding: 6px 8px 4px 16px;
     }
 
-    .plain .settings-bar {
-      padding: 2px 16px 6px;
-    }
-
     .plain .settings-body {
       padding: 2px 16px 10px;
     }
@@ -419,9 +419,11 @@
     }
   }
 
-  .settings-bar {
-    flex: none;
-    padding: 4px 20px 10px;
+  /* As wide as it may be up to 280px, and no narrower than a field that still shows a word. */
+  .settings-tools {
+    flex: 0 1 280px;
+    min-width: 150px;
+    display: flex;
   }
 
   /* The scrollbar is drawn over the padding and takes no width of its own. */

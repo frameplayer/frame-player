@@ -1799,7 +1799,7 @@ export const zh = {
   'plugin.perm_sections': '开始界面上的栏目：{n} 个',
   'plugin.perm_image': '处理它已加载的图片',
   'plugin.perm_browser': '在你按下它的按钮时，在浏览器中打开网页',
-  'plugin.whose': '插件“{name}”的栏目',
+  'plugin.whose': '插件“{name}”',
   'plugin.search': '搜索',
   'plugin.loading': '正在加载…',
   'plugin.restarting': '插件已停止。正在重新启动…',
