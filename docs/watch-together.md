@@ -453,7 +453,7 @@ in a host-only room a guest's queue decided the evening.
   members moving on to the same next episode publish the same film, which the
   others' players recognise as one (`sameContent`).
 
-## A link that cannot be opened
+## A link that cannot be opened (version 1)
 
 A room watching a web page that only yt-dlp can read sent a member without
 yt-dlp to mpv anyway, which failed with nothing said: the member sat at
