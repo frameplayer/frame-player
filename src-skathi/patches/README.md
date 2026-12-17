@@ -109,7 +109,7 @@ reserved OBU put in front of every packet. A file the graphics hardware decodes 
 
 Drop it when FFmpeg's own wrapper follows `skip_frame` (not in its master at the time of writing).
 
-The macOS build links libplacebo (7.398) and MoltenVK. `scripts/build-macos-libs.sh --v2`
+The macOS build links libplacebo (7.398) and MoltenVK. `scripts/build-macos-libs-v2.sh`
 (`scripts/build-macos-libs-v2.sh`) builds this libmpv and its whole closure from pinned
 sources into `src-skathi/lib`, applying `mpv-vulkan-render-api.diff` to the mpv commit
 above and `mpv-vtsuperres.diff` after it, `libplacebo-import-driver-props.diff` to

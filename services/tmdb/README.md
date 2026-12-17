@@ -11,6 +11,9 @@ FP_TMDB_KEY=… TMDB_ADDR=:9000 go run ./services/tmdb
 go test -race frameplayer/tmdb/...
 ```
 
+The same proxy as a Cloudflare Worker is in [`../cloudflare`](../cloudflare/README.md);
+this one is for running your own.
+
 ## Why it exists
 
 Three reasons, and the key is the least of them.

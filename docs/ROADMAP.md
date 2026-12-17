@@ -122,6 +122,160 @@ it (a release with 24 seeders that would not download at all) was a
 dead tracker announce, not a slow swarm — see the tracker section of
 `torrents.md` and `vendor/README.md`.
 
+### 40. Our own libmpv: direct bindings and a patch stack
+
+Each item would replace a workaround the player carries today. **Step back
+from a cache of frames already shown**, with no seek and no reversal buffer. **A
+step that mpv queues instead of dropping** during an exact seek. **The hardware
+decoder given back at a keyframe** during playback, instead of a resume that
+costs up to 1.6 s. **An event when the reversal buffer overflows.** **Several
+properties set in one frame**, which would retire `zoompan.lua`. **Hover
+previews decoded inside libmpv**, in playback's own colour. **The keyframe
+index as a property.** **An event per presented frame.**
+
+It starts with something that needs no mpv build: replacing `libmpv-wrapper`
+with direct bindings, which retires both crash rules at the top of
+[architecture.md](architecture.md). Windows needs a libmpv build of our own
+before any patch reaches it. Each patch, its cost, the build and the order are
+in [mpv-patches.md](mpv-patches.md).
+
+### 41. Clips from the A–B loop
+
+The loop already marks a stretch of the film; saving it is the missing half. Two
+kinds, because they are different jobs. **Without re-encoding** is instant and
+keeps the original picture, but can only start on a keyframe, so the viewer is
+told where it will really start. **For sharing** re-encodes to a small file that
+a messenger plays, cut to the exact frame, with the chosen audio track and, if
+asked, the subtitles burned in. Open: which encoder ships (what the bundled
+FFmpeg builds carry, what their licences ask, and the hardware encoders), and
+what a file still being downloaded may offer: only a stretch that is already
+whole on the disk.
+
+### 42. AnimeJaNai upscaling
+
+A mode above "Anime" in the upscaling panel (item 38), for a strong graphics
+card. Unlike ArtCNN and Anime4K these are ONNX models and not mpv shaders: they
+need an inference engine inside the filter chain. The project runs them with
+TensorRT on NVIDIA and DirectML on AMD and Intel, on Windows and Linux; its own
+minimum for 1080p to 4K is an RTX 3060 for the lightest profile. So the engine
+and the models are a download on request, never part of the installer.
+
+**The licence comes first.** The project's repository is CC BY-NC-SA 4.0
+(checked December 2026): no commercial use, derivatives under the same terms.
+That does not fit inside a GPL-3.0 application, so the models cannot ship with
+it. What is left to find out is whether their author agrees to other terms, and
+failing that, whether the player may only run a model the viewer downloaded from
+the author. Then: whether the frames can stay on the graphics card, how it meets
+HDR and the renderer of version 2, and whether macOS has a way at all (Core ML).
+
+### 43. Choosing the video track
+
+A file can carry several pictures: SDR and HDR, two cuts, a camera angle. The
+player counts video tracks and offers no choice. A menu that exists only when
+there is more than one, with resolution, codec and range in the row, cover art
+left out, and the choice remembered the way the audio choice is. Everything that
+was worked out for the old picture follows the switch: the previews, the crop,
+the upscaler, and what casting says the television will get.
+
+### 44. Frames and clips in folders
+
+Saved frames all land in one `Frame Player` folder in Pictures. An option, off by
+default, puts them, and the clips of item 41, in a folder per series or film, and
+per season under it. The name comes from the same release-name parsing the rest
+of the player uses, and a file it cannot name stays in the common folder. A file
+under a private root keeps the plain folder: a folder named after a film is a
+record of having watched it.
+
+### 45. Retiming subtitles by what is heard
+
+Delay and the frame-rate stretch exist, and both ask for a number. The viewer
+knows something else: which line is being said now. Pick a line from a short list
+around the current moment, press "this is now", and the delay is what follows
+from it. A second mark, far enough from the first, gives the delay and the
+stretch together, which is what a drifting subtitle needs. Text tracks first; for
+image tracks, where there are times but no words, the list can only show times.
+Remembered for the file, undone in one press, and never written into the
+subtitle file itself.
+
+### 46. Skipping the intro and the ending without chapters
+
+The skip button (item 7) appears only when a chapter is named as an intro or as
+credits, and most series carry no chapters at all. What every episode of a
+season shares is the same theme music, so compare the sound: an audio
+fingerprint (Chromaprint, the method Jellyfin's Intro Skipper and the
+fingerprint scripts for mpv use) of the first ~10 minutes and the last ~5–8
+minutes of this episode against a neighbour from the playlist or the folder.
+The longest common stretch over ~20 s at the start is the intro, at the end the
+ending; both feed the existing button and its kinds, which do not change. No
+model and no network. Estimated cost, not measured: a second or three of one
+core for two episodes, done in the background while the opening plays, through
+the same FFmpeg sidecar as the previews, and fingerprints of tens of kilobytes
+cached per file. Measure that first, on real seasons.
+
+What it cannot do: a film, a first episode with no neighbour, a cold open that
+moves the theme, an opening that changes mid-season. **Torrents** are the hard
+case: sound is interleaved with picture, so fingerprinting the next episode means
+downloading its first ten minutes whole, hundreds of megabytes competing with
+the episode playing. Only an episode already complete on the disk is compared.
+Open: Chromaprint inside the bundled FFmpeg or a library of our own, and its
+licence against what the notices already carry.
+
+### 47. Skip times from TheIntroDB and AniSkip
+
+Community databases of intro, recap, credits and preview times: TheIntroDB for
+series and films by TMDB id (what Infuse reads), AniSkip for anime openings and
+endings. Nearly free to run, and the only way to cover a film's credits without
+analysis. The cost is privacy: the request tells an outside service what is being
+watched, at the moment it is watched. So it is a setting, off by default, asked
+only for a file the catalog (item 33) already identified, never for one under a
+private root, and through the same proxy discipline as the catalog. A new kind of
+request leaving the machine, so it is a new enforcement point in
+[rules/sources-and-privacy](rules/sources-and-privacy.md) before it is code.
+Behind item 46: local detection first, the database where it has nothing.
+### 48. A slow torrent member is not sent where they have nothing
+
+In a room, a member whose torrent downloads slower than the room plays is
+corrected like anybody else: when they fall more than two seconds behind, the
+reconciler seeks them to the room's position. On a torrent that position is
+usually a stretch they have not downloaded, so the seek lands on a hole, the
+player stalls on it, the room waits for them (or plays on without them, once
+45 s pass with nothing arriving), and the next correction sends them further
+ahead into another hole. The buffer map (`torrent.buffered`) already says what
+has arrived; the reconciler does not read it. It says it in bytes, not in time:
+on a variable-bitrate file a position read proportionally can look covered
+while its bytes are missing, so the guard needs a time-to-byte mapping (the
+demuxer's index, or mpv's `demuxer-cache-state` ranges) or has to be a
+best-effort margin.
+
+The plan: never seek a torrent member into a region their map does not cover.
+What to do instead is the open question, with three candidates — **catch up by
+speed** (play what they have, slightly fast, until the room's position is
+inside downloaded data; cheap, but can take minutes and the room watches
+somebody permanently behind), **wait** (hold them where their data ends, let
+the piece priority follow the room's position, and seek once it has arrived;
+needs the piece priority to be told about a position nobody is playing yet),
+or **rejoin at the nearest downloaded point** (seek to the furthest downloaded
+moment before the room's position and say how far behind they are). Which one
+reads as watching *together* has to be tried with a real slow swarm and real
+people. Where this lives: `reconcile()` in `src/lib/sync/apply.svelte.ts`, the
+buffer map in `src/lib/torrent/state.svelte.ts`, piece priority in
+`docs/torrents.md`.
+
+### 49. Disc menus and `.iso` images
+
+mpv 0.42 plays a disc image directly and navigates DVD-Video, Blu-ray HDMV and
+BD-J menus. None of it reaches a viewer by itself here, because the menu is drawn
+by mpv *under* the interface: a click or an arrow key lands on the HTML on top
+and never reaches mpv's disc navigation. The work is to forward them while a
+menu is up (mpv reports it) — pointer position mapped into the video's
+coordinates, Enter and the arrows, and the chrome getting out of the way — plus
+`.iso` in the open dialog and the file associations, and the title, chapters
+and seekbar behaving on a source whose "file" is a disc. **Licensing decides the
+scope before any code**: our libmpv is built with `-Dgpl=false`, libdvdnav is
+GPL and libbluray LGPL, so DVD menus may be out of reach while Blu-ray stays in;
+what each platform's build actually links has to be read from the build, not
+assumed. A pull request of its own, after the libraries are on 0.42.
+
 ## Under consideration
 
 No firm plans. Each of these is either large, dependent on somebody else's
@@ -193,3 +347,31 @@ Frame-exact control, sub-5 ms stepping, perfect color agreement between the
 video and what is drawn over it — at the cost of the hardest native work on both
 platforms. The current architecture does not preclude it, which is the reason it
 can stay on this list rather than being decided now.
+
+### Finding the credits of a film
+
+Low priority. Item 46 needs a second episode to compare with; a film has none.
+What Plex does instead is a trained model over text in the frame, black frames
+and undisclosed other signals. A cheaper version: the last ~15 minutes at one
+frame a second, black frames (as `blackdetect` finds them) plus how much of the
+frame is text, optionally a small text-detection or "credits or not" model of a
+few to tens of megabytes through ONNX. Estimated: 5–15 s of decoding, done ahead
+of time, and the model's weight in the installer. No open model trained for this
+was found, so it would be ours to train; scenes during the credits and credits
+over the film are where it goes wrong. Only ever a button, never an automatic
+skip.
+
+### After the move to Cloudflare Workers
+
+The relay and the TMDB proxy that players use are Workers now
+([`services/cloudflare`](../services/cloudflare/README.md): how it works, what
+differs, what it costs as measured). What is left:
+
+- **The Go services behind the players' addresses** run until the Workers have
+  had a few weeks, since moving back is deleting a route. They stay as the images
+  for anybody running their own.
+- **TMDB's limit is per address**, and a Worker's outgoing addresses are shared
+  with other people's projects. Nothing was throttled in testing; those weeks
+  under real traffic are the test.
+- **Version 2's player names its room in the socket's address** as version 1's
+  now does. Without it everything works, by the slightly dearer way in.

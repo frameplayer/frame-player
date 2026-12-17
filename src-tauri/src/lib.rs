@@ -9,6 +9,7 @@ mod macos_chrome;
 mod macos_menu;
 mod airplay;
 mod airplay_hls;
+mod announce;
 mod audio_meta;
 mod audio_output;
 mod cast;
@@ -23,6 +24,7 @@ mod install_count;
 mod lan_sweep;
 mod libmpv_load;
 mod logs;
+mod mirror;
 mod net_route;
 mod now_playing;
 mod opensubtitles;
@@ -103,6 +105,15 @@ fn is_stream_arg(arg: &str) -> bool {
     })
 }
 
+/// Whether the command line asks for fullscreen: `-f`, `--fullscreen`, or mpv's
+/// own `--fs`. A request to *be* fullscreen, never a toggle — see
+/// `request_fullscreen`.
+fn wants_fullscreen(args: &[String]) -> bool {
+    args.iter()
+        .skip(1)
+        .any(|a| matches!(a.as_str(), "-f" | "--fullscreen" | "--fs"))
+}
+
 /// Buffer for files that arrive before the frontend subscribes to
 /// `OPEN_FILE_EVENT`. Needed because of macOS: Finder does not put the path in
 /// argv, it sends an Apple Event (`RunEvent::Opened`), and that arrives before
@@ -115,9 +126,19 @@ struct PendingOpen {
     /// argv files are handed out exactly once — otherwise a second drain (on
     /// window focus, say) would reopen the startup file on Windows.
     argv_taken: AtomicBool,
+    /// Fullscreen was asked for and the frontend has not taken the request yet:
+    /// this process's own argv to begin with, a second launch's after that.
+    fullscreen: AtomicBool,
 }
 
 impl PendingOpen {
+    fn from_args(args: &[String]) -> Self {
+        Self {
+            fullscreen: AtomicBool::new(wants_fullscreen(args)),
+            ..Self::default()
+        }
+    }
+
     fn take(&self) -> Vec<String> {
         std::mem::take(&mut *self.paths.lock().unwrap_or_else(|p| p.into_inner()))
     }
@@ -144,6 +165,24 @@ fn deliver_files(app: &tauri::AppHandle, paths: Vec<String>) {
     if state.ready.load(Ordering::SeqCst) {
         let _ = app.emit(OPEN_FILE_EVENT, ());
     }
+}
+
+/// A second launch asked for fullscreen. The same buffer-then-signal road as
+/// the files: the window may still be starting when the second process runs.
+/// Called *before* `deliver_files`, so the drain its event causes finds both.
+fn request_fullscreen(app: &tauri::AppHandle) {
+    let state = app.state::<PendingOpen>();
+    state.fullscreen.store(true, Ordering::SeqCst);
+    if state.ready.load(Ordering::SeqCst) {
+        let _ = app.emit(OPEN_FILE_EVENT, ());
+    }
+}
+
+/// Take the fullscreen request, once: a later drain must not put a viewer back
+/// into the fullscreen they left.
+#[tauri::command]
+fn take_fullscreen_request(state: tauri::State<'_, PendingOpen>) -> bool {
+    state.fullscreen.swap(false, Ordering::SeqCst)
 }
 
 /// Take whatever accumulated. Called at startup, on the signal and on window focus.
@@ -173,7 +212,7 @@ fn open_file_ready(app: tauri::AppHandle, state: tauri::State<'_, PendingOpen>) 
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .is_empty();
-    if !empty {
+    if !empty || state.fullscreen.load(Ordering::SeqCst) {
         let _ = app.emit(OPEN_FILE_EVENT, ());
     }
 }
@@ -1015,6 +1054,16 @@ fn create_main_window(app: &tauri::App) {
             // Or an inactive window cannot be dragged and a double click on it
             // lands as a pause — see the ActivationGate rule in window.md.
             .accept_first_mouse(true)
+            // A minimized or hidden window keeps its timers. WebKit otherwise
+            // throttles a page it cannot see and suspends it after a few
+            // minutes, and in a shared room that page is the reconciler, the
+            // readiness report and the clock loop: the room would go on
+            // waiting for — or drifting away from — a viewer who merely
+            // minimized the window. mpv plays on regardless; what stops is
+            // everything that keeps it in step. macOS 14+ (WebKit's policy);
+            // a no-op on Windows, where WebView2 is not told the window was
+            // minimized (wry never sets `IsVisible`).
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
             // Shown from the frontend once it has a black background, with the
             // three-second safety net in `setup` behind it.
             .visible(false);
@@ -1360,6 +1409,9 @@ pub fn run() {
                 let _ = win.unminimize();
                 let _ = win.set_focus();
             }
+            if wants_fullscreen(&args) {
+                request_fullscreen(app);
+            }
             deliver_files(
                 app,
                 pick_file_args(&args, Some(std::path::Path::new(&cwd))),
@@ -1386,7 +1438,7 @@ pub fn run() {
         .plugin(tauri_plugin_libmpv::init())
         .manage(step_engine::StepState::default())
         .manage(thumb_service::ThumbState::default())
-        .manage(PendingOpen::default())
+        .manage(PendingOpen::from_args(&std::env::args().collect::<Vec<_>>()))
         // An Arc rather than the value: the HTTP server's connection tasks
         // outlive any one command call and need a handle of their own.
         .manage(std::sync::Arc::new(torrent::TorrentService::default()))
@@ -1396,6 +1448,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(dlna::DlnaService::default()))
         .invoke_handler(tauri::generate_handler![
             take_pending_files,
+            take_fullscreen_request,
             take_launch_magnet,
             open_file_ready,
             double_click_time,
@@ -1484,6 +1537,13 @@ pub fn run() {
             torrent::torrent_offline_file,
             thumb_service::poster_capture,
             thumb_service::poster_saved,
+            thumb_service::poster_frame_path,
+            thumb_service::poster_from_frame,
+            thumb_service::forget_poster,
+            thumb_service::poster_frame_ready,
+            thumb_service::discard_poster_frame,
+            thumb_service::purge_link_posters,
+            thumb_service::prune_posters,
             torrent::torrent_buffered,
             torrent::torrent_release,
             torrent::torrent_list,
@@ -1522,7 +1582,12 @@ pub fn run() {
             cast::cast_status,
             cast::cast_disconnect,
             catalog::catalog_ready,
+            mirror::mirror_preferred,
             catalog::catalog_config,
+            announce::announce_cached,
+            announce::announce_fetch,
+            announce::announce_media,
+            announce::announce_first_start,
             catalog::catalog_trending,
             catalog::catalog_search,
             catalog::catalog_details,
@@ -1565,6 +1630,8 @@ pub fn run() {
         })
         .setup(|app| {
             let _ = ffmpeg_the_third::init();
+            // A link's frame left by a run that ended while mpv wrote it.
+            thumb_service::sweep_poster_frames(app.handle());
             // The default output device, for the per-device audio offset.
             audio_output::watch(app.handle().clone());
             // Recon only, off by default: see dlna/headless.rs. It has to run inside the
@@ -1625,6 +1692,7 @@ pub fn run() {
             // Before the window, so before the frontend writes mpv.conf: see
             // install_count.rs for why that order is the whole of it.
             install_count::start(app.handle());
+            announce::note_first_start(app.handle());
             create_main_window(app);
             #[cfg(not(target_os = "macos"))]
             create_veil(app);
@@ -1707,6 +1775,20 @@ mod tests {
                 "https://example.com/a.m3u8",
             ]
         );
+    }
+
+    #[test]
+    fn the_fullscreen_flag_is_read_and_is_not_a_file() {
+        for flag in ["-f", "--fullscreen", "--fs"] {
+            assert!(wants_fullscreen(&argv(&[flag])), "{flag}");
+            assert!(wants_fullscreen(&argv(&["film.mkv", flag])), "{flag}");
+            assert!(pick_file_args(&argv(&[flag]), Some(&std::env::temp_dir())).is_empty());
+        }
+        for other in ["f", "-F", "-fs", "/f", "--after-update=1", "https://example.com/?-f"] {
+            assert!(!wants_fullscreen(&argv(&[other])), "{other}");
+        }
+        // The executable's own name is not an argument.
+        assert!(!wants_fullscreen(&["-f".to_string()]));
     }
 
     /// Issue #66: a name relative to the launcher's directory is resolved

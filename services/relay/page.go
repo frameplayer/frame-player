@@ -1,7 +1,7 @@
 // The two pages the relay serves to a browser, and the fonts they are set in.
 //
 // `/j/<code>` is what a viewer's friend actually clicks. It exists because a
-// bare `frameplayer://join/ABC123` cannot be sent through most chat
+// bare `frameplayer://join/ABC123` (or Frame Player 2's `frameplayer2://`) cannot be sent through most chat
 // applications — they linkify `https://` and leave an unknown scheme as text —
 // and because somebody without the player has to land somewhere that says what
 // this is rather than on a browser error.
@@ -27,6 +27,8 @@
 package main
 
 import (
+	_ "embed"
+	"encoding/json"
 	"html/template"
 	"net/http"
 	"strings"
@@ -61,12 +63,9 @@ import (
 // beside this would close that, at the cost of a binary in the repository that
 // has to be kept in step with the master by hand. Not worth it for a page
 // opened once from a chat window.
-const faviconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.2 1.2 21.6 21.6">` +
-	`<path fill="none" stroke="#6366f1" stroke-width="2.4" stroke-linecap="round"` +
-	` d="M3.2 7.6V5.9c0-1.5 1.2-2.7 2.7-2.7h1.7M16.4 3.2h1.7c1.5 0 2.7 1.2 2.7 2.7v1.7` +
-	`M20.8 16.4v1.7c0 1.5-1.2 2.7-2.7 2.7h-1.7M7.6 20.8H5.9c-1.5 0-2.7-1.2-2.7-2.7v-1.7"/>` +
-	`<path fill="#6366f1" stroke="#6366f1" stroke-width="1.6" stroke-linejoin="round"` +
-	` d="M10 9v6l5.4-3z"/></svg>`
+//
+//go:embed favicon.svg
+var faviconSVG string
 
 func (s *server) serveFavicon(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml")
@@ -83,14 +82,14 @@ func (s *server) serveFavicon(w http.ResponseWriter, _ *http.Request) {
 // the thing it holds.
 type pageText struct {
 	Lang string
-	/// The product name, with the space that must never break. Data rather than
-	/// markup because the template is a raw string literal, where `\u00a0` is
-	/// six characters and not a space at all.
-	Brand    string
-	Title    string
-	Sub      string
-	CodeCap  string
-	Open     string
+	// The product name, with the space that must never break.
+	Brand   string
+	Title   string
+	Sub     string
+	CodeCap string
+	Open    string
+	// The button for Frame Player 2, which has a scheme of its own.
+	Open2    string
 	Manual   string
 	NoPlayer string
 	Get      string
@@ -100,38 +99,28 @@ type pageText struct {
 	GoneSub   string
 }
 
-var textRU = pageText{
-	Lang:    "ru",
-	Brand:   "Frame\u00a0Player",
-	Title:   "Смотрим вместе",
-	Sub:     "Один фильм, одна позиция, общие паузы.",
-	CodeCap: "Код комнаты",
-	// `\u00a0` rather than a literal non-breaking space, which is invisible in
-	// the source and reads as an ordinary one to whoever edits it next. A product
-	// name split across two lines is the one break worth forbidding outright;
-	// everything else is left to `text-wrap: balance`.
-	Open:      "Открыть в Frame\u00a0Player",
-	Manual:    "Или введите код в плеере — «Смотреть вместе».",
-	NoPlayer:  "Ещё нет плеера?",
-	Get:       "Скачать Frame\u00a0Player",
-	Privacy:   "Через сервер идёт только позиция и пауза — не видео.",
-	GoneTitle: "Комната закрыта",
-	GoneSub:   "Комната живёт, пока в ней кто-то есть. Попросите новую ссылку.",
-}
+// The words are in page.json, beside the page itself, because the Worker relay
+// (`services/cloudflare/relay`) serves the same page from the same two files.
+//
+// `\u00a0` is written out there rather than typed: a literal non-breaking space
+// is invisible in the source and reads as an ordinary one to whoever edits it
+// next. A product name split across two lines is the one break worth forbidding
+// outright; everything else is left to `text-wrap: balance`.
+//
+//go:embed page.json
+var pageJSON []byte
 
-var textEN = pageText{
-	Lang:      "en",
-	Brand:     "Frame\u00a0Player",
-	Title:     "Watch together",
-	Sub:       "One film, one position, the same pauses.",
-	CodeCap:   "Room code",
-	Open:      "Open in Frame\u00a0Player",
-	Manual:    "Or open the player and choose “Watch together”.",
-	NoPlayer:  "Don’t have it yet?",
-	Get:       "Get Frame\u00a0Player",
-	Privacy:   "Only the position and pause travel through the server — never the video.",
-	GoneTitle: "This room has ended",
-	GoneSub:   "A room exists only while somebody is in it. Ask for a new link.",
+//go:embed page.html
+var pageHTML string
+
+var textRU, textEN = loadPageTexts()
+
+func loadPageTexts() (ru, en pageText) {
+	var all struct{ RU, EN pageText }
+	if err := json.Unmarshal(pageJSON, &all); err != nil {
+		panic("relay: page.json: " + err.Error())
+	}
+	return all.RU, all.EN
 }
 
 // The language to answer in, from `Accept-Language`.
@@ -177,179 +166,43 @@ func (s *server) downloadFor(ua string) string {
 	return s.cfg.DownloadPage
 }
 
+// One way to open the room: a player's scheme and its button's words.
+//
+// `Href` is a `template.URL`: html/template lets through a scheme it does not
+// know only when the scheme is written in the template itself, and replaces a
+// value naming one with `#ZgotmplZ`. Marking it safe is sound here because the
+// scheme is one of two constants and the code has been through
+// `wire.NormalizeCode`, which leaves six characters of the code alphabet.
+type openLink struct {
+	Href  template.URL
+	Label string
+}
+
+// The two players, each with its own scheme: `frameplayer://` is version 1's,
+// `frameplayer2://` version 2's, and neither opens the other. An invitation
+// version 2 copies carries `?v=2`; the player that made the link is offered
+// first, as the filled button, and the other under it. A link without the
+// parameter is version 1's, as every link was before.
+func openLinks(t pageText, code, version string) (first, second openLink) {
+	v1 := openLink{Href: template.URL("frameplayer://join/" + code), Label: t.Open}
+	v2 := openLink{Href: template.URL("frameplayer2://join/" + code), Label: t.Open2}
+	if version == "2" {
+		return v2, v1
+	}
+	return v1, v2
+}
+
 type joinPageData struct {
 	pageText
-	Code     string
-	Download string
+	Code string
+	// The player that made the link, then the other one.
+	First, Second openLink
+	Download      string
 	// The code is well-formed but no room answers to it.
 	Gone bool
 }
 
-var joinPage = template.Must(template.New("join").Parse(`<!doctype html>
-<html lang="{{.Lang}}"><head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<meta name="color-scheme" content="dark">
-<title>{{.Code}} · {{.Brand}}</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@300..900&display=swap">
-<style>
-  * { box-sizing: border-box }
-  /* **The page centres itself inside an element of its own, and body is left an
-     ordinary block.**
-
-     Browser extensions append to document.body — Comet adds an empty
-     browser-mcp-container element at the end of it, and others do the same.
-     While body was the grid container, that injected node became a *second grid
-     item*: the grid grew a second implicit row and place-items centred the
-     content in the upper half instead of in the page. Measured by reproducing
-     the injection locally, the block moved from 246-556 to 139-449 — a jump of
-     107 px upward, which is exactly what was reported.
-
-     A wrapper we own is the fix rather than a workaround: anything appended to
-     body now lands after our box in normal flow and cannot reach our layout at
-     all. Flex rather than grid inside it for the same reason one level down — a
-     stray sibling in a centred row costs nothing vertically, where in a grid it
-     becomes a row. Two cheap defences at the two places something can be
-     injected, and the second is what keeps a future edit that drops the wrapper
-     from silently bringing the bug back. */
-  body {
-    margin: 0;
-    background: #101016;
-    color: #e8e8ec;
-    font: 400 15px/1.55 'Rubik', -apple-system, 'Segoe UI', system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
-  }
-  .page {
-    /* svh, not vh — and the plain vh above it is what older browsers get.
-       On a phone 100vh is the *large* viewport: the height the page would have
-       once the address bar has scrolled away. At load, while the bar is still
-       showing, content centred in it sits lower than the middle of what can
-       actually be seen, and rises as the bar collapses. That is the one
-       mechanism that matches "it starts nearer the centre and then jumps up",
-       and svh — the small viewport, with the bar always counted — removes it by
-       centring in the area that is visible the whole time.
-
-       Measured on desktop, live and local, at 430x800: the webfont swap moves
-       the top edge by 0 px and the block height by 1-2 px, so the font is not
-       the cause and font-display was left alone.
-
-       (No backticks anywhere in this file's CSS: the template is a raw string
-       literal and one would end it. This is the second time.) */
-    min-height: 100vh;
-    min-height: 100svh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-  }
-  main { width: 100%; max-width: 340px; text-align: center }
-  /* Every run of prose here is two or three lines in a fixed column, which is
-     exactly the case text-wrap balance is for: without it each paragraph ended
-     with a single word alone on its last line. Progressive enhancement — a
-     browser that does not know the property lays the text out as before.
-     (No backticks in this file's CSS: the template is a raw string literal and
-     one would end it.) */
-  h1, p { text-wrap: balance }
-  h1 { font-size: 19px; font-weight: 500; margin: 0 0 6px; letter-spacing: .01em }
-  p { margin: 0; color: #9a9aa6; font-size: 13.5px }
-  .lead { color: #b9b9c3 }
-
-  /* The code and the button are one block, joined edge to edge with the corners
-     between them squared off. Apart, the box was a full-column container around
-     six characters and its width looked arbitrary — nothing explained why it was
-     that wide. Fused with the button the width belongs to the *block*, and the
-     box reads as the button's own label rather than as a panel that happens to
-     sit above it.
-
-     The bottom border goes with the gap: a hairline resting on a solid indigo
-     button reads as a seam rather than as an edge. */
-  .codebox {
-    margin: 22px 0 0;
-    padding: 13px 16px 15px;
-    border: 1px solid rgba(255, 255, 255, .09);
-    border-bottom: none;
-    border-radius: 14px 14px 0 0;
-    background: rgba(255, 255, 255, .035);
-  }
-  .cap {
-    font-size: 11px; font-weight: 500; text-transform: uppercase;
-    letter-spacing: .11em; color: #7a7a88;
-  }
-  /* Monospaced and tracked out for the reason the player sets them that way: a
-     code is read aloud and typed back, and that is where 0/O and 1/l go wrong.
-     The tracking adds a trailing gap the box would otherwise centre against, so
-     the same amount is padded back on the left. */
-  .code {
-    margin-top: 7px;
-    font: 600 31px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    letter-spacing: .14em; padding-left: .14em; color: #e8e8ec;
-  }
-
-  .go {
-    display: block; padding: 11px 18px; border: 0;
-    /* The outer corners keep the block's radius; the two that meet the box
-       above are square, which is what makes the pair one shape. */
-    border-radius: 0 0 14px 14px;
-    background: #6366f1; color: #fff; font: inherit; font-weight: 500;
-    text-decoration: none; transition: background .15s ease;
-  }
-  .go:hover { background: #818cf8 }
-  .sub { margin-top: 13px; font-size: 12.5px }
-  /* The first line under the block stands as far from it as the block stands
-     from the text above — otherwise the prose crowds a shape that is now twice
-     as tall as it used to be. The paragraphs after it keep their own tighter
-     rhythm, which is what separates "a note about the block" from the run of
-     small print below. */
-  .go + .sub { margin-top: 22px }
-  .get { color: #c7cbff; text-decoration: none; border-bottom: 1px solid rgba(199, 203, 255, .35) }
-  .get:hover { border-bottom-color: #c7cbff }
-  .foot { margin-top: 22px; font-size: 11.5px; color: #64646f }
-  /* Spent rather than absent: muted, and without the box and button that make a
-     live code look pressable. */
-  .gone-code {
-    margin-top: 20px;
-    font: 500 17px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    letter-spacing: .14em; padding-left: .14em; color: #56565f;
-  }
-</style>
-</head><body><div class="page"><main>
-{{if .Gone}}
-  <h1>{{.GoneTitle}}</h1>
-  <p class="lead">{{.GoneSub}}</p>
-  <!-- The code is still shown, small and spent: it is how somebody checks they
-       clicked the link they meant to, and it makes the page an answer about
-       *this* invitation rather than a generic error. -->
-  <div class="gone-code">{{.Code}}</div>
-{{else}}
-  <h1>{{.Title}}</h1>
-  <p class="lead">{{.Sub}}</p>
-
-  <!-- The caption and the code are one block, because on the page they are one
-       thing. They used to be two siblings with the caption's gap below it three
-       times the gap above — so it read as the tail of the sentence overhead
-       rather than as the label of the six characters under it. Grouping them is
-       what fixes that rather than a smaller margin: a box says "these belong
-       together" in a way spacing has to be re-tuned to keep saying. -->
-  <div class="codebox">
-    <div class="cap">{{.CodeCap}}</div>
-    <div class="code">{{.Code}}</div>
-  </div>
-
-  <a class="go" href="frameplayer://join/{{.Code}}">{{.Open}}</a>
-  <p class="sub">{{.Manual}}</p>
-{{end}}
-
-  {{if .Download}}
-    <p class="sub">{{.NoPlayer}} <a class="get" href="{{.Download}}" target="_blank" rel="noopener">{{.Get}}</a></p>
-  {{end}}
-
-  {{if not .Gone}}<p class="foot">{{.Privacy}}</p>{{end}}
-</main></div></body></html>
-`))
+var joinPage = template.Must(template.New("join").Parse(pageHTML))
 
 func (s *server) serveJoinPage(w http.ResponseWriter, r *http.Request) {
 	code := wire.NormalizeCode(r.PathValue("code"))
@@ -383,9 +236,13 @@ func (s *server) serveJoinPage(w http.ResponseWriter, r *http.Request) {
 	// The page varies by language, so a shared cache must not hand a Russian
 	// copy to an English reader.
 	w.Header().Set("Vary", "Accept-Language, User-Agent")
+	text := pageTextFor(r.Header.Get("Accept-Language"))
+	first, second := openLinks(text, code, r.URL.Query().Get("v"))
 	_ = joinPage.Execute(w, joinPageData{
-		pageText: pageTextFor(r.Header.Get("Accept-Language")),
+		pageText: text,
 		Code:     code,
+		First:    first,
+		Second:   second,
 		Download: s.downloadFor(r.Header.Get("User-Agent")),
 		Gone:     gone,
 	})

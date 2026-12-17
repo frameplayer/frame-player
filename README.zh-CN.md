@@ -13,12 +13,14 @@
   <a href="https://github.com/frameplayer/frame-player/releases/latest"><img src="https://img.shields.io/github/v/release/frameplayer/frame-player?label=release&color=6366f1" alt="最新版本"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-6366f1" alt="Windows 和 macOS">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/frameplayer/frame-player?color=6366f1" alt="许可证：GPL-3.0"></a>
+  <a href="https://frameplayer.app/zh/support"><img src="https://img.shields.io/badge/support-%E2%9D%A4-6366f1" alt="支持这个项目"></a>
 </p>
 
 <p align="center">
   <a href="https://frameplayer.app"><b>官网</b></a> ·
   <a href="https://github.com/frameplayer/frame-player/releases/latest"><b>下载</b></a> ·
-  <a href="https://frameplayer.app/updates">更新日志</a>
+  <a href="https://frameplayer.app/updates">更新日志</a> ·
+  <a href="https://frameplayer.app/zh/support">♥ 支持</a>
 </p>
 
 <p align="center">
@@ -49,6 +51,7 @@ HTML。正因如此，它才能是一个真正的界面，而不是 OSC 脚本�
 - [构建](#构建)：[Windows](#windows-1) · [macOS](#macos-1) · [测试](#测试)
 - [项目结构](#项目结构)
 - [发布](#发布)
+- [赞助者](#赞助者)
 - [许可证](#许可证)
 
 ## 亮点
@@ -162,6 +165,7 @@ brew install --cask risenxxx/tap/frame-player
 
 - Windows 上支持文件关联、单实例、媒体键和任务栏进度；macOS 上支持通过 Apple Event 打开文件，以及原生菜单栏。
 - **自动更新**：安装包经过签名；播放器在启动时以及之后每 6 小时检查一次更新清单，并提供一键更新，更新后会在同一位置重新打开当前视频。
+- **新闻与邀请**：偶尔在标题栏或开始界面显示一条来自项目的简短消息（例如邀请你试用新版本），绝不会覆盖在影片上。播放器在启动时以及之后每 6 小时从更新服务器读取一个经过签名的文件，不携带任何能识别本次安装的信息；在*设置 → 常规 → 新闻与邀请*中可以关闭，关闭后不会再发出任何请求。
 
 ## 一起看
 
@@ -180,9 +184,9 @@ brew install --cask risenxxx/tap/frame-player
 | 本地文件 | 文件本身无法发送，因此房间会显示文件名、时长和资源哈希；打开你自己的副本，播放器就会告诉你它是同一个资源、不同的压制版本，还是另一部影片 |
 | 隐藏文件夹中的文件 | 时间线照常同步，文件名不会离开你的电脑 |
 
-默认**任何人都可以控制播放**，房主可以关闭这一点。只要有成员还在打开文件或缓冲，房间就会自动暂停，并显示正在等谁；始终没有报告状态的成员，45 秒后就不再拖住大家。
+默认**任何人都可以控制播放**，房主可以关闭这一点。只要有成员还在打开文件或缓冲，房间就会自动暂停，并显示正在等谁；下载 45 秒没有任何进展的成员不再拖住大家，房主也可以选择继续等待。房主还可以把房主身份交给其他成员。
 
-**房间服务器**是 [`services/relay/`](services/relay/) 中的一个小型 Go 服务：没有数据库，不向磁盘写入任何内容，最后一个人离开几分钟后，房间就不复存在。构建出的版本指向一个默认实例；它的地址是 **设置 → 常规** 中的一个字段，所以自己运行一个只需改一项设置，无需 fork。部署方法见 [services/relay/README.md](services/relay/README.md)，设计说明见 [docs/watch-together.md](docs/watch-together.md)。
+**房间服务器**是 [`services/relay/`](services/relay/) 中的一个小型 Go 服务：没有数据库，不向磁盘写入任何内容，最后一个人离开几分钟后，房间就不复存在。构建出的版本所指向的默认实例是同一个服务器的 Cloudflare Worker 版本，[`services/cloudflare/`](services/cloudflare/)：房间存在期间以加密形式保存，之后其密钥会被删除。它的地址是 **设置 → 常规** 中的一个字段，所以自己运行一个只需改一项设置，无需 fork。部署方法见 [services/relay/README.md](services/relay/README.md)，设计说明见 [docs/watch-together.md](docs/watch-together.md)。
 
 ## 配置
 
@@ -328,11 +332,23 @@ go run ./services/relay/cmd/probe -room ABC123 -hold 20s     # hold the room, on
 
 ## 发布
 
-把 `src-tauri/tauri.conf.json` 中的版本号提升推送到 `main` 会触发 CI：构建 Windows 和 macOS 产物，用更新密钥签名，连同 `latest.json` 一起上传到 Cloudflare R2，并发布为 GitHub Release。已安装的播放器会自动获取更新。
+把 `src-tauri/tauri.conf.json` 中的版本号提升推送到 `main` 会触发 CI：构建 Windows 和 macOS 产物，用更新密钥签名，发布为 GitHub Release，随后由 Cloudflare R2 上的 `latest.json` 公布，其下载链接指向该 Release。已安装的播放器会自动获取更新。
 
 macOS 应用包及其磁盘映像会在这次运行中使用 Apple Developer ID 签名并完成公证。Windows 安装程序目前还没有代码签名，因此首次运行时仍会显示 SmartScreen 警告，绕过方法见[安装](#安装)。更新签名是另一回事，在两个平台上都始终会校验。
 
 运行的最后一步会把 [Homebrew cask](https://github.com/risenxxx/homebrew-tap) 更新到刚刚发布的版本。之所以放在最后，是因为过期的 tap 只是发出上一个版本，而发布缺失则意味着谁都拿不到产物；一个步骤不应挡在比它更重要的事情前面。cask 指向的是 GitHub Release 中的文件，而不是 R2，因为 R2 只保留最新的五个版本：下载返回 404 比落后一个版本更糟。
+
+## 赞助者
+
+Frame Player 是免费的，并将一直免费：没有付费版，没有广告。这些人帮助它保持如此：
+
+<p>
+  <a href="https://github.com/ikcv" title="akbr"><img src="https://github.com/ikcv.png?size=128" width="64" height="64" alt="akbr"></a>
+</p>
+
+[akbr](https://github.com/ikcv)
+
+如果这个播放器帮到了你，欢迎[支持它](https://frameplayer.app/zh/support)，你的名字也会出现在这里。
 
 ## 许可证
 

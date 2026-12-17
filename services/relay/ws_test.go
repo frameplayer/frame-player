@@ -581,23 +581,6 @@ func TestTheTabIcon(t *testing.T) {
 	}
 }
 
-// The invitation page's markup and CSS live in a raw string literal, and a
-// backtick anywhere inside one ends it. That has broken the build three times
-// while writing comments about CSS, where backticks around property names are
-// the natural way to write. The compiler catches it, but only after the fact and
-// with an error pointing at whatever line the string now runs into; this says
-// what actually happened.
-func TestTheTemplateHasNoBackticks(t *testing.T) {
-	s, _ := startRelay(t, nil)
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/j/ABC123", nil)
-	req.SetPathValue("code", "ABC123")
-	s.serveJoinPage(rec, req)
-	if strings.Contains(rec.Body.String(), "`") {
-		t.Error("a backtick reached the rendered page — the raw string literal it lives in cannot contain one")
-	}
-}
-
 // What made the page jump in a browser that injects into the document: an
 // element appended to body became a second grid item, the grid grew a row, and
 // the centred content moved into the upper half.
@@ -620,5 +603,45 @@ func TestExtensionsCannotReachTheLayout(t *testing.T) {
 		if strings.Contains(body, laid) {
 			t.Error("body is a layout container again")
 		}
+	}
+}
+
+// Two players, two schemes: the page offers both, and the one that made the
+// link (`?v=2` for Frame Player 2) first, as the button. The code is the same.
+func TestTheInvitationOffersBothPlayersTheLinksOwnFirst(t *testing.T) {
+	s, _ := startRelay(t, nil)
+	withRoom(t, s, "ABC123")
+	render := func(query string) string {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/j/ABC123"+query, nil)
+		req.SetPathValue("code", "ABC123")
+		req.Header.Set("Accept-Language", "en")
+		s.serveJoinPage(rec, req)
+		return rec.Body.String()
+	}
+	button := func(page string) string {
+		const open = `<a class="go" href="`
+		i := strings.Index(page, open)
+		if i < 0 {
+			return ""
+		}
+		rest := page[i+len(open):]
+		return rest[:strings.Index(rest, `"`)]
+	}
+	for _, c := range []struct{ query, first, second string }{
+		{"", "frameplayer://join/ABC123", "frameplayer2://join/ABC123"},
+		{"?v=1", "frameplayer://join/ABC123", "frameplayer2://join/ABC123"},
+		{"?v=2", "frameplayer2://join/ABC123", "frameplayer://join/ABC123"},
+	} {
+		page := render(c.query)
+		if got := button(page); got != c.first {
+			t.Errorf("%q: the button opens %q, want %q", c.query, got, c.first)
+		}
+		if !strings.Contains(page, `<a class="also" href="`+c.second+`"`) {
+			t.Errorf("%q: the other player (%s) is not offered", c.query, c.second)
+		}
+	}
+	if !strings.Contains(render("?v=2"), "Open in Frame\u00a0Player\u00a02") {
+		t.Error("Frame Player 2's button does not say which player it opens")
 	}
 }

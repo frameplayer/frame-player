@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version 2's macOS library set: `scripts/build-macos-libs.sh --v2` runs this.
+# Version 2's macOS library set; version 1's is scripts/build-macos-libs.sh.
 #
 # Version 2 (src-skathi/) draws through mpv's render API with gpu-next on
 # Vulkan, through MoltenVK, so its libmpv is not version 1's: it is mpv master

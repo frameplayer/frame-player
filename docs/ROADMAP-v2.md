@@ -598,7 +598,7 @@ The Windows package is 148 MB against macOS's 61 MB, and most of the difference 
 | `libmpv-2.dll` (FFmpeg linked in statically) | 48 MB | 20 MB |
 
 The DLLs serve the thumbnail decoder and `ffmpeg.exe` (casting: stream copy, E-AC-3 and `mov_text`, nothing else
-encoded); playback uses the copy inside libmpv. macOS already has one FFmpeg, built by `build-macos-libs.sh --v2` and
+encoded); playback uses the copy inside libmpv. macOS already has one FFmpeg, built by `build-macos-libs-v2.sh` and
 shared by libmpv, the decoder and the tool.
 
 - **The shape:** the Windows libmpv set (`src-skathi/patches/windows-libmpv.txt`) builds FFmpeg as shared DLLs from

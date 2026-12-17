@@ -239,23 +239,31 @@ export function resetDelay(kind: 'sub' | 'audio', base = 0) {
  * to watch the position. B is refused before A — mpv would accept the pair and
  * simply never loop, which looks like the feature is broken rather than like
  * the marks are the wrong way round.
+ *
+ * Both marks are placed by mpv's own `ab-loop`, at the position it is at, and
+ * never from `player.timePos`: mpv arms the loop only if the position is not
+ * past B when B is written, and the mirror is always a little behind. B written
+ * from it lands in the past, and playback runs on out of the segment. What the
+ * mirrors are given here is a placeholder until mpv reports the marks.
  */
 export function cycleAbLoop() {
   if (!player.hasFile) return;
   if (player.loopA === null) {
     const at = player.timePos;
-    void command('set', ['ab-loop-a', String(at)]).catch(() => {});
+    void command('ab-loop', []).catch(() => {});
     player.loopA = at;
     showOsd(t('osd.ab_a', { time: formatTime(at) }));
     return;
   }
   if (player.loopB === null) {
     const at = player.timePos;
-    if (at <= player.loopA) {
+    // A is mpv's exact position and this is a mirror of it, so paused on A the
+    // two may differ by a rounding.
+    if (at - player.loopA < 0.001) {
       showOsd(t('osd.ab_after_a'));
       return;
     }
-    void command('set', ['ab-loop-b', String(at)]).catch(() => {});
+    void command('ab-loop', []).catch(() => {});
     player.loopB = at;
     showOsd(t('osd.ab_on', { time: formatTime(at - player.loopA) }));
     return;

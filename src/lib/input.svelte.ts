@@ -45,6 +45,7 @@ import {
   seekBy,
   seekFraction,
   stepChapter,
+  stepFrame,
   toggleMute,
   togglePause,
 } from './playback.svelte';
@@ -54,13 +55,12 @@ import { scrubBy } from './seek.svelte';
 import { seekSteps } from './seek-steps.svelte';
 import { ADJUST_KEY_STEP, nudgeAdjust, resetAdjust } from './picture-adjust.svelte';
 import { cycleUpscale } from './upscale.svelte';
-import { stepBy } from './step-engine.svelte';
 import { trashCurrentFile } from './trash';
 import { cycleSubs, nudgeDelayHere, nudgeSubScale, toggleSecondSubs, toggleSubs } from './tracks.svelte';
 import { mini, toggleMini, windowPrefs } from './window-prefs.svelte';
 import { isZoomed, panBy, resetZoom, zoomAt } from './zoom.svelte';
 import { zoomStep } from './zoom-step';
-import { SpeedWheel, WheelGesture, speedModHeld, type WheelMode } from './wheel';
+import { SpeedWheel, WheelGesture, speedModHeld, systemInverted, wheelFeel, type WheelFeel, type WheelMode } from './wheel';
 import { IS_MAC } from './platform';
 
 /// Set once from the system rather than guessed: the cast click path waits it
@@ -358,7 +358,7 @@ const WHEEL_AXIS_RESET_MS = 400;
 /// everywhere else — scrolling the queue was changing the volume. One list
 /// here rather than a stopPropagation on each surface, because that is a
 /// list nobody sees until the one surface missing from it is found by hand.
-const WHEEL_SURFACES = '.ctxmenu, .menu, .settings, .settings-backdrop, .overlay';
+const WHEEL_SURFACES = '.ctxmenu, .menu, .settings, .settings-backdrop, .overlay, .post-backdrop, .toast, .room-notice';
 
 /**
  * The gesture is over — fingers lifted off the trackpad, which macOS reports
@@ -384,6 +384,13 @@ function speedWheelAsked(e: WheelEvent): boolean {
   return speedModHeld(e, seekSteps.speedMod);
 }
 
+/// Read per event, not once: a trackpad and a mouse take turns in one session,
+/// and the system turns one around and not the other when a utility runs the
+/// mouse the classic way.
+function feelOf(e: WheelEvent): WheelFeel {
+  return wheelFeel(systemInverted(e as WheelEvent & { webkitDirectionInvertedFromDevice?: unknown }, IS_MAC), seekSteps.wheelPrefs);
+}
+
 function wheelModeAt(target: EventTarget | null): WheelMode {
   const el = target as HTMLElement | null;
   if (el?.closest('.seekwrap')) return 'seek';
@@ -400,9 +407,7 @@ export function onWheel(e: WheelEvent) {
     if (!player.hasFile || !playback.can.speed) return;
     clearTimeout(wheelAxisTimer);
     wheelAxisTimer = setTimeout(() => speedWheel.reset(), WHEEL_AXIS_RESET_MS);
-    // A Shift-held mouse wheel arrives sideways on macOS, so the larger axis.
-    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-    const steps = speedWheel.feed(delta, e.deltaMode, IS_MAC);
+    const steps = speedWheel.feed(e, feelOf(e));
     for (let i = 0; i < Math.abs(steps); i++) stepSpeed(steps > 0 ? 1 : -1);
     return;
   }
@@ -442,7 +447,7 @@ export function onWheel(e: WheelEvent) {
     remote ? { deltaX: 0, deltaY: e.deltaY, deltaMode: e.deltaMode, shiftKey: false } : e,
     remote ? 'volume' : wheelModeAt(e.target),
     seekSteps.wheelStep,
-    IS_MAC,
+    feelOf(e),
     player.hasFile && player.duration > 0,
   );
   if (!r) return;
@@ -486,8 +491,8 @@ export function runAction(id: ActionId) {
     case 'seek_fwd_10': seekBy(seekSteps.long); break;
     case 'seek_start': seekFraction(0); break;
     case 'seek_end': seekFraction(100); break;
-    case 'frame_prev': void stepBy(-1); break;
-    case 'frame_next': void stepBy(1); break;
+    case 'frame_prev': void stepFrame(-1); break;
+    case 'frame_next': void stepFrame(1); break;
     case 'chapter_prev': stepChapter(-1); break;
     case 'chapter_next': stepChapter(1); break;
     case 'playlist_prev': advance(-1); break;
@@ -549,9 +554,10 @@ export function runAction(id: ActionId) {
 /// than becoming a second play/pause. Contextual in the same way Escape is,
 /// and reserved for the same reason.
 function takeOffer(e: KeyboardEvent) {
-  // A focused button already answers to Enter by itself; acting here too
-  // would fire two things at once.
-  if (e.repeat || document.activeElement instanceof HTMLButtonElement) return;
+  // A focused button or link already answers to Enter by itself; acting here
+  // too would fire two things at once — and cancel the link's own activation.
+  const focused = document.activeElement;
+  if (e.repeat || focused instanceof HTMLButtonElement || focused instanceof HTMLAnchorElement) return;
   if (endOfFile.hint) {
     e.preventDefault();
     takeSkip();

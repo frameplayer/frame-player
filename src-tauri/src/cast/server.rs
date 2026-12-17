@@ -54,6 +54,9 @@ pub(super) struct Caption {
     /// Where the renderer fetches it — also what the video's answer names in
     /// `CaptionInfo.sec` when a Samsung asks for it.
     url: String,
+    /// A copy this player made (a subtitle converted for the renderer), which goes with the
+    /// registration; never the viewer's own file, wherever it lies and whatever its folder is called.
+    owned: bool,
 }
 
 pub(super) struct ServeShared {
@@ -421,8 +424,13 @@ pub(crate) fn server_peers(service: &Arc<CastService>) -> Vec<IpAddr> {
 /// its own, and hand back its URL — the external subtitle a DLNA renderer is
 /// told about alongside the video. Always named by its token, whatever the
 /// file is called: the renderer reads the format off the extension and has no
-/// use for the name, which therefore never leaves the machine.
-pub(crate) fn attach_caption(service: &Arc<CastService>, file: &std::path::Path) -> Option<String> {
+/// use for the name, which therefore never leaves the machine. `owned`: the
+/// file is a copy this player made, deleted with the registration.
+pub(crate) fn attach_caption(
+    service: &Arc<CastService>,
+    file: &std::path::Path,
+    owned: bool,
+) -> Option<String> {
     let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
     let server = inner.server.as_ref()?;
     let mut reg = server.shared.reg.lock().unwrap_or_else(|p| p.into_inner());
@@ -433,8 +441,41 @@ pub(crate) fn attach_caption(service: &Arc<CastService>, file: &std::path::Path)
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_else(|| "srt".into());
     let url = format!("http://{}:{}/c/{token}/{token}.{ext}", server.ip, server.port);
-    r.caption = Some(Caption { token, path: file.to_path_buf(), url: url.clone() });
+    r.caption = Some(Caption {
+        token,
+        path: file.to_path_buf(),
+        url: url.clone(),
+        owned,
+    });
     Some(url)
+}
+
+/// Delete every converted copy in `dir` except the one the current
+/// registration still serves. Loads are not serialised — a stale one keeps
+/// running after a newer one registered its own copy — so emptying the folder
+/// outright could take the newer load's caption from under it. Done under the
+/// registration's lock, so no `attach_caption` lands between the look and the
+/// delete.
+pub(crate) fn clear_unregistered_captions(service: &Arc<CastService>, dir: &std::path::Path) {
+    let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
+    let reg = inner
+        .server
+        .as_ref()
+        .map(|s| s.shared.reg.lock().unwrap_or_else(|p| p.into_inner()));
+    let keep = reg
+        .as_ref()
+        .and_then(|r| r.as_ref())
+        .and_then(|r| r.caption.as_ref())
+        .filter(|c| c.owned)
+        .map(|c| c.path.clone());
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if keep.as_ref() != Some(&path) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
 }
 
 /// The subtitle formats a renderer is handed, by the types DLNA servers
@@ -470,10 +511,12 @@ pub(super) fn cast_mime(name: &str) -> &'static str {
         "mkv" => "video/x-matroska",
         "webm" => "video/webm",
         "mp3" => "audio/mpeg",
-        "m4a" | "aac" => "audio/mp4",
+        "m4a" | "m4b" | "aac" => "audio/mp4",
         "flac" => "audio/flac",
         "ogg" | "oga" | "opus" => "audio/ogg",
+        "weba" => "audio/webm",
         "wav" => "audio/wav",
+        "aif" | "aiff" => "audio/aiff",
         _ => "application/octet-stream",
     }
 }
@@ -624,10 +667,8 @@ pub(super) fn stop_server(server: Option<Server>) {
         if reg.dir {
             let _ = std::fs::remove_dir_all(&reg.path);
         }
-        if let Some(c) = reg.caption {
-            if is_converted_caption(&c.path) {
-                let _ = std::fs::remove_file(&c.path);
-            }
+        if let Some(c) = reg.caption.filter(|c| c.owned) {
+            let _ = std::fs::remove_file(&c.path);
         }
     }
 }
@@ -635,12 +676,6 @@ pub(super) fn stop_server(server: Option<Server>) {
 /// Converted subtitles live under this dot-dir of the casting cache, like the
 /// HLS sessions, and like them are transient: one session's worth at a time.
 pub(crate) const CAPTION_DIR: &str = ".subs";
-
-fn is_converted_caption(path: &std::path::Path) -> bool {
-    path.parent()
-        .and_then(|p| p.file_name())
-        .is_some_and(|n| n == CAPTION_DIR)
-}
 
 /// Which of our addresses a device on `device_ip` would fetch from — the same
 /// answer `ensure_server` binds to, exposed for the diagnosis, where "no

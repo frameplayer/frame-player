@@ -7,7 +7,7 @@
   import { portable, setHandler } from '$lib/portable.svelte';
 
   import { IS_MAC } from '$lib/platform';
-  import { REPO_URL, SITE_URL } from '$lib/links';
+  import { REPO_URL, SITE_URL, supportUrl } from '$lib/links';
   import { SEEKBAR_THICKNESS, seekbarLook, setSeekbarThickness } from '$lib/seekbar.svelte';
   import { locale, setLocale, t, type Locale } from '$lib/i18n.svelte';
   import {
@@ -17,8 +17,11 @@
     history,
     removeExcludedFolder,
     toggleHistory,
+    linkPostersOn,
+    toggleLinkPosters,
   } from '$lib/history.svelte';
   import { debugLog, setDebugLog } from '$lib/report.svelte';
+  import { announce, setNewsEnabled } from '$lib/announce.svelte';
   import {
     AUTO_HIDE_CHOICES,
     HIDE_DELAY_CHOICES,
@@ -361,6 +364,28 @@
     </div>
   </div>
 
+  <!-- Muted with the history, like the exclusions above: with nothing
+       written there is no card to put a frame on. -->
+  <div class="setting" class:muted={!history.prefs.enabled}>
+    <div class="row-toggle">
+      <div class="row-text">
+        <div class="setting-label">{t('set.link_posters')}</div>
+        <div class="setting-hint">{t('set.link_posters_hint')}</div>
+      </div>
+      <button
+        class="switch"
+        class:on={linkPostersOn()}
+        role="switch"
+        aria-checked={linkPostersOn()}
+        aria-label={t('set.link_posters')}
+        disabled={!history.prefs.enabled}
+        onclick={toggleLinkPosters}
+      >
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+
   <div class="setting">
     <div class="setting-label">{t('set.clear_recent')}</div>
     <div class="setting-hint">{t('set.clear_recent_hint')}</div>
@@ -424,6 +449,31 @@
        offered, inside that dialog. No rules between the parts: the panel
        already says where the section starts and stops, and a line between
        four short items read as a list of separate settings. -->
+<!-- The announcement feed. Off is not "hide the announcements": it is no
+     request at all, which is the one thing a viewer who turns it off wants
+     to be true (the privacy chapter lists it). -->
+<div class="set-group">{t('sec.news')}</div>
+<div class="set-panel">
+  <div class="setting">
+    <div class="row-toggle">
+      <div class="row-text">
+        <div class="setting-label">{t('set.news')}</div>
+        <div class="setting-hint">{t('set.news_hint')}</div>
+      </div>
+      <button
+        class="switch"
+        class:on={announce.enabled}
+        role="switch"
+        aria-checked={announce.enabled}
+        aria-label={t('set.news')}
+        onclick={() => setNewsEnabled(!announce.enabled)}
+      >
+        <span class="switch-knob"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- Reporting a problem, beside the version it is about. The switch is
      here as well as in the report itself because the order of use is
      "turn it on, reproduce, collect": somebody following that from an
@@ -485,6 +535,16 @@
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.2 4.9 18.2 5.2 18.2 5.2c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z" /></svg>
       GitHub
+    </a>
+    <a
+      class="about-link"
+      href={supportUrl(locale())}
+      data-tip={t('set.about_support_tip')}
+      aria-label={t('set.about_support_tip')}
+      onclick={(e) => openLink(e, supportUrl(locale()))}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="heart" d="M12 20.7s-7.6-4.6-9.4-9.5C1.4 7.9 3.6 4.4 7.1 4.4c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.5 6.8-1.8 4.9-9.4 9.5-9.4 9.5z" /></svg>
+      {t('set.about_support')}
     </a>
   </div>
   {#if webviewVersion}
@@ -701,6 +761,12 @@
 
   .about-link svg .fill {
     fill: currentColor;
+    stroke: none;
+  }
+
+  /* The heart keeps its red whatever the link's own colour does on hover. */
+  .about-link svg .heart {
+    fill: #f43f5e;
     stroke: none;
   }
 

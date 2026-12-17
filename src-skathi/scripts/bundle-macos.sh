@@ -4,7 +4,7 @@
 # makes OUT_DIR/Frame Player 2.app:
 #   Contents/MacOS/FramePlayer2           target/release/frameplayer, debug info stripped, its run
 #                                         path @executable_path/../Frameworks only
-#   Contents/Frameworks/                  src-skathi/lib (scripts/build-macos-libs.sh --v2): libmpv,
+#   Contents/Frameworks/                  src-skathi/lib (scripts/build-macos-libs-v2.sh): libmpv,
 #                                         its closure, FFmpeg, the Vulkan loader, MoltenVK
 #   Contents/Helpers/ffmpeg               src-skathi/ffmpeg-macos/bin/ffmpeg, the same script's: the
 #                                         FFmpeg command-line tool casting prepares a file with (a
@@ -22,8 +22,8 @@ target=${CARGO_TARGET_DIR:-$here/target}
 app="$out/Frame Player 2.app"
 c="$app/Contents"
 
-[ -f "$here/lib/libmpv.dylib" ] || { echo "no $here/lib (scripts/build-macos-libs.sh --v2)" >&2; exit 1; }
-[ -x "$here/ffmpeg-macos/bin/ffmpeg" ] || { echo "no $here/ffmpeg-macos/bin/ffmpeg (scripts/build-macos-libs.sh --v2)" >&2; exit 1; }
+[ -f "$here/lib/libmpv.dylib" ] || { echo "no $here/lib (scripts/build-macos-libs-v2.sh)" >&2; exit 1; }
+[ -x "$here/ffmpeg-macos/bin/ffmpeg" ] || { echo "no $here/ffmpeg-macos/bin/ffmpeg (scripts/build-macos-libs-v2.sh)" >&2; exit 1; }
 [ -f "$here/app/dist/release/.sk/app.skpk" ] || { echo "no payload (scripts/build-macos.sh)" >&2; exit 1; }
 # A payload from another sk than the crate's makes an app that does not start (skathi-version.mjs).
 node "$here/scripts/skathi-version.mjs" payload

@@ -249,7 +249,7 @@ extern "C" fn unlock_queue(_ctx: *mut c_void, _family: u32, _index: u32) {
 
 /// The Vulkan loader and MoltenVK the app ships, never a system or Homebrew one: an installed copy's
 /// `Contents/Frameworks/libvulkan.1.dylib` with its ICD file in `Contents/Resources/vulkan/icd.d`,
-/// a development build's `src-skathi/lib` (`scripts/build-macos-libs.sh --v2`). Each only when the
+/// a development build's `src-skathi/lib` (`scripts/build-macos-libs-v2.sh`). Each only when the
 /// variable is not set already, so `MP_VK_LIB` (another library, e.g. a MoltenVK dylib loaded
 /// directly) and `VK_DRIVER_FILES` still override. Sets the environment, so it runs before any
 /// thread starts.

@@ -9,7 +9,7 @@
 //                                                                  # 1 when the bucket says it is not (404),
 //                                                                  # 2 when nobody could ask (network, 5xx)
 //
-// macOS: src-skathi/lib and src-skathi/ffmpeg-macos, built by `scripts/build-macos-libs.sh --v2`. The
+// macOS: src-skathi/lib and src-skathi/ffmpeg-macos, built by `scripts/build-macos-libs-v2.sh`. The
 //   name hashes scripts/build-macos-libs-v2.sh (whole-line comments and blank lines taken out, as
 //   version 1's key does: a reworded note must not ask for a forty-minute rebuild) and the patches it
 //   applies, mpv's, libplacebo's and FFmpeg's (verbatim).

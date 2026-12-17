@@ -282,3 +282,101 @@ fn hidden_name_is_the_token() {
     assert!(name.ends_with(".mkv"));
     assert_eq!(name.len(), 32 + 4);
 }
+
+/// A private load carries no title on any transport, whatever the frontend
+/// sent with it — the backend half of the rule the frontend keeps.
+#[test]
+fn private_load_carries_no_title() {
+    assert_eq!(title_for(true, Some("A Film".into())), None);
+    assert_eq!(title_for(true, None), None);
+    assert_eq!(title_for(false, Some("A Film".into())).as_deref(), Some("A Film"));
+    assert_eq!(title_for(false, None), None);
+}
+
+/// A stale rendition is deleted only as a direct child of the sessions root,
+/// found on disk: by its directory or a file inside it, never by a path that
+/// climbs out or a link that points elsewhere.
+#[test]
+fn hls_session_is_a_direct_child_on_disk() {
+    let base = std::env::temp_dir().join(format!("fp-hls-{:016x}", rand::random::<u64>()));
+    let root = base.join("cast").join(crate::cast::HLS_DIR);
+    let session = root.join("ap-0123");
+    std::fs::create_dir_all(session.join("deeper")).unwrap();
+    std::fs::write(session.join("index.m3u8"), "").unwrap();
+    let outside = base.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    let session_real = session.canonicalize().unwrap();
+
+    assert_eq!(hls_session_of(&root, &session), Some(session_real.clone()));
+    assert_eq!(hls_session_of(&root, &session.join("index.m3u8")), Some(session_real));
+    assert_eq!(hls_session_of(&root, &session.join("deeper")), None);
+    assert_eq!(hls_session_of(&root, &root), None);
+    assert_eq!(hls_session_of(&root, &root.join("..").join("..").join("outside")), None);
+    assert_eq!(hls_session_of(&root, &root.join("missing")), None);
+    #[cfg(unix)]
+    {
+        let link = root.join("ap-link");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        assert_eq!(hls_session_of(&root, &link), None);
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// A subtitle goes with the session only if the player made it: the viewer's
+/// own file is served from where it lies and never deleted, even from a folder
+/// that happens to share the name of the one converted copies live in.
+#[tokio::test]
+async fn only_a_converted_caption_goes_with_the_session() {
+    let base = std::env::temp_dir().join(format!("fp-caption-{:016x}", rand::random::<u64>()));
+    let film = base.join("film.mp4");
+    let own = base.join(crate::cast::CAPTION_DIR).join("film.srt");
+    let copy = base.join("cache").join("0123456789abcdef.srt");
+    for path in [&film, &own, &copy] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "1\n00:00:01,000 --> 00:00:02,000\nHello\n").unwrap();
+    }
+    let service = Arc::new(CastService::default());
+    let device: IpAddr = "127.0.0.1".parse().unwrap();
+
+    serve_one_file(&service, device, &film, false).await.unwrap();
+    attach_caption(&service, &own, false).unwrap();
+    release_server(&service);
+    assert!(own.is_file(), "the viewer's subtitle was deleted");
+
+    serve_one_file(&service, device, &film, false).await.unwrap();
+    attach_caption(&service, &copy, true).unwrap();
+    release_server(&service);
+    assert!(!copy.exists(), "the converted copy outlived the session");
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// A load that clears the converted copies' folder keeps the one the current
+/// registration serves: loads overlap, and a stale one (overtaken while it
+/// converted, or failing to) must not take the newer load's caption.
+#[tokio::test]
+async fn clearing_the_copies_keeps_the_registered_one() {
+    let base = std::env::temp_dir().join(format!("fp-caption-{:016x}", rand::random::<u64>()));
+    let dir = base.join(crate::cast::CAPTION_DIR);
+    let film = base.join("film.mp4");
+    let newer = dir.join("1111111111111111.srt");
+    let stale = dir.join("2222222222222222.srt");
+    for path in [&film, &newer, &stale] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "1\n00:00:01,000 --> 00:00:02,000\nHello\n").unwrap();
+    }
+    let service = Arc::new(CastService::default());
+    serve_one_file(&service, "127.0.0.1".parse().unwrap(), &film, false).await.unwrap();
+    attach_caption(&service, &newer, true).unwrap();
+
+    clear_unregistered_captions(&service, &dir);
+    assert!(newer.is_file(), "the registered copy was deleted");
+    assert!(!stale.exists(), "an unregistered copy was kept");
+
+    // With nothing registered, every copy goes.
+    release_server(&service);
+    std::fs::write(&stale, "").unwrap();
+    clear_unregistered_captions(&service, &dir);
+    assert!(!stale.exists());
+    let _ = std::fs::remove_dir_all(&base);
+}

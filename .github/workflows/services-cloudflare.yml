@@ -1,0 +1,105 @@
+name: Services on Cloudflare
+
+# The relay and the TMDB proxy as Workers (services/cloudflare). A pull request
+# is checked and stops there; a push to main that touches them goes out.
+#
+# The repository is public, so the two jobs are kept apart: `check` runs whatever
+# a pull request brings and never sees a secret, `deploy` sees the Cloudflare
+# token and runs only what is already on main. Wrangler is the one the lockfile
+# pins, called directly, so nobody else's action is handed the token. The
+# workers' own secrets (the TMDB key, the mirror's) are not here at all: they are
+# set by hand with `wrangler secret put` and a deploy leaves them alone.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'services/cloudflare/**'
+      # The Go relay is the reference the Worker is compared with, and the
+      # invitation page is one set of files for both.
+      - 'services/relay/**'
+      - '.prototools'
+      - '.github/workflows/services-cloudflare.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A deploy is never cut short by the next one.
+concurrency:
+  group: services-cloudflare-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: services/cloudflare
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.24'
+          cache-dependency-path: services/relay/go.sum
+
+      - run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
+
+      # Random evenings played by the Go relay and replayed by the Worker's
+      # room: every message to every member has to be the same.
+      - name: Compare with the Go relay
+        run: bun run test:vectors
+
+      - name: Build
+        run: |
+          bun run wrangler deploy --dry-run -c relay/wrangler.jsonc
+          bun run wrangler deploy --dry-run -c tmdb/wrangler.jsonc
+
+  deploy:
+    name: Deploy
+    needs: check
+    # `workflow_dispatch` can be started from any branch; only main goes out.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'frameplayer/frame-player'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      - run: bun install --frozen-lockfile
+
+      # Rooms in progress survive this: their state is in the object's storage,
+      # and a player whose socket closes comes back to the same seat.
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          bun run wrangler deploy -c tmdb/wrangler.jsonc
+          bun run wrangler deploy -c relay/wrangler.jsonc
+
+      # A room opened, joined and left by both roads, and one answer from TMDB.
+      - name: Try what went out
+        run: bun run smoke

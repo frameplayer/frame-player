@@ -70,10 +70,13 @@ updated.
 ## The CoreAudio backport
 
 Since libmpv is built here anyway, a fix that upstream has merged and not yet
-released can be carried as a second patch. There is one:
-`patches/mpv-<version>-coreaudio-init-cleanup.patch`, which is
+released can be carried as a second patch. There was one, for mpv 0.41.0:
+`patches/mpv-0.41.0-coreaudio-init-cleanup.patch`, which was
 [mpv-player/mpv#18383](https://github.com/mpv-player/mpv/pull/18383) squashed.
-It is to be deleted with the first mpv release that contains it.
+**It was deleted with the move to mpv 0.42.0**, which carries the fix (a dry run
+of the patch against 0.42.0 reports it as already applied). The section stays
+because the crash, the harness and the measurement below are what to reach for
+if the signature ever comes back.
 
 **What it fixes.** The player closing by itself, some minutes into a session,
 with nothing on screen to connect it to a cause. The crash report reads
@@ -102,9 +105,13 @@ its thread list holds AVFoundation's audio threads
 (`com.apple.coremedia.audioqueue.source`, `AQConverterThread`) and no
 `com.apple.audio.IOThread.client`, which a report from a machine where CoreAudio
 came up does have. So on that system every session is one device change away
-from the crash, and the backport is what stands in between. It does not bring
-the CoreAudio output back; until upstream settles the other issue, macOS 27
-plays through AVFoundation.
+from the crash, and the backport is what stood in between. It did not bring
+the CoreAudio output back: on 0.41, macOS 27 played through AVFoundation. The
+other issue was closed by
+[mpv-player/mpv#18679](https://github.com/mpv-player/mpv/pull/18679) (channel
+and layout mapping), which is also in 0.42.0 — so from that version on, macOS 27
+should initialize CoreAudio again. That was not verified here either, for the
+same reason.
 
 **Reproduced, not inferred.** A build of 0.41.0 with the `init` failure injected,
 driven by a harness that creates and destroys *private* aggregate devices — which

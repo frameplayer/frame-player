@@ -1,16 +1,18 @@
 ---
-title: Why subtitles drift out of sync, and how to fix it — Frame Player
-description: Subtitles that start in time and slowly fall further out were made for a copy at another frame rate. How to tell, how far 25 fps drifts on 23.976, and how to fix it.
-heading: Why subtitles drift further out of sync the longer you watch
-lede: If the subtitles start in time and then slowly run ahead or fall behind, shifting them will not help — they were made for a copy of the film that plays at a different speed. Here is how to tell which problem you have, and how to fix each one.
+title: "Subtitles out of sync: how to fix a delay or a drift — Frame Player"
+description: "Fix early or late subtitles in VLC, mpv and Frame Player with the subtitle delay. If the gap grows as you watch, it is the frame rate: how to tell, and how to fix it."
+heading: "Subtitles out of sync? How to fix a delay or a gradual drift"
+lede: "If every line is early or late by the same amount, it is a delay, and the subtitle delay setting in your player fixes it. If the subtitles start in time and then slowly run ahead or fall behind, shifting them will not help: they were made for a copy of the film that plays at a different speed. Here is how to tell which problem you have, and how to fix each one."
 eyebrow: Guide
 short: Subtitles out of sync
-updated: 2026-09-21
+updated: 2026-12-16
 order: 50
 related:
   - compare/iina
   - torrent-streaming
 faq:
+  - q: How do I fix subtitles that are a little early or late all the way through?
+    a: With the subtitle delay. In VLC on Windows and Linux, G brings them earlier and H later; in mpv, z and Shift+Z; in Frame Player, Z and Shift+Z. If the subtitles appear before the line is spoken, make them later; if after, earlier. Set it once and the whole film is right.
   - q: Why are the subtitles right at the start and wrong later on?
     a: Because they were timed on a copy of the film that runs at a different speed. The most common case is a subtitle made for a 25 fps release played over a 23.976 fps one. The two start together and pull apart by about four percent of the running time, which is two and a half minutes by the end of an hour.
   - q: Will the subtitle delay setting fix it?
@@ -41,6 +43,31 @@ and look again.
 - **The gap is bigger the second time.** That is drift. A delay setting cannot fix
   it, because it moves every line by the same amount while the error keeps
   growing.
+
+On a streaming service, try reopening the episode; if the app has no subtitle
+timing control and the problem stays, report it to the service. And if it is the
+sound that lags behind the lips — over Bluetooth headphones, for instance — the
+subtitles are not the problem: adjust the audio delay instead. In Frame Player,
+Ctrl+− moves the sound earlier and Ctrl+= later.
+
+## How to fix a delay
+
+Find a line with a clear start, such as a name being called, and watch when
+its subtitle appears. If it comes before the line is spoken, make the
+subtitles later; if it comes after, make them earlier. Here is where to adjust
+it in five popular players:
+
+| Player | Keys | Menu |
+|---|---|---|
+| VLC | Windows and Linux: G earlier, H later. Mac: H earlier, J later. 50 ms a press | *Tools › Track Synchronization* (Windows, Linux), *Window › Track Synchronization* (Mac) |
+| mpv | z earlier, Shift+Z later, 0.1 s a press | — |
+| IINA | — | the subtitle tab of the quick settings panel, *Delay* |
+| Plex | — | *Playback Settings › Adjust Offsets*, for external text subtitles such as `.srt`, in the apps that support it |
+| [Frame Player](/) | Z earlier, Shift+Z later, 0.1 s a press | the subtitle menu |
+
+A delay of a second or two is normal for subtitles taken from another release of
+the same film with a different intro. If the beginning lines up but the end is
+still out, a delay alone will not fix it: check for drift.
 
 ## Where drift comes from
 

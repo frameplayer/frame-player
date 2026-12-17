@@ -13,12 +13,14 @@
   <a href="https://github.com/frameplayer/frame-player/releases/latest"><img src="https://img.shields.io/github/v/release/frameplayer/frame-player?label=release&color=6366f1" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-6366f1" alt="Windows and macOS">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/frameplayer/frame-player?color=6366f1" alt="License: GPL-3.0"></a>
+  <a href="https://frameplayer.app/support"><img src="https://img.shields.io/badge/support-%E2%9D%A4-6366f1" alt="Support the project"></a>
 </p>
 
 <p align="center">
   <a href="https://frameplayer.app"><b>Website</b></a> ·
   <a href="https://github.com/frameplayer/frame-player/releases/latest"><b>Download</b></a> ·
-  <a href="https://frameplayer.app/updates">What’s new</a>
+  <a href="https://frameplayer.app/updates">What’s new</a> ·
+  <a href="https://frameplayer.app/support">♥ Support</a>
 </p>
 
 <p align="center">
@@ -52,6 +54,7 @@ whatever an OSC script can draw.
 - [Building](#building) — [Windows](#windows-1) · [macOS](#macos-1) · [Tests](#tests)
 - [Project structure](#project-structure)
 - [Releases](#releases)
+- [Supporters](#supporters)
 - [License](#license)
 
 ## Highlights
@@ -291,6 +294,12 @@ Settings → Privacy & Security* — the path that has a way out, as opposed to 
 - **Auto-updates** — signed installers; the player checks a manifest at startup
   and every 6 hours and offers a one-click update that reopens the current video
   at the same position.
+- **News and invitations** — occasionally a short note from the project (an
+  invitation to try a new version, say) in the title bar or on the start screen,
+  never over a film. The player reads one signed file from the update server
+  with nothing that identifies the installation, at start and every 6 hours;
+  *Settings → General → News and invitations* turns it off, and then nothing is
+  requested.
 
 ## Watch together
 
@@ -325,12 +334,15 @@ still resolves correctly when two people have different rips.
 
 **Anybody can control playback** by default, and the host can turn that off. A
 room pauses itself while any member is still opening a file or buffering, and
-says who it is waiting for; a member who never reports stops holding it up after
-45 seconds.
+says who it is waiting for and why; a member whose download makes no progress for
+45 seconds stops holding it up, and the host can choose to keep waiting. The host
+can also hand the role to another member.
 
 **The relay** is a small Go server in [`services/relay/`](services/relay/) — no database,
 nothing written to disk, and a room ceases to exist a few minutes after the last
-person leaves. Builds point at a default instance; the address is a field in
+person leaves. The default instance that builds point at is the same relay as a
+Cloudflare Worker, [`services/cloudflare/`](services/cloudflare/), where a room is
+stored encrypted while it lives and its key is deleted after it. The address is a field in
 **Settings → General**, so running your own is a setting rather than a fork.
 See [services/relay/README.md](services/relay/README.md) to deploy one and
 [docs/watch-together.md](docs/watch-together.md) for the design.
@@ -528,9 +540,10 @@ by name (`architecture.md`, `macos.md`, a numbered `ROADMAP` item).
 ## Releases
 
 Pushing a version bump in `src-tauri/tauri.conf.json` to `main` triggers CI:
-Windows and macOS artifacts are built, signed with the updater key, uploaded
-together with `latest.json` to Cloudflare R2 and published as a GitHub Release.
-Installed players pick the update up automatically.
+Windows and macOS artifacts are built, signed with the updater key, published as a
+GitHub Release and then announced in `latest.json` on Cloudflare R2, whose
+download links point at that release. Installed players pick the update up
+automatically.
 
 The macOS bundle and its disk image are signed with an Apple Developer ID and
 notarised as part of that run. The Windows installer is not code-signed yet, so
@@ -545,6 +558,18 @@ obtain, and a step must not stand in front of something more important than
 itself. The cask points at the GitHub Release asset rather than at R2, which
 keeps only the five newest versions — a download that 404s is worse than a
 version behind.
+
+## Supporters
+
+Frame Player is free and will stay free: no paid tier, no ads. These people help keep it that way:
+
+<p>
+  <a href="https://github.com/ikcv" title="akbr"><img src="https://github.com/ikcv.png?size=128" width="64" height="64" alt="akbr"></a>
+</p>
+
+[akbr](https://github.com/ikcv)
+
+If the player saves you time, [supporting it](https://frameplayer.app/support) puts your name here too.
 
 ## License
 

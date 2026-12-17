@@ -1,0 +1,24 @@
+{
+  "name": "@frameplayer/services-cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"*/*.test.ts\"",
+    "test:vectors": "mkdir -p .wrangler && export RELAY_VECTORS=$PWD/.wrangler/vectors.json && (cd ../relay && go test -count=1 -run TestVectors .) && node --test relay/vectors.test.ts",
+    "dev:relay": "wrangler dev -c relay/wrangler.jsonc",
+    "dev:tmdb": "wrangler dev -c tmdb/wrangler.jsonc",
+    "conformance:relay": "node conformance/relay.ts",
+    "conformance:tmdb": "node conformance/tmdb.ts",
+    "load": "node conformance/load.ts",
+    "smoke": "node smoke.ts",
+    "usage": "node usage.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261211.1",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3",
+    "wrangler": "4.173.1"
+  }
+}

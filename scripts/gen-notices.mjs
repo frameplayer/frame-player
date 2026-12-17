@@ -71,7 +71,7 @@ function matches(file, name) {
  * arrived with a license attached.
  */
 function verifyClosure(projects) {
-  // Version 1's set, and version 2's (`build-macos-libs.sh --v2`), whichever
+  // Version 1's set, and version 2's (`build-macos-libs-v2.sh`), whichever
   // are on disk: both ship under these notices.
   const libDirs = [join(root, 'src-tauri', 'lib'), join(root, 'src-skathi', 'lib')].filter((d) =>
     existsSync(d),
@@ -666,7 +666,7 @@ function renderV2() {
   w('libplacebo and FFmpeg, whose changes are listed next, and the build files of FFmpeg,');
   w('nv-codec-headers, libvpl and shaderc on Windows, also listed. The "Source" link');
   w("for each goes to the project that publishes it. In Frame Player's repository,");
-  w('<https://github.com/frameplayer/frame-player>, `scripts/build-macos-libs.sh --v2`');
+  w('<https://github.com/frameplayer/frame-player>, `scripts/build-macos-libs-v2.sh`');
   w('fetches and builds the macOS set and records the exact versions, checksums and');
   w('configure flags, and `src-skathi/scripts/build-windows-libs.ps1` builds the');
   w('Windows set from the sources `src-skathi/patches/windows-libmpv.txt` and');

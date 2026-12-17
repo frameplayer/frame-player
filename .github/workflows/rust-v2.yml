@@ -192,7 +192,7 @@ jobs:
           else
             echo "::notice::no published set $name: building it (not published from here)"
             echo "built \`$name\` from source" >> "$GITHUB_STEP_SUMMARY"
-            CI=1 scripts/build-macos-libs.sh --v2
+            CI=1 scripts/build-macos-libs-v2.sh
           fi
           echo "libraries: \`$name\`" >> "$GITHUB_STEP_SUMMARY"
 

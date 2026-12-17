@@ -40,7 +40,7 @@
 //! another privacy enforcement point.
 
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
@@ -56,11 +56,11 @@ mod prepare;
 mod server;
 
 pub use discovery::CastDeviceInfo;
-pub use prepare::TrackSource;
+pub use prepare::{SoundOut, TrackSource};
 pub(crate) use castv2::probe_receiver;
 pub(crate) use prepare::{ffmpeg_bin, run_ffmpeg_job, HLS_DIR};
 pub(crate) use server::{
-    attach_caption, caption_mime, cast_mime_for, lan_ip_for_device, release_server,
+    attach_caption, caption_mime, clear_unregistered_captions, cast_mime_for, lan_ip_for_device, release_server,
     serve_one_file, served_path, server_hits, CAPTION_DIR,
 };
 #[cfg(target_os = "macos")]
@@ -68,7 +68,7 @@ pub(crate) use server::{serve_dir, server_peers, server_remote_hits};
 
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
-use prepare::{prepare_key, prune_cast_cache, run_prepare, tracks_command, tracks_key};
+use prepare::{prepare_key, prune_cast_cache, run_prepare, run_sound_prepare, sound_key, tracks_command, tracks_key};
 use server::{cast_mime, ensure_server, stop_server, Registered, Server};
 
 // ---- The cast session ------------------------------------------------------
@@ -186,6 +186,18 @@ pub fn cast_connect(
     Ok(())
 }
 
+/// What a television is told a file is called: nothing at all for a private
+/// one, whatever the frontend sent. Every transport entry point that takes a
+/// title passes it through here, so a private load cannot carry one even if
+/// the frontend got it wrong.
+pub(crate) fn title_for(hidden: bool, title: Option<String>) -> Option<String> {
+    if hidden {
+        None
+    } else {
+        title
+    }
+}
+
 /// Register the file with the LAN server and tell the TV to open it.
 ///
 /// `hidden` is the privacy gate: the URL carries the token instead of the
@@ -275,7 +287,7 @@ pub async fn cast_load(
         .send(Cmd::Load {
             url,
             mime,
-            title: if hidden { None } else { title },
+            title: title_for(hidden, title),
             position,
             hls_format: hls,
         })
@@ -297,6 +309,7 @@ pub async fn cast_load_url(
     name: String,
     position: f64,
     title: Option<String>,
+    hidden: bool,
 ) -> Result<(), String> {
     let cmd_tx = {
         let inner = service.inner.lock().unwrap_or_else(|p| p.into_inner());
@@ -306,7 +319,7 @@ pub async fn cast_load_url(
         .send(Cmd::Load {
             url,
             mime: cast_mime(&name),
-            title,
+            title: title_for(hidden, title),
             position,
             hls_format: None,
         })
@@ -460,16 +473,32 @@ pub fn cast_prepare_cached(
     path: String,
     audio_index: i64,
     transcode_audio: bool,
+    sound: Option<SoundOut>,
 ) -> Option<String> {
     let src = PathBuf::from(&path);
     let meta = src.metadata().ok()?;
     let dir = crate::portable::cache_dir(&app).ok()?.join("cast");
-    let key = prepare_key(&src, &meta, audio_index, transcode_audio);
-    let out = dir.join(format!("{key}.mp4"));
+    let out = dir.join(prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref()));
     (out.is_file() && out.metadata().map(|m| m.len() > 0).unwrap_or(false))
         .then(|| out.to_string_lossy().into_owned())
 }
 
+/// The prepared copy's file name in the cache: a sound copy under its own key and container, the
+/// picture's MP4 under the rung's.
+fn prepared_name(
+    src: &std::path::Path,
+    meta: &std::fs::Metadata,
+    audio_index: i64,
+    transcode_audio: bool,
+    sound: Option<&SoundOut>,
+) -> String {
+    match sound {
+        Some(sound) => format!("{}.{}", sound_key(src, meta, audio_index, sound), sound.ext),
+        None => format!("{}.mp4", prepare_key(src, meta, audio_index, transcode_audio)),
+    }
+}
+
+/// `sound`: a sound file's copy (`SoundOut`) in place of the MP4 with a picture.
 #[tauri::command]
 pub async fn cast_prepare(
     app: tauri::AppHandle,
@@ -481,27 +510,35 @@ pub async fn cast_prepare(
     hevc_tag: bool,
     duration: f64,
     cap_bytes: u64,
+    sound: Option<SoundOut>,
 ) -> Result<String, String> {
     let src = PathBuf::from(&path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     let dir = crate::portable::cache_dir(&app)?.join("cast");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
-    let key = prepare_key(&src, &meta, audio_index, transcode_audio);
-    let out = dir.join(format!("{key}.mp4"));
+    let name = prepared_name(&src, &meta, audio_index, transcode_audio, sound.as_ref());
+    let out = dir.join(&name);
     if out.is_file() && out.metadata().map(|m| m.len() > 0).unwrap_or(false) {
         return Ok(out.to_string_lossy().into_owned());
     }
     let ffmpeg = ffmpeg_bin(&app).ok_or("no ffmpeg binary")?;
-    let tmp = dir.join(format!("{key}.part"));
+    // A name of its own for each run: a run that a newer one displaced cleans up its own partial
+    // file, never the newer one's under the same key.
+    static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let stem = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(&name);
+    let tmp = dir.join(format!("{stem}.{}.part", RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
 
     let service = service.inner().clone();
     let out_result = out.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        run_prepare(
+    tauri::async_runtime::spawn_blocking(move || match &sound {
+        Some(sound) => run_sound_prepare(
+            &app, &service, &ffmpeg, &src, &tmp, &out_result, audio_index, sound, duration, cap_bytes,
+        ),
+        None => run_prepare(
             &app, &service, &ffmpeg, &src, &tmp, &out_result,
             audio_index, transcode_audio, channels, hevc_tag, duration, cap_bytes,
-        )
+        ),
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -780,17 +817,46 @@ pub fn cast_prepare_cancel(service: tauri::State<'_, Arc<CastService>>) {
 /// Delete one prepared file — the privacy half of the cache: a prepared copy
 /// of a file under a private root must not outlive its cast session. The path
 /// must be inside the cast cache, so this cannot be aimed at anything else.
+///
+/// An HLS rendition cut for a reload that went stale goes whole: the path is
+/// then its directory (AirPlay) or the playlist inside it (Cast), and the
+/// directory is deleted only when it is, on disk, a direct child of the
+/// sessions root and not the one being served.
 #[tauri::command]
-pub fn cast_forget_prepared(app: tauri::AppHandle, path: String) -> Result<(), String> {
+pub fn cast_forget_prepared(
+    app: tauri::AppHandle,
+    service: tauri::State<'_, Arc<CastService>>,
+    path: String,
+) -> Result<(), String> {
     let dir = crate::portable::cache_dir(&app)?.join("cast");
     let target = PathBuf::from(&path);
     if !target.starts_with(&dir) {
         return Err("not a prepared file".into());
     }
+    let root = dir.join(HLS_DIR);
+    if target.starts_with(&root) {
+        let served = served_path(service.inner()).and_then(|p| p.canonicalize().ok());
+        if let Some(session) = hls_session_of(&root, &target) {
+            if Some(&session) != served.as_ref() {
+                let _ = std::fs::remove_dir_all(&session);
+            }
+        }
+        return Ok(());
+    }
     // Best-effort: the server may still hold the file open for a beat after
     // disconnect; a leftover is caught by the LRU pruning either way.
     let _ = std::fs::remove_file(&target);
     Ok(())
+}
+
+/// The HLS session directory `target` names — the directory itself or a file
+/// directly inside it — resolved on disk, links followed, and only when it is
+/// a direct child of `root`. Anything else is None.
+pub(crate) fn hls_session_of(root: &Path, target: &Path) -> Option<PathBuf> {
+    let root = root.canonicalize().ok()?;
+    let target = target.canonicalize().ok()?;
+    let session = if target.is_dir() { target } else { target.parent()?.to_path_buf() };
+    (session.is_dir() && session.parent() == Some(root.as_path())).then_some(session)
 }
 
 // ---- Tests -----------------------------------------------------------------
