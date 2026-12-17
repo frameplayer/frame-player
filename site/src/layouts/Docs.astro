@@ -50,7 +50,7 @@ const url = new URL(docPath(slug), Astro.site).href
 const twin = new URL(docTwin(slug), Astro.site).href
 const home = new URL('/', Astro.site).href
 const groups = Object.entries(GROUPS) as [DocGroup, string][]
-const docTitle = slug ? `${title} · Frame Player plugins` : 'Plugin documentation · Frame Player'
+const docTitle = slug ? `${title} | Frame Player plugins` : 'Plugin documentation | Frame Player'
 
 const schema = [
   {
