@@ -1,6 +1,9 @@
 // The hostile plugin is run in the player by hand (hostile/README.md). Here: that it still is one.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { page } from './run.mjs';
 import { pack } from './hostile/pack.mjs';
@@ -13,7 +16,10 @@ test('the hostile plugin loads, packs, and its batches are stopped by the player
   assert.ok(pack().length > 1000);
   const sent = [];
   globalThis.postMessage = (message) => sent.push(message);
-  const plugin = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  // A file, not a data: URL, which Bun does not take a module of this size from.
+  const dir = mkdtempSync(join(tmpdir(), 'fp-hostile-'));
+  writeFileSync(join(dir, 'main.mjs'), source);
+  const plugin = await import(pathToFileURL(join(dir, 'main.mjs')).href).finally(() => rmSync(dir, { recursive: true, force: true }));
   await plugin.fpStart();
   const faults = {
     'ops-bytes': /version|order/, 'ops-not-a-buffer': /batch/, 'ops-version': /version/, 'ops-order': /order/, 'ops-twice': /order/, 'ops-id-used-twice': /tree/, 'ops-into-itself': /tree/,

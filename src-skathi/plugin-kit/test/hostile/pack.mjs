@@ -1,4 +1,4 @@
-// Packs the hostile plugin as it is, past the kit's own checks: `node pack.mjs [file.fpplugin]`.
+// Packs the hostile plugin as it is, past the kit's own checks: `bun pack.mjs [file.fpplugin]`.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { zip } from '../../lib/zip.mjs';

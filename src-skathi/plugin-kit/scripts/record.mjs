@@ -1,5 +1,5 @@
 // Records what real components write to the page, for the page's own tests to read again:
-//   node scripts/record.mjs
+//   bun scripts/record.mjs
 // Each file in `app/src/lib/plugins/ui/recorded/` is one surface: its batches, and what the page drew after
 // the last one. Run it after a change to the renderer or the format, and read the diff of `drawn`.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -50,3 +50,5 @@ for (const [name, script] of Object.entries(SCRIPTS)) {
   writeFileSync(`${out}${name}.json`, `${JSON.stringify({ batches, nodes: s.tree.size, drawn: s.text.trimEnd().split('\n') }, null, 1)}\n`);
   console.log(`${name}: ${batches.length} batches, ${s.batches.reduce((n, b) => n + b.byteLength, 0)} bytes, ${s.tree.size} nodes, dropped ${s.tree.dropped.size}`);
 }
+// Under Bun, esbuild's service and the plugins' timers keep the process; everything is written.
+process.exit(0);

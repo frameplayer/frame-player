@@ -1,0 +1,35 @@
+{
+  "name": "create-frameplayer-plugin",
+  "version": "0.1.0-beta.1",
+  "description": "Start a plugin for Frame Player 2: bun create frameplayer-plugin my-plugin",
+  "keywords": [
+    "frame-player",
+    "plugin",
+    "create"
+  ],
+  "homepage": "https://frameplayer.app/plugins/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/frameplayer/frame-player.git",
+    "directory": "src-skathi/plugin-kit/create/global"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "bun": ">=1.4"
+  },
+  "bin": {
+    "create-frameplayer-plugin": "bin/create.mjs"
+  },
+  "files": [
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@frameplayer/plugin": "0.1.0-beta.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

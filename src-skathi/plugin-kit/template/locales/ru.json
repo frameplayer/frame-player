@@ -1,0 +1,8 @@
+{
+  "manifest.name": "{{name}}",
+  "manifest.description": "{{name}}: фильмы с archive.example.com.",
+  "section.films": "Фильмы",
+  "why.net": "Чтобы читать список фильмов и показывать их постеры.",
+  "films": "Фильмы",
+  "failed": "Архив не отвечает"
+}

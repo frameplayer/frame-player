@@ -1,4 +1,4 @@
-// node --test plugins/tools/
+// bun test ./plugins/tools/
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
@@ -189,7 +189,7 @@ test('a locale is held to the player\'s limits: languages, texts, key bytes, tex
   assert.throws(() => readPackage(zip({ ...files, ...langs(33) })), /more than 32 languages/);
 });
 
-test('the rebuild installs every kind of dependency npm ci installs', () => {
+test('the rebuild installs every kind of dependency an install brings', () => {
   assert.equal(hasDependencies(null), false);
   assert.equal(hasDependencies({ name: 'x', dependencies: {} }), false);
   for (const kind of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {

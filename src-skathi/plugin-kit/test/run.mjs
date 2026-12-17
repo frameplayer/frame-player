@@ -76,9 +76,13 @@ export function outline(node, depth = 0) {
 export async function start(dir, { host = {}, native = {}, init = {} } = {}) {
   const built = await build(dir, { dev: true });
   const n = ++count;
+  // A folder of its own for each run's modules: Bun's resolver keeps what it read of a folder, and a
+  // module written into one it has already read is not found there.
+  const here = join(temp, `run${n}`);
+  mkdirSync(here);
   const stub = (name, value) => {
     globalThis[`__fp_stub_${name}_${n}`] = value;
-    const file = join(temp, `${name}${n}.mjs`);
+    const file = join(here, `${name}.mjs`);
     writeFileSync(file, Object.keys(value).map((k) => `export const ${k} = (...a) => globalThis.__fp_stub_${name}_${n}.${k}(...a);`).join('\n'));
     return pathToFileURL(file).href;
   };
@@ -86,7 +90,7 @@ export async function start(dir, { host = {}, native = {}, init = {} } = {}) {
   const source = built.files['main.js'].toString()
     .replaceAll('"host:player"', JSON.stringify(stub('player', { log: (level, text) => void log.push(`${level}: ${text}`), ...host })))
     .replaceAll('"native:pluginapi"', JSON.stringify(stub('native', native)));
-  const file = join(temp, `main${n}.mjs`);
+  const file = join(here, 'main.mjs');
   writeFileSync(file, source);
 
   const messages = [];

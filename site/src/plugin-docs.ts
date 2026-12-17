@@ -87,7 +87,7 @@ export const DOCS: readonly DocPage[] = [
     file: 'src-skathi/plugin-kit/docs/command.md',
     group: 'ship',
     short: 'The command',
-    description: 'fp-plugin dev, build, validate, pack and trace: building a plugin, packing the file a viewer installs, reading an error.',
+    description: 'fp-plugin create, dev, build, check, validate, pack, trace and catalog: making and building a plugin, packing the file a viewer installs, reading an error, filling a catalog entry.',
   },
   {
     slug: 'publishing',

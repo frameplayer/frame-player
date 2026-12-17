@@ -3,7 +3,7 @@
 // have come off and been put back by a maintainer who read the new text: that approval is the newer
 // one, and the edit's job must not take it off.
 //
-//   node plugins/tools/approval.mjs EDITED_AT < labeled-times   # prints "withdraw" or "keep"
+//   bun plugins/tools/approval.mjs EDITED_AT < labeled-times   # prints "withdraw" or "keep"
 //
 // `labeled-times` holds, one a line, the times `plugin-approved` was put on the issue (its events'
 // `created_at`, ISO 8601 in UTC as GitHub writes them).

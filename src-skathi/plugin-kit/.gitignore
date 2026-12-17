@@ -1,3 +1,8 @@
 dist/
 node_modules
 harness/public
+# Written before publishing (scripts/stage-package.mjs)
+catalog/
+*.tgz
+# Copied before publishing (scripts/stage-package.mjs)
+create/*/LICENSE

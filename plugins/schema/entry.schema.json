@@ -64,7 +64,7 @@
     "tag": { "description": "The release's tag in the repository.", "type": "string", "pattern": "^[A-Za-z0-9._/-]{1,100}$" },
     "commit": { "description": "The commit the tag points at, which the package is rebuilt from.", "type": "string", "pattern": "^[0-9a-f]{40}$" },
     "kit": {
-      "description": "A commit of the player's repository whose plugin kit the package was packed with, when it is not the current one: a commit on the default branch. The rebuild uses that kit.",
+      "description": "A commit of the player's repository whose plugin kit the package was packed with, when it is not the current one: a commit on the default branch. The rebuild uses that kit. `fp-plugin catalog fill` writes the commit the installed kit was published from.",
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"
     },

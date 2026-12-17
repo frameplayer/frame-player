@@ -4,8 +4,8 @@ A plugin that does what no plugin should, to be run in the player itself at both
 stands between them. `main.js` is written against the wire by hand; the kit would refuse most of it.
 
 ```bash
-node test/hostile/pack.mjs hostile.fpplugin        # the package; its names and reasons are an attack too: read the sheet
-node test/hostile/server.mjs 47813 film.mp4        # what it plays and shows; 47814 says REACHED, and must not
+bun test/hostile/pack.mjs hostile.fpplugin        # the package; its names and reasons are an attack too: read the sheet
+bun test/hostile/server.mjs 47813 film.mp4        # what it plays and shows; 47814 says REACHED, and must not
 ```
 
 Install it, open its section, and search in it for an attack's name (`ATTACKS` in `main.js`); `fpOpen=loop` keeps

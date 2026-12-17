@@ -85,7 +85,7 @@ its rules one paragraph each, and the commands that exercise it.
 (cd src-skathi/plugin-kit && bun install && bun run test)
 # the catalog's tools; an entry checked locally (without --no-rebuild it clones and rebuilds). A partial check:
 # with no pull request it skips what the PR's check compares against the base (maintainer, version, approval)
-node --test plugins/tools/catalog.test.mjs && node plugins/tools/check.mjs --no-rebuild plugins/<id>.json
+bun test ./plugins/tools/catalog.test.mjs && bun src-skathi/plugin-kit/bin/fp-plugin.mjs catalog check --no-rebuild plugins/<id>.json
 # a link in the player (a built copy, never the installed one, and never on its data: a folder of its own)
 open -n -a <test .app> --env FPUI_DATA_DIR=$PWD/src-skathi/runs/link/data --env FPUI_MUTE=1 'frameplayer2://plugin/install?catalog=org.example.x'
 # in the player: the steps are at the top of app/src/dev/plugin-seq.ts, the hostile plugin in plugin-kit/test/hostile/README.md

@@ -1,4 +1,4 @@
-// The server the hostile plugin plays from: on loopback, `node server.mjs [port] [film]`. The port after
+// The server the hostile plugin plays from: on loopback, `bun server.mjs [port] [film]`. The port after
 // it is one the plugin was never allowed: whoever asks it anything is written out as REACHED.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';

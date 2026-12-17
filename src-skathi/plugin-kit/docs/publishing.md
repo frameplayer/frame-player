@@ -3,8 +3,8 @@
 A release of a plugin is a tag in its repository and the package as an asset of that release, made by `fp-plugin pack`
 from the tagged commit and nothing else: the same sources give the same bytes, and that is what lets anyone check that
 the package is the source. `pack` prints the hash of the package's files, `sha256:<64 hex digits>`; the player shows the
-same hash on its consent sheet. When the plugin has dependencies, keep a `package-lock.json` beside `package.json`: the catalog rebuilds a
-release with `npm ci` from that file, and a `bun.lock` or `pnpm-lock.yaml` alone does not pass its check.
+same hash on its consent sheet. Commit the `bun.lock` beside `package.json`: the catalog rebuilds a release from it with
+`bun install --frozen-lockfile`, and a plugin with dependencies and no `bun.lock` does not pass its check.
 
 A viewer installs a package three ways:
 
@@ -30,8 +30,11 @@ hashes, and a person reads the code.
 The catalog's link shows your plugin's card before anything is downloaded: its name and description (in every language
 of `locales/`, through `manifest.name` and `manifest.description`), `author` and `glyph` from `plugin.json`, the
 category, and your GitHub picture. They are read from the package into the entry by
-`node plugins/tools/check.mjs --fill plugins/<id>.json`, and the check holds the entry to them.
+`fp-plugin catalog fill plugins/<id>.json`, and the check holds the entry to them. Run it from your plugin's folder
+(`bunx fp-plugin catalog fill <path to the entry>`), so that it is the kit you packed with: it writes that kit's
+commit into the entry as `kit`, and the catalog rebuilds your release with the same kit.
+`fp-plugin catalog check <path to the entry>` then checks it as the pull request will.
 
 **A new version is listed by hand.** Make the release as above, change the entry's `package`, `tag` and `commit`, run
-`check.mjs --fill` for the rest, and open a pull request from one of the logins under its `maintainers`. Nothing opens that pull request for you, on purpose: every update is read by a person
+`fp-plugin catalog fill` for the rest, and open a pull request from one of the logins under its `maintainers`. Nothing opens that pull request for you, on purpose: every update is read by a person
 before viewers get it. Until it is merged, the catalog installs the version listed now.

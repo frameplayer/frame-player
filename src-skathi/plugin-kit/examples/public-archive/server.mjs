@@ -1,4 +1,4 @@
-// An archive of old films, pretended: `node server.mjs [port] [film.mp4]`, every film being the file given. The viewer's list is kept by a cookie.
+// An archive of old films, pretended: `bun server.mjs [port] [film.mp4]`, every film being the file given. The viewer's list is kept by a cookie.
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { film, picture, serve } from '../shared/mock.mjs';
