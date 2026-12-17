@@ -155,6 +155,11 @@
 @media (max-width: 520px) {
   .docs-ask { padding-inline: 9px; }
   .docs-ask span { display: none; }
+  /* The row is short here, and shorter still without a script (no Copy page): the menu hangs from the row's
+     left edge rather than its own button's right one, which could put it past the screen's left. */
+  .docs-actions { position: relative; }
+  .docs-actions .docs-more { position: static; }
+  .docs-actions .docs-pop { left: 0; right: auto; }
 }
 .docs-more { position: relative; }
 .docs-more summary { list-style: none; padding-inline: 9px; }
