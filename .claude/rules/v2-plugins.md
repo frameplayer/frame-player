@@ -33,6 +33,7 @@ its rules one paragraph each, and the commands that exercise it.
 | `app/src/lib/plugins/{sources,film,resume-decision}.ts`, `playback.svelte.ts` | Its films: the reference, the checks and mpv's options, where one begins, what the plugin is told |
 | `app/src/lib/plugins/{seam,connect,host-shape}.ts` | What is handed over at start: the host, the isolator, the drawing |
 | `app/src/lib/plugins/ui/`, `src-skathi/plugin-kit/` | The drawing of a plugin's interface, and the kit its author writes with |
+| `src-skathi/plugin-kit/docs/`, `REFERENCE.md`, `AGENTS.md` | The authors' documentation, which the site renders as it is at `/plugins/docs` (`site/src/plugin-docs.ts`); `docs/api.md` is generated from `types/index.d.ts` |
 | `app/src/lib/components/plugins/`, `PluginAskDialog.svelte`, `settings/PluginsTab.svelte` | The section's sheet, the consent sheet, the settings |
 | `src/plugins/{fetch,index,failure}.rs`, `app/src/lib/plugins/{link-install.svelte,link-limit,card,failure}.ts`, `PluginLinkDialog.svelte`, `PluginFetching.svelte`, `plugins/PluginCard.svelte` | A package by link or from the catalog: the download, the signed index, the question before it |
 | `plugins/` (repository root), `site/src/{plugins.ts,views/Plugin*.astro}`, `.github/workflows/plugins*.yml` | The catalog: one entry per plugin, its check, its pages and index; the policy is `plugins/README.md` |

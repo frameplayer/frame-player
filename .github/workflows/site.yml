@@ -8,10 +8,11 @@ on:
     branches: [main]
     # The application's dictionary too: the mocks are held to its labels
     # (site/src/i18n/app.ts), so a label renamed in the player is checked here. The catalog's
-    # entries too: the site renders them and serves their signed index.
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', '.prototools', '.github/workflows/site.yml']
+    # entries too: the site renders them and serves their signed index. And the plugin kit's documentation,
+    # which the site renders at /plugins/docs from the files themselves.
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', '.prototools', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', '.prototools', '.github/workflows/site.yml']
   workflow_dispatch:
 
 concurrency:

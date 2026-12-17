@@ -84,8 +84,10 @@ export const installLink = (id: string): string => `frameplayer2://plugin/instal
 const REPO = 'https://github.com/frameplayer/frame-player'
 /** Frame Player 2 is published as pre-releases of this repository. */
 export const V2_DOWNLOADS = `${REPO}/releases`
-export const KIT = `${REPO}/tree/v2/src-skathi/plugin-kit#readme`
-export const LISTING = `${REPO}/blob/v2/plugins/README.md`
+/** The documentation for authors, on this site (src/plugin-docs.ts). */
+export const KIT = '/plugins/docs'
+/** The catalog's policy (plugins/README.md), as a page of that documentation. */
+export const LISTING = '/plugins/docs/catalog'
 export const LIST_ISSUE = `${REPO}/issues/new?template=list-a-plugin.yml`
 export const COMPLAINTS = 'plugins@frameplayer.app'
 

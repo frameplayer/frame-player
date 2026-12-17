@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro'
 import { publishedReleases } from '../releases.ts'
 import { listedPlugins } from '../plugins.ts'
+import { DOCS, docPath } from '../plugin-docs.ts'
 import { LOCALE_META, alternatesOf, multilingual, type Locale } from '../i18n/index.ts'
 import { englishPages, pageIn } from '../i18n/pages.ts'
 
@@ -45,6 +46,8 @@ ${[
   url('/updates', () => (latest ? lastmod(latest.data.date) : '')),
   url('/plugins'),
   ...(await listedPlugins()).map((p) => url(`/plugins/${p.id}`)),
+  // In English only: `url` writes the one address each has.
+  ...DOCS.map((d) => url(docPath(d.slug))),
   ...(await Promise.all(
     pages.map(async (p) => {
       const dates = new Map<Locale, Date>()

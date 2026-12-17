@@ -150,7 +150,8 @@ export function fill(text: string, values: Record<string, string | number> = {})
  */
 const EVERY_LANGUAGE = new Set(['/', '/updates', '/plugins'])
 /* A plugin's page is in every language too: the page around its author's English words. */
-const everyLanguage = (path: string): boolean => EVERY_LANGUAGE.has(path) || /^\/plugins\/[a-z0-9.-]+$/.test(path)
+/* A plugin's page is in every language; the plugin documentation (`/plugins/docs`, src/plugin-docs.ts) is in English. */
+const everyLanguage = (path: string): boolean => EVERY_LANGUAGE.has(path) || (/^\/plugins\/[a-z0-9.-]+$/.test(path) && path !== '/plugins/docs')
 
 /*
   Which guides are translated, known without loading one: a translation is the

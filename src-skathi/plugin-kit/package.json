@@ -29,11 +29,13 @@
     "tsconfig.plugin.json",
     "README.md",
     "REFERENCE.md",
+    "docs",
+    "AGENTS.md",
     "LICENSE"
   ],
   "scripts": {
-    "generate": "node scripts/generate.mjs",
-    "test": "node scripts/generate.mjs --check && node --test test/*.test.mjs"
+    "generate": "node scripts/generate.mjs && node scripts/api-doc.mjs",
+    "test": "node scripts/generate.mjs --check && node scripts/api-doc.mjs --check && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@jridgewell/remapping": "^2.3.5",

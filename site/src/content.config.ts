@@ -1,5 +1,6 @@
 import { defineCollection, z } from 'astro:content'
 import { glob } from 'astro/loaders'
+import { DOCS } from './plugin-docs.ts'
 
 /*
   The pages beyond the landing page: guides, comparisons, a page per feature.
@@ -72,4 +73,22 @@ const releases = defineCollection({
   }),
 })
 
-export const collections = { pages, releases }
+/*
+  The plugin documentation: the kit's own Markdown files and the catalog's policy, read where they live in the
+  repository (src/plugin-docs.ts says which file is which page). The id is the page's slug, `index` for the
+  first; the fields a page needs besides its text are in DOCS, so the files carry no frontmatter and read on
+  GitHub as they always did.
+*/
+const docs = defineCollection({
+  loader: glob({
+    pattern: DOCS.map((d) => d.file),
+    base: '..',
+    generateId: ({ entry }) => {
+      const page = DOCS.find((d) => d.file === entry.replaceAll('\\', '/'))
+      if (!page) throw new Error(`plugin docs: ${entry} is not in DOCS`)
+      return page.slug || 'index'
+    },
+  }),
+})
+
+export const collections = { pages, releases, docs }

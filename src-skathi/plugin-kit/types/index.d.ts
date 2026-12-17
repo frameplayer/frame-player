@@ -117,6 +117,7 @@ export interface Plugin {
   start?(): void | Promise<void>;
 }
 
+/** The plugin, as `src/plugin.ts` exports it: `export default definePlugin({ … })`. Only types it. */
 export function definePlugin(plugin: Plugin): Plugin;
 
 /** The words of a key of `locales/`, in the viewer's language. In a component it follows a change of language. */

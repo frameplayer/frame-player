@@ -213,6 +213,29 @@ installers exist. Beside the page are its Markdown twin (`/updates.md`) and an
 Atom feed of the last twenty (`/updates.xml`). A push that edits `changelog/`
 redeploys the site, so a note corrected after its release is corrected here too.
 
+## Plugin documentation
+
+`/plugins/docs` is the documentation for plugin authors, and it is not written for the site: its pages are the
+kit's own Markdown files (`src-skathi/plugin-kit/docs/*.md`, `REFERENCE.md`, `AGENTS.md`) and the catalog's
+policy (`plugins/README.md`), read where they are as `changelog/` is. The same text is what GitHub shows in the
+repository and what the package carries, so there is no copy to fall behind. `src/plugin-docs.ts` says which file
+is which page, with each page's place in the sidebar and its description; a new page is a file there and a line
+here. The files carry no frontmatter, so they read on GitHub as they always did.
+
+Astro renders them like any Markdown, and `src/plugin-docs-rehype.ts` fits them to the site, for those files
+only: a relative link goes to the page it names or to the file on GitHub (resolved from the file's own address
+there, so `../../issues/new` still opens an issue), the `# title` gives way to the layout's, and a table scrolls in
+its own box. `layouts/Docs.astro` is the page: a sidebar with a search over every page's titles and headings
+(`/` to reach it), the headings of the page on the right, "Previous" and "Next", a copy button on every block of
+code, "Copy page" (the Markdown twin) and a menu to read it as Markdown or open it in an assistant. It is in
+English only, as the kit is, so its chrome is in `plugin-docs.ts` rather than in the dictionaries.
+
+For an agent, each page has its twin at its address plus `.md`, `/plugins/docs/llms-full.txt` is all of them in
+one file, `/llms.txt` lists them in every language, and `/.well-known/agent-skills/index.json` offers the kit's
+`AGENTS.md` as an agent skill (`src/agent-skill.ts`). The Site workflow runs on a change to any of those files.
+Content collections are cached in `.astro/`: after a change to the rehype plugin, `rm -rf .astro` before
+`bun run dev`.
+
 ## What an agent reads
 
 Every guide is also built as Markdown, at its own address plus `.md`

@@ -12,6 +12,7 @@
 import { release } from './release.ts'
 import { DEFAULT_LOCALE, LOCALE_META, enabledLocales, fill, localePath, multilingual, strings, type Locale } from './i18n/index.ts'
 import { baseId, pagesIn } from './i18n/pages.ts'
+import { DOCS, docTwin } from './plugin-docs.ts'
 
 export async function llmsText(lang: Locale, site: URL): Promise<string> {
   const s = strings(lang).llms
@@ -44,6 +45,12 @@ export async function llmsText(lang: Locale, site: URL): Promise<string> {
     ...group(s.features, (id) => !id.includes('/')),
     ...group(s.comparisons, (id) => id.startsWith('compare/')),
     ...group(s.guides, (id) => id.startsWith('guides/')),
+    /* The plugin documentation, in English whatever the language of this file (src/plugin-docs.ts). */
+    '',
+    `## ${s.pluginDocs}`,
+    '',
+    ...DOCS.map((d) => `- [${d.short}](${at(docTwin(d.slug))}): ${d.description}`),
+    `- ${fill(s.pluginDocsAll, { url: at('/plugins/docs/llms-full.txt') })}`,
     '',
     `## ${s.project}`,
     '',

@@ -1,7 +1,10 @@
 # For an agent working on a Frame Player 2 plugin
 
-You are helping somebody write a plugin with this kit. [README.md](README.md) is how a plugin is made and what the
-player does with it; [REFERENCE.md](REFERENCE.md) is every tag; [types/index.d.ts](types/index.d.ts) is the API.
+You are helping somebody write a plugin with this kit. [Getting started](docs/getting-started.md) is how a plugin is
+made, [the manifest](docs/manifest.md) what it may ask for and [what the player does with it](docs/player.md) what it is
+held to; [REFERENCE.md](REFERENCE.md) is every tag; [types/index.d.ts](types/index.d.ts) is the API, laid out in
+[docs/api.md](docs/api.md). The same pages are at https://frameplayer.app/plugins/docs, each also as Markdown
+(add `.md` to its address), and all of them in one file at https://frameplayer.app/plugins/docs/llms-full.txt.
 This file is what you may and may not do on the author's behalf. It is MIT, as the kit is.
 
 ## What a plugin may be for

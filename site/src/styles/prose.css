@@ -109,6 +109,13 @@
 
 .prose pre code { padding: 0; background: none; font-size: inherit; }
 
+/* Shiki writes both themes' colours as variables (astro.config.ts, `defaultColor: false`); the page's theme picks. */
+.astro-code, .astro-code span { color: var(--shiki-dark); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) :is(.astro-code, .astro-code span) { color: var(--shiki-light); }
+}
+:root[data-theme="light"] :is(.astro-code, .astro-code span) { color: var(--shiki-light); }
+
 /* The reset in base.css takes bullets away everywhere; prose wants them back. */
 .prose ul, .prose ol { padding-left: 22px; }
 .prose ul { list-style: disc; }

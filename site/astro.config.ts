@@ -3,6 +3,7 @@ import type { AstroIntegration } from 'astro'
 import { defineConfig } from 'astro/config'
 import mdx from '@astrojs/mdx'
 import { DOWNLOAD_PATHS, RELEASES_PAGE, release } from './src/release'
+import { rehypePluginDocs } from './src/plugin-docs-rehype'
 
 /*
   One page, static output, no framework runtime. `SITE_ORIGIN` lets a preview
@@ -89,6 +90,18 @@ export default defineConfig({
   */
   trailingSlash: 'never',
   integrations: [mdx(), headers(), downloads()],
+  markdown: {
+    /*
+      The plugin documentation is the kit's Markdown, written for the repository; this makes its links and tables
+      fit the site, and leaves every other page alone (src/plugin-docs-rehype.ts).
+    */
+    rehypePlugins: [rehypePluginDocs],
+    /*
+      Code in both themes: the colours of each are carried as variables and prose.css picks the set the page is
+      in, so a reader who switches the theme does not keep a dark block on a white page.
+    */
+    shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
+  },
   /*
     The stylesheet is one page's worth and compresses to a few kilobytes; a
     separate request for it only delays the first paint.
