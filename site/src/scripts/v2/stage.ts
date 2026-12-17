@@ -104,8 +104,14 @@ function initHero() {
     pace: 1 / 1.5,
     ignite,
     onReady() { begin(); hero.classList.add('is-live') },
-    /* No WebGL: the still stays, lit by the same opening. */
-    onUnavailable() { begin(); requestAnimationFrame(still) },
+    /* No WebGL, or it gave out after drawing: the still comes back, lit by
+       the same opening from wherever it is. */
+    onUnavailable() {
+      drawing = false
+      hero.classList.remove('is-live')
+      begin()
+      requestAnimationFrame(still)
+    },
     onFrame: (t, source) => {
       drawing = true
       light(t)
