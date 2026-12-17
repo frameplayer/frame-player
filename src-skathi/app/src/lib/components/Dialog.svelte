@@ -21,7 +21,8 @@
   import Parts from '$lib/components/Parts.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
   import { blockContextMenu, keepFocusInView } from '$lib/dom';
-  import { dragFromTitleStrip } from '$lib/chrome.svelte';
+  import { chrome, dragFromTitleStrip } from '$lib/chrome.svelte';
+  import { reducedMotion } from '$lib/loop';
   import { t } from '$lib/i18n.svelte';
   import { parts, type Part } from '$lib/parts';
 
@@ -56,6 +57,17 @@
     /// While set, neither the backdrop nor the × closes the dialog. The yt-dlp
     /// update dialog uses it to hold itself open across a download.
     closeDisabled?: boolean;
+    /// The sheet is hidden while the window is resized by hand, and fades back at the release; the
+    /// dimmed backdrop stays. For the settings over the player (2026-12-17, a report from Windows of
+    /// a resize that lagged with them open): measured on a Mac over a playing film, the sheet open
+    /// took the window's steps from ~119 to ~112 a second and the process's CPU during the resize
+    /// from 53-61 % to 73-78 %, the cost being the page drawing the sheet at every step, not its
+    /// blur (the matte theme and `backdrop-filter: none` cost the same) and not the dimming.
+    /// `visibility: hidden` was the one variant that brought the CPU back (57-67 %; `display: none`
+    /// did not, it lays the sheet out again at the release). On Windows a step waits for the page's
+    /// frame, so that cost is the step's: 26 ms a step with the settings open against 14.6 without
+    /// (KNOWN-ISSUES 72).
+    hideWhileResizing?: boolean;
     onclose: () => void;
     children: Snippet;
     /// What stands in the head between the title and the ×, always in sight: a
@@ -75,6 +87,7 @@
     compact = false,
     pending = false,
     closeDisabled = false,
+    hideWhileResizing = false,
     peek = false,
     onclose,
     children,
@@ -83,6 +96,18 @@
   }: Props = $props();
 
   let sheetEl = $state<HTMLElement | undefined>();
+
+  /// See `hideWhileResizing`. The way back is a Web Animation of the opacity alone, started at the
+  /// release: the class switches `visibility` at once both ways (a delayed `visibility` hangs while
+  /// the app is not in front), and a CSS transition on `.settings` would also animate `pending`.
+  const resizingAway = $derived(hideWhileResizing && chrome.resizing);
+  let wasAway = false;
+  $effect(() => {
+    const away = resizingAway;
+    if (wasAway && !away && sheetEl && !reducedMotion())
+      sheetEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
+    wasAway = away;
+  });
 
   /// A sheet that turns narrow or wide while open (a plugin's section, from its sign-in to its library)
   /// comes in again, as a sheet that opens, rather than jumping: opacity and scale, which lay nothing out.
@@ -178,6 +203,7 @@
     class:turn-a={turns % 2 === 1}
     class:turn-b={turns > 0 && turns % 2 === 0}
     class:pending
+    class:resizing-away={resizingAway}
     role="dialog"
     aria-label={label ?? title}
     aria-modal="true"
@@ -269,6 +295,10 @@
 
   .settings.pending {
     opacity: 0;
+  }
+
+  .settings.resizing-away {
+    visibility: hidden;
   }
 
   .settings.turn-a {

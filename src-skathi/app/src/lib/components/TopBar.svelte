@@ -30,6 +30,8 @@
   import type { StallReadout } from '$lib/buffering-readout';
   import { fmtSpeed } from '$lib/units';
   import type { Waiting } from '$lib/updater.svelte';
+  import { Tween } from 'svelte/motion';
+  import { linear } from 'svelte/easing';
 
   interface Props {
     idle: boolean;
@@ -108,6 +110,21 @@
     roomOpen,
     onChipHover,
   }: Props = $props();
+
+  /// The download's fill, glided from one reading to the next. The page reads the host's percent
+  /// every 250 ms (`POLL_MS` in updater.svelte.ts) plus the call, so a fill that took each reading
+  /// as it came moves in steps of a few per cent four times a second. A CSS transition of
+  /// `background-size` was meant to smooth that, and the fill was still seen moving in steps (the
+  /// owner, 2026-12-17): the script writes the width on every frame instead. A linear glide a little longer than the poll's period meets
+  /// the next reading still moving, so the fill runs at the download's own pace instead of
+  /// stopping between readings. A new download starts from 0 at once, not by gliding back down.
+  const FILL_GLIDE_MS = 320;
+  const fill = new Tween(0, { easing: linear });
+  $effect(() => {
+    const pct = updatePct;
+    if (pct === null) void fill.set(0, { duration: 0 });
+    else void fill.set(pct, { duration: reducedMotion() ? 0 : FILL_GLIDE_MS });
+  });
 
   /// What the waiting release changed, on hover: the summary and the headlines
   /// (see release-notes.ts). No notes, no tip — the label already says which
@@ -265,7 +282,7 @@
       data-tip={updateTip}
       data-tip-below
       class:progressing={updatePct !== null}
-      style="--pct: {updatePct ?? 0}%"
+      style:background-size={updatePct !== null ? `${fill.current}% 100%` : undefined}
       onclick={onInstallUpdate}
       aria-disabled={updatePct !== null}
     >
@@ -963,12 +980,13 @@
   }
 
   /* Fills as the download lands. The percentage is in the label already; the
-     fill is what makes it readable at a glance on a bar the eye passes over. */
+     fill is what makes it readable at a glance on a bar the eye passes over. Its
+     width is written by the script on every frame of the glide (`fill`), not
+     transitioned here: a transition of `background-size` was seen moving in steps. */
   .updbtn.progressing {
     background-image: linear-gradient(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.28));
     background-repeat: no-repeat;
-    background-size: var(--pct, 0%) 100%;
-    transition: background-size 0.25s linear;
+    background-size: 0% 100%;
   }
 
   /* The announcement: a near-opaque fill, so it reads over a bright frame. Neutral unless the feed

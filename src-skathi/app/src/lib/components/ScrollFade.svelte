@@ -5,48 +5,56 @@
   /// the whole contract, and it is what lets a list opt in with one line and no
   /// wrapper. `parentElement` is the container.
   ///
-  /// Everything about the shape is forced by how a scroll container works, and
-  /// each of the three was measured in a WKWebView harness against the real
-  /// sheet geometry rather than reasoned about:
+  /// The shape is forced by how Skathi places a sticky box, measured in the
+  /// settings' sheet (2026-12-17, `boxes:` and `scroll:` of `FPUI_GLASS_SEQ`)
+  /// rather than reasoned about. Version 1's copy of this file was measured in
+  /// WebKit, which places it otherwise; what is said there does not hold here.
   ///
   /// **`sticky`, not `absolute`.** An absolutely positioned child of a scroll
-  /// container resolves against the *content* box, whose bottom is the end of
-  /// the content — so `bottom: 0` puts the fade below the last row and it
-  /// scrolls up out of view with everything else, which is precisely backwards.
-  /// Sticky is the only way to stay on the viewport's edge without wrapping the
-  /// container in a positioned parent, and wrapping was the alternative this
-  /// avoids in five places.
+  /// container scrolls with the content. Sticky is the only way to stay on the
+  /// viewport's edge without wrapping the container in a positioned parent.
   ///
-  /// **The paint hangs below the sticky box.** A sticky box is clamped to its
-  /// containing block, so a negative offset on *it* buys nothing: measured on
-  /// the settings sheet (`padding: 16px 8px 14px 18px`), `bottom: -14px` lands
-  /// in exactly the same place as `bottom: 0` — 15px above the sheet's outer
-  /// edge, i.e. the content box. Content scrolls *through* that 14px band, so a
-  /// fade stopping there would leave a sharp strip of half-cut text under a
-  /// faded one, which looks broken rather than deliberate. An absolutely
-  /// positioned child is not clamped — it is only clipped, and a scroll
-  /// container clips at its **padding** box — so the paint reaches the border
-  /// with a negative `bottom` of the container's own padding. Measured flush
-  /// (1px from the outer edge, the border) and not clipped.
+  /// **The sticky box stands on the container's padding edge, not on its
+  /// content edge.** With `bottom: 0` Skathi puts it on the visible bottom edge
+  /// of the box itself, the bottom padding not counted (the settings' page,
+  /// 18px of padding: the box at 724 of a page whose edge is 724, the content
+  /// ending at 706). So the fade and its arrow are placed from that edge as
+  /// they are, with no overhang into the padding: the overhang this file used
+  /// to add put the arrow 16px below the page's edge, cut away whole, and the
+  /// fade 18px short. The sides are not like that: the box is as wide as the
+  /// content, so the paint reaches out over the side padding (read from the
+  /// container, not passed in), or the rows' ends stay bright beside it.
   ///
-  /// **The overhang and the gap are read from the container, not passed in.**
-  /// A prop per call site is a number that drifts the day the sheet's padding
-  /// changes; there are two facts to know and the container already states
-  /// both. The gap matters because a zero-height child of a flex column still
-  /// takes a `row-gap` before it — measured, 12px in the diagnosis dialog — and
-  /// a fade that adds space to the box it describes is a poor trade.
+  /// **And it leaves that edge for the last stretch of the padding.** A sticky
+  /// box is held inside its containing block, so over the last `padding-bottom`
+  /// pixels of the scroll it rises with the content to where it stands in the
+  /// flow; a fade still on there moved its arrow up and down under the wheel
+  /// and showed it for a moment over the page's last row. Over that stretch
+  /// nothing of the content is under the fold any more (only padding is), so
+  /// the fade is off there: "more" is counted past the padding (`slack`). The
+  /// top edge is the same, upside down.
+  ///
+  /// **The gap is read from the container too.** A zero-height child of a flex
+  /// column still takes a `row-gap` beside it — measured, 12px in the diagnosis
+  /// dialog — and a fade that adds space to the box it describes is a poor
+  /// trade.
 
   import { deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
 
   interface Props {
     /// False whenever the box fits, which is what keeps the fade off entirely.
     more?: boolean;
+    /// The fade at the top edge, for what has been scrolled past: rendered as the container's
+    /// **first** child instead of its last, and on while the box is scrolled at all. A long page
+    /// says it at both ends (the settings' page, 2026-12-17: only the foot said it, so a page
+    /// scrolled down showed its rows cut by the head's edge with nothing to say they went on).
+    top?: boolean;
     /// Measure and draw nothing: on a see-through surface the paint is a darker
     /// band over a bright picture, and the caller fades its list with a mask.
     bare?: boolean;
   }
 
-  let { more = $bindable(false), bare = false }: Props = $props();
+  let { more = $bindable(false), bare = false, top = false }: Props = $props();
 
   let el = $state<HTMLDivElement | undefined>();
   /// Suppresses the transition for one update — see `instant` below.
@@ -62,17 +70,31 @@
   /// recents rail's arrows do, so the line at the edge stays in sight.
   function page() {
     const box = el?.parentElement;
-    box?.scrollBy({ top: box.clientHeight * 0.8, behavior: 'smooth' });
+    box?.scrollBy({ top: box.clientHeight * (top ? -0.8 : 0.8), behavior: 'smooth' });
   }
 
   $effect(() => {
     const box = el?.parentElement;
     if (!el || !box) return;
 
-    const cs = getComputedStyle(box);
-    el.style.setProperty('--fade-overhang', cs.paddingBottom || '0px');
-    const gap = /flex|grid/.test(cs.display) ? Number.parseFloat(cs.rowGap) : 0;
-    el.style.marginTop = Number.isFinite(gap) && gap ? `${-gap}px` : '';
+    const fade = el;
+    /// The stretch of the scroll at this end that is padding only (see the head of the file).
+    let slack = EDGE;
+    /// What the container's own style says: read at mount and again at every measure that is not a
+    /// scroll, because a container may change its padding while it is up — the settings' menu goes
+    /// from its icons-alone layout to the full one across a resize, with another inset.
+    const readBox = () => {
+      const cs = getComputedStyle(box);
+      const padding = Number.parseFloat(top ? cs.paddingTop : cs.paddingBottom);
+      slack = (Number.isFinite(padding) ? padding : 0) + EDGE;
+      /// The sides: the sticky box is as wide as the content box, and a fade stopping at the
+      /// container's side padding left the rows' ends uncovered beside it (the settings' menu, whose
+      /// padding is its inset, 2026-12-17).
+      fade.style.setProperty('--fade-left', cs.paddingLeft || '0px');
+      fade.style.setProperty('--fade-right', cs.paddingRight || '0px');
+      const gap = /flex|grid/.test(cs.display) ? Number.parseFloat(cs.rowGap) : 0;
+      fade.style[top ? 'marginBottom' : 'marginTop'] = Number.isFinite(gap) && gap ? `${-gap}px` : '';
+    };
 
     let raf = 0;
     let clear = 0;
@@ -108,7 +130,8 @@
       const now = jump;
       jump = false;
       instant = now;
-      more = box.scrollHeight - box.scrollTop - box.clientHeight > EDGE;
+      if (now) readBox();
+      more = top ? box.scrollTop > slack : box.scrollHeight - box.scrollTop - box.clientHeight > slack;
       /// Given back on the next frame, by which time the value is committed —
       /// restoring a transition never animates anything retroactively.
       if (now) {
@@ -158,7 +181,7 @@
      for the pointer, because it looks like one: the panels over the control
      bar were reported for an arrow that "does nothing", and this is the same
      arrow. Out of the tab order for the same reason it is hidden. -->
-<div class="scrollfade" class:on={more} class:instant bind:this={el} aria-hidden="true">
+<div class="scrollfade" class:on={more} class:instant class:top bind:this={el} aria-hidden="true">
   {#if !bare}
   <span class="scrollfade-paint"></span>
   <button class="scrollfade-arrow" tabindex="-1" aria-hidden="true" onclick={page}>
@@ -219,11 +242,12 @@
 
   .scrollfade-paint {
     position: absolute;
-    right: 0;
-    /* Down into the container's own bottom padding — see the note in the
-       script for why this cannot be an offset on the sticky box. */
-    bottom: calc(-1 * var(--fade-overhang, 0px));
-    left: 0;
+    /* Out over the container's side padding, to its edges. */
+    right: calc(-1 * var(--fade-right, 0px));
+    /* From the container's visible edge, where the sticky box stands (see
+       the note in the script). */
+    bottom: 0;
+    left: calc(-1 * var(--fade-left, 0px));
     /* Tall enough that the text under it goes from readable to gone across
        more than one line, which is what stops it reading as a bar. */
     height: 58px;
@@ -244,16 +268,16 @@
     );
   }
 
-  /* 8px above whatever the container's visible bottom edge is — the overhang
-     term is what makes that one number right for a sheet with 14px of padding
-     and for a list with none. No optical nudge, unlike the rail's chevrons: a
-     downward one is symmetric about the axis it is centered on. */
+  /* 8px above the container's visible bottom edge, which is where the sticky
+     box stands, whatever the container's padding. No optical nudge, unlike the
+     rail's chevrons: a downward one is symmetric about the axis it is centered
+     on. */
   .scrollfade-arrow {
     position: absolute;
     /* The button is the hit area, 48×27 like the panels' chevrons, with the
        glyph 6px above its bottom edge — so the glyph stays the 8px above the
        visible edge it always was. */
-    bottom: calc(2px - var(--fade-overhang, 0px));
+    bottom: 2px;
     left: 50%;
     display: grid;
     place-items: end center;
@@ -282,5 +306,37 @@
 
   .scrollfade.on .scrollfade-arrow:hover {
     color: #fff;
+  }
+
+  /* The top edge: the same shapes upside down. */
+  .scrollfade.top {
+    top: 0;
+    bottom: auto;
+  }
+
+  /* Shorter than the foot's: under a head, a row scrolled past needs only to be seen going under
+     it, and the first row a search or a key brings to the top is not to be hidden. */
+  .scrollfade.top .scrollfade-paint {
+    top: 0;
+    bottom: auto;
+    height: 40px;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--paint) 97%, transparent) 0%,
+      color-mix(in srgb, var(--paint) 97%, transparent) 24%,
+      color-mix(in srgb, var(--paint) 78%, transparent) 52%,
+      transparent 100%
+    );
+  }
+
+  .scrollfade.top .scrollfade-arrow {
+    top: 2px;
+    bottom: auto;
+    place-items: start center;
+    padding: 6px 0 0;
+  }
+
+  .scrollfade.top .scrollfade-arrow svg {
+    transform: rotate(180deg);
   }
 </style>
