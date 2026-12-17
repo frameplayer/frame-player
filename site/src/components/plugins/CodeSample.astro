@@ -1,0 +1,60 @@
+---
+/*
+  "Make your own": a plugin's whole section, from the kit's guide (checked
+  there by a test of its own), and under it what the player draws from those
+  lines. Code is the same in every language; a screen reader is told what it
+  is rather than read it token by token.
+*/
+import Frame from '../Frame.astro'
+import { useLocale } from '../../i18n/index.ts'
+
+const { s } = useLocale(Astro)
+const films = s.mock.catalog.posters
+
+/* Strings, tags and the language's own words take a colour each. A highlighter
+   would be a dependency for fifteen lines. */
+const CODE = `<script lang="ts">
+  import { player } from '@frameplayer/plugin';
+  const films = fetch('https://archive.example.com/films.json')
+    .then((r) => r.json());
+</script>
+
+{#await films then list}
+  <fp-grid label="Films">
+    {#each list as film (film.id)}
+      <fp-card title={film.title} image={film.poster}
+        onpress={() => player.open({ key: film.id,
+          url: film.url, title: film.title })} />
+    {/each}
+  </fp-grid>
+{/await}`
+const esc = (t: string) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const TOKEN = /('[^']*'|"[^"]*")|(<\/?[a-z-]+|\/?>(?=\n|$)|\{\/[a-z]+\}|\{#[a-z]+)|\b(import|from|const|as|then(?= list))\b/g
+const paint = (line: string) => {
+  let out = ''
+  let last = 0
+  for (const m of line.matchAll(TOKEN)) {
+    const cls = m[1] ? 's' : m[2] ? 't' : 'k'
+    out += esc(line.slice(last, m.index)) + `<i class="${cls}">${esc(m[0])}</i>`
+    last = m.index + m[0].length
+  }
+  return out + esc(line.slice(last))
+}
+const painted = CODE.split('\n').map(paint).join('\n')
+---
+
+<div class="pc-sample">
+  <div class="pc-code" role="img" aria-label={s.plugins.make.code}>
+    <div class="pc-code-top" aria-hidden="true"><i></i><i></i><i></i><span>films.svelte</span></div>
+    <pre aria-hidden="true" set:html={painted} />
+  </div>
+  <div class="pc-out">
+    <p>{s.plugins.make.result}</p>
+    <div class="pc-out-win" aria-hidden="true">
+      <span><Frame name="poster-dust-lines" slot="poster" alt="" /><b>{films[0]}</b></span>
+      <span><Frame name="poster-wet-season" slot="poster" alt="" /><b>{films[1]}</b></span>
+      <span><Frame name="poster-night-shift" slot="poster" alt="" /><b>{films[2]}</b></span>
+      <span><Frame name="poster-the-crossing" slot="poster" alt="" /><b>{films[3]}</b></span>
+    </div>
+  </div>
+</div>

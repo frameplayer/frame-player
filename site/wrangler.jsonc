@@ -3,40 +3,20 @@
   "name": "frame-player-site",
   "compatibility_date": "2026-09-01",
   /*
-    The worker sits in front of the documents only, to answer a request for
-    `text/markdown` with the page's Markdown twin (worker/index.ts). Everything
-    with an extension — the hashed bundles, the pictures, the manifests — is
-    served straight from the CDN and never wakes it.
+    The worker runs for the three kinds of address that are not files
+    (worker/index.ts). The pages are not among them on purpose: a worker over
+    the account's limit fails, and static assets do not.
 
-    Its other job is `/s/*`, the page counter's own address (src/analytics.ts).
-    `/s/script.js` has an extension, and a negative pattern wins over a positive
-    one, so the exclusions name the extensions the site serves (`.js` lives only
-    under `/_astro`) rather than `!/*.*`, which would hand the counter's script
-    to the CDN as a 404.
-
-    `.md` is deliberately not excluded: a Markdown twin fetched at its own
-    address gets a `Link: rel="canonical"` header naming its page, or a search
-    engine counts it as a duplicate of that page.
+    A request that asks a page for `text/markdown` gets the page's twin from a
+    URL rewrite rule of the zone, which turns the path into the twin's before
+    it gets here (README.md, "What an agent reads").
   */
   "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": [
-      "/*",
-      "!/_astro/*",
-      "!/gen/*",
-      "!/og/*",
-      "!/*.html",
-      "!/*.txt",
-      "!/*.xml",
-      "!/*.png",
-      "!/*.svg",
-      "!/plugins/index.json",
-      "!/plugins/index.json.sig",
-      "!/plugins/avatars/*"
-    ]
+    "run_worker_first": ["/api/*", "/s/*", "/download/*"]
   },
   "routes": [{ "pattern": "frameplayer.app", "custom_domain": true }],
   /*
@@ -44,7 +24,15 @@
     implements a Durable Object gets no preview addresses. `/api/install` is
     forwarded to it and the hero's number is read from it — see worker/index.ts.
   */
-  "services": [{ "binding": "INSTALLS", "service": "frame-player-installs" }],
+  /*
+    Reports and requests from the player, a worker of its own (feedback/) with
+    the database and the bucket they are kept in; `/api/feedback` is forwarded
+    to it.
+  */
+  "services": [
+    { "binding": "INSTALLS", "service": "frame-player-installs" },
+    { "binding": "FEEDBACK", "service": "frame-player-feedback" }
+  ],
   "workers_dev": false,
   "preview_urls": true
 }

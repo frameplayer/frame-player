@@ -1,120 +1,177 @@
 ---
 /*
-  The plugin catalog: every plugin listed in plugins/<id>.json, each linking to its own page
-  (views/Plugin.astro). It starts empty, so the empty state is the page most people see first: what
-  will be listed, how to make a plugin and how to get one listed. The policy and the contact are
-  printed whatever the list holds. plugins/README.md is the whole of the policy.
+  The plugin catalog, at /plugins and under every language's prefix: what is
+  listed (plugins.ts reads it from the repository), what may be, how to make a
+  plugin and how to have it listed. Version 2's page in look and in its dark
+  only scheme (views/V2.astro says why), out of the index for as long as that
+  page is.
+
+  The catalog opens empty: one card says so, beside the one that invites the
+  reader to write a plugin, which stays at the end of the list for good.
 */
 import Page from '../layouts/Page.astro'
 import Icons from '../components/Icons.astro'
-import Nav from '../components/Nav.astro'
-import Footer from '../components/Footer.astro'
+import LangHint from '../components/LangHint.astro'
+import Mark from '../components/v2/Mark.astro'
+import Nav2 from '../components/v2/Nav2.astro'
+import Foot2 from '../components/v2/Foot2.astro'
+import CategoryGlyph from '../components/plugins/CategoryGlyph.astro'
+import CodeSample from '../components/plugins/CodeSample.astro'
 import T from '../i18n/T.astro'
-import { html, useLocale } from '../i18n/index.ts'
+import { fill, html, useLocale } from '../i18n/index.ts'
+import { checkV2MockStrings } from '../i18n/app-v2.ts'
+import { CATEGORIES, COMPLAINTS, KIT, LISTING, LIST_ISSUE, UNOFFICIAL, aboutOf, authorOf, listedPlugins, nameOf } from '../plugins.ts'
+import '../styles/v2.css'
 import '../styles/plugins.css'
-import { COMPLAINTS, KIT, LISTING, LIST_ISSUE, V2_DOWNLOADS, listedPlugins } from '../plugins.ts'
 
-const { lang, s, href } = useLocale(Astro)
-const authors = lang === 'en' ? undefined : 'en'
+checkV2MockStrings()
+
+const { lang, s: site, href } = useLocale(Astro)
+const s = site.plugins
 const plugins = await listedPlugins()
-const mail = html(`<a href="mailto:${COMPLAINTS}">${COMPLAINTS}</a>`)
+const empty = plugins.length === 0
 
-const url = new URL(href('/plugins'), Astro.site).href
-const home = new URL(href('/'), Astro.site).href
+/* A filter is worth its row once there is something to sift. */
+const present = CATEGORIES.filter((c) => plugins.some((p) => p.data.category === c))
+const filter = plugins.length > 3 && present.length > 1
+
+/* The glyphs of "What plugins can do", in the order of the dictionary's items. */
+const CAN = ['own-server', 'official-api', 'public-domain', 'tool'] as const
+
+const mail = html(`<a href="mailto:${COMPLAINTS}">${COMPLAINTS}</a>`)
+const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
 const schema = [
   {
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Frame Player', item: home },
-      { '@type': 'ListItem', position: 2, name: s.plugins.h, item: url },
+      { '@type': 'ListItem', position: 1, name: 'Frame Player', item: new URL(href('/'), Astro.site).href },
+      { '@type': 'ListItem', position: 2, name: s.h, item: new URL(href('/plugins'), Astro.site).href },
     ],
   },
 ]
 ---
 
-<Page title={s.plugins.title} description={s.plugins.description} schema={schema} markdown="/plugins.md">
+<Page title={s.title} description={s.description} image={card} imageAlt={site.v2.meta.imageAlt} schema={schema} markdown={`${href('/plugins')}.md`} dark="#040407" icon="/v2/favicon.svg" noindex>
   <Icons />
-  <Nav />
-  <main id="top">
-    <header class="art-head">
-      <div class="hero-light" aria-hidden="true"></div>
-      <div class="wrap art-head-in">
-        <nav class="crumbs" aria-label={s.article.breadcrumb}>
-          <a href={href('/')}>Frame Player</a><span class="slash" aria-hidden="true">/</span><span aria-current="page"><T s={s.plugins.h} /></span>
-        </nav>
-        <h1><T s={s.plugins.h} /></h1>
-        <p class="lede"><T s={s.plugins.lede} /></p>
-        <p class="fine art-meta">
-          <T s={s.plugins.v2} /><span aria-hidden="true"> · </span><a href={V2_DOWNLOADS}><T s={s.plugins.fallbackDownload} /></a>
-        </p>
-        {authors && plugins.length > 0 && <p class="fine art-meta"><T s={s.plugins.english} /></p>}
-      </div>
-    </header>
+  <Mark />
+  <div class="v2-night v2-page pc-page">
+    <Nav2 page="plugins" />
+    <LangHint />
 
-    <div class="wrap pl-body">
-      {plugins.length > 0 ? (
-        <section aria-labelledby="pl-list-h">
-          <h2 id="pl-list-h" class="vh"><T s={s.plugins.count} p={{ n: plugins.length }} /></h2>
-          <ul class="pl-grid">
-            {plugins.map((p) => (
-              <li>
-                <a class="pl-card" href={href(`/plugins/${p.id}`)}>
-                  <span class="tag">{s.plugins.category[p.data.category]}</span>
-                  <b lang={authors}>{p.data.name}</b>
-                  <span class="pl-sum" lang={authors}>{p.data.summary}</span>
-                  <span class="fine pl-ver">{p.data.version}</span>
-                </a>
+    <main id="top">
+      <header class="pc-head">
+        <div class="wrap">
+          <h1>{s.h}</h1>
+          <p class="lede">{s.lede}</p>
+        </div>
+      </header>
+
+      <section class="pc-list" aria-labelledby="pc-list-h">
+        <div class="wrap">
+          <h2 id="pc-list-h" class="vh">{s.list.title}</h2>
+
+          {filter && (
+            <div class="pc-filter" role="group" aria-label={s.list.filter} hidden>
+              <button type="button" data-category="" aria-pressed="true">{s.list.all}</button>
+              {present.map((c) => <button type="button" data-category={c} aria-pressed="false">{s.category[c]}</button>)}
+            </div>
+          )}
+
+          <ul class="pc-shelf">
+            {plugins.map(({ id, data: p }) => {
+              const name = nameOf(p, lang)
+              const about = aboutOf(p, lang)
+              return (
+                <li data-category={p.category}>
+                  <a class="pc-card" href={href(`/plugins/${id}`)}>
+                    <span class="pc-tile"><CategoryGlyph of={p.category} own={p.glyph} /></span>
+                    <h3 lang={name.lang}>{name.text}</h3>
+                    <p lang={about.lang}>{about.text}</p>
+                    <span class="pc-meta"><span>{s.category[p.category]}</span><span>{fill(s.by, { author: authorOf(p) })}</span></span>
+                  </a>
+                </li>
+              )
+            })}
+            {empty && (
+              <li class="pc-soon">
+                <div class="pc-card">
+                  <h3>{s.empty.title}</h3>
+                  <p>{s.empty.text}</p>
+                </div>
               </li>
-            ))}
+            )}
+            <li>
+              <a class="pc-card pc-yours" href="#make">
+                <span class="pc-tile"><CategoryGlyph of="yours" /></span>
+                <h3>{s.yours.title}</h3>
+                <p>{s.yours.text}</p>
+              </a>
+            </li>
           </ul>
-        </section>
-      ) : (
-        <section class="pl-empty" aria-labelledby="pl-empty-h">
-          <h2 id="pl-empty-h"><T s={s.plugins.emptyH} /></h2>
-          <p><T s={s.plugins.empty} /></p>
-        </section>
-      )}
-
-      <div class="pl-cols">
-        <section aria-labelledby="pl-make-h">
-          <h2 id="pl-make-h"><T s={s.plugins.makeH} /></h2>
-          <p><T s={s.plugins.make} /></p>
-          <p><a class="btn btn-ghost" href={KIT}><T s={s.plugins.makeKit} /></a></p>
-        </section>
-        <section aria-labelledby="pl-list-how-h">
-          <h2 id="pl-list-how-h"><T s={s.plugins.listH} /></h2>
-          <p><T s={s.plugins.list} /></p>
-          <p class="pl-actions">
-            <a class="btn btn-ghost" href={LIST_ISSUE}><T s={s.plugins.listIssue} /></a>
-            <a href={LISTING}><T s={s.plugins.listHow} /></a>
-          </p>
-        </section>
-      </div>
-
-      <section class="pl-policy" aria-labelledby="pl-what-h">
-        <h2 id="pl-what-h"><T s={s.plugins.whatH} /></h2>
-        <ul>
-          {s.plugins.what.map((line) => <li><T s={line} /></li>)}
-        </ul>
-        <p><T s={s.plugins.notWhat} /></p>
-        <h3><T s={s.plugins.complaintH} /></h3>
-        <p><T s={s.plugins.complaint} p={{ mail }} /></p>
+        </div>
       </section>
-    </div>
-  </main>
-  <Footer />
+
+      <section class="v2-sec" id="can">
+        <div class="wrap">
+          <h2>{s.can.title}</h2>
+          <ul class="pc-can">
+            {s.can.items.map((c, i) => <li><CategoryGlyph of={CAN[i]!} /><h3>{c.title}{CAN[i] === 'tool' && <span class="pc-tag">{s.can.soon}</span>}</h3><p>{c.text}</p></li>)}
+          </ul>
+          <p class="pc-not">{s.can.not}</p>
+        </div>
+      </section>
+
+      <section class="v2-sec" id="make">
+        <div class="wrap">
+          <div class="v2-split">
+            <h2>{s.make.title}</h2>
+            <div>
+              <p class="lede">{s.make.text}</p>
+              <p class="pc-go"><a class="btn btn-primary" href={KIT}>{s.make.kit}</a></p>
+            </div>
+          </div>
+          <CodeSample />
+        </div>
+      </section>
+
+      <section class="v2-sec" id="get">
+        <div class="wrap">
+          <h2>{s.get.title}</h2>
+          <ol class="pc-steps">
+            {s.get.steps.map((step) => <li><h3>{step.title}</h3><p>{step.text}</p></li>)}
+          </ol>
+          <div class="pc-go pc-go-row">
+            <a class="btn btn-primary" href={LIST_ISSUE}>{s.get.form}</a>
+            <a class="btn btn-ghost" href={LISTING}>{s.get.rules}</a>
+            <span class="pc-fine">{s.get.fine}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="pc-last">
+        <div class="wrap pc-last-in">
+          <div>
+            <h2>{s.wild.title}</h2>
+            <p>{s.wild.warn}</p>
+            <p class="pc-go"><a class="btn btn-ghost" href={UNOFFICIAL} rel="noopener nofollow">{s.wild.button}</a></p>
+          </div>
+          <div>
+            <h2>{s.complaint.title}</h2>
+            <p><T s={s.complaint.text} p={{ mail }} /></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <Foot2 page="plugins" />
+  </div>
 
   <script>
-    import { initTheme } from '../scripts/theme.ts'
-    import { initMotion } from '../scripts/motion.ts'
-    import { initNav } from '../scripts/nav.ts'
-    import { initPointer } from '../scripts/pointer.ts'
+    import { initV2 } from '../scripts/v2/stage.ts'
     import { initLang } from '../scripts/lang.ts'
-
-    initTheme()
+    import { initPluginFilter } from '../scripts/plugin-filter.ts'
     initLang()
-    initNav()
-    initPointer()
-    initMotion()
+    initV2()
+    initPluginFilter()
   </script>
 </Page>

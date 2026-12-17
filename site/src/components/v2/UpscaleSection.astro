@@ -1,0 +1,248 @@
+---
+/*
+  Upscaling (release notes 2.0.0-beta.87–.90).
+
+  The copy beside a version 2 window on a Windows PC with an NVIDIA card.
+  When the section comes into view the Picture menu's "Upscaling" block opens
+  over the film (ContextRows.svelte's rows, app.css's colours and sizes), RTX
+  is chosen, the menu closes, and the corner plate of RtxBadge.svelte plays
+  (its shapes, sizes and keyframes copied: boxes and two words, no mark of
+  NVIDIA's own) — then stays, saying ON, over a picture that has turned sharp
+  (scripts/v2/upscale.ts). Once; no loop back to OFF.
+
+  The menu and the plate are laid out in the app's own pixels and scaled with
+  the window (`--k`), drawn larger than the app's proportion so they read
+  (`--kr`, `--kb`). The picture is mirrored so the big dish clears them.
+*/
+import Frame from '../Frame.astro'
+import GlassPlayer from './GlassPlayer.astro'
+import T from '../../i18n/T.astro'
+import { useLocale } from '../../i18n/index.ts'
+
+const { s: { v2 } } = useLocale(Astro)
+const t = v2.upscale
+const m = v2.mock.upscale
+/* The plate's two words, set on two lines as RtxBadge.svelte splits them. */
+const [rtxName, offState] = m.rtxOff.split(' ')
+const onState = m.rtxOn.split(' ')[1]
+---
+
+<section class="v2-sec" id="upscale">
+  <div class="wrap">
+    <div class="up-grid">
+      <div class="up-copy">
+        <h2>{t.title}</h2>
+        <p class="lede">{t.lede}</p>
+        <ul class="v2-points">
+          {t.points.map((p) => <li><T s={p} /></li>)}
+        </ul>
+      </div>
+
+      <div class="up-stage" aria-hidden="true">
+        <div class="up-win">
+          <GlassPlayer title={v2.files.nightShore} mode="glass" time={['23:16', '1:04:40']} pos={36} buf={58} chapters={[21, 49, 78]}>
+            <div class="gp-pic-in up-pic"><Frame name="v2-array" slot="hero" alt="" /></div>
+          </GlassPlayer>
+          {/* Windows' caption buttons, where the window has them. */}
+          <span class="up-caps"><i class="min"></i><i class="max"></i><i class="cls"></i></span>
+          {/* RtxBadge.svelte: against the right edge, under the title bar. */}
+          <div class="up-badge-at">
+            <div class="rtx-badge">
+              <div class="rtx-back"></div>
+              <div class="rtx-sec"><span class="rtx-words"><span class="rtx-name">{rtxName}</span><span class="rtx-state">{offState}</span></span></div>
+              <div class="rtx-wipe">
+                <div class="rtx-fill"><div class="rtx-still"><span class="rtx-words"><span class="rtx-name">{rtxName}</span><span class="rtx-state">{onState}</span></span></div></div>
+              </div>
+              <div class="rtx-stripe"></div>
+            </div>
+          </div>
+
+          <div class="up-menu-at">
+            <div class="popmenu">
+              <div class="menu-title">{m.title}</div>
+              <div class="speedrow">
+                <span class="speedopt" data-m="off">{m.off}</span>
+                <span class="speedopt" data-m="video">{m.video}</span>
+                <span class="speedopt" data-m="anime">{m.anime}</span>
+                <span class="speedopt" data-m="rtx">{m.rtx}</span>
+              </div>
+              <div class="crop-note up-note">{m.rtxNote}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initUpscale } from '../../scripts/v2/upscale.ts'
+  initUpscale()
+</script>
+
+<style>
+  .up-grid { display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr); gap: 40px 64px; align-items: center; }
+  .up-copy .lede { margin-top: 20px; font-size: 17px; }
+  @media (max-width: 900px) { .up-grid { grid-template-columns: 1fr; } }
+
+  /* ── the window ────────────────────────────────────────────────────────── */
+  .up-win {
+    --k: 0.5;
+    /* The caption buttons keep the app's proportion (with a floor). The menu
+       and the plate are what the section is about, so they are drawn about
+       twice the app's proportion — as if the mock were a closer look at a
+       smaller window — with floors that still read on a phone. */
+    --kp: max(var(--k), 0.52);
+    --kr: clamp(0.84, calc(var(--k) * 2), 1.06);
+    --kb: clamp(0.72, calc(var(--k) * 1.8), 1);
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), var(--sh-win);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Half the page wide: the bar's and the title's type a step down, as beside it on the page. */
+  @media (min-width: 901px) { .up-win :global(.gp) { font-size: 12px; } }
+
+  /* A Windows window: caption buttons, not the traffic lights. */
+  .up-win :global(.gp-lights), .up-win :global(.gp-brand) { display: none; }
+  .up-caps { position: absolute; top: 0; right: 0; height: 11%; display: flex; z-index: 3; }
+  .up-caps i { position: relative; width: calc(46px * var(--kp)); display: block; }
+  .up-caps i::before, .up-caps i::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+  .up-caps .min::before { width: calc(10px * var(--kp)); height: 0; border-top: 1px solid rgba(255, 255, 255, 0.85); }
+  .up-caps .max::before { width: calc(10px * var(--kp)); height: calc(10px * var(--kp)); border: 1px solid rgba(255, 255, 255, 0.85); border-radius: 1.5px; }
+  .up-caps .cls::before, .up-caps .cls::after { width: calc(13px * var(--kp)); height: 0; border-top: 1px solid rgba(255, 255, 255, 0.85); rotate: 45deg; }
+  .up-caps .cls::after { rotate: -45deg; }
+
+  /* The film: soft while the window enlarges it plainly, crisp once the
+     driver's upscaler has it. Scaled a hair so the blur has no edge. */
+  .up-pic :global(img) {
+    filter: blur(calc(1.6px * var(--kb))) saturate(0.92);
+    /* Mirrored, so the big dish stands whole on the left and the sky on the
+       right is free for the menu and the plate. */
+    transform: scale(-1.015, 1.015);
+    transition: filter 0.9s ease;
+  }
+  .up-win[data-sharp] .up-pic :global(img) { filter: blur(0) saturate(1); }
+
+  /* ── the plate (RtxBadge.svelte, copied; px throughout: the shapes are
+     `path()` clips) ─────────────────────────────────────────────────────── */
+  .up-badge-at {
+    position: absolute;
+    top: calc(11% + 12px * var(--kb));
+    right: 0;
+    width: 126px;
+    height: 50px;
+    transform: scale(var(--kb));
+    transform-origin: 100% 0;
+    z-index: 2;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .rtx-badge { position: absolute; top: 0; right: 0; width: 126px; height: 50px; font-family: var(--sans); visibility: hidden; }
+  /* The app's plate slides back out at 89 %; here it stops at ON and stays. */
+  .up-win[data-plate="play"] .rtx-badge { visibility: visible; animation: rtx-in 2s both; }
+  .up-win[data-plate="play"] .rtx-fill { animation: rtx-fill 2s both; }
+  .up-win[data-plate="play"] .rtx-still { animation: rtx-still 2s both; }
+  .up-win[data-plate="still"] .rtx-badge { visibility: visible; }
+
+  .rtx-back, .rtx-sec, .rtx-wipe, .rtx-stripe { position: absolute; top: 0; left: 0; width: 126px; height: 50px; }
+  .rtx-back { background: #2e2e2e; clip-path: path('M0 0H126V50H16Z'); }
+  .rtx-sec, .rtx-wipe { clip-path: path('M0 0H70L86 50H16Z'); }
+  .rtx-sec { background: #5b5b5b; }
+  .rtx-stripe { background: #76b900; clip-path: path('M72 0H75.5L91.5 50H88Z'); }
+  .rtx-fill { position: absolute; top: 0; left: 0; width: 102px; height: 50px; background: #76b900; clip-path: path('M0 0H102V50H16Z'); }
+  .rtx-still { position: absolute; top: 0; left: 0; width: 102px; height: 50px; }
+  .rtx-words {
+    position: absolute; top: 0; left: 23px; height: 50px;
+    display: flex; flex-direction: column; justify-content: center;
+    color: #fff; line-height: 1; white-space: nowrap;
+  }
+  .rtx-name { font-size: 17px; font-weight: 500; }
+  .rtx-state { font-size: 19px; font-weight: 800; }
+
+  /* The app's 2.25 s with the exit dropped: in by 13 % (0.29 s), the wipe
+     from 24 % to 38 % (0.54–0.86 s), here rescaled onto 2 s that end at rest. */
+  @keyframes rtx-in {
+    0% { transform: translateX(105%); animation-timing-function: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    15%, 100% { transform: translateX(0); }
+  }
+  @keyframes rtx-fill {
+    0%, 45% { transform: translateX(86px); animation-timing-function: cubic-bezier(0.3, 0.8, 0.2, 1); }
+    62%, 100% { transform: translateX(0); }
+  }
+  @keyframes rtx-still {
+    0%, 45% { transform: translateX(-86px); animation-timing-function: cubic-bezier(0.3, 0.8, 0.2, 1); }
+    62%, 100% { transform: translateX(0); }
+  }
+
+  /* ── the menu: the Picture level's "Upscaling" block (app.css +
+     ContextRows, glass theme, a level of its own on Windows: 8px corners) ─ */
+  .up-menu-at {
+    position: absolute;
+    right: 7%;
+    top: 22%;
+    width: 300px;
+    transform: scale(var(--kr)) translateY(6px);
+    transform-origin: 100% 0;
+    z-index: 4;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.22s ease, transform 0.22s ease, visibility 0s 0.22s;
+    font-family: var(--sans);
+    --fg: #eeeef2;
+    --fg2: #c6c6d0;
+    --fg3: #b4b4bf;
+    --fill: rgba(255, 255, 255, 0.09);
+    --selected: rgba(255, 255, 255, 0.2);
+    --r1: 9px;
+  }
+  .up-win[data-menu] .up-menu-at {
+    opacity: 1;
+    visibility: visible;
+    transform: scale(var(--kr));
+    transition: opacity 0.22s ease, transform 0.22s ease, visibility 0s;
+  }
+  .popmenu {
+    box-sizing: border-box;
+    padding: 5px;
+    color: var(--fg);
+    background: rgba(20, 20, 26, 0.88);
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 40px rgba(0, 0, 0, 0.45);
+  }
+  .menu-title { color: var(--fg3); font-size: 12.5px; font-weight: 500; line-height: 16px; padding: 7px 11px 4px; }
+  .speedrow { display: flex; gap: 2px; margin: 2px 8px 6px; padding: 3px; background: var(--fill); border-radius: var(--r1); }
+  .speedopt {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    border-radius: calc(var(--r1) - 3px);
+    color: var(--fg2);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 17px;
+    padding: 6px 0;
+    white-space: nowrap;
+  }
+  /* Off at rest, the pointer on RTX, RTX chosen. One plate at any moment: it
+     changes places in a single frame, and the pointer only brightens the
+     word — a hover plate beside the chosen one read as two choices. */
+  .up-win:not([data-mode]) .speedopt[data-m="off"],
+  .up-win[data-mode="off"] .speedopt[data-m="off"],
+  .up-win[data-mode="rtx"] .speedopt[data-m="rtx"] { color: #fff; background: var(--selected); }
+  .up-win[data-hover]:not([data-mode="rtx"]) .speedopt[data-m="rtx"] { color: #fff; transition: color 0.15s ease; }
+
+  .crop-note { padding: 0 10px 4px; color: var(--fg3); font-size: 12px; line-height: 1.4; }
+  /* The mode's note exists only while a mode is on. */
+  .up-note { display: none; }
+  .up-win[data-mode="rtx"] .up-note { display: block; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .up-pic :global(img), .up-menu-at { transition: none; }
+  }
+</style>

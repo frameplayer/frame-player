@@ -140,9 +140,32 @@ section[id], #download { scroll-margin-top: 72px; }
   vertical-align: middle;
 }
 .cta-c + .facts-line, .facts-line.mid { justify-content: center; }
+/*
+  The installation count (scripts/installs.ts). Until the current number is in,
+  the one the page was built with holds the place, unseen, under a bar of its
+  width. Only where there is a script to take the bar away again.
+*/
+.installs { display: inline-block; text-align: center; white-space: nowrap; }
+/* The bar is an animation with an end, so a page whose script never came shows
+   the number by itself. Under reduced motion it is over at once. */
+.js .installs:not(.on) { animation: installs-hold 4s, installs-wait 1.4s linear infinite; }
+@keyframes installs-hold {
+  from, to {
+    color: transparent;
+    /* Shorter than the line and off the plus after it. */
+    clip-path: inset(12% 3px 12% 0 round 4px);
+    background-image: linear-gradient(100deg, var(--line) 35%, var(--line3) 50%, var(--line) 65%);
+    background-size: 300% 100%;
+  }
+}
+@keyframes installs-wait { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.installs .roll { position: relative; display: inline-block; overflow: hidden; vertical-align: bottom; }
+.installs .roll > span { display: inline-block; }
+.installs .roll > i { position: absolute; inset: 0; font-style: normal; }
+
 /* The one link in a row of facts: the Windows on ARM installer. */
-.facts-line .dl-arm { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line3); }
-.facts-line .dl-arm:hover { text-decoration-color: currentColor; }
+.facts-line .dl-arm, .facts-line .sys { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line3); }
+.facts-line .dl-arm:hover, .facts-line .sys:hover { text-decoration-color: currentColor; }
 
 /*
   Below the width where any of these lines wraps, the facts stack instead.

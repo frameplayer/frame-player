@@ -5,7 +5,7 @@ heading: Watch together, in sync, each from your own copy
 lede: A six-character code puts two or more players on the same position, the same pauses and the same episode. Only the timeline travels between you — the film plays on each screen from that person's own file, link or torrent, at full quality.
 eyebrow: Watch together
 short: Watch together
-updated: 2026-09-21
+updated: 2026-12-14
 order: 30
 related:
   - torrent-streaming
@@ -17,7 +17,7 @@ faq:
   - q: Does the video go through your server?
     a: No, and it never will — that is the design, not a limit. The room server passes the timeline between players (position, pause, speed, which episode) and nothing else. Each player gets the film from its own disk, website or torrent.
   - q: What does the room server know?
-    a: The room code, the names people chose to show, the timeline, and what the room is watching — a torrent's identifier, a link, or a fingerprint of a local file. A file in a folder you marked private is shared as "hidden", and the room still syncs. Nothing is written to disk, and a room is forgotten five minutes after the last person leaves.
+    a: The room code, the names people chose to show, the timeline, and what the room is watching — a torrent's identifier, a link, or a fingerprint of a local file. A file in a folder you marked private is shared as "hidden", and the room still syncs. A room is stored encrypted while it lives, and its key is deleted five minutes after the last person leaves.
   - q: What if somebody's connection is slow?
     a: The room waits. When one person is still buffering, everybody pauses at the same point and playback resumes by itself once they are ready. A player that stops responding altogether is not allowed to hold the room for more than 45 seconds.
   - q: Can I run my own room server?
@@ -126,12 +126,26 @@ MPC-HC and IINA for years and it is very good at it. The difference is that Fram
 Player has it built in, and that for a torrent or a link it opens the film for each
 guest instead of expecting everyone to have it already.
 
+## Frame Player or Syncplay?
+
+Both keep several players on one position and neither sends the video, so the choice
+comes down to what surrounds that.
+
+- **Take Syncplay** if people in the room use different players and want to keep them,
+  if somebody is on Linux, or if you want a text chat in the room. Its
+  client drives the player you already have.
+- **Take Frame Player** if nobody wants to set anything up: there is no second program,
+  the room opens from a link, and for a torrent or a web link each guest's player opens
+  the film by itself.
+
+The two do not join each other's rooms.
+
 ## What the room server keeps
 
 The room server exists to pass a timeline between players. It knows the room
 code, the names people chose to show, and what the room is watching; a file from
 a folder you marked private is shared as "hidden", so the timeline syncs and its
-name never leaves your computer. There are no accounts and no chat, nothing is
-written to disk, and a room is forgotten five minutes after the last person
-leaves. The server is open source, and if you would rather run your own, its
+name never leaves your computer. There are no accounts and no chat. A
+room is stored encrypted while it lives, and its key is deleted five minutes
+after the last person leaves, so nobody can read it any more. The server is open source, and if you would rather run your own, its
 address is a setting.

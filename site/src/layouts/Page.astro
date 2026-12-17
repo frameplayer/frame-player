@@ -36,6 +36,14 @@ interface Props {
   feed?: { href: string; title: string }
   /** The 404: no canonical address, and nothing for a search engine to keep. */
   noindex?: boolean
+  /** The tab's icon, as a path under `public/`, where a page has its own. */
+  icon?: string
+  /** A page that is dark whatever the visitor chose: its background, so the
+      browser's toolbar and form controls match it rather than going light. */
+  dark?: string
+  /** The system the page is about (`/mac`, `/windows`): its mocks draw that
+      system's window and its download comes first, whatever the visitor runs. */
+  os?: 'macos' | 'windows'
 }
 
 const { lang, s, meta, href } = useLocale(Astro)
@@ -59,6 +67,9 @@ const {
   markdown,
   feed,
   noindex = false,
+  icon = '/favicon.svg',
+  dark,
+  os,
 } = Astro.props
 
 /*
@@ -136,7 +147,7 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': [website, app, ...s
 ---
 
 <!doctype html>
-<html lang={meta.htmlLang} data-lang={multilingual() ? lang : undefined}>
+<html lang={meta.htmlLang} data-lang={multilingual() ? lang : undefined} data-os={os}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -172,10 +183,19 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': [website, app, ...s
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
 
-    <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#08090C" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {dark ? (
+      <>
+        <meta name="color-scheme" content="dark" />
+        <meta name="theme-color" content={dark} />
+      </>
+    ) : (
+      <>
+        <meta name="color-scheme" content="dark light" />
+        <meta name="theme-color" content="#08090C" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+      </>
+    )}
+    <link rel="icon" href={icon} type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     {/* The faces the first screen is set in, so it is not drawn twice. Every
         language has Latin in it (the name, the platforms); Russian adds its
@@ -210,9 +230,12 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': [website, app, ...s
       // (`.os-mac` / `.os-win`). An iPad reports itself as a Mac, which is the
       // right answer for a visitor on Apple hardware; anything that is neither
       // keeps the Mac drawing the markup carries.
+      // A page about one system (`os` above) has said which already.
       const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent
-      if (/mac|iphone|ipad|ipod/i.test(platform)) document.documentElement.dataset.os = 'macos'
-      else if (/win/i.test(platform)) document.documentElement.dataset.os = 'windows'
+      if (!document.documentElement.dataset.os) {
+        if (/mac|iphone|ipad|ipod/i.test(platform)) document.documentElement.dataset.os = 'macos'
+        else if (/win/i.test(platform)) document.documentElement.dataset.os = 'windows'
+      }
       // Which installer the header's Download button hands over (chrome.css).
       // Only a desktop that can run one: an iPad passes the Mac test above with
       // a touch screen, and anything else keeps the link to the download block.
@@ -220,14 +243,18 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': [website, app, ...s
       else if (/mac/i.test(platform) && navigator.maxTouchPoints < 2) document.documentElement.dataset.dl = 'macos'
       // Windows on ARM reports x64 in its user agent. Chromium tells the truth
       // when asked, but asynchronously, so the answer lands after the first
-      // paint: only the address of the Windows buttons changes then, never
-      // their text, and nothing on the page moves. Firefox does not answer at
+      // paint: only the address of the Windows buttons changes then (and what
+      // the counter calls it), never their text, and nothing on the page moves. Firefox does not answer at
       // all, which is why the "Windows on ARM" link is always beside them.
       const uad = navigator.userAgentData
       if (/win/i.test(platform) && uad && uad.getHighEntropyValues) {
         uad.getHighEntropyValues(['architecture']).then((v) => {
           if (v.architecture !== 'arm') return
-          const swap = () => document.querySelectorAll('a[data-arm]').forEach((a) => { a.href = a.dataset.arm })
+          const swap = () => document.querySelectorAll('a[data-arm]').forEach((a) => {
+            a.href = a.dataset.arm
+            // The counted platform follows the file (src/analytics.ts).
+            a.dataset.rybbitPropPlatform = 'windows-arm64'
+          })
           if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', swap)
           else swap()
         }, () => {})
@@ -237,6 +264,7 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': [website, app, ...s
         if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
       } catch {}
     </script>
+    {/* A `<` is escaped: a plugin's name is its author's to write, and `</script>` in one would end the element. */}
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />
     <Analytics />
   </head>

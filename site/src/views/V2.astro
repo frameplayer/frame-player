@@ -1,0 +1,463 @@
+---
+/*
+  The version 2 beta's landing page, at /v2, /ru/v2 and /zh/v2 — out of the
+  index (`noindex`), and drawn in whichever language its address names, like
+  the home page. Its words are the dictionaries' `v2` branch (i18n/en.ts); the
+  mocks' labels there are version 2's own, held to it by i18n/app-v2.ts.
+
+  Dark only. The whole page sits in `.v2-night`, which pins the dark tokens
+  whatever the visitor chose on the home page: the hero is a dark room the
+  sun on the screen lights, the footer a sunrise, and a light page between
+  them broke the night in two.
+
+  The numbers in "Lighter" are the benchmark of 2026-12-12 (docs/benchmarks.md
+  and benchmarks/2026-12-12-playback.csv on the v2 branch), charted the way
+  that document's "Charts for the landing page" asks: each system on its own,
+  steady playback with the seek previews already built, processor time with
+  the compositor's share added (`cpu_with_compositor_pct`), memory as the
+  document's tables round it, software-decoding rows marked. The first open
+  of a file is a one-off cost and stays in the footnote, not in a bar.
+*/
+import Page from '../layouts/Page.astro'
+import Icons from '../components/Icons.astro'
+import Frame from '../components/Frame.astro'
+import LangHint from '../components/LangHint.astro'
+import Mark from '../components/v2/Mark.astro'
+import Nav2 from '../components/v2/Nav2.astro'
+import Foot2 from '../components/v2/Foot2.astro'
+import { skathi } from '../components/v2/links.ts'
+import PluginSection from '../components/v2/PluginSection.astro'
+import GlassPlayer from '../components/v2/GlassPlayer.astro'
+import FloatSection from '../components/v2/FloatSection.astro'
+import UpscaleSection from '../components/v2/UpscaleSection.astro'
+import SkipSection from '../components/v2/SkipSection.astro'
+import MiniSection from '../components/v2/MiniSection.astro'
+import HdrSection from '../components/v2/HdrSection.astro'
+import { BAR_GLYPHS, type BarGlyphPaths } from '../components/v2/bar-glyphs.ts'
+import { v2Format } from '../components/v2/format.ts'
+import T from '../i18n/T.astro'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { basePath, html, rich, useLocale } from '../i18n/index.ts'
+import { V2_ALT_PATH } from '../i18n/v2-alt.ts'
+import { checkV2MockStrings } from '../i18n/app-v2.ts'
+import '../styles/v2.css'
+
+/* Once per build: every mock's labels are version 2's (i18n/app-v2.ts). */
+checkV2MockStrings()
+
+const { lang, s: site } = useLocale(Astro)
+const s = site.v2
+const { num } = v2Format(lang, s.fmt)
+
+/* The link card: the page's language's, and the joke edition's own where
+   `bun run og v2` has drawn one (`og-alt-ru.png`, tools/og.mjs). */
+const altCard = `/v2/og-alt-${lang}.png`
+const card =
+  basePath(Astro.url.pathname) === V2_ALT_PATH && existsSync(resolve(process.cwd(), 'public', altCard.slice(1)))
+    ? altCard
+    : lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
+
+/* The headline, a word at a time: each word comes out of the dark on its own
+   beat (`--i`), the way the eye finds things in a room as it adjusts. Where
+   the lines and the words break is the dictionary's (en.ts, `v2`): a word
+   never splits, and a non-breaking space keeps two together. */
+const HEADLINE = s.hero.headline.split('|').map((line) => line.split(' '))
+const headlineSaid = HEADLINE.map((line) => line.join(s.hero.headlineGap)).join(s.hero.headlineGap)
+let wordIndex = 0
+
+/* The download buttons and the facts under them, drawn twice: under the
+   headline and at the end of the page. One list, so the two cannot drift.
+   Windows first and filled, as on the home page; base.css swaps the two for
+   a visitor on a Mac before the first paint, by the `dl-*` class. */
+const DOWNLOADS = [
+  { label: s.download.windows, short: s.download.windowsShort, icon: 'i-windows', kind: 'btn-primary dl-windows', href: '#download' },
+  { label: s.download.macos, short: s.download.macosShort, icon: 'i-apple', kind: 'btn-ghost dl-macos', href: '#download' },
+]
+/* The portable build has no button of its own: it is the link in the line
+   under them. The same placeholder address as the buttons, until the beta's
+   files have addresses to point at. */
+const PORTABLE = '#download'
+/* A phone cannot run either: there the pair gives way to one button that
+   hands the page's address on (stage.ts, initSend, which reads what it says
+   once the address is copied from `data-copied`), and the installers stay as
+   two plain links in the line under it (v2.css, `.v2-send`). */
+const GET = rich(s.download.get, {
+  links: html(DOWNLOADS.map((d) => `<a href="${d.href}">${rich(d.short)}</a>`).join(rich(s.download.listSep))),
+})
+
+/* "Lighter", one system at a time. Each system has its own headline figure,
+   four version 1 → version 2 bars (each scaled to its own version 1) and a
+   panel beside the players people already have. Processor time is % of one
+   core with what the compositor spends drawing the window; "playing" is 4K
+   HEVC SDR in fullscreen, "start screen" the player open with no file. The
+   two systems differ in units and in what is counted, so they are never put
+   on one scale. */
+type Unit = '%' | 'MB'
+interface Meter { what: string; where: string; v1: number; v2: number; unit: Unit }
+interface Peer { name: string; cpu: number; who?: 'v1' | 'v2'; software?: boolean }
+interface System {
+  id: 'windows' | 'macos'
+  name: string
+  big: { n: string; unit: string; text: string }
+  meters: Meter[]
+  peers: Peer[]
+  note: string
+}
+const b = s.bench
+const SYSTEMS: System[] = [
+  {
+    id: 'windows',
+    name: b.windows,
+    /* 6.2 → 0.5 % with no file, 6.1 → 0.3 % paused: "10×" is the floor of both. */
+    big: b.bigWindows,
+    meters: [
+      { what: b.cpuIdle, where: b.noFile, v1: 6.2, v2: 0.5, unit: '%' },
+      { what: b.cpuPlay, where: b.fullscreen4k, v1: 15.9, v2: 5.1, unit: '%' },
+      { what: b.memIdle, where: b.noFile, v1: 200, v2: 101, unit: 'MB' },
+      { what: b.memPlay, where: b.fullscreen4k, v1: 374, v2: 328, unit: 'MB' },
+    ],
+    peers: [
+      { name: 'Media Player', cpu: 3.2 },
+      { name: 'VLC', cpu: 3.5 },
+      { name: 'Frame Player 2', cpu: 5.1, who: 'v2' },
+      { name: b.mpvHardware, cpu: 5.2 },
+      { name: 'Frame Player 1', cpu: 15.9, who: 'v1' },
+      { name: 'MPC-HC', cpu: 16.2 },
+      { name: 'PotPlayer', cpu: 56.8, software: true },
+      { name: b.mpvInstalled, cpu: 63.3, software: true },
+    ],
+    note: b.noteWindows,
+  },
+  {
+    id: 'macos',
+    name: b.macos,
+    /* 50.3 → 36.5 %. In a window the two are within two points, so the figure is the fullscreen one. */
+    big: b.bigMacos,
+    meters: [
+      { what: b.cpuPlay, where: b.fullscreen4k, v1: 50.3, v2: 36.5, unit: '%' },
+      { what: b.memPlay, where: b.fullscreen4k, v1: 1348, v2: 1196, unit: 'MB' },
+      { what: b.cpuIdle, where: b.noFile, v1: 6.7, v2: 4.8, unit: '%' },
+      { what: b.memIdle, where: b.noFile, v1: 218, v2: 121, unit: 'MB' },
+    ],
+    peers: [
+      { name: 'QuickTime Player', cpu: 10.5 },
+      { name: 'VLC', cpu: 29.8 },
+      { name: 'Infuse', cpu: 29.9 },
+      { name: b.mpvHardware, cpu: 31.2 },
+      { name: 'Frame Player 2', cpu: 36.5, who: 'v2' },
+      { name: 'IINA', cpu: 44.1 },
+      { name: 'Frame Player 1', cpu: 50.3, who: 'v1' },
+      { name: 'Elmedia Player', cpu: 75.8 },
+      { name: b.mpvInstalled, cpu: 144.5, software: true },
+    ],
+    note: b.noteMacos,
+  },
+]
+const peerMax = (sys: System) => Math.max(...sys.peers.map((p) => p.cpu))
+
+/* The grid's icons, in the order of the dictionary's cells. */
+const CELL_ICONS = ['#i-rss', '#i-cast', '#v2-pointer', '#v2-preview', '#i-moon', '#i-update', '#i-shield', '#i-queue']
+---
+
+<Page title={s.meta.title} description={s.meta.description} image={card} imageAlt={s.meta.imageAlt} dark="#040407" icon="/v2/favicon.svg" noindex>
+  <Icons />
+  <Mark />
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    {/* The control bar's glyphs (bar-glyphs.ts, the app's own paths): a filled
+       path, a stroked one, or both. The line's thickness is the bar's,
+       `--bar-line` (v2.css). */}
+    {Object.entries(BAR_GLYPHS).map(([name, g]: [string, BarGlyphPaths]) => (
+      <symbol id={`bar-${name}`} viewBox="0 0 24 24">
+        {g.fill && <path fill="currentColor" d={g.fill} />}
+        {g.line && <path class="bar-line" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d={g.line} />}
+      </symbol>
+    ))}
+    {/* The grid's pointer as an outline in the other icons' line (Icons.astro's
+       `#i-cursor` is a filled system cursor, heavy among them). */}
+    <symbol id="v2-pointer" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M5.5 3.2v15.6l4-3.8 2.7 6 2.9-1.3-2.7-5.9h5.6z"/></symbol>
+    {/* A seek preview in the same line: the frame over the seekbar, at the knob. */}
+    <symbol id="v2-preview" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="10.5" rx="2"/><path d="M12 14v2.6M3 19.5h18"/><circle cx="12" cy="19.5" r="1.7" fill="currentColor"/></symbol>
+  </svg>
+
+  <div class="v2-night v2-page">
+    <Nav2 page="v2" />
+    <LangHint />
+
+    <main id="top">
+      <!-- ═══ hero: a dark room, then the sun ═════════════════════════════ -->
+      <section class="v2-hero" style="--lit:0">
+        <div class="v2-room" aria-hidden="true"></div>
+        <div class="v2-hero-in">
+          <div class="v2-hero-copy">
+            <a class="v2-collab v2-in" style="--d:0" href={skathi('hero')} rel="noopener" aria-label={s.collab}>
+              <span class="v2-collab-it"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#v2-mark"/></svg>Frame Player</span>
+              <svg class="v2-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.55 5.9 3.6 8.95 9.5 9.5-5.9.55-8.95 3.6-9.5 9.5-.55-5.9-3.6-8.95-9.5-9.5 5.9-.55 8.95-3.6 9.5-9.5z"/></svg>
+              <span class="v2-collab-it"><img src="/v2/skathi.svg" alt="" width="18" height="18" />Skathi</span>
+            </a>
+            <h1 aria-label={headlineSaid}>
+              {HEADLINE.map((line) => (
+                <span class="v2-line" aria-hidden="true">
+                  {line.map((w) => <span class="v2-word" style={`--i:${wordIndex++}`}>{w}</span>)}
+                </span>
+              ))}
+            </h1>
+            <p class="lede v2-in" style="--d:6">{s.hero.lede}</p>
+            <div class="cta cta-c v2-in" style="--d:7" id="download">
+              {DOWNLOADS.map((d) => <a class={`btn ${d.kind} btn-lg`} href={d.href}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href={`#${d.icon}`}/></svg>{d.label}</a>)}
+              <button type="button" class="btn btn-primary btn-lg v2-send"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-monitor"/></svg><span aria-live="polite" data-copied={s.download.copied}>{s.download.send}</span></button>
+            </div>
+            <p class="fine v2-get v2-in" style="--d:8" set:html={GET} />
+            <p class="fine v2-facts v2-in" style="--d:8"><a class="nb" href={PORTABLE}>{s.download.portable}</a>{s.download.facts.map((f) => <><span class="v2-sep" aria-hidden="true"></span><span class="nb">{f}</span></>)}</p>
+          </div>
+
+          <div class="v2-imac" role="img" aria-label={s.hero.imac}>
+            <div class="v2-wall" aria-hidden="true"></div>
+            <div class="v2-rays" aria-hidden="true"></div>
+            <div class="v2-floor" aria-hidden="true"></div>
+            <div class="imac-body">
+              <div class="imac-screen">
+                <GlassPlayer id="hero-player" title={s.files.corona} mode="glass" time={['18:42', '52:10']} pos={36} buf={70}>
+                  <canvas data-sun="screen"></canvas>
+                  <canvas data-lens-canvas></canvas>
+                  <span class="gp-fallback"></span>
+                </GlassPlayer>
+                <span class="imac-backlight" aria-hidden="true"></span>
+                <span class="imac-glare" aria-hidden="true"></span>
+              </div>
+            </div>
+            <div class="imac-neck"><span class="imac-sheen"></span></div>
+          </div>
+        </div>
+        <p class="v2-under">{s.hero.under}</p>
+      </section>
+
+      <!-- ═══ native, and what it saves ══════════════════════════════════ -->
+      <section class="v2-sec" id="native">
+        <div class="wrap">
+          <div class="v2-split">
+            <h2>{b.title}</h2>
+            <p class="lede">{b.lede}</p>
+          </div>
+
+          {/* The visitor's system first (Page.astro's `data-os`, set before the
+              first paint), Windows when it is neither or scripts are off; the
+              switch only overrides it (stage.ts, initBench). */}
+          <div class="v2-bench">
+            <div class="v2-os" role="group" aria-label={b.measuredOn}>
+              {SYSTEMS.map((sys) => <button type="button" data-pick={sys.id} aria-pressed={sys.id === 'windows' ? 'true' : 'false'}>{sys.name}</button>)}
+            </div>
+            {/* Without scripts the switch could not switch: Windows alone, at the switch's distance, and the
+                bars at their values rather than waiting for a scroll that never fills them. */}
+            <noscript><style is:inline>.v2-os { display: none } .v2-sys .v2-lighter { margin-top: 48px } .v2-bench:not(.is-in) .v2-meter .new i { width: max(8px, calc((100% - 84px) * var(--a))) }</style></noscript>
+            {SYSTEMS.map((sys) => (
+              <div class="v2-sys" data-sys={sys.id}>
+                <div class="v2-lighter">
+                  <div class="v2-big">
+                    <span class="n">{sys.big.n}<small>{sys.big.unit}</small></span>
+                    <span class="t">{sys.big.text}</span>
+                  </div>
+                  <div class="v2-meters">
+                    {sys.meters.map((m) => (
+                      <div class="v2-meter" style={`--a:${(m.v2 / m.v1).toFixed(3)}`}>
+                        <div class="mh"><span>{m.what}</span><span class="where">{m.where}</span></div>
+                        <div class="bar old"><i></i><b>{num(m.v1, m.unit)}</b></div>
+                        <div class="bar new"><i></i><b>{num(m.v2, m.unit)}</b></div>
+                      </div>
+                    ))}
+                    <div class="v2-meter-key"><span><i class="old"></i>{b.v1}</span><span><i class="new"></i>{b.v2}</span></div>
+                  </div>
+                </div>
+                <div class="v2-vs">
+                  <h3>{b.vsTitle}</h3>
+                  <p>{b.vsText}</p>
+                  <ul class="v2-vs-list">
+                    {sys.peers.map((p) => (
+                      <li class:list={['v2-vs-row', p.who, p.software && 'sw']} style={`--w:${Math.max(1.2, (p.cpu / peerMax(sys)) * 100).toFixed(1)}%`}>
+                        <span class="vs-n">{p.name}{p.software && <em>{b.software}</em>}</span>
+                        <span class="vs-b" aria-hidden="true"><i></i></span>
+                        <b>{num(p.cpu, '%')}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <p class="v2-note"><T s={b.note} p={{ system: sys.note }} /></p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ skipping intros and credits ═══════════════════════════════ -->
+      <SkipSection />
+
+      <!-- ═══ menus out of the window ════════════════════════════════════ -->
+      <section class="v2-sec" id="escape">
+        <div class="wrap v2-escape">
+          <div>
+            <h2>{s.escape.title}</h2>
+            <p class="lede">{s.escape.lede}</p>
+            <p class="v2-escape-fine">{s.escape.fine}</p>
+          </div>
+          {/* The menu presses against the window's edge from inside, the edge gives
+              like a membrane, and the menu breaks through (stage.ts, initEscape). */}
+          <div class="v2-escape-stage" aria-hidden="true">
+            <div class="v2-mini-wrap">
+              <div class="v2-mini">
+                <div class="gp-pic-in"><Frame name="v2-laser" slot="mock" alt="" /></div>
+                <div class="v2-mini-bar"><span class="gp-lights"><i></i><i></i><i></i></span></div>
+              </div>
+            </div>
+            <svg class="v2-rim"><path class="edge" /><path class="bulge" /></svg>
+            {/* The app's right-click menu (ContextRows.svelte): the first rows of its
+                top level, and the Playback level in its order. The speeds are the
+                app's own `{s}×`, the same in every language. */}
+            <div class="v2-menu">
+              <div class="m-i">{s.mock.menu.file}<span class="m-arr"></span></div>
+              <div class="m-i">{s.mock.menu.frame}<span class="m-arr"></span></div>
+              <div class="m-i on">{s.mock.menu.playback}<span class="m-arr"></span></div>
+              <div class="m-i">{s.mock.menu.geometry}<span class="m-arr"></span></div>
+              <div class="m-i">{s.mock.menu.picture}<span class="m-arr"></span></div>
+            </div>
+            <div class="v2-menu v2-submenu">
+              <div class="m-i">{s.mock.menu.repeatOff}</div>
+              <div class="m-i">{s.mock.menu.prevChapter}</div>
+              <div class="m-i">{s.mock.menu.nextChapter}</div>
+              <div class="m-i">{s.mock.menu.leveling}</div>
+              <div class="m-t">{s.mock.menu.speed}</div>
+              <div class="m-speed"><span>0.5×</span><span class="sel">1×</span><span>1.25×</span><span>1.5×</span><span>2×</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ the mini player ═════════════════════════════════════════════ -->
+      <MiniSection />
+
+      <!-- ═══ the floating control bar ═══════════════════════════════════ -->
+      <FloatSection />
+
+      <!-- ═══ upscaling ═══════════════════════════════════════════════════ -->
+      <UpscaleSection />
+
+      <!-- ═══ your look: the setup, over the player as its own preview ═══ -->
+      <section class="v2-sec" id="look">
+        <div class="wrap">
+          <div class="v2-split">
+            <h2>{s.look.title}</h2>
+            <p class="lede">{s.look.lede}</p>
+          </div>
+          <div class="v2-window">
+            <GlassPlayer id="glass-player" title={s.mock.setup.windowTitle} mode="glass" layout="center" sheet lone preview hover={41} time={['14:05', '1:36:00']} pos={14.7} buf={38} chapters={[12, 33, 61, 84]}>
+              <canvas data-sun="setup"></canvas>
+              <canvas data-lens-canvas></canvas>
+              <span class="gp-fallback"></span>
+            </GlassPlayer>
+          </div>
+          <p class="v2-cap">{s.look.cap}</p>
+        </div>
+      </section>
+
+      <!-- ═══ the glass, over the film itself ══════════════════════════════ -->
+      <section class="v2-sec" id="glass">
+        <div class="wrap v2-glass">
+          <div class="v2-glass-copy">
+            <h2>{s.glass.title}</h2>
+            <p class="lede">{s.glass.lede}</p>
+            <ul class="v2-points">
+              {s.glass.points.map((p) => <li><T s={p} /></li>)}
+            </ul>
+          </div>
+          <div class="v2-glass-shot">
+            <GlassPlayer title={s.files.nightSide} mode="glass" layout="center" compact lens time={['1:02:47', '2:11:30']} pos={47.8} buf={70} chapters={[22, 48, 73]}>
+              <div class="v2-scope"><div class="gp-pic-in"><Frame name="v2-city" slot="mock" alt="" /></div></div>
+              <canvas data-lens-canvas></canvas>
+            </GlassPlayer>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ HDR ═══════════════════════════════════════════════════════════ -->
+      <HdrSection />
+
+      <!-- ═══ the window moves with you ══════════════════════════════════ -->
+      {/* Plain words on the cards; the measurements behind them are in the
+          footnote (KNOWN-ISSUES 35–38 and the window commits on the v2 branch). */}
+      <section class="v2-sec" id="motion">
+        <div class="wrap">
+          <div class="v2-split">
+            <h2>{s.motion.title}</h2>
+            <p class="lede">{s.motion.lede}</p>
+          </div>
+          <div class="v2-stats">
+            {s.motion.cards.map((c) => <div class="v2-stat"><span class="where">{c.where}</span><h3>{c.title}</h3><p>{c.text}</p></div>)}
+          </div>
+          <p class="v2-cap">{s.motion.cap}</p>
+        </div>
+      </section>
+
+      <!-- ═══ plugins ═════════════════════════════════════════════════════ -->
+      <PluginSection />
+
+      <!-- ═══ what changes ═══════════════════════════════════════════════ -->
+      <section class="v2-sec">
+        <div class="wrap">
+          <div class="v2-split"><h2>{s.grid.title}</h2><p class="lede">{s.grid.lede}</p></div>
+          <div class="grid v2-grid">
+            {s.grid.cells.map((c, i) => <div class="cell"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href={CELL_ICONS[i]}/></svg><h3>{c.title}</h3><p>{c.text}</p></div>)}
+            <div class="cell v2-blazing"><img class="ic" src="/v2/skathi.svg" alt="" width="19" height="19" /><h3 aria-label={s.grid.blazing.said}><span aria-hidden="true">{s.grid.blazing.title}</span></h3><p>{s.grid.blazing.text}</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ beside version 1 ═══════════════════════════════════════════ -->
+      <section class="v2-sec" id="beside">
+        <div class="wrap v2-beside">
+          <div>
+            <h2>{s.beside.title}</h2>
+            <p class="lede">{s.beside.lede}</p>
+            <ul class="v2-checks">
+              {s.beside.checks.map((c) => <li><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>{c}</li>)}
+            </ul>
+          </div>
+          {/* Both apps in the Dock, both running: version 1's icon as it ships
+              today, the beta's beside it. */}
+          <div class="v2-dock-stage" aria-hidden="true">
+            <div class="v2-dock">
+              <span class="d-app d-gen g1"><i></i></span>
+              <span class="d-app d-gen g2"><i></i></span>
+              <span class="d-app d-gen g3"><i></i></span>
+              <span class="d-div"></span>
+              <span class="d-app is-run"><img src="/v2/icon-v1.svg" alt="" width="64" height="64" /></span>
+              <span class="d-app is-run is-beta"><span class="d-tip">Frame Player 2</span><img src="/v2/icon-beta.svg" alt="" width="64" height="64" /></span>
+              <span class="d-div"></span>
+              <span class="d-app d-gen g4"><i></i></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ the last screen: the buttons again, before the sunrise ═══════ -->
+      <section class="v2-final">
+        <div class="wrap">
+          <h2>{s.final.title}</h2>
+          <div class="cta cta-c">
+            {DOWNLOADS.map((d) => <a class={`btn ${d.kind} btn-lg`} href={d.href}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href={`#${d.icon}`}/></svg>{d.label}</a>)}
+            <button type="button" class="btn btn-primary btn-lg v2-send"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-monitor"/></svg><span aria-live="polite" data-copied={s.download.copied}>{s.download.send}</span></button>
+          </div>
+          <p class="fine v2-get" set:html={GET} />
+          <p class="fine v2-facts"><a class="nb" href={PORTABLE}>{s.download.portable}</a>{s.download.facts.map((f) => <><span class="v2-sep" aria-hidden="true"></span><span class="nb">{f}</span></>)}</p>
+        </div>
+      </section>
+    </main>
+
+    <Foot2 page="v2" />
+  </div>
+
+  <script>
+    import { initV2 } from '../scripts/v2/stage.ts'
+    import { initLang } from '../scripts/lang.ts'
+    initLang()
+    initV2()
+  </script>
+</Page>

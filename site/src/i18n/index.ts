@@ -11,6 +11,7 @@
 import { en, type Strings } from './en.ts'
 import { ru } from './ru.ts'
 import { zh } from './zh.ts'
+import { V2_ALT, V2_ALT_PATH } from './v2-alt.ts'
 import {
   DEFAULT_LOCALE,
   LOCALES,
@@ -146,11 +147,12 @@ export function fill(text: string, values: Record<string, string | number> = {})
 
 /**
  * The pages every language carries, by their English address. The guides join
- * page by page as they are translated.
+ * page by page as they are translated. `/v2` is the version 2 beta's page: in
+ * every language, and still out of the index and the sitemap.
  */
-const EVERY_LANGUAGE = new Set(['/', '/updates', '/plugins'])
-/* A plugin's page is in every language too: the page around its author's English words. */
-/* A plugin's page is in every language; the plugin documentation (`/plugins/docs`, src/plugin-docs.ts) is in English. */
+const EVERY_LANGUAGE = new Set(['/', '/updates', '/support', '/v2', V2_ALT_PATH, '/plugins'])
+/** A listed plugin's page is one of them too: the catalog is the same in every language. The plugin documentation
+    (`/plugins/docs`, src/plugin-docs.ts) is not: it is in English only. */
 const everyLanguage = (path: string): boolean => EVERY_LANGUAGE.has(path) || (/^\/plugins\/[a-z0-9.-]+$/.test(path) && path !== '/plugins/docs')
 
 /*
@@ -202,12 +204,25 @@ export function linkFor(lang: Locale, path: string): string {
   return pageLocales(base).includes(lang) ? localePath(lang, path) : path
 }
 
+/* The joke edition of the version 2 page (v2-alt.ts): the dictionary with that
+   page's few lines laid over its `v2` branch. Decided by the address, so the
+   view and every section under it read the same words without being told. */
+const altCache = new Map<Locale, Strings>()
+function altStrings(lang: Locale): Strings {
+  const hit = altCache.get(lang)
+  if (hit) return hit
+  const s = strings(lang)
+  const out = { ...s, v2: merge(s.v2, V2_ALT[lang]) }
+  altCache.set(lang, out)
+  return out
+}
+
 /** Everything a template needs to speak the language of the page it is on. */
 export function useLocale(astro: { url: URL }) {
   const lang = localeOf(astro.url.pathname)
   return {
     lang,
-    s: strings(lang),
+    s: basePath(astro.url.pathname) === V2_ALT_PATH ? altStrings(lang) : strings(lang),
     meta: LOCALE_META[lang],
     /** Whether this page is the home page, in whichever language. */
     home: basePath(astro.url.pathname) === '/',

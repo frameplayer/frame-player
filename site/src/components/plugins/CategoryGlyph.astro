@@ -1,0 +1,22 @@
+---
+/* A plugin's mark: its own line drawing where its package has one, its
+   category's otherwise, in the player's line (24 by 24, stroke, no fill). */
+import type { CATEGORIES } from '../../plugins.ts'
+
+interface Props {
+  of: (typeof CATEGORIES)[number] | 'yours'
+  own?: string
+}
+
+const PATHS: Record<Props['of'], string> = {
+  'own-server': 'M4 4.5h16v6.5H4zM4 13h16v6.5H4zM7.6 7.75h.1M7.6 16.25h.1M11.5 7.75H16M11.5 16.25H16',
+  'official-api': 'M9 4.5c-2.4 0-3 1-3 3v2c0 1.6-.8 2.5-2.5 2.5 1.7 0 2.5.9 2.5 2.5v2c0 2 .6 3 3 3M15 4.5c2.4 0 3 1 3 3v2c0 1.6.8 2.5 2.5 2.5-1.7 0-2.5.9-2.5 2.5v2c0 2-.6 3-3 3',
+  'public-domain': 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 12h.1M12 7.6h.1M12 16.4h.1M7.6 12h.1M16.4 12h.1M12 20.5h8.5',
+  'open-licence': 'M6 11h12v9H6zM9 11V7.6a3.4 3.4 0 0 1 6.5-1.4M12 14.4v2.2',
+  tool: 'M4 7.5h9.5M18 7.5h2M13.5 7.5a2.25 2.25 0 1 0 4.5 0a2.25 2.25 0 1 0-4.5 0M4 16.5h2M10.5 16.5H20M6 16.5a2.25 2.25 0 1 0 4.5 0a2.25 2.25 0 1 0-4.5 0',
+  yours: 'M12 5v14M5 12h14',
+}
+const { of, own } = Astro.props
+---
+
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={own ?? PATHS[of]} /></svg>

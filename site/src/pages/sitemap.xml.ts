@@ -46,6 +46,7 @@ ${[
   url('/updates', () => (latest ? lastmod(latest.data.date) : '')),
   url('/plugins'),
   ...(await listedPlugins()).map((p) => url(`/plugins/${p.id}`)),
+  url('/support'),
   // In English only: `url` writes the one address each has.
   ...DOCS.map((d) => url(docPath(d.slug))),
   ...(await Promise.all(

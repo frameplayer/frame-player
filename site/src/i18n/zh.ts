@@ -50,6 +50,7 @@ export const zh: Translation = {
     lede:
       'Frame Player 是一款基于 mpv 的免费开源视频播放器，适用于 Windows 和 macOS。' +
       '支持种子边下边播，无需转码即可投屏到 Chromecast 和 DLNA 电视，还能和朋友一起看。',
+    support: '喜欢这个播放器？欢迎支持这个项目',
     shot:
       'Frame Player 正在播放种子中的 4K 文件：进度条上方是后面某个场景的悬停预览，进度条上有章节标记，画面上有“跳过片头”按钮。',
   },
@@ -60,7 +61,7 @@ export const zh: Translation = {
     windowsArm: 'Windows ARM 版',
     version: '版本 {version}',
     platforms: 'Windows 10/11{sep}Apple Silicon',
-    license: '免费开源，GPL-3.0',
+    license: '开源，GPL-3.0',
     installs: '{n}+ 次安装',
   },
 
@@ -238,6 +239,7 @@ export const zh: Translation = {
     updates: '更新',
     plugins: '插件',
     pluginDocs: '插件文档',
+    support: '支持我们',
     docs: '文档',
     licence: '许可证',
     guides: '指南',
@@ -265,72 +267,31 @@ export const zh: Translation = {
     english: '版本说明以英文撰写。',
   },
 
-  plugins: {
-    title: '插件 — 经过审核的 Frame Player 2 插件',
-    description: '经过人工审核的 Frame Player 2 插件：你自己的服务器、官方 API、开放授权和公有领域的影片，以及工具。',
-    h: '插件',
-    lede: 'Frame Player 2 的来源和工具，每一个在收录前都由人读过。插件与播放器隔离运行，只连接它列出的服务器。',
-    v2: '插件需要 **Frame Player 2**，目前处于测试阶段。',
-    english: '插件说明由作者用英文撰写。',
-    emptyH: '还没有收录任何插件',
-    empty: '插件库从空开始，一次收录一个经过审核的插件。这里的每个插件播放的都是你有权观看的内容，它的代码会对照它所声称的功能被逐一阅读。',
-    makeH: '自己做一个',
-    make: '插件是用插件开发工具包制作的小型 JavaScript 包：来自服务器的影片列表、搜索、设置页面。编写时工具包在播放器之外运行它，并打包出可分享的文件。',
-    makeKit: '插件开发文档',
-    listH: '申请收录',
-    list: '提交一个“List a plugin”议题，说明来源是什么、观众为什么有权观看。获批后，通过拉取请求添加你的插件，插件库的检查会从源码重新构建你的发布版本。',
-    listHow: '收录流程',
-    listIssue: '申请收录插件',
-    whatH: '收录什么',
-    what: [
-      '**你自己的服务器** — 你自己运行的影音库或媒体服务器，或你存放在别处的自己的文件。',
-      '**官方 API** — 服务公开文档中的 API，在其条款允许的范围内使用。',
-      '**公有领域和开放授权** — 已无人拥有版权的影片，或授权允许这样观看的影片。',
-      '**工具** — 本身不播放任何内容，只处理你打开的内容。',
+  support: {
+    title: '支持 Frame Player — 在任何国家都可以捐助',
+    description: 'Frame Player 免费且开源。你可以通过 GitHub Sponsors、Patreon、加密货币或俄罗斯银行卡支持它。',
+    h: '支持 Frame Player',
+    lede: '播放器免费、开源、没有广告。你的支持让它能一直保持这样。',
+    whyH: '支持用在哪里',
+    why: [
+      { t: '安装包签名', d: '让 macOS 版通过公证所需的 Apple 开发者账号，以及 Windows 版的签名。' },
+      { t: '服务器', d: '一起看所用的中继服务器，以及片库背后的服务。' },
+      { t: '时间', d: '新版本、修复，以及对每个 issue 的回复。' },
     ],
-    notWhat: '不收录：任何播放或查找观众无权观看的副本的插件，以及绕过付费墙、登录或地区限制的插件。',
-    complaintH: '投诉插件',
-    complaint: '请发邮件至 {mail}，说明是哪个插件以及问题所在。不应出现在这里的插件会被移出列表。',
-    count: '{n} 个插件',
-    category: {
-      'own-server': '你自己的服务器',
-      'official-api': '官方 API',
-      'public-domain': '公有领域',
-      'open-licence': '开放授权',
-      tool: '工具',
+    free: '暂时无法捐助？在 {github} 上点个星标、把播放器推荐给朋友，同样是帮助。',
+    ask: '你想怎样付款？',
+    tabs: { card: '任何国家的银行卡', ru: '俄罗斯银行卡', crypto: '加密货币' },
+    rec: '推荐',
+    open: '前往 {name}',
+    inTelegram: '或在 Telegram 中打开',
+    crypto: '加密货币',
+    hints: {
+      github: '不收取手续费。可一次性或按月支持，你的名字会出现在 README 中。',
+      patreon: '按月订阅，并可收到作者的动态。手续费高于 GitHub。',
+      tribute: '通过 Telegram，使用俄罗斯银行卡。',
+      cloudtips: '使用银行卡或 SBP，无需注册。',
+      crypto: '任何国家都可使用，通过 NOWPayments 支付。',
     },
-    install: '在 Frame Player 中安装',
-    installNote: 'Frame Player 2 会在下载任何内容前先询问你，展示插件能做什么；新插件以关闭状态安装，更新则保留原来的开关状态。',
-    fallbackH: '什么都没有打开？',
-    fallback: '这个按钮由 Frame Player 2 打开。如果尚未安装，请先下载，然后再按一次按钮。',
-    fallbackDownload: '下载 Frame Player 2',
-    package: '安装包',
-    packageLink: '下载安装包',
-    packageNote: '也可以在 Frame Player 2 中打开该文件。以这种方式打开的文件不会与插件库核对。上方按钮只会安装你点击时已签名插件库所列的、经过审核的版本；本页所示版本的哈希值为 {hash}。',
-    version: '版本',
-    licence: '许可证',
-    source: '源码',
-    reviewed: '审核时的提交',
-    size: '{kb} KB',
-    hostsH: '会连接的服务器',
-    hostsNone: '无。',
-    userHosts: '以及你提供的你自己服务器的地址。',
-    permsH: '它可以做什么',
-    permsNone: '除了绘制自己的页面之外什么都不做。',
-    contentH: '它播放什么',
-    perm: {
-      net: '连接它的服务器',
-      storage: '在此电脑上保存自己的设置',
-      'storage.synced': '将部分设置标记为在你的设备间共享（目前仍只保存在此电脑上）',
-      secrets: '在系统钥匙串中保存密码或登录信息',
-      'player.open': '在你按下它的按钮时开始播放',
-      playback: '知道你在看它的哪些影片、看到哪里',
-      'catalog.open': '在你按下它的按钮时，在播放器的片库中打开影片',
-      toast: '显示简短提示',
-      image: '处理它已加载的图片',
-      browser: '在你按下它的按钮时，在浏览器中打开网页',
-    },
-    back: '所有插件',
   },
 
   notFound: {
@@ -352,6 +313,7 @@ export const zh: Translation = {
       '基于 libmpv 的免费开源视频播放器，适用于 Windows 和 macOS。它可以播放本地文件、',
       '链接和磁力链接种子，种子边下边播，无需转码即可把文件投屏到 Chromecast 或 DLNA 电视，',
       '还能让房间里的多人在同一条时间轴上一起看。',
+      '可前后逐帧，并保存或复制当前帧。',
     ],
     version: '版本 {version}{released}。许可证：GPL-3.0-or-later。',
     released: '，发布于 {date}',
@@ -516,5 +478,599 @@ export const zh: Translation = {
     ridgeHiker: '漆黑山脊上银河下的徒步者',
     surfGlow: '夜晚海滩上发光的浪花',
     moonEclipse: '漆黑山脊上方一轮暗红色的月食',
+  },
+
+  plugins: {
+    title: 'Frame Player 2 插件',
+    description: '经过审核的 Frame Player 2 插件：媒体服务器、在线服务、免费影片和片单。',
+    h: '插件',
+    lede: '为 Frame\u00a0Player\u00a02 扩展片源和片单。插件库中的每个插件都经过人工审核。',
+    empty: {
+      title: '首批插件即将上线',
+      text: '每个插件在收录前都会经过审核。',
+    },
+    list: {
+      title: '已收录',
+      all: '全部',
+      filter: '类别',
+    },
+    yours: {
+      title: '你的插件',
+      text: '用插件工具包制作，然后提交到插件库。',
+    },
+    can: {
+      title: '插件可以做什么',
+      items: [
+        {
+          title: '连接媒体服务器',
+          text: '直接在播放器中浏览和播放家里的影音库。',
+        },
+        {
+          title: '打开在线服务',
+          text: '通过服务的官方 API 浏览栏目并播放。',
+        },
+        {
+          title: '观看免费影片',
+          text: '任何人都可以观看的影片资料库。',
+        },
+        {
+          title: '添加工具',
+          text: '为你打开的任何影片添加自己的字幕和章节。',
+        },
+      ],
+      /* Said of the last item: a plugin has no way yet to a film it did not open itself. */
+      soon: '即将推出',
+      not: '我们不收录提供无授权内容的插件，也不收录绕过付费、登录或地区限制的插件。',
+    },
+    make: {
+      title: '制作自己的插件',
+      text: '插件就是几个 Svelte 组件。你只需描述要显示什么，界面由播放器绘制，不用写样式。',
+      kit: '打开插件工具包',
+      code: '示例插件：用十五行代码加载影片列表并显示为海报',
+      result: '在播放器中的效果',
+    },
+    get: {
+      title: '将插件提交到插件库',
+      steps: [
+        {
+          title: '提交申请',
+          text: '说明代码在哪里、插件连接到什么，以及用户为什么有权观看这些内容。',
+        },
+        {
+          title: '发布版本',
+          text: '申请通过后，在你的仓库中发布版本并附上安装包。',
+        },
+        {
+          title: '提交拉取请求',
+          text: '向插件库添加一个文件。我们会从源代码重新构建安装包，并审核代码。',
+        },
+      ],
+      form: '提交申请',
+      rules: '收录规则',
+      fine: '表单和规则在 GitHub 上，为英文。',
+    },
+    wild: {
+      title: '非官方插件',
+      button: '查看非官方插件',
+      warn: '没有人审核过它们，请只安装你信任的插件。',
+    },
+    complaint: {
+      title: '举报插件',
+      text: '请写信至 {mail}，说明是哪个插件、有什么问题。如果它违反规则，我们会将它移出插件库。',
+    },
+    one: {
+      back: '所有插件',
+      needs: '需要 Frame Player 2。',
+      needsLink: '下载',
+      note: '播放器会先显示插件可以做什么，只有在你同意后才会安装。',
+      stuck: {
+        title: '什么都没有打开？',
+        text: '这个按钮会打开 Frame Player 2。如果这台电脑上还没有安装，请先下载，然后再按一次按钮。',
+        link: '下载 Frame Player 2',
+      },
+      plays: '它播放什么',
+      may: '它可以做什么',
+      mayNothing: '它不请求任何权限。',
+      about: '详细信息',
+      author: '作者',
+      version: '版本',
+      licence: '许可证',
+      code: '源代码',
+      reviewed: '经审核的代码',
+      package: '安装包',
+      size: '{kb} KB',
+      hash: '校验和',
+      install: '安装',
+      off: '安装后处于关闭状态。准备好后在列表中开启。',
+    },
+    category: {
+      'own-server': '媒体服务器',
+      'official-api': '在线服务',
+      'public-domain': '免费影片',
+      'open-licence': '开放授权',
+      tool: '工具',
+    },
+    group: {
+      network: '网络',
+      data: '你的数据',
+      player: '播放器',
+    },
+    perm: {
+      hosts: '连接到服务器',
+      hostsWide: '连接到大量地址',
+      userHosts: '连接到你提供的地址，包括本地网络中的地址。每个地址都会单独询问',
+      secrets: '保存密码或登录令牌',
+      playback: '知道你观看了它提供的哪些影片以及看到哪里。对其他影片一无所知',
+      storage: '在此电脑上保存自己的设置',
+      synced: '将部分设置标记为在你的设备间共享。目前它们仍只保存在此电脑上',
+      open: '在你按下它的按钮时开始播放',
+      catalog: '在你按下它的按钮时，在播放器的片库中打开影片',
+      toast: '显示简短提示',
+      image: '处理它已加载的图片',
+      browser: '在你按下它的按钮时，在浏览器中打开网页',
+    },
+    by: '作者：{author}',
+  },
+
+  /* The version 2 beta's page. The interface's words are the application's
+     own `zh` (origin/v2); `mock` is held to it by i18n/app-v2.ts. Version 1
+     and 2 are 第 1 版 / 第 2 版, the beta 测试版. The headline's words are
+     separated by spaces only for the animation: Chinese prints them with
+     nothing between (`headlineGap`). */
+  v2: {
+    meta: {
+      title: 'Frame Player 2 测试版',
+      description:
+        'Frame Player 2 还是那款视频播放器，只是内部不再有浏览器引擎：控制栏是玻璃质感的，没有章节的剧集也能跳过片头。' +
+        '测试版可与第\u00a01\u00a0版并存安装。支持 Windows 和 macOS，免费开源。',
+      imageAlt: 'Frame Player 2 测试版：同一款播放器，每个像素都是新的。内部不再有浏览器引擎。',
+    },
+
+    nav: {
+      chip: '测试版',
+      sections: '页面导航',
+      lighter: '更轻',
+      look: '外观',
+      glass: '玻璃',
+      window: '窗口',
+      plugins: '插件',
+      beside: '与第\u00a01\u00a0版并存',
+      cta: '获取测试版',
+      download: '下载',
+    },
+
+    collab: 'Frame Player，基于 Skathi 打造',
+
+    hero: {
+      headline: '同一款 播放器，|每个像素 都是新的。',
+      headlineGap: '',
+      lede:
+        'Frame Player 2 还是你熟悉的那款视频播放器，只是内部不再有浏览器引擎。在 Windows 上，暂停时的处理器占用不到原来的' +
+        '十分之一，空闲时内存减半，控制栏在 HDR 画面上也清晰可读。',
+      imac: '暗室里的一台 iMac。Frame Player 2 正在播放太阳的特写，屏幕的光洒在墙上和下方的支架上。',
+      under: '内部还是同一个 mpv，设置和历史记录也都一样。',
+    },
+
+    download: {
+      windows: 'Windows 测试版',
+      macos: 'macOS 测试版',
+      windowsShort: 'Windows',
+      macosShort: 'macOS',
+      get: 'Frame Player 适用于 Windows 和 macOS。也可以在这里下载：{links}。',
+      listSep: '、',
+      send: '把链接发送到我的电脑',
+      copied: '链接已复制',
+      portable: 'Windows 便携版（.zip）',
+      facts: ['免费开源'],
+    },
+
+    bench: {
+      title: '没有浏览器，一身轻松。',
+      lede: '第\u00a01\u00a0版在播放器旁边一直运行着一个浏览器引擎及其辅助进程。第\u00a02\u00a0版自己绘制界面，只有一个进程。',
+      measuredOn: '测试平台',
+      windows: 'Windows',
+      macos: 'macOS',
+      bigWindows: { n: '10', unit: '倍', text: '无播放时更省处理器' },
+      bigMacos: { n: '27', unit: '%', text: '4K 电影全屏播放时，处理器占用更低' },
+      cpuIdle: '处理器，开始界面',
+      cpuPlay: '处理器，播放中',
+      memIdle: '内存，开始界面',
+      memPlay: '内存，播放中',
+      noFile: '未打开文件',
+      fullscreen4k: '4K，全屏',
+      v1: '第\u00a01\u00a0版',
+      v2: '第\u00a02\u00a0版',
+      vsTitle: '和你已有的播放器相比',
+      vsText: '4K 电影全屏播放时的处理器占用，包含系统绘制窗口的开销。越低越轻。',
+      mpvHardware: 'mpv，硬件解码',
+      mpvInstalled: 'mpv，默认设置',
+      software: '软件解码',
+      noteWindows:
+        'Windows 11，Ryzen 7 9800X3D 搭配 RTX 5080，4K 240 Hz 显示器。Frame Player 2 测试版 94 对比 1.52.0，' +
+        '2026 年 12 月 12 日两次测试的平均值。',
+      noteMacos:
+        'macOS 26，搭载 M3 Max 的 MacBook Pro。Frame Player 2 测试版 94 对比 1.53.1，2026 年 12 月 12 日两次测试的平均值。' +
+        '在小窗口中，两个版本的处理器占用大致相同，第\u00a02\u00a0版的内存略多：同一部电影 1,090 MB 对比 936 MB。',
+      note:
+        '{system}处理器占用包含系统绘制窗口的开销，“播放中”指全屏播放 4K HEVC 电影。其他播放器均使用默认设置，在同一台机器上播放' +
+        '同一部电影，其中一行 mpv 开启了硬件解码。首次打开文件时，两个版本的 Frame Player 都会花一两分钟生成进度条预览；' +
+        '这里的数据是在那之后测得的。',
+    },
+
+    skip: {
+      title: '没有章节，也能跳过片头和片尾。',
+      lede: '第\u00a01\u00a0版只有在文件用章节标出片头时才能找到它。第\u00a02\u00a0版会把一集的声音和相邻的一集对比：重复的片段就是片头和片尾。放心跳过吧，人生苦短。',
+      roles: ['编剧', '导演', '摄影指导', '作曲', '剪辑', '美术指导', '音效'],
+      /* Invented people, one per role above: Lorem Ipsum and trade jokes. */
+      names: ['罗伦·伊普森', '多洛·西塔梅', '甄模糊', '哆来咪', '简一刀', '贾布景', '莫出声'],
+      /* The series' own title card at the start of an episode. */
+      episode: '第 {n} 集',
+      how: '两集里相同的声音',
+      howLabel:
+        '两集的声音，画成上下两排竖条。两集的开头附近和结尾附近，各有一段形状完全相同的声音：播放器把它们标为片头和片尾，' +
+        '它们在两集中的时间各不相同。',
+      intro: '片头',
+      credits: '片尾',
+      points: [
+        '**无需动手。** 开启“自动连播下一个文件”后，“下一集”会倒数五秒，然后接着播放。',
+        '**片头也一样。** 在“播放”中开启“自动跳过片头”。',
+        '**看完就算看完。** 停在片尾的一集会算作已看完。',
+      ],
+      cap: '适用于完整保存在你电脑上的剧集，相关信息不会发送到任何地方。已经标出片头和片尾的章节会直接使用。',
+    },
+
+    escape: {
+      title: '菜单终于逃出窗口了。',
+      lede:
+        '在第\u00a01\u00a0版中，菜单必须塞在窗口里，不管窗口有多小。现在菜单和设置可以超出窗口边缘打开，和其他应用一样。' +
+        '有些用户对此的呼声可谓震耳欲聋。',
+      fine: '菜单表现良好，才获准外出。它们总会回来的。',
+    },
+
+    mini: {
+      title: '个头小，脾气不小。',
+      lede:
+        '迷你播放器依然悬浮在你的工作窗口上方。现在可以用双指捏合调整大小，向上拖动就能精确到秒地跳转，' +
+        '设置会在旁边的独立窗口中打开。',
+      half: '半个屏幕',
+      steps: [
+        { where: 'Mac', title: '捏合放大', text: '双指可以把它放大到半个屏幕，而且它会留在原来的角落。' },
+        { where: 'Mac 和 Windows', title: '精确到秒的跳转', text: '按住进度条向上拖：指针越高，跳转越精细。' },
+        { where: 'Mac 和 Windows', title: '设置在旁边打开', text: '以完整尺寸在独立窗口中打开。' },
+      ],
+    },
+
+    float: {
+      title: '控制栏，丢哪儿算哪儿。',
+      lede:
+        '除了横跨窗口的控制栏，第\u00a02\u00a0版还有悬浮控制栏：一个位于窗口中间的紧凑面板，可以拖到画面上的任何位置，' +
+        '就像 IINA 或 Infuse 那样。',
+      bar: '控制栏。可以拖动，也可以用方向键移动；按 Home 键归位。',
+      try: '试试看：按住控制栏的空白处拖动。双击即可归位。',
+      points: [
+        '**放在哪里就留在哪里。** 位置在重新启动后仍会保留，窗口和全屏时都一样。靠在边缘时，无论窗口多大，控制栏都会贴着那条边。',
+        '**自动吸附到中间。** 靠近窗口中线和底部的原位时会吸附过去，支持触感反馈的触控板还会轻轻一震。',
+        '**一步归位。** 双击控制栏的空白处，或在右键菜单中选择“{putBack}”。',
+        '**字幕会让开。** 控制栏位于窗口下部时，字幕会移到它的上方。',
+      ],
+      cap: '开启方法：{settings} → {appearance} → {barWidth} → {floating}；或在首次启动的初始设置中，在“{size}”一行选择“{floating}”（{sizes}）。',
+    },
+
+    upscale: {
+      title: '480p，也要有尊严。',
+      lede: '第\u00a01\u00a0版的超分辨率靠自带的神经网络。第\u00a02\u00a0版加入了 NVIDIA、Intel 和 Apple 的超分辨率，并且只列出你的电脑支持的那些。',
+      points: [
+        '**新增：RTX、Intel、Apple。** Windows 上支持 NVIDIA 和 Intel 显卡。Mac 上支持搭载 macOS 26 的 Apple 芯片，用于标清视频。',
+        '**“视频”，与以前一样。** 用神经网络为电影和剧集去噪、锐化。',
+        '**“动画”，与以前一样。** 让手绘线条保持清晰。',
+      ],
+    },
+
+    look: {
+      title: '先选个外观，再反悔也行。',
+      lede: '首次启动时，播放器上会打开一个简短的初始设置，每个选择都能立即看到效果。在下面试试吧。',
+      sheet: '这个面板周围播放器的外观',
+      cap: '这些都可以稍后在“设置”的“外观”中更改。',
+    },
+
+    glass: {
+      title: '这块玻璃，知道身后有什么。',
+      lede: '控制栏是覆盖在电影上的磨砂玻璃：它模糊的正是后面真实的画面，并随画面变化。',
+      points: [
+        '**只取画面。** 宽银幕电影的黑边永远不会糊进玻璃里。',
+        '**白色依然是白色。** 控制栏下方的字幕保持原本的颜色。',
+        '**按钮始终清晰。** 图标后面的亮斑只会被压暗到刚好合适。',
+      ],
+    },
+
+    hdr: {
+      title: '画面刺眼，控制栏淡定。',
+      lede: 'HDR 电影可能比上面的界面还亮。第\u00a02\u00a0版给控制栏更浓的底色和更亮的文字，让它始终易于辨认。',
+      old: '普通的控制栏',
+      new: 'Frame Player 2 的控制栏',
+    },
+
+    motion: {
+      title: '窗口跟得上你的手。',
+      lede: '调整大小、切换全屏、双指捏合：窗口立即跟随，电影继续播放。',
+      cards: [
+        { where: 'Mac 和 Windows', title: '一个流畅动作进入全屏', text: '没有黑屏闪烁，也没有画面冻结。' },
+        { where: 'Mac', title: '像照片一样捏合', text: '双指调整窗口大小，和第\u00a01\u00a0版一样。现在迷你播放器也支持了。' },
+        { where: 'Mac', title: '边播放边调整大小', text: '拖动边缘，画面以新尺寸继续播放，不会卡顿。' },
+        { where: 'Mac 和 Windows', title: '窗口随画面比例变形', text: '选择 4:3 或 2.35:1，窗口随之变形，拖动时也保持这个比例。' },
+      ],
+      cap: '在 Mac 上测得：进入全屏的过程中，两帧之间最长间隔为 75 毫秒，没有丢帧。',
+    },
+
+    plugins: {
+      title: '你的片源，就在播放器里。',
+      lede: '连接自己的影音库或外部内容源。插件会在播放器中添加一个栏目，外观和操作都与内置功能一样。',
+      source: {
+        title: '自己的片源',
+        text: '例如家里的 Jellyfin 服务器。登录一次，所有影片就都在播放器里。',
+      },
+      lists: {
+        title: '片单与评分',
+        text: '来自你常用网站的推荐和评分。',
+      },
+      ask: {
+        title: '权限由你决定',
+        text: '插件无法读取你的文件和观看历史。',
+      },
+      kit: {
+        title: '面向开发者和 AI 智能体的插件工具包',
+        text: '制作插件所需的一切。',
+        items: [
+          {
+            title: '智能体说明',
+            text: '把链接发给智能体，它就能开始工作',
+          },
+          {
+            title: '参考文档',
+            text: '全部界面元素和 API',
+          },
+          {
+            title: '现成示例',
+            text: '媒体服务器和影片目录',
+          },
+          {
+            title: '检查与构建',
+            text: '所需命令均已附带',
+          },
+        ],
+        open: '打开插件工具包',
+      },
+      catalog: {
+        title: '插件库',
+        text: '每个插件都经过人工审核。',
+        open: '打开插件库',
+      },
+      credit: 'Jellyfin 标志：',
+    },
+
+    grid: {
+      title: '窗口是新的，Bug 也是。',
+      lede: '遇到 Bug，可以直接在播放器里一键报告。下面是其余的：还有哪些新东西，哪些一直都在。',
+      cells: [
+        { title: '第\u00a01\u00a0版的所有功能', text: '种子、RSS、片库、投屏、一起看、字幕搜索和网页链接。' },
+        { title: '电视播不了这个文件', text: '播放器会在你观看时为它转换视频。' },
+        { title: '控制栏上不压任何东西', text: '按钮、菜单、提示和字幕永远不会遮住控制栏。' },
+        { title: '进度条预览，默认开启', text: '无需设置。HDR 电影以 HDR 预览，链接也有预览。' },
+        { title: '不播放时很安静', text: '视频引擎和种子客户端只在需要时运行。电池会感受到的。' },
+        { title: '自动更新', text: '在后台下载，退出时安装。' },
+        { title: '在播放器里报告问题', text: '一个按钮，无需 GitHub 账号。个人信息会先被移除。' },
+        { title: '历史记录一起带过来', text: '测试版会从第\u00a01\u00a0版导入你的历史记录、设置、快捷键和字幕字体。' },
+      ],
+      blazing: {
+        title: '快·到·飞·起',
+        said: '快到飞起',
+        text: '由 Skathi 驱动，这是一个由兽迷打造的原生界面框架。我们测过了：尾巴对帧时间的影响是零毫秒。',
+      },
+    },
+
+    beside: {
+      title: '新版来了，旧版不用分手。',
+      lede: 'Frame Player 2 是一个独立的应用，有自己的设置和历史记录。第\u00a01\u00a0版保持原样，你想用多久就用多久。',
+      checks: [
+        '导入只是复制：第\u00a01\u00a0版的任何内容都不会被更改或删除',
+        '已下载的种子暂时保留在第\u00a01\u00a0版中',
+        '在你另作选择之前，文件仍然用第\u00a01\u00a0版打开',
+        '想回去，退出第\u00a02\u00a0版即可。想移除它，像删除其他应用一样删除即可',
+        '测试版会自动更新',
+      ],
+    },
+
+    final: {
+      title: '下载测试版吧，它不咬人。',
+    },
+
+    footer: {
+      about: '一款适用于 Windows 和 macOS 的免费开源视频播放器。第\u00a02\u00a0版正处于测试阶段。',
+      beta: '测试版',
+      v1: '第\u00a01\u00a0版',
+      home: '首页',
+      updates: '更新',
+      project: '项目',
+      source: '源代码',
+      report: '报告问题',
+      free: '免费开源',
+      builtOn: '基于 mpv 和 Skathi',
+    },
+
+    files: {
+      corona: 'Corona 2026 2160p HDR10',
+      nightShift4: 'Night Shift S01E04 1080p',
+      nightShiftFile4: 'Night.Shift.S01E04',
+      nightShiftFile5: 'Night.Shift.S01E05',
+      nightSide: 'Night Side 2022 2160p',
+      nightWalkers: 'Night Walkers 2024 2160p',
+      nightShore: 'Night Shore 2011 720p',
+      glowingTide: 'Glowing Tide',
+    },
+
+    fmt: {
+      percent: '{n}%',
+      megabytes: '{n} MB',
+      left: '−{t}',
+    },
+
+    mock: {
+      menu: {
+        file: '文件',
+        frame: '帧',
+        playback: '播放',
+        geometry: '尺寸与旋转',
+        picture: '画面',
+        repeatOff: '循环：关闭',
+        prevChapter: '上一章节',
+        nextChapter: '下一章节',
+        leveling: '音量均衡',
+        speed: '倍速',
+        fullscreen: '全屏',
+        mini: '迷你播放器',
+        window: '窗口',
+        together: '一起看…',
+        settings: '设置…',
+        about: '关于 Frame Player 2',
+      },
+      setup: {
+        windowTitle: 'Frame Player 2 初始设置',
+        title: '外观',
+        theme: '主题',
+        glass: '玻璃',
+        matte: '磨砂',
+        minimal: '极简',
+        bar: '控制栏',
+        preview: '进度条预览',
+        above: '控制栏上方',
+        near: '紧靠进度条',
+        buttons: '按钮',
+        centered: '居中',
+        left: '靠左',
+        auto: '自动',
+        reset: '恢复自动',
+        system: '跟随系统',
+        accent: '强调色',
+        violet: '紫色',
+        orange: '赤陶色',
+        blue: '蓝色',
+        cyan: '青色',
+        emerald: '翠绿',
+        red: '红色',
+        fuchsia: '品红',
+        white: '白色',
+        skip: '跳过',
+        next: '下一步',
+      },
+      bar: {
+        chapter: '第 {n} 章',
+      },
+      float: {
+        barWidth: '控制栏宽度',
+        floating: '悬浮',
+        size: '尺寸',
+        regular: '标准',
+        compact: '紧凑',
+        putBack: '控制栏归位',
+      },
+      skip: {
+        nextEpisode: '下一集',
+        nextIn: '{action}（{seconds} 秒后）',
+        watchCredits: '观看片尾',
+      },
+      upscale: {
+        title: '超分辨率',
+        off: '关闭',
+        video: '视频',
+        anime: '动画',
+        rtx: 'RTX',
+        rtxOn: 'RTX ON',
+        rtxOff: 'RTX OFF',
+        rtxNote: '由 NVIDIA 驱动完成；强度在 NVIDIA App 中设置',
+      },
+      settings: {
+        title: '设置',
+        search: '搜索',
+        player: '播放器',
+        media: '媒体',
+        sources: '来源',
+        more: '更多',
+        general: '常规',
+        appearance: '外观',
+        playback: '播放',
+        video: '视频',
+        audio: '音频',
+        subtitles: '字幕',
+        torrents: '种子',
+        tv: '电视',
+        keys: '快捷键',
+        history: '历史记录',
+        about: '关于',
+        window: '窗口',
+        remember: '记住大小和位置',
+        fit: '窗口适应视频',
+        fitOff: '关闭',
+        fitShape: '比例',
+        fitSize: '尺寸',
+        onTop: '始终置顶',
+        snap: '迷你播放器贴边吸附',
+        chrome: '控制栏和指针',
+        autohide: '自动隐藏控制栏',
+        always: '始终',
+        inFullscreen: '全屏时',
+        never: '从不',
+        interface: '界面',
+        language: '界面语言',
+        preset: '常用的播放器',
+        workLike: '操作方式参照',
+        workLikeHint: '快捷键、单击与双击、鼠标滚轮、跳转步长和超过 100% 的音量将与所选播放器一致。您自己的更改会保留。',
+        fitHint: '“比例”会保持窗口面积不变，并让窗口形状与画面一致。“尺寸”会像 mpv 那样按视频分辨率打开窗口，但不超过屏幕大小。无论哪种方式，调整窗口大小时都会保持该形状。',
+        fsSpace: '在单独的空间中全屏',
+        fsSpaceHint: 'macOS 的默认方式：窗口移到自己的空间，进入全屏时画面会停顿一瞬间。关闭后，窗口在当前空间铺满屏幕。',
+      },
+      seek: {
+        preciseHint: '向上拖动可精确跳转',
+      },
+      plugin: {
+        connect: '登录服务器',
+        address: '服务器地址',
+        user: '用户名',
+        guest: '访客',
+        password: '密码',
+        signIn: '登录',
+        resume: '继续观看',
+        films: '影片',
+        ranked: [
+          {
+            title: '渡口',
+            about: '2025，剧情',
+            score: '8.9',
+          },
+          {
+            title: '海上彗星',
+            about: '2025，科幻',
+            score: '8.6',
+          },
+          {
+            title: '夜班',
+            about: '2024，惊悚',
+            score: '8.1',
+          },
+          {
+            title: '极光',
+            about: '2025，纪录片',
+            score: '7.4',
+          },
+        ],
+        started: [
+          '最后一束光',
+          '远方信号',
+          '漫长的山脊',
+        ],
+        app: {
+          optional: '可选',
+        },
+      },
+    },
   },
 }

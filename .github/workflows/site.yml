@@ -22,6 +22,9 @@ concurrency:
 permissions:
   contents: read
   pull-requests: write
+  # Search Console, keyless: the deploy signs in as the account in
+  # vars.GSC_SERVICE_ACCOUNT, which only main of this repository may use.
+  id-token: write
 
 defaults:
   run:
@@ -55,6 +58,11 @@ jobs:
       # encode is longer than this job's timeout.
       - name: Type check
         run: bun run typecheck
+
+      # The pure end of the site's workers: the country → source choice and
+      # the manifest rewrite every installed player's update goes through.
+      - name: Test
+        run: bun run test
 
       # The plugin catalog's author pictures, fetched from GitHub once per build and published beside
       # the index with their hashes in it, so a player asks nobody but the site before a press.
@@ -116,6 +124,28 @@ jobs:
           packageManager: bun
           command: deploy -c installs/wrangler.jsonc
 
+      # The same order for the feedback worker: its database's migrations
+      # first (a no-op when there is none new), then the worker, then the site.
+      - name: Migrate the feedback database
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          packageManager: bun
+          command: d1 migrations apply frame-player-feedback --remote -c feedback/wrangler.jsonc
+
+      - name: Deploy the feedback worker
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          packageManager: bun
+          command: deploy -c feedback/wrangler.jsonc
+
       - name: Deploy
         if: github.event_name != 'pull_request'
         uses: cloudflare/wrangler-action@v4
@@ -125,6 +155,50 @@ jobs:
           workingDirectory: site
           packageManager: bun
           command: deploy
+
+      # The update manifest by country (updates/): a route on the update
+      # bucket's host. No bucket binding — it reads the manifest and checks the
+      # files through that host, so there is no bucket name to keep in step
+      # with the release's. After the site, which does not depend on it: a
+      # token missing this worker's permissions fails the job without holding
+      # the site back. No preview — the manifest has only its one address.
+      - name: Deploy the update manifest worker
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          packageManager: bun
+          # `UPDATES_BY_COUNTRY=off` (a repository variable) is the rollback
+          # that lasts: the worker passes the manifest through untouched, and
+          # every later deploy keeps it so until the variable changes.
+          command: deploy -c updates/wrangler.jsonc --var BY_COUNTRY:${{ vars.UPDATES_BY_COUNTRY || 'on' }}
+
+      # Search Console rereads a sitemap on its own schedule, days apart; a
+      # submission makes it fetch now. Google has no ping any more and takes no
+      # part in IndexNow, so this is the only way to tell it. The account is a
+      # Full user of the property and nothing else; a failure here leaves the
+      # site deployed and only costs the early read.
+      - name: Sign in to Search Console
+        id: gsc
+        if: github.event_name != 'pull_request' && vars.GSC_WIF_PROVIDER != ''
+        continue-on-error: true
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GSC_WIF_PROVIDER }}
+          service_account: ${{ vars.GSC_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/webmasters
+
+      - name: Submit the sitemap
+        if: steps.gsc.outputs.access_token != ''
+        continue-on-error: true
+        env:
+          TOKEN: ${{ steps.gsc.outputs.access_token }}
+        run: |
+          curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Length: 0' \
+            'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aframeplayer.app/sitemaps/https%3A%2F%2Fframeplayer.app%2Fsitemap.xml'
 
       # Forks do not get the secrets, so they build and stop there.
       - name: Upload preview version

@@ -1,125 +1,147 @@
 ---
 /*
-  One listed plugin: what it is, what it reaches and may do (in the words the player's consent sheet
-  uses), the button that hands it to Frame Player 2, and the package itself, always in view, for a
-  viewer whose browser does not open the player.
+  One listed plugin: what it is, what it may do in the very words of the
+  player's consent sheet, and the button that hands it to Frame Player 2.
 
-  The button is `frameplayer2://plugin/install?catalog=<id>`: the player only asks, fetches nothing
-  until the viewer agrees, and then takes this id's package from the signed index. A browser says
-  nothing when no application owns the scheme, so after 1.5 s with the page still in front the panel
-  under the button offers the player's download (scripts/plugin-install.ts).
+  The button is `frameplayer2://plugin/install?catalog=<id>`: the player only
+  asks, fetches nothing until the viewer agrees, and then takes this id's
+  package from the signed index. A browser says nothing when no application
+  owns the scheme, so after a moment with the page still in front the panel
+  under the button offers the download (scripts/plugin-install.ts).
 */
 import Page from '../layouts/Page.astro'
 import Icons from '../components/Icons.astro'
-import Nav from '../components/Nav.astro'
-import Footer from '../components/Footer.astro'
+import LangHint from '../components/LangHint.astro'
+import Mark from '../components/v2/Mark.astro'
+import Nav2 from '../components/v2/Nav2.astro'
+import Foot2 from '../components/v2/Foot2.astro'
+import CategoryGlyph from '../components/plugins/CategoryGlyph.astro'
 import T from '../i18n/T.astro'
-import { useLocale } from '../i18n/index.ts'
-import { V2_DOWNLOADS, installLink, type Plugin } from '../plugins.ts'
+import { fill, html, useLocale } from '../i18n/index.ts'
+import { checkV2MockStrings } from '../i18n/app-v2.ts'
+import { COMPLAINTS, aboutOf, authorOf, consentOf, installLink, nameOf, type Plugin } from '../plugins.ts'
+import '../styles/v2.css'
 import '../styles/plugins.css'
 
 interface Props {
   plugin: Plugin
 }
 
-const { plugin } = Astro.props
-const p = plugin.data
-const { lang, s, href } = useLocale(Astro)
-const authors = lang === 'en' ? undefined : 'en'
-const kb = Math.max(1, Math.round(p.size / 1024))
+checkV2MockStrings()
 
-const url = new URL(href(`/plugins/${p.id}`), Astro.site).href
+const p = Astro.props.plugin.data
+const { lang, s: site, href } = useLocale(Astro)
+const s = site.plugins
+const name = nameOf(p, lang)
+const about = aboutOf(p, lang)
+const groups = consentOf(p)
+const kb = Math.max(1, Math.round(p.size / 1024))
+const english = lang === 'en' ? undefined : 'en'
+const download = `${href('/v2')}#download`
+
+const mail = html(`<a href="mailto:${COMPLAINTS}?subject=${encodeURIComponent(p.id)}">${COMPLAINTS}</a>`)
+const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
 const schema = [
   {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Frame Player', item: new URL(href('/'), Astro.site).href },
-      { '@type': 'ListItem', position: 2, name: s.plugins.h, item: new URL(href('/plugins'), Astro.site).href },
-      { '@type': 'ListItem', position: 3, name: p.name, item: url },
+      { '@type': 'ListItem', position: 2, name: s.h, item: new URL(href('/plugins'), Astro.site).href },
+      { '@type': 'ListItem', position: 3, name: name.text, item: new URL(href(`/plugins/${p.id}`), Astro.site).href },
     ],
   },
 ]
 ---
 
-<Page title={`${p.name} — ${s.plugins.h}`} description={p.summary} schema={schema}>
+<Page title={`${name.text} — ${s.title}`} description={about.text} image={card} imageAlt={site.v2.meta.imageAlt} schema={schema} markdown={`${href(`/plugins/${p.id}`)}.md`} dark="#040407" icon="/v2/favicon.svg" noindex>
   <Icons />
-  <Nav />
-  <main id="top">
-    <header class="art-head">
-      <div class="hero-light" aria-hidden="true"></div>
-      <div class="wrap art-head-in">
-        <nav class="crumbs" aria-label={s.article.breadcrumb}>
-          <a href={href('/')}>Frame Player</a><span class="slash" aria-hidden="true">/</span><a href={href('/plugins')}><T s={s.plugins.h} /></a><span class="slash" aria-hidden="true">/</span><span aria-current="page" lang={authors}>{p.name}</span>
-        </nav>
-        <p><span class="tag">{s.plugins.category[p.category]}</span></p>
-        <h1 lang={authors}>{p.name}</h1>
-        <p class="lede" lang={authors}>{p.summary}</p>
+  <Mark />
+  <div class="v2-night v2-page pc-page">
+    <Nav2 page="plugins" />
+    <LangHint />
 
-        <div class="pl-install" data-plugin-install>
-          <p class="pl-cta">
-            <a class="btn btn-primary btn-lg" href={installLink(p.id)} data-install><T s={s.plugins.install} /></a>
-          </p>
-          <p class="fine"><T s={s.plugins.installNote} /></p>
-          <div class="pl-fallback" data-fallback hidden role="status">
-            <b><T s={s.plugins.fallbackH} /></b>
-            <p><T s={s.plugins.fallback} /></p>
-            <p><a class="btn btn-ghost" href={V2_DOWNLOADS}><T s={s.plugins.fallbackDownload} /></a></p>
+    <main id="top">
+      <div class="wrap pp">
+        <header class="pp-head">
+          <p class="pp-back"><a href={href('/plugins')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>{s.one.back}</a></p>
+          <div class="pp-name">
+            <span class="pc-tile"><CategoryGlyph of={p.category} own={p.glyph} /></span>
+            <div>
+              <h1 lang={name.lang}>{name.text}</h1>
+              <p class="pc-meta"><span>{s.category[p.category]}</span><span>{fill(s.by, { author: authorOf(p) })}</span></p>
+            </div>
           </div>
+          <p class="lede" lang={about.lang}>{about.text}</p>
+        </header>
+
+        <aside class="pp-side">
+          <div class="pp-install" data-plugin-install>
+            <a class="btn btn-primary btn-lg" href={installLink(p.id)} data-install>{s.one.install}</a>
+            <p class="pp-needs">{s.one.needs} <a href={download}>{s.one.needsLink}</a></p>
+            {/* The live region is on the page before it speaks: one that arrives with its words is not read out. */}
+            <div role="status">
+              <div class="pp-stuck" data-fallback hidden>
+                <b>{s.one.stuck.title}</b>
+                <p>{s.one.stuck.text}</p>
+                <p><a href={download}>{s.one.stuck.link}</a></p>
+              </div>
+            </div>
+          </div>
+          <h2 class="vh">{s.one.about}</h2>
+          <dl class="pp-facts">
+            <div><dt>{s.one.author}</dt><dd>{authorOf(p)}</dd></div>
+            <div><dt>{s.one.version}</dt><dd>{p.version}</dd></div>
+            <div><dt>{s.one.licence}</dt><dd>{p.license}</dd></div>
+            <div><dt>{s.one.code}</dt><dd><a href={p.repository} rel="noopener">{new URL(p.repository).pathname.slice(1)}</a></dd></div>
+            <div><dt>{s.one.reviewed}</dt><dd><a href={`${p.repository}/tree/${p.commit}`} rel="noopener">{p.commit.slice(0, 10)}</a></dd></div>
+            <div><dt>{s.one.package}</dt><dd><a href={p.package} download>{fill(s.one.size, { kb })}</a></dd></div>
+            <div><dt>{s.one.hash}</dt><dd class="pp-hash">{p.hash}</dd></div>
+          </dl>
+        </aside>
+
+        <div class="pp-body">
+          {p.content && (
+            <section aria-labelledby="pp-plays">
+              <h2 id="pp-plays">{s.one.plays}</h2>
+              <p lang={english}>{p.content}</p>
+            </section>
+          )}
+          <section aria-labelledby="pp-may">
+            <h2 id="pp-may">{s.one.may}</h2>
+            {groups.length === 0 && <p>{s.one.mayNothing}</p>}
+            {groups.map((g) => (
+              <div class="pp-group">
+                <h3>{s.group[g.group]}</h3>
+                <ul>
+                  {g.lines.map((l) => (
+                    <li class:list={{ mark: l.mark }}>
+                      {l.mark && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4zM12 10v4.5M12 17.2v.1"/></svg>}
+                      {s.perm[l.id]}
+                      {l.hosts.map((h) => <span class="pp-host">{h}</span>)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p class="pp-note">{s.one.note} {s.one.off}</p>
+          </section>
+          <section aria-labelledby="pp-wrong">
+            <h2 id="pp-wrong">{s.complaint.title}</h2>
+            <p><T s={s.complaint.text} p={{ mail }} /></p>
+          </section>
         </div>
       </div>
-    </header>
+    </main>
 
-    <div class="wrap pl-body">
-      <section aria-labelledby="pl-content-h">
-        <h2 id="pl-content-h"><T s={s.plugins.contentH} /></h2>
-        <p lang={authors}>{p.content}</p>
-      </section>
-
-      <div class="pl-cols">
-        <section aria-labelledby="pl-hosts-h">
-          <h2 id="pl-hosts-h"><T s={s.plugins.hostsH} /></h2>
-          {p.hosts.length > 0 ? <ul class="pl-hosts">{p.hosts.map((h) => <li class="mono">{h}</li>)}</ul> : !p.userHosts && <p><T s={s.plugins.hostsNone} /></p>}
-          {p.userHosts && <p><T s={s.plugins.userHosts} /></p>}
-        </section>
-        <section aria-labelledby="pl-perms-h">
-          <h2 id="pl-perms-h"><T s={s.plugins.permsH} /></h2>
-          {p.permissions.length > 0 ? <ul class="pl-perms">{p.permissions.map((name) => <li>{s.plugins.perm[name]}</li>)}</ul> : <p><T s={s.plugins.permsNone} /></p>}
-        </section>
-      </div>
-
-      <section aria-labelledby="pl-package-h">
-        <h2 id="pl-package-h"><T s={s.plugins.package} /></h2>
-        <dl class="pl-facts">
-          <dt><T s={s.plugins.version} /></dt><dd>{p.version}</dd>
-          <dt><T s={s.plugins.licence} /></dt><dd>{p.license}</dd>
-          <dt><T s={s.plugins.source} /></dt><dd><a href={p.repository}>{p.repository.replace('https://', '')}</a></dd>
-          <dt><T s={s.plugins.reviewed} /></dt><dd><a class="mono" href={`${p.repository}/tree/${p.commit}`}>{p.commit.slice(0, 12)}</a></dd>
-        </dl>
-        <p class="pl-actions">
-          <a class="btn btn-ghost" href={p.package} download><T s={s.plugins.packageLink} /></a>
-          <span class="fine"><T s={s.plugins.size} p={{ kb }} /></span>
-        </p>
-        <p class="fine"><T s={s.plugins.packageNote} p={{ hash: p.hash }} /></p>
-      </section>
-
-      <p class="pl-back"><a href={href('/plugins')}>← <T s={s.plugins.back} /></a></p>
-    </div>
-  </main>
-  <Footer />
+    <Foot2 page="plugins" />
+  </div>
 
   <script>
-    import { initTheme } from '../scripts/theme.ts'
-    import { initMotion } from '../scripts/motion.ts'
-    import { initNav } from '../scripts/nav.ts'
-    import { initPointer } from '../scripts/pointer.ts'
+    import { initV2 } from '../scripts/v2/stage.ts'
     import { initLang } from '../scripts/lang.ts'
     import { initPluginInstall } from '../scripts/plugin-install.ts'
-
-    initTheme()
     initLang()
-    initNav()
-    initPointer()
-    initMotion()
+    initV2()
     initPluginInstall()
   </script>
 </Page>

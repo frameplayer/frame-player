@@ -442,5 +442,309 @@
         "1600": "/gen/surf-glow-1600.a9821cad.jpg"
       }
     }
+  },
+  "v2-array": {
+    "w": 2400,
+    "h": 1350,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      2240
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-array-400.deebfd75.avif",
+        "640": "/gen/v2-array-640.b30bb83f.avif",
+        "960": "/gen/v2-array-960.ebc62186.avif",
+        "1280": "/gen/v2-array-1280.27a8927e.avif",
+        "1600": "/gen/v2-array-1600.aed052dc.avif",
+        "2240": "/gen/v2-array-2240.13e41bd9.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-array-400.24b2933a.webp",
+        "640": "/gen/v2-array-640.6ed92b64.webp",
+        "960": "/gen/v2-array-960.3caadb5c.webp",
+        "1280": "/gen/v2-array-1280.6e692f4a.webp",
+        "1600": "/gen/v2-array-1600.d10e8e18.webp",
+        "2240": "/gen/v2-array-2240.3a05d5b9.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-array-400.0e081482.jpg",
+        "640": "/gen/v2-array-640.798d9183.jpg",
+        "960": "/gen/v2-array-960.29fb0f17.jpg",
+        "1280": "/gen/v2-array-1280.41b22c2d.jpg",
+        "1600": "/gen/v2-array-1600.cb21f94b.jpg",
+        "2240": "/gen/v2-array-2240.05d9f955.jpg"
+      }
+    }
+  },
+  "v2-blackhole": {
+    "w": 2400,
+    "h": 1350,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      1680
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-blackhole-400.de8b1fbd.avif",
+        "640": "/gen/v2-blackhole-640.ff60a3f1.avif",
+        "960": "/gen/v2-blackhole-960.914971b8.avif",
+        "1280": "/gen/v2-blackhole-1280.0981d5e0.avif",
+        "1600": "/gen/v2-blackhole-1600.1dd87bfc.avif",
+        "1680": "/gen/v2-blackhole-1680.3765d247.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-blackhole-400.7969506c.webp",
+        "640": "/gen/v2-blackhole-640.03ae33aa.webp",
+        "960": "/gen/v2-blackhole-960.7e2794c9.webp",
+        "1280": "/gen/v2-blackhole-1280.f3034296.webp",
+        "1600": "/gen/v2-blackhole-1600.e738dc20.webp",
+        "1680": "/gen/v2-blackhole-1680.749b627f.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-blackhole-400.07e47c5c.jpg",
+        "640": "/gen/v2-blackhole-640.2be8b37f.jpg",
+        "960": "/gen/v2-blackhole-960.dbd4c170.jpg",
+        "1280": "/gen/v2-blackhole-1280.a8ad06ef.jpg",
+        "1600": "/gen/v2-blackhole-1600.a7d9b448.jpg",
+        "1680": "/gen/v2-blackhole-1680.746cd6f0.jpg"
+      }
+    }
+  },
+  "v2-camp": {
+    "w": 2400,
+    "h": 1350,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      1680
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-camp-400.6a40e403.avif",
+        "640": "/gen/v2-camp-640.cd389cef.avif",
+        "960": "/gen/v2-camp-960.90c6b66a.avif",
+        "1280": "/gen/v2-camp-1280.e0ddc53b.avif",
+        "1600": "/gen/v2-camp-1600.823949cf.avif",
+        "1680": "/gen/v2-camp-1680.673ea967.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-camp-400.3198dae9.webp",
+        "640": "/gen/v2-camp-640.bf8d1ed0.webp",
+        "960": "/gen/v2-camp-960.98812237.webp",
+        "1280": "/gen/v2-camp-1280.a45127a9.webp",
+        "1600": "/gen/v2-camp-1600.5a87bb1d.webp",
+        "1680": "/gen/v2-camp-1680.b3db406f.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-camp-400.44bb3773.jpg",
+        "640": "/gen/v2-camp-640.9c2ed22c.jpg",
+        "960": "/gen/v2-camp-960.4d5329e3.jpg",
+        "1280": "/gen/v2-camp-1280.11d6bf43.jpg",
+        "1600": "/gen/v2-camp-1600.4c4cd5fa.jpg",
+        "1680": "/gen/v2-camp-1680.2eba301a.jpg"
+      }
+    }
+  },
+  "v2-city": {
+    "w": 2400,
+    "h": 1350,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      1680
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-city-400.49f920d3.avif",
+        "640": "/gen/v2-city-640.548d50a6.avif",
+        "960": "/gen/v2-city-960.a2786627.avif",
+        "1280": "/gen/v2-city-1280.6813817d.avif",
+        "1600": "/gen/v2-city-1600.da76557b.avif",
+        "1680": "/gen/v2-city-1680.40d4a819.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-city-400.94c21efa.webp",
+        "640": "/gen/v2-city-640.497340a7.webp",
+        "960": "/gen/v2-city-960.95240ed5.webp",
+        "1280": "/gen/v2-city-1280.51dbee7a.webp",
+        "1600": "/gen/v2-city-1600.c5a2b751.webp",
+        "1680": "/gen/v2-city-1680.cbb30e95.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-city-400.a181157d.jpg",
+        "640": "/gen/v2-city-640.59c79ddf.jpg",
+        "960": "/gen/v2-city-960.6c7e87ec.jpg",
+        "1280": "/gen/v2-city-1280.fb158a69.jpg",
+        "1600": "/gen/v2-city-1600.6f91a96e.jpg",
+        "1680": "/gen/v2-city-1680.74351b40.jpg"
+      }
+    }
+  },
+  "v2-hdr-bright": {
+    "w": 2400,
+    "h": 1000,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      2240
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-hdr-bright-400.83ac65d8.avif",
+        "640": "/gen/v2-hdr-bright-640.5b7f2886.avif",
+        "960": "/gen/v2-hdr-bright-960.0ed8f668.avif",
+        "1280": "/gen/v2-hdr-bright-1280.7ccd4f2f.avif",
+        "1600": "/gen/v2-hdr-bright-1600.3abad36d.avif",
+        "2240": "/gen/v2-hdr-bright-2240.9e62f2da.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-hdr-bright-400.f8c1d77a.webp",
+        "640": "/gen/v2-hdr-bright-640.d8c1bff4.webp",
+        "960": "/gen/v2-hdr-bright-960.fbf596c0.webp",
+        "1280": "/gen/v2-hdr-bright-1280.db22f016.webp",
+        "1600": "/gen/v2-hdr-bright-1600.149d4868.webp",
+        "2240": "/gen/v2-hdr-bright-2240.14c72c3f.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-hdr-bright-400.8ab1bc27.jpg",
+        "640": "/gen/v2-hdr-bright-640.e6857c40.jpg",
+        "960": "/gen/v2-hdr-bright-960.deb67dfc.jpg",
+        "1280": "/gen/v2-hdr-bright-1280.55bc9cbc.jpg",
+        "1600": "/gen/v2-hdr-bright-1600.53484ee1.jpg",
+        "2240": "/gen/v2-hdr-bright-2240.f2c73250.jpg"
+      }
+    }
+  },
+  "v2-laser": {
+    "w": 2400,
+    "h": 1350,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      1680
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-laser-400.23eee78a.avif",
+        "640": "/gen/v2-laser-640.cf391819.avif",
+        "960": "/gen/v2-laser-960.5316dc9a.avif",
+        "1280": "/gen/v2-laser-1280.55abbf4d.avif",
+        "1600": "/gen/v2-laser-1600.ae551028.avif",
+        "1680": "/gen/v2-laser-1680.377f1adc.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-laser-400.ad3bbab6.webp",
+        "640": "/gen/v2-laser-640.c153571b.webp",
+        "960": "/gen/v2-laser-960.ffa6c6d0.webp",
+        "1280": "/gen/v2-laser-1280.ea5b9072.webp",
+        "1600": "/gen/v2-laser-1600.61376585.webp",
+        "1680": "/gen/v2-laser-1680.acfb207d.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-laser-400.580c3e6c.jpg",
+        "640": "/gen/v2-laser-640.ae5755f5.jpg",
+        "960": "/gen/v2-laser-960.7cbc6f52.jpg",
+        "1280": "/gen/v2-laser-1280.83d6d6d2.jpg",
+        "1600": "/gen/v2-laser-1600.b53a5bdf.jpg",
+        "1680": "/gen/v2-laser-1680.15ab6392.jpg"
+      }
+    }
+  },
+  "v2-ridge": {
+    "w": 2400,
+    "h": 1350,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      1680
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-ridge-400.fe882f63.avif",
+        "640": "/gen/v2-ridge-640.c8db5dc3.avif",
+        "960": "/gen/v2-ridge-960.491dc3ce.avif",
+        "1280": "/gen/v2-ridge-1280.8907632d.avif",
+        "1600": "/gen/v2-ridge-1600.7a5d9c9b.avif",
+        "1680": "/gen/v2-ridge-1680.ca8b98f9.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-ridge-400.1414d51a.webp",
+        "640": "/gen/v2-ridge-640.9164aa95.webp",
+        "960": "/gen/v2-ridge-960.0b900abe.webp",
+        "1280": "/gen/v2-ridge-1280.4f9eb715.webp",
+        "1600": "/gen/v2-ridge-1600.cd83f5db.webp",
+        "1680": "/gen/v2-ridge-1680.974f25ef.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-ridge-400.2eae4ba2.jpg",
+        "640": "/gen/v2-ridge-640.9010cfca.jpg",
+        "960": "/gen/v2-ridge-960.2b2b0240.jpg",
+        "1280": "/gen/v2-ridge-1280.62aee492.jpg",
+        "1600": "/gen/v2-ridge-1600.5a19c1e3.jpg",
+        "1680": "/gen/v2-ridge-1680.b81e9766.jpg"
+      }
+    }
+  },
+  "v2-totality": {
+    "w": 2400,
+    "h": 1350,
+    "widths": [
+      400,
+      640,
+      960,
+      1280,
+      1600,
+      2240
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-totality-400.7eced56f.avif",
+        "640": "/gen/v2-totality-640.0ba04c3c.avif",
+        "960": "/gen/v2-totality-960.1447dffb.avif",
+        "1280": "/gen/v2-totality-1280.30633f58.avif",
+        "1600": "/gen/v2-totality-1600.6b20275f.avif",
+        "2240": "/gen/v2-totality-2240.959e5b50.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-totality-400.ee271c92.webp",
+        "640": "/gen/v2-totality-640.d6b55391.webp",
+        "960": "/gen/v2-totality-960.df393ce5.webp",
+        "1280": "/gen/v2-totality-1280.bad4ed78.webp",
+        "1600": "/gen/v2-totality-1600.9cbf0da4.webp",
+        "2240": "/gen/v2-totality-2240.ccf94089.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-totality-400.9d8ae856.jpg",
+        "640": "/gen/v2-totality-640.202746f4.jpg",
+        "960": "/gen/v2-totality-960.3c92aede.jpg",
+        "1280": "/gen/v2-totality-1280.8b1584e5.jpg",
+        "1600": "/gen/v2-totality-1600.17654d6a.jpg",
+        "2240": "/gen/v2-totality-2240.90078dda.jpg"
+      }
+    }
   }
 }

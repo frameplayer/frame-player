@@ -1,0 +1,1496 @@
+/*
+  The version 2 page (views/V2.astro). Everything here is scoped by a `v2-`
+  or `gp-` class, so it can sit beside the home page's sheets without either
+  reaching into the other; what it shares with the home page — tokens, .wrap,
+  .btn, .lede, .grid/.cell — it takes from them unchanged.
+
+  One variable drives the hero: `--lit`, 0 in a dark room and about 1 once
+  the sun on the screen is fully up. stage.ts writes it as the sun draws,
+  with a slow flicker, so the room breathes with the picture.
+*/
+
+/* ── dark only ──────────────────────────────────────────────────────────── */
+
+/* The page has no light theme: whatever the visitor picked on the home page,
+   `.v2-night` pins the dark tokens, and the document behind it is dark too so
+   an overscroll never flashes white. The root is named three times because
+   tokens.css sets the light scheme with two-part selectors (a light system,
+   a stored "light"), and one plain `:root` lost to both. */
+:root:root:root { color-scheme: dark; }
+html, body { background: #040407; }
+
+.v2-night {
+  --bg: #040407;
+  --s0: #08090d;
+  --s1: #0c0d12;
+  --s2: #12141a;
+  --line: rgba(255, 255, 255, 0.08);
+  --line2: rgba(255, 255, 255, 0.14);
+  --line3: rgba(255, 255, 255, 0.24);
+  --fg: #f2f4f8;
+  --fg2: #a1a7b3;
+  --fg3: #7c828e;
+  --acc: #818cf8;
+  --acc-soft: rgba(129, 140, 248, 0.12);
+  --acc-line: rgba(129, 140, 248, 0.42);
+  --green: #4ade9b;
+  --amber: #f5b94a;
+  --btn: #f2f4f8;
+  --btn-fg: #0a0b0f;
+  --btn-hover: #ffffff;
+  --ghost: rgba(255, 255, 255, 0.04);
+  --tint: rgba(255, 255, 255, 0.07);
+  --sh-win: 0 1px 2px rgba(0, 0, 0, 0.5), 0 32px 80px -24px rgba(0, 0, 0, 0.8);
+  /* The language hint's plate (chrome.css), dark here as everything else. */
+  --nav: rgba(8, 9, 12, 0.8);
+  --sh-pop: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* The sun's light, as the page uses it: the "warm amber" palette, an
+   analogous run of hues 14–38° — red-orange, amber, a pale gold highlight and
+   a deep ember. As RGB triples, for rgba(). The shader in sun.ts carries the
+   same four colours as its own ramp. */
+.v2-page {
+  --sun-red: 232, 87, 42;
+  --sun-orange: 245, 154, 62;
+  --sun-high: 255, 216, 154;
+  --sun-deep: 143, 42, 16;
+}
+
+/* The page's own separator: a small ember, not a typographic dot. */
+.v2-sep {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 0.9em;
+  border-radius: 50%;
+  vertical-align: 0.15em;
+  background: radial-gradient(circle at 40% 35%, rgb(var(--sun-high)), rgb(var(--sun-orange)) 55%, rgb(var(--sun-red)));
+  box-shadow: 0 0 6px 1px rgba(var(--sun-red), 0.45);
+}
+
+/* ── the floating nav ───────────────────────────────────────────────────── */
+
+.v2-nav {
+  position: fixed;
+  z-index: 50;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  padding-inline: 16px;
+  pointer-events: none;
+}
+
+.v2-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 56px;
+  height: 52px;
+  padding: 0 7px 0 18px;
+  border-radius: 16px;
+  background: rgba(14, 15, 20, 0.55);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px -16px rgba(0, 0, 0, 0.5);
+  max-width: 100%;
+}
+
+.v2-brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.v2-brand svg { width: 22px; height: 22px; }
+.v2-brand.big { font-size: 20px; }
+.v2-brand.big svg { width: 26px; height: 26px; }
+
+/* "beta" as a superscript to the name: plain text in the sun's gradient,
+   no tile around it. */
+.v2-chip {
+  align-self: flex-start;
+  margin: -0.1em 0 0 -4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  background: linear-gradient(90deg, rgb(var(--sun-high)), rgb(var(--sun-orange)) 55%, rgb(var(--sun-red)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.v2-links { display: flex; gap: 28px; font-size: 14px; color: var(--fg2); }
+.v2-links a:is(:hover, [aria-current]) { color: var(--fg); }
+
+.v2-pill-cta {
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: var(--btn);
+  color: var(--btn-fg);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.v2-pill-cta:hover { background: var(--btn-hover); }
+/* The language switch sits by the button while the pill has room for it; on
+   a narrower screen it is the footer's alone, as on the home page. */
+.v2-pill-r { display: flex; align-items: center; gap: 12px; }
+.v2-pill-r .langs { border-color: rgba(255, 255, 255, 0.12); }
+@media (max-width: 960px) {
+  .v2-pill-r .langs { display: none; }
+}
+
+@media (max-width: 860px) {
+  .v2-pill { gap: 28px; }
+  .v2-links { gap: 20px; }
+}
+@media (max-width: 760px) {
+  .v2-links { display: none; }
+  .v2-pill { gap: 14px; }
+}
+@media (max-width: 360px) {
+  .v2-pill { gap: 10px; padding-left: 12px; }
+  .v2-brand:not(.big) { gap: 6px; font-size: 14px; }
+  .v2-pill-cta { padding: 0 11px; font-size: 13px; }
+}
+
+/* ── hero ───────────────────────────────────────────────────────────────── */
+
+/*
+  The opening, in order (stage.ts sets the classes and `--lit`/`--burst`):
+
+    0.15 s   the headline comes out of the dark a word at a time — blurred
+             and low, then sharp — and the rest of the copy follows;
+    0.2 s    `.is-wake`: the panel's backlight comes on, a cold grey glow
+             that shows the machine's edges for a moment;
+    0.45 s   the sun kindles from its centre outwards, flares past full
+             (`--burst`), and the room takes its light — wall, desk, metal,
+             the second line of the headline;
+    ~1.2 s   with the sun's ramp, the player's title fades in and its glass
+             bar rises into place (`--rise`).
+
+  The iMac drifts a little closer the whole time, so the opening reads as
+  one movement rather than a list of effects.
+*/
+.v2-hero {
+  position: relative;
+  overflow: clip;
+  padding-top: calc(104px + env(safe-area-inset-top, 0px));
+  margin-top: calc(-1 * env(safe-area-inset-top, 0px));
+}
+
+/* The room: dark, then washed from below by the screen. */
+.v2-room {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 46% at 50% 72%, rgba(var(--sun-red), 0.26), rgba(var(--sun-red), 0.06) 55%, transparent 80%),
+    radial-gradient(30% 22% at 50% 66%, rgba(var(--sun-orange), 0.18), transparent 75%);
+  opacity: var(--lit);
+}
+
+.v2-hero-in {
+  position: relative;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+}
+
+.v2-hero-copy { position: relative; text-align: center; }
+/* "Frame Player × Skathi": a quiet credit line above the headline, not a
+   second button beside the header's. */
+.v2-collab {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg2);
+  transition: color 0.2s;
+}
+.v2-collab:hover { color: var(--fg); }
+.v2-collab-it { display: inline-flex; align-items: center; gap: 8px; }
+.v2-collab-it svg, .v2-collab-it img { width: 20px; height: 20px; display: block; }
+/* A spark between the two names, glowing like the ember separators. */
+.v2-x { width: 16px; height: 16px; fill: url(#v2-x-g); filter: drop-shadow(0 0 4px rgba(var(--sun-orange), 0.7)); }
+.v2-hero h1 { font-size: clamp(38px, 5.4vw, 76px); line-height: 1.02; letter-spacing: -0.04em; }
+.v2-line { display: block; }
+/* The padding keeps the descenders inside the box `background-clip: text` paints. */
+.v2-word { display: inline-block; margin-right: 0.24em; padding-bottom: 0.14em; margin-bottom: -0.14em; }
+.v2-word:last-child { margin-right: 0; }
+/* Chinese sets its words solid: the gap is a Latin word space. Its Han fill
+   their square, so the headline comes down by a seventh, as the home page's
+   does (base.css). */
+:root:lang(zh) .v2-word { margin-right: 0; }
+:root:lang(zh) .v2-hero h1 { font-size: clamp(33px, 4.6vw, 65px); }
+/* The second line catches the light: white in the dark room, warm once the sun is up. */
+.v2-line + .v2-line .v2-word {
+  background: linear-gradient(180deg, #f2f4f8 10%, rgb(255, calc(242 - 70 * var(--lit)), calc(248 - 150 * var(--lit))) 125%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.v2-hero .lede { margin: 20px auto 0; max-width: 36em; }
+.v2-hero .cta { margin-top: 28px; }
+.v2-facts { margin-top: 20px; }
+/* Under 560 px the three facts stack, one a line: as a row they wrapped
+   inside the last one and left an ember hanging at the end of a line. */
+@media (max-width: 560px) {
+  .v2-facts { display: grid; gap: 6px; justify-items: center; }
+  .v2-facts .v2-sep { display: none; }
+}
+
+/* A phone cannot run either installer, so there the pair gives way to one
+   button that hands the page's address on, and the installers become two
+   links under it. A phone is what Page.astro leaves without `data-dl` (no
+   desktop it can name) and with a coarse pointer and no hover; without
+   scripts the button could do nothing, so the pair stays. */
+.v2-send, .v2-get { display: none; }
+@media (pointer: coarse) and (hover: none) {
+  :root.js:not([data-dl]) .cta > .v2-send { display: inline-flex; }
+  :root.js:not([data-dl]) .cta:has(> .v2-send) > a { display: none; }
+  :root.js:not([data-dl]) .v2-get { display: block; }
+}
+.v2-send { min-width: min(100%, 340px); }
+/* Its label kept on one line in a 320 px screen's button. */
+@media (max-width: 360px) { .v2-send { padding-inline: 14px; gap: 8px; } }
+.v2-get { margin-top: 14px; text-wrap: balance; }
+.v2-get a, .v2-facts a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line3); }
+.v2-get a:hover, .v2-facts a:hover { text-decoration-color: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .v2-word {
+    animation: v2-word 1.1s var(--ease) both;
+    animation-delay: calc(150ms + var(--i) * 85ms);
+  }
+  .v2-in {
+    animation: v2-in 1s var(--ease) both;
+    animation-delay: calc(150ms + var(--d) * 85ms);
+  }
+}
+@keyframes v2-word {
+  from { opacity: 0; filter: blur(14px); transform: translateY(0.32em); }
+  60% { filter: blur(0); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+@keyframes v2-in {
+  from { opacity: 0; filter: blur(8px); transform: translateY(10px); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+/* The hero clips its glow (`overflow: clip`), so the room's light would stop
+   in a hard line at the section's foot; this fades it into the page first. */
+.v2-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 260px;
+  pointer-events: none;
+  background: linear-gradient(rgba(4, 4, 7, 0), var(--bg) 85%);
+}
+
+.v2-under {
+  position: relative;
+  z-index: 1;
+  max-width: 34em;
+  margin: 0 auto;
+  padding: 8px 16px 8px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--fg2);
+}
+
+/* ── the iMac ───────────────────────────────────────────────────────────── */
+
+/* A display seen straight on: a 16:9 screen in an even bezel on all four
+   sides — no iMac chin — on an iMac's stand, which fades into the dark.
+   It starts as near-black on black and is drawn by the light. */
+.v2-imac {
+  --w: min(900px, 100%);
+  position: relative;
+  width: var(--w);
+  max-width: 100%;
+  margin: 52px auto 0;
+  padding-bottom: 40px;
+}
+
+/* The slow push-in under the whole opening. */
+@media (prefers-reduced-motion: no-preference) {
+  .v2-imac { animation: v2-push 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+}
+@keyframes v2-push {
+  from { transform: translateY(26px) scale(0.955); }
+  to { transform: none; }
+}
+
+/* Light thrown off the screen at the flare: soft beams that swell with
+   `--burst` and fade to a trace once the sun has settled. */
+.v2-rays {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 170%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(var(--sun-orange), 0) 0deg 7deg, rgba(var(--sun-orange), 0.07) 10deg, rgba(var(--sun-orange), 0) 13deg 21deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 22%, #000 30%, rgba(0, 0, 0, 0.4) 60%, transparent 92%);
+  mask: radial-gradient(closest-side, transparent 22%, #000 30%, rgba(0, 0, 0, 0.4) 60%, transparent 92%);
+  opacity: calc(var(--burst, 0) * 1.6 + var(--lit) * 0.12);
+  filter: blur(6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .v2-rays { animation: v2-spin 120s linear infinite; }
+}
+@keyframes v2-spin { to { rotate: 360deg; } }
+
+/* The backlight waking: a cold grey on the black panel before the picture. */
+.imac-backlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 50%, rgba(150, 160, 190, 0.16), rgba(90, 100, 130, 0.08) 60%, rgba(60, 70, 100, 0.04));
+  opacity: 0;
+  transition: opacity 0.4s ease-out;
+}
+.v2-hero.is-wake .imac-backlight { opacity: calc(1 - var(--lit) * 1.4); }
+.v2-hero.is-wake .imac-body { --wake: 1; }
+
+.v2-wall {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 190%;
+  aspect-ratio: 2 / 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(var(--sun-red), 0.42), rgba(var(--sun-red), 0.12) 45%, transparent 75%);
+  opacity: var(--lit);
+  pointer-events: none;
+  filter: blur(8px);
+}
+
+/* No desk and no floor line: only a soft pool of the screen's light where
+   the stand meets the dark, centred on the foot so it has no edge anywhere. */
+.v2-floor {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  width: 70%;
+  height: 180px;
+  translate: -50% 50%;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(var(--sun-orange), 0.2), rgba(var(--sun-red), 0.07) 50%, rgba(var(--sun-red), 0) 100%);
+  filter: blur(12px);
+  opacity: var(--lit);
+}
+
+.imac-body {
+  position: relative;
+  padding: 2.2%;
+  border-radius: 2.2% / 3.6%;
+  background: #07080b;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 170, 140, calc(0.015 + 0.04 * var(--wake, 0) + 0.22 * var(--lit))),
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.01 + 0.14 * var(--lit))),
+    0 0 0 1px rgba(0, 0, 0, 0.6),
+    0 0 140px -10px rgba(var(--sun-red), calc(0.45 * var(--lit))),
+    0 40px 80px -30px rgba(0, 0, 0, 0.9);
+  z-index: 1;
+}
+
+.imac-screen {
+  position: relative;
+  border-radius: 0.6% / 1%;
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 0 1px #000;
+}
+
+/* The glass in front of the panel: a faint diagonal sheen, there in any light. */
+.imac-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.015) 32%, transparent 33%);
+  opacity: calc(0.15 + 0.85 * var(--lit));
+}
+/* What the room's light does to the aluminium: a warm sheen, strongest at
+   the top edge where the screen's light spills over. */
+.imac-sheen {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(var(--sun-orange), 0.16), rgba(var(--sun-red), 0.06) 45%, rgba(var(--sun-red), 0.02)),
+    linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05) 50%, transparent);
+  opacity: var(--lit);
+}
+
+/* The stand only just shows: short, and fading into the dark towards the floor. */
+.imac-neck {
+  position: relative;
+  width: 22%;
+  aspect-ratio: 22 / 10;
+  -webkit-mask: linear-gradient(#000, rgba(0, 0, 0, 0.5) 45%, transparent);
+  mask: linear-gradient(#000, rgba(0, 0, 0, 0.5) 45%, transparent);
+  margin: 0 auto;
+  background: #08090c;
+  overflow: hidden;
+  box-shadow: inset 0 18px 22px -12px #000;
+}
+.imac-neck .imac-sheen {
+  background: linear-gradient(90deg, rgba(var(--sun-red), 0.05), rgba(var(--sun-orange), 0.16) 50%, rgba(var(--sun-red), 0.05));
+}
+
+
+/* The player's own panels come on with the picture, frame by frame: their
+   progress is `--rise`, the sun's smooth ramp without its flare and flicker
+   (stage.ts), so they never fall back while the flare dies away. The title
+   fades in at the ramp's middle; the glass bar follows a beat later and
+   rises into place out of a blur in about a third of a second. Driven per frame, so no transition — and
+   none of the bar's own (its material's) applies to these three. */
+.v2-hero .gp-top { --p: clamp(0, (var(--rise, 0) - 0.4) / 0.18, 1); opacity: var(--p); }
+.v2-hero .gp .gp-osc {
+  --p: clamp(0, (var(--rise, 0) - 0.5) / 0.28, 1);
+  opacity: var(--p);
+  /* Squared: fast off the mark, settling into place. */
+  translate: 0 calc((1 - var(--p)) * (1 - var(--p)) * 45%);
+  filter: blur(calc((1 - var(--p)) * (1 - var(--p)) * 10px));
+}
+@media (prefers-reduced-motion: reduce) {
+  .v2-hero .gp-top, .v2-hero .gp .gp-osc { opacity: 1; translate: none; filter: none; }
+}
+
+/* Without WebGL: a still sun, drawn by the browser. */
+.gp-fallback { display: none; }
+.no-gl .gp-fallback {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, #fff4dc 0, #ffd89a 5%, #e8572a 22%, #8f2a10 34%, rgba(232, 87, 42, 0.35) 36%, transparent 48%), #000;
+}
+.no-gl canvas[data-sun] { display: none; }
+
+/* ── the player window (components/v2/GlassPlayer.astro) ────────────────── */
+
+.gp {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  max-width: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font-family: var(--sans);
+  font-size: clamp(6.5px, 1.2cqw, 14px);
+  container-type: inline-size;
+  isolation: isolate;
+}
+.gp-pic, .gp-pic canvas, .gp-pic img, .gp-pic-in { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+
+.gp-top {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 11%;
+  display: flex;
+  align-items: center;
+  gap: 1.2em;
+  padding: 0 2.2%;
+  background: linear-gradient(rgba(0, 0, 0, 0.5), transparent);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+.gp-lights { display: flex; gap: 0.55em; }
+.gp-lights i { width: 0.95em; height: 0.95em; border-radius: 50%; background: #ff5f57; display: block; }
+.gp-lights i:nth-child(2) { background: #febc2e; }
+.gp-lights i:nth-child(3) { background: #28c840; }
+/* Centred on the bar, as the app's title is (TopBar.svelte, `.titlecenter`),
+   whatever the buttons and the brand beside it take. */
+.gp-title { position: absolute; left: 50%; translate: -50% 0; max-width: 52%; text-align: center; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-brand { margin-left: auto; display: flex; align-items: center; gap: 0.5em; color: rgba(255, 255, 255, 0.7); white-space: nowrap; }
+.gp-brand svg { width: 1.3em; height: 1.3em; }
+
+/*
+  The three styles, and the way between them.
+
+  Glass frosts what is behind it and lets its colour through; matte is the
+  same panel made static, a dark plate that hardly changes with the picture;
+  minimal is version 1's bar, edge to edge under a scrim.
+
+  Into a panel (the transition is the one declared on the panel states): the
+  bar draws in from the edges while the frost comes up behind it.
+  Into minimal: the frost dissolves where it is first — fast, and before the
+  bar starts to move (the geometry waits for it) — so it never stretches into
+  a hard-edged rectangle on its way out; then the bar spreads to the edges
+  and the scrim fades in under it.
+  `backdrop-filter` goes to blur(0), not `none`, so it interpolates.
+*/
+.gp-panel {
+  background-color: transparent;
+  backdrop-filter: blur(0) saturate(1) brightness(1);
+  -webkit-backdrop-filter: blur(0) saturate(1) brightness(1);
+  transition:
+    left 0.5s var(--ease) 0.12s, right 0.5s var(--ease) 0.12s, bottom 0.5s var(--ease) 0.12s,
+    border-radius 0.5s var(--ease) 0.12s, padding 0.5s var(--ease) 0.12s,
+    background-color 0.2s, box-shadow 0.2s, backdrop-filter 0.22s, -webkit-backdrop-filter 0.22s;
+}
+.gp[data-mode="glass"] .gp-osc, .gp[data-mode="matte"] .gp-osc {
+  transition:
+    left 0.5s var(--ease), right 0.5s var(--ease), bottom 0.5s var(--ease),
+    border-radius 0.5s var(--ease), padding 0.5s var(--ease),
+    background-color 0.5s, box-shadow 0.5s, backdrop-filter 0.5s, -webkit-backdrop-filter 0.5s;
+}
+.gp[data-mode="glass"] .gp-osc {
+  background-color: rgba(22, 24, 32, 0.24);
+  backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.07),
+    0 20px 50px -20px rgba(0, 0, 0, 0.6);
+}
+.gp[data-mode="matte"] .gp-osc {
+  background-color: rgba(20, 21, 26, 0.74);
+  backdrop-filter: blur(30px) saturate(0.9) brightness(0.9);
+  -webkit-backdrop-filter: blur(30px) saturate(0.9) brightness(0.9);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 20px 50px -20px rgba(0, 0, 0, 0.6);
+}
+
+/*
+  The bar: the times, the seekbar and one row of controls. `--up` is how far
+  the panel's top edge stands above the seekbar's, which the seek preview's
+  places are measured from.
+*/
+.gp-osc {
+  --up: 2.75em;
+  position: absolute;
+  /* The same inset on three sides, as the app's 16 px (Overrides.svelte):
+     `cqw` is the window's width, which a percentage `bottom` is not. */
+  left: 2.6%;
+  right: 2.6%;
+  bottom: 2.6cqw;
+  isolation: isolate;
+  border-radius: 1.3em;
+  padding: 1em 1.3em 0.85em;
+  display: grid;
+  align-items: center;
+  column-gap: 1.5em;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas:
+    "t0 . t1"
+    "track track track"
+    "v c end";
+}
+.gp[data-layout="left"] .gp-osc {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "t0 . t1"
+    "track track track"
+    "c v end";
+}
+/* Compact: the times move to the seekbar's two ends — the same cell as the
+   track, which makes room for them — and the controls come closer under it. */
+.gp[data-compact] .gp-osc { --up: 1.35em; padding-top: 0.75em; grid-template-areas: "track track track" "v c end"; }
+.gp[data-compact][data-layout="left"] .gp-osc { grid-template-areas: "track track track" "c v end"; }
+
+/* Minimal's scrim is its own layer at the bottom of the picture, not the
+   bar's background: it fades in and out on its own while the bar moves, so
+   its top edge never travels with the panel. */
+.gp-scrim {
+  position: absolute;
+  inset: auto 0 0;
+  height: 34%;
+  pointer-events: none;
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.18) 35%, rgba(0, 0, 0, 0.75));
+  opacity: 0;
+  transition: opacity 0.25s, height 0.5s var(--ease);
+}
+.gp[data-mode="minimal"] .gp-scrim { opacity: 1; transition: opacity 0.6s ease 0.1s, height 0.5s var(--ease); }
+.gp[data-compact] .gp-scrim { height: 26%; }
+.gp[data-mode="minimal"] .gp-osc { left: 0; right: 0; bottom: 0; border-radius: 0; padding-top: 4.5em; }
+.gp[data-mode="minimal"][data-compact] .gp-osc { padding-top: 3.6em; }
+
+.gp-t0, .gp-t1 { opacity: 0.88; margin-bottom: 0.6em; white-space: nowrap; }
+/* Every box keeps its own content's width rather than stretching to its grid
+   cell: a layout change moves each box from its old place to its new one
+   (bar-motion.ts), and a box whose width followed its column would be
+   scaled on the way — the clock and the volume button used to balloon. */
+.gp-t0 { grid-area: t0; justify-self: start; }
+.gp-t1 { grid-area: t1; justify-self: end; }
+.gp[data-compact] :is(.gp-t0, .gp-t1) { grid-area: track; margin: 0; }
+.gp-left, .gp[data-remaining] .gp-total { display: none; }
+.gp[data-remaining] .gp-left { display: inline; }
+
+/* The seekbar as version 2 draws it on a panel: white for what was played,
+   translucent white for the rest, a small knob, chapters as gaps. */
+.gp-track { grid-area: track; position: relative; height: 0.42em; }
+.gp[data-compact] .gp-track { margin-inline: 4.4em; }
+.gp-track { container-type: inline-size; }
+.gp-seg { position: absolute; top: 50%; height: 100%; translate: 0 -50%; border-radius: 99px; overflow: hidden; }
+.gp-seg[data-hot] { height: 166.7%; }
+.gp-seg > i {
+  position: absolute; inset: 0 auto; left: var(--from); width: 100cqw;
+  background: linear-gradient(90deg, #fff var(--pos), rgba(255, 255, 255, 0.392) var(--pos) var(--buf), rgba(255, 255, 255, 0.24) var(--buf));
+}
+.gp-knob { position: absolute; left: var(--pos); top: 50%; width: 0.8em; height: 0.8em; border-radius: 50%; background: #fff; translate: -50% -50%; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+
+.gp-c, .gp-v, .gp-end { display: flex; align-items: center; gap: 1.25em; margin-top: 0.85em; }
+.gp[data-compact] :is(.gp-c, .gp-v, .gp-end) { margin-top: 0.6em; }
+.gp-c { grid-area: c; justify-self: center; }
+.gp[data-layout="left"] .gp-c { justify-self: start; }
+.gp-v { grid-area: v; justify-self: start; gap: 0.7em; }
+/* The volume slider beside its button: a short track, two thirds full. */
+.gp-vol { position: relative; width: 4.6em; height: 0.28em; border-radius: 99px; background: rgba(255, 255, 255, 0.22); }
+.gp-vol i { position: absolute; inset: 0 auto 0 0; width: 68%; border-radius: inherit; background: #fff; }
+.gp-vol i::after { content: ""; position: absolute; right: -0.35em; top: 50%; width: 0.7em; height: 0.7em; border-radius: 50%; background: #fff; translate: 0 -50%; }
+.gp-end { grid-area: end; justify-self: end; }
+/* One edge, as in the app (Overrides.svelte, `--hang-l` and `--hang-r`): the
+   glyphs at the two ends of the row end where the seekbar's row does, so the
+   row reaches past the padding by what each end glyph has around its ink in
+   its 24-unit box. The speaker's is 3 units in, fullscreen's corners 2.95
+   (3.1 under the floating bar's thinner line), the pause bars' 6.45 where
+   they come first. A glyph here is 1.4em (a mock is narrower than the app's
+   window and its type is kept readable, so in the app's proportion to the
+   type the glyphs would crowd the bar), and has no button's box
+   round it, so that share of the glyph is the whole of it. */
+.gp-v { margin-left: calc(-1.4em * 3 / 24); }
+.gp-end { margin-right: calc(-1.4em * 2.95 / 24); }
+.gp[data-layout="left"] .gp-v { margin-left: 0; }
+.gp[data-layout="left"] .gp-c { margin-left: calc(-2em * 6.45 / 24); }
+.gp-osc svg { width: 1.4em; height: 1.4em; fill: #fff; opacity: 0.92; flex: none; }
+/* Play / pause is larger than its neighbours, in the app's proportion (32 px
+   beside 22 on a panel, Overrides.svelte); the negative margin keeps the row
+   as tall as the other glyphs make it. */
+.gp-c .g-pause { width: 2em; height: 2em; margin: -0.3em 0; }
+/* The speed after the volume, in the times' own type (Controls.svelte, `button.speed`). */
+.gp-speed { margin-left: 0.3em; font-size: 0.86em; color: #e0e0e6; white-space: nowrap; }
+/* A window under about 720 px still holds the app's six right-hand buttons
+   beside the centred transport: the gaps close up rather than the clusters
+   running into each other. */
+@container (max-width: 720px) {
+  .gp-osc { column-gap: 1em; }
+  .gp-end { gap: 0.9em; }
+}
+/* A phone-sized window keeps what a viewer reaches for there: loop, audio,
+   subtitles and fullscreen, as the app's narrow bar folds the rest away. */
+@container (max-width: 480px) {
+  .gp-osc :is(.g-chapters, .g-cast, .gp-speed) { display: none; }
+}
+
+/*
+  The floating bar (`data-width="floating"`): a panel of its own width in the
+  middle of the window, lighter than the one across it (Overrides.svelte on
+  the v2 branch). Its measures are the app's in px of a 1280 px window: the
+  bar's own type is 13 of them, so `N em / 13` is N px of the app at the
+  mock's scale whatever the mock's width. 520 wide, about 72 high: 12 over
+  the seekbar's line, the seekbar's band, a row of 32 px buttons with 2 px
+  between them (glyphs 20, play 28) and 5 under it; home is
+  16 px over the window's bottom. scripts/v2/float.ts moves it by `--dx` and
+  `--dy` from there, so a page without scripts shows it at home.
+*/
+.gp[data-width="floating"] .gp-osc {
+  font-size: calc(100cqw * 13 / 1280);
+  left: 50%;
+  right: auto;
+  bottom: calc(16em / 13);
+  width: min(calc(520em / 13), calc(100cqw - 32em / 13));
+  translate: calc(-50% + var(--dx, 0px)) var(--dy, 0px);
+  padding: calc(12em / 13) calc(16em / 13) calc(5em / 13);
+  border-radius: calc(16em / 13);
+  column-gap: calc(10em / 13);
+  /* A dragged bar does not slide after the pointer, and nothing else moves it. */
+  transition: background-color 0.5s, box-shadow 0.5s, backdrop-filter 0.5s, -webkit-backdrop-filter 0.5s;
+}
+.gp[data-width="floating"] :is(.gp-t0, .gp-t1) { font-size: calc(12em / 13); }
+.gp[data-width="floating"] .gp-track { height: calc(6em / 13); margin: calc(8em / 13) calc(54em / 13); }
+.gp[data-width="floating"] .gp-knob { width: calc(12em / 13); height: calc(12em / 13); }
+.gp[data-width="floating"] :is(.gp-c, .gp-v, .gp-end) { gap: calc(12em / 13); margin-top: 0; min-height: calc(32em / 13); }
+.gp[data-width="floating"] .gp-osc svg { width: calc(20em / 13); height: calc(20em / 13); }
+.gp[data-width="floating"] .gp-c .g-pause { width: calc(28em / 13); height: calc(28em / 13); margin: 0 calc(-1em / 13); }
+.gp[data-width="floating"] .gp-v { gap: calc(8em / 13); margin-left: calc(-20em / 13 * 3 / 24); }
+.gp[data-width="floating"] .gp-end { margin-right: calc(-20em / 13 * 3.1 / 24); }
+.gp[data-width="floating"][data-layout="left"] .gp-v { margin-left: 0; }
+.gp[data-width="floating"][data-layout="left"] .gp-c { margin-left: calc(-28em / 13 * 6.45 / 24); }
+.gp[data-width="floating"] .gp-vol { width: calc(64em / 13); height: calc(4em / 13); }
+.gp[data-width="floating"] .gp-vol i::after { width: calc(10em / 13); height: calc(10em / 13); right: calc(-5em / 13); }
+.gp[data-width="floating"] .gp-speed { font-size: calc(12em / 13); margin-left: 0; }
+
+/*
+  The seek preview, at `--hov` along the seekbar. An absolutely placed grid
+  child takes its grid area as its containing block, so the card is laid
+  out against the track's own box wherever the layout put it.
+    above    the frame and the time over the bar, on nothing
+    near     a blurred card right by the seekbar
+    overlap  the frame resting on the bar's top edge, the time inside the bar
+*/
+.gp-pv {
+  grid-area: track;
+  position: absolute;
+  left: var(--hov);
+  bottom: calc(100% + var(--up) + 0.8em);
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.35em;
+  pointer-events: none;
+  /* A theme change moves the card with the bar (a change of layout is
+     bar-motion.ts's). */
+  transition: bottom 0.5s var(--ease);
+}
+/* No panel in minimal, so the card stands right over the seekbar, its label
+   on the line of the times; it leaves with the bar's own delay. */
+.gp[data-mode="minimal"] .gp-pv { bottom: calc(100% + 0.55em); transition-delay: 0.12s; }
+.gp[data-mode="minimal"][data-compact] .gp-pv { bottom: calc(100% - 0.1em); }
+.pv-img {
+  width: 11em;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.5em;
+  background:
+    radial-gradient(circle at 5% 175%, #f59a3e 0 58%, #e8572a 66%, rgba(232, 87, 42, 0.45) 68%, rgba(143, 42, 16, 0.25) 74%, transparent 84%),
+    #050304;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 10px 30px -8px rgba(0, 0, 0, 0.7);
+}
+.pv-txt { display: flex; gap: 0.6em; align-items: baseline; white-space: nowrap; font-size: 0.92em; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+.pv-txt b { font-weight: 500; }
+.pv-txt span { opacity: 0.75; }
+.gp[data-preview="near"] .gp-pv {
+  bottom: calc(100% + 0.9em);
+  padding: 0.4em 0.4em 0.45em;
+  border-radius: 0.8em;
+  background: rgba(20, 21, 26, 0.62);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+}
+.gp[data-preview="near"] .pv-img { box-shadow: none; border-radius: 0.45em; }
+.pv-img { position: relative; overflow: hidden; }
+.pv-live { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.pv-img.is-live { background: #050304; }
+.pv-img.is-live .pv-live { opacity: 1; }
+.gp[data-preview="near"] .pv-txt { text-shadow: none; }
+.gp[data-preview="overlap"] .gp-pv { bottom: calc(100% + 0.5em); }
+.gp[data-preview="overlap"] .pv-img { position: absolute; left: 50%; translate: -50% 0; bottom: calc(100% + var(--up) - 1.85em); }
+.gp[data-preview="overlap"][data-compact] .pv-img { bottom: calc(100% + 0.3em); }
+.gp[data-preview="overlap"][data-compact] .gp-pv { bottom: calc(100% + var(--up)); }
+
+/*
+  The setup's window is the app's own, measure for measure (TopBar.svelte,
+  Overrides.svelte and Onboarding.svelte on the v2 branch), `--win` of the
+  app's px wide: each of its parts takes 13 of them for its type, so
+  `N em / 13` is N px of the app at the mock's scale, as on the floating bar.
+  Its height is what the panel and the bar under it need and no more: 48 of
+  title bar, 2, the panel, 10, a bar of 106, 16. The app keeps 28 more inside
+  the panel for the sliders of a colour of one's own, which the mock does not
+  have. In Russian the three sizes go under their label, as in the app, so
+  the window is that line taller.
+*/
+#glass-player { --win: 1227; aspect-ratio: 1227 / 694; }
+:root:lang(ru) #glass-player { aspect-ratio: 1227 / 722; }
+#glass-player :is(.gp-top, .gp-osc, .gp-sheet) { font-size: calc(100cqw * 13 / var(--win)); }
+
+#glass-player .gp-top { height: calc(48em / 13); padding: 0 calc(18em / 13); background: none; }
+#glass-player .gp-top::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(84em / 13); z-index: -1; background: linear-gradient(rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.63) 25%, rgba(0, 0, 0, 0.38) 50%, rgba(0, 0, 0, 0.08) 75%, transparent); }
+#glass-player .gp-lights { gap: calc(9em / 13); }
+#glass-player .gp-lights i { width: calc(14em / 13); height: calc(14em / 13); }
+#glass-player .gp-title { opacity: 1; color: #e8e8ec; }
+#glass-player .gp-brand { gap: calc(8em / 13); color: #e8e8ec; font-weight: 500; letter-spacing: 0.02em; }
+#glass-player .gp-brand svg { width: calc(18em / 13); height: calc(18em / 13); }
+
+/* The bar across the window. A row of glyphs has no button boxes here, so a
+   gap is the app's box to box and what each box has around its glyph. */
+#glass-player:not([data-width="floating"]) .gp-osc {
+  --up: calc(43em / 13);
+  left: calc(16em / 13);
+  right: calc(16em / 13);
+  bottom: calc(16em / 13);
+  padding: calc(15em / 13) calc(23em / 13) calc(8em / 13);
+  border-radius: calc(18em / 13);
+}
+#glass-player[data-mode="minimal"] .gp-osc { left: 0; right: 0; bottom: 0; padding: calc(58em / 13) calc(20em / 13) calc(10em / 13); border-radius: 0; }
+#glass-player:not([data-width="floating"]) :is(.gp-t0, .gp-t1) { font-size: calc(14em / 13); line-height: calc(17 / 14); margin-bottom: calc(12em / 14); opacity: 1; }
+#glass-player:not([data-width="floating"]) .gp-track { height: calc(6em / 13); }
+#glass-player:not([data-width="floating"]) .gp-knob { width: calc(14em / 13); height: calc(14em / 13); }
+#glass-player:not([data-width="floating"]) :is(.gp-c, .gp-v, .gp-end) { min-height: calc(35em / 13); margin-top: calc(12em / 13); }
+#glass-player:not([data-width="floating"]) .gp-osc svg { width: calc(22em / 13); height: calc(22em / 13); }
+#glass-player:not([data-width="floating"]) .gp-c .g-pause { width: calc(32em / 13); height: calc(32em / 13); margin: 0; }
+#glass-player:not([data-width="floating"]) .gp-end { gap: calc(30em / 13); margin-right: calc(-22em / 13 * 2.95 / 24); }
+#glass-player:not([data-width="floating"]) .gp-v { gap: calc(18em / 13); margin-left: calc(-22em / 13 * 3 / 24); }
+#glass-player:not([data-width="floating"]) .gp-vol { width: calc(90em / 13); height: calc(4em / 13); }
+#glass-player:not([data-width="floating"]) .gp-vol i::after { width: calc(12em / 13); height: calc(12em / 13); right: calc(-6em / 13); }
+#glass-player:not([data-width="floating"]) .gp-speed { font-size: calc(14em / 13); margin-left: calc(10em / 14); color: #fff; }
+/* Compact: the times on the seekbar's line, 23 px lower in all. */
+#glass-player[data-compact]:not([data-width="floating"]) .gp-osc { --up: calc(18em / 13); padding-top: calc(12em / 13); padding-bottom: calc(7em / 13); }
+#glass-player[data-mode="minimal"][data-compact] .gp-osc { padding-top: calc(46em / 13); padding-bottom: calc(10em / 13); }
+#glass-player[data-compact]:not([data-width="floating"]) :is(.gp-t0, .gp-t1) { margin: 0; }
+#glass-player[data-compact]:not([data-width="floating"]) .gp-track { margin: calc(6em / 13) calc(66em / 13); }
+#glass-player[data-compact]:not([data-width="floating"]) :is(.gp-c, .gp-v, .gp-end) { margin-top: calc(2em / 13); }
+/* The floating bar, at this window's scale; its seekbar's band is above its line. */
+#glass-player[data-width="floating"] .gp-osc { --up: calc(20em / 13); }
+#glass-player[data-width="floating"] .gp-end { gap: calc(14em / 13); }
+/* The pause bars come first in the row there, 6.45 units into their glyph. */
+#glass-player[data-layout="left"] .gp-c { margin-left: calc(-32em / 13 * 6.45 / 24); }
+#glass-player[data-layout="left"][data-width="floating"] .gp-c { margin-left: calc(-28em / 13 * 6.45 / 24); }
+#glass-player[data-layout="left"] .gp-v { margin-left: 0; }
+
+/* Repeat is on: the accent, and for the white one, which is every glyph's
+   colour, a ground (Controls.svelte, `button.active`). */
+#glass-player .g-loopOne { color: var(--acc-bar, #b9c6ff); opacity: 1; border-radius: 1px; background: var(--acc-ground, transparent); box-shadow: 0 0 0 calc(6em / 13) var(--acc-ground, transparent); }
+
+/* The seek preview as SeekBar.svelte has it: the frame, and under it the time
+   and the chapter in one row (the app's setting for the two), on a small
+   plate where they stand on the picture. */
+#glass-player .gp-pv { gap: calc(6em / 13); bottom: calc(100% + var(--up) + 8em / 13); transition: bottom 0.42s var(--ease); }
+#glass-player .pv-img { width: calc(184em / 13); border-radius: calc(8em / 13); }
+#glass-player .pv-txt { gap: calc(6em / 13); padding: calc(6em / 13) calc(8.5em / 13) calc(5.5em / 13); border-radius: calc(8em / 13); background: rgba(16, 16, 22, 0.72); font-size: 1em; line-height: calc(16 / 13); text-shadow: none; }
+#glass-player .pv-txt b { font-weight: 400; }
+#glass-player[data-preview="near"] .gp-pv { bottom: calc(100% + 17em / 13); gap: calc(5em / 13); padding: calc(5em / 13); border-radius: calc(13em / 13); background: rgba(20, 20, 26, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 6px 20px rgba(0, 0, 0, 0.4); }
+#glass-player[data-preview="near"] .pv-txt { padding: 0 calc(3em / 13); background: none; }
+#glass-player[data-mode="minimal"] .gp-pv { bottom: calc(100% + 12em / 13); transition-delay: 0.12s; }
+/* On the minimal bar the row has no plate: it is on the bar's own shade, as the times are. */
+#glass-player[data-mode="minimal"] .pv-txt { padding: 0; background: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 6px rgba(0, 0, 0, 0.45); }
+/* A Chinese title has no baseline to share with the digits: middle to middle. */
+:root:lang(zh) #glass-player .pv-txt { align-items: center; }
+
+/* The bar on its way to another layout (bar-motion.ts): the plate has its
+   material and travels, the bar itself is at its new place and shows none. */
+.gp-plate { display: none; position: absolute; top: 0; left: 0; z-index: -1; pointer-events: none; }
+#glass-player .gp-osc[data-moving] { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; transition: none; }
+#glass-player .gp-osc[data-moving] > .gp-plate { display: block; }
+#glass-player .gp-osc[data-moving] .gp-pv { transition: background-color 0.42s ease, box-shadow 0.42s ease; }
+
+/*
+  The setup panel: the app's onboarding step (Onboarding.svelte, LookChoices.svelte
+  in its `tight` form and AccentPicker.svelte on the v2 branch), its pixels turned
+  into ems at the window's own scale: 1em is 13 of the app's pixels. The accent
+  is the app's, violet until a swatch is picked (stage.ts writes the five
+  `--acc*` values a swatch carries).
+*/
+.gp-sheet {
+  position: absolute;
+  top: calc(50em / 13);
+  right: calc(16em / 13);
+  width: calc(316em / 13);
+  max-width: calc(100% - 32em / 13);
+  /* Clear of the bar, which is what is being chosen; a window too low for
+     the whole panel scrolls its body, as the app's does. */
+  max-height: calc(100% - 180em / 13);
+  box-sizing: border-box;
+  --r1: calc(9em / 13);
+  --fg2: #bcbcc7;
+  --fg3: #a3a3ae;
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.385em;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(27, 27, 33, 0.97);
+  /* blur(0), not none: a filter list interpolates, `none` flips at the end. */
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  box-shadow: 0 1.4em 4.6em rgba(0, 0, 0, 0.5);
+  color: #eeeef2;
+  transition: background-color 0.4s, border-color 0.4s, border-radius 0.4s, backdrop-filter 0.4s, -webkit-backdrop-filter 0.4s;
+}
+/* The panel's material is the theme's (app.css: --plate, --plate-line, --r3). */
+.gp[data-theme="glass"] .gp-sheet { --fg2: #c6c6d0; --fg3: #b4b4bf; background: rgba(20, 20, 26, 0.9); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-color: rgba(255, 255, 255, 0.16); }
+.gp[data-theme="minimal"] .gp-sheet { --r1: calc(6em / 13); background: #111114; border-color: rgba(255, 255, 255, 0.08); border-radius: 0.77em; }
+:where(.gp-sheet button) { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.gp-sheet button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.onb-head { display: flex; align-items: center; padding: 1.08em 1.31em 0.62em; }
+.onb-title { flex: 1 1 0; min-width: 0; margin: 0; font-size: 1.31em; line-height: 1.53; font-weight: 600; letter-spacing: -0.01em; }
+.onb-tool { flex: none; display: grid; place-items: center; width: 2.15em; height: 2.15em; margin: -0.08em -0.46em -0.08em 0.46em; color: var(--fg2); }
+.onb-tool svg { width: 1.38em; height: 1.38em; }
+
+/* A segmented row (app.css .segmented/.segopt). */
+.gp-sheet .seg { display: flex; gap: 2px; padding: calc(3em / 13); border-radius: var(--r1); background: rgba(255, 255, 255, 0.09); }
+.gp-sheet .seg > * { flex: 1 1 0; min-width: 0; min-height: calc(28em / 12.5); padding: calc(3em / 12.5) calc(4em / 12.5); border-radius: calc(var(--r1) * 2 / 3); color: var(--fg2); font-size: calc(12.5em / 13); line-height: 1.2; white-space: nowrap; text-align: center; transition: background-color 0.15s, color 0.15s; }
+/* The Russian choices differ in length ("Стекло", "Минимальная"): each takes
+   its own width, so the longest is not clipped by an equal share. */
+:root:lang(ru) .gp-sheet .seg > * { flex-basis: auto; }
+.gp-sheet .seg > button:hover { background: rgba(255, 255, 255, 0.1); }
+.gp-sheet .seg > :is(.sel, [aria-pressed="true"]) { background: rgba(255, 255, 255, 0.2); color: #fff; font-weight: 500; }
+.gp-sheet .seg > button:disabled { opacity: 0.35; cursor: default; background: none; }
+.gp-sheet .onb-langs { flex: none; padding: 2px; }
+.gp-sheet .onb-langs > * { flex: none; min-height: calc(22em / 12); padding: 0 calc(7em / 12); font-size: calc(12em / 13); display: grid; place-items: center; }
+
+.look { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; display: flex; flex-direction: column; gap: calc(12em / 13); padding: 0.3em 1.31em 0.62em; }
+.look-head { display: flex; align-items: center; height: 1.38em; margin-bottom: 0.3em; }
+.look-label { color: #eeeef2; font-size: 1em; font-weight: 500; margin-right: auto; }
+.look-label.named { margin-right: 0.62em; }
+.look-named { color: var(--fg3); font-size: 0.92em; }
+/* Following: a quiet word; picked by hand: the way back, a link in the accent. */
+.look-auto { font-size: 0.92em; color: var(--fg3); cursor: default !important; }
+.look-auto .r { display: none; }
+.look-auto[data-picked] { color: var(--acc-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer !important; }
+.look-auto[data-picked] .a { display: none; }
+.look-auto[data-picked] .r { display: inline; }
+
+.look-cards { display: flex; gap: 0.62em; }
+.look-card { flex: 1 1 0; min-width: 0; display: block; color: var(--fg2) !important; }
+.look-card[aria-pressed="true"] { color: #fff !important; }
+.look-card[aria-pressed="true"] .look-name { font-weight: 600; }
+.look-name { display: block; padding-top: calc(5em / 12); font-size: calc(12em / 13); line-height: calc(16 / 12); text-align: center; white-space: nowrap; }
+/* The card's picture: the window in small, the star's face edge to edge, with a
+   menu and the bar in the theme's material. The name stands under it, on
+   nothing, and the choice is the picture's frame. */
+.pic { position: relative; display: block; box-sizing: border-box; height: 4em; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: var(--r1); background: #6b2208; transition: border-color 0.15s, box-shadow 0.15s; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.look-card:hover .pic { border-color: rgba(255, 255, 255, 0.17); }
+.look-card[aria-pressed="true"] .pic { border-color: var(--acc-hi); box-shadow: 0 0 0 1px var(--acc-hi); }
+.pic > * { z-index: 1; }
+.pic-pane { position: absolute; top: 0.46em; right: 0.46em; width: 44%; height: 1.69em; box-sizing: border-box; border-radius: 0.38em; padding: 0.38em; }
+.pic-pane i { display: block; height: 2px; margin-bottom: 0.3em; background: #fff; }
+.pic-pane .a { width: 55%; }
+.pic-pane .b { width: 80%; opacity: 0.5; }
+.pic-bar { position: absolute; left: 0.46em; right: 0.46em; bottom: 0.38em; height: 1.31em; box-sizing: border-box; border-radius: 0.38em; display: flex; flex-direction: column; justify-content: center; padding: 0 0.54em; }
+.pic-line { display: block; height: 2px; border-radius: 1px; background: #fff; }
+.pic[data-v="glass"] .pic-pane { background: rgba(26, 24, 28, 0.6); border: 1px solid rgba(255, 255, 255, 0.35); padding: 0.3em; }
+.pic[data-v="glass"] .pic-bar { background: rgba(30, 26, 28, 0.5); border: 1px solid rgba(255, 255, 255, 0.35); padding: 0 0.46em; }
+.pic[data-v="matte"] .pic-pane { background: #1d1d23; }
+.pic[data-v="matte"] .pic-bar { background: rgba(24, 24, 30, 0.96); }
+.pic[data-v="minimal"] .pic-pane { border-radius: 2px; background: #0c0c0e; }
+.pic[data-v="minimal"] .pic-bar { left: 0; right: 0; bottom: 0; border-radius: 0; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.85)); }
+
+/* The bar's width and density: the label and the three on one line where they
+   fit, under it where they do not (Russian), as wide as the rows above. */
+.look-size { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6em / 13) calc(10em / 13); }
+.gp-sheet .look-size .seg { flex: 1 0 auto; padding: 2px; }
+.gp-sheet .look-size .seg > * { flex: 1 0 auto; min-height: calc(20em / 12.5); padding: 0 calc(7em / 12.5); }
+
+/* The accent: a row of discs, the chosen one ringed. */
+.accent-row { display: flex; justify-content: space-between; margin: 0 -0.3em; }
+.accent-swatch { flex: none; width: 2.15em; height: 2.15em; padding: 2px !important; box-sizing: border-box; border: 2px solid transparent !important; border-radius: 50%; transition: border-color 0.15s; }
+button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important; }
+.accent-swatch[aria-pressed="true"] { border-color: #f4f4f8 !important; }
+.accent-swatch i { display: block; width: 100%; height: 100%; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.accent-swatch i.sys { background: linear-gradient(135deg, #1f6feb 50%, #8b8b96 50%); }
+.accent-swatch i.own { background: conic-gradient(#ff422f, #feca00, #00d060, #00c8e8, #3d50ff, #f338eb, #ff422f); }
+
+.onb-foot { display: flex; align-items: center; padding: 0.62em 1.31em 1.08em; }
+.onb-side { flex: 1 1 0; display: flex; }
+.onb-side.end { justify-content: flex-end; }
+.onb-dots { flex: none; display: flex; align-items: center; gap: 0.3em; margin: 0 0.62em; }
+.onb-dots i { width: 0.46em; height: 0.46em; border-radius: 0.23em; background: rgba(255, 255, 255, 0.3); transition: background-color 0.2s; }
+.onb-dots i.here { width: 1.38em; background: var(--acc-hi); }
+.onb-btn { display: inline-flex; align-items: center; min-height: 2.31em; padding: 0 0.92em; border-radius: 0.69em; font-size: 1em; font-weight: 500; white-space: nowrap; background: rgba(255, 255, 255, 0.09); transition: background-color 0.2s, color 0.2s; }
+.onb-btn.primary { background: var(--acc-rest); color: var(--acc-on); }
+.onb-btn.quiet { background: transparent; color: var(--fg2); }
+
+/* Up to a small laptop's width the window turns portrait, so the panel keeps
+   a size a finger can use and fits whole, its last row of accents included;
+   the picture is cropped to fill it. Past a phone it is a centred column of a
+   phone's width rather than the landscape window shrunk, whose panel took its
+   type from the window and fell to 7 px on a tablet. The title bar has no
+   room for the brand beside the title. */
+@media (max-width: 1000px) {
+  .v2-window { max-width: 480px; margin-inline: auto; }
+  #glass-player { --win: 420; aspect-ratio: 420 / 760; }
+  :root:lang(ru) #glass-player { aspect-ratio: 420 / 760; }
+  #glass-player .gp-sheet { left: calc(12em / 13); right: calc(12em / 13); width: auto; max-width: none; }
+  #glass-player .gp-brand { display: none; }
+  #glass-player :is(.g-chapters, .g-cast, .gp-vol, .gp-speed, .gp-pv) { display: none; }
+  #glass-player:not([data-mode="minimal"]):not([data-width="floating"]) .gp-osc { left: calc(12em / 13); right: calc(12em / 13); bottom: calc(12em / 13); }
+  #glass-player[data-width="floating"] .gp-osc { width: calc(300em / 13); }
+}
+
+/* The hero's bar on a phone is at the type's floor: its glyphs stay the size they can be read at. */
+@media (max-width: 640px) {
+  #hero-player .gp-osc svg { width: 1.75em; height: 1.75em; }
+  #hero-player .gp-c .g-pause { width: 2.55em; height: 2.55em; }
+}
+
+/* The still mocks on a phone: their type would sit on the 6.5 px floor, the
+   bar a strip whose glass cannot be seen, so it takes a share of the window
+   as the setup mock does, and the volume slider and the brand make
+   room. The hero keeps its own: its centred bar would cover half the sun. */
+@media (max-width: 640px) {
+  .gp:not(:has(.gp-sheet)):not(#float-player):not(#hero-player) { font-size: 2.6cqw; }
+  .gp:not(:has(.gp-sheet)):not(#float-player):not(#hero-player) :is(.gp-vol, .gp-brand) { display: none; }
+}
+
+/* ── sections between the two suns ─────────────────────────────────────── */
+
+.v2-sec { padding-block: 104px 0; }
+.v2-sec h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.06; letter-spacing: -0.035em; }
+.v2-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 64px; align-items: end; }
+.v2-split .lede { font-size: 17px; }
+@media (max-width: 900px) { .v2-split { grid-template-columns: 1fr; } }
+
+
+.v2-window { margin-top: 48px; border-radius: 14px; overflow: hidden; box-shadow: var(--sh-win); outline: 1px solid var(--line2); outline-offset: -1px; }
+
+/* One footnote style for every note under a mock (.v2-note, .v2-cap, and
+   the HDR figure's keys at the same size): a long measure, and `pretty` so no
+   line ends on one word. */
+/* A caption of two sentences that does not fit one line breaks between them,
+   not three words into the second: the dictionary puts a line feed there, and
+   it is a line break only where the caption has its full width. Narrower, it
+   is a space and the text wraps where it wraps. */
+@media (min-width: 1100px) { .v2-cap { white-space: pre-line; } }
+.v2-cap { margin-top: 18px; max-width: 70em; font-size: 13.5px; line-height: 1.55; color: var(--fg3); text-wrap: pretty; }
+
+/* "Glass": the copy beside a wide film under a compact glass bar, with a
+   burned-in subtitle running under the bar's top edge. */
+.v2-glass { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 40px 64px; align-items: center; }
+@media (max-width: 900px) { .v2-glass { grid-template-columns: 1fr; } }
+
+.v2-glass-copy .lede { margin-top: 20px; font-size: 17px; }
+.v2-points { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 16px; }
+.v2-points li { position: relative; padding-left: 22px; font-size: 15.5px; line-height: 1.5; color: var(--fg2); }
+.v2-points li::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(rgb(var(--sun-orange)), rgb(var(--sun-red))); box-shadow: 0 0 10px rgba(var(--sun-orange), 0.55); }
+.v2-points b { color: var(--fg); font-weight: 600; }
+.v2-glass-shot { border-radius: 14px; overflow: hidden; box-shadow: var(--sh-win); outline: 1px solid var(--line2); outline-offset: -1px; }
+.v2-scope { position: absolute; inset: 0; overflow: hidden; }
+/* With the WebGL lens (lens.ts) the canvas draws the picture, the subtitle
+   and the bar's glass; the panel keeps only its controls and its shadow.
+   Hidden rather than absent until then, so it can be measured. */
+.gp canvas[data-lens-canvas] { visibility: hidden; }
+/* The lens covers the bar only: lens.ts sizes it and moves it there. It fills
+   its box rather than covering it: its buffer is a whole number of pixels, so
+   its shape differs from the box's by a fraction, and `cover` cut that
+   fraction off both sides, which is where the rim light is. */
+.gp-pic canvas[data-lens-canvas] { inset: auto; left: 0; top: 0; width: 0; height: 0; object-fit: fill; pointer-events: none; }
+.gp.has-lens canvas[data-lens-canvas] { visibility: visible; }
+/* Specific enough to beat the no-lens frost below, which is the same rule
+   shape: a CSS blur on top of the lens blurred everything twice. */
+/* The setup demo's glass bar under its live lens: the frost goes to nothing
+   (as a filter list, so it still interpolates to matte and back). */
+:is(#glass-player, #hero-player).has-lens[data-mode="glass"] .gp-osc { background-color: transparent; backdrop-filter: blur(0px) saturate(1) brightness(1); -webkit-backdrop-filter: blur(0px) saturate(1) brightness(1); box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.6); }
+.v2-glass-shot .gp.has-lens[data-mode] .gp-osc { background-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.6); }
+.v2-glass-shot .gp-osc svg, .v2-glass-shot .gp-osc :is(.gp-t0, .gp-t1) { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
+
+/* Without the lens: up close the frost is thin: the bar here bends the film rather than
+   hiding it, which is the point the section makes. */
+.v2-glass-shot .gp[data-mode="glass"] .gp-osc { backdrop-filter: blur(1.6px) saturate(1.5) brightness(1.06); -webkit-backdrop-filter: blur(1.6px) saturate(1.5) brightness(1.06); background-color: rgba(22, 24, 32, 0.16); }
+.v2-burn {
+  position: absolute;
+  left: 0; right: 0;
+  bottom: 31%;
+  text-align: center;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 3.5cqw;
+  color: #fff;
+  text-shadow: 0 0 0.12em #000, 0 0.05em 0.1em #000;
+}
+
+/* "Motion": four measured figures, each with its platform. */
+.v2-stats { margin-top: 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1000px) { .v2-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .v2-stats { grid-template-columns: 1fr; } }
+.v2-stat { border-radius: 18px; padding: 22px 22px 24px; background: var(--s1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px var(--line); display: grid; align-content: start; gap: 10px; }
+.v2-stat .where { font-size: 12.5px; color: rgb(var(--sun-orange)); }
+.v2-stat h3 { margin: 2px 0 0; font-size: 20px; line-height: 1.2; letter-spacing: -0.015em; }
+.v2-stat .n { font-size: clamp(38px, 3.6vw, 50px); font-weight: 600; letter-spacing: -0.04em; line-height: 1; background: linear-gradient(rgb(var(--sun-high)), rgb(var(--sun-orange)) 55%, rgb(var(--sun-red))); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; }
+.v2-stat .n small { font-size: 0.42em; letter-spacing: 0; margin-left: 0.2em; font-weight: 500; }
+.v2-stat p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--fg2); }
+
+/* "Lighter": one headline figure and four version-against-version bars, each
+   scaled to its own version 1 (`--a` is version 2's share of it). */
+.v2-lighter { margin-top: 48px; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 24px; }
+@media (max-width: 900px) { .v2-lighter { grid-template-columns: 1fr; } }
+.v2-big {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 260px;
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgba(var(--sun-orange), 0.28), transparent 60%),
+    radial-gradient(70% 60% at 0% 100%, rgba(var(--sun-red), 0.18), transparent 70%),
+    var(--s1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--line);
+}
+.v2-big .n {
+  font-size: clamp(96px, 12vw, 168px);
+  font-weight: 600;
+  line-height: 0.85;
+  letter-spacing: -0.06em;
+  background: linear-gradient(180deg, #fff3e2, rgb(var(--sun-orange)) 70%, rgb(var(--sun-red)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.v2-big .n small { font-size: 0.5em; letter-spacing: 0; margin-left: 0.04em; }
+.v2-big .t { margin-top: 16px; max-width: 17em; font-size: 16px; line-height: 1.45; color: var(--fg2); }
+
+.v2-meters { border-radius: 18px; padding: 26px 28px 22px; display: grid; gap: 20px; background: var(--s1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px var(--line); }
+.v2-meter { display: grid; gap: 6px; }
+.v2-meter .mh { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; margin-bottom: 2px; }
+.v2-meter .where { color: var(--fg3); font-size: 13px; }
+.v2-meter .bar { display: flex; align-items: center; gap: 10px; height: 18px; }
+.v2-meter .bar i { height: 8px; border-radius: 99px; flex: none; }
+.v2-meter .bar b { font-weight: 500; font-size: 13px; white-space: nowrap; }
+.v2-meter .old i { width: calc((100% - 84px)); background: rgba(255, 255, 255, 0.14); }
+.v2-meter .old b { color: var(--fg3); }
+.v2-meter .new i { width: max(8px, calc((100% - 84px) * var(--a))); background: linear-gradient(90deg, rgb(var(--sun-red)), rgb(var(--sun-orange))); box-shadow: 0 0 12px rgba(var(--sun-orange), 0.45); }
+.v2-meter-key { display: flex; gap: 18px; font-size: 12.5px; color: var(--fg3); }
+.v2-meter-key i { display: inline-block; width: 14px; height: 6px; border-radius: 99px; margin-right: 7px; vertical-align: 1px; }
+.v2-meter-key i.old { background: rgba(255, 255, 255, 0.2); }
+.v2-meter-key i.new { background: linear-gradient(90deg, rgb(var(--sun-red)), rgb(var(--sun-orange))); }
+@media (prefers-reduced-motion: no-preference) {
+  .v2-meter .new i { transition: width 1.2s var(--ease); }
+  .v2-bench:not(.is-in) .v2-meter .new i { width: calc(100% - 84px); }
+}
+
+/* Which system shows: Windows by default (no script, or a system that is
+   neither), the visitor's own from Page.astro's `data-os`, and whatever the
+   switch picked once it has been used (`data-pick` on .v2-bench). */
+.v2-sys[data-sys="macos"] { display: none; }
+:root[data-os="macos"] .v2-bench:not([data-pick]) .v2-sys[data-sys="windows"],
+.v2-bench[data-pick="macos"] .v2-sys[data-sys="windows"] { display: none; }
+:root[data-os="macos"] .v2-bench:not([data-pick]) .v2-sys[data-sys="macos"],
+.v2-bench[data-pick="macos"] .v2-sys[data-sys="macos"] { display: block; }
+.v2-bench[data-pick="windows"] .v2-sys[data-sys="windows"] { display: block; }
+.v2-bench[data-pick="windows"] .v2-sys[data-sys="macos"] { display: none; }
+
+/* The switch: a segmented pair. Its lit half follows the same rules as the
+   panels, so it is right before any script runs. */
+.v2-os { display: inline-flex; gap: 2px; margin-top: 40px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px var(--line); }
+.v2-os button { font: inherit; font-size: 14px; color: var(--fg2); background: none; border: 0; padding: 7px 16px; border-radius: 9px; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+.v2-os button:hover { color: var(--fg); }
+.v2-os button:focus-visible { outline: 2px solid rgb(var(--sun-orange)); outline-offset: 1px; }
+.v2-bench:not([data-pick]) [data-pick="windows"],
+:root[data-os="macos"] .v2-bench:not([data-pick]) [data-pick="macos"],
+.v2-bench[data-pick="windows"] [data-pick="windows"],
+.v2-bench[data-pick="macos"] [data-pick="macos"] { background: rgba(255, 255, 255, 0.13); color: var(--fg); }
+:root[data-os="macos"] .v2-bench:not([data-pick]) [data-pick="windows"] { background: none; color: var(--fg2); }
+.v2-sys .v2-lighter { margin-top: 16px; }
+
+/* Beside the other players: one system, processor time only, sorted light to
+   heavy. Frame Player 2 carries the sun, version 1 a brighter grey than the
+   rest, and software decoding is hatched and named. */
+.v2-vs { margin-top: 24px; border-radius: 18px; padding: 26px 28px 24px; background: var(--s1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px var(--line); }
+.v2-vs h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -0.015em; }
+.v2-vs p { margin: 6px 0 0; max-width: 46em; font-size: 14.5px; line-height: 1.5; color: var(--fg2); }
+.v2-vs-list { list-style: none; margin: 20px 0 0; padding: 0; display: grid; }
+.v2-vs-row { display: grid; grid-template-columns: 19em minmax(0, 1fr) 4.5em; align-items: center; gap: 12px; min-height: 28px; font-size: 14px; color: var(--fg2); }
+.v2-vs-row .vs-n em { margin-left: 8px; font-style: normal; font-size: 12px; color: var(--fg3); white-space: nowrap; }
+.v2-vs-row .vs-b i { display: block; width: var(--w); height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); }
+.v2-vs-row b { font-weight: 500; font-size: 13.5px; color: var(--fg3); text-align: right; white-space: nowrap; }
+.v2-vs-row.v1 { color: var(--fg); }
+.v2-vs-row.v1 .vs-b i { background: rgba(255, 255, 255, 0.36); }
+.v2-vs-row.v1 b { color: var(--fg2); }
+.v2-vs-row.v2 { color: #fff; font-weight: 600; }
+.v2-vs-row.v2 b { color: #fff; font-weight: 600; }
+.v2-vs-row.v2 .vs-b i { background: linear-gradient(90deg, rgb(var(--sun-red)), rgb(var(--sun-orange))); box-shadow: 0 0 12px rgba(var(--sun-orange), 0.45); }
+.v2-vs-row.sw .vs-b i { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0 6px, rgba(255, 255, 255, 0.05) 6px 10px); }
+/* Russian names the decoding in two long words; its column is wider, so a
+   row keeps to one line. */
+:root:lang(ru) .v2-vs-row { grid-template-columns: 24em minmax(0, 1fr) 4.5em; }
+@media (max-width: 900px) {
+  .v2-vs-row, :root:lang(ru) .v2-vs-row { grid-template-columns: 13em minmax(0, 1fr) 4.5em; padding-block: 3px; }
+  :root:lang(ru) .v2-vs-row { grid-template-columns: 15em minmax(0, 1fr) 4.5em; }
+  .v2-vs-row .vs-n em { display: block; margin-left: 0; }
+}
+/* A phone: the name and the figure on one line, the bar under them. */
+@media (max-width: 640px) {
+  .v2-vs { padding: 22px 18px 20px; }
+  .v2-vs-list { gap: 10px; }
+  .v2-vs-row, :root:lang(ru) .v2-vs-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n v" "b b"; gap: 5px 12px; min-height: 0; }
+  .v2-vs-row .vs-n { grid-area: n; }
+  .v2-vs-row .vs-b { grid-area: b; }
+  .v2-vs-row b { grid-area: v; }
+}
+
+.v2-note { margin-top: 18px; max-width: 70em; font-size: 13.5px; line-height: 1.55; color: var(--fg3); text-wrap: pretty; }
+
+/* "Menus that leave the window": a small player window, and its context
+   menu with a submenu spilling well past its edge onto the page. */
+#escape { overflow-x: clip; }
+.v2-escape { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px 64px; align-items: center; }
+@media (max-width: 900px) { .v2-escape { grid-template-columns: 1fr; } }
+.v2-escape .lede { margin-top: 20px; font-size: 17px; }
+.v2-escape-fine { margin-top: 18px; font-size: 13.5px; line-height: 1.55; color: var(--fg3); }
+
+.v2-escape-stage { position: relative; height: 360px; }
+/* The window is drawn wider than it is, by `--ext`: the room its right edge
+   bulges into. Its shape is a clip path (stage.ts), so the shadow goes on a
+   wrapper — a clip would cut a shadow of its own away. */
+.v2-mini-wrap { position: absolute; left: 0; top: 40px; width: 100%; height: 100%; filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.6)); pointer-events: none; }
+.v2-mini {
+  --ext: 90px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(58% + var(--ext));
+  /* 16:10 of the window's own width, which stage.ts measures. */
+  height: var(--win-h, 200px);
+  overflow: hidden;
+  clip-path: inset(0 var(--ext) 0 0 round 12px);
+}
+.v2-rim { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.v2-rim path { fill: none; stroke-linecap: round; }
+.v2-rim .edge { stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; }
+.v2-rim .bulge { stroke: rgba(255, 255, 255, 0.8); stroke-width: 1.5; }
+.v2-escape-stage .v2-menu, .v2-escape-stage .v2-submenu { z-index: 2; transform-origin: 0 0; will-change: transform, clip-path; }
+.v2-mini > .gp-pic-in, .v2-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v2-mini-bar { position: relative; padding: 10px 12px; font-size: 10px; background: linear-gradient(rgba(0, 0, 0, 0.45), transparent); }
+
+.v2-menu {
+  position: absolute;
+  left: 36%;
+  top: 92px;
+  width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  color: #f4f5f8;
+  background: rgba(24, 26, 34, 0.55);
+  backdrop-filter: blur(24px) saturate(1.7);
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 50px -16px rgba(0, 0, 0, 0.75);
+}
+.v2-submenu { left: calc(36% + 204px); top: 122px; width: 196px; }
+/* The app's Russian rows are longer ("Воспроизведение", "Выравнивание
+   громкости"); stage.ts measures both menus, so a width is all they need. */
+:root:lang(ru) .v2-menu { width: 228px; }
+:root:lang(ru) .v2-submenu { width: 216px; }
+.m-i { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; white-space: nowrap; }
+.m-i.on { background: rgba(var(--sun-orange), 0.22); box-shadow: inset 0 0 0 1px rgba(var(--sun-orange), 0.35); }
+.m-arr { margin-left: auto; width: 6px; height: 6px; border: solid rgba(255, 255, 255, 0.6); border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
+/* The speed: a small heading over a row of choices, as the app's Playback
+   level ends. */
+.m-t { padding: 8px 10px 3px; font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.m-speed { display: flex; gap: 2px; margin: 2px 4px 2px; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); font-size: 12px; }
+.m-speed span { flex: 1; padding: 4px 0; border-radius: 6px; text-align: center; color: rgba(255, 255, 255, 0.7); }
+.m-speed .sel { background: rgba(255, 255, 255, 0.2); color: #fff; }
+@media (max-width: 520px) {
+  /* As tall as the mock at its widest moment, and the window higher, so the
+     section does not end on an empty band. stage.ts reads the window's top. */
+  .v2-escape-stage { height: 236px; }
+  .v2-mini-wrap { top: 16px; }
+  .v2-mini { width: calc(62% + var(--ext)); }
+  .v2-menu { left: 36%; top: 70px; width: 64%; max-width: 210px; font-size: 12.5px; }
+  .v2-submenu { display: none; }
+}
+
+.v2-grid { margin-top: 44px; }
+/* The grid's icons in the sun's orange, like every other accent on this page
+   (the shared .cell takes the home page's violet). */
+.v2-grid .cell svg.ic { color: rgb(var(--sun-orange)); }
+
+.v2-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px 64px; align-items: center; }
+.v2-beside .lede { margin-top: 20px; font-size: 17px; }
+@media (max-width: 900px) { .v2-beside { grid-template-columns: 1fr; } }
+
+/* The page ends the way it began: a headline, the two buttons, the facts. */
+.v2-final { position: relative; padding: 128px 0 112px; text-align: center; }
+.v2-final h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.06; letter-spacing: -0.035em; }
+.v2-final .cta { margin-top: 30px; }
+@media (max-width: 640px) { .v2-final { padding: 88px 0 72px; } }
+.v2-checks { margin-top: 26px; display: grid; gap: 12px; font-size: 15px; color: var(--fg2); }
+.v2-checks li { display: flex; gap: 12px; align-items: center; }
+.v2-checks .ic { width: 18px; height: 18px; color: rgb(var(--sun-orange)); stroke-width: 2.2; }
+.v2-blazing h3 {
+  background: linear-gradient(90deg, rgb(var(--sun-high)), rgb(var(--sun-orange)) 55%, rgb(var(--sun-red)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.v2-blazing img.ic { width: 19px; height: 19px; margin-bottom: 13px; display: block; }
+
+/* Both versions in the Dock: a dark desktop lit from below by the sun, a
+   glass Dock, the two Frame Player icons side by side and running, the
+   beta's name over it. The other apps are plain glass tiles, nobody's in
+   particular. */
+.v2-dock-stage {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: 14px;
+  min-height: 340px;
+  padding: 24px 20px 22px;
+  border-radius: 18px;
+  background:
+    radial-gradient(70% 60% at 50% 115%, rgba(var(--sun-orange), 0.35), rgba(var(--sun-red), 0.12) 50%, transparent 80%),
+    radial-gradient(50% 50% at 85% 10%, rgba(var(--sun-deep), 0.25), transparent 70%),
+    var(--s1);
+  box-shadow: var(--sh-win), inset 0 0 0 1px var(--line2);
+}
+.v2-dock {
+  display: flex;
+  align-items: flex-end;
+  /* A real Dock's proportions: room around the icons a third of their size and corners near
+     two fifths of the Dock's height. */
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 1px 1px 0 rgba(255, 255, 255, 0.06), 0 20px 40px -18px rgba(0, 0, 0, 0.7);
+}
+.d-app { position: relative; display: block; width: 40px; height: 40px; flex: none; }
+.d-app img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45)); }
+.d-app.is-beta { width: 46px; height: 46px; margin-top: -6px; }
+.d-app.is-run::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 4px; height: 4px; border-radius: 50%; translate: -50% 0; background: rgba(255, 255, 255, 0.75); }
+.d-gen { border-radius: 9.5px; background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.d-gen i { position: absolute; inset: 30%; border-radius: 5px; border: 2px solid rgba(255, 255, 255, 0.35); }
+.d-gen.g2 i { border-radius: 50%; }
+.d-gen.g3 i { inset: 32% 26%; border-radius: 3px; }
+.d-gen.g4 i { inset: 34%; border-radius: 3px 3px 9px 9px; }
+.d-div { align-self: stretch; width: 1px; margin: 4px 3px; background: rgba(255, 255, 255, 0.15); }
+.d-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 14px);
+  translate: -50% 0;
+  white-space: nowrap;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: #f4f5f8;
+  background: rgba(30, 32, 40, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 20px -8px rgba(0, 0, 0, 0.6);
+}
+@media (max-width: 520px) {
+  /* Stacked under the checklist, the stage is as tall as the Dock and its label need. */
+  .v2-dock-stage { min-height: 190px; }
+  .v2-dock { gap: 6px; padding: 9px 10px; border-radius: 21px; }
+  .d-app { width: 32px; height: 32px; }
+  .d-app.is-beta { width: 36px; height: 36px; margin-top: -4px; }
+  .d-gen { border-radius: 7.5px; }
+  .d-gen.g3, .d-gen.g4, .v2-dock .d-div:nth-last-child(2) { display: none; }
+}
+
+/* ── footer: a sunrise ──────────────────────────────────────────────────── */
+
+.v2-foot {
+  position: relative;
+  overflow-x: clip;
+  min-height: clamp(640px, 66vw, 860px);
+  /* The page's own near-black at the top, so the light that crosses the edge
+     lands on one colour on both sides of it; black by the disc. */
+  background: linear-gradient(var(--bg), #000 45%);
+}
+/* The sky the sun is drawn in starts above the footer, by `--rise` of the
+   footer's height (stage.ts holds the same share, to keep the disc where it
+   is): the far light reaches into the section above and dies out there, so
+   the footer has no lit top edge against the black. It is added to what is
+   under it (`screen`: its black adds nothing), with its shade inside the
+   group, so the shade dims the light and never the section above; the mask
+   takes the light from full at the footer's edge to nothing at the top. */
+.v2-foot-sky {
+  --rise: 0.32;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(100% * (1 + var(--rise)));
+  pointer-events: none;
+  mix-blend-mode: screen;
+  -webkit-mask-image: linear-gradient(transparent, #000 24%);
+  mask-image: linear-gradient(transparent, #000 24%);
+}
+.v2-foot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.no-gl.v2-foot { background: radial-gradient(130% 70% at 50% 135%, rgb(var(--sun-high)) 0, rgb(var(--sun-orange)) 30%, rgb(var(--sun-red)) 45%, rgb(var(--sun-deep)) 55%, #000 70%); }
+
+/* Keeps the links readable over the top of the glow, without putting it out:
+   the footer is lit from below, dimmer towards its top. */
+/* The footer's own stops (0.5 at its top, 0.45 at 30 %, none from 60 %), in
+   the taller sky's shares; above the footer it comes in from nothing. */
+.v2-foot-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.5) 24.2%, rgba(0, 0, 0, 0.45) 47%, rgba(0, 0, 0, 0) 69.7%);
+}
+
+.v2-foot-in { position: relative; padding-block: 72px 0; }
+.v2-foot-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px 64px; }
+.v2-foot-about p { margin-top: 18px; max-width: 26em; font-size: 16px; line-height: 1.55; color: var(--fg2); }
+.v2-foot-social { margin-top: 22px; display: flex; align-items: center; gap: 16px; }
+.v2-foot-social > a svg { width: 20px; height: 20px; display: block; color: var(--fg2); }
+.v2-foot-social > a:hover svg { color: var(--fg); }
+.v2-cols { display: grid; grid-template-columns: repeat(3, minmax(120px, auto)); gap: 24px 56px; }
+.v2-cols h3 { margin: 0 0 16px; font-size: 15px; font-weight: 600; color: var(--fg); }
+.v2-cols a { display: block; font-size: 14px; color: var(--fg2); padding-block: 5px; }
+.v2-cols a:hover { color: var(--fg); }
+/* The engine's name in the last line: its mark and a link, in the line's own
+   weight. */
+.v2-built { display: inline-flex; align-items: center; gap: 6px; vertical-align: bottom; color: var(--fg); }
+.v2-built img { width: 16px; height: 16px; display: block; }
+.v2-built:hover { text-decoration: underline; text-underline-offset: 3px; }
+.v2-foot-bottom {
+  margin-top: 48px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line2);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--fg2);
+}
+@media (max-width: 900px) {
+  .v2-foot-top { grid-template-columns: 1fr; }
+  /* The stacked links run most of the footer's height: the sun stays low
+     (stage.ts) and the footer keeps room under the last line for its arc,
+     so no line is read over the disc. */
+  .v2-foot-in { padding-bottom: 130px; }
+}
+/* For a finger, rows 44 px tall and the GitHub mark a 44 px target; the
+   negative margin keeps the mark where it was drawn. */
+@media (max-width: 900px), (pointer: coarse) {
+  .v2-cols a { padding-block: 11px; }
+  .v2-cols h3 { margin-bottom: 6px; }
+  .v2-foot-social > a { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px; }
+  .v2-brand.big { padding-block: 6px; }
+}
+@media (max-width: 520px) {
+  .v2-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The prominences rise higher over a phone's narrower arc. */
+  .v2-foot-in { padding-bottom: 160px; }
+}
+
+/* The mocks are pictures of an interface, not text to copy: nothing in them
+   selects, the setup panel's controls included (they are buttons anyway). */
+.gp, .v2-escape-stage, .v2-dock-stage { -webkit-user-select: none; user-select: none; }
+
+/* The mocks draw text as the app does: macOS's own smoothing, not the page's
+   `antialiased`, which thins Onest by about a weight at these sizes (the
+   version 1 mocks do the same in mocks.css). */
+:is(.gp, .v2-escape-stage, .v2-dock-stage, .v2-sec, .v2-hero) [aria-hidden="true"],
+.gp, .v2-escape-stage, .v2-dock-stage { -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto; }
+
+/* A window's edge against the page. An outline on the window itself is
+   painted under the film's composited layers (the WebGL sun, the lens), and
+   so are its rounded corners: the clip path rounds them for every layer, and
+   the hairline is a layer of its own above them all. */
+.v2-window, .v2-glass-shot, #float .fl-stage { position: relative; outline: none; clip-path: inset(0 round 14px); }
+:is(.v2-window, .v2-glass-shot, #float .fl-stage)::after {
+  content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none;
+  border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* Any other still mock with the lens (lens.ts `mountLens`: the floating bar's player, the HDR figure):
+   the canvas draws the glass, the bar keeps only its controls and its shadow. */
+.gp[data-lens].has-lens[data-mode="glass"] .gp-osc { background-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.6); }
+.gp[data-lens].has-lens[data-mode="glass"] .gp-osc :is(svg, .gp-t0, .gp-t1) { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
+
+/* The control bar's glyphs (BarGlyph.astro) are one drawing on every bar; only
+   the line's thickness is the bar's, in units of the glyph's 24: 2.1 across
+   the window, 1.8 on the floating bar (bar-icons.ts on the v2 branch). A
+   custom property, because it inherits through `<use>` into the symbol. */
+.bar-line { stroke-width: var(--bar-line, 2.1); }
+.gp[data-width="floating"] { --bar-line: 1.8; }

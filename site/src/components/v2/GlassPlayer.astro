@@ -1,0 +1,241 @@
+---
+/*
+  The version 2 player window: whatever is passed in as the picture, with the
+  control bar and, optionally, the setup panel over it — the app's onboarding
+  step "Appearance", whose choices really restyle the window (stage.ts).
+
+  The look lives on the root as data attributes, named after the app's own
+  five linked choices (src/lib/appearance.ts on the v2 branch):
+    data-theme    glass / matte / minimal — the panel's (and the menus') look
+    data-mode     the control bar's style, the same three; minimal is
+                  version 1's bar, edge to edge under a scrim
+    data-layout   center — play in the middle, the volume to its left;
+                  left — play first, the volume after it (the mocks play one
+                  film, and the app has no previous and next for one)
+    data-compact  the times at the seekbar's ends instead of a line above it
+    data-preview  where the seek preview sits: above the bar, by the seekbar
+                  on a plate, or the frame resting on the bar's edge
+    data-width    floating — a panel of its own width in the middle of the
+                  window instead of one across it (the app's "Bar width")
+  and data-remaining swaps the length for the time left.
+
+  A floating bar given a `barLabel` is a control of the page: it takes the
+  focus and is named, so the window around it is no longer hidden from
+  assistive technology as a whole, only its picture, title and the bar's
+  pieces are (scripts/v2/float.ts moves it).
+
+  The bar's pieces are flat children of `.gp-osc`, so each layout is a grid
+  template over the same boxes, and a change morphs rather than rebuilds.
+*/
+import BarGlyph from './BarGlyph.astro'
+import { v2Format } from './format.ts'
+import { LOCALE_META, fill, useLocale } from '../../i18n/index.ts'
+
+interface Props {
+  id?: string
+  title: string
+  mode?: 'glass' | 'matte' | 'minimal'
+  layout?: 'center' | 'left'
+  compact?: boolean
+  /** Draws the setup panel over the picture. */
+  sheet?: boolean
+  /** Draws the seek preview, at `hover` along the seekbar. */
+  preview?: boolean
+  hover?: number
+  time?: [string, string]
+  pos?: number
+  buf?: number
+  chapters?: number[]
+  /** The bar refracts the picture through a WebGL lens (lens.ts). */
+  lens?: boolean
+  /** The bar's width: across the window, or the floating panel. */
+  width?: 'full' | 'floating'
+  /** One file with nothing beside it, on repeat, as the app's setup plays: no
+      choice of audio, the repeat button lit. */
+  lone?: boolean
+  /** Makes the bar a focusable control with this name. */
+  barLabel?: string
+}
+
+const {
+  id, title, mode = 'glass', layout = 'center', compact = false, sheet = false, preview = false,
+  lens = false, hover = 40, time = ['12:48', '41:06'], pos = 31, buf = 64, chapters = [18, 52, 77],
+  width = 'full', lone = false, barLabel,
+} = Astro.props
+/* A named bar is read as one control, its pieces hidden one by one. */
+const piece = barLabel ? { 'aria-hidden': 'true' as const } : {}
+const osc = barLabel ? { role: 'application' as const, tabindex: 0, 'aria-label': barLabel } : { 'aria-hidden': 'true' as const }
+
+const { lang, s: { v2 } } = useLocale(Astro)
+const m = v2.mock
+const { left: timeLeft } = v2Format(lang, v2.fmt)
+
+const secs = (s: string) => s.split(':').reduce((a, n) => a * 60 + Number(n), 0)
+const clock = (n: number) => {
+  const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = Math.round(n % 60)
+  const mm = h ? String(m).padStart(2, '0') : String(m)
+  return `${h ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`
+}
+const total = secs(time[1])
+const left = timeLeft(clock(total - secs(time[0])))
+const at = clock(Math.round((total * hover) / 100))
+const chapterAt = chapters.filter((c) => c <= hover).length + 1
+
+/* The track as the app draws it: one piece per chapter with an empty 3 px
+   gap between pieces, and with the preview up the piece under the pointer
+   grows a third each way (the app's 6 → 10 px). Every piece holds a layer as
+   wide as the whole track, shifted back by the piece's own start, so the
+   played and loaded ends stay one `--pos` / `--buf` for all of them and a
+   script can move them. */
+const edges = [0, ...chapters, 100]
+const pieces = edges.slice(0, -1).map((a, i) => {
+  const b = edges[i + 1], l = a ? 1.5 : 0, r = b < 100 ? 1.5 : 0
+  return {
+    hot: preview && i === chapterAt - 1,
+    style: `left:calc(${a}cqw + ${l}px);width:calc(${b - a}cqw - ${l + r}px);--from:calc(${-a}cqw - ${l}px)`,
+  }
+})
+
+const STYLES = [
+  { id: 'glass', name: m.setup.glass },
+  { id: 'matte', name: m.setup.matte },
+  { id: 'minimal', name: m.setup.minimal },
+] as const
+/* The onboarding step as the app draws it (Onboarding.svelte and LookChoices.svelte,
+   `tight`): the theme as cards with a picture each, the other choices as
+   segmented rows, the bar's width and density as one row of three beside its
+   label, and the accent last. Onboarding
+   offers the two preview places that differ most; the settings tab has all
+   three. */
+const ROWS = [
+  { key: 'mode', label: m.setup.bar, options: STYLES, initial: mode },
+  { key: 'preview', label: m.setup.preview, options: [{ id: 'above', name: m.setup.above }, { id: 'near', name: m.setup.near }], initial: 'above' },
+  { key: 'layout', label: m.setup.buttons, options: [{ id: 'center', name: m.setup.centered }, { id: 'left', name: m.setup.left }], initial: layout },
+] as const
+const SIZES = [
+  { id: 'regular', name: m.float.regular },
+  { id: 'compact', name: m.float.compact },
+  { id: 'floating', name: m.float.floating },
+] as const
+/* The app's accents (accent.ts): the fill a swatch shows, the line a chosen
+   card and the step dot take, the button's own resting fill, and the colour of
+   a glyph that is on, on the bar. The system's is drawn and picked as a blue
+   one, the colour both systems come with. */
+const ACCENTS = [
+  { id: 'violet', name: m.setup.violet, fill: '#6063f1', line: '#818cf8', text: '#a5b4fc', rest: '#4d4ad7', on: '#ffffff', bar: '#b9c6ff' },
+  { id: 'orange', name: m.setup.orange, fill: '#f97316', line: '#f97316', text: '#ff9a65', rest: '#f97316', on: '#270900', bar: '#ffb894' },
+  { id: 'blue', name: m.setup.blue, fill: '#1f6feb', line: '#3c86ff', text: '#8db8ff', rest: '#1f6feb', on: '#ffffff', bar: '#acccff' },
+  { id: 'cyan', name: m.setup.cyan, fill: '#00bdf0', line: '#00bdf0', text: '#27c9fc', rest: '#00bdf0', on: '#001721', bar: '#6dd7ff' },
+  { id: 'emerald', name: m.setup.emerald, fill: '#0fbf66', line: '#0fbf66', text: '#60d388', rest: '#0fbf66', on: '#001a08', bar: '#6ee094' },
+  { id: 'red', name: m.setup.red, fill: '#e0263c', line: '#fa4451', text: '#ff9592', rest: '#e0263c', on: '#ffffff', bar: '#ffb9b6' },
+  { id: 'fuchsia', name: m.setup.fuchsia, fill: '#ff4d9d', line: '#ff4d9d', text: '#ff8eb8', rest: '#ff4d9d', on: '#270514', bar: '#ffb5ce' },
+  { id: 'white', name: m.setup.white, fill: '#ffffff', line: '#f4f4f8', text: '#f4f4f8', rest: '#ffffff', on: '#141418', bar: '#ffffff' },
+] as const
+/* The language control in the panel's head shows the page's own language as chosen. */
+const LANGS = (['ru', 'en', 'zh'] as const).map((l) => ({ l, short: LOCALE_META[l].short }))
+const accentVars = (a: Omit<(typeof ACCENTS)[number], 'id' | 'name'>) => `--acc:${a.fill};--acc-hi:${a.line};--acc-text:${a.text};--acc-rest:${a.rest};--acc-on:${a.on};--acc-bar:${a.bar}`
+---
+
+<div
+  class="gp" id={id} data-lens={lens ? '' : undefined}
+  data-theme={mode} data-mode={mode} data-layout={layout} data-compact={compact ? '' : undefined}
+  data-preview="above" data-lone={lone ? '' : undefined} data-width={width === 'floating' ? 'floating' : undefined}
+  style={`--pos:${pos}%;--buf:${buf}%;--hov:${hover}%`}
+  aria-hidden={sheet || barLabel ? undefined : 'true'}
+>
+  <div class="gp-pic" aria-hidden="true"><slot /></div>
+  <div class="gp-top" aria-hidden="true">
+    <span class="gp-lights"><i></i><i></i><i></i></span>
+    <span class="gp-title">{title}</span>
+    <span class="gp-brand">Frame Player 2<svg viewBox="0 0 24 24"><use href="#v2-mark"/></svg></span>
+  </div>
+
+  {sheet && (
+    <section class="gp-sheet" style={accentVars(ACCENTS[0])} aria-label={v2.look.sheet}>
+      <header class="onb-head">
+        <h3 class="onb-title">{m.setup.title}</h3>
+        <span class="onb-langs seg" aria-hidden="true">{LANGS.map((x) => <span class={x.l === lang ? 'sel' : undefined}>{x.short}</span>)}</span>
+        <span class="onb-tool" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></span>
+      </header>
+      <div class="look">
+        <div class="look-row">
+          <div class="look-head"><span class="look-label">{m.setup.theme}</span></div>
+          <div class="look-cards">
+            {STYLES.map((o) => (
+              <button type="button" class="look-card" data-set="theme" data-value={o.id} aria-pressed={o.id === mode}>
+                <span class="pic" data-v={o.id}><img src="/v2/setup-star.webp" width="388" height="212" loading="lazy" decoding="async" alt="" /><span class="pic-pane"><i class="a"></i><i class="b"></i></span><span class="pic-bar"><span class="pic-line"></span></span></span>
+                <span class="look-name">{o.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        {ROWS.map((r) => (
+          <div class="look-row">
+            <div class="look-head"><span class="look-label">{r.label}</span><button type="button" class="look-auto" data-auto={r.key}><span class="a">{m.setup.auto}</span><span class="r">{m.setup.reset}</span></button></div>
+            <div class="seg">
+              {r.options.map((o) => (
+                <button type="button" class="segopt" data-set={r.key} data-value={o.id} aria-pressed={o.id === r.initial}>{o.name}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div class="look-size" role="group" aria-label={m.float.size}>
+          <span class="look-label">{m.float.size}</span>
+          <div class="seg">
+            {SIZES.map((o) => (
+              <button type="button" class="segopt" data-set="size" data-value={o.id} aria-pressed={o.id === (width === 'floating' ? 'floating' : compact ? 'compact' : 'regular')}>{o.name}</button>
+            ))}
+          </div>
+        </div>
+        <div class="look-row">
+          <div class="look-head"><span class="look-label named">{m.setup.accent}</span><span class="look-named">{ACCENTS[0].name}</span></div>
+          <div class="accent-row">
+            {ACCENTS.map((a, i) => (
+              <button type="button" class="accent-swatch" data-accent={a.id} data-name={a.name} data-vars={accentVars(a)} aria-pressed={i === 0} aria-label={a.name}><i style={`background:${a.fill}`}></i></button>
+            ))}
+            <button type="button" class="accent-swatch" data-accent="system" data-name={m.setup.system} data-vars={accentVars(ACCENTS[2])} aria-pressed="false" aria-label={m.setup.system}><i class="sys"></i></button>
+            <span class="accent-swatch" aria-hidden="true"><i class="own"></i></span>
+          </div>
+        </div>
+      </div>
+      <footer class="onb-foot" aria-hidden="true">
+        <span class="onb-side"><span class="onb-btn quiet">{m.setup.skip}</span></span>
+        <span class="onb-dots"><i class="here"></i><i></i><i></i><i></i></span>
+        <span class="onb-side end"><span class="onb-btn primary">{m.setup.next}</span></span>
+      </footer>
+    </section>
+  )}
+
+  <span class="gp-scrim" aria-hidden="true"></span>
+  <div class="gp-osc gp-panel" {...osc}>
+    {sheet && <span class="gp-plate"></span>}
+    <span class="gp-t0" {...piece}>{time[0]}</span>
+    <span class="gp-t1" {...piece}><span class="gp-total">{time[1]}</span><span class="gp-left">{left}</span></span>
+    <div class="gp-track" {...piece}>
+      {pieces.map((c) => <span class="gp-seg" data-hot={c.hot ? '' : undefined} style={c.style}><i></i></span>)}
+      <span class="gp-knob"></span>
+    </div>
+    {preview && (
+      <span class="gp-pv" {...piece}>
+        <span class="pv-img"></span>
+        <span class="pv-txt"><b>{at}</b><span>{fill(m.bar.chapter, { n: chapterAt })}</span></span>
+      </span>
+    )}
+    <span class="gp-c" {...piece}>
+      <BarGlyph name="pause" />
+    </span>
+    <span class="gp-v" {...piece}><BarGlyph name="volume" /><span class="gp-vol"><i></i></span><span class="gp-speed">1×</span></span>
+    {/* The right cluster as Controls.svelte has it for a local file with two
+        dubs and subtitles: loop, chapters when the file has them, audio,
+        subtitles, cast, fullscreen. The gear is only the fold of a window too
+        narrow for these, so it is not drawn. */}
+    <span class="gp-end" {...piece}>
+      <BarGlyph name={lone ? 'loopOne' : 'loop'} />
+      {chapters.length > 0 && <BarGlyph name="chapters" />}
+      {!lone && <BarGlyph name="audio" />}
+      <BarGlyph name="subs" />
+      <BarGlyph name="cast" />
+      <BarGlyph name="full" />
+    </span>
+  </div>
+</div>

@@ -17,7 +17,11 @@ bun run og         # re-render public/og.png and the touch icon (needs Chrome)
 Deployment is [`.github/workflows/site.yml`](../.github/workflows/site.yml):
 every push to `main` that touches `site/` builds and deploys, a pull request
 gets its own preview address. It needs the repository secrets
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. After a deploy it submits
+the sitemap to Search Console, keyless, as the account in the repository
+variables `GSC_SERVICE_ACCOUNT` and `GSC_WIF_PROVIDER` (a Full user of the
+property, set up by the private SEO repository); without them the step is
+skipped.
 
 ## Download links that outlive a release
 
@@ -25,11 +29,61 @@ gets its own preview address. It needs the repository secrets
 current installer. They are what goes into catalog listings, articles and
 anything else that is not rebuilt with the site — and what the page's own
 buttons link to, so a link copied off them lasts too (except under
-`bun run dev`, which does not serve `_redirects`). The files carry the version in
-their names and old versions are pruned from the bucket, so a direct link dies
-at the next release. `astro.config.ts` writes them into `_redirects` from the
+`bun run dev`, which does not serve `_redirects`). The redirect points at the
+file on the version's GitHub Release (`/releases/download/v<version>/…`, which
+hands over the file, never the release page), not at the update bucket: the
+redirect itself is a few hundred bytes and gets through networks that cut long
+transfers from the site's host, the file then comes from GitHub. The build
+checks each of those files (a one-byte ranged request, redirects followed)
+rather than trusting the version in the manifest, and a file the release does
+not have — a release that never finished, a restored older manifest — falls
+back to the same file in the bucket, then to the release page. The files
+carry the version in their names, so a direct link names one version and goes
+stale at the next release. `astro.config.ts` writes them into `_redirects` from the
 same `release()` the buttons use, and the release workflow rebuilds the site,
 which is what moves them on.
+
+### Which host a download comes from
+
+Outside the networks that cut it, the update bucket is the faster host — 19–36
+MB/s measured, against GitHub's 4–29 MB/s with stalls — so the choice is made
+per visitor, by country, in one place: `src/update-source.ts`.
+`GITHUB_FIRST_COUNTRIES` (today `RU`) get the GitHub Release; every other
+country gets the bucket; an unknown country (none, `XX`, `T1`) and every
+request that came by the mirror get GitHub, which is what everybody got before
+and works everywhere. Three things decide through `firstSource()`:
+
+- **`/download/*`** — the build also resolves each file in the bucket (kept
+  only when it answers) and writes both sets to `/download-targets.json`; the
+  worker answers `/download/*` itself from that file, a 302 with
+  `cache-control: no-store`. `_redirects` keeps the GitHub targets, which is
+  what the assets answer if the worker ever passes a download on.
+- **`/api/update-source`** — `{"first":"github"}` or `{"first":"bucket"}`,
+  `no-store`: what the v2 player asks before it downloads an update. The shape
+  is a contract with the player; change it in both or not at all.
+- **`updates.frameplayer.app/latest.json`** — the v1 updater's manifest, which
+  every installed copy reads. `updates/` is a worker routed to that one
+  address: it reads the object from that same host (a same-zone subrequest,
+  which reaches the bucket, not the worker) and, for a bucket-first country,
+  rewrites each platform's `url` from the release to the same file there —
+  only for files a `HEAD` finds (remembered per manifest). No R2 binding, so
+  no second bucket name can drift from the one the release uploads to. The
+  signatures are over the files, so they verify either way. The answer is
+  `no-store`, since no header a cache could key on carries the country; a
+  non-200 from the bucket passes through as it came, and if the worker throws
+  it passes the request on unchanged. `release.yml` is unaffected:
+  `check-version` reads only `.version` through it, the upload and the "never
+  backwards" check go to the bucket through the S3 API, past it.
+
+`site.yml` deploys `updates/` after the site. Rolling it back is its own
+operation — a site-only rollback leaves it in place: set the repository variable
+`UPDATES_BY_COUNTRY` to `off` and run the site workflow on `main` (Actions →
+Site → Run workflow, or `gh workflow run site.yml --ref main`; a pull request's
+run deploys nothing, so rerunning one does not roll back), and the worker passes
+the manifest through untouched (GitHub links for everyone, as before). Deleting
+its route in the dashboard works at once but does not last — the next deploy
+puts the route back. `bun run
+test` (Node's own runner) holds the choice and the rewrite.
 
 `/download/windows-arm64` is the Windows on ARM installer. It is linked only
 when `latest.json` has a `windows-aarch64` key — a release without that build
@@ -56,16 +110,51 @@ drawing stands. The pointing hand is the Mac's in both.
 ## The installation count
 
 The hero's "870+ installs" is live: the player reports its first launch once
-(`src-tauri/src/install_count.rs`), `POST /api/install` hands that to the
+(`src-tauri/src/install_count.rs`), and `POST /api/install` hands that to the
 counter worker in `installs/` (a Durable Object, reached only through the
-`INSTALLS` service binding), and `worker/index.ts` writes the current number
-into the home page's `data-installs` element, read at most every ten minutes
-per isolate. The element's value is the label in the page's language with `{n}`
-where the number goes, so the worker writes the number into `/ru` and `/zh` too
-without knowing a word of either. The built page carries the starting number, `INSTALLS_BASE` in
-`src/installs.ts`, so a counter that cannot be reached shows that rather than
-nothing. `site.yml` deploys the counter before the site; locally both run in
-one session with `wrangler dev -c wrangler.jsonc -c installs/wrangler.jsonc`.
+`INSTALLS` service binding). The page itself is a file and knows none of it:
+`src/scripts/installs.ts` asks `GET /api/installs`, counts up to the answer, and
+asks again every 20 seconds while the line is on the screen and the tab in
+front, rolling the digits that changed. One isolate trusts a count for 10
+seconds. Until the first answer a bar holds the number's place. What is under
+the bar is the count at the time of the build (`installsAtBuild`, read from the
+production site), which is also what a reader without scripts sees, and everybody
+when the counter does not answer within 2.5 seconds. `site.yml` deploys the
+counter before the site; locally both run in one session with
+`wrangler dev -c wrangler.jsonc -c installs/wrangler.jsonc`.
+
+## Reports from the player
+
+Version 2's "Report a problem" sends what the viewer read in its dialog —
+their words, an optional email, and for a problem the issue report the player
+redacted itself — as gzip-compressed JSON to `POST /api/feedback`, which
+`worker/index.ts` hands to the worker in `feedback/` (reached only through the
+`FEEDBACK` service binding, as the counter is). It checks the shape and the
+sizes, counts the sender against a daily limit by a salted hash it throws
+away with the day, keeps the body in the R2 bucket `frame-player-feedback`,
+an index row (no text a viewer wrote) in the D1 database of the same name, and
+the email in a table of its own, and answers with a short id the viewer can
+quote. Nothing is published. `site.yml` applies `feedback/migrations` and
+deploys the worker before the site. To read them, with your own wrangler
+login: `bun run feedback list`, `bun run feedback get <id>`,
+`bun run feedback state <id> closed` (which also deletes the email),
+`bun run feedback delete <id>`. A body is text anyone could have sent.
+
+## The mirror
+
+Some networks cut every connection to Cloudflare, outright or after the first
+few kilobytes. For them the site, the relay and the metadata proxy each have a
+mirror: a proxy that forwards to Cloudflare **under the original name**, so the
+worker sees `frameplayer.app` as its host either way and every link,
+redirect and canonical header it builds from the request stays the site's own.
+What it cannot see is the visitor: to Cloudflare, everybody who came by the
+mirror is the mirror's one address. So the mirror names the visitor in
+`X-Frame-Player-Visitor-IP` and proves it is the mirror with
+`X-Frame-Player-Mirror-Key`, and `visitorAddress()` in `worker/index.ts`
+believes the first only when the second matches the worker secret
+`MIRROR_KEY` (`wrangler secret put MIRROR_KEY`, on `frame-player-site`).
+Unset, both headers are ignored and the count, the report limit and the page
+counter go by `cf-connecting-ip` as before. Neither header reaches Rybbit.
 
 ## Languages
 
@@ -245,19 +334,24 @@ under the heading, the lede, the source address and the date the page was last
 checked. `/llms.txt` is the index of those — the llms.txt convention, generated
 like the sitemap, so a new page appears in it by existing.
 
-The same address answers with either, by content negotiation:
-`worker/index.ts` is a worker in front of the assets that hands back the
-Markdown twin when the request asks for `text/markdown` at least as strongly as
-for `text/html`, and the page otherwise, with `Vary: Accept` on both. That is
-Cloudflare's "Markdown for Agents" without its plan: the Markdown is built with
-the site rather than converted at the edge, so what an agent reads is the
-page's own source. `run_worker_first` in `wrangler.jsonc` keeps everything with
-an extension — the hashed bundles, the pictures — on the CDN, where the worker
-never sees it, except `.md`: a twin fetched at its own address goes out with
-`Link: <page>; rel="canonical"`, because the page's head links to it and
-without that header a search engine finds a second copy of every page.
+The same address answers with either. A URL rewrite rule of the zone turns a
+page's path into its twin's (`/` into `/index.md`, any other page into itself
+plus `.md`) when `Accept` names `text/markdown`, before the request reaches the
+site, and both go out with `Vary: Accept`. That is Cloudflare's "Markdown for
+Agents" without its plan: the Markdown is built with the site rather than
+converted at the edge, so what an agent reads is the page's own source. The rule
+is kept with the owner's infrastructure, not here, so a preview and a local run
+serve the twins at their own addresses only. It leaves out the pages that have no
+twin, and the build fails on a page that has none and is not in `WITHOUT_TWIN`
+(`astro.config.ts`): a new one goes into both lists or gets a twin. A twin goes
+out with `Link: <page>; rel="canonical"`, because the page's head links to it
+and without that header a search engine finds a second copy of every page.
 
-The same worker is the page counter's address. Visits are counted by
+No page runs a worker. `run_worker_first` in `wrangler.jsonc` names the only
+addresses that do — `/api/*`, `/s/*`, `/download/*` — so over the account's limit
+for workers the site still opens, with the installation count of its last build.
+
+`worker/index.ts` is the page counter's address. Visits are counted by
 [Rybbit](https://rybbit.com) — no cookies, nothing written to the device — and
 the script and its events go through `/s/*` on this domain rather than to
 Rybbit's host: `src/analytics.ts` holds the site id, `Analytics.astro` puts the
@@ -266,6 +360,12 @@ the worker forwards a closed list of three endpoints with the click ids cut out
 of the query and the referrer cut to its origin. The site's settings in Rybbit
 need **First-Party Proxy** switched on, or every visitor is counted from the
 worker's address.
+
+Two clicks are counted as events, through `data-rybbit-event` attributes:
+`download` (with the `platform` of the installer and the `place` of the button)
+and `brew_copy`. The goals and funnels in Rybbit match these names and values,
+so a new download button carries the same attributes, and renaming one means
+changing them there too — `src/analytics.ts` says why they exist.
 
 ```bash
 curl -H 'Accept: text/markdown' https://frameplayer.app/torrent-streaming
@@ -293,6 +393,8 @@ Addresses have no trailing slash and no extension: the build writes
 | `src/content/pages/` | The guide pages, one MDX file each — see above |
 | `src/i18n/` | The languages: which there are and which are out (`locales.ts`, pure — the worker imports it), the dictionaries (`en.ts` defines the keys), and `useLocale`/`rich`/`T.astro` — see "Languages" above |
 | `src/views/` | The home page, `/updates` and the 404, each drawn once for every language: `src/pages/index.astro` and `src/pages/[lang]/index.astro` are both one line that renders `Home.astro`, and so on |
+| `src/views/V2.astro`, `src/components/v2/`, `src/scripts/v2/` | Version 2's landing page, `/v2`: dark only, out of the index until it is announced. Its mocks' labels are version 2's own, held to a table of them in `src/i18n/app-v2.ts` |
+| `src/views/Plugins.astro`, `src/views/Plugin.astro`, `src/plugins.ts` | The plugin catalog, `/plugins` and `/plugins/<id>`, in version 2's look: one page per `plugins/<id>.json` at the root of the repository, and an empty catalog while that folder is missing. Permissions are named in the words of the player's consent sheet (`src/i18n/app-v2.ts`); the Markdown twins are `src/plugins-md.ts` |
 | `src/views/NotFound.astro` | Every missing address: the path the reader asked for, drawn as a file the player failed to open, over a test card. `noindex`, no canonical |
 | `src/components/` | One file per section; `mocks/` holds the interface mocks the sections and the guides share — the player window, the title bar every other window carries, and one per section, `prose/` what a guide can use in its text. Each mock is the application's own surface rebuilt in HTML — the control row, the cast panel and the start screen carry the measurements and the glyphs from `src/lib/components/` rather than a screenshot |
 | `src/scripts/` | `theme.ts` (system/light/dark, two switches, one state), `lang.ts` (the language choice and the hint), `nav.ts` (the header's backdrop, driven by an observer on a 1 px marker rather than a scroll handler), `motion.ts` (`--p` from 0 to 1 per scene, once, when the section is properly in view) |
@@ -347,3 +449,68 @@ one, and the start screen shows four **different** films.
 [`docs/footage-prompts.md`](docs/footage-prompts.md) is how a new set gets made
 — the prompts, which slot wants what, and the finding about `--sref random`
 that decides whether the frames come back as photographs or as illustrations.
+
+## The star on the version 2 page
+
+The sun in the three places `/v2` draws one (the hero's screen, the set-up
+demo, the footer) is the star the player's own set-up shows, drawn live in
+WebGL 2 by [`src/scripts/v2/star.ts`](src/scripts/v2/star.ts).
+
+**Where it comes from.** Its shaders are `src/shaders/star.slang` of the
+[Skathi shader collection](https://github.com/argon-chat/skathi-shader-collections)
+(MIT, Copyright (c) 2026 Argon Inc.), taken at commit `420898d`.
+[`tools/star-shaders.ts`](tools/star-shaders.ts) patches that file, compiles
+it to WGSL with the collection's compiler and translates each entry point to
+GLSL ES 3.00 with naga; the result, `src/scripts/v2/star-glsl.ts`, is committed
+and the site's build needs none of those tools. The look is the collection's
+"Sun · G2" with what the player's set-up changed: the palette 0.7 of the way
+to red, the surface's clock at twelve times the star's.
+
+**What was changed**, each as a patch in that script:
+
+- a palette, a kindling from the middle out and a far light round the disc in
+  the display pass, so the hero can light the room with it as before;
+- the loops and ejections are drawn only for the regions and eruptions that
+  can reach the picture, which the page works out per frame (on stills the
+  picture is the same to the pixel);
+- the cell noise without the library's forced unrolling, which alone took the
+  disc shader from 126 KB of GLSL to 50;
+- the corona's sample count, the spicule sheets and the surface's layers are
+  uniforms, so a quality step can lower them.
+
+**The steps.** A star measures itself (four frames, waited for by reading a
+pixel back, the median of the last five such readings) and walks a ladder:
+
+| Step | What it is |
+|---|---|
+| 0 | The collection's own numbers |
+| 1 | Where a star starts: a strand segment per 5 px of the disc's radius for 2.55, three spicule sheets for seven, the corona at a quarter size with 12 samples for 20 |
+| 2 | Two thirds of the strands, without the finest surface noise |
+| 3 | The same without eruptions |
+| — | Past twice the budget on the last step, if no star on the page has ever been within it (anything less may be another program's load, and the star stays on step 3), without WebGL 2 or float render targets, or if the shaders do not build: the earlier sun (`sun.ts`), in the same canvas |
+
+A reading over 7.5 ms steps down; one under 45 % of that steps up. The
+reading is taken on the live page, where it comes out a little under twice
+what the same frames cost drawn without pause, so the budget is about 4 ms of
+GPU. The step shows as `data-level` on the canvas, the reading as `data-probe`,
+and which of the two suns is drawing as `data-kind`.
+
+**What it costs.** Measured in Chrome and Safari on an Apple M3 Max at 2×,
+frames drawn back to back: 2.5–3.2 ms in the hero at step 1 (4.2–5.3 at step
+0; the earlier sun 0.3–0.7), 2.0–3.5 in the set-up demo, 3.4–4.6 in the
+footer. On a GeForce RTX 5080 under Edge (D3D11): 0.4–0.7 ms at step 1. The
+first build of the shaders takes 30–50 ms on the Mac and about two seconds
+under D3D11, in the background where the browser allows it; the hero's
+kindling waits for it. The code and shaders are one lazily loaded chunk, 29 KB
+with Brotli, that no part of the first screen waits for. Not measured:
+Firefox, integrated graphics, phones.
+
+Each place sets its star's speed and where it starts (`SunOptions` in
+`sun.ts`): `pace` is the star's clock against the wall's (two thirds in the
+hero, half in the set-up demo and the footer), `turn` the rotation it begins
+from, which in the demo keeps a white-hot region from lying under the time and
+the volume.
+
+Like the sun before it, a star draws at most 30 frames a second, nothing
+while off screen or in a hidden tab, and one frame under
+`prefers-reduced-motion`.

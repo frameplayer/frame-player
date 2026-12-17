@@ -1,0 +1,14 @@
+---
+/* The version 2 beta's page in every language but English, at `/ru/v2` and
+   `/zh/v2`. Out of the index, as the English one is. */
+import V2 from '../../views/V2.astro'
+import { DEFAULT_LOCALE, enabledLocales } from '../../i18n/index.ts'
+
+export function getStaticPaths() {
+  return enabledLocales()
+    .filter((lang) => lang !== DEFAULT_LOCALE)
+    .map((lang) => ({ params: { lang } }))
+}
+---
+
+<V2 />

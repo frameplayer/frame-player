@@ -13,22 +13,30 @@ export const INSTALLS_BASE = 870
 
 import { LOCALE_META, type Locale } from './i18n/locales.ts'
 
-/**
- * The marker the worker fills in. Its value is the label in the page's
- * language with `{n}` where the number goes (`download.installs` in the
- * dictionary), so the worker writes the number without knowing the words;
- * the page renders `INSTALLS_BASE` into it.
- */
-export const INSTALLS_ATTR = 'data-installs'
+/** Where the page asks for the current count: `{"installs": 1234}` (worker/index.ts). */
+export const INSTALLS_PATH = '/api/installs'
 
-/** Rounded down, so the number on the page is never more than was counted;
-    grouped the way the page's language groups digits. */
-export function installsCount(count: number, lang: Locale): string {
-  const step = count < 10_000 ? 10 : 100
-  const shown = Math.floor(count / step) * step
-  return shown.toLocaleString(lang === 'en' ? 'en-US' : LOCALE_META[lang].intl)
+/** The count, grouped the way the page's language groups digits. */
+export const installsCount = (count: number, lang: Locale): string =>
+  count.toLocaleString(lang === 'en' ? 'en-US' : LOCALE_META[lang].intl)
+
+/** The count out of an answer, or null when it is not one. */
+export function readInstalls(answer: unknown): number | null {
+  const n = (answer as { installs?: unknown } | null)?.installs
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= INSTALLS_BASE ? n : null
 }
 
-/** The label: the template from the marker, with the number in it. */
-export const installsLabel = (template: string, count: number, lang: Locale): string =>
-  template.replace('{n}', installsCount(count, lang))
+/**
+ * The count as the site is built: what a reader without scripts sees, what
+ * everybody sees when the counter does not answer, and how wide the placeholder
+ * is. The production site is asked, so it is as old as the last deploy; a
+ * build that cannot reach it has the starting number.
+ */
+export async function installsAtBuild(): Promise<number> {
+  if (import.meta.env?.DEV) return INSTALLS_BASE
+  asked ??= fetch(`https://frameplayer.app${INSTALLS_PATH}`, { signal: AbortSignal.timeout(5000) })
+    .then(async (r) => (r.ok ? readInstalls(await r.json()) : null))
+    .catch(() => null)
+  return (await asked) ?? INSTALLS_BASE
+}
+let asked: Promise<number | null> | null = null

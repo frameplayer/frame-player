@@ -1,30 +1,35 @@
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { z } from 'astro/zod'
+import { DEFAULT_LOCALE, type Locale } from './i18n/locales.ts'
+import { GITHUB } from './components/v2/links.ts'
 import { RESERVED_IDS } from '../../plugins/tools/index-file.mjs'
 
 /*
   The plugin catalog, from `plugins/<id>.json` at the root of the repository: one reviewed release
-  each (plugins/README.md). The pages (views/Plugins.astro, views/Plugin.astro) and the index
-  (pages/plugins/index.json.ts) read the entries through here; the player's side of the index is
-  src-skathi/src/plugins/index.rs.
+  each (plugins/README.md). The pages (views/Plugins.astro, views/Plugin.astro), their Markdown twins
+  (plugins-md.ts) and the signed index (pages/plugins/index.json.ts) read the entries through here; the
+  player's side of the index is src-skathi/src/plugins/index.rs.
 
   Read from disk rather than as a content collection: the catalog starts empty, and an empty
-  collection is a warning on every build. The catalog's own workflow holds every file to the JSON
-  Schema beside them and to its package; this refuses only a file the pages could not draw. Resolved
-  against the working directory, as release.ts explains: Astro builds with the site as the cwd.
+  collection is a warning on every build. The catalog's own workflow holds every file to its JSON
+  Schema and to its package; this refuses only a file the pages could not draw. Resolved against the
+  working directory, as release.ts explains: Astro builds with the site as the cwd.
 */
 
 /** A string of `min`–`max` characters, counted as the catalog's check counts them: by code point, not UTF-16 unit. */
 const chars = (min: number, max: number) =>
   z.string().refine((v) => [...v].length >= min && [...v].length <= max, { message: `${min}–${max} characters` })
 
+/** What a listed plugin may be, in the order the empty shelves stand in. */
+export const CATEGORIES = ['own-server', 'official-api', 'public-domain', 'open-licence', 'tool'] as const
+
 const ENTRY = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/),
     name: chars(1, 60),
     summary: chars(0, 160),
-    category: z.enum(['own-server', 'official-api', 'public-domain', 'open-licence', 'tool']),
+    category: z.enum(CATEGORIES),
     content: chars(0, 400),
     repository: z.string().regex(/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/),
     license: z.string(),
@@ -41,14 +46,16 @@ const ENTRY = z
     names: z.record(z.string()).optional(),
     description: z.record(z.string()).optional(),
     author: z.string().optional(),
-    glyph: z.string().optional(),
+    glyph: z.string().regex(/^M[A-Za-z0-9 ,.+-]*$/).max(2048).optional(),
     permissions: z.array(z.enum(['net', 'storage', 'storage.synced', 'secrets', 'player.open', 'playback', 'catalog.open', 'toast', 'image', 'browser'])),
   })
   .passthrough()
 
+type Entry = z.infer<typeof ENTRY>
+
 export interface Plugin {
   id: string
-  data: z.infer<typeof ENTRY>
+  data: Entry
 }
 
 let cached: Promise<Plugin[]> | undefined
@@ -61,7 +68,12 @@ export function listedPlugins(): Promise<Plugin[]> {
 
 async function read(): Promise<Plugin[]> {
   const dir = resolve(process.cwd(), '..', 'plugins')
-  const files = (await readdir(dir)).filter((f) => f.endsWith('.json')).sort()
+  /* No folder is a catalog nobody is in yet; any other failure is one. */
+  const names = await readdir(dir).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return []
+    throw e
+  })
+  const files = names.filter((f) => f.endsWith('.json')).sort()
   const all = await Promise.all(
     files.map(async (file) => {
       const id = file.slice(0, -'.json'.length)
@@ -77,19 +89,68 @@ async function read(): Promise<Plugin[]> {
   return all.sort((a, b) => a.data.name.localeCompare(b.data.name, 'en'))
 }
 
+/** A text of the plugin's own, and the language it turned out to be in where that is not the page's. */
+export interface Said {
+  text: string
+  lang?: 'en'
+}
+
+const said = (lang: Locale, words: Record<string, string> | undefined, english: string): Said => {
+  const own = words?.[lang]
+  if (own) return { text: own }
+  return { text: words?.[DEFAULT_LOCALE] || english, lang: lang === DEFAULT_LOCALE ? undefined : 'en' }
+}
+
+export const nameOf = (p: Entry, lang: Locale): Said => said(lang, p.names, p.name)
+/** What it does, in a line or two: its package's words in the reader's language, the entry's summary otherwise. */
+export const aboutOf = (p: Entry, lang: Locale): Said => said(lang, p.description, p.summary)
+/** Who wrote it: as its package says, the repository's owner when it does not. */
+export const authorOf = (p: Entry): string => p.author ?? new URL(p.repository).pathname.split('/')[1]!
+
+export type Group = 'network' | 'data' | 'player'
+export type LineId =
+  | 'hosts' | 'hostsWide' | 'userHosts' | 'secrets' | 'playback' | 'storage' | 'synced'
+  | 'open' | 'catalog' | 'browser' | 'toast' | 'image'
+
+export interface Line {
+  id: LineId
+  /** What could be used against the viewer carries a mark, as on the player's consent sheet. */
+  mark: boolean
+  hosts: string[]
+}
+
+const GROUPS: [Group, LineId[]][] = [
+  ['network', ['hostsWide', 'userHosts', 'hosts']],
+  ['data', ['secrets', 'playback', 'storage', 'synced']],
+  ['player', ['open', 'catalog', 'browser', 'toast', 'image']],
+]
+const PERMISSION: Partial<Record<LineId, Entry['permissions'][number]>> = {
+  secrets: 'secrets', playback: 'playback', storage: 'storage', synced: 'storage.synced',
+  open: 'player.open', catalog: 'catalog.open', browser: 'browser', toast: 'toast', image: 'image',
+}
+
+/** What a plugin may do, as the player's consent sheet groups and orders it (plugins/permissions.ts of version 2). */
+export function consentOf(p: Entry): { group: Group; lines: Line[] }[] {
+  const wide = p.hosts.filter((h) => h.startsWith('*.'))
+  const single = p.hosts.filter((h) => !h.startsWith('*.'))
+  const line = (id: LineId): Line | undefined => {
+    if (id === 'hostsWide') return wide.length > 0 ? { id, mark: true, hosts: wide } : undefined
+    if (id === 'hosts') return single.length > 0 ? { id, mark: single.length > 12, hosts: single } : undefined
+    if (id === 'userHosts') return p.userHosts ? { id, mark: true, hosts: [] } : undefined
+    return p.permissions.includes(PERMISSION[id]!) ? { id, mark: id === 'secrets' || id === 'playback', hosts: [] } : undefined
+  }
+  return GROUPS.map(([group, ids]) => ({ group, lines: ids.map(line).filter((l) => l !== undefined) })).filter((g) => g.lines.length > 0)
+}
+
 /** The link the button opens: the player fetches nothing until the viewer agrees, then only this id's
     package from the signed index. */
 export const installLink = (id: string): string => `frameplayer2://plugin/install?catalog=${id}`
 
-const REPO = 'https://github.com/frameplayer/frame-player'
-/** Frame Player 2 is published as pre-releases of this repository. */
-export const V2_DOWNLOADS = `${REPO}/releases`
 /** The documentation for authors, on this site (src/plugin-docs.ts). */
 export const KIT = '/plugins/docs'
 /** The catalog's policy (plugins/README.md), as a page of that documentation. */
 export const LISTING = '/plugins/docs/catalog'
-export const LIST_ISSUE = `${REPO}/issues/new?template=list-a-plugin.yml`
+export const LIST_ISSUE = `${GITHUB}/issues/new?template=list-a-plugin.yml`
+/** Not the project's list: plugins whose authors put this topic on their repository. */
+export const UNOFFICIAL = 'https://github.com/topics/frameplayer2-plugin'
 export const COMPLAINTS = 'plugins@frameplayer.app'
-
-/** A permission's name in the index, as the dictionary's key. */
-export const PERMISSIONS = ['net', 'storage', 'storage.synced', 'secrets', 'player.open', 'playback', 'catalog.open', 'toast', 'image', 'browser'] as const

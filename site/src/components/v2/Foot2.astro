@@ -1,0 +1,47 @@
+---
+/*
+  The footer of version 2's pages: a sunrise, drawn by scripts/v2/stage.ts
+  (initFooter). Its links to the landing page's sections are that page's own
+  anchors there and lead back to it from anywhere else, as in Nav2.astro.
+*/
+import Langs from '../Langs.astro'
+import { useLocale } from '../../i18n/index.ts'
+import { GITHUB, skathi } from './links.ts'
+
+interface Props {
+  page: 'v2' | 'plugins'
+}
+
+const { page } = Astro.props
+const { s: { v2: s }, href } = useLocale(Astro)
+const at = (id: string) => (page === 'v2' ? `#${id}` : `${href('/v2')}#${id}`)
+const year = new Date().getFullYear()
+---
+
+<footer class="v2-foot">
+  <div class="v2-foot-sky" aria-hidden="true">
+    <canvas data-sun="footer"></canvas>
+    <div class="v2-foot-shade"></div>
+  </div>
+  <div class="wrap v2-foot-in">
+    <div class="v2-foot-top">
+      <div class="v2-foot-about">
+        <a class="v2-brand big" href={page === 'v2' ? '#top' : href('/v2')}><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#v2-mark"/></svg>Frame Player</a>
+        <p>{s.footer.about}</p>
+        <div class="v2-foot-social">
+          <a href={GITHUB} aria-label="GitHub"><svg viewBox="0 0 24 24"><use href="#i-github"/></svg></a>
+          <Langs />
+        </div>
+      </div>
+      <div class="v2-cols">
+        <div><h3>{s.footer.beta}</h3><a href={at('download')}>{s.nav.download}</a><a href={at('native')}>{s.nav.lighter}</a><a href={at('look')}>{s.nav.look}</a><a href={at('glass')}>{s.nav.glass}</a><a href={at('motion')}>{s.nav.window}</a><a href={href('/plugins')} aria-current={page === 'plugins' ? 'page' : undefined}>{s.nav.plugins}</a><a href={at('beside')}>{s.nav.beside}</a></div>
+        <div><h3>{s.footer.v1}</h3><a href={href('/')}>{s.footer.home}</a><a href={href('/updates')}>{s.footer.updates}</a><a href={href('/#download')}>{s.nav.download}</a></div>
+        <div><h3>{s.footer.project}</h3><a href={GITHUB}>{s.footer.source}</a><a href={`${GITHUB}/issues`}>{s.footer.report}</a><a href={skathi('footer-links')} rel="noopener">Skathi</a></div>
+      </div>
+    </div>
+    <div class="v2-foot-bottom">
+      <span>{s.footer.free}<span class="v2-sep" aria-hidden="true"></span>{s.footer.builtOn.split('Skathi')[0]}<a class="v2-built" href={skathi('footer')} rel="noopener"><img src="/v2/skathi.svg" alt="" width="16" height="16" />Skathi</a>{s.footer.builtOn.split('Skathi')[1]}</span>
+      <span>Frame Player © {year}</span>
+    </div>
+  </div>
+</footer>
