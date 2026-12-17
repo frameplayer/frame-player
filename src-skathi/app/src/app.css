@@ -368,47 +368,9 @@ input {
   font-family: inherit;
 }
 
-/* Scrollbar skin, applied to EVERYTHING rather than to an opt-in class.
-   Without these rules Windows draws its native gray-and-white bar: wide, light
-   and alien in a dark UI. A transparent border on the thumb leaves 4px of the
-   10px width visible — thin, but still easy to hit, because the whole track is
-   clickable.
-   A side effect, welcome here: on macOS, declaring ::-webkit-scrollbar switches
-   the bar from overlay (semi-transparent, disappearing) to permanent — so the
-   two platforms stop diverging.
-   This was a `.scrollable` class first, itself a replacement for a list of
-   surface selectors, and both had the same failure: a surface that starts
-   scrolling without being told to. The context-menu submenus inherited
-   `overflow-y: auto` from the menu they share a class with and drew native
-   bars on Windows, and nothing in the code said so — the mistake is invisible
-   on macOS, where the overlay bar is dark and nearly transparent anyway.
-   There is no page content here that should keep the platform's own bars, so
-   the safe default is all of them. `.scrollable` is still on the markup as a
-   note that a surface is meant to scroll; it no longer carries the styling. */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 5px;
-  border: 3px solid transparent;
-  background-clip: padding-box;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
-  background-clip: padding-box;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
+/* No scrollbar skin: Skathi draws its own overlay bars and has no `::-webkit-scrollbar` boxes to
+   style (version 1's skin was dropped whole here). A surface that wants less says so with
+   `scrollbar-width`. */
 
 /* ─────────────────────────────────────────────────────────────────────────
    Shared control vocabulary.
@@ -446,7 +408,7 @@ button.primary {
    a link promises navigation, and these open a dialog or download a binary —
    the same reasoning that makes the destructive actions real buttons. */
 button.btn-outline {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -946,8 +908,13 @@ button.btn-quiet:hover {
   font-size: inherit;
   color: var(--accent-text);
   cursor: pointer;
-  text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* Underlined only while it works: Skathi cannot take an underline back off (`text-decoration:
+   none` on `:disabled`), so the disabled state is the one that never gets it. */
+.settings-link:not(:disabled) {
+  text-decoration: underline;
 }
 
 .settings-link:hover {
@@ -957,7 +924,6 @@ button.btn-quiet:hover {
 .settings-link:disabled {
   color: var(--fg3);
   cursor: default;
-  text-decoration: none;
 }
 
 /* ---- The settings sheet's sections ----

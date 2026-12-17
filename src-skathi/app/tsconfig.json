@@ -8,6 +8,9 @@
     "strict": true,
     "skipLibCheck": true,
     "allowJs": true,
+    // A check, never a build: without it a script the tests import (scripts/payload-version.mjs) is an
+    // output that "would overwrite input file".
+    "noEmit": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "verbatimModuleSyntax": true,

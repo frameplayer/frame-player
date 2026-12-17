@@ -217,7 +217,7 @@
   }
 
   .about-link {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 7px;
     min-height: 30px;
@@ -227,7 +227,6 @@
     color: var(--fg);
     font-size: 13px;
     font-weight: 500;
-    text-decoration: none;
     transition:
       background 0.15s ease,
       border-color 0.15s ease,

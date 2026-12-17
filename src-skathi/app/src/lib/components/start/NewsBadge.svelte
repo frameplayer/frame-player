@@ -27,7 +27,7 @@
 
 <style>
   .news {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 9px;
     max-width: 100%;

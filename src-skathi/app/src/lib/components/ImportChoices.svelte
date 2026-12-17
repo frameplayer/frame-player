@@ -213,7 +213,7 @@
   }
 
   .im-more {
-    display: inline-flex;
+    display: flex;
     flex: none;
     align-items: center;
     gap: 3px;

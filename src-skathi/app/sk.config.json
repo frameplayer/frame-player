@@ -28,5 +28,11 @@
   },
   "macos": {
     "bundleId": "app.frameplayer2"
+  },
+  "check": {
+    "$why": "SK4006 in NameBlock: the h1's last digit is an inline-block span (the holiday hat's anchor) beside the name's text, an all-inline row, which Skathi lays out as one line.",
+    "allow": {
+      "SK4006": ["src/lib/components/start/NameBlock.svelte"]
+    }
   }
 }

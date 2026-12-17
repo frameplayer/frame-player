@@ -532,9 +532,8 @@
   .torrent-dir-path {
     flex: 1;
     min-width: 0;
-    /* Truncate the start, not the tail: for a path the meaningful part is its
-       last components. Direction isolated by <bdi> in the markup. */
-    direction: rtl;
+    /* The tail is cut: Skathi has no `direction`, which version 1 used to cut
+       the start and keep a path's last components. */
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;

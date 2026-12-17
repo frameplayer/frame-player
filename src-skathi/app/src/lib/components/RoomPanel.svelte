@@ -735,7 +735,7 @@
   }
 
   button.room-copy {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
@@ -771,7 +771,6 @@
   /* A mask and not the sheet's colour: the panel is see-through, and paint on it
      is a darker band over a bright picture. */
   .more .room-body {
-    -webkit-mask-image: linear-gradient(to top, transparent 12px, #000 56px);
     mask-image: linear-gradient(to top, transparent 12px, #000 56px);
   }
 
@@ -921,7 +920,6 @@
     font-weight: 500;
     overflow: hidden;
     display: -webkit-box;
-    -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow-wrap: anywhere;

@@ -223,7 +223,7 @@
   }
 
   button.info-copy {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 8px;
   }

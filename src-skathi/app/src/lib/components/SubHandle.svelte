@@ -6,6 +6,10 @@
   /// down.
   import type { Box } from '$lib/second-line';
 
+  /// The pixels of slack round the line to grab it by, on every side. Written into the box's own size:
+  /// Skathi sizes every box border-box, so a padding with `box-sizing: content-box` stayed inside it.
+  const SLACK = 6;
+
   let {
     box,
     guide = false,
@@ -78,10 +82,10 @@
 <div
   class="handle afloat"
   class:dragging={drag !== null}
-  style:left="{box.x0 * 100}%"
-  style:top="{box.y0 * 100}%"
-  style:width="{(box.x1 - box.x0) * 100}%"
-  style:height="{(box.y1 - box.y0) * 100}%"
+  style:left="calc({box.x0 * 100}% - {SLACK}px)"
+  style:top="calc({box.y0 * 100}% - {SLACK}px)"
+  style:width="calc({(box.x1 - box.x0) * 100}% + {2 * SLACK}px)"
+  style:height="calc({(box.y1 - box.y0) * 100}% + {2 * SLACK}px)"
   onpointerenter={() => {
     left = false;
     onhover(true);
@@ -112,9 +116,6 @@
      line is mpv's — only a few pixels of slack round it to grab by. */
   .handle {
     position: absolute;
-    margin: -6px;
-    padding: 6px;
-    box-sizing: content-box;
     cursor: grab;
     touch-action: none;
   }

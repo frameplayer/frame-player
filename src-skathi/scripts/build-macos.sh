@@ -13,7 +13,9 @@ what=${1:-all}
 
 export FFMPEG_DIR=${FFMPEG_DIR:-$here/ffmpeg-macos}
 export LIBCLANG_PATH=${LIBCLANG_PATH:-/Library/Developer/CommandLineTools/usr/lib}
-export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-13.0}
+# The floor the bundle declares (LSMinimumSystemVersion in bundle-macos.sh), so the compiler holds
+# the code to what it will run on: under 13.0 every CADisplayLink (macOS 14) was a warning.
+export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-15.0}
 
 if [ "$what" != exe ]; then
   (cd "$here/app" && bun install --frozen-lockfile)

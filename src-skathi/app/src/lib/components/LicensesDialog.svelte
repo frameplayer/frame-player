@@ -206,7 +206,7 @@
 
   button.lic-back {
     align-self: flex-start;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 6px;
     margin-left: -8px;

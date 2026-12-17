@@ -305,7 +305,6 @@
     max-height: 34px;
     margin-top: 1px;
     overflow: hidden;
-    -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     color: var(--fg2);

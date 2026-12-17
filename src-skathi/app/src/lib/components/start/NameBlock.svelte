@@ -190,7 +190,7 @@
   }
 
   .way {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
@@ -268,7 +268,7 @@
   }
 
   .name-link {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 7px;
     min-height: 28px;
@@ -276,7 +276,6 @@
     color: var(--fg2);
     font-size: 13.5px;
     line-height: 20px;
-    text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
   }

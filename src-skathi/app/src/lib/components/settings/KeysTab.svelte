@@ -404,7 +404,7 @@
   }
 
   .kbadge {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     /* Measured against the shipped stylesheet: the glyph sits 9px from the
        chord text and 9px from the badge's padding box (10px from the border

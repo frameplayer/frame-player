@@ -222,19 +222,21 @@
     {/if}
   {:else}
     {@const p = catalog.picked}
-    <button class="cat-back" onclick={closeTitle}>
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path
-          d="M10 3.5 6 8 10 12.5"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      {t('catalog.back')}
-    </button>
+    <div class="cat-top">
+      <button class="cat-back" onclick={closeTitle}>
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M10 3.5 6 8 10 12.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        {t('catalog.back')}
+      </button>
+    </div>
 
     <div class="cat-head">
       <!-- The poster is the way to the title's page on TMDB: the cast, the trailers, the reviews,
@@ -723,11 +725,16 @@
     max-width: 100%;
   }
 
+  /* A row, so the button is as wide as its words: in the body's block flow it would fill the line. */
+  .cat-top {
+    display: flex;
+    margin-bottom: 12px;
+  }
+
   .cat-back {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 5px;
-    margin-bottom: 12px;
     padding: 5px 10px 5px 6px;
     border: none;
     border-radius: 7px;
@@ -800,10 +807,8 @@
     margin-top: 16px;
     overflow-x: auto;
     scrollbar-width: none;
-  }
-
-  .cat-seasons::-webkit-scrollbar {
-    display: none;
+    /* A row, so the pills' track below takes their own width (`flex: none`) and scrolls. */
+    display: flex;
   }
 
   /* `.segopt` is `flex: 1`, which divides the row between however many seasons
@@ -812,7 +817,7 @@
      to source order, since app.css and this file are separate stylesheets and
      the order between them is the bundler's. */
   .cat-seasons .segmented {
-    width: max-content;
+    flex: none;
     min-width: 100%;
   }
 

@@ -611,8 +611,8 @@
     flex-direction: row-reverse;
     padding-right: 18px;
   }
-  /* Skathi drops `flex-direction: inherit` (it computes `row`), so without this
-     the mark and the name swap sides once `.home` exists (a file open). */
+  /* `.home` is its own flex row (Skathi does not resolve `flex-direction: inherit`), so it follows
+     `.brand` here, or the mark and the name swap sides once `.home` exists (a file open). */
   .brand.brand-right .home {
     flex-direction: row-reverse;
   }
@@ -621,7 +621,6 @@
      press through to the bar, which drags the window. */
   .brand .home {
     display: flex;
-    flex-direction: inherit;
     align-items: center;
     gap: 8px;
     padding: 0;
@@ -857,7 +856,7 @@
   }
 
   .roomchip-who {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 5px;
     /* One long name must not push the others out of the chip. */
@@ -976,7 +975,7 @@
      asks for the accent; the update button keeps the accent's fill to itself either way. */
   .newsbtn {
     align-self: center;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 7px;
     margin-right: 8px;

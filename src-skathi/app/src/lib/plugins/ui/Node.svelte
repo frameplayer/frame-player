@@ -208,7 +208,6 @@
   .ptext.cut {
     display: -webkit-box;
     overflow: hidden;
-    -webkit-box-orient: vertical;
   }
 
   .ptext.strong {
@@ -225,7 +224,7 @@
 
   .pbutton,
   .pback {
-    display: inline-flex;
+    display: flex;
     flex: none;
     align-items: center;
     justify-content: center;
