@@ -221,7 +221,7 @@ src-skathi/scripts/build-macos.sh               # packages, payload, exe
 MPV_LIB_DIR=$PWD/src-skathi/lib src-skathi/scripts/run-macos.sh NAME clip.mp4
 ```
 
-`--v2` builds mpv (master with PR #18845, + `patches/`), libplacebo, glslang, the Vulkan headers and
+`build-macos-libs-v2.sh` builds mpv (master with PR #18845, + `patches/`), libplacebo, glslang, the Vulkan headers and
 loader, FFmpeg (version 1's configuration), libass and the rest of mpv's dependencies from
 pinned, checksummed sources, and takes MoltenVK from KhronosGroup's release; nothing is
 linked from Homebrew, every library is `@rpath/<name>` with `@loader_path` as its only run
