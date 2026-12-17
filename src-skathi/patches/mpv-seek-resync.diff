@@ -1,0 +1,28 @@
+diff --git a/video/out/vo.c b/video/out/vo.c
+index 5ca16ce0e7..84ef9cb32b 100644
+--- a/video/out/vo.c
++++ b/video/out/vo.c
+@@ -1332,13 +1332,22 @@ static bool render_frame(struct vo *vo)
+         if (can_queue)
+             wakeup_core(vo);
+ 
++        // The first display synced frame waits for its target time before it
++        // is drawn. vo_libmpv hands a drawn frame to the API user, which shows
++        // it at its next refresh: a wait after the draw only held back the
++        // count of its vsyncs, so the frame before it (the first frame after a
++        // seek) left the screen too soon and this one stayed too long.
++        if (sync_target)
++            wait_until(target, follows);
++
+         stats_time_start(in->stats, "video-draw");
+ 
+         in->visible = vo->driver->draw_frame(vo, frame);
+ 
+         stats_time_end(in->stats, "video-draw");
+ 
+-        wait_until(target, follows);
++        if (!sync_target)
++            wait_until(target, follows);
+ 
+         stats_time_start(in->stats, "video-flip");
+ 

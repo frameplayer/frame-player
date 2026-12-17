@@ -74,6 +74,7 @@ git init -q $src
 git -C $src fetch -q --depth 1 $mpvUrl $mpvCommit
 git -C $src checkout -q FETCH_HEAD
 git -C $src apply --whitespace=nowarn (Join-Path $patches 'mpv-d3d11-overlay.diff')
+git -C $src apply --whitespace=nowarn (Join-Path $patches 'mpv-seek-resync.diff')
 # Reproducible: lld-link stamps the PE header and SPIRV-Cross its sources with this, not the clock.
 $env:SOURCE_DATE_EPOCH = (git -C $src log -1 --format=%ct).Trim()
 

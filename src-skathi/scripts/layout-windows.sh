@@ -5,7 +5,7 @@
 # OUT_DIR gets:
 #   FramePlayer2.exe       target/release/frameplayer.exe
 #   everything in the      the Windows library set (patches/windows-libmpv.txt), from MPV_WIN_DIR (default
-#   library set's lib-win  src-skathi/lib-win): libmpv-2.dll (mpv master + patches/mpv-d3d11-overlay.diff);
+#   library set's lib-win  src-skathi/lib-win): libmpv-2.dll (mpv master + patches/mpv-d3d11-overlay.diff, mpv-seek-resync.diff);
 #                          the seven FFmpeg DLLs it, the thumbnail decoder and ffmpeg.exe share; ffmpeg.exe,
 #                          the tool casting prepares a file with; the MSVC runtime they link dynamically
 #   app.skpk               the payload, held to VERSION

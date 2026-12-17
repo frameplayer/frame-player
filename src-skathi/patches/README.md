@@ -9,13 +9,14 @@ is built from:
    2026-12-14; until then the PR's head, `aade20e8c` on macOS and `a98335f5` on Windows).
    It is `MPV_COMMIT` in `scripts/build-macos-libs-v2.sh` and `mpv` in `windows-libmpv.txt`;
    the two move together.
-2. One patch of ours per platform, and on macOS a second, applied after it:
+2. One patch of ours per platform, and a second on each, applied after it:
 
 | Patch | Platform | What it adds |
 |---|---|---|
 | `mpv-vulkan-render-api.diff` | macOS | `MPV_RENDER_API_TYPE_VULKAN` (`include/mpv/render_vk.h`, `video/out/vulkan/libmpv_vk.c`): mpv renders with gpu-next into Vulkan images the caller owns, on MoltenVK. Adds an overlay target (subtitles and OSD apart from the picture) and `picture_layout` (the element's whole layout scaled to the picture image). 9 files |
 | `mpv-vtsuperres.diff` | macOS | The `vtsuperres` video filter (`video/filter/vf_vtsuperres.m`): VideoToolbox's low-latency super resolution (macOS 26, Apple silicon), x2, for 8-bit and 10-bit SDR 4:2:0 sources up to 960×960; VideoToolbox frames out, which the renderer maps without a copy. A frame it cannot take passes through, the reason in `vf-metadata/<label>`. Exports `mpv_fp_vtsuperres_support` for the host. Tells the user filters where an hr-seek is going and where playback ends (`MP_FILTER_COMMAND_SET_START_PTS`, from `player/playloop.c`), so that the frames the player will drop are not enlarged, while the last frame before an `end`, `length` or A–B mark that a seek past it shows still is. A session starts on a queue of its own, in a reference-counted state, so removing the filter never waits for it. Built only with the macOS 26 SDK; the library loads on macOS 15, where the filter passes everything through. 9 files |
 | `mpv-d3d11-overlay.diff` | Windows | `MPV_RENDER_PARAM_D3D11_OVERLAY_FBO` (`render_d3d11.h`): subtitles and OSD drawn for a size the caller names into a second texture, left out of the picture. 7 files |
+| `mpv-seek-resync.diff` | Windows | The first display-synced frame after a seek or a resume waits for its target time **before** it is drawn, not after: the frame a seek lands on stays until then instead of the next frame being held for about twice its time. 1 file: `video/out/vo.c` |
 
 And three patches to a dependency of the Windows build, applied in this order:
 
@@ -34,6 +35,31 @@ And one patch to libplacebo, on macOS, applied right after its checkout:
 | Patch | Platform | What it changes |
 |---|---|---|
 | `libplacebo-import-driver-props.diff` | macOS | `pl_vulkan_import` reads the device's `VkPhysicalDeviceDriverProperties` into `vk->driver_props`, as `pl_vulkan_create` does. 1 file: `src/vulkan/context.c` |
+
+### `mpv-seek-resync.diff`, why
+
+With `video-sync=display-resample` (the Windows host's default) the first frame after a seek is not
+display-synced and the second one is. mpv queues that second frame about 41 ms before its target time
+and waits for the target in `render_frame` **after** `draw_frame()`. Through `vo_libmpv` the draw is
+what hands the frame to the host, which renders on every refresh without blocking for the target
+time (`MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME` 0) and so shows it at its next refresh: the wait held
+back only the count of the frame's vsyncs. The frame the seek landed on left the screen after 1 to 3
+refreshes and the next one stayed 13 to 18 (240 Hz, 23.976 fps: about twice its time, +25 to 42 ms),
+on the third frame after every seek; mpv's own A/V accounting saw no error. The patch moves that one
+wait before the draw, for that one frame (`sync_target` set: the first display-synced frame after
+one that was not), so the landing frame stays until the target, where the jump hides it. Every
+other frame keeps the old order.
+
+Measured on the Windows test PC (240 Hz, frame-numbered clips captured at the display rate, 17
+seeks per run, arrow keys and the seekbar's exact seek), mpv `412645e6e` unpatched → patched, seeks
+with a frame held at least 1.5 times its time: 1080p 23.976 10 → 0, 1080p 25 15 → 0, 1080p 60
+12 → 0, 23.976 at a 60 Hz cadence 17 → 0, 4K HEVC 0 → 0, paused seeks and bursts 12/22 → 0/22.
+Unchanged: 68 s of steady play (nothing dropped, delayed or mistimed), A/V settling after a seek,
+pause, resume, 1.5× and `video-sync=audio`. Not measured: a real 60/144 Hz or variable-refresh
+display, standalone mpv (whose first frame after a seek would show a few ms later with it).
+
+macOS needs no such patch: its host runs `video-sync=audio`, where no frame is display-synced.
+Drop it when mpv orders the wait before the draw for render-API callers that do not block.
 
 ### `libplacebo-import-driver-props.diff`, why
 

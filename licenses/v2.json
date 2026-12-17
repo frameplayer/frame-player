@@ -435,6 +435,14 @@
       "summary": "Adds MPV_RENDER_PARAM_D3D11_OVERLAY_FBO to the D3D11 render API (include/mpv/render_d3d11.h): subtitles and the OSD are drawn, for a size the host application names, into a second texture and left out of the picture."
     },
     {
+      "file": "mpv-seek-resync.diff",
+      "project": "mpv",
+      "platform": "Windows",
+      "base": "mpv master at 412645e6e2cec228d6f3360e0e88f1f6bcdeddb1, after mpv-d3d11-overlay.diff",
+      "build": "src-skathi/scripts/build-windows-libs.ps1 applies it",
+      "summary": "In video/out/vo.c, the first display-synced frame after a seek or a resume waits for its target time before it is drawn instead of after, so that through the render API, where drawing hands the frame to the host application, the frame a seek lands on stays on screen until that time instead of the next frame being held for about twice its duration."
+    },
+    {
       "file": "ffmpeg-meson-amf.diff",
       "project": "FFmpeg",
       "platform": "Windows",
