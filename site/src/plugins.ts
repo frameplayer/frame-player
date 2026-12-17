@@ -43,13 +43,13 @@ const ENTRY = z
     hash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
     hosts: z.array(z.string()),
     userHosts: z.boolean(),
-    names: z.record(z.string()).optional(),
-    description: z.record(z.string()).optional(),
+    names: z.record(z.string(), z.string()).optional(),
+    description: z.record(z.string(), z.string()).optional(),
     author: z.string().optional(),
     glyph: z.string().regex(/^M[A-Za-z0-9 ,.+-]*$/).max(2048).optional(),
     permissions: z.array(z.enum(['net', 'storage', 'storage.synced', 'secrets', 'player.open', 'playback', 'catalog.open', 'toast', 'image', 'browser'])),
   })
-  .passthrough()
+  .loose()
 
 type Entry = z.infer<typeof ENTRY>
 

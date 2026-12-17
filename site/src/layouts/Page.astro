@@ -74,9 +74,10 @@ const {
 
 /*
   With `build.format: 'file'` a page is rendered as `torrent-streaming.html`,
-  and `Astro.url` says so; the address it is served at has no extension.
+  and `Astro.url` says so; the address it is served at has no extension. The
+  home page is `index.html` since Astro 7, and is served at `/`.
 */
-const canonical = new URL(Astro.url.pathname.replace(/\.html$/, ''), Astro.site)
+const canonical = new URL(Astro.url.pathname.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, ''), Astro.site)
 
 /*
   The same page in the other languages it is written in — every one of them,

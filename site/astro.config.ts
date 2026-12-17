@@ -2,6 +2,7 @@ import { readdir, writeFile } from 'node:fs/promises'
 import type { AstroIntegration } from 'astro'
 import { defineConfig } from 'astro/config'
 import mdx from '@astrojs/mdx'
+import { unified } from '@astrojs/markdown-remark'
 import { DOWNLOAD_PATHS, RELEASES_PAGE, release } from './src/release'
 import { rehypePluginDocs } from './src/plugin-docs-rehype'
 import { DOWNLOAD_TARGETS, type DownloadTargets } from './src/update-source'
@@ -170,9 +171,10 @@ export default defineConfig({
   markdown: {
     /*
       The plugin documentation is the kit's Markdown, written for the repository; this makes its links and tables
-      fit the site, and leaves every other page alone (src/plugin-docs-rehype.ts).
+      fit the site, and leaves every other page alone (src/plugin-docs-rehype.ts). It is a rehype plugin, so the
+      pages go through unified rather than Astro's default processor, which runs none.
     */
-    rehypePlugins: [rehypePluginDocs],
+    processor: unified({ rehypePlugins: [rehypePluginDocs] }),
     /*
       Code in both themes: the colours of each are carried as variables and prose.css picks the set the page is
       in, so a reader who switches the theme does not keep a dark block on a white page.
