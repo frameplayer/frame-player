@@ -149,36 +149,24 @@ jobs:
 
       # --- the native libraries ---------------------------------------------------------------
       # Published once under the hash of what decides them, fetched here (scripts/libs-v2.mjs).
-      # macOS: a set nobody published yet for these sources is built here and published, as
-      # version 1's release does; it is a long build, once. Windows: the set is built, tested and
-      # published by windows-libs-v2.yml (hours), never here, so a missing one stops the release
-      # with the run that will publish it (docs/v2-beta-release.md, "The libraries").
+      # macOS: published by macos-libs-v2.yml on the push that changes it; a set still missing is
+      # built here from source for this release only and not published, so the two workflows never
+      # write the same pair (that one's publish is the only writer). Windows: the set is built,
+      # tested and published by windows-libs-v2.yml (hours), never here, so a missing one stops the
+      # release with the run that will publish it (docs/v2-beta-release.md, "The libraries").
       - name: Native libraries (macOS)
         if: runner.os == 'macOS'
         env:
           FP_LIBS_URL: ${{ vars.R2_PUBLIC_URL_LIBS }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          R2_BUCKET: ${{ vars.R2_BUCKET_LIBS }}
-          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
         run: |
           set -euo pipefail
           name="$(node src-skathi/scripts/libs-v2.mjs key macos)"
           if node src-skathi/scripts/libs-v2.mjs exists macos; then
             node src-skathi/scripts/libs-v2.mjs fetch macos
           else
-            echo "::notice::no published set $name: building it"
-            echo "built \`$name\` from source" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::no published set $name: building it for this release only (macos-libs-v2.yml publishes it)"
+            echo "built \`$name\` from source, not published" >> "$GITHUB_STEP_SUMMARY"
             CI=1 scripts/build-macos-libs-v2.sh
-            out="$RUNNER_TEMP/libs"
-            node src-skathi/scripts/libs-v2.mjs pack macos "$out"
-            command -v aws >/dev/null || brew install -q awscli
-            # The archive first, the checksum second: the fetch refuses an archive without one.
-            aws s3 cp "$out/$name.tar.gz" "s3://$R2_BUCKET/$name.tar.gz" --endpoint-url "$R2_ENDPOINT"
-            aws s3 cp "$out/$name.tar.gz.sha256" "s3://$R2_BUCKET/$name.tar.gz.sha256" --endpoint-url "$R2_ENDPOINT"
           fi
           echo "libraries: \`$name\`" >> "$GITHUB_STEP_SUMMARY"
 
@@ -197,7 +185,7 @@ jobs:
             if [ -n "$run" ]; then
               echo "::error::the Windows set $name is not published; windows-libs-v2.yml publishes it when its run for this commit is green: $run. Re-run this release after it."
             else
-              echo "::error::the Windows set $name is not published and windows-libs-v2.yml has no run for this commit. Start one: gh workflow run windows-libs-v2.yml --ref v2 (docs/v2-beta-release.md, \"The libraries\")."
+              echo "::error::the Windows set $name is not published and windows-libs-v2.yml has no run for this commit. Start one: gh workflow run windows-libs-v2.yml --ref main (docs/v2-beta-release.md, \"The libraries\")."
             fi
             exit 1
           fi

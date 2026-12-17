@@ -1,0 +1,250 @@
+# Version 2's macOS library set (src-skathi/lib + src-skathi/ffmpeg-macos), built, checked and
+# published to the libs bucket before the change that needs it is merged — what windows-libs-v2.yml
+# does for Windows. Its name is a hash of what decides it (src-skathi/scripts/libs-v2.mjs `key
+# macos`: build-macos-libs-v2.sh without its comments, and four patches), so a change to any of them
+# names a set nobody has published, and until somebody does every check and release builds it from
+# source again (an hour or more each).
+#
+#   plan     the set's name for this commit and whether it is published. A published set ends the
+#            run here, on any branch: names are content hashes, so it is the same set.
+#   libs     builds it with scripts/build-macos-libs-v2.sh on the runner the release uses, packs it
+#            as the release would fetch it, keeps it as an artifact, then checks what it does: the
+#            ffmpeg tool makes a clip, and libmpv plays it and a few sources with no window and no
+#            sound (libmpv-smoke.py, Windows' check).
+#   publish  after libs passes, on a push to this repository (main, or a branch the change is on) or
+#            a manual run (there is no pull request trigger, as for Windows: the branch's push is the build): the artifact's name must be this commit's key
+#            and its checksum must match; a set already published is left alone; the archive is
+#            written before its checksum, because the fetch refuses an archive without one.
+#
+# rust-v2.yml and release-v2.yml then fetch it. This is the only workflow that publishes it: the
+# release still builds a set that is missing, for itself only, so the two never write the same pair.
+name: macOS libraries v2
+
+on:
+  push:
+    branches: ['main', 'v2-mac-libs-*', 'v2-libs-*']
+    paths:
+      - 'scripts/build-macos-libs-v2.sh'
+      - 'src-skathi/patches/mpv-vulkan-render-api.diff'
+      - 'src-skathi/patches/mpv-vtsuperres.diff'
+      - 'src-skathi/patches/libplacebo-import-driver-props.diff'
+      - 'src-skathi/patches/ffmpeg-libdav1d-skip-frame.diff'
+      - 'src-skathi/scripts/libs-v2.mjs'
+      - 'src-skathi/scripts/libmpv-smoke.py'
+      - '.github/workflows/macos-libs-v2.yml'
+  workflow_dispatch:
+
+# A newer push to the same branch supersedes a build, never a publish half done: a cancelled run
+# leaves the set unpublished until the next change to its inputs.
+concurrency:
+  group: macos-libs-v2-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FP_LIBS_URL: ${{ vars.R2_PUBLIC_URL_LIBS || 'https://libs.frameplayer.app' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      name: ${{ steps.plan.outputs.name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: What this run does
+        id: plan
+        run: |
+          set -euo pipefail
+          name="$(node src-skathi/scripts/libs-v2.mjs key macos)"
+          rc=0; node src-skathi/scripts/libs-v2.mjs exists macos || rc=$?
+          if [ "$rc" = 0 ]; then
+            build=false
+            echo "\`$name\` is published: nothing to build" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$rc" = 1 ]; then
+            build=true
+            echo "\`$name\` is not published: building it" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::could not ask the libs bucket whether $name is published"; exit 1
+          fi
+          { echo "build=$build"; echo "name=$name"; } >> "$GITHUB_OUTPUT"
+
+  libs:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    # The release's runner (release-v2.yml, osx-arm64), so the set this publishes is the one the
+    # release would have built. The floor is MACOSX_DEPLOYMENT_TARGET in the script, not the runner:
+    # everything is built from source.
+    runs-on: macos-26
+    timeout-minutes: 300
+    env:
+      NAME: ${{ needs.plan.outputs.name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup toolchain
+        uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      - name: Build
+        run: CI=1 scripts/build-macos-libs-v2.sh
+
+      - name: Pack
+        run: |
+          set -euo pipefail
+          key="$(node src-skathi/scripts/libs-v2.mjs key macos)"
+          [ "$key" = "$NAME" ] || { echo "::error::this commit names the set $key, the plan said $NAME"; exit 1; }
+          node src-skathi/scripts/libs-v2.mjs pack macos "$RUNNER_TEMP/set"
+          ls -l "$RUNNER_TEMP/set"
+
+      - name: Keep it
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-libs-set
+          path: ${{ runner.temp }}/set
+          retention-days: 14
+          if-no-files-found: error
+
+      # The tool links the set's own FFmpeg by @rpath, which in the app is beside it; here the set's
+      # lib/ is where those libraries are.
+      - name: ffmpeg makes a clip
+        env:
+          DYLD_FALLBACK_LIBRARY_PATH: ${{ github.workspace }}/src-skathi/lib
+        run: |
+          set -euo pipefail
+          ff="$PWD/src-skathi/ffmpeg-macos/bin/ffmpeg"
+          mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
+          run() { echo "+ ffmpeg $*"; "$ff" -hide_banner -loglevel error -nostdin -y "$@"; }
+          run -f lavfi -i testsrc2=size=320x240:rate=25:duration=5 -f lavfi -i sine=frequency=440:duration=5 \
+            -c:v mpeg4 -g 25 -c:a ac3 -ac 6 -shortest clip.mkv
+          run -i clip.mkv -map 0 -c copy -movflags +faststart -f mp4 copy.mp4
+          run -i clip.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a eac3 -b:a 640k -movflags +faststart -f mp4 eac3.mp4
+          "$ff" -hide_banner -i eac3.mp4 2>&1 | grep -q 'Audio: eac3' || { echo "::error::no E-AC-3 in eac3.mp4"; exit 1; }
+
+      - name: libmpv plays with no window and no sound
+        run: |
+          set -euo pipefail
+          s="$RUNNER_TEMP/smoke"
+          python3 src-skathi/scripts/libmpv-smoke.py "$PWD/src-skathi/lib" "$s/shots" \
+            "$s/clip.mkv" "$s/copy.mp4" "$s/eac3.mp4" \
+            'av://lavfi:color=c=black:s=64x48:r=5:d=1' \
+            'av://lavfi:sine=frequency=220:duration=1,aecho=0.9:0.7:310:0.28,lowpass=f=1200,volume=0.5'
+
+  publish:
+    needs: [plan, libs]
+    if: >-
+      !cancelled()
+      && !github.event.repository.fork
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && needs.plan.outputs.build == 'true'
+      && needs.libs.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: macos-libs-v2-publish
+      cancel-in-progress: false
+    env:
+      NAME: ${{ needs.plan.outputs.name }}
+      FP_LIBS_URL: ${{ vars.R2_PUBLIC_URL_LIBS }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      R2_BUCKET: ${{ vars.R2_BUCKET_LIBS }}
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      HAS_R2: ${{ secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' && secrets.R2_ACCOUNT_ID != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: The set
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-libs-set
+          path: ${{ runner.temp }}/set
+
+      - name: Check it
+        id: check
+        run: |
+          set -euo pipefail
+          key="$(node src-skathi/scripts/libs-v2.mjs key macos)"
+          [ "$key" = "$NAME" ] || { echo "::error::this commit names the set $key, the plan said $NAME"; exit 1; }
+          cd "$RUNNER_TEMP/set"
+          ls -l
+          [ "$(find . -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')" = "$NAME.tar.gz $NAME.tar.gz.sha256 " ] \
+            || { echo "::error::the artifact is not $NAME.tar.gz and its .sha256"; exit 1; }
+          sha256sum -c "$NAME.tar.gz.sha256"
+          tar -tzf "$NAME.tar.gz" > "$RUNNER_TEMP/set.list"
+          grep -qx 'lib/libmpv.dylib' "$RUNNER_TEMP/set.list" || { echo "::error::$NAME.tar.gz has no lib/libmpv.dylib"; exit 1; }
+          [ -n "$FP_LIBS_URL" ] && [ -n "$R2_BUCKET" ] && [ "$HAS_R2" = true ] \
+            || { echo "::error::the libs bucket is not configured (variables R2_PUBLIC_URL_LIBS, R2_BUCKET_LIBS; secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)"; exit 1; }
+          if out="$(aws s3api head-object --bucket "$R2_BUCKET" --key "$NAME.tar.gz.sha256" --endpoint-url "$R2_ENDPOINT" 2>&1)"; then
+            echo "::notice::$NAME is published already: left as it is"
+            echo "\`$NAME\` was published already: nothing uploaded" >> "$GITHUB_STEP_SUMMARY"
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          elif grep -qE '\(404\)|Not Found' <<< "$out"; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::could not tell whether $NAME is published: $out"
+            exit 1
+          fi
+
+      - name: Publish
+        if: steps.check.outputs.upload == 'true'
+        working-directory: ${{ runner.temp }}/set
+        run: |
+          set -euo pipefail
+          # The archive first, the checksum second: the fetch refuses an archive without one, and
+          # `exists` asks for the checksum, so a publish cut short reads as not published. Both writes
+          # are conditional, so this job never replaces an object it has not seen: a pair another
+          # upload (the fallback by hand) is writing stays that upload's.
+          put() { # key, file, condition...: 0 written, 2 the condition failed, 1 anything else
+            local err
+            if err="$(aws s3api put-object --bucket "$R2_BUCKET" --key "$1" --body "$2" "${@:3}" \
+                --endpoint-url "$R2_ENDPOINT" 2>&1 > /dev/null)"; then return 0; fi
+            if grep -qE 'PreconditionFailed|\(412\)' <<< "$err"; then return 2; fi
+            echo "::error::$1: $err"; return 1
+          }
+          sum="$(cut -d' ' -f1 "$NAME.tar.gz.sha256")"
+          rc=0; put "$NAME.tar.gz" "$NAME.tar.gz" --if-none-match '*' || rc=$?
+          if [ "$rc" = 2 ]; then
+            # An archive is there already. With its checksum beside it, somebody published meanwhile:
+            # theirs stands. Without, a publish was cut short: that archive, and only that one (its
+            # ETag), is replaced, unless it is this one already.
+            if aws s3api head-object --bucket "$R2_BUCKET" --key "$NAME.tar.gz.sha256" --endpoint-url "$R2_ENDPOINT" > /dev/null 2>&1; then
+              echo "::notice::$NAME was published by another upload meanwhile: left as it is"
+              exit 0
+            fi
+            etag="$(aws s3api head-object --bucket "$R2_BUCKET" --key "$NAME.tar.gz" --endpoint-url "$R2_ENDPOINT" --query ETag --output text)"
+            aws s3 cp "s3://$R2_BUCKET/$NAME.tar.gz" "$RUNNER_TEMP/orphan.tar.gz" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            if [ "$(sha256sum "$RUNNER_TEMP/orphan.tar.gz" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::notice::an archive with no checksum (a publish cut short) is replaced"
+              put "$NAME.tar.gz" "$NAME.tar.gz" --if-match "$etag" \
+                || { echo "::error::the archive changed while this job looked at it: another upload is publishing $NAME"; exit 1; }
+            fi
+          elif [ "$rc" != 0 ]; then
+            exit 1
+          fi
+          rc=0; put "$NAME.tar.gz.sha256" "$NAME.tar.gz.sha256" --if-none-match '*' || rc=$?
+          if [ "$rc" = 2 ]; then
+            # Another upload wrote its checksum after this job wrote the archive: its own archive was
+            # written over this one's (this job never writes over an archive it has not seen), so the
+            # pair is theirs. The fetch below checks that it holds.
+            echo "::notice::$NAME was published by another upload meanwhile: the fetch below checks the pair"
+            exit 0
+          elif [ "$rc" != 0 ]; then
+            exit 1
+          fi
+          echo "published \`$NAME\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # What rust-v2.yml and the release do with it: download, check the checksum, unpack.
+      - name: Fetch it back
+        run: node src-skathi/scripts/libs-v2.mjs fetch macos

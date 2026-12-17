@@ -111,10 +111,13 @@ cd src-skathi && FFMPEG_DIR=$PWD/ffmpeg-macos LIBCLANG_PATH=/Library/Developer/C
 Windows: `src-skathi/scripts/build-windows.sh` from Git Bash; the rest is in the README ("Build and
 package (Windows)"). The notices cover both generations from the root: `bun run notices:check`.
 `checks.yml`'s `page-v2` job runs the page's gates (Skathi's JS packages come from npm with `bun install`). The host's
-Rust is `rust-v2.yml`: on a push to `v2` or a pull request into it that touches the crate, `cargo clippy
+Rust is `rust-v2.yml`: on a push to `main` or a pull request into it that touches the crate, `cargo clippy
 --locked --all-targets -- -D warnings` and `cargo test --locked` on `windows-2025` and `macos-26`, with the
 library sets fetched as the release fetches them and no secret read. `release-v2.yml` builds without clippy or
 tests; `windows-libs-v2.yml` builds the Windows library set (`scripts/build-windows-libs.ps1`) on a
 `v2-win-ffmpeg*` / `v2-win-libs-*` branch that changes it, runs the same clippy and tests on Windows
 against it (`rust-v2.yml` skips Windows while a set is unpublished), and publishes it to the libs bucket when
-green (on `main` it only builds a set nobody published); the release never builds it.
+green (on `main` it only builds a set nobody published); the release never builds it. `macos-libs-v2.yml` does the
+same for the macOS set (`scripts/build-macos-libs-v2.sh` on `macos-26`, on `main` or a `v2-mac-libs-*` / `v2-libs-*`
+branch, a libmpv and ffmpeg smoke check, then the same publish), so `rust-v2.yml` and the release fetch it instead
+of building it; the release still builds a set that is missing, for itself only, and never publishes it.
