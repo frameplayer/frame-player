@@ -14,6 +14,10 @@
 // No console window for a Windows release build (an installed copy flashed one, and its errors went
 // nowhere). A redirected stderr still works; without one an installed copy logs to a file (velo.rs).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// ld on macOS reports some 350 atoms of the JavaScriptCore, WTF and bmalloc archives Skathi's engine
+// ships prebuilt as "alignment (1) … too small": a property of how those archives were compiled, not
+// of anything linked from here, and rustc turns each into a warning of this crate.
+#![cfg_attr(target_os = "macos", allow(linker_messages))]
 
 mod airplay;
 mod airplay_hls;

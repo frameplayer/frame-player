@@ -24,7 +24,6 @@ extern double fp_now_ms(void);
 extern void *fpui_fs_window(void);
 extern void fpui_edges_probe(void *win, double x, double y);
 
-static BOOL g_on;
 static NSCursor *g_seen;       // what the view registered in the read in progress
 static NSString *g_last = @""; // the last cursor logged
 

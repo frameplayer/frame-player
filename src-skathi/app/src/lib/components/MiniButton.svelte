@@ -179,7 +179,6 @@
     background: transparent;
     color: #fff;
     cursor: pointer;
-    filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.55));
     transition: opacity var(--chrome-fade, 0.25s) ease;
   }
 
@@ -188,6 +187,8 @@
   .mini-play svg {
     width: 44px;
     height: 44px;
+    /* On the mark, not the button: Skathi shades a box only under an opaque fill, and the button has none. */
+    filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.55));
   }
 
   .mini-play:hover {

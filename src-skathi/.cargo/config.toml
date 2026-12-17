@@ -14,3 +14,6 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [env]
 FFMPEG_DIR = { value = "ffmpeg", relative = true }
 LIBCLANG_PATH = { value = "tools", relative = true }
+# The macOS floor, LSMinimumSystemVersion in scripts/bundle-macos.sh, for a cargo command run without
+# build-macos.sh (clippy, tests, a dev build). Read on macOS only.
+MACOSX_DEPLOYMENT_TARGET = "15.0"

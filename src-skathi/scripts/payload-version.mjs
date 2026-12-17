@@ -82,8 +82,11 @@ function publish() {
   const want = asked || own;
   let status;
   try {
-    // bun is a .cmd shim on some Windows installs, which only a shell starts.
-    status = spawnSync('bun', args, { cwd: app, stdio: 'inherit', shell: process.platform === 'win32' }).status;
+    // bun is a .cmd shim on some Windows installs, which only a shell starts. The shell gets one
+    // command line, not a list: Node deprecates arguments beside `shell` (DEP0190), and none of these
+    // holds a space or a quote (BUILD_CONFIG is relative for that reason).
+    const opts = { cwd: app, stdio: 'inherit' };
+    status = (process.platform === 'win32' ? spawnSync(['bun', ...args].join(' '), { ...opts, shell: true }) : spawnSync('bun', args, opts)).status;
   } finally {
     rmSync(built, { force: true });
   }

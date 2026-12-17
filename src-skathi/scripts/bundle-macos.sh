@@ -52,6 +52,8 @@ cp "$here"/lib/*.dylib "$c/Frameworks/"
 # path of a development tree (@executable_path/lib); here its libraries are in Frameworks.
 cp "$here/ffmpeg-macos/bin/ffmpeg" "$c/Helpers/ffmpeg"
 chmod 755 "$c/Helpers/ffmpeg"
+# Its linker signature goes first: install_name_tool warns that it breaks it, and it is signed again below.
+codesign --remove-signature "$c/Helpers/ffmpeg"
 rpaths "$c/Helpers/ffmpeg" | while read -r rp; do
   install_name_tool -delete_rpath "$rp" "$c/Helpers/ffmpeg"
 done

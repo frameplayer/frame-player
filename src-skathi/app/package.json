@@ -6,7 +6,7 @@
     "stage": "node ../scripts/stage.mjs",
     "payload": "node ../scripts/stage.mjs && node ../scripts/payload-version.mjs publish",
     "sk": "sk",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json --diagnostic-sources \"js,svelte\"",
     "check-runes": "node ../../scripts/check-runes.mjs src",
     "check-imports": "node ../../scripts/check-imports.mjs src",
     "css-orphans": "node ../../scripts/css-orphans.mjs src",

@@ -61,7 +61,7 @@
   /* The pill row's own track, holding a field: selected when the value in force
      is the one typed here, as a pill is. */
   .step-custom {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 4px;
     padding: 0 10px;

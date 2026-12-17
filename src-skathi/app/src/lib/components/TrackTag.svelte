@@ -24,7 +24,7 @@
      because the bar's scrim is under it. A shade lighter than the scrim at the
      bottom of the bar, so the plate is a shape and not only its letters. */
   .tag {
-    display: inline-block;
+    display: block;
     height: 12px;
     padding: 0 3px;
     border-radius: 3px;

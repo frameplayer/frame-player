@@ -250,7 +250,7 @@
      inside a button is invalid markup and the inner one stops receiving clicks.
      Its own background carries the state; neither child paints one. */
   .lang-chip {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     border-radius: calc(var(--r1) - 1px);
     background: var(--fill);
