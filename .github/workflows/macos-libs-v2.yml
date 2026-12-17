@@ -12,12 +12,12 @@
 #            ffmpeg tool makes a clip, and libmpv plays it and a few sources with no window and no
 #            sound (libmpv-smoke.py, Windows' check).
 #   publish  after libs passes, on a push to this repository (main, or a branch the change is on) or
-#            a manual run, never for a pull request: the artifact's name must be this commit's key
+#            a manual run (there is no pull request trigger, as for Windows: the branch's push is the build): the artifact's name must be this commit's key
 #            and its checksum must match; a set already published is left alone; the archive is
 #            written before its checksum, because the fetch refuses an archive without one.
 #
-# rust-v2.yml and release-v2.yml then fetch it; the release still builds a set that is missing, as
-# the fallback it was before this workflow.
+# rust-v2.yml and release-v2.yml then fetch it. This is the only workflow that publishes it: the
+# release still builds a set that is missing, for itself only, so the two never write the same pair.
 name: macOS libraries v2
 
 on:
@@ -32,21 +32,13 @@ on:
       - 'src-skathi/scripts/libs-v2.mjs'
       - 'src-skathi/scripts/libmpv-smoke.py'
       - '.github/workflows/macos-libs-v2.yml'
-  pull_request:
-    paths:
-      - 'scripts/build-macos-libs-v2.sh'
-      - 'src-skathi/patches/mpv-vulkan-render-api.diff'
-      - 'src-skathi/patches/mpv-vtsuperres.diff'
-      - 'src-skathi/patches/libplacebo-import-driver-props.diff'
-      - 'src-skathi/patches/ffmpeg-libdav1d-skip-frame.diff'
-      - 'src-skathi/scripts/libs-v2.mjs'
-      - 'src-skathi/scripts/libmpv-smoke.py'
-      - '.github/workflows/macos-libs-v2.yml'
   workflow_dispatch:
 
+# A newer push to the same branch supersedes a build, never a publish half done: a cancelled run
+# leaves the set unpublished until the next change to its inputs.
 concurrency:
   group: macos-libs-v2-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -253,7 +245,6 @@ jobs:
           fi
           echo "published \`$NAME\`" >> "$GITHUB_STEP_SUMMARY"
 
-      # What a release does with it: download, check the checksum, unpack.
       # What rust-v2.yml and the release do with it: download, check the checksum, unpack.
       - name: Fetch it back
         run: node src-skathi/scripts/libs-v2.mjs fetch macos

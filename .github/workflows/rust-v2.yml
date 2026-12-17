@@ -9,7 +9,7 @@
 #     bucket, by the hash of what decides them. No secret is read anywhere in this file, so a pull
 #     request from a fork runs it exactly as one from this repository does.
 #   - a set nobody published yet. macOS: built here from source, as the release would (forty
-#     minutes, once per change to its recipe), and not published — only the release publishes.
+#     minutes, once per change to its recipe), and not published — macos-libs-v2.yml publishes it.
 #     Windows: never built here (hours); windows-libs-v2.yml builds it and runs this same clippy and
 #     these same tests against it, so the job says so and stops green.
 #   - `paths`: a push that touches nothing the crate compiles does not start it.
@@ -17,7 +17,7 @@
 #     `check` and `build` artifacts. No debug info (`CARGO_PROFILE_DEV_DEBUG=0`): nothing here runs
 #     under a debugger, and it is most of the target directory and of the cache.
 #
-# The Rust cache is written only from `v2`, so pull requests read it without replacing it.
+# The Rust cache is written only from `main`, so pull requests read it without replacing it.
 name: Rust v2
 
 on:

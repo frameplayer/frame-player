@@ -120,4 +120,4 @@ against it (`rust-v2.yml` skips Windows while a set is unpublished), and publish
 green (on `main` it only builds a set nobody published); the release never builds it. `macos-libs-v2.yml` does the
 same for the macOS set (`scripts/build-macos-libs-v2.sh` on `macos-26`, on `main` or a `v2-mac-libs-*` / `v2-libs-*`
 branch, a libmpv and ffmpeg smoke check, then the same publish), so `rust-v2.yml` and the release fetch it instead
-of building it; the release still builds a set that is missing, as a fallback.
+of building it; the release still builds a set that is missing, for itself only, and never publishes it.
