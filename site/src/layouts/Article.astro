@@ -29,7 +29,7 @@ const d = entry.data
 const { lang, s, meta, href } = useLocale(Astro)
 const url = new URL(`/${entry.id}`, Astro.site).href
 const home = new URL(href('/'), Astro.site).href
-/* The site's and the application's records are one per site (Page.astro), at
+/* The site's and the application's records are one per site (components/Head.astro), at
    the root whatever the page's language; `home` is where a link goes. */
 const root = new URL('/', Astro.site).href
 

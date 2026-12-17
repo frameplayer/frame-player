@@ -1,0 +1,13 @@
+/*
+  The line icons drawn from the sprite (components/Icons.astro). Its own file so
+  a page that takes none of sections.css, the plugin documentation, still gets
+  it; sections.css imports it at its top, where the rule sat before.
+*/
+.ic {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}

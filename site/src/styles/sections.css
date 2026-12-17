@@ -1,3 +1,5 @@
+@import './icons.css';
+
 /* The closing sections: the grid of smaller features, the call to action, the footer. */
 
 /* ── the rest, as a grid ──────────────────────────────────────────────────── */
@@ -151,17 +153,6 @@
   .foot .made { flex: none; margin: 0 0 0 auto; }
 }
 .foot-theme .theme { margin-left: auto; }
-
-/* ── icons ────────────────────────────────────────────────────────────────── */
-
-.ic {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  flex: none;
-}
 
 /* The licence line sits under the facts, quieter than them: it is an
    obligation, not something a reader came for. */

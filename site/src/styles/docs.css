@@ -1,7 +1,7 @@
-/* The plugin documentation (layouts/Docs.astro): sidebar, page, headings of the page. Over v2.css, as the catalog
-   is: its tokens, its floating nav (Nav2, 52px tall, 14px from the top), its footer. */
+/* The plugin documentation (layouts/Docs.astro): sidebar, page, headings of the page. Over v2-frame.css, as the
+   catalog is: its tokens, its floating nav (Nav2, 52px tall, 14px from the top), its footer. */
 
-/* The accent is the sun's, as in the catalog, not the indigo the tokens carry. Three classes, because v2.css sets
+/* The accent is the sun's, as in the catalog, not the indigo the tokens carry. Three classes, because v2-frame.css sets
    the tokens on `.v2-night` and the order the two sheets arrive in is the bundler's. */
 .v2-night.v2-page.docs-page {
   --acc: rgb(var(--sun-high));
@@ -19,18 +19,33 @@
 /* What a script hides stays hidden, whatever display a class gives it. */
 .docs [hidden] { display: none !important; }
 
-/* What only works with a script: drawn from the first paint when there is one (Page.astro sets `js` in the head),
+/* What only works with a script: drawn from the first paint when there is one (components/Head.astro sets `js`),
    rather than unhidden by the module a frame later, which moved the whole sidebar down and back. */
 :root:not(.js) :is(.docs-find, .docs-copy) { display: none; }
 
-/* Wider than the header's 1200px (`.wrap`, which base.css gives after this file): a reference is read in long
-   lines of code and in tables of three columns. */
+/* Wider than the header's 1200px (`.wrap`, from base.css): a reference is read in long lines of code and in tables
+   of three columns. */
 .docs .docs-grid {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr) 216px;
   gap: 56px;
   align-items: start;
   max-width: 1680px;
+}
+
+/* ── between pages ────────────────────────────────────────────────────────── */
+
+/* A page of the documentation is a document of its own, so following the sidebar loads one. The browser keeps
+   the old page on screen until the new one can paint and then crossfades the article alone: the nav and the
+   sidebar are captured on their own and stand still. Only these pages opt in, so leaving the documentation is
+   an ordinary load. Chromium and Safari; elsewhere the same load with no fade. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
+@media (min-width: 861px) {
+  .docs-page .v2-nav { view-transition-name: docs-nav; }
+  .docs-side { view-transition-name: docs-side; }
 }
 
 /* ── sidebar ──────────────────────────────────────────────────────────────── */
@@ -199,7 +214,7 @@
 .docs .docs-prose td code { overflow-wrap: normal; }
 .docs .docs-prose td:first-child code { white-space: nowrap; }
 .docs .docs-prose td:last-child { min-width: 14em; }
-.docs .docs-prose a { color: var(--acc); text-decoration: underline; text-decoration-color: var(--acc-line); text-underline-offset: 3px; }
+.docs .docs-prose a { color: var(--acc); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--acc-line); text-underline-offset: 3px; }
 .docs .docs-prose a:hover { text-decoration-color: currentColor; }
 
 .code-copy {

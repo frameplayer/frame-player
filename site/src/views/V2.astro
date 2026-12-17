@@ -41,6 +41,7 @@ import { resolve } from 'node:path'
 import { basePath, html, rich, useLocale } from '../i18n/index.ts'
 import { V2_ALT_PATH } from '../i18n/v2-alt.ts'
 import { checkV2MockStrings } from '../i18n/app-v2.ts'
+import '../styles/v2-frame.css'
 import '../styles/v2.css'
 
 /* Once per build: every mock's labels are version 2's (i18n/app-v2.ts). */
@@ -240,7 +241,7 @@ const CELL_ICONS = ['#i-rss', '#i-cast', '#v2-pointer', '#v2-preview', '#i-moon'
             <p class="lede">{b.lede}</p>
           </div>
 
-          {/* The visitor's system first (Page.astro's `data-os`, set before the
+          {/* The visitor's system first (Head.astro's `data-os`, set before the
               first paint), Windows when it is neither or scripts are off; the
               switch only overrides it (stage.ts, initBench). */}
           <div class="v2-bench">

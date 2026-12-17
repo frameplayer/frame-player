@@ -89,7 +89,7 @@ test` (Node's own runner) holds the choice and the rewrite.
 when `latest.json` has a `windows-aarch64` key — a release without that build
 gets no link, and the address itself falls back to the release page. Windows on
 ARM reports x64 in its user agent, so the Windows buttons stay x64 in the HTML
-and the head script (`Page.astro`) swaps their address to `data-arm` only when
+and the head script (`components/Head.astro`) swaps their address to `data-arm` only when
 Chromium's `getHighEntropyValues(['architecture'])` answers `arm`: the text
 does not change, so the late answer moves nothing. Firefox does not answer at
 all, which is why the "Windows on ARM" link always stands in the download
@@ -102,7 +102,7 @@ lights with the name and mark on the right, or the player's Windows bar — mark
 and name on the left, its own minimize / fullscreen / close in the corner
 (`mocks/Caption.astro`, after `TopBar.svelte`). The same goes for the pointer
 and, in the mini player's desktop, the Dock against the taskbar. Both drawings
-are in the HTML, marked `.os-mac` and `.os-win`; the head script in `Page.astro`
+are in the HTML, marked `.os-mac` and `.os-win`; the head script in `Head.astro`
 sets `data-os` before the first paint and base.css hides the other one, so
 nothing swaps in view. Without JS, or on anything that is neither, the Mac
 drawing stands. The pointing hand is the Mac's in both.
@@ -212,7 +212,7 @@ and nothing else. Chinese ships no font at all: its Han characters come from
 the system (PingFang SC, Microsoft YaHei, Noto Sans CJK — the stack is
 `:root:lang(zh)` in `base.css`), with Chinese quotes and the ellipsis taken
 from the same face through `local()`, as the application does. The preload in
-`Page.astro` follows the language too. A new string in a mock is checked
+`components/Head.astro` follows the language too. A new string in a mock is checked
 against the ranges in `player.css`; a character outside them falls back to
 Onest rather than to a missing glyph.
 
@@ -318,6 +318,14 @@ its own box. `layouts/Docs.astro` is the page: a sidebar with a search over ever
 (`/` to reach it), the headings of the page on the right, "Previous" and "Next", a copy button on every block of
 code, "Copy page" (the Markdown twin) and a menu to read it as Markdown or open it in an assistant. It is in
 English only, as the kit is, so its chrome is in `plugin-docs.ts` rather than in the dictionaries.
+
+It wears version 2's frame (`styles/v2-frame.css`: the dark tokens, the floating nav, the footer) and none of
+the landing page's sheets: `Docs.astro` is its own document around `components/Head.astro` rather than a
+`Page.astro`, which keeps the player's mocks and the home page's sections out of every page of it. Following the
+sidebar is an ordinary page load that the browser hides: the pages prefetch each other while the pointer rests on
+a link (speculation rules), and a cross-document view transition crossfades the article while the nav and the
+sidebar stand still. The prefetch is Chromium's, the transition Chromium's and Safari's; elsewhere it is the same
+load, unhidden.
 
 For an agent, each page has its twin at its address plus `.md`, `/plugins/docs/llms-full.txt` is all of them in
 one file, `/llms.txt` lists them in every language, and `/.well-known/agent-skills/index.json` offers the kit's

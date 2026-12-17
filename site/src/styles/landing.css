@@ -1,0 +1,15 @@
+/*
+  The landing page's sheets, in the order the cascade between them was settled in (layouts/Page.astro). One file
+  that imports the rest, so the build inlines them into one module: imported one by one, the sheets the plugin
+  documentation also takes (tokens, base, prose, motion) became a chunk of their own shared with it, and the
+  bundler placed that chunk ahead of the others, which moved rules of equal weight past each other.
+*/
+@import './tokens.css';
+@import './base.css';
+@import './chrome.css';
+@import './player.css';
+@import './mocks.css';
+@import './sections.css';
+@import './prose.css';
+@import './narrow.css';
+@import './motion.css';
