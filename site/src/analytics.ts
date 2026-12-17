@@ -8,11 +8,13 @@
  * blocker's host list from deciding what gets counted, and costs the browser
  * no second connection — the page just arrived over this one.
  *
- * Four events are counted beside the visits, all as `data-rybbit-event`
+ * Five events are counted beside the visits, all as `data-rybbit-event`
  * attributes in the markup, which the script reads on a click, so there is no
  * code of ours to keep: `download` with the installer's `platform` (`windows`,
  * `windows-arm64`, `macos`) and the `place` of the button (`nav`, `hero`,
- * `final`), `brew_copy`, `donate` with the service's `method` (`github`,
+ * `final`), `download_v2` the same for version 2's beta page (`platform`:
+ * `windows`, `windows-portable`, `macos`; `place`: `hero`, `final`, `get` for
+ * the phone's line of links), `brew_copy`, `donate` with the service's `method` (`github`,
  * `patreon`, `tribute`, `cloudtips`, `crypto`) and its `place` on the support
  * page (`main`, `app` for Tribute's Telegram mini app, `alt`), and `support`
  * for the links leading to that page (`place`: `hero`, `footer`). The download
