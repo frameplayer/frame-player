@@ -16,8 +16,12 @@
 .docs { padding-top: var(--nav-h); }
 .docs-main h1 { letter-spacing: -0.035em; }
 
-/* What a script shows: without one (or without a clipboard) it stays hidden, whatever display a class gives it. */
+/* What a script hides stays hidden, whatever display a class gives it. */
 .docs [hidden] { display: none !important; }
+
+/* What only works with a script: drawn from the first paint when there is one (Page.astro sets `js` in the head),
+   rather than unhidden by the module a frame later, which moved the whole sidebar down and back. */
+:root:not(.js) :is(.docs-find, .docs-copy) { display: none; }
 
 /* Wider than the header's 1200px (`.wrap`, which base.css gives after this file): a reference is read in long
    lines of code and in tables of three columns. */

@@ -93,7 +93,7 @@ const schema = [
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
               </a>
             </div>
-            <div class="docs-find" data-find hidden>
+            <div class="docs-find" data-find>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
               <input id="docs-q" type="search" placeholder={UI.search} aria-label={UI.search} autocomplete="off" spellcheck="false" />
               <kbd aria-hidden="true">{UI.searchKey}</kbd>
@@ -131,7 +131,7 @@ const schema = [
           <h1>{title}</h1>
           <p class="lede docs-lede">{page.description}</p>
           <div class="docs-actions">
-            <button class="btn btn-ghost btn-sm" type="button" data-copy-page={docTwin(slug)} data-done={UI.copied} hidden>
+            <button class="btn btn-ghost btn-sm docs-copy" type="button" data-copy-page={docTwin(slug)} data-done={UI.copied}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
               <span>{UI.copyPage}</span>
             </button>

@@ -1,6 +1,7 @@
 /**
  * The plugin documentation's few behaviours (layouts/Docs.astro). Each one is an addition to a page that works
- * without it: the search and the copy buttons are drawn hidden and shown here, the menu is a link to the
+ * without it: the search and Copy page are there only with a script (the `js` class, set in the head before the
+ * first paint, so neither appears a frame late and moves the page), the menu is a link to the
  * sidebar's fragment until this turns it into a toggle, and the headings on the right are links whether or not
  * the one in view is marked.
  */
@@ -60,8 +61,9 @@ function codeCopy(word: string, done: string): void {
 /** The page's Markdown twin onto the clipboard: what a reader hands an assistant. */
 function copyPage(): void {
   const button = document.querySelector<HTMLButtonElement>('[data-copy-page]')
-  if (!button || !navigator.clipboard) return
-  button.hidden = false
+  if (!button) return
+  // Only where the page is not served securely: rare, and then the button goes.
+  if (!navigator.clipboard) return void (button.hidden = true)
   const label = button.querySelector<HTMLElement>('span')!
   button.addEventListener('click', async () => {
     const answer = await fetch(button.dataset.copyPage!, { headers: { Accept: 'text/markdown' } }).catch(() => null)
@@ -112,7 +114,6 @@ function search(none: string): void {
     { label: p.t, page: '', url: p.u, words: p.t.toLowerCase() },
     ...p.h.map(([text, id]) => ({ label: text, page: p.t, url: `${p.u}#${id}`, words: `${text} ${p.t}`.toLowerCase() })),
   ])
-  box.hidden = false
   let at = 0
 
   const draw = () => {
