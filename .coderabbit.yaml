@@ -30,11 +30,9 @@ reviews:
 
   auto_review:
     enabled: true
+    # A draft is reviewed when it is marked ready; wait for that review before
+    # merging.
     drafts: false
-    # Reviewed by default: the default branch. Version 2 is developed on `v2`,
-    # through pull requests too.
-    base_branches:
-      - v2
 
   path_filters:
     - "!**/bun.lock"
@@ -42,6 +40,7 @@ reviews:
     - "!**/go.sum"
     # Built by `set-version release` from changesets that were already reviewed.
     - "!changelog/**"
+    - "!changelog-v2/**"
     - "!src-tauri/gen/**"
     - "!src-tauri/icons/**"
     - "!site/dist/**"
@@ -56,10 +55,15 @@ reviews:
         Each area's rules are in `.claude/rules/<chapter>.md` (the short form)
         and `docs/rules/<chapter>.md` (the whole rule); the "Layout" table of
         `CLAUDE.md` maps paths to chapters. Review a change against its chapter.
-    - path: "src/lib/**/*.{ts,svelte}"
+        Two generations live side by side: version 1 in `src/` + `src-tauri/`,
+        version 2 in `src-skathi/`. A file name can exist in both; know which
+        one a change is in. A fix in one is not expected in the other.
+    - path: "{src/lib,src-skathi/app/src/lib}/**/*.{ts,svelte}"
       instructions: |
         User-facing strings go only through `t('key')`; a new key needs `ru`,
-        `en` and `zh` in `src/lib/i18n/`. Nothing a viewer reads is glued
+        `en` and `zh` in the dictionaries of its own generation:
+        `src/lib/i18n/` for version 1, `src-skathi/app/src/lib/i18n/` for
+        version 2. Nothing a viewer reads is glued
         together in code (lists via `joinList`, label + value via one key with a
         placeholder). Hotkeys match on `e.code` and live in `ACTIONS` in
         `keys.svelte.ts`. Svelte 5 runes: no `$effect` at a `.svelte.ts` top level.
@@ -83,9 +87,9 @@ reviews:
         On macOS a file descriptor is a hard budget and running out does not
         fail loudly: flag anything that opens files or sockets per piece, per
         peer or per torrent without a bound. See `.claude/rules/torrents-core.md`.
-    - path: "src-tauri/**/*.rs"
+    - path: "src-tauri/src/**/*.rs"
       instructions: |
-        CI runs `cargo clippy --all-targets -- -D warnings` on Windows and macOS;
+        Version 1's crate. CI runs `cargo clippy --all-targets -- -D warnings` on Windows and macOS;
         a lint is fixed or disabled on purpose in `[lints.clippy]`, never left as
         a warning. Code behind `cfg(windows)` is not compiled on a Mac.
     - path: "src/**/*.{css,svelte}"
@@ -93,12 +97,49 @@ reviews:
         The window is transparent: an element that paints nothing shows the
         desktop. A bar's gradient tail must not be part of its hit area. Form
         controls get `font-family: inherit`. See `.claude/rules/css.md`.
-    - path: ".changeset/*.md"
+    - path: "{.changeset,.changeset-v2}/*.md"
       instructions: |
         Written for people who use the player: English, what changed for them,
         no names from the code. A headline line, then one paragraph. A fix to
         something not yet released edits that change's own pending changeset
-        rather than adding a new one.
+        rather than adding a new one. `.changeset/` is version 1's notes,
+        `.changeset-v2/` version 2's: a change goes into its own generation's.
+    - path: "src-skathi/**"
+      instructions: |
+        Version 2 (see `.claude/rules/v2-host.md`). Nothing under `src-skathi/`
+        reads a file of `src/` or `src-tauri/` at build, stage or package time:
+        no `#[path]` out of the crate, no `../src`, no icon or resource taken
+        from version 1. A copied module is version 2's own and its header says
+        what differs. A viewer-visible change needs a `.changeset-v2/` entry.
+    - path: "src-skathi/app/src/{lib,routes}/**"
+      instructions: |
+        Version 2's page reaches the host only through `app/src/host/` (the
+        typed `$host/*` modules): never `native:*`, `skathi:*`, a Tauri package
+        or a command name in a string. A missing host feature is declared in
+        `host/unavailable.ts`, never answered ad hoc. The platform comes from
+        `host/platform`, never the user agent. No colour written in a
+        component (tokens in `app.css`), no tabular digits, no viewport units,
+        no box read from script while the window is resized by hand.
+    - path: "src-skathi/app/src/host/**"
+      instructions: |
+        The host layer: one typed function per call, typed by what the host
+        answers; what it fakes is marked; a call that waits is started and
+        answered with an event. See `.claude/rules/v2-host.md`.
+    - path: "src-skathi/src/**/*.rs"
+      instructions: |
+        Version 2's host crate. CI (`rust-v2.yml`) runs clippy with
+        `-D warnings`. A Skathi module function holds the page's thread: work
+        that waits belongs in a `#[task]`. No test or development run speaks to
+        a device on the network (fakes in `cast/fake.rs`, `dlna/fake.rs`).
+    - path: "src-skathi/{src/plugins,app/src/lib/plugins,plugin-kit}/**"
+      instructions: |
+        Plugins run somebody else's code (see `.claude/rules/v2-plugins.md`).
+        Nothing in the player is written for a particular plugin. Every wait on
+        a plugin has an end; what a plugin names and the player fetches goes
+        through the gate; a plugin never names an mpv option; a plugin's film
+        is recorded under a `plugin://` reference, never its address; network
+        access to private addresses only where the viewer allowed it. Treat a
+        change here as security-sensitive.
     - path: "README*.md"
       instructions: |
         `README.md`, `README.ru.md` and `README.zh-CN.md` are one document: a
