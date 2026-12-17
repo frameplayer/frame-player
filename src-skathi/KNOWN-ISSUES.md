@@ -4756,3 +4756,17 @@ hold (aspect 0.5625, minimum 480x853), no move.
 file whose sample aspect ratio only the bitstream carries (H.264 in MP4 without a `pasp` box): the header says 1:1
 there and the picture's fit corrects it, as every open did before; a network share or a sleeping disk past the
 120 ms wait.
+
+## 116. A dark band at the far edge of a scroll fade (both systems)
+
+**Seen** in the settings (the menu's and the page's fade at their foot and head): the fade was darker where it ended
+than nearer the edge it covered, as if a shadow ran along it (the owner, 2026-12-17).
+
+**Cause.** Skathi 0.13.0 mixes a gradient's stops without premultiplying them (`mix()` of the two stops' RGBA in
+`shaders.metal`, the same on Windows). `ScrollFade` ramped the sheet's colour to `transparent`, which is transparent
+black, so the last stretch passed through grey at a falling alpha: a dark band on a light-enough surface. Fixed
+upstream in argon-chat/skathi#557 (2026-12-16, `css_pair` premultiplies), after the 0.13.0 release.
+
+**Changed** (`app/src/lib/components/ScrollFade.svelte`). The paint is one solid colour, the sheet's or the box's
+`--fade-fill`, and a `mask-image` of black at falling alpha says how much of it shows: a mask reads only the alpha,
+which mixes the same premultiplied or not. Stops in per cent (68). It stays right after the pin moves past #557.
