@@ -3,6 +3,16 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.3 (2026-12-17)
+
+### New
+
+- **Developer mode for plugins: `bun run dev` shows up in the player by itself.** Switch on Settings → Plugins → Developer mode once, and the player picks up every `bun run dev` on the computer: it asks once whether to run the plugin from its folder, then loads each new build by itself, redrawing an open section in place. No more pointing the player at `dist/plugin` and switching the plugin off and on after a change. `fp-plugin dev --no-link` keeps a build to itself.
+
+### Improvements and fixes
+
+- **The kit carries its changelog.** The package now includes `CHANGELOG.md`, with what each version of the kit changed.
+
 ## 0.1.0-beta.2 (2026-12-17)
 
 ### New
