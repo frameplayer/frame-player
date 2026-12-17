@@ -96,6 +96,15 @@ function menu(): void {
   matchMedia('(max-width: 860px)').addEventListener('change', (e) => {
     if (!e.matches) set(false)
   })
+  // An address ending in #docs-nav opens the sheet as the class does: with a script the `:target` rule is off
+  // (docs.css), so the fragment is turned into the state this closes, and taken out of the address.
+  const fromFragment = () => {
+    if (location.hash !== '#docs-nav') return
+    history.replaceState(history.state, '', location.pathname + location.search)
+    if (matchMedia('(max-width: 860px)').matches) set(true)
+  }
+  fromFragment()
+  addEventListener('hashchange', fromFragment)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && side.classList.contains('open')) set(false)
   })
@@ -120,7 +129,8 @@ function search(none: string): void {
     const q = input.value.trim().toLowerCase()
     nav.hidden = q !== ''
     hits.hidden = q === ''
-    if (!q) return
+    // An empty field leaves no hits behind for Enter to follow.
+    if (!q) return hits.replaceChildren()
     const terms = q.split(/\s+/)
     const found = rows.filter((r) => terms.every((t) => r.words.includes(t))).slice(0, 12)
     at = 0
@@ -157,7 +167,7 @@ function search(none: string): void {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') (e.preventDefault(), move(1))
     else if (e.key === 'ArrowUp') (e.preventDefault(), move(-1))
-    else if (e.key === 'Enter') hits.querySelectorAll('a')[at]?.click()
+    else if (e.key === 'Enter' && input.value.trim()) hits.querySelectorAll('a')[at]?.click()
     else if (e.key === 'Escape') ((input.value = ''), draw(), input.blur())
   })
   document.addEventListener('keydown', (e) => {

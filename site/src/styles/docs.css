@@ -161,10 +161,11 @@
 .docs-more summary::-webkit-details-marker { display: none; }
 .docs-more[open] summary svg { transform: rotate(180deg); }
 
+/* The menu is the row's last button, so it opens leftward over the row: on a phone it stays inside the screen. */
 .docs-pop {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 20;
   min-width: 250px;
   padding: 6px;
@@ -265,7 +266,9 @@
     display: none;
   }
 
-  .docs-side.open, .docs-side:target { display: block; }
+  /* `:target` only without a script, which keeps the state in the class (scripts/docs.ts) so Close and Escape
+     reach it. */
+  .docs-side.open, :root:not(.js) .docs-side:target { display: block; }
   .docs-close { display: grid; }
   .docs-side-in { padding-top: 20px; }
   .docs-main { padding-top: 24px; }
