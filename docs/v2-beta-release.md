@@ -497,7 +497,11 @@ Where it differs from "CI" above:
   the job downloads when it is missing.
 - **The libraries** are published once under the hash of what decides them, in the libs bucket beside
   version 1's sets (`scripts/libs-v2.mjs`, names `v2-macos-arm64-<hash>` and `v2-win-x64-<hash>`). A
-  macOS set nobody published is built by the release and published, as version 1's release does. The
+  macOS set is built, checked and published by `macos-libs-v2.yml` on a push that changes its inputs
+  (on `main` or on a `v2-mac-libs-*` / `v2-libs-*` branch, before the change is merged; never for a pull
+  request): `scripts/build-macos-libs-v2.sh` on `macos-26`, the set's `ffmpeg` making a clip and libmpv
+  playing it with no window and no sound (`libmpv-smoke.py`), then the same publish as Windows'. A set
+  still missing at release time is built by the release and published, the fallback it was before. The
   Windows set is built by its own workflow, `windows-libs-v2.yml` (`src-skathi/scripts/build-windows-libs.ps1`
   over the recipe and pins in `src-skathi/patches/windows-libmpv.txt` and `windows/libs.lock`): libmpv-2.dll,
   FFmpeg as DLLs beside it with `ffmpeg.exe`, and the FFmpeg SDK the thumbnail decoder compiles against,

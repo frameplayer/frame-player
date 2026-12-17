@@ -197,7 +197,7 @@ jobs:
             if [ -n "$run" ]; then
               echo "::error::the Windows set $name is not published; windows-libs-v2.yml publishes it when its run for this commit is green: $run. Re-run this release after it."
             else
-              echo "::error::the Windows set $name is not published and windows-libs-v2.yml has no run for this commit. Start one: gh workflow run windows-libs-v2.yml --ref v2 (docs/v2-beta-release.md, \"The libraries\")."
+              echo "::error::the Windows set $name is not published and windows-libs-v2.yml has no run for this commit. Start one: gh workflow run windows-libs-v2.yml --ref main (docs/v2-beta-release.md, \"The libraries\")."
             fi
             exit 1
           fi
