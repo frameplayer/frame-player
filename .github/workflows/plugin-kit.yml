@@ -69,6 +69,15 @@ jobs:
           if [[ "$version" == *-* ]]; then pre="${version#*-}"; tag="${pre%%.*}"; fi
           { echo "version=$version"; echo "tag=$tag"; echo "wanted=${wanted# }"; } >> "$GITHUB_OUTPUT"
 
+      # The release's record: a version raised by hand, or files no changeset names, are refused here as in
+      # the page's gates, which this workflow does not wait for (src-skathi/scripts/set-version.mjs).
+      - name: The kit's release record
+        if: steps.wanted.outputs.wanted != ''
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          node src-skathi/scripts/set-version.mjs check
+
       - name: The kit's tests
         if: steps.wanted.outputs.wanted != ''
         working-directory: src-skathi/plugin-kit

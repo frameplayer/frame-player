@@ -18,14 +18,15 @@
 # contract with one signature.
 name: Checks
 
-# The plugin catalog (plugins/) is checked by plugins.yml alone: an entry is data about somebody
-# else's release, and nothing in it can break the player's gates.
+# The plugin catalog's entries (plugins/) are checked by plugins.yml alone: an entry is data about
+# somebody else's release, and nothing in it can break the player's gates. Its tool and schema are
+# published inside the plugin kit, so a change to them runs the gates (version 2's release check).
 on:
   push:
     branches: [main]
-    paths-ignore: ['plugins/**']
+    paths: ['**', '!plugins/**', 'plugins/tools/**', 'plugins/schema/**']
   pull_request:
-    paths-ignore: ['plugins/**']
+    paths: ['**', '!plugins/**', 'plugins/tools/**', 'plugins/schema/**']
 
 jobs:
   gates:

@@ -685,7 +685,12 @@ as the packages (`vpk pack --releaseNotes`) and the GitHub release carry them:
 the summary as a lead, then the sections, without the frontmatter, which the
 player would otherwise show as it is (2.0.0-beta.85 and .86 were packed with
 it, so the player's `parseReleaseNotes` also reads past a leading `---`
-block). The format is `.changeset/README.md`'s, unchanged. Version 1's
+block). The format is `.changeset/README.md`'s, with one addition: a changeset may also name the plugin kit
+(`"@frameplayer/plugin"`, `.changeset-v2/README.md`). `src-skathi/scripts/set-version.mjs release`
+(`bun run set-version-v2 release`) writes the release: the next beta in `src-skathi/VERSION` and its notes from
+the player's changesets, and, when one names the kit, the kit's next version in its three packages and its
+`CHANGELOG.md`; its `check` is a gate of `src-skathi/app` and fails on a change to the kit's published files that
+no changeset names (`plugin-kit/release.json` keeps their hash at the last release). Version 1's
 `.changeset/` files that arrive through merges are ignored by v2's tooling. A
 version 1 fix that v2 viewers will notice gets its own v2 changeset. After a successful
 v2 release, `release-v2.yml` **copies** `changelog-v2/<version>.md` to `main`

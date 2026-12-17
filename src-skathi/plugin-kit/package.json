@@ -50,7 +50,8 @@
     "REFERENCE.md",
     "docs",
     "AGENTS.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "generate": "bun scripts/generate.mjs && bun scripts/api-doc.mjs",

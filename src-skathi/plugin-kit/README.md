@@ -40,13 +40,18 @@ packages `bun create` runs, `@frameplayer/create-plugin` and `create-frameplayer
 
 ### Publishing the kit
 
-`.github/workflows/plugin-kit.yml` publishes the kit and the two create packages when a push to `v2` or `main`
-brings a version npm does not have: raise `version` in `package.json` and in both `create/*/package.json`, with
-each create package's dependency on the kit (`test/create.test.mjs` holds the four to one). A version like
-`0.2.0-beta.1` goes to the dist-tag `beta`, one without a pre-release part to `latest`; the create packages always
-go to `latest`, since `bun create` asks for it and each pins its kit exactly. Before packing, the workflow runs
-`scripts/stage-package.mjs`, which puts the catalog's tool beside the kit (`catalog/`, for `fp-plugin catalog`)
-with the commit it is published from, and builds a plugin made by `create` against the packed kit.
+`.github/workflows/plugin-kit.yml` publishes the kit and the two create packages when a push to `main` brings a
+version npm does not have. The version is not raised by hand: a change to the kit gets a changeset in
+`.changeset-v2/` that names `"@frameplayer/plugin"` (`patch`, `minor`, or `none` for a change not worth a version;
+`.changeset-v2/README.md`), and version 2's release (`bun run set-version-v2 release` at the repository root)
+raises `version` here and in both `create/*/package.json`, with each create package's dependency on the kit
+(`test/create.test.mjs` holds the four to one), and writes `CHANGELOG.md`. `release.json` keeps a hash of the
+package's files at the last release, and `set-version-v2 check` (a gate of `src-skathi/app`) fails on a change
+to them that no pending changeset names. A version like `0.2.0-beta.1` goes to the dist-tag `beta`, one without
+a pre-release part to `latest`; the create packages always go to `latest`, since `bun create` asks for it and
+each pins its kit exactly. Before packing, the workflow runs `scripts/stage-package.mjs`, which puts the
+catalog's tool beside the kit (`catalog/`, for `fp-plugin catalog`) with the commit it is published from, and
+builds a plugin made by `create` against the packed kit.
 
 It publishes with npm's trusted publishing, so no npm token is kept. Trusted publishing cannot create a package,
 so each package's **first** version goes up another way, once:
