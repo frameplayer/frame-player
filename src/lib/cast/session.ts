@@ -6,7 +6,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
-import { setProperty } from 'tauri-plugin-libmpv-api';
+import { getProperty, setProperty } from 'tauri-plugin-libmpv-api';
 
 import {
   airplayMode,
@@ -19,20 +19,42 @@ import {
 } from '../airplay-choice';
 import { isPrivatePath } from '../history.svelte';
 import { t } from '../i18n.svelte';
-import { showOsd } from '../osd.svelte';
-import { isNetworkSource, player } from '../player.svelte';
+import { osd, showOsd } from '../osd.svelte';
+import { isNetworkSource, player, soundOnly } from '../player.svelte';
 import { suspendThumbs } from '../thumbs.svelte';
 import { IS_MAC } from '../platform';
 import { neighbour, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
-import { airplayFallback, airplayNeedsCopy, airplaySelection, prepareAirPlayCopy, prepareAirPlayHls } from './airplay';
+import { admit, stillCurrent, titleFromRead, type Admitted } from './admission';
+import {
+  airplayFallback,
+  airplayNeedsCopy,
+  airplaySelection,
+  forgetRendition,
+  prepareAirPlayCopy,
+  prepareAirPlayHls,
+} from './airplay';
 import { transportCommand } from './controls';
 import { deviceKind, dlnaRefused, extensionOf, mimeAdvertised, refusedKey, transportFor } from './devices';
 import { endCast, stopPoll } from './handback';
 import { airplayVerdict, castVerdict, resolveCastSource } from './ladder';
 import { castMode } from './prefs';
-import { dlnaSubtitle, hlsVariant, prepareForCast, prepareHls, selectedAudioParams } from './prepare';
+import { dlnaSubtitle, hlsVariant, prepareForCast, prepareHls, prepareSound, selectedAudioParams } from './prepare';
 import { noteSession } from './record';
-import { AIRPLAY_DEVICE, cast, session, type Anchor, type CastStatusMsg, type TvDevice, type Transport } from './state.svelte';
+import {
+  AIRPLAY_DEVICE,
+  cast,
+  holdLoad,
+  nextLoad,
+  copyIsPrivate,
+  discardPrepared,
+  recordPrepared,
+  session,
+  type AirPlayHlsIds,
+  type Anchor,
+  type CastStatusMsg,
+  type TvDevice,
+  type Transport,
+} from './state.svelte';
 
 /// The TV never fetched a byte this long after the LOAD was accepted: the
 /// command channel works and the media channel does not, which is the firewall
@@ -42,6 +64,51 @@ const FETCH_TIMEOUT_MS = 8000;
 const POLL_MS = 500;
 
 let sawPlayback = false;
+
+/**
+ * Admit the file mpv holds now — its number and its private flag — before any
+ * wait, and read its title from mpv itself, bracketed by its path, so a title
+ * that arrives belongs to that file and no other (admission.ts).
+ */
+async function admitCurrent(): Promise<Admitted | null> {
+  const path = player.filePath;
+  if (!path) return null;
+  const a = admit(nextLoad(), path, isPrivatePath(path));
+  if (a.hidden) cast.veiled = true;
+  if (!a.hidden) {
+    const before = await getProperty('path', 'string').catch(() => null);
+    const title = await getProperty('media-title', 'string').catch(() => null);
+    const after = await getProperty('path', 'string').catch(() => null);
+    a.title = titleFromRead(a, before, title, after);
+  }
+  return a;
+}
+
+/// Whether the load may still send anything — checked after every wait.
+function current(a: Admitted): boolean {
+  return stillCurrent(a, session.loadSeq, player.filePath);
+}
+
+/// The resolved source (a torrent's file on disk, say) is under a private root
+/// too: the load becomes private. Never the other way.
+function harden(a: Admitted, src: string) {
+  if (isPrivatePath(src)) {
+    a.hidden = true;
+    a.title = null;
+    cast.veiled = true;
+  }
+}
+
+/**
+ * A load that went stale while it waited. A newer load, or the end of the
+ * session, has already said what happens next; a load that is still the newest
+ * but whose file mpv has left ends the session, because what it was about to
+ * hand over is not what the window shows any more.
+ */
+async function abandon(a: Admitted): Promise<false> {
+  if (a.seq === session.loadSeq) await endCast({ osd: t('cast.stopped'), resumeLocal: false });
+  return false;
+}
 
 /**
  * Connect to a device and hand it the current file.
@@ -59,11 +126,14 @@ export async function castCurrentFile(
   // transport that keeps refusing would ping-pong.
   if (!keep && !opts.forceTransport) fellBack = false;
   if (device.airplay) return castOverAirPlay(null, keep);
+  // Privacy and the title are bound to this file now, before the first wait.
+  const a = await admitCurrent();
+  if (!a) return false;
+  if (!current(a)) return abandon(a);
   session.currentDevice = device;
   cast.kind = deviceKind(device);
-  const path = player.filePath;
-  if (!path) return false;
-  const resolved = await resolveCastSource(path);
+  const resolved = await resolveCastSource(a.path);
+  if (!current(a)) return abandon(a);
   if ('refuse' in resolved) {
     showOsd(resolved.refuse);
     return false;
@@ -72,12 +142,18 @@ export async function castCurrentFile(
   // and it is not a choice: nothing can be prepared from bytes that have not
   // arrived, and the segmenter would cost the release its codecs even if it
   // could. So it is DLNA or an honest refusal.
-  if ('stream' in resolved) return castTorrentStream(device, resolved.stream, keep);
+  if ('stream' in resolved) {
+    // Still downloading, but its folder may be a private one all the same.
+    if (resolved.stream.local) harden(a, resolved.stream.local);
+    return castTorrentStream(device, resolved.stream, a, keep);
+  }
   const src = resolved.src;
+  harden(a, src);
   const transport = opts.forceTransport ?? transportFor(device, src);
-  if (transport === 'dlna') return castOverDlna(device, src, keep);
+  if (transport === 'dlna') return castOverDlna(device, src, a, keep);
 
   const verdict = await castVerdict(src);
+  if (!current(a)) return abandon(a);
   if (verdict.kind === 'refuse') {
     showOsd(verdict.reason);
     return false;
@@ -92,6 +168,7 @@ export async function castCurrentFile(
       showOsd(t('cast.err_unreachable'));
       return false;
     }
+    if (!current(a)) return abandon(a);
     // Only on a fresh session: following the queue happens with the local
     // player already paused, so reading it here would record "was paused" and
     // the handback at the end would leave the film standing still.
@@ -111,37 +188,58 @@ export async function castCurrentFile(
   // through it. The casting screen stays down during 'preparing' for the same
   // reason (the page gates on it).
   session.castSrcPath = src;
-  const hidden = isPrivatePath(src);
+  const hidden = a.hidden;
   const mode = castMode();
   // In HLS mode everything goes through the segmenter, direct-play files
   // included — the mode is the transport, and half its purpose today is
   // letting the receiver's HLS behavior be tested with known-good files.
   session.sessionHls = mode === 'hls' ? await hlsVariant() : null;
+  if (!current(a)) return abandon(a);
   let castPath = src;
-  if (session.sessionHls || verdict.kind === 'prepare') {
+  // A sound file's plan is read again for the track that goes now: the viewer may have picked
+  // another while the connection was being made, and the copy has to be of the track it describes.
+  const plan = soundOnly(player) ? await castVerdict(src) : verdict;
+  if (!current(a)) return abandon(a);
+  const sound = plan.kind === 'prepare' ? plan.sound : undefined;
+  // The mode the copy is made in, not one a newer load may install while it is made.
+  const progressive = !session.sessionHls;
+  if (session.sessionHls || plan.kind === 'prepare') {
     cast.state = 'preparing';
     try {
-      const { audioIndex, channels } = await selectedAudioParams();
-      castPath = session.sessionHls
-        ? await prepareHls(src, verdict.transcodeAudio, audioIndex, channels, session.sessionHls === 'fmp4')
-        : await prepareForCast(src, verdict.transcodeAudio, audioIndex, channels);
+      // A sound copy is of the track its plan was made for, with nothing awaited in between.
+      if (sound && !session.sessionHls) castPath = await prepareSound(src, sound, plan.kind === 'prepare' ? plan.track : undefined);
+      else {
+        const { audioIndex, channels } = await selectedAudioParams();
+        if (!current(a)) return abandon(a);
+        castPath = session.sessionHls
+          ? await prepareHls(src, verdict.transcodeAudio, audioIndex, channels, session.sessionHls === 'fmp4')
+          : await prepareForCast(src, verdict.transcodeAudio, audioIndex, channels);
+      }
     } catch (e) {
       console.warn('cast prepare failed:', e);
-      // Canceled by an endCast from elsewhere — that path already spoke.
-      if (cast.active) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
+      // Canceled by an endCast from elsewhere — that path already spoke; and a load the queue has
+      // moved past does not end the one that replaced it.
+      if (cast.active && current(a)) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
       return false;
     }
-    if (!cast.active) return false;
-    if (!session.sessionHls) {
-      session.preparedPath = castPath;
-      session.preparedHidden = hidden;
+    if (!cast.active) {
+      // The session ended while the copy was being made: nothing will forget it but this.
+      if (progressive && castPath !== src) discardPrepared(castPath, hidden);
+      return false;
     }
+    if (!current(a)) {
+      // A newer load owns the session's record now: this copy is let go, not recorded over it.
+      if (progressive && castPath !== src) discardPrepared(castPath, hidden);
+      return abandon(a);
+    }
+    if (progressive) recordPrepared(castPath, hidden);
   }
 
   // The remote takes over: local playback stands down but keeps the file, so
   // tracks, chapters, duration and the storyboard keep feeding the UI and the
   // handback is a seek rather than a reopen.
   await setProperty('pause', true).catch(() => {});
+  if (!current(a)) return abandon(a);
   cast.state = 'loading';
   cast.time = player.timePos;
   session.loadStartedAt = Date.now();
@@ -150,16 +248,18 @@ export async function castCurrentFile(
     await invoke('cast_load', {
       path: castPath,
       position: player.timePos,
-      title: hidden ? null : player.displayTitle,
-      hidden,
+      title: a.title,
+      hidden: copyIsPrivate(castPath, hidden),
       hls: session.sessionHls,
     });
   } catch (e) {
     console.warn('cast_load failed:', e);
-    await endCast({ osd: t('cast.err_load'), resumeLocal: true });
+    if (a.seq === session.loadSeq) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
     return false;
   }
+  if (a.seq !== session.loadSeq) return false;
 
+  holdLoad(a);
   startPoll();
   return true;
 }
@@ -192,6 +292,7 @@ const STREAM_LEAD_TIMEOUT_MS = 45_000;
 async function castTorrentStream(
   device: TvDevice,
   stream: { infoHash: string; index: number; name: string; ext: string },
+  a: Admitted,
   keep = false,
 ): Promise<boolean> {
   // Two ways in, and neither is a preference. A renderer that lists the
@@ -203,6 +304,7 @@ async function castTorrentStream(
   const dlnaTakes = rendererMime !== null;
   const castTakes =
     !dlnaTakes && !!device.cast && (await castVerdict(stream.name)).kind === 'direct';
+  if (!current(a)) return abandon(a);
   if (!dlnaTakes && !castTakes) {
     showOsd(renderer ? t('cast.stream_format', { what: stream.ext || '?' }) : t('cast.stream_needs_dlna'));
     return false;
@@ -219,6 +321,7 @@ async function castTorrentStream(
       infoHash: stream.infoHash,
       index: stream.index,
     }).catch(() => null);
+    if (!current(a)) return abandon(a);
     const done = status?.file_done ?? 0;
     if (status?.file_size) fileSize = status.file_size;
     const target = Math.min(STREAM_LEAD_BYTES, status?.file_size ?? STREAM_LEAD_BYTES);
@@ -242,9 +345,12 @@ async function castTorrentStream(
       showOsd(t('cast.err_unreachable'));
       return false;
     }
+    if (!current(a)) return abandon(a);
     session.resumeUnpaused = !player.paused;
   }
-  const hidden = isPrivatePath(player.filePath ?? '');
+  // Decided when the load was admitted, not after the lead and the connect —
+  // by then the queue may have moved on.
+  const hidden = a.hidden;
   let url: string;
   try {
     url = await invoke<string>('cast_serve_torrent', {
@@ -259,6 +365,7 @@ async function castTorrentStream(
     showOsd(t('cast.err_load'));
     return false;
   }
+  if (!current(a)) return abandon(a);
 
   cast.transport = dlnaTakes ? 'dlna' : 'cast';
   suspendThumbs(true);
@@ -272,6 +379,7 @@ async function castTorrentStream(
   session.sessionHls = null;
 
   await setProperty('pause', true).catch(() => {});
+  if (!current(a)) return abandon(a);
   session.loadStartedAt = Date.now();
   session.dlnaSubPath = dlnaTakes ? dlnaSubtitle() : null;
   try {
@@ -280,7 +388,8 @@ async function castTorrentStream(
         subtitle: session.dlnaSubPath,
         url,
         position: player.timePos,
-        title: hidden ? null : player.displayTitle,
+        title: a.title,
+        hidden,
         duration: player.duration,
         // The renderer's own spelling, which is why `dlnaTakes` is true at all.
         // Rust negotiates again against the same Sink list, so this is the
@@ -295,14 +404,17 @@ async function castTorrentStream(
         url,
         name: stream.name,
         position: player.timePos,
-        title: hidden ? null : player.displayTitle,
+        title: a.title,
+        hidden,
       });
     }
   } catch (e) {
     console.warn('stream load failed:', e);
-    await endCast({ osd: t('cast.err_load'), resumeLocal: true });
+    if (a.seq === session.loadSeq) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
     return false;
   }
+  if (a.seq !== session.loadSeq) return false;
+  holdLoad(a);
   startPoll();
   return true;
 }
@@ -316,7 +428,7 @@ async function castTorrentStream(
  * Main-10 HDR10 MKV with E-AC-3 5.1 plays, seeks (the TV reads the MKV's own
  * cues and range-requests the offset itself) and keeps its surround.
  */
-async function castOverDlna(device: TvDevice, src: string, keep = false): Promise<boolean> {
+async function castOverDlna(device: TvDevice, src: string, a: Admitted, keep = false): Promise<boolean> {
   const renderer = device.dlna;
   if (!renderer) return false;
   if (isNetworkSource(src)) {
@@ -333,6 +445,7 @@ async function castOverDlna(device: TvDevice, src: string, keep = false): Promis
       showOsd(t('cast.err_unreachable'));
       return false;
     }
+    if (!current(a)) return abandon(a);
     session.resumeUnpaused = !player.paused;
   }
 
@@ -348,22 +461,26 @@ async function castOverDlna(device: TvDevice, src: string, keep = false): Promis
   session.sessionHls = null;
 
   await setProperty('pause', true).catch(() => {});
+  // The title, the private flag and the subtitle all describe the admitted
+  // file: the subtitle is read only while mpv is still on it.
+  if (!current(a)) return abandon(a);
   session.loadStartedAt = Date.now();
-  const hidden = isPrivatePath(src);
   session.dlnaSubPath = dlnaSubtitle();
   try {
     await invoke('dlna_load', {
       path: src,
       position: player.timePos,
-      title: hidden ? null : player.displayTitle,
-      hidden,
+      title: a.title,
+      hidden: a.hidden,
       subtitle: session.dlnaSubPath,
     });
   } catch (e) {
     console.warn('dlna_load failed:', e);
-    await endCast({ osd: t('cast.err_load'), resumeLocal: true });
+    if (a.seq === session.loadSeq) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
     return false;
   }
+  if (a.seq !== session.loadSeq) return false;
+  holdLoad(a);
   startPoll();
   return true;
 }
@@ -386,9 +503,11 @@ async function castOverDlna(device: TvDevice, src: string, keep = false): Promis
 export async function castOverAirPlay(anchor: Anchor | null, keep = false): Promise<boolean> {
   if (!IS_MAC) return false;
   if (!keep) fellBack = false;
-  const path = player.filePath;
-  if (!path) return false;
-  const resolved = await resolveCastSource(path);
+  const a = await admitCurrent();
+  if (!a) return false;
+  if (!current(a)) return abandon(a);
+  const resolved = await resolveCastSource(a.path);
+  if (!current(a)) return abandon(a);
   if ('refuse' in resolved) {
     showOsd(resolved.refuse);
     return false;
@@ -405,7 +524,10 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
     showOsd(t('cast.local_only'));
     return false;
   }
+  harden(a, src);
   const verdict = await airplayVerdict(src);
+  // The track plan below reads mpv's tracks, which must still be this file's.
+  if (!current(a)) return abandon(a);
   if (verdict.kind === 'refuse') {
     showOsd(verdict.reason);
     return false;
@@ -427,7 +549,7 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
   session.castSrcPath = src;
   session.sessionHls = null;
 
-  const hidden = isPrivatePath(src);
+  const hidden = a.hidden;
   let castPath = src;
   session.airplayHls = null;
   cast.airplayTracks = false;
@@ -435,45 +557,68 @@ export async function castOverAirPlay(anchor: Anchor | null, keep = false): Prom
   session.airplayKind = pictureKind(player.videoW, player.videoH, player.sourceTransfer);
   // HLS where it buys tracks or subtitles and the receiver is not known to
   // refuse this kind of picture; the copy otherwise (see airplay-choice.ts).
-  const worth = hlsWorthIt(tracksPlan(player.audioTracks, player.subTracks));
-  const hls = wantsHls(airplayMode(), worth, airplayRefusals(), session.airplayReceiver, session.airplayKind);
+  // A sound file goes as its own copy or as it is: a rendition is cut against a picture.
+  const worth = !soundOnly(player) && hlsWorthIt(tracksPlan(player.audioTracks, player.subTracks));
+  // Not even when the viewer asked for tracks: the rendition maps a picture a sound file does not have.
+  const hls = !soundOnly(player) && wantsHls(airplayMode(), worth, airplayRefusals(), session.airplayReceiver, session.airplayKind);
   // Going to the copy because this receiver refused this kind before is the
   // same loss as the fallback, and is said the same way.
   cast.notice = !hls && worth && airplayMode() === 'auto' ? t('cast.airplay_original_note') : null;
+  let hlsIds: AirPlayHlsIds | null = null;
   if (hls || verdict.kind === 'prepare' || airplayNeedsCopy()) {
     if (!keep) cast.state = 'preparing';
     try {
-      castPath = hls ? await prepareAirPlayHls(src) : await prepareAirPlayCopy(src);
+      if (hls) {
+        const rendition = await prepareAirPlayHls(src, hidden);
+        castPath = rendition.dir;
+        hlsIds = rendition.ids;
+      } else {
+        castPath = await prepareAirPlayCopy(src);
+      }
     } catch (e) {
       console.warn('airplay prepare failed:', e);
-      if (cast.active) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
+      if (cast.active && current(a)) await endCast({ osd: t('cast.prepare_failed'), resumeLocal: false });
       return false;
     }
-    if (!cast.active) return false;
-    if (!hls) {
-      session.preparedPath = castPath;
-      session.preparedHidden = hidden;
+    if (!cast.active) {
+      if (hlsIds) forgetRendition(castPath);
+      // The session ended while the copy was being made: nothing will forget it but this.
+      else if (castPath !== src) discardPrepared(castPath, hidden);
+      return false;
     }
+    if (!hls) recordPrepared(castPath, hidden);
     if (!keep) cast.state = 'connecting';
+  }
+  if (!current(a)) {
+    if (hlsIds) forgetRendition(castPath);
+    return abandon(a);
   }
 
   try {
     if (keep) {
-      await invoke('airplay_replace', { path: castPath, position: player.timePos, hidden });
+      await invoke('airplay_replace', { path: castPath, position: player.timePos, hidden: copyIsPrivate(castPath, hidden) });
       session.loadStartedAt = Date.now();
     } else {
       // Up until the television takes over — replaced by "playing on" from
       // the poll, or by whatever ends the session.
       showOsd(t('cast.airplay_pick'), { sticky: true });
-      await invoke('airplay_open', { path: castPath, position: player.timePos, hidden, anchor });
+      await invoke('airplay_open', { path: castPath, position: player.timePos, hidden: copyIsPrivate(castPath, hidden), anchor });
     }
-    if (session.airplayHls) await invoke('airplay_select', airplaySelection());
+    if (!current(a)) return abandon(a);
+    if (hlsIds) {
+      // The rendition's track numbers count only once it is the one loaded.
+      session.airplayHls = hlsIds;
+      cast.airplayTracks = true;
+      await invoke('airplay_select', airplaySelection());
+    }
   } catch (e) {
     console.warn('airplay open failed:', e);
     const key = String(e) === 'picker_unavailable' ? 'cast.airplay_unavailable' : 'cast.err_load';
-    await endCast({ osd: t(key), resumeLocal: true });
+    if (a.seq === session.loadSeq) await endCast({ osd: t(key), resumeLocal: true });
     return false;
   }
+  if (a.seq !== session.loadSeq) return false;
+  holdLoad(a);
   startPoll();
   return true;
 }
@@ -632,20 +777,51 @@ export async function castFollow(entry: PlaylistEntry): Promise<boolean> {
   if (!device || !cast.active) return false;
 
   const before = player.filePath;
+  // A newer move (another click in the queue while this one waits) wins: this
+  // one then hands nothing over, whichever file mpv is on by then.
+  const mine = ++session.followSeq;
+  // Until the new entry is admitted, mpv may already be naming it — and
+  // whether it is private is known only once its source is resolved. A load
+  // still waiting is about the file being left: it is made stale here, so it
+  // can neither send nor lower the veil.
+  nextLoad();
+  cast.veiled = true;
+  const superseded = () => mine !== session.followSeq || !cast.active;
   session.advancing = true;
   try {
     await playEntry(entry);
     // Wait for mpv to actually be on the new file: everything below reads its
     // properties, and reading them a beat early describes the previous episode.
     const deadline = Date.now() + FOLLOW_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-      if (player.filePath && player.filePath !== before && player.duration > 0) break;
+    while (Date.now() < deadline && !superseded()) {
+      if (player.filePath === entry.path && player.filePath !== before && player.duration > 0) break;
       await new Promise((r) => setTimeout(r, 60));
     }
+    // True: the session carries on, under the newer move or already ended.
+    if (superseded()) return true;
     await setProperty('pause', true).catch(() => {});
-    return await castCurrentFile(device, { keepSession: true });
+    if (superseded()) return true;
+    // mpv is not on the entry: whatever it holds is not what was asked for,
+    // and is not handed to the television in its place.
+    if (player.filePath !== entry.path) {
+      await endCast({ osd: t('cast.err_load'), resumeLocal: false });
+      return true;
+    }
+    const ok = await castCurrentFile(device, { keepSession: true });
+    if (ok || superseded()) return true;
+    // Refused before anything reached the television, which still plays the
+    // file the window has left: the session ends, the refusal's own words
+    // staying on screen.
+    if (session.admitted?.path !== player.filePath) {
+      await endCast({ osd: osd()?.text ?? t('cast.err_load'), resumeLocal: false });
+      return true;
+    }
+    // Still on the file the television plays: it is the session's load
+    // again, under a new number, with its own flag.
+    if (session.admitted) holdLoad({ ...session.admitted, seq: nextLoad() });
+    return false;
   } finally {
-    session.advancing = false;
+    if (mine === session.followSeq) session.advancing = false;
   }
 }
 
@@ -685,11 +861,16 @@ async function fallbackToCast(reason: 'refused' | 'silent'): Promise<boolean> {
   console.warn(`cast: DLNA ${reason}, falling back to Chromecast`);
 
   stopPoll();
+  cast.handover = true;
   cast.active = false;
-  await invoke('dlna_disconnect').catch(() => {});
-  showOsd(t(reason === 'silent' ? 'cast.dlna_silent' : 'cast.dlna_refused'), { sticky: true });
-  const ok = await castCurrentFile(device, { forceTransport: 'cast' });
-  if (!ok) showOsd(t('cast.dlna_refused_failed'));
+  try {
+    await invoke('dlna_disconnect').catch(() => {});
+    showOsd(t(reason === 'silent' ? 'cast.dlna_silent' : 'cast.dlna_refused'), { sticky: true });
+    const ok = await castCurrentFile(device, { forceTransport: 'cast' });
+    if (!ok) showOsd(t('cast.dlna_refused_failed'));
+  } finally {
+    cast.handover = false;
+  }
   return true;
 }
 

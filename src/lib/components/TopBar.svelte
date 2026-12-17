@@ -8,7 +8,7 @@
   /// have reached this element from there; they arrive as props and are written
   /// on the bar itself.
   import type { Snippet } from 'svelte';
-  import { chrome } from '$lib/chrome.svelte';
+  import { BAR_TITLE_GAP, chrome } from '$lib/chrome.svelte';
   import { t } from '$lib/i18n.svelte';
   import { withKey } from '$lib/keys.svelte';
   import { faded } from '$lib/faded.svelte';
@@ -21,6 +21,9 @@
   import { wire, type RoomEvent } from '$lib/sync/wire.svelte';
   import type { TorrentStatus } from '$lib/torrent.svelte';
   import type { Waiting } from '$lib/updater.svelte';
+  import { openPost, titlebarEntry } from '$lib/announce.svelte';
+  import { foldAnnouncement } from '$lib/announce/fit';
+  import TitlebarButton from '$lib/components/announce/TitlebarButton.svelte';
 
   interface Props {
     idle: boolean;
@@ -93,6 +96,54 @@
     return notesTip(t('bar.update_notes', { version: updateAvail.version }), notes, (n) => t('bar.update_more', { n }));
   });
 
+  // ---- the announcement ----
+
+  /// The entry the title bar announces, if any (announce.svelte.ts decides,
+  /// from the feed and from what the player is doing).
+  const annEntry = $derived(titlebarEntry());
+  let annFull = $state(0);
+  let annDrawn = $state(0);
+  let titleEl = $state<HTMLElement | null>(null);
+  let titleWidth = $state(0);
+  let winWidth = $state(0);
+  let brandWidth = $state(0);
+  let chromeWidth = $state(0);
+
+  /// The title's own width, unclipped, and the clusters around it — measured
+  /// rather than estimated, because a translation or an update button changes
+  /// all of them. See announce/fit.ts for the rule.
+  $effect(() => {
+    const els = [titleEl, brandEl, chromeEl].filter((e): e is HTMLElement => !!e);
+    const measure = () => {
+      titleWidth = barTitleText ? (titleEl?.scrollWidth ?? 0) : 0;
+      brandWidth = brandEl?.getBoundingClientRect().width ?? 0;
+      chromeWidth = chromeEl?.getBoundingClientRect().width ?? 0;
+      winWidth = window.innerWidth;
+    };
+    void barTitleText;
+    measure();
+    const ro = new ResizeObserver(measure);
+    for (const el of els) ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  });
+
+  const annFolded = $derived(
+    !!annEntry &&
+      foldAnnouncement({
+        window: winWidth,
+        brand: brandWidth,
+        chrome: chromeWidth,
+        drawn: annDrawn,
+        full: annFull,
+        title: titleWidth,
+        gap: BAR_TITLE_GAP,
+      }),
+  );
+
   // ---- the room indicator ----
 
   /// How long an arrival or a departure stays on the chip before it goes back
@@ -123,7 +174,7 @@
   /// see without touching the keyboard — which is precisely when a room goes
   /// quiet, somebody leaves, or a torrent runs dry.
   const alert = $derived(
-    wire.waiting.length > 0 || sync.opening || sync.failed || shownEvent !== null,
+    wire.reconnecting || wire.waiting.length > 0 || sync.opening || sync.failed || shownEvent !== null,
   );
 
   /// Off the page once faded, not only transparent — `faded` says why.
@@ -135,7 +186,15 @@
     const name = e.name || t('sync.anon');
     if (e.kind === 'joined') return t('sync.ev_joined', { name });
     if (e.kind === 'left') return t('sync.ev_left', { name });
-    return t('sync.ev_host', { name });
+    if (e.kind === 'away') return t('sync.ev_away', { name });
+    if (e.kind === 'late') return t('sync.ev_late', { name });
+    // A new host, said whichever way it happened — and to the one who got it,
+    // in the second person: the room's rules are theirs from now on.
+    if (e.left !== undefined) {
+      const left = e.left || t('sync.anon');
+      return e.me ? t('sync.ev_host_left_you', { left }) : t('sync.ev_host_left', { left, name });
+    }
+    return e.me ? t('sync.ev_host_you') : t('sync.ev_host', { name });
   }
 </script>
 
@@ -182,12 +241,22 @@
   <div class="titlecenter">
     <span
       class="title"
+      bind:this={titleEl}
       class:slide-out-next={titleSlide === 'out-next'}
       class:slide-out-prev={titleSlide === 'out-prev'}
       class:slide-prep-next={titleSlide === 'prep-next'}
       class:slide-prep-prev={titleSlide === 'prep-prev'}>{barTitleText}</span>
   </div>
   <div class="chrome" bind:this={chromeEl}>
+  {#if annEntry}
+    <TitlebarButton
+      entry={annEntry}
+      folded={annFolded}
+      bind:fullWidth={annFull}
+      bind:drawnWidth={annDrawn}
+      onopen={() => openPost(annEntry)}
+    />
+  {/if}
   {#if updateAvail}
     <button
       class="updbtn"
@@ -284,7 +353,9 @@
      Stacked below the torrent chip rather than beside it: both are top-right
      (top-left is where `.osd` appears, and it would cover either outright), and
      when a torrent is feeding a shared room both are legitimately up. -->
-{#if wire.on}
+<!-- `present`, not `on`: while the connection is being re-established the
+     room is still the viewer's, and the chip says so rather than vanishing. -->
+{#if wire.present}
   <!-- A control, unlike the torrent readout beside it, and that is a deliberate
        exception to the rule those two share. The rule is that a *readout* over
        the video must not eat clicks — the top bar's gradient taught it once, and
@@ -327,7 +398,9 @@
          here. They are ranked rather than stacked, because a chip that grows a
          line reflows the corner of the picture. -->
     <div class="roomchip-line roomchip-second">
-      {#if sync.failed}
+      {#if wire.reconnecting}
+        <span>{t('sync.reconnecting')}</span>
+      {:else if sync.failed}
         <span>{t('sync.open_failed')}</span>
       {:else if sync.opening}
         <span>{t('sync.opening')}</span>
@@ -340,12 +413,12 @@
       {:else if shownEvent}
         <span class="roomchip-event">{eventText(shownEvent)}</span>
       {:else}
-        <!-- The roster. A dot per member: everybody listed is connected, since
-             the relay drops a member the moment their socket goes — so the dot
-             is not "online", it is whether they are ready to be played to. -->
+        <!-- The roster. A dot per member: whether they are ready to be played
+             to — and dimmed for somebody whose connection dropped and who is
+             on their way back (`away`). -->
         {#each roster as member (member.id)}
           <span class="roomchip-who" class:me={member.id === wire.me}>
-            <i class="roomchip-dot" class:loading={!member.ready}></i>
+            <i class="roomchip-dot" class:loading={!member.ready} class:away={member.away}></i>
             {member.id === wire.me ? t('sync.you') : member.name || t('sync.anon')}
           </span>
         {/each}
@@ -671,6 +744,10 @@
     height: 6px;
     border-radius: 50%;
     background: #5ad18f;
+  }
+
+  .roomchip-dot.away {
+    opacity: 0.35;
   }
 
   .roomchip-dot.loading {

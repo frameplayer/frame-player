@@ -5,7 +5,7 @@
  */
 
 import { t } from '../i18n.svelte';
-import { isNetworkSource, player } from '../player.svelte';
+import { isNetworkSource, player, soundOnly } from '../player.svelte';
 import { castMode } from './prefs';
 import { cast, type DeviceKind, type TvDevice, type Transport } from './state.svelte';
 
@@ -201,7 +201,8 @@ export function castStateLabel(): string {
 
 export function deviceSummary(device: TvDevice): string {
   const path = cast.plan?.src ?? player.filePath;
-  if (!deviceIsVideoCapable(device)) return t('cast.sum_audio_only');
+  // A speaker says so for a film; for a sound file it is a row like any other.
+  if (!deviceIsVideoCapable(device) && !soundOnly(player)) return t('cast.sum_audio_only');
   // **A row must not pass judgement on what it does not know yet.** SSDP is
   // still sweeping for the first seconds, so a device whose DLNA half has not
   // arrived is not a device without DLNA — and for a torrent still downloading
@@ -232,6 +233,7 @@ export function deviceSummary(device: TvDevice): string {
   }
   const verdict = cast.plan?.verdict;
   if (verdict?.kind === 'refuse') return t('cast.sum_refuse');
-  if (castMode() === 'hls') return t('cast.sum_hls');
+  // A sound file never goes through the segmenter (`hlsVariant`), whatever the mode.
+  if (castMode() === 'hls' && !soundOnly(player)) return t('cast.sum_hls');
   return verdict?.kind === 'prepare' ? t('cast.sum_prepare') : t('cast.sum_direct');
 }

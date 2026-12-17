@@ -1,6 +1,6 @@
 [package]
 name = "frameplayer"
-version = "1.49.1"
+version = "1.54.0"
 description = "Video player for Windows and macOS built on libmpv: frame-accurate seeking, seekbar previews and live torrent streaming"
 authors = ["Evgenii Zakharov"]
 edition = "2021"
@@ -115,6 +115,11 @@ tauri-plugin-deep-link = "2.4.9"
 # for what the other codecs would have bought.
 zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
 sha2 = "0.10"
+# announce.rs: the announcement feed's Ed25519 signature, and its base64. Both
+# already in the tree (rustls' crypto provider, the updater); named here
+# because the feed is verified with them directly.
+ring = "0.17"
+base64 = "0.22"
 
 # macOS: native window chrome (rounded corners, transparent title bar, the
 # system traffic-light buttons) — see macos_chrome in lib.rs.
@@ -153,6 +158,8 @@ libc = "0.2"
 windows-sys = { version = "0.61.2", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
+    # window_shape.rs: the sizing frame at the window's own DPI.
+    "Win32_UI_HiDpi",
     "Win32_Devices_Display",
     "Win32_Graphics_Gdi",
     "Win32_Foundation",

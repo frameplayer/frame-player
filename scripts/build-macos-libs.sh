@@ -36,7 +36,7 @@ if [ "${1:-}" = "--v2" ]; then
   exec "$(dirname "${BASH_SOURCE[0]}")/build-macos-libs-v2.sh"
 fi
 
-MPV_VERSION="0.41.0"
+MPV_VERSION="0.42.0"
 # Pinned to the patch level, not the series: `8.1` is a real tarball too, and
 # taking it would mean two runs of this script producing different libraries
 # from identical inputs — which the content-addressed artifact key would then
@@ -190,12 +190,25 @@ if [ ! -d build ]; then
   # PKG_CONFIG_PATH first, so meson finds our FFmpeg rather than Homebrew's —
   # this is the whole point and it is silent when it goes wrong: a build against
   # the wrong ffmpeg links and runs, and is GPL.
+  # libcurl off: mpv 0.42's HTTP backend is `auto`, and on a runner where
+  # Homebrew's curl is visible it would pull curl and its TLS stack into the
+  # set — new dylibs, new notices — for nothing this player asked for. FFmpeg's
+  # own HTTP stays what streams are read with, as it was on 0.41.
+  # libbluray, javascript (mujs) and zimg off for the same reason: each is `auto`,
+  # none is installed above, and a machine whose Homebrew happens to have them
+  # built a set with five more dylibs (fontconfig and udfread came along) than
+  # the runner — the same inputs giving two sets. Disc menus (ROADMAP 49) turn
+  # libbluray on deliberately.
   PKG_CONFIG_PATH="$ff_prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" \
   meson setup build \
     -Dlibmpv=true \
     -Dcplayer=false \
     -Dgpl=false \
     -Drubberband=disabled \
+    -Dlibcurl=disabled \
+    -Dlibbluray=disabled \
+    -Djavascript=disabled \
+    -Dzimg=disabled \
     -Dvulkan=enabled \
     -Dlua=luajit \
     -Dbuildtype=release
@@ -204,6 +217,10 @@ ninja -C build
 
 echo "==> Installing into $lib_dir"
 mkdir -p "$lib_dir"
+# fetch-macos-libs.sh trusts this receipt and skips the download while it names
+# the current set, so a set built here over a fetched one has to drop it — or a
+# checkout switched back later fetches nothing and keeps this build's libmpv.
+rm -f "$lib_dir/.libs-key"
 cp "build/libmpv.2.dylib" "$lib_dir/libmpv.dylib"
 # Homebrew/meson artifacts can land read-only; tauri-build's resource copy then
 # fails with a bare EACCES.

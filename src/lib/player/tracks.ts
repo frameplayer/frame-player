@@ -130,6 +130,10 @@ export async function loadTracks() {
         type === 'audio'
           ? await getProperty(`${base}/demux-channel-count`, 'int64').catch(() => null)
           : null;
+      const sampleRate =
+        type === 'audio'
+          ? await getProperty(`${base}/demux-samplerate`, 'int64').catch(() => null)
+          : null;
       (type === 'audio' ? audio : subs).push({
         id,
         selected,
@@ -142,6 +146,7 @@ export async function loadTracks() {
         external,
         path,
         channels,
+        sampleRate,
       });
     }
     if (run.stale) return;

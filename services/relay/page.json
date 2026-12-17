@@ -1,0 +1,32 @@
+{
+  "ru": {
+    "Lang": "ru",
+    "Brand": "Frame\u00a0Player",
+    "Title": "Смотрим вместе",
+    "Sub": "Один фильм, одна позиция, общие паузы.",
+    "CodeCap": "Код комнаты",
+    "Open": "Открыть в Frame\u00a0Player",
+    "Open2": "Открыть в Frame\u00a0Player\u00a02",
+    "Manual": "Или введите код в плеере — «Смотреть вместе».",
+    "NoPlayer": "Ещё нет плеера?",
+    "Get": "Скачать Frame\u00a0Player",
+    "Privacy": "Через сервер идёт только позиция и пауза — не видео.",
+    "GoneTitle": "Комната закрыта",
+    "GoneSub": "Комната живёт, пока в ней кто-то есть. Попросите новую ссылку."
+  },
+  "en": {
+    "Lang": "en",
+    "Brand": "Frame\u00a0Player",
+    "Title": "Watch together",
+    "Sub": "One film, one position, the same pauses.",
+    "CodeCap": "Room code",
+    "Open": "Open in Frame\u00a0Player",
+    "Open2": "Open in Frame\u00a0Player\u00a02",
+    "Manual": "Or open the player and choose “Watch together”.",
+    "NoPlayer": "Don’t have it yet?",
+    "Get": "Get Frame\u00a0Player",
+    "Privacy": "Only the position and pause travel through the server — never the video.",
+    "GoneTitle": "This room has ended",
+    "GoneSub": "A room exists only while somebody is in it. Ask for a new link."
+  }
+}

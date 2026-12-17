@@ -1,0 +1,26 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "frame-player-tmdb",
+  "compatibility_date": "2026-12-01",
+  /* The TMDB proxy (index.ts): see README.md. */
+  "main": "index.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    /* The players' address, in front of the DNS record of the Go service. */
+    { "pattern": "tmdb.frameplayer.app/*", "zone_name": "frameplayer.app" },
+    { "pattern": "tmdb-cf.frameplayer.app", "custom_domain": true }
+  ],
+  /*
+    The cache in front of the worker. Shared between versions, or every deploy
+    would send the whole catalog back to TMDB; a change to what is *stored*
+    therefore reaches people only as the old answers expire.
+  */
+  "cache": { "enabled": true, "cross_version_cache": true },
+  /* The Go service's 8 misses a second per address, as a window: 80 in ten seconds. */
+  "ratelimits": [{ "name": "MISSES", "namespace_id": "4103", "simple": { "limit": 80, "period": 10 } }],
+  /* A miss is a fetch and two headers: one that computes for longer is broken, and would be paid for. */
+  "limits": { "cpu_ms": 50 },
+  /* No logs: an invocation log would be a list of what people search for. */
+  "observability": { "enabled": false }
+}

@@ -480,6 +480,12 @@ export async function toggleFullscreen() {
   await getCurrentWindow().setFullscreen(true);
 }
 
+/// Into fullscreen and never out of it: the `-f` of a second launch may meet a
+/// window that is there already.
+export async function enterFullscreen() {
+  if (!chrome.fullscreen) await toggleFullscreen();
+}
+
 export async function exitFullscreen() {
   if (!chrome.fullscreen) return;
   await maskFullscreenTransition();
@@ -633,7 +639,7 @@ export function startResize(
 /// Breathing space between the title and whichever cluster it reaches first.
 /// Added to the measurement rather than to the CSS, so the number lives in
 /// one language only.
-const BAR_TITLE_GAP = 16;
+export const BAR_TITLE_GAP = 16;
 
 
 function barSideEffect() {

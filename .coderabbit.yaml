@@ -1,7 +1,131 @@
-# CodeRabbit reviews pull requests into the default branch by itself; version 2 is
-# developed on `v2`, through pull requests too, so that branch is reviewed as well.
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit is this repository's reviewer. Every change reaches `main` (and
+# `v2`) through a pull request whose findings are read and fixed or answered, so
+# the settings below aim at fewer, sharper findings held to the repository's own
+# rules, and at no decoration around them.
+
+language: en-US
+
 reviews:
+  # `chill` keeps the findings to things worth changing; `assertive` adds nits
+  # that would each have to be answered.
+  profile: chill
+  # Approval stays a person's decision: no request-changes state, no auto-approve.
+  request_changes_workflow: false
+  auto_approvals:
+    enabled: false
+
+  # PR descriptions are written by hand; the walkthrough keeps only what helps
+  # read the diff.
+  high_level_summary: false
+  changed_files_summary: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  suggested_labels: false
+  suggested_reviewers: false
+  related_prs: false
+  in_progress_fortune: false
+  poem: false
+
   auto_review:
     enabled: true
+    drafts: false
+    # Reviewed by default: the default branch. Version 2 is developed on `v2`,
+    # through pull requests too.
     base_branches:
       - v2
+
+  path_filters:
+    - "!**/bun.lock"
+    - "!**/Cargo.lock"
+    - "!**/go.sum"
+    # Built by `set-version release` from changesets that were already reviewed.
+    - "!changelog/**"
+    - "!src-tauri/gen/**"
+    - "!src-tauri/icons/**"
+    - "!site/dist/**"
+
+  path_instructions:
+    - path: "**"
+      instructions: |
+        The repository is public. Flag any committed text (code, comments, docs,
+        changesets) that names a host, an account, a machine, a person or an
+        address on somebody's network. Device behaviour is recorded by model and
+        by what it did. Code comments and docs are English.
+        Each area's rules are in `.claude/rules/<chapter>.md` (the short form)
+        and `docs/rules/<chapter>.md` (the whole rule); the "Layout" table of
+        `CLAUDE.md` maps paths to chapters. Review a change against its chapter.
+    - path: "src/lib/**/*.{ts,svelte}"
+      instructions: |
+        User-facing strings go only through `t('key')`; a new key needs `ru`,
+        `en` and `zh` in `src/lib/i18n/`. Nothing a viewer reads is glued
+        together in code (lists via `joinList`, label + value via one key with a
+        placeholder). Hotkeys match on `e.code` and live in `ACTIONS` in
+        `keys.svelte.ts`. Svelte 5 runes: no `$effect` at a `.svelte.ts` top level.
+    - path: "src/lib/{player,playback,seek,frame-step,crop,picture-adjust,upscale,now-playing,audio-output,bridge,seekbar}*"
+      instructions: |
+        libmpv via a buggy wrapper (see `.claude/rules/mpv-playback.md`): never
+        read or observe a property in `node` format; never a broadcast
+        `script-message`, only `script-message-to`. Mirrors go stale: toggles use
+        `command('cycle', [prop])`, never `setProperty(prop, !mirror)`; a newly
+        observed property needs its `RESYNC` entry. Several properties that must
+        land in one frame go through a Lua script handler, not back-to-back sets.
+        Seek flags are a performance contract.
+    - path: "src/lib/player/**"
+      instructions: "Same mpv rules as the player modules: see `.claude/rules/mpv-playback.md`."
+    - path: "src-tauri/src/{thumb_service,step_engine,color}.rs"
+      instructions: |
+        ffmpeg-the-third: seeking is always `ictx.seek(ts, ..=ts)` (inclusive);
+        `..ts` silently fails. See `.claude/rules/thumbnails.md`.
+    - path: "src-tauri/src/torrent/**"
+      instructions: |
+        On macOS a file descriptor is a hard budget and running out does not
+        fail loudly: flag anything that opens files or sockets per piece, per
+        peer or per torrent without a bound. See `.claude/rules/torrents-core.md`.
+    - path: "src-tauri/**/*.rs"
+      instructions: |
+        CI runs `cargo clippy --all-targets -- -D warnings` on Windows and macOS;
+        a lint is fixed or disabled on purpose in `[lints.clippy]`, never left as
+        a warning. Code behind `cfg(windows)` is not compiled on a Mac.
+    - path: "src/**/*.{css,svelte}"
+      instructions: |
+        The window is transparent: an element that paints nothing shows the
+        desktop. A bar's gradient tail must not be part of its hit area. Form
+        controls get `font-family: inherit`. See `.claude/rules/css.md`.
+    - path: ".changeset/*.md"
+      instructions: |
+        Written for people who use the player: English, what changed for them,
+        no names from the code. A headline line, then one paragraph. A fix to
+        something not yet released edits that change's own pending changeset
+        rather than adding a new one.
+    - path: "README*.md"
+      instructions: |
+        `README.md`, `README.ru.md` and `README.zh-CN.md` are one document: a
+        change to one must appear in all three in the same pull request.
+    - path: "{services,shared}/**"
+      instructions: |
+        `shared/sync-protocol.txt` is a contract kept by both the Go services
+        and the TypeScript client; a change on one side needs the other. See
+        `.claude/rules/sync.md`.
+    - path: ".github/workflows/**"
+      instructions: |
+        Release and signing secrets live only in GitHub secrets; flag anything
+        that would print, upload or pass them to a step that does not need them.
+
+  tools:
+    # Rust is checked by clippy in CI already, with the repository's own lints.
+    clippy:
+      enabled: false
+
+chat:
+  art: false
+  # The repository is public; comment chat is for the organisation's members.
+  allow_non_org_members: false
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CLAUDE.md"
+      - ".claude/rules/*.md"

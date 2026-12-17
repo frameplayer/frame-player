@@ -18,10 +18,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { command, destroy } from 'tauri-plugin-libmpv-api';
 import { runMenuAction } from './app-menu';
 import { playerHooks } from './bridge.svelte';
-import { chrome, pokeUi, scheduleVeilRelease } from './chrome.svelte';
+import { chrome, enterFullscreen, pokeUi, scheduleVeilRelease } from './chrome.svelte';
 import { flushPosition, loadHistoryPrefs, loadRecent, maybeRecordPosition } from './history.svelte';
 import { locale } from './i18n.svelte';
 import { refreshLeveling } from './leveling.svelte';
+import { tickLinkPoster } from './link-poster';
 import {
   armClickSuppression,
   clearClickSuppression,
@@ -55,6 +56,7 @@ import { hideTooltip, initTooltips } from './tooltip.svelte';
 import { loadTorrentPrefs } from './torrent.svelte';
 import { secondSub } from './tracks.svelte';
 import { checkForUpdate } from './updater.svelte';
+import { loadAnnouncements } from './announce.svelte';
 import { initUpscale } from './upscale.svelte';
 import {
   applyAlwaysOnTop,
@@ -69,6 +71,14 @@ import { markZoomLuaLoaded, reclampPan } from './zoom.svelte';
 /// Everything that has to be torn down with the page.
 const unlisteners: Array<() => void> = [];
 
+/// The `-f` of the command line, this launch's or a second one's (lib.rs,
+/// `take_fullscreen_request`). Before the files, so a film opens straight into
+/// the size it is watched at; a failure must not cost the files themselves.
+async function enterRequestedFullscreen() {
+  const asked = await invoke<boolean>('take_fullscreen_request').catch(() => false);
+  if (asked) await enterFullscreen().catch((e) => console.warn('fullscreen request failed:', e));
+}
+
 /// Drains the "Open with" files buffered in Rust and opens them. Called from
 /// several places (the signal, window focus), hence the re-entry guard: two
 /// drains at once would split the list between them.
@@ -77,6 +87,7 @@ async function drainPendingFiles() {
   if (drainingFiles) return;
   drainingFiles = true;
   try {
+    await enterRequestedFullscreen();
     const paths = await invoke<string[]>('take_pending_files').catch(() => []);
     if (paths.length) await loadFiles(paths);
   } finally {
@@ -119,6 +130,7 @@ export async function boot() {
   localStorage.removeItem('frameplayer.resume');
   if (initial.length || resumeRaw) {
     startScreen.showEmpty = false;
+    startScreen.awaitingFile = true;
     // The OSC is on screen from here on, so prime it before mpv even starts.
     if (initial.length) primeResumeKnob(initial[0]);
     // safety net: the file may be gone or fail to open — bring the picker back.
@@ -154,6 +166,9 @@ export async function boot() {
   // on every launch, and the one moment where the player has nothing else to
   // do but be ready.
   if (startScreen.showEmpty) await Promise.all([loadRecent(), refreshTorrents()]);
+  // The announcement's switch, its memory and the verified cache — local, no
+  // request — so the start screen's badge is there in its first frame too.
+  await loadAnnouncements();
   loadWindowPrefs();
   await restoreGeometry();
   void applyAlwaysOnTop();
@@ -216,7 +231,10 @@ export async function boot() {
   // Position bookkeeping rides the same timer as the resync: it needs fresh
   // mirrors, and one interval is easier to reason about than two.
   const resyncTimer = setInterval(() => {
-    void resyncState().then(() => maybeRecordPosition());
+    void resyncState().then(() => {
+      maybeRecordPosition();
+      tickLinkPoster();
+    });
   }, 1000);
   unlisteners.push(() => clearInterval(resyncTimer));
 
@@ -328,6 +346,10 @@ export async function boot() {
     }),
   );
   unlisteners.push(await getCurrentWindow().onResized(() => scheduleGeometrySave()));
+  // Here and not at show(): the transition needs the resize handler above to
+  // let its veil go, and the mirror and the geometry listeners to know it.
+  await enterRequestedFullscreen();
+  startScreen.awaitingFile = false;
   void invoke('open_file_ready').catch(() => {});
   // Restore after an update restart: same file, same position with the
   // offset. An explicit file from the arguments takes priority.

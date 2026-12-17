@@ -27,6 +27,8 @@ paths:
   - "src-skathi/app/src/lib/home-layout.ts"
   - "src-skathi/app/src/lib/room-fit.ts"
   - "src-skathi/app/src/lib/sync/panel.ts"
+  - "src/lib/announce.svelte.ts"
+  - "src/lib/announce/**"
 ---
 
 # ui-surfaces — the short form
@@ -115,3 +117,4 @@ Rules of version 2's page (`src-skathi/app/src/`): the code they name is there a
 - **A row whose control is a list (the output device, the torrents' route) has its label at the list's top** (`top` on `SettingRow`), on the middle of the first choice.
 - **A home layout's card shows the home it gives** (`HomeLayoutCards`, `HomePreview`, `PreviewHover` in lib/layout-preview.ts, tested): 350 ms under the pointer, at once from card to card and for the keyboard's focus, 120 ms after it leaves, Escape first; a touch shows nothing. Drawn by the page at 1280x800 and scaled, with the viewer's own recents and torrents or plain shapes (nothing made up); under the card in the settings (over it with no room below), beside onboarding's panel; at the document's root, since inside a blurred sheet a fixed box is placed against the sheet. 7 to 24 ms to its first frame (measured).
 - **Watch together's "nothing playing" and "people" are words, not controls**: no card or tile for the first, the quiet heading for the second; the film's line one height in both states, a row's shape while the list arrives.
+- **An announcement is drawn where the viewer is not watching anything, and a film always wins the room.** Title-bar button beside the update button (folds to the mark by `foldAnnouncement`, never the title or the update button), badge above the start screen's name, a notification over the start screen only (`times`, once per launch, `autoClose` 15 s, paused under pointer/focus), the post as its own dialog (`overlays.announcing`). Never over an opened film, fullscreen, the mini player, casting, a room, onboarding or the very first start. → [ui-surfaces](../../docs/rules/ui-surfaces.md)
