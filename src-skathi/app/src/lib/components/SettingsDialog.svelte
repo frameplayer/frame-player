@@ -63,7 +63,7 @@
   import { portable } from '$lib/portable.svelte';
   import { windowTransition } from '$lib/window-transition';
   import { player } from '$lib/player.svelte';
-  import { chrome } from '$lib/chrome.svelte';
+  import { chrome, deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
   import { overlays } from '$lib/overlays.svelte';
   import { SHEET_INSET } from '$lib/settings-place';
   import { settingsAt, takeCarried } from '$lib/settings-place.svelte';
@@ -294,6 +294,13 @@
   /// field moves into the page's head.
   const NARROW = 780;
   let windowW = $state(window.innerWidth);
+  /// Read at the release of a resize by hand, not at each of its steps: the sheet is hidden
+  /// meanwhile (`hideWhileResizing`), and a step crossing `NARROW` would lay its other layout out
+  /// for nothing, as `--win-w` is not written before the release either.
+  function readWindowWidth() {
+    if (!deferWhileResizing(readWindowWidth)) windowW = window.innerWidth;
+  }
+  $effect(() => () => forgetDeferred(readWindowWidth));
   /// The settings are in a window of their own (`settings-place.ts`): the
   /// width that decides the layout is that window's, the control bar is not
   /// under them, and the film is beside them and not behind.
@@ -401,7 +408,7 @@
   });
 </script>
 
-<svelte:window bind:innerWidth={windowW} />
+<svelte:window onresize={readWindowWidth} />
 
 {#snippet icon(id: SectionId)}
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -457,7 +464,7 @@
   </div>
 {/snippet}
 
-<Dialog title={t('set.title')} variant="split" peek={!!peeking} {onclose}>
+<Dialog title={t('set.title')} variant="split" peek={!!peeking} hideWhileResizing={!apart} {onclose}>
   <div class="set-nav" class:icons={narrow}>
     {#if !narrow}{@render search()}{/if}
     <!-- The menu's keys are the arrows, and an arrow opens the section it lands
@@ -470,8 +477,9 @@
       bind:this={navEl}
       onkeydown={(e) => walk(e, navEl, '.set-tab')?.click()}
     >
-      {#each SECTION_GROUPS as group (group.label)}
-        <div class="set-menu-title">{t(group.label)}</div>
+      <ScrollFade top />
+      {#each SECTION_GROUPS as group, i (group.label)}
+        <div class="set-menu-title" class:first={i === 0}>{t(group.label)}</div>
         {#each group.sections as id (id)}
           {@const on = section === id && !query.trim()}
           <button
@@ -502,6 +510,7 @@
       </button>
     </div>
     <div class="set-body scrollable" role="tabpanel" tabindex="-1" bind:this={pageEl} onkeydown={onHitKey}>
+      <ScrollFade top />
       {#if query.trim()}
         {#if !hits.length && !keyHits.length}
           <div class="settings-foot">{t('set.search_none', { query: query.trim() })}</div>
@@ -584,15 +593,29 @@
 </Dialog>
 
 <style>
+  /* No padding of its own: the menu below is the whole column wide, so its scrollbar runs down the
+     column's edge rather than over the tabs' right ends, and its fade covers the column from side to
+     side (2026-12-17: both were 10px short of it). The inset is the menu's and the field's.
+     `--nav-inset` is the field's distance from the sheet's inner edges, the same at the top and at
+     the side, and the tabs stand on it too. */
   .set-nav {
+    --nav-inset: 10px;
     flex: none;
     width: 216px;
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 14px 10px 0;
     border-right: 1px solid var(--line);
     background: rgba(255, 255, 255, 0.025);
+  }
+
+  /* In the menu column the field sits in the sheet's corner, so its corner is the sheet's, less the
+     inset and the sheet's border: concentric, as a menu's rows are with its plate. Never under 3px
+     (the minimal theme's 10px sheet leaves nothing to take the inset from). */
+  .set-nav .set-search {
+    --search-r: max(3px, calc(var(--r3) - 1px - var(--nav-inset)));
+    margin: var(--nav-inset) var(--nav-inset) 0;
+    border-radius: var(--search-r);
   }
 
   .set-search {
@@ -638,7 +661,7 @@
     place-items: center;
     width: 24px;
     height: 24px;
-    border-radius: calc(var(--r1) - 5px);
+    border-radius: max(2px, calc(var(--search-r, var(--r1)) - 5px));
     color: var(--fg3);
     cursor: pointer;
   }
@@ -658,7 +681,7 @@
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 2px 0 10px;
+    padding: 2px var(--nav-inset) 10px;
     /* The nav's own lift over the sheet (its background, above), for the fade at its foot. */
     --fade-fill: color-mix(in srgb, rgb(var(--sheet-rgb)) 97.5%, #fff);
   }
@@ -737,7 +760,8 @@
       line-height: 1px;
     }
 
-    .set-menu-title:first-child {
+    /* A class, not `:first-child`: the menu's first child is its top fade. */
+    .set-menu-title.first {
       visibility: hidden;
       margin: 0 11px 4px;
     }
@@ -749,8 +773,12 @@
 
   /* Icons alone, with the names as tooltips. */
   .set-nav.icons {
+    --nav-inset: 8px;
     width: 52px;
-    padding: 10px 8px 0;
+  }
+
+  .set-nav.icons .set-menu {
+    padding-top: 12px;
   }
 
   .set-nav.icons .set-tab {

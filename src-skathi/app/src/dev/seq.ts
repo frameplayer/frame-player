@@ -870,6 +870,47 @@ export function installSeq(): void {
             })) as never;
             m.opening.total = m.opening.rows.reduce((sum, r) => sum + r.size, 0);
           });
+          // home:stills:<ms>: for that long, a `[stills]` line in each frame where a card's picture changed: per
+          // card of the start screen, `<n>:<element>/<picture>:<state>:<drawn width>`, the element and the picture
+          // numbered in order of first sight (a new element number is a remount, a new picture number a
+          // new address), the state `ok` (decoded), `wait` (asked, not yet decoded) or `-` (no picture), and
+          // every `load` of one; for telling a card that is blank for a frame from one that never was.
+          else if (act.startsWith('home:stills:')) {
+            const ids = new WeakMap<Element, number>();
+            const pics = new Map<string, number>();
+            let nextEl = 0;
+            const elOf = (e: Element) => {
+              if (!ids.has(e)) ids.set(e, ++nextEl);
+              return ids.get(e)!;
+            };
+            const picOf = (src: string) => {
+              if (!pics.has(src)) pics.set(src, pics.size + 1);
+              return pics.get(src)!;
+            };
+            const onload = (e: Event) => {
+              const img = e.target as HTMLImageElement;
+              if (img?.closest?.('.still')) console.log(`[stills] ${mpv.glassMs().toFixed(1)} load ${elOf(img)}/${picOf(img.currentSrc || img.src)} ${img.naturalWidth}x${img.naturalHeight}`);
+            };
+            document.addEventListener('load', onload, true);
+            const t0 = performance.now();
+            let frame = 0;
+            let last = '';
+            const tick = () => {
+              frame += 1;
+              const now = [...document.querySelectorAll('.overlay.start .still')].map((s, n) => {
+                const imgs = [...s.querySelectorAll(':scope > img')] as HTMLImageElement[];
+                const w = Math.round(s.getBoundingClientRect().width);
+                if (!imgs.length) return `${n}:-:${w}`;
+                // A picture held under its replacement (`HeldPicture`) is listed first, joined by `+`.
+                return `${n}:${imgs.map((img) => `${elOf(img)}/${picOf(img.getAttribute('src') ?? '')}:${img.complete && img.naturalWidth > 0 ? `ok${img.naturalWidth}` : 'wait'}`).join('+')}:${w}`;
+              }).join(' ');
+              if (now !== last) console.log(`[stills] ${mpv.glassMs().toFixed(1)} frame ${frame} win ${window.innerWidth}x${window.innerHeight} ${now}`);
+              last = now;
+              if (performance.now() - t0 < Number(act.slice(12))) requestAnimationFrame(tick);
+              else document.removeEventListener('load', onload, true);
+            };
+            requestAnimationFrame(tick);
+          }
           else if (act === 'home:posters') console.log(`[glass] home posters ${[...document.querySelectorAll('.overlay.start .still')].map((e) => { const i = e.querySelector('img'); return i ? `${i.naturalWidth}x${i.naturalHeight}` : '-'; }).join(' ')}`);
           // link:<url>: a link submitted as the link box submits a pasted one (`submitLink`), magnets and
           // feeds included; the url may carry no comma or `@`. tlog:<ms>: every <ms>, one `[torrent-seq]`

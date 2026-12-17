@@ -948,7 +948,10 @@ button.btn-quiet:hover {
   font-weight: 500;
 }
 
-.set-group:first-child {
+/* First on its page, or first after the page's top fade (`ScrollFade`, which the settings' page
+   opens with). */
+.set-group:first-child,
+.scrollfade.top + .set-group {
   margin-top: 0;
 }
 

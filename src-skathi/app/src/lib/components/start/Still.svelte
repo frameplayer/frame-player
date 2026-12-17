@@ -19,6 +19,7 @@
   import { parseTorrentUrl } from '$lib/source';
   import Blurred from '$lib/components/Blurred.svelte';
   import Glyph from './Glyph.svelte';
+  import HeldPicture from './HeldPicture.svelte';
 
   interface Props {
     item: RecentItem;
@@ -40,18 +41,25 @@
   let failedCover = $state<string | null>(null);
   const coverSrc = $derived(cover ? (failedCover === cover.src ? (proxiedImage(cover.src) ?? cover.src) : cover.src) : null);
 
-  /// The picture's own shape, once it has loaded. A frame of a film fills the 16:9 box; an upright one
-  /// (a phone's video) stands whole in the middle of it, over a blurred copy of itself, as a torrent's
-  /// upright poster does (TorrentCard); `cover` cut it to a strip as wide as the card. Its width is
-  /// written as a share of the box, so no engine's `contain` is relied on.
-  let natural = $state<{ src: string; w: number; h: number } | null>(null);
-  const shape = $derived(item.poster && natural?.src === item.poster ? natural : null);
-  const upright = $derived(!!shape && shape.w / shape.h < 16 / 9 - 0.05);
-  const uprightShare = $derived(shape ? ((shape.w / shape.h) * 9 * 100) / 16 : 100);
+  /// Each picture's own shape, once it has loaded, by its address: a frame of a film fills the 16:9
+  /// box; an upright one (a phone's video) stands whole in the middle of it, over a blurred copy of
+  /// itself, as a torrent's upright poster does (TorrentCard); `cover` cut it to a strip as wide as the
+  /// card. Its width is written as a share of the box, so no engine's `contain` is relied on. By
+  /// address because two pictures can be drawn at once while one replaces the other (`HeldPicture`).
+  let shapes = $state<Record<string, { w: number; h: number }>>({});
 
-  function measured(e: Event) {
+  function uprightShare(src: string): number | null {
+    const shape = shapes[src];
+    if (!shape || shape.w / shape.h >= 16 / 9 - 0.05) return null;
+    return ((shape.w / shape.h) * 9 * 100) / 16;
+  }
+
+  function measured(src: string, e: Event) {
     const img = e.currentTarget as HTMLImageElement;
-    if (item.poster && img.naturalWidth > 0 && img.naturalHeight > 0) natural = { src: item.poster, w: img.naturalWidth, h: img.naturalHeight };
+    if (img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
+    // The last few only: one is replaced at every card width, and at most two are drawn at once.
+    const keep = Object.entries(shapes).filter(([at]) => at !== src).slice(-2);
+    shapes = { ...Object.fromEntries(keep), [src]: { w: img.naturalWidth, h: img.naturalHeight } };
   }
 </script>
 
@@ -59,18 +67,25 @@
   {#if item.missing}
     <span class="still-tile"><Glyph name="folder" size={26} /></span>
   {:else if item.poster}
-    {#if upright}
-      <!-- Baked, not filtered: a `filter: blur()` is drawn again with every frame. -->
-      <span class="still-wash"><Blurred src={item.poster} /><span class="still-dim"></span></span>
-    {/if}
-    <img
-      src={item.poster}
-      alt=""
-      draggable="false"
-      class:upright
-      style={upright ? `width: ${uprightShare}%; left: ${(100 - uprightShare) / 2}%` : ''}
-      onload={measured}
-    />
+    <HeldPicture src={item.poster}>
+      {#snippet picture(src, drawn)}
+        {@const share = uprightShare(src)}
+        {#if share !== null}
+          <!-- Baked, not filtered: a `filter: blur()` is drawn again with every frame. -->
+          <span class="still-wash"><Blurred {src} /><span class="still-dim"></span></span>
+        {/if}
+        <img
+          {src}
+          alt=""
+          draggable="false"
+          style={share !== null ? `width: ${share}%; left: ${(100 - share) / 2}%` : ''}
+          onload={(e) => {
+            measured(src, e);
+            drawn(e);
+          }}
+        />
+      {/snippet}
+    </HeldPicture>
   {:else if torrent}
     <span class="still-tile"><Glyph name="film" size={24} /></span>
   {:else if isNetworkSource(item.path)}
@@ -87,19 +102,25 @@
   {/if}
   {#if cover && coverSrc && !item.missing}
     <span class="still-cover" class:ask={cover.ask} style="width: {cover.width}px; height: {Math.round(cover.width * 1.5)}px">
-      <img
-        src={coverSrc}
-        alt=""
-        draggable="false"
-        onload={() => {
-          if (coverSrc === cover.src) notePosterOk();
-        }}
-        onerror={() => {
-          if (coverSrc !== cover.src) return;
-          notePosterFailed();
-          if (proxiedImage(cover.src)) failedCover = cover.src;
-        }}
-      />
+      <!-- Its address changes with the card's width (the catalog's sizes): held as the frame is. -->
+      <HeldPicture src={coverSrc}>
+        {#snippet picture(src, drawn)}
+          <img
+            {src}
+            alt=""
+            draggable="false"
+            onload={(e) => {
+              drawn(e);
+              if (src === cover?.src) notePosterOk();
+            }}
+            onerror={() => {
+              if (!cover || src !== cover.src) return;
+              notePosterFailed();
+              if (proxiedImage(cover.src)) failedCover = cover.src;
+            }}
+          />
+        {/snippet}
+      </HeldPicture>
     </span>
   {/if}
 </span>
@@ -125,19 +146,18 @@
      line under it thickens, `StillBar`), as version 1's rail did. Never quite at scale 1: a picture on fractional
      coordinates is snapped at an exact identity and not while scaled, which was a one-pixel jump at
      the end of the zoom back. */
+  /* Every picture stands over the whole box, so one held while its replacement is drawn
+     (`HeldPicture`) is under it, not beside it. */
   .still img {
+    position: absolute;
+    top: 0;
+    left: 0;
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
     transform: scale(1.001);
     transition: transform 280ms cubic-bezier(0.2, 0.7, 0.3, 1);
-  }
-
-  /* Whole, at the box's height, its width set from its shape (`uprightShare`). */
-  .still img.upright {
-    position: absolute;
-    top: 0;
   }
 
   .still-wash {
