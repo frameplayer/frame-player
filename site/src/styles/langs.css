@@ -1,0 +1,36 @@
+/*
+  The language switch: the theme switch's shape, with the languages' own short
+  names where the theme has glyphs, and the page's language as the pressed one.
+  Links rather than buttons (Langs.astro), so the pressed look is
+  `aria-current`, which the markup already carries. Drawn only by a build with
+  more than one language.
+
+  Its own file so a page that takes none of chrome.css, the plugin
+  documentation, still gets it; chrome.css imports it at its top.
+*/
+.langs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.langs a {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--fg3);
+  text-decoration: none;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.langs a:hover { color: var(--fg); }
+.langs a[aria-current] { background: var(--tint); color: var(--fg); }

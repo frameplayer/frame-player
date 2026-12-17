@@ -1,0 +1,136 @@
+# Publishes the plugin kit to npm: `@frameplayer/plugin`, and the two packages `bun create` runs,
+# `@frameplayer/create-plugin` (`bun create @frameplayer/plugin`) and `create-frameplayer-plugin`
+# (`bun create frameplayer-plugin`). All three carry one version, `src-skathi/plugin-kit/package.json`'s
+# (test/create.test.mjs holds them to it): a version npm does not have yet is published, one it has is
+# skipped, so a push that does not raise the version publishes nothing.
+#
+# A kit with a pre-release part (0.1.0-beta.2) goes to the dist-tag that part begins with (`beta`),
+# never to `latest`. The create packages always go to `latest`: `bun create` asks for that tag, and each
+# of them pins the kit's version exactly, so the newest one makes plugins with the newest kit, beta or not. Publishing is npm's trusted publishing: the workflow proves who it is with its
+# OIDC token, and no npm token is stored. Trusted publishing cannot create a package, so each package's
+# first version is published once by hand, or by this workflow with a short-lived `NPM_TOKEN` secret,
+# which is deleted after it (src-skathi/plugin-kit/README.md, "Publishing the kit").
+name: Plugin kit
+
+on:
+  push:
+    branches: [main]
+    paths: ['src-skathi/plugin-kit/**', 'plugins/tools/**', 'plugins/schema/**', '.prototools', '.github/workflows/plugin-kit.yml']
+  workflow_dispatch:
+
+# One publish at a time, and none cancelled half-way through its three packages.
+concurrency:
+  group: plugin-kit-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Required reviewers, if wanted, are set on this environment in the repository's settings; the
+    # trusted publisher on npm may name it too.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: npm for trusted publishing
+        run: |
+          set -euo pipefail
+          if [ "$(printf '%s\n' 11.5.1 "$(npm --version)" | sort -V | head -1)" != 11.5.1 ]; then npm install -g npm@11.6.1; fi
+          npm --version
+
+      - name: Which versions npm lacks
+        id: wanted
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version src-skathi/plugin-kit/package.json)
+          wanted=""
+          for name in @frameplayer/plugin @frameplayer/create-plugin create-frameplayer-plugin; do
+            if [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ]; then
+              echo "$name@$version is already published"
+            else
+              wanted="$wanted $name"
+            fi
+          done
+          tag=latest
+          if [[ "$version" == *-* ]]; then pre="${version#*-}"; tag="${pre%%.*}"; fi
+          { echo "version=$version"; echo "tag=$tag"; echo "wanted=${wanted# }"; } >> "$GITHUB_OUTPUT"
+
+      - name: The kit's tests
+        if: steps.wanted.outputs.wanted != ''
+        working-directory: src-skathi/plugin-kit
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          bun run test
+
+      - name: Pack
+        if: steps.wanted.outputs.wanted != ''
+        working-directory: src-skathi/plugin-kit
+        run: |
+          set -euo pipefail
+          bun scripts/stage-package.mjs --commit "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/npm"
+          for dir in . create/scoped create/global; do (cd "$dir" && bun pm pack --destination "$RUNNER_TEMP/npm"); done
+          ls -l "$RUNNER_TEMP/npm"
+
+      # What an author gets: a plugin made by `create`, with the kit from the tarball, built, checked and packed.
+      - name: A plugin from the tarball
+        if: steps.wanted.outputs.wanted != ''
+        env:
+          VERSION: ${{ steps.wanted.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Outside the checkout proto's shim finds no .prototools: the version it names, said outright.
+          PROTO_BUN_VERSION="$(sed -n 's/^bun = "\(.*\)"$/\1/p' .prototools)"
+          export PROTO_BUN_VERSION
+          cd "$RUNNER_TEMP"
+          bun "$GITHUB_WORKSPACE/src-skathi/plugin-kit/bin/fp-plugin.mjs" create smoke --yes --no-install
+          cd smoke
+          jq --arg kit "file:$RUNNER_TEMP/npm/frameplayer-plugin-$VERSION.tgz" '.devDependencies["@frameplayer/plugin"] = $kit' package.json > package.json.new
+          mv package.json.new package.json
+          bun install
+          bun run build
+          bun run check
+          bun run pack
+          test -f node_modules/@frameplayer/plugin/catalog/kit.json
+
+      - name: Publish
+        if: steps.wanted.outputs.wanted != ''
+        env:
+          VERSION: ${{ steps.wanted.outputs.version }}
+          TAG: ${{ steps.wanted.outputs.tag }}
+          WANTED: ${{ steps.wanted.outputs.wanted }}
+          # Only for a package's first version (see the top); empty otherwise, and npm uses the OIDC token.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Written as it is: npm reads the variable itself.
+          # shellcheck disable=SC2016
+          [ -n "$NODE_AUTH_TOKEN" ] && printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' > "$HOME/.npmrc"
+          # The kit first: the other two depend on it at exactly this version.
+          for name in @frameplayer/plugin @frameplayer/create-plugin create-frameplayer-plugin; do
+            case " $WANTED " in *" $name "*) ;; *) continue ;; esac
+            file="$(tr -d @ <<< "$name" | tr / -)-$VERSION.tgz"
+            tag="$TAG"
+            [ "$name" = @frameplayer/plugin ] || tag=latest
+            if ! npm publish "$RUNNER_TEMP/npm/$file" --access public --provenance --tag "$tag"; then
+              if ! npm view "$name" name > /dev/null 2>&1; then
+                echo "::error::$name is not on npm yet, and trusted publishing cannot create a package: publish its first version once (src-skathi/plugin-kit/README.md, section 'Publishing the kit'), then run this again"
+              fi
+              exit 1
+            fi
+          done

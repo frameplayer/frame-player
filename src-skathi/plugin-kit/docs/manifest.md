@@ -1,0 +1,98 @@
+# The manifest
+
+`plugin.json` says who the plugin is, what it may reach and what it shows. `fp-plugin validate` checks it as the
+player does (`lib/manifest.mjs`), and a field the player does not know is a warning.
+
+```json
+{
+  "id": "example.media-server",
+  "name": "My media server",
+  "version": "0.1.0",
+  "description": "An example: a personal media server, at an address the viewer gives.",
+  "api": 1,
+  "userHosts": true,
+  "permissions": [
+    { "name": "net", "reason": "why.net" },
+    { "name": "storage" },
+    { "name": "secrets", "reason": "why.secrets" },
+    { "name": "player.open" },
+    { "name": "playback", "reason": "why.playback", "optional": true },
+    { "name": "toast" }
+  ],
+  "sections": [{ "id": "library", "title": "My server", "search": true }],
+  "settings": true
+}
+```
+
+## The fields
+
+| Field | | What it is |
+|---|---|---|
+| `id` | required | 3 to 64 lower-case letters and digits, with single dots and hyphens between them: `example.archive`. It never changes: the player keeps the plugin's data under it. |
+| `name` | required | Up to 60 characters. |
+| `version` | required | A version like `1.2.3`, pre-release and build parts allowed. A lower one never replaces the one installed. |
+| `api` | required | `1`. |
+| `permissions` | required | A list, an empty one when there are none. Below. |
+| `author` | | Up to 80 characters. |
+| `description` | | Up to 300 characters, shown on the consent sheet and the catalog's card. |
+| `hosts` | | Up to 16 public host names the plugin reaches: `api.example.com`, `*.example.com` for what is under it, `h.example.com:8443`. The name alone, never `https://` or a path. |
+| `userHosts` | | `true`: the plugin may ask the viewer for addresses they give (`requestOrigin`), a server at home among them. |
+| `sections` | | Up to 4 sections on the start screen: `id` (1 to 32 lower-case letters, digits and hyphens), `title` (up to 40 characters) and `search` (`true`: the section has a search field, and its plugin's `search` component stands in the player's own search). |
+| `settings` | | `true`: the plugin has a page in the player's settings (`src/Settings.svelte`, or `settings` of `src/plugin.ts`). |
+| `glyph` | | The plugin's mark beside its name: the path data (`d`) of a line drawing in a 24 by 24 box, beginning with `M`, up to 2048 characters, drawn with the player's stroke and no fill. |
+
+`hosts` are public names: a name under `.example`, `.local`, `.lan`, `.internal`, `.home`, `.test` and the like is
+refused, and so is `http://` outside `fp-plugin dev`. An address on the viewer's own network is theirs to give, with
+`"userHosts": true` and `requestOrigin()` in the code.
+
+## Permissions
+
+Each entry is `{ "name": …, "reason"?: …, "optional"?: … }`. `reason` is the key of a text in `locales/`: the viewer
+reads it before agreeing, so write why the plugin needs it in words they understand. Ask for a permission only when the
+code needs it.
+
+| Permission | What it gives |
+|---|---|
+| `net` | `fetch`, to `hosts` and to the addresses the viewer allowed. It goes with `hosts` or `userHosts`, and they with it. |
+| `storage` | `storage.get`, `set`, `remove`, `all`: up to 1 MiB on this computer. |
+| `storage.synced` | The same of `storage.synced`: up to 64 KiB that may follow the viewer. |
+| `secrets` | `secrets.get`, `set`, `remove`: the system's keychain, up to 2 KiB each. |
+| `player.open` | `player.open` and `player.capabilities`. |
+| `playback` | The `playback` export hears what is watched. |
+| `catalog.open` | `catalog.open`. |
+| `toast` | `toast`. |
+| `image` | The module `skathi:image`. It cannot be optional. |
+| `browser` | `app.openExternal`. |
+
+**An optional permission** (`"optional": true`) starts off: the viewer may switch it on as they install or update the
+plugin, or later in the settings, and take it back at any time. Until they allow it, its calls are rejected promises
+and everything else works: catch them.
+
+An update that asks for more than was agreed shows the viewer what it adds before it is installed.
+
+## Words: `locales/`
+
+One flat JSON table per language, named by the language: `en.json`, `ru.json`, `pt-BR.json`. `en.json` is required
+once there is any: it is what a viewer whose language the plugin lacks reads. Up to 32 languages, 2000 texts each, a
+key up to 100 bytes and a text up to 2000 characters. A key missing in one language is a warning, and English is shown
+in its place.
+
+`t('key')` reads them in the code. The manifest's own words can be translated too:
+
+| Key | Stands for |
+|---|---|
+| `manifest.name` | `name` |
+| `manifest.description` | `description` |
+| `section.<id>` | that section's `title` |
+
+## Where the code goes
+
+`src/plugin.ts` (or `.js`), when there is one, is the plugin: it exports `definePlugin({ … })` with its sections,
+settings, search, `open`, `playback` and `start` ([The API](api.md)). Without it the build puts the plugin together
+from the components by their names:
+
+| File | Is |
+|---|---|
+| `src/sections/<id>.svelte` | the section `<id>`; `src/Section.svelte` for every section without its own |
+| `src/Settings.svelte` | the settings page, with `"settings": true` |
+| `src/Search.svelte` | what the player's search shows |

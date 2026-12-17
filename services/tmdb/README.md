@@ -90,6 +90,21 @@ inherit this service's availability. See [docs/catalog.md](../../docs/catalog.md
 | `TMDB_ADDR` | `:8090` | Listen address |
 | `TMDB_CACHE_DIR` | `./cache/images` | Where poster bytes are kept |
 | `TMDB_TOKEN` | unset | When set, requests must carry it as `X-FP-Token` |
+| `TMDB_TRUST_PROXY` | unset | When set, a client is counted by the first `X-Forwarded-For` address (behind a TLS terminator) rather than by the connection's |
+
+**Each client address has a budget for the requests that reach TMDB**:
+8 a second, 40 at once (`ratelimit.go`). TMDB's own limit is per IP and this
+service is one IP for every player, so without it one client asking fast enough
+could spend the whole ceiling and leave everybody's catalog answering 429. Only a
+cache miss is counted; over the budget the answer is 429 with `Retry-After: 1`,
+and `/health` counts how many were refused (`limited`). The address is used for
+the count alone, never logged. Behind a terminator set `TMDB_TRUST_PROXY`, or
+every client is the terminator. Set it only where the terminator writes
+`X-Forwarded-For` itself instead of passing on or appending to what the caller
+sent (Caddy does by default; nginx needs
+`proxy_set_header X-Forwarded-For $remote_addr`), and where nobody can reach the
+service's own port: the first address is believed as it stands, so a caller who
+can choose it has no budget at all.
 
 `TMDB_TOKEN` is off by default so a self-hosted instance needs no setup. Our own
 deployment sets it, because an *open* TMDB proxy that any application may point

@@ -1,0 +1,6 @@
+{
+  "name": "fp-plugin-harness",
+  "textRendering": "optimized",
+  "permissions": { "network": { "tcp": ["127.0.0.1:*"] } },
+  "window": { "title": "Plugin harness", "width": 1100, "height": 660, "theme": "dark" }
+}

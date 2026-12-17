@@ -1,0 +1,248 @@
+<script lang="ts">
+  /// Settings → History: what is remembered of what was watched, and erasing it.
+  import { t } from '$lib/i18n.svelte';
+  import {
+    addAllowedFolder,
+    addExcludedFolder,
+    allowedFolders,
+    clearHistory,
+    clearRecent,
+    history,
+    linkPostersOn,
+    removeAllowedFolder,
+    removeExcludedFolder,
+    toggleAllowLinks,
+    toggleHistory,
+    toggleLinkPosters,
+    whitelistOn,
+  } from '$lib/history.svelte';
+  import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
+</script>
+
+<!-- One list of folders: the allowed ones and the excluded ones look and behave alike. -->
+{#snippet folderList(dirs: string[], empty: string, removeLabel: string, add: () => unknown, addLabel: string, remove: (dir: string) => unknown)}
+  <div class="folders">
+    {#each dirs as dir (dir)}
+      <div class="folder-row">
+        <svg class="folder-ico" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M1.75 3.5h3.9l1.2 1.6h7.4v7.4H1.75z"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <!-- bdi isolates the text direction: the container is rtl (so
+             the ellipsis lands on the left, since the meaningful part
+             of a path is its tail), and without isolation the slashes,
+             being neutral characters, move about and "/Users/…" is
+             drawn as "Users/…/". -->
+        <span class="folder-path" title={dir}><bdi>{dir}</bdi></span>
+        <button
+          class="folder-remove"
+          data-tip={removeLabel}
+          aria-label={removeLabel}
+          disabled={!history.prefs.enabled}
+          onclick={() => void remove(dir)}
+        >
+          <!-- Same coordinates as the card's cross: round-capped ends
+               must stay inside the viewBox, or they get clipped at
+               the edge. -->
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M1.2 1.2l7.6 7.6M8.8 1.2l-7.6 7.6" />
+          </svg>
+        </button>
+      </div>
+    {:else}
+      <div class="folders-empty">{empty}</div>
+    {/each}
+    <button class="folder-add" disabled={!history.prefs.enabled} onclick={() => void add()}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M8 3.5v9M3.5 8h9" />
+      </svg>
+      {addLabel}
+    </button>
+  </div>
+{/snippet}
+
+<div class="set-group">{t('sec.history')}</div>
+<div class="set-panel">
+  <SwitchRow
+    id="set.history"
+    hint={t('set.history_hint')}
+    on={history.prefs.enabled}
+    onclick={toggleHistory}
+  />
+
+  <!-- The whitelist before the blacklist: it decides first (privacy.ts), and an excluded folder
+       then applies inside an allowed one. Dimmed together with disabled history, as the
+       exclusions are: when nothing is written, neither list affects anything. -->
+  <SettingRow id="set.allowed" hint={t('set.allowed_hint')} muted={!history.prefs.enabled}>
+    {#snippet below()}
+      {@render folderList(
+        allowedFolders(),
+        t('set.allowed_empty'),
+        t('set.allowed_remove'),
+        addAllowedFolder,
+        t('set.allowed_add'),
+        removeAllowedFolder,
+      )}
+    {/snippet}
+  </SettingRow>
+
+  <!-- Meaningful only with a whitelist (without one a link is remembered like anything else), so
+       dimmed without one rather than hidden: the settings search finds every row it lists, and a
+       row that is not there would be a result that leads nowhere. -->
+  <SwitchRow
+    id="set.allow_links"
+    hint={t('set.allow_links_hint')}
+    on={history.prefs.allowLinks === true}
+    muted={!history.prefs.enabled || !whitelistOn()}
+    disabled={!history.prefs.enabled || !whitelistOn()}
+    onclick={() => void toggleAllowLinks()}
+  />
+
+  <SettingRow id="set.excluded" hint={t('set.excluded_hint')} muted={!history.prefs.enabled}>
+    {#snippet below()}
+      {@render folderList(
+        history.prefs.excluded,
+        t('set.excluded_empty'),
+        t('set.excluded_remove'),
+        addExcludedFolder,
+        t('set.excluded_add'),
+        removeExcludedFolder,
+      )}
+    {/snippet}
+  </SettingRow>
+
+  <!-- Muted with the history, like the exclusions above: with nothing
+       written there is no card to put a frame on. -->
+  <SwitchRow
+    id="set.link_posters"
+    hint={t('set.link_posters_hint')}
+    on={linkPostersOn()}
+    muted={!history.prefs.enabled}
+    disabled={!history.prefs.enabled}
+    onclick={() => void toggleLinkPosters()}
+  />
+</div>
+
+<div class="set-group">{t('sec.clear')}</div>
+<div class="set-panel">
+  <SettingRow id="set.clear_recent" hint={t('set.clear_recent_hint')}>
+    <button class="btn-outline btn-sm" onclick={clearRecent}>{t('set.clear_recent_btn')}</button>
+  </SettingRow>
+  <SettingRow id="set.clear" hint={t('set.clear_hint')}>
+    <button class="btn-danger" onclick={() => void clearHistory()}>{t('set.clear_btn')}</button>
+  </SettingRow>
+</div>
+
+<style>
+  /* ---- Excluded folder list ---- */
+  .folders {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .folder-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 8px 7px 10px;
+    border-radius: var(--r1);
+    background: var(--card);
+  }
+
+  .folder-ico {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--fg3);
+  }
+
+  .folder-path {
+    flex: 1;
+    min-width: 0;
+    /* Truncate the start, not the tail: for paths the meaningful part is the
+       last components. The text direction is isolated by <bdi> in the markup. */
+    direction: rtl;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg);
+    font-size: 13px;
+  }
+
+  .folder-remove {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fg3);
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+
+  .folder-remove svg {
+    width: 9px;
+    height: 9px;
+    fill: none;
+    display: block;
+  }
+
+  .folder-row:hover .folder-remove {
+    color: var(--fg);
+  }
+
+  .folder-remove:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+
+
+  .folder-add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border: 1px dashed var(--line-hi);
+    border-radius: var(--r1);
+    background: transparent;
+    color: var(--fg2);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+  }
+
+  .folder-add svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+  }
+
+  .folder-add:hover:not(:disabled) {
+    border-color: var(--accent-hi);
+    background: rgba(var(--accent-hi-rgb), 0.08);
+    color: var(--fg);
+  }
+
+  .folder-add:disabled,
+  .folder-remove:disabled {
+    cursor: default;
+  }
+
+  .folder-remove:disabled:hover {
+    background: transparent;
+    color: var(--fg3);
+  }
+</style>

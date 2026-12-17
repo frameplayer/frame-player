@@ -1,0 +1,14 @@
+[
+  {
+    "name": "@skathi-native/runtime",
+    "version": "0.13.0",
+    "license": "MIT OR Apache-2.0",
+    "repository": "git+https://github.com/argon-chat/skathi.git"
+  },
+  {
+    "name": "svelte",
+    "version": "5.59.0",
+    "license": "MIT",
+    "repository": "git+https://github.com/sveltejs/svelte.git"
+  }
+]

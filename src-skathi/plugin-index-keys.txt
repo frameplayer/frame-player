@@ -1,0 +1,20 @@
+# The public keys an installed copy accepts the plugin catalog's index from: one ed25519 key per
+# line, 32 bytes in hex, the format of update-keys.txt. src/plugins/index.rs reads this file at compile
+# time; scripts/plugin-index.mjs checks every signature it writes against it, so CI cannot publish an
+# index the players would refuse.
+#
+# Its own key, never the update feed's (losing or leaking one must not touch the other), and its own
+# prefix in what is signed, "FramePlayer2 plugin index v1\n" (index.rs `DOMAIN`), never the feed's.
+#
+# To rotate: make a new pair with
+#
+#   node src-skathi/scripts/plugin-index.mjs keygen ~/somewhere-private
+#
+# (the private key is never printed), add its public half on a line below, ship a release, then put
+# the new PEM (PKCS#8, as V2_FEED_SIGNING_KEY) into the repository secret PLUGINS_INDEX_KEY and take
+# the old line out. The site publishes one signature, so the switch of the secret, not the removal of
+# the line, is when copies older than that release lose the catalog ("could not be verified") until
+# they update: switch when they no longer matter, or at once for a leaked key, knowing that.
+#
+# Key 1, made 2026-12-15; its PEM is the secret PLUGINS_INDEX_KEY.
+4f935ee8adf9c8e6077f9dda89bac2598b51b6eb0a6db6fc1657a059dfe97f3f

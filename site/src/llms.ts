@@ -12,6 +12,7 @@
 import { release } from './release.ts'
 import { DEFAULT_LOCALE, LOCALE_META, enabledLocales, fill, localePath, multilingual, strings, type Locale } from './i18n/index.ts'
 import { baseId, pagesIn } from './i18n/pages.ts'
+import { DOCS, docTwin } from './plugin-docs.ts'
 
 export async function llmsText(lang: Locale, site: URL): Promise<string> {
   const s = strings(lang).llms
@@ -45,11 +46,18 @@ export async function llmsText(lang: Locale, site: URL): Promise<string> {
     '',
     `- ${fill(s.home, { url: at(localePath(lang, '/')) })}`,
     `- ${fill(s.updates, { url: at('/updates.md') })}`,
+    `- ${fill(s.plugins, { url: at('/plugins.md') })}`,
     `- ${fill(s.downloads, { windows: at('/download/windows'), windowsArm: at('/download/windows-arm64'), macos: at('/download/macos') })}`,
     ...systems,
     ...group(s.features, (id) => !id.includes('/') && !SYSTEMS.includes(id)),
     ...group(s.comparisons, (id) => id.startsWith('compare/')),
     ...group(s.guides, (id) => id.startsWith('guides/')),
+    /* The plugin documentation, in English whatever the language of this file (src/plugin-docs.ts). */
+    '',
+    `## ${s.pluginDocs}`,
+    '',
+    ...DOCS.map((d) => `- [${d.short}](${at(docTwin(d.slug))}): ${d.description}`),
+    `- ${fill(s.pluginDocsAll, { url: at('/plugins/docs/llms-full.txt') })}`,
     '',
     `## ${s.project}`,
     '',

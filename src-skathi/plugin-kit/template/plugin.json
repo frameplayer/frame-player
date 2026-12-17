@@ -1,0 +1,10 @@
+{
+  "id": "{{id}}",
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "description": "{{name}}: films from archive.example.com.",
+  "api": 1,
+  "hosts": ["archive.example.com"],
+  "permissions": [{ "name": "net", "reason": "why.net" }, { "name": "player.open" }],
+  "sections": [{ "id": "films", "title": "Films" }]
+}

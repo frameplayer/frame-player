@@ -103,8 +103,12 @@ type server struct {
 	// `golang.org/x/sync/semaphore` because that would be a dependency, and a
 	// buffered channel is the same thing in four lines.
 	slots chan struct{}
+	// The budget each client address has for requests that reach TMDB
+	// (ratelimit.go); nil in tests that do not exercise it.
+	limit      *limiter
+	trustProxy bool
 
-	hits, misses, imageHits, imageMisses atomic.Int64
+	hits, misses, imageHits, imageMisses, limited atomic.Int64
 }
 
 func main() {
@@ -156,7 +160,9 @@ func main() {
 				IdleConnTimeout:     90 * time.Second,
 			},
 		},
-		slots: make(chan struct{}, maxUpstream),
+		slots:      make(chan struct{}, maxUpstream),
+		limit:      newLimiter(clientRate, clientBurst),
+		trustProxy: os.Getenv("TMDB_TRUST_PROXY") != "",
 	}
 
 	mux := http.NewServeMux()
@@ -207,8 +213,8 @@ func (s *server) health(w http.ResponseWriter, _ *http.Request) {
 		cache = "off"
 	}
 	fmt.Fprintf(w,
-		`{"ok":true,"json":{"hits":%d,"misses":%d,"entries":%d},"images":{"hits":%d,"misses":%d,"cache":%q}}`,
-		s.hits.Load(), s.misses.Load(), s.json.len(), s.imageHits.Load(), s.imageMisses.Load(), cache)
+		`{"ok":true,"json":{"hits":%d,"misses":%d,"entries":%d},"images":{"hits":%d,"misses":%d,"cache":%q},"limited":%d}`,
+		s.hits.Load(), s.misses.Load(), s.json.len(), s.imageHits.Load(), s.imageMisses.Load(), cache, s.limited.Load())
 }
 
 func (s *server) allowed(r *http.Request) bool {
@@ -292,6 +298,9 @@ func (s *server) serveJSON(w http.ResponseWriter, r *http.Request) {
 		writeBody(w, hit.kind, hit.body, clientJSONMaxAge, "HIT")
 		return
 	}
+	if !s.admit(w, r) {
+		return
+	}
 	s.misses.Add(1)
 
 	// Rebuilt rather than forwarded: the client's own query minus anything
@@ -365,6 +374,9 @@ func (s *server) serveImage(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 
+	if !s.admit(w, r) {
+		return
+	}
 	s.imageMisses.Add(1)
 	if err := s.acquire(r.Context()); err != nil {
 		return

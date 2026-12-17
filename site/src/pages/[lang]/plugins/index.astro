@@ -1,0 +1,13 @@
+---
+/* The catalog in every language but English, at `/ru/plugins` and `/zh/plugins`. */
+import Plugins from '../../../views/Plugins.astro'
+import { DEFAULT_LOCALE, enabledLocales } from '../../../i18n/index.ts'
+
+export function getStaticPaths() {
+  return enabledLocales()
+    .filter((lang) => lang !== DEFAULT_LOCALE)
+    .map((lang) => ({ params: { lang } }))
+}
+---
+
+<Plugins />

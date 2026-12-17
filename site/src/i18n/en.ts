@@ -261,6 +261,8 @@ export const en = {
     elsewhere: 'Elsewhere',
     source: 'Source',
     updates: 'Updates',
+    plugins: 'Plugins',
+    pluginDocs: 'Plugin docs',
     support: 'Support',
     docs: 'Documentation',
     licence: 'Licence',
@@ -359,6 +361,9 @@ export const en = {
     start: 'Start here',
     home: '[Home]({url}): what the player is, with every feature in short.',
     updates: '[Updates]({url}): what every release changed, newest first.',
+    plugins: '[Plugins]({url}): reviewed plugins for Frame Player 2, and how to make and list one.',
+    pluginDocs: 'Writing a plugin',
+    pluginDocsAll: '[The whole plugin documentation in one file]({url})',
     downloads: '[Download for Windows]({windows}) · [Windows on ARM]({windowsArm}) · [Download for macOS]({macos}): always the current release.',
     features: 'Features',
     comparisons: 'Comparisons',
@@ -524,6 +529,660 @@ export const en = {
     ridgeHiker: 'A hiker under the Milky Way on a dark ridge',
     surfGlow: 'Bioluminescent surf on a beach at night',
     moonEclipse: 'A deep red eclipsed moon over a dark ridge',
+  },
+
+  /* The plugin catalog at /plugins. `group`, `perm` and the words taken from the consent
+     sheet are the player's own (app-v2.ts holds them to it). */
+  plugins: {
+    title: 'Plugins for Frame Player 2',
+    description: 'Reviewed plugins for Frame Player 2: media servers, online services, free films and film lists.',
+    h: 'Plugins',
+    lede: 'Film sources and lists for Frame\u00a0Player\u00a02. Every plugin in the catalog is reviewed by hand.',
+    empty: {
+      title: 'The first plugins are coming soon',
+      text: 'We review every plugin before it appears here.',
+    },
+    list: {
+      title: 'In the catalog',
+      all: 'All',
+      filter: 'Category',
+    },
+    yours: {
+      title: 'Your plugin',
+      text: 'Build it with the Toolkit and add it to the catalog.',
+    },
+    can: {
+      title: 'What plugins can do',
+      items: [
+        {
+          title: 'Connect a media server',
+          text: 'Browse and play your home library right in the player.',
+        },
+        {
+          title: 'Open online services',
+          text: 'Sections and playback through a service’s official API.',
+        },
+        {
+          title: 'Play free films',
+          text: 'Archives of films that anyone is allowed to watch.',
+        },
+        {
+          title: 'Add tools',
+          text: 'Your own subtitles and chapters for any film you open.',
+        },
+      ],
+      /* Said of the last item: a plugin has no way yet to a film it did not open itself. */
+      soon: 'Coming soon',
+      not: 'We do not list plugins that give access to content without the rights to it, or that bypass payment, sign-in or regional limits.',
+    },
+    make: {
+      title: 'Build your own plugin',
+      text: 'A plugin is a few Svelte components. You describe what to show, and the player draws the interface. No styles to write.',
+      kit: 'Open the Toolkit',
+      code: 'An example plugin: fifteen lines that load a list of films and show them as posters',
+      result: 'The result in the player',
+    },
+    get: {
+      title: 'Add your plugin to the catalog',
+      steps: [
+        {
+          title: 'Send a request',
+          text: 'Tell us where the code is, what the plugin connects to and why its users may watch that content.',
+        },
+        {
+          title: 'Publish a release',
+          text: 'Once the request is approved, make a release in your repository and attach the package.',
+        },
+        {
+          title: 'Open a pull request',
+          text: 'Add one file to the catalog. We rebuild the package from source and review the code.',
+        },
+      ],
+      form: 'Send a request',
+      rules: 'Catalog rules',
+      fine: 'The form and the rules are on GitHub, in English.',
+    },
+    wild: {
+      title: 'Unofficial plugins',
+      button: 'See unofficial plugins',
+      warn: 'Nobody has checked them. Install only what you trust.',
+    },
+    complaint: {
+      title: 'Report a plugin',
+      text: 'Write to {mail}: which plugin, and what the problem is. If it breaks the rules, we will remove it from the catalog.',
+    },
+    one: {
+      back: 'All plugins',
+      needs: 'Needs Frame Player 2.',
+      needsLink: 'Download',
+      note: 'The player first shows what the plugin may do, and installs it only when you agree.',
+      stuck: {
+        title: 'Nothing opened?',
+        text: 'This button opens Frame Player 2. If it is not on this computer yet, download it and press the button again.',
+        link: 'Download Frame Player 2',
+      },
+      plays: 'What it plays',
+      may: 'What it may do',
+      mayNothing: 'It asks for nothing.',
+      about: 'Details',
+      author: 'Author',
+      version: 'Version',
+      licence: 'Licence',
+      code: 'Source code',
+      reviewed: 'Reviewed code',
+      package: 'Package',
+      size: '{kb} KB',
+      hash: 'Checksum',
+      install: 'Install',
+      off: 'It is installed switched off. Switch it on in the list when you are ready.',
+    },
+    category: {
+      'own-server': 'Media server',
+      'official-api': 'Online service',
+      'public-domain': 'Public domain',
+      'open-licence': 'Open licence',
+      tool: 'Tool',
+    },
+    group: {
+      network: 'Network',
+      data: 'Your data',
+      player: 'The player',
+    },
+    perm: {
+      hosts: 'Connects to servers',
+      hostsWide: 'Connects to many addresses at once',
+      userHosts: 'Connects to an address you give it, your home network included. Each address is asked about separately',
+      secrets: 'Keeps a password or a sign-in token',
+      playback: 'Knows which of its own films you watch and how far. Of other films it learns nothing',
+      storage: 'Keeps its own settings on this computer',
+      synced: 'Marks some of its settings as shared between your devices. For now they stay on this computer',
+      open: 'Starts playback when you press its buttons',
+      catalog: 'Opens titles in the player’s catalog when you press its buttons',
+      toast: 'Shows short notices',
+      image: 'Works on pictures it has loaded',
+      browser: 'Opens web pages in your browser when you press its buttons',
+    },
+    by: 'By {author}',
+  },
+
+  /*
+    The version 2 beta's page (/v2, views/V2.astro and components/v2/). Its
+    own branch: the page has its own sections, its own mocks and its own
+    application to quote.
+
+    The headline is animated a word at a time: `|` ends its first line, a
+    plain space separates two of its words, and a non-breaking space keeps two
+    together (a preposition with its noun), since a word is the unit that
+    comes out of the dark and never breaks. `headlineGap` is what stands
+    between two words when the line is read aloud — nothing in Chinese.
+
+    `mock` is version 2's own interface: every string there is the
+    application's (origin/v2, src-skathi/app/src/lib/i18n/), held to it by
+    i18n/app-v2.ts. Titles of files stay as they are in every language, as on
+    the home page's mocks.
+  */
+  v2: {
+    meta: {
+      title: 'Frame Player 2 beta',
+      description:
+        'Frame Player 2 is the same video player, rebuilt without the browser engine inside, with glass controls ' +
+        'and intro skipping for episodes without chapters. The beta installs beside version 1. Windows and macOS, ' +
+        'free and open source.',
+      imageAlt: 'Frame Player 2 beta: the same player, every pixel new. Rebuilt without the browser engine inside.',
+    },
+
+    nav: {
+      chip: 'beta',
+      sections: 'Sections',
+      lighter: 'Lighter',
+      look: 'Look',
+      glass: 'Glass',
+      window: 'Window',
+      plugins: 'Plugins',
+      beside: 'Beside version 1',
+      cta: 'Get the beta',
+      download: 'Download',
+    },
+
+    collab: 'Frame Player, built with Skathi',
+
+    hero: {
+      headline: 'The same player,|every pixel new.',
+      headlineGap: ' ',
+      lede:
+        'Frame Player 2 is the video player you know, rebuilt without the browser engine inside. On Windows it uses ' +
+        'under a tenth of the processor when paused and half the memory at rest, and its controls stay readable over HDR.',
+      imac:
+        'An iMac in a dark room. Frame Player 2 is playing a close-up of the sun, and the screen\'s light falls on ' +
+        'the wall and the stand below it.',
+      under: 'The same mpv inside, the same settings and history.',
+    },
+
+    /* The buttons and the line under them, drawn under the headline and again
+       at the end. `get` is the line a phone shows in place of the buttons. */
+    download: {
+      windows: 'Beta for Windows',
+      macos: 'Beta for macOS',
+      windowsShort: 'Windows',
+      macosShort: 'macOS',
+      get: 'Frame Player runs on Windows and macOS. Or download it here: {links}.',
+      listSep: ', ',
+      send: 'Send the link to my computer',
+      copied: 'Link copied',
+      /* The one line under the buttons: the portable build, which no button
+         offers, and what the player costs. */
+      portable: 'Portable .zip for Windows',
+      facts: ['Free and open source'],
+    },
+
+    bench: {
+      title: 'No browser inside. Room to breathe.',
+      lede:
+        'Version 1 kept a browser engine running beside the player, with its helper processes. Version 2 draws its ' +
+        'interface itself and is one process.',
+      measuredOn: 'Measured on',
+      windows: 'Windows',
+      macos: 'macOS',
+      /* The headline figure of each system: `n` large, `unit` small after it. */
+      bigWindows: { n: '10', unit: '×', text: 'less processor time when nothing is playing' },
+      bigMacos: { n: '27', unit: '%', text: 'less processor time for a 4K film in fullscreen' },
+      cpuIdle: 'Processor, start screen',
+      cpuPlay: 'Processor, playing',
+      memIdle: 'Memory, start screen',
+      memPlay: 'Memory, playing',
+      noFile: 'no file',
+      fullscreen4k: '4K, fullscreen',
+      v1: 'Version 1',
+      v2: 'Version 2',
+      vsTitle: 'Next to the players you already have',
+      vsText:
+        'Processor time while a 4K film plays in fullscreen, with what the system spends drawing the window. ' +
+        'Lower is lighter.',
+      mpvHardware: 'mpv, hardware decoding',
+      mpvInstalled: 'mpv, as installed',
+      software: 'software decoding',
+      noteWindows:
+        'Windows 11, a Ryzen 7 9800X3D with an RTX 5080 and a 4K screen at 240 Hz. Frame Player 2 beta 94 against ' +
+        '1.52.0, the mean of two runs on 12 December 2026.',
+      noteMacos:
+        'macOS 26, a MacBook Pro with an M3 Max. Frame Player 2 beta 94 against 1.53.1, the mean of two runs on ' +
+        '12 December 2026. In a small window the two versions use about the same processor time, and version 2 a ' +
+        'little more memory: 1,090 MB against 936 MB on the same film.',
+      /* The footnote under both systems: `{system}` is that system's own sentence above. */
+      note:
+        '{system} Processor time includes what the system spends drawing the window, and “playing” is a 4K HEVC film in ' +
+        'fullscreen. The other players run as installed, on the same machine and film, and one mpv row has hardware ' +
+        'decoding turned on. The first time a file opens, both versions of Frame Player spend a minute or two ' +
+        'building the seek previews; the numbers here are after that.',
+    },
+
+    skip: {
+      title: 'Skip intros and credits, even without chapters.',
+      lede:
+        'Version 1 found an intro only when the file marked it with chapters. Version 2 compares an episode’s sound ' +
+        'with its neighbor’s: the stretches that repeat are the intro and the credits. Skip away: life is short.',
+      /* The roles in the closing credits the window rolls. */
+      roles: ['Written by', 'Directed by', 'Director of photography', 'Music by', 'Edited by', 'Production design', 'Sound'],
+      /* Invented people, one per role above: Lorem Ipsum and trade jokes. */
+      names: ['Lorem Ipsumson', 'Dolor Sitamet', 'Otto Focus', 'Al Legro', 'Jump Cutler', 'Ply Woodson', 'Mike Check'],
+      /* The series' own title card at the start of an episode. */
+      episode: 'Episode {n}',
+      how: 'Same sound in both episodes',
+      howLabel:
+        'The sound of two episodes as two rows of bars. Near the start and near the end of both, a stretch ' +
+        'of sound has exactly the same shape: the player marks them as the intro and the credits, at different times ' +
+        'in each episode.',
+      intro: 'Intro',
+      credits: 'Credits',
+      points: [
+        '**Hands off.** With auto-play on, "Next episode" counts down five seconds and plays on.',
+        '**Intros too.** Turn on "Skip intros automatically" under Playback.',
+        '**Done means done.** An episode left in its credits counts as watched.',
+      ],
+      cap:
+        'Works on episodes that are fully on your computer, and nothing about them is sent anywhere.\nChapters that ' +
+        'mark the intro and credits are used as they are.',
+    },
+
+    escape: {
+      title: 'The menus have finally escaped.',
+      lede:
+        'In version 1 a menu had to fit inside the window, however small the window was. Now menus and the settings ' +
+        'open past its edges, like in any other app. Some of you asked for this in capitals.',
+      fine: 'Menus are allowed outside for good behavior. They always come back.',
+    },
+
+    mini: {
+      title: 'Small, with a big personality.',
+      lede:
+        'The mini player still floats over your work. Now a pinch resizes it, a pull upwards seeks to the second, and its ' +
+        'settings open in a window beside it.',
+      half: 'Half the screen',
+      steps: [
+        { where: 'Mac', title: 'Pinch it bigger', text: 'Two fingers grow it up to half the screen, and it keeps its corner.' },
+        { where: 'Mac and Windows', title: 'Seek to the second', text: 'Hold the timeline and pull up: the higher the pointer, the finer the seek.' },
+        { where: 'Mac and Windows', title: 'Settings beside it', text: 'They open full size in a window of their own.' },
+      ],
+    },
+
+    /* The floating control bar. The settings' names are the app's (`v2.mock.float`,
+       `v2.mock.settings`), filled in where the braces are. */
+    float: {
+      title: 'Drop the bar anywhere.',
+      lede:
+        'Besides the bar across the window, version 2 has a floating one: a compact panel in the middle of the ' +
+        'window that you can drag anywhere over the picture, as in IINA or Infuse.',
+      bar: 'Control bar. Drag it, or move it with the arrow keys; Home puts it back.',
+      try: 'Try it: drag the bar by its background. A double click puts it back.',
+      points: [
+        '**It stays where you put it.** The place is kept across launches, in a window and in fullscreen alike. ' +
+          'Put against an edge, the bar keeps to it in a window of any size.',
+        '**It snaps to the middle.** Near the middle line and its home at the bottom it takes hold, with a tick on a ' +
+          'haptic trackpad.',
+        '**Back in one move.** Double-click its background, or choose {putBack} in the right-click menu.',
+        '**Subtitles step aside.** While the bar stands low in the window, subtitles are lifted over it.',
+      ],
+      cap:
+        'Turn it on in {settings} → {appearance} → {barWidth} → {floating}, or with {floating} in the {size} row ' +
+        '({sizes}) of the first-launch setup.',
+    },
+
+    upscale: {
+      title: '480p, with self-respect.',
+      lede:
+        'Upscaling in version 1 ran on its own neural networks. Version 2 adds the upscalers of NVIDIA, Intel and ' +
+        'Apple, and lists only the ones your computer has.',
+      points: [
+        '**New: RTX, Intel, Apple.** NVIDIA and Intel cards on Windows. On a Mac, Apple silicon with macOS 26, for ' +
+          'standard-definition video.',
+        '**Video, as before.** A neural network that cleans and sharpens films and series.',
+        '**Anime, as before.** Keeps drawn lines crisp.',
+      ],
+    },
+
+    look: {
+      title: 'Pick a look. Then change your mind.',
+      lede: 'On first launch a short setup opens right over the player, so you see every choice as you make it. Try it below.',
+      sheet: 'Appearance of the player around this panel',
+      cap: 'All of it can be changed later in Settings, under Appearance.',
+    },
+
+    glass: {
+      title: 'Glass that knows what’s behind it.',
+      lede:
+        'The control bar is frosted glass over the film: it blurs the frame that is really behind it, and changes ' +
+        'as the picture does.',
+      points: [
+        '**Only the picture.** The black bars of a wide film never smear into the glass.',
+        '**White stays white.** Subtitles under the bar keep their color.',
+        '**Buttons stay readable.** A bright spot behind an icon is dimmed just enough.',
+      ],
+    },
+
+    hdr: {
+      title: 'The film is blinding. The controls don’t blink.',
+      lede:
+        'An HDR film can be brighter than the interface over it. Version 2 gives the bar a denser shade and brighter ' +
+        'text, so it stays easy to read.',
+      old: 'An ordinary bar',
+      new: 'Frame Player 2’s bar',
+    },
+
+    motion: {
+      title: 'A window that keeps up with your hands.',
+      lede: 'Resize it, go fullscreen, pinch it: the window follows at once, and the film keeps playing.',
+      cards: [
+        { where: 'Mac and Windows', title: 'Fullscreen in one smooth motion', text: 'No black flash, no frozen picture.' },
+        { where: 'Mac', title: 'Pinch it like a photo', text: 'Two fingers resize the window, as in version 1. Now the mini player answers too.' },
+        { where: 'Mac', title: 'Resize while it plays', text: 'Drag an edge and the picture keeps playing at the new size, without a stutter.' },
+        {
+          where: 'Mac and Windows',
+          title: 'The window takes the picture’s shape',
+          text: 'Choose 4:3 or 2.35:1 and the window reshapes with it, and holds that shape while you drag.',
+        },
+      ],
+      cap: 'Measured on a Mac: on the way into fullscreen the longest gap between two frames is 75 ms, and none is dropped.',
+    },
+
+    plugins: {
+      title: 'Your sources. Right in the player.',
+      lede: 'Connect your media library or an outside source. A plugin adds a section to the player that looks and works as if it were built in.',
+      source: {
+        title: 'Your own source',
+        text: 'For example, a Jellyfin server at home. Sign in once, and all your films are in the player.',
+      },
+      lists: {
+        title: 'Lists and ratings',
+        text: 'Picks and scores from your favorite site.',
+      },
+      ask: {
+        title: 'You decide what to allow',
+        text: 'A plugin cannot read your files or your watch history.',
+      },
+      kit: {
+        title: 'A Toolkit for people and AI agents',
+        text: 'Everything you need to make your own plugin.',
+        items: [
+          {
+            title: 'Instructions for agents',
+            text: 'Share the link, and your agent can start',
+          },
+          {
+            title: 'Reference',
+            text: 'Every interface element and the API',
+          },
+          {
+            title: 'Ready examples',
+            text: 'A media server and a film catalog',
+          },
+          {
+            title: 'Check and build',
+            text: 'The commands are included',
+          },
+        ],
+        open: 'Open the Toolkit',
+      },
+      catalog: {
+        title: 'Plugin catalog',
+        text: 'Every plugin is reviewed by hand.',
+        open: 'Open the catalog',
+      },
+      credit: 'Jellyfin logo:',
+    },
+
+    /* The grid's cells, in the order of their icons. */
+    grid: {
+      title: 'New window. New bugs, too.',
+      lede: 'You can report the bugs right from the player, with one button. Here is the rest: what else is new, and what never left.',
+      cells: [
+        { title: 'Everything version 1 does', text: 'Torrents, RSS, the catalog, casting, watching together, subtitle search and web links.' },
+        { title: 'A TV that cannot play the file', text: 'The player converts the video for it while you watch.' },
+        { title: 'Nothing lands on the bar', text: 'Buttons, menus, messages and subtitles never cover the control bar.' },
+        { title: 'Seek previews from the start', text: 'On by default. HDR films are previewed in HDR, and links get previews too.' },
+        { title: 'Quiet when nothing plays', text: 'The video engine and the torrent client run only while needed. Your battery notices.' },
+        { title: 'Updates on their own', text: 'Downloaded in the background, installed when you quit.' },
+        { title: 'Report a problem from the player', text: 'One button, no GitHub account. Personal details are removed first.' },
+        { title: 'Your history comes along', text: 'The beta brings over your history, settings, hotkeys and subtitle fonts from version 1.' },
+      ],
+      /* The joke cell: `said` is what a screen reader says for the shouted heading. */
+      blazing: {
+        title: 'bLaZiNg FaSt',
+        said: 'Blazing fast',
+        text: 'Powered by Skathi, a native UI framework made by furries. We measured: the tails add zero milliseconds to frame time.',
+      },
+    },
+
+    beside: {
+      title: 'Try the new one. Keep the old one.',
+      lede:
+        'Frame Player 2 is a separate app with its own settings and history. Version 1 stays exactly as it is, for ' +
+        'as long as you want it.',
+      checks: [
+        'Importing only copies: nothing of version 1 is changed or removed',
+        'Downloaded torrents stay in version 1 for now',
+        'Your files keep opening in version 1 until you choose otherwise',
+        'To go back, quit version 2. To remove it, delete it like any app',
+        'The beta updates on its own',
+      ],
+    },
+
+    final: {
+      title: 'Get the beta. It doesn’t bite.',
+    },
+
+    footer: {
+      about: 'A free, open-source video player for Windows and macOS. Version 2 is in beta.',
+      beta: 'Beta',
+      v1: 'Version 1',
+      home: 'Home',
+      updates: 'Updates',
+      project: 'Project',
+      source: 'Source code',
+      report: 'Report a problem',
+      free: 'Free and open source',
+      builtOn: 'Built on mpv and Skathi',
+    },
+
+    files: {
+      corona: 'Corona 2026 2160p HDR10',
+      nightShift4: 'Night Shift S01E04 1080p',
+      nightShiftFile4: 'Night.Shift.S01E04',
+      nightShiftFile5: 'Night.Shift.S01E05',
+      nightSide: 'Night Side 2022 2160p',
+      nightWalkers: 'Night Walkers 2024 2160p',
+      nightShore: 'Night Shore 2011 720p',
+      glowingTide: 'Glowing Tide',
+    },
+
+    /* Numbers with their units, as each language writes them. The digits come
+       from Intl in the page's language (`n`); the time left is the app's own
+       form, which has no words in it. */
+    fmt: {
+      percent: '{n} %',
+      megabytes: '{n} MB',
+      left: '−{t}',
+    },
+
+    mock: {
+      menu: {
+        file: 'File',
+        frame: 'Frame',
+        playback: 'Playback',
+        geometry: 'Geometry',
+        picture: 'Picture',
+        repeatOff: 'Repeat: off',
+        prevChapter: 'Previous chapter',
+        nextChapter: 'Next chapter',
+        leveling: 'Volume leveling',
+        speed: 'Speed',
+        fullscreen: 'Fullscreen',
+        mini: 'Mini player',
+        window: 'Window',
+        together: 'Watch together…',
+        settings: 'Settings…',
+        about: 'About Frame Player 2',
+      },
+      setup: {
+        windowTitle: 'Frame Player 2 Setup',
+        title: 'Appearance',
+        theme: 'Theme',
+        glass: 'Glass',
+        matte: 'Matte',
+        minimal: 'Minimal',
+        bar: 'Control bar',
+        preview: 'Seek preview',
+        above: 'Above the bar',
+        near: 'By the seekbar',
+        buttons: 'Buttons',
+        centered: 'Centered',
+        left: 'Left',
+        auto: 'auto',
+        reset: 'Back to auto',
+        system: 'Same as the system',
+        accent: 'Accent',
+        violet: 'Violet',
+        orange: 'Terracotta',
+        blue: 'Blue',
+        cyan: 'Cyan',
+        emerald: 'Emerald',
+        red: 'Red',
+        fuchsia: 'Fuchsia',
+        white: 'White',
+        skip: 'Skip',
+        next: 'Next',
+      },
+      bar: {
+        chapter: 'Chapter {n}',
+      },
+      /* The floating bar's settings and its menu item, as the app names them. */
+      float: {
+        barWidth: 'Bar width',
+        floating: 'Floating',
+        size: 'Size',
+        regular: 'Regular',
+        compact: 'Compact',
+        putBack: 'Put the bar back',
+      },
+      skip: {
+        nextEpisode: 'Next episode',
+        nextIn: '{action} in {seconds} s',
+        watchCredits: 'Watch credits',
+      },
+      upscale: {
+        title: 'Upscaling',
+        off: 'Off',
+        video: 'Video',
+        anime: 'Anime',
+        rtx: 'RTX',
+        rtxOn: 'RTX ON',
+        rtxOff: 'RTX OFF',
+        rtxNote: 'Done by the NVIDIA driver; its strength is set in the NVIDIA app',
+      },
+      settings: {
+        title: 'Settings',
+        search: 'Search',
+        player: 'Player',
+        media: 'Media',
+        sources: 'Sources',
+        more: 'More',
+        general: 'General',
+        appearance: 'Appearance',
+        playback: 'Playback',
+        video: 'Video',
+        audio: 'Audio',
+        subtitles: 'Subtitles',
+        torrents: 'Torrents',
+        tv: 'Casting',
+        plugins: 'Plugins',
+        keys: 'Controls',
+        history: 'History',
+        about: 'About',
+        window: 'Window',
+        remember: 'Remember size and position',
+        fit: 'Window to video',
+        fitOff: 'Off',
+        fitShape: 'Aspect',
+        fitSize: 'Size',
+        onTop: 'Always on top',
+        snap: 'Snap mini player to edges',
+        newWindow: 'Each file in a new window',
+        newWindowHint: 'A file opened with a double click while a film plays opens in a window of its own, beside it. Settings and history changed in such a window are kept; a window already open takes a changed setting at its next start.',
+        files: 'Files',
+        defaultApp: 'Open videos with Frame Player 2',
+        defaultAppIs: 'Default',
+        alsoAudio: 'Also audio',
+        alsoAudioHint: 'mp3, flac, m4a and other audio files open here too.',
+        interface: 'Interface',
+        language: 'Interface language',
+        fitHint: '“Aspect” keeps the window’s area and gives it the picture’s shape. “Size” opens the window at the video’s resolution, no larger than the screen, as mpv does. Either way the shape holds while the window is resized.',
+        fsSpace: 'Fullscreen in a separate Space',
+        fsSpaceHint: 'The macOS way: the window moves to a Space of its own, and the picture stops for a moment on the way in. When off, the window fills the screen where it is.',
+      },
+      seek: {
+        preciseHint: 'Drag up to seek precisely',
+      },
+      /* An invented plugin: its name, its author and its reasons are the plugin's words; `app` is the player's. */
+      plugin: {
+        connect: 'Connect to the server',
+        address: 'Server address',
+        user: 'Name',
+        guest: 'Guest',
+        password: 'Password',
+        signIn: 'Sign in',
+        resume: 'Continue watching',
+        films: 'Films',
+        ranked: [
+          {
+            title: 'The Crossing',
+            about: '2025, drama',
+            score: '8.9',
+          },
+          {
+            title: 'Comet over the Sea',
+            about: '2025, sci-fi',
+            score: '8.6',
+          },
+          {
+            title: 'Night Shift',
+            about: '2024, thriller',
+            score: '8.1',
+          },
+          {
+            title: 'Aurora',
+            about: '2025, documentary',
+            score: '7.4',
+          },
+        ],
+        started: [
+          'Last Light',
+          'Far Signal',
+          'The Long Ridge',
+        ],
+        app: {
+          optional: 'Optional',
+        },
+      },
+    },
   },
 }
 

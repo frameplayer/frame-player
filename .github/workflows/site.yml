@@ -7,10 +7,13 @@ on:
   push:
     branches: [main]
     # The application's dictionary too: the mocks are held to its labels
-    # (site/src/i18n/app.ts), so a label renamed in the player is checked here.
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', '.prototools', '.github/workflows/site.yml']
+    # (site/src/i18n/app.ts), so a label renamed in the player is checked here. The catalog's
+    # entries too: the site renders them and serves their signed index. And the plugin kit's documentation,
+    # which the site renders at /plugins/docs from the files themselves. And the
+    # Skathi shader notice, which the generated sun shaders carry.
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   workflow_dispatch:
 
 concurrency:
@@ -34,7 +37,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Every commit, without their trees or files: the plugin index's `sequence` is the count of the
+      # branch's first-parent revisions (plugins/tools/index-file.mjs), which a shallow checkout cannot say.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: tree:0
 
       # Wrangler 4 requires Node 22.19 or newer. This directory has no
       # `.prototools` of its own: proto walks up to the repository root's.
@@ -57,6 +65,11 @@ jobs:
       - name: Test
         run: bun run test
 
+      # The plugin catalog's author pictures, fetched from GitHub once per build and published beside
+      # the index with their hashes in it, so a player asks nobody but the site before a press.
+      - name: Plugin catalog pictures
+        run: node scripts/plugin-avatars.mjs
+
       - name: Build
         env:
           # A preview build asks search engines to stay away (astro.config.ts);
@@ -68,6 +81,25 @@ jobs:
           # version; without it they fall back to the GitHub release page.
           UPDATES_ORIGIN: ${{ vars.R2_PUBLIC_URL_UPDATES }}
         run: bun run build
+
+      # The plugin catalog's index (dist/plugins/index.json, from plugins/*.json) is signed before
+      # anything is deployed, with the key installed players carry the public half of
+      # (src-skathi/plugin-index-keys.txt). The script refuses a key that is not on that list, and a
+      # missing secret stops the deploy: an unsigned or wrongly signed index is never published. A pull
+      # request's preview has no secret and an index no player accepts.
+      - name: Sign the plugin index
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        env:
+          PLUGINS_INDEX_KEY: ${{ secrets.PLUGINS_INDEX_KEY }}
+        # Only from main: the sequence counts main's revisions, and a branch's count signed once would
+        # hold the players above main's next indexes until main caught up.
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::the plugin index is signed only from main, not $GITHUB_REF"
+            exit 1
+          fi
+          node src-skathi/scripts/plugin-index.mjs sign site/dist/plugins/index.json
 
       # Prints which account the token can see and which permissions it carries.
       # A deploy that fails with "No access to the specified resource" says

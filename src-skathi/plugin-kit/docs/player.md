@@ -1,0 +1,65 @@
+# What the player does with it
+
+What a plugin can count on, and what it is held to. Every limit here is the player's, not a convention.
+
+- **The network.** `fetch` reaches the manifest's `hosts` and the addresses the viewer allowed (`requestOrigin`, with
+  `"userHosts": true`), redirects included. A plugin that may reach nothing has no `fetch` at all: look at `app.origins` before
+  you call a server of the viewer's, they can take the address back in the settings.
+- **A server at home** is reached by its digits (`http://192.168.1.20:8420`) or by a name a DNS server answers for. When
+  the viewer allows a name, they see the addresses of their network it leads to, and it may lead there alone: if it leads
+  to another one later, its requests fail (the log says so) until `requestOrigin` is called again from a press and the
+  viewer agrees to the new address. A name only the home network answers for (`.local`, `.lan`, a bare name) is refused.
+- **`requestOrigin` starts the plugin again** when the viewer agrees, and never answers in the old one. Keep what you were
+  about to do in `storage` before you ask, and do it in `start()` when `app.granted` is the address: a sign-in form that
+  waits for the call to answer waits forever.
+- **A certificate of the viewer's own server.** An `https` server they allowed whose certificate the system does not trust
+  (one they made themselves) fails as any refused connection; the player asks the viewer at their next press in the plugin
+  whether to accept that certificate. When they do, the plugin starts again and the server is held to that certificate
+  alone, its films and pictures too; a different one is asked about again. A server named in `hosts` is always held to
+  the system's trust.
+- **A page in the browser** (`app.openExternal`, permission `browser`): a sign-in, a code to enter on a site. `https`
+  only, in answer to the viewer's press, at most 3 a minute; the player says which server it opened.
+- **Every answer is read or let go of**: `await answer.body?.cancel()` when its status was enough. The ones left unread are
+  kept and count against the plugin's memory.
+- **Pictures** are fetched by the player, from the same addresses, with the cookies of the plugin's own `fetch` and with no
+  header of yours: a key goes into the query or a cookie. PNG, JPEG, GIF, WebP, AVIF; no SVG; up to 8 MiB, 8192 px a side and
+  33 megapixels.
+- **A film** plays from an address the plugin may reach, and so does everything its playlist names. `headers` go with
+  each request. A value cannot end in a backslash, nor hold a control character. `subtitles` (files your server keeps
+  beside it), `chapters` (for a stream without its own) and `skip` (the opening and the credits) feed the player's
+  subtitle menu, chapter list and Skip button. `episodes` (or `previous` and `next`) is the season around it, by keys:
+  the player's queue, Next and Previous and the next episode at the end come from it, and each is asked of `open` just
+  before it plays, so a plugin that gives a season answers `open` for every key in it. While one episode plays,
+  `open` is also asked for the next with `prepare: true`: nothing plays, the player reads a few minutes of its start
+  and end to find its opening and credits (the viewer can switch that off; never on a metered connection). Give
+  `skip` and nothing of your films is read. A film from a server with an
+  accepted certificate gets no cookie marked `Secure`: send a key in `headers` or the address.
+- **What the player plays as it is** (`player.capabilities()`, with `player.open`): video and audio codecs, containers,
+  segmented streams, HDR kinds, subtitle formats and the largest picture, by FFmpeg's names, so that a media server
+  can send the file itself rather than a transcode. It is the same on every machine (what the player's decoders take,
+  never the computer's graphics or screen), and it is asked without a press.
+- **A code to type elsewhere** (`<fp-code>`): a sign-in or pairing code, shown large with the player's own Copy button.
+  The player copies it when the viewer presses that button; a plugin never reaches the clipboard itself.
+- **A rating on a card** goes in one place: `corner` over the picture, where it is compared across a grid or a list.
+  `marks` then carry what the corner and the tick do not say (a genre, "new", the quality), and a film seen to the end
+  is `watched`, not a mark as well:
+
+  ```svelte
+  <fp-card title={film.title} image={film.poster} corner={film.rating.toFixed(1)} cornertone={film.rating >= 7 ? 'ok' : 'normal'}
+    marks={[{ text: film.genre, tone: 'muted' }]} watched={film.seen} />
+  ```
+- **What the plugin hears of it** (`playback`): `started`, `progress`, `paused`, `resumed`, `track` when the viewer
+  picks one, `ended` when it played to its end, and `stopped` once for every opening, after `ended` too. `failed` when the
+  stream did not begin within 30 seconds. An answer is waited for as any call; `stopped` for 1.5 seconds when the player
+  is quitting, and a late one does not count against the plugin.
+- **The address of a film is never kept.** The history has `key` and `source`; when the viewer chooses the film there, `open`
+  is called and the film it *returns* is played. It may return nothing, and the player says the film could not be opened.
+- **An optional permission starts off**: the viewer may switch it on as they install or update the plugin (a switch on
+  its line of the sheet) or later in the settings, and take it back at any time. Until they allow it, a call of `storage`,
+  `secrets`, `toast`, `player` or `catalog` is a rejected promise and everything else of the plugin works: catch it. Without
+  `net` there is no `fetch`. `image` cannot be optional: without it `skathi:image` is not there to import.
+- **Stopped for silence.** Code that runs for 2 seconds without a pause, more than 3000 messages in a second, or
+  calls left unanswered for 30 seconds three times in a row end the plugin; what it drew says why. It is also stopped
+  after five minutes without anything on screen or playing: keep what must last in `storage`.
+
+The settings have the plugin's log, with what was refused and why.

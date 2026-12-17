@@ -1,0 +1,19 @@
+# The command
+
+`fp-plugin` comes with the kit and runs on Bun. Run it in the plugin's folder, or give the folder after the command:
+`bunx fp-plugin build`, or `bun run build` with the scripts a new plugin has.
+
+| Command | What it does |
+|---|---|
+| `fp-plugin create <folder>` | a new plugin in that folder, the kit installed. `bun create @frameplayer/plugin <folder>` is the same, without the kit installed first. `--id`, `--name`, `--yes` (ask nothing), `--no-install` |
+| `fp-plugin dev` | builds into `dist/plugin` at every change of `plugin.json`, `locales/`, `src/` or what that imports from elsewhere, which the player takes when the plugin is next switched on or the player starts; `localhost` hosts are allowed |
+| `fp-plugin build` | the same, once |
+| `fp-plugin check` | the types of the code and the components, by `tsconfig.json` (svelte-check, as the kit has it). `--watch` |
+| `fp-plugin validate` | says what is wrong, writes nothing |
+| `fp-plugin pack` | `<id>-<version>.fpplugin`, the file a viewer installs. The same sources give the same bytes |
+| `fp-plugin trace < error.txt` | an error from the player's log, in the lines of your own files |
+| `fp-plugin catalog fill <entry.json>` | writes the fields a catalog entry takes from its package ([Publishing](publishing.md#the-catalog)) |
+| `fp-plugin catalog check <entry.json>` | checks the entry as the catalog's pull request will, rebuilding the release from its commit; `--no-rebuild` leaves the rebuild out |
+
+The player writes an error as `plugin:7561:39`, a place in `main.js`. `trace` needs the `main.js.map` of the
+same build, and the map is never in the package.

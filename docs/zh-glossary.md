@@ -177,6 +177,8 @@ Frame Player, mpv, mpv.conf, FFmpeg, yt-dlp, OpenSubtitles, BitTorrent, DHT, MSE
 | Dolby Vision / HDR10 | 杜比视界 / HDR10 | |
 | peak brightness / brightness headroom / nits | 峰值亮度 / 亮度余量 / 尼特 | |
 | start screen | 开始界面 | not 启动页 (reads as a splash screen); 返回开始界面 |
+| pin / unpin (a card of the start screen) | 固定 / 取消固定 | |
+| locate (a file that was moved) | 重新定位 | |
 | folder | 文件夹 | never 目录 (taken by nothing, but it collides with 片库's reasoning) |
 | genre | 类型 | TMDB zh-CN |
 | quality (of a stream) / traffic | 画质 / 流量 | |
@@ -190,6 +192,16 @@ Frame Player, mpv, mpv.conf, FFmpeg, yt-dlp, OpenSubtitles, BitTorrent, DHT, MSE
 | forced subtitles | 强制字幕 | |
 | upscaling (the picture panel's neural-network scaler) / shader | 超分辨率 / 着色器 | not yet read by the native reviewer; 超分辨率 is the term Chinese players use for the same switch |
 | off (as a mode pill) / animation / strong (the generative mode) | 关闭 / 动画 / 强化 | the Pills rule; 动画, not 动漫, since the mode is for drawn animation of any origin |
+
+### Plugins (version 2)
+| English | zh-CN | Note |
+|---|---|---|
+| plugin | 插件 | not yet read by the native reviewer; the word every mainland app uses |
+| the plugin catalog (the reviewed list on the site, and the badge on the consent sheet) | 插件库 | after 片库 (the film catalog); never 插件目录 |
+| a plugin's section (of the start screen) | 栏目 | the plugin's own area; 分区 reads as a disk partition |
+| allow / revoke (an address granted to a plugin) | 允许 / 撤销 | |
+| network access (what a plugin may connect to, Settings, Plugins) | 网络访问 | |
+| isolate (a plugin from the player) | 隔离 | |
 
 ### Rejected suggestions (so they are not re-litigated)
 | Suggestion | Why not |

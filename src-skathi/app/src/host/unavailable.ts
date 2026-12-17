@@ -1,0 +1,48 @@
+// What version 2's host does not do yet, in one table. The page still carries the code of every
+// feature here (it began as a copy of version 1's page); each of that code's calls into the host is
+// a typed function in this folder that names its feature and answers through `notYet`. Porting a
+// feature means replacing those functions' bodies and taking its row out; nothing else answers for
+// a missing feature, so this file is the list of what is missing.
+import { count } from './calls';
+
+/**
+ * - `missing`: version 1 has it, version 2's host does not yet.
+ * - `partial`: some of it is ported; the row says which part.
+ * - `never`: a mechanism of version 1's window or runtime that version 2 has no use for. The
+ *   page's calls stay until the code around them is taken out.
+ */
+export type Status = 'missing' | 'partial' | 'never';
+
+export const FEATURES = {
+  frameStep: { status: 'partial', what: "the frame-step engine (the FFmpeg sidecar), which version 1 no longer starts either; the GOP probe that lets mpv decode backward is ported" },
+  libmpvLoadError: { status: 'never', what: 'why libmpv failed to load: the host loads it before the page exists and does not start without it' },
+  nativeVideoWindow: { status: 'never', what: "version 1's native video window under the web view: its handle (`wid`) and its fade. mpv draws into the page here, and the page's curtain draws the dark" },
+  fullscreenMask: { status: 'never', what: "version 1's native mask over a fullscreen transition (macOS). The host's own transition needs none" },
+  veilWindow: { status: 'never', what: "version 1's second, black window that covers a fullscreen switch on Windows. There is one window here" },
+} as const satisfies Record<string, { status: Status; what: string }>;
+
+export type Feature = keyof typeof FEATURES;
+
+class Refusal {
+  constructor(readonly message: string) {}
+}
+/** A refusal as `notYet`'s answer: the call is rejected with this message instead of answered. */
+export const refuse = (message: string) => new Refusal(message);
+
+/**
+ * The answer of a call into a feature that is not ported: the neutral value the page has always
+ * been given for it (nothing found, nothing done), or a refusal. `R` is the type the page's code
+ * was written against, and it stays with that code: the host has no answer of that type until the
+ * feature is ported, which is why a function that ends here is generic in its result.
+ */
+export function notYet<R>(feature: Feature, id: string, neutral: unknown = null): Promise<R> {
+  void feature;
+  count(id);
+  return neutral instanceof Refusal ? Promise.reject(neutral.message) : Promise.resolve(neutral as R);
+}
+
+/** A subscription to something an unported feature would report: nothing ever arrives. */
+export function neverReports(feature: Feature): () => void {
+  void feature;
+  return () => {};
+}

@@ -1,0 +1,617 @@
+---
+/*
+  The mini player: a whole desktop — a softened wallpaper and a Dock
+  along the bottom — with the mini window in its bottom-right corner, and a
+  loop of what version 2 changed about it (scripts/v2/mini.ts):
+
+    1. a two-finger pinch grows it to half the screen and back, and because it
+       touches two edges it grows away from them, so it stays in its corner;
+    2. the pointer resting on the seekbar opens the hover preview, the frame
+       and one line with the time and the chapter (SeekBar.svelte and
+       Overrides.svelte, `data-place='mini'`); a press takes the frame away
+       and keeps the line; the seekbar held and the pointer taken up above it seeks finer the
+       higher it goes, and the line at the top of the picture says by how
+       much (precise-seek.ts and PreciseHint.svelte on the v2 branch: on in
+       the mini player from 40px above the bar, a tenth at 120px);
+    3. the settings open in a large window of their own, tucked under the
+       mini player (which stays on top), and the pointer working in them
+       leaves the mini player's controls asleep.
+
+  The mini window is drawn as the app draws it (MiniButton.svelte and
+  Osc.svelte `.pip` on the v2 branch): the way back in a 30px
+  square 10px in from the top left, play in the middle with no plate, the
+  seekbar 12px in from the sides and the bottom with its two times over its
+  ends and a gap at each chapter. The settings window is the app's
+  SettingsDialog as it opens on a Mac (the owner's screenshot of 2026-12-13,
+  its sizes halved to px): the title beside the lights on a darker bar, the
+  sections in four groups on the left with the app's own icons, and the top
+  of the General page — the language, the window's switches and the files the
+  player opens (SettingsDialog and GeneralTab.svelte on the v2 branch: the
+  usual player and the controls' hiding live on other pages there) — on the
+  right.
+
+  Everything inside the screen is in screen points (`--u` px each, set by the
+  script from the stage's width, and the screen is as tall as the stage's
+  shape makes it); `--k` enlarges the text and the controls,
+  more on a phone, where the screen drawn is a narrower one.
+*/
+import Frame from '../Frame.astro'
+import { fill, useLocale } from '../../i18n/index.ts'
+
+const { s: { v2 } } = useLocale(Astro)
+const t = v2.mini
+const m = v2.mock
+const set = m.settings
+
+/* The chapter marks on the mini player's seekbar, as shares of the film. */
+const CHAPTERS = [0.18, 0.41, 0.66, 0.87]
+/* 12:07 of 44:31, as the times say (mini.ts starts its drag from the same share). */
+const PLAYED = 0.2722
+const edges = [0, ...CHAPTERS, 1]
+
+/* The settings window's sections, as the app groups them (settings/sections.ts),
+   with the app's own icons (SettingsDialog.svelte on the v2 branch). */
+const GEAR = 'M10.08 4.85L10.5 2.52A9.6 9.6 0 0 1 13.5 2.52L13.92 4.85A7.4 7.4 0 0 1 15.7 5.59L17.64 4.23A9.6 9.6 0 0 1 19.77 6.36L18.41 8.3A7.4 7.4 0 0 1 19.15 10.08L21.48 10.5A9.6 9.6 0 0 1 21.48 13.5L19.15 13.92A7.4 7.4 0 0 1 18.41 15.7L19.77 17.64A9.6 9.6 0 0 1 17.64 19.77L15.7 18.41A7.4 7.4 0 0 1 13.92 19.15L13.5 21.48A9.6 9.6 0 0 1 10.5 21.48L10.08 19.15A7.4 7.4 0 0 1 8.3 18.41L6.36 19.77A9.6 9.6 0 0 1 4.23 17.64L5.59 15.7A7.4 7.4 0 0 1 4.85 13.92L2.52 13.5A9.6 9.6 0 0 1 2.52 10.5L4.85 10.08A7.4 7.4 0 0 1 5.59 8.3L4.23 6.36A9.6 9.6 0 0 1 6.36 4.23L8.3 5.59A7.4 7.4 0 0 1 10.08 4.85zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0'
+const ICON = {
+  general: GEAR,
+  appearance: 'M3.5 5h17v14h-17zM6.5 15.5h11M6.9 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0',
+  playback: 'M7 4.5v15l12-7.5z',
+  video: 'M3.5 4.5h17v15h-17zM8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5',
+  audio: 'M4 9.5v5h3.5l5 4.5V5l-5 4.5zM16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+  subtitles: 'M3 5h18v14H3zM6.5 14.5h6M15 14.5h2.5M6.5 11h2.5M11.5 11h6',
+  torrents: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
+  tv: 'M3 5h18v12H3zM8 20.5h8',
+  plugins: 'M9 3.5v4M15 3.5v4M6.5 7.5h11v4.5a5.5 5.5 0 0 1-11 0zM12 17.5v3',
+  keys: 'M3 6.5h18v11H3zM6.5 10h.1M10 10h.1M13.5 10h.1M17 10h.1M8 14h8',
+  history: 'M4 4l16 16M9.5 5.8c.8-.2 1.6-.3 2.5-.3 6 0 9.5 6.5 9.5 6.5s-1.2 2.2-3.3 4M6.3 7.7C3.8 9.4 2.5 12 2.5 12S6 18.5 12 18.5c1.3 0 2.5-.3 3.6-.8',
+  about: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 11v5M12 8v.2',
+} as const
+type Tab = keyof typeof ICON
+const NAV: [string, Tab[]][] = [
+  [set.player, ['general', 'appearance', 'keys', 'playback']],
+  [set.media, ['video', 'audio', 'subtitles']],
+  [set.sources, ['torrents', 'plugins']],
+  [set.more, ['tv', 'history', 'about']],
+]
+---
+
+<section class="v2-sec" id="mini">
+  <div class="wrap">
+    <div class="v2-split">
+      <h2>{t.title}</h2>
+      <p class="lede">{t.lede}</p>
+    </div>
+
+    <div class="mn2-stage" aria-hidden="true">
+      <div class="mn2-screen">
+        <div class="mn2-wall"><Frame name="v2-ridge" slot="mock" alt="" /></div>
+
+
+        <div class="mn2-dock">
+          <span class="mn2-app t g1"><i></i></span>
+          <span class="mn2-app t g2"><i></i></span>
+          <span class="mn2-app t g3"><i></i></span>
+          <span class="mn2-app t g4"><i></i></span>
+          <span class="mn2-app run"><img src="/v2/icon-beta.svg" alt="" width="64" height="64" /></span>
+          <span class="mn2-app t g5"><i></i></span>
+          <span class="mn2-div"></span>
+          <span class="mn2-app t g6"><i></i></span>
+        </div>
+
+        <div class="mn2-limit"><span>{t.half}</span></div>
+
+        <div class="mn2-set">
+          <div class="mn2-set-bar"><span class="mn2-lights"><i></i><i></i><i></i></span><span>{set.title}</span></div>
+          <div class="mn2-set-in">
+            <nav class="mn2-nav">
+              <span class="mn2-search"><svg viewBox="0 0 24 24"><path d="M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M16 16l4.5 4.5"/></svg><em>{set.search}</em></span>
+              {NAV.map(([group, tabs]) => (
+                <>
+                  <span class="h">{group}</span>
+                  {tabs.map((tab) => (
+                    <span class:list={['tab', { sel: tab === 'general' }]}><svg viewBox="0 0 24 24" class:list={{ solid: tab === 'playback' }}><path d={ICON[tab]}/></svg><em>{set[tab]}</em></span>
+                  ))}
+                </>
+              ))}
+            </nav>
+            <div class="mn2-page">
+              <div class="mn2-ph">{set.general}</div>
+              <div class="mn2-group mn2-desk mn2-roomy">{set.interface}</div>
+              <div class="mn2-panel mn2-desk mn2-roomy">
+                <div class="mn2-row"><span>{set.language}</span><span class="mn2-seg"><b lang="ru">Русский</b><b lang="en" class="sel">English</b><b lang="zh">中文</b></span></div>
+              </div>
+              <div class="mn2-group">{set.window}</div>
+              <div class="mn2-panel">
+                <div class="mn2-row"><span>{set.remember}</span><span class="mn2-sw mn2-pick"></span></div>
+                <div class="mn2-row mn2-desk"><span>{set.fit}<small>{set.fitHint}</small></span><span class="mn2-seg"><b>{set.fitOff}</b><b class="sel">{set.fitShape}</b><b>{set.fitSize}</b></span></div>
+                <div class="mn2-row"><span>{set.onTop}</span><span class="mn2-sw"></span></div>
+                <div class="mn2-row"><span>{set.snap}</span><span class="mn2-sw on"></span></div>
+                <div class="mn2-row mn2-desk"><span>{set.fsSpace}<small>{set.fsSpaceHint}</small></span><span class="mn2-sw"></span></div>
+                <div class="mn2-row mn2-desk"><span>{set.newWindow}<small>{set.newWindowHint}</small></span><span class="mn2-sw"></span></div>
+              </div>
+              <div class="mn2-group mn2-desk">{set.files}</div>
+              <div class="mn2-panel mn2-desk">
+                <div class="mn2-row"><span>{set.defaultApp}</span><span class="mn2-is">{set.defaultAppIs}</span></div>
+                <div class="mn2-row"><span>{set.alsoAudio}<small>{set.alsoAudioHint}</small></span><span class="mn2-sw"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mn2-win">
+          <div class="mn2-pic"><Frame name="v2-blackhole" slot="mock" alt="" /></div>
+          <span class="mn2-hint"><span><em class="a">{m.seek.preciseHint}</em><em class="b"></em></span></span>
+          <div class="mn2-ui">
+            <span class="mn2-back"><svg viewBox="0 0 24 24"><path d="M17.5 17.5 7 7M7 15V7h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="mn2-play"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="2" fill="currentColor"/></svg></span>
+            <div class="mn2-osc">
+              <div class="mn2-times"><span class="mn2-now">12:07</span><span>44:31</span></div>
+              <div class="mn2-track">
+                <div class="mn2-tip" data-chapter={v2.mock.bar.chapter}>
+                  <span class="mn2-thumb"><Frame name="v2-blackhole" slot="mock" alt="" /></span>
+                  <span class="mn2-tiptext"><em class="t">14:41</em><em class="c">{fill(v2.mock.bar.chapter, { n: 2 })}</em></span>
+                </div>
+                {edges.slice(0, -1).map((a, i) => {
+                  const b = edges[i + 1]
+                  const share = Math.max(0, Math.min(1, (PLAYED - a) / (b - a)))
+                  return <i style={`left:${a * 100}%;width:${(b - a) * 100}%`} class={i === 0 ? 'first' : i === edges.length - 2 ? 'last' : ''}><s><b data-a={a} data-b={b} class={share > 0 && share < 1 ? 'head' : undefined} style={`width:${share * 100}%`}></b></s></i>
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* The app's right-click menu, top level (ContextRows.svelte). */}
+        <div class="mn2-menu">
+          <div class="r ar">{m.menu.file}</div>
+          <div class="r ar mn2-desk">{m.menu.frame}</div>
+          <div class="r ar">{m.menu.playback}</div>
+          <div class="r ar mn2-desk">{m.menu.geometry}</div>
+          <div class="r ar mn2-desk">{m.menu.picture}</div>
+          <div class="mn2-sep"></div>
+          <div class="r">{m.menu.fullscreen}</div>
+          <div class="r ck">{m.menu.mini}</div>
+          <div class="r ar mn2-desk">{m.menu.window}</div>
+          <div class="mn2-sep"></div>
+          <div class="r mn2-desk">{m.menu.together}</div>
+          <div class="r go">{m.menu.settings}</div>
+          <div class="r mn2-desk">{m.menu.about}</div>
+        </div>
+
+        <span class="mn2-finger"></span>
+        <span class="mn2-finger"></span>
+        <span class="mn2-ptr"><svg viewBox="0 0 11 18"><use href="#i-cursor"/></svg></span>
+      </div>
+    </div>
+
+    <ol class="mn2-steps">
+      {t.steps.map((st, i) => <li data-step={i}><button type="button"><span class="where">{st.where}</span><h3>{st.title}</h3><p>{st.text}</p></button></li>)}
+    </ol>
+  </div>
+</section>
+
+<script>
+  import { initMini } from '../../scripts/v2/mini.ts'
+  initMini()
+</script>
+
+<style is:global>
+  #mini { overflow-x: clip; }
+
+  /* ── the stage: a whole screen ─────────────────────────────────────────── */
+  #mini .mn2-stage {
+    --u: 0.45;
+    --k: 1;
+    --q: calc(var(--u) * var(--k));
+    --acc: #6063f1;
+    --acc-line: #818cf8;
+    --acc-text: #a5b4fc;
+    position: relative;
+    /* The whole width of the page, and no taller than leaves the steps under
+       it on the same screen; the script draws a screen of the shape this
+       comes to. */
+    margin-top: 44px;
+    /* A card scrolls it into view, clear of the page's bar. */
+    scroll-margin-top: 88px;
+    width: 100%;
+    aspect-ratio: 1440 / 900;
+    max-height: clamp(420px, calc(100svh - 250px), 640px);
+    overflow: hidden;
+    border-radius: 16px;
+    background: #0b0908;
+    box-shadow: var(--sh-win);
+    user-select: none;
+    -webkit-user-select: none;
+    pointer-events: none;
+    contain: layout paint;
+  }
+  #mini .mn2-stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+    pointer-events: none;
+    z-index: 9;
+  }
+  #mini .mn2-screen {
+    position: absolute;
+    inset: 0;
+    font-family: var(--sans);
+    color: #f2f2f6;
+  }
+  #mini .mn2-screen > * { position: absolute; }
+
+  /* The wallpaper: a night ridge, softened and dimmed, so the windows stay the
+     brightest things. */
+  #mini .mn2-wall { inset: 0; overflow: hidden; background: #0b0908; }
+  #mini .mn2-wall img {
+    position: absolute;
+    inset: -4%;
+    width: 108%;
+    height: 108%;
+    object-fit: cover;
+    object-position: 50% 70%;
+    filter: blur(calc(10px * var(--u))) brightness(0.8) saturate(0.9);
+  }
+
+  /* The menu bar: words only, nobody's mark. */
+
+  /* The Dock: a glass shelf at the bottom centre, plain glass tiles for the
+     other apps (nobody's in particular) and the beta's own icon, running. The
+     tiles are the Dock's of the "Beside version 1" section, at screen scale. */
+  #mini .mn2-dock {
+    left: 50%;
+    bottom: calc(5px * var(--u));
+    display: flex;
+    align-items: flex-end;
+    gap: calc(7px * var(--u));
+    padding: calc(10px * var(--u)) calc(12px * var(--u));
+    border-radius: calc(23px * var(--u));
+    transform: translateX(-50%);
+    background: rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(24px) saturate(1.6);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13), inset 1px 1px 0 rgba(255, 255, 255, 0.06), 0 calc(20px * var(--u)) calc(40px * var(--u)) calc(-18px * var(--u)) rgba(0, 0, 0, 0.7);
+  }
+  #mini .mn2-app { position: relative; display: block; flex: none; width: calc(35px * var(--u)); height: calc(35px * var(--u)); }
+  #mini .mn2-app img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45)); }
+  #mini .mn2-app.run::after { content: ""; position: absolute; left: 50%; bottom: calc(-7px * var(--u)); width: calc(4px * var(--u)); height: calc(4px * var(--u)); min-width: 2px; min-height: 2px; border-radius: 50%; translate: -50% 0; background: rgba(255, 255, 255, 0.75); }
+  #mini .mn2-app.t { border-radius: calc(8.3px * var(--u)); background: linear-gradient(160deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.05)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+  #mini .mn2-app i { position: absolute; inset: 30%; border-radius: calc(5px * var(--u)); border: max(1px, calc(2px * var(--u))) solid rgba(255, 255, 255, 0.38); }
+  #mini .mn2-app.g2 i { border-radius: 50%; }
+  #mini .mn2-app.g3 i { inset: 32% 26%; border-radius: calc(3px * var(--u)); }
+  #mini .mn2-app.g4 i { inset: 34%; border-radius: calc(3px * var(--u)) calc(3px * var(--u)) calc(9px * var(--u)) calc(9px * var(--u)); }
+  #mini .mn2-app.g5 i { inset: 28% 34%; border-radius: calc(3px * var(--u)); }
+  #mini .mn2-app.g6 i { inset: 28% 32% 26%; border-radius: calc(2px * var(--u)) calc(2px * var(--u)) calc(6px * var(--u)) calc(6px * var(--u)); }
+  #mini .mn2-div { align-self: stretch; width: 1px; margin: calc(6px * var(--u)) calc(2px * var(--u)); background: rgba(255, 255, 255, 0.16); }
+
+  /* Half the work area, from the corner the mini player stands in: the most
+     a pinch gives it. */
+  #mini .mn2-limit {
+    left: 0;
+    top: 0;
+    border: 1.5px dashed rgba(165, 180, 252, 0.55);
+    /* The window's own corner, further out by the gap between them (mini.ts). */
+    border-radius: calc(10px * var(--u) + 4px);
+    opacity: 0;
+  }
+  #mini .mn2-limit span {
+    position: absolute;
+    left: calc(4px * var(--q));
+    bottom: calc(100% + 6px * var(--q));
+    font-size: calc(12px * var(--q));
+    white-space: nowrap;
+    font-weight: 500;
+    color: var(--acc-text);
+  }
+
+  /* ── the mini player ─────────────────────────────────────────────────── */
+  #mini .mn2-win {
+    left: 0;
+    top: 0;
+    overflow: hidden;
+    border-radius: calc(10px * var(--u));
+    background: #000;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.12),
+      0 calc(24px * var(--u)) calc(60px * var(--u)) -8px rgba(0, 0, 0, 0.8);
+    will-change: transform;
+  }
+  #mini .mn2-pic, #mini .mn2-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+  #mini .mn2-ui { position: absolute; inset: 0; opacity: 0; }
+  #mini .mn2-back {
+    position: absolute;
+    left: calc(10px * var(--q));
+    top: calc(10px * var(--q));
+    display: grid;
+    place-items: center;
+    width: calc(30px * var(--q));
+    height: calc(30px * var(--q));
+    border-radius: calc(8px * var(--q));
+    background: rgba(28, 28, 34, 0.62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  #mini .mn2-back svg { width: calc(16px * var(--q)); height: calc(16px * var(--q)); }
+  #mini .mn2-play {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: calc(44px * var(--q));
+    height: calc(44px * var(--q));
+    transform: translate(-50%, -50%);
+    color: #fff;
+    filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.55));
+  }
+  #mini .mn2-play svg { width: 100%; height: 100%; display: block; }
+  #mini .mn2-osc {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: calc(20px * var(--q)) calc(12px * var(--q)) calc(12px * var(--q));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+  }
+  #mini .mn2-times { display: flex; font-weight: 500; justify-content: space-between; font-size: calc(11.5px * var(--q)); line-height: 1.3; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+  /* The app's mini seekbar (Overrides.svelte, `.osc.pip`): 4px, 8px under the
+     pointer and while it is held, growing upwards from its bottom line, and
+     no knob. `--grow` (0 to 1) is the script's. */
+  #mini .mn2-track { position: relative; height: calc((4px + 4px * var(--grow, 0)) * var(--q)); margin-top: calc((11px - 4px * var(--grow, 0)) * var(--q)); }
+  #mini .mn2-track i { position: absolute; top: 0; bottom: 0; }
+  /* Each chapter a piece, a 2px gap between two: square at a gap, round at the track's ends. */
+  #mini .mn2-track s { position: absolute; top: 0; bottom: 0; left: calc(1px * var(--q)); right: calc(1px * var(--q)); overflow: hidden; border-radius: calc(1px * var(--q)); background: rgba(255, 255, 255, 0.28); }
+  #mini .mn2-track .first s { left: 0; border-top-left-radius: 99px; border-bottom-left-radius: 99px; }
+  #mini .mn2-track .last s { right: 0; border-top-right-radius: 99px; border-bottom-right-radius: 99px; }
+  #mini .mn2-track b { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; }
+  /* With no knob over it, the played part's end is rounded as the track's are. */
+  #mini .mn2-track b.head { border-radius: 0 99px 99px 0; }
+
+  /* The hover preview, as the app's mini player has it: the frame 4px over
+     the grown track, outlined, and under it one line on a small plate, the
+     time and the chapter. `--x` is its middle along the bar and `--away`
+     (0 to 1) takes the frame out while the bar is held; both are the
+     script's, in the app's px. */
+  #mini .mn2-tip {
+    position: absolute;
+    left: calc(var(--x, 150) * 1px * var(--q));
+    bottom: calc(100% + 4px * var(--q));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(3px * var(--q));
+    translate: -50% 0;
+    opacity: 0;
+    white-space: nowrap;
+  }
+  #mini .mn2-thumb {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    width: calc(var(--frame-w, 184) * 1px * var(--q) * (1 - var(--away, 0)));
+    aspect-ratio: 16 / 9;
+    border-radius: calc(min(10px, var(--frame-w, 184) * 1px / 18) * var(--q));
+    border: max(1px, calc(2px * var(--q))) solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 calc(4px * var(--q)) calc(16px * var(--q)) rgba(0, 0, 0, 0.45);
+    opacity: calc(1 - var(--away, 0));
+  }
+  /* Another moment of the same film: the picture closer in, moved along as the pointer moves. */
+  #mini .mn2-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; scale: 1.9; transform-origin: var(--pan, 50%) 40%; }
+  #mini .mn2-tiptext {
+    display: flex;
+    gap: calc(5px * var(--q));
+    padding: calc(1px * var(--q)) calc(6px * var(--q)) calc(2px * var(--q));
+    border-radius: calc(6px * var(--q));
+    background: rgba(16, 16, 22, 0.72);
+    font-size: calc(11.5px * var(--q));
+    line-height: 1.3;
+    font-weight: 500;
+    color: #fff;
+  }
+  #mini .mn2-tiptext em { font-style: normal; }
+  #mini .mn2-tiptext .c { color: #d6d6de; }
+
+  /* The way to a finer drag, while the bar is held: a line at the top of the
+     picture, dim until the pointer is past the threshold, then the scale the
+     drag has reached, white. */
+  #mini .mn2-hint {
+    position: absolute;
+    left: calc(10px * var(--q));
+    right: calc(10px * var(--q));
+    top: calc(10px * var(--q));
+    display: flex;
+    justify-content: center;
+    opacity: 0;
+  }
+  #mini .mn2-hint > span {
+    padding: calc(3px * var(--q)) calc(10px * var(--q)) calc(4px * var(--q));
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.45);
+    font-size: calc(11.5px * var(--q));
+    line-height: 1.3;
+    white-space: nowrap;
+    color: #d6d6de;
+  }
+  #mini .mn2-hint em { font-style: normal; }
+  #mini .mn2-hint .b { display: none; color: #fff; }
+  #mini .mn2-hint.on .a { display: none; }
+  #mini .mn2-hint.on .b { display: inline; }
+  /* ── the context menu ─────────────────────────────────────────────────── */
+  #mini .mn2-menu {
+    left: 0;
+    top: 0;
+    width: calc(196px * var(--q));
+    padding: calc(5px * var(--q));
+    border-radius: calc(10px * var(--q));
+    font-size: calc(13px * var(--q));
+    font-weight: 500;
+    background: rgba(30, 31, 40, 0.82);
+    backdrop-filter: blur(24px) saturate(1.6);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 18px 40px -12px rgba(0, 0, 0, 0.75);
+    opacity: 0;
+    transform-origin: 100% 100%;
+  }
+  #mini .mn2-menu .r { position: relative; display: flex; align-items: center; padding: calc(5px * var(--q)) calc(9px * var(--q)) calc(5px * var(--q)) calc(24px * var(--q)); border-radius: calc(6px * var(--q)); white-space: nowrap; }
+  #mini .mn2-menu .ar::after { content: ""; margin-left: auto; width: calc(5px * var(--q)); height: calc(5px * var(--q)); border: solid rgba(255, 255, 255, 0.55); border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
+  #mini .mn2-menu .ck::before { content: ""; position: absolute; left: calc(9px * var(--q)); top: 42%; width: calc(8px * var(--q)); height: calc(4.5px * var(--q)); border: solid var(--acc-line); border-width: 0 0 2px 2px; transform: translateY(-50%) rotate(-45deg); }
+  #mini .mn2-menu .go.on { background: var(--acc); }
+  #mini .mn2-menu .mn2-sep { height: 1px; margin: calc(4px * var(--q)) calc(8px * var(--q)); background: rgba(255, 255, 255, 0.1); }
+
+  /* ── the settings window ──────────────────────────────────────────────── */
+  /* Its frame (left, top, width, height) comes from the script; it grows out
+     of the corner nearest the mini player and shrinks back into it. The sizes
+     are the app's window's, in its px. */
+  #mini .mn2-set {
+    left: 0;
+    top: 0;
+    overflow: hidden;
+    border-radius: calc(12px * var(--q));
+    background: #18181c;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 calc(30px * var(--u)) calc(80px * var(--u)) -10px rgba(0, 0, 0, 0.85);
+    font-size: calc(14px * var(--q));
+    opacity: 0;
+    transform-origin: 100% 100%;
+  }
+  /* The title bar: darker than the window, the title beside the lights. */
+  #mini .mn2-set-bar {
+    display: flex;
+    align-items: center;
+    gap: calc(14px * var(--q));
+    height: calc(30px * var(--q));
+    padding-left: calc(9px * var(--q));
+    background: #111113;
+    font-weight: 600;
+    font-size: calc(13px * var(--q));
+    color: #a9a9b0;
+  }
+  #mini .mn2-lights { display: flex; gap: calc(9px * var(--q)); }
+  #mini .mn2-lights i { width: calc(13px * var(--q)); height: calc(13px * var(--q)); border-radius: 50%; }
+  #mini .mn2-lights i:nth-child(1) { background: #ff5f57; }
+  #mini .mn2-lights i:nth-child(2) { background: #febc2e; }
+  #mini .mn2-lights i:nth-child(3) { background: #28c840; }
+  #mini .mn2-set-in { display: grid; grid-template-columns: calc(204px * var(--q)) minmax(0, 1fr); height: calc(100% - 30px * var(--q)); }
+
+  #mini .mn2-nav { display: flex; flex-direction: column; gap: calc(1.5px * var(--q)); padding: calc(14px * var(--q)) calc(10px * var(--q)); border-right: 1px solid rgba(255, 255, 255, 0.07); overflow: hidden; }
+  #mini .mn2-nav > span { display: flex; align-items: center; gap: calc(11px * var(--q)); height: calc(27px * var(--q)); padding: 0 calc(10px * var(--q)); border-radius: calc(7px * var(--q)); color: #b4b4bc; font-weight: 500; font-size: calc(13.5px * var(--q)); white-space: nowrap; }
+  #mini .mn2-nav em { font-style: normal; }
+  #mini .mn2-nav svg { flex: none; width: calc(15px * var(--q)); height: calc(15px * var(--q)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #mini .mn2-nav svg.solid { fill: currentColor; stroke: none; }
+  #mini .mn2-nav .h { height: calc(24px * var(--q)); margin-top: calc(6px * var(--q)); font-size: calc(12.5px * var(--q)); color: #8e8e96; }
+  #mini .mn2-nav .sel { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  #mini .mn2-nav .mn2-search { height: calc(32px * var(--q)); margin-bottom: calc(2px * var(--q)); border-radius: calc(8px * var(--q)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04); color: #8e8e96; font-size: calc(14px * var(--q)); font-weight: 400; }
+
+  #mini .mn2-page { padding: 0 calc(21px * var(--q)); min-width: 0; overflow: hidden; }
+  #mini .mn2-ph { display: flex; align-items: center; height: calc(50px * var(--q)); font-size: calc(19px * var(--q)); font-weight: 700; letter-spacing: -0.01em; }
+  #mini .mn2-group { margin: calc(18px * var(--q)) calc(2px * var(--q)) calc(8px * var(--q)); font-size: calc(13px * var(--q)); line-height: 1.3; font-weight: 500; color: #b4b4bc; }
+  #mini .mn2-ph + .mn2-group { margin-top: 0; }
+  #mini .mn2-panel { padding: 0 calc(15px * var(--q)); border-radius: calc(12px * var(--q)); background: rgba(255, 255, 255, 0.045); }
+  #mini .mn2-row { display: flex; align-items: center; justify-content: space-between; gap: calc(20px * var(--q)); min-height: calc(41px * var(--q)); padding: calc(10px * var(--q)) 0; font-weight: 500; }
+  #mini .mn2-row + .mn2-row { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+  #mini .mn2-row > span:first-child { min-width: 0; line-height: 1.3; }
+  #mini .mn2-row small { display: block; margin-top: calc(2px * var(--q)); font-size: calc(12.5px * var(--q)); line-height: 1.3; font-weight: 400; color: #9c9ca6; }
+  #mini .mn2-panel:has(.mn2-seg:only-of-type) .mn2-row:only-child { min-height: calc(54px * var(--q)); }
+  #mini .mn2-seg { display: flex; gap: calc(1px * var(--q)); padding: calc(3px * var(--q)); border-radius: calc(9px * var(--q)); background: rgba(255, 255, 255, 0.07); flex: none; white-space: nowrap; }
+  #mini .mn2-seg b { padding: calc(5px * var(--q)) calc(12px * var(--q)); border-radius: calc(7px * var(--q)); font-weight: 500; font-size: calc(13.5px * var(--q)); line-height: 1.25; color: #a9a9b0; }
+  #mini .mn2-seg b.sel { background: rgba(255, 255, 255, 0.2); color: #fff; font-weight: 600; }
+  /* The app's switch: a grey track and a white knob off, a light track and a dark knob on. */
+  #mini .mn2-sw { position: relative; flex: none; width: calc(36px * var(--q)); height: calc(20px * var(--q)); border-radius: 99px; background: rgba(255, 255, 255, 0.17); transition: background-color 0.18s; }
+  #mini .mn2-sw::after { content: ""; position: absolute; left: calc(3px * var(--q)); top: calc(2.5px * var(--q)); width: calc(15px * var(--q)); height: calc(15px * var(--q)); border-radius: 50%; background: #fff; transition: translate 0.18s, background-color 0.18s; }
+  #mini .mn2-sw.on { background: #e4e4ea; }
+  /* The default app already this player: a quiet word where the button would be (GeneralTab's `.default-is`). */
+  #mini .mn2-is { flex: none; font-size: calc(13px * var(--q)); font-weight: 400; color: #a9a9b0; }
+  #mini .mn2-sw.on::after { translate: calc(15px * var(--q)) 0; background: #19191d; }
+
+  /* A phone: the settings window and the menu at a scale of their own
+     (`--ks`, mini.ts), large enough to read, so they hold less — the menu of
+     sections as icons only, as the app does when its settings window is
+     narrow, the window's three switches, and the menu's shorter half. */
+  #mini .mn2-stage :is(.mn2-set, .mn2-menu, .mn2-limit) { --q: calc(var(--u) * var(--ks, var(--k))); }
+  #mini .mn2-stage.narrow .mn2-desk { display: none; }
+  /* A low screen: the page begins nearer the switch the pointer works. */
+  #mini .mn2-stage.low .mn2-roomy { display: none; }
+  #mini .mn2-stage.narrow .mn2-set-in { grid-template-columns: calc(46px * var(--q)) minmax(0, 1fr); }
+  #mini .mn2-stage.narrow .mn2-nav { padding: calc(8px * var(--q)) calc(6px * var(--q)); }
+  #mini .mn2-stage.narrow .mn2-nav em,
+  #mini .mn2-stage.narrow .mn2-nav .h { display: none; }
+  #mini .mn2-stage.narrow .mn2-nav > span { justify-content: center; padding: 0; }
+  #mini .mn2-stage.narrow .mn2-page { padding: 0 calc(12px * var(--q)); }
+  /* The groups above it are not shown, so the first heading left stands right under the page's title. */
+  #mini .mn2-stage.narrow .mn2-group { margin-top: 0; }
+
+  /* ── the hands ────────────────────────────────────────────────────────── */
+  #mini .mn2-finger {
+    left: 0;
+    top: 0;
+    width: calc(30px * var(--q));
+    height: calc(30px * var(--q));
+    margin: calc(-15px * var(--q)) 0 0 calc(-15px * var(--q));
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16) 70%);
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+  }
+  #mini .mn2-ptr { left: 0; top: 0; width: calc(17px * var(--q)); height: calc(27px * var(--q)); margin: calc(-2px * var(--q)) 0 0 calc(-2px * var(--q)); opacity: 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4)); }
+  #mini .mn2-ptr svg { width: 100%; height: 100%; display: block; transform-origin: 2px 2px; transition: transform 0.08s ease; }
+  #mini .mn2-ptr.down svg { transform: scale(0.86); }
+
+  /* ── the three steps, in a row under the stage ────────────────────────── */
+  #mini .mn2-steps {
+    list-style: none;
+    margin: 16px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  #mini .mn2-steps li {
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line);
+    transition: box-shadow 0.5s ease, background-color 0.5s ease;
+  }
+  /* The whole card is the button that takes the desktop to its scene. */
+  #mini .mn2-steps button {
+    all: unset;
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 14px 18px 15px;
+    border-radius: inherit;
+    cursor: pointer;
+  }
+  #mini .mn2-steps button:focus-visible { outline: 2px solid rgb(var(--sun-orange)); outline-offset: -2px; }
+  #mini .mn2-steps li:not(.on):hover { background: var(--s2); box-shadow: inset 0 0 0 1px var(--line2); transition-duration: 0.15s; }
+  /* The step on screen: a thin bar along the top that fills while it plays. */
+  #mini .mn2-steps li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 2px;
+    width: 100%;
+    background: linear-gradient(90deg, rgb(var(--sun-red)), rgb(var(--sun-orange)));
+    transform: scaleX(var(--fill, 0));
+    transform-origin: 0 0;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+  }
+  #mini .mn2-steps li.on { background: var(--s2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--line2); }
+  #mini .mn2-steps li.on::before { opacity: 1; }
+  #mini .mn2-steps .where { display: block; font-size: 12px; color: rgb(var(--sun-orange)); }
+  #mini .mn2-steps h3 { margin: 4px 0 4px; font-size: 17px; line-height: 1.25; letter-spacing: -0.01em; }
+  #mini .mn2-steps p { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--fg2); }
+
+  @media (max-width: 900px) {
+    #mini .mn2-stage { margin-top: 32px; }
+  }
+  @media (max-width: 640px) {
+    /* A narrower screen (mini.ts), so the stage is nearly square. */
+    #mini .mn2-stage { aspect-ratio: 1100 / 1000; max-height: none; border-radius: 14px; }
+    #mini .mn2-steps { grid-template-columns: 1fr; gap: 8px; }
+  }
+</style>

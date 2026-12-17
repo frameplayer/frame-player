@@ -1,0 +1,15 @@
+{
+  "name": "{{package}}",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "fp-plugin dev",
+    "build": "fp-plugin build",
+    "check": "fp-plugin check",
+    "pack": "fp-plugin pack"
+  },
+  "devDependencies": {
+    "@frameplayer/plugin": "{{kit}}"
+  }
+}

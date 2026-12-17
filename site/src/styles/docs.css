@@ -1,0 +1,301 @@
+/* The plugin documentation (layouts/Docs.astro): sidebar, page, headings of the page. Over v2-frame.css, as the
+   catalog is: its tokens, its floating nav (Nav2, 52px tall, 14px from the top), its footer. */
+
+/* The accent is the sun's, as in the catalog, not the indigo the tokens carry. Three classes, because v2-frame.css sets
+   the tokens on `.v2-night` and the order the two sheets arrive in is the bundler's. */
+.v2-night.v2-page.docs-page {
+  --acc: rgb(var(--sun-high));
+  --acc-line: rgba(var(--sun-orange), 0.5);
+  --acc-soft: rgba(var(--sun-orange), 0.08);
+  --nav-h: 80px;
+}
+
+/* No light scheme here, whatever the visitor picked elsewhere: the code takes Shiki's dark colours always. */
+.v2-night.v2-page.docs-page :is(.astro-code, .astro-code span) { color: var(--shiki-dark); }
+
+.docs { padding-top: var(--nav-h); }
+.docs-main h1 { letter-spacing: -0.035em; }
+
+/* What a script hides stays hidden, whatever display a class gives it. */
+.docs [hidden] { display: none !important; }
+
+/* What only works with a script: drawn from the first paint when there is one (components/Head.astro sets `js`),
+   rather than unhidden by the module a frame later, which moved the whole sidebar down and back. */
+:root:not(.js) :is(.docs-find, .docs-copy) { display: none; }
+
+/* Wider than the header's 1200px (`.wrap`, from base.css): a reference is read in long lines of code and in tables
+   of three columns. */
+.docs .docs-grid {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr) 216px;
+  gap: 56px;
+  align-items: start;
+  max-width: 1680px;
+}
+
+/* ── between pages ────────────────────────────────────────────────────────── */
+
+/* A page of the documentation is a document of its own, so following the sidebar loads one. The browser keeps
+   the old page on screen until the new one can paint and then crossfades the article alone: the nav and the
+   sidebar are captured on their own and stand still. Only these pages opt in, so leaving the documentation is
+   an ordinary load. Chromium and Safari; elsewhere the same load with no fade. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
+@media (min-width: 861px) {
+  .docs-page .v2-nav { view-transition-name: docs-nav; }
+  .docs-side { view-transition-name: docs-side; }
+}
+
+/* ── sidebar ──────────────────────────────────────────────────────────────── */
+
+.docs-side {
+  position: sticky;
+  top: var(--nav-h);
+  max-height: calc(100dvh - var(--nav-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.docs-side-in { padding: 28px 0 32px; }
+
+.docs-side-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.docs-close { display: none; width: 36px; height: 36px; place-items: center; border-radius: 9px; color: var(--fg2); }
+.docs-close:hover { background: var(--tint); color: var(--fg); }
+.docs-close svg { width: 18px; height: 18px; }
+
+.docs-home {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--fg);
+}
+
+.docs-home .ic { width: 20px; height: 20px; color: rgb(var(--sun-orange)); }
+
+.docs-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  margin-bottom: 22px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--s1);
+  color: var(--fg3);
+  transition: border-color 0.15s;
+}
+
+.docs-find:focus-within { border-color: var(--acc-line); }
+.docs-find svg { width: 16px; height: 16px; flex: none; }
+.docs-find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--fg); font: inherit; font-size: 14px; outline: none; }
+.docs-find input::-webkit-search-cancel-button { display: none; }
+
+.docs-find kbd {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  font: 500 11.5px var(--mono);
+  color: var(--fg3);
+}
+
+.docs-find:focus-within kbd { display: none; }
+
+.docs-hits { margin: -12px 0 22px; }
+.docs-hits a { display: block; padding: 7px 10px; border-radius: 8px; font-size: 14px; color: var(--fg2); }
+.docs-hits a small { display: block; font-size: 12px; color: var(--fg3); }
+.docs-hits a:hover, .docs-hits a.on { background: var(--tint); color: var(--fg); }
+.docs-hits .none { padding: 7px 10px; font-size: 14px; color: var(--fg3); }
+
+.docs-group + .docs-group { margin-top: 22px; }
+
+.docs-group-h {
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg3);
+}
+
+.docs-nav ul { display: grid; gap: 1px; border-left: 1px solid var(--line); }
+
+.docs-nav a {
+  display: block;
+  margin-left: -1px;
+  padding: 6px 12px;
+  border-left: 1px solid transparent;
+  font-size: 14.5px;
+  color: var(--fg2);
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.docs-nav a:hover { color: var(--fg); border-left-color: var(--line3); }
+.docs-nav a[aria-current="page"] { color: var(--acc); border-left-color: var(--acc); font-weight: 500; }
+
+.docs-side-foot { margin-top: 28px; }
+.docs-side-foot a { color: var(--fg3); }
+.docs-side-foot a:hover { color: var(--fg); }
+
+/* ── the page ─────────────────────────────────────────────────────────────── */
+
+.docs-main { min-width: 0; max-width: 1040px; padding: 28px 0 96px; }
+
+.docs-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 26px; }
+.docs-top .crumbs { margin: 0; }
+.docs .docs-menu-btn { display: none; }
+.docs-menu-btn svg { width: 16px; height: 16px; }
+
+.docs-main h1 {
+  font-size: clamp(32px, 4vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.docs-lede { margin-top: 14px; max-width: none; font-size: 17px; }
+
+.docs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 22px; }
+.docs-actions .btn svg { width: 15px; height: 15px; flex: none; }
+.docs-ask svg { fill: currentColor; }
+/* Claude's mark in its own colour, which sits in the sun's range; OpenAI's mark has none but black or white. */
+.docs-ask .docs-ask-claude { fill: #d97757; }
+/* A phone keeps the row on one line: the assistants by their marks alone (the name stays in aria-label). */
+@media (max-width: 520px) {
+  .docs-ask { padding-inline: 9px; }
+  .docs-ask span { display: none; }
+  /* The row is short here, and shorter still without a script (no Copy page): the menu hangs from the row's
+     left edge rather than its own button's right one, which could put it past the screen's left. */
+  .docs-actions { position: relative; }
+  .docs-actions .docs-more { position: static; }
+  .docs-actions .docs-pop { left: 0; right: auto; }
+}
+.docs-more { position: relative; }
+.docs-more summary { list-style: none; padding-inline: 9px; }
+.docs-more summary::-webkit-details-marker { display: none; }
+.docs-more[open] summary svg { transform: rotate(180deg); }
+
+/* The menu is the row's last button, so it opens leftward over the row: on a phone it stays inside the screen. */
+.docs-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 250px;
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  background: var(--s2);
+  box-shadow: var(--sh-pop);
+}
+
+.docs-pop a { display: block; padding: 8px 10px; border-radius: 8px; font-size: 14px; color: var(--fg2); }
+.docs-pop a:hover { background: var(--tint); color: var(--fg); }
+
+/* The text: the guides' typography, in the docs' column rather than the guides' centred grid. */
+.docs .docs-prose { display: block; padding: 40px 0 0; font-size: 16px; line-height: 1.7; }
+.docs .docs-prose > :first-child { margin-top: 0; }
+.docs .docs-prose h2 { margin-top: 52px; font-size: 26px; }
+.docs .docs-prose h3 { margin-top: 34px; font-size: 18px; }
+.docs .docs-prose :is(h2, h3) { scroll-margin-top: calc(var(--nav-h) + 16px); }
+.docs .docs-prose h3 code { font-size: 0.92em; }
+.docs .docs-prose pre { font-size: 13.5px; }
+.code-frame { position: relative; }
+/* A reference table is read across: the name stays on one line, a long type wraps at its own pieces, and what
+   the row says keeps room (the guides' tables give every cell 13em, which pushed it out of view). */
+.docs .docs-prose table { font-size: 14.5px; }
+.docs .docs-prose :is(th, td) { min-width: 0; }
+.docs .docs-prose td code { overflow-wrap: normal; }
+.docs .docs-prose td:first-child code { white-space: nowrap; }
+.docs .docs-prose td:last-child { min-width: 14em; }
+.docs .docs-prose a { color: var(--acc); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--acc-line); text-underline-offset: 3px; }
+.docs .docs-prose a:hover { text-decoration-color: currentColor; }
+
+.code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  background: var(--s2);
+  color: var(--fg2);
+  font: 500 12px var(--sans);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+}
+
+.code-frame:hover .code-copy, .code-copy:focus-visible, .code-copy.done { opacity: 1; }
+.code-copy:hover { color: var(--fg); }
+@media (hover: none) { .code-copy { opacity: 1; } }
+
+.docs-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 64px; }
+
+.docs-pg {
+  display: grid;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.docs-pg:hover { border-color: var(--acc-line); background: var(--acc-soft); }
+.docs-pg.next { grid-column: 2; text-align: right; }
+.docs-pg-k { font-size: 13px; color: var(--fg3); }
+.docs-pg-t { font-weight: 600; color: var(--fg); }
+
+/* ── on this page ─────────────────────────────────────────────────────────── */
+
+.docs-toc { position: sticky; top: var(--nav-h); max-height: calc(100dvh - var(--nav-h)); overflow-y: auto; padding: 32px 0 32px; scrollbar-width: thin; }
+.docs-toc ul { display: grid; gap: 2px; }
+.docs-toc a { display: block; padding: 4px 0; font-size: 13.5px; line-height: 1.4; color: var(--fg3); transition: color 0.15s; }
+.docs-toc .sub a { padding-left: 12px; font-size: 13px; }
+.docs-toc a:hover { color: var(--fg); }
+.docs-toc a.on { color: var(--acc); }
+
+/* ── narrower ─────────────────────────────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  .docs .docs-grid { grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
+  .docs-toc { display: none; }
+}
+
+/* The sidebar folds behind the Menu button: a sheet over the page, opened by the script or, without one, by
+   following the button's own link (#docs-nav). */
+@media (max-width: 860px) {
+  .docs .docs-grid { display: block; }
+  .docs .docs-menu-btn { display: inline-flex; }
+
+  .docs-side {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    padding-top: var(--nav-h);
+    max-height: none;
+    padding-inline: var(--gut);
+    background: var(--bg);
+    display: none;
+  }
+
+  /* `:target` only without a script, which keeps the state in the class (scripts/docs.ts) so Close and Escape
+     reach it. */
+  .docs-side.open, :root:not(.js) .docs-side:target { display: block; }
+  .docs-close { display: grid; }
+  .docs-side-in { padding-top: 20px; }
+  .docs-main { padding-top: 24px; }
+  .docs-pager { grid-template-columns: 1fr; }
+  .docs-pg.next { grid-column: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs * { transition: none !important; }
+}

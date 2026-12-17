@@ -1,0 +1,95 @@
+# May the player keep anything about this source? — the whole privacy decision, in two languages.
+#
+# `isPrivateUnder` in src-skathi/app/src/lib/privacy.ts and `is_private` in
+# src-skathi/src/thumbs.rs (`decide`) are one rule written twice: the page refuses to
+# record a position, a title or a snapshot, the host refuses to write a
+# thumbnail, a poster or an opening's fingerprint. `path-under.txt` pins the
+# comparison of one path with one folder; this file pins what the two lists
+# (excluded and allowed folders) and the switches make of it, because that is
+# the part a change is most likely to get wrong on one side only.
+#
+# Both test suites read THIS file.
+#
+# Format, tab-separated:
+#   <source> <all> <excluded> <allowed> <links> <torrent root> <private|kept>
+# <all> and <links> are yes|no; a list is its folders joined by `|`, `-` when
+# empty; the torrent root is `-` when it is not known. Blank lines and `#` lines
+# are ignored.
+#
+# Spellings that only one side normalises (a `file:` URL, Windows' `\\?\` long
+# forms, a doubled separator) are deliberately not here: path-under.txt is where
+# the comparison itself is pinned.
+
+# No whitelist: only the excluded folders and the history switch decide.
+/Movies/a.mkv	no	-	-	no	-	kept
+/Movies/a.mkv	no	/Movies	-	no	-	private
+/Movies2/a.mkv	no	/Movies	-	no	-	kept
+/Movies/a.mkv	yes	-	-	no	-	private
+https://example.com/v	no	-	-	no	-	kept
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	-	no	-	kept
+
+# A whitelist: a file is kept only inside an allowed folder, on a component boundary.
+/Movies/a.mkv	no	-	/Movies	no	-	kept
+/Movies/sub/a.mkv	no	-	/Movies	no	-	kept
+/Movies2/a.mkv	no	-	/Movies	no	-	private
+/Other/a.mkv	no	-	/Movies	no	-	private
+/Other/a.mkv	no	-	/Movies|/Other	no	-	kept
+/movies/A.MKV	no	-	/Movies	no	-	kept
+E:\Films\a.mkv	no	-	E:\Films	no	-	kept
+E:/Films/a.mkv	no	-	E:\Films	no	-	kept
+D:\Films\a.mkv	no	-	E:\Films	no	-	private
+\\nas\share\a.mkv	no	-	\\nas\share	no	-	kept
+\\nas\other\a.mkv	no	-	\\nas\share	no	-	private
+
+# An excluded folder inside an allowed one still wins; the history switch beats both.
+/Movies/private/a.mkv	no	/Movies/private	/Movies	no	-	private
+/Movies/public/a.mkv	no	/Movies/private	/Movies	no	-	kept
+/Movies/a.mkv	yes	-	/Movies	yes	/Movies	private
+
+# Folders that are empty strings are no whitelist (an empty root matches nothing).
+/Other/a.mkv	no	-	 	no	-	kept
+
+# A link is in no folder: kept only with the links switch on.
+https://example.com/v	no	-	/Movies	no	-	private
+https://example.com/v	no	-	/Movies	yes	-	kept
+ytdl://abc	no	-	/Movies	no	-	private
+
+# A torrent is judged by the folder torrents are downloaded to; unknown is private.
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/Movies	yes	-	private
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/Movies	no	/Movies/torrents	kept
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/Movies	yes	/Cache/torrents	private
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	/Movies/torrents	/Movies	no	/Movies/torrents	private
+http://127.0.0.1:52011/t/0123456789abcdef0123456789abcdef01234567/3/a.mkv	no	-	/Movies	no	/Movies/torrents	kept
+http://127.0.0.1:52011/t/0123456789abcdef0123456789abcdef01234567/3/a.mkv	no	-	/Movies	yes	/Cache	private
+magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567	no	-	/Movies	yes	-	private
+magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567	no	-	/Movies	no	/Movies	kept
+# Not the torrent server's shape: an ordinary link.
+http://127.0.0.1:52011/x/a.mkv	no	-	/Movies	yes	/Cache	kept
+
+# What cannot be placed is refused under a whitelist, and kept without one.
+a.mkv	no	-	/Movies	yes	/Movies	private
+a.mkv	no	-	-	no	-	kept
+
+# A `.` or `..` segment is not resolved by the comparison, so under a whitelist it is refused.
+/Movies/../Private/a.mkv	no	-	/Movies	no	-	private
+/Movies/./a.mkv	no	-	/Movies	no	-	private
+E:\Films\..\Private\a.mkv	no	-	E:\Films	no	-	private
+/Movies/a..b.mkv	no	-	/Movies	no	-	kept
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/Movies	no	/Movies/../Cache	private
+# ...and without one, as before: only the excluded folders decide.
+/Movies/../Private/a.mkv	no	-	-	no	-	kept
+
+# The file system's root as an allowed folder covers every absolute path, and nothing else.
+/Anything/a.mkv	no	-	/	no	-	kept
+C:\Anything\a.mkv	no	-	/	no	-	kept
+torrent:0123456789abcdef0123456789abcdef01234567/0	no	-	/	no	/Cache	kept
+https://example.com/v	no	-	/	no	-	private
+a.mkv	no	-	/	no	-	private
+/Movies/Private/a.mkv	no	/Movies/Private	/	no	-	private
+
+# A `file:` URL: the host refuses every one under a whitelist (its comparison does not decode
+# them), the page judges the file it names. Only the cases where both refuse are here.
+file:relative.mkv	no	-	/	no	-	private
+file:///Private/a.mkv	no	/Private	/	no	-	private
+file:///Movies/%2e%2e/Private/a.mkv	no	/Private	/	no	-	private
+file:///Movies/../Private/a.mkv	no	-	/Movies	no	-	private

@@ -1,0 +1,215 @@
+---
+/*
+  "Plugins": what one adds, as a mosaic. A source of the reader's own (the
+  sign-in and the library it opens, side by side), lists with scores, what a
+  plugin has to ask for, and the Toolkit; the catalog is the strip under them.
+
+  The form follows the Toolkit's media-server example, and the permissions are
+  the player's own sentences (i18n/app-v2.ts holds them to it). Films and
+  scores are invented, and the address is an example. Nothing in the mocks can
+  be pressed, so each is hidden from a screen reader; the tile's heading and
+  sentence say the same.
+*/
+import Frame from '../Frame.astro'
+import CategoryGlyph from '../plugins/CategoryGlyph.astro'
+import { useLocale } from '../../i18n/index.ts'
+import { KIT } from '../../plugins.ts'
+
+const { s, href } = useLocale(Astro)
+const t = s.v2.plugins
+const m = s.v2.mock.plugin
+const perm = s.plugins.perm
+const posters = s.mock.catalog.posters
+const ranked = ['poster-the-crossing', 'comet-sea', 'poster-night-shift', 'earth-aurora']
+
+const WARN = 'M12 4L2.8 19.5h18.4zM12 10v4.5M12 17.2v.1'
+const ARROW = 'M5 12h14M13 6l6 6-6 6'
+/* In the order of the dictionary's `kit.items`. */
+const KIT_GLYPHS = [
+  'M6 8.5h12V18H6zM12 8.5V5M9.7 12.5V14M14.3 12.5V14M3.5 12v3M20.5 12v3',
+  'M6 3.5h8l4 4v13H6zM14 3.5v4h4',
+  'M4 8.5h4.2a2 2 0 1 1 3.6 0H16v4.2a2 2 0 1 1 0 3.6V20H4z',
+  'M9 7.5L4 12l5 4.5M15 7.5l5 4.5-5 4.5',
+]
+---
+
+<section class="v2-sec" id="plugins">
+  <div class="wrap">
+    <h2>{t.title}</h2>
+    <p class="lede pg-lede">{t.lede}</p>
+
+    <div class="pg-grid">
+      <article class="pg-tile pg-source">
+        <h3>{t.source.title}</h3>
+        <p>{t.source.text}</p>
+        <div class="pg-join" aria-hidden="true">
+          <div class="pg-form">
+            <div class="pg-who"><i><img src="/jellyfin.svg" width="24" height="24" alt="" /></i><span><b>Jellyfin</b><small>{m.connect}</small></span></div>
+            <small>{m.address}</small><span class="pg-in">http://192.168.1.10:8096</span>
+            <small>{m.user}</small><span class="pg-in">{m.guest}</span>
+            <small>{m.password}</small><span class="pg-in">••••••••</span>
+            <span class="pg-enter">{m.signIn}</span>
+          </div>
+          <div class="pg-lib">
+            <b class="pg-shelf">{m.resume}</b>
+            <div class="pg-row pg-started">
+              <span style="--p:62%"><i><Frame name="v2-laser" slot="card" alt="" /></i>{m.started[0]}</span>
+              <span style="--p:24%"><i><Frame name="v2-array" slot="card" alt="" /></i>{m.started[1]}</span>
+              <span style="--p:81%"><i><Frame name="v2-ridge" slot="card" alt="" /></i>{m.started[2]}</span>
+            </div>
+            <b class="pg-shelf">{m.films}</b>
+            <div class="pg-row pg-films">
+              <span><Frame name="poster-dust-lines" slot="poster" alt="" />{posters[0]}</span>
+              <span><Frame name="poster-wet-season" slot="poster" alt="" />{posters[1]}</span>
+              <span><Frame name="poster-night-shift" slot="poster" alt="" />{posters[2]}</span>
+              <span><Frame name="poster-the-crossing" slot="poster" alt="" />{posters[3]}</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="pg-tile pg-lists">
+        <h3>{t.lists.title}</h3>
+        <p>{t.lists.text}</p>
+        <div class="pg-rank" aria-hidden="true">
+          {m.ranked.map((f, i) => (
+            <div><i><Frame name={ranked[i]!} slot="poster" alt="" /></i><span><b>{f.title}</b><small>{f.about}</small></span><em class:list={{ mid: i === 3 }}>{f.score}</em></div>
+          ))}
+        </div>
+      </article>
+
+      <article class="pg-tile pg-ask">
+        <h3>{t.ask.title}</h3>
+        <p>{t.ask.text}</p>
+        <div class="pg-lines" aria-hidden="true">
+          <div><svg viewBox="0 0 24 24"><path d={WARN} /></svg><span>{perm.userHosts}</span></div>
+          <div><svg viewBox="0 0 24 24"><path d={WARN} /></svg><span>{perm.secrets}</span></div>
+          <div><svg viewBox="0 0 24 24"><path d={WARN} /></svg><span>{perm.playback} <em>{m.app.optional}</em></span><i class="pg-switch"></i></div>
+        </div>
+      </article>
+
+      <article class="pg-tile pg-kit">
+        <h3>{t.kit.title}</h3>
+        <p>{t.kit.text}</p>
+        <ul>
+          {t.kit.items.map((k, i) => (
+            <li><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d={KIT_GLYPHS[i]} /></svg></i><span><b>{k.title}</b><small>{k.text}</small></span></li>
+          ))}
+        </ul>
+        <a class="pg-link" href={KIT}>{t.kit.open}<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ARROW} /></svg></a>
+      </article>
+    </div>
+
+    <div class="pg-strip">
+      <span class="pg-marks" aria-hidden="true"><i><CategoryGlyph of="own-server" /></i><i><CategoryGlyph of="public-domain" /></i><i><CategoryGlyph of="official-api" /></i></span>
+      <span class="pg-say"><b>{t.catalog.title}</b><small>{t.catalog.text}</small></span>
+      <a class="pg-open" href={href('/plugins')}>{t.catalog.open}<svg viewBox="0 0 24 24" aria-hidden="true"><path d={ARROW} /></svg></a>
+    </div>
+    <p class="pg-credit">{t.credit} <a href="https://github.com/jellyfin/jellyfin-ux">Jellyfin Project</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>
+  </div>
+</section>
+
+<style>
+  .pg-lede { margin-top: 20px; max-width: 36em; text-wrap: pretty; }
+  #plugins svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .pg-grid { margin-top: 44px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+  .pg-tile { min-width: 0; padding: 26px; border-radius: 20px; overflow: hidden; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line2); display: flex; flex-direction: column; }
+  .pg-tile h3 { font-size: 21px; line-height: 1.25; letter-spacing: -0.015em; }
+  .pg-tile > p { margin: 6px 0 0; max-width: 34em; font-size: 15px; line-height: 1.5; color: var(--fg2); text-wrap: pretty; }
+  .pg-tile b { font-weight: 600; }
+  .pg-tile small { display: block; }
+  .pg-source, .pg-kit { grid-column: span 7; }
+  .pg-lists, .pg-ask { grid-column: span 5; }
+  .pg-source, .pg-lists { height: 470px; padding-bottom: 0; }
+
+  .pg-join { flex: 1; min-height: 0; margin: 22px -26px 0 0; display: grid; grid-template: minmax(0, 1fr) / 248px minmax(0, 1fr); gap: 22px; font-size: 13px; line-height: 1.4; }
+  /* As far from the tile's bottom as from its side; room left over by a shorter sentence goes between the fields. */
+  .pg-form { margin-bottom: 26px; display: flex; flex-direction: column; padding: 16px; border-radius: 14px; background: #15161c; box-shadow: inset 0 0 0 1px var(--line2); }
+  .pg-form > small { margin: auto 0 4px; padding-top: 10px; font-size: 13px; color: var(--fg2); }
+  .pg-who { display: flex; align-items: center; gap: 11px; }
+  .pg-who i { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.07); }
+  .pg-who img { display: block; }
+  .pg-who b { display: block; font-size: 15.5px; line-height: 1.3; }
+  .pg-who small { font-size: 13px; color: var(--fg2); }
+  .pg-in { display: flex; align-items: center; flex: none; height: 34px; padding: 0 11px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--line2); white-space: nowrap; overflow: hidden; }
+  .pg-enter { display: grid; place-items: center; flex: none; height: 34px; margin-top: 13px; border-radius: 8px; background: #4f46d0; font-weight: 600; }
+
+  .pg-lib { height: 100%; overflow: hidden; }
+  .pg-lib .pg-shelf { display: block; padding: 0 0 10px; font-size: 14px; font-weight: 500; }
+  .pg-row + .pg-shelf { padding-top: 14px; }
+  .pg-row { display: flex; gap: 14px; }
+  .pg-row > span { flex: none; }
+  .pg-row :global(img) { display: block; width: 100%; height: auto; border-radius: 8px; object-fit: cover; margin-bottom: 7px; }
+  .pg-started > span { width: 182px; }
+  /* How far it was watched: a line under the frame, never over it, as the home screen draws it (StillBar.svelte). */
+  .pg-started i { display: block; }
+  .pg-started i::after { content: ""; display: block; height: 3px; margin: 6px 0 5px; border-radius: 2px; background: linear-gradient(90deg, #7b7ef5 var(--p), rgba(255, 255, 255, 0.16) 0); }
+  .pg-started :global(img) { aspect-ratio: 16 / 9; margin-bottom: 0; }
+  .pg-films > span { width: 135px; }
+  .pg-films :global(img) { aspect-ratio: 2 / 3; }
+
+  .pg-rank { margin-top: 22px; }
+  /* The `<i>` round a poster: `<picture>` is display: contents, and its `<source>`s would be flex items too. */
+  .pg-rank > div { display: flex; gap: 16px; align-items: center; padding: 8px 0; }
+  .pg-rank i { flex: none; }
+  .pg-rank :global(img) { display: block; width: 52px; height: 78px; object-fit: cover; border-radius: 6px; }
+  .pg-rank span { flex: 1; min-width: 0; }
+  .pg-rank b { display: block; font-size: 16px; font-weight: 500; line-height: 1.35; }
+  .pg-rank small { font-size: 13px; color: var(--fg2); }
+  .pg-rank em { font-style: normal; font-size: 15.5px; font-weight: 600; padding: 3px 9px; border-radius: 7px; background: rgba(74, 222, 155, 0.14); color: #6be7ae; }
+  .pg-rank .mid { background: rgba(245, 185, 74, 0.14); color: #f5c76a; }
+
+  .pg-lines { margin-top: 20px; display: grid; gap: 8px; font-size: 14px; line-height: 1.45; }
+  .pg-lines > div { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); }
+  .pg-lines svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--fg2); }
+  .pg-lines span { flex: 1; min-width: 0; }
+  .pg-lines em { display: inline-block; padding: 0 7px; border-radius: 5px; font-style: normal; font-size: 12px; line-height: 18px; color: var(--fg2); background: rgba(255, 255, 255, 0.1); white-space: nowrap; }
+  .pg-switch { position: relative; flex: none; width: 38px; height: 22px; border-radius: 11px; background: #ececf1; }
+  .pg-switch::after { content: ""; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #17171c; }
+
+  .pg-kit ul { flex: 1; list-style: none; margin: 26px 0 22px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-content: center; }
+  .pg-kit li { display: flex; align-items: flex-start; gap: 14px; }
+  .pg-kit li i, .pg-marks i { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #271c13; color: rgb(var(--sun-high)); }
+  .pg-kit li svg, .pg-marks :global(svg) { width: 21px; height: 21px; }
+  .pg-kit li b { display: block; font-size: 16px; line-height: 1.35; }
+  .pg-kit li small { margin-top: 2px; font-size: 14px; line-height: 1.45; color: var(--fg2); text-wrap: pretty; }
+  .pg-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 9px; min-height: 32px; font-weight: 500; }
+  .pg-link svg { width: 19px; height: 19px; color: rgb(var(--sun-orange)); transition: translate 0.2s; }
+  .pg-link:hover svg { translate: 3px 0; }
+
+  .pg-strip { margin-top: 16px; padding: 20px 26px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--line2); display: flex; align-items: center; gap: 20px; }
+  .pg-marks { display: flex; }
+  .pg-marks i { width: 46px; height: 46px; border-radius: 13px; box-shadow: 0 0 0 3px var(--bg); }
+  .pg-marks i + i { margin-left: -10px; }
+  .pg-say { flex: 1; min-width: 0; }
+  .pg-say b { display: block; font-size: 19px; font-weight: 600; line-height: 1.35; letter-spacing: -0.015em; }
+  .pg-say small { font-size: 14.5px; color: var(--fg2); }
+  .pg-open { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 50px; padding: 0 24px; border-radius: 13px; font-size: 17px; font-weight: 600; white-space: nowrap; color: #1b0b03; background: linear-gradient(100deg, rgb(var(--sun-high)), rgb(var(--sun-orange)) 45%, #f0702f); box-shadow: 0 12px 44px -12px rgba(var(--sun-orange), 0.65); transition: filter 0.2s, box-shadow 0.2s; }
+  .pg-open svg { width: 21px; height: 21px; stroke-width: 2.2 !important; }
+  .pg-open:hover { filter: brightness(1.07); box-shadow: 0 14px 56px -10px rgba(var(--sun-orange), 0.85); }
+
+  /* The logo's licence asks for its author and its name; the file is unchanged. */
+  .pg-credit { margin: 14px 26px 0; font-size: 13px; line-height: 1.5; color: var(--fg2); }
+  .pg-credit a { text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+  .pg-credit a:hover { text-decoration-color: currentColor; }
+
+  @media (max-width: 980px) {
+    .pg-tile { grid-column: span 12; }
+  }
+  @media (max-width: 700px) {
+    .pg-tile { padding: 22px 20px; }
+    .pg-source { height: auto; padding-bottom: 0; }
+    .pg-lists { padding-bottom: 0; }
+    .pg-join { grid-template: none / minmax(0, 1fr); margin-right: -20px; }
+    .pg-form { margin: 0 20px 0 0; }
+    .pg-lib { height: auto; padding-bottom: 20px; }
+    .pg-lib .pg-started ~ * { display: none; }
+    .pg-strip { flex-wrap: wrap; padding: 20px; }
+    .pg-credit { margin-inline: 20px; }
+    .pg-say { flex-basis: 60%; }
+    .pg-open { width: 100%; }
+  }
+  @media (max-width: 560px) { .pg-kit ul { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
+  @media (prefers-reduced-motion: reduce) { .pg-link svg, .pg-open { transition: none; } }
+</style>

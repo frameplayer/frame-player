@@ -1,3 +1,5 @@
+@import './langs.css';
+
 /* The header and the opening screen. */
 
 /* ── nav ──────────────────────────────────────────────────────────────────── */
@@ -99,40 +101,6 @@
 :root[data-theme="light"] .theme [data-theme-set="light"],
 :root[data-theme="dark"] .theme [data-theme-set="dark"] { background: var(--tint); color: var(--fg); }
 .theme svg { width: 14px; height: 14px; }
-
-/*
-  The language switch: the theme switch's shape, with the languages' own short
-  names where the theme has glyphs, and the page's language as the pressed one.
-  Links rather than buttons (Langs.astro), so the pressed look is
-  `aria-current`, which the markup already carries. Drawn only by a build with
-  more than one language.
-*/
-.langs {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-}
-
-.langs a {
-  min-width: 28px;
-  height: 26px;
-  padding: 0 7px;
-  display: grid;
-  place-items: center;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  color: var(--fg3);
-  text-decoration: none;
-  transition: color 0.15s, background-color 0.15s;
-}
-
-.langs a:hover { color: var(--fg); }
-.langs a[aria-current] { background: var(--tint); color: var(--fg); }
 
 /*
   The one line offering the page in the reader's own language (LangHint.astro,

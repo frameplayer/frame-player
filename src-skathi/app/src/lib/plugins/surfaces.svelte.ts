@@ -1,0 +1,205 @@
+/**
+ * Where a plugin draws: a place on the page (its section, its search, its settings) and the part of
+ * the isolate that fills it.
+ *
+ * A surface outlives the isolate that draws it. When the plugin starts again (after a crash, with a
+ * new address, at another level) the same surface is mounted anew at the same place, so what stands
+ * around it never notices. Its element is made here and only lent to a component: a section that
+ * steps aside for a film keeps its page as it was, scrolled and filled in.
+ *
+ * Everything that arrives is for one surface of one plugin, and a plugin that names another's is not
+ * heard. What is drawn is checked by the decoder (`ui/`); here only the envelope is.
+ */
+import { locale, t } from '$lib/i18n.svelte';
+
+import { cleanLine } from './film';
+import { accessOf } from './grants';
+import { logLine } from './log';
+import { mayReach } from './origin';
+import { manager, noteGesture, onPluginMessage, onPluginReady, pictureAt, pluginById } from './runtime.svelte';
+import { seam, type SurfaceEvent, type SurfaceView } from './seam';
+import { PluginEndedError, type Session } from './session';
+import { pluginName } from './words';
+
+export interface Target {
+  kind: 'section' | 'settings' | 'search';
+  id?: string;
+  route?: string;
+  query?: string;
+}
+
+/** The viewer's own hand, unlike a list that came near its end or a letter typed. */
+const PRESSES = new Set(['press', 'submit', 'change', 'select', 'click', 'more']);
+
+let last = 0;
+
+export class Surface {
+  readonly n = ++last;
+  /** Lent to whoever shows it. */
+  readonly el: HTMLElement;
+  /** What the plugin calls the page it shows. */
+  title = $state('');
+  busy = $state(false);
+  /** Why it shows nothing, in the plugin's or the player's words. */
+  error = $state('');
+  /** Something of the plugin's stands in it. */
+  drawn = $state(false);
+  /**
+   * What it draws needs the catalog's width (`needsWidth`). Kept over a new isolate's start, so that a page
+   * drawn again does not change its sheet; before the first batch it is a form, which is what a sign-in is.
+   */
+  wide = $state(false);
+  /** Its first batch said how wide it is (`wide`): till then the sheet is not shown at a width it may leave at once. */
+  shaped = $state(false);
+  session: Session | null = null;
+  view: SurfaceView | null = null;
+  closed = false;
+
+  constructor(
+    readonly plugin: string,
+    readonly target: Target,
+  ) {
+    this.el = document.createElement('div');
+    this.el.className = 'plugin-surface';
+  }
+}
+
+const surfaces = new Map<number, Surface>();
+
+/** Opens a place for a plugin to draw in, starting the plugin if it is not running. */
+export function openSurface(plugin: string, target: Target): Surface {
+  const surface = new Surface(plugin, target);
+  surfaces.set(surface.n, surface);
+  manager.hold(plugin, 'surface');
+  manager.ensure(plugin).then(
+    (session) => draw(surface, session),
+    // Said by the plugin's own state, which stands where the surface would.
+    () => {},
+  );
+  return surface;
+}
+
+function draw(surface: Surface, session: Session): void {
+  if (surface.closed || surface.session === session || session.end) return;
+  surface.session = session;
+  clear(surface);
+  surface.title = '';
+  surface.busy = false;
+  surface.error = '';
+  surface.drawn = false;
+  if (!seam.mountSurface) {
+    surface.error = t('plugin.no_drawing');
+    return;
+  }
+  const { plugin } = surface;
+  const named = pluginById(plugin);
+  surface.view = seam.mountSurface(surface.el, surface.n, {
+    plugin: { id: plugin, name: named ? pluginName(named, locale()) : plugin },
+    post: (event) => post(surface, event),
+    allowedImage: (url) => {
+      const record = pluginById(plugin);
+      return !!record && mayReach(accessOf(record), url);
+    },
+    pictureAt: (url) => pictureAt(plugin, url),
+    onwidth: (wide) => {
+      if (surface.session !== session) return;
+      surface.wide = wide;
+      surface.shaped = true;
+    },
+    onstop: (fault, detail) => {
+      if (surface.session === session) fail(surface, new Error(`what it drew could not be read (${fault}): ${detail}`));
+    },
+  });
+  session.call('fpMount', [surface.n, { ...surface.target }]).then(
+    () => {
+      // Mounted. A page with nothing on it sends nothing: it is empty, not on its way.
+      if (surface.session === session && !surface.error) surface.drawn = true;
+    },
+    (e) => {
+      // An end is told by the plugin's state.
+      if (surface.session !== session || e instanceof PluginEndedError) return;
+      fail(surface, e);
+    },
+  );
+}
+
+function clear(surface: Surface): void {
+  try {
+    surface.view?.destroy();
+  } catch (e) {
+    console.warn('[plugins] a surface did not go cleanly:', e);
+  }
+  surface.view = null;
+  surface.el.replaceChildren();
+}
+
+function fail(surface: Surface, e: unknown): void {
+  const said = cleanLine(e instanceof Error ? e.message : String(e), 300);
+  logLine(surface.plugin, 'error', said);
+  surface.error = said || t('plugin.failed');
+}
+
+function post(surface: Surface, event: SurfaceEvent): void {
+  if (surface.closed || !surface.session) return;
+  if (PRESSES.has(event.e)) noteGesture(surface.plugin);
+  surface.session.post({ ...event, t: 'ev', s: surface.n });
+}
+
+/** Draws it again from the beginning: the viewer's "Try again" after the plugin's own failure. */
+export function redraw(surface: Surface): void {
+  const session = surface.session;
+  surface.session = null;
+  noteGesture(surface.plugin);
+  if (session && !session.end) {
+    // The plugin refuses a second mount of one number: the first is let go of before.
+    void session
+      .call('fpUnmount', [surface.n])
+      .catch(() => {})
+      .then(() => draw(surface, session));
+    return;
+  }
+  manager.ensure(surface.plugin).then((s) => draw(surface, s), () => {});
+}
+
+export function closeSurface(surface: Surface): void {
+  if (surface.closed) return;
+  surface.closed = true;
+  surfaces.delete(surface.n);
+  const session = surface.session;
+  surface.session = null;
+  clear(surface);
+  if (session && !session.end) void session.call('fpUnmount', [surface.n]).catch(() => {});
+  manager.release(surface.plugin, 'surface');
+}
+
+export function initPluginSurfaces(): void {
+  onPluginReady((id, session) => {
+    for (const surface of surfaces.values()) if (surface.plugin === id) draw(surface, session);
+  });
+  onPluginMessage((id, message) => {
+    const surface = typeof message.s === 'number' ? surfaces.get(message.s) : undefined;
+    if (!surface || surface.plugin !== id || surface.session !== manager.live(id)) return;
+    switch (message.t) {
+      case 'ops':
+        if (!surface.view || surface.error) return;
+        try {
+          surface.view.apply(message.b);
+          // A broken one has said so by now (`onstop`).
+          surface.drawn = !surface.error;
+        } catch (e) {
+          fail(surface, e);
+        }
+        break;
+      case 'title':
+        surface.title = cleanLine(message.title, 100);
+        break;
+      case 'busy':
+        surface.busy = message.busy === true;
+        break;
+      case 'error':
+        // One of a handler leaves what is drawn standing; only a page that could not be drawn is replaced.
+        if (message.fatal === true) surface.error = cleanLine(message.message, 300) || t('plugin.failed');
+        break;
+    }
+  });
+}

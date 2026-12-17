@@ -1,0 +1,32 @@
+{
+  "name": "frameplayer",
+  "productName": "Frame Player 2",
+  "version": "2.0.0",
+  "platforms": ["macos", "windows"],
+  "publishDevtools": false,
+  "publicDir": "public",
+  "textRendering": "optimized",
+  "singleInstance": true,
+  "effects": {
+    "prewarm": true
+  },
+  "window": {
+    "title": "Frame Player 2",
+    "width": 1100,
+    "height": 660,
+    "minWidth": 480,
+    "minHeight": 320,
+    "titleBarStyle": "hidden",
+    "backdrop": "none",
+    "titleBarHeight": 48,
+    "titleBarFallback": false,
+    "theme": "dark"
+  },
+  "windows": {
+    "exeName": "FramePlayer2",
+    "icon": "../icons/icon.png"
+  },
+  "macos": {
+    "bundleId": "app.frameplayer2"
+  }
+}

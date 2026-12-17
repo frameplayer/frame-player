@@ -1,0 +1,34 @@
+---
+/*
+  The floating pill at the top of version 2's pages. On the landing page its
+  links are that page's own sections; anywhere else they lead back to them.
+*/
+import Langs from '../Langs.astro'
+import { useLocale } from '../../i18n/index.ts'
+
+interface Props {
+  /* 'docs': the plugin documentation, which sits under the catalog. */
+  page: 'v2' | 'plugins' | 'docs'
+}
+
+const { page } = Astro.props
+const { s: { v2: s }, href } = useLocale(Astro)
+const at = (id: string) => (page === 'v2' ? `#${id}` : `${href('/v2')}#${id}`)
+---
+
+<header class="v2-nav">
+  <nav class="v2-pill" aria-label={s.nav.sections}>
+    <a class="v2-brand" href={page === 'v2' ? '#top' : href('/v2')}><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#v2-mark"/></svg>Frame Player 2<span class="v2-chip">{s.nav.chip}</span></a>
+    <span class="v2-links">
+      <a href={at('native')}>{s.nav.lighter}</a>
+      <a href={at('look')}>{s.nav.look}</a>
+      <a href={at('motion')}>{s.nav.window}</a>
+      <a href={href('/plugins')} aria-current={page === 'plugins' ? 'page' : undefined}>{s.nav.plugins}</a>
+      <a href={at('beside')}>{s.nav.beside}</a>
+    </span>
+    <span class="v2-pill-r">
+      <Langs />
+      <a class="v2-pill-cta" href={at('download')}>{s.nav.cta}</a>
+    </span>
+  </nav>
+</header>

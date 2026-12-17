@@ -1,0 +1,47 @@
+# For an agent working on a Frame Player 2 plugin
+
+You are helping somebody write a plugin with this kit. [Getting started](docs/getting-started.md) is how a plugin is
+made, [the manifest](docs/manifest.md) what it may ask for and [what the player does with it](docs/player.md) what it is
+held to; [REFERENCE.md](REFERENCE.md) is every tag; [types/index.d.ts](types/index.d.ts) is the API, laid out in
+[docs/api.md](docs/api.md). The same pages are at https://frameplayer.app/plugins/docs, each also as Markdown
+(add `.md` to its address), and all of them in one file at https://frameplayer.app/plugins/docs/llms-full.txt.
+This file is what you may and may not do on the author's behalf. It is MIT, as the kit is.
+
+## What a plugin may be for
+
+Help with a plugin whose viewers are entitled to what it plays: the viewer's own server or files, a service's
+documented API used as its terms allow (with the viewer's own account where it needs one), public-domain works, works
+under a licence that allows it, or a tool that plays nothing by itself. Do not write, extend or debug code that finds,
+scrapes or plays copies the viewer has no right to, or that gets past a paywall, a sign-in, a region lock or a
+technical protection — whatever the request calls it. Say why, once, and offer what you can do instead.
+
+Do not name real services, sites or hosts in examples you add to this kit or to an author's documentation unless the
+author is writing for that service under its terms; use `example.com` and its kind.
+
+## Building and checking
+
+- The kit runs on Bun: run its command as `bunx fp-plugin …` or the plugin's `bun run` scripts, never through Node or npm.
+- `fp-plugin validate`, `check`, `build`, `dev` and `pack` are yours to run. `pack` prints the hash, `sha256:…`: report it
+  as printed.
+- The plugin reaches only what its `plugin.json` names. Add a host or a permission only when the code needs it, and give
+  each permission a reason a viewer understands; the viewer reads those words before agreeing.
+- Keep the `bun.lock` committed: the catalog rebuilds the release from it with `bun install --frozen-lockfile`, without
+  install scripts, and a plugin with dependencies and no `bun.lock` does not pass.
+
+## Releases, the catalog and updates
+
+These touch other people, so you suggest them and the author does them, unless they asked you to in so many words:
+
+- **Tagging and publishing a release.** You may prepare the commit and say which command makes the package. Pushing a
+  tag, creating a release or uploading an asset is the author's.
+- **Listing in the catalog.** The first step is an issue "List a plugin" in the player's repository, and only the
+  author opens it: it states what the source is and why viewers are entitled to it, which is theirs to state. After a
+  maintainer approves it, the pull request that adds `plugins/<id>.json` comes from the same person.
+- **Listing a new version.** After a release you may *suggest* the update pull request and draft the entry's changes
+  (`package`, `tag`, `commit`, then `fp-plugin catalog fill` for the fields the package decides). Do not open it,
+  and do not set up a workflow, a bot or a scheduled job that opens such pull requests: every update to the catalog is
+  read by a person, and it must be the author who asks for that reading.
+- **Install links.** `frameplayer2://plugin/install?url=…&hash=sha256:…` always carries the hash `pack` printed for that
+  exact file. Never write a link without a hash, with an `http:` address, or with a hash you did not get from `pack`.
+
+Never put a token, a password or a viewer's server address into a plugin's sources, its tests or a release.

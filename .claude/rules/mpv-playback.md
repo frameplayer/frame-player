@@ -39,6 +39,37 @@ paths:
   - "src-tauri/src/screenshot.rs"
   - "src-tauri/lua/**"
   - "src-tauri/shaders/**"
+  - "src-skathi/app/src/routes/+page.svelte"
+  - "src-skathi/app/src/lib/bridge.svelte.ts"
+  - "src-skathi/app/src/lib/seekbar.svelte.ts"
+  - "src-skathi/app/src/lib/player.svelte.ts"
+  - "src-skathi/app/src/lib/player/**"
+  - "src-skathi/app/src/lib/playback.svelte.ts"
+  - "src-skathi/app/src/lib/seek.svelte.ts"
+  - "src-skathi/app/src/lib/seek-steps.svelte.ts"
+  - "src-skathi/app/src/lib/undo*.ts"
+  - "src-skathi/app/src/lib/playlist.svelte.ts"
+  - "src-skathi/app/src/lib/frame-step*.ts"
+  - "src-skathi/app/src/lib/step-engine.svelte.ts"
+  - "src-skathi/app/src/lib/endscreen.svelte.ts"
+  - "src-skathi/app/src/lib/crop*.ts"
+  - "src-skathi/app/src/lib/picture-adjust.svelte.ts"
+  - "src-skathi/app/src/lib/upscale*.ts"
+  - "src-skathi/app/src/lib/now-playing.svelte.ts"
+  - "src-skathi/app/src/lib/audio-screen.svelte.ts"
+  - "src-skathi/app/src/lib/music.ts"
+  - "src-skathi/app/src/lib/components/AudioScreen.svelte"
+  - "src-skathi/app/src/lib/audio-output.svelte.ts"
+  - "src-skathi/app/src/lib/mediainfo.ts"
+  - "src-skathi/app/src/lib/screenshot.ts"
+  - "src-skathi/app/src/lib/zoom*.ts"
+  - "src-skathi/app/src/lib/components/MediaInfoDialog.svelte"
+  - "src-skathi/app/src/lib/components/SkipButton.svelte"
+  - "src-skathi/app/src/lib/components/ChapterMenu.svelte"
+  - "src-skathi/app/src/lib/components/QueueMenu.svelte"
+  - "src-skathi/app/src/lib/components/EndScreen.svelte"
+  - "src-skathi/app/src/lib/components/SeekBar.svelte"
+  - "src-skathi/app/src/lib/components/Osc.svelte"
 ---
 
 # mpv-playback — the short form
@@ -49,6 +80,8 @@ by itself when a file it covers is opened with Read/Edit/Write — not when one 
 Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
+
+**Two generations.** Everything said about mpv's properties, events and seeking holds for both pages: version 2's page calls `src-skathi/app/src/host/mpv.ts` (the same verbs, four formats and no `node`), which goes to the host's `native:mpv`. What is said about the wrapper's own crashes, the `wid` embedding and `src-tauri/` Rust is version 1's; version 2 draws through mpv's render API (`v2-host.md`). **Version 2's host runs every call into mpv on the page's thread** (`mpv_command`), and mpv's core takes it only between two steps of its work, so a call made while mpv is busy holds the page: a gesture's preview seek is in flight until its frame is there (`playback-restart`, or `DRAG_LAND_MS`), not until the command returned, and the 1 s resync waits while a seek gesture runs (`src-skathi/KNOWN-ISSUES.md` 66; `kdrag` of `FPUI_GLASS_SEQ` measures a drag). The flags are version 1's: keyframe previews on a slow file, the release exact. **Precise seeking** (version 2): the held seekbar's drag is relative from the press, and a pointer taken above the bar moves the playhead by `preciseFactor` of its own movement (1 at the bar, falling by a constant ratio per pixel to 0.1 at 200px; `precise-seek.ts`, tested), in the bar and the mini player alike; the release is the drag's place, a plain click the pointer's. Held, the popup shows the time and the hint (`seek.precise_hint`) and no frame, and no thumbnail is asked for: the picture is the frame. `src-tauri/lua/` and `src-tauri/shaders/` are shipped by both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
 
 ## Modules
 
@@ -81,6 +114,8 @@ Each line is the rule; the chapter it links to is the whole of it.
 - **Frame export and external tracks go through mpv, not around it.** `screenshot-to-file` keeps exactly what the VO decoded, HDR tone mapping included — which is precisely what the StepEngine canvas path got wrong, so do not … → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **Every list property is read through sub-properties, and they do not all behave alike.** `track-list`, `chapter-list`, `playlist` and `audio-device-list` are all implemented on mpv's side by the same helper, which exposes … → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **"Skip intro" matches the whole chapter title, never a substring.** `skipKind()` offers a skip button for the first `SKIP_WINDOW` seconds of a chapter that names itself an opening, a recap, a preview, a trailer, the credits or … → [mpv-playback](../../docs/rules/mpv-playback.md)
+- **Version 2: the skip button's countdown starts for an offer the film played into, whenever the offer appears.** `autoStep` asks where playback last landed (`travelStep`: mpv's `playback-restart`, and a jump larger than what could have played since the last report), not whether the position was met in the offer's first seconds: openings and credits found by search, a next file, a closed menu all bring the button late. A seek into the offer, a key, a press, the wheel, a menu leave the plain button for the rest of the file, and every such decision is a `[skip]` line in the log. → [mpv-playback](../../docs/rules/mpv-playback.md)
+- **Version 2: undo takes back what the viewer did, not what mpv reports.** The gestures write their own entries (`noteSeek` in `playback`'s verbs and where a drag or a scrub ends; `undo-log.ts`), one per gesture, from where playback was before it; the reconciler, the A–B loop, a resume and the casting hand-over write none. A new way of moving the playhead by hand has to call `noteSeek`. Every entry is tied to a source (`sourceId`) and never applied to another file; a film comes back through the ordinary open, writes nothing to the history, and the list is in memory only and drops what the history forgets. → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **The media info panel is a live readout, not a snapshot, and half of it is legitimately missing.** Every field comes from a plain `getProperty` — measured on a 4K HEVC file, `video-codec` gives the readable name ("H.265 / … → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **Picture geometry is per file, and reset only if we touched it; the crop is the one part remembered — its mode per playlist, its rectangle per file.** `video-rotate`, `video-aspect-override` and `panscan` are global mpv options: a phone clip turned upright stays turned for the next episode, so they are reset on … → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **The A–B loop is mpv's to run; ours only to mark.** Both points set means mpv loops the segment by itself — measured, playback stays inside the range and wraps without anything watching the position. The marks are placed by mpv's `ab-loop` command, never written from `player.timePos`: the mirror is behind, and a B in mpv's past leaves the loop off. → [mpv-playback](../../docs/rules/mpv-playback.md)
@@ -93,4 +128,5 @@ Each line is the rule; the chapter it links to is the whole of it.
 - **Now Playing on macOS is the player's own, and mpv's is switched off.** mpv's never learns what plays under libmpv (its event helper wants mpv.app), so `input-media-keys=no` and `now_playing.rs` + `now-playing.svelte.ts`: facts down through `now_playing_set`, commands up as `frameplayer://remote` into `playback`'s verbs. → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **Anything mpv keeps across a file change is a leak waiting to be noticed.** `video-rotate`, `video-aspect-override`, `panscan`, the A–B loop points and — measured — **`sub-delay`, `audio-delay` and `sub-speed`** all survive a `loadfile`, so … → [mpv-playback](../../docs/rules/mpv-playback.md)
 - **Speed moves on a fixed ladder, not by a factor.** `SPEED_LADDER` (speed.ts: 0.25 … 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4) is where `[`/`]`, the wheel and every other step land; ×1.25 gave 1.56 and 1.95, which read as a bug. An off-ladder speed (a room's correction, the viewer's mpv.conf) steps to the nearest rung in the direction asked. Every change goes through `playback.setSpeed`, which tells a room — the context menu's speed row used to set mpv directly and a room never heard of it.
+- **A held speed has one owner and always an end (version 2).** `playback.holdSpeed` plays at 2× (one rung up from 2× or above) and `releaseSpeed` goes back; a speed chosen meanwhile (`setSpeed`) ends the hold with nothing to undo. Not while paused, casting or in a room. The gestures are input's: the `speed_hold` key, and a press on the picture held 500 ms without moving 5 px, whose click is then swallowed. Every way a release can be lost ends it too: the window's blur, `pointercancel`, and on macOS the modifier's keyup, since AppKit sends none for a letter while ⌘ is down.
 

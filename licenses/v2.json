@@ -1,0 +1,508 @@
+{
+  "$comment": "Version 2's notices (src-skathi/THIRD-PARTY-NOTICES.md, rendered by `node scripts/gen-notices.mjs`). `projects` is what version 2 ships besides its Rust crates and JavaScript packages: an entry with `from` takes version 1's entry of that id in manifest.json (license, text, links, libs) and may replace its `note`; an entry without it is complete here. On macOS every dylib in src-skathi/lib must be covered by some entry's `libs`, as for version 1. `patches` describes every file in src-skathi/patches/, and the gate fails when the two disagree. `buildEdits` are changes the build makes to somebody else's build files. `elections` names the license taken where a crate offers a choice that includes a GPL one, so that the notices state the one used. The crate and package snapshots are licenses/v2-rust-crates.json and licenses/v2-js-deps.json, refreshed with `node scripts/gen-notices.mjs --refresh-v2`.",
+  "projects": [
+    {
+      "from": "mpv",
+      "note": "Built with -Dgpl=false, which is what makes it LGPL rather than GPL-2.0-or-later, from mpv master at 412645e6e2cec228d6f3360e0e88f1f6bcdeddb1 (v0.42.0-281, after pull request #18845) with one patch of ours per platform (listed above). macOS: scripts/build-macos-libs-v2.sh, a dynamic library beside its dependencies. Windows: see \"Windows\" below."
+    },
+    {
+      "from": "ffmpeg",
+      "note": "One version, FFmpeg 9.1, built twice, both times without its GPL parts, without version 3 and without nonfree: LGPL-2.1-or-later. macOS: built by scripts/build-macos-libs-v2.sh with --disable-gpl --disable-version3 --disable-nonfree, the configuration of version 1's (which stays on FFmpeg 8.1). Windows: built by src-skathi/scripts/build-windows-libs.ps1 from GStreamer's meson port of FFmpeg (https://gitlab.freedesktop.org/gstreamer/meson-ports/ffmpeg, branch meson-9.1 at 0f32b058b638ce246b564becd3cf8d04aad53572: FFmpeg 9.1 with meson build files added, the source itself FFmpeg's), with the three changes to its build file listed above, its gpl, version3 and nonfree options disabled, as DLLs: avcodec, avformat, avutil, swscale, swresample, avfilter and avdevice, which libmpv-2.dll and the thumbnail decoder both load. On both systems its command-line tool, ffmpeg, ships too (macOS: Contents/Helpers; Windows: ffmpeg.exe beside the executable), a small program over the same libraries that casting prepares a file with."
+    },
+    {
+      "from": "libass"
+    },
+    {
+      "from": "freetype"
+    },
+    {
+      "from": "harfbuzz"
+    },
+    {
+      "from": "fribidi"
+    },
+    {
+      "from": "libplacebo",
+      "note": "macOS: built from commit f2e04cb1840ef1f1586b71050bff40b04cbd8d91, newer than any release, with the patch and the change to its build file listed above. Windows: commit 89b04663135b7ee309ef58d1f8997550e98fd9bf, unmodified, linked statically into libmpv-2.dll."
+    },
+    {
+      "id": "glslang",
+      "name": "glslang",
+      "license": "BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2",
+      "text": "glslang",
+      "url": "https://github.com/KhronosGroup/glslang",
+      "source": "https://github.com/KhronosGroup/glslang",
+      "libs": [
+        "libglslang",
+        "libglslang-default-resource-limits"
+      ],
+      "note": "libplacebo compiles its shaders with it: macOS, a dynamic library; Windows, linked statically into libmpv-2.dll as part of shaderc. The one GPL-3.0 part is the parser Bison generated, which the Bison exception (2.2) lets be distributed under any terms when it is part of a larger work that is not itself a parser generator, so it puts no GPL obligation on what links it."
+    },
+    {
+      "from": "lcms2"
+    },
+    {
+      "from": "uchardet"
+    },
+    {
+      "from": "luajit"
+    },
+    {
+      "from": "dav1d"
+    },
+    {
+      "from": "libunibreak"
+    },
+    {
+      "from": "molten-vk"
+    },
+    {
+      "from": "vulkan-loader",
+      "platforms": [
+        "macos"
+      ],
+      "note": "macOS: the app's own libvulkan.1.dylib, which loads MoltenVK. Version 2's Windows libmpv-2.dll is built without Vulkan and no loader ships there."
+    },
+    {
+      "id": "vcruntime",
+      "name": "Microsoft Visual C++ runtime",
+      "license": "LicenseRef-MSVC-Redistributable",
+      "text": "msvc-redist",
+      "url": "https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files",
+      "source": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist",
+      "libs": [
+        "msvcp140",
+        "vcruntime140",
+        "vcruntime140_1"
+      ],
+      "platforms": [
+        "windows"
+      ],
+      "note": "msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll from Visual Studio's redistributable folder, beside libmpv-2.dll, which links the runtime dynamically. Distributable under the Visual Studio license terms; not open source."
+    },
+    {
+      "from": "libxml2",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into FFmpeg's avformat DLL on Windows (its DASH demuxer)."
+    },
+    {
+      "from": "shaderc",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows: mpv's D3D11 renderer compiles its shaders with it. Carries glslang, SPIRV-Tools and SPIRV-Headers, listed separately."
+    },
+    {
+      "id": "spirv-tools",
+      "name": "SPIRV-Tools",
+      "license": "Apache-2.0",
+      "text": "spirv-tools",
+      "url": "https://github.com/KhronosGroup/SPIRV-Tools",
+      "source": "https://github.com/KhronosGroup/SPIRV-Tools",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of shaderc."
+    },
+    {
+      "id": "spirv-headers",
+      "name": "SPIRV-Headers",
+      "license": "MIT",
+      "text": "spirv-headers",
+      "url": "https://github.com/KhronosGroup/SPIRV-Headers",
+      "source": "https://github.com/KhronosGroup/SPIRV-Headers",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, the grammar tables SPIRV-Tools and glslang are built from."
+    },
+    {
+      "from": "spirv-cross",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows: translates mpv's shaders to HLSL for D3D11."
+    },
+    {
+      "from": "mujs",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows: mpv's JavaScript scripting."
+    },
+    {
+      "from": "curl",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, with Windows' own TLS (Schannel)."
+    },
+    {
+      "id": "libssh2",
+      "name": "libssh2",
+      "license": "BSD-3-Clause",
+      "text": "libssh2",
+      "url": "https://libssh2.org/",
+      "source": "https://github.com/libssh2/libssh2",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of libcurl."
+    },
+    {
+      "id": "nghttp2",
+      "name": "nghttp2",
+      "license": "MIT",
+      "text": "nghttp2",
+      "url": "https://nghttp2.org/",
+      "source": "https://github.com/nghttp2/nghttp2",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of libcurl."
+    },
+    {
+      "id": "libpsl",
+      "name": "libpsl",
+      "license": "MIT",
+      "text": "libpsl",
+      "url": "https://rockdaboot.github.io/libpsl/",
+      "source": "https://github.com/rockdaboot/libpsl",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of libcurl; it uses the ICU that comes with Windows."
+    },
+    {
+      "id": "zstd",
+      "name": "Zstandard",
+      "license": "BSD-3-Clause",
+      "text": "zstd",
+      "url": "https://facebook.github.io/zstd/",
+      "source": "https://github.com/facebook/zstd",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of libcurl. Dual-licensed BSD-3-Clause or GPL-2.0-only; the BSD license is the option taken."
+    },
+    {
+      "from": "brotli",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of libcurl and FreeType."
+    },
+    {
+      "id": "fontconfig",
+      "name": "Fontconfig",
+      "license": "MIT-style (see the text)",
+      "text": "fontconfig",
+      "url": "https://www.freedesktop.org/wiki/Software/fontconfig/",
+      "source": "https://gitlab.freedesktop.org/fontconfig/fontconfig",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of libass."
+    },
+    {
+      "id": "expat",
+      "name": "Expat",
+      "license": "MIT",
+      "text": "expat",
+      "url": "https://libexpat.github.io/",
+      "source": "https://github.com/libexpat/libexpat",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of Fontconfig."
+    },
+    {
+      "id": "proxy-libintl",
+      "name": "proxy-libintl",
+      "license": "LGPL-2.0-or-later",
+      "text": "proxy-libintl",
+      "url": "https://github.com/frida/proxy-libintl",
+      "source": "https://github.com/frida/proxy-libintl",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows: Fontconfig's gettext calls, which load a gettext DLL at run time if one exists (none ships)."
+    },
+    {
+      "from": "zlib",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into FFmpeg's DLLs and libmpv-2.dll on Windows."
+    },
+    {
+      "id": "bzip2",
+      "name": "bzip2",
+      "license": "bzip2-1.0.6",
+      "text": "bzip2",
+      "url": "https://sourceware.org/bzip2/",
+      "source": "https://sourceware.org/git/bzip2.git",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically on Windows into FFmpeg's DLLs and libmpv-2.dll (FreeType)."
+    },
+    {
+      "from": "libpng",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of FreeType."
+    },
+    {
+      "from": "jpeg-turbo",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows: mpv's JPEG screenshots."
+    },
+    {
+      "id": "win-iconv",
+      "name": "win-iconv",
+      "license": "LicenseRef-Public-Domain",
+      "text": "win-iconv",
+      "url": "https://github.com/win-iconv/win-iconv",
+      "source": "https://github.com/win-iconv/win-iconv",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows: iconv for mpv and libass."
+    },
+    {
+      "id": "dlfcn-win32",
+      "name": "dlfcn-win32",
+      "license": "MIT",
+      "text": "dlfcn-win32",
+      "url": "https://github.com/dlfcn-win32/dlfcn-win32",
+      "source": "https://github.com/dlfcn-win32/dlfcn-win32",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows."
+    },
+    {
+      "id": "xxhash",
+      "name": "xxHash",
+      "license": "BSD-2-Clause",
+      "text": "xxhash",
+      "url": "https://xxhash.com/",
+      "source": "https://github.com/Cyan4973/xxHash",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into libmpv-2.dll on Windows, as part of libplacebo."
+    },
+    {
+      "id": "nv-codec-headers",
+      "name": "nv-codec-headers",
+      "license": "MIT",
+      "text": "nv-codec-headers",
+      "url": "https://github.com/FFmpeg/nv-codec-headers",
+      "source": "https://github.com/FFmpeg/nv-codec-headers",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Compiled into FFmpeg's DLLs and libmpv-2.dll on Windows: the loader FFmpeg (NVDEC, and the NVENC H.264 encoder) and mpv use to reach NVIDIA's driver at run time (no NVIDIA code ships). Release n12.0.16.1, with a meson build file of ours (listed above)."
+    },
+    {
+      "id": "libvpl",
+      "name": "Intel Video Processing Library (libvpl)",
+      "license": "MIT",
+      "text": "libvpl",
+      "url": "https://github.com/intel/libvpl",
+      "source": "https://github.com/intel/libvpl",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Linked statically into FFmpeg's avcodec DLL on Windows: Intel's dispatcher, through which FFmpeg's QSV H.264 encoder finds the media runtime Intel's graphics driver installs (no Intel runtime ships). v2.16.0 (commit 778a66d6c6537f08eabb91955dbbf1bce3812894), the dispatcher only, with a meson build file of ours (listed above)."
+    },
+    {
+      "id": "amf-headers",
+      "name": "AMD Advanced Media Framework headers",
+      "license": "MIT",
+      "text": "amf-headers",
+      "url": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF",
+      "source": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF",
+      "platforms": [
+        "windows"
+      ],
+      "note": "Compiled into FFmpeg's DLLs and libmpv-2.dll on Windows: the headers through which FFmpeg's AMF H.264 encoder and mpv reach AMD's driver at run time (no AMD code ships). v1.5.3, the release's headers archive, unmodified."
+    },
+    {
+      "id": "onest",
+      "name": "Onest",
+      "license": "OFL-1.1",
+      "text": "onest",
+      "url": "https://fonts.google.com/specimen/Onest",
+      "source": "https://github.com/simpals/onest",
+      "libs": [],
+      "note": "The interface typeface, shipped as one woff2 in src-skathi/fonts/ (subset of the upstream variable font by src-skathi/scripts/make-font.sh), and its ten digits alone in src-skathi/fonts/digits-onest.woff2 for another face's text (src-skathi/scripts/make-faces.py, renamed \"FP Digits Onest\") so the player carries its own copy and renders identically offline. Not a library, hence no `libs`. The OFL requires the copyright notice and licence to travel with the font, which is what this entry is for."
+    },
+    {
+      "id": "inter",
+      "name": "Inter",
+      "license": "OFL-1.1",
+      "text": "inter",
+      "url": "https://fonts.google.com/specimen/Inter",
+      "source": "https://github.com/rsms/inter",
+      "libs": [],
+      "note": "A text face the viewer may choose for the interface, and its digits for Onest's text (Settings, Appearance, \"Type\"): src-skathi/fonts/inter.woff2 (Latin and Cyrillic) and src-skathi/fonts/digits-inter.woff2 (the ten digits), from the upstream variable font by src-skathi/scripts/make-faces.py, which rescales its em to Onest's x-height, gives it Onest's line metrics, relabels its weight axis and renames it \"FP Inter\" (the licence reserves no font name). Not a library, hence no `libs`; the OFL requires the copyright notice and licence to travel with the font."
+    },
+    {
+      "id": "golos-text",
+      "name": "Golos Text",
+      "license": "OFL-1.1",
+      "text": "golos-text",
+      "url": "https://fonts.google.com/specimen/Golos+Text",
+      "source": "https://github.com/googlefonts/golos-text",
+      "libs": [],
+      "note": "A text face the viewer may choose for the interface, and its digits for Onest's text (Settings, Appearance, \"Type\"): src-skathi/fonts/golos.woff2 (Latin and Cyrillic) and src-skathi/fonts/digits-golos.woff2 (the ten digits), from the upstream variable font by src-skathi/scripts/make-faces.py, which rescales its em to Onest's x-height, gives it Onest's line metrics, relabels its weight axis and renames it \"FP Golos\" (the licence reserves no font name). Not a library, hence no `libs`; the OFL requires the copyright notice and licence to travel with the font."
+    },
+    {
+      "from": "rubik",
+      "note": "A text face the viewer may choose for the interface, and its digits for Onest's text (Settings, Appearance, \"Type\"): src-skathi/fonts/rubik.woff2 (Latin and Cyrillic) and src-skathi/fonts/digits-rubik.woff2 (the ten digits), from the upstream variable font by src-skathi/scripts/make-faces.py, which rescales its em to Onest's x-height, gives it Onest's line metrics, relabels its weight axis and renames it \"FP Rubik\" (the licence reserves no font name). Not a library, hence no `libs`; the OFL requires the copyright notice and licence to travel with the font."
+    },
+    {
+      "from": "artcnn",
+      "note": "The \"video\" upscaler (src-skathi/app/src/lib/upscale.svelte.ts): GLSL/ArtCNN_C4F16_DS.glsl, shipped verbatim as src-skathi/shaders/ArtCNN_C4F16_DS.glsl from commit 0837e5326e710f49e2ab0a8d995da0708047442e. A shader mpv compiles at run time rather than a library, hence no `libs`; its own copy of the MIT notice is at the top of the file."
+    },
+    {
+      "from": "anime4k",
+      "note": "The \"anime\" and \"strong\" upscalers (src-skathi/app/src/lib/upscale.svelte.ts): glsl/Upscale/Anime4K_Upscale_CNN_x2_M.glsl and glsl/Upscale/Anime4K_Upscale_GAN_x2_M.glsl, shipped verbatim under the same names in src-skathi/shaders/ from commit 7684e9586f8dcc738af08a1cdceb024cc184f426. Shaders rather than libraries, hence no `libs`; each carries its own copy of the MIT notice at the top."
+    },
+    {
+      "id": "nlmeans-glsl",
+      "name": "nlmeans.glsl",
+      "license": "LGPL-2.1-or-later",
+      "text": "nlmeans-glsl",
+      "url": "https://github.com/AN3223/dotfiles",
+      "source": "https://github.com/AN3223/dotfiles",
+      "libs": [],
+      "note": "The grain filter that follows a driver upscaler (src-skathi/app/src/lib/upscale.svelte.ts): .config/mpv/shaders/nlmeans.glsl, shipped verbatim as src-skathi/shaders/nlmeans.glsl from commit bd8864ff. Beside it src-skathi/shaders/nlmeans-rgb.glsl, the same file with one change, stated at its top: each `//!HOOK LUMA` + `//!HOOK CHROMA` pair is one `//!HOOK RGB`, for the picture RTX Video HDR hands over as RGB. A shader mpv compiles at run time rather than a library, hence no `libs`; it is a separate file in the player's shaders folder, which anybody may replace with a modified one, and its own copy of the LGPL notice is at the top of the file."
+    },
+    {
+      "id": "skathi-shader-collections",
+      "name": "skathi-shader-collections (star)",
+      "license": "MIT",
+      "text": "skathi-shader-collections",
+      "url": "https://github.com/argon-chat/skathi-shader-collections",
+      "source": "https://github.com/argon-chat/skathi-shader-collections",
+      "libs": [],
+      "note": "The star behind the first-run setup: src-skathi/shaders/onboarding-star.mp4 is a clip rendered from a modified src/shaders/star.slang of commit 420898d (docs/onboarding-star.md says what was changed), and src-skathi/shaders/onboarding-star.glsl draws one layer of it after that file. A clip and a shader rather than a library, hence no `libs`."
+    }
+  ],
+  "elections": {
+    "self_cell": "Apache-2.0"
+  },
+  "patches": [
+    {
+      "file": "mpv-vulkan-render-api.diff",
+      "project": "mpv",
+      "platform": "macOS",
+      "base": "mpv master at 412645e6e2cec228d6f3360e0e88f1f6bcdeddb1 (v0.42.0-281-g412645e6e)",
+      "build": "scripts/build-macos-libs-v2.sh applies it",
+      "summary": "Adds MPV_RENDER_API_TYPE_VULKAN to the render API (include/mpv/render_vk.h, video/out/vulkan/libmpv_vk.c): mpv renders with the gpu-next renderer into Vulkan images the host application owns, on MoltenVK. It also adds an overlay target, so that subtitles and the OSD can be drawn apart from the picture, and a picture layout in which the whole of the element's layout is scaled to the picture image."
+    },
+    {
+      "file": "mpv-vtsuperres.diff",
+      "project": "mpv",
+      "platform": "macOS",
+      "base": "mpv master at 412645e6e2cec228d6f3360e0e88f1f6bcdeddb1, after mpv-vulkan-render-api.diff",
+      "build": "scripts/build-macos-libs-v2.sh applies it",
+      "summary": "Adds a video filter, vtsuperres: Apple VideoToolbox's low-latency super resolution scaler (macOS 26, Apple silicon) enlarging the decoded frame twice before mpv's renderer, on the pixel buffers VideoToolbox decoding produces. It reports its state through the filter's metadata, passes frames through unchanged where the scaler does not take the source, and exports a probe that says whether the system offers the scaler and for what sizes."
+    },
+    {
+      "file": "libplacebo-import-driver-props.diff",
+      "project": "libplacebo",
+      "platform": "macOS",
+      "base": "libplacebo commit f2e04cb1840ef1f1586b71050bff40b04cbd8d91",
+      "build": "scripts/build-macos-libs-v2.sh applies it",
+      "summary": "A Vulkan device libplacebo is handed rather than creates (pl_vulkan_import, as mpv's Vulkan render API does) gets its driver properties read, as a device of its own does, so that the workarounds keyed on the driver apply to it: on MoltenVK, a fence per command instead of the queue's timeline semaphore, which MoltenVK reports reached too early (KhronosGroup/MoltenVK#2697)."
+    },
+    {
+      "file": "mpv-d3d11-overlay.diff",
+      "project": "mpv",
+      "platform": "Windows",
+      "base": "mpv master at 412645e6e2cec228d6f3360e0e88f1f6bcdeddb1 (v0.42.0-281-g412645e6e)",
+      "build": "src-skathi/scripts/build-windows-libs.ps1 applies it",
+      "summary": "Adds MPV_RENDER_PARAM_D3D11_OVERLAY_FBO to the D3D11 render API (include/mpv/render_d3d11.h): subtitles and the OSD are drawn, for a size the host application names, into a second texture and left out of the picture."
+    },
+    {
+      "file": "mpv-seek-resync.diff",
+      "project": "mpv",
+      "platform": "Windows",
+      "base": "mpv master at 412645e6e2cec228d6f3360e0e88f1f6bcdeddb1, after mpv-d3d11-overlay.diff",
+      "build": "src-skathi/scripts/build-windows-libs.ps1 applies it",
+      "summary": "In video/out/vo.c, the first display-synced frame after a seek or a resume waits for its target time before it is drawn instead of after, so that through the render API, where drawing hands the frame to the host application, the frame a seek lands on stays on screen until that time instead of the next frame being held for about twice its duration."
+    },
+    {
+      "file": "ffmpeg-meson-amf.diff",
+      "project": "FFmpeg",
+      "platform": "Windows",
+      "base": "the meson port's meson-9.1 branch at 0f32b058b638ce246b564becd3cf8d04aad53572",
+      "build": "src-skathi/scripts/build-windows-libs.ps1 applies it, first",
+      "summary": "A change to the port's build file only: its check for the AMF headers stores 1 or 0, as its other checks do, instead of a boolean that the checks after it read as not found. No FFmpeg source is changed."
+    },
+    {
+      "file": "ffmpeg-meson-libvpl.diff",
+      "project": "FFmpeg",
+      "platform": "Windows",
+      "base": "the meson port's meson-9.1 branch at 0f32b058b638ce246b564becd3cf8d04aad53572",
+      "build": "src-skathi/scripts/build-windows-libs.ps1 applies it, second",
+      "summary": "A change to the port's build file only: when libvpl is found it also enables FFmpeg's libmfx switch and its libraries, as FFmpeg's own configure script does, without which the port builds no QSV encoder. No FFmpeg source is changed."
+    },
+    {
+      "file": "ffmpeg-meson-static-deps.diff",
+      "project": "FFmpeg",
+      "platform": "Windows",
+      "base": "the meson port's meson-9.1 branch at 0f32b058b638ce246b564becd3cf8d04aad53572",
+      "build": "src-skathi/scripts/build-windows-libs.ps1 applies it, third",
+      "summary": "A change to the port's build file only: a library it takes from a meson subproject is built static, so that it is linked into FFmpeg's DLLs instead of becoming a DLL of its own beside them. No FFmpeg source is changed."
+    },
+    {
+      "file": "ffmpeg-libdav1d-skip-frame.diff",
+      "project": "FFmpeg",
+      "platform": "macOS and Windows",
+      "base": "FFmpeg 9.1 (libavcodec/libdav1d.c, the same file in the meson port at 0f32b058b638ce246b564becd3cf8d04aad53572)",
+      "build": "scripts/build-macos-libs-v2.sh applies it, and src-skathi/scripts/build-windows-libs.ps1, after the three above",
+      "summary": "The libdav1d wrapper obeys AVCodecContext.skip_frame as it changes during decoding, not only as it was when the decoder was opened: AV1 frames no other frame refers to are left out before they reach dav1d while an exact seek is on its way to its target. From the deckard-ffmpeg fork (https://github.com/timsoret/deckard-ffmpeg, commits 84b17cd338 and 47f6338d59, by Tim Soret, LGPL-2.1-or-later), with changes of ours: the frame headers are read in every packet, not only while frames are skipped; reserved OBU types are passed over; keyframes not shown yet are kept track of when a packet cannot be read to its end; HDR light levels sent with a frame that is left out are still handed on, its captions and HDR10+ data are not; a packet without a payload is released."
+    }
+  ],
+  "buildEdits": [
+    {
+      "project": "libplacebo",
+      "file": "src/glsl/meson.build",
+      "build": "scripts/build-macos-libs-v2.sh",
+      "summary": "One line of the build file: the lookup of the glslang library is given the same search directories (`dirs: vulkan_lib_dirs`) as its other glslang libraries, so that it finds the glslang built beside it."
+    },
+    {
+      "project": "nv-codec-headers",
+      "file": "meson.build",
+      "build": "src-skathi/scripts/build-windows-libs.ps1",
+      "summary": "A build file of ours, src-skathi/patches/windows/ffnvcodec/meson.build, added beside the headers, which have no meson build of their own, so that the Windows build can use them as a subproject. No source is changed."
+    },
+    {
+      "project": "libvpl",
+      "file": "meson.build",
+      "build": "src-skathi/scripts/build-windows-libs.ps1",
+      "summary": "A build file of ours, src-skathi/patches/windows/vpl/meson.build, added beside the dispatcher's sources, which have no meson build of their own, so that the Windows build can use them as a subproject. No source is changed."
+    },
+    {
+      "project": "shaderc",
+      "file": "third_party/CMakeLists.txt",
+      "build": "src-skathi/scripts/build-windows-libs.ps1",
+      "summary": "One setting of the build file: `GLSLANG_ENABLE_INSTALL` is set with an `if`/`else` on `SKIP_GLSLANG_INSTALL` instead of from a generator expression, the same change mpv's own Windows build script makes when it builds shaderc through meson's CMake module. No source code is changed."
+    }
+  ],
+  "windows": [
+    "On Windows, mpv and the libraries it uses are one file, `libmpv-2.dll`, beside the executable, and FFmpeg is seven DLLs beside it (`avcodec`, `avformat`, `avutil`, `swscale`, `swresample`, `avfilter`, `avdevice`) with `ffmpeg.exe`. All of it is built by `src-skathi/scripts/build-windows-libs.ps1` in Frame Player's repository: mpv master at commit 412645e6e (`v0.42.0-281-g412645e6e`, after pull request #18845) with `src-skathi/patches/mpv-d3d11-overlay.diff` applied, by mpv's own Windows CI recipe at that commit (clang and meson, every dependency a meson subproject, every one of them in the table above under \"Native components\" that is not marked macOS only), configured with `-Dgpl=false -Dffmpeg:gpl=disabled`. Every dependency is linked statically except FFmpeg, which is built from the same meson subproject as DLLs. `src-skathi/patches/windows-libmpv.txt` and `src-skathi/patches/windows/libs.lock` pin every source by commit or version.",
+    "`libmpv-2.dll` with the libraries linked statically into it is an LGPL-2.1-or-later library (mpv built with `-Dgpl=false`), and so is each FFmpeg DLL (FFmpeg built without its GPL, version 3 and nonfree parts; `ffmpeg.exe -L` prints the license). To use a modified version of any of them, rebuild the file from the sources above with your change and put it in place of the shipped one, beside the executable; the application loads whatever `libmpv-2.dll` is there, or the file the `MPV_DLL` environment variable names, and loads the FFmpeg DLLs from the same folder. The application talks to mpv only through its public C API (`client.h`, `render.h`, `render_d3d11.h` with the patch above) and to FFmpeg only through FFmpeg's public API, and starts `ffmpeg.exe` as a separate process, so a rebuilt file of the same versions needs no change to the application."
+  ]
+}

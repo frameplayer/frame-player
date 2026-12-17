@@ -1,0 +1,74 @@
+import { expect, it } from 'vitest';
+import { cardStep, entryOf, gridCells, gridStep, inView, lengthOf, listCells } from './cards';
+
+it('a grid fills its width with whole pixels and never goes under two columns', () => {
+  for (const shape of ['poster', 'wide', 'square'] as const) {
+    for (let room = 100; room < 2600; room += 7) {
+      const c = gridCells(room, shape);
+      const used = c.columns * c.width + (c.columns - 1) * 16;
+      expect(c.columns).toBeGreaterThanOrEqual(2);
+      expect(Number.isInteger(c.width) && Number.isInteger(c.height)).toBe(true);
+      expect(used).toBeLessThanOrEqual(room);
+      expect(room - used).toBeLessThan(c.columns);
+    }
+  }
+});
+
+it('draws what is in view and a little more, for any place it is scrolled to', () => {
+  const c = gridCells(1000, 'poster');
+  const count = 2000;
+  for (let from = -900; from < lengthOf(c, count) + 900; from += 173) {
+    const seen = { from, to: from + 700 };
+    const [a, b] = inView(c.stepY, c.height, c.columns, count, seen, 2);
+    expect(b - a).toBeLessThanOrEqual(c.columns * 8);
+    for (let i = 0; i < count; i++) {
+      const top = Math.floor(i / c.columns) * c.stepY;
+      if (top < seen.to && top + c.height > seen.from) expect(i >= a && i < b).toBe(true);
+    }
+  }
+  expect(inView(c.stepY, c.height, c.columns, 0, { from: 0, to: 700 }, 2)).toEqual([0, 0]);
+  expect(lengthOf(listCells(600, 'wide'), 0)).toBe(0);
+});
+
+it('the arrows walk a grid and stay in it', () => {
+  // 0 1 2 3 / 4 5 6 7 / 8 9
+  expect(gridStep('ArrowRight', 3, 10, 4)).toBe(4);
+  expect(gridStep('ArrowDown', 1, 10, 4)).toBe(5);
+  expect(gridStep('ArrowDown', 6, 10, 4)).toBe(9);
+  expect(gridStep('ArrowDown', 9, 10, 4)).toBe(null);
+  expect(gridStep('ArrowUp', 2, 10, 4)).toBe(null);
+  expect(gridStep('ArrowLeft', 0, 10, 4)).toBe(null);
+  expect(gridStep('End', 0, 10, 4)).toBe(9);
+  expect(gridStep('ArrowRight', 3, 10, 1)).toBe(null);
+});
+
+it('a key goes over the cards that are switched off', () => {
+  const step = (key: string, at: number, columns: number, off: number[]) => cardStep(key, at, 10, columns, (i) => !off.includes(i));
+  expect(step('ArrowRight', 0, 4, [1, 2])).toBe(3);
+  expect(step('ArrowDown', 1, 4, [5])).toBe(9);
+  expect(step('ArrowUp', 9, 4, [5, 1])).toBe(null);
+  expect(step('Home', 5, 1, [0, 1])).toBe(2);
+  expect(step('End', 0, 4, [9])).toBe(8);
+  expect(step('End', 8, 4, [9])).toBe(null);
+  // A shelf is one line: the ends are of all its cards, drawn or not.
+  expect(step('End', 0, Infinity, [])).toBe(9);
+  expect(step('ArrowRight', 3, Infinity, [])).toBe(4);
+  expect(step('ArrowDown', 3, Infinity, [])).toBe(null);
+});
+
+it('the Tab key comes to a card that is drawn and can be pressed', () => {
+  const on = (i: number) => i !== 0 && i !== 20;
+  expect(entryOf([0, 1, 2], -1, on)).toBe(1);
+  expect(entryOf([0, 1, 2], 2, on)).toBe(2);
+  // The last one is scrolled out of the page, or was switched off.
+  expect(entryOf([20, 21, 22], 2, on)).toBe(21);
+  expect(entryOf([20, 21, 22], 20, on)).toBe(21);
+  expect(entryOf([], -1, on)).toBe(-1);
+});
+
+it('a large row has a poster 80 wide and room for it, the other shapes as tall as stands well', () => {
+  expect(listCells(800, 'poster', true)).toMatchObject({ picture: { width: 80, height: 120 }, height: 136, stepY: 140, columns: 1 });
+  expect(listCells(800, 'wide', true).picture).toEqual({ width: 160, height: 90 });
+  expect(listCells(800, 'square', true).picture).toEqual({ width: 96, height: 96 });
+  expect(listCells(800, 'poster')).toMatchObject({ picture: { width: 48, height: 72 }, height: 88, stepY: 92 });
+});

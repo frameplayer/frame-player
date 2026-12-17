@@ -4,27 +4,32 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/images.mjs && astro dev",
-    "build": "node scripts/images.mjs --check && astro build",
+    "dev": "node scripts/images.mjs && bun run shaders && astro dev",
+    "build": "node scripts/images.mjs --check && bun run shaders && astro build",
     "preview": "astro preview",
-    "typecheck": "node scripts/images.mjs --check && astro check",
+    "typecheck": "node scripts/images.mjs --check && bun run shaders && astro check",
     "test": "node --test src/*.test.ts",
     "og": "node tools/og.mjs",
     "deploy": "bun run build && wrangler deploy",
     "images": "node scripts/images.mjs",
+    "shaders": "bun tools/star-shaders.ts",
     "audit": "node tools/audit.mjs",
     "feedback": "bun feedback/read.ts"
   },
   "dependencies": {
-    "@astrojs/mdx": "^4.3.14",
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/mdx": "^8.2.0",
     "@fontsource-variable/jetbrains-mono": "^5.2.5",
     "@fontsource-variable/onest": "^5.2.5",
-    "astro": "^5.13.0"
+    "astro": "^7.5.2"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.4",
+    "@astrojs/check": "^0.9.12",
+    "@skathi-native/cli": "0.13.0",
     "@types/node": "^22.15.0",
+    "@webgpu/types": "0.1.74",
     "axe-core": "^4.13.0",
+    "naga-wasm": "31.1.0",
     "puppeteer-core": "^24.43.1",
     "sharp": "^0.35.4",
     "typescript": "^5.9.2",

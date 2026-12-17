@@ -11,6 +11,9 @@ paths:
   - "src/lib/components/TorrentUpdateDialog.svelte"
   - "src/lib/components/FeedPickDialog.svelte"
   - "src/lib/components/LoadingOverlay.svelte"
+  - "src-skathi/src/feed.rs"
+  - "src-skathi/app/src/lib/open.svelte.ts"
+  - "src-skathi/app/src/lib/feed.ts"
 ---
 
 # torrents-playback — the short form
@@ -21,6 +24,8 @@ by itself when a file it covers is opened with Read/Edit/Write — not when one 
 Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
+
+**Two generations.** Version 2's host has its own copies of these Rust modules, without Tauri (`src-skathi/src/torrent/`, `torrent_storage.rs`, `feed.rs`, `upnp.rs`, `net_route.rs`), behind `native:torrents` (`src-skathi/src/torrent_module.rs`: every call is started and answered by its `done` event on the host's network runtime, so nothing waits on the page's thread or a Skathi worker), and its page carries a copy of the page side that reaches them through `src-skathi/app/src/host/torrents.ts`. Both build librqbit with the same vendored crates (`vendor/` at the repository root). Every rule here holds for both, and a fix to one of those files is made in both generations. What differs in version 2: the state folder is `torrents` in its own cache folder (`commands::cache_dir`: `~/Library/Caches/app.frameplayer2` on macOS, out of backups; `%LOCALAPPDATA%\app.frameplayer2\cache` on Windows, out of the roaming profile), never version 1's; `raise_fd_limit` is `torrent_module::raise_fd_limit`, the first thing after Velopack's hooks; a call that panics is answered as an error rather than never. And the stall chip and the seekbar's buffered band are not a torrent's alone there: any stream that stalls mid-film gets the chip (`opening.streamStall`, `buffering-readout.ts`), and its cache up to `demuxer-cache-time` is drawn as a band — see the stall rule in the chapter.
 
 ## Modules
 
@@ -33,6 +38,7 @@ Each line is the rule; the chapter it links to is the whole of it.
 ## Rules
 
 - **Opening from the history must give back the queue as well as the file.** A local file gets it for free (`loadFiles` builds the folder queue through `filesOpened`), but a torrent episode did not: `resolveTorrentFile` handed back … → [torrents-playback](../../docs/rules/torrents-playback.md)
+- **Version 2: a file still downloading is searched for its opening and credits in their minutes alone, and a hole is never read.** `torrent_skip_find` (`torrent/windows.rs`): `window_spans` from the length and the playing episode's duration, the pieces asked first by a stream of librqbit's placed at the first missing one, decoded only when `first_missing` finds them all, through `torrent/present.rs`, which refuses any byte outside the spans. The next episode's opening while this one plays; credits by their song alone; one search at a time, one file's queued (`inWindowTurn`). → [torrents-playback](../../docs/rules/torrents-playback.md)
 - **A torrent's seek-back buffer is mpv's default, because its bytes are already on disk.** `backBufferFor` (source.ts) gives a torrent and a local file 50 MiB and only a real network stream 512 MiB, set on every `path` change — mpv applies it live. 512 MiB on a 4K torrent was ~580 MB within five minutes. → [torrents-playback](../../docs/rules/torrents-playback.md)
 - **A torrent stalling mid-playback used to be completely silent.** `opening` is raised in `beforeLoad` and cleared on `file-loaded`, so the loading overlay — the one thing that reports peers and rate — is gone by the time playback … → [torrents-playback](../../docs/rules/torrents-playback.md)
 - **A torrent cannot gain an episode, so replacing one is a first-class action.** The info hash covers the file list and every piece hash — verified by building two torrents from the same folder and adding a file, which changes it … → [torrents-playback](../../docs/rules/torrents-playback.md)

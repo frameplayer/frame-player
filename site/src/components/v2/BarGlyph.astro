@@ -1,0 +1,17 @@
+---
+/*
+  One control-bar glyph, as version 2 draws it on every bar (`#bar-*`, the
+  symbols V2.astro makes from bar-glyphs.ts). How thick its line is belongs to
+  the bar it stands on (`--bar-line`, v2.css). The `g-<name>` class lets a
+  narrow window drop a button by what it is rather than by its place.
+*/
+import type { BarGlyphName } from './bar-glyphs.ts'
+
+interface Props {
+  name: BarGlyphName
+  class?: string
+}
+const { name, class: cls } = Astro.props
+---
+
+<svg class:list={[cls, `g-${name}`]} viewBox="0 0 24 24"><use href={`#bar-${name}`} /></svg>

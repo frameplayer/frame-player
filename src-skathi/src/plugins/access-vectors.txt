@@ -1,0 +1,54 @@
+# What a plugin may reach: the cases both implementations are held to.
+#
+#   the host   src-skathi/src/plugins/access.rs        Access::check
+#   the page   src-skathi/app/src/lib/plugins/origin.ts reach
+#
+# The host answers for a plugin's own requests; the page for a picture it draws and a stream it
+# hands to mpv. A case added here fails on whichever side does not already agree.
+#
+# `hosts`: a manifest's list. `origins`: what the viewer granted, in the spelling a grant is kept in.
+# Then one case a line: the answer (`declared`, `granted`, `refused`) and the address.
+
+hosts api.example.com *.cdn.example.com media.example.org:8443
+origins http://192.168.1.20:8420 https://home.example.net:443 http://[fd00::1]:8420
+
+declared https://api.example.com/v1/items?x=1
+declared https://API.Example.com/
+declared https://api.example.com:443/a
+declared https://img.cdn.example.com/a.jpg
+declared https://a.b.cdn.example.com/a.jpg
+declared https://media.example.org:8443/stream
+
+granted http://192.168.1.20:8420/shelf
+granted http://192.168.1.20:8420
+granted https://home.example.net/films/1/stream.mkv?static=true
+granted https://HOME.example.net:443/
+granted http://[fd00::1]:8420/System/Info/Public
+
+# The author's hosts are HTTPS and their own port only.
+refused http://api.example.com/
+refused https://api.example.com:8443/
+refused https://media.example.org/stream
+refused https://media.example.org:443/stream
+# A wildcard is the names under it, never the name itself or a look-alike.
+refused https://cdn.example.com/a.jpg
+refused https://evilcdn.example.com/a.jpg
+refused https://example.com/
+refused https://api.example.com.evil.test/
+refused https://xapi.example.com/
+# A grant is one scheme, one host, one port.
+refused https://192.168.1.20:8420/shelf
+refused http://192.168.1.20:8421/shelf
+refused http://192.168.1.20/shelf
+refused http://192.168.1.21:8420/shelf
+refused http://home.example.net/
+refused https://home.example.net:8443/
+refused http://[fd00::2]:8420/
+# No user in an address, and no other scheme.
+refused https://user:pw@api.example.com/
+refused http://user@192.168.1.20:8420/
+refused ftp://api.example.com/
+refused file:///etc/hosts
+refused blob:https://api.example.com/1
+refused data:text/plain,hello
+refused javascript:alert(1)

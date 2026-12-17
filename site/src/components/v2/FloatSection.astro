@@ -1,0 +1,116 @@
+---
+/*
+  The floating control bar (ROADMAP-v2 V2-33 on the v2 branch).
+
+  One version 2 player whose bar is the compact floating one: a glass panel
+  of its own width in the middle of the window (GlassPlayer's
+  `width="floating"`, measured in v2.css), which the visitor can drag as the
+  app lets the viewer (scripts/v2/float.ts): by its background, held inside
+  the window and under the title bar, taken to the middle line and to its
+  home at the bottom, put back by a double click.
+
+  The guides are the page's stand-in for the app's tick on a haptic
+  trackpad, which a web page cannot give: a hairline along the line the bar
+  has just taken hold of. They lie under the lens's canvas, so the glass
+  covers them where the bar stands.
+
+  Without scripts the bar stands at home and nothing moves; the line asking
+  the visitor to drag it is not shown then.
+*/
+import Frame from '../Frame.astro'
+import GlassPlayer from './GlassPlayer.astro'
+import T from '../../i18n/T.astro'
+import { useLocale } from '../../i18n/index.ts'
+
+const { s: { v2 } } = useLocale(Astro)
+const t = v2.float
+const f = v2.mock.float
+const set = v2.mock.settings
+/* The app's own names, for the braces in the points and the footnote. */
+const NAMES = {
+  putBack: f.putBack,
+  settings: set.title,
+  appearance: set.appearance,
+  barWidth: f.barWidth,
+  floating: f.floating,
+  size: f.size,
+  sizes: [f.regular, f.compact, f.floating].join(' / '),
+}
+---
+
+<section class="v2-sec" id="float">
+  <div class="wrap">
+    <div class="v2-split">
+      <h2>{t.title}</h2>
+      <p class="lede">{t.lede}</p>
+    </div>
+
+    <div class="fl-stage">
+      <GlassPlayer
+        id="float-player" title={v2.files.nightWalkers} mode="glass" layout="center" compact lens
+        width="floating" barLabel={t.bar} time={['47:12', '1:48:20']} pos={43.6} buf={61} chapters={[]}
+      >
+        <div class="v2-scope"><div class="gp-pic-in"><Frame name="v2-totality" slot="hero" alt="" /></div></div>
+        <span class="fl-guide fl-gx"></span>
+        <span class="fl-guide fl-gy"></span>
+        <canvas data-lens-canvas></canvas>
+      </GlassPlayer>
+    </div>
+    <p class="v2-cap fl-try">{t.try}</p>
+
+    <ul class="v2-points fl-points">
+      {t.points.map((p) => <li><T s={p} p={NAMES} /></li>)}
+    </ul>
+    <p class="v2-cap"><T s={t.cap} p={NAMES} /></p>
+  </div>
+</section>
+
+<style is:global>
+  /* The window, as wide as the page's other full-width mock. */
+  #float .fl-stage { margin-top: 48px; border-radius: 14px; overflow: hidden; box-shadow: var(--sh-win); }
+  #float-player .gp-pic img { object-position: 50% 42%; }
+  #float-player .gp-osc { user-select: none; -webkit-user-select: none; }
+  /* The eclipse's horizon lies behind the bar's home: a little shade under the controls, as the app's
+     glass gives a bright picture, keeps white readable on the orange. */
+  #float-player.has-lens[data-mode="glass"] .gp-osc { background-color: rgba(10, 10, 14, 0.3); }
+
+  /* Only a page that can move the bar says it moves: the hand over its background, the arrow over
+     what is its own (a press there is the button's or the seekbar's, as in the app). The finger
+     that lands on the bar drags it rather than the page; anywhere else it scrolls the page. */
+  html.js #float-player .gp-osc { cursor: grab; touch-action: none; }
+  html.js #float-player .gp-osc :is(svg, .gp-track, .gp-vol, .gp-speed, .gp-t0, .gp-t1) { cursor: default; }
+  html.js #float-player.is-dragging .gp-osc, html.js #float-player.is-dragging .gp-osc * { cursor: grabbing; }
+  html:not(.js) #float .fl-try { display: none; }
+  #float-player .gp-osc:focus { outline: none; }
+  #float-player .gp-osc:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.9); outline-offset: 3px; }
+
+  /* The guides: the window's middle line, from the title bar down, and the line of the bar's home
+     gap across the window. Shown while the bar is held by them. */
+  #float .fl-guide { position: absolute; opacity: 0; pointer-events: none; background: rgba(255, 255, 255, 0.75); box-shadow: 0 0 6px rgba(255, 255, 255, 0.45); transition: opacity 0.18s ease; }
+  #float .fl-gx { left: 50%; top: var(--top, 11%); bottom: 0; width: 1px; translate: -0.5px 0; }
+  #float .fl-gy { left: 0; right: 0; bottom: var(--home, 1.25%); height: 1px; translate: 0 0.5px; }
+  #float-player.snap-x .fl-gx, #float-player.snap-y .fl-gy { opacity: 1; }
+
+  #float .fl-try { margin-top: 14px; }
+  #float .fl-points { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 48px; margin-top: 30px; }
+  @media (max-width: 760px) { #float .fl-points { grid-template-columns: 1fr; } }
+
+  /* A phone: the window stands taller, so the bar has room to travel up, and it is measured as in a
+     600 px window, where the app's 520 px bar still fits with its margins. */
+  @media (max-width: 600px) {
+    #float-player { aspect-ratio: 4 / 5; font-size: 3.3cqw; }
+    #float-player .gp-top { height: 7%; }
+    #float-player .gp-brand { display: none; }
+    #float-player .gp-pic img { object-position: 52% 40%; }
+    #float-player .gp-osc { font-size: calc(100cqw * 13 / 600); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #float .fl-guide { transition: none; }
+  }
+</style>
+
+<script>
+  import { initFloat } from '../../scripts/v2/float.ts'
+  initFloat()
+</script>

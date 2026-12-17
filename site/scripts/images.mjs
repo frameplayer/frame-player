@@ -68,6 +68,8 @@ const RUNGS = {
      container alone costs about that — no quality gets under it. */
   'moon-eclipse': [320, 400, 600],
   poster: [120, 200],
+  /* The version 2 page's frames (2400px sources): one ladder for all of them, by the prefix. */
+  v2: [400, 640, 960, 1280, 1600],
 }
 const PHONE = 480
 const STEP = 20

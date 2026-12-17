@@ -4,6 +4,10 @@ paths:
   - "src-tauri/src/torrent*.rs"
   - "src/lib/torrent.svelte.ts"
   - "src/lib/torrent/**"
+  - "src-skathi/src/torrent/**"
+  - "src-skathi/src/torrent*.rs"
+  - "src-skathi/app/src/lib/torrent/**"
+  - "src-skathi/app/src/host/torrents.ts"
 ---
 
 # torrents-core — the short form
@@ -14,6 +18,8 @@ by itself when a file it covers is opened with Read/Edit/Write — not when one 
 Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
+
+**Two generations.** Version 2's host has its own copies of these Rust modules, without Tauri (`src-skathi/src/torrent/`, `torrent_storage.rs`, `feed.rs`, `upnp.rs`, `net_route.rs`), behind `native:torrents` (`src-skathi/src/torrent_module.rs`: every call is started and answered by its `done` event on the host's network runtime, so nothing waits on the page's thread or a Skathi worker), and its page carries a copy of the page side that reaches them through `src-skathi/app/src/host/torrents.ts`. Both build librqbit with the same vendored crates (`vendor/` at the repository root). Every rule here holds for both, and a fix to one of those files is made in both generations. What differs in version 2: the state folder is `torrents` in its own cache folder (`commands::cache_dir`: `~/Library/Caches/app.frameplayer2` on macOS, out of backups; `%LOCALAPPDATA%\app.frameplayer2\cache` on Windows, out of the roaming profile), never version 1's; `raise_fd_limit` is `torrent_module::raise_fd_limit`, the first thing after Velopack's hooks; a call that panics is answered as an error rather than never.
 
 ## Modules
 
@@ -34,6 +40,7 @@ Each line is the rule; the chapter it links to is the whole of it.
 - **A torrent arrives three ways, and a `.torrent` file is not a file the player opens.** A magnet is pasted, a `.torrent` URL is pasted, and a `.torrent` **file** is dropped or picked — and only the first two fit a box that takes … → [torrents-core](../../docs/rules/torrents-core.md)
 - **A freshly added torrent is not ready to be touched, and the order of the three steps is load-bearing**: `add_torrent` returns while the torrent is still `Initializing` (checking and allocating files on disk, which scales with … → [torrents-core](../../docs/rules/torrents-core.md)
 - **Seeding is off by default, and the switch has to be able to stop it *now*.** In Germany and several other jurisdictions the exposure from uploading is categorically worse than from downloading, so a player must not opt anyone … → [torrents-core](../../docs/rules/torrents-core.md)
+- **Version 2: the session does not outlive the torrents.** What keeps it up is what the page says it has open, said whole and **derived, never edited** (`torrent_keep`, a plain call applied in order: mpv's path, a load under way (`opening.attempting` while `busy`), the picker's — recomputed by `trackTorrentPlayback`, sent by `keepTorrents`, a torrent joining at once and leaving after `KEEP_GRACE_MS`, the departing kept in what is said meanwhile), never a per-torrent add/release count and never an imperative release at the places a torrent is let go of (each had a race of its own), and never a stream request; what is paused follows the set through one serialized, convergent reconciler (`reconcile`: out of the set paused, unpaused again only if it paused it and mpv plays a file of it that still needs data (`playing`, hash and index, said with the set) — one only the picker or a load holds, or played from a complete file, stays paused; `release` is a reconcile; `select` starts a torrent under the same `gate` and, for one out of the set, schedules a reconcile). With none of the session's torrents open and no add under way, `stop_when_idle` stops the session and the loopback server after `IDLE_GRACE` (45 s; a connection accepted before the stop is refused after it), and the next `torrent_add` builds both again. Only the newest resolve becomes `torrent.info`, which no longer keeps anything. Seeding does not keep it (a torrent the page no longer has open is paused and uploads nothing; a release of one still in the set pauses nothing), and the storage screens never needed it. → [torrents-core](../../docs/rules/torrents-core.md)
 - **A finished episode leaves no trace, so the torrent store keeps its own record of them.** `frameplayer.positions` *deletes* an entry past `FINISHED_FRACTION` — which is what takes a film out of "continue watching" — so a watched … → [torrents-core](../../docs/rules/torrents-core.md)
 - **Once the viewer can choose where torrents are written, "the torrent directory" is three questions, and answering them with one path is how a video player deletes somebody's films.** `Dirs` keeps them apart. → [torrents-core](../../docs/rules/torrents-core.md)
 - **The torrent's folder carries its info hash, and disk is the source of truth for storage.** `ManagedTorrentOptions.output_folder` is `pub(crate)`, so a folder named after the torrent alone could never be *read back* and the … → [torrents-core](../../docs/rules/torrents-core.md)

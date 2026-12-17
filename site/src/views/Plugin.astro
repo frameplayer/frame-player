@@ -1,0 +1,148 @@
+---
+/*
+  One listed plugin: what it is, what it may do in the very words of the
+  player's consent sheet, and the button that hands it to Frame Player 2.
+
+  The button is `frameplayer2://plugin/install?catalog=<id>`: the player only
+  asks, fetches nothing until the viewer agrees, and then takes this id's
+  package from the signed index. A browser says nothing when no application
+  owns the scheme, so after a moment with the page still in front the panel
+  under the button offers the download (scripts/plugin-install.ts).
+*/
+import Page from '../layouts/Page.astro'
+import Icons from '../components/Icons.astro'
+import LangHint from '../components/LangHint.astro'
+import Mark from '../components/v2/Mark.astro'
+import Nav2 from '../components/v2/Nav2.astro'
+import Foot2 from '../components/v2/Foot2.astro'
+import CategoryGlyph from '../components/plugins/CategoryGlyph.astro'
+import T from '../i18n/T.astro'
+import { fill, html, useLocale } from '../i18n/index.ts'
+import { checkV2MockStrings } from '../i18n/app-v2.ts'
+import { COMPLAINTS, aboutOf, authorOf, consentOf, installLink, nameOf, type Plugin } from '../plugins.ts'
+import '../styles/v2-frame.css'
+import '../styles/v2.css'
+import '../styles/plugins.css'
+
+interface Props {
+  plugin: Plugin
+}
+
+checkV2MockStrings()
+
+const p = Astro.props.plugin.data
+const { lang, s: site, href } = useLocale(Astro)
+const s = site.plugins
+const name = nameOf(p, lang)
+const about = aboutOf(p, lang)
+const groups = consentOf(p)
+const kb = Math.max(1, Math.round(p.size / 1024))
+const english = lang === 'en' ? undefined : 'en'
+const download = `${href('/v2')}#download`
+
+const mail = html(`<a href="mailto:${COMPLAINTS}?subject=${encodeURIComponent(p.id)}">${COMPLAINTS}</a>`)
+const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
+const schema = [
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Frame Player', item: new URL(href('/'), Astro.site).href },
+      { '@type': 'ListItem', position: 2, name: s.h, item: new URL(href('/plugins'), Astro.site).href },
+      { '@type': 'ListItem', position: 3, name: name.text, item: new URL(href(`/plugins/${p.id}`), Astro.site).href },
+    ],
+  },
+]
+---
+
+<Page title={`${name.text} — ${s.title}`} description={about.text} image={card} imageAlt={site.v2.meta.imageAlt} schema={schema} markdown={`${href(`/plugins/${p.id}`)}.md`} dark="#040407" icon="/v2/favicon.svg" noindex>
+  <Icons />
+  <Mark />
+  <div class="v2-night v2-page pc-page">
+    <Nav2 page="plugins" />
+    <LangHint />
+
+    <main id="top">
+      <div class="wrap pp">
+        <header class="pp-head">
+          <p class="pp-back"><a href={href('/plugins')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>{s.one.back}</a></p>
+          <div class="pp-name">
+            <span class="pc-tile"><CategoryGlyph of={p.category} own={p.glyph} /></span>
+            <div>
+              <h1 lang={name.lang}>{name.text}</h1>
+              <p class="pc-meta"><span>{s.category[p.category]}</span><span>{fill(s.by, { author: authorOf(p) })}</span></p>
+            </div>
+          </div>
+          <p class="lede" lang={about.lang}>{about.text}</p>
+        </header>
+
+        <aside class="pp-side">
+          <div class="pp-install" data-plugin-install>
+            <a class="btn btn-primary btn-lg" href={installLink(p.id)} data-install>{s.one.install}</a>
+            <p class="pp-needs">{s.one.needs} <a href={download}>{s.one.needsLink}</a></p>
+            {/* The live region is on the page before it speaks: one that arrives with its words is not read out. */}
+            <div role="status">
+              <div class="pp-stuck" data-fallback hidden>
+                <b>{s.one.stuck.title}</b>
+                <p>{s.one.stuck.text}</p>
+                <p><a href={download}>{s.one.stuck.link}</a></p>
+              </div>
+            </div>
+          </div>
+          <h2 class="vh">{s.one.about}</h2>
+          <dl class="pp-facts">
+            <div><dt>{s.one.author}</dt><dd>{authorOf(p)}</dd></div>
+            <div><dt>{s.one.version}</dt><dd>{p.version}</dd></div>
+            <div><dt>{s.one.licence}</dt><dd>{p.license}</dd></div>
+            <div><dt>{s.one.code}</dt><dd><a href={p.repository} rel="noopener">{new URL(p.repository).pathname.slice(1)}</a></dd></div>
+            <div><dt>{s.one.reviewed}</dt><dd><a href={`${p.repository}/tree/${p.commit}`} rel="noopener">{p.commit.slice(0, 10)}</a></dd></div>
+            <div><dt>{s.one.package}</dt><dd><a href={p.package} download>{fill(s.one.size, { kb })}</a></dd></div>
+            <div><dt>{s.one.hash}</dt><dd class="pp-hash">{p.hash}</dd></div>
+          </dl>
+        </aside>
+
+        <div class="pp-body">
+          {p.content && (
+            <section aria-labelledby="pp-plays">
+              <h2 id="pp-plays">{s.one.plays}</h2>
+              <p lang={english}>{p.content}</p>
+            </section>
+          )}
+          <section aria-labelledby="pp-may">
+            <h2 id="pp-may">{s.one.may}</h2>
+            {groups.length === 0 && <p>{s.one.mayNothing}</p>}
+            {groups.map((g) => (
+              <div class="pp-group">
+                <h3>{s.group[g.group]}</h3>
+                <ul>
+                  {g.lines.map((l) => (
+                    <li class:list={{ mark: l.mark }}>
+                      {l.mark && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.8 19.5h18.4zM12 10v4.5M12 17.2v.1"/></svg>}
+                      {s.perm[l.id]}
+                      {l.hosts.map((h) => <span class="pp-host">{h}</span>)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p class="pp-note">{s.one.note} {s.one.off}</p>
+          </section>
+          <section aria-labelledby="pp-wrong">
+            <h2 id="pp-wrong">{s.complaint.title}</h2>
+            <p><T s={s.complaint.text} p={{ mail }} /></p>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <Foot2 page="plugins" />
+  </div>
+
+  <script>
+    import { initV2 } from '../scripts/v2/stage.ts'
+    import { initLang } from '../scripts/lang.ts'
+    import { initPluginInstall } from '../scripts/plugin-install.ts'
+    initLang()
+    initV2()
+    initPluginInstall()
+  </script>
+</Page>

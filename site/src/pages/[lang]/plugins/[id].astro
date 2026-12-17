@@ -1,0 +1,16 @@
+---
+import Plugin from '../../../views/Plugin.astro'
+import { DEFAULT_LOCALE, enabledLocales } from '../../../i18n/index.ts'
+import { listedPlugins } from '../../../plugins.ts'
+
+export async function getStaticPaths() {
+  const plugins = await listedPlugins()
+  return enabledLocales()
+    .filter((lang) => lang !== DEFAULT_LOCALE)
+    .flatMap((lang) => plugins.map((plugin) => ({ params: { lang, id: plugin.id }, props: { plugin } })))
+}
+
+const { plugin } = Astro.props
+---
+
+<Plugin plugin={plugin} />

@@ -1,0 +1,258 @@
+[package]
+name = "frameplayer-v2"
+version = "2.0.0-dev"
+edition = "2021"
+publish = false
+description = "Frame Player version 2: the interface on Skathi, mpv through its render API"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "frameplayer"
+path = "src/main.rs"
+
+[dependencies]
+# `prod`: the production runtime. `storages`: localStorage. `clipboard`: navigator.clipboard.
+# Devtools need a bundle the published crate does not build, so they are off unless asked for (README).
+# The desktop services are Cargo features of the crate, all off without its defaults: these are the
+# ones the host is built with. `network` is also what tells a metered connection; `battery` is what
+# tells `effect-quality: auto` (the glass bar, Overrides.svelte) that the machine runs on battery. `badge` is
+# `appWindow.setProgressBar`: playback's progress on the Windows taskbar button (host/window.ts; the
+# page does not call it on a Mac). The version is the JS packages' too (app/package.json): the host
+# refuses a payload another version built. 0.13 is the first with the plugins' isolates (`skathi:isolator`).
+skathi = { version = "0.13", default-features = false, features = ["prod", "storages", "clipboard", "tray", "notifications", "dialogs", "share", "webauthn", "media-session", "capture", "network", "power", "battery", "badge"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+raw-window-handle = "0.6"
+# The seekbar storyboard (src/thumbs.rs): the crate version 1 builds it with (one major ahead here:
+# 6.0 for FFmpeg 9; version 1 stays on 5.0 and FFmpeg 8.1), linked against
+# the library set's FFmpeg through FFMPEG_DIR (.cargo/config.toml, scripts/).
+ffmpeg-the-third = "6.0.0"
+# A series' opening found by its shared sound (src/intro.rs): Chromaprint's algorithm in pure Rust,
+# so nothing joins the bundled FFmpeg.
+rusty-chromaprint = "0.3.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+# The beta's installer and updater (src/{macos,windows}/velo.rs), pinned to the vpk that packs it.
+# `public-utils` makes `bundle::Manifest` nameable, which a custom `UpdateSource` needs (src/update.rs).
+velopack = { version = "=1.2.161", features = ["public-utils"] }
+log = "0.4"
+# The update feed's signature (src/update.rs): ed25519 from ring, and the feed fetched with the HTTP
+# client Velopack itself uses. Both are in the lock already (tokio-rustls, velopack).
+ring = "0.17"
+# The announcement feed's signature file and the media handed to the page (announce.rs), and
+# other players' icons as data URLs for onboarding (players.rs).
+base64 = "0.22"
+semver = "1"
+ureq = "3"
+# Casting (src/cast, src/dlna, src/lan_sweep.rs): the crates version 1's casting uses, at its
+# versions. Everything runs on one tokio runtime of the host's own (src/net_runtime.rs).
+tokio = { version = "1", features = ["net", "rt", "rt-multi-thread", "io-util", "macros", "sync", "time", "fs"] }
+futures-util = { version = "0.3", default-features = false }
+# `rustls`, `charset`, `stream`, `socks`: what version 1's line has, for the torrent session's trackers
+# (librqbit's `rust-tls` asks for rustls itself) and the release feeds (feed.rs: HTTPS, a feed in a
+# legacy encoding, the SOCKS5 proxy a feed is read through when the torrent settings name one).
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "charset", "stream", "json", "socks"] }
+# A report sent from the player (src/feedback.rs) goes gzip-compressed: it is mostly log. In the lock
+# already (velopack's archives).
+flate2 = "1"
+mdns-sd = "0.20"
+if-addrs = "0.13"
+socket2 = "0.6"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+# The LAN file server (src/cast/server.rs) and its tokens.
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+http-body-util = "0.1"
+tokio-util = { version = "0.7", features = ["io"] }
+bytes = "1"
+rand = "0.9"
+# The torrent session (src/torrent/, src/torrent_storage.rs, src/upnp.rs, src/net_route.rs), as
+# version 1 builds it: librqbit 9.0.1 with the repository's vendored fixes (`[patch.crates-io]` below,
+# `../vendor/README.md`), `rust-tls` so trackers use the rustls reqwest already has, and
+# `disable-upload`, the compile-time half of the seeding switch (without it `SessionOptions` has no
+# `disable_upload` and seeding cannot be stopped at all). `anyhow` because librqbit's storage trait is
+# written in it. The release feeds (src/feed.rs): quick-xml and encoding_rs, both already under
+# librqbit and reqwest.
+librqbit = { version = "9.0.1", default-features = false, features = ["rust-tls", "disable-upload"] }
+anyhow = "1"
+# A plugin's package (src/plugins/package.rs): a zip of the two methods every archiver writes, stored
+# and deflated. The version librqbit's tree already locks.
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
+quick-xml = { version = "0.41", default-features = false }
+encoding_rs = "0.8"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = "0.3.2"
+objc2-metal = "0.3.2"
+objc2-quartz-core = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+libc = "0.2"
+# The dynamic store's dictionaries (src/macos/net_route.rs), as version 1 reads them.
+core-foundation = "0.10"
+# The Vulkan render API's producer (src/macos/vk.rs).
+ash = { version = "0.38", default-features = false, features = ["loaded", "std"] }
+# The login keychain for the OpenSubtitles session (src/credentials.rs): the version Skathi already
+# links (native-tls), so no crate joins the build.
+security-framework = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-numerics = "0.3"
+# The file types' registration (src/windows/shell.rs); the version Skathi already builds.
+windows-registry = "0.100"
+# Version 1's stored values (src/import_v1.rs): WebView2 keeps the page's localStorage in a LevelDB,
+# read from a copy. Pure Rust, with Snappy; `fs` is files (without it the crate keeps a store in
+# memory). The same line under [dev-dependencies] is for the tests, which read a store Chromium wrote
+# (src/import-fixture/) on a Mac too.
+rusty-leveldb = { version = "4", default-features = false, features = ["fs"] }
+# `Win32_System_IO` + `Win32_System_Ioctl`: FSCTL_SET_SPARSE for the torrent storage (NTFS gives no
+# sparse file unless asked) and FSCTL_QUERY_ALLOCATED_RANGES for what such a file holds (torrent/storage.rs).
+# `Win32_NetworkManagement_*` + `Win32_Networking_WinSock`: the adapter list
+# of net_route.rs (GetAdaptersAddresses), which tells a way out from a VPN adapter.
+# `Win32_Devices_Display` + `Win32_Graphics_Gdi`: whether the window's display is in HDR (sys.rs
+# `hdr_status`), version 1's DisplayConfig query as it is.
+# `Win32_System_SystemInformation`: physical memory for the frame stepper's budget (frame_step.rs).
+# `Win32_Security_Credentials`: the Credential Manager for the OpenSubtitles session (credentials.rs).
+# `Win32_Security` + `Win32_Security_Authorization` + `Win32_System_Pipes` + `Win32_System_Threading`:
+# the named pipe a guest window asks the first player through, open to this user's SID alone
+# (guest_ask.rs); `Win32_Storage_FileSystem` + `Win32_System_Ioctl` also make the junction to the
+# shader cache (guest.rs).
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Devices_Display",
+    "Win32_Graphics_Gdi",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Credentials",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_System_Power",
+    "Win32_System_SystemInformation",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_Storage_FileSystem",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+] }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Foundation",
+    "UI_ViewManagement",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_DirectComposition",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    # audio_output.rs: the default output device (IMMDeviceEnumerator) and its name.
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_JobObjects",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Performance",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[features]
+default = ["no-devtools"]
+no-devtools = ["skathi/no-devtools"]
+# A developer build: `--no-default-features --features devtools` with SK_DEVTOOLS_BUNDLE set to a
+# devtools bundle built from the same Skathi commit (README).
+devtools = ["skathi/types"]
+# Compile Skathi's Metal shaders at start rather than at build time (a Mac without the Metal toolchain).
+rtshaders = ["skathi/runtime-shaders"]
+# The macOS memory levers measured as the final combination: FPUI_LEAN on unless FPUI_LEAN=0.
+lean = []
+
+[dev-dependencies]
+# The LevelDB reader's tests on every system (see the Windows dependencies).
+rusty-leveldb = { version = "4", default-features = false, features = ["fs"] }
+
+[build-dependencies]
+cc = "1"
+embed-resource = "3"
+
+[patch.crates-io]
+# librqbit crates vendored with fixes upstream has in no release, shared with version 1 at the
+# repository root (`../vendor/README.md`): the DHT survives Windows' routine UDP receive errors,
+# librqbit carries MSE and two storage accessors, dualstack-sockets binds to an interface on Windows.
+librqbit = { path = "../vendor/librqbit" }
+librqbit-dht = { path = "../vendor/librqbit-dht" }
+librqbit-dualstack-sockets = { path = "../vendor/librqbit-dualstack-sockets" }
+
+# Skathi's own release settings (its embedding guide, "Binary size"): "s" with thin LTO and one
+# codegen unit, and every crate whose speed is seen at 3. Under LTO the final crate's level sets
+# the pipeline for every crate's code, so frameplayer-v2 is among them.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+# On Windows sk-app's build script passes /DEBUG:NONE for `release` anyway; `release-symbols` below
+# is the build with them.
+debug = false
+strip = "symbols"
+
+[profile.release.package]
+frameplayer-v2.opt-level = 3
+# Skathi's list: layout, prepaint and paint took 15-30% longer per frame at "s".
+sk-app.opt-level = 3
+sk-runtime.opt-level = 3
+sk-tree.opt-level = 3
+sk-css.opt-level = 3
+sk-elements.opt-level = 3
+sk-editor.opt-level = 3
+sk-effects.opt-level = 3
+skathi-gpui.opt-level = 3
+skathi-gpui-windows.opt-level = 3
+skathi-gpui-macos.opt-level = 3
+skathi-gpui-wgpu.opt-level = 3
+skathi-taffy.opt-level = 3
+# Pixel kernels: "s" turns off loop vectorisation (the posters, the thumbnails, Skathi's images).
+sk-resample.opt-level = 3
+image.opt-level = 3
+png.opt-level = 3
+zune-jpeg.opt-level = 3
+zune-inflate.opt-level = 3
+image-webp.opt-level = 3
+fdeflate.opt-level = 3
+miniz_oxide.opt-level = 3
+tiny-skia.opt-level = 3
+tiny-skia-path.opt-level = 3
+# A torrent's throughput: every piece is hashed and every message parsed.
+librqbit.opt-level = 3
+librqbit-core.opt-level = 3
+librqbit-bencode.opt-level = 3
+librqbit-buffers.opt-level = 3
+librqbit-peer-protocol.opt-level = 3
+sha1.opt-level = 3
+sha1_smol.opt-level = 3
+# TLS and hashing in C, built by cc at the package's level.
+ring.opt-level = 3
+aws-lc-sys.opt-level = 3
+
+# Release with symbols, for a crash to be read: `cargo build --profile release-symbols`.
+[profile.release-symbols]
+inherits = "release"
+debug = 1
+strip = "none"

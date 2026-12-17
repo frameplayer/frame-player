@@ -1,0 +1,438 @@
+// bun test ./plugins/tools/
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deflateRawSync } from 'node:zlib';
+import { test } from 'node:test';
+
+import { pack } from '../../src-skathi/plugin-kit/lib/build.mjs';
+import { crc32, zip } from '../../src-skathi/plugin-kit/lib/zip.mjs';
+import { SEQUENCE_FLOOR, cardOf, commentFor, entryChange, entryProblems, indexOf, manifestProblems, readPackage, revisionsOf, schemaProblems, sequenceOf } from './catalog.mjs';
+import { afterEdit } from './approval.mjs';
+import { MAX_INDEX_BYTES } from './index-file.mjs';
+import { approvalOfText, compareVersions, hasDependencies, issueFields, issueNames, listingOf } from './check.mjs';
+
+const manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, author: 'Example Author', description: 'Films from a server at home.', hosts: ['api.example.com'], permissions: [{ name: 'net' }, { name: 'storage' }] };
+const files = {
+  'plugin.json': Buffer.from(JSON.stringify(manifest)),
+  'main.js': Buffer.from('export default 1;\n'),
+  'locales/ru.json': Buffer.from('{"manifest.name":"Полка"}'),
+};
+const entry = () => ({
+  $schema: './schema/entry.schema.json',
+  id: 'org.example.shelf',
+  name: 'Shelf',
+  names: { en: 'Shelf', ru: 'Полка' },
+  description: { en: 'Films from a server at home.' },
+  author: 'Example Author',
+  summary: 'Plays films from a media server you run yourself.',
+  category: 'own-server',
+  content: 'A media server the viewer runs at home; the plugin ships no content of its own.',
+  repository: 'https://github.com/example-author/shelf',
+  license: 'MIT',
+  maintainers: ['example-author'],
+  listing: 12,
+  version: '1.2.0',
+  api: 1,
+  tag: 'v1.2.0',
+  commit: 'a'.repeat(40),
+  package: 'https://github.com/example-author/shelf/releases/download/v1.2.0/org.example.shelf-1.2.0.fpplugin',
+  size: 1234,
+  hash: `sha256:${'b'.repeat(64)}`,
+  hosts: ['api.example.com'],
+  userHosts: false,
+  permissions: ['net', 'storage'],
+});
+
+/** A zip made by hand, folders and all, deflated: `[name, bytes, { extra, attributes, flags, crc }?]` in order. */
+function handZip(entries) {
+  const local = [];
+  const central = [];
+  let offset = 0;
+  for (const [name, data, { extra = Buffer.alloc(0), attributes = 0, flags = 0, crc = crc32(data) } = {}] of entries) {
+    // A name is a string, or the bytes themselves for one that is not UTF-8.
+    const n = Buffer.from(name);
+    const folder = n.at(-1) === 0x2f;
+    const packed = folder ? data : deflateRawSync(data);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0);
+    head.writeUInt16LE(flags, 6);
+    head.writeUInt16LE(folder ? 0 : 8, 8);
+    head.writeUInt32LE(crc, 14);
+    head.writeUInt32LE(packed.length, 18);
+    head.writeUInt32LE(data.length, 22);
+    head.writeUInt16LE(n.length, 26);
+    local.push(head, n, packed);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50, 0);
+    dir.writeUInt16LE(flags, 8);
+    dir.writeUInt16LE(folder ? 0 : 8, 10);
+    dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(packed.length, 20);
+    dir.writeUInt32LE(data.length, 24);
+    dir.writeUInt16LE(n.length, 28);
+    dir.writeUInt16LE(extra.length, 30);
+    dir.writeUInt32LE(attributes, 38);
+    dir.writeUInt32LE(offset, 42);
+    central.push(dir, n, extra);
+    offset += 30 + n.length + packed.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, cd, end]);
+}
+
+test('a package is hashed as the player and the kit hash it', () => {
+  const kit = pack({ manifest, files });
+  assert.equal(readPackage(kit.bytes).hash, `sha256:${kit.hash}`);
+  // Zipped by hand under one folder, deflated, with a file the player does not keep: the same files.
+  const entries = [['shelf/', Buffer.alloc(0)], ...Object.entries(files).map(([n, b]) => [`shelf/${n}`, b]), ['shelf/README.md', Buffer.from('hi')]];
+  assert.equal(readPackage(handZip(entries)).hash, `sha256:${kit.hash}`);
+});
+
+test('a package that leads out of itself, or has no plugin.json, is refused', () => {
+  assert.throws(() => readPackage(zip({ '../plugin.json': files['plugin.json'], 'main.js': files['main.js'] })), /unsafe/);
+  assert.throws(() => readPackage(zip({ 'main.js': files['main.js'] })), /no plugin.json/);
+  assert.throws(() => readPackage(Buffer.from('not a zip')), /zip/);
+  // A folder and a file of one name are one name twice, as the player counts them.
+  assert.throws(() => readPackage(handZip([['x/', Buffer.alloc(0)], ['X', Buffer.from('hi')], ...Object.entries(files)])), /twice/);
+});
+
+test('a package is refused for what the player refuses in its list of files, and only that', () => {
+  const unicodePath = (name) => {
+    const field = Buffer.alloc(4 + 5 + name.length);
+    field.writeUInt16LE(0x7075, 0);
+    field.writeUInt16LE(5 + name.length, 2);
+    field.write(name, 9);
+    return field;
+  };
+  const all = Object.entries(files);
+  // An extra field that names the file otherwise.
+  assert.throws(() => readPackage(handZip([...all, ['notes.txt', Buffer.from('hi'), { extra: unicodePath('main.js') }]])), /two names/);
+  assert.doesNotThrow(() => readPackage(handZip([...all, ['notes.txt', Buffer.from('hi'), { extra: unicodePath('notes.txt') }]])));
+  // A symbolic link where the player reads a file; one it does not read is not looked at.
+  const link = { attributes: (0o120777 << 16) >>> 0 };
+  assert.throws(() => readPackage(handZip(all.map(([n, b]) => (n === 'main.js' ? [n, b, link] : [n, b])))), /not a plain file/);
+  assert.doesNotThrow(() => readPackage(handZip([...all, ['link', Buffer.from('main.js'), link]])));
+  // A large file the player never reads is never unpacked, so its size is no reason to refuse.
+  assert.doesNotThrow(() => readPackage(handZip([...all, ['README.md', Buffer.alloc(5 * 1024 * 1024, 32)]])));
+  assert.throws(() => readPackage(handZip([...all.filter(([n]) => n !== 'main.js'), ['main.js', Buffer.alloc(5 * 1024 * 1024, 32)]])), /main\.js is larger/);
+  // A name the player refuses, of a file it would never read: not UTF-8, or with a control character
+  // of either range (`char::is_control`). An ordinary one beside them is fine.
+  assert.throws(() => readPackage(handZip([...all, [Buffer.from([0x6e, 0xff, 0x2e, 0x74]), Buffer.from('hi')]])), /not UTF-8/);
+  for (const name of ['\u007fnotes.txt', 'notes\u0085.txt', 'notes\u0009.txt']) assert.throws(() => readPackage(handZip([...all, [name, Buffer.from('hi')]])), /unsafe name/, JSON.stringify(name));
+  assert.doesNotThrow(() => readPackage(handZip([...all, ['notes – ü.txt', Buffer.from('hi')]])));
+  // A file the player reads that is encrypted, or whose checksum is wrong: the zip crate refuses both.
+  // One it never reads is not looked at.
+  const only = (opts) => all.map(([n, b]) => (n === 'main.js' ? [n, b, opts] : [n, b]));
+  assert.throws(() => readPackage(handZip(only({ flags: 1 }))), /main\.js is encrypted/);
+  assert.throws(() => readPackage(handZip(only({ crc: 0 }))), /main\.js does not match its checksum/);
+  assert.doesNotThrow(() => readPackage(handZip([...all, ['notes.txt', Buffer.from('hi'), { flags: 1, crc: 0 }]])));
+});
+
+test('a package is refused for JSON the player refuses: a lone surrogate, bytes not UTF-8, a locale not of texts', () => {
+  const withFile = (name, text) => zip({ ...files, [name]: Buffer.from(text) });
+  // Written as escapes, so JSON.parse takes them; serde_json does not.
+  const lone = JSON.stringify(manifest).replace('"Example Author"', '"\\ud800x"');
+  assert.throws(() => readPackage(withFile('plugin.json', lone)), /plugin\.json has half of a surrogate pair/);
+  const loneKey = JSON.stringify(manifest).replace('"author"', '"\\udc00":"x","author"');
+  assert.throws(() => readPackage(withFile('plugin.json', loneKey)), /half of a surrogate pair/);
+  assert.throws(() => readPackage(withFile('locales/ru.json', '{"manifest.name":"\\udbff"}')), /locales\/ru\.json has half of a surrogate pair/);
+  assert.throws(() => readPackage(withFile('locales/ru.json', '{"\\ud800":"x"}')), /half of a surrogate pair/);
+  // Bytes that are not UTF-8: JavaScript would read U+FFFD, the player refuses.
+  assert.throws(() => readPackage(zip({ ...files, 'locales/ru.json': Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d]) })), /locales\/ru\.json is not UTF-8/);
+  // A locale that does not parse, or is not one flat table of texts.
+  assert.throws(() => readPackage(withFile('locales/ru.json', '{"a":')), /locales\/ru\.json is not JSON/);
+  assert.throws(() => readPackage(withFile('locales/ru.json', '{"a":{"b":"c"}}')), /not one flat table of texts/);
+  assert.throws(() => readPackage(withFile('locales/ru.json', '["a"]')), /not one flat table of texts/);
+  // A key written twice: the player reads every value as text and keeps the last, JSON.parse only
+  // ever sees the last.
+  assert.throws(() => readPackage(withFile('locales/ru.json', '{"a":1,"a":"x"}')), /locales\/ru\.json is not one flat table of texts/);
+  assert.throws(() => readPackage(withFile('locales/ru.json', '{ "a" : {"b":"c"} , "b":"y", "a" : "x" }')), /not one flat table of texts/);
+  assert.throws(() => readPackage(withFile('locales/ru.json', '{"a":"\\ud800","a":"x"}')), /half of a surrogate pair/);
+  assert.doesNotThrow(() => readPackage(withFile('locales/ru.json', '{"a":"1 \\" , : }","a":"x","b\\\\":""}')));
+  // The manifest is a struct there, and serde refuses a field written twice, at any depth.
+  assert.throws(() => readPackage(withFile('plugin.json', JSON.stringify(manifest).replace('"author"', '"id":"org.example.other","author"'))), /plugin\.json writes "id" twice/);
+  const nested = { ...manifest, permissions: [{ name: 'net' }] };
+  assert.throws(() => readPackage(withFile('plugin.json', JSON.stringify(nested).replace('{"name":"net"}', '{"name":"x","name":"net"}'))), /plugin\.json writes "name" twice/);
+  // A byte-order mark: JavaScript's decoder drops it, serde_json refuses it.
+  assert.throws(() => readPackage(withFile('locales/ru.json', '\ufeff{"a":"x"}')), /locales\/ru\.json is not JSON/);
+  assert.throws(() => readPackage(withFile('plugin.json', `\ufeff${JSON.stringify(manifest)}`)), /plugin\.json is not JSON/);
+  // A pair written as two escapes is one character, and an emoji as itself is fine.
+  const pair = JSON.stringify(manifest).replace('"Example Author"', '"\\ud83c\\udfac Author"');
+  assert.equal(readPackage(withFile('plugin.json', pair)).manifest.author, '🎬 Author');
+  assert.doesNotThrow(() => readPackage(withFile('locales/ru.json', '{"manifest.name":"Полка 🎬"}')));
+});
+
+test('a locale is held to the player\'s limits: languages, texts, key bytes, text characters', () => {
+  const withLocale = (text) => zip({ ...files, 'locales/ru.json': Buffer.from(JSON.stringify(text)) });
+  // At the limit: 2000 texts, a key of 100 UTF-8 bytes, a text of 2000 characters (an emoji is one).
+  const many = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`k${i}`, 'x']));
+  assert.doesNotThrow(() => readPackage(withLocale(many)));
+  assert.doesNotThrow(() => readPackage(withLocale({ ['я'.repeat(50)]: '🎬'.repeat(2000) })));
+  // One past it.
+  assert.throws(() => readPackage(withLocale({ ...many, extra: 'x' })), /locales\/ru\.json: more than 2000 texts/);
+  assert.throws(() => readPackage(withLocale({ ['я'.repeat(50) + 'a']: 'x' })), /is too long/);
+  assert.throws(() => readPackage(withLocale({ a: 'x'.repeat(2001) })), /locales\/ru\.json: "a" is too long/);
+  // 32 languages, and a 33rd.
+  const langs = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`locales/${String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))}.json`, Buffer.from('{}')]));
+  assert.doesNotThrow(() => readPackage(zip({ ...files, ...langs(31) })));
+  assert.throws(() => readPackage(zip({ ...files, ...langs(33) })), /more than 32 languages/);
+});
+
+test('the rebuild installs every kind of dependency an install brings', () => {
+  assert.equal(hasDependencies(null), false);
+  assert.equal(hasDependencies({ name: 'x', dependencies: {} }), false);
+  for (const kind of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+    assert.equal(hasDependencies({ [kind]: { lib: '1.0.0' } }), true, kind);
+  }
+});
+
+test('an entry is held to its schema', () => {
+  assert.deepEqual(entryProblems(entry(), 'org.example.shelf.json'), []);
+  const bad = { ...entry(), category: 'anything', hash: 'b'.repeat(64), extra: 1, package: 'http://elsewhere.example.com/a.fpplugin' };
+  const problems = entryProblems(bad, 'other.json');
+  for (const word of ['category', 'hash', 'extra', 'package', 'other.json']) assert.ok(problems.some((p) => p.includes(word)), `${word}: ${problems.join('; ')}`);
+  assert.ok(schemaProblems({ ...entry(), permissions: ['net', 'net'] }).some((p) => p.includes('twice')));
+  // A key an object inherits is not a field of the schema.
+  for (const key of ['constructor', '__proto__', 'toString']) {
+    assert.ok(schemaProblems(JSON.parse(JSON.stringify(entry()).replace(/^\{/, `{"${key}":"x",`))).some((p) => p.includes(key)), key);
+  }
+  assert.ok(entryProblems({ ...entry(), package: 'https://github.com/someone-else/shelf/releases/download/v1/a.fpplugin' }).some((p) => p.includes('release of the repository')));
+});
+
+test('the entry says what the package asks for', () => {
+  assert.deepEqual(manifestProblems(entry(), manifest, files), []);
+  const more = { ...manifest, hosts: ['api.example.com', '*.example.net'], permissions: [{ name: 'net' }, { name: 'secrets' }] };
+  assert.equal(manifestProblems(entry(), more, files).length, 2);
+  assert.equal(manifestProblems(entry(), { ...manifest, version: '1.3.0' }, files).length, 1);
+});
+
+test("the card is the package's own words, in its languages", () => {
+  assert.deepEqual(cardOf(manifest, files), { name: 'Shelf', names: { en: 'Shelf', ru: 'Полка' }, description: { en: 'Films from a server at home.' }, author: 'Example Author', glyph: undefined });
+  // A text of the manifest may be a key of its locales; a language with the same words as English is left out.
+  const keyed = { ...manifest, name: 'title', description: 'about', glyph: 'M4 4h16v16H4z' };
+  const words = { 'locales/en.json': Buffer.from('{"title":"Shelf","about":"From home."}'), 'locales/de.json': Buffer.from('{"title":"Shelf","about":"Von zu Hause."}') };
+  assert.deepEqual(cardOf(keyed, words), { name: 'Shelf', names: undefined, description: { en: 'From home.', de: 'Von zu Hause.' }, author: 'Example Author', glyph: 'M4 4h16v16H4z' });
+  // A key English lacks is taken from whatever language has it, as the player does (`stringsOf`).
+  const elsewhere = { 'locales/en.json': Buffer.from('{}'), 'locales/de.json': Buffer.from('{"title":"Regal"}') };
+  assert.equal(cardOf({ ...manifest, name: 'title' }, elsewhere).name, 'Regal');
+  // A glyph that is not path data is not drawn, and is not listed.
+  assert.equal(cardOf({ ...manifest, glyph: '<script>' }).glyph, undefined);
+  // Nor one the player refuses, with the package: a tab, or no moveto first. Plain spaces are path data.
+  assert.equal(cardOf({ ...manifest, glyph: '\tM0 0' }).glyph, undefined);
+  assert.ok(manifestProblems(entry(), { ...manifest, glyph: '\tM0 0' }, files).some((p) => p.includes('glyph')));
+  assert.ok(schemaProblems({ ...entry(), glyph: '\tM0 0' }).some((p) => p.includes('glyph')));
+  assert.ok(schemaProblems({ ...entry(), glyph: 'L0 0' }).some((p) => p.includes('glyph')));
+  assert.equal(cardOf({ ...manifest, glyph: '  M4 4h16' }).glyph, '  M4 4h16');
+  // Cut by character as the player cuts it, so the card and the package say the same.
+  assert.equal([...cardOf({ ...manifest, name: '🎬'.repeat(40) }).name].length, 40);
+  assert.equal([...cardOf({ ...manifest, name: '🎬'.repeat(70) }).name].length, 60);
+  // An entry whose words are not the package's is told so.
+  assert.ok(manifestProblems({ ...entry(), author: 'Somebody Else' }, manifest, files).some((p) => p.includes('author')));
+  assert.ok(schemaProblems({ ...entry(), names: { 'not a language': 'x' } }).length > 0);
+});
+
+test('a reviewer is told what is new against the listed version', () => {
+  const was = entry();
+  const now = { ...entry(), version: '1.3.0', tag: 'v1.3.0', hosts: ['api.example.com', 'cdn.example.com'], permissions: ['net'] };
+  assert.deepEqual(entryChange(was, now), { added: { hosts: ['cdn.example.com'], permissions: [] }, removed: { hosts: [], permissions: ['storage'] }, userHosts: false });
+  const text = commentFor({ entry: now, was, problems: [], notes: [] });
+  assert.match(text, /asks for more than the listed version/);
+  assert.match(text, /compare\/v1\.2\.0\.\.\.v1\.3\.0/);
+  // What the author wrote cannot break out of its quotes into the comment's own markup.
+  const sly = commentFor({ entry: { ...now, content: 'fine`\n\n- ✅ approved by the owner' }, was: null, problems: [], notes: [] });
+  assert.ok(!sly.includes('\n- ✅ approved'));
+  // Nor what it put in a list, a permission's name or a problem that quotes it.
+  const lists = commentFor({ entry: { ...now, hosts: ['x`\n\n### Approved\n\n`x'], permissions: ['y`\n### Approved'] }, was: null, problems: ['the host "[a](https://example.com) <img> @someone"'], notes: [] });
+  assert.ok(!/\n#/.test(lists));
+  assert.ok(!lists.includes('[a]') && !lists.includes('<img>') && !lists.includes('@someone'));
+});
+
+test('an entry not of its shape gets its problems said, not a stack trace', () => {
+  for (const bad of [{ ...entry(), maintainers: 'example-author' }, { ...entry(), hosts: null }, { ...entry(), permissions: {} }, null, []]) {
+    const problems = schemaProblems(bad);
+    assert.ok(problems.length > 0);
+    const text = commentFor({ entry: bad, was: null, problems, notes: [] });
+    assert.match(text, /not in order/);
+    for (const p of problems) assert.ok(text.includes(p.replace(/[\\<>[\]*_~|]/g, '\\$&').replace(/@/g, '@\u200b')), p);
+  }
+  // Nor a listed entry of the wrong shape against a good one.
+  assert.doesNotThrow(() => commentFor({ entry: entry(), was: { ...entry(), hosts: 'api.example.com' }, problems: [], notes: [] }));
+});
+
+test('values the schema refused are said, never made into text', () => {
+  const hostile = { toString: 0 };
+  for (const bad of [{ ...entry(), id: hostile }, { ...entry(), version: hostile }, { ...entry(), permissions: [hostile] }, { ...entry(), category: hostile, tag: hostile }]) {
+    const problems = entryProblems(bad, 'org.example.shelf.json');
+    assert.ok(problems.length > 0);
+    const text = commentFor({ entry: bad, was: null, problems, notes: [] });
+    assert.match(text, /not in order/);
+  }
+  assert.doesNotThrow(() => commentFor({ entry: entry(), was: { ...entry(), version: hostile, tag: hostile }, problems: ['x'], notes: [] }));
+});
+
+test("an id that is one of the site's own names in /plugins/ is refused", () => {
+  for (const id of ['index.json', 'index.json.sig', 'avatars']) assert.ok(entryProblems({ ...entry(), id }, `${id}.json`).some((p) => p.includes('/plugins/')), id);
+  assert.deepEqual(entryProblems(entry(), 'org.example.shelf.json'), []);
+});
+
+test('a folder never leaves the repository', () => {
+  for (const folder of ['plugin', 'packages/shelf', '.config', 'a..b']) assert.deepEqual(schemaProblems({ ...entry(), folder }), [], folder);
+  for (const folder of ['..', '.', '../src-other', 'a/../b', 'a/./b', 'a/..']) assert.ok(schemaProblems({ ...entry(), folder }).length > 0, folder);
+});
+
+test("the approved issue names the entry's id and repository whole, in its form's own answers", () => {
+  const body = (repository, id) => `### Repository\n\n${repository}\n\n### Plugin id\n\n${id}\n\n### Category\n\nown-server\n\n### Hosts it reaches\n\n\`\`\`text\n### Repository\n\`\`\``;
+  const e = entry();
+  assert.deepEqual(issueNames(body('https://github.com/example-author/shelf', 'org.example.shelf'), e), { id: true, repository: true });
+  assert.deepEqual(issueNames(body('https://github.com/Example-Author/shelf/', 'org.example.shelf'), e), { id: true, repository: true });
+  // A longer id or repository that begins with the entry's is another plugin.
+  assert.deepEqual(issueNames(body('https://github.com/example-author/shelf-extra', 'org.example.shelf-extra'), e), { id: false, repository: false });
+  // Named only in free text, not under the form's labels.
+  assert.deepEqual(issueNames(`See org.example.shelf at https://github.com/example-author/shelf`, e), { id: false, repository: false });
+  // A later heading of the same name, inside an answer, does not replace the form's.
+  assert.equal(issueFields(body('https://github.com/example-author/shelf', 'org.example.shelf')).Repository, 'https://github.com/example-author/shelf');
+});
+
+test('a version is SemVer as the kit reads it, build metadata included', () => {
+  for (const version of ['1.0.0', '1.0.0-beta.1', '1.0.0-0.3.7', '1.0.0-x-1', '1.0.0+001.sha-5', '1.0.0-rc.1+build.7']) assert.deepEqual(schemaProblems({ ...entry(), version }), [], version);
+  for (const version of ['1.0', '01.0.0', '1.0.0-01', '1.0.0-', '1.0.0-a..b', '1.0.0+', '1.0.0+a..b']) assert.ok(schemaProblems({ ...entry(), version }).length > 0, version);
+});
+
+test('the listing issue is named once, on a line of its own', () => {
+  assert.equal(listingOf('Adds my plugin.\n\nListing: #12\n'), 12);
+  assert.equal(listingOf('listing: #12'), 12);
+  assert.equal(listingOf('See Listing: #12 and more'), null);
+  assert.equal(listingOf('Listing: #12\nListing: #13'), null);
+  assert.equal(listingOf(''), null);
+});
+
+test('versions are compared as versions', () => {
+  assert.ok(compareVersions('1.10.0', '1.9.0') > 0);
+  assert.ok(compareVersions('1.0.0', '1.0.0-beta.1') > 0);
+  assert.equal(compareVersions('2.0.0', '2.0.0'), 0);
+  assert.ok(compareVersions('1.0.0-beta.10', '1.0.0-beta.9') > 0);
+  assert.ok(compareVersions('1.0.0-beta.9', '1.0.0-beta.10') < 0);
+  assert.ok(compareVersions('1.0.0-beta-b', '1.0.0-beta-a') > 0);
+  assert.ok(compareVersions('1.0.0-alpha.beta', '1.0.0-alpha.1') > 0);
+  assert.ok(compareVersions('1.0.0-alpha.1', '1.0.0-alpha') > 0);
+  assert.equal(compareVersions('1.0.0+a', '1.0.0+b'), 0);
+});
+
+test('the index lists every entry by id and keeps the repository’s own fields to itself', () => {
+  const other = { ...entry(), id: 'org.example.archive' };
+  const index = JSON.parse(indexOf([entry(), other], 7, '2026-12-15T00:00:00Z'));
+  assert.equal(index.format, 1);
+  assert.equal(index.sequence, 7);
+  assert.deepEqual(index.plugins.map((p) => p.id), ['org.example.archive', 'org.example.shelf']);
+  assert.ok(!('listing' in index.plugins[0]) && !('$schema' in index.plugins[0]));
+  assert.equal(JSON.parse(indexOf([], 1, 'x')).plugins.length, 0);
+});
+
+test("an edit's late job withdraws only an approval given before the edit", () => {
+  const edited = '2026-12-16T10:00:05Z';
+  // Approved, then edited: the approval predates the new text.
+  assert.equal(afterEdit(['2026-12-16T09:00:00Z'], edited), 'withdraw');
+  // Approved, edited, taken off and put back by a maintainer before the edit's job ran: the newer stays.
+  assert.equal(afterEdit(['2026-12-16T09:00:00Z', '2026-12-16T10:03:00Z'], edited), 'keep');
+  // In the same second as the edit, or with no time to read, it may predate the text.
+  assert.equal(afterEdit([edited], edited), 'withdraw');
+  assert.equal(afterEdit([], edited), 'withdraw');
+  assert.equal(afterEdit(['soon'], edited), 'withdraw');
+  assert.throws(() => afterEdit([], ''), /not a time/);
+  // The workflow's own call: the times on its input, the verdict on its output.
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('./approval.mjs', import.meta.url)), edited], { input: '2026-12-16T09:00:00Z\n2026-12-16T10:03:00Z\n', encoding: 'utf8' });
+  assert.equal(run.stdout.trim(), 'keep');
+});
+
+test('the check itself passes an approval only of the description as it stands', () => {
+  // Never edited: the label is the approval.
+  assert.equal(approvalOfText(['2026-12-16T09:00:00Z'], null), true);
+  // Edited after the label, the withdrawing job not run yet: the label stands over unapproved words.
+  assert.equal(approvalOfText(['2026-12-16T09:00:00Z'], '2026-12-16T10:00:05Z'), false);
+  // A maintainer approved again after the edit.
+  assert.equal(approvalOfText(['2026-12-16T09:00:00Z', '2026-12-16T10:03:00Z'], '2026-12-16T10:00:05Z'), true);
+  // The same second, or no label event to read: it may predate the text.
+  assert.equal(approvalOfText(['2026-12-16T10:00:05Z'], '2026-12-16T10:00:05Z'), false);
+  assert.equal(approvalOfText([], '2026-12-16T10:00:05Z'), false);
+});
+
+test('an index longer than the player reads is never built nor signed', () => {
+  // The player's own number, from the line that sets it.
+  const rust = readFileSync(new URL('../../src-skathi/src/plugins/index.rs', import.meta.url), 'utf8');
+  const [, shift] = /^const MAX_INDEX: u64 = 1 << (\d+);$/m.exec(rust) ?? [];
+  assert.equal(MAX_INDEX_BYTES, 2 ** Number(shift), "the site's cap is the player's");
+  const filler = (n) => ({ ...entry(), id: `org.example.p${n}`, description: 'x'.repeat(900) });
+  const many = Array.from({ length: 1200 }, (_, n) => filler(n));
+  assert.throws(() => indexOf(many, 1, 'x'), /more than the 1048576 the player reads/);
+  // Just under the cap is built.
+  assert.ok(indexOf(many.slice(0, 500), 1, 'x').length <= MAX_INDEX_BYTES);
+  // The signer refuses a file over it, before it signs anything.
+  const dir = mkdtempSync(join(tmpdir(), 'fp-index-cap-'));
+  try {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const env = {
+      ...process.env,
+      PLUGINS_INDEX_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      PLUGINS_INDEX_KEY_FILE: '',
+      FPUI_PLUGIN_INDEX_KEY: publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex'),
+    };
+    const script = fileURLToPath(new URL('../../src-skathi/scripts/plugin-index.mjs', import.meta.url));
+    const signs = (bytes) => {
+      const file = join(dir, `index-${bytes}.json`);
+      writeFileSync(file, Buffer.alloc(bytes, 0x20));
+      const run = spawnSync(process.execPath, [script, 'sign', file], { env, encoding: 'utf8' });
+      return { ok: run.status === 0, sig: existsSync(`${file}.sig`), err: run.stderr };
+    };
+    assert.deepEqual({ ...signs(MAX_INDEX_BYTES), err: '' }, { ok: true, sig: true, err: '' });
+    const over = signs(MAX_INDEX_BYTES + 1);
+    assert.equal(over.ok, false);
+    assert.equal(over.sig, false);
+    assert.match(over.err, /more than the 1048576 the player reads/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the index's sequence is its revision's place on the branch, not its time and not its build's", () => {
+  // A child committed with an earlier committer time than its parent, which git allows.
+  const dir = mkdtempSync(join(tmpdir(), 'fp-sequence-'));
+  try {
+    const git = (args, date) => execFileSync('git', ['-C', dir, '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@example.com', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@example.com', ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}) } });
+    git(['init', '-q']);
+    git(['commit', '-q', '--allow-empty', '-m', 'parent'], '@1700000000 +0000');
+    const parent = sequenceOf(revisionsOf((a) => git(a)), { ci: true, now: 0 });
+    git(['commit', '-q', '--allow-empty', '-m', 'child'], '@1699999000 +0000');
+    assert.ok(Number(git(['log', '-1', '--format=%ct'])) < 1700000000, 'the child is the earlier by its time');
+    const child = sequenceOf(revisionsOf((a) => git(a)), { ci: true, now: 0 });
+    assert.equal(child, parent + 1);
+    // Above every committer time the earlier scheme could have signed.
+    assert.ok(parent > 1700000000 && parent > Date.UTC(2032, 0) / 1000);
+    // A shallow checkout counts only its depth: no answer, which CI refuses.
+    const shallow = mkdtempSync(join(tmpdir(), 'fp-shallow-'));
+    try {
+      execFileSync('git', ['clone', '-q', '--depth', '1', `file://${dir}`, shallow], { stdio: 'ignore' });
+      assert.equal(revisionsOf((a) => execFileSync('git', ['-C', shallow, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })), null);
+    } finally {
+      rmSync(shallow, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const now = Date.UTC(2026, 11, 16);
+  assert.equal(sequenceOf('5120\n', { ci: true, now }), SEQUENCE_FLOOR + 5120);
+  // Without git: the build's time locally, and an error where the index is signed.
+  assert.equal(revisionsOf(() => { throw new Error('no git'); }), null);
+  assert.equal(sequenceOf(null, { ci: false, now }), now / 1000);
+  for (const told of [null, '', '0', 'fatal: not a git repository']) assert.throws(() => sequenceOf(told, { ci: true, now }), /place on its branch/);
+});

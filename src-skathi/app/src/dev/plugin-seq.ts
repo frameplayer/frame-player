@@ -1,0 +1,201 @@
+// The `plugin:` steps of FPUI_GLASS_SEQ: plugins driven as the settings and a section's controls drive
+// them, each answered with `[plugin-seq]` lines. A value keeps `;` for a comma.
+//   install=<package>  dev=<folder>   through the same questions a viewer is asked (answered by `yes`)
+//   yes  no                           the question on screen
+//   on=<id>  off=<id>  remove=<id>  level=<id>/<vm|process>  perm=<id>/<permission>/<on|off>  revoke=<id>|<origin>
+//   open=<id>/<section>  close  find=<words in the section's search>
+//   press=<text>                      the control on a plugin's surface (or in a dialog) that says this
+//   type=<n>|<text>                   the n-th field of the surface; enter=<n>
+//   choose=<label>|<text>             a folded fp-select unfolded by its label, and its option that says this
+//   card=<reference>                  a film's card pressed
+//   track=<audio|sub>/<id|no>          a track picked as the player's menu picks it
+//   start                             back to the start screen, as its hotkey goes
+//   quit                              the window's close button
+//   sid                               mpv's own `sid`, not the page's mirror of it
+//   log                               the list, what runs, the section, the film, the stores
+//   plog=<id>                         the plugin's own log
+//   gap                               the longest the page's thread and its frames stood still since the last `gap`
+//   scroll=<ms>                       the section's page scrolled down by 24 px a frame for so long, with its frames' intervals
+//   where                             the page shown: how far it is scrolled, the strip over it, the cards in the page, what has the keyboard
+//   focus=<text>                      the keyboard to the card that says this; key=<Key>  that key pressed on what has it
+//   report                            the issue report with the debug log on, a `[report]` line for each of its lines
+//   reload                            the page loaded again, as after its own failure
+import { openPluginRef, pluginSourceOf } from '$lib/plugins/sources';
+import { closePluginSection, openPluginSection, pluginSection, setQuery } from '$lib/plugins/section.svelte';
+import { answerPluginAsk, installPlugin, loadDevPlugin, pluginById, plugins, removePlugin, revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission, logRefusals } from '$lib/plugins/runtime.svelte';
+import { pluginLog } from '$lib/plugins/log';
+import { closeWindow } from '$lib/chrome.svelte';
+import { backToStart } from '$lib/start-screen.svelte';
+import { player } from '$lib/player.svelte';
+import { buildReport, setDebugLog } from '$lib/report.svelte';
+import { selectTrack } from '$lib/tracks.svelte';
+import { getProperty } from '$host/mpv';
+import { endOfFile } from '$lib/endscreen.svelte';
+import { opening } from '$lib/open.svelte';
+import { osd } from '$lib/osd.svelte';
+
+const fields = () => [...document.querySelectorAll<HTMLInputElement>('.plugin-surface input')];
+
+/** The box the section's page scrolls in. */
+function scrollerOfPage(): HTMLElement | null {
+  let page = document.querySelector<HTMLElement>('.plugin-surface');
+  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
+  return page;
+}
+
+const worst = { timer: 0, frame: 0, frames: 0, watching: false };
+
+/** A timer and the frames, each asked how late it came: the timer is right on a desktop nobody looks at as well. */
+function watchGaps(): void {
+  worst.watching = true;
+  let timer = performance.now();
+  let frame = timer;
+  setInterval(() => {
+    const late = performance.now() - timer - 4;
+    worst.timer = Math.max(worst.timer, late);
+    if (late > 100) console.log(`[plugin-seq] t=${Math.round(performance.now())} stall: the page's thread stood for ${Math.round(late)} ms`);
+    timer = performance.now();
+  }, 4);
+  const draw = () => {
+    worst.frame = Math.max(worst.frame, performance.now() - frame);
+    frame = performance.now();
+    worst.frames++;
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}
+
+export async function pluginStep(step: string, at: string): Promise<void> {
+  const say = (line: string) => console.log(`[plugin-seq] t=${Math.round(Number(at))} ${line}`);
+  const cut = step.indexOf('=');
+  const what = cut < 0 ? step : step.slice(0, cut);
+  const value = cut < 0 ? '' : step.slice(cut + 1).replaceAll(';', ',');
+  const record = (id = value) => {
+    const found = pluginById(id);
+    if (!found) throw new Error(`no plugin ${id}`);
+    return found;
+  };
+  try {
+    switch (what) {
+      case 'install': await installPlugin(value); break;
+      case 'dev': await loadDevPlugin(value); break;
+      case 'yes': case 'no': say(`asked ${JSON.stringify(plugins.ask?.kind ?? null)}`); answerPluginAsk(what === 'yes'); return;
+      case 'on': case 'off': await setPluginEnabled(record(), what === 'on'); break;
+      case 'remove': await removePlugin(record()); break;
+      case 'level': await setPluginLevel(record(value.split('/')[0]), value.endsWith('/process') ? 'process' : 'vm'); break;
+      case 'perm': await setPluginPermission(record(value.split('/')[0]), value.split('/')[1] as never, value.endsWith('/on')); break;
+      case 'revoke': await revokePluginOrigin(record(value.split('|')[0]), value.split('|')[1]); break;
+      case 'open': openPluginSection(value.split('/')[0], value.split('/')[1]); break;
+      case 'close': closePluginSection(); break;
+      case 'find': setQuery(value); break;
+      case 'press': {
+        // A dialog's controls too (the consent and link sheets: their buttons are in the footer, outside the surface).
+        const all = [...document.querySelectorAll<HTMLElement>('.plugin-surface button, .plugin-surface [role="button"], .plugin-surface [role="switch"], .plugin-surface [role="radio"], .plugin-surface [role="tab"], .slot-say button, [role="dialog"] button')];
+        const found = all.find((b) => b.textContent?.trim() === value) ?? all.find((b) => b.textContent?.includes(value));
+        found?.click();
+        if (!found) say(`press ${value}: not there, of ${all.length}`);
+        break;
+      }
+      case 'type': {
+        const field = fields()[Number(value.split('|')[0])];
+        field?.focus();
+        if (field) field.value = value.slice(value.indexOf('|') + 1);
+        field?.dispatchEvent(new Event('input', { bubbles: true }));
+        break;
+      }
+      case 'choose': {
+        const [label, option] = value.split('|');
+        const opener = document.querySelector<HTMLElement>(`.plugin-surface .choose-open[aria-label^="${label}"]`);
+        opener?.click();
+        await new Promise((r) => setTimeout(r, 300));
+        // That select's options only: another one may have an option of the same words.
+        const within = opener?.closest('.choose');
+        const found = [...(within?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].find((b) => b.textContent?.includes(option));
+        found?.click();
+        if (!found) say(`choose ${value}: not there`);
+        break;
+      }
+      case 'enter': fields()[Number(value)]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); break;
+      case 'card': await openPluginRef(value); break;
+      case 'track': {
+        const [kind, id] = value.split('/');
+        const list = kind === 'audio' ? player.audioTracks : player.subTracks;
+        selectTrack(kind === 'audio' ? 'audio' : 'sub', id === 'no' ? null : (list.find((t) => String(t.id) === id) ?? null));
+        break;
+      }
+      case 'plog': await logRefusals(value); for (const line of pluginLog(value).split('\n')) say(`plog ${line}`); return;
+      case 'start': await backToStart(); break;
+      case 'quit': say('quit'); void closeWindow(); return;
+      case 'gap':
+        say(`gap thread ${worst.timer.toFixed(1)} ms, frame ${worst.frame.toFixed(1)} ms, frames ${worst.frames}`);
+        Object.assign(worst, { timer: 0, frame: 0, frames: 0 });
+        if (!worst.watching) watchGaps();
+        return;
+      case 'scroll': {
+        const page = scrollerOfPage();
+        if (!page) return say('scroll: no page');
+        const from = performance.now();
+        const gaps: number[] = [];
+        let before = from;
+        const step = () => {
+          const now = performance.now();
+          gaps.push(now - before);
+          before = now;
+          page.scrollTop += 24;
+          if (now - from < Number(value)) return void requestAnimationFrame(step);
+          gaps.sort((a, b) => a - b);
+          const q = (p: number) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * p))].toFixed(1);
+          say(`scroll ${gaps.length} frames to ${Math.round(page.scrollTop)} of ${page.scrollHeight}, p50 ${q(0.5)} p95 ${q(0.95)} p99 ${q(0.99)} max ${q(1)}`);
+        };
+        requestAnimationFrame(step);
+        return;
+      }
+      case 'where': {
+        const page = scrollerOfPage();
+        if (!page) return say('where: no page');
+        const strip = document.querySelector<HTMLElement>('.ps-whose');
+        const box = strip?.getBoundingClientRect();
+        const cards = [...document.querySelectorAll<HTMLElement>('.plugin-surface [data-at]')].map((c) => Number(c.dataset.at));
+        const title = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+        const top = page.getBoundingClientRect().top;
+        say(
+          `where ${Math.round(page.scrollTop)} of ${page.scrollHeight - page.clientHeight}, strip ${JSON.stringify(title(strip))} at ${box ? `${Math.round(box.top)}..${Math.round(box.bottom)}` : '-'} over ${Math.round(top)}, ` +
+            `cards ${cards.length} ${Math.min(...cards)}..${Math.max(...cards)}, keyboard ${title(document.activeElement?.closest('[data-at]')) || '-'}`,
+        );
+        return;
+      }
+      case 'focus': {
+        const card = [...document.querySelectorAll<HTMLElement>('.plugin-surface [data-at]')].find((c) => c.textContent?.includes(value));
+        (card?.matches('button') ? card : card?.querySelector<HTMLElement>('button'))?.focus();
+        if (!card) say(`focus ${value}: not there`);
+        return;
+      }
+      case 'key': document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: value, code: value, bubbles: true, cancelable: true })); return;
+      case 'report': {
+        await setDebugLog(true);
+        for (const line of JSON.stringify(await buildReport(), null, 1).split(/\n|\\n/)) console.log(`[report] ${line}`);
+        return;
+      }
+      case 'reload': say('reload'); location.reload(); return;
+      case 'sid': say(`mpv sid ${await getProperty('sid', 'string').catch((e) => `failed ${e}`)}`); return;
+      case 'log': break;
+      default: say(`unknown step ${what}`); return;
+    }
+  } catch (e) {
+    say(`${what} failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  if (plugins.error) say(`error ${plugins.error}`);
+  const { shown, open } = pluginSection;
+  const film = pluginSourceOf(player.filePath);
+  const list = plugins.list.map((p) => {
+    const state = plugins.states[p.manifest.id];
+    return `${p.manifest.id}@${p.manifest.version}:${p.problem ? `broken(${p.problem})` : p.on ? 'on' : 'off'}:${p.level}:${state?.phase === 'failed' ? `failed(${state.end.reason} ${state.end.detail})` : (state?.phase ?? '-')}:[${p.origins.join(' ')}]`;
+  });
+  const store = (key: string) => localStorage.getItem(key) ?? '';
+  const kept = Array.from({ length: localStorage.length }, (_, i) => store(localStorage.key(i) as string)).join();
+  say(
+    `${what} | list ${list.join(' ') || '-'} | ask ${plugins.ask?.kind ?? '-'} | section ${open ? `${open.plugin}/${open.section}` : '-'} title ${JSON.stringify(shown?.title ?? '')} drawn ${shown?.drawn ? 1 : 0} error ${JSON.stringify(shown?.error ?? '')} nodes ${shown?.el.querySelectorAll('*').length ?? 0} text ${JSON.stringify((shown?.el.textContent ?? '').replace(/\s+/g, ' ').slice(0, 200))}` +
+      ` | film ${film ? `${film.key} start ${film.start.pos}` : '-'} at ${player.timePos.toFixed(1)}/${player.duration.toFixed(1)} title ${JSON.stringify(player.mediaTitle ?? '')} | positions ${store('frameplayer.positions').slice(0, 300)} | address kept ${film && kept.includes(film.url) ? 'YES' : 'no'}` +
+      ` | chapters ${player.chapters.length}${player.chaptersFromService ? ' (service)' : ''} | subs ${player.subTracks.map((t) => `${t.id}${t.selected ? '*' : ''}:${t.lang ?? ''}:${t.external ? 'ext' : 'own'}`).join(' ') || '-'} | skip ${endOfFile.hint ? `${endOfFile.hint.kind} ${endOfFile.hint.start.toFixed(0)}-${endOfFile.hint.end.toFixed(0)}` : '-'} | opening ${opening.busy ? 'busy' : 'idle'} file ${player.hasFile ? 'yes' : 'no'} | osd ${JSON.stringify(osd()?.text ?? '')}`,
+  );
+}

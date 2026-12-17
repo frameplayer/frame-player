@@ -18,10 +18,14 @@
 # contract with one signature.
 name: Checks
 
+# The plugin catalog (plugins/) is checked by plugins.yml alone: an entry is data about somebody
+# else's release, and nothing in it can break the player's gates.
 on:
   push:
     branches: [main]
+    paths-ignore: ['plugins/**']
   pull_request:
+    paths-ignore: ['plugins/**']
 
 jobs:
   gates:
@@ -45,6 +49,41 @@ jobs:
       # a CSS rule whose markup went to another component. Then the unit tests.
       - name: Gates
         run: bun run gates
+
+  # Version 2's page (src-skathi/app): its own gates, which until now ran only inside a release
+  # (release-v2.yml), so a push to `v2` that broke them was found by the next release. Linux: the
+  # gates are node and bun only, and a macOS runner often sat queued until the job was cancelled.
+  # The release still runs them on macOS, and Linux's case-sensitive paths catch a miscased import.
+  page-v2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup toolchain
+        uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      # Skathi's packages come from npm at the version of the crate (src-skathi/app/package.json).
+      - name: The page's packages
+        run: (cd src-skathi/app && bun install --frozen-lockfile)
+
+      - name: The page's gates
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          ./node_modules/.bin/svelte-kit sync
+          cd src-skathi/app
+          bun run stage
+          bun run gates
+
+      - name: The plugin kit's tests
+        run: |
+          set -euo pipefail
+          cd src-skathi/plugin-kit
+          bun install --frozen-lockfile
+          bun run test
 
   services:
     runs-on: ubuntu-latest

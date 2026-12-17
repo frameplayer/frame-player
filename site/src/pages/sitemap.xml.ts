@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro'
 import { publishedReleases } from '../releases.ts'
+import { listedPlugins } from '../plugins.ts'
+import { DOCS, docPath } from '../plugin-docs.ts'
 import { LOCALE_META, alternatesOf, multilingual, type Locale } from '../i18n/index.ts'
 import { englishPages, pageIn } from '../i18n/pages.ts'
 
@@ -22,7 +24,7 @@ export const GET: APIRoute = async ({ site }) => {
   const at = (path: string): string => new URL(path, site).href
   /* Every language of a page, the English one as the default as well. */
   const links = (path: string): string => {
-    const alts = Object.entries(alternatesOf(path)) as [Locale, string][]
+    const alts = Object.entries(alternatesOf(path, { address: true })) as [Locale, string][]
     if (alts.length < 2) return ''
     const en = alts.find(([l]) => l === 'en')?.[1] ?? path
     return [
@@ -32,7 +34,7 @@ export const GET: APIRoute = async ({ site }) => {
   }
   /* `extra` is per language: a translation has an `updated` date of its own. */
   const url = (path: string, extra: (lang: Locale) => string = () => ''): string =>
-    (Object.entries(alternatesOf(path)) as [Locale, string][])
+    (Object.entries(alternatesOf(path, { address: true })) as [Locale, string][])
       .map(([l, p]) => `  <url><loc>${at(p)}</loc>${extra(l)}${links(path)}</url>`)
       .join('\n')
   const lastmod = (d: Date): string => `<lastmod>${d.toISOString().slice(0, 10)}</lastmod>`
@@ -42,11 +44,15 @@ export const GET: APIRoute = async ({ site }) => {
 ${[
   url('/'),
   url('/updates', () => (latest ? lastmod(latest.data.date) : '')),
+  url('/plugins'),
+  ...(await listedPlugins()).map((p) => url(`/plugins/${p.id}`)),
   url('/support'),
+  // In English only: `url` writes the one address each has.
+  ...DOCS.map((d) => url(docPath(d.slug))),
   ...(await Promise.all(
     pages.map(async (p) => {
       const dates = new Map<Locale, Date>()
-      for (const l of Object.keys(alternatesOf(`/${p.id}`)) as Locale[]) dates.set(l, (await pageIn(l, p.id))!.data.updated)
+      for (const l of Object.keys(alternatesOf(`/${p.id}`, { address: true })) as Locale[]) dates.set(l, (await pageIn(l, p.id))!.data.updated)
       return url(`/${p.id}`, (l) => lastmod(dates.get(l) ?? p.data.updated))
     }),
   )),

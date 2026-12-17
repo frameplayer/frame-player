@@ -11,6 +11,7 @@ bun install
 bun run dev        # http://localhost:4321
 bun run build      # → dist/
 bun run typecheck  # astro check
+bun run shaders    # rebuild the v2 sun for WebGPU and WebGL 2
 bun run og         # re-render public/og.png and the touch icon (needs Chrome)
 ```
 
@@ -89,7 +90,7 @@ test` (Node's own runner) holds the choice and the rewrite.
 when `latest.json` has a `windows-aarch64` key — a release without that build
 gets no link, and the address itself falls back to the release page. Windows on
 ARM reports x64 in its user agent, so the Windows buttons stay x64 in the HTML
-and the head script (`Page.astro`) swaps their address to `data-arm` only when
+and the head script (`components/Head.astro`) swaps their address to `data-arm` only when
 Chromium's `getHighEntropyValues(['architecture'])` answers `arm`: the text
 does not change, so the late answer moves nothing. Firefox does not answer at
 all, which is why the "Windows on ARM" link always stands in the download
@@ -102,7 +103,7 @@ lights with the name and mark on the right, or the player's Windows bar — mark
 and name on the left, its own minimize / fullscreen / close in the corner
 (`mocks/Caption.astro`, after `TopBar.svelte`). The same goes for the pointer
 and, in the mini player's desktop, the Dock against the taskbar. Both drawings
-are in the HTML, marked `.os-mac` and `.os-win`; the head script in `Page.astro`
+are in the HTML, marked `.os-mac` and `.os-win`; the head script in `Head.astro`
 sets `data-os` before the first paint and base.css hides the other one, so
 nothing swaps in view. Without JS, or on anything that is neither, the Mac
 drawing stands. The pointing hand is the Mac's in both.
@@ -212,7 +213,7 @@ and nothing else. Chinese ships no font at all: its Han characters come from
 the system (PingFang SC, Microsoft YaHei, Noto Sans CJK — the stack is
 `:root:lang(zh)` in `base.css`), with Chinese quotes and the ellipsis taken
 from the same face through `local()`, as the application does. The preload in
-`Page.astro` follows the language too. A new string in a mock is checked
+`components/Head.astro` follows the language too. A new string in a mock is checked
 against the ranges in `player.css`; a character outside them falls back to
 Onest rather than to a missing glyph.
 
@@ -302,6 +303,37 @@ installers exist. Beside the page are its Markdown twin (`/updates.md`) and an
 Atom feed of the last twenty (`/updates.xml`). A push that edits `changelog/`
 redeploys the site, so a note corrected after its release is corrected here too.
 
+## Plugin documentation
+
+`/plugins/docs` is the documentation for plugin authors, and it is not written for the site: its pages are the
+kit's own Markdown files (`src-skathi/plugin-kit/docs/*.md`, `REFERENCE.md`, `AGENTS.md`) and the catalog's
+policy (`plugins/README.md`), read where they are as `changelog/` is. The same text is what GitHub shows in the
+repository and what the package carries, so there is no copy to fall behind. `src/plugin-docs.ts` says which file
+is which page, with each page's place in the sidebar and its description; a new page is a file there and a line
+here. The files carry no frontmatter, so they read on GitHub as they always did.
+
+Astro renders them like any Markdown, and `src/plugin-docs-rehype.ts` fits them to the site, for those files
+only: a relative link goes to the page it names or to the file on GitHub (resolved from the file's own address
+there, so `../../issues/new` still opens an issue), the `# title` gives way to the layout's, and a table scrolls in
+its own box. `layouts/Docs.astro` is the page: a sidebar with a search over every page's titles and headings
+(`/` to reach it), the headings of the page on the right, "Previous" and "Next", a copy button on every block of
+code, "Copy page" (the Markdown twin) and a menu to read it as Markdown or open it in an assistant. It is in
+English only, as the kit is, so its chrome is in `plugin-docs.ts` rather than in the dictionaries.
+
+It wears version 2's frame (`styles/v2-frame.css`: the dark tokens, the floating nav, the footer) and none of
+the landing page's sheets: `Docs.astro` is its own document around `components/Head.astro` rather than a
+`Page.astro`, which keeps the player's mocks and the home page's sections out of every page of it. Following the
+sidebar is an ordinary page load that the browser hides: the pages prefetch each other while the pointer rests on
+a link (speculation rules), and a cross-document view transition crossfades the article while the nav and the
+sidebar stand still. The prefetch is Chromium's, the transition Chromium's and Safari's; elsewhere it is the same
+load, unhidden.
+
+For an agent, each page has its twin at its address plus `.md`, `/plugins/docs/llms-full.txt` is all of them in
+one file, `/llms.txt` lists them in every language, and `/.well-known/agent-skills/index.json` offers the kit's
+`AGENTS.md` as an agent skill (`src/agent-skill.ts`). The Site workflow runs on a change to any of those files.
+Content collections are cached in `.astro/`: after a change to the rehype plugin, `rm -rf .astro` before
+`bun run dev`.
+
 ## What an agent reads
 
 Every guide is also built as Markdown, at its own address plus `.md`
@@ -370,6 +402,8 @@ Addresses have no trailing slash and no extension: the build writes
 | `src/content/pages/` | The guide pages, one MDX file each — see above |
 | `src/i18n/` | The languages: which there are and which are out (`locales.ts`, pure — the worker imports it), the dictionaries (`en.ts` defines the keys), and `useLocale`/`rich`/`T.astro` — see "Languages" above |
 | `src/views/` | The home page, `/updates` and the 404, each drawn once for every language: `src/pages/index.astro` and `src/pages/[lang]/index.astro` are both one line that renders `Home.astro`, and so on |
+| `src/views/V2.astro`, `src/components/v2/`, `src/scripts/v2/` | Version 2's landing page, `/v2`: dark only, out of the index until it is announced. Its mocks' labels are version 2's own, held to a table of them in `src/i18n/app-v2.ts` |
+| `src/views/Plugins.astro`, `src/views/Plugin.astro`, `src/plugins.ts` | The plugin catalog, `/plugins` and `/plugins/<id>`, in version 2's look: one page per `plugins/<id>.json` at the root of the repository, and an empty catalog while that folder is missing. Permissions are named in the words of the player's consent sheet (`src/i18n/app-v2.ts`); the Markdown twins are `src/plugins-md.ts` |
 | `src/views/NotFound.astro` | Every missing address: the path the reader asked for, drawn as a file the player failed to open, over a test card. `noindex`, no canonical |
 | `src/components/` | One file per section; `mocks/` holds the interface mocks the sections and the guides share — the player window, the title bar every other window carries, and one per section, `prose/` what a guide can use in its text. Each mock is the application's own surface rebuilt in HTML — the control row, the cast panel and the start screen carry the measurements and the glyphs from `src/lib/components/` rather than a screenshot |
 | `src/scripts/` | `theme.ts` (system/light/dark, two switches, one state), `lang.ts` (the language choice and the hint), `nav.ts` (the header's backdrop, driven by an observer on a 1 px marker rather than a scroll handler), `motion.ts` (`--p` from 0 to 1 per scene, once, when the section is properly in view) |
@@ -424,3 +458,106 @@ one, and the start screen shows four **different** films.
 [`docs/footage-prompts.md`](docs/footage-prompts.md) is how a new set gets made
 — the prompts, which slot wants what, and the finding about `--sref random`
 that decides whether the frames come back as photographs or as illustrations.
+
+## The star on the version 2 page
+
+The hero, set-up demo and footer share a live sun. Its source is
+[`src/shaders/star.slang`](src/shaders/star.slang), adapted from the
+[Skathi shader collection at `420898d`](https://github.com/argon-chat/skathi-shader-collections/blob/420898d/src/shaders/star.slang)
+(MIT, Copyright (c) 2026 Argon Inc.). It includes the landing page's
+palette, ignition, halo, visibility culling and adjustable quality settings.
+
+**Building the shaders.** `dev`, `build` and `typecheck` run `bun run shaders`.
+Run it again after editing the Slang file while the dev server is running.
+The pinned `@skathi-native/cli` supplies the imports and resolves redslangc.
+On first use it downloads the platform release, verifies its SHA-256 and
+caches it. Set `SK_REDSLANGC` to an existing executable to override that
+choice, or `SK_HOST_OFFLINE=1` to require a local compiler.
+
+[`tools/star-shaders.ts`](tools/star-shaders.ts) builds two WGSL modules from
+the same Slang source and checks that their entry points, bindings and
+uniform layouts agree. The mixed-precision variant uses `half` for the
+weights of simplex noise and some color products. Positions, time, field
+derivatives and ray integration retain full precision.
+The tool also compiles each entry point separately for `naga-wasm`,
+which writes GLSL ES 3.00 with combined samplers for WebGL 2. The generated
+modules in `src/scripts/v2/generated/` are ignored by Git.
+
+**Selecting a renderer.** [`star-mount.ts`](src/scripts/v2/star-mount.ts)
+checks for a secure context, an adapter with the required features, a device
+and a WebGPU canvas before fetching WGSL. The current shader needs only core
+WebGPU capabilities, including filterable and blendable `rgba16float` targets.
+Devices with `shader-f16` load the mixed-precision module. Other devices
+and devices that fail to compile that variant load the `f32` module.
+All three canvases share the device and nine base pipelines.
+
+**HDR output.** When `(dynamic-range: high)` matches, WebGPU builds one
+additional display pipeline on demand. The canvas uses it only if
+`getConfiguration()` confirms `rgba16float` and `extended` tone mapping.
+The shader uses scene luminance to lift highlights above SDR white, with
+up to 4× gain in linear light. The canvas stays in sRGB. Moving the window
+between displays can switch the final pass without restarting the animation.
+WebGL and browsers without extended output keep the SDR transform.
+
+If WebGPU is unavailable, shader creation fails or the device is lost, the
+page loads the GLSL shaders for WebGL 2 with `EXT_color_buffer_float`.
+A canvas already bound to WebGPU is replaced so WebGL can get a fresh context.
+The lens and seek preview take their source from each frame. If WebGL 2 or
+float targets are unavailable, the simpler [sun](src/scripts/v2/sun.ts) can
+still run on WebGL 1 or 2. Without either API the page uses its CSS fallback.
+
+**Frame cost and quality.** Each canvas adapts independently. The animated
+footer starts at step 3 when GPU timing is available, while only the faint
+upper sky is visible. Other canvases start at step 1. The steps in
+[`star.ts`](src/scripts/v2/star.ts) preserve the fine surface noise and
+eruptions throughout. The footer targets one pixel per device pixel up to
+three megapixels. The percentages below apply after that cap.
+
+| Step | Width and height | Strands per region | Corona samples |
+|---|---|---|---|
+| 0 | 100% | 96 | 20 |
+| 1 | 100% | 96 | 12 |
+| 2 | 100% | 64 | 10 |
+| 3 | 85% | 48 | 8 |
+| 4 | 72% | 32 | 6 |
+
+The CPU computes the axes and strength of the twelve active regions once
+per frame for both shader backends. The two samples nearest the tangent
+point define the fine magnetic loops. The disc pass evaluates those at
+the full drawing-buffer resolution. The remaining samples contribute
+to the diffuse corona at a lower resolution. All layers update each frame.
+
+WebGPU measures a displayed frame with `timestamp-query` and WebGL 2 uses
+`EXT_disjoint_timer_query_webgl2` when available. Both read results
+asynchronously. The GPU budget is 10 ms per frame.
+A median over budget across three samples lowers quality. A median under
+30% of the budget allows an increase, with a 15-second cooldown after a
+decrease. WebGPU keeps at most two frames in flight per canvas.
+
+[`sun-loop.ts`](src/scripts/v2/sun-loop.ts) also watches for repeated late
+frames, including on devices without timers and on the simpler sun. Slow
+frames only affect quality. The renderer changes only if an API or shader
+is unavailable or fails.
+
+On the canvas, `data-level` shows the step and `data-probe` shows the last
+GPU median in milliseconds when available. `data-kind` identifies the shader
+(`star` or `plain`), and `data-backend` identifies the API (`webgpu`, `webgl2`
+or `webgl`). On WebGPU, `data-precision` identifies the loaded variant
+(`f16` or `f32`) and `data-range` shows the configured output (`hdr` or `sdr`).
+
+**Earlier WebGL 2 measurements.** In Chrome and Safari on an Apple M3 Max
+at 2×, frames drawn back to back took 2.5–3.2 ms in the hero at step 1
+(4.2–5.3 at step 0), 2.0–3.5 in the set-up demo and 3.4–4.6 in the footer.
+On a GeForce RTX 5080 under Edge (D3D11) the hero took 0.4–0.7 ms at step 1.
+The initial shader build took 30–50 ms on the Mac and about two seconds
+under D3D11. The hero's kindling waits for the first frame.
+
+Each place sets its star's speed and where it starts (`SunOptions` in
+`sun.ts`): `pace` is the star's clock against the wall's (two thirds in the
+hero, half in the set-up demo and the footer), `turn` the rotation it begins
+from, which in the demo keeps a white-hot region from lying under the time and
+the volume.
+
+All three stars target 30 frames per second at every quality level.
+Animation stops off screen and in a hidden tab. With
+`prefers-reduced-motion`, each canvas draws a still.

@@ -1,0 +1,13 @@
+os,player,version,clip,secs_until_storyboard_done,extra_core_seconds,peak_cpu_pct,steady_cpu_pct_after,note
+mac,Frame Player 2,2.0.0-beta.94,1080p-h264,42,42,160,32,
+mac,Frame Player 2,2.0.0-beta.94,2160p-hevc-sdr,114,181,221,32,
+mac,Frame Player 2,2.0.0-beta.94,2160p-hevc-hdr10,120,195,260,33,
+mac,Frame Player,1.53.1,1080p-h264,,,,34,not captured: storyboard already cached
+mac,Frame Player,1.53.1,2160p-hevc-sdr,98,160,224,34,
+mac,Frame Player,1.53.1,2160p-hevc-hdr10,,,,36,not captured: storyboard already cached
+win,Frame Player 2,2.0.0-beta.94,1080p-h264,20,22,229,11.0,
+win,Frame Player 2,2.0.0-beta.94,2160p-hevc-sdr,79,144,224,3.1,
+win,Frame Player 2,2.0.0-beta.94,2160p-hevc-hdr10,84,165,237,3.9,
+win,Frame Player,1.52.0,1080p-h264,20,33,253,7.8,
+win,Frame Player,1.52.0,2160p-hevc-sdr,79,151,251,10.1,
+win,Frame Player,1.52.0,2160p-hevc-hdr10,84,167,266,6.2,

@@ -1,7 +1,7 @@
 # The announcement feed, format 1
 
-One signed file tells every installed player — version 1 and, later, Frame
-Player 2 — what to announce, to whom, where and when. It is the contract both
+One signed file tells every installed player — version 1 and Frame Player 2 —
+what to announce, to whom, where and when. It is the contract both
 players and the publishing tools keep, and the only one: the schema
 (`feed.schema.json`), the limits (`limits.json`), the public keys (`keys.json`)
 and the test vectors (`vectors/`) are read by the Rust tests, the TypeScript
@@ -139,12 +139,12 @@ draws what it gets (it cuts nothing, it was checked before signing).
 
 ## When a player shows nothing
 
-Whatever the feed says, version 1 draws no announcement surface:
+Whatever the feed says, neither player draws an announcement surface:
 
 - with the setting "News and invitations" off — and then it makes **no request**;
 - at a start with a file, in fullscreen, in the mini player, while casting, in
   a watch-together room;
-- on the very first start of the app.
+- on the very first start of the app (version 2: a launch that opens onboarding).
 
 The automatic one (`show.auto`) shows once per `times` and never while the
 viewer is doing something else on screen; a dismissed entry keeps only its

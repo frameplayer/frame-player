@@ -19,6 +19,21 @@ paths:
   - "src-tauri/src/window_*.rs"
   - "src-tauri/src/macos_*.rs"
   - "src-tauri/src/power.rs"
+  - "src-skathi/src/power.rs"
+  - "src-skathi/app/src/routes/+page.svelte"
+  - "src-skathi/app/src/lib/chrome.svelte.ts"
+  - "src-skathi/app/src/lib/window-*.ts"
+  - "src-skathi/app/src/lib/window-prefs.svelte.ts"
+  - "src-skathi/app/src/lib/curtain.svelte.ts"
+  - "src-skathi/app/src/lib/start-screen.svelte.ts"
+  - "src-skathi/app/src/lib/title.svelte.ts"
+  - "src-skathi/app/src/lib/boot.ts"
+  - "src-skathi/app/src/lib/app-menu.ts"
+  - "src-skathi/app/src/lib/activation.ts"
+  - "src-skathi/app/src/lib/components/TopBar.svelte"
+  - "src-skathi/app/src/lib/components/Curtain.svelte"
+  - "src-skathi/app/src/lib/components/ResizeEdges.svelte"
+  - "src-skathi/app/src/lib/components/MiniButton.svelte"
 ---
 
 # window — the short form
@@ -29,6 +44,8 @@ by itself when a file it covers is opened with Read/Edit/Write — not when one 
 Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
+
+**Two generations.** The page side — the chrome, the idle and cursor rules, the mini player, the start screen and the title — holds for both. The transparent window, the veil window, the macOS title bar and everything in `src-tauri/src/` are version 1's; version 2's window is Skathi's and its host's (`v2-host.md`, `src-skathi/KNOWN-ISSUES.md`). The one Rust file of this chapter that both have is `power.rs` (on battery or not): version 2's is its own copy, `src-skathi/src/power.rs`, and a fix to it is made in both. The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
 
 ## Modules
 
@@ -69,6 +86,7 @@ Each line is the rule; the chapter it links to is the whole of it.
 - **Hiding the cursor must trail the native button hide, never race it — and a timer is not a way to trail anything.** `set_buttons_visible` asks AppKit for a title-bar relayout, which resets the window's cursor rectangles and puts the arrow back; the flat margin that used to cover the IPC, the main-thread hop and the relayout is now a … → [window](../../docs/rules/window.md)
 - **Hiding the cursor on idle has exactly one exception, and it is a corner, not a band.** `.player.nocursor` applies in windowed mode too — there is no fullscreen condition. The corner is a latch on the last mousemove, and only the native side can … → [window](../../docs/rules/window.md)
 - **The chrome's hover flags are edge-triggered, so each one needs a way back.** `oscHover`, `barHover` and `chipHover` hold the bars up under a resting pointer, and one lost `mouseleave` pins the interface on screen for the rest of the session — which is why `pokeUi` … → [window](../../docs/rules/window.md)
+- **The controls go at once when the pointer leaves (version 2 only).** The root's `mouseleave`, or in fullscreen a pointer pushed against the left or right edge, ends the hide delay after `LEAVE_GRACE_MS` (150 ms): `PointerAway` in `src-skathi/app/src/lib/pointer-leave.ts`, pure and tested, wired in `chrome.svelte.ts` (`leaveEffect`, `alongEdge`). It only sets `uiVisible` false and clears the hover flags, so everything that holds `chrome.idle` still holds. Only `mouseenter` calls a leave off, not a move: the frame's last move is reported *after* the leave. A held button, a finger, a window of our own and the macOS window buttons leave it to the ordinary delay. → [window](../../docs/rules/window.md)
 - **Coming back to the window counts as a mouse move.** A space switch or an activation makes AppKit put the arrow back without sending a mousemove, and nothing re-applies `cursor: none` until the mouse is touched — so `wakeEffect` … → [window](../../docs/rules/window.md)
 - **The click that brings the window forward is not a command, and the window takes it anyway.** `acceptFirstMouse: true`, or an inactive window cannot be dragged (every drag goes through the webview) and a double click on it lands as a pause; `ActivationGate` then swallows the picture's click for the system's double-click interval after activation, so that click pauses nothing and the double click still reaches fullscreen. macOS only. What the click does at all is the `videoClick` pill (both / fullscreen only / pause only). → [window](../../docs/rules/window.md)
 - **Whether the chrome hides is the viewer's setting (`always`/`fullscreen`/`never`), and it is a term of `chrome.idle`, not a gate in front of the bars** — so the traffic lights follow it for free; the mini player counts as fullscreen. The cursor is a second setting reading `pointerIdle` (the idle *before* that setting), so it can go while a pinned bar stays — but never from over a bar, a dialog or a held seekbar. → [window](../../docs/rules/window.md)

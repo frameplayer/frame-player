@@ -1,0 +1,369 @@
+<script lang="ts">
+  /// One tag of the schema as the player draws it. The simple ones are here; a tag with a state or a
+  /// geometry of its own is a component beside this one.
+  import Parts from '$lib/components/Parts.svelte';
+  import { spin } from '$lib/loop';
+  import Cards from './Cards.svelte';
+  import Choose from './Choose.svelte';
+  import Code from './Code.svelte';
+  import Field from './Field.svelte';
+  import { Glyph, iconOf } from './glyph';
+  import Self from './Node.svelte';
+  import Picture from './Picture.svelte';
+  import type { TagProps } from './schema';
+  import Shelf from './Shelf.svelte';
+  import type { Surface } from './surface.svelte';
+  import { textOf, type UiNode } from './tree.svelte';
+
+  let { node, surface }: { node: UiNode; surface: Surface } = $props();
+
+  const RATIO = { poster: '2 / 3', wide: '16 / 9', square: '1 / 1' } as const;
+  const IMAGE_WIDTH = { s: 120, m: 240, l: 400, full: '100%' } as const;
+  const GAPS = { none: 0, s: 8, m: 16, l: 28 } as const;
+  const ACROSS = { stretch: 'stretch', start: 'flex-start', center: 'center', end: 'flex-end' } as const;
+  const ALONG = { start: 'flex-start', center: 'center', end: 'flex-end', between: 'space-between' } as const;
+  const TONE = { normal: '--fg', muted: '--fg2', faint: '--fg3', ok: '--ok', warn: '--warn', error: '--error' } as const;
+  const TEXT = { s: '12.5px/17px', m: '14px/20px', l: '16px/23px' } as const;
+  const HEAD = { 1: '22px/28px', 2: '16px/22px', 3: '14px/20px' } as const;
+
+  /// `size/line` as two declarations: the shorthand would set the family as well.
+  const letters = (of: string) => `font-size: ${of.split('/')[0]}; line-height: ${of.split('/')[1]}`;
+  const flex = (gap: keyof typeof GAPS, across: keyof typeof ACROSS) => `gap: ${GAPS[gap]}px; align-items: ${ACROSS[across]}`;
+
+  const BUTTON = { normal: 'btn-fill', primary: 'primary', quiet: 'btn-quiet', danger: 'btn-danger' } as const;
+
+  function press() {
+    surface.fire(node, 'press');
+    if (node.props.submit === true) surface.submit(node);
+  }
+</script>
+
+{#snippet children()}{#each node.kids as kid (kid.id)}<Self node={kid} {surface} />{/each}{/snippet}
+
+{#snippet ring(size: number)}
+  <span class="spinner-ring pring" style="width: {size}px; height: {size}px" {@attach spin}></span>
+{/snippet}
+
+{#if node.tag === 'fp-stack'}
+  {@const p = node.props as TagProps<'fp-stack'>}
+  <div class="pstack" class:narrow={p.narrow} class:grow={p.grow} style={flex(p.gap ?? 'm', p.align ?? 'stretch')}>{@render children()}</div>
+{:else if node.tag === 'fp-row'}
+  {@const p = node.props as TagProps<'fp-row'>}
+  <div class="prow" style="{flex(p.gap ?? 'm', p.align ?? 'center')}; justify-content: {ALONG[p.justify ?? 'start']}">{@render children()}</div>
+{:else if node.tag === 'fp-text'}
+  {@const p = node.props as TagProps<'fp-text'>}
+  <p
+    class="ptext"
+    class:strong={p.strong}
+    class:grow={p.grow}
+    class:cut={p.lines !== undefined}
+    style="color: var({TONE[p.tone ?? 'normal']}); {letters(TEXT[p.size ?? 'm'])}{p.lines === undefined ? '' : `; -webkit-line-clamp: ${p.lines}`}"
+  >{textOf(node)}</p>
+{:else if node.tag === 'fp-heading'}
+  {@const p = node.props as TagProps<'fp-heading'>}
+  {@const level = (p.level ?? 2) as 1 | 2 | 3}
+  <svelte:element this={`h${level + 1}`} class="phead" class:grow={p.grow} style={letters(HEAD[level])}>{textOf(node)}</svelte:element>
+{:else if node.tag === 'fp-button'}
+  {@const p = node.props as TagProps<'fp-button'>}
+  {@const words = textOf(node)}
+  {@const icon = iconOf(p.icon)}
+  <button
+    class={words ? BUTTON[p.kind ?? 'normal'] : 'iconbtn'}
+    class:pbutton={words !== ''}
+    disabled={p.disabled || p.busy}
+    aria-busy={p.busy}
+    aria-label={p.label || undefined}
+    data-tip={words ? undefined : p.label}
+    onclick={press}
+  >
+    {#if p.busy}{@render ring(16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
+    {#if words}<span class="pbutton-text">{words}</span>{/if}
+  </button>
+{:else if node.tag === 'fp-input'}
+  <Field {node} {surface} />
+{:else if node.tag === 'fp-select'}
+  <Choose {node} {surface} />
+{:else if node.tag === 'fp-tabs'}
+  <div class="pstack">
+    <Choose {node} {surface} />
+    {@render children()}
+  </div>
+{:else if node.tag === 'fp-switch'}
+  {@const p = node.props as TagProps<'fp-switch'>}
+  {@const on = node.owned?.value === true}
+  <div class="row-toggle">
+    <div class="row-text">
+      <div class="setting-label">{p.label ?? ''}</div>
+      {#if p.hint}<div class="setting-hint">{p.hint}</div>{/if}
+    </div>
+    <button
+      class="switch"
+      class:on
+      role="switch"
+      aria-checked={on}
+      aria-label={p.label}
+      disabled={p.disabled}
+      onclick={() => node.owned?.edit(!on)}
+    ><span class="switch-knob"></span></button>
+  </div>
+{:else if node.tag === 'fp-image'}
+  {@const p = node.props as TagProps<'fp-image'>}
+  <Picture src={surface.pictureAt(p.src)} alt={p.alt} width={IMAGE_WIDTH[p.size ?? 'm']} ratio={RATIO[p.shape ?? 'wide']} />
+{:else if node.tag === 'fp-progress'}
+  {@const p = node.props as TagProps<'fp-progress'>}
+  <div class="pprogress">
+    {#if p.label}<div class="pprogress-label">{p.label}</div>{/if}
+    <div class="pbar" role="progressbar" aria-label={p.label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round((p.value ?? 0) * 100)}>
+      <span style="width: {(p.value ?? 0) * 100}%"></span>
+    </div>
+  </div>
+{:else if node.tag === 'fp-spinner'}
+  {@const p = node.props as TagProps<'fp-spinner'>}
+  <div class="pspinner" role="status">{@render ring(18)}{#if p.label}<span>{p.label}</span>{/if}</div>
+{:else if node.tag === 'fp-divider'}
+  <div class="pdivider" role="separator"></div>
+{:else if node.tag === 'fp-code'}
+  <Code {node} />
+{:else if node.tag === 'fp-shelf'}
+  <Shelf {node} {surface} />
+{:else if node.tag === 'fp-grid' || node.tag === 'fp-list'}
+  <Cards {node} {surface} />
+{:else if node.tag === 'fp-detail'}
+  {@const p = node.props as TagProps<'fp-detail'>}
+  <article class="pdetail">
+    {#if p.back}
+      <button class="btn-quiet pback" onclick={() => surface.fire(node, 'back')}>
+        <Glyph name="back" size={16} /><span class="pbutton-text">{p.back}</span>
+      </button>
+    {/if}
+    <div class="pdetail-head">
+      {#if p.image}
+        <Picture src={surface.pictureAt(p.image)} width={p.shape === 'wide' ? 228 : 150} ratio={RATIO[p.shape ?? 'poster']} />
+      {/if}
+      <div class="pdetail-words">
+        <h2 class="phead" style={letters(HEAD[1])}>{p.title ?? ''}</h2>
+        {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
+        {#if p.facts?.length}<div class="pdetail-sub"><Parts line={p.facts} wrap /></div>{/if}
+        {#if p.text}<p class="ptext">{p.text}</p>{/if}
+      </div>
+    </div>
+    {@render children()}
+  </article>
+{:else if node.tag === 'fp-form'}
+  {@const p = node.props as TagProps<'fp-form'>}
+  <div class="pstack" role="form" aria-label={p.label} aria-busy={p.busy}>
+    {@render children()}
+    {#if p.error}<div class="link-error pform-error" role="alert">{p.error}</div>{/if}
+  </div>
+{:else if node.tag === 'fp-message'}
+  {@const p = node.props as TagProps<'fp-message'>}
+  {@const icon = iconOf(p.icon) ?? (p.kind === 'warn' || p.kind === 'error' ? 'warn' : null)}
+  <div class="pmessage" role={p.kind === 'error' ? 'alert' : 'status'}>
+    {#if icon}<span class="pmessage-icon kind-{p.kind ?? 'info'}"><Glyph name={icon} size={26} /></span>{/if}
+    <div class="phead" style={letters(HEAD[2])}>{p.title ?? ''}</div>
+    {#if p.text}<p class="ptext">{p.text}</p>{/if}
+    {#if node.kids.length}<div class="prow pmessage-acts">{@render children()}</div>{/if}
+  </div>
+{/if}
+
+<style>
+  .pstack,
+  .prow {
+    display: flex;
+    min-width: 0;
+  }
+
+  .pstack {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .pstack.narrow {
+    width: 100%;
+    max-width: 440px;
+  }
+
+  .prow {
+    flex-wrap: wrap;
+  }
+
+  /* What takes the rest of a row: a button beside a long line rather than under it, until less than a
+     short line is left. Only a row's child grows; elsewhere it is what it was. */
+  :global(.prow) > .grow {
+    flex: 1 1 240px;
+    max-width: none;
+  }
+
+  .ptext {
+    min-width: 0;
+    max-width: 70ch;
+    margin: 0;
+    color: var(--fg2);
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+
+  .ptext.cut {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+  }
+
+  .ptext.strong {
+    font-weight: 500;
+  }
+
+  .phead {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .pbutton,
+  .pback {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 100%;
+  }
+
+  .pbutton-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pback {
+    align-self: flex-start;
+    margin-left: -12px;
+  }
+
+  .pring {
+    flex: none;
+    display: block;
+    border: 2px solid var(--line-hi);
+    border-top-color: currentColor;
+    border-radius: 50%;
+  }
+
+  .pspinner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--fg2);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .pprogress {
+    width: 100%;
+  }
+
+  .pprogress-label {
+    margin-bottom: 6px;
+    color: var(--fg2);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .pbar {
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--fill);
+  }
+
+  .pbar span {
+    display: block;
+    height: 100%;
+    background: var(--accent-rest);
+  }
+
+  .pdivider {
+    align-self: stretch;
+    flex: none;
+    min-width: 1px;
+    height: 1px;
+    background: var(--line);
+  }
+
+  /* Alone on a line of a row, or it would be a dot in it. */
+  :global(.prow) > .pdivider {
+    flex-basis: 100%;
+  }
+
+  .pdetail {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  .pdetail-head {
+    display: flex;
+    gap: 20px;
+  }
+
+  .pdetail-words {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pdetail-words .ptext {
+    margin-top: 6px;
+  }
+
+  .pdetail-sub {
+    color: var(--fg3);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .pform-error {
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .pmessage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 40px 16px;
+    text-align: center;
+  }
+
+  .pmessage .ptext {
+    max-width: 440px;
+  }
+
+  .pmessage-icon {
+    color: var(--fg3);
+  }
+
+  .pmessage-icon.kind-warn {
+    color: var(--warn);
+  }
+
+  .pmessage-icon.kind-error {
+    color: var(--error);
+  }
+
+  .pmessage-acts {
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+</style>

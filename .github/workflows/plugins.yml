@@ -1,0 +1,109 @@
+# The plugin catalog's check (plugins/README.md), and nothing else: a pull request that touches
+# plugins/ runs this and not the player's gates, and the player's workflows ignore plugins/**.
+#
+# What a pull request here brings is somebody else's code, so this runs on `pull_request` (never
+# `pull_request_target`): the token reads and nothing more, and no secret is in reach. The author's
+# sources go through the kit's bundler and their dependencies install with no install scripts
+# (check.mjs). The tools that judge an entry are the base branch's, not the pull request's, and they
+# run in a job where nothing of the pull request's has run before them: the pull request's own tool
+# tests are a job of their own (`tools`), since a step can change what every later step of its job
+# runs (`GITHUB_PATH`, `GITHUB_ENV`, files outside the checkout). A pull request can still rewrite
+# this file or the tools, which is why a change under .github/ or plugins/tools/ is read by a person
+# as a change to the check. The comment is posted by plugins-comment.yml, which never checks out the
+# pull request.
+name: Plugin catalog
+
+on:
+  pull_request:
+    # `edited`: the description carries `Listing: #N`. plugins-approval.yml re-runs this when the
+    # issue's approval changes.
+    types: [opened, synchronize, reopened, edited]
+    paths: ['plugins/**', 'src-skathi/plugin-kit/**', '.github/workflows/plugins*.yml']
+
+concurrency:
+  group: plugins-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  # The tools' own tests, as the pull request has them: a change to the tools is checked here. Nothing
+  # this job does reaches the judging one.
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      # The tests pack plugins with the kit (lib/build.mjs), which needs its own dependencies.
+      - name: The kit's dependencies
+        working-directory: src-skathi/plugin-kit
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: The catalog tools' tests
+        run: bun test ./plugins/tools/catalog.test.mjs
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The entry's `kit` commit and the base to diff against.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The base branch's tools judge the entries, and its toolchain runs them: this comes before
+      # anything is installed or run.
+      - name: The base branch's tools
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # Until the tools exist on the base branch (the pull request that brings them), its own.
+          if git cat-file -e "$BASE:plugins/tools/check.mjs" 2>/dev/null; then
+            git checkout "$BASE" -- plugins/tools plugins/schema .prototools
+          fi
+
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      # The kit each entry is rebuilt with is the one at its `kit` commit, on the base branch;
+      # check.mjs installs that kit's dependencies from its lockfile, frozen, with no install scripts.
+      - name: Check the entries
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          # Written by people other than the owner: passed as data, never put into the script.
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun plugins/tools/check.mjs --changed "$BASE" --comment "$RUNNER_TEMP/comment.md"
+
+      # For plugins-comment.yml, which runs with a token that can comment. Uploaded whatever the
+      # check said, so a failure is explained on the pull request too.
+      - name: Keep the comment
+        if: always()
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          [ -f "$RUNNER_TEMP/comment.md" ] && cp "$RUNNER_TEMP/comment.md" "$RUNNER_TEMP/out/comment.md"
+          printf '%s\n' "$NUMBER" > "$RUNNER_TEMP/out/number"
+          printf '%s\n' "$HEAD" > "$RUNNER_TEMP/out/head"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plugin-catalog-comment
+          path: ${{ runner.temp }}/out
+          retention-days: 3

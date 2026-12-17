@@ -2,7 +2,9 @@ import { readdir, writeFile } from 'node:fs/promises'
 import type { AstroIntegration } from 'astro'
 import { defineConfig } from 'astro/config'
 import mdx from '@astrojs/mdx'
+import { unified } from '@astrojs/markdown-remark'
 import { DOWNLOAD_PATHS, RELEASES_PAGE, release } from './src/release'
+import { rehypePluginDocs } from './src/plugin-docs-rehype'
 import { DOWNLOAD_TARGETS, type DownloadTargets } from './src/update-source'
 
 /*
@@ -85,7 +87,10 @@ function headers(): AstroIntegration {
  * request with a 404: give a new page a twin, or add it both here and to the
  * rule.
  */
-const WITHOUT_TWIN = ['404', 'ru/404', 'zh/404', 'embed', 'support', 'ru/support', 'zh/support', 'ru/updates', 'zh/updates']
+const WITHOUT_TWIN = [
+  '404', 'ru/404', 'zh/404', 'embed', 'support', 'ru/support', 'zh/support', 'ru/updates', 'zh/updates',
+  'v2', 'ru/v2', 'zh/v2', 'v2-alt', 'ru/v2-alt', 'zh/v2-alt',
+]
 
 /** Fails the build on a page with neither a twin nor a line in {@link WITHOUT_TWIN}. */
 function twins(): AstroIntegration {
@@ -153,6 +158,7 @@ function downloads(): AstroIntegration {
 
 export default defineConfig({
   output: 'static',
+  devToolbar: { enabled: false },
   site: site.origin,
   /*
     One address per page, without a trailing slash: `/torrent-streaming`, never
@@ -162,6 +168,19 @@ export default defineConfig({
   */
   trailingSlash: 'never',
   integrations: [mdx(), headers(), twins(), downloads()],
+  markdown: {
+    /*
+      The plugin documentation is the kit's Markdown, written for the repository; this makes its links and tables
+      fit the site, and leaves every other page alone (src/plugin-docs-rehype.ts). It is a rehype plugin, so the
+      pages go through unified rather than Astro's default processor, which runs none.
+    */
+    processor: unified({ rehypePlugins: [rehypePluginDocs] }),
+    /*
+      Code in both themes: the colours of each are carried as variables and prose.css picks the set the page is
+      in, so a reader who switches the theme does not keep a dark block on a white page.
+    */
+    shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
+  },
   /*
     The stylesheet is one page's worth and compresses to a few kilobytes; a
     separate request for it only delays the first paint.

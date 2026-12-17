@@ -1,0 +1,196 @@
+---
+/*
+  HDR: on a bright film the controls stay readable.
+
+  One bright frame, split down the middle, with one control bar across it.
+  The left half draws the bar the ordinary way — a thin shade and greyish
+  icons, which is what an HDR film's highlights do to an ordinary interface:
+  it melts into the picture. The right half is version 2's answer over HDR,
+  as the app draws it: its usual glass bar (the WebGL lens, lens.ts), darker
+  inside the glass only, so the picture around the bar is the same on both
+  halves, with white text and icons.
+
+  The picture is an ordinary SDR file, and the only one: swap
+  `assets/img/v2-hdr-bright.jpg` (2.4:1, 2400 × 1000, a wide film's frame) and
+  run `bun run images` to change it. It goes through the same ladder as the
+  page's other frames, so a phone does not download a 4K screen's file.
+*/
+import BarGlyph from './BarGlyph.astro'
+import Frame from '../Frame.astro'
+import { useLocale } from '../../i18n/index.ts'
+
+const { s: { v2 } } = useLocale(Astro)
+const t = v2.hdr
+const time = ['1:12:40', '2:04:15']
+/* How much darker the picture is inside version 2's glass (the lens's own uniform: inside the
+   glass and nowhere else). */
+const DARK = 0.45
+---
+
+<section class="v2-sec" id="hdr">
+  <div class="wrap">
+    <div class="v2-split">
+      <h2>{t.title}</h2>
+      <p class="lede">{t.lede}</p>
+    </div>
+
+    <figure class="hdr-fig">
+      <div class="hdr-shot" data-lens aria-hidden="true">
+        <div class="hdr-pic" data-lens-src><Frame name="v2-hdr-bright" slot="hero" alt="" /></div>
+        <span data-lens-dark={DARK} hidden></span>
+        <canvas class="hdr-lens" data-lens-canvas></canvas>
+        {(['old', 'new'] as const).map((v) => (
+          <div class={`hdr-bar ${v}`} data-lens-bar={v === 'new' ? '' : undefined}>
+            <span class="t0">{time[0]}</span>
+            <span class="t1">{time[1]}</span>
+            <span class="track"><i class="buf"></i><i class="fill"></i><i class="knob"></i></span>
+            <span class="vol"><BarGlyph name="volume" /><span class="vline"><i></i></span><span class="hdr-speed">1×</span></span>
+            <span class="mid">
+              <BarGlyph name="pause" class="big" />
+            </span>
+            <span class="end">
+              <BarGlyph name="loop" />
+              <BarGlyph name="audio" />
+              <BarGlyph name="subs" />
+              <BarGlyph name="cast" />
+              <BarGlyph name="full" />
+            </span>
+          </div>
+        ))}
+        <span class="hdr-cut"></span>
+      </div>
+      <div class="hdr-keys" aria-hidden="true">
+        <span>{t.old}</span>
+        <span class="v2">{t.new}</span>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .hdr-fig { margin: 48px 0 0; }
+
+  .hdr-shot {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #05060a;
+    box-shadow: var(--sh-win), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    aspect-ratio: 12 / 5;
+    user-select: none;
+    container-type: inline-size;
+  }
+  .hdr-pic { position: absolute; inset: 0; }
+  .hdr-shot :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+  /* The lens belongs to version 2's half only. */
+  .hdr-lens { position: absolute; left: 0; top: 0; width: 0; height: 0; clip-path: inset(0 0 0 50%); visibility: hidden; pointer-events: none; }
+  .hdr-shot:global(.has-lens) .hdr-lens { visibility: visible; }
+
+  /* One bar across the frame, drawn twice and cut at the seam: the left copy
+     the ordinary way, the right one version 2's. Sizes follow the frame's
+     width (cqi), so the bar is the same share of the picture on a phone. */
+  .hdr-bar {
+    --u: clamp(0.62px, 0.085cqi, 1.2px);
+    position: absolute;
+    left: calc(18 * var(--u));
+    right: calc(18 * var(--u));
+    bottom: calc(18 * var(--u));
+    display: grid;
+    /* The middle column is the bar's middle whatever the two sides hold, as in the app. */
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      "t0 . t1"
+      "tr tr tr"
+      "vol mid end";
+    align-items: center;
+    row-gap: calc(9 * var(--u));
+    padding: calc(18 * var(--u)) calc(18 * var(--u)) calc(12 * var(--u));
+    border-radius: calc(16 * var(--u));
+    font: 500 calc(13 * var(--u)) / 1 var(--sans);
+  }
+  /* The bar's margins are equal, so its own middle is the frame's. */
+  .hdr-bar.old { clip-path: inset(-2px 50% -2px -2px); }
+  .hdr-bar.new { clip-path: inset(-40px -40px -40px 50%); }
+
+  .t0 { grid-area: t0; }
+  .t1 { grid-area: t1; justify-self: end; }
+  .track { grid-area: tr; position: relative; height: calc(4 * var(--u)); border-radius: 99px; }
+  .track i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: inherit; }
+  .track .buf { width: 74%; }
+  .track .fill { width: 58.4%; }
+  .track .knob {
+    left: 58.4%; top: 50%; bottom: auto;
+    width: calc(12 * var(--u)); height: calc(12 * var(--u));
+    translate: -50% -50%; border-radius: 50%;
+    margin: 0; /* player.css has a global `.knob` with a margin of its own */
+  }
+  /* The end glyphs stand on the seekbar's ends, as in the app: the row reaches
+     out by what the speaker (3 of 24 units) and fullscreen (2.95) have round
+     their ink. */
+  .vol { grid-area: vol; display: flex; align-items: center; gap: calc(8 * var(--u)); margin-left: calc(-17 * 3 / 24 * var(--u)); }
+  .vline { position: relative; width: calc(64 * var(--u)); height: calc(3 * var(--u)); border-radius: 99px; }
+  .vline i { position: absolute; inset: 0 30% 0 0; border-radius: inherit; }
+  .mid { grid-area: mid; display: flex; align-items: center; gap: calc(18 * var(--u)); }
+  .end { grid-area: end; justify-self: end; display: flex; align-items: center; gap: calc(15 * var(--u)); margin-right: calc(-17 * 2.95 / 24 * var(--u)); }
+  .hdr-bar svg { display: block; width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+  .hdr-bar svg.big { width: calc(25 * var(--u)); height: calc(25 * var(--u)); }
+  /* The speed after the volume, in the times' own type (Controls.svelte, `button.speed`). */
+  .hdr-speed { margin-left: calc(4 * var(--u)); font-size: calc(12 * var(--u)); font-weight: 400; }
+
+  /* Ordinary: a thin shade and grey at standard white, which a bright HDR
+     frame outshines. */
+  .hdr-bar.old {
+    background: rgba(112, 110, 106, 0.18);
+    color: rgba(170, 168, 162, 0.9);
+    box-shadow: inset 0 0 0 1px rgba(200, 198, 192, 0.1);
+  }
+  /* Neutral and a little dirty, not blue: interface white beside HDR highlights reads as grey. */
+  .old .track, .old .vline { background: rgba(150, 148, 142, 0.32); }
+  .old .track .buf { background: rgba(160, 158, 152, 0.42); }
+  .old .track .fill, .old .vline i { background: rgba(172, 170, 164, 0.78); }
+  .old .track .knob { background: rgba(182, 180, 174, 0.92); }
+
+  /* Version 2 over HDR: its glass over the bottom shade, white text and icons. */
+  .hdr-bar.new {
+    background: rgba(22, 24, 32, 0.24);
+    backdrop-filter: blur(22px) saturate(1.8);
+    -webkit-backdrop-filter: blur(22px) saturate(1.8);
+    color: #fff;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13), 0 20px 50px -20px rgba(0, 0, 0, 0.6);
+  }
+  /* With the lens the canvas under the bar is the glass; the bar keeps its controls and its shadow. */
+  .hdr-shot:global(.has-lens) .hdr-bar.new { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.6); }
+  .new .track, .new .vline { background: rgba(255, 255, 255, 0.22); }
+  .new .track .buf { background: rgba(255, 255, 255, 0.38); }
+  .new .track .fill, .new .vline i { background: #fff; }
+  .new .track .knob { background: #fff; box-shadow: 0 calc(1 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.35); }
+
+  /* The seam between the two halves. */
+  .hdr-cut {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    translate: -0.5px 0;
+    background: linear-gradient(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.7) 14%, rgba(255, 255, 255, 0.7) 86%, rgba(255, 255, 255, 0));
+    box-shadow: 0 0 0 0.5px rgba(10, 20, 40, 0.18);
+  }
+
+  .hdr-keys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 12px;
+    font-size: 13.5px;
+    color: var(--fg3);
+    user-select: none;
+  }
+  .hdr-keys .v2 { text-align: right; color: var(--fg); font-weight: 500; }
+
+  @media (max-width: 600px) {
+    .hdr-fig { margin-top: 32px; }
+    /* On a phone the volume slider would crowd the transport. */
+    .vline, .hdr-speed { display: none; }
+  }
+</style>

@@ -1,0 +1,13 @@
+---
+/* Every page of the plugin documentation but the first, which is /plugins/docs (index.astro). */
+import Docs from '../../../layouts/Docs.astro'
+import { DOCS } from '../../../plugin-docs.ts'
+
+export function getStaticPaths() {
+  return DOCS.filter((d) => d.slug).map((d) => ({ params: { slug: d.slug } }))
+}
+
+const { slug } = Astro.params
+---
+
+<Docs slug={slug!} />

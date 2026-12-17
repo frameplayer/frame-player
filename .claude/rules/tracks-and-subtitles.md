@@ -20,6 +20,22 @@ paths:
   - "src-tauri/src/external_dirs.rs"
   - "src-tauri/src/subtitle_fonts.rs"
   - "src/lib/components/settings/SubsTab.svelte"
+  - "src-skathi/app/src/lib/tracks.svelte.ts"
+  - "src-skathi/app/src/lib/resume.svelte.ts"
+  - "src-skathi/app/src/lib/subs.svelte.ts"
+  - "src-skathi/app/src/lib/sub-*.ts"
+  - "src-skathi/app/src/lib/main-line.ts"
+  - "src-skathi/app/src/lib/second-line.ts"
+  - "src-skathi/app/src/lib/components/SecondSubLine.svelte"
+  - "src-skathi/app/src/lib/components/MainSubLine.svelte"
+  - "src-skathi/app/src/lib/components/SubHandle.svelte"
+  - "src-skathi/app/src/lib/track-badge.ts"
+  - "src-skathi/app/src/lib/languages.ts"
+  - "src-skathi/app/src/lib/external-title.ts"
+  - "src-skathi/app/src/lib/components/SubsDialog.svelte"
+  - "src-skathi/app/src/lib/components/TrackMenu.svelte"
+  - "src-skathi/app/src/lib/components/TrackTag.svelte"
+  - "src-skathi/app/src/lib/components/settings/SubsTab.svelte"
 ---
 
 # tracks-and-subtitles — the short form
@@ -30,6 +46,8 @@ by itself when a file it covers is opened with Read/Edit/Write — not when one 
 Bash, which is why `CLAUDE.md` says to read it before changing the area.
 
 Each line is the rule; the chapter it links to is the whole of it.
+
+**Two generations.** Track choice, the remembered choice and subtitle placement hold for both pages. Subtitle search holds for both: version 2's `src-skathi/src/opensubtitles.rs` is version 1's file without Tauri, behind `native:subtitles` (`subtitles_module.rs`, every call to the API started and answered by its `done` event), with its account in the system's store under version 2's own name (`credentials.rs`: `app.frameplayer2.opensubtitles`, nothing of version 1's read) and its replacement key in version 2's data folder. Imported fonts are in both (`src-skathi/src/subtitle_fonts.rs`, version 1's code with Tauri taken out). The paths in the tables below are version 1's; version 2's file has the same name under `src-skathi/app/src/`. A change made in one page is not made in the other by itself (`CLAUDE.md`, "Two generations").
 
 ## Modules
 
@@ -45,7 +63,7 @@ Each line is the rule; the chapter it links to is the whole of it.
 
 - **A subtitle found by the file's hash and one found by its title are different results, and the panel says which.** The hash (size + every 64-bit word of the first and last 64 KiB) identifies a *release*, so what comes back is … → [tracks-and-subtitles](../../docs/rules/tracks-and-subtitles.md)
 - **Closed captions are a subtitle track that isn't in the container.** `eia_608`/`eia_708` captions ride inside the video stream (SEI), so `ffprobe -select_streams s` shows nothing while mpv lists `--sid=1 (eia_608)` — do not … → [tracks-and-subtitles](../../docs/rules/tracks-and-subtitles.md)
-- **The subtitles get out of the control bar's way, and `sub-pos` is the only lever measured to work.** While the chrome is up the last line of dialogue sits behind the seekbar — exactly while it is being read, since what raised … → [tracks-and-subtitles](../../docs/rules/tracks-and-subtitles.md) The lift is the viewer's to turn off (`subShift.enabled`, Settings → Subtitles, `frameplayer.subLift`): off, there is no ceiling and the bar covers the subtitles while it is up. It is a ceiling (`liftCeiling`, main-line.ts, from libass's own placement; mpv 0.41's `sub-margin-y` is 34), so a line the viewer put above the bar stays put — and the viewer can drag the main line up and down (`MainSubLine.svelte`, `user-data/sublines/main` from the script, plain-text tracks only), the drop kept in mpv.conf like the settings slider, the ceiling held while the pointer is over the line.
+- **The subtitles get out of the control bar's way, and `sub-pos` is the only lever measured to work.** While the chrome is up the last line of dialogue sits behind the seekbar — exactly while it is being read, since what raised … → [tracks-and-subtitles](../../docs/rules/tracks-and-subtitles.md) The lift is the viewer's to turn off (`subShift.enabled`, Settings → Subtitles, `frameplayer.subLift`): off, there is no ceiling and the bar covers the subtitles while it is up. It is a ceiling (`liftCeiling`, main-line.ts, from libass's own placement; mpv 0.41's `sub-margin-y` is 34), so a line the viewer put above the bar stays put — and the viewer can drag the main line up and down (`MainSubLine.svelte`, `user-data/sublines/main` from the script, plain-text tracks only), the drop kept in mpv.conf like the settings slider, the ceiling held while the pointer is over the line. Version 2's floating bar can stand higher: a line keeps off the **band** the bar covers, not off everything under its top edge (`bar-clear.ts`), and room under the bar is counted for two lines of text, never by the cue on screen.
 - **Subtitle opacity is the alpha of mpv's colours, not an option of its own.** `sub-color` is the text and `sub-back-color` the box in the box style and the shadow in the outline one (mpv's default `#AF000000`); the two sliders (`opacity: true` on the row) read and write only the alpha (`sub-color.ts`, tested), so a colour the viewer set in mpv.conf keeps its RGB, and the default colour with the default alpha is no line at all.
 - **A remembered track is a description, not an id, and its scope is the folder.** Track ids are positions inside one file — the Russian dub that is #2 in episode 1 is routinely #3 in episode 2 — so a choice is stored as `{lang, … → [tracks-and-subtitles](../../docs/rules/tracks-and-subtitles.md)
 - **Restoring on resume has two traps.** The chosen tracks live in `frameplayer.tracks`, separate from `frameplayer.positions` because those entries are *deleted* past 97 % and a dub choice should outlive finishing an episode; only … → [tracks-and-subtitles](../../docs/rules/tracks-and-subtitles.md)
