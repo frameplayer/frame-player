@@ -1947,7 +1947,7 @@ export const ru = {
   'plugin.perm_sections': 'Разделов на начальном экране: {n}',
   'plugin.perm_image': 'Обрабатывает картинки, которые загрузил',
   'plugin.perm_browser': 'Открывает страницы в браузере, когда вы нажимаете его кнопки',
-  'plugin.whose': 'Раздел плагина «{name}»',
+  'plugin.whose': 'Плагин «{name}»',
   'plugin.search': 'Поиск',
   'plugin.loading': 'Загрузка…',
   'plugin.restarting': 'Плагин остановился. Запускаем снова…',

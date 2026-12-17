@@ -8,6 +8,7 @@
   import { t } from '$lib/i18n.svelte';
   import { railStep } from '$lib/home-layout';
   import { RailWheel } from '$lib/wheel';
+  import { scrollerOf } from '$lib/plugins/ui/scroller';
   import Glyph from './Glyph.svelte';
 
   interface Props {
@@ -66,17 +67,21 @@
   /// Skathi puts every box under the pointer back where it found them after a cancelled wheel
   /// (measured: the rail stayed at 0 through a whole swipe).
   const wheel = new RailWheel();
+  /// The box the page scrolls in: the start screen, or for a rail in another sheet (a plugin's shelf,
+  /// `fp-shelf`) the nearest box that scrolls up and down. Asking for the start screen alone left a shelf's
+  /// wheel to the engine, which held the plugin's page under the pointer as soon as a shelf came under it.
+  const pageOf = (rail: HTMLElement): HTMLElement => rail.closest<HTMLElement>('.start') ?? scrollerOf(rail);
   let owed = { page: 0, rail: 0 };
   let paying = 0;
   function pay() {
     paying = 0;
-    const screen = el?.closest('.start');
+    const screen = el && pageOf(el);
     if (screen && owed.page) screen.scrollTop += owed.page;
     if (el && owed.rail) el.scrollLeft += owed.rail;
     owed = { page: 0, rail: 0 };
   }
   function onwheel(e: WheelEvent) {
-    const screen = el?.closest('.start');
+    const screen = el && pageOf(el);
     if (!el || !screen || e.ctrlKey) return;
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view : 1;

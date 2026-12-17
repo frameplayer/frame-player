@@ -2,9 +2,10 @@
   /// A plugin's section, open over the start screen: a sheet of the catalog's shape with the plugin's
   /// surface in it.
   ///
-  /// The sheet, its head, its search field and the strip that says whose page this is are the
-  /// player's. The strip is always there, outside what scrolls: a page in the player's own look that
-  /// asks for a password must not be taken for the player asking, and the title over it is the plugin's.
+  /// The sheet and its head are the player's: the title, under it the line that says whose page this
+  /// is, and beside it the search field. The line is always there, outside what scrolls: a page in the
+  /// player's own look that asks for a password must not be taken for the player asking, and the title
+  /// over it is the plugin's.
   import Dialog from '$lib/components/Dialog.svelte';
   import SurfaceSlot from '$lib/components/plugins/SurfaceSlot.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
@@ -54,36 +55,36 @@
   }
 </script>
 
-{#snippet bar()}
+{#snippet whose()}
   {#if plugin}
-    <div class="ps-bar">
-      <div class="ps-whose">
-        <Glyph name="grid" size={14} path={plugin.manifest.glyph} />
-        <span>{t('plugin.whose', { name })}</span>
-        {#if busy}<span class="ps-turn" {@attach spin}><Glyph name="refresh" size={13} /></span>{/if}
-      </div>
-      {#if searchable}
-        <div class="ps-search">
-          <Glyph name="search" />
-          <input
-            type="text"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            placeholder={t('plugin.search')}
-            aria-label={t('plugin.search')}
-            value={pluginSection.query}
-            oninput={(e) => setQuery(e.currentTarget.value)}
-          />
-        </div>
-      {/if}
-    </div>
+    <span class="ps-whose">
+      <Glyph name="grid" size={13} path={plugin.manifest.glyph} />
+      <span class="ps-name">{t('plugin.whose', { name })}</span>
+      {#if busy}<span class="ps-turn" {@attach spin}><Glyph name="refresh" size={12} /></span>{/if}
+    </span>
   {/if}
+{/snippet}
+
+{#snippet search()}
+  <label class="ps-search">
+    <Glyph name="search" />
+    <input
+      type="text"
+      spellcheck="false"
+      autocapitalize="off"
+      autocomplete="off"
+      placeholder={t('plugin.search')}
+      aria-label={t('plugin.search')}
+      value={pluginSection.query}
+      oninput={(e) => setQuery(e.currentTarget.value)}
+    />
+  </label>
 {/snippet}
 
 {#if at && plugin && shown}
   <!-- A page without cards or tabs (a sign-in) is a form: a narrow sheet as tall as it is (`needsWidth`). -->
-  <Dialog {title} variant="catalog" compact={!shown.wide} pending={shaping} scrollable onclose={closePluginSection} {bar}>
+  <Dialog {title} variant="catalog" compact={!shown.wide} pending={shaping} scrollable onclose={closePluginSection}
+    sub={whose} tools={searchable ? search : undefined}>
     <!-- A floor under a wide page, so that the sheet does not jump between a short page and a long one. -->
     {#key shown}
       <div class="ps-page" class:floor={shown.wide} {@attach kept(shown)}><SurfaceSlot surface={shown} /></div>
@@ -96,21 +97,23 @@
     min-height: min(520px, calc(var(--win-h) - 300px));
   }
 
-  .ps-bar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    min-height: 34px;
-  }
-
+  /* The name is never cut: it is what tells the viewer whose page this is, so a long one wraps instead. */
   .ps-whose {
     display: flex;
-    align-items: center;
-    gap: 7px;
+    align-items: flex-start;
+    gap: 6px;
     min-width: 0;
-    color: var(--fg3);
-    font-size: 12.5px;
+  }
+
+  .ps-whose > :global(svg),
+  .ps-turn {
+    flex: none;
+    margin-top: 2px;
+  }
+
+  .ps-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   /* The start screen's search field, in the sheet. */
@@ -119,7 +122,7 @@
     align-items: center;
     gap: 9px;
     flex: 1;
-    min-width: 200px;
+    min-width: 0;
     height: 34px;
     padding: 0 12px;
     border: 1px solid var(--line-hi);
