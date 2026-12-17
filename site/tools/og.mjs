@@ -146,7 +146,7 @@ const V2_MARK = `<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="tr
   <path fill="#fff2dc" stroke="#fff2dc" stroke-width="1.6" stroke-linejoin="round" d="M10 9v6l5.4-3z"/>
 </svg>`
 
-const V2_SUN = `data:image/jpeg;base64,${(await readFile(new URL('./v2-sun.jpg', import.meta.url))).toString('base64')}`
+const V2_SUN = `data:image/jpeg;base64,${(await readFile(process.env.V2_SUN ?? new URL('./v2-sun.jpg', import.meta.url))).toString('base64')}`
 
 const v2card = (lang, w = V2_WORDS[lang]) => {
   return `<!doctype html><meta charset="utf-8">
@@ -170,7 +170,10 @@ const v2card = (lang, w = V2_WORDS[lang]) => {
   .name { font-size: 38px; font-weight: 600; letter-spacing: -0.02em; }
   .chip { margin-left: 4px; padding: 4px 12px; border-radius: 99px; font-size: 20px; font-weight: 500; color: #ffd89a; background: rgba(245, 154, 62, .16); box-shadow: inset 0 0 0 1px rgba(245, 154, 62, .4); }
   h1 { position: relative; margin: 40px 0 0; font-size: 76px; line-height: 1.02; font-weight: 600; letter-spacing: -0.04em; }
-  h1 span { display: block; background: linear-gradient(180deg, #f2f4f8 10%, #ffad5e 125%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* background-clip: text paints only inside the box, and at this line height
+     the box ends above the descenders — the tail of the "y" was cut off. The
+     padding lets them in; the negative margin keeps the layout where it was. */
+  h1 span { display: block; padding-bottom: .16em; margin-bottom: -.16em; background: linear-gradient(180deg, #f2f4f8 10%, #ffad5e 125%); -webkit-background-clip: text; background-clip: text; color: transparent; }
   p { position: relative; margin: 28px 0 0; font-size: 25px; color: #a1a7b3; max-width: 22em; }
   .facts { position: relative; margin-top: 44px; display: flex; gap: 14px; font-size: 21px; color: #7c828e; }
   .facts b { color: #f2f4f8; font-weight: 500; }
