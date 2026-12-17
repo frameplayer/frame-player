@@ -2,12 +2,17 @@
 
 .docs { padding-top: 64px; }
 
-.docs-grid {
+/* What a script shows: without one (or without a clipboard) it stays hidden, whatever display a class gives it. */
+.docs [hidden] { display: none !important; }
+
+/* Wider than the header's 1200px (`.wrap`, which base.css gives after this file): a reference is read in long
+   lines of code and in tables of three columns. */
+.docs .docs-grid {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr) 200px;
-  gap: 48px;
+  grid-template-columns: 248px minmax(0, 1fr) 216px;
+  gap: 56px;
   align-items: start;
-  max-width: 1320px;
+  max-width: 1680px;
 }
 
 /* ── sidebar ──────────────────────────────────────────────────────────────── */
@@ -23,11 +28,15 @@
 
 .docs-side-in { padding: 36px 0 32px; }
 
+.docs-side-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.docs-close { display: none; width: 36px; height: 36px; place-items: center; border-radius: 9px; color: var(--fg2); }
+.docs-close:hover { background: var(--tint); color: var(--fg); }
+.docs-close svg { width: 18px; height: 18px; }
+
 .docs-home {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 18px;
   font-weight: 600;
   font-size: 15px;
   color: var(--fg);
@@ -104,7 +113,7 @@
 
 /* ── the page ─────────────────────────────────────────────────────────────── */
 
-.docs-main { min-width: 0; max-width: 780px; padding: 36px 0 72px; }
+.docs-main { min-width: 0; max-width: 1040px; padding: 36px 0 72px; }
 
 .docs-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 26px; }
 .docs-top .crumbs { margin: 0; }
@@ -149,9 +158,15 @@
 .docs .docs-prose h3 { margin-top: 34px; font-size: 18px; }
 .docs .docs-prose :is(h2, h3) { scroll-margin-top: 88px; }
 .docs .docs-prose h3 code { font-size: 0.92em; }
-.docs .docs-prose pre { position: relative; font-size: 13.5px; }
+.docs .docs-prose pre { font-size: 13.5px; }
+.code-frame { position: relative; }
+/* A reference table is read across: the name stays on one line, a long type wraps at its own pieces, and what
+   the row says keeps room (the guides' tables give every cell 13em, which pushed it out of view). */
 .docs .docs-prose table { font-size: 14.5px; }
-.docs .docs-prose td code { white-space: nowrap; }
+.docs .docs-prose :is(th, td) { min-width: 0; }
+.docs .docs-prose td code { overflow-wrap: normal; }
+.docs .docs-prose td:first-child code { white-space: nowrap; }
+.docs .docs-prose td:last-child { min-width: 14em; }
 .docs .docs-prose a { color: var(--acc); text-decoration: underline; text-decoration-color: var(--acc-line); text-underline-offset: 3px; }
 .docs .docs-prose a:hover { text-decoration-color: currentColor; }
 
@@ -171,7 +186,7 @@
   transition: opacity 0.15s, color 0.15s;
 }
 
-.docs-prose pre:hover .code-copy, .code-copy:focus-visible, .code-copy.done { opacity: 1; }
+.code-frame:hover .code-copy, .code-copy:focus-visible, .code-copy.done { opacity: 1; }
 .code-copy:hover { color: var(--fg); }
 @media (hover: none) { .code-copy { opacity: 1; } }
 
@@ -203,14 +218,14 @@
 /* ── narrower ─────────────────────────────────────────────────────────────── */
 
 @media (max-width: 1180px) {
-  .docs-grid { grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
+  .docs .docs-grid { grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
   .docs-toc { display: none; }
 }
 
 /* The sidebar folds behind the Menu button: a sheet over the page, opened by the script or, without one, by
    following the button's own link (#docs-nav). */
 @media (max-width: 860px) {
-  .docs-grid { display: block; }
+  .docs .docs-grid { display: block; }
   .docs .docs-menu-btn { display: inline-flex; }
 
   .docs-side {
@@ -224,6 +239,7 @@
   }
 
   .docs-side.open, .docs-side:target { display: block; }
+  .docs-close { display: grid; }
   .docs-side-in { padding-top: 20px; }
   .docs-main { padding-top: 24px; }
   .docs-pager { grid-template-columns: 1fr; }

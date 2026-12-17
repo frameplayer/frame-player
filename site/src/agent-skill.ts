@@ -19,7 +19,8 @@ export async function skillText(site: URL): Promise<string> {
   return [
     '---',
     `name: ${SKILL_NAME}`,
-    `description: ${SKILL_DESCRIPTION}`,
+    // Quoted: the description has a colon, which plain YAML would read as the start of a mapping.
+    `description: ${JSON.stringify(SKILL_DESCRIPTION)}`,
     '---',
     '',
     body.trim(),

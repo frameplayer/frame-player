@@ -82,9 +82,11 @@ npx svelte-check --compiler-warnings element_invalid_self_closing_tag:ignore
 
 ## The examples
 
-The kit has two whole plugins, each with a pretend server to run it against:
+The kit has two whole plugins, each with a pretend server to run it against. From the kit's own folder in the
+player's repository:
 
 ```bash
+cd src-skathi/plugin-kit
 bun install
 node examples/media-server/server.mjs      # a pretend server on 127.0.0.1:47811, name and password "guest"
 node bin/fp-plugin.mjs build examples/media-server

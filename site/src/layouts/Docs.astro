@@ -75,13 +75,19 @@ const schema = [
 <Page title={docTitle} description={page.description} ogType="article" schema={schema} markdown={docTwin(slug)}>
   <Icons />
   <Nav />
-  <main id="top" class="docs" data-docs-words data-copy={UI.copyCode} data-copied={UI.copied} data-none={UI.noResults}>
+  <main id="top" class="docs" data-docs-words data-label-copy={UI.copyCode} data-label-copied={UI.copied} data-label-none={UI.noResults}>
     <div class="wrap docs-grid">
       <aside class="docs-side" id="docs-nav" aria-label={UI.section}>
         <div class="docs-side-in">
-          <a class="docs-home" href={docPath('')}>
-            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg>{UI.section}
-          </a>
+          <div class="docs-side-top">
+            <a class="docs-home" href={docPath('')}>
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg>{UI.section}
+            </a>
+            <!-- Only where the sidebar is a sheet over the page; without a script, back to the page's top. -->
+            <a class="docs-close" href="#top" data-menu-close aria-label={UI.close}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </a>
+          </div>
           <div class="docs-find" data-find hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             <input id="docs-q" type="search" placeholder={UI.search} aria-label={UI.search} autocomplete="off" spellcheck="false" />

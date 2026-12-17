@@ -12,10 +12,10 @@ interface Entry {
 
 export function initDocs(): void {
   const words = document.querySelector<HTMLElement>('[data-docs-words]')?.dataset ?? {}
-  codeCopy(words.copy ?? 'Copy', words.copied ?? 'Copied')
+  codeCopy(words.labelCopy ?? 'Copy', words.labelCopied ?? 'Copied')
   copyPage()
   menu()
-  search(words.none ?? 'Nothing found')
+  search(words.labelNone ?? 'Nothing found')
   headingInView()
 }
 
@@ -40,6 +40,11 @@ function flash(el: HTMLElement, label: HTMLElement, done: string): void {
 
 function codeCopy(word: string, done: string): void {
   for (const pre of document.querySelectorAll<HTMLElement>('.docs-prose pre')) {
+    // The button stands in a frame around the block rather than in it: inside, it scrolled away with a long line.
+    const frame = document.createElement('div')
+    frame.className = 'code-frame'
+    pre.replaceWith(frame)
+    frame.append(pre)
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'code-copy'
@@ -48,7 +53,7 @@ function codeCopy(word: string, done: string): void {
       const code = pre.querySelector('code')?.innerText ?? pre.innerText
       if (await copy(code.replace(/\n$/, ''))) flash(button, button, done)
     })
-    pre.append(button)
+    frame.append(button)
   }
 }
 
@@ -67,6 +72,7 @@ function copyPage(): void {
 function menu(): void {
   const button = document.querySelector<HTMLAnchorElement>('[data-menu]')
   const side = document.getElementById('docs-nav')
+  const close = document.querySelector<HTMLAnchorElement>('[data-menu-close]')
   if (!button || !side) return
   const set = (open: boolean) => {
     side.classList.toggle('open', open)
@@ -77,8 +83,16 @@ function menu(): void {
     e.preventDefault()
     set(!side.classList.contains('open'))
   })
+  close?.addEventListener('click', (e) => {
+    e.preventDefault()
+    set(false)
+  })
   side.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('a')) set(false)
+  })
+  // The sheet is only a sheet in a narrow window: one widened past it leaves no sheet to close, and no lock.
+  matchMedia('(max-width: 860px)').addEventListener('change', (e) => {
+    if (!e.matches) set(false)
   })
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && side.classList.contains('open')) set(false)

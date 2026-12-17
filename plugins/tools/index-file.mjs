@@ -4,9 +4,10 @@
 
 /**
  * Names the site publishes in `/plugins/` beside the plugins' pages (`/plugins/<id>`): an entry with one
- * of them as its id would have its page shadowed by the index, its signature or the pictures' folder.
+ * of them as its id would have its page shadowed by the index, its signature, the pictures' folder or the
+ * plugin documentation (`/plugins/docs` and its Markdown twin, site/src/plugin-docs.ts).
  */
-export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars'];
+export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'docs', 'docs.md'];
 
 /**
  * The most bytes of index the player reads (`MAX_INDEX`, src-skathi/src/plugins/index.rs). A longer file is

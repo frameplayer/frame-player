@@ -120,6 +120,7 @@ export const UI = {
   noResults: 'Nothing found',
   onThisPage: 'On this page',
   menu: 'Menu',
+  close: 'Close the menu',
   previous: 'Previous',
   next: 'Next',
   copyPage: 'Copy page',
