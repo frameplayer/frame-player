@@ -25,8 +25,10 @@
   SettingsDialog as it opens on a Mac (the owner's screenshot of 2026-12-13,
   its sizes halved to px): the title beside the lights on a darker bar, the
   sections in four groups on the left with the app's own icons, and the top
-  of the General page — the language, the usual player and the window's
-  switches — on the right.
+  of the General page — the language, the window's switches and the files the
+  player opens (SettingsDialog and GeneralTab.svelte on the v2 branch: the
+  usual player and the controls' hiding live on other pages there) — on the
+  right.
 
   Everything inside the screen is in screen points (`--u` px each, set by the
   script from the stage's width, and the screen is as tall as the stage's
@@ -59,19 +61,18 @@ const ICON = {
   subtitles: 'M3 5h18v14H3zM6.5 14.5h6M15 14.5h2.5M6.5 11h2.5M11.5 11h6',
   torrents: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   tv: 'M3 5h18v12H3zM8 20.5h8',
+  plugins: 'M9 3.5v4M15 3.5v4M6.5 7.5h11v4.5a5.5 5.5 0 0 1-11 0zM12 17.5v3',
   keys: 'M3 6.5h18v11H3zM6.5 10h.1M10 10h.1M13.5 10h.1M17 10h.1M8 14h8',
   history: 'M4 4l16 16M9.5 5.8c.8-.2 1.6-.3 2.5-.3 6 0 9.5 6.5 9.5 6.5s-1.2 2.2-3.3 4M6.3 7.7C3.8 9.4 2.5 12 2.5 12S6 18.5 12 18.5c1.3 0 2.5-.3 3.6-.8',
   about: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 11v5M12 8v.2',
 } as const
 type Tab = keyof typeof ICON
 const NAV: [string, Tab[]][] = [
-  [set.player, ['general', 'appearance', 'playback']],
+  [set.player, ['general', 'appearance', 'keys', 'playback']],
   [set.media, ['video', 'audio', 'subtitles']],
-  [set.sources, ['torrents', 'tv']],
-  [set.more, ['keys', 'history', 'about']],
+  [set.sources, ['torrents', 'plugins']],
+  [set.more, ['tv', 'history', 'about']],
 ]
-/* The usual player's choices: names, the same in every language. */
-const PLAYERS = ['Frame Player', 'mpv', 'VLC', 'IINA', 'YouTube']
 ---
 
 <section class="v2-sec" id="mini">
@@ -119,10 +120,6 @@ const PLAYERS = ['Frame Player', 'mpv', 'VLC', 'IINA', 'YouTube']
               <div class="mn2-panel mn2-desk mn2-roomy">
                 <div class="mn2-row"><span>{set.language}</span><span class="mn2-seg"><b lang="ru">Русский</b><b lang="en" class="sel">English</b><b lang="zh">中文</b></span></div>
               </div>
-              <div class="mn2-group mn2-desk">{set.preset}</div>
-              <div class="mn2-panel mn2-desk">
-                <div class="mn2-row"><span>{set.workLike}<small>{set.workLikeHint}</small></span><span class="mn2-seg">{PLAYERS.map((n, i) => <b class={i === 0 ? 'sel' : undefined}>{n}</b>)}</span></div>
-              </div>
               <div class="mn2-group">{set.window}</div>
               <div class="mn2-panel">
                 <div class="mn2-row"><span>{set.remember}</span><span class="mn2-sw mn2-pick"></span></div>
@@ -130,10 +127,12 @@ const PLAYERS = ['Frame Player', 'mpv', 'VLC', 'IINA', 'YouTube']
                 <div class="mn2-row"><span>{set.onTop}</span><span class="mn2-sw"></span></div>
                 <div class="mn2-row"><span>{set.snap}</span><span class="mn2-sw on"></span></div>
                 <div class="mn2-row mn2-desk"><span>{set.fsSpace}<small>{set.fsSpaceHint}</small></span><span class="mn2-sw"></span></div>
+                <div class="mn2-row mn2-desk"><span>{set.newWindow}<small>{set.newWindowHint}</small></span><span class="mn2-sw"></span></div>
               </div>
-              <div class="mn2-group mn2-desk">{set.chrome}</div>
+              <div class="mn2-group mn2-desk">{set.files}</div>
               <div class="mn2-panel mn2-desk">
-                <div class="mn2-row"><span>{set.autohide}</span><span class="mn2-seg"><b>{set.always}</b><b class="sel">{set.inFullscreen}</b><b>{set.never}</b></span></div>
+                <div class="mn2-row"><span>{set.defaultApp}</span><span class="mn2-is">{set.defaultAppIs}</span></div>
+                <div class="mn2-row"><span>{set.alsoAudio}<small>{set.alsoAudioHint}</small></span><span class="mn2-sw"></span></div>
               </div>
             </div>
           </div>
@@ -520,6 +519,8 @@ const PLAYERS = ['Frame Player', 'mpv', 'VLC', 'IINA', 'YouTube']
   #mini .mn2-sw { position: relative; flex: none; width: calc(36px * var(--q)); height: calc(20px * var(--q)); border-radius: 99px; background: rgba(255, 255, 255, 0.17); transition: background-color 0.18s; }
   #mini .mn2-sw::after { content: ""; position: absolute; left: calc(3px * var(--q)); top: calc(2.5px * var(--q)); width: calc(15px * var(--q)); height: calc(15px * var(--q)); border-radius: 50%; background: #fff; transition: translate 0.18s, background-color 0.18s; }
   #mini .mn2-sw.on { background: #e4e4ea; }
+  /* The default app already this player: a quiet word where the button would be (GeneralTab's `.default-is`). */
+  #mini .mn2-is { flex: none; font-size: calc(13px * var(--q)); font-weight: 400; color: #a9a9b0; }
   #mini .mn2-sw.on::after { translate: calc(15px * var(--q)) 0; background: #19191d; }
 
   /* A phone: the settings window and the menu at a scale of their own

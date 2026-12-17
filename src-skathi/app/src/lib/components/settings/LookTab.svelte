@@ -1,7 +1,7 @@
 <script lang="ts">
-  /// Settings → Appearance: the way into the interactive setup, the five
-  /// linked choices of the look (the same cards the setup shows) and the
-  /// seekbar's own settings.
+  /// Settings → Appearance: the linked choices of the look (the same cards the
+  /// setup shows), when the bars and the cursor go, the seekbar's look, the
+  /// type, and the home screen.
   import LookChoices from '$lib/components/LookChoices.svelte';
   import HomeLayoutCards from '$lib/components/settings/HomeLayoutCards.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
@@ -11,10 +11,25 @@
   import { barIcons, setBarIcons } from '$lib/bar-icons.svelte';
   import { DIGITS_CHOICES, FACES, FACE_NAME } from '$lib/face';
   import { setDigits, setFace, typeface } from '$lib/face.svelte';
-  import { t } from '$lib/i18n.svelte';
+  import { locale, t, type MessageKey } from '$lib/i18n.svelte';
   import { glassRim, setGlassRimTint } from '$lib/glass-rim.svelte';
   import { holidayHat, setHatWorn } from '$lib/holiday-hat.svelte';
-  import { onboardingOffered } from '$lib/onboarding.svelte';
+  import {
+    AUTO_HIDE_CHOICES,
+    HIDE_DELAY_CHOICES,
+    CURSOR_HIDE_CHOICES,
+    setAutoHide,
+    setChromeFade,
+    setCursorHide,
+    setHideDelay,
+    toggleWindowPref,
+    windowPrefs,
+    type WindowSwitch,
+  } from '$lib/window-prefs.svelte';
+  import { CHROME_FADE_CHOICES } from '$lib/chrome-fade';
+  import { SEEN_LIMITS, history, seenLimit, setSeenLimit } from '$lib/history.svelte';
+  import { catalog, setCoverLookup } from '$lib/catalog.svelte';
+  import { backfillCovers } from '$lib/covers/covers.svelte';
   import {
     SEEKBAR_THICKNESS,
     seekbarLook,
@@ -22,71 +37,11 @@
     timeReadout,
     toggleRemaining,
   } from '$lib/seekbar.svelte';
-  import { PRECISE_START_MAX, PRECISE_START_STEP, type PrecisePlace } from '$lib/precise-seek';
-  import { precisePrefs, setPreciseOn, setPreciseStart } from '$lib/precise-prefs.svelte';
-
-  interface Props {
-    /// Page-owned: it closes this sheet and whatever is playing first.
-    onOnboarding: () => void;
-  }
-
-  let { onOnboarding }: Props = $props();
 </script>
 
-<!-- Precise seeking, one switch per place the bar is held in (ROADMAP-v2 V2-15), and under a switch
-     that is on, where above the bar it begins: a threshold of each place's own, since the mini player's
-     bar sits near the bottom of a small picture and the window's does not. Not in onboarding. -->
-{#snippet preciseSwitch(place: PrecisePlace, label: string)}
-  <button
-    class="switch"
-    class:on={precisePrefs[place].on}
-    role="switch"
-    aria-checked={precisePrefs[place].on}
-    aria-label={label}
-    onclick={() => setPreciseOn(place, !precisePrefs[place].on)}
-  >
-    <span class="switch-knob"></span>
-  </button>
+{#snippet windowSwitch(key: WindowSwitch, id: MessageKey, hint?: string)}
+  <SwitchRow {id} {hint} on={windowPrefs[key]} onclick={() => toggleWindowPref(key)} />
 {/snippet}
-
-{#snippet preciseStart(place: PrecisePlace)}
-  {@const start = precisePrefs[place].start}
-    <div class="precise-start">
-      <span class="precise-start-label">{t('set.precise_start')}</span>
-      <div class="slider-row">
-        <input
-          type="range"
-          class="set-slider"
-          min="0"
-          max={PRECISE_START_MAX}
-          step={PRECISE_START_STEP}
-          value={start}
-          aria-label={t('set.precise_start')}
-          aria-valuetext={t('set.precise_start_value', { value: start })}
-          style="--progress: {(start / PRECISE_START_MAX) * 100}%"
-          oninput={(e) => setPreciseStart(place, +e.currentTarget.value)}
-          onchange={(e) => e.currentTarget.blur()}
-        />
-        <span class="slider-value">{t('set.precise_start_value', { value: start })}</span>
-      </div>
-    </div>
-{/snippet}
-
-<!-- Handed to the row only while its switch is on: an empty `below` would still take a line. -->
-{#snippet startWindow()}{@render preciseStart('window')}{/snippet}
-{#snippet startMini()}{@render preciseStart('mini')}{/snippet}
-
-<!-- First on the tab: the same choices can be made on a live preview, and
-     that is the easier way to make them. A compact row, text and one button
-     of the sheet's own size, since it is a way in and not a setting. -->
-{#if onboardingOffered()}
-  <div class="set-group">{t('sec.onboarding')}</div>
-  <div class="set-panel">
-    <SettingRow id="set.onboarding_again" hint={t('set.onboarding_again_hint')}>
-      <button class="btn-outline btn-sm" onclick={onOnboarding}>{t('set.onboarding_start')}</button>
-    </SettingRow>
-  </div>
-{/if}
 
 <!-- Only where the host can draw more than one look: version 1's window has
      the classic bar and nothing to choose between. -->
@@ -109,6 +64,64 @@
     {/if}
   </div>
 {/if}
+
+<!-- When the bars and the cursor go, and how: the look of the controls over time, beside their look. -->
+<div class="set-group">{t('sec.chrome')}</div>
+<div class="set-panel">
+  <!-- A pill, not a switch: three named places the controls may fade in,
+       and the middle one is the answer for anybody who comes from VLC or
+       MPC. The cursor is the same question asked of the pointer, answered
+       separately so the bar can stay while the pointer goes. -->
+  <SettingRow id="set.autohide" hint={t('set.autohide_hint')}>
+    <div class="segmented">
+      {#each AUTO_HIDE_CHOICES as v (v)}
+        <button class="segopt" class:sel={windowPrefs.autoHide === v} onclick={() => setAutoHide(v)}>
+          {t(`set.autohide_${v}`)}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+
+  <!-- One delay for the bars and the cursor, because it is one timer: the
+       pointer resting. Kept on screen under `never` rather than removed — the
+       cursor still reads it there. -->
+  <SettingRow id="set.hide_delay" hint={t('set.hide_delay_hint')}>
+    <div class="segmented">
+      {#each HIDE_DELAY_CHOICES as v (v)}
+        <button class="segopt" class:sel={windowPrefs.hideDelay === v} onclick={() => setHideDelay(v)}>
+          {v === 0 ? t('set.hide_delay_now') : t('set.seek_sec', { s: (v / 1000).toLocaleString(locale()) })}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+
+  <!-- How long the going takes, beside when it starts: two rows, the window's and the mini
+       player's, since the mini player's controls over a small picture want a quicker fade
+       (`chrome-fade.ts`). -->
+  {#snippet fadePills(which: 'fade' | 'miniFade')}
+    <div class="segmented">
+      {#each CHROME_FADE_CHOICES as v (v)}
+        <button class="segopt" class:sel={windowPrefs[which] === v} onclick={() => setChromeFade(which, v)}>
+          {t(`set.fade_${v}`)}
+        </button>
+      {/each}
+    </div>
+  {/snippet}
+  <SettingRow id="set.fade" hint={t('set.fade_hint')}>{@render fadePills('fade')}</SettingRow>
+  <SettingRow id="set.fade_mini" hint={t('set.fade_mini_hint')}>{@render fadePills('miniFade')}</SettingRow>
+
+  <SettingRow id="set.cursor_hide" hint={t('set.cursor_hide_hint')}>
+    <div class="segmented">
+      {#each CURSOR_HIDE_CHOICES as v (v)}
+        <button class="segopt" class:sel={windowPrefs.cursorHide === v} onclick={() => setCursorHide(v)}>
+          {t(`set.cursor_hide_${v}`)}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+  {@render windowSwitch('pauseShowsBar', 'set.pause_shows_bar', t('set.pause_shows_bar_hint'))}
+  {@render windowSwitch('barOnOpen', 'set.bar_on_open', t('set.bar_on_open_hint'))}
+</div>
 
 <!-- The control bar's glyphs, outline or solid (bar-icons.ts), the same on every bar. Not in onboarding, which has no room for it. -->
 <div class="set-group">{t('sec.look_icons')}</div>
@@ -141,12 +154,6 @@
     on={timeReadout.remaining}
     onclick={toggleRemaining}
   />
-  <SettingRow id="set.precise_window" hint={t('set.precise_window_hint')} below={precisePrefs.window.on ? startWindow : undefined}>
-    {@render preciseSwitch('window', t('set.precise_window'))}
-  </SettingRow>
-  <SettingRow id="set.precise_mini" hint={t('set.precise_mini_hint')} below={precisePrefs.mini.on ? startMini : undefined}>
-    {@render preciseSwitch('mini', t('set.precise_mini'))}
-  </SettingRow>
 </div>
 
 <!-- The text's face, and whose digits stand in it: "auto" is the text face's own, as the other
@@ -179,6 +186,29 @@
   <SettingRow id="set.home_layout" hint={t('set.home_layout_hint')}>
     {#snippet below()}<HomeLayoutCards />{/snippet}
   </SettingRow>
+  <!-- Muted with the history: with nothing written there is no "Recently watched" to size. -->
+  <SettingRow id="set.seen_limit" hint={t('set.seen_limit_hint')} muted={!history.prefs.enabled}>
+    <div class="segmented">
+      {#each SEEN_LIMITS as n (n)}
+        <button class="segopt" class:sel={seenLimit() === n} disabled={!history.prefs.enabled} onclick={() => setSeenLimit(n)}>{n}</button>
+      {/each}
+    </div>
+  </SettingRow>
+  <!-- Only while the catalog is on (Settings → Torrents): without it nothing is looked up whatever this
+       says. Its hint says what is sent, as the catalog's does. Turned on here, what the start screen
+       already holds is looked up. -->
+  {#if catalog.enabled}
+    <SwitchRow
+      id="covers.setting"
+      hint={t('covers.setting_hint')}
+      on={catalog.coverLookup === 'on'}
+      onclick={() => {
+        const on = catalog.coverLookup !== 'on';
+        setCoverLookup(on);
+        if (on) backfillCovers();
+      }}
+    />
+  {/if}
   <!-- Only in season (holiday-hat.ts): outside it there is nothing to switch. Off holds for this
        season, and the hint says when the hat comes back. -->
   {#if holidayHat.season !== null}
@@ -194,21 +224,5 @@
 <style>
   .look-in {
     padding: 10px;
-  }
-
-  /* The threshold under its switch: the label on the left, the slider and its readout on the right. */
-  .precise-start {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    column-gap: 24px;
-    row-gap: 6px;
-  }
-
-  .precise-start-label {
-    color: var(--fg2);
-    font-size: 13px;
-    line-height: 17px;
   }
 </style>

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import AboutTab from '../components/settings/AboutTab.svelte?raw';
 import GeneralTab from '../components/settings/GeneralTab.svelte?raw';
 import HistoryTab from '../components/settings/HistoryTab.svelte?raw';
+import KeysTab from '../components/settings/KeysTab.svelte?raw';
 import LookTab from '../components/settings/LookTab.svelte?raw';
 import PlaybackTab from '../components/settings/PlaybackTab.svelte?raw';
 import SubsTab from '../components/settings/SubsTab.svelte?raw';
@@ -27,6 +28,7 @@ import { ROWS, SECTIONS, SECTION_GROUPS, rowTexts, searchRows, type SectionId } 
 const PAGES: Partial<Record<SectionId, string>> = {
   general: GeneralTab,
   look: LookTab + LookChoices,
+  keys: KeysTab,
   playback: PlaybackTab,
   video: VideoTab,
   audio: AudioTab,

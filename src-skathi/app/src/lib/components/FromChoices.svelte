@@ -67,7 +67,7 @@
   {#if onboarding.origin === 'v1'}
     <ImportChoices compact />
   {:else}
-    <p class="fr-note">{t('onb.from_note', { settings: t('set.title'), tab: t('set.tab_general') })}</p>
+    <p class="fr-note">{t('onb.from_note', { settings: t('set.title'), tab: t('set.tab_keys') })}</p>
   {/if}
 </div>
 

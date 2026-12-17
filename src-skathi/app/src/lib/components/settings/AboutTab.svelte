@@ -10,6 +10,7 @@
   import { debugLog, setDebugLog } from '$lib/report.svelte';
   import { checkNow, installUpdate, offered, setAutoDownload, updater } from '$lib/updater.svelte';
   import { isGuestWindow } from '$lib/new-window.svelte';
+  import { announce, setNewsEnabled } from '$lib/announce.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 
@@ -126,6 +127,9 @@
     onclick={() => setAutoDownload(!updater.auto)}
   />
   {/if}
+  <!-- The announcement feed, beside the updates it is news of: off, the player makes no request for it
+       at all (announce.svelte.ts). -->
+  <SwitchRow id="set.news" hint={t('set.news_hint')} on={announce.enabled} onclick={() => setNewsEnabled(!announce.enabled)} />
   <SettingRow id="lic.title" hint={t('set.licenses_foot')}>
     <button class="btn-outline btn-sm" onclick={onLicenses}>{t('set.licenses_open')}</button>
   </SettingRow>

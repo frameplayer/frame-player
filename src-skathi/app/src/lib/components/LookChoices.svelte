@@ -39,7 +39,7 @@
   import { DEMO_FRAME } from '$lib/demo-frame';
   import { t } from '$lib/i18n.svelte';
   import { mark } from '$lib/settings/mark.svelte';
-  import { PREVIEW_TEXTS, seekbarLook, setDragPreview, setPreviewText } from '$lib/seekbar.svelte';
+  import { PREVIEW_TEXTS, seekbarLook, setPreviewText } from '$lib/seekbar.svelte';
 
   interface Props {
     /// Onboarding's panel, which shows every choice at once.
@@ -241,22 +241,6 @@
         </button>
       {/each}
     </div>
-  </div>
-
-  <!-- The preview while the knob is dragged: on or off, so a switch, beside the preview's other two;
-       like the text's, it follows nothing. -->
-  <div class="look-switch" class:set-marked={mark.id === 'look.drag_preview'} data-set="look.drag_preview">
-    <span class="look-label">{t('look.drag_preview')}</span>
-    <button
-      class="switch"
-      class:on={seekbarLook.dragPreview}
-      role="switch"
-      aria-checked={seekbarLook.dragPreview}
-      aria-label={t('look.drag_preview')}
-      onclick={() => setDragPreview(!seekbarLook.dragPreview)}
-    >
-      <span class="switch-knob"></span>
-    </button>
   </div>
 
   <div class="look-row" class:set-marked={mark.id === 'look.transport'} data-set="look.transport" role="group" aria-label={t('look.transport')}>

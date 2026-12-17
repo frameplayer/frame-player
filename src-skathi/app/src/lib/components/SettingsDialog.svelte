@@ -541,9 +541,9 @@
           </div>
         {/if}
       {:else if section === 'general'}
-        <GeneralTab onImport={() => onOnboarding('import')} />
+        <GeneralTab onImport={() => onOnboarding('import')} onOnboarding={() => onOnboarding()} />
       {:else if section === 'look'}
-        <LookTab onOnboarding={() => onOnboarding()} />
+        <LookTab />
       {:else if section === 'torrents'}
         <TorrentsTab
           {onToggleSeeding}

@@ -88,7 +88,7 @@ type HistoryPrefs = {
   seenLimit?: number;
 };
 
-/// What "Recently watched" may keep, in Settings → History; the second is the default.
+/// What "Recently watched" may keep, in Settings → Appearance (the home screen); the second is the default.
 export const SEEN_LIMITS = [10, 30, 50, 100] as const;
 const SEEN_DEFAULT = 30;
 

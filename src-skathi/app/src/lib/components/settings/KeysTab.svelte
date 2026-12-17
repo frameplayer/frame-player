@@ -1,7 +1,16 @@
 <script lang="ts">
-  /// Settings → Keys: the hotkey editor.
+  /// Settings → Controls: the player the viewer's habits come from, the mouse, the trackpad and the
+  /// wheel, and the hotkey editor under them.
   import { IS_MAC } from '$lib/platform';
   import { t } from '$lib/i18n.svelte';
+  import ClickChoices from '$lib/components/ClickChoices.svelte';
+  import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import StepRow from '$lib/components/settings/StepRow.svelte';
+  import { PINCH_CHOICES, setPinch, windowPrefs } from '$lib/window-prefs.svelte';
+  import { SPEED_MODS, WHEEL_MODES, WHEEL_STEPS, seekSteps, setSpeedMod, setWheelMode, setWheelPref } from '$lib/seek-steps.svelte';
+  import { WHEEL_SENS_STEPS, wheelSensIndex, type WheelPrefs } from '$lib/wheel';
+  import { PLAYER_NAMES, presetsFor } from '$lib/presets';
+  import { changedFromPreset, choosePreset, presets, resetToPreset } from '$lib/presets.svelte';
   import { mark } from '$lib/settings/mark.svelte';
   import {
     ACTIONS,
@@ -9,6 +18,7 @@
     actionLabel,
     actionMatches,
     assign,
+    customCount,
     chordLabel,
     chordOf,
     chordsOf,
@@ -32,6 +42,19 @@
   }
 
   let { keyNote = $bindable() }: Props = $props();
+
+  /// The presets this system offers (`presets.ts`); a stored one of the other system is shown as none.
+  const PRESETS_HERE = presetsFor(IS_MAC ? 'mac' : 'win');
+  /// What the viewer has made their own on top of the preset: settings, and actions with their own keys.
+  const own = $derived(changedFromPreset().length + customCount());
+
+  function backToPreset() {
+    keyNote = null;
+    resetToPreset();
+    resetAll();
+  }
+
+  const SENS_LAST = WHEEL_SENS_STEPS.length - 1;
 
   /// The search field over the list: a name, a group or a key. Not kept
   /// across visits — a filter found still applied next time reads as rows
@@ -102,6 +125,135 @@
   });
 </script>
 
+<!-- A slider, not pills: the right rate is "a bit less than that", and a
+     free-spinning thumb wheel wants a value no pill would offer. The stops are
+     uneven (`WHEEL_SENS_STEPS`), dense below 100 where it matters; the slider
+     stands on their index. Double-click is back to 100, as on the picture
+     sliders, and the label's tip says so, as the context menu's do. -->
+{#snippet sensSlider(k: 'sensY' | 'sensX')}
+  {@const pct = seekSteps.wheelPrefs[k]}
+  {@const idx = wheelSensIndex(pct)}
+  <div class="slider-row">
+    <input
+      type="range"
+      class="set-slider"
+      min="0"
+      max={SENS_LAST}
+      step="1"
+      value={idx}
+      aria-label={t(k === 'sensY' ? 'set.wheel_sens_y' : 'set.wheel_sens_x')}
+      aria-valuetext="{pct}%"
+      style="--progress: {(idx / SENS_LAST) * 100}%"
+      oninput={(e) => setWheelPref(k, WHEEL_SENS_STEPS[+e.currentTarget.value])}
+      onchange={(e) => e.currentTarget.blur()}
+      ondblclick={() => setWheelPref(k, 100)}
+    />
+    <span class="slider-value">{pct}%</span>
+  </div>
+{/snippet}
+
+{#snippet reverse(k: keyof Pick<WheelPrefs, 'reverseY' | 'reverseX'>)}
+  {@const on = seekSteps.wheelPrefs[k]}
+  <button class="switch" class:on role="switch" aria-checked={on} aria-label={t(k === 'reverseY' ? 'set.wheel_reverse_y' : 'set.wheel_reverse_x')} onclick={() => setWheelPref(k, !on)}>
+    <span class="switch-knob"></span>
+  </button>
+{/snippet}
+
+<!-- The player the viewer is used to (ROADMAP-v2, V2-7): its keys under the editor's, its click,
+     wheel, steps and ceiling where the viewer has not changed them. Chosen in onboarding too. -->
+<div class="set-group">{t('sec.preset')}</div>
+<div class="set-panel">
+  <SettingRow id="set.preset" hint={t('set.preset_hint')}>
+    {#snippet more()}
+      {#if own > 0}
+        <div class="setting-hint">
+          {t('set.preset_own', { n: own })}
+          <button class="preset-reset" onclick={backToPreset}>{t('set.preset_reset', { player: PLAYER_NAMES[presets.id] })}</button>
+        </div>
+      {/if}
+    {/snippet}
+    <div class="segmented">
+      {#each PRESETS_HERE as p (p.id)}
+        <button class="segopt" class:sel={presets.id === p.id} aria-pressed={presets.id === p.id} onclick={() => choosePreset(p.id)}>
+          {PLAYER_NAMES[p.id]}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+</div>
+
+<div class="set-group">{t('sec.pointer')}</div>
+<div class="set-panel">
+  <!-- A click and a double click, each a row of named actions: the same rows as onboarding's Habits
+       step (ClickChoices.svelte), under the label and its hint. -->
+  <SettingRow id="set.video_click" hint={t('set.video_click_hint')}>
+    {#snippet below()}<ClickChoices />{/snippet}
+  </SettingRow>
+
+  <!-- macOS only: nowhere else does anything native see a pinch as a pinch
+       rather than as Ctrl+wheel. Two named things the gesture can be, so a
+       pill; the zoom keeps ⌥+pinch and Ctrl+wheel either way. -->
+  {#if IS_MAC}
+    <SettingRow id="set.pinch" hint={t('set.pinch_hint')}>
+      <div class="segmented">
+        {#each PINCH_CHOICES as v (v)}
+          <button class="segopt" class:sel={windowPrefs.pinch === v} onclick={() => setPinch(v)}>
+            {t(`set.pinch_${v}`)}
+          </button>
+        {/each}
+      </div>
+    </SettingRow>
+  {/if}
+
+  <!-- The wheel: what it does over the picture, its step, the speed's modifier, and how it is read. -->
+  <SettingRow id="set.wheel" hint={t(IS_MAC ? 'set.wheel_hint_mac' : 'set.wheel_hint_win')}>
+    <div class="segmented">
+      {#each WHEEL_MODES as m (m)}
+        <button class="segopt" class:sel={seekSteps.wheel === m} onclick={() => setWheelMode(m)}>
+          {t(m === 'seek' ? 'set.wheel_seek' : m === 'zoom' ? 'set.wheel_zoom' : 'set.wheel_volume')}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+
+  <SettingRow id="set.wheel_step" hint={t('set.wheel_step_hint')}>
+    <StepRow kind="wheel" choices={WHEEL_STEPS} value={seekSteps.wheelStep} />
+  </SettingRow>
+
+  <!-- Key names, not words, so they are not in the dictionaries; the "off"
+       pill is. Written the way each platform prints them. -->
+  <SettingRow id="set.speed_wheel" hint={t('set.speed_wheel_hint')}>
+    <div class="segmented">
+      {#each SPEED_MODS as m (m)}
+        <button class="segopt" class:sel={seekSteps.speedMod === m} onclick={() => setSpeedMod(m)}>
+          {m === 'off' ? t('set.speed_wheel_off') : m === 'alt' ? (IS_MAC ? '⌥' : 'Alt') : IS_MAC ? '⌃⇧' : 'Ctrl+Shift'}
+        </button>
+      {/each}
+    </div>
+  </SettingRow>
+
+  <!-- Per axis rather than per device: the page cannot tell a thumb wheel from
+       a trackpad's sideways swipe. The reverse hint goes under the first of the
+       two switches; where the direction comes from is the same for both. -->
+  <SettingRow id="set.wheel_sens_y" hint={t('set.wheel_sens_y_hint')} tip={t('adj.slider_tip')}>
+    {@render sensSlider('sensY')}
+  </SettingRow>
+
+  <SettingRow id="set.wheel_sens_x" hint={t('set.wheel_sens_x_hint')} tip={t('adj.slider_tip')}>
+    {@render sensSlider('sensX')}
+  </SettingRow>
+
+  <SettingRow id="set.wheel_reverse_y" hint={t(IS_MAC ? 'set.wheel_reverse_hint_mac' : 'set.wheel_reverse_hint_win')}>
+    {@render reverse('reverseY')}
+  </SettingRow>
+
+  <SettingRow id="set.wheel_reverse_x">
+    {@render reverse('reverseX')}
+  </SettingRow>
+</div>
+
+<!-- The hotkeys, under their own heading: the search beside it looks through them alone. -->
+<div class="set-group">{t('sec.hotkeys')}</div>
 <div class="key-head">
   <input
     class="link-input key-search"
@@ -184,6 +336,20 @@
 <div class="settings-foot">{t('keys.footer')}</div>
 
 <style>
+  .preset-reset {
+    padding: 0;
+    margin-left: 6px;
+    border: none;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .preset-reset:hover {
+    text-decoration: underline;
+  }
+
   .key-head {
     display: flex;
     align-items: center;
