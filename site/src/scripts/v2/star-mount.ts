@@ -93,6 +93,11 @@ export function mountSun(canvas: HTMLCanvasElement, opts: Options): Sun {
     stop()
     gl = canvas.getContext('webgl2', {
       antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance',
+      /* No context where WebGL would run on the processor (no GPU, or a
+         blocked driver): the star takes seconds of the main thread there,
+         and the page's stills and gradients stand in. The plain sun and the
+         lenses ask the same. */
+      failIfMajorPerformanceCaveat: true,
     })
     if (!gl?.getExtension('EXT_color_buffer_float')) { plain(); return }
     const context = gl

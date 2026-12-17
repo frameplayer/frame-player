@@ -363,6 +363,9 @@ function initEscape() {
   const bulgeP = stage?.querySelector<SVGPathElement>('.v2-rim .bulge')
   if (!stage || !mini || !menu || !sub || !head || !edgeP || !bulgeP) return
 
+  const V = new URLSearchParams(location.search).get('escape') ?? ''
+  const narrowQ = matchMedia('(max-width: 520px)')
+  stage.dataset.v = V
   const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
   const ease = (u: number) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u) }
   /* 0 → 1 with an overshoot that rings out. */
@@ -379,9 +382,13 @@ function initEscape() {
     ext = parseFloat(getComputedStyle(mini).getPropertyValue('--ext')) || 90
     ww = mini.offsetWidth - ext
     wh = Math.round((ww * 10) / 16)
-    mini.style.setProperty('--win-h', `${wh}px`)
     mw = menu.offsetWidth
     mh = menu.offsetHeight
+    if (V === 'a' && narrowQ.matches) {
+      for (let i = 0; i < 2; i++) wh = Math.max(wh, Math.ceil(Math.min(34, wh * 0.18) + mh + 14))
+      stage.style.height = `${Math.max(236, TOP + wh + 24)}px`
+    }
+    mini.style.setProperty('--win-h', `${wh}px`)
     stageW = stage.clientWidth
     subW = sub.offsetWidth
     headTop = head.offsetTop
@@ -433,7 +440,9 @@ function initEscape() {
          goes: on a phone the window is low and the menu hangs below it, and
          what hangs there is outside already. */
       const ex = x1 - mx, ty = cyT - my, by = cyB - my, cl = cy - my, wb = Math.min(y1 - my, mh + 60)
-      menu.style.clipPath = `path('M -60 -60 H ${ex} V ${ty} C ${ex} ${ty + k} ${ex + b} ${cl - k} ${ex + b} ${cl} C ${ex + b} ${cl + k} ${ex} ${by - k} ${ex} ${by} V ${wb} H ${mw + 60} V ${mh + 60} H -60 Z')`
+      menu.style.clipPath = V === 'c'
+        ? `path('M -60 -60 H ${ex} V ${ty} C ${ex} ${ty + k} ${ex + b} ${cl - k} ${ex + b} ${cl} C ${ex + b} ${cl + k} ${ex} ${by - k} ${ex} ${by} V ${wb} H -60 Z')`
+        : `path('M -60 -60 H ${ex} V ${ty} C ${ex} ${ty + k} ${ex + b} ${cl - k} ${ex + b} ${cl} C ${ex + b} ${cl + k} ${ex} ${by - k} ${ex} ${by} V ${wb} H ${mw + 60} V ${mh + 60} H -60 Z')`
     } else menu.style.clipPath = 'none'
     sub.style.left = `${Math.min(mxT + mw - 8, stageW - subW)}px`
     /* Level with the row it opens from, its first row against that row. */

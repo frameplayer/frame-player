@@ -329,7 +329,9 @@
    it. A frame of the same star in the same framing, so the hand-over is the
    motion starting rather than a picture changing. */
 .v2-hero .v2-poster img {
-  opacity: clamp(0, var(--lit), 1);
+  /* Never quite gone: a dark screen still shows a trace of its picture, and
+     the page has its largest picture painted from the start. */
+  opacity: clamp(0.05, var(--lit), 1);
   filter: brightness(calc(1 + var(--burst, 0)));
 }
 .v2-hero canvas[data-sun] { opacity: 0; transition: opacity 0.8s ease; }
@@ -1145,6 +1147,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
   .v2-mini { width: calc(62% + var(--ext)); }
   .v2-menu { left: 36%; top: 70px; width: 64%; max-width: 210px; font-size: 12.5px; }
   .v2-submenu { display: none; }
+  [data-v="b"] .v2-menu:not(.v2-submenu) .m-i:is(:nth-child(2), :nth-child(4)) { display: none; }
 }
 
 .v2-grid { margin-top: 44px; }

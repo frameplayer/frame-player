@@ -87,7 +87,7 @@ interface Pass {
 /* One WebGL canvas that sits over the bar and draws a source (an image, a
    canvas) through the bar's lens. Null without WebGL. */
 function createLens(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' })
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
   if (!gl) return null
   const shader = (type: number, src: string) => {
     const s = gl.createShader(type)!

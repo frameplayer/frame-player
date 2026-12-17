@@ -715,7 +715,7 @@ export const en = {
       imac:
         'An iMac in a dark room. Frame Player 2 is playing a close-up of the sun, and the screen\'s light falls on ' +
         'the wall and the stand below it.',
-      under: 'The same mpv inside, the same settings and history.',
+      under: 'The same mpv, the same settings and history.',
     },
 
     /* The buttons and the line under them, drawn under the headline and again
