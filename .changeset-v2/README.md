@@ -32,4 +32,5 @@ A select takes up to 5000 choices, and one with more than 30 gets a field to fin
 
 `node src-skathi/scripts/set-version.mjs check` (part of `bun run gates` in `src-skathi/app`) checks every
 file here, and fails when the kit's published files changed since its last release and no changeset here
-names `"@frameplayer/plugin"`. With no argument the script says what is released and what is pending.
+names `"@frameplayer/plugin"`. Any pending kit changeset satisfies it, so each change to the kit brings its
+own: the check cannot tell which change a changeset describes. With no argument the script says what is released and what is pending.

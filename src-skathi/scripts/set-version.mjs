@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bumpFor, checkRelease, readChangesets, renderRelease } from '../../scripts/changelog.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -57,6 +57,13 @@ function kitFiles() {
   const paths = [...listed, 'package.json', 'create'].map((f) => `src-skathi/plugin-kit/${f}`).concat(STAGED);
   const out = execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', ...paths], { encoding: 'utf8' });
   return out.split('\0').filter(Boolean).sort();
+}
+
+/** The kit's files that differ from the index, or are not in it: a hash of them would not be what is committed. */
+function kitUncommitted() {
+  const paths = ['src-skathi/plugin-kit', ...STAGED];
+  const out = execFileSync('git', ['-C', repo, 'status', '--porcelain', '--untracked-files=all', '--', ...paths], { encoding: 'utf8' });
+  return out.split('\n').filter((l) => l && !/plugin-kit\/(node_modules|catalog)\/|create\/[^/]+\/LICENSE$/.test(l));
 }
 
 /** A package file without the versions a release writes: what it says apart from them. */
@@ -156,6 +163,11 @@ function release() {
   const player = forPlayer(changes);
   const kitChanges = forKit(changes);
   const kitBump = bumpFor(kitChanges, KIT);
+  const loose = kitUncommitted();
+  if (loose.length) {
+    console.error(`Commit or discard the kit's changes first: the release records a hash of what is committed.\n  ${loose.join('\n  ')}`);
+    process.exit(1);
+  }
   const contents = kitContents();
   const record = json(KIT_RELEASE);
   if (record.contents !== contents && !kitChanges.length) {
@@ -201,7 +213,7 @@ function release() {
   console.log('\nDone. Pushing this commit to main releases it.');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const [cmd] = process.argv.slice(2);
   if (!cmd) report();
   else if (cmd === 'check') check();
