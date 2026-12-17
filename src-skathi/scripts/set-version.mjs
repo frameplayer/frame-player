@@ -54,7 +54,11 @@ export function nextVersion(version, bump) {
 /** The files the kit's package is made of, tracked, as the package lists them, and what is staged into it. */
 function kitFiles() {
   const listed = json(join(kit, 'package.json')).files.filter((f) => f !== 'catalog');
-  const paths = [...listed, 'package.json', 'create'].map((f) => `src-skathi/plugin-kit/${f}`).concat(STAGED);
+  const created = ['scoped', 'global'].flatMap((kind) => {
+    const dir = `create/${kind}`;
+    return [...json(join(kit, dir, 'package.json')).files, 'package.json'].map((f) => `${dir}/${f}`);
+  });
+  const paths = [...listed, 'package.json', ...created].map((f) => `src-skathi/plugin-kit/${f}`).concat(STAGED);
   const out = execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', ...paths], { encoding: 'utf8' });
   return out.split('\0').filter(Boolean).sort();
 }
@@ -81,7 +85,8 @@ export function kitContents() {
     const path = join(repo, file);
     if (!existsSync(path)) continue;
     const text = read(path);
-    hash.update(`${file}\0${file.endsWith('package.json') ? versionless(text) : text}\0`);
+    const own = KIT_PACKAGES.includes(path);
+    hash.update(`${file}\0${own ? versionless(text) : text}\0`);
   }
   return hash.digest('hex');
 }
@@ -179,28 +184,45 @@ function release() {
     process.exit(1);
   }
 
+  // Everything is worked out and checked before anything is written, so a refusal leaves the tree as it was.
+  let kitNow = kitVersion();
+  const kitWrites = [];
+  if (kitBump) {
+    kitNow = nextVersion(kitNow, kitBump);
+    for (const path of KIT_PACKAGES) {
+      const out = read(path)
+        .replace(/("version"\s*:\s*")[^"]+(")/, `$1${kitNow}$2`)
+        .replace(new RegExp(`("${KIT.replace('/', '\\/')}"\\s*:\\s*")[^"]+(")`), `$1${kitNow}$2`);
+      const p = JSON.parse(out);
+      if (p.version !== kitNow || (path !== KIT_PACKAGES[0] && p.dependencies?.[KIT] !== kitNow)) {
+        console.error(`Could not set the kit's version ${kitNow} in ${path.slice(repo.length + 1)}: nothing was written.`);
+        process.exit(1);
+      }
+      kitWrites.push([path, out]);
+    }
+  }
+
   if (player.length) {
     const next = nextVersion(playerVersion(), bumpFor(player));
-    if (existsSync(join(NOTES, `${next}.md`))) {
+    const notes = join(NOTES, `${next}.md`);
+    if (existsSync(notes)) {
       console.error(`changelog-v2/${next}.md already exists.`);
       process.exit(1);
     }
-    writeFileSync(join(NOTES, `${next}.md`), renderRelease({ version: next, date, changes: player, summary }));
+    writeFileSync(notes, renderRelease({ version: next, date, changes: player, summary }));
+    const problems = checkRelease(`${next}.md`, NOTES);
+    if (problems.length) {
+      unlinkSync(notes);
+      console.error(`The notes would not pass the check, so nothing was written:\n  ${problems.join('\n  ')}\nA summary changeset (empty frontmatter) gives the release a summary of its own.`);
+      process.exit(1);
+    }
     writeFileSync(VERSION_FILE, `${next}\n`);
     console.log(`Frame Player 2 ${next}: changelog-v2/${next}.md from ${player.length} changeset(s).`);
     if (!summary) console.log('No summary changeset was written, so the summary is the first change\'s first sentence: worth a look.');
   }
 
-  let kitNow = kitVersion();
   if (kitBump) {
-    kitNow = nextVersion(kitNow, kitBump);
-    for (const path of KIT_PACKAGES) {
-      const text = read(path);
-      const out = text
-        .replace(/("version":\s*")[^"]+(")/, `$1${kitNow}$2`)
-        .replace(new RegExp(`("${KIT.replace('/', '\\/')}":\\s*")[^"]+(")`), `$1${kitNow}$2`);
-      writeFileSync(path, out);
-    }
+    for (const [path, out] of kitWrites) writeFileSync(path, out);
     writeFileSync(KIT_CHANGELOG, kitChangelog(kitNow, date, kitChanges));
     console.log(`Plugin kit ${kitNow}: plugin-kit/CHANGELOG.md from ${kitChanges.length} changeset(s).`);
   } else if (kitChanges.length) {
