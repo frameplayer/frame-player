@@ -72,17 +72,21 @@
   /// wheel to the engine, which held the plugin's page under the pointer as soon as a shelf came under it.
   const pageOf = (rail: HTMLElement): HTMLElement => rail.closest<HTMLElement>('.start') ?? scrollerOf(rail);
   let owed = { page: 0, rail: 0 };
+  /// The page's box, found by the first wheel event of a frame and kept until that frame pays: outside the
+  /// start screen `pageOf` reads the style of every box up the tree, and a fast swipe sends several events
+  /// a frame.
+  let owedTo: HTMLElement | null = null;
   let paying = 0;
   function pay() {
     paying = 0;
-    const screen = el && pageOf(el);
-    if (screen && owed.page) screen.scrollTop += owed.page;
+    if (owedTo && owed.page) owedTo.scrollTop += owed.page;
     if (el && owed.rail) el.scrollLeft += owed.rail;
     owed = { page: 0, rail: 0 };
+    owedTo = null;
   }
   function onwheel(e: WheelEvent) {
-    const screen = el && pageOf(el);
-    if (!el || !screen || e.ctrlKey) return;
+    if (!el || e.ctrlKey) return;
+    const screen = (owedTo ??= pageOf(el));
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view : 1;
     const { way, by } = wheel.route(e.deltaX * k, e.deltaY * k, performance.now());
