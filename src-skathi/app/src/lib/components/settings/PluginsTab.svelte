@@ -10,8 +10,10 @@
   import ConsentLines from '$lib/components/plugins/ConsentLines.svelte';
   import PluginSettings from '$lib/components/plugins/PluginSettings.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { joinList, locale, t, type MessageKey } from '$lib/i18n.svelte';
+  import { devMode, setPluginDevMode } from '$lib/plugins/dev-mode.svelte';
   import { endWords } from '$lib/plugins/end-words';
   import { onLog, pluginLog } from '$lib/plugins/log';
   import { consentLines } from '$lib/plugins/permissions';
@@ -261,6 +263,13 @@
 
 <div class="set-group">{t('sec.plugins_dev')}</div>
 <div class="set-panel">
+  <SwitchRow
+    id="set.plugins_dev_mode"
+    hint={t('set.plugins_dev_mode_hint')}
+    on={devMode.on}
+    disabled={!plugins.available}
+    onclick={() => setPluginDevMode(!devMode.on)}
+  />
   <SettingRow id="set.plugins_dev" hint={t('set.plugins_dev_hint')}>
     <button class="btn-outline btn-sm" disabled={plugins.busy || !plugins.available} onclick={() => void loadDevFolder()}>
       {t('set.plugins_dev_btn')}

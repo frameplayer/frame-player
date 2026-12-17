@@ -1,6 +1,7 @@
 // The `plugin:` steps of FPUI_GLASS_SEQ: plugins driven as the settings and a section's controls drive
 // them, each answered with `[plugin-seq]` lines. A value keeps `;` for a comma.
 //   install=<package>  dev=<folder>   through the same questions a viewer is asked (answered by `yes`)
+//   devmode=<on|off>                  Settings → Plugins → Developer mode: what `fp-plugin dev` offers is asked about (`yes`) and loaded
 //   yes  no                           the question on screen
 //   on=<id>  off=<id>  remove=<id>  level=<id>/<vm|process>  perm=<id>/<permission>/<on|off>  revoke=<id>|<origin>
 //   open=<id>/<section>  close  find=<words in the section's search>
@@ -26,6 +27,7 @@ import { openPluginRef, pluginSourceOf } from '$lib/plugins/sources';
 import { closePluginSection, openPluginSection, pluginSection, setQuery } from '$lib/plugins/section.svelte';
 import { answerPluginAsk, installPlugin, loadDevPlugin, pluginById, plugins, removePlugin, revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission, logRefusals } from '$lib/plugins/runtime.svelte';
 import { pluginLog } from '$lib/plugins/log';
+import { setPluginDevMode } from '$lib/plugins/dev-mode.svelte';
 import { closeWindow } from '$lib/chrome.svelte';
 import { backToStart } from '$lib/start-screen.svelte';
 import { player } from '$lib/player.svelte';
@@ -81,6 +83,7 @@ export async function pluginStep(step: string, at: string): Promise<void> {
     switch (what) {
       case 'install': await installPlugin(value); break;
       case 'dev': await loadDevPlugin(value); break;
+      case 'devmode': setPluginDevMode(value === 'on'); break;
       case 'yes': case 'no': say(`asked ${JSON.stringify(plugins.ask?.kind ?? null)}`); answerPluginAsk(what === 'yes'); return;
       case 'on': case 'off': await setPluginEnabled(record(), what === 'on'); break;
       case 'remove': await removePlugin(record()); break;

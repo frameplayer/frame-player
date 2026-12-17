@@ -25,6 +25,7 @@
 //! files the approved ones whatever they are, with plain HTTP and this machine among the hosts its
 //! manifest may name. Choosing the folder is the consent.
 pub mod access;
+pub mod dev_links;
 pub mod failure;
 pub mod fetch;
 pub mod gate;
@@ -231,6 +232,13 @@ struct Cleaning {
 fn secrets_turn() -> MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     TURN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What developer mode asks of [`Store::dev_link`]: a folder the viewer just said yes to, or a new build of one already running.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum DevLink {
+    Accept,
+    Reload,
 }
 
 impl Store {
@@ -579,18 +587,48 @@ impl Store {
         self.install_fetched(path, hash, &self.incumbent_now(path), choice, source)
     }
 
+    /// Developer mode's registrations (`dev_links`), each with what this player's record says of that plugin
+    /// and that very folder. A state that cannot be read is an error, and nothing is done with them.
+    pub fn dev_links(&self) -> Result<Vec<dev_links::Link>, String> {
+        let state = self.state()?;
+        Ok(dev_links::read(&dev_links::dir(), |id, path| match state.plugins.get(id) {
+            Some(record) if record.dev() == Some(path) => if record.enabled { dev_links::Known::On } else { dev_links::Known::Off },
+            _ => dev_links::Known::No,
+        }))
+    }
+
     /// Runs a plugin from its author's folder, switched on. Called again for the same folder it
     /// reads the manifest again. Refused for a plugin that is installed or runs from another folder: its
     /// store, its cookies and its secrets would be handed to other files under the same name.
     pub fn dev_folder(&self, path: &Path) -> Result<Info, String> {
+        self.dev_folder_as(path, None)
+    }
+
+    /// [`Store::dev_folder`] for developer mode's registration of `id` (`dev_links`): refused when the folder
+    /// now holds another plugin. `Reload` is a new build loaded with no question, so it is refused too unless,
+    /// in the same turn that writes, the record runs `id` from this very folder and is switched on: a plugin the
+    /// viewer switched off or removed meanwhile is not brought back by a build.
+    pub fn dev_link(&self, path: &Path, id: &str, how: DevLink) -> Result<Info, String> {
+        self.dev_folder_as(path, Some((id, how)))
+    }
+
+    fn dev_folder_as(&self, path: &Path, expected: Option<(&str, DevLink)>) -> Result<Info, String> {
         let path = disk::canonical(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let package = Package::read_dir(&path, true)?;
         speaks(&package.manifest)?;
         let id = package.manifest.id.clone();
+        if let Some((wanted, _)) = expected {
+            if wanted != id {
+                return Err(format!("the folder now holds the plugin {id}, not {wanted}"));
+            }
+        }
         let dir = self.dir_of(&id)?;
         self.clean(&id)?;
         let record = self.change(|s| {
             nothing_left(s, &id)?;
+            if matches!(expected, Some((_, DevLink::Reload))) && !s.plugins.get(&id).is_some_and(|r| r.enabled && r.dev() == Some(path.as_path())) {
+                return Err(format!("the plugin {id} no longer runs from this folder, switched on"));
+            }
             if dir.exists() || s.plugins.get(&id).is_some_and(|r| r.dev().is_none()) {
                 return Err(format!("the plugin {id} is installed: remove it to run it from a folder"));
             }
@@ -1596,6 +1634,28 @@ mod tests {
         // Removed first, the older one goes in.
         store.remove(id).unwrap();
         store.install_now(&v1, &hash, &Choice::default()).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn developer_mode_never_runs_what_the_viewer_did_not_say_yes_to() {
+        let (store, dir) = store("dev-link");
+        let id = "org.example.devlink";
+        let folder = dir.join("work");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("plugin.json"), manifest(id, "[]", false, "[]")).unwrap();
+        std::fs::write(folder.join("main.js"), "1").unwrap();
+        // A build is loaded only over a record that runs it from this folder, switched on.
+        assert!(store.dev_link(&folder, id, DevLink::Reload).unwrap_err().contains("no longer runs"));
+        assert!(!store.state().unwrap().plugins.contains_key(id));
+        // The folder must still hold the plugin the question named.
+        assert!(store.dev_link(&folder, "org.example.other", DevLink::Accept).unwrap_err().contains("now holds"));
+        assert!(store.dev_link(&folder, id, DevLink::Accept).unwrap().enabled);
+        assert!(store.dev_link(&folder, id, DevLink::Reload).is_ok());
+        // Switched off by the viewer: a build does not switch it on again.
+        store.set_enabled(id, false, "", &Choice::default()).unwrap();
+        assert!(store.dev_link(&folder, id, DevLink::Reload).is_err());
+        assert!(!store.state().unwrap().plugins[id].enabled);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -6,13 +6,14 @@
 // Every call is a task, a moment of the disk, but those that wait on a server (a link's download, the
 // catalog's card): each of those is started, and answered by the module's `done` event, as in
 // `host/catalog.ts`, so that no worker of Skathi's waits on the network. A failure is the host's message.
-import type { Fetched as NativeFetched, Info as NativeInfo, Labels, Level, Permission, RemoteFilm } from 'native:plugins';
+import type { DevLink, Fetched as NativeFetched, Info as NativeInfo, Labels, Level, Permission, RemoteFilm } from 'native:plugins';
 
 import { call } from './calls';
 import { plugins } from './native';
 
 export type PluginInfo = NativeInfo;
 export type PluginFetched = NativeFetched;
+export type PluginDevLink = DevLink;
 export type PluginLabels = Labels;
 export type PluginLevel = Level;
 export type PluginPermission = Permission;
@@ -98,6 +99,10 @@ export const catalogCard = (id: string): Promise<unknown> => started('catalogCar
 export const installFetchedPlugin = (ticket: string, hash: string, give: PluginPermission[], refuse: PluginPermission[]): Promise<PluginInfo> =>
   ask('installFetched', (h) => h.installFetched(ticket, hash, give, refuse));
 export const forgetFetchedPlugin = (ticket: string): Promise<void> => ask('forgetFetched', (h) => h.forgetFetched(ticket));
+/** Developer mode: what `fp-plugin dev` registered, read again while the switch is on (`dev-mode.svelte.ts`). */
+export const pluginDevLinks = (): Promise<PluginDevLink[]> => ask('devLinks', (h) => h.devLinks());
+/** Developer mode: a registration's folder run (`reload` false, after the viewer's yes) or a new build of it loaded. */
+export const devPluginLink = (id: string, path: string, reload: boolean): Promise<PluginInfo> => ask('devLink', (h) => h.devLink(id, path, reload));
 /** Developer mode: a plugin run from its author's folder, on from the start, read again by `pluginCode`. */
 export const devPluginFolder = (path: string): Promise<PluginInfo> => ask('devFolder', (h) => h.devFolder(path));
 /** On approves the files `hash` names, with what the sheet's switches `give` and `refuse`, in one change. */

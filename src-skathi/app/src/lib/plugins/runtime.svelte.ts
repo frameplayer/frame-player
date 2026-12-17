@@ -62,6 +62,8 @@ export type PluginAsk =
   | { kind: 'certificate'; plugin: PluginRecord; origin: string; fingerprint: string; changed: boolean }
   /** A link asks to install a plugin: nothing is downloaded until the viewer says yes. */
   | { kind: 'link'; link: PluginLink; card: PluginCard | null }
+  /** `fp-plugin dev` offers a folder in developer mode: nothing of it runs until the viewer says yes. */
+  | { kind: 'dev'; id: string; path: string }
   /** What became of a link the viewer said yes to, when it did not end in the sheet. One button. */
   | { kind: 'notice'; message: string };
 
@@ -318,6 +320,9 @@ export async function catalogCardOf(id: string): Promise<PluginCard> {
   if (!card || card.id !== id) throw new Error(sayFailure({ kind: 'notListed', id }));
   return card;
 }
+
+/** Developer mode's question about a folder `fp-plugin dev` offers (`dev-mode.svelte.ts`). */
+export const askAboutDevFolder = (id: string, path: string): Promise<boolean> => askViewer({ kind: 'dev', id, path });
 
 /** What became of a link, in one sentence and one button. */
 export const tellAboutLink = (message: string): Promise<boolean> => askViewer({ kind: 'notice', message });
@@ -576,9 +581,21 @@ async function fromPicker(options: Parameters<typeof openDialog>[0], then: (path
 }
 
 export function loadDevPlugin(path: string): Promise<void> {
+  return loadDev(() => seam.host?.devFolder(path));
+}
+
+/**
+ * Developer mode's way in (`dev-mode.svelte.ts`): a registration's folder, bound to its id. `reload` is a
+ * new build with no question, which the host refuses unless the record runs it from that folder, on.
+ */
+export function loadDevLink(id: string, path: string, reload: boolean): Promise<void> {
+  return loadDev(() => seam.host?.devLink(id, path, reload));
+}
+
+function loadDev(ask: () => Promise<unknown> | undefined): Promise<void> {
   return guarded(async () => {
     await clearedOfRemoved();
-    const record = readRecord(await settled(seam.host?.devFolder(path)));
+    const record = readRecord(await settled(ask()));
     const id = record.manifest.id;
     const held = manager.held(id);
     await stopPlugin(id);

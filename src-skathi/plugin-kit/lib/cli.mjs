@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build, BuildError, pack, writeBuild } from './build.mjs';
 import { create } from './create.mjs';
+import { devLinkDir, removeDevLink, writeDevLink } from './dev-link.mjs';
 import { trace } from './trace.mjs';
 
 const KIT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -14,7 +15,8 @@ const USAGE = `fp-plugin <command> [folder]
 
   create     a new plugin in <folder>: the files, and the kit installed (bun create @frameplayer/plugin does the same)
   build      builds the plugin into <folder>/dist/plugin, which the player can be pointed at
-  dev        the same, and again at every change; hosts like localhost are allowed
+  dev        the same, and again at every change; hosts like localhost are allowed. A player with
+             developer mode on (Settings → Plugins) runs it and loads each build by itself
   check      checks the types of the plugin's code and components
   validate   says what is wrong and writes nothing
   trace      reads an error from the player's log on its input and says it in your own files
@@ -25,6 +27,7 @@ const USAGE = `fp-plugin <command> [folder]
   --out <path>   where to write instead: a folder, or for pack the folder the file goes to
   --minify       a smaller main.js that nobody can read
   --dev          allow localhost and http:// hosts (build and validate; dev has it by itself)
+  --no-link      dev only: do not offer the build to the player's developer mode
 
 \`fp-plugin <command> --help\` for create and catalog.
 `;
@@ -81,7 +84,7 @@ if (Object.hasOwn(OTHER, first)) {
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: 'string' }, minify: { type: 'boolean' }, dev: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+  options: { out: { type: 'string' }, minify: { type: 'boolean' }, dev: { type: 'boolean' }, 'no-link': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
 });
 const [command, folder = '.'] = positionals;
 if (values.help || !['build', 'dev', 'validate', 'pack', 'trace'].includes(command)) {
@@ -169,6 +172,23 @@ try {
       // The build read these files before they were watched: a save in between was heard by nobody, so once more.
       if (added) again();
     };
+    // The player's developer mode: each build that ended well is offered to it (`dev-link.mjs`).
+    const links = values['no-link'] ? null : devLinkDir();
+    let linked = null;
+    const offer = (id) => {
+      if (!links) return;
+      try {
+        const file = writeDevLink(links, id, out);
+        if (linked && linked !== file) removeDevLink(linked);
+        if (!linked || linked !== file) console.log(`offered to the player: switch on Settings → Plugins → Developer mode`);
+        linked = file;
+      } catch (error) {
+        console.error(`warning: the player was not told of the build (${error?.message ?? error}): point it at ${here(out)} by hand`);
+      }
+    };
+    const unlink = () => linked && removeDevLink(linked);
+    process.on('exit', unlink);
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
     const make = async () => {
       let broken = [];
       const built = await intoFolder(true).catch((error) => {
@@ -178,6 +198,7 @@ try {
         console.error(`error: ${error?.message ?? error}`);
       });
       failed = !built;
+      if (built) offer(built.manifest.id);
       // The file a failed build stopped at is followed too, or mending it, before any build ended well, is not heard.
       if (!built) return follows(broken);
       used = new Set(built.inputs.filter((file) => !within(join(dir, 'src'), file)));

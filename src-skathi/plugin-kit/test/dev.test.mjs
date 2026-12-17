@@ -1,10 +1,12 @@
 // `fp-plugin dev`: what is made or replaced while it runs is built too.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { devLinkDir, removeDevLink, writeDevLink } from '../lib/dev-link.mjs';
 import { folder } from './run.mjs';
 
 async function until(what) {
@@ -15,8 +17,11 @@ async function until(what) {
   assert.fail(`never: ${what}`);
 }
 
-const running = (dir, ...more) => {
-  const dev = spawn(process.execPath, [fileURLToPath(new URL('../bin/fp-plugin.mjs', import.meta.url)), 'dev', dir, ...more]);
+// Never the player's own folder: what a test's dev offers goes to a folder of its own.
+const running = (dir, ...more) => running.in(mkdtempSync(join(tmpdir(), 'fp-dev-links-')), dir, ...more);
+running.in = (links, dir, ...more) => {
+  const env = { ...process.env, FPUI_PLUGIN_DEV_DIR: links };
+  const dev = spawn(process.execPath, [fileURLToPath(new URL('../bin/fp-plugin.mjs', import.meta.url)), 'dev', dir, ...more], { env });
   const it = { said: '', ended: null, kill: () => dev.kill(), builds: () => it.said.split(' in ').length - 1 };
   for (const from of [dev.stdout, dev.stderr]) from.on('data', (data) => (it.said += data));
   dev.on('exit', (code) => (it.ended = code ?? 'killed'));
@@ -100,4 +105,55 @@ test('dev hears an imported file mended when no build has ended well yet', async
   } finally {
     dev.kill();
   }
+});
+
+test('dev offers each build to the player, and takes the offer back when it ends', async () => {
+  const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>' });
+  const links = mkdtempSync(join(tmpdir(), 'fp-dev-links-'));
+  const { id } = JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'));
+  const entry = join(links, `${id}.json`);
+  const read = () => (existsSync(entry) ? JSON.parse(readFileSync(entry, 'utf8')) : null);
+  const dev = running.in(links, dir);
+  try {
+    await watching(dev);
+    await until(() => read() !== null);
+    const first = read();
+    assert.equal(first.id, id);
+    assert.equal(first.path, join(dir, 'dist', 'plugin'));
+    writeFileSync(join(dir, 'src', 'Section.svelte'), '<fp-text>there</fp-text>');
+    await until(() => read()?.build !== first.build);
+  } finally {
+    dev.kill();
+  }
+  await until(() => dev.ended !== null);
+  assert.equal(read(), null, 'the offer goes with dev');
+});
+
+test('dev with --no-link offers nothing', async () => {
+  const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>' });
+  const links = mkdtempSync(join(tmpdir(), 'fp-dev-links-'));
+  const dev = running.in(links, dir, '--no-link');
+  try {
+    await watching(dev);
+    assert.ok(!existsSync(join(links, `${JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8')).id}.json`)));
+  } finally {
+    dev.kill();
+  }
+});
+
+test("the player's folder for the offers is the one the player reads", () => {
+  assert.equal(devLinkDir({ FPUI_PLUGIN_DEV_DIR: '/x' }, 'darwin', '/Users/anna'), '/x');
+  assert.equal(devLinkDir({}, 'darwin', '/Users/anna'), join('/Users/anna', 'Library', 'Application Support', 'app.frameplayer2', 'plugins-dev'));
+  assert.equal(devLinkDir({ APPDATA: 'C:\\Users\\anna\\AppData\\Roaming' }, 'win32', ''), join('C:\\Users\\anna\\AppData\\Roaming', 'app.frameplayer2', 'plugins-dev'));
+  assert.equal(devLinkDir({}, 'linux', '/home/anna'), null);
+});
+
+test("a run takes back only its own offer", () => {
+  const links = mkdtempSync(join(tmpdir(), 'fp-dev-links-'));
+  const file = writeDevLink(links, 'org.example.shelf', '/a', '1', 'first');
+  writeDevLink(links, 'org.example.shelf', '/b', '2', 'second');
+  removeDevLink(file, 'first');
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).path, '/b', "the second checkout's offer stays");
+  removeDevLink(file, 'second');
+  assert.ok(!existsSync(file));
 });

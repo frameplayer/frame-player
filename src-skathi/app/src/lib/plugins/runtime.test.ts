@@ -108,6 +108,8 @@ const host: PluginHost = {
   filmProxy: async () => 'http://fp:ticket@127.0.0.1:9',
   refusals: async () => [],
   blankLog: async (values, url) => void blanked.push([values, url]),
+  devLinks: async () => [],
+  devLink: async () => structuredClone(next),
   devFolder: async () => structuredClone(next),
   fetchLink: async (url) => ({ ticket: (issued = 't-link'), inspection: { manifest: next.manifest, locales: next.locales, hash: next.hash, from: url }, catalog: false, url }),
   // As the host's: the index's entry now must still be the release the card showed, or nothing is downloaded.

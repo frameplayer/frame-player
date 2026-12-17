@@ -254,7 +254,7 @@ export const ROWS: readonly RowDef[] = [
   ]),
 
   ...card('plugins', 'sec.plugins', [['set.plugins_install', ['set.plugins_install_hint']]]),
-  ...card('plugins', 'sec.plugins_dev', [['set.plugins_dev', ['set.plugins_dev_hint']]]),
+  ...card('plugins', 'sec.plugins_dev', [['set.plugins_dev_mode', ['set.plugins_dev_mode_hint']], ['set.plugins_dev', ['set.plugins_dev_hint']]]),
 ];
 
 /** A row with its words, in the language of the interface. */

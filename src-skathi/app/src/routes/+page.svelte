@@ -127,6 +127,7 @@
   import { connect as connectPlugins } from '$lib/plugins/connect';
   import { initPluginPlayback } from '$lib/plugins/playback.svelte';
   import { linkInstall, takePluginFile, takePluginLink } from '$lib/plugins/link-install.svelte';
+  import { initPluginDevMode } from '$lib/plugins/dev-mode.svelte';
   import { initPlugins } from '$lib/plugins/runtime.svelte';
   import { initPluginSection } from '$lib/plugins/section.svelte';
   import { initPluginSurfaces } from '$lib/plugins/surfaces.svelte';
@@ -354,6 +355,7 @@
   connectPlugins();
   initPluginSurfaces();
   initPlugins();
+  initPluginDevMode();
   initPluginSection();
   initPluginPlayback();
 </script>

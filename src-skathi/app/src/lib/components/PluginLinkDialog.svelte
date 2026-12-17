@@ -1,7 +1,7 @@
 <script lang="ts">
   /// The questions of a plugin link (`plugins/link-install.svelte.ts`): "A link asks to install a
   /// plugin", put before anything is downloaded, and what became of it when it did not end in the
-  /// consent sheet.
+  /// consent sheet; and developer mode's, about a folder `fp-plugin dev` offers (`dev-mode.svelte.ts`).
   ///
   /// **Neither answer is the default button**, as in `PluginAskDialog`: a page can fire the link without a
   /// click, and a keystroke meant for something else must not be the yes.
@@ -14,7 +14,7 @@
   import type { PluginAsk } from '$lib/plugins/runtime.svelte';
 
   interface Props {
-    ask: Extract<PluginAsk, { kind: 'link' | 'notice' }>;
+    ask: Extract<PluginAsk, { kind: 'link' | 'notice' | 'dev' }>;
     onAnswer: (yes: boolean) => void;
   }
 
@@ -44,6 +44,17 @@
       <button class="btn-fill" onclick={() => onAnswer(false)}>{t('plugin.cancel')}</button>
       <span class="dlg-space"></span>
       <button class="btn-outline" onclick={() => onAnswer(true)}>{t('plugin.link_look')}</button>
+    {/snippet}
+  </Dialog>
+{:else if ask.kind === 'dev'}
+  <!-- Written by a program on this machine, not by a page: still a yes only at a press. -->
+  <Dialog title={t('plugin.dev_ask_title', { id: ask.id })} variant="link" onclose={() => onAnswer(false)}>
+    <div class="ask-body" data-selectable>{t('plugin.dev_ask_body', { path: ask.path })}</div>
+    <div class="note wait"><Glyph name="warn" />{t('plugin.dev_ask_warn')}</div>
+    {#snippet footer()}
+      <button class="btn-fill" onclick={() => onAnswer(false)}>{t('plugin.cancel')}</button>
+      <span class="dlg-space"></span>
+      <button class="btn-outline" onclick={() => onAnswer(true)}>{t('plugin.dev_ask_run')}</button>
     {/snippet}
   </Dialog>
 {:else if ask.kind === 'notice'}
