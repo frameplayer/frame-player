@@ -82,8 +82,8 @@ npx svelte-check --compiler-warnings element_invalid_self_closing_tag:ignore
 
 ## The examples
 
-The kit has two whole plugins, each with a pretend server to run it against. From the kit's own folder in the
-player's repository:
+The kit has two whole plugins, each with a pretend server to run it against. From the root of the player's
+repository:
 
 ```bash
 cd src-skathi/plugin-kit
