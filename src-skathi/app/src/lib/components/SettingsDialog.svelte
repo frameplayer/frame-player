@@ -489,6 +489,7 @@
           </button>
         {/each}
       {/each}
+      <ScrollFade />
     </div>
   </div>
 
@@ -658,10 +659,12 @@
     overflow-y: auto;
     overflow-x: hidden;
     padding: 2px 0 10px;
+    /* The nav's own lift over the sheet (its background, above), for the fade at its foot. */
+    --fade-fill: color-mix(in srgb, rgb(var(--sheet-rgb)) 97.5%, #fff);
   }
 
   .set-menu-title {
-    padding: 9px 11px 3px;
+    padding: 16px 11px 5px;
     color: var(--fg3);
     font-size: 12.5px;
     font-weight: 500;
@@ -669,13 +672,15 @@
   }
 
   /* 2px between two rows, so a row under the pointer stands apart from the chosen one beside it
-     (beta.67: they touched); the pitch is the old 30px, so the menu is as tall as before. */
+     (beta.67: they touched). 32 high, a 34px pitch, and 16px above a group's title: at 28/30 and 9
+     the menu read as one solid column (2026-12-17). Taller than the sheet in a window just over the
+     low one below, which is what the fade and its arrow at the menu's foot are for. */
   .set-tab {
     display: flex;
     align-items: center;
     gap: 11px;
     width: 100%;
-    height: 28px;
+    height: 32px;
     padding: 0 11px;
     border-radius: calc(var(--r2) - 5px);
     color: var(--fg2);

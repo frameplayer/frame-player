@@ -230,13 +230,17 @@
     /* The sheet's own fill, so the fade has no edges of its own — it is the
        surface coming back over the text rather than a shadow laid on it. Its
        last stop is where the text has to be unreadable, so the opaque end is
-       reached before the very bottom rather than at it. */
+       reached before the very bottom rather than at it.
+       `--fade-fill` is for a box whose own background is not the sheet's —
+       the settings menu, a shade lighter — and is set on that box, so the
+       fade is the surface the text is actually on. */
+    --paint: var(--fade-fill, rgb(var(--sheet-rgb)));
     background: linear-gradient(
       to top,
-      rgba(var(--sheet-rgb), 0.97) 0%,
-      rgba(var(--sheet-rgb), 0.97) 24%,
-      rgba(var(--sheet-rgb), 0.78) 52%,
-      rgba(var(--sheet-rgb), 0) 100%
+      color-mix(in srgb, var(--paint) 97%, transparent) 0%,
+      color-mix(in srgb, var(--paint) 97%, transparent) 24%,
+      color-mix(in srgb, var(--paint) 78%, transparent) 52%,
+      transparent 100%
     );
   }
 
