@@ -63,7 +63,7 @@
   ///   ended swinging back by as much as 22px (measured, `hptr:swipetail` and `rlog` of FPUI_GLASS_SEQ);
   /// - an arrow that appears under the pointer (the first scroll shows it) took the rest of the swipe:
   ///   the rail stopped 4px in. So the handler is on the rail, the arrows included.
-  /// What a cancelled event moves is moved a frame later: written during the event, it was undone, since
+  /// What a cancelled event moves is moved in the frames after it (`pay`): written during the event, it was undone, since
   /// Skathi puts every box under the pointer back where it found them after a cancelled wheel
   /// (measured: the rail stayed at 0 through a whole swipe).
   const wheel = new RailWheel();
@@ -71,7 +71,20 @@
   /// `fp-shelf`) the nearest box that scrolls up and down. Asking for the start screen alone left a shelf's
   /// wheel to the engine, which held the plugin's page under the pointer as soon as a shelf came under it.
   const pageOf = (rail: HTMLElement): HTMLElement => rail.closest<HTMLElement>('.start') ?? scrollerOf(rail);
-  let owed = { page: 0, rail: 0 };
+  /// Up and down is paid whole in the next frame, as it always was: the page is the engine's to scroll as soon
+  /// as the pointer leaves the rail, and a rail easing it towards where its own gesture began held it back there
+  /// (the page stuck short of its end once eased). Across is the rail's alone, and eased: where the gesture asked
+  /// the rail to be is reached over the next frames rather than written whole in the frame the events came in,
+  /// since a trackpad's events and the screen's frames come at about the same rate but not in step, so a frame
+  /// took two events' worth and the next none and the rail stood and jumped (measured on a plugin's shelf, a
+  /// steady swipe: steps of 0, 6, 12 and 18 px from frame to frame; eased, 3 to 11 and none still). Each frame
+  /// goes `EASE` of the way left, as the engine's own scrolling does. A rail moved by anything else meanwhile
+  /// (its arrows, the keyboard) is let go of where it is.
+  const EASE = 0.5;
+  let owedPage = 0;
+  let aimRail: number | null = null;
+  /// Where this rail last put itself, to tell its own movement from another's.
+  let wrote: number | null = null;
   /// The page's box, found by the first wheel event of a frame and kept until that frame pays: outside the
   /// start screen `pageOf` reads the style of every box up the tree, and a fast swipe sends several events
   /// a frame.
@@ -79,10 +92,34 @@
   let paying = 0;
   function pay() {
     paying = 0;
-    if (owedTo && owed.page) owedTo.scrollTop += owed.page;
-    if (el && owed.rail) el.scrollLeft += owed.rail;
-    owed = { page: 0, rail: 0 };
+    if (owedTo && owedPage) owedTo.scrollTop += owedPage;
+    owedPage = 0;
     owedTo = null;
+    if (!el || aimRail === null) return;
+    const from = el.scrollLeft;
+    if (wrote !== null && Math.abs(from - wrote) > 1) {
+      aimRail = wrote = null;
+      return;
+    }
+    const left = aimRail - from;
+    if (Math.abs(left) < 0.5) {
+      el.scrollLeft = aimRail;
+      aimRail = wrote = null;
+      return;
+    }
+    el.scrollLeft = from + left * EASE;
+    // At its end it does not move: arrived.
+    if (Math.abs(el.scrollLeft - from) < 0.25) {
+      aimRail = wrote = null;
+      return;
+    }
+    wrote = el.scrollLeft;
+    paying = requestAnimationFrame(pay);
+  }
+  function railBy(by: number) {
+    if (!el) return;
+    const end = Math.max(0, el.scrollWidth - el.clientWidth);
+    aimRail = Math.min(end, Math.max(0, (aimRail ?? el.scrollLeft) + by));
   }
   function onwheel(e: WheelEvent) {
     if (!el || e.ctrlKey) return;
@@ -90,12 +127,12 @@
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view : 1;
     const { way, by } = wheel.route(e.deltaX * k, e.deltaY * k, performance.now());
-    if (way === 'across') owed.rail += by;
+    if (way === 'across') railBy(by);
     else if (way === 'down') {
-      if (!e.shiftKey && screen.scrollHeight > screen.clientHeight + 1) owed.page += by;
-      else owed.rail += by;
+      if (!e.shiftKey && screen.scrollHeight > screen.clientHeight + 1) owedPage += by;
+      else railBy(by);
     }
-    if (!paying && (owed.page || owed.rail)) paying = requestAnimationFrame(pay);
+    if (!paying && (owedPage || aimRail !== null)) paying = requestAnimationFrame(pay);
   }
 
   /// The cards in order, by the control that has the keyboard: what opens one, or its menu.
