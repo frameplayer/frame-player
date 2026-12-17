@@ -193,7 +193,11 @@ function uniforms() {
 export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: StarOptions) {
   const atmosphere = uniforms(), surface = uniforms()
   const budget = 10
-  let level = opts.startLight && renderer.canTime ? 3 : 1
+  /* A browser that cannot time the GPU learns only from late frames, fifteen
+     at a time; on a phone (a coarse pointer) it starts a step lower, so a
+     slow GPU is not saturated while it finds out. */
+  const handheld = matchMedia('(pointer: coarse)').matches
+  let level = opts.startLight && renderer.canTime ? 3 : handheld ? 2 : 1
   let quality = LADDER[level]
   let size: Size | undefined
   let drawn = 0, lastDown = -Infinity, dead = false

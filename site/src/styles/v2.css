@@ -323,6 +323,20 @@
   .v2-hero .gp-top, .v2-hero .gp .gp-osc { opacity: 1; translate: none; filter: none; }
 }
 
+/* The hero's still sun (stage.ts, initHero): there from the first paint, lit
+   by the opening as the live one would be — out of the dark with `--lit`,
+   past full at the flare — until the live sun is drawing and fades in over
+   it. A frame of the same star in the same framing, so the hand-over is the
+   motion starting rather than a picture changing. */
+.v2-hero .v2-poster img {
+  opacity: clamp(0, var(--lit), 1);
+  filter: brightness(calc(1 + var(--burst, 0)));
+}
+.v2-hero canvas[data-sun] { opacity: 0; transition: opacity 0.8s ease; }
+.v2-hero.is-live canvas[data-sun] { opacity: 1; }
+/* Once the live sun covers it, the still stops following the light. */
+.v2-hero.is-live .v2-poster { transition: visibility 0s 0.8s; visibility: hidden; }
+
 /* Without WebGL: a still sun, drawn by the browser. */
 .gp-fallback { display: none; }
 .no-gl .gp-fallback {

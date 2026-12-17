@@ -709,6 +709,36 @@
       }
     }
   },
+  "v2-sun": {
+    "w": 1265,
+    "h": 712,
+    "widths": [
+      400,
+      640,
+      960,
+      1265
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-sun-400.e4db6a4a.avif",
+        "640": "/gen/v2-sun-640.21b60502.avif",
+        "960": "/gen/v2-sun-960.1911c422.avif",
+        "1265": "/gen/v2-sun-1265.f76692db.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-sun-400.5a186cdd.webp",
+        "640": "/gen/v2-sun-640.a602984f.webp",
+        "960": "/gen/v2-sun-960.eda334a3.webp",
+        "1265": "/gen/v2-sun-1265.c66c22d2.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-sun-400.b5a94957.jpg",
+        "640": "/gen/v2-sun-640.2d0ad0c5.jpg",
+        "960": "/gen/v2-sun-960.1882d269.jpg",
+        "1265": "/gen/v2-sun-1265.9bfd8225.jpg"
+      }
+    }
+  },
   "v2-totality": {
     "w": 2400,
     "h": 1350,

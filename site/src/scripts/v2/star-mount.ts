@@ -111,6 +111,12 @@ export function mountSun(canvas: HTMLCanvasElement, opts: Options): Sun {
   }
 
   async function start() {
+    /* A phone or a tablet draws with WebGL 2. Its WebGPU is the newest path
+       in its browser, and the star's pipelines are heavy: on an iPhone the
+       first compile kept the hero dark for seconds, and with two suns on
+       the page it stalled the page's own painting until the browser was
+       restarted. WebGL 2 draws the same star from the same source. */
+    if (matchMedia('(pointer: coarse)').matches) { webgl(); return }
     const state = await (shared ??= requestGPU().catch(error => {
       console.warn('star WebGPU unavailable:', error)
       return null

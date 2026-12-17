@@ -75,7 +75,11 @@ const GROW = 1.4
 /* The settings window's own size, in its px, when the screen has room for more. */
 const SET_W = 890
 const SET_H = 684
-const NARROW = { sw: 1100, sh: 1000, k: 1.6, ks: 2.4, w0: 460, h0: 259, ox: 0.5 }
+const NARROW = { sw: 1100, sh: 1000, k: 1.6, ks: 1.9, w0: 460, h0: 259, ox: 0.5 }
+/* On a phone the desktop is a third of the page's width, and the mini player
+   a third of that: through the seekbar step (2) the view closes in on it, about
+   its corner, this many times, so its times, its preview and its hint read. */
+const CLOSE_UP = 1.7
 /* The same width the stylesheet turns the stage nearly square at. */
 const PHONE = matchMedia('(max-width: 640px)')
 const MENU = 0 // no menu bar: the owner asked for the desktop without one
@@ -112,7 +116,7 @@ export function initMini() {
   const sec = document.getElementById('mini')
   const stage = sec?.querySelector<HTMLElement>('.mn2-stage')
   const q = <T extends Element = HTMLElement>(s: string) => stage?.querySelector<T>(s) ?? null
-  const mini = q('.mn2-win'), ui = q('.mn2-ui'), limit = q('.mn2-limit')
+  const screen = q('.mn2-screen'), mini = q('.mn2-win'), ui = q('.mn2-ui'), limit = q('.mn2-limit')
   const tip = q('.mn2-tip'), tipTime = q('.mn2-tip .t'), tipChapter = q('.mn2-tip .c')
   const hint = q('.mn2-hint'), scale = q('.mn2-hint .b'), now = q('.mn2-now'), track = q('.mn2-track')
   const pieces = stage ? [...stage.querySelectorAll<HTMLElement>('.mn2-track b')].map((el) => ({ el, a: Number(el.dataset.a), b: Number(el.dataset.b) })) : []
@@ -121,7 +125,7 @@ export function initMini() {
   const pick = q('.mn2-pick')
   const fingers = stage ? [...stage.querySelectorAll<HTMLElement>('.mn2-finger')] : []
   const steps = sec ? [...sec.querySelectorAll<HTMLElement>('.mn2-steps li')] : []
-  if (!sec || !stage || !mini || !ui || !limit || !menu || !go || !set || !ptr || !tip || !tipTime || !tipChapter || !hint || !scale || !now || !track || !close || !pick || fingers.length < 2) return
+  if (!sec || !stage || !screen || !mini || !ui || !limit || !menu || !go || !set || !ptr || !tip || !tipTime || !tipChapter || !hint || !scale || !now || !track || !close || !pick || fingers.length < 2) return
 
   /* What a resize decides: the screen, the scale, and where everything the
      pointer visits is, in points. */
@@ -166,6 +170,8 @@ export function initMini() {
 
     workB = S.sh - DOCK
     rest = { x: S.sw - PAD - S.w0, y: workB - PAD - S.h0 }
+    /* The close-up keeps the mini player's corner where it is. */
+    screen.style.transformOrigin = `${(S.sw - PAD) * u}px ${(workB - PAD) * u}px`
     /* Half the work area each way, as the app allows. */
     maxW = S.sw / 2
     maxH = (workB - MENU) / 2
@@ -267,6 +273,8 @@ export function initMini() {
   }
 
   let lastStep = -1
+  /* The close-up's scale as last written. */
+  let zoomed = ''
   let fastOn = false, scaleOn = false, shown = '', tipShown = ''
   let clock = 0
 
@@ -305,6 +313,10 @@ export function initMini() {
     ui.style.opacity = String(Math.max(pulse(t, 900, 1150, 2400, 2700), pulse(t, 5950, 6200, 8300 + D, 8550 + D)))
 
     /* ── 2. the precise drag ── */
+    /* On a phone, closer in from the moment the pinch has let go until the
+       drag is over (CLOSE_UP); back out before the right-click. */
+    const zoom = PHONE.matches ? (1 + (CLOSE_UP - 1) * pulse(t, 5500, 6250, 12150, 12650)).toFixed(3) : '1'
+    if (zoom !== zoomed) { zoomed = zoom; screen.style.transform = zoom === '1' ? '' : `scale(${zoom})` }
     const held = t >= HOLD[0] && t <= HOLD[1]
     const at = t < HOLD[0] ? null : drag[Math.min(drag.length - 1, Math.floor((t - HOLD[0]) / DT))]
     const frac = at ? at.frac : PLAYED
