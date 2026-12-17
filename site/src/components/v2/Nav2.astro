@@ -7,7 +7,8 @@ import Langs from '../Langs.astro'
 import { useLocale } from '../../i18n/index.ts'
 
 interface Props {
-  page: 'v2' | 'plugins'
+  /* 'docs': the plugin documentation, which sits under the catalog. */
+  page: 'v2' | 'plugins' | 'docs'
 }
 
 const { page } = Astro.props

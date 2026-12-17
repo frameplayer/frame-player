@@ -2,8 +2,9 @@
 /*
   A page of the plugin documentation (src/plugin-docs.ts): the sidebar of every page with a search over their
   titles and headings, the page itself under its title, what to read before and after it, and the headings of
-  this page on the right. Under 1100px the headings go and the sidebar folds behind a button; the page reads the
-  same with no script at all, minus the search and the copy buttons.
+  this page on the right. Under 1180px the headings go, under 860px the sidebar folds behind a button; the page
+  reads the same with no script at all, minus the search and the copy buttons. It wears version 2's look and its
+  dark only scheme, as the catalog it sits under does (views/Plugins.astro).
 
   The text is the kit's Markdown, rendered by Astro (links and tables fitted by src/plugin-docs-rehype.ts). Its
   Markdown twin is linked from the head, from "View as Markdown" and from /llms.txt, for a reader that is an agent.
@@ -11,9 +12,11 @@
 import { getCollection, getEntry, render } from 'astro:content'
 import Page from './Page.astro'
 import Icons from '../components/Icons.astro'
-import Nav from '../components/Nav.astro'
-import Footer from '../components/Footer.astro'
+import Mark from '../components/v2/Mark.astro'
+import Nav2 from '../components/v2/Nav2.astro'
+import Foot2 from '../components/v2/Foot2.astro'
 import { DOCS, GROUPS, UI, docPath, docTwin, githubOf, neighbours, titleOf, type DocGroup } from '../plugin-docs.ts'
+import '../styles/v2.css'
 import '../styles/docs.css'
 
 interface Props {
@@ -72,116 +75,117 @@ const schema = [
 ]
 ---
 
-<Page title={docTitle} description={page.description} ogType="article" schema={schema} markdown={docTwin(slug)}>
+<Page title={docTitle} description={page.description} ogType="article" schema={schema} markdown={docTwin(slug)} dark="#040407" icon="/v2/favicon.svg">
   <Icons />
-  <Nav />
-  <main id="top" class="docs" data-docs-words data-label-copy={UI.copyCode} data-label-copied={UI.copied} data-label-none={UI.noResults}>
-    <div class="wrap docs-grid">
-      <aside class="docs-side" id="docs-nav" aria-label={UI.section}>
-        <div class="docs-side-in">
-          <div class="docs-side-top">
-            <a class="docs-home" href={docPath('')}>
-              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg>{UI.section}
-            </a>
-            <!-- Only where the sidebar is a sheet over the page; without a script, back to the page's top. -->
-            <a class="docs-close" href="#top" data-menu-close aria-label={UI.close}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            </a>
+  <Mark />
+  <div class="v2-night v2-page docs-page">
+    <Nav2 page="docs" />
+    <main id="top" class="docs" data-docs-words data-label-copy={UI.copyCode} data-label-copied={UI.copied} data-label-none={UI.noResults}>
+      <div class="wrap docs-grid">
+        <aside class="docs-side" id="docs-nav" aria-label={UI.section}>
+          <div class="docs-side-in">
+            <div class="docs-side-top">
+              <a class="docs-home" href={docPath('')}>
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg>{UI.section}
+              </a>
+              <!-- Only where the sidebar is a sheet over the page; without a script, back to the page's top. -->
+              <a class="docs-close" href="#top" data-menu-close aria-label={UI.close}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </a>
+            </div>
+            <div class="docs-find" data-find hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              <input id="docs-q" type="search" placeholder={UI.search} aria-label={UI.search} autocomplete="off" spellcheck="false" />
+              <kbd aria-hidden="true">{UI.searchKey}</kbd>
+            </div>
+            <ul class="docs-hits" data-hits hidden></ul>
+            <nav class="docs-nav" data-docs-nav>
+              {groups.map(([g, label]) => (
+                <div class="docs-group">
+                  <p class="docs-group-h">{label}</p>
+                  <ul>
+                    {DOCS.filter((d) => d.group === g).map((d) => (
+                      <li><a href={docPath(d.slug)} aria-current={d.slug === slug ? 'page' : undefined}>{d.short}</a></li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+            <p class="docs-side-foot fine">
+              <a href="/llms.txt">llms.txt</a><span aria-hidden="true"> · </span><a href={docPath('') + '/llms-full.txt'}>llms-full.txt</a>
+            </p>
           </div>
-          <div class="docs-find" data-find hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            <input id="docs-q" type="search" placeholder={UI.search} aria-label={UI.search} autocomplete="off" spellcheck="false" />
-            <kbd aria-hidden="true">{UI.searchKey}</kbd>
-          </div>
-          <ul class="docs-hits" data-hits hidden></ul>
-          <nav class="docs-nav" data-docs-nav>
-            {groups.map(([g, label]) => (
-              <div class="docs-group">
-                <p class="docs-group-h">{label}</p>
-                <ul>
-                  {DOCS.filter((d) => d.group === g).map((d) => (
-                    <li><a href={docPath(d.slug)} aria-current={d.slug === slug ? 'page' : undefined}>{d.short}</a></li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-          <p class="docs-side-foot fine">
-            <a href="/llms.txt">llms.txt</a><span aria-hidden="true"> · </span><a href={docPath('') + '/llms-full.txt'}>llms-full.txt</a>
-          </p>
-        </div>
-      </aside>
+        </aside>
 
-      <article class="docs-main">
-        <div class="docs-top">
-          <nav class="crumbs" aria-label="Breadcrumb">
-            <a href="/">Frame Player</a><span class="slash" aria-hidden="true">/</span>
-            <a href="/plugins">Plugins</a><span class="slash" aria-hidden="true">/</span>
-            {slug ? <a href={docPath('')}>{UI.section}</a> : <span aria-current="page">{UI.section}</span>}
+        <article class="docs-main">
+          <div class="docs-top">
+            <nav class="crumbs" aria-label="Breadcrumb">
+              <a href="/">Frame Player</a><span class="slash" aria-hidden="true">/</span>
+              <a href="/plugins">Plugins</a><span class="slash" aria-hidden="true">/</span>
+              {slug ? <a href={docPath('')}>{UI.section}</a> : <span aria-current="page">{UI.section}</span>}
+            </nav>
+            <a class="btn btn-ghost btn-sm docs-menu-btn" href="#docs-nav" data-menu aria-controls="docs-nav" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>{UI.menu}
+            </a>
+          </div>
+          <h1>{title}</h1>
+          <p class="lede docs-lede">{page.description}</p>
+          <div class="docs-actions">
+            <button class="btn btn-ghost btn-sm" type="button" data-copy-page={docTwin(slug)} data-done={UI.copied} hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span>{UI.copyPage}</span>
+            </button>
+            <details class="docs-more">
+              <summary class="btn btn-ghost btn-sm" aria-label={UI.more}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </summary>
+              <ul class="docs-pop">
+                <li><a href={docTwin(slug)}>{UI.viewMarkdown}</a></li>
+                <li><a href={`https://claude.ai/new?q=${encodeURIComponent(UI.ask(twin))}`} rel="noopener">{UI.askClaude}</a></li>
+                <li><a href={`https://chatgpt.com/?q=${encodeURIComponent(UI.ask(twin))}`} rel="noopener">{UI.askChatGPT}</a></li>
+                <li><a href={docPath('') + '/llms-full.txt'}>{UI.allInOne}</a></li>
+                <li><a href={githubOf(page.file)} rel="noopener">{UI.edit}</a></li>
+              </ul>
+            </details>
+          </div>
+
+          <div class="prose docs-prose">
+            <Content />
+          </div>
+
+          <nav class="docs-pager" aria-label="Pages">
+            {previous ? (
+              <a class="docs-pg" href={docPath(previous.slug)} rel="prev"><span class="docs-pg-k">{UI.previous}</span><span class="docs-pg-t">{previous.short}</span></a>
+            ) : <span></span>}
+            {next && (
+              <a class="docs-pg next" href={docPath(next.slug)} rel="next"><span class="docs-pg-k">{UI.next}</span><span class="docs-pg-t">{next.short}</span></a>
+            )}
           </nav>
-          <a class="btn btn-ghost btn-sm docs-menu-btn" href="#docs-nav" data-menu aria-controls="docs-nav" aria-expanded="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>{UI.menu}
-          </a>
-        </div>
-        <h1>{title}</h1>
-        <p class="lede docs-lede">{page.description}</p>
-        <div class="docs-actions">
-          <button class="btn btn-ghost btn-sm" type="button" data-copy-page={docTwin(slug)} data-done={UI.copied} hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-            <span>{UI.copyPage}</span>
-          </button>
-          <details class="docs-more">
-            <summary class="btn btn-ghost btn-sm" aria-label={UI.more}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </summary>
-            <ul class="docs-pop">
-              <li><a href={docTwin(slug)}>{UI.viewMarkdown}</a></li>
-              <li><a href={`https://claude.ai/new?q=${encodeURIComponent(UI.ask(twin))}`} rel="noopener">{UI.askClaude}</a></li>
-              <li><a href={`https://chatgpt.com/?q=${encodeURIComponent(UI.ask(twin))}`} rel="noopener">{UI.askChatGPT}</a></li>
-              <li><a href={docPath('') + '/llms-full.txt'}>{UI.allInOne}</a></li>
-              <li><a href={githubOf(page.file)} rel="noopener">{UI.edit}</a></li>
+        </article>
+
+        {toc.length > 1 && (
+          <nav class="docs-toc" aria-labelledby="docs-toc-h">
+            <p id="docs-toc-h" class="docs-group-h">{UI.onThisPage}</p>
+            <ul>
+              {toc.map((h) => (
+                <li class={h.depth === 3 ? 'sub' : undefined}><a href={`#${h.slug}`} data-toc={h.slug}>{h.text}</a></li>
+              ))}
             </ul>
-          </details>
-        </div>
-
-        <div class="prose docs-prose">
-          <Content />
-        </div>
-
-        <nav class="docs-pager" aria-label="Pages">
-          {previous ? (
-            <a class="docs-pg" href={docPath(previous.slug)} rel="prev"><span class="docs-pg-k">{UI.previous}</span><span class="docs-pg-t">{previous.short}</span></a>
-          ) : <span></span>}
-          {next && (
-            <a class="docs-pg next" href={docPath(next.slug)} rel="next"><span class="docs-pg-k">{UI.next}</span><span class="docs-pg-t">{next.short}</span></a>
-          )}
-        </nav>
-      </article>
-
-      {toc.length > 1 && (
-        <nav class="docs-toc" aria-labelledby="docs-toc-h">
-          <p id="docs-toc-h" class="docs-group-h">{UI.onThisPage}</p>
-          <ul>
-            {toc.map((h) => (
-              <li class={h.depth === 3 ? 'sub' : undefined}><a href={`#${h.slug}`} data-toc={h.slug}>{h.text}</a></li>
-            ))}
-          </ul>
-        </nav>
-      )}
-    </div>
-  </main>
-  <Footer />
+          </nav>
+        )}
+      </div>
+    </main>
+    <Foot2 page="docs" />
+  </div>
 
   <script type="application/json" id="docs-index" set:html={JSON.stringify(index).replaceAll('<', '\\u003c')} />
   <script>
-    import { initTheme } from '../scripts/theme.ts'
-    import { initNav } from '../scripts/nav.ts'
+    import { initV2 } from '../scripts/v2/stage.ts'
     import { initLang } from '../scripts/lang.ts'
     import { initDocs } from '../scripts/docs.ts'
 
-    initTheme()
     initLang()
-    initNav()
+    initV2()
     initDocs()
   </script>
 </Page>
