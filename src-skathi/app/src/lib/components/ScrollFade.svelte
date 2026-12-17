@@ -77,17 +77,24 @@
     const box = el?.parentElement;
     if (!el || !box) return;
 
-    const cs = getComputedStyle(box);
+    const fade = el;
     /// The stretch of the scroll at this end that is padding only (see the head of the file).
-    const padding = Number.parseFloat(top ? cs.paddingTop : cs.paddingBottom);
-    const slack = (Number.isFinite(padding) ? padding : 0) + EDGE;
-    /// The sides: the sticky box is as wide as the content box, and a fade stopping at the
-    /// container's side padding left the rows' ends uncovered beside it (the settings' menu, whose
-    /// padding is its inset, 2026-12-17).
-    el.style.setProperty('--fade-left', cs.paddingLeft || '0px');
-    el.style.setProperty('--fade-right', cs.paddingRight || '0px');
-    const gap = /flex|grid/.test(cs.display) ? Number.parseFloat(cs.rowGap) : 0;
-    el.style[top ? 'marginBottom' : 'marginTop'] = Number.isFinite(gap) && gap ? `${-gap}px` : '';
+    let slack = EDGE;
+    /// What the container's own style says: read at mount and again at every measure that is not a
+    /// scroll, because a container may change its padding while it is up — the settings' menu goes
+    /// from its icons-alone layout to the full one across a resize, with another inset.
+    const readBox = () => {
+      const cs = getComputedStyle(box);
+      const padding = Number.parseFloat(top ? cs.paddingTop : cs.paddingBottom);
+      slack = (Number.isFinite(padding) ? padding : 0) + EDGE;
+      /// The sides: the sticky box is as wide as the content box, and a fade stopping at the
+      /// container's side padding left the rows' ends uncovered beside it (the settings' menu, whose
+      /// padding is its inset, 2026-12-17).
+      fade.style.setProperty('--fade-left', cs.paddingLeft || '0px');
+      fade.style.setProperty('--fade-right', cs.paddingRight || '0px');
+      const gap = /flex|grid/.test(cs.display) ? Number.parseFloat(cs.rowGap) : 0;
+      fade.style[top ? 'marginBottom' : 'marginTop'] = Number.isFinite(gap) && gap ? `${-gap}px` : '';
+    };
 
     let raf = 0;
     let clear = 0;
@@ -123,6 +130,7 @@
       const now = jump;
       jump = false;
       instant = now;
+      if (now) readBox();
       more = top ? box.scrollTop > slack : box.scrollHeight - box.scrollTop - box.clientHeight > slack;
       /// Given back on the next frame, by which time the value is committed —
       /// restoring a transition never animates anything retroactively.

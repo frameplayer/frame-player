@@ -892,6 +892,13 @@ export function installSeq(): void {
               if (img?.closest?.('.still')) console.log(`[stills] ${mpv.glassMs().toFixed(1)} load ${elOf(img)}/${picOf(img.currentSrc || img.src)} ${img.naturalWidth}x${img.naturalHeight}`);
             };
             document.addEventListener('load', onload, true);
+            // Each card's width from an observer rather than read in the frame: a read would lay the
+            // page out again inside every step of the resize being measured.
+            const widths = new WeakMap<Element, number>();
+            const ro = new ResizeObserver((entries) => {
+              for (const e of entries) widths.set(e.target, Math.round(e.borderBoxSize?.[0]?.inlineSize ?? e.contentRect.width));
+            });
+            const watched = new WeakSet<Element>();
             const t0 = performance.now();
             let frame = 0;
             let last = '';
@@ -899,7 +906,8 @@ export function installSeq(): void {
               frame += 1;
               const now = [...document.querySelectorAll('.overlay.start .still')].map((s, n) => {
                 const imgs = [...s.querySelectorAll(':scope > img')] as HTMLImageElement[];
-                const w = Math.round(s.getBoundingClientRect().width);
+                if (!watched.has(s)) { watched.add(s); ro.observe(s); }
+                const w = widths.get(s) ?? '?';
                 if (!imgs.length) return `${n}:-:${w}`;
                 // A picture held under its replacement (`HeldPicture`) is listed first, joined by `+`.
                 return `${n}:${imgs.map((img) => `${elOf(img)}/${picOf(img.getAttribute('src') ?? '')}:${img.complete && img.naturalWidth > 0 ? `ok${img.naturalWidth}` : 'wait'}`).join('+')}:${w}`;
@@ -907,7 +915,7 @@ export function installSeq(): void {
               if (now !== last) console.log(`[stills] ${mpv.glassMs().toFixed(1)} frame ${frame} win ${window.innerWidth}x${window.innerHeight} ${now}`);
               last = now;
               if (performance.now() - t0 < Number(act.slice(12))) requestAnimationFrame(tick);
-              else document.removeEventListener('load', onload, true);
+              else { document.removeEventListener('load', onload, true); ro.disconnect(); }
             };
             requestAnimationFrame(tick);
           }
