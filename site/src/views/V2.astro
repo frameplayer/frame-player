@@ -35,6 +35,7 @@ import MiniSection from '../components/v2/MiniSection.astro'
 import HdrSection from '../components/v2/HdrSection.astro'
 import { BAR_GLYPHS, type BarGlyphPaths } from '../components/v2/bar-glyphs.ts'
 import { v2Format } from '../components/v2/format.ts'
+import { downloadsV2 } from '../release-v2.ts'
 import T from '../i18n/T.astro'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -70,21 +71,26 @@ let wordIndex = 0
 /* The download buttons and the facts under them, drawn twice: under the
    headline and at the end of the page. One list, so the two cannot drift.
    Windows first and filled, as on the home page; base.css swaps the two for
-   a visitor on a Mac before the first paint, by the `dl-*` class. */
+   a visitor on a Mac before the first paint, by the `dl-*` class. The
+   addresses are the stable `/download/v2/*` ones (release-v2.ts). */
+const links = await downloadsV2()
 const DOWNLOADS = [
-  { label: s.download.windows, short: s.download.windowsShort, icon: 'i-windows', kind: 'btn-primary dl-windows', href: '#download' },
-  { label: s.download.macos, short: s.download.macosShort, icon: 'i-apple', kind: 'btn-ghost dl-macos', href: '#download' },
+  { label: s.download.windows, short: s.download.windowsShort, icon: 'i-windows', kind: 'btn-primary dl-windows', href: links.windows, platform: 'windows' },
+  { label: s.download.macos, short: s.download.macosShort, icon: 'i-apple', kind: 'btn-ghost dl-macos', href: links.macos, platform: 'macos' },
 ]
 /* The portable build has no button of its own: it is the link in the line
-   under them. The same placeholder address as the buttons, until the beta's
-   files have addresses to point at. */
-const PORTABLE = '#download'
+   under them. */
+const PORTABLE = links.portable
 /* A phone cannot run either: there the pair gives way to one button that
    hands the page's address on (stage.ts, initSend, which reads what it says
    once the address is copied from `data-copied`), and the installers stay as
    two plain links in the line under it (v2.css, `.v2-send`). */
 const GET = rich(s.download.get, {
-  links: html(DOWNLOADS.map((d) => `<a href="${d.href}">${rich(d.short)}</a>`).join(rich(s.download.listSep))),
+  links: html(
+    DOWNLOADS.map(
+      (d) => `<a href="${d.href}" data-rybbit-event="download_v2" data-rybbit-prop-platform="${d.platform}" data-rybbit-prop-place="get">${rich(d.short)}</a>`,
+    ).join(rich(s.download.listSep)),
+  ),
 })
 
 /* "Lighter", one system at a time. Each system has its own headline figure,
@@ -212,11 +218,11 @@ const CELL_ICONS = ['#i-rss', '#i-cast', '#v2-pointer', '#v2-preview', '#i-moon'
             </h1>
             <p class="lede v2-in" style="--d:6">{s.hero.lede}</p>
             <div class="cta cta-c v2-in" style="--d:7" id="download">
-              {DOWNLOADS.map((d) => <a class={`btn ${d.kind} btn-lg`} href={d.href}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href={`#${d.icon}`}/></svg>{d.label}</a>)}
+              {DOWNLOADS.map((d) => <a class={`btn ${d.kind} btn-lg`} href={d.href} data-rybbit-event="download_v2" data-rybbit-prop-platform={d.platform} data-rybbit-prop-place="hero"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href={`#${d.icon}`}/></svg>{d.label}</a>)}
               <button type="button" class="btn btn-primary btn-lg v2-send"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-monitor"/></svg><span aria-live="polite" data-copied={s.download.copied}>{s.download.send}</span></button>
             </div>
             <p class="fine v2-get v2-in" style="--d:8" set:html={GET} />
-            <p class="fine v2-facts v2-in" style="--d:8"><a class="nb" href={PORTABLE}>{s.download.portable}</a>{s.download.facts.map((f) => <><span class="v2-sep" aria-hidden="true"></span><span class="nb">{f}</span></>)}</p>
+            <p class="fine v2-facts v2-in" style="--d:8"><a class="nb" href={PORTABLE} data-rybbit-event="download_v2" data-rybbit-prop-platform="windows-portable" data-rybbit-prop-place="hero">{s.download.portable}</a>{s.download.facts.map((f) => <><span class="v2-sep" aria-hidden="true"></span><span class="nb">{f}</span></>)}</p>
           </div>
 
           <div class="v2-imac" role="img" aria-label={s.hero.imac}>
@@ -451,11 +457,11 @@ const CELL_ICONS = ['#i-rss', '#i-cast', '#v2-pointer', '#v2-preview', '#i-moon'
         <div class="wrap">
           <h2>{s.final.title}</h2>
           <div class="cta cta-c">
-            {DOWNLOADS.map((d) => <a class={`btn ${d.kind} btn-lg`} href={d.href}><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href={`#${d.icon}`}/></svg>{d.label}</a>)}
+            {DOWNLOADS.map((d) => <a class={`btn ${d.kind} btn-lg`} href={d.href} data-rybbit-event="download_v2" data-rybbit-prop-platform={d.platform} data-rybbit-prop-place="final"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href={`#${d.icon}`}/></svg>{d.label}</a>)}
             <button type="button" class="btn btn-primary btn-lg v2-send"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-monitor"/></svg><span aria-live="polite" data-copied={s.download.copied}>{s.download.send}</span></button>
           </div>
           <p class="fine v2-get" set:html={GET} />
-          <p class="fine v2-facts"><a class="nb" href={PORTABLE}>{s.download.portable}</a>{s.download.facts.map((f) => <><span class="v2-sep" aria-hidden="true"></span><span class="nb">{f}</span></>)}</p>
+          <p class="fine v2-facts"><a class="nb" href={PORTABLE} data-rybbit-event="download_v2" data-rybbit-prop-platform="windows-portable" data-rybbit-prop-place="final">{s.download.portable}</a>{s.download.facts.map((f) => <><span class="v2-sep" aria-hidden="true"></span><span class="nb">{f}</span></>)}</p>
         </div>
       </section>
     </main>

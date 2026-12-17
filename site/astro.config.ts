@@ -4,6 +4,7 @@ import { defineConfig } from 'astro/config'
 import mdx from '@astrojs/mdx'
 import { unified } from '@astrojs/markdown-remark'
 import { DOWNLOAD_PATHS, RELEASES_PAGE, release } from './src/release'
+import { DOWNLOAD_PATHS_V2, releaseV2, type V2File } from './src/release-v2'
 import { rehypePluginDocs } from './src/plugin-docs-rehype'
 import { DOWNLOAD_TARGETS, type DownloadTargets } from './src/update-source'
 
@@ -140,6 +141,13 @@ function downloads(): AstroIntegration {
         if (bucket?.windows) inBucket[DOWNLOAD_PATHS.windows] = bucket.windows
         if (bucket?.windowsArm) inBucket[DOWNLOAD_PATHS.windowsArm] = bucket.windowsArm
         if (bucket?.macos) inBucket[DOWNLOAD_PATHS.macos] = inBucket['/download/mac'] = bucket.macos
+        // Version 2's beta beside them, by the same rules (release-v2.ts).
+        const v2 = await releaseV2()
+        for (const kind of Object.keys(DOWNLOAD_PATHS_V2) as V2File[]) {
+          github[DOWNLOAD_PATHS_V2[kind]] = v2.github[kind]
+          const copy = v2.bucket[kind]
+          if (copy) inBucket[DOWNLOAD_PATHS_V2[kind]] = copy
+        }
         const targets: DownloadTargets = { github, bucket: inBucket }
         await writeFile(new URL(DOWNLOAD_TARGETS.slice(1), dir), `${JSON.stringify(targets, null, 2)}\n`)
         const lines = [
@@ -149,6 +157,7 @@ function downloads(): AstroIntegration {
           `${DOWNLOAD_PATHS.windowsArm} ${windowsArm ?? RELEASES_PAGE} 302`,
           `${DOWNLOAD_PATHS.macos} ${macos} 302`,
           `/download/mac ${macos} 302`,
+          ...(Object.keys(DOWNLOAD_PATHS_V2) as V2File[]).map((k) => `${DOWNLOAD_PATHS_V2[k]} ${v2.github[k]} 302`),
         ]
         await writeFile(new URL('_redirects', dir), `${lines.join('\n')}\n`)
       },

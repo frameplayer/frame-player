@@ -96,6 +96,21 @@ does not change, so the late answer moves nothing. Firefox does not answer at
 all, which is why the "Windows on ARM" link always stands in the download
 facts beside the buttons.
 
+### Version 2's beta
+
+The beta page (`/v2`) links to `/download/v2/windows`, `/download/v2/windows-portable`
+and `/download/v2/macos`, answered by the same worker and `_redirects` from the same
+`/download-targets.json`. `src/release-v2.ts` resolves them at build time from
+`UPDATES_V2_ORIGIN` (the `R2_PUBLIC_URL_V2` variable): the newest version in the
+Velopack feed (`win-x64/releases.win-x64-stable.json`) names the files on its GitHub
+pre-release (checked, falling back to the release's page, then to the releases list),
+and the bucket's copies are the stable names `release-v2.yml` uploads uncached
+(`win-x64/FramePlayer2-win-Setup.exe`, `…-Portable.zip`, `osx-arm64/Frame Player 2.dmg`),
+so a bucket-first visitor gets the newest beta even before the site is rebuilt. The betas
+are pre-releases, so `/releases/latest` is version 1's: without the feed every link goes
+to the releases list. `release-v2.yml` asks the site to rebuild at its end, as `release.yml` does.
+Clicks are counted as `download_v2` (`src/analytics.ts`), apart from version 1's `download`.
+
 ## Which system the mocks draw
 
 Every mock is a window, and a window has its system's chrome: the Mac's traffic
@@ -370,9 +385,9 @@ of the query and the referrer cut to its origin. The site's settings in Rybbit
 need **First-Party Proxy** switched on, or every visitor is counted from the
 worker's address.
 
-Two clicks are counted as events, through `data-rybbit-event` attributes:
-`download` (with the `platform` of the installer and the `place` of the button)
-and `brew_copy`. The goals and funnels in Rybbit match these names and values,
+Clicks are counted as events, through `data-rybbit-event` attributes:
+`download` (with the `platform` of the installer and the `place` of the button),
+`download_v2` (the same for the beta page) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
 so a new download button carries the same attributes, and renaming one means
 changing them there too — `src/analytics.ts` says why they exist.
 

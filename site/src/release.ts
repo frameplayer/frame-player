@@ -41,7 +41,7 @@ import { resolve } from 'node:path'
  * stale. The version then comes from the application's own manifest, so the
  * page never invents a number.
  */
-const GITHUB = 'https://github.com/frameplayer/frame-player'
+export const GITHUB = 'https://github.com/frameplayer/frame-player'
 /** Where a download falls back to: always correct, never stale. */
 export const RELEASES_PAGE = `${GITHUB}/releases/latest`
 
@@ -104,7 +104,7 @@ export async function downloads(): Promise<Release> {
  * URL need not accept. The release workflow probes the manifest's URLs the
  * same way before it publishes them.
  */
-async function reachable(url: string): Promise<boolean> {
+export async function reachable(url: string): Promise<boolean> {
   try {
     const res = await fetch(url, {
       headers: { range: 'bytes=0-0' },
