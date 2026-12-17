@@ -50,11 +50,48 @@ function initHero() {
   }
   let lit = false
   let opened = false
-  /* The kindling is timed from the moment there is a sun to kindle: the
-     star's shaders take a browser from a few dozen milliseconds to, on a first
-     visit under Windows, a couple of seconds. The room's own waking is not
-     held for it. */
+  /* One step of the opening at time `t` (seconds): the room's light, the
+     flare, the player's panels. The live sun calls it with each frame it
+     draws; until it draws, the still of it does (`still` below). */
+  const light = (t: number) => {
+    const x = reduce ? 1 : phase()
+    const base = x * x * (3 - 2 * x)
+    const burst = reduce ? 0 : burstAt(x)
+    const flicker = 0.93 + 0.05 * Math.sin(t * 0.9) + 0.02 * Math.sin(t * 2.3)
+    put('--lit', (base * flicker + burst).toFixed(2))
+    if (!opened) {
+      put('--burst', burst.toFixed(3))
+      put('--rise', base.toFixed(3))
+      opened = x >= 1
+    }
+    rise = base
+    if (!lit && x > 0.72) { lit = true; hero.classList.add('is-lit') }
+    return x
+  }
+
+  /* The kindling does not wait for the star's shaders: they take a browser
+     from a few dozen milliseconds to several seconds on a first visit (a
+     phone's GPU, or a first visit under Windows), and a dark screen that
+     long reads as a broken page. A still of the same sun (`.v2-poster`,
+     the hero's own framing, V2.astro) is lit instead, on the same timeline,
+     as soon as it has loaded; the live sun fades in over it once it draws
+     (`.is-live`, v2.css), at whatever point of the opening that is. */
   const begin = () => { born ||= performance.now() }
+  let drawing = false
+  const still = () => {
+    if (drawing) return
+    const x = light(performance.now() / 1000)
+    if (x < 1) requestAnimationFrame(still)
+  }
+  const poster = hero.querySelector<HTMLImageElement>('.v2-poster img')
+  if (poster) {
+    const kindle = () => { if (drawing) return; begin(); requestAnimationFrame(still) }
+    /* `decode()` settles once the picture can be painted without a hitch; a
+       picture that failed to load leaves the opening to the live sun. */
+    const loaded = poster.complete ? Promise.resolve() : new Promise((ok) => poster.addEventListener('load', ok, { once: true }))
+    loaded.then(() => poster.decode()).then(() => setTimeout(kindle, reduce ? 0 : WAKE), () => {})
+  }
+
   mountSun(canvas, {
     center: [0.5, 0.52],
     radius: 0.37,
@@ -66,26 +103,19 @@ function initHero() {
        run at half. */
     pace: 1 / 1.5,
     ignite,
-    onReady: begin,
+    onReady() { begin(); hero.classList.add('is-live') },
+    /* No WebGL, or it gave out after drawing: the still comes back, lit by
+       the same opening from wherever it is. */
     onUnavailable() {
-      hero.classList.add('no-gl', 'is-wake', 'is-lit')
-      hero.style.setProperty('--lit', '1')
-      hero.style.setProperty('--rise', '1')
+      drawing = false
+      hero.classList.remove('is-live')
+      begin()
+      requestAnimationFrame(still)
     },
     onFrame: (t, source) => {
-      const x = reduce ? 1 : phase()
-      const base = x * x * (3 - 2 * x)
-      const burst = reduce ? 0 : burstAt(x)
-      const flicker = 0.93 + 0.05 * Math.sin(t * 0.9) + 0.02 * Math.sin(t * 2.3)
-      put('--lit', (base * flicker + burst).toFixed(2))
-      if (!opened) {
-        put('--burst', burst.toFixed(3))
-        put('--rise', base.toFixed(3))
-        opened = x >= 1
-      }
-      rise = base
+      drawing = true
+      light(t)
       lens?.frame(source)
-      if (!lit && x > 0.72) { lit = true; hero.classList.add('is-lit') }
     },
   })
 
@@ -399,8 +429,11 @@ function initEscape() {
     menu.style.opacity = String(op)
     menu.style.transform = `scale(${sc})`
     if (clip) {
-      const ex = x1 - mx, ty = cyT - my, by = cyB - my, cl = cy - my
-      menu.style.clipPath = `path('M -60 -60 H ${ex} V ${ty} C ${ex} ${ty + k} ${ex + b} ${cl - k} ${ex + b} ${cl} C ${ex + b} ${cl + k} ${ex} ${by - k} ${ex} ${by} V ${mh + 60} H -60 Z')`
+      /* The window's edge holds the menu in only as far down as the window
+         goes: on a phone the window is low and the menu hangs below it, and
+         what hangs there is outside already. */
+      const ex = x1 - mx, ty = cyT - my, by = cyB - my, cl = cy - my, wb = Math.min(y1 - my, mh + 60)
+      menu.style.clipPath = `path('M -60 -60 H ${ex} V ${ty} C ${ex} ${ty + k} ${ex + b} ${cl - k} ${ex + b} ${cl} C ${ex + b} ${cl + k} ${ex} ${by - k} ${ex} ${by} V ${wb} H ${mw + 60} V ${mh + 60} H -60 Z')`
     } else menu.style.clipPath = 'none'
     sub.style.left = `${Math.min(mxT + mw - 8, stageW - subW)}px`
     /* Level with the row it opens from, its first row against that row. */
