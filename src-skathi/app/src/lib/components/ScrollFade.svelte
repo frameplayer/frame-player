@@ -257,14 +257,26 @@
        reached before the very bottom rather than at it.
        `--fade-fill` is for a box whose own background is not the sheet's —
        the settings menu, a shade lighter — and is set on that box, so the
-       fade is the surface the text is actually on. */
-    --paint: var(--fade-fill, rgb(var(--sheet-rgb)));
-    background: linear-gradient(
+       fade is the surface the text is actually on.
+       The paint is one colour and a mask says how much of it shows: Skathi mixes
+       a gradient's stops without premultiplying, so a colour ramp to
+       `transparent` (transparent black) passed through grey and the fade's far
+       edge read as a dark band (KNOWN-ISSUES 116). A mask uses only the alpha,
+       which mixes the same either way. Stops in per cent (KNOWN-ISSUES 68). */
+    background: var(--fade-fill, rgb(var(--sheet-rgb)));
+    -webkit-mask-image: linear-gradient(
       to top,
-      color-mix(in srgb, var(--paint) 97%, transparent) 0%,
-      color-mix(in srgb, var(--paint) 97%, transparent) 24%,
-      color-mix(in srgb, var(--paint) 78%, transparent) 52%,
-      transparent 100%
+      rgb(0 0 0 / 0.97) 0%,
+      rgb(0 0 0 / 0.97) 24%,
+      rgb(0 0 0 / 0.78) 52%,
+      rgb(0 0 0 / 0) 100%
+    );
+    mask-image: linear-gradient(
+      to top,
+      rgb(0 0 0 / 0.97) 0%,
+      rgb(0 0 0 / 0.97) 24%,
+      rgb(0 0 0 / 0.78) 52%,
+      rgb(0 0 0 / 0) 100%
     );
   }
 
@@ -320,12 +332,19 @@
     top: 0;
     bottom: auto;
     height: 40px;
-    background: linear-gradient(
+    -webkit-mask-image: linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--paint) 97%, transparent) 0%,
-      color-mix(in srgb, var(--paint) 97%, transparent) 24%,
-      color-mix(in srgb, var(--paint) 78%, transparent) 52%,
-      transparent 100%
+      rgb(0 0 0 / 0.97) 0%,
+      rgb(0 0 0 / 0.97) 24%,
+      rgb(0 0 0 / 0.78) 52%,
+      rgb(0 0 0 / 0) 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 0.97) 0%,
+      rgb(0 0 0 / 0.97) 24%,
+      rgb(0 0 0 / 0.78) 52%,
+      rgb(0 0 0 / 0) 100%
     );
   }
 
