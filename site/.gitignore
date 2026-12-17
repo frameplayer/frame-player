@@ -2,5 +2,7 @@ node_modules/
 dist/
 .astro/
 .wrangler/
+# Built from the landing page's Slang source by bun run shaders.
+src/scripts/v2/generated/
 # The catalog's author pictures, fetched by scripts/plugin-avatars.mjs at build time.
 public/plugins/avatars/

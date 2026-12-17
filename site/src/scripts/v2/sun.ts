@@ -3,8 +3,7 @@
   triangle, in the look of a 304 Å solar image — a saturated red disc, dark
   filaments, two belts of bright active regions, a thin limb with prominences.
 
-  What keeps it cheap, since the page draws it twice (the hero's screen and
-  the footer) and either may sit on an integrated GPU:
+  What keeps it cheap on an integrated GPU:
 
   - it renders below the CSS size (`scale`) and under a pixel cap, and the
     browser scales the canvas up — the sun is soft by nature, so nothing a
@@ -13,14 +12,10 @@
   - it draws nothing while it is off screen or the tab is hidden;
   - the noise outside the disc is only computed near the limb;
   - under `prefers-reduced-motion` it draws one frame and stops;
-  - it measures itself: a few frames in, it times a handful of draws (each
-    waited for, so the time is the GPU's), and on a GPU where a frame costs
-    more than about 4 ms it steps down: fewer pixels, then also two fewer
-    layers of noise and 24 frames a second. A step the page has taken is
-    where every other sun goes on its next frame, and the next step is
-    probed in its turn. The step shows as `data-level` on the canvas. On a
-    fast GPU nothing changes.
+  - repeated missed frames reduce resolution, then noise detail and frame
+    rate. Each canvas adapts independently.
 */
+import { animateSun } from './sun-loop.ts'
 
 /* The steps: a share of the pixel cap, the noise's detail, the frame rate. */
 const LEVELS = [
@@ -28,10 +23,6 @@ const LEVELS = [
   { px: 0.5, low: 0, fps: 30 },
   { px: 0.28, low: 1, fps: 24 },
 ]
-/** Above this, in milliseconds of GPU per frame, a sun steps down. */
-const BUDGET = 4
-/* The step the page has settled on so far, shared by its suns. */
-let pageLevel = 0
 
 const VERT = `
 attribute vec2 a;
@@ -209,8 +200,8 @@ export interface SunOptions {
   halo?: number
   /** Read every frame: 0 is a dark disc, 1 a fully lit sun. */
   ignite?: () => number
-  /** Called after every drawn frame with the time in seconds. */
-  onFrame?: (t: number) => void
+  /** The time in seconds and the canvas containing this frame. */
+  onFrame?: (t: number, source: HTMLCanvasElement) => void
   /** Called once, when there is something to draw with: at once for this sun, after its
       shaders are built for the star (star-mount.ts, which is what calls it). */
   onReady?: () => void
@@ -220,8 +211,9 @@ export interface SunOptions {
   /** The star only: its clock against the wall's (1). Everything on it moves by this clock —
       the surface, the loops, the eruptions, the turning; `onFrame` still gets real seconds. */
   pace?: number
-  /** A context to draw in, when the canvas already has one (star-mount.ts: a WebGL 2
-      context the star gave up). Without it the sun makes its own. */
+  /** Start with cheaper atmospheric effects until the GPU reports its cost. */
+  startLight?: boolean
+  /** Reuse the WebGL 2 context when the HDR shader is unavailable. */
   gl?: WebGLRenderingContext
 }
 
@@ -230,8 +222,6 @@ export interface Sun {
   draw(): void
   destroy(): void
 }
-
-const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
   const s = gl.createShader(type)
@@ -276,103 +266,38 @@ export function mountSun(canvas: HTMLCanvasElement, opts: SunOptions): Sun | nul
   gl.uniform1f(gl.getUniformLocation(prog, 'uDetail'), opts.detail ?? 1)
 
   const uLow = gl.getUniformLocation(prog, 'uLow')
-  let level = pageLevel
-  const setLevel = (n: number) => {
+  let level = 0
+  function setLevel(n: number) {
     level = n
-    pageLevel = Math.max(pageLevel, n)
-    gl.uniform1f(uLow, LEVELS[n].low)
+    gl!.uniform1f(uLow, LEVELS[n].low)
     canvas.dataset.level = String(n)
   }
   setLevel(level)
 
-  const scale = opts.scale ?? 0.8
-  function resize() {
-    const maxPixels = (opts.maxPixels ?? 1_000_000) * LEVELS[level].px
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    let w = canvas.clientWidth * dpr * scale
-    let h = canvas.clientHeight * dpr * scale
-    const k = Math.min(1, Math.sqrt(maxPixels / Math.max(1, w * h)))
-    w = Math.max(1, Math.round(w * k))
-    h = Math.max(1, Math.round(h * k))
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w
-      canvas.height = h
-      gl!.viewport(0, 0, w, h)
-      gl!.uniform2f(uRes, w, h)
-    }
-  }
-
-  /* A seed offset, so the two suns on the page are not the same picture. */
   const t0 = performance.now() - (opts.center[1] < 0 ? 40_000 : 0)
-  const staticTime = 25
-  function render() {
-    resize()
-    const t = reduce() ? staticTime : (performance.now() - t0) / 1000
-    gl!.uniform1f(uTime, t)
-    gl!.uniform1f(uIgnite, opts.ignite ? opts.ignite() : 1)
-    gl!.drawArrays(gl!.TRIANGLES, 0, 3)
-    return t
-  }
-  /* Rendered first and on its own line: inside an optional call, `render()`
-     would be skipped with the call for a sun that has no `onFrame`. */
-  function draw() {
-    const t = render()
-    opts.onFrame?.(t)
-  }
-
-  /* The probe: the mean of four draws, each waited for by reading a pixel
-     back, less the same wait with nothing drawn. It blocks for those few
-     frames once per step; the sun is a few frames old by then, so the
-     shader is compiled and warm. */
-  const px = new Uint8Array(4)
-  const timed = (fn: () => void) => {
-    const sync = () => gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px)
-    fn(); sync()
-    const t = performance.now()
-    for (let i = 0; i < 4; i++) { fn(); sync() }
-    return (performance.now() - t) / 4
-  }
-  let drawn = 0, probed = -1
-  function probe() {
-    probed = level
-    const cost = timed(render) - timed(() => {})
-    if (cost > BUDGET && level < LEVELS.length - 1) { setLevel(level + 1); drawn = 0 }
-  }
-  let visible = false
-  let raf = 0
-  let last = 0
-  function loop(now: number) {
-    raf = 0
-    if (!visible || document.hidden) return
-    if (now - last >= 1000 / LEVELS[level].fps - 2) {
-      last = now
-      if (level < pageLevel) { setLevel(pageLevel); drawn = 0 }
-      if (++drawn === 6 && probed !== level) probe()
-      draw()
-    }
-    if (!reduce()) raf = requestAnimationFrame(loop)
-  }
-  function start() {
-    if (!raf) raf = requestAnimationFrame(loop)
-  }
-
-  const io = new IntersectionObserver((entries) => {
-    visible = entries.some((e) => e.isIntersecting)
-    if (visible) start()
-  }, { rootMargin: '100px' })
-  io.observe(canvas)
-  const ro = new ResizeObserver(() => { if (visible) draw() })
-  ro.observe(canvas)
-  const onVis = () => { if (!document.hidden && visible) start() }
-  document.addEventListener('visibilitychange', onVis)
-
-  return {
-    draw,
-    destroy() {
-      cancelAnimationFrame(raf)
-      io.disconnect()
-      ro.disconnect()
-      document.removeEventListener('visibilitychange', onVis)
+  return animateSun(canvas, opts, {
+    scale: () => Math.sqrt(LEVELS[level].px),
+    fps: () => LEVELS[level].fps,
+    onSlow() { if (level < LEVELS.length - 1) setLevel(level + 1) },
+    frame(w, h, still) {
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w
+        canvas.height = h
+        gl.viewport(0, 0, w, h)
+        gl.uniform2f(uRes, w, h)
+      }
+      const t = still ? 25 : (performance.now() - t0) / 1000
+      gl.uniform1f(uTime, t)
+      gl.uniform1f(uIgnite, opts.ignite ? opts.ignite() : 1)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      opts.onFrame?.(t, canvas)
+      return true
     },
-  }
+    destroy() {
+      gl.deleteBuffer(buf)
+      gl.deleteProgram(prog)
+      gl.deleteShader(vs)
+      gl.deleteShader(fs)
+    },
+  })
 }

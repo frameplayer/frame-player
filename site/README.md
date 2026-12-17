@@ -11,6 +11,7 @@ bun install
 bun run dev        # http://localhost:4321
 bun run build      # → dist/
 bun run typecheck  # astro check
+bun run shaders    # rebuild the v2 sun for WebGPU and WebGL 2
 bun run og         # re-render public/og.png and the touch icon (needs Chrome)
 ```
 
@@ -460,58 +461,96 @@ that decides whether the frames come back as photographs or as illustrations.
 
 ## The star on the version 2 page
 
-The sun in the three places `/v2` draws one (the hero's screen, the set-up
-demo, the footer) is the star the player's own set-up shows, drawn live in
-WebGL 2 by [`src/scripts/v2/star.ts`](src/scripts/v2/star.ts).
+The hero, set-up demo and footer share a live sun. Its source is
+[`src/shaders/star.slang`](src/shaders/star.slang), adapted from the
+[Skathi shader collection at `420898d`](https://github.com/argon-chat/skathi-shader-collections/blob/420898d/src/shaders/star.slang)
+(MIT, Copyright (c) 2026 Argon Inc.). It includes the landing page's
+palette, ignition, halo, visibility culling and adjustable quality settings.
 
-**Where it comes from.** Its shaders are `src/shaders/star.slang` of the
-[Skathi shader collection](https://github.com/argon-chat/skathi-shader-collections)
-(MIT, Copyright (c) 2026 Argon Inc.), taken at commit `420898d`.
-[`tools/star-shaders.ts`](tools/star-shaders.ts) patches that file, compiles
-it to WGSL with the collection's compiler and translates each entry point to
-GLSL ES 3.00 with naga; the result, `src/scripts/v2/star-glsl.ts`, is committed
-and the site's build needs none of those tools. The look is the collection's
-"Sun · G2" with what the player's set-up changed: the palette 0.7 of the way
-to red, the surface's clock at twelve times the star's.
+**Building the shaders.** `dev`, `build` and `typecheck` run `bun run shaders`.
+Run it again after editing the Slang file while the dev server is running.
+The pinned `@skathi-native/cli` supplies the imports and resolves redslangc.
+On first use it downloads the platform release, verifies its SHA-256 and
+caches it. Set `SK_REDSLANGC` to an existing executable to override that
+choice, or `SK_HOST_OFFLINE=1` to require a local compiler.
 
-**What was changed**, each as a patch in that script:
+[`tools/star-shaders.ts`](tools/star-shaders.ts) builds two WGSL modules from
+the same Slang source and checks that their entry points, bindings and
+uniform layouts agree. The mixed-precision variant uses `half` for the
+weights of simplex noise and some color products. Positions, time, field
+derivatives and ray integration retain full precision.
+The tool also compiles each entry point separately for `naga-wasm`,
+which writes GLSL ES 3.00 with combined samplers for WebGL 2. The generated
+modules in `src/scripts/v2/generated/` are ignored by Git.
 
-- a palette, a kindling from the middle out and a far light round the disc in
-  the display pass, so the hero can light the room with it as before;
-- the loops and ejections are drawn only for the regions and eruptions that
-  can reach the picture, which the page works out per frame (on stills the
-  picture is the same to the pixel);
-- the cell noise without the library's forced unrolling, which alone took the
-  disc shader from 126 KB of GLSL to 50;
-- the corona's sample count, the spicule sheets and the surface's layers are
-  uniforms, so a quality step can lower them.
+**Selecting a renderer.** [`star-mount.ts`](src/scripts/v2/star-mount.ts)
+checks for a secure context, an adapter with the required features, a device
+and a WebGPU canvas before fetching WGSL. The current shader needs only core
+WebGPU capabilities, including filterable and blendable `rgba16float` targets.
+Devices with `shader-f16` load the mixed-precision module. Other devices
+and devices that fail to compile that variant load the `f32` module.
+All three canvases share the device and nine base pipelines.
 
-**The steps.** A star measures itself (four frames, waited for by reading a
-pixel back, the median of the last five such readings) and walks a ladder:
+**HDR output.** When `(dynamic-range: high)` matches, WebGPU builds one
+additional display pipeline on demand. The canvas uses it only if
+`getConfiguration()` confirms `rgba16float` and `extended` tone mapping.
+The shader uses scene luminance to lift highlights above SDR white, with
+up to 4× gain in linear light. The canvas stays in sRGB. Moving the window
+between displays can switch the final pass without restarting the animation.
+WebGL and browsers without extended output keep the SDR transform.
 
-| Step | What it is |
-|---|---|
-| 0 | The collection's own numbers |
-| 1 | Where a star starts: a strand segment per 5 px of the disc's radius for 2.55, three spicule sheets for seven, the corona at a quarter size with 12 samples for 20 |
-| 2 | Two thirds of the strands, without the finest surface noise |
-| 3 | The same without eruptions |
-| — | Past twice the budget on the last step, if no star on the page has ever been within it (anything less may be another program's load, and the star stays on step 3), without WebGL 2 or float render targets, or if the shaders do not build: the earlier sun (`sun.ts`), in the same canvas |
+If WebGPU is unavailable, shader creation fails or the device is lost, the
+page loads the GLSL shaders for WebGL 2 with `EXT_color_buffer_float`.
+A canvas already bound to WebGPU is replaced so WebGL can get a fresh context.
+The lens and seek preview take their source from each frame. If WebGL 2 or
+float targets are unavailable, the simpler [sun](src/scripts/v2/sun.ts) can
+still run on WebGL 1 or 2. Without either API the page uses its CSS fallback.
 
-A reading over 7.5 ms steps down; one under 45 % of that steps up. The
-reading is taken on the live page, where it comes out a little under twice
-what the same frames cost drawn without pause, so the budget is about 4 ms of
-GPU. The step shows as `data-level` on the canvas, the reading as `data-probe`,
-and which of the two suns is drawing as `data-kind`.
+**Frame cost and quality.** Each canvas adapts independently. The animated
+footer starts at step 3 when GPU timing is available, while only the faint
+upper sky is visible. Other canvases start at step 1. The steps in
+[`star.ts`](src/scripts/v2/star.ts) preserve the fine surface noise and
+eruptions throughout. The footer targets one pixel per device pixel up to
+three megapixels. The percentages below apply after that cap.
 
-**What it costs.** Measured in Chrome and Safari on an Apple M3 Max at 2×,
-frames drawn back to back: 2.5–3.2 ms in the hero at step 1 (4.2–5.3 at step
-0; the earlier sun 0.3–0.7), 2.0–3.5 in the set-up demo, 3.4–4.6 in the
-footer. On a GeForce RTX 5080 under Edge (D3D11): 0.4–0.7 ms at step 1. The
-first build of the shaders takes 30–50 ms on the Mac and about two seconds
-under D3D11, in the background where the browser allows it; the hero's
-kindling waits for it. The code and shaders are one lazily loaded chunk, 29 KB
-with Brotli, that no part of the first screen waits for. Not measured:
-Firefox, integrated graphics, phones.
+| Step | Width and height | Strands per region | Corona samples |
+|---|---|---|---|
+| 0 | 100% | 96 | 20 |
+| 1 | 100% | 96 | 12 |
+| 2 | 100% | 64 | 10 |
+| 3 | 85% | 48 | 8 |
+| 4 | 72% | 32 | 6 |
+
+The CPU computes the axes and strength of the twelve active regions once
+per frame for both shader backends. The two samples nearest the tangent
+point define the fine magnetic loops. The disc pass evaluates those at
+the full drawing-buffer resolution. The remaining samples contribute
+to the diffuse corona at a lower resolution. All layers update each frame.
+
+WebGPU measures a displayed frame with `timestamp-query` and WebGL 2 uses
+`EXT_disjoint_timer_query_webgl2` when available. Both read results
+asynchronously. The GPU budget is 10 ms per frame.
+A median over budget across three samples lowers quality. A median under
+30% of the budget allows an increase, with a 15-second cooldown after a
+decrease. WebGPU keeps at most two frames in flight per canvas.
+
+[`sun-loop.ts`](src/scripts/v2/sun-loop.ts) also watches for repeated late
+frames, including on devices without timers and on the simpler sun. Slow
+frames only affect quality. The renderer changes only if an API or shader
+is unavailable or fails.
+
+On the canvas, `data-level` shows the step and `data-probe` shows the last
+GPU median in milliseconds when available. `data-kind` identifies the shader
+(`star` or `plain`), and `data-backend` identifies the API (`webgpu`, `webgl2`
+or `webgl`). On WebGPU, `data-precision` identifies the loaded variant
+(`f16` or `f32`) and `data-range` shows the configured output (`hdr` or `sdr`).
+
+**Earlier WebGL 2 measurements.** In Chrome and Safari on an Apple M3 Max
+at 2×, frames drawn back to back took 2.5–3.2 ms in the hero at step 1
+(4.2–5.3 at step 0), 2.0–3.5 in the set-up demo and 3.4–4.6 in the footer.
+On a GeForce RTX 5080 under Edge (D3D11) the hero took 0.4–0.7 ms at step 1.
+The initial shader build took 30–50 ms on the Mac and about two seconds
+under D3D11. The hero's kindling waits for the first frame.
 
 Each place sets its star's speed and where it starts (`SunOptions` in
 `sun.ts`): `pace` is the star's clock against the wall's (two thirds in the
@@ -519,6 +558,6 @@ hero, half in the set-up demo and the footer), `turn` the rotation it begins
 from, which in the demo keeps a white-hot region from lying under the time and
 the volume.
 
-Like the sun before it, a star draws at most 30 frames a second, nothing
-while off screen or in a hidden tab, and one frame under
-`prefers-reduced-motion`.
+All three stars target 30 frames per second at every quality level.
+Animation stops off screen and in a hidden tab. With
+`prefers-reduced-motion`, each canvas draws a still.

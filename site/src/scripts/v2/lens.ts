@@ -265,7 +265,7 @@ export function mountLens(gp: HTMLElement) {
   `level`, when given, sets the lens's strength outright instead: the hero's
   bar comes in frame by frame with the picture, and the lens comes with it.
 */
-export function mountLiveLens(gp: HTMLElement, source: HTMLCanvasElement, level?: () => number) {
+export function mountLiveLens(gp: HTMLElement, level?: () => number) {
   const canvas = gp.querySelector<HTMLCanvasElement>('canvas[data-lens-canvas]')
   const osc = gp.querySelector<HTMLElement>('.gp-osc')
   if (!canvas || !osc || !canvas.parentElement) return null
@@ -275,7 +275,7 @@ export function mountLiveLens(gp: HTMLElement, source: HTMLCanvasElement, level?
   if (!lens) return null
   let amount = gp.dataset.mode === 'glass' ? 1 : 0, last = 0
   return {
-    frame() {
+    frame(source: HTMLCanvasElement) {
       const now = performance.now(), dt = last ? (now - last) / 1000 : 0
       last = now
       const target = gp.dataset.mode === 'glass' ? 1 : 0
