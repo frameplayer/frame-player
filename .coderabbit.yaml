@@ -61,7 +61,9 @@ reviews:
     - path: "{src/lib,src-skathi/app/src/lib}/**/*.{ts,svelte}"
       instructions: |
         User-facing strings go only through `t('key')`; a new key needs `ru`,
-        `en` and `zh` in `src/lib/i18n/`. Nothing a viewer reads is glued
+        `en` and `zh` in the dictionaries of its own generation:
+        `src/lib/i18n/` for version 1, `src-skathi/app/src/lib/i18n/` for
+        version 2. Nothing a viewer reads is glued
         together in code (lists via `joinList`, label + value via one key with a
         placeholder). Hotkeys match on `e.code` and live in `ACTIONS` in
         `keys.svelte.ts`. Svelte 5 runes: no `$effect` at a `.svelte.ts` top level.
