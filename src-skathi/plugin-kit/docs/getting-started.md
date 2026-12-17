@@ -74,9 +74,13 @@ A film played this way stands in the viewer's history, and is played again from 
 bun run dev
 ```
 
-(`fp-plugin dev`) builds into `dist/plugin` at every change; in the player, Settings → Plugins, point it at that
-folder. It takes a new build when the plugin is next switched on or the player starts. Every command:
-[The command](command.md).
+(`fp-plugin dev`) builds into `dist/plugin` at every change. In the player, switch on Settings → Plugins → **Developer
+mode**, once: the player then picks up every `bun run dev` on this computer, asks once whether to run the plugin from
+its folder, and loads each new build by itself. A section that is open is drawn again by the new code in the same
+place; what the plugin keeps (its stores, its secrets) stays. A plugin you switch off stays off until you switch it on.
+
+Without developer mode, Settings → Plugins → "Choose a folder…" and `dist/plugin` do the same once: that folder is
+read again when the plugin is next switched on or the player starts. Every command: [The command](command.md).
 
 Types, with `tsconfig.json` being `{ "extends": "@frameplayer/plugin/tsconfig.plugin.json", "include": ["src"] }`
 (a new plugin has it):
@@ -101,7 +105,8 @@ bun examples/public-archive/server.mjs    # 127.0.0.1:47812
 bun bin/fp-plugin.mjs build --dev examples/public-archive
 ```
 
-Then point the player at `examples/<name>/dist/plugin` (Settings, Plugins).
+Then point the player at `examples/<name>/dist/plugin` (Settings, Plugins), or run `bun bin/fp-plugin.mjs dev
+examples/<name>` with developer mode on.
 
 ## Where to go next
 

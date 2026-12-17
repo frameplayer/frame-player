@@ -25,7 +25,7 @@
 
   interface Props {
     /// A link's own two questions are `PluginLinkDialog`'s.
-    ask: Exclude<PluginAsk, { kind: 'link' | 'notice' }>;
+    ask: Exclude<PluginAsk, { kind: 'link' | 'notice' | 'dev' }>;
     /// `choice`: where the switches of optional permissions stood, with a yes to an installation or a switch-on.
     onAnswer: (yes: boolean, choice?: Choice) => void;
   }

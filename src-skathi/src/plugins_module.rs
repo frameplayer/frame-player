@@ -270,6 +270,21 @@ impl PluginsModule {
         page_only(&caller)?.dev_folder(Path::new(&path)).map(value)
     }
 
+    /// What `fp-plugin dev` registered for developer mode (`plugins::dev_links`): `[{id, path, build, known}]`,
+    /// `known` being `on`, `off` or `no` (the record does not run this plugin from this folder).
+    #[task]
+    pub fn dev_links(&self, caller: skathi::Caller) -> Result<Value, String> {
+        page_only(&caller)?.dev_links().map(value)
+    }
+
+    /// Developer mode's own `dev_folder`, bound to the registration's id: `reload` (a new build, no question)
+    /// only while the record runs it from this folder, switched on.
+    #[task]
+    pub fn dev_link(&self, caller: skathi::Caller, id: String, path: String, reload: bool) -> Result<Value, String> {
+        let how = if reload { plugins::DevLink::Reload } else { plugins::DevLink::Accept };
+        page_only(&caller)?.dev_link(Path::new(&path), &id, how).map(value)
+    }
+
     /// Switches a plugin on (approving the files `hash` names, with the sheet's switches of optional
     /// permissions) or off.
     #[task]

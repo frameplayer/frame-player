@@ -501,6 +501,12 @@ declare module 'native:plugins' {
   export function installFetched(ticket: string, hash: string, give: Permission[], refuse: Permission[]): Promise<Info>;
   /** The viewer said no: the download is deleted. */
   export function forgetFetched(ticket: string): Promise<void>;
+  /** `known`: the record runs this plugin from this folder switched `on`, `off`, or `no` (it does not). */
+  export interface DevLink { id: string; path: string; build: string; known: 'on' | 'off' | 'no' }
+  /** What `fp-plugin dev` registered for developer mode: each plugin's folder and build, `known` when it already runs from it. */
+  export function devLinks(): Promise<DevLink[]>;
+  /** Developer mode's `devFolder`, bound to the registration's id; `reload` only while the record runs it from this folder, switched on. */
+  export function devLink(id: string, path: string, reload: boolean): Promise<Info>;
   /** Runs a plugin from its author's folder, switched on (developer mode). */
   export function devFolder(path: string): Promise<Info>;
   /** Switches a plugin on, approving the files `hash` names with the sheet's switches (`give`, `refuse`), or off. */

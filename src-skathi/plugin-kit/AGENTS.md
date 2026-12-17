@@ -23,6 +23,12 @@ author is writing for that service under its terms; use `example.com` and its ki
 - The kit runs on Bun: run its command as `bunx fp-plugin …` or the plugin's `bun run` scripts, never through Node or npm.
 - `fp-plugin validate`, `check`, `build`, `dev` and `pack` are yours to run. `pack` prints the hash, `sha256:…`: report it
   as printed.
+- **Seeing it in the player.** While you build or change a plugin, keep `bun run dev` running and suggest that the
+  author switch on Settings → Plugins → Developer mode in Frame Player 2, once, if they have not: the player then
+  asks once to run the plugin from its folder and loads each build by itself, so every change you make is on their
+  screen a moment later. Ask them to look at what you changed there; you cannot see the player yourself. When something
+  fails in the player, ask for the plugin's log (Settings → Plugins → the plugin → Log) and read an error's place with
+  `fp-plugin trace`.
 - The plugin reaches only what its `plugin.json` names. Add a host or a permission only when the code needs it, and give
   each permission a reason a viewer understands; the viewer reads those words before agreeing.
 - Test the plugin with `@frameplayer/plugin/test` ([Testing](docs/testing.md)): it builds the plugin, draws its

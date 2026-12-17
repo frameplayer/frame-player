@@ -50,6 +50,10 @@ export interface PluginHost {
   refusals(id: string): Promise<string[]>;
   /** Blanks these words, and every address of the server of `url`, in mpv's log. */
   blankLog(values: string[], url: string): Promise<void>;
+  /** What `fp-plugin dev` registered: `[{id, path, build, known}]`, read as `dev-mode.svelte.ts` reads it. */
+  devLinks(): Promise<unknown>;
+  /** `devFolder` for a registration of `id`: refused when the folder holds another plugin, and with `reload` unless its record runs from it, on. */
+  devLink(id: string, path: string, reload: boolean): Promise<unknown>;
   /** Installs a folder in place, for whoever is writing the plugin in it. */
   devFolder(path: string): Promise<unknown>;
   /** A link's package, downloaded after the viewer's press and checked against its hash. */
