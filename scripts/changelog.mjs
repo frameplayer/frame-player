@@ -39,7 +39,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 
 /*
@@ -84,8 +84,14 @@ const unwrap = (text) => text.replace(/\s*\n\s*/g, ' ').trim();
  * Every pending changeset, parsed and checked. Returns the changes, in the
  * order they were made, and the summary if one was written; throws with every
  * problem at once rather than the first.
+ *
+ * Version 1's by default. Version 2's (`src-skathi/scripts/set-version.mjs`) reads `.changeset-v2/`, where a
+ * changeset may also name the plugin kit (`others`), with `none` for a change to the kit's files that is not
+ * worth a version of its own. Each change then carries `releases`, a type per package it names; `type` is the
+ * player's, absent for a change to the kit alone.
  */
-export function readChangesets() {
+export function readChangesets({ dir = CHANGESETS, others = [] } = {}) {
+  const CHANGESETS = dir;
   if (!existsSync(CHANGESETS)) return { changes: [], summary: null, files: [] };
   const files = readdirSync(CHANGESETS).filter((f) => f.endsWith('.md') && f !== 'README.md');
   const problems = [];
@@ -110,28 +116,31 @@ export function readChangesets() {
       summaries.push({ file, text: unwrap(summary) });
       continue;
     }
-    const foreign = releases.filter((r) => r.name !== PACKAGE);
-    if (foreign.length || releases.length !== 1) {
-      problems.push(`${file}: the frontmatter must name "${PACKAGE}" and nothing else`);
+    const names = [PACKAGE, ...others];
+    const foreign = releases.filter((r) => !names.includes(r.name));
+    if (foreign.length || new Set(releases.map((r) => r.name)).size !== releases.length) {
+      problems.push(`${file}: the frontmatter must name ${names.map((n) => `"${n}"`).join(' or ')}, each once, and nothing else`);
       continue;
     }
-    const { type } = releases[0];
-    if (!(type in RANK)) {
-      problems.push(`${file}: "${type}" — a change that is not worth a line in the notes needs no changeset`);
+    const kinds = Object.fromEntries(releases.map((r) => [r.name, r.type]));
+    const type = kinds[PACKAGE];
+    const wrong = releases.find((r) => !(r.type in RANK) && !(r.type === 'none' && r.name !== PACKAGE));
+    if (wrong) {
+      problems.push(`${file}: "${wrong.type}" for "${wrong.name}" — a change that is not worth a line in the notes needs no changeset`);
       continue;
     }
     const [headline, ...rest] = summary.split(/\n\s*\n/);
     const head = unwrap(headline).replace(/^#+\s*/, '');
     if (head.length > HEADLINE_MAX) problems.push(`${file}: the headline is ${head.length} characters, keep it under ${HEADLINE_MAX}`);
     if (rest.length > 1) problems.push(`${file}: the detail must be one paragraph`);
-    changes.push({ file, type, headline: head, detail: unwrap(rest.join(' ')), at: addedAt(path) });
+    changes.push({ file, type, releases: kinds, headline: head, detail: unwrap(rest.join(' ')), at: addedAt(path) });
   }
 
   if (summaries.length > 1) problems.push(`${summaries.map((s) => s.file).join(', ')}: only one release summary (empty frontmatter) per release`);
   for (const s of summaries) {
     if (s.text.length > SUMMARY_MAX) problems.push(`${s.file}: the summary is ${s.text.length} characters, keep it under ${SUMMARY_MAX}`);
   }
-  if (summaries.length && !changes.length) problems.push(`${summaries[0].file}: a summary with no changes to summarize`);
+  if (summaries.length && !changes.some((c) => c.type)) problems.push(`${summaries[0].file}: a summary with no changes to summarize`);
   if (problems.length) throw new Error(problems.join('\n'));
 
   changes.sort((a, b) => a.at - b.at || a.file.localeCompare(b.file));
@@ -139,9 +148,10 @@ export function readChangesets() {
 }
 
 /** The bump the pending changes call for, or null when there are none. */
-export function bumpFor(changes) {
-  if (!changes.length) return null;
-  return changes.reduce((best, c) => (RANK[c.type] > RANK[best] ? c.type : best), 'patch');
+export function bumpFor(changes, name = PACKAGE) {
+  const types = changes.map((c) => c.releases?.[name] ?? c.type).filter((t) => t in RANK);
+  if (!types.length) return null;
+  return types.reduce((best, t) => (RANK[t] > RANK[best] ? t : best), 'patch');
 }
 
 // ── rendering ────────────────────────────────────────────────────────────────
@@ -208,23 +218,23 @@ export function readRelease(version, dir = RELEASES) {
   return { ...data, body: m[2].trim() };
 }
 
-function checkRelease(file) {
+export function checkRelease(file, dir = RELEASES) {
   const problems = [];
   const version = file.replace(/\.md$/, '');
   let r;
   try {
-    r = readRelease(version);
+    r = readRelease(version, dir);
   } catch (error) {
     return [error.message];
   }
-  if (r.version !== version) problems.push(`changelog/${file}: says version ${r.version}`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date ?? '')) problems.push(`changelog/${file}: date must be YYYY-MM-DD`);
-  if (!r.summary) problems.push(`changelog/${file}: no summary`);
-  else if (r.summary.length > SUMMARY_MAX) problems.push(`changelog/${file}: the summary is ${r.summary.length} characters, keep it under ${SUMMARY_MAX}`);
+  if (r.version !== version) problems.push(`${basename(dir)}/${file}: says version ${r.version}`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date ?? '')) problems.push(`${basename(dir)}/${file}: date must be YYYY-MM-DD`);
+  if (!r.summary) problems.push(`${basename(dir)}/${file}: no summary`);
+  else if (r.summary.length > SUMMARY_MAX) problems.push(`${basename(dir)}/${file}: the summary is ${r.summary.length} characters, keep it under ${SUMMARY_MAX}`);
   const headings = [...r.body.matchAll(/^(#+)\s*(.*)$/gm)];
   const allowed = Object.values(SECTIONS);
   for (const [, hashes, title] of headings) {
-    if (hashes !== '###' || !allowed.includes(title)) problems.push(`changelog/${file}: unexpected heading "${hashes} ${title}" — only "### ${allowed.join('" and "### ')}"`);
+    if (hashes !== '###' || !allowed.includes(title)) problems.push(`${basename(dir)}/${file}: unexpected heading "${hashes} ${title}" — only "### ${allowed.join('" and "### ')}"`);
   }
   return problems;
 }

@@ -12,9 +12,10 @@
     "css-orphans": "node ../../scripts/css-orphans.mjs src",
     "check-host": "node ../scripts/check-host-boundary.mjs",
     "check-separation": "node ../scripts/check-separation.mjs",
+    "check-release": "node ../scripts/set-version.mjs check",
     "test": "vitest run",
     "check-private": "node ../../scripts/check-private.mjs",
-    "gates": "bun run check-private && bun run check && bun run check-runes && bun run check-imports && bun run check-host && bun run check-separation && bun run css-orphans && bun run test"
+    "gates": "bun run check-private && bun run check && bun run check-runes && bun run check-imports && bun run check-host && bun run check-separation && bun run check-release && bun run css-orphans && bun run test"
   },
   "dependencies": {
     "@skathi-native/runtime": "0.13.0",
