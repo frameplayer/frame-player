@@ -149,6 +149,7 @@ import {
   initWindowShape,
   loadWindowPrefs,
   mini,
+  openAtShape,
   scheduleShape,
   shapeState,
   setWindowFit,
@@ -678,6 +679,118 @@ describe('the setting and the start screen', () => {
     show('/a.mkv', 1920, 1080);
     await settle();
     expect(ratio()).toBeCloseTo(16 / 9, 2);
+  });
+});
+
+describe('a shape known before the picture', () => {
+  /// What the page remembers (`expected`) and what it was told was shown (`seen`).
+  let known: Record<string, { w: number; h: number }> = {};
+  let seen: string[] = [];
+
+  beforeEach(() => {
+    known = {};
+    seen = [];
+    initWindowShape({
+      sizeOwned: () => page.owned,
+      resting: () => page.resting,
+      settled: (ms) => settled.push(ms),
+      expected: (path) => known[path] ?? null,
+      seen: (path, shape) => seen.push(`${path} ${shape.w}x${shape.h}`),
+    });
+  });
+
+  /// A file mpv has opened whose picture it has not described yet.
+  function opened(path: string) {
+    show(path, 0, 0);
+    player.filename = path.split('/').pop() ?? null;
+    player.filePath = path;
+  }
+
+  it('takes the window to a remembered shape before the picture, and holds nothing yet', async () => {
+    known['/clip.mp4'] = { w: 1080, h: 1920 };
+    opened('/clip.mp4');
+    await settle();
+    expect(ratio()).toBeCloseTo(9 / 16, 2);
+    // The dark is the picture's to lift, and the shape the picture's to hold.
+    expect(settled).toEqual([]);
+    expect(locked).toBeNull();
+  });
+
+  it('does not move again when the picture turns out that shape', async () => {
+    known['/clip.mp4'] = { w: 1080, h: 1920 };
+    opened('/clip.mp4');
+    await settle(400);
+    calls.length = 0;
+    show('/clip.mp4', 1080, 1920);
+    await settle();
+    expect(calls.filter((c) => c.startsWith('size'))).toEqual([]);
+    expect(settled).toEqual([0]);
+    expect(locked).toEqual({ width: 1080, height: 1920 });
+  });
+
+  it('corrects a guess the picture disagrees with', async () => {
+    known['/film.mkv'] = { w: 1080, h: 1920 };
+    opened('/film.mkv');
+    await settle(400);
+    show('/film.mkv', 1920, 1080);
+    await settle();
+    expect(ratio()).toBeCloseTo(16 / 9, 2);
+  });
+
+  it('keeps the shape a picture was shown at, once', async () => {
+    show('/clip.mp4', 1080, 1920);
+    await settle();
+    await settle();
+    expect(seen).toEqual(['/clip.mp4 1080x1920']);
+  });
+
+  it('guesses nothing on the start screen, with the setting off, or in fullscreen', async () => {
+    known['/clip.mp4'] = { w: 1080, h: 1920 };
+    page.resting = true;
+    opened('/clip.mp4');
+    await settle();
+    page.resting = false;
+    setWindowFit('free');
+    await settle();
+    setWindowFit('shape');
+    page.owned = true;
+    win.fullscreen = true;
+    await settle();
+    expect(calls.filter((c) => c.startsWith('size'))).toEqual([]);
+  });
+
+  it('opens the window at a shape at once, before it is shown, and leaves nothing for the picture to do', async () => {
+    expect(await openAtShape({ w: 1080, h: 1920 })).toBe(true);
+    expect(glided).toBe(0);
+    expect(ratio()).toBeCloseTo(9 / 16, 2);
+    calls.length = 0;
+    show('/clip.mp4', 1080, 1920);
+    await settle();
+    expect(calls.filter((c) => c.startsWith('size'))).toEqual([]);
+    expect(settled).toEqual([0]);
+  });
+
+  it('opens the window as it is with the setting off', async () => {
+    setWindowFit('free');
+    expect(await openAtShape({ w: 1080, h: 1920 })).toBe(false);
+    expect(win.w).toBe(1100);
+    expect(win.h).toBe(660);
+  });
+
+  it('does not move a window already at the shape when a look comes after the start screen', async () => {
+    show('/a.mkv', 1920, 1080);
+    await settle();
+    page.resting = true;
+    player.filename = null;
+    player.filePath = null;
+    await settle();
+    page.resting = false;
+    calls.length = 0;
+    settled.length = 0;
+    show('/a.mkv', 1920, 1080);
+    await settle();
+    expect(calls.filter((c) => c.startsWith('size'))).toEqual([]);
+    expect(settled).toEqual([0]);
   });
 });
 

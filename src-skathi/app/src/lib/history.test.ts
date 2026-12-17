@@ -96,6 +96,8 @@ import {
   rememberTitle,
   relocateRecent,
   rememberTrack,
+  rememberShape,
+  rememberedShape,
   rememberUpNext,
   setPinned,
   setSeenLimit,
@@ -684,6 +686,68 @@ describe('remembered tracks', () => {
   });
 });
 
+describe('the picture`s shape', () => {
+  const HASH = '78bcf88ca2dca689d8e0ac2551b7a38e9a404773';
+  const ep = (i: number, port = 51234) => `http://127.0.0.1:${port}/t/${HASH}/${i}/ep${i}.mkv`;
+
+  it('gives back the shape a source was shown at, and its folder`s for a neighbour', () => {
+    rememberShape('/Clips/a.mp4', { w: 1080, h: 1920 });
+    expect(rememberedShape('/Clips/a.mp4')).toEqual({ w: 1080, h: 1920 });
+    expect(rememberedShape('/Clips/b.mp4')).toEqual({ w: 1080, h: 1920 });
+    // Asked for the source's own record alone, the neighbour has none.
+    expect(rememberedShape('/Clips/b.mp4', false)).toBeNull();
+    expect(rememberedShape('/Films/c.mkv')).toBeNull();
+  });
+
+  it('keeps a torrent`s episode by what it is, not by the session`s port', () => {
+    rememberShape(ep(0), { w: 1920, h: 804 });
+    expect(rememberedShape(ep(0, 60000))).toEqual({ w: 1920, h: 804 });
+    // The next episode of the season, never opened.
+    expect(rememberedShape(ep(1))).toEqual({ w: 1920, h: 804 });
+  });
+
+  it('gives a link its own shape and no site-wide one', () => {
+    rememberShape('https://youtube.com/watch?v=one', { w: 1080, h: 1920 });
+    expect(rememberedShape('https://youtube.com/watch?v=one')).toEqual({ w: 1080, h: 1920 });
+    expect(rememberedShape('https://youtube.com/watch?v=two')).toBeNull();
+    expect(localStorage.getItem('frameplayer.shapes.folder')).toBeNull();
+  });
+
+  it('does not give a sound file a picture`s shape', () => {
+    rememberShape('/Music/clip.mp4', { w: 1920, h: 1080 });
+    expect(rememberedShape('/Music/song.flac')).toBeNull();
+  });
+
+  it('records nothing for a private path, and answers nothing about one', () => {
+    history.prefs = { enabled: true, excluded: ['/Private'] };
+    rememberShape('/Private/a.mp4', { w: 1080, h: 1920 });
+    expect(localStorage.getItem('frameplayer.shapes')).toBeNull();
+    expect(localStorage.getItem('frameplayer.shapes.folder')).toBeNull();
+    expect(rememberedShape('/Private/a.mp4')).toBeNull();
+  });
+
+  it('records nothing with the history off', () => {
+    history.prefs = { enabled: false, excluded: [] };
+    rememberShape('/Clips/a.mp4', { w: 1080, h: 1920 });
+    expect(localStorage.getItem('frameplayer.shapes')).toBeNull();
+  });
+
+  it('writes the same shape only once', () => {
+    rememberShape('/Clips/a.mp4', { w: 1080, h: 1920 });
+    const set = vi.spyOn(localStorage, 'setItem');
+    rememberShape('/Clips/a.mp4', { w: 1080, h: 1920 });
+    expect(set).not.toHaveBeenCalled();
+    set.mockRestore();
+  });
+
+  it('reads a store that is not a map as empty', () => {
+    localStorage.setItem('frameplayer.shapes', 'null');
+    expect(rememberedShape('/Clips/a.mp4')).toBeNull();
+    rememberShape('/Clips/a.mp4', { w: 1080, h: 1920 });
+    expect(rememberedShape('/Clips/a.mp4')).toEqual({ w: 1080, h: 1920 });
+  });
+});
+
 describe('titles', () => {
   it('keys a title by identity, so two spellings of a link agree', () => {
     rememberTitle('https://youtube.com/watch?v=abc', 'The Video');
@@ -731,6 +795,8 @@ describe('purging', () => {
     positions: 'frameplayer.positions',
     tracks: 'frameplayer.tracks',
     folderTracks: 'frameplayer.tracks.folder',
+    shapes: 'frameplayer.shapes',
+    folderShapes: 'frameplayer.shapes.folder',
     titles: 'frameplayer.titles',
     subs: 'frameplayer.subs',
     resume: 'frameplayer.resume',
@@ -745,6 +811,8 @@ describe('purging', () => {
     localStorage.setItem(STORES.positions, JSON.stringify({ [path]: { pos: 60, dur: 600 } }));
     localStorage.setItem(STORES.tracks, JSON.stringify({ [path]: { ts: 1 } }));
     localStorage.setItem(STORES.folderTracks, JSON.stringify({ [folder]: { ts: 1 } }));
+    localStorage.setItem(STORES.shapes, JSON.stringify({ [path]: { w: 1080, h: 1920, ts: 1 } }));
+    localStorage.setItem(STORES.folderShapes, JSON.stringify({ [folder.toLowerCase()]: { w: 1080, h: 1920, ts: 1 } }));
     localStorage.setItem(STORES.titles, JSON.stringify({ [path]: 'A Film' }));
     localStorage.setItem(STORES.subs, JSON.stringify({ [`${path}.ru.srt`]: 'ab'.repeat(32) }));
     localStorage.setItem(STORES.resume, JSON.stringify({ path, pos: 60 }));

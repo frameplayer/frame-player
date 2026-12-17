@@ -65,6 +65,15 @@ export function containerTitles(arg: { paths: string[] }): Promise<(string | nul
   return call('files.containerTitles', () => mpv.containerTitles(arg.paths ?? []));
 }
 
+/**
+ * The shape a local file's picture will have, read from its header before mpv opens it (`[w, h]`, the
+ * display size after rotation); null for a link, a file with no picture, or one that cannot be read.
+ */
+export async function pictureShape(arg: { path: string }): Promise<{ w: number; h: number } | null> {
+  const got = await call('files.pictureShape', () => mpv.pictureShape(String(arg.path ?? '')));
+  return Array.isArray(got) && got[0] > 0 && got[1] > 0 ? { w: got[0], h: got[1] } : null;
+}
+
 /** To the Trash or the Recycle Bin. */
 export function trashFile(arg: { path: string }): Promise<void> {
   return call('files.trash', () => mpv.trashFile(String(arg.path ?? '')));

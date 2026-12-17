@@ -878,6 +878,13 @@ impl MpvModule {
         thumbs::container_titles(paths)
     }
 
+    /// picture_shape.rs: the picture's shape from a local file's header, `[w, h]` as mpv will show
+    /// it; `null` for anything else. Asked before the window is first shown.
+    #[task]
+    pub fn picture_shape(&self, path: String) -> Option<(u32, u32)> {
+        crate::picture_shape::picture_shape(&path)
+    }
+
     /// audio_meta.rs: the cover of an audio file, the picture inside it or one beside it, as the
     /// JPEG or PNG it was stored as; empty when it has none.
     #[task]

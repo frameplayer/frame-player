@@ -39,7 +39,7 @@ import { baseName, displayName, pathUnder } from './format';
 import { t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { type Attempt, latest } from './latest';
-import { isNetworkSource, isSong, player, skipKind, type TrackWish } from './player.svelte';
+import { isAudioPath, isNetworkSource, isSong, player, skipKind, type TrackWish } from './player.svelte';
 import { FORGOTTEN_KEY, noteCleared, noteForgotten, parseForgotten, unnoteForgotten } from './import-v1/forgotten';
 import { forgetInPending } from './import-v1/pending';
 import { neighbours, type RecentItem } from './recents';
@@ -69,6 +69,9 @@ const HISTORY_KEY = 'frameplayer.history';
 const POSITIONS_KEY = 'frameplayer.positions';
 const RESUME_KEY = 'frameplayer.resume';
 const TRACKS_KEY = 'frameplayer.tracks';
+/// The picture's shape per source, and per folder (`rememberShape`).
+const SHAPES_KEY = 'frameplayer.shapes';
+const FOLDER_SHAPES_KEY = 'frameplayer.shapes.folder';
 
 /// `linkPosters`: whether a link's card gets a frame taken while it played
 /// (frame-poster.ts). Its own switch because it is the one picture the player
@@ -558,6 +561,67 @@ export function rememberCrop(path: string, crop: SavedCrop | null) {
 export function cropFor(path: string): SavedCrop | null {
   if (refuses(path)) return null;
   return entriesLoad(TRACKS_KEY)[sourceId(path)]?.crop ?? null;
+}
+
+// ---- The picture's shape, per source and per folder -------------------------
+// The window is fitted to the picture's shape, which mpv knows only once its decoder has the file:
+// a torrent, a link or a playlist opened in the window of whatever stood there before and moved to
+// its own shape seconds later, once the first frame came. The shape it had last time is a good
+// guess for the next (`window-prefs.svelte.ts` `openAtShape`, `expectShape`): the same file, or the
+// next episode of the same season, is almost always the same shape. A guess that turns out wrong
+// costs what every open cost before — the ordinary fit once mpv speaks.
+//
+// Stores of their own, not fields of the track entries: every film opened leaves one, and in the
+// track store they would push out the dubs and delays chosen for the shows watched less recently.
+// The folder entry is the last shape seen anywhere in that folder (a torrent's season, a playlist),
+// for an episode not opened yet.
+
+export type PictureShape = { w: number; h: number };
+type ShapeEntry = PictureShape & { ts: number };
+
+const SHAPE_LIMIT = 500;
+const FOLDER_SHAPE_LIMIT = 200;
+
+function shapesLoad(key: string): Record<string, unknown> {
+  const map = jsonAt(key, '{}');
+  return map && typeof map === 'object' && !Array.isArray(map) ? (map as Record<string, unknown>) : {};
+}
+
+function shapeOk(v: unknown): v is PictureShape {
+  const s = v as Partial<PictureShape> | null;
+  return !!s && Number.isFinite(s.w) && Number.isFinite(s.h) && (s.w as number) > 0 && (s.h as number) > 0;
+}
+
+/// Record the shape `path`'s picture was shown at. Kept under the same rules as a chosen track: not
+/// for a private source, not with the history off, not for the onboarding's own film.
+export function rememberShape(path: string, shape: PictureShape) {
+  if (!shapeOk(shape) || notKept(path) || refuses(path)) return;
+  const w = Math.round(shape.w);
+  const h = Math.round(shape.h);
+  const scopes: [string, string, number][] = [[SHAPES_KEY, sourceId(path), SHAPE_LIMIT]];
+  const folder = folderScopeKey(path);
+  if (folder) scopes.push([FOLDER_SHAPES_KEY, folder, FOLDER_SHAPE_LIMIT]);
+  for (const [key, id, limit] of scopes) {
+    const map = shapesLoad(key) as Record<string, ShapeEntry>;
+    const was = map[id];
+    // The same shape again is not worth a write of the whole store at every open.
+    if (was && was.w === w && was.h === h) continue;
+    map[id] = { w, h, ts: Date.now() };
+    entriesSave(key, map, limit);
+  }
+}
+
+/// The shape `path`'s picture had when it was last shown, or (`folder`) the last one seen in its
+/// folder; null when neither is known or nothing may be kept about it.
+export function rememberedShape(path: string, folder = true): PictureShape | null {
+  // A sound file's window has no picture to take the shape of, and a folder's clip is not its shape.
+  if (notKept(path) || isAudioPath(path) || refuses(path)) return null;
+  const own = shapesLoad(SHAPES_KEY)[sourceId(path)];
+  if (shapeOk(own)) return { w: own.w, h: own.h };
+  const scope = folder ? folderScopeKey(path) : null;
+  if (!scope) return null;
+  const near = shapesLoad(FOLDER_SHAPES_KEY)[scope];
+  return shapeOk(near) ? { w: near.w, h: near.h } : null;
 }
 
 /// Whether this source has a playlist scope at all: a folder, or a torrent.
@@ -1864,7 +1928,7 @@ export async function relocateRecent(item: RecentItem, to: string): Promise<bool
     moves.push(...others.filter((_, i) => there[i]));
   }
   for (const [from, next] of moves) {
-    for (const key of [POSITIONS_KEY, PINS_KEY, SEEN_KEY, UP_NEXT_KEY, TRACKS_KEY, TITLES_KEY]) moveEntry(key, from, next);
+    for (const key of [POSITIONS_KEY, PINS_KEY, SEEN_KEY, UP_NEXT_KEY, TRACKS_KEY, TITLES_KEY, SHAPES_KEY]) moveEntry(key, from, next);
   }
   await loadRecent();
   return true;
@@ -2155,6 +2219,9 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
   // free: a folder is under itself, and a torrent's folder key *is* the
   // `torrent:<hash>/` prefix the torrent purge asks about.
   mapStore(FOLDER_TRACKS_KEY),
+  // The picture's shape per source and per folder: which films were opened, as plainly as a position.
+  mapStore(SHAPES_KEY),
+  mapStore(FOLDER_SHAPES_KEY),
   mapStore(TITLES_KEY),
   // Which film or series each card was found to be, the rejections and the "don't look up" marks: as
   // plain a list of what was watched as the titles. A series' entry is filed under its folder (a

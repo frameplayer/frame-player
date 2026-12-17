@@ -16,7 +16,7 @@ import { stopAllPlugins } from './plugins/runtime.svelte';
 import { onboardingHeight } from './onboarding-size';
 import { onboardingDue, startOnboarding } from './onboarding.svelte';
 import { onMenuAction } from '$host/app';
-import { onOpenFile, openFileReady, takeFullscreenRequest, takePendingFiles } from '$host/files';
+import { onOpenFile, openFileReady, pictureShape, takeFullscreenRequest, takePendingFiles } from '$host/files';
 import { onYtdlpProgress, setMenuLocale } from '$host/system';
 import { join, resourceDir } from '$host/paths';
 import { mainWindow, onScrollPhase, onWindowResizing } from '$host/window';
@@ -26,7 +26,8 @@ import { playerHooks } from './bridge.svelte';
 import { beforeWindowCloses, chrome, enterFullscreen, fullscreenPending, pokeUi, scheduleVeilRelease, setResizing } from './chrome.svelte';
 import { holdBarsForStart } from './curtain.svelte';
 import { home } from './home.svelte';
-import { flushPosition, loadHistoryPrefs, loadRecent, maybeRecordPosition } from './history.svelte';
+import { flushPosition, loadHistoryPrefs, loadRecent, maybeRecordPosition, rememberedShape } from './history.svelte';
+import { isLocalFile } from './source';
 import { initFramePosters, tickFramePoster } from './frame-poster';
 // Registers itself with the history: a file entering it is looked up for its cover (when the viewer allowed it).
 import './covers/covers.svelte';
@@ -81,6 +82,7 @@ import { initUpscale } from './upscale.svelte';
 import {
   applyAlwaysOnTop,
   loadWindowPrefs,
+  openAtShape,
   openTall,
   restoreGeometry,
   scheduleGeometrySave,
@@ -93,6 +95,39 @@ import { loadAnnouncements } from './announce.svelte';
 
 /// Everything that has to be torn down with the page.
 const unlisteners: Array<() => void> = [];
+
+/// How long the window waits, hidden, for a launched file's header (`pictureShape`) before it is shown at
+/// the default shape as before. A local file answers in a few milliseconds; a sleeping disk or a network
+/// share is not worth holding the window back for.
+const SHAPE_WAIT_MS = 120;
+
+/// `p`'s answer, or null once `ms` have passed without one.
+function within<T>(p: Promise<T | null>, ms: number): Promise<T | null> {
+  return new Promise((done) => {
+    const timer = setTimeout(() => done(null), ms);
+    void p.then(
+      (v) => {
+        clearTimeout(timer);
+        done(v);
+      },
+      () => {
+        clearTimeout(timer);
+        done(null);
+      },
+    );
+  });
+}
+
+/// The file the resume after an update reopens (`frameplayer.resume`), or null.
+function resumePathOf(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const path = (JSON.parse(raw) as { path?: unknown } | null)?.path;
+    return typeof path === 'string' && path ? path : null;
+  } catch {
+    return null;
+  }
+}
 
 /// The 1 s resync of the mpv there is (`mpvStarted`).
 let resyncTimer: ReturnType<typeof setInterval> | undefined;
@@ -254,6 +289,12 @@ export async function boot() {
   // reason as the file above: the start screen must not flash in front of it.
   // Never in a window another player opened: its answers would end with it, and the first player asks.
   const onboard = !isGuestWindow && !initial.length && !resumeRaw && onboardingDue(false);
+  // What the window opens with, and the shape its picture will have, so the window is shown at that
+  // shape and not at the default one, to move a second later (`openAtShape`). A local file's header
+  // is read now, off this thread, while the rest below runs; it is waited for before the show, but
+  // never for long (`SHAPE_WAIT_MS`).
+  const opensWith = initial[0] ?? resumePathOf(resumeRaw);
+  const headerShape = opensWith && isLocalFile(opensWith) ? pictureShape({ path: opensWith }).catch(() => null) : null;
   if (onboard) startScreen.showEmpty = false;
   // On a Mac the bars wait for the demo's picture, before the window is shown (the cover does it on Windows).
   if (onboard && IS_MAC) holdBarsForStart();
@@ -279,6 +320,14 @@ export async function boot() {
   if (startScreen.showEmpty) await Promise.all([loadRecent(), refreshTorrents()]);
   loadWindowPrefs();
   await restoreGeometry();
+  // After the history's rules are read (`loadHistoryPrefs`): what is remembered about a private source
+  // is not read. The source's own record first (a crop the viewer chose is in it), then the header,
+  // then the last shape seen in its folder (the next episode of a season).
+  if (opensWith) {
+    const shape =
+      rememberedShape(opensWith, false) ?? (headerShape && (await within(headerShape, SHAPE_WAIT_MS))) ?? rememberedShape(opensWith);
+    await openAtShape(shape);
+  }
   // Onboarding opens at its own height, for the same reason.
   if (onboard) await openTall(onboardingHeight(IS_MAC ? 'macos' : 'windows', locale(), window.devicePixelRatio));
   void applyAlwaysOnTop();

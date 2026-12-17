@@ -116,6 +116,8 @@ declare module 'native:mpv' {
   export function prunePosters(keep: string[]): Promise<number>;
   export function cropDetect(path: string, positions: number[] | null): Promise<{ x: number; y: number; w: number; h: number } | null>;
   export function containerTitles(paths: string[]): Promise<(string | null)[]>;
+  /** picture_shape.rs: `[w, h]` of a local file's picture from its header, as mpv will show it; null for anything else. */
+  export function pictureShape(path: string): Promise<[number, number] | null>;
   /** audio_meta.rs: an audio file's cover, empty when it has none; `[disc, track]` and seconds per file, `null` where unknown. */
   export function coverArt(path: string): Promise<Uint8Array>;
   export function audioTrackNumbers(paths: string[]): Promise<([number, number] | null)[]>;

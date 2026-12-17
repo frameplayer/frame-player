@@ -909,6 +909,7 @@ export async function restoreGeometry() {
  * for the case where the size was already right or never becomes it.
  */
 async function settleLayout(targetW: number, targetH: number, slackH = 48) {
+  if (typeof window === 'undefined') return;
   const dpr = window.devicePixelRatio || 1;
   // Compare with a tolerance: CSS pixels are rounded, and the outer window
   // size includes a frame we have exactly as much of as we do not.
@@ -1051,6 +1052,12 @@ export interface ShapeHooks {
   /// whatever the setting is — a picture with the setting off is in its window
   /// the moment it exists. What lifts the dark between two files.
   settled?: (ms: number) => void;
+  /// The shape `path`'s picture is expected to have before mpv has said: the one it had when it was last
+  /// shown, or the last one seen in its folder (`history.svelte.ts` `rememberedShape`). A guess: the
+  /// window is taken to it while the dark is down and nothing is drawn, and the decoder's word corrects it.
+  expected?: (path: string) => Size | null;
+  /// `path`'s picture is shown at `shape`: kept for the next time it, or its neighbour, is opened.
+  seen?: (path: string, shape: Size) => void;
 }
 
 let hooks: ShapeHooks = { sizeOwned: () => false, resting: () => true };
@@ -1177,13 +1184,77 @@ export function scheduleShape() {
     // On the start screen the window is free, and whatever shape it is given
     // there is not the picture's: the next file is fitted even at the shape
     // of the last one.
-    if (resting) fittedFor = '';
+    if (resting) {
+      fittedFor = '';
+      aheadUntil = 0;
+    }
     // A loan that could not be given back in fullscreen.
     if (lentDue && !hooks.sizeOwned()) void ungrowWindow();
     const picture = resting ? null : currentShape();
+    if (picture && player.filePath) noteSeen(player.filePath, picture);
+    // A file is open and its picture not known yet: a shape it is expected to have is fitted to now,
+    // under the dark, rather than once the first frame has come (seconds, for a torrent).
+    const guess = !picture && !resting && player.hasFile && player.filePath ? expectedFor(player.filePath) : null;
+    if (guess) {
+      void fitAhead(guess);
+      return;
+    }
     const fit = windowPrefs.fitToVideo ? picture : null;
     void adoptShape(fit, fit, picture !== null);
   }, shapeSettleMs);
+}
+
+/// The last shape told to `hooks.seen`, so that a look that finds the same picture again writes nothing.
+let seenKey = '';
+
+function noteSeen(path: string, shape: Size) {
+  const key = `${path}\n${shapeKey(shape)}`;
+  if (key === seenKey) return;
+  seenKey = key;
+  hooks.seen?.(path, shape);
+}
+
+/// The shape `path` is expected to have, where a fit to it would do something: the setting on, a window of
+/// its own (not mini, fullscreen or maximized) and not already fitted to that shape.
+function expectedFor(path: string): Size | null {
+  if (!windowPrefs.fitToVideo || mini.on || hooks.sizeOwned()) return null;
+  const shape = hooks.expected?.(path) ?? null;
+  return shape && fitKey(shape) !== fittedFor ? shape : null;
+}
+
+/// When a fit to an expected shape (`fitAhead`) is over. A picture that turns out to be that shape and
+/// arrives sooner waits for it in the dark: lifted at once, it would show the window still on its way.
+let aheadUntil = 0;
+
+/**
+ * Take the window to the shape its file is expected to have, before the decoder has said. Nothing is
+ * held and the dark is not told: the picture, when it comes, does both (`adoptShape`), with no move left
+ * to make when the guess was right.
+ */
+async function fitAhead(shape: Size) {
+  const run = shapeRuns.begin();
+  try {
+    if (leaving) await leaving;
+    if (run.stale) return;
+    aheadUntil = performance.now() + (calm() ? 0 : MORPH_MS);
+    const outcome = await fitToShape(shape, windowPrefs.videoSize ? 1 : null, run);
+    if (outcome !== 'done') aheadUntil = 0;
+  } catch (e) {
+    console.warn('fitAhead failed:', e);
+  }
+}
+
+/**
+ * Open the window at the shape of what it was launched with: called before the window is first shown,
+ * so that it appears at that shape rather than at the default one and then moves (`boot.ts`). The shape
+ * comes from the file's header or from what was remembered for the source; the decoder's word, when it
+ * comes, finds the window fitted and moves it only if the guess was wrong. Answers whether the window
+ * was changed.
+ */
+export async function openAtShape(shape: Size | null): Promise<boolean> {
+  if (!shape || !windowPrefs.fitToVideo || mini.on || hooks.sizeOwned()) return false;
+  const run = shapeRuns.begin();
+  return (await fitToShape(shape, windowPrefs.videoSize ? 1 : null, run, false, true)) === 'done';
 }
 
 async function adoptShape(shape: Size | null, hold: Size | null, picture: boolean, tries = 0) {
@@ -1206,7 +1277,11 @@ async function adoptShape(shape: Size | null, hold: Size | null, picture: boolea
       }
     }
     // A fit that moved the window has said so itself, at the moment it began.
-    if (picture && !moving) hooks.settled?.(0);
+    // A fit to the expected shape (`fitAhead`) may still be on its way.
+    if (picture && !moving) {
+      hooks.settled?.(Math.max(0, Math.round(aheadUntil - performance.now())));
+      aheadUntil = 0;
+    }
     // Not over a window whose fit is still owed (fullscreen, maximized): held
     // now, the system would squeeze the window into the shape on its way out,
     // and the fit would keep that smaller area. It is held after its fit.
@@ -1380,7 +1455,8 @@ async function reformMini(win: MainWindow, shape: Size, run: Attempt) {
 /// in, the window being small and the change one of shape.
 const MINI_REFORM_MS = 180;
 
-type FitOutcome = 'done' | 'away' | 'stale' | 'failed';
+/// `still`: the window had the frame already and was not moved; the dark is the caller's to tell.
+type FitOutcome = 'done' | 'still' | 'away' | 'stale' | 'failed';
 
 /**
  * Give the window the picture's shape.
@@ -1393,6 +1469,7 @@ async function fitToShape(
   scale: number | null,
   run: Attempt,
   announce = false,
+  instant = false,
 ): Promise<FitOutcome> {
   // Mini is a size the viewer asked for; a new video's aspect must not undo it.
   if (mini.on) return 'away';
@@ -1429,6 +1506,17 @@ async function fitToShape(
     // picture sideways and, near the right or bottom edge, off the screen.
     const to = placeAround(now, { w: fit.w + frame.w, h: fit.h + frame.h }, area, pad);
 
+    // The window is that frame already — it was opened at this shape (`openAtShape`) or taken to it
+    // ahead of the picture (`fitAhead`), and a look found the picture since (a new key for the same
+    // window: another episode's size at the same shape, or the start screen in between). Nothing to
+    // move, and nothing for the dark to wait for.
+    const there = (a: number, b: number) => Math.abs(a - b) <= 1;
+    if (there(to.x, now.x) && there(to.y, now.y) && there(to.w, now.w) && there(to.h, now.h)) {
+      lastFit = { w: fit.w, h: fit.h, area: scale === null ? wanted : fit.w * fit.h };
+      fittedFor = fitKey(shape);
+      return 'still';
+    }
+
     // The minimum is still the previous shape's — 480×853 after an upright
     // clip, which no 16:9 size at this area is over. macOS takes a size under
     // the minimum as given (measured: `setContentSize` does not answer to
@@ -1464,7 +1552,11 @@ async function fitToShape(
     // its window takes its time from the way there.
     if (announce) hooks.settled?.(calm() ? 0 : MORPH_MS);
     try {
-      await moveFrame(win, to, run, undefined, 'out');
+      if (instant) {
+        // Hidden: no way to watch, and the page laid out at the new size before it is shown.
+        await moveFrame(win, to, run, 0);
+        await settleLayout(to.w - frame.w, to.h - frame.h, 2);
+      } else await moveFrame(win, to, run, undefined, 'out');
     } finally {
       fitsInFlight--;
       if (fitsInFlight === 0) shapeState.gliding = false;

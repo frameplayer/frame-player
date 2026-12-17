@@ -44,6 +44,7 @@ mod net_route;
 mod net_runtime;
 mod oembed;
 mod opensubtitles;
+mod picture_shape;
 mod players;
 mod plugins;
 mod plugins_module;

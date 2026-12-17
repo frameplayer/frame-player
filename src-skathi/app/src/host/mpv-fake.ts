@@ -86,6 +86,7 @@ export const fake = {
   prunePosters: (_keep: string[]) => Promise.resolve(0),
   cropDetect: (_p: string, _pos: number[] | null) => Promise.resolve(null),
   containerTitles: (paths: string[]) => Promise.resolve(paths.map(() => null)),
+  pictureShape: () => Promise.resolve(null),
   coverArt: (_p: string) => Promise.resolve(new Uint8Array(0)),
   audioTrackNumbers: (paths: string[]): Promise<([number, number] | null)[]> => Promise.resolve(paths.map(() => null)),
   audioDurations: (paths: string[]): Promise<(number | null)[]> => Promise.resolve(paths.map(() => null)),

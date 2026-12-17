@@ -63,6 +63,7 @@
     toggleFullscreen,
   } from '$lib/chrome.svelte';
   import { seek } from '$lib/seek.svelte';
+  import { rememberedShape, rememberShape } from '$lib/history.svelte';
   import { hoverEngaged } from '$lib/hover-rest';
   import { bars, initBars } from '$lib/bars.svelte';
   import { faded } from '$lib/faded.svelte';
@@ -240,6 +241,9 @@
     sizeOwned: () => chrome.fullscreen || chrome.isMaximized,
     resting: () => startScreen.showEmpty || demo.on,
     settled: curtainSettled,
+    // The shape a source had when last shown, fitted to before its picture comes; and kept when shown.
+    expected: (path) => rememberedShape(path),
+    seen: rememberShape,
     // For the pinch: fullscreen only — "maximized" is any window at the
     // zoomed frame on macOS, and a pinch has to be able to bring one back.
     fullscreen: () => chrome.fullscreen,

@@ -4711,3 +4711,48 @@ one black 1x1 drawable (`child::empty`). Presents in the log do not prove a pict
 
 A film opened with mpv already there is as before. **Not checked**: Windows (its render thread and layer are other
 code), a Mac with another graphics chip, a second display.
+
+## 115. A film opened at launch shown in the default wide window, then moved to its shape (both systems' page)
+
+**Seen** (the owner): a video given to the player at launch, an upright phone clip above all, appeared in the default
+1100x730 window, nearly 16:9, and moved to its own shape a moment later in view. A torrent or a link opened from the
+start screen stood in the start screen's window for the seconds its first frame took, and moved then.
+
+**Cause.** The window takes the shape of the decoder's `video-params/{dw,dh,rotate}` (`window-prefs.svelte.ts`
+`currentShape`). At launch mpv is created after the window is shown (`boot.ts`, `startPlayer`), so the decoder speaks
+0.9 s or so after the show (entry 100); a source over the network speaks when its first frame can be decoded.
+
+**Changed.**
+- `src/picture_shape.rs`: a local file's shape from its container's header, as `container_titles` reads a title
+  (`avformat_open_input` without `avformat_find_stream_info`): the first video stream that is not a cover, its sample
+  aspect ratio applied as mpv's `mp_image_params_get_dsize` does, a quarter turn of its display matrix swapping the
+  sides. The page's `pictureShape` (`$host/files`).
+- `history.svelte.ts` `rememberShape` / `rememberedShape`: the shape each source was shown at, by `sourceId`, and the
+  last one seen in its folder scope (a torrent's season, a folder; a link has none), in stores of their own
+  (`frameplayer.shapes`, `.folder`), not in the track entries, whose limit they would have used up. Held to the same
+  rules as a chosen track (private, history off, the onboarding's film), purged with the other stores, a sound file
+  never given one.
+- `boot.ts`: the header is read as soon as the launched file is known, off the page's thread and beside the rest of
+  the start; before the show the window is fitted at once to the source's own record, else the header (waited for
+  120 ms at most), else its folder's (`openAtShape`). The resume after an update reopens its file the same way.
+- `window-prefs.svelte.ts` `fitAhead`: with a file open and no picture yet, a look takes the window to the shape
+  remembered for it (`ShapeHooks.expected`), under the dark, and holds nothing; the picture holds the shape and lifts
+  the dark. A picture of that shape finds the window there (`fitToShape` answers `still` for a frame within a pixel
+  of the one it has, and moves nothing) and lifts the dark at once, or once that fit is over (`aheadUntil`). A
+  picture of another shape is fitted to as before.
+
+**Measured** (macOS, M3 Max, `picture_shape_files`, an ignored test): the header read takes 0.1-0.2 ms a file warm,
+0.7-1.5 ms for a cold screen recording, 7 ms for the first read of a process (FFmpeg's libraries). The answer is mpv's
+own, checked against `video-params` of mpv 0.42 on H.264 MP4 with the index first and last (a 109 MB file), an MP4 and
+a MOV turned upright by a display matrix (mpv: 1920x1080 at rotate 270, read here as 1080x1920), an upright H.264 MP4,
+an upright HEVC MKV, a VP9 WebM, and an anamorphic 720x576 at 64:45 in MKV and MP4 (1024x576); an AAC file has none.
+
+**In the player** (macOS, a release build, an upright 1080x1920 clip given at launch, `FPUI_GLASS_WINLOG=1`,
+`FPUI_FS_TEST=info@…`): one `window_frame_glide` of the page, at 65 ms, `ms` 0, from 1100x660 to 534x949 points, before
+the show; the window's frame at 100, 400 and 1200 ms is 534x949 each time, and the picture's arrival adds only the
+hold (aspect 0.5625, minimum 480x853), no move.
+
+**Not checked.** Windows; a torrent or a link reopened (the page's tests drive that fit against a fake window); a
+file whose sample aspect ratio only the bitstream carries (H.264 in MP4 without a `pasp` box): the header says 1:1
+there and the picture's fit corrects it, as every open did before; a network share or a sleeping disk past the
+120 ms wait.
