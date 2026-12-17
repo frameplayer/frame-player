@@ -108,18 +108,25 @@
       return;
     }
     el.scrollLeft = from + left * EASE;
-    // At its end it does not move: arrived.
+    // A step the engine rounds to nothing (at its end, or the last fraction of a pixel): the aim, which is
+    // inside the rail's range, is written whole and the rail has arrived.
     if (Math.abs(el.scrollLeft - from) < 0.25) {
+      el.scrollLeft = aimRail;
       aimRail = wrote = null;
       return;
     }
     wrote = el.scrollLeft;
     paying = requestAnimationFrame(pay);
   }
+  /// A gesture goes on from where the rail stands when there is no aim yet, or when something else moved it
+  /// since it last wrote (a focused card brought into view between two events): that position is also what
+  /// `pay` compares against, so a move before its first frame is seen as well.
   function railBy(by: number) {
     if (!el) return;
+    const now = el.scrollLeft;
+    if (aimRail === null || wrote === null || Math.abs(now - wrote) > 1) aimRail = wrote = now;
     const end = Math.max(0, el.scrollWidth - el.clientWidth);
-    aimRail = Math.min(end, Math.max(0, (aimRail ?? el.scrollLeft) + by));
+    aimRail = Math.min(end, Math.max(0, aimRail + by));
   }
   function onwheel(e: WheelEvent) {
     if (!el || e.ctrlKey) return;
