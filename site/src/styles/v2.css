@@ -329,7 +329,9 @@
    it. A frame of the same star in the same framing, so the hand-over is the
    motion starting rather than a picture changing. */
 .v2-hero .v2-poster img {
-  opacity: clamp(0, var(--lit), 1);
+  /* Never quite gone: a dark screen still shows a trace of its picture, and
+     the page has its largest picture painted from the start. */
+  opacity: clamp(0.05, var(--lit), 1);
   filter: brightness(calc(1 + var(--burst, 0)));
 }
 .v2-hero canvas[data-sun] { opacity: 0; transition: opacity 0.8s ease; }
@@ -1109,7 +1111,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
   position: absolute;
   left: 36%;
   top: 92px;
-  width: 210px;
+  width: 236px;
   padding: 6px;
   border-radius: 12px;
   font-family: var(--sans);
@@ -1126,10 +1128,12 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .v2-submenu { left: calc(36% + 204px); top: 122px; width: 196px; }
 /* The app's Russian rows are longer ("Воспроизведение", "Выравнивание
    громкости"); stage.ts measures both menus, so a width is all they need. */
-:root:lang(ru) .v2-menu { width: 228px; }
+:root:lang(ru) .v2-menu { width: 254px; }
 :root:lang(ru) .v2-submenu { width: 216px; }
 .m-i { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; white-space: nowrap; }
 .m-i.on { background: rgba(var(--sun-orange), 0.22); box-shadow: inset 0 0 0 1px rgba(var(--sun-orange), 0.35); }
+/* A group's glyph, as the app's menu draws it: 16px, the text's colour, 11px to the word. */
+.m-ic { flex: none; width: 16px; height: 16px; margin-right: 3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .m-arr { margin-left: auto; width: 6px; height: 6px; border: solid rgba(255, 255, 255, 0.6); border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
 /* The speed: a small heading over a row of choices, as the app's Playback
    level ends. */
@@ -1139,11 +1143,13 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .m-speed .sel { background: rgba(255, 255, 255, 0.2); color: #fff; }
 @media (max-width: 520px) {
   /* As tall as the mock at its widest moment, and the window higher, so the
-     section does not end on an empty band. stage.ts reads the window's top. */
+     section does not end on an empty band. stage.ts reads the window's top,
+     and makes the window (and the stage) taller where the menu needs it. */
   .v2-escape-stage { height: 236px; }
   .v2-mini-wrap { top: 16px; }
   .v2-mini { width: calc(62% + var(--ext)); }
-  .v2-menu { left: 36%; top: 70px; width: 64%; max-width: 210px; font-size: 12.5px; }
+  .v2-menu { left: 36%; top: 70px; width: 64%; max-width: 240px; font-size: 12.5px; }
+  .m-ic { width: 15px; height: 15px; margin-right: 2px; }
   .v2-submenu { display: none; }
 }
 

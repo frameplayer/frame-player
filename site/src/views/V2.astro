@@ -178,6 +178,13 @@ const CELL_ICONS = ['#i-rss', '#i-cast', '#v2-pointer', '#v2-preview', '#i-moon'
        `#i-cursor` is a filled system cursor, heavy among them). */}
     <symbol id="v2-pointer" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M5.5 3.2v15.6l4-3.8 2.7 6 2.9-1.3-2.7-5.9h5.6z"/></symbol>
     {/* A seek preview in the same line: the frame over the seekbar, at the knob. */}
+    {/* The right-click menu's group glyphs (start/Glyph.svelte on version 2:
+       one 1.8 stroke on a 24 box; play filled). */}
+    <symbol id="m-file" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4"/></symbol>
+    <symbol id="m-frame" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"/></symbol>
+    <symbol id="m-play" viewBox="0 0 24 24"><path d="M7.5 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="m-shape" viewBox="0 0 24 24"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></symbol>
+    <symbol id="m-colour" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17zM12 3.5a8.5 8.5 0 0 1 0 17"/></symbol>
     <symbol id="v2-preview" viewBox="0 0 24 24"><rect x="4.5" y="3.5" width="15" height="10.5" rx="2"/><path d="M12 14v2.6M3 19.5h18"/><circle cx="12" cy="19.5" r="1.7" fill="currentColor"/></symbol>
   </svg>
 
@@ -312,14 +319,14 @@ const CELL_ICONS = ['#i-rss', '#i-cast', '#v2-pointer', '#v2-preview', '#i-moon'
             </div>
             <svg class="v2-rim"><path class="edge" /><path class="bulge" /></svg>
             {/* The app's right-click menu (ContextRows.svelte): the first rows of its
-                top level, and the Playback level in its order. The speeds are the
+                top level with their glyphs, and the Playback level in its order. The speeds are the
                 app's own `{s}×`, the same in every language. */}
             <div class="v2-menu">
-              <div class="m-i">{s.mock.menu.file}<span class="m-arr"></span></div>
-              <div class="m-i">{s.mock.menu.frame}<span class="m-arr"></span></div>
-              <div class="m-i on">{s.mock.menu.playback}<span class="m-arr"></span></div>
-              <div class="m-i">{s.mock.menu.geometry}<span class="m-arr"></span></div>
-              <div class="m-i">{s.mock.menu.picture}<span class="m-arr"></span></div>
+              <div class="m-i"><svg class="m-ic"><use href="#m-file"/></svg>{s.mock.menu.file}<span class="m-arr"></span></div>
+              <div class="m-i"><svg class="m-ic"><use href="#m-frame"/></svg>{s.mock.menu.frame}<span class="m-arr"></span></div>
+              <div class="m-i on"><svg class="m-ic"><use href="#m-play"/></svg>{s.mock.menu.playback}<span class="m-arr"></span></div>
+              <div class="m-i"><svg class="m-ic"><use href="#m-shape"/></svg>{s.mock.menu.geometry}<span class="m-arr"></span></div>
+              <div class="m-i"><svg class="m-ic"><use href="#m-colour"/></svg>{s.mock.menu.picture}<span class="m-arr"></span></div>
             </div>
             <div class="v2-menu v2-submenu">
               <div class="m-i">{s.mock.menu.repeatOff}</div>

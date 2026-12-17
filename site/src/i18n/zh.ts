@@ -648,7 +648,7 @@ export const zh: Translation = {
         'Frame Player 2 还是你熟悉的那款视频播放器，只是内部不再有浏览器引擎。在 Windows 上，暂停时的处理器占用不到原来的' +
         '十分之一，空闲时内存减半，控制栏在 HDR 画面上也清晰可读。',
       imac: '暗室里的一台 iMac。Frame Player 2 正在播放太阳的特写，屏幕的光洒在墙上和下方的支架上。',
-      under: '内部还是同一个 mpv，设置和历史记录也都一样。',
+      under: '还是同一个 mpv，设置和历史记录也都一样。',
     },
 
     download: {

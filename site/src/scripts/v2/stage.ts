@@ -363,6 +363,8 @@ function initEscape() {
   const bulgeP = stage?.querySelector<SVGPathElement>('.v2-rim .bulge')
   if (!stage || !mini || !menu || !sub || !head || !edgeP || !bulgeP) return
 
+  /* The phone's layout (v2.css): a window too low at 16:10 for the menu. */
+  const narrowQ = matchMedia('(max-width: 520px)')
   const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
   const ease = (u: number) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u) }
   /* 0 → 1 with an overshoot that rings out. */
@@ -379,9 +381,16 @@ function initEscape() {
     ext = parseFloat(getComputedStyle(mini).getPropertyValue('--ext')) || 90
     ww = mini.offsetWidth - ext
     wh = Math.round((ww * 10) / 16)
-    mini.style.setProperty('--win-h', `${wh}px`)
     mw = menu.offsetWidth
     mh = menu.offsetHeight
+    /* The menu opens whole inside the window, so that only the edge it
+       presses against gives: on a phone the window is drawn as tall as the
+       menu needs, and the stage with it. */
+    if (narrowQ.matches) {
+      for (let i = 0; i < 2; i++) wh = Math.max(wh, Math.ceil(Math.min(34, wh * 0.18) + mh + 14))
+      stage.style.height = `${Math.max(236, TOP + wh + 24)}px`
+    } else stage.style.height = ''
+    mini.style.setProperty('--win-h', `${wh}px`)
     stageW = stage.clientWidth
     subW = sub.offsetWidth
     headTop = head.offsetTop
