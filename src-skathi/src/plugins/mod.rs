@@ -605,7 +605,8 @@ impl Store {
     }
 
     /// [`Store::dev_folder`] for developer mode's registration of `id` (`dev_links`): refused when the folder
-    /// now holds another plugin. `Reload` is a new build loaded with no question, so it is refused too unless,
+    /// now holds another plugin. `Accept` (the viewer's yes) is refused over any record of `id`: the question
+    /// was asked of a plugin with none, and one made since was decided elsewhere. `Reload` is a new build loaded with no question, so it is refused too unless,
     /// in the same turn that writes, the record runs `id` from this very folder and is switched on: a plugin the
     /// viewer switched off or removed meanwhile is not brought back by a build.
     pub fn dev_link(&self, path: &Path, id: &str, how: DevLink) -> Result<Info, String> {
@@ -626,8 +627,16 @@ impl Store {
         self.clean(&id)?;
         let record = self.change(|s| {
             nothing_left(s, &id)?;
-            if matches!(expected, Some((_, DevLink::Reload))) && !s.plugins.get(&id).is_some_and(|r| r.enabled && r.dev() == Some(path.as_path())) {
-                return Err(format!("the plugin {id} no longer runs from this folder, switched on"));
+            match expected {
+                Some((_, DevLink::Reload)) if !s.plugins.get(&id).is_some_and(|r| r.enabled && r.dev() == Some(path.as_path())) => {
+                    return Err(format!("the plugin {id} no longer runs from this folder, switched on"));
+                }
+                // The question was put for a plugin with no record: one made meanwhile (another player, a switch
+                // turned off there) is not overruled by a yes to something else.
+                Some((_, DevLink::Accept)) if s.plugins.contains_key(&id) => {
+                    return Err(format!("the plugin {id} changed while you were deciding: start again"));
+                }
+                _ => {}
             }
             if dir.exists() || s.plugins.get(&id).is_some_and(|r| r.dev().is_none()) {
                 return Err(format!("the plugin {id} is installed: remove it to run it from a folder"));
@@ -1652,6 +1661,8 @@ mod tests {
         assert!(store.dev_link(&folder, "org.example.other", DevLink::Accept).unwrap_err().contains("now holds"));
         assert!(store.dev_link(&folder, id, DevLink::Accept).unwrap().enabled);
         assert!(store.dev_link(&folder, id, DevLink::Reload).is_ok());
+        // A yes to a plugin that had no record is not a yes over the one made since.
+        assert!(store.dev_link(&folder, id, DevLink::Accept).unwrap_err().contains("changed"));
         // Switched off by the viewer: a build does not switch it on again.
         store.set_enabled(id, false, "", &Choice::default()).unwrap();
         assert!(store.dev_link(&folder, id, DevLink::Reload).is_err());

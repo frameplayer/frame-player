@@ -1,6 +1,6 @@
 // From a plugin's folder to its package's files: `plugin.json`, `main.js` (one ES module with the
 // plugin, Svelte and the kit in it) and `locales/`.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -301,10 +301,33 @@ export function writeBuild(built, out) {
       if (name.endsWith('.json') && !Object.hasOwn(built.files, `locales/${name}`)) rmSync(join(locales, name), { force: true });
     }
   }
-  for (const [name, bytes] of Object.entries({ ...built.files, 'main.js.map': built.map })) {
+  // Each file written beside itself and renamed over the last build's, the manifest last: a player loading
+  // the folder meanwhile (`fp-plugin dev` offers it to developer mode) reads whole files, never half of one.
+  const files = Object.entries({ ...built.files, 'main.js.map': built.map }).sort(([a], [b]) => (a === 'plugin.json') - (b === 'plugin.json'));
+  for (const [name, bytes] of files) {
     const file = join(out, name);
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, bytes);
+    const part = `${file}.${process.pid}.part`;
+    try {
+      writeFileSync(part, bytes);
+      replaceFile(part, file);
+    } catch (error) {
+      rmSync(part, { force: true });
+      throw error;
+    }
+  }
+}
+
+/** Renames `part` over `file`. On Windows a file somebody is reading that moment cannot be replaced: a few tries, 20 ms apart. */
+export function replaceFile(part, file) {
+  for (let tries = 1; ; tries++) {
+    try {
+      renameSync(part, file);
+      return;
+    } catch (error) {
+      if (tries >= 5) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
   }
 }
 

@@ -3,9 +3,10 @@
 // is on (Settings → Plugins; the player's `src/plugins/dev_links.rs`). The player asks once about a folder
 // it does not run yet, and loads every later build by itself. Removed when `dev` ends.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { replaceFile } from './build.mjs';
 
 /** The player's folder for these, or null on a system the player does not run on. `FPUI_PLUGIN_DEV_DIR` wins on both sides. */
 export function devLinkDir(env = process.env, platform = process.platform, home = homedir()) {
@@ -25,16 +26,7 @@ export function writeDevLink(dir, id, path, build = String(Date.now()), owner = 
   const part = `${file}.${process.pid}.part`;
   try {
     writeFileSync(part, `${JSON.stringify({ id, path, build, owner })}\n`);
-    // On Windows a file the player is reading that moment cannot be replaced: a few tries, 20 ms apart.
-    for (let tries = 1; ; tries++) {
-      try {
-        renameSync(part, file);
-        break;
-      } catch (error) {
-        if (tries >= 5) throw error;
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-      }
-    }
+    replaceFile(part, file);
   } catch (error) {
     rmSync(part, { force: true });
     throw error;
@@ -42,7 +34,10 @@ export function writeDevLink(dir, id, path, build = String(Date.now()), owner = 
   return file;
 }
 
-/** Removes the entry if this run wrote the one that is there. */
+/**
+ * Removes the entry if this run wrote the one that is there. Another run's write between the read and the
+ * removal (microseconds, two checkouts of one plugin at once) loses that run's offer until its next build.
+ */
 export function removeDevLink(file, owner = OWNER) {
   try {
     if (JSON.parse(readFileSync(file, 'utf8')).owner === owner) rmSync(file, { force: true });

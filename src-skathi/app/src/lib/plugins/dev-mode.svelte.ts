@@ -36,6 +36,9 @@ export const devMode = new DevMode();
 /** The build last handled, by `devKey`; and the folders the viewer said no to, until the player ends. */
 const seen = new Map<string, string>();
 const declined = new Set<string>();
+/** A build whose load failed, and how often: tried again at the next looks, up to `TRIES`. */
+const failed = new Map<string, { build: string; tries: number }>();
+const TRIES = 3;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let looking = false;
 /** Counts the switches of the mode: a look started before the last one ends at its next step. */
@@ -53,6 +56,7 @@ export function setPluginDevMode(on: boolean): void {
   // Switched on again: every folder is looked at anew, a "no" included.
   seen.clear();
   declined.clear();
+  failed.clear();
   schedule(0);
 }
 
@@ -87,13 +91,21 @@ async function look(): Promise<void> {
   const mine = turn;
   const may = () => mine === turn && devMode.on && quiet();
   const links = readDevLinks(await host.devLinks().catch(() => null));
+  if (mine !== turn) return;
   const steps = devSteps(links, seen, declined);
   for (const link of steps.skip) seen.set(devKey(link), link.build);
   for (const link of steps.reload) {
     if (!may()) return;
-    // Taken as seen whatever comes of it: a build the host refuses is not tried again, the next one is.
-    seen.set(devKey(link), link.build);
     await loadDevLink(link.id, link.path, true);
+    if (mine !== turn) return;
+    const key = devKey(link);
+    // Seen once loaded; a failure (files half written, a refusal) is tried again a few times, then left for the next build.
+    const tries = failed.get(key)?.build === link.build ? failed.get(key)!.tries + 1 : 1;
+    if (plugins.error && tries < TRIES) failed.set(key, { build: link.build, tries });
+    else {
+      failed.delete(key);
+      seen.set(key, link.build);
+    }
   }
   const ask = steps.ask;
   if (!ask || !may()) return;
@@ -106,7 +118,8 @@ async function look(): Promise<void> {
   if (!may()) return;
   seen.set(devKey(ask), ask.build);
   await loadDevLink(ask.id, ask.path, false);
-  if (!plugins.error) return;
+  // A load that outlived a switch of the mode records nothing: the new turn looks at everything anew.
+  if (!plugins.error || mine !== turn) return;
   // Refused (the id is an installed plugin's, the folder holds another): not asked again at every save.
   declined.add(devKey(ask));
   await tellAboutLink(t('plugin.dev_failed', { id: ask.id, error: plugins.error }));
