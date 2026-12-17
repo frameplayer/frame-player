@@ -643,6 +643,36 @@
     gap: 16px 16px;
   }
 
+  /* A large window's sheet is three quarters of it (`Dialog.svelte`, `.catalog-dialog`): a column more at each
+     window where 166px more fit in it, up to nine. */
+  @media (min-width: 1363px) {
+    .cat-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      max-width: 980px;
+    }
+  }
+
+  @media (min-width: 1584px) {
+    .cat-grid {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      max-width: 1146px;
+    }
+  }
+
+  @media (min-width: 1806px) {
+    .cat-grid {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      max-width: 1312px;
+    }
+  }
+
+  @media (min-width: 2028px) {
+    .cat-grid {
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      max-width: 1478px;
+    }
+  }
+
   @media (max-width: 903px) {
     .cat-grid {
       grid-template-columns: repeat(4, minmax(0, 1fr));

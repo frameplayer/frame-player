@@ -2,6 +2,7 @@
   /// One tag of the schema as the player draws it. The simple ones are here; a tag with a state or a
   /// geometry of its own is a component beside this one.
   import Parts from '$lib/components/Parts.svelte';
+  import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
   import Cards from './Cards.svelte';
   import Choose from './Choose.svelte';
@@ -31,6 +32,14 @@
   const flex = (gap: keyof typeof GAPS, across: keyof typeof ACROSS) => `gap: ${GAPS[gap]}px; align-items: ${ACROSS[across]}`;
 
   const BUTTON = { normal: 'btn-fill', primary: 'primary', quiet: 'btn-quiet', danger: 'btn-danger' } as const;
+
+  /// A title's description longer than a few lines is cut to `DETAIL_LINES` with a way to read the rest: the
+  /// buttons under it stay in sight, and no plugin has to cut it and draw that button itself. Decided by length,
+  /// not by measuring the box, which a resize may not read.
+  const DETAIL_LINES = 5;
+  const DETAIL_LETTERS = 420;
+  const longText = (text: string | undefined) => !!text && (text.length > DETAIL_LETTERS || text.split('\n').length > DETAIL_LINES);
+  let whole = $state(false);
 
   function press() {
     surface.fire(node, 'press');
@@ -144,7 +153,15 @@
         <h2 class="phead" style={letters(HEAD[1])}>{p.title ?? ''}</h2>
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
         {#if p.facts?.length}<div class="pdetail-sub"><Parts line={p.facts} wrap /></div>{/if}
-        {#if p.text}<p class="ptext">{p.text}</p>{/if}
+        {#if p.text}
+          {@const cut = longText(p.text) && !whole}
+          <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
+          {#if longText(p.text)}
+            <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
+              {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
+            </button>
+          {/if}
+        {/if}
       </div>
     </div>
     {@render children()}
@@ -320,6 +337,11 @@
 
   .pdetail-words .ptext {
     margin-top: 6px;
+  }
+
+  .pmore {
+    align-self: flex-start;
+    margin-left: -12px;
   }
 
   .pdetail-sub {

@@ -97,6 +97,13 @@
     min-height: min(520px, calc(var(--win-h) - 300px));
   }
 
+  /* A tall window: the floor is six tenths of it, so that a sheet in full screen is a page, not a strip. */
+  @media (min-height: 868px) {
+    .ps-page.floor {
+      min-height: calc(var(--win-h) * 0.6);
+    }
+  }
+
   /* The name is never cut: it is what tells the viewer whose page this is, so a long one wraps instead. */
   .ps-whose {
     display: flex;

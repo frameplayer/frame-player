@@ -7,6 +7,8 @@
 //   press=<text>                      the control on a plugin's surface (or in a dialog) that says this
 //   type=<n>|<text>                   the n-th field of the surface; enter=<n>
 //   choose=<label>|<text>             a folded fp-select unfolded by its label, and its option that says this
+//   unfold=<label>                    a folded fp-select unfolded by its label, and left open; filter=<text> typed in its filter
+//   boxes                             the window, the sheet, the unfolded list and its rows drawn, CSS px
 //   card=<reference>                  a film's card pressed
 //   track=<audio|sub>/<id|no>          a track picked as the player's menu picks it
 //   start                             back to the start screen, as its hotkey goes
@@ -108,12 +110,40 @@ export async function pluginStep(step: string, at: string): Promise<void> {
         const opener = document.querySelector<HTMLElement>(`.plugin-surface .choose-open[aria-label^="${label}"]`);
         opener?.click();
         await new Promise((r) => setTimeout(r, 300));
-        // That select's options only: another one may have an option of the same words.
-        const within = opener?.closest('.choose');
+        // That select's options only: another one may have an option of the same words. An unfolded list stands at
+        // the document's root (`.choose-pop`), one at a time; a long one is filtered by the words first.
+        const pop = document.querySelector<HTMLElement>('.choose-pop');
+        const filter = pop?.querySelector<HTMLInputElement>('.choose-filter');
+        if (filter) {
+          filter.value = option;
+          filter.dispatchEvent(new Event('input', { bubbles: true }));
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        const within = pop ?? opener?.closest('.choose');
         const found = [...(within?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].find((b) => b.textContent?.includes(option));
         found?.click();
         if (!found) say(`choose ${value}: not there`);
         break;
+      }
+      case 'unfold':
+        document.querySelector<HTMLElement>(`.plugin-surface .choose-open[aria-label^="${value}"]`)?.click();
+        break;
+      case 'filter': {
+        const filter = document.querySelector<HTMLInputElement>('.choose-pop .choose-filter');
+        if (filter) {
+          filter.value = value;
+          filter.dispatchEvent(new Event('input', { bubbles: true }));
+        } else say('filter: no list open');
+        break;
+      }
+      case 'boxes': {
+        const r = (sel: string) => {
+          const b = document.querySelector(sel)?.getBoundingClientRect();
+          return b ? `${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}x${Math.round(b.height)}` : '-';
+        };
+        const rows = document.querySelectorAll('.choose-pop [role="radio"]').length;
+        say(`boxes window ${innerWidth}x${innerHeight}, sheet ${r('.settings')}, list ${r('.choose-pop')} rows ${rows}, chosen ${JSON.stringify(document.querySelector('.choose-open .choose-now')?.textContent ?? '')}`);
+        return;
       }
       case 'enter': fields()[Number(value)]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); break;
       case 'card': await openPluginRef(value); break;

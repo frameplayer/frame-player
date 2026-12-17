@@ -302,9 +302,9 @@ export const SCHEMA = {
    },
    "choices": {
     "type": "choices",
-    "max": 200,
+    "max": 5000,
     "required": true,
-    "doc": "What can be chosen: `{ value, label }` each."
+    "doc": "What can be chosen: `{ value, label }` each. A list longer than 30 unfolds with a field to filter it: an episode list goes in whole."
    },
    "name": {
     "type": "string",
@@ -718,7 +718,7 @@ export const SCHEMA = {
    "text": {
     "type": "string",
     "max": 4000,
-    "doc": "The description."
+    "doc": "The description. A long one is cut to five lines, with a button to read the rest."
    },
    "image": {
     "type": "image",
@@ -835,6 +835,7 @@ export const LIMITS = {
  "nodes": 10000,
  "depth": 64,
  "stringUnits": 32768,
+ "jsonUnits": 524288,
  "textUnits": 4194304,
  "batchBytes": 2097152
 };

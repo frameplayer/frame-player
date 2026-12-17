@@ -6,8 +6,8 @@ import { build, BuildError } from '../lib/build.mjs';
 import { folder, outline, page, settle, start } from './run.mjs';
 
 const section = (source, more = {}) => folder({ 'src/Section.svelte': source, ...more });
-async function drawn(source, more) {
-  const plugin = await start(section(source, more));
+async function drawn(source, more, options) {
+  const plugin = await start(section(source, more), options);
   const s = plugin.mount();
   return { plugin, s };
 }
@@ -175,12 +175,19 @@ test('a log takes anything, and never stops what it is called from', async () =>
 });
 
 test('choices too long for the stream are left out whole, and the log says so', async () => {
-  const { s, plugin } = await drawn(`<script>let each = $state(200); const choices = $derived(Array.from({ length: 100 }, (_, i) => ({ value: String(i).padStart(each, 'v'), label: 'l'.repeat(each) })));</script>
+  const { s, plugin } = await drawn(`<script>let each = $state(200); const choices = $derived(Array.from({ length: 2000 }, (_, i) => ({ value: String(i).padStart(each, 'v'), label: 'l'.repeat(each) })));</script>
     <fp-select label="x" value="" {choices} /><fp-button onpress={() => (each = 100)}>go</fp-button>`);
   assert.deepEqual(s.find('fp-select').props.choices, []);
-  assert.match(plugin.log.join(), /error: `choices` of <fp-select> is left out: \d+ characters as JSON, and the player takes 32768/);
+  assert.match(plugin.log.join(), /error: `choices` of <fp-select> is left out: \d+ characters as JSON, and the player takes 524288/);
   press(s, 'go');
-  assert.equal(s.find('fp-select').props.choices.length, 100);
+  assert.equal(s.find('fp-select').props.choices.length, 2000);
+});
+
+test('a player that does not say how long a list it reads is sent no list longer than one text', async () => {
+  const { s, plugin } = await drawn(`<script>const choices = Array.from({ length: 1000 }, (_, i) => ({ value: String(i), label: 'Episode ' + i }));</script>
+    <fp-select label="x" value="" {choices} />`, undefined, { init: { jsonUnits: undefined } });
+  assert.deepEqual(s.find('fp-select').props.choices, []);
+  assert.match(plugin.log.join(), /and the player takes 32768/);
 });
 
 test('a branch taken out and put back is new nodes, and nothing of the old is left', async () => {

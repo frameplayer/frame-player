@@ -211,7 +211,7 @@ export function readBatch(buffer: unknown, seq: number, sink: WireSink): void {
         else if (arg === VALUE.true) value = true;
         else if (arg === VALUE.number) value = r.double();
         else if (arg === VALUE.string) value = r.string(LIMITS.stringUnits);
-        else if (arg === VALUE.json) value = parsed(r.string(LIMITS.stringUnits));
+        else if (arg === VALUE.json) value = parsed(r.string(LIMITS.jsonUnits));
         else throw new WireError('malformed', `value type ${arg} at word ${start}`);
         sink.prop(id, key, value);
         break;
