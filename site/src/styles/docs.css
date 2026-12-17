@@ -148,8 +148,6 @@
 
 .docs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 22px; }
 .docs-actions .btn svg { width: 15px; height: 15px; flex: none; }
-/* The assistants after a gap: Copy page and its menu read as one control, these as the next. */
-.docs-actions .docs-more + .docs-ask { margin-left: 10px; }
 .docs-ask svg { fill: currentColor; }
 /* Claude's mark in its own colour, which sits in the sun's range; OpenAI's mark has none but black or white. */
 .docs-ask .docs-ask-claude { fill: #d97757; }
