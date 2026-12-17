@@ -65,10 +65,10 @@ const ICON = {
 } as const
 type Tab = keyof typeof ICON
 const NAV: [string, Tab[]][] = [
-  [set.player, ['general', 'appearance', 'playback']],
+  [set.player, ['general', 'appearance', 'keys', 'playback']],
   [set.media, ['video', 'audio', 'subtitles']],
-  [set.sources, ['torrents', 'tv']],
-  [set.more, ['keys', 'history', 'about']],
+  [set.sources, ['torrents']],
+  [set.more, ['tv', 'history', 'about']],
 ]
 /* The usual player's choices: names, the same in every language. */
 const PLAYERS = ['Frame Player', 'mpv', 'VLC', 'IINA', 'YouTube']

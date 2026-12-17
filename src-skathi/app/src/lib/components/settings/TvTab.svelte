@@ -1,9 +1,13 @@
 <script lang="ts">
-  /// Settings → TV: the cache casting keeps for files a television cannot play
-  /// as they are, and the conversions allowed without asking (`convert-memory.ts`).
+  /// Settings → Casting: the cache casting keeps for files a television cannot
+  /// play as they are, the conversions allowed without asking
+  /// (`convert-memory.ts`), and the server a room of "watching together" goes
+  /// through.
   import { castCacheSize, castClearCache } from '$host/cast';
 
+  import SetField from '$lib/components/settings/SetField.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import { DEFAULT_RELAY, relayUrl, setRelayUrl } from '$lib/sync/wire.svelte';
   import { t } from '$lib/i18n.svelte';
   import {
     castCacheCapGb,
@@ -63,6 +67,20 @@
     showOsd(t('cast.cache_cleared', { size: fmtSize(freed) }));
     void refreshCastCacheSize();
   }
+
+  // ---- Watching together ----
+  // Written when the field is left rather than on every keystroke: a half-typed host is a
+  // host, and storing it means the room dialog would try to open it if the
+  // viewer left the sheet without blurring the field.
+  let relayVal = $state(relayUrl());
+
+  function saveRelay(next: string) {
+    setRelayUrl(next);
+    // Read back rather than kept: `setRelayUrl` trims and drops a trailing
+    // slash, and an empty entry falls back to the default — so the field has to
+    // show what will actually be used, not what was typed.
+    relayVal = relayUrl();
+  }
 </script>
 
 <div class="set-group">{t('sec.cast')}</div>
@@ -109,6 +127,31 @@
         </button>
       </div>
     {/snippet}
+  </SettingRow>
+</div>
+
+<div class="set-group">{t('sec.together')}</div>
+<div class="set-panel">
+  <!-- Watching together needs a server both ends agree on, and this is where
+       it lives rather than in the room dialog: practically nobody runs their
+       own, so a field on the way into every room was asking a question with
+       one answer. The room dialog points here when the address turns out to
+       be wrong, which is the only moment it matters.
+
+       Beside casting rather than under the history: both are watching on
+       another screen than this one, and the history tab is one story of what
+       is remembered and erasing it.
+
+       Empty means the default — `setRelayUrl` removes the key rather than
+       storing a blank — so the placeholder is the address itself and
+       clearing the field restores it instead of turning the feature off. -->
+  <SettingRow id="sync.relay_label" hint={t('sync.relay_hint')}>
+    <SetField
+      value={relayVal}
+      placeholder={DEFAULT_RELAY}
+      label={t('sync.relay_label')}
+      onsave={saveRelay}
+    />
   </SettingRow>
 </div>
 

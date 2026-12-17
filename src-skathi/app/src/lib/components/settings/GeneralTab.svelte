@@ -1,7 +1,6 @@
 <script lang="ts">
-  /// Settings → General: the language, the window, the controls and the
-  /// pointer, the files the player opens (the default app, a portable copy's
-  /// handler).
+  /// Settings → General: the language, the window, the files the player opens
+  /// (the default app, a portable copy's handler), and the ways into the setup.
   import { portable, refreshHandler, setHandler } from '$lib/portable.svelte';
   import {
     canSetDefault,
@@ -18,15 +17,6 @@
   import { windowTransition } from '$lib/window-transition';
   import { locale, t, type MessageKey } from '$lib/i18n.svelte';
   import {
-    AUTO_HIDE_CHOICES,
-    HIDE_DELAY_CHOICES,
-    CURSOR_HIDE_CHOICES,
-    PINCH_CHOICES,
-    setAutoHide,
-    setChromeFade,
-    setCursorHide,
-    setHideDelay,
-    setPinch,
     toggleWindowPref,
     windowPrefs,
     windowFit,
@@ -34,28 +24,12 @@
     WINDOW_FIT_CHOICES,
     type WindowSwitch,
   } from '$lib/window-prefs.svelte';
-  import { CHROME_FADE_CHOICES } from '$lib/chrome-fade';
   import { LANGUAGES, chooseLocale } from '$lib/locale-choice';
-  import ClickChoices from '$lib/components/ClickChoices.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import { isGuestWindow, newWindow, newWindowOffered, setEachInNewWindow } from '$lib/new-window.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
-  import { announce, setNewsEnabled } from '$lib/announce.svelte';
   import { onMount } from 'svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
-  import { customCount, resetAll } from '$lib/keys.svelte';
-  import { PLAYER_NAMES, presetsFor } from '$lib/presets';
-  import { changedFromPreset, choosePreset, presets, resetToPreset } from '$lib/presets.svelte';
-
-  /// The presets this system offers (`presets.ts`); a stored one of the other system is shown as none.
-  const PRESETS_HERE = presetsFor(IS_MAC ? 'mac' : 'win');
-  /// What the viewer has made their own on top of the preset: settings, and actions with their own keys.
-  const own = $derived(changedFromPreset().length + customCount());
-
-  function backToPreset() {
-    resetToPreset();
-    resetAll();
-  }
 
   // Read whenever the page opens: another application, or the viewer in Finder, may have taken a
   // type since the last look.
@@ -84,8 +58,10 @@
   interface Props {
     /// Opens the import from version 1 over the player.
     onImport: () => void;
+    /// Starts the setup again. Page-owned: it closes this sheet and whatever is playing first.
+    onOnboarding: () => void;
   }
-  let { onImport }: Props = $props();
+  let { onImport, onOnboarding }: Props = $props();
 </script>
 
 {#snippet windowSwitch(key: WindowSwitch, id: MessageKey, hint?: string)}
@@ -99,29 +75,6 @@
       {#each LANGUAGES as l (l.id)}
         <button class="segopt" class:sel={locale() === l.id} lang={l.lang} onclick={() => chooseLocale(l.id)}>
           {l.name}
-        </button>
-      {/each}
-    </div>
-  </SettingRow>
-</div>
-
-<!-- The player the viewer is used to (ROADMAP-v2, V2-7): its keys under the editor's, its click,
-     wheel, steps and ceiling where the viewer has not changed them. Chosen in onboarding too. -->
-<div class="set-group">{t('sec.preset')}</div>
-<div class="set-panel">
-  <SettingRow id="set.preset" hint={t('set.preset_hint')}>
-    {#snippet more()}
-      {#if own > 0}
-        <div class="setting-hint">
-          {t('set.preset_own', { n: own })}
-          <button class="preset-reset" onclick={backToPreset}>{t('set.preset_reset', { player: PLAYER_NAMES[presets.id] })}</button>
-        </div>
-      {/if}
-    {/snippet}
-    <div class="segmented">
-      {#each PRESETS_HERE as p (p.id)}
-        <button class="segopt" class:sel={presets.id === p.id} aria-pressed={presets.id === p.id} onclick={() => choosePreset(p.id)}>
-          {PLAYER_NAMES[p.id]}
         </button>
       {/each}
     </div>
@@ -156,92 +109,28 @@
   {#if windowTransition.fsSpace}
     {@render windowSwitch('fsSpace', 'set.fs_space', t('set.fs_space_hint'))}
   {/if}
-</div>
-
-<div class="set-group">{t('sec.chrome')}</div>
-<div class="set-panel">
-  <!-- A pill, not a switch: three named places the controls may fade in,
-       and the middle one is the answer for anybody who comes from VLC or
-       MPC. The cursor is the same question asked of the pointer, answered
-       separately so the bar can stay while the pointer goes. -->
-  <SettingRow id="set.autohide" hint={t('set.autohide_hint')}>
-    <div class="segmented">
-      {#each AUTO_HIDE_CHOICES as v (v)}
-        <button class="segopt" class:sel={windowPrefs.autoHide === v} onclick={() => setAutoHide(v)}>
-          {t(`set.autohide_${v}`)}
-        </button>
-      {/each}
-    </div>
-  </SettingRow>
-
-  <!-- One delay for the bars and the cursor, because it is one timer: the
-       pointer resting. Kept on screen under `never` rather than removed — the
-       cursor still reads it there. -->
-  <SettingRow id="set.hide_delay" hint={t('set.hide_delay_hint')}>
-    <div class="segmented">
-      {#each HIDE_DELAY_CHOICES as v (v)}
-        <button class="segopt" class:sel={windowPrefs.hideDelay === v} onclick={() => setHideDelay(v)}>
-          {v === 0 ? t('set.hide_delay_now') : t('set.seek_sec', { s: (v / 1000).toLocaleString(locale()) })}
-        </button>
-      {/each}
-    </div>
-  </SettingRow>
-
-  <!-- How long the going takes, beside when it starts: two rows, the window's and the mini
-       player's, since the mini player's controls over a small picture want a quicker fade
-       (`chrome-fade.ts`). -->
-  {#snippet fadePills(which: 'fade' | 'miniFade')}
-    <div class="segmented">
-      {#each CHROME_FADE_CHOICES as v (v)}
-        <button class="segopt" class:sel={windowPrefs[which] === v} onclick={() => setChromeFade(which, v)}>
-          {t(`set.fade_${v}`)}
-        </button>
-      {/each}
-    </div>
-  {/snippet}
-  <SettingRow id="set.fade" hint={t('set.fade_hint')}>{@render fadePills('fade')}</SettingRow>
-  <SettingRow id="set.fade_mini" hint={t('set.fade_mini_hint')}>{@render fadePills('miniFade')}</SettingRow>
-
-  <SettingRow id="set.cursor_hide" hint={t('set.cursor_hide_hint')}>
-    <div class="segmented">
-      {#each CURSOR_HIDE_CHOICES as v (v)}
-        <button class="segopt" class:sel={windowPrefs.cursorHide === v} onclick={() => setCursorHide(v)}>
-          {t(`set.cursor_hide_${v}`)}
-        </button>
-      {/each}
-    </div>
-  </SettingRow>
-  {@render windowSwitch('pauseShowsBar', 'set.pause_shows_bar', t('set.pause_shows_bar_hint'))}
-  {@render windowSwitch('barOnOpen', 'set.bar_on_open', t('set.bar_on_open_hint'))}
-</div>
-
-<div class="set-group">{t('sec.pointer')}</div>
-<div class="set-panel">
-  <!-- A click and a double click, each a row of named actions: the same rows as onboarding's Habits
-       step (ClickChoices.svelte), under the label and its hint. -->
-  <SettingRow id="set.video_click" hint={t('set.video_click_hint')}>
-    {#snippet below()}<ClickChoices />{/snippet}
-  </SettingRow>
-
-  <!-- macOS only: nowhere else does anything native see a pinch as a pinch
-       rather than as Ctrl+wheel. Two named things the gesture can be, so a
-       pill; the zoom keeps ⌥+pinch and Ctrl+wheel either way. -->
-  {#if IS_MAC}
-    <SettingRow id="set.pinch" hint={t('set.pinch_hint')}>
-      <div class="segmented">
-        {#each PINCH_CHOICES as v (v)}
-          <button class="segopt" class:sel={windowPrefs.pinch === v} onclick={() => setPinch(v)}>
-            {t(`set.pinch_${v}`)}
-          </button>
-        {/each}
-      </div>
-    </SettingRow>
+  <!-- Off by default: one window that takes the new file is what most players
+       do. A window opened by another is a copy of the settings that ends with
+       it, so the switch is not offered there, and the note says why nothing
+       changed in it will be kept. -->
+  {#if newWindowOffered()}
+    <SwitchRow
+      id="set.new_window"
+      hint={t('set.new_window_hint')}
+      on={newWindow.each}
+      onclick={() => setEachInNewWindow(!newWindow.each)}
+    />
+  {/if}
+  {#if isGuestWindow}
+    <div class="settings-foot set-note">{t('set.guest_window')}</div>
   {/if}
 </div>
 
 <!-- What opens the player from outside: the default app for its file types,
      and a portable copy's own registration. One group, so a question about
-     "which player opens my videos" has one place to look. -->
+     "which player opens my videos" has one place to look. Not on Windows in a
+     window another player opened, where none of its rows is offered. -->
+{#if IS_MAC || !isGuestWindow}
 <div class="set-group">{t('sec.files')}</div>
 <div class="set-panel">
   <!-- macOS: the host's own count, not what was last asked for (Finder's
@@ -280,21 +169,6 @@
       onclick={() => setDefaultAudio(!defaultApp.audio)}
     />
   {/if}
-  <!-- Off by default: one window that takes the new file is what most players
-       do. A window opened by another is a copy of the settings that ends with
-       it, so the switch is not offered there, and the note says why nothing
-       changed in it will be kept. -->
-  {#if newWindowOffered()}
-    <SwitchRow
-      id="set.new_window"
-      hint={t('set.new_window_hint')}
-      on={newWindow.each}
-      onclick={() => setEachInNewWindow(!newWindow.each)}
-    />
-  {/if}
-  {#if isGuestWindow}
-    <div class="settings-foot set-note">{t('set.guest_window')}</div>
-  {/if}
   <!-- Only a portable copy has this, and only because Windows gives it no
        choice: a file type is a machine-side registration, so the one thing a
        folder cannot carry is being found by the system. Off until the viewer
@@ -314,17 +188,24 @@
     {/if}
   {/if}
 </div>
-
-<!-- The announcement feed: off, the player makes no request for it at all (announce.svelte.ts). -->
-<div class="set-group">{t('sec.news')}</div>
-<div class="set-panel">
-  <SwitchRow id="set.news" hint={t('set.news_hint')} on={announce.enabled} onclick={() => setNewsEnabled(!announce.enabled)} />
-</div>
+{/if}
 
 {#if portable.active}
   <div class="set-group">{t('sec.portable')}</div>
   <div class="set-panel">
     <div class="settings-foot set-note">{t('set.portable_foot', { path: portable.location })}</div>
+  </div>
+{/if}
+
+<!-- The way into the interactive setup: the same choices made on a live preview, which is the easier
+     way to make them. A compact row, text and one button of the sheet's own size, since it is a way in
+     and not a setting. Beside the import, which is the same setup's step opened by itself. -->
+{#if onboardingOffered()}
+  <div class="set-group">{t('sec.onboarding')}</div>
+  <div class="set-panel">
+    <SettingRow id="set.onboarding_again" hint={t('set.onboarding_again_hint')}>
+      <button class="btn-outline btn-sm" onclick={onOnboarding}>{t('set.onboarding_start')}</button>
+    </SettingRow>
   </div>
 {/if}
 
@@ -340,20 +221,6 @@
 {/if}
 
 <style>
-  .preset-reset {
-    padding: 0;
-    margin-left: 6px;
-    border: none;
-    background: none;
-    color: var(--accent-text);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .preset-reset:hover {
-    text-decoration: underline;
-  }
-
   .default-is {
     color: var(--fg2);
     font-size: 13px;

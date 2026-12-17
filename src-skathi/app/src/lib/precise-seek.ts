@@ -55,7 +55,7 @@ export class PreciseDrag {
   }
 }
 
-// ---- The settings (Settings → Appearance, the seekbar's card) -------------------------------------
+// ---- The settings (Settings → Playback, the seek card) -------------------------------------
 
 /// Where the seekbar is held: the window's control bar or the mini player's.
 export type PrecisePlace = 'window' | 'mini';

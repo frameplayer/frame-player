@@ -1,6 +1,5 @@
 <script lang="ts">
-  /// Settings → History: what is remembered of what was watched, erasing it,
-  /// and the server a room of "watching together" goes through.
+  /// Settings → History: what is remembered of what was watched, and erasing it.
   import { t } from '$lib/i18n.svelte';
   import {
     addAllowedFolder,
@@ -12,32 +11,13 @@
     linkPostersOn,
     removeAllowedFolder,
     removeExcludedFolder,
-    SEEN_LIMITS,
-    seenLimit,
-    setSeenLimit,
     toggleAllowLinks,
     toggleHistory,
     toggleLinkPosters,
     whitelistOn,
   } from '$lib/history.svelte';
-  import { DEFAULT_RELAY, relayUrl, setRelayUrl } from '$lib/sync/wire.svelte';
-  import SetField from '$lib/components/settings/SetField.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
-
-  // ---- Watching together ----
-  // Written when the field is left rather than on every keystroke: a half-typed host is a
-  // host, and storing it means the room dialog would try to open it if the
-  // viewer left the sheet without blurring the field.
-  let relayVal = $state(relayUrl());
-
-  function saveRelay(next: string) {
-    setRelayUrl(next);
-    // Read back rather than kept: `setRelayUrl` trims and drops a trailing
-    // slash, and an empty entry falls back to the default — so the field has to
-    // show what will actually be used, not what was typed.
-    relayVal = relayUrl();
-  }
 </script>
 
 <!-- One list of folders: the allowed ones and the excluded ones look and behave alike. -->
@@ -147,14 +127,6 @@
     disabled={!history.prefs.enabled}
     onclick={() => void toggleLinkPosters()}
   />
-
-  <SettingRow id="set.seen_limit" hint={t('set.seen_limit_hint')} muted={!history.prefs.enabled}>
-    <div class="segmented">
-      {#each SEEN_LIMITS as n (n)}
-        <button class="segopt" class:sel={seenLimit() === n} disabled={!history.prefs.enabled} onclick={() => setSeenLimit(n)}>{n}</button>
-      {/each}
-    </div>
-  </SettingRow>
 </div>
 
 <div class="set-group">{t('sec.clear')}</div>
@@ -164,32 +136,6 @@
   </SettingRow>
   <SettingRow id="set.clear" hint={t('set.clear_hint')}>
     <button class="btn-danger" onclick={() => void clearHistory()}>{t('set.clear_btn')}</button>
-  </SettingRow>
-</div>
-
-<div class="set-group">{t('sec.together')}</div>
-<div class="set-panel">
-  <!-- Watching together needs a server both ends agree on, and this is where
-       it lives rather than in the room dialog: practically nobody runs their
-       own, so a field on the way into every room was asking a question with
-       one answer. The room dialog points here when the address turns out to
-       be wrong, which is the only moment it matters.
-
-       After the history and not inside it, even though "which server learns
-       what I watch" is a fair privacy question: history, excluded folders and
-       clearing them are one story read top to bottom, and a text field in the
-       middle of it breaks the run.
-
-       Empty means the default — `setRelayUrl` removes the key rather than
-       storing a blank — so the placeholder is the address itself and
-       clearing the field restores it instead of turning the feature off. -->
-  <SettingRow id="sync.relay_label" hint={t('sync.relay_hint')}>
-    <SetField
-      value={relayVal}
-      placeholder={DEFAULT_RELAY}
-      label={t('sync.relay_label')}
-      onsave={saveRelay}
-    />
   </SettingRow>
 </div>
 

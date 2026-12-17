@@ -1,5 +1,5 @@
 /**
- * The seek preview while the seekbar is held (Settings → Appearance): the pure part of
+ * The seek preview while the seekbar is held (Settings → Playback, the preview card): the pure part of
  * `seekbar.svelte.ts`'s setting.
  */
 

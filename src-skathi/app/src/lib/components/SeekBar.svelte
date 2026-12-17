@@ -63,7 +63,7 @@
   /// frames are elements that have their pictures, and a popup made anew
   /// opened with an empty outlined frame until the first one decoded.
   ///
-  /// With the preview switched off for a drag (Settings → Appearance, `seekbarLook.dragPreview`) a press
+  /// With the preview switched off for a drag (Settings → Playback, `seekbarLook.dragPreview`) a press
   /// closes it, in every place and in the mini player, and it opens again at the next hover move after the
   /// release (`seek.held`). Closed, it is no box for the readouts to step aside from either.
   ///

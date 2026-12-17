@@ -43,10 +43,10 @@ export const SECTION_LABEL: Record<SectionId, MessageKey> = {
 };
 
 export const SECTION_GROUPS: readonly { label: MessageKey; sections: readonly SectionId[] }[] = [
-  { label: 'set.nav_player', sections: ['general', 'look', 'playback'] },
+  { label: 'set.nav_player', sections: ['general', 'look', 'keys', 'playback'] },
   { label: 'set.nav_media', sections: ['video', 'audio', 'subs'] },
-  { label: 'set.nav_sources', sections: ['torrents', 'tv', 'plugins'] },
-  { label: 'set.nav_more', sections: ['keys', 'history', 'about'] },
+  { label: 'set.nav_sources', sections: ['torrents', 'plugins'] },
+  { label: 'set.nav_more', sections: ['tv', 'history', 'about'] },
 ];
 
 /** In the menu's own order. */
@@ -73,7 +73,6 @@ function card(section: SectionId, group: MessageKey, rows: readonly Short[]): Ro
 
 export const ROWS: readonly RowDef[] = [
   ...card('general', 'sec.interface', [['set.language']]),
-  ...card('general', 'sec.preset', [['set.preset', ['set.preset_hint']]]),
   ...card('general', 'sec.window', [
     ['ctx.win_remember'],
     ['ctx.win_fit', ['set.win_fit_hint', 'ctx.win_fit_shape', 'ctx.win_fit_size']],
@@ -81,8 +80,28 @@ export const ROWS: readonly RowDef[] = [
     ['ctx.win_snap'],
     ['set.fs_mask', ['set.fs_mask_hint'], 'win'],
     ['set.fs_space', ['set.fs_space_hint'], 'space'],
+    ['set.new_window', ['set.new_window_hint'], 'newWindow'],
   ]),
-  ...card('general', 'sec.chrome', [
+  ...card('general', 'sec.files', [
+    ['set.default_app', ['set.default_app_win_hint', 'ctx.make_default'], 'defaultAppRow'],
+    ['set.default_app_audio', ['set.default_app_audio_hint'], 'defaultApp'],
+    ['set.handler', ['set.handler_hint'], 'handler'],
+  ]),
+  ...card('general', 'sec.onboarding', [['set.onboarding_again', ['set.onboarding_again_hint'], 'onboarding']]),
+  ...card('general', 'sec.import_v1', [['set.import_v1', ['set.import_v1_hint', 'set.import_v1_open'], 'onboarding']]),
+
+  ...card('look', 'sec.look', [
+    ['look.theme', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
+    ['look.accent', ['accent.system', 'accent.own', 'accent.violet', 'accent.orange', 'accent.blue', 'accent.cyan', 'accent.emerald', 'accent.red', 'accent.fuchsia', 'accent.white'], 'panel'],
+    ['look.bar', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
+    ['look.width', ['look.width_full', 'look.width_floating'], 'panel'],
+    ['look.preview', ['set.preview_place_hint'], 'panel'],
+    ['look.preview_text', ['look.preview_text_stacked', 'look.preview_text_row'], 'panel'],
+    ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
+    ['look.compact', [], 'panel'],
+    ['set.glass_rim', ['set.glass_rim_hint'], 'glass'],
+  ]),
+  ...card('look', 'sec.chrome', [
     ['set.autohide', ['set.autohide_hint']],
     ['set.hide_delay', ['set.hide_delay_hint']],
     ['set.fade', ['set.fade_hint', 'set.fade_off', 'set.fade_fast', 'set.fade_normal', 'set.fade_slow']],
@@ -91,40 +110,12 @@ export const ROWS: readonly RowDef[] = [
     ['set.pause_shows_bar', ['set.pause_shows_bar_hint']],
     ['set.bar_on_open', ['set.bar_on_open_hint']],
   ]),
-  ...card('general', 'sec.pointer', [
-    ['set.video_click', ['set.video_click_hint', 'set.click_one', 'set.click_two', 'set.click_pause', 'set.click_fullscreen', 'set.click_none']],
-    ['set.pinch', ['set.pinch_hint', 'set.pinch_resize', 'set.pinch_zoom'], 'mac'],
-  ]),
-  ...card('general', 'sec.files', [
-    ['set.default_app', ['set.default_app_win_hint', 'ctx.make_default'], 'defaultAppRow'],
-    ['set.default_app_audio', ['set.default_app_audio_hint'], 'defaultApp'],
-    ['set.new_window', ['set.new_window_hint'], 'newWindow'],
-    ['set.handler', ['set.handler_hint'], 'handler'],
-  ]),
-  ...card('general', 'sec.news', [['set.news', ['set.news_hint']]]),
-  ...card('general', 'sec.import_v1', [['set.import_v1', ['set.import_v1_hint', 'set.import_v1_open'], 'onboarding']]),
-
-  ...card('look', 'sec.onboarding', [['set.onboarding_again', ['set.onboarding_again_hint'], 'onboarding']]),
-  ...card('look', 'sec.look', [
-    ['look.theme', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
-    ['look.accent', ['accent.system', 'accent.own', 'accent.violet', 'accent.orange', 'accent.blue', 'accent.cyan', 'accent.emerald', 'accent.red', 'accent.fuchsia', 'accent.white'], 'panel'],
-    ['look.bar', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
-    ['look.width', ['look.width_full', 'look.width_floating'], 'panel'],
-    ['look.preview', ['set.preview_place_hint'], 'panel'],
-    ['look.preview_text', ['look.preview_text_stacked', 'look.preview_text_row'], 'panel'],
-    ['look.drag_preview', [], 'panel'],
-    ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
-    ['look.compact', [], 'panel'],
-    ['set.glass_rim', ['set.glass_rim_hint'], 'glass'],
-  ]),
   ...card('look', 'sec.look_icons', [
     ['set.bar_icons', ['set.bar_icons_hint', 'set.bar_icons_outline', 'set.bar_icons_solid']],
   ]),
   ...card('look', 'sec.look_seekbar', [
     ['set.seekbar_thickness', ['set.seekbar_thickness_hint']],
     ['set.time_left', ['set.time_left_hint']],
-    ['set.precise_window', ['set.precise_window_hint', 'set.precise_start']],
-    ['set.precise_mini', ['set.precise_mini_hint', 'set.precise_start']],
   ]),
   ...card('look', 'sec.look_type', [
     ['set.font', ['set.font_hint']],
@@ -132,12 +123,15 @@ export const ROWS: readonly RowDef[] = [
   ]),
   ...card('look', 'sec.look_home', [
     ['set.home_layout', ['set.home_layout_hint', 'set.home_layout_center', 'set.home_layout_columns', 'set.home_layout_classic']],
+    ['set.seen_limit', ['set.seen_limit_hint']],
+    ['covers.setting', ['covers.setting_hint'], 'catalog'],
     ['set.holiday_hat', ['set.holiday_hat_hint'], 'holiday'],
   ]),
 
-  ...card('playback', 'sec.seek', [
-    ['set.seek_short'],
-    ['set.seek_long'],
+  ...card('keys', 'sec.preset', [['set.preset', ['set.preset_hint']]]),
+  ...card('keys', 'sec.pointer', [
+    ['set.video_click', ['set.video_click_hint', 'set.click_one', 'set.click_two', 'set.click_pause', 'set.click_fullscreen', 'set.click_none']],
+    ['set.pinch', ['set.pinch_hint', 'set.pinch_resize', 'set.pinch_zoom'], 'mac'],
     ['set.wheel', ['set.wheel_volume', 'set.wheel_seek', 'set.wheel_zoom']],
     ['set.wheel_step', ['set.wheel_step_hint']],
     ['set.speed_wheel', ['set.speed_wheel_hint']],
@@ -145,6 +139,17 @@ export const ROWS: readonly RowDef[] = [
     ['set.wheel_sens_x', ['set.wheel_sens_x_hint']],
     ['set.wheel_reverse_y', ['set.wheel_reverse_hint_mac', 'set.wheel_reverse_hint_win']],
     ['set.wheel_reverse_x'],
+  ]),
+
+  ...card('playback', 'sec.seek', [
+    ['set.seek_short'],
+    ['set.seek_long'],
+    ['set.precise_window', ['set.precise_window_hint', 'set.precise_start']],
+    ['set.precise_mini', ['set.precise_mini_hint', 'set.precise_start']],
+    ['vset.fast_backstep', ['vset.fast_backstep_hint']],
+  ]),
+  ...card('playback', 'sec.preview', [
+    ['look.drag_preview'],
     ['set.thumb_exact', ['set.thumb_exact_hint']],
     ['set.thumb_wait', ['set.thumb_wait_hint']],
   ]),
@@ -168,10 +173,7 @@ export const ROWS: readonly RowDef[] = [
     ['adj.gamma'],
     ['adj.hue'],
   ]),
-  ...card('video', 'sec.decode', [
-    ['vset.hwdec', ['vset.hwdec_auto', 'vset.hwdec_sw']],
-    ['vset.fast_backstep', ['vset.fast_backstep_hint']],
-  ]),
+  ...card('video', 'sec.decode', [['vset.hwdec', ['vset.hwdec_auto', 'vset.hwdec_sw']]]),
   ...card('video', 'sec.online', [['vset.quality', ['vset.quality_hint']]]),
 
   ...card('audio', 'sec.audio_out', [
@@ -206,7 +208,6 @@ export const ROWS: readonly RowDef[] = [
 
   ...card('torrents', 'sec.catalog', [
     ['catalog.setting', ['catalog.setting_hint']],
-    ['covers.setting', ['covers.setting_hint'], 'catalog'],
     ['catalog.tmdb_label', ['catalog.tmdb_hint'], 'catalog'],
     ['catalog.indexer_label', ['catalog.indexer_hint', 'catalog.indexer_key'], 'catalog'],
   ]),
@@ -227,6 +228,7 @@ export const ROWS: readonly RowDef[] = [
     ['cast.set_cache', ['cast.cache_hint', 'cast.cache_clear']],
     ['cast.set_convert_allowed', ['cast.convert_allowed_hint', 'cast.convert_allowed_forget']],
   ]),
+  ...card('tv', 'sec.together', [['sync.relay_label', ['sync.relay_hint']]]),
 
   ...card('history', 'sec.history', [
     ['set.history', ['set.history_hint']],
@@ -234,17 +236,16 @@ export const ROWS: readonly RowDef[] = [
     ['set.allow_links', ['set.allow_links_hint']],
     ['set.excluded', ['set.excluded_hint', 'set.excluded_add']],
     ['set.link_posters', ['set.link_posters_hint']],
-    ['set.seen_limit', ['set.seen_limit_hint']],
   ]),
   ...card('history', 'sec.clear', [
     ['set.clear_recent', ['set.clear_recent_hint', 'set.clear_recent_btn']],
     ['set.clear', ['set.clear_hint', 'set.clear_btn']],
   ]),
-  ...card('history', 'sec.together', [['sync.relay_label', ['sync.relay_hint']]]),
 
   ...card('about', 'sec.about', [
     ['set.update_check', ['set.update_check_btn'], 'updates'],
     ['set.update_auto', ['set.update_auto_hint'], 'updates'],
+    ['set.news', ['set.news_hint']],
     ['lic.title', ['set.licenses_foot']],
   ]),
   ...card('about', 'sec.report', [

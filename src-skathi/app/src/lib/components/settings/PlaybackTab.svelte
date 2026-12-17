@@ -1,35 +1,19 @@
 <script lang="ts">
-  /// Settings → Playback: seek steps, the wheel, hover thumbnails, the queue.
-  import { IS_MAC } from '$lib/platform';
+  /// Settings → Playback: seeking (the steps, precise seeking, the fast step back), the hover
+  /// preview, the queue.
   import { locale, t, type MessageKey } from '$lib/i18n.svelte';
   import { hintPair } from '$lib/keys.svelte';
   import { playlist, setPlaylistPref } from '$lib/playlist.svelte';
-  import {
-    LONG_STEPS,
-    SHORT_STEPS,
-    WHEEL_MODES,
-    SPEED_MODS,
-    STEP_MAX,
-    STEP_MIN,
-    WHEEL_STEPS,
-    seekSteps,
-    setSeekStep,
-    setSpeedMod,
-    setWheelMode,
-    setWheelPref,
-    type StepKind,
-  } from '$lib/seek-steps.svelte';
+  import { LONG_STEPS, SHORT_STEPS, seekSteps } from '$lib/seek-steps.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import StepRow from '$lib/components/settings/StepRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { EXACT_LIMIT_DEFAULT, EXACT_LIMIT_MAX, EXACT_LIMIT_MIN, EXACT_LIMIT_STEP, EXACT_MODES, type ExactMode } from '$lib/exact-mode';
   import { setExactLimit, setExactMode, thumbs } from '$lib/thumbs.svelte';
-  import { WHEEL_SENS_STEPS, wheelSensIndex, type WheelPrefs } from '$lib/wheel';
-
-  function seekStepOf(kind: StepKind): number {
-    return kind === 'short' ? seekSteps.short : kind === 'long' ? seekSteps.long : seekSteps.wheelStep;
-  }
-
-  const SENS_LAST = WHEEL_SENS_STEPS.length - 1;
+  import { frameStep, setFastBackStep } from '$lib/frame-step.svelte';
+  import { PRECISE_START_MAX, PRECISE_START_STEP, type PrecisePlace } from '$lib/precise-seek';
+  import { precisePrefs, setPreciseOn, setPreciseStart } from '$lib/precise-prefs.svelte';
+  import { seekbarLook, setDragPreview } from '$lib/seekbar.svelte';
 
   function exactLimitText(ms: number): string {
     return t('set.seek_sec', { s: (ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 2 }) });
@@ -42,75 +26,48 @@
   };
 </script>
 
-<!-- The pills are the common answers; the field beside them takes any other
-     whole number of seconds, and shows the value when it is not a pill. It
-     commits on Enter or on leaving it (a text field has no `change` here), so typing "45" does not pass through
-     a 4-second step on the way. -->
-{#snippet stepRow(kind: StepKind, choices: readonly number[], value: number)}
-  <div class="step-row">
-    <div class="segmented">
-      {#each choices as v (v)}
-        <button class="segopt" class:sel={value === v} onclick={() => setSeekStep(kind, v)}>
-          {t('set.seek_sec', { s: v })}
-        </button>
-      {/each}
-    </div>
-    <label class="step-custom" class:sel={!choices.includes(value)}>
-      <input
-        type="number"
-        min={STEP_MIN}
-        max={STEP_MAX}
-        step="1"
-        placeholder={t('set.seek_other')}
-        aria-label={t('set.seek_other')}
-        value={choices.includes(value) ? '' : value}
-        onblur={(e) => {
-          const raw = e.currentTarget.value;
-          if (raw !== '') setSeekStep(kind, Number(raw));
-          e.currentTarget.value = choices.includes(seekStepOf(kind)) ? '' : String(seekStepOf(kind));
-        }}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
-      />
-      <span>{t('set.seek_unit')}</span>
-    </label>
-  </div>
-{/snippet}
-
-<!-- A slider, not pills: the right rate is "a bit less than that", and a
-     free-spinning thumb wheel wants a value no pill would offer. The stops are
-     uneven (`WHEEL_SENS_STEPS`), dense below 100 where it matters; the slider
-     stands on their index. Double-click is back to 100, as on the picture
-     sliders, and the label's tip says so, as the context menu's do. -->
-{#snippet sensSlider(k: 'sensY' | 'sensX')}
-  {@const pct = seekSteps.wheelPrefs[k]}
-  {@const idx = wheelSensIndex(pct)}
-  <div class="slider-row">
-    <input
-      type="range"
-      class="set-slider"
-      min="0"
-      max={SENS_LAST}
-      step="1"
-      value={idx}
-      aria-label={t(k === 'sensY' ? 'set.wheel_sens_y' : 'set.wheel_sens_x')}
-      aria-valuetext="{pct}%"
-      style="--progress: {(idx / SENS_LAST) * 100}%"
-      oninput={(e) => setWheelPref(k, WHEEL_SENS_STEPS[+e.currentTarget.value])}
-      onchange={(e) => e.currentTarget.blur()}
-      ondblclick={() => setWheelPref(k, 100)}
-    />
-    <span class="slider-value">{pct}%</span>
-  </div>
-{/snippet}
-
-{#snippet reverse(k: keyof Pick<WheelPrefs, 'reverseY' | 'reverseX'>)}
-  {@const on = seekSteps.wheelPrefs[k]}
-  <button class="switch" class:on role="switch" aria-checked={on} aria-label={t(k === 'reverseY' ? 'set.wheel_reverse_y' : 'set.wheel_reverse_x')} onclick={() => setWheelPref(k, !on)}>
+<!-- Precise seeking, one switch per place the bar is held in (ROADMAP-v2 V2-15), and under a switch
+     that is on, where above the bar it begins: a threshold of each place's own, since the mini player's
+     bar sits near the bottom of a small picture and the window's does not. Not in onboarding. -->
+{#snippet preciseSwitch(place: PrecisePlace, label: string)}
+  <button
+    class="switch"
+    class:on={precisePrefs[place].on}
+    role="switch"
+    aria-checked={precisePrefs[place].on}
+    aria-label={label}
+    onclick={() => setPreciseOn(place, !precisePrefs[place].on)}
+  >
     <span class="switch-knob"></span>
   </button>
 {/snippet}
+
+{#snippet preciseStart(place: PrecisePlace)}
+  {@const start = precisePrefs[place].start}
+    <div class="precise-start">
+      <span class="precise-start-label">{t('set.precise_start')}</span>
+      <div class="slider-row">
+        <input
+          type="range"
+          class="set-slider"
+          min="0"
+          max={PRECISE_START_MAX}
+          step={PRECISE_START_STEP}
+          value={start}
+          aria-label={t('set.precise_start')}
+          aria-valuetext={t('set.precise_start_value', { value: start })}
+          style="--progress: {(start / PRECISE_START_MAX) * 100}%"
+          oninput={(e) => setPreciseStart(place, +e.currentTarget.value)}
+          onchange={(e) => e.currentTarget.blur()}
+        />
+        <span class="slider-value">{t('set.precise_start_value', { value: start })}</span>
+      </div>
+    </div>
+{/snippet}
+
+<!-- Handed to the row only while its switch is on: an empty `below` would still take a line. -->
+{#snippet startWindow()}{@render preciseStart('window')}{/snippet}
+{#snippet startMini()}{@render preciseStart('mini')}{/snippet}
 
 <div class="set-group">{t('sec.seek')}</div>
 <div class="set-panel">
@@ -124,60 +81,42 @@
       precise: hintPair('seek_back_precise', 'seek_fwd_precise'),
     })}
   >
-    {@render stepRow('short', SHORT_STEPS, seekSteps.short)}
+    <StepRow kind="short" choices={SHORT_STEPS} value={seekSteps.short} />
   </SettingRow>
 
   <SettingRow
     id="set.seek_long"
     hint={t('set.seek_long_hint', { keys: hintPair('seek_back_10', 'seek_fwd_10') })}
   >
-    {@render stepRow('long', LONG_STEPS, seekSteps.long)}
+    <StepRow kind="long" choices={LONG_STEPS} value={seekSteps.long} />
   </SettingRow>
 
-  <SettingRow id="set.wheel" hint={t(IS_MAC ? 'set.wheel_hint_mac' : 'set.wheel_hint_win')}>
-    <div class="segmented">
-      {#each WHEEL_MODES as m (m)}
-        <button class="segopt" class:sel={seekSteps.wheel === m} onclick={() => setWheelMode(m)}>
-          {t(m === 'seek' ? 'set.wheel_seek' : m === 'zoom' ? 'set.wheel_zoom' : 'set.wheel_volume')}
-        </button>
-      {/each}
-    </div>
+  <SettingRow id="set.precise_window" hint={t('set.precise_window_hint')} below={precisePrefs.window.on ? startWindow : undefined}>
+    {@render preciseSwitch('window', t('set.precise_window'))}
+  </SettingRow>
+  <SettingRow id="set.precise_mini" hint={t('set.precise_mini_hint')} below={precisePrefs.mini.on ? startMini : undefined}>
+    {@render preciseSwitch('mini', t('set.precise_mini'))}
   </SettingRow>
 
-  <SettingRow id="set.wheel_step" hint={t('set.wheel_step_hint')}>
-    {@render stepRow('wheel', WHEEL_STEPS, seekSteps.wheelStep)}
-  </SettingRow>
+  <!-- Kept by the player, not in mpv.conf: it is not an mpv option but a
+       decision the frame stepper makes per file (frame-step.svelte.ts). -->
+  <SwitchRow
+    id="vset.fast_backstep"
+    hint={t('vset.fast_backstep_hint')}
+    on={frameStep.enabled}
+    onclick={() => setFastBackStep(!frameStep.enabled)}
+  />
+</div>
 
-  <!-- Key names, not words, so they are not in the dictionaries; the "off"
-       pill is. Written the way each platform prints them. -->
-  <SettingRow id="set.speed_wheel" hint={t('set.speed_wheel_hint')}>
-    <div class="segmented">
-      {#each SPEED_MODS as m (m)}
-        <button class="segopt" class:sel={seekSteps.speedMod === m} onclick={() => setSpeedMod(m)}>
-          {m === 'off' ? t('set.speed_wheel_off') : m === 'alt' ? (IS_MAC ? '⌥' : 'Alt') : IS_MAC ? '⌃⇧' : 'Ctrl+Shift'}
-        </button>
-      {/each}
-    </div>
-  </SettingRow>
-
-  <!-- Per axis rather than per device: the page cannot tell a thumb wheel from
-       a trackpad's sideways swipe. The reverse hint goes under the first of the
-       two switches; where the direction comes from is the same for both. -->
-  <SettingRow id="set.wheel_sens_y" hint={t('set.wheel_sens_y_hint')} tip={t('adj.slider_tip')}>
-    {@render sensSlider('sensY')}
-  </SettingRow>
-
-  <SettingRow id="set.wheel_sens_x" hint={t('set.wheel_sens_x_hint')} tip={t('adj.slider_tip')}>
-    {@render sensSlider('sensX')}
-  </SettingRow>
-
-  <SettingRow id="set.wheel_reverse_y" hint={t(IS_MAC ? 'set.wheel_reverse_hint_mac' : 'set.wheel_reverse_hint_win')}>
-    {@render reverse('reverseY')}
-  </SettingRow>
-
-  <SettingRow id="set.wheel_reverse_x">
-    {@render reverse('reverseX')}
-  </SettingRow>
+<!-- The hover preview over the seekbar: whether it stays while the knob is dragged, and how exact its
+     frame is. Where it sits and how its text is laid out are the look's (Settings → Appearance). -->
+<div class="set-group">{t('sec.preview')}</div>
+<div class="set-panel">
+  <SwitchRow
+    id="look.drag_preview"
+    on={seekbarLook.dragPreview}
+    onclick={() => setDragPreview(!seekbarLook.dragPreview)}
+  />
 
   <SettingRow id="set.thumb_exact" hint={t('set.thumb_exact_hint')}>
     <div class="segmented">
@@ -246,55 +185,19 @@
 </div>
 
 <style>
-  .step-row {
+  /* The threshold under its switch: the label on the left, the slider and its readout on the right. */
+  .precise-start {
     display: flex;
     flex-wrap: wrap;
-    align-items: stretch;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-
-  /* The pill row's own track, holding a field: selected when the value in force
-     is the one typed here, as a pill is. */
-  .step-custom {
-    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 0 10px;
-    border-radius: var(--r1);
-    background: var(--fill);
-    color: var(--fg3);
+    justify-content: space-between;
+    column-gap: 24px;
+    row-gap: 6px;
+  }
+
+  .precise-start-label {
+    color: var(--fg2);
     font-size: 13px;
-    cursor: text;
-  }
-
-  .step-custom.sel {
-    background: var(--selected);
-    color: var(--on-selected);
-  }
-
-  .step-custom input {
-    width: 44px;
-    border: none;
-    background: transparent;
-    color: inherit;
-    font-size: 13px;
-    text-align: right;
-    -moz-appearance: textfield;
-    appearance: textfield;
-  }
-
-  .step-custom input::-webkit-inner-spin-button,
-  .step-custom input::-webkit-outer-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-  }
-
-  .step-custom input:focus {
-    outline: none;
-  }
-
-  .step-custom:focus-within {
-    box-shadow: 0 0 0 1px var(--accent-hi);
+    line-height: 17px;
   }
 </style>

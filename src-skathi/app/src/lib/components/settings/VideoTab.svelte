@@ -4,7 +4,6 @@
   import { filmBehind } from '$lib/start-screen.svelte';
   import { IS_MAC } from '$lib/platform';
   import { t } from '$lib/i18n.svelte';
-  import { frameStep, setFastBackStep } from '$lib/frame-step.svelte';
   import { applySdrColor, player } from '$lib/player.svelte';
   import {
     ADJUST_PARAMS,
@@ -21,7 +20,6 @@
   import { holdSlider } from '$lib/dom';
   import type { MpvSettings } from '$lib/settings/mpv-settings.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
-  import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import MpvRows from '$lib/components/settings/MpvRows.svelte';
 
   interface Props {
@@ -124,14 +122,6 @@
 <div class="set-group">{t('sec.decode')}</div>
 <div class="set-panel">
   <MpvRows {mpv} group="decode" />
-  <!-- Kept by the player, not in mpv.conf: it is not an mpv option but a
-       decision the frame stepper makes per file (frame-step.svelte.ts). -->
-  <SwitchRow
-    id="vset.fast_backstep"
-    hint={t('vset.fast_backstep_hint')}
-    on={frameStep.enabled}
-    onclick={() => setFastBackStep(!frameStep.enabled)}
-  />
   {#if hwdecCurrent}
     <div class="settings-foot set-note">
       {t('set.hwdec_foot', {
