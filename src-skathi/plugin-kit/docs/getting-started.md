@@ -6,16 +6,21 @@ HTML and no styles, and looks like the player under every theme.
 
 ## The kit
 
-The kit is not published to a registry yet: the examples use it from its folder in the player's repository,
-`src-skathi/plugin-kit`. A plugin of your own, in a folder of its own, uses it as a `file:` dependency:
+The kit is `@frameplayer/plugin` on npm, and it runs on [Bun](https://bun.sh) 1.4 or later: nothing else is needed,
+Node included. A new plugin, in a folder of its own, with the kit installed:
 
 ```bash
-cd plugin-kit && bun install          # once: the kit needs its own node_modules, which a file: link does not bring
-cd ../my-plugin && bun add -d file:../plugin-kit
+bun create @frameplayer/plugin my-plugin
+cd my-plugin
+bun run dev
 ```
 
-It needs Node 22.2 or later. Svelte comes with the kit; your `tsconfig.json` extending the kit's (below) makes your
-checker and the tags' types read the same copy.
+It asks for the plugin's id, which never changes, and its name (`--id`, `--name`, or `--yes` to ask nothing). The
+kit's versions are betas for now, and `bun create` makes the plugin with the newest of them. To add the kit to a
+folder you already have: `bun add -d @frameplayer/plugin@beta`.
+
+Svelte comes with the kit; your `tsconfig.json` extending the kit's (below) makes your checker and the tags' types
+read the same copy.
 
 The kit is MIT ([LICENSE](../LICENSE)): your plugin may have any licence; the player itself is GPL-3.0-or-later.
 `fp-plugin build` writes the notices of what it puts into `main.js` (the kit, Svelte) at that file's end: leave them
@@ -66,19 +71,21 @@ A film played this way stands in the viewer's history, and is played again from 
 ## Running it in the player
 
 ```bash
-npx fp-plugin dev
+bun run dev
 ```
 
-builds into `dist/plugin` at every change; in the player, Settings → Plugins, point it at that folder. It takes a new
-build when the plugin is next switched on or the player starts. Every command: [The command](command.md).
+(`fp-plugin dev`) builds into `dist/plugin` at every change; in the player, Settings → Plugins, point it at that
+folder. It takes a new build when the plugin is next switched on or the player starts. Every command:
+[The command](command.md).
 
-Types, with `tsconfig.json` being `{ "extends": "@frameplayer/plugin/tsconfig.plugin.json", "include": ["src"] }`:
+Types, with `tsconfig.json` being `{ "extends": "@frameplayer/plugin/tsconfig.plugin.json", "include": ["src"] }`
+(a new plugin has it):
 
 ```bash
-npx svelte-check --compiler-warnings element_invalid_self_closing_tag:ignore
+bun run check
 ```
 
-(Svelte takes `<fp-spinner />` for an HTML tag left open. It is not, and the build does not warn of it.)
+(`fp-plugin check`, which is svelte-check as the kit has it, told that `<fp-spinner />` is not an HTML tag left open.)
 
 ## The examples
 
@@ -88,10 +95,10 @@ repository:
 ```bash
 cd src-skathi/plugin-kit
 bun install
-node examples/media-server/server.mjs      # a pretend server on 127.0.0.1:47811, name and password "guest"
-node bin/fp-plugin.mjs build examples/media-server
-node examples/public-archive/server.mjs    # 127.0.0.1:47812
-node bin/fp-plugin.mjs build --dev examples/public-archive
+bun examples/media-server/server.mjs      # a pretend server on 127.0.0.1:47811, name and password "guest"
+bun bin/fp-plugin.mjs build examples/media-server
+bun examples/public-archive/server.mjs    # 127.0.0.1:47812
+bun bin/fp-plugin.mjs build --dev examples/public-archive
 ```
 
 Then point the player at `examples/<name>/dist/plugin` (Settings, Plugins).

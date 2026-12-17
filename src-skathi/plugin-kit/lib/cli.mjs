@@ -1,21 +1,83 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build, BuildError, pack, writeBuild } from './build.mjs';
+import { create } from './create.mjs';
 import { trace } from './trace.mjs';
+
+const KIT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const USAGE = `fp-plugin <command> [folder]
 
+  create     a new plugin in <folder>: the files, and the kit installed (bun create @frameplayer/plugin does the same)
   build      builds the plugin into <folder>/dist/plugin, which the player can be pointed at
   dev        the same, and again at every change; hosts like localhost are allowed
+  check      checks the types of the plugin's code and components
   validate   says what is wrong and writes nothing
   trace      reads an error from the player's log on its input and says it in your own files
   pack       builds <id>-<version>.fpplugin, the file a viewer installs
+  catalog    a catalog entry: \`catalog fill <entry.json>\` writes what it takes from its package,
+             \`catalog check <entry.json>\` checks it as the catalog's pull request will
 
   --out <path>   where to write instead: a folder, or for pack the folder the file goes to
   --minify       a smaller main.js that nobody can read
   --dev          allow localhost and http:// hosts (build and validate; dev has it by itself)
+
+\`fp-plugin <command> --help\` for create and catalog.
 `;
+
+/** `fp-plugin check`: svelte-check, as the kit has it, over the plugin's tsconfig.json. */
+async function check(args) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { watch: { type: 'boolean' } } });
+  const dir = resolve(positionals[0] ?? '.');
+  if (!existsSync(join(dir, 'tsconfig.json'))) {
+    console.error(`error: there is no ${join(relative(process.cwd(), dir) || '.', 'tsconfig.json')}: it is { "extends": "@frameplayer/plugin/tsconfig.plugin.json", "include": ["src"] }`);
+    return 2;
+  }
+  const require = createRequire(join(KIT, 'package.json'));
+  const root = dirname(require.resolve('svelte-check/package.json'));
+  const bin = join(root, JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).bin);
+  // Svelte takes `<fp-spinner />` for an HTML tag left open. It is not, and the build does not warn of it.
+  const run = spawnSync(process.execPath, [bin, '--workspace', dir, '--tsconfig', join(dir, 'tsconfig.json'),
+    '--compiler-warnings', 'element_invalid_self_closing_tag:ignore', ...(values.watch ? ['--watch'] : [])], { stdio: 'inherit' });
+  return run.status ?? 1;
+}
+
+/**
+ * `fp-plugin catalog fill|check`: the catalog's own tool. In the player's repository it is
+ * `plugins/tools/check.mjs`; in the published kit, the copy `scripts/stage-package.mjs` put beside it.
+ * Its own checks are the pull request's (`.github/workflows/plugins.yml` runs the base branch's file,
+ * never this command, whose code a pull request could change).
+ */
+async function catalog(args) {
+  const [what, ...rest] = args;
+  const help = args.includes('--help') || args.includes('-h');
+  if (help || !['fill', 'check'].includes(what) || !rest.some((a) => !a.startsWith('-'))) {
+    console.error(`fp-plugin catalog fill <entry.json>...    writes the fields the entry takes from the package at its "package"
+fp-plugin catalog check <entry.json>...   checks it as the catalog's pull request will: the schema, the package, and
+                                          a rebuild from the entry's commit (--no-rebuild leaves that out)`);
+    return help ? 0 : 2;
+  }
+  // The repository's own first: a staged copy left beside the kit after packing is older than it.
+  const repository = resolve(KIT, '..', '..', 'plugins', 'tools', 'check.mjs');
+  const tool = existsSync(repository) ? repository : join(KIT, 'catalog', 'tools', 'check.mjs');
+  const { run } = await import(tool);
+  return run(what === 'fill' ? ['--fill', ...rest] : rest);
+}
+
+const OTHER = { create, check, catalog };
+const [first, ...rest] = process.argv.slice(2);
+if (Object.hasOwn(OTHER, first)) {
+  process.exit(
+    await OTHER[first](rest).catch((error) => {
+      console.error(`error: ${error?.message ?? error}`);
+      return 1;
+    }),
+  );
+}
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

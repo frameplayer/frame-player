@@ -1,9 +1,13 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Checks catalog entries the way the pull request's workflow does (.github/workflows/plugins.yml):
 //
-//   node plugins/tools/check.mjs plugins/org.example.shelf.json      # an author, before opening the PR
-//   node plugins/tools/check.mjs --changed BASE_SHA                   # CI: every entry the PR adds or changes
-//   node plugins/tools/check.mjs --fill plugins/org.example.shelf.json  # writes what the entry takes from its package
+//   fp-plugin catalog check plugins/org.example.shelf.json   # an author, before opening the PR
+//   fp-plugin catalog fill plugins/org.example.shelf.json    # writes what the entry takes from its package
+//   bun plugins/tools/check.mjs --changed BASE_SHA           # CI: every entry the PR adds or changes
+//
+// The kit's command runs this file: from the player's repository when it is there, and otherwise from the copy
+// the published kit carries (`scripts/stage-package.mjs`). The copy has no player's repository around it: it
+// rebuilds with the kit it came with, and `fill` writes that kit's commit into the entry.
 //
 // For each entry: its schema and file name; then the package is downloaded (HTTPS at every hop, at most
 // 16 MiB), its size and the player's hash of its files compared, its plugin.json compared with the
@@ -11,9 +15,10 @@
 // the same hash. In CI it also checks who may open the PR (plugins/README.md, "Getting listed"). It
 // writes what a reviewer reads to `--comment <file>` and exits 1 if anything is wrong.
 //
-// What it runs of the author's: their sources go through the kit's bundler, and `npm ci --ignore-scripts`
-// installs their dependencies with no install scripts. CI runs it on `pull_request`, with a token that
-// can read and nothing else, and no secrets.
+// What it runs of the author's: their sources go through the kit's bundler, and `bun install
+// --frozen-lockfile --ignore-scripts` installs their dependencies from their bun.lock with no install
+// scripts and none of their bunfig.toml. CI runs it on `pull_request`, with a token that can read and
+// nothing else, and no secrets.
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,13 +30,13 @@ import { afterEdit } from './approval.mjs';
 import { CARD, MAX_PACKAGE, cardOf, commentFor, entryProblems, manifestProblems, readPackage } from './catalog.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/**
+ * Whether this is the player's repository, or the published kit's copy (`catalog/tools/`, two folders
+ * under the kit's root): that copy's kit is the one it came with, and `catalog/kit.json` says its commit.
+ */
+const ownKit = existsSync(join(repo, 'src-skathi', 'plugin-kit', 'package.json')) ? null : repo;
 const APPROVED = 'plugin-approved';
 const MAX_HOPS = 5;
-
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: { changed: { type: 'string' }, comment: { type: 'string' }, 'no-rebuild': { type: 'boolean' }, fill: { type: 'boolean' } },
-});
 
 const git = (args, opts = {}) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
 
@@ -144,7 +149,7 @@ export function approvalOfText(labeledAt, editedAt) {
 }
 
 /**
- * Whether the rebuild installs dependencies first: any kind npm ci installs, optional and peer ones
+ * Whether the rebuild installs dependencies first: any kind an install brings, optional and peer ones
  * included, since a plugin may import a package it lists only there.
  */
 export function hasDependencies(manifest) {
@@ -280,16 +285,20 @@ function rebuilt(entry, kit, work) {
   if (folder !== root && !folder.startsWith(root + sep)) throw new Error('the folder is outside the repository at the commit');
   const manifest = existsSync(join(folder, 'package.json')) ? JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) : null;
   if (hasDependencies(manifest)) {
-    if (!existsSync(join(folder, 'package-lock.json'))) throw new Error('the plugin has dependencies and no package-lock.json: a rebuild cannot be the same bytes without it');
-    execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: folder, stdio: 'inherit' });
+    if (!existsSync(join(folder, 'bun.lock'))) throw new Error('the plugin has dependencies and no bun.lock: a rebuild cannot be the same bytes without it');
+    // The author's bunfig.toml is theirs to say where packages come from, not this check's: an empty one.
+    const config = join(work, 'bunfig.toml');
+    writeFileSync(config, '');
+    execFileSync('bun', ['install', '--frozen-lockfile', '--ignore-scripts', `--config=${config}`], { cwd: folder, stdio: 'inherit' });
   }
   const out = join(work, `out-${entry.id}`);
-  execFileSync(process.execPath, [join(kit, 'bin', 'fp-plugin.mjs'), 'pack', folder, '--out', out], { stdio: 'inherit' });
+  // From the work folder, so that no bunfig.toml of the author's is read when Bun starts the kit.
+  execFileSync('bun', [join(kit, 'bin', 'fp-plugin.mjs'), 'pack', folder, '--out', out], { cwd: work, stdio: 'inherit' });
   const file = readdirSync(out).find((f) => f.endsWith('.fpplugin'));
   return readPackage(readFileSync(join(out, file))).hash;
 }
 
-async function checkEntry(path, base, work) {
+async function checkEntry(path, base, work, values) {
   const fileName = basename(path);
   const problems = [];
   const notes = [];
@@ -328,6 +337,16 @@ async function checkEntry(path, base, work) {
     notes.push('The package was not rebuilt (`--no-rebuild`).');
   } else {
     try {
+      if (ownKit) {
+        // Outside the player's repository: the kit this copy came with. The pull request's check uses the
+        // kit at the entry's `kit` commit, which `fill` wrote from this same kit.
+        const hash = rebuilt(entry, ownKit, work);
+        const which = `the kit installed here (${kitOf().version})`;
+        if (entry.kit && entry.kit !== kitOf().commit) notes.push(`⚠️ The entry names the kit at ${entry.kit.slice(0, 12)}; this is ${which}, from ${String(kitOf().commit).slice(0, 12)}.`);
+        if (hash === entry.hash) notes.push(`✅ Rebuilt from ${entry.commit.slice(0, 12)} with ${which}: the same files.`);
+        else problems.push(`rebuilt from ${entry.commit.slice(0, 12)} with ${which}, the files hash to ${hash}: the release is not that source`);
+        return { entry, was, problems, notes };
+      }
       const kitCommit = entry.kit ?? base ?? git(['-C', repo, 'rev-parse', 'HEAD']);
       // The kit that rebuilds is a merged one: a commit only the pull request has would be its own
       // judge of what the release is.
@@ -346,7 +365,8 @@ async function checkEntry(path, base, work) {
  * `--fill`: the entry's fields that are its package's — the version, the API, the hosts and
  * permissions, the size, the hash and the card's words — written from the package at `package`, so an
  * author does not copy them by hand. What only a person can say (the summary, the category, what the
- * source is, the release's tag and commit) is left as it is.
+ * source is, the release's tag and commit) is left as it is. The published kit's copy also writes `kit`,
+ * the commit that kit was published from, which the pull request's check rebuilds with.
  */
 async function fill(path) {
   const entry = JSON.parse(readFileSync(path, 'utf8'));
@@ -356,6 +376,7 @@ async function fill(path) {
   const card = cardOf(m, pack.files);
   const out = { ...entry, version: m.version, api: m.api ?? 1, size: bytes.length, hash: pack.hash, hosts: m.hosts ?? [], userHosts: !!m.userHosts };
   out.permissions = (m.permissions ?? []).map((p) => (typeof p === 'string' ? p : p?.name));
+  if (ownKit && kitOf().commit) out.kit = kitOf().commit;
   for (const key of CARD) {
     if (card[key] === undefined) delete out[key];
     else out[key] = card[key];
@@ -364,11 +385,24 @@ async function fill(path) {
   console.log(`${path}: written from ${entry.package}`);
 }
 
-async function main() {
+/** The published kit's version and the commit it was published from (`catalog/kit.json`). */
+function kitOf() {
+  const at = join(repo, 'catalog', 'kit.json');
+  return existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : { version: '?', commit: null };
+}
+
+/** The command, `args` as after `check.mjs` on its command line. Gives the exit code. */
+export async function run(args) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { changed: { type: 'string' }, comment: { type: 'string' }, 'no-rebuild': { type: 'boolean' }, fill: { type: 'boolean' } },
+  });
   if (values.fill) {
     for (const path of positionals) await fill(resolve(path));
-    return;
+    return 0;
   }
+  if (values.changed && ownKit) throw new Error('--changed is the pull request\'s: it needs the player\'s repository');
   let paths = positionals;
   const base = values.changed ?? null;
   if (base) {
@@ -381,7 +415,7 @@ async function main() {
   const work = mkdtempSync(join(tmpdir(), 'fp-catalog-'));
   const results = [];
   try {
-    for (const path of paths) results.push(await checkEntry(path, base, work));
+    for (const path of paths) results.push(await checkEntry(path, base, work, values));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -394,12 +428,15 @@ async function main() {
   ].join('\n');
   if (values.comment) writeFileSync(values.comment, comment);
   console.log(comment);
-  process.exit(failed ? 1 : 0);
+  return failed ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  main().catch((e) => {
-    console.error(`check: ${e.message}`);
-    process.exit(1);
-  });
+  run(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(`check: ${e.message}`);
+      process.exit(1);
+    },
+  );
 }

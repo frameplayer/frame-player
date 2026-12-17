@@ -1,4 +1,4 @@
-// A personal media server, pretended: `node server.mjs [port] [film.mp4]`. Name "guest", password "guest".
+// A personal media server, pretended: `bun server.mjs [port] [film.mp4]`. Name "guest", password "guest".
 // Every film and episode is the file given.
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';

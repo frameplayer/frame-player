@@ -51,10 +51,11 @@ jobs:
         run: bun run gates
 
   # Version 2's page (src-skathi/app): its own gates, which until now ran only inside a release
-  # (release-v2.yml), so a push to `v2` that broke them was found by the next release. macOS, as
-  # the release runs them: Skathi's packages and the staged public directory are the same there.
+  # (release-v2.yml), so a push to `v2` that broke them was found by the next release. Linux: the
+  # gates are node and bun only, and a macOS runner often sat queued until the job was cancelled.
+  # The release still runs them on macOS, and Linux's case-sensitive paths catch a miscased import.
   page-v2:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7

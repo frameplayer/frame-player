@@ -3,8 +3,8 @@
 // between two versions of an entry, and the index the site publishes. `check.mjs` runs them with the
 // network for a pull request; the site and its tests import the pure parts.
 //
-// No dependencies: an author runs this with Node alone, and CI installs nothing to run untrusted
-// packages through.
+// No dependencies: the published kit carries it as it is (`fp-plugin catalog`), and CI installs nothing
+// to run untrusted packages through.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

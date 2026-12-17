@@ -1,12 +1,24 @@
 {
   "name": "@frameplayer/plugin",
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "description": "Write a plugin for Frame Player 2 in Svelte: the components, the player's handles, and the fp-plugin command.",
+  "keywords": [
+    "frame-player",
+    "plugin",
+    "svelte",
+    "video-player"
+  ],
+  "homepage": "https://frameplayer.app/plugins/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/frameplayer/frame-player.git",
+    "directory": "src-skathi/plugin-kit"
+  },
+  "bugs": "https://github.com/frameplayer/frame-player/issues",
   "type": "module",
   "license": "MIT",
-  "private": true,
   "engines": {
-    "node": ">=22.2.0"
+    "bun": ">=1.4"
   },
   "bin": {
     "fp-plugin": "bin/fp-plugin.mjs"
@@ -18,13 +30,16 @@
     },
     "./schema": "./generated/schema.js",
     "./package.json": "./package.json",
-    "./tsconfig.plugin.json": "./tsconfig.plugin.json"
+    "./tsconfig.plugin.json": "./tsconfig.plugin.json",
+    "./create": "./lib/create.mjs"
   },
   "files": [
     "bin",
     "generated",
     "guest",
     "lib",
+    "catalog",
+    "template",
     "types",
     "tsconfig.plugin.json",
     "README.md",
@@ -34,16 +49,18 @@
     "LICENSE"
   ],
   "scripts": {
-    "generate": "node scripts/generate.mjs && node scripts/api-doc.mjs",
-    "test": "node scripts/generate.mjs --check && node scripts/api-doc.mjs --check && node --test test/*.test.mjs"
+    "generate": "bun scripts/generate.mjs && bun scripts/api-doc.mjs",
+    "test": "bun scripts/generate.mjs --check && bun scripts/api-doc.mjs --check && bun test ./test"
   },
   "dependencies": {
     "@jridgewell/remapping": "^2.3.5",
     "esbuild": "0.28.2",
-    "svelte": "5.59.0"
-  },
-  "devDependencies": {
+    "svelte": "5.59.0",
     "svelte-check": "^4.7.8",
     "typescript": "^6"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "beta"
   }
 }

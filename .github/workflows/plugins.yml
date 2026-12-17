@@ -49,7 +49,7 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
 
       - name: The catalog tools' tests
-        run: node --test plugins/tools/catalog.test.mjs
+        run: bun test ./plugins/tools/catalog.test.mjs
 
   check:
     runs-on: ubuntu-latest
@@ -86,7 +86,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: node plugins/tools/check.mjs --changed "$BASE" --comment "$RUNNER_TEMP/comment.md"
+        run: bun plugins/tools/check.mjs --changed "$BASE" --comment "$RUNNER_TEMP/comment.md"
 
       # For plugins-comment.yml, which runs with a token that can comment. Uploaded whatever the
       # check said, so a failure is explained on the pull request too.

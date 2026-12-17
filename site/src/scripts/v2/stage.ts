@@ -36,7 +36,7 @@ function initHero() {
      the same progress as its CSS in v2.css, `(rise - 0.5) / 0.28`. */
   const gp = canvas.closest<HTMLElement>('.gp')
   let rise = 0
-  let lens: ReturnType<typeof mountLiveLens> = null
+  const lens = gp && mountLiveLens(gp, () => (rise - 0.5) / 0.28)
 
   /* Each write restyles everything in the hero that reads the property, so a
      value is written only when its text changes: `--lit` to two places (the
@@ -55,7 +55,7 @@ function initHero() {
      visit under Windows, a couple of seconds. The room's own waking is not
      held for it. */
   const begin = () => { born ||= performance.now() }
-  const sun = mountSun(canvas, {
+  mountSun(canvas, {
     center: [0.5, 0.52],
     radius: 0.37,
     spin: 0.014,
@@ -67,7 +67,12 @@ function initHero() {
     pace: 1 / 1.5,
     ignite,
     onReady: begin,
-    onFrame: (t) => {
+    onUnavailable() {
+      hero.classList.add('no-gl', 'is-wake', 'is-lit')
+      hero.style.setProperty('--lit', '1')
+      hero.style.setProperty('--rise', '1')
+    },
+    onFrame: (t, source) => {
       const x = reduce ? 1 : phase()
       const base = x * x * (3 - 2 * x)
       const burst = reduce ? 0 : burstAt(x)
@@ -79,19 +84,12 @@ function initHero() {
         opened = x >= 1
       }
       rise = base
-      lens?.frame()
+      lens?.frame(source)
       if (!lit && x > 0.72) { lit = true; hero.classList.add('is-lit') }
     },
   })
 
-  if (sun && gp) lens = mountLiveLens(gp, canvas, () => (rise - 0.5) / 0.28)
-  if (!sun) {
-    hero.classList.add('no-gl', 'is-wake', 'is-lit')
-    hero.style.setProperty('--lit', '1')
-    hero.style.setProperty('--rise', '1')
-    return
-  }
-  if (reduce) { hero.classList.add('is-wake', 'is-lit'); sun.draw(); return }
+  if (reduce) { hero.classList.add('is-wake', 'is-lit'); return }
   /* Not on `load`: that waits for every picture further down the page. */
   setTimeout(() => hero.classList.add('is-wake'), WAKE)
 }
@@ -112,17 +110,19 @@ function initFooter() {
      are brought to the canvas's. */
   const tall = 1 + 0.32
   whenNear(canvas, () => {
-    const sun = mountSun(canvas, {
+    mountSun(canvas, {
+      onUnavailable: source => source.closest('.v2-foot')?.classList.add('no-gl'),
       center: [0.5, (narrow() ? -0.8 : -0.78) / tall],
       radius: (narrow() ? 0.9 : 1.2) / tall,
       detail: narrow() ? 1.4 : 2.1,
       spin: 0.008,
       halo: 0.42,
       pace: 0.5,
-      scale: 0.7,
-      maxPixels: 1_200_000,
+      // Only the faint upper sky is in view as the footer scrolls in.
+      startLight: !reduce,
+      scale: 1,
+      maxPixels: 3_000_000,
     })
-    if (!sun) canvas.closest('.v2-foot')?.classList.add('no-gl')
   })
 }
 
@@ -249,11 +249,8 @@ function initSetupSun() {
   const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-sun="setup"]')
   const gp = canvas?.closest<HTMLElement>('.gp')
   if (!canvas || !gp) return
-  /* The glass bar bends this sun the way the app's bends whatever plays: a
-     lens canvas over it takes each frame as the sun finishes it. */
-  let lens: ReturnType<typeof mountLiveLens> = null
   /* The seek preview shows the same film: the frame behind it, small. It is
-     copied in the sun's own frame callback, while the WebGL canvas still holds
+     copied in the sun's own frame callback, while the canvas still holds
      the frame, and only a few times a second — a thumbnail need not be live. */
   const thumb = gp.querySelector<HTMLElement>('.pv-img')
   let pv: CanvasRenderingContext2D | null = null
@@ -264,7 +261,7 @@ function initSetupSun() {
     thumb.append(c)
     pv = c.getContext('2d')
   }
-  const copy = (t: number) => {
+  const copy = (t: number, source: HTMLCanvasElement) => {
     /* Either way round: the earlier sun, when it takes over, starts its clock again. */
     if (!pv || !thumb || Math.abs(t - copied) < 0.12) return
     const w = Math.round(thumb.clientWidth * devicePixelRatio), h = Math.round(thumb.clientHeight * devicePixelRatio)
@@ -272,13 +269,14 @@ function initSetupSun() {
     if (pv.canvas.width !== w || pv.canvas.height !== h) { pv.canvas.width = w; pv.canvas.height = h }
     /* The film's frame, not the window: the canvas is 16:10, the thumbnail
        16:9, so a sliver goes off the top and bottom. */
-    const sh = canvas.width * (h / w)
-    pv.drawImage(canvas, 0, (canvas.height - sh) / 2, canvas.width, sh, 0, 0, w, h)
+    const sh = source.width * (h / w)
+    pv.drawImage(source, 0, (source.height - sh) / 2, source.width, sh, 0, 0, w, h)
     copied = t
     thumb.classList.add('is-live')
   }
   whenNear(gp, () => {
-    const sun = mountSun(canvas, {
+    const lens = mountLiveLens(gp)
+    mountSun(canvas, {
       center: [0.05, -0.58], radius: 1.2, detail: 2.2, spin: 0.004, scale: 0.8, maxPixels: 800_000,
       /* Half a turn round: as the star starts, a white-hot active region lies
          right under the left of the glass bar, and the time and the volume
@@ -289,10 +287,9 @@ function initSetupSun() {
          half pace). */
       turn: Math.PI,
       pace: 0.5,
-      onFrame: (t) => { lens?.frame(); copy(t) },
+      onUnavailable: () => gp.classList.add('no-gl'),
+      onFrame: (t, source) => { lens?.frame(source); copy(t, source) },
     })
-    if (!sun) { gp.classList.add('no-gl'); return }
-    lens = mountLiveLens(gp, canvas)
   })
 }
 

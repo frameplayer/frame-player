@@ -45,7 +45,7 @@ Not listed, whatever the code is like:
    `fp-plugin pack` from the tagged commit (`src-skathi/plugin-kit/README.md`, "Publishing"). The kit
    prints the hash, `sha256:…`.
 4. **Open a pull request** here that adds `plugins/<id>.json` (the [schema](schema/entry.schema.json)
-   says every field; `node plugins/tools/check.mjs plugins/<id>.json` checks it as CI will). Its
+   says every field; `fp-plugin catalog check plugins/<id>.json` checks it as CI will). Its
    description names the issue on a line of its own:
 
    ```
@@ -55,8 +55,9 @@ Not listed, whatever the code is like:
    and the entry says the same number in `listing`. The pull request comes from the person who
    opened the issue, whose login is among the entry's `maintainers`.
 
-   Most of an entry is its package's: `node plugins/tools/check.mjs --fill plugins/<id>.json` writes
-   the version, the API, the hosts, the permissions, the size, the hash, and the words the player shows
+   Most of an entry is its package's: `fp-plugin catalog fill plugins/<id>.json`, run from the
+   plugin's own folder so that it is the kit the release was packed with (`bunx fp-plugin catalog fill
+   <path to the entry>`), writes the kit's commit (`kit`), the version, the API, the hosts, the permissions, the size, the hash, and the words the player shows
    before anything is downloaded — the name and description in each of the package's languages, the
    author and the glyph — from the release at `package`. You write the rest: the summary, the
    category, what the source is, the repository, the tag and the commit.
@@ -79,9 +80,10 @@ player's runs for it. For each entry added or changed it
   and glyph in every language of the package) with the entry; an update must be a later version;
 - clones the repository at `commit`, checks that `tag` points there and that `folder` is inside it, installs the dependencies
   (every kind `package.json` lists, optional and peer ones included)
-  from `package-lock.json` with `npm ci` and no install scripts (a plugin with dependencies and no
-  `package-lock.json` fails here; another package manager's lockfile is not read), rebuilds the package with the plugin kit and asks for the
-  same hash;
+  from `bun.lock` with `bun install --frozen-lockfile`, no install scripts and none of the plugin's
+  `bunfig.toml` (a plugin with dependencies and no `bun.lock` fails here; another package manager's
+  lockfile is not read), rebuilds the package with the plugin kit at the entry's `kit` commit and asks
+  for the same hash;
 - writes one comment on the pull request: the permissions in the words the player will use, the hosts,
   and, for an update, what changed since the listed version with a link to the diff.
 
@@ -106,7 +108,7 @@ new version:
 
 1. make the release as in step 3 above;
 2. change the entry's `package`, `tag` and `commit`, then run
-   `node plugins/tools/check.mjs --fill plugins/<id>.json`: it writes again everything the package
+   `fp-plugin catalog fill plugins/<id>.json`: it writes again everything the package
    decides — the version, the API, the hosts, the permissions, the size, the hash, and the name,
    description, author and glyph in each of the package's languages — so a release that changed its
    words does not leave the old ones in the entry;
@@ -164,5 +166,5 @@ hash is the one the signed index lists for that id.
 |---|---|
 | `<id>.json` | One listed plugin |
 | `schema/entry.schema.json` | What an entry may say |
-| `tools/check.mjs` | The check, also run by hand: `node plugins/tools/check.mjs plugins/<id>.json` |
+| `tools/check.mjs` | The check, also run by hand: `fp-plugin catalog check plugins/<id>.json` (the kit's command runs this file, or the copy the published kit carries) |
 | `tools/catalog.mjs` | Reading a package, the comment, the index (shared with the site's build) |

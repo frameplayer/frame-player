@@ -1,8 +1,6 @@
 /*
-  The star of the version 2 page, in WebGL 2: the one the player's set-up
-  shows, drawn live. Its shaders are the Skathi shader collection's
-  `star.slang` (MIT, Copyright (c) 2026 Argon Inc.), translated by
-  tools/star-shaders.ts into star-glsl.ts; this file is the passes around them:
+  Shared animation, quality settings and passes for WebGPU and WebGL 2.
+  Both backends draw the same star from src/shaders/star.slang.
 
     corona and eruption fronts   into a quarter-size target
     loops and ejections          instanced strips, added into their own target
@@ -22,18 +20,17 @@
   - three spicule sheets for seven, the corona at a quarter size and 12 samples
     for 20 — step 1 of `LADDER`; step 0 is the collection's own numbers.
 
-  And it measures itself and walks `LADDER`: see "the ladder" below. Past the
-  last step it hands the canvas back (`onGiveUp`), and star-mount.ts draws the
-  earlier sun in it.
+  Timing a normal frame keeps the cost of measuring independent of the
+  size of the sun. Each canvas has its own resolution and quality.
 */
-import { GLSL } from './star-glsl.ts'
-import type { SunOptions, Sun } from './sun.ts'
+import { offsets, uniformBytes } from './generated/star-layout.ts'
+import type { SunOptions } from './sun.ts'
+import { animateSun } from './sun-loop.ts'
 
 /** What a step of the ladder sets. */
 interface Quality {
-  /** Loop strands per active region, ejection strands per eruption. */
+  /** Loop strands per region. An eruption uses twice as many. */
   strands: number
-  ropes: number
   /** Pixels of the disc's radius to one segment of a strand. */
   segPx: number
   /** Spicule sheets either side of the limb. */
@@ -41,46 +38,36 @@ interface Quality {
   /** The corona's target: a divisor of the canvas's size; and its samples along the line of sight. */
   airDiv: number
   march: number
-  /** Surface layers left out, a bit each: 4 is the finest noise. */
-  skip: number
-  /** Eruptions: the ejected strands and their fronts. */
-  ejections: boolean
+  /** Sample every point or every other point along a magnetic field line. */
+  fibrilStep: number
+  /** Linear resolution relative to the canvas's normal pixel budget. */
+  scale: number
 }
-/* Dearest first. The first is the collection's own settings; the second is
-   where a star starts; the last keeps the loops and drops the eruptions. */
+
+/* Spend less on the atmosphere and strands first. Retain the surface's
+   fine noise and never shrink the picture below 72% of its target size. */
 const LADDER: Quality[] = [
-  { strands: 96, ropes: 192, segPx: 2.55, spicHalf: 3, airDiv: 2, march: 20, skip: 0, ejections: true },
-  { strands: 96, ropes: 192, segPx: 5, spicHalf: 1, airDiv: 4, march: 12, skip: 0, ejections: true },
-  { strands: 64, ropes: 128, segPx: 5, spicHalf: 1, airDiv: 4, march: 12, skip: 4, ejections: true },
-  { strands: 64, ropes: 128, segPx: 5, spicHalf: 1, airDiv: 4, march: 12, skip: 4, ejections: false },
+  { scale: 1,    strands: 96, segPx: 2.55, spicHalf: 3, airDiv: 2, march: 20, fibrilStep: 1 },
+  { scale: 1,    strands: 96, segPx: 5,    spicHalf: 1, airDiv: 4, march: 12, fibrilStep: 1 },
+  { scale: 1,    strands: 64, segPx: 7,    spicHalf: 1, airDiv: 5, march: 10, fibrilStep: 1 },
+  { scale: 0.85, strands: 48, segPx: 9,    spicHalf: 0, airDiv: 6, march: 8,  fibrilStep: 2 },
+  { scale: 0.72, strands: 32, segPx: 12,   spicHalf: 0, airDiv: 6, march: 6,  fibrilStep: 2 },
 ]
-/** Above this, in milliseconds a frame as a probe on the page reads them, a star steps down. Measured
-    on the page, a probe reads a little under twice what the same frames cost drawn without pause
-    on an idle stand (the GPU's clock drops between frames, and the page draws other things), so
-    this is about 4 ms of GPU. */
-const BUDGET = 7.5
-const FPS = 30
-/* The step the page's stars are on, shared: the next one mounted starts there. */
-let pageLevel = 1
-/** How many budgets a reading on the last step has to be for the star to give up. */
-const HOPELESS = 2
-/** Whether a star on this page has been read within the budget. */
-let held = false
 
 /* The star's own parameters: the collection's "Sun · G2", with what the
    player's set-up changed (the framing aside, which is each canvas's own):
    eruptions at 0.8 reaching 0.45, the surface's clock twelve times the
    star's, the palette 0.7 of the way to red. */
-const PARAMS: Record<string, number> = {
+const PARAMS = {
   dz: 0, kelvin: 5772, darkening: 0.68, granules: 1, activity: 1, corona: 1, loops: 1, lift: 1, wind: 1,
-  exposure: 1, grade: 0.94, tilt: 22, longitude: 10, bloom: 1, detail: 1, stars: 0, rain: 1, spicules: 1,
+  exposure: 1, grade: 0.94, tilt: 22, longitude: 10, bloom: 1, detail: 1, rain: 1, spicules: 1,
   ejections: 0.8, reach: 0.45, cmePhase: 0.8, flow: 12, red: 0.7,
 }
 
 /* ── what can be seen ─────────────────────────────────────────────────────
-   The shader's own arithmetic for where an active region and an eruption are
-   (`activeRegion`, `launch` in star.slang), enough of it to tell whether
-   their strands can reach the picture. `hash3` is the collection's pcg3d. */
+   Each active region has the same position, orientation and power for
+   every vertex and pixel of a frame. Compute them here once for culling
+   and for the shader. `hash3` is the collection's pcg3d. */
 function hash3(p: number): [number, number, number] {
   const m = Math.imul, f = Math.floor(p) | 0
   const sx = (m(f, 1664525) + 1013904223) >>> 0, sy = 1013904223, sz = 1013904223
@@ -94,24 +81,36 @@ const frac = (x: number) => x - Math.floor(x)
 const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 const REGIONS = 12
 const EVENTS = [10, 1, 8, 0]
-function regionAt(id: number, spin: number) {
+function regionAt(id: number, seconds: number, spin: number, f: Float32Array) {
   const rnd = hash3(id + 9.43)
   const lat = (0.12 + 0.46 * rnd[0]) * (id % 2 === 0 ? -1 : 1)
-  const y2 = Math.sin(lat) ** 2
-  const lon = id * 2.39996323 - 0.48 + spin * (0.18 * y2 + 0.11 * y2 * y2)
+  const sl = Math.sin(lat), cl = Math.cos(lat), y2 = sl * sl
+  const initial = id * 2.39996323 - 0.48
+  const lon = initial + spin * (0.18 * y2 + 0.11 * y2 * y2)
+  const x = Math.sin(lon), z = Math.cos(lon)
+  const twist = id === 10 ? 1.32 : rnd[2] * 2.7 - 1.35
+  const c = Math.cos(twist), s = Math.sin(twist)
   let span = 0.047 + 0.097 * rnd[1]
-  if (id === 10) span = 0.17
-  if (id === 1) span = 0.115
-  if (id === 3) span = 0.112
-  if (id === 0 || id === 8) span = 0.14
-  return { n: [Math.sin(lon) * Math.cos(lat), Math.sin(lat), Math.cos(lon) * Math.cos(lat)], span }
-}
-function eruptionAt(slot: number, seconds: number, spin: number) {
-  const id = EVENTS[slot]
+  let power = (0.41 + 0.59 * rnd[2]) * (0.78 + 0.22 * Math.sin(seconds * 0.41 + initial * 7))
+  if (id === 10) { span = 0.17; power += 0.36 }
+  if (id === 1) { span = 0.115; power += 0.12 }
+  if (id === 3) { span = 0.112; power += 0.28 }
+  if (id === 0 || id === 8) { span = 0.14; power += 0.37 }
   const clock = seconds / 18 + PARAMS.cmePhase - (id === 10 ? 0 : id === 1 ? 0.45 : id === 8 ? 0.67 : 0.87)
-  const age = frac(clock) * (id === 10 ? 1 : 2.22)
+  const age = EVENTS.includes(id) ? frac(clock) * (id === 10 ? 1 : 2.22) : 1
+  const flash = sstep(0.045, 0.15, age) * (1 - sstep(0.16, 0.34, age))
+  const cooling = sstep(0.18, 0.34, age) * (1 - sstep(0.34, 0.66, age))
+  power *= 1 + PARAMS.ejections * (id === 10 ? 1 : 0.4) * (0.39 * flash - 0.21 * cooling)
+
+  const n = [x * cl, sl, z * cl]
+  f.set([...n, span], offsets.normalSpan + 4 * id)
+  f.set([z * c - sl * x * s, cl * s, -x * c - sl * z * s, power], offsets.eastPower + 4 * id)
+  f.set([-z * s - sl * x * c, cl * c, x * s - sl * z * c, age], offsets.northAge + 4 * id)
+  return { n, span, clock, age }
+}
+function eruptionAt(id: number, reg: ReturnType<typeof regionAt>) {
+  const { age, clock } = reg
   const seed = hash3(410 + id + Math.floor(clock) * 13)
-  const reg = regionAt(id, spin)
   const rise = Math.max(0, age - 0.045)
   const distance = PARAMS.reach * (rise - (1 - Math.exp(-rise * 6.8)) / 6.8) * (2.85 + 1.05 * seed[0]) * (reg.span / 0.17)
   const width = reg.span * 1.18 + distance * (0.38 + 0.14 * seed[1])
@@ -120,180 +119,138 @@ function eruptionAt(slot: number, seconds: number, spin: number) {
   return { live, reg, centre: reg.n.map((v) => v * k), width, distance }
 }
 
-const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/* Program → its vertex and fragment shaders in star-glsl.ts. */
-const PAIRS: Record<string, [string, string]> = {
+export const PROGRAMS = {
   disc: ['discVertex', 'disc'], wind: ['screen', 'corona'], front: ['frontVertex', 'front'],
   plasma: ['strandVertex', 'prominence'], rope: ['ropeVertex', 'prominence'],
   extract: ['screen', 'highlights'], reduce: ['screen', 'reduceLight'], spread: ['screen', 'spread'],
-  display: ['screenUp', 'display'],
-}
-const FLOATS = ['dz', 'kelvin', 'darkening', 'granules', 'activity', 'corona', 'loops', 'lift', 'wind', 'exposure',
-  'grade', 'tilt', 'longitude', 'bloom', 'stars', 'rain', 'spicules', 'ejections', 'reach', 'cmePhase', 'flow', 'red']
+  display: ['screen', 'display'],
+} as const
+export type Program = keyof typeof PROGRAMS
+export type Instances = { front: number, plasma: number, rope: number }
+export const strip = (p: Program): p is keyof Instances => p === 'front' || p === 'plasma' || p === 'rope'
 
-type Target = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }
+export interface Size { w: number, h: number, aw: number, ah: number }
+export interface Pass<T, B> { output: T | null, inputs: B, programs: Program[] }
+
+/** Build the HDR targets and their input bindings only when the size changes.
+    A null output is the canvas. The corona may reuse the first bloom target
+    since the disc has already sampled it by the time bloom starts. */
+export function buildPasses<T, B>(
+  { w, h, aw, ah }: Size,
+  target: (w: number, h: number) => T,
+  bind: (image: T, glow: T, atmosphere: boolean) => B,
+): Pass<T, B>[] {
+  const scene = target(w, h), strands = target(w, h)
+  const levels: T[] = []
+  let lw = w, lh = h
+  do {
+    lw = Math.max(1, lw >> 1); lh = Math.max(1, lh >> 1)
+    levels.push(target(lw, lh))
+  } while (Math.min(lw, lh) >= 16 && levels.length < 7)
+  const air = aw === (w >> 1) && ah === (h >> 1) ? levels[0] : target(aw, ah)
+  const passes: Pass<T, B>[] = []
+  function pass(output: T | null, image: T, glow: T, ...programs: Program[]) {
+    passes.push({ output, inputs: bind(image, glow, programs[0] === 'wind'), programs })
+  }
+  pass(air, scene, scene, 'wind', 'front')
+  pass(strands, scene, scene, 'plasma', 'rope')
+  pass(scene, air, strands, 'disc')
+  pass(levels[0], scene, scene, 'extract')
+  for (let i = 1; i < levels.length; i++) pass(levels[i], levels[i - 1], levels[i - 1], 'reduce')
+  for (let i = levels.length - 1; i > 0; i--) pass(levels[i - 1], levels[i], levels[i], 'spread')
+  pass(null, scene, levels[0], 'display')
+  return passes
+}
 
 export interface StarOptions extends SunOptions {
-  /** The last step did not fit, or the shaders did not build: the canvas is the caller's again. */
-  onGiveUp: () => void
+  onError: (error: unknown) => void
 }
 
-/** Draws the star in `canvas` with the WebGL 2 context the caller made for it (one that can render
-    to float targets). `destroy` frees what it made and leaves the context usable. */
-export function mountStar(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, opts: StarOptions): Sun {
-  const parallel = gl.getExtension('KHR_parallel_shader_compile')
+interface Frame {
+  atmosphere: ArrayBuffer
+  surface: ArrayBuffer
+  instances: Instances
+}
 
-  /* ── programs ──────────────────────────────────────────────────────────
-     Compiled without waiting where the browser can say when they are done:
-     the first build takes a D3D driver about two seconds, and the page should
-     not stand still for them. Every shader reads one uniform block; where a
-     field lies in it is asked of the driver, once. */
-  let prog: Record<string, WebGLProgram> = {}
-  let shaders: WebGLShader[] = []
-  let ubo: WebGLBuffer | null = null
-  let ready = false, failed = false
-  const offsets: Record<string, number> = {}
-  let data = new ArrayBuffer(0), f32 = new Float32Array(0), u32 = new Uint32Array(0)
-  function compile() {
-    const made: Record<string, WebGLShader> = {}
-    const sh = (type: number, name: string) => {
-      if (made[name]) return made[name]
-      const s = gl.createShader(type)!
-      gl.shaderSource(s, GLSL[name])
-      gl.compileShader(s)
-      shaders.push(s)
-      return (made[name] = s)
-    }
-    for (const [k, [v, f]] of Object.entries(PAIRS)) {
-      const p = gl.createProgram()!
-      gl.attachShader(p, sh(gl.VERTEX_SHADER, v))
-      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f))
-      gl.linkProgram(p)
-      prog[k] = p
-    }
-    ubo = gl.createBuffer()
-    ready = false
-  }
-  /** True once every program has linked and the uniform block is laid out; false while the
-      driver is still compiling. A shader that does not build gives the canvas up. */
-  function finish(): boolean {
-    if (ready) return true
-    if (failed || gl.isContextLost()) return false
-    if (parallel) for (const p of Object.values(prog)) if (!gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) return false
-    let size = 0
-    for (const [k, p] of Object.entries(prog)) {
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-        console.warn('star shader:', k, gl.getProgramInfoLog(p))
-        failed = true
-        opts.onGiveUp()
-        return false
-      }
-      gl.useProgram(p)
-      const blocks = gl.getProgramParameter(p, gl.ACTIVE_UNIFORM_BLOCKS)
-      for (let i = 0; i < blocks; i++) {
-        gl.uniformBlockBinding(p, i, 0)
-        size = Math.max(size, gl.getActiveUniformBlockParameter(p, i, gl.UNIFORM_BLOCK_DATA_SIZE))
-      }
-      const idx = [...Array(gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS)).keys()]
-      const offs = gl.getActiveUniforms(p, idx, gl.UNIFORM_OFFSET) as number[]
-      for (const i of idx) {
-        const name = gl.getActiveUniform(p, i)!.name
-        if (offs[i] < 0) {
-          /* Not in the block: the two samplers and the translator's instance base. */
-          const loc = gl.getUniformLocation(p, name)
-          if (name.includes('binding_1')) gl.uniform1i(loc, 0)
-          else if (name.includes('binding_2')) gl.uniform1i(loc, 1)
-          else if (name.includes('first_instance')) gl.uniform1ui(loc, 0)
-        } else offsets[name.split('.').pop()!.replace(/_\d+_$/, '')] = offs[i]
-      }
-    }
-    data = new ArrayBuffer(size); f32 = new Float32Array(data); u32 = new Uint32Array(data)
-    gl.bindBuffer(gl.UNIFORM_BUFFER, ubo)
-    gl.bufferData(gl.UNIFORM_BUFFER, size, gl.DYNAMIC_DRAW)
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo)
-    ready = true
-    return true
-  }
-  const setF = (k: string, v: number) => { if (k in offsets) f32[offsets[k] >> 2] = v }
-  const setU = (k: string, v: number) => { if (k in offsets) u32[offsets[k] >> 2] = v }
-  const set2 = (k: string, a: number, b: number) => { if (k in offsets) { f32[offsets[k] >> 2] = a; f32[(offsets[k] >> 2) + 1] = b } }
-  const flush = () => gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data)
+export interface Renderer {
+  canTime: boolean
+  ready?: () => boolean
+  restore?: () => void
+  resize: (size: Size) => void
+  render: (frame: Frame, timed?: (ms: number) => void) => void
+  destroy: () => void
+}
 
-  /* ── targets ───────────────────────────────────────────────────────────
-     Half-float, as the collection's player has them: the light is added up
-     before the film curve, well past 1. */
-  let owned: Target[] = []
-  function target(w: number, h: number): Target {
-    const tex = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D, tex)
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-    const fb = gl.createFramebuffer()!
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
-    const t = { tex, fb, w, h }
-    owned.push(t)
-    return t
-  }
-  const freeTargets = () => {
-    for (const t of owned) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb) }
-    owned = []
-  }
-  let quality = LADDER[pageLevel]
-  let scene: Target, air: Target, strands: Target, levels: Target[] = []
-  let key = ''
-  function build() {
-    freeTargets()
-    const w = canvas.width, h = canvas.height
-    scene = target(w, h)
-    strands = target(w, h)
-    levels = []
-    let lw = w, lh = h
-    do {
-      lw = Math.max(1, lw >> 1); lh = Math.max(1, lh >> 1)
-      levels.push(target(lw, lh))
-    } while (Math.min(lw, lh) >= 16 && levels.length < 7)
-    /* The collection draws the corona into the first bloom level, which the
-       bloom then overwrites; at a quarter size it has a target of its own. */
-    air = quality.airDiv === 2 ? levels[0] : target(Math.max(1, Math.round(w / quality.airDiv)), Math.max(1, Math.round(h / quality.airDiv)))
+/* The Slang block is std140 on both targets. Use the compiler's offsets in
+   32-bit words. The corona and the full-size passes need different sizes. */
+function uniforms() {
+  const data = new ArrayBuffer(uniformBytes)
+  const f = new Float32Array(data), u = new Uint32Array(data)
+  for (const key of Object.keys(PARAMS) as (keyof typeof PARAMS)[]) f[offsets[key]] = PARAMS[key]
+  return { data, f, u }
+}
+
+export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: StarOptions) {
+  const atmosphere = uniforms(), surface = uniforms()
+  const budget = 10
+  let level = opts.startLight && renderer.canTime ? 3 : 1
+  let quality = LADDER[level]
+  let size: Size | undefined
+  let drawn = 0, lastDown = -Infinity, dead = false
+  let samples: number[] = []
+  canvas.dataset.level = String(level)
+
+  function setLevel(n: number) {
+    if (level === n) return
+    if (n > level) lastDown = performance.now()
+    level = n
+    quality = LADDER[n]
+    canvas.dataset.level = String(n)
+    samples = []
+    drawn = 0
   }
 
-  /* The canvas's size: the rule of sun.ts. */
-  const scale = opts.scale ?? 0.8
-  function resize() {
-    const maxPixels = opts.maxPixels ?? 1_000_000
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    let w = canvas.clientWidth * dpr * scale
-    let h = canvas.clientHeight * dpr * scale
-    const k = Math.min(1, Math.sqrt(maxPixels / Math.max(1, w * h)))
-    w = Math.max(1, Math.round(w * k))
-    h = Math.max(1, Math.round(h * k))
+  // Three GPU samples after warm-up, then one per second. Leave headroom for
+  // compositing and require sustained spare capacity before stepping up.
+  function record(ms: number) {
+    if (dead || document.hidden || !Number.isFinite(ms) || ms <= 0) return
+    samples.push(ms)
+    if (samples.length < 3) return
+    if (samples.length > 3) samples.shift()
+    const median = [...samples].sort((a, b) => a - b)[1]
+    canvas.dataset.probe = median.toFixed(1)
+    if (median > budget) {
+      setLevel(Math.min(LADDER.length - 1, level + (median > 3 * budget ? 2 : 1)))
+    } else if (median < budget * 0.3 && level > 0 && performance.now() - lastDown > 15_000) {
+      setLevel(level >= 3 && median < budget * 0.15 ? level - 2 : level - 1)
+    }
+  }
+
+  function resize(w: number, h: number) {
+    const airSize = (n: number) => Math.max(1, quality.airDiv === 2 ? n >> 1 : Math.round(n / quality.airDiv))
+    const aw = airSize(w), ah = airSize(h)
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-    const now = `${w}x${h}|${quality.airDiv}`
-    if (now !== key) { key = now; build() }
+    if (!size || size.w !== w || size.h !== h || size.aw !== aw || size.ah !== ah) {
+      size = { w, h, aw, ah }
+      samples = []
+      drawn = 0
+      renderer.resize(size)
+    }
+    return size
   }
 
-  /* ── a frame ───────────────────────────────────────────────────────────
-     The shaders place everything in the pixels of the target they draw to,
-     so the block is written against each target's size in turn. The page's
-     framing (centre as fractions of the canvas, radius in its heights) becomes
-     the star's (zoom and an offset in radii). */
-  function upload(w: number, h: number, seconds: number, spin: number, ignite: number) {
+  function upload({ f, u }: ReturnType<typeof uniforms>, w: number, h: number, seconds: number, spin: number, ignite: number) {
     const R = opts.radius * h
-    set2('size', w, h)
-    for (const k of FLOATS) setF(k, PARAMS[k])
-    setF('seconds', seconds); setF('spin', spin)
-    setF('zoom', (2 * R) / Math.min(w, h))
-    setF('offsetX', (opts.center[0] - 0.5) * w / R); setF('offsetY', (0.5 - opts.center[1]) * h / R)
-    setF('ignite', ignite); setF('halo', opts.halo ?? 0); setF('detail', PARAMS.detail)
-    if (!quality.ejections) setF('ejections', 0)
+    f[offsets.size] = w; f[offsets.size + 1] = h
+    f[offsets.seconds] = seconds; f[offsets.spin] = spin
+    f[offsets.zoom] = (2 * R) / Math.min(w, h)
+    f[offsets.offsetX] = (opts.center[0] - 0.5) * w / R
+    f[offsets.offsetY] = (0.5 - opts.center[1]) * h / R
+    f[offsets.ignite] = ignite; f[offsets.halo] = opts.halo ?? 0
     const segments = Math.min(160, Math.max(24, Math.ceil(R / quality.segPx)))
-    setU('segments', segments); setU('regionCount', REGIONS); setU('eventCount', EVENTS.length)
-    setU('spicHalf', quality.spicHalf); setU('skip', quality.skip); setU('marchSteps', quality.march)
+    u[offsets.segments] = segments; u[offsets.regionCount] = REGIONS; u[offsets.eventCount] = EVENTS.length
+    u[offsets.spicHalf] = quality.spicHalf; u[offsets.fibrilStep] = quality.fibrilStep; u[offsets.marchSteps] = quality.march
+    f[offsets.strandWeight] = LADDER[0].strands / quality.strands
     return segments
   }
   /** The regions and eruptions whose strands can reach the picture: not wholly behind the disc,
@@ -309,195 +266,87 @@ export function mountStar(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext,
       return sx + m > 0 && sx - m < w && sy + m > 0 && sy - m < h
     }
     const regions: number[] = [], events: number[] = []
+    const active = []
     for (let id = 0; id < REGIONS; id++) {
-      const g = regionAt(id, spin)
+      const g = regionAt(id, seconds, spin, surface.f)
+      active.push(g)
       if (inView(g.n.map((v) => v * (1 + g.span)), g.span * 3.2)) regions.push(id)
     }
-    if (quality.ejections) for (let s = 0; s < EVENTS.length; s++) {
-      const e = eruptionAt(s, seconds, spin)
+    for (let s = 0; s < EVENTS.length; s++) {
+      const id = EVENTS[s]
+      const e = eruptionAt(id, active[id])
       if (!e.live) continue
       const mid = e.centre.map((v, i) => (v + e.reg.n[i]) / 2)
       if (inView(mid, Math.hypot(...e.centre.map((v, i) => v - e.reg.n[i])) / 2 + 2.6 * e.width + 0.3 * e.distance)) events.push(s)
     }
     return { regions, events }
   }
-  const to = (t: Target | null, clear = false) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fb : null)
-    gl.viewport(0, 0, t ? t.w : canvas.width, t ? t.h : canvas.height)
-    if (clear) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) }
-  }
-  const bind = (image: Target, glow: Target = image) => {
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, image.tex)
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, glow.tex)
-  }
-  /* No vertex buffers anywhere: a shader makes its triangle or its strip
-     from the vertex's and the instance's number. */
-  const full = (p: string) => { gl.useProgram(prog[p]); gl.drawArrays(gl.TRIANGLES, 0, 3) }
-  const strips = (p: string, n: number) => { if (n > 0) { gl.useProgram(prog[p]); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n) } }
-  const adding = (on: boolean) => { if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE) } else gl.disable(gl.BLEND) }
 
-  function render(seconds: number, spin: number, ignite: number) {
-    resize()
-    gl.bindBuffer(gl.UNIFORM_BUFFER, ubo)
-    adding(false)
-    /* Corona, and the eruptions' fronts over it. */
-    upload(air.w, air.h, seconds, spin, ignite)
-    flush()
-    to(air, true); bind(scene); full('wind')
-    if (quality.ejections) { adding(true); strips('front', EVENTS.length); adding(false) }
-    /* Loops and ejections: only those in view, each strand keeping the number
-       it has in the whole set, so nothing changes shape as a region comes in. */
-    const segments = upload(strands.w, strands.h, seconds, spin, ignite)
-    const seen = see(seconds, spin, strands.w, strands.h)
+  function render(w: number, h: number, seconds: number, spin: number, ignite: number, still: boolean) {
+    const { aw, ah } = resize(w, h)
+    const segments = upload(surface, w, h, seconds, spin, ignite)
+    const seen = see(seconds, spin, w, h)
+    atmosphere.u.set(surface.u)
+    upload(atmosphere, aw, ah, seconds, spin, ignite)
     let lo = 0, hi = 0, em = 0
     seen.regions.forEach((id, i) => { if (i < 8) lo = (lo | (id << (4 * i))) >>> 0; else hi = (hi | (id << (4 * (i - 8)))) >>> 0 })
     seen.events.forEach((s, i) => { em |= s << (2 * i) })
-    setU('liveRegions', Math.max(1, seen.regions.length)); setU('mapLo', lo); setU('mapHi', hi)
-    setU('liveEvents', Math.max(1, seen.events.length)); setU('eventMap', em)
-    flush()
-    to(strands, true); bind(scene); adding(true)
-    strips('plasma', seen.regions.length * quality.strands * segments)
-    strips('rope', seen.events.length * quality.ropes * segments)
-    adding(false)
-    /* The disc, with the two layers above composed in. */
-    upload(scene.w, scene.h, seconds, spin, ignite)
-    flush()
-    to(scene); bind(air, strands); full('disc')
-    /* Bloom. */
-    to(levels[0]); bind(scene); full('extract')
-    for (let i = 1; i < levels.length; i++) { to(levels[i]); bind(levels[i - 1]); full('reduce') }
-    adding(true)
-    for (let i = levels.length - 1; i > 0; i--) { to(levels[i - 1]); bind(levels[i]); full('spread') }
-    adding(false)
-    to(null); bind(scene, levels[0]); full('display')
+    const { u } = surface
+    u[offsets.liveRegions] = Math.max(1, seen.regions.length); u[offsets.mapLo] = lo; u[offsets.mapHi] = hi
+    u[offsets.liveEvents] = Math.max(1, seen.events.length); u[offsets.eventMap] = em
+    drawn++
+    const warmingUp = drawn >= 3 && drawn <= 12 && samples.length < 3
+    const measure = renderer.canTime && !still && (warmingUp || drawn % 30 === 0)
+    const current = samples
+    renderer.render({
+      atmosphere: atmosphere.data,
+      surface: surface.data,
+      instances: {
+        front: EVENTS.length,
+        plasma: seen.regions.length * quality.strands * segments,
+        rope: seen.events.length * (2 * quality.strands) * segments,
+      },
+    }, measure ? ms => { if (samples === current) record(ms) } : undefined)
   }
 
-  /* ── the loop, as sun.ts runs it ───────────────────────────────────────── */
-  /* A seed offset, so the suns on the page are not the same picture. */
   const seed = opts.center[1] < 0 ? 40 : 0
   const born = performance.now()
   const pace = opts.pace ?? 1
-  let spin = opts.turn ?? 0, lastT = 0, shown = false
-  /** One frame now; false while the shaders are not built yet. */
-  function frame(): boolean {
-    if (!finish()) return false
-    const real = (performance.now() - born) / 1000
-    const t = reduce() ? 25 : real * pace + seed
-    spin += (opts.spin ?? 0.012) * (lastT ? Math.min(t - lastT, 0.1) : 0)
-    lastT = t
-    render(t, spin, opts.ignite ? opts.ignite() : 1)
-    if (!shown) { shown = true; opts.onReady?.() }
-    opts.onFrame?.(reduce() ? 25 : real + seed)
-    return true
-  }
-
-  /* ── the ladder ────────────────────────────────────────────────────────
-     A probe is four frames drawn back to back and waited for by reading one
-     pixel. What it reads is this machine now — the rest of the page and other
-     programs' use of the GPU included — and on one machine it scatters by a
-     millisecond or two, more than neighbouring steps differ by. So a step
-     decides on the median of its last five readings, never on one:
-     - three readings in, a median over the budget steps down;
-     - a median under 45 % of the budget steps up (the step above costs at
-       most twice this one); after a step down, only after a wait that doubles
-       with each step down — a machine that was busy for a while comes back,
-       one that is too slow stops trying after three;
-     - giving the canvas up cannot be undone, and waits for all five.
-     Probes come at the 6th frame of a step and every second after it for the
-     first five, then every three seconds, then, the step having held for ten
-     readings, every half minute. */
-  let level = pageLevel, drawn = 0, downs = 0, sinceDown = 0, gaveUp = false
-  let reads: number[] = [], taken = 0
-  function setLevel(n: number) {
-    level = pageLevel = n
-    quality = LADDER[n]
-    drawn = taken = 0
-    reads = []
-    canvas.dataset.level = String(n)
-  }
-  setLevel(level)
-  const px = new Uint8Array(4)
-  function probe() {
-    const a = performance.now()
-    for (let k = 0; k < 4; k++) render(lastT, spin, opts.ignite ? opts.ignite() : 1)
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
-    reads.push((performance.now() - a) / 4)
-    if (reads.length > 5) reads.shift()
-    taken++
-    const ms = [...reads].sort((x, y) => x - y)[reads.length >> 1]
-    canvas.dataset.probe = ms.toFixed(1)
-    if (reads.length < 3) return
-    if (ms <= BUDGET) held = true
-    if (ms > BUDGET) {
-      if (level < LADDER.length - 1) { downs++; sinceDown = 0; setLevel(level + 1) }
-      /* The earlier sun is for good, so it is for a machine far past the
-         budget that has never drawn a star within it. Any other may only be
-         busy with something else, and stays on the last step. */
-      else if (reads.length === 5 && !held && ms > BUDGET * HOPELESS) { gaveUp = true; opts.onGiveUp() }
-    } else if (ms < BUDGET * 0.45 && level > 0 && (downs === 0 || (downs <= 3 && sinceDown > 300 * 2 ** downs))) {
-      setLevel(level - 1)
-    }
-  }
-  const due = () => (taken < 5 ? drawn % 30 === 6 : taken < 10 ? drawn % 90 === 0 : drawn % 900 === 0)
-
-  let visible = false, raf = 0, last = 0
-  function loop(now: number) {
-    raf = 0
-    if (!visible || document.hidden || gaveUp) return
-    if (now - last >= 1000 / FPS - 2) {
-      last = now
-      /* Another star on the page settled on a lower step: start from there. */
-      if (level < pageLevel && downs === 0) setLevel(pageLevel)
-      if (frame()) {
-        sinceDown++
-        drawn++
-        if (due()) probe()
-      }
-    }
-    /* Under reduced motion one frame, but not before the shaders are built. */
-    if (!reduce() || !shown) raf = requestAnimationFrame(loop)
-  }
-  const start = () => { if (!raf && !gaveUp) raf = requestAnimationFrame(loop) }
-  const io = new IntersectionObserver((entries) => {
-    visible = entries.some((e) => e.isIntersecting)
-    if (visible) start()
-  }, { rootMargin: '100px' })
-  io.observe(canvas)
-  const ro = new ResizeObserver(() => { if (visible && shown && !gaveUp) frame() })
-  ro.observe(canvas)
-  const onVis = () => { if (!document.hidden && visible) start() }
-  document.addEventListener('visibilitychange', onVis)
-
-  /* A lost context takes every program and target with it; when the browser
-     gives it back, all of it is made again. */
-  const onLost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; ready = false }
-  const onRestored = () => { prog = {}; shaders = []; owned = []; key = ''; compile(); if (visible) start() }
-  canvas.addEventListener('webglcontextlost', onLost)
-  canvas.addEventListener('webglcontextrestored', onRestored)
-
-  compile()
-
-  return {
-    draw() { if (!gaveUp) frame() },
-    destroy() {
-      gaveUp = true
-      cancelAnimationFrame(raf)
-      io.disconnect()
-      ro.disconnect()
-      document.removeEventListener('visibilitychange', onVis)
-      canvas.removeEventListener('webglcontextlost', onLost)
-      canvas.removeEventListener('webglcontextrestored', onRestored)
-      if (gl.isContextLost()) return
-      /* The context goes on: whoever draws in it next finds it as a new one. */
-      freeTargets()
-      for (const p of Object.values(prog)) gl.deleteProgram(p)
-      for (const s of shaders) gl.deleteShader(s)
-      gl.deleteBuffer(ubo)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-      gl.disable(gl.BLEND)
-      gl.activeTexture(gl.TEXTURE0)
-      delete canvas.dataset.level
-      delete canvas.dataset.probe
+  let spin = opts.turn ?? 0, shown = false
+  let lastAnimatedTime: number | undefined
+  return animateSun(canvas, opts, {
+    scale: () => quality.scale,
+    onSlow() {
+      if (drawn < 15) return
+      // Late frames hold quality down even at the bottom of the ladder: a fast
+      // GPU median alone must not step back up while delivery is still slow.
+      if (level < LADDER.length - 1) setLevel(level + 1)
+      else lastDown = performance.now()
     },
-  }
+    frame(w, h, still) {
+      const real = (performance.now() - born) / 1000
+      const t = still ? undefined : real * pace + seed
+      try {
+        if (renderer.ready && !renderer.ready()) return false
+        // Only consecutive animated frames advance rotation. The still
+        // image's fixed shader time is unrelated to the animation clock.
+        if (t !== undefined && lastAnimatedTime !== undefined) {
+          spin += (opts.spin ?? 0.012) * Math.min(t - lastAnimatedTime, 0.1)
+        }
+        render(w, h, t ?? 25, spin, opts.ignite ? opts.ignite() : 1, still)
+        lastAnimatedTime = t
+      } catch (error) { opts.onError(error); return false }
+      if (!shown) { shown = true; opts.onReady?.() }
+      opts.onFrame?.(still ? 25 : real + seed, canvas)
+      return true
+    },
+    restore: renderer.restore && (() => {
+      size = undefined
+      try { renderer.restore?.() } catch (error) { opts.onError(error) }
+    }),
+    destroy() {
+      dead = true
+      renderer.destroy()
+    },
+  })
 }

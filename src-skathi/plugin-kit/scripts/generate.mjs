@@ -6,7 +6,7 @@
 //   types/elements.d.ts      the tags as Svelte's checker reads them
 //   REFERENCE.md             the tags for people and agents
 //
-//   node scripts/generate.mjs [--check]     --check: fails when a file is not what this would write
+//   bun scripts/generate.mjs [--check]     --check: fails when a file is not what this would write
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
