@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner'];
+const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner', 'fp-progress'];
 const text = (s: string) => {
   const out = [s.length];
   for (let i = 0; i < s.length; i += 2) out.push((s.charCodeAt(i) | ((i + 1 < s.length ? s.charCodeAt(i + 1) : 0) << 16)) >>> 0);
@@ -262,7 +262,10 @@ describe('the way back', () => {
     apply(op(OP.remove, 2), el(3, 'fp-spinner'));
     apply(op(OP.remove, 3), detail(4, 'River'));
     expect(turned).toHaveBeenCalledTimes(1);
-    apply(op(OP.remove, 4), list(5, 'a'));
+    apply(op(OP.remove, 4), el(8, 'fp-progress'));
+    apply(op(OP.remove, 8), detail(9, 'River'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    apply(op(OP.remove, 9), list(5, 'a'));
     apply(op(OP.remove, 5), detail(7, 'River'));
     expect(turned).toHaveBeenCalledTimes(2);
   });
