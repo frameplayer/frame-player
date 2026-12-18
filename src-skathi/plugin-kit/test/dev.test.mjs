@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { devLinkDir, removeDevLink, writeDevLink } from '../lib/dev-link.mjs';
+import { png } from './png.mjs';
 import { folder } from './run.mjs';
 
 async function until(what) {
@@ -59,6 +60,34 @@ test('dev takes a new locales folder, a manifest replaced more than once, and on
     await until(() => dev.said.includes('plugin.json is not an object'));
     replace({ ...manifest, version: '1.0.3' });
     await until(() => built('plugin.json').includes('1.0.3'));
+  } finally {
+    dev.kill();
+  }
+});
+
+test('dev hears the icon: changed, put back, and in a folder of its own made while it runs', async () => {
+  const pictures = [[34, 184, 201], [200, 40, 90], [250, 200, 60], [90, 90, 240]].map((colour) => png(64, 64, { colour }));
+  const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>', 'icon.png': pictures[0] }, { icon: 'icon.png' });
+  const at = (...parts) => join(dir, ...parts);
+  const shows = (picture) => existsSync(at('dist', 'plugin', 'plugin.json')) && readFileSync(at('dist', 'plugin', 'plugin.json'), 'utf8').includes(picture.toString('base64'));
+  const dev = running(dir);
+  try {
+    await watching(dev);
+    assert.ok(shows(pictures[0]), dev.said);
+    writeFileSync(at('icon.png'), pictures[1]);
+    await until(() => shows(pictures[1]));
+    writeFileSync(at('icon.png'), 'not a picture');
+    await until(() => dev.said.includes('the icon icon.png is not a PNG'));
+    writeFileSync(at('icon.png'), pictures[0]);
+    await until(() => shows(pictures[0]));
+    const manifest = JSON.parse(readFileSync(at('plugin.json'), 'utf8'));
+    writeFileSync(at('plugin.json'), JSON.stringify({ ...manifest, icon: 'assets/icon.png' }));
+    await until(() => dev.said.includes('the icon assets/icon.png is not there'));
+    mkdirSync(at('assets'));
+    writeFileSync(at('assets', 'icon.png'), pictures[2]);
+    await until(() => shows(pictures[2]));
+    writeFileSync(at('assets', 'icon.png'), pictures[3]);
+    await until(() => shows(pictures[3]));
   } finally {
     dev.kill();
   }

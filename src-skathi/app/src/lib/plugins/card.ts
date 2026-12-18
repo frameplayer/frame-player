@@ -1,10 +1,10 @@
 /**
  * The card a plugin is shown by before it is installed (`PluginCard.svelte`): its name, its description,
- * its author, its glyph, what it reaches. One shape for two sources, so the two questions look alike:
+ * its author, its icon or glyph, what it reaches. One shape for two sources, so the two questions look alike:
  *
  * - **the signed catalog index** (`cardOfIndex`), for the first question of a `?catalog=<id>` link,
  *   before anything is downloaded. The words are the package's own (the catalog's check holds the
- *   entry to them), the picture is the site's, checked by its hash by the host (`plugins/index.rs`);
+ *   entry to them), the pictures are the site's, checked by their hashes by the host (`plugins/index.rs`);
  * - **a package** (`cardOfPackage`), on the consent sheet, from the manifest the host read.
  *
  * A `?url=` link has no card before the press: what a link says of itself (a name in the address, a
@@ -13,6 +13,7 @@
  * Pure.
  */
 import { cleanLine } from './film';
+import { accentOf, iconOf, iconOfPicture } from './look';
 import type { Locales, Manifest } from './types';
 import { validGlyph } from './ui/schema';
 import { pluginDescription, pluginName } from './words';
@@ -29,6 +30,10 @@ export interface PluginCard {
   author: string | null;
   /** Path data, held to path data again here. */
   glyph: string | null;
+  /** The coloured icon, a PNG as a data URL. */
+  icon: string | null;
+  /** `#rrggbb`: what the icon stands on is tinted with it. */
+  accent: string | null;
   category: Category | null;
   hosts: string[];
   /** What the player alone loads from: films, subtitles, pictures. */
@@ -72,6 +77,8 @@ export function cardOfIndex(raw: unknown, locale: string): PluginCard | null {
     description: text(inLanguage(r.description, locale), 300),
     author: text(r.author, 80) || null,
     glyph: glyphOf(r.glyph),
+    icon: iconOfPicture(r.icon),
+    accent: accentOf(r.accent),
     category: CATEGORIES.includes(r.category as Category) ? (r.category as Category) : null,
     hosts: hostList(r.hosts),
     mediaHosts: hostList(r.mediaHosts),
@@ -82,7 +89,7 @@ export function cardOfIndex(raw: unknown, locale: string): PluginCard | null {
 }
 
 /**
- * A package's card, from what the host read of it. The catalog's category and picture are the index's
+ * A package's card, from what the host read of it. The catalog's category and the author's picture are the index's
  * (`from`), given only when the host found these very files there.
  */
 export function cardOfPackage(pack: { manifest: Manifest; locales: Locales }, locale: string, from: Pick<PluginCard, 'category' | 'avatar'> | null = null): PluginCard {
@@ -94,6 +101,8 @@ export function cardOfPackage(pack: { manifest: Manifest; locales: Locales }, lo
     description: pluginDescription(pack, locale),
     author: m.author ?? null,
     glyph: glyphOf(m.glyph),
+    icon: iconOf(m.icon),
+    accent: accentOf(m.accent),
     category: from?.category ?? null,
     hosts: [...m.hosts],
     mediaHosts: [...(m.mediaHosts ?? [])],

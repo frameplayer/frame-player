@@ -432,6 +432,10 @@ declare module 'native:plugins' {
     description: Record<string, string>;
     author: string | null;
     glyph: string | null;
+    /** The package's coloured icon from beside the index, a PNG as base64; null without one or when it did not come. */
+    icon: { mime: string; data: string } | null;
+    /** The package's colour, `#rrggbb`. */
+    accent: string | null;
     category: string | null;
     hosts: string[];
     userHosts: boolean;
@@ -466,6 +470,10 @@ declare module 'native:plugins' {
     settings: boolean;
     /** The plugin's own mark: the path data of a line glyph in a 24 by 24 box, or null. */
     glyph: string | null;
+    /** Its coloured icon, a PNG as a data URL, or null. */
+    icon: string | null;
+    /** Its colour, `#rrggbb` in lower case, or null. */
+    accent: string | null;
     labels: Record<string, Labels>;
     hash: string;
     enabled: boolean;

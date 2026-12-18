@@ -72,6 +72,15 @@ pub struct Manifest {
     /// has no colour, no fill and no way to name a file or an address.
     #[serde(default)]
     pub glyph: String,
+    /// The plugin's coloured icon, a small square PNG as a data URL (`icon.rs`); empty without one. Its
+    /// author names a file, and `fp-plugin` puts the picture here: a player that knows only the three
+    /// kinds of file of a package would count another hash for one with a fourth, and refuse it.
+    #[serde(default)]
+    pub icon: String,
+    /// The plugin's own colour, `#rrggbb` in lower case; empty without one. It tints what the icon
+    /// stands on, and no button of the player's.
+    #[serde(default)]
+    pub accent: String,
     /// Hosts the plugin talks to, fixed by its author: `api.example.com`, `*.example.com`, with
     /// an optional `:port`. HTTPS only, and (Skathi's rule) only while the name resolves to a public address.
     #[serde(default)]
@@ -191,6 +200,11 @@ pub fn valid_glyph(d: &str) -> bool {
         && d.bytes().all(|b| b.is_ascii_digit() || b" .,-+eEMmLlHhVvCcSsQqTtAaZz".contains(&b))
 }
 
+/// A colour as an accent is written: `#` and six hex digits.
+pub fn valid_accent(colour: &str) -> bool {
+    colour.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 /// The key of a text in `locales/*.json`.
 fn valid_text_key(key: &str) -> bool {
     (1..=100).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
@@ -250,11 +264,12 @@ impl Manifest {
             api: Option<u32>,
         }
         let api = serde_json::from_slice::<Api>(bytes).ok().and_then(|a| a.api).unwrap_or(API);
-        let m: Manifest = serde_json::from_slice(bytes).map_err(|e| match api > API {
+        let mut m: Manifest = serde_json::from_slice(bytes).map_err(|e| match api > API {
             true => format!("the plugin is written for API {api}, this player speaks {API}"),
             false => format!("plugin.json: {e}"),
         })?;
         m.check(dev)?;
+        m.accent.make_ascii_lowercase();
         Ok(m)
     }
 
@@ -271,6 +286,12 @@ impl Manifest {
         plain(&self.description, "the description", 300, false)?;
         if !self.glyph.is_empty() && !valid_glyph(&self.glyph) {
             return Err("the glyph must be the path data of a line drawing in a 24 by 24 box".into());
+        }
+        if !self.icon.is_empty() {
+            super::icon::png_of(&self.icon)?;
+        }
+        if !self.accent.is_empty() && !valid_accent(&self.accent) {
+            return Err("the accent must be a colour, # and six hex digits".into());
         }
         if self.hosts.len() > MAX_HOSTS {
             return Err(format!("more than {MAX_HOSTS} hosts"));
@@ -400,6 +421,22 @@ mod tests {
         assert!(manifest(serde_json::json!({ "sections": [{ "id": "a", "title": "x" }, { "id": "a", "title": "y" }] })).is_err());
         let ok = manifest(serde_json::json!({ "sections": [{ "id": "library", "title": "Library", "search": true }], "userHosts": true, "settings": true, "permissions": [{ "name": "net" }] })).unwrap();
         assert!(ok.sections[0].search && ok.user_hosts && ok.settings);
+    }
+
+    #[test]
+    fn the_icon_and_the_accent_are_held_to_their_rules_and_may_be_absent() {
+        use crate::plugins::icon::tests::{data_url, png};
+        let plain = manifest(serde_json::json!({})).unwrap();
+        assert!(plain.icon.is_empty() && plain.accent.is_empty());
+        let icon = data_url(&png(128, 128));
+        let m = manifest(serde_json::json!({ "icon": icon, "accent": "#22B8C9" })).unwrap();
+        assert_eq!((m.icon, m.accent.as_str()), (icon, "#22b8c9"), "the accent in lower case");
+        for bad in ["icon.png".to_string(), data_url(b"GIF89a"), data_url(&png(128, 64))] {
+            assert!(manifest(serde_json::json!({ "icon": bad })).unwrap_err().contains("the icon"), "{bad}");
+        }
+        for bad in ["22b8c9", "#22b", "#22b8c9ff", "#22b8cg", "red", "#+2b8c9", "#22b8c9;"] {
+            assert!(manifest(serde_json::json!({ "accent": bad })).unwrap_err().contains("the accent"), "{bad}");
+        }
     }
 
     #[test]

@@ -8,6 +8,7 @@
   import { supportUrl } from '$lib/links';
   import { withKey } from '$lib/keys.svelte';
   import { holidayHat } from '$lib/holiday-hat.svelte';
+  import PluginMark from '$lib/components/plugins/PluginMark.svelte';
   import Glyph from './Glyph.svelte';
   import HolidayHat from './HolidayHat.svelte';
   import NewsBadge from './NewsBadge.svelte';
@@ -26,7 +27,7 @@
     /// Null while the catalog is switched off — see StartScreen's props.
     onOpenCatalog: (() => void) | null;
     /// The sections of the plugins that are on: each is a way in, like the catalog.
-    sections?: readonly { key: string; label: string; glyph: string | null; open: () => void }[];
+    sections?: readonly { key: string; label: string; glyph: string | null; icon: string | null; open: () => void }[];
     onOpenRoom: () => void;
     onOpenSettings: () => void;
   }
@@ -68,7 +69,7 @@
     {/if}
     {#each sections as section (section.key)}
       <button class="way" onclick={section.open}>
-        <Glyph name="grid" size={15} path={section.glyph} /><span>{section.label}</span>
+        <PluginMark icon={section.icon} glyph={section.glyph} size={18} glyphSize={15} /><span>{section.label}</span>
       </button>
     {/each}
   </div>
@@ -207,6 +208,11 @@
 
   .way > :global(.glyph) {
     color: var(--fg2);
+  }
+
+  /* A plugin's coloured icon, in the place of a glyph of 15: the button is as wide with either. */
+  .way > :global(.plugin-icon) {
+    margin: 0 -1.5px;
   }
 
   .way:hover {

@@ -30,6 +30,8 @@
     },
     "author": { "description": "The manifest's author, as the player reads it.", "type": "string", "minLength": 1, "maxLength": 80 },
     "glyph": { "description": "The manifest's glyph: SVG path data in a 24×24 box.", "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^ *[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE., +-]*$" },
+    "icon": { "description": "The hash of the package's coloured icon, a PNG; the picture itself is icons/<id>.png beside the entries. Absent when the package has none. Written, with the picture, by `check.mjs --fill`.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "accent": { "description": "The manifest's accent, in lower case: the colour of the plugin's tile and, dark enough for white words, of the Install button on its page of the site. Its contrast with the player's sheet (#1d1d23) is at least 3. Written by `check.mjs --fill`.", "type": "string", "pattern": "^#[0-9a-f]{6}$" },
     "summary": { "description": "One sentence for the catalog page, in English: what the plugin does.", "type": "string", "minLength": 10, "maxLength": 160 },
     "category": {
       "description": "What kind of source it is. The list is the listing policy (plugins/README.md): anything else is not listed.",

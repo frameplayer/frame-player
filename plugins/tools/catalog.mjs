@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
+import { MIN_CONTRAST, SHEET, accentOf, contrast, iconOf } from './icon.mjs';
 import { RESERVED_IDS } from './index-file.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -373,6 +374,13 @@ export function manifestProblems(entry, manifest, files = {}) {
   if (!!manifest.userHosts !== entry.userHosts) out.push(`the package's userHosts is ${!!manifest.userHosts}, the entry's ${entry.userHosts}`);
   if (!same(permissions, entry.permissions)) out.push(`the package asks for ${JSON.stringify(permissions)}, the entry lists ${JSON.stringify(entry.permissions)}`);
   if (typeof manifest.glyph === 'string' && manifest.glyph !== '' && !validGlyph(manifest.glyph)) out.push('the player refuses the package: its glyph is not path data from a moveto with plain spaces, up to 2048 characters');
+  // As the player reads the two: an empty text is none, and a null is refused with every other value.
+  const said = (key) => manifest[key] !== undefined && manifest[key] !== '';
+  if (said('icon') && !iconOf(manifest.icon).bytes) out.push(`the player refuses the package: its icon ${iconOf(manifest.icon).problem}`);
+  const accent = accentOf(manifest.accent);
+  if (said('accent') && !accent) out.push('the player refuses the package: its accent is not `#` and six hex digits');
+  // The player takes such a package: a person may install what they like, and the catalog lists what can be seen.
+  if (accent && contrast(accent, SHEET) < MIN_CONTRAST) out.push(`the accent ${accent} is hard to see on the player's sheet: its contrast with ${SHEET} is ${Math.floor(contrast(accent, SHEET) * 100) / 100}, under ${MIN_CONTRAST}`);
   // The card the player shows before anything is downloaded is these fields: they are the package's own.
   const card = cardOf(manifest, files);
   // A map by language is the same whatever order its languages are written in.
@@ -386,7 +394,17 @@ export function manifestProblems(entry, manifest, files = {}) {
 }
 
 /** The fields of an entry taken from its package's words, which the first question of a link shows. */
-export const CARD = ['name', 'names', 'description', 'author', 'glyph'];
+export const CARD = ['name', 'names', 'description', 'author', 'glyph', 'icon', 'accent'];
+
+const sha256 = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+
+/** The picture beside the entry, `plugins/icons/<id>.png` (`bytes`, or null when there is none), against the entry. */
+export function pictureProblems(entry, bytes) {
+  const name = `icons/${entry.id}.png`;
+  if (entry.icon === undefined) return bytes ? [`${name} is there and the entry names no \`icon\`: \`check.mjs --fill\` takes it out`] : [];
+  if (!bytes) return [`the entry has an \`icon\` and ${name} is not there (\`check.mjs --fill\` writes it)`];
+  return sha256(bytes) === entry.icon ? [] : [`${name} is not the package's icon: it hashes to ${sha256(bytes)}, the entry says ${entry.icon} (\`check.mjs --fill\` writes it)`];
+}
 
 /** A manifest's glyph as the player takes it: path data from a moveto, plain spaces only, up to 2048 characters (`manifest.rs` `valid_glyph`). */
 const GLYPH = /^ *[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE., +-]*$/;
@@ -448,12 +466,16 @@ export function cardOf(manifest, files = {}) {
   const description = byLanguage('manifest.description', manifest.description, 300);
   const author = line(manifest.author, 80) || undefined;
   const glyph = validGlyph(manifest.glyph) ? manifest.glyph : undefined;
+  const { bytes: icon } = iconOf(manifest.icon);
   return {
     name: names?.en || manifest.id,
     names: names && Object.keys(names).length > 1 ? names : undefined,
     description,
     author,
     glyph,
+    // The entry says the picture's hash; the picture itself is a file beside it (`pictureProblems`).
+    icon: icon && sha256(icon),
+    accent: accentOf(manifest.accent) ?? undefined,
   };
 }
 
@@ -509,6 +531,13 @@ export function commentFor({ entry, was, problems, notes }) {
   if (!shaped(entry) || (was && !shaped(was))) return lines.join('\n');
   lines.push('', `**Category:** ${code(entry.category)}  **Licence:** ${code(entry.license)}  **Maintainers:** ${list(entry.maintainers)}`);
   lines.push('', `**What the source is, as the author says:** ${code(entry.content)}`);
+  if (entry.icon !== undefined || entry.accent !== undefined) {
+    const changed = (key) => (was && was[key] !== entry[key] ? ' (changed)' : '');
+    const look = [];
+    if (entry.icon !== undefined) look.push(`\`icons/${shown(entry.id).replace(/[`\r\n]/g, ' ')}.png\`${changed('icon')}`);
+    if (entry.accent !== undefined) look.push(`accent ${code(entry.accent)}${changed('accent')}`);
+    lines.push('', `**Its look:** ${look.join(', ')}. If it shows a service's logo or name, the pull request says whose it is and what allows it (plugins/README.md, "Whose logo it is").`);
+  }
   lines.push('', '**What the consent sheet will say:**', '');
   for (const p of entry.permissions) lines.push(`- ${typeof p === 'string' && Object.hasOwn(PERMISSION_WORDS, p) ? PERMISSION_WORDS[p] : 'Unknown'} (${code(p)})`);
   if (entry.userHosts) lines.push('- Connects to an address the viewer gives it, their home network included (each asked about separately)');

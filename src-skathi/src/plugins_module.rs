@@ -241,7 +241,7 @@ impl PluginsModule {
         Ok(())
     }
 
-    /// What the signed index says of the plugin `id`, and its author's picture from beside the index: the
+    /// What the signed index says of the plugin `id`, and its icon and its author's picture from beside the index: the
     /// first question of a `?catalog=<id>` link. Nothing but the site is asked (`plugins::index::card`).
     pub fn catalog_card(&self, caller: skathi::Caller, job_id: f64, id: String) -> Result<(), String> {
         page_only(&caller)?;

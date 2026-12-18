@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { z } from 'astro/zod'
@@ -48,6 +49,8 @@ const ENTRY = z
     description: z.record(z.string(), z.string()).optional(),
     author: z.string().optional(),
     glyph: z.string().regex(/^M[A-Za-z0-9 ,.+-]*$/).max(2048).optional(),
+    icon: z.string().regex(/^sha256:[0-9a-f]{64}$/).optional(),
+    accent: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
     permissions: z.array(z.enum(['net', 'storage', 'storage.synced', 'secrets', 'player.open', 'playback', 'catalog.open', 'toast', 'image', 'browser'])),
   })
   .loose()
@@ -57,6 +60,8 @@ type Entry = z.infer<typeof ENTRY>
 export interface Plugin {
   id: string
   data: Entry
+  /** Its coloured icon, a PNG, for an entry that names one. */
+  icon: Uint8Array<ArrayBuffer> | undefined
 }
 
 let cached: Promise<Plugin[]> | undefined
@@ -84,11 +89,23 @@ async function read(): Promise<Plugin[]> {
       const parsed = ENTRY.safeParse(JSON.parse(await readFile(resolve(dir, file), 'utf8')))
       if (!parsed.success) throw new Error(`plugins/${file}: ${parsed.error.message}`)
       if (parsed.data.id !== id) throw new Error(`plugins/${file} says its id is ${parsed.data.id}`)
-      return { id, data: parsed.data }
+      return { id, data: parsed.data, icon: parsed.data.icon ? await iconFile(dir, id, parsed.data.icon) : undefined }
     }),
   )
   return all.sort((a, b) => a.data.name.localeCompare(b.data.name, 'en'))
 }
+
+/** The picture beside the entry, which is what the entry says or nothing: the index signs that hash. */
+async function iconFile(dir: string, id: string, hash: string): Promise<Uint8Array<ArrayBuffer>> {
+  const file = resolve(dir, 'icons', `${id}.png`)
+  if (!(await lstat(file)).isFile()) throw new Error(`plugins/icons/${id}.png is not a regular file`)
+  const bytes = new Uint8Array(await readFile(file))
+  if (`sha256:${createHash('sha256').update(bytes).digest('hex')}` !== hash) throw new Error(`plugins/icons/${id}.png is not the icon plugins/${id}.json names`)
+  return bytes
+}
+
+/** Where the site publishes a plugin's icon, or undefined for one that has none. */
+export const iconPath = (p: Entry): string | undefined => (p.icon ? `/plugins/icons/${p.id}.png` : undefined)
 
 /** A text of the plugin's own, and the language it turned out to be in where that is not the page's. */
 export interface Said {

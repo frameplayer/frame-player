@@ -8,10 +8,10 @@
 
   import ErrorLine from '$lib/components/ErrorLine.svelte';
   import ConsentLines from '$lib/components/plugins/ConsentLines.svelte';
+  import PluginMark from '$lib/components/plugins/PluginMark.svelte';
   import PluginSettings from '$lib/components/plugins/PluginSettings.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
-  import Glyph from '$lib/components/start/Glyph.svelte';
   import { joinList, locale, t, type MessageKey } from '$lib/i18n.svelte';
   import { overlays } from '$lib/overlays.svelte';
   import { devMode, setPluginDevMode } from '$lib/plugins/dev-mode.svelte';
@@ -131,7 +131,7 @@
       <div class="plug-head">
         <div class="plug-text">
           <div class="plug-name">
-            {#if plugin.manifest.glyph}<span class="plug-mark"><Glyph name="grid" size={16} path={plugin.manifest.glyph} /></span>{/if}
+            {#if plugin.manifest.icon || plugin.manifest.glyph}<span class="plug-mark"><PluginMark icon={plugin.manifest.icon} glyph={plugin.manifest.glyph} size={20} glyphSize={16} /></span>{/if}
             <span>{name}</span>
             {#if plugin.manifest.version}<span class="plug-ver">{plugin.manifest.version}</span>{/if}
             {#if plugin.dev}<span class="tag wait">{t('plugin.dev')}</span>{/if}
@@ -338,7 +338,7 @@
     color: var(--fg2);
   }
 
-  /* The plugin's own mark, quieter than its name, as a glyph beside a label is. */
+  /* The plugin's own mark; a line glyph is quieter than its name, as a glyph beside a label is. */
   .plug-mark {
     flex: none;
     color: var(--fg2);

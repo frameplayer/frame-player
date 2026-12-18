@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import remapping from '@jridgewell/remapping';
 import * as esbuild from 'esbuild';
 import { compile, compileModule, parse } from 'svelte/compiler';
+import { accentOf, iconPath, readIcon } from './icon.mjs';
 import { checkManifest, readLocales } from './manifest.mjs';
 import { checkSvelte, EXPLAINED, textKeys } from './check-svelte.mjs';
 import { zip } from './zip.mjs';
@@ -192,6 +193,8 @@ function line(m) {
   return `${at}${m.text}`;
 }
 
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 function readManifest(dir, dev) {
   const file = join(dir, 'plugin.json');
   if (!existsSync(file)) throw new BuildError([`there is no plugin.json in ${dir}`]);
@@ -202,6 +205,15 @@ function readManifest(dir, dev) {
     throw new BuildError([`plugin.json: ${error.message}`]);
   }
   const { errors, warnings } = checkManifest(manifest, { dev });
+  if (isObject(manifest)) {
+    // Into plugin.json itself: an older player hashes only the three kinds of file, and would refuse a fourth.
+    if (iconPath(manifest.icon)) {
+      const { data, problem } = readIcon(dir, manifest.icon);
+      if (problem) errors.push(problem);
+      else manifest.icon = data;
+    }
+    if (accentOf(manifest.accent)) manifest.accent = accentOf(manifest.accent);
+  }
   const texts = readLocales(dir);
   for (const ask of Array.isArray(manifest?.permissions) ? manifest.permissions : []) {
     if (ask?.reason && !Object.hasOwn(texts.locales.en ?? {}, ask.reason)) errors.push(`the reason of "${ask.name}" is the key "${ask.reason}", which locales/en.json does not have`);

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { build, BuildError, pack, writeBuild } from './build.mjs';
 import { create } from './create.mjs';
 import { devLinkDir, removeDevLink, writeDevLink } from './dev-link.mjs';
+import { iconPath } from './icon.mjs';
 import { trace } from './trace.mjs';
 
 const KIT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -144,6 +145,7 @@ try {
       // An editor writes a file in several steps: after the last of them.
       timer = setTimeout(() => (running = running.then(make)), 60);
     };
+    const SOURCES = ['src', 'locales'];
     const folders = new Map();
     const follow = (name) => {
       folders.get(name)?.close();
@@ -155,6 +157,28 @@ try {
         if (!file || !within(out, join(dir, name, file))) again();
       });
       folders.set(name, watcher.on('error', () => {}));
+    };
+    // What stands in the plugin's folder that the icon is, or is in.
+    let picture = null;
+    const followIcon = () => {
+      let name = null;
+      try {
+        name = iconPath(JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8')).icon)?.[0] ?? null;
+      } catch {
+        // The build says what is wrong with plugin.json; until it reads again the picture is the last one's.
+        return;
+      }
+      if (name === picture) return;
+      if (picture && !SOURCES.includes(picture)) {
+        folders.get(picture)?.close();
+        folders.delete(picture);
+      }
+      picture = name;
+      if (picture && !SOURCES.includes(picture)) followFolder(picture);
+    };
+    // A picture in the plugin's folder itself is heard of by the watch on that.
+    const followFolder = (name) => {
+      if (statSync(join(dir, name), { throwIfNoEntry: false })?.isDirectory()) follow(name);
     };
     // What the code imports from elsewhere, and the folders it is in.
     let used = new Set();
@@ -190,6 +214,7 @@ try {
     process.on('exit', unlink);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
     const make = async () => {
+      followIcon();
       let broken = [];
       const built = await intoFolder(true).catch((error) => {
         broken = error?.files ?? [];
@@ -207,11 +232,12 @@ try {
     // Before the first build, and before it is said: what was saved ahead of a watch is not heard of.
     // The plugin's folder itself, for what is made or replaced in it: a watch on a file ends with that file.
     watch(dir, (_, name) => {
-      if (name === 'src' || name === 'locales') follow(name);
+      if (SOURCES.includes(name)) follow(name);
+      else if (name !== null && name === picture) followFolder(name);
       else if (name !== 'plugin.json') return;
       again();
     });
-    for (const name of ['src', 'locales']) follow(name);
+    for (const name of SOURCES) follow(name);
     await (running = make());
     console.log('watching for changes');
   }

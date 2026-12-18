@@ -42,6 +42,18 @@ describe('a card', () => {
     expect(cardOfIndex({ name: 'no id' }, 'en')).toBeNull();
   });
 
+  it('shows the icon and the colour, the index’s before the download and the package’s own after it', () => {
+    const icon = 'data:image/png;base64,iVBORw0KGgo=';
+    const listed = { ...raw, icon: { mime: 'image/png', data: 'iVBORw0KGgo=' }, accent: '#22B8C9' };
+    expect(cardOfIndex(listed, 'en')).toMatchObject({ icon, accent: '#22b8c9' });
+    expect(cardOfIndex(raw, 'en')).toMatchObject({ icon: null, accent: null });
+    expect(cardOfIndex({ ...raw, icon: { mime: 'image/webp', data: 'UklGRg==' }, accent: 'red' }, 'en')).toMatchObject({ icon: null, accent: null });
+    const manifest: Manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, hosts: [], permissions: [] };
+    expect(cardOfPackage({ manifest: { ...manifest, icon, accent: '#ff8800' }, locales: {} }, 'en', cardOfIndex(listed, 'en'))).toMatchObject({ icon, accent: '#ff8800' });
+    expect(cardOfPackage({ manifest, locales: {} }, 'en', cardOfIndex(listed, 'en'))).toMatchObject({ icon: null, accent: null });
+    expect(cardOfPackage({ manifest: { ...manifest, icon: 'icon.png', accent: 'red' }, locales: {} }, 'en')).toMatchObject({ icon: null, accent: null });
+  });
+
   it('of a package is its manifest’s, with the catalog’s category and picture only when given', () => {
     const manifest: Manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, hosts: ['api.example.com'], mediaHosts: ['cdn.example.com'], permissions: [], description: 'manifest.description', author: 'Example Author' };
     const locales = { en: { 'manifest.description': 'From home.' }, ru: { 'manifest.name': 'Полка' } };

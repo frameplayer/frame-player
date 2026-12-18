@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GLYPH } from '../generated/schema.js';
+import { accentOf, contrast, iconPath, MIN_CONTRAST, SHEET } from './icon.mjs';
 
 export const API = 1;
 export const PERMISSIONS = {
@@ -17,7 +18,7 @@ export const PERMISSIONS = {
   image: 'the module skathi:image',
   browser: 'app.openExternal',
 };
-const FIELDS = ['$schema', 'id', 'name', 'version', 'author', 'description', 'api', 'glyph', 'hosts', 'userHosts', 'mediaHosts', 'permissions', 'sections', 'settings'];
+const FIELDS = ['$schema', 'id', 'name', 'version', 'author', 'description', 'api', 'glyph', 'icon', 'accent', 'hosts', 'userHosts', 'mediaHosts', 'permissions', 'sections', 'settings'];
 const PRIVATE_TLD = new Set(['local', 'lan', 'internal', 'home', 'localhost', 'arpa', 'test', 'invalid', 'example']);
 // As `semver::Version::parse`: a numeric pre-release part has no leading zero, and no part is empty.
 const PRE = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
@@ -26,6 +27,8 @@ const U64_MAX = '18446744073709551615';
 const fitsU64 = (digits) => digits.length < U64_MAX.length || (digits.length === U64_MAX.length && digits <= U64_MAX);
 const SEMVER = new RegExp(`^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-${PRE}(\\.${PRE})*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$`);
 
+// Cut, not rounded: 2.996 is not yet 3.
+const hundredths = (n) => (Math.floor(n * 100) / 100).toFixed(2);
 const isText = (v) => typeof v === 'string';
 const isPlain = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -74,6 +77,14 @@ export function checkManifest(m, { dev = false } = {}) {
   text(m.description, '"description"', 300, false);
   if (m.glyph !== undefined && !(isText(m.glyph) && m.glyph.length <= GLYPH.max && new RegExp(GLYPH.pattern).test(m.glyph))) {
     bad('"glyph" must be the path data of a line drawing in a 24 by 24 box, beginning with M');
+  }
+  if (m.icon !== undefined && !iconPath(m.icon)) bad('"icon" must be the path of a PNG inside the plugin\'s folder, like "icon.png"');
+  if (m.accent !== undefined) {
+    const accent = accentOf(m.accent);
+    if (!accent) bad('"accent" must be a colour as # and six hex digits, like "#22b8c9"');
+    else if (contrast(accent, SHEET) < MIN_CONTRAST) {
+      warnings.push(`"accent" ${accent} is hard to see on the player's dark sheet: its contrast with ${SHEET} is ${hundredths(contrast(accent, SHEET))}, and the catalog asks for ${MIN_CONTRAST}`);
+    }
   }
   // `null` is not a missing field to the player, which reads the JSON as it is.
   const hostList = (field, many) => {

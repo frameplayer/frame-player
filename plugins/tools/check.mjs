@@ -20,14 +20,15 @@
 // scripts and none of their bunfig.toml. CI runs it on `pull_request`, with a token that can read and
 // nothing else, and no secrets.
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { afterEdit } from './approval.mjs';
-import { CARD, MAX_PACKAGE, cardOf, commentFor, entryProblems, manifestProblems, readPackage } from './catalog.mjs';
+import { CARD, MAX_PACKAGE, cardOf, commentFor, entryProblems, manifestProblems, pictureProblems, readPackage } from './catalog.mjs';
+import { MAX_ICON, iconOf } from './icon.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /**
@@ -298,6 +299,44 @@ function rebuilt(entry, kit, work) {
   return readPackage(readFileSync(join(out, file))).hash;
 }
 
+/** The picture of the entry at `path`, beside it: where it is, and its bytes or null. A problem is thrown. */
+const pictureAt = (path) => join(dirname(path), 'icons', `${basename(path, '.json')}.png`);
+function pictureOf(path) {
+  const at = pictureAt(path);
+  const stat = lstatSync(at, { throwIfNoEntry: false });
+  if (!stat) return null;
+  // Not a link, as an entry is not; and nothing larger than a package could have brought is read.
+  if (!stat.isFile()) throw new Error(`icons/${basename(at)} is not a regular file`);
+  if (stat.size > MAX_ICON) throw new Error(`icons/${basename(at)} is larger than ${MAX_ICON / 1024} KiB`);
+  return readFileSync(at);
+}
+
+/**
+ * What the change between `base` and the checkout asks to check: `entries`, each entry it adds or changes and
+ * each whose picture it touches, a picture taken away included; `strays`, what it leaves in `plugins/icons`
+ * that no entry there is the owner of.
+ */
+export function changedIn(root, base) {
+  // Every path the change names, whatever git would call it: with rename detection a renamed entry is
+  // an `R`, and a filter of `AM` passes it unchecked. NUL-separated: a name with a character outside
+  // ASCII is otherwise quoted, and the quoted name is in no folder.
+  const changed = git(['-C', root, 'diff', '-z', '--name-only', '--no-renames', `${base}...HEAD`, '--', 'plugins/*.json', 'plugins/icons']).split('\0').filter(Boolean);
+  const there = (p) => lstatSync(join(root, p), { throwIfNoEntry: false }) !== undefined;
+  const entries = new Set();
+  const strays = new Set();
+  for (const path of changed) {
+    const id = /^plugins\/(?:([^/]+)\.json|icons\/([^/]+)\.png)$/.exec(path)?.slice(1).find(Boolean);
+    if (id !== undefined) {
+      const entry = `plugins/${id}.json`;
+      const picture = `plugins/icons/${id}.png`;
+      if (there(entry)) entries.add(entry);
+      // Its entry was deleted, or never came.
+      else if (there(picture)) strays.add(picture);
+    } else if ((path === 'plugins/icons' || path.startsWith('plugins/icons/')) && there(path)) strays.add(path);
+  }
+  return { entries: [...entries].sort().map((p) => join(root, p)), strays: [...strays].sort() };
+}
+
 async function checkEntry(path, base, work, values) {
   const fileName = basename(path);
   const problems = [];
@@ -321,6 +360,11 @@ async function checkEntry(path, base, work, values) {
     }
   }
   if (problems.length) return { entry, was, problems, notes };
+  try {
+    problems.push(...pictureProblems(entry, pictureOf(path)));
+  } catch (e) {
+    problems.push(e.message);
+  }
   const approval = await approvalProblems(entry, was);
   problems.push(...approval.problems);
   notes.push(...approval.notes);
@@ -363,10 +407,11 @@ async function checkEntry(path, base, work, values) {
 
 /**
  * `--fill`: the entry's fields that are its package's — the version, the API, the hosts, the media hosts and
- * permissions, the size, the hash and the card's words — written from the package at `package`, so an
+ * permissions, the size, the hash and the card's words and look — written from the package at `package`, so an
  * author does not copy them by hand. What only a person can say (the summary, the category, what the
  * source is, the release's tag and commit) is left as it is. The published kit's copy also writes `kit`,
- * the commit that kit was published from, which the pull request's check rebuilds with.
+ * the commit that kit was published from, which the pull request's check rebuilds with. The icon itself is
+ * written beside the entry, `icons/<id>.png`, where a reviewer sees it.
  */
 async function fill(path) {
   const entry = JSON.parse(readFileSync(path, 'utf8'));
@@ -382,6 +427,12 @@ async function fill(path) {
   for (const key of CARD) {
     if (card[key] === undefined) delete out[key];
     else out[key] = card[key];
+  }
+  const picture = pictureAt(path);
+  if (out.icon === undefined) rmSync(picture, { force: true });
+  else {
+    mkdirSync(dirname(picture), { recursive: true });
+    writeFileSync(picture, iconOf(m.icon).bytes);
   }
   writeFileSync(path, `${JSON.stringify(out, null, 2)}\n`);
   console.log(`${path}: written from ${entry.package}`);
@@ -406,13 +457,12 @@ export async function run(args) {
   }
   if (values.changed && ownKit) throw new Error('--changed is the pull request\'s: it needs the player\'s repository');
   let paths = positionals;
+  let strays = [];
   const base = values.changed ?? null;
   if (base) {
-    // Every path that is there after the change, whatever git would call it: with rename detection a
-    // renamed entry is an `R` and a filter of `AM` passes it unchecked. Only a deletion is left out.
-    // NUL-separated: a name with a character outside ASCII is otherwise quoted, and the quoted name is in no folder.
-    const changed = git(['-C', repo, 'diff', '-z', '--name-only', '--no-renames', '--diff-filter=d', `${base}...HEAD`, '--', 'plugins/*.json']).split('\0').filter(Boolean);
-    paths = changed.filter((p) => dirname(p) === 'plugins').map((p) => join(repo, p));
+    const changed = changedIn(repo, base);
+    paths = changed.entries;
+    strays = changed.strays;
   }
   const work = mkdtempSync(join(tmpdir(), 'fp-catalog-'));
   const results = [];
@@ -421,6 +471,8 @@ export async function run(args) {
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+  // A picture no entry names is nobody's: the site does not publish it, and it is not left behind a delisted plugin.
+  for (const path of strays) results.push({ entry: { id: path, version: '' }, was: null, problems: ['a picture with no entry that names it: `plugins/icons/` holds `<id>.png` of listed plugins and nothing else'], notes: [] });
   const failed = results.some((r) => r.problems.length);
   const comment = [
     '<!-- plugin-catalog-check -->',
