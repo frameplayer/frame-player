@@ -265,8 +265,8 @@ describe('the way back', () => {
     apply(op(OP.remove, 4), el(8, 'fp-progress'));
     apply(op(OP.remove, 8), detail(9, 'River'));
     expect(turned).toHaveBeenCalledTimes(1);
-    apply(op(OP.remove, 9), list(5, 'a'));
-    apply(op(OP.remove, 5), detail(7, 'River'));
+    apply(op(OP.remove, 9), list(10, 'a'));
+    apply(op(OP.remove, 10), detail(12, 'River'));
     expect(turned).toHaveBeenCalledTimes(2);
   });
 
