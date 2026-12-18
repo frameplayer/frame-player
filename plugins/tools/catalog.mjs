@@ -374,11 +374,11 @@ export function manifestProblems(entry, manifest, files = {}) {
   if (!!manifest.userHosts !== entry.userHosts) out.push(`the package's userHosts is ${!!manifest.userHosts}, the entry's ${entry.userHosts}`);
   if (!same(permissions, entry.permissions)) out.push(`the package asks for ${JSON.stringify(permissions)}, the entry lists ${JSON.stringify(entry.permissions)}`);
   if (typeof manifest.glyph === 'string' && manifest.glyph !== '' && !validGlyph(manifest.glyph)) out.push('the player refuses the package: its glyph is not path data from a moveto with plain spaces, up to 2048 characters');
-  // As the player reads the two: an empty text is none, and a null is refused with every other value.
+  // The player reads a bad one as none; here its author hears of it.
   const said = (key) => manifest[key] !== undefined && manifest[key] !== '';
-  if (said('icon') && !iconOf(manifest.icon).bytes) out.push(`the player refuses the package: its icon ${iconOf(manifest.icon).problem}`);
+  if (said('icon') && !iconOf(manifest.icon).bytes) out.push(`the player would not draw the package's icon, which ${iconOf(manifest.icon).problem}`);
   const accent = accentOf(manifest.accent);
-  if (said('accent') && !accent) out.push('the player refuses the package: its accent is not `#` and six hex digits');
+  if (said('accent') && !accent) out.push('the player would draw no accent: the package has one that is not `#` and six hex digits');
   // The player takes such a package: a person may install what they like, and the catalog lists what can be seen.
   if (accent && contrast(accent, SHEET) < MIN_CONTRAST) out.push(`the accent ${accent} is hard to see on the player's sheet: its contrast with ${SHEET} is ${Math.floor(contrast(accent, SHEET) * 100) / 100}, under ${MIN_CONTRAST}`);
   // The card the player shows before anything is downloaded is these fields: they are the package's own.

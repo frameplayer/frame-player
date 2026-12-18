@@ -20,6 +20,7 @@
 // scripts and none of their bunfig.toml. CI runs it on `pull_request`, with a token that can read and
 // nothing else, and no secrets.
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -441,12 +442,15 @@ export function writePicture(picture, bytes) {
   if (beside && there && !there.isFile()) throw new Error(`${picture} is not a regular file`);
   if (!bytes) return rmSync(picture, { force: true });
   mkdirSync(folder, { recursive: true });
-  const part = `${picture}.${process.pid}.part`;
+  const part = `${picture}.${randomUUID()}.part`;
   try {
     writeFileSync(part, bytes, { flag: 'wx' });
     renameSync(part, picture);
   } catch (error) {
-    rmSync(part, { force: true });
+    // What went wrong is the error to show, also when the leftover cannot be removed.
+    try {
+      rmSync(part, { force: true });
+    } catch {}
     throw error;
   }
 }

@@ -278,10 +278,10 @@ test("the entry's icon and accent are the package's, and the picture beside it i
   assert.equal(said(entry(), looking, '`accent`').length, 1);
   assert.equal(said({ ...looked(), icon: sha(png(64)) }, looking, '`icon`').length, 1);
   assert.equal(said(looked(), manifest, '`icon`').length, 1);
-  // What the player refuses, with the package.
-  assert.equal(said(entry(), { ...manifest, icon: asData(png(128, 64)) }, 'its icon is 128 by 64').length, 1);
-  assert.equal(said(entry(), { ...manifest, icon: 'icon.png' }, 'refuses the package: its icon').length, 1);
-  assert.equal(said(entry(), { ...manifest, accent: 'teal' }, 'refuses the package: its accent').length, 1);
+  // What the player would not draw.
+  assert.equal(said(entry(), { ...manifest, icon: asData(png(128, 64)) }, 'icon, which is 128 by 64').length, 1);
+  assert.equal(said(entry(), { ...manifest, icon: 'icon.png' }, "would not draw the package's icon").length, 1);
+  assert.equal(said(entry(), { ...manifest, accent: 'teal' }, 'would draw no accent').length, 1);
   // A colour nobody sees on the player's sheet is not listed, though the player takes it.
   assert.equal(said({ ...entry(), accent: '#1a2b6d' }, { ...manifest, accent: '#1a2b6d' }, 'hard to see').length, 1);
 

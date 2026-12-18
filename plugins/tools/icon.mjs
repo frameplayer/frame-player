@@ -38,7 +38,7 @@ export function pngProblem(bytes) {
   }
 }
 
-/** A manifest's icon, `data:image/png;base64,…`: `{ bytes }`, or `{ problem }` where the player refuses it. */
+/** A manifest's icon, `data:image/png;base64,…`: `{ bytes }`, or `{ problem }` where the player draws none. */
 export function iconOf(value) {
   const base64 = typeof value === 'string' && value.startsWith(DATA) ? value.slice(DATA.length) : null;
   const bytes = base64 === null ? null : Buffer.from(base64, 'base64');
