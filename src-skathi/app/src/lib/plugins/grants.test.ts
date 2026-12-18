@@ -5,7 +5,7 @@ import VECTORS from '../../../../src/plugins/access-vectors.txt?raw';
 import { accessOf, choiceLists, grantsOf, hostPattern, originPattern, pinsOf, PURE_MODULES, sheetChoice } from './grants';
 import { consentLines, sameFile, switchLines } from './permissions';
 import { readHost, readManifest, ManifestError } from './manifest';
-import { reach } from './origin';
+import { playerLoads, scriptFetches } from './origin';
 import { PERMISSIONS, type PluginRecord } from './types';
 
 const manifest = (over: Record<string, unknown> = {}) =>
@@ -55,6 +55,24 @@ describe('the options an isolate is created with', () => {
     }
     expect(of('image').modules).toEqual([...PURE_MODULES, 'skathi:image']);
     for (const name of ['net', 'playback']) expect(of(name)).toEqual(grantsOf(record()));
+  });
+
+  it('say nothing of the hosts the player alone loads from', () => {
+    const over = { hosts: ['api.example.org'], mediaHosts: ['cdn.example.org', '*.example.net'], permissions: [{ name: 'net', optional: true }, { name: 'player.open' }] };
+    const given = record(over);
+    expect(grantsOf(given).net?.fetch).toEqual(['https://api.example.org/*']);
+    expect(playerLoads(accessOf(given), 'https://cdn.example.org/1.mp4')).toBe('media');
+    expect(scriptFetches(accessOf(given), 'https://cdn.example.org/1.mp4')).toBeNull();
+    // `net` withheld: the script has no fetch at all, and the player still loads from what is its own.
+    const withheld = record(over, { refused: ['net'] });
+    expect(grantsOf(withheld)).not.toHaveProperty('net');
+    expect(playerLoads(accessOf(withheld), 'https://a.example.net/1.ts')).toBe('media');
+    expect(playerLoads(accessOf(withheld), 'https://api.example.org/')).toBeNull();
+    // A plugin with no `net` in its manifest plays all the same.
+    const none = record({ mediaHosts: ['cdn.example.org'], permissions: perms('player.open') });
+    expect(grantsOf(none)).not.toHaveProperty('net');
+    expect(JSON.stringify(grantsOf(none))).not.toContain('cdn.example.org');
+    expect(playerLoads(accessOf(none), 'https://cdn.example.org/1.mp4')).toBe('media');
   });
 
   it('let a granted name lead to the addresses of the viewer’s network it was shown to, and pin what they accepted', () => {
@@ -162,8 +180,8 @@ describe('a host of a manifest', () => {
     expect(() => manifest(hosts)).toThrow(ManifestError);
     const dev: PluginRecord = { ...record(), dev: true, manifest: readManifest({ ...record().manifest, ...hosts }, true) };
     expect(grantsOf(dev).net?.fetch).toEqual(['http://localhost:47812/*']);
-    expect(reach(accessOf(dev), 'http://localhost:47812/art/1.jpg')).toBe('declared');
-    for (const other of ['https://localhost:47812/', 'http://localhost/', 'http://127.0.0.1:47812/']) expect(reach(accessOf(dev), other)).toBeNull();
+    expect(playerLoads(accessOf(dev), 'http://localhost:47812/art/1.jpg')).toBe('declared');
+    for (const other of ['https://localhost:47812/', 'http://localhost/', 'http://127.0.0.1:47812/']) expect(playerLoads(accessOf(dev), other)).toBeNull();
   });
 
   it('is not anything but text', () => {
@@ -227,6 +245,10 @@ describe('a hostile manifest', () => {
     ['a list like a list', { hosts: { 0: 'api.example.org', length: 1 } }],
     ['too many hosts', { hosts: Array.from({ length: 65 }, (_, i) => `h${i}.example.org`) }],
     ['a host that is everything', { hosts: ['*'] }],
+    ['media hosts that are not a list', { mediaHosts: 'video.example.org', permissions: perms('player.open') }],
+    ['too many media hosts', { mediaHosts: Array.from({ length: 17 }, (_, i) => `v${i}.example.org`), permissions: perms('player.open') }],
+    ['a media host that is no public name', { mediaHosts: ['nas.local'], permissions: perms('player.open') }],
+    ['media hosts with nothing to load for', { mediaHosts: ['video.example.org'], permissions: perms('toast') }],
     ['a permission nobody has', { permissions: perms('fs') }],
     ['a permission spelled another way', { permissions: perms('Net') }],
     ['permissions as names alone', { permissions: ['net'] }],
@@ -235,6 +257,13 @@ describe('a hostile manifest', () => {
   ])('%s is refused', (_, over) => {
     const base = { id: 'org.example.shelf', name: 'Shelf', version: '1', api: 1, hosts: [], permissions: [] };
     expect(() => readManifest(over === null || Array.isArray(over) ? over : { ...base, ...over })).toThrow(ManifestError);
+  });
+
+  it('takes media hosts with a film, a section or settings to load for, each once and in one spelling', () => {
+    expect(manifest({ mediaHosts: ['Video.Example.org:443', 'video.example.org'], permissions: perms('player.open') }).mediaHosts).toEqual(['video.example.org']);
+    expect(manifest({ mediaHosts: ['video.example.org'], sections: [{ id: 'a', title: 'A' }] }).mediaHosts).toHaveLength(1);
+    expect(manifest({ mediaHosts: ['video.example.org'], settings: true }).mediaHosts).toHaveLength(1);
+    expect(manifest({ mediaHosts: [] })).not.toHaveProperty('mediaHosts');
   });
 
   it('brings nothing over but the fields the player knows', () => {

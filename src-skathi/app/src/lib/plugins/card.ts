@@ -31,6 +31,8 @@ export interface PluginCard {
   glyph: string | null;
   category: Category | null;
   hosts: string[];
+  /** What the player alone loads from: films, subtitles, pictures. */
+  mediaHosts: string[];
   userHosts: boolean;
   /** The author's picture, `{mime, data}` as the host sent it; the component makes it a picture. */
   avatar: { mime: 'image/png' | 'image/webp'; data: string } | null;
@@ -42,6 +44,7 @@ export interface PluginCard {
 }
 
 const MAX_HOSTS = 64;
+const hostList = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((h) => text(h, 260)).filter(Boolean).slice(0, MAX_HOSTS);
 
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? cleanLine(v, max) : '');
 const glyphOf = (v: unknown): string | null => (validGlyph(v) ? v : null);
@@ -70,7 +73,8 @@ export function cardOfIndex(raw: unknown, locale: string): PluginCard | null {
     author: text(r.author, 80) || null,
     glyph: glyphOf(r.glyph),
     category: CATEGORIES.includes(r.category as Category) ? (r.category as Category) : null,
-    hosts: (Array.isArray(r.hosts) ? r.hosts : []).map((h) => text(h, 260)).filter(Boolean).slice(0, MAX_HOSTS),
+    hosts: hostList(r.hosts),
+    mediaHosts: hostList(r.mediaHosts),
     userHosts: r.userHosts === true,
     avatar: mime && typeof avatar?.data === 'string' && /^[A-Za-z0-9+/=]+$/.test(avatar.data) ? { mime, data: avatar.data } : null,
     release: typeof r.package === 'string' && typeof r.hash === 'string' && r.package && r.hash ? { package: r.package, hash: r.hash } : null,
@@ -92,6 +96,7 @@ export function cardOfPackage(pack: { manifest: Manifest; locales: Locales }, lo
     glyph: glyphOf(m.glyph),
     category: from?.category ?? null,
     hosts: [...m.hosts],
+    mediaHosts: [...(m.mediaHosts ?? [])],
     userHosts: m.userHosts === true,
     avatar: from?.avatar ?? null,
     release: null,

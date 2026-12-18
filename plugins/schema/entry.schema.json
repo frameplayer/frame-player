@@ -86,6 +86,12 @@
       "maxItems": 64,
       "items": { "type": "string", "minLength": 1, "maxLength": 260 }
     },
+    "mediaHosts": {
+      "description": "The hosts its plugin.json names for the player alone to load from (films, subtitles, pictures), exactly; absent when it names none. The check compares them with the package.",
+      "type": "array",
+      "maxItems": 16,
+      "items": { "type": "string", "minLength": 1, "maxLength": 260 }
+    },
     "userHosts": { "description": "Its plugin.json's `userHosts`.", "type": "boolean" },
     "permissions": {
       "description": "The permissions its plugin.json asks for, by name; the check compares them with the package.",

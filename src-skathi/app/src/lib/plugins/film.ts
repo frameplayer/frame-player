@@ -10,7 +10,7 @@
  *
  * Pure.
  */
-import { mayReach, originOf, type Access } from './origin';
+import { playerLoads, originOf, type Access } from './origin';
 import { pluginRef, referable, type FilmId, type FilmVariant, type TrackChoice } from './sources';
 import type { ServiceRecord } from './resume-decision';
 
@@ -126,7 +126,7 @@ function subtitleFiles(v: unknown, access: Access): SubtitleFile[] {
   return files.map((file) => {
     const o = asObject(file);
     const at = typeof o.url === 'string' && o.url.length <= MAX_URL ? o.url.trim() : fail('a subtitle file needs an address');
-    if (!mayReach(access, at)) fail('a subtitle file is not at an address this plugin may reach');
+    if (!playerLoads(access, at)) fail('a subtitle file is not at an address this plugin may reach');
     return { url: new URL(at).href, title: cleanLine(o.title, 200), lang: cleanLine(o.lang, 35) };
   });
 }
@@ -231,7 +231,7 @@ export function readOpen(args: unknown, access: Access, fallbackTitle: string): 
   const source = name(a.source, 'the source');
   const group = name(a.group, 'the group');
   const url = typeof a.url === 'string' && a.url.length <= MAX_URL ? a.url.trim() : fail('the film needs an address');
-  if (!mayReach(access, url)) fail('the film is not at an address this plugin may reach');
+  if (!playerLoads(access, url)) fail('the film is not at an address this plugin may reach');
   const headers: Record<string, string> = {};
   const given = Object.entries(asObject(a.headers));
   if (given.length > MAX_HEADERS) fail(`no more than ${MAX_HEADERS} headers`);
@@ -285,11 +285,11 @@ export function mpvAddress(url: string, pins: Readonly<Record<string, readonly s
 }
 
 /**
- * The addresses besides its own that a film may be sent on to: what the plugin declared by name, and
- * what the viewer granted. The names under a wildcard are not known before they are asked for.
+ * The addresses besides its own that a film may be sent on to: what the plugin declared by name
+ * (for the player alone, too), and what the viewer granted. The names under a wildcard are not known before they are asked for.
  */
 export function addressesOf(access: Access): string[] {
-  const declared = access.hosts.filter((host) => !host.includes('*')).map((host) => (host.startsWith('http://') ? host : `https://${host}`));
+  const declared = [...new Set([...access.hosts, ...(access.media ?? [])])].filter((host) => !host.includes('*')).map((host) => (host.startsWith('http://') ? host : `https://${host}`));
   return [...declared, ...access.origins].map((origin) => `${origin}/`);
 }
 

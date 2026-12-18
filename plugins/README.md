@@ -57,7 +57,7 @@ Not listed, whatever the code is like:
 
    Most of an entry is its package's: `fp-plugin catalog fill plugins/<id>.json`, run from the
    plugin's own folder so that it is the kit the release was packed with (`bunx fp-plugin catalog fill
-   <path to the entry>`), writes the kit's commit (`kit`), the version, the API, the hosts, the permissions, the size, the hash, and the words the player shows
+   <path to the entry>`), writes the kit's commit (`kit`), the version, the API, the hosts (`hosts` and `mediaHosts`), the permissions, the size, the hash, and the words the player shows
    before anything is downloaded — the name and description in each of the package's languages, the
    author and the glyph — from the release at `package`. You write the rest: the summary, the
    category, what the source is, the repository, the tag and the commit.
@@ -76,7 +76,7 @@ player's runs for it. For each entry added or changed it
   update, that the author is one of the entry's listed `maintainers` (anyone else's update fails, and
   a maintainer of the player decides);
 - downloads the package (HTTPS at every hop, at most 16 MiB) and compares its size, the hash of its
-  files, and its `plugin.json` (id, version, API, hosts, permissions, and the name, description, author
+  files, and its `plugin.json` (id, version, API, hosts, media hosts, permissions, and the name, description, author
   and glyph in every language of the package) with the entry; an update must be a later version;
 - clones the repository at `commit`, checks that `tag` points there and that `folder` is inside it, installs the dependencies
   (every kind `package.json` lists, optional and peer ones included)
@@ -84,8 +84,9 @@ player's runs for it. For each entry added or changed it
   `bunfig.toml` (a plugin with dependencies and no `bun.lock` fails here; another package manager's
   lockfile is not read), rebuilds the package with the plugin kit at the entry's `kit` commit and asks
   for the same hash;
-- writes one comment on the pull request: the permissions in the words the player will use, the hosts,
-  and, for an update, what changed since the listed version with a link to the diff.
+- writes one comment on the pull request: the permissions in the words the player will use, the hosts, those
+  the player may load from (`mediaHosts`, which gives its code no access), and, for an update, what changed since the listed version with a
+  link to the diff.
 
 Taking `plugin-approved` off the issue before the merge makes the check fail again: `plugins-approval.yml`
 re-runs it, and fails where it cannot. Once the re-run has started the check is pending and the merge
@@ -97,7 +98,8 @@ label off is the one who would merge, and does not merge before the check has an
 
 The check is not the review. A maintainer of the player reads the code at `commit` — the diff from
 the listed commit for an update — and holds it to the issue: the source is what it said, the hosts are
-the ones that source needs, every permission is used for what its reason says. A reviewer turns down
+the ones that source needs, one that serves only video and pictures is in `mediaHosts` rather than
+`hosts`, every permission is used for what its reason says. A reviewer turns down
 code they cannot follow, a host nobody explained, a permission the plugin does not need, and a
 `summary` or `content` that promises more than the code does.
 
@@ -109,7 +111,7 @@ new version:
 1. make the release as in step 3 above;
 2. change the entry's `package`, `tag` and `commit`, then run
    `fp-plugin catalog fill plugins/<id>.json`: it writes again everything the package
-   decides — the version, the API, the hosts, the permissions, the size, the hash, and the name,
+   decides — the version, the API, the hosts and media hosts, the permissions, the size, the hash, and the name,
    description, author and glyph in each of the package's languages — so a release that changed its
    words does not leave the old ones in the entry;
 3. open a pull request from one of the entry's `maintainers`. No new issue is needed.
@@ -141,7 +143,7 @@ document, and it will never be used for a dispute about content.
 
 **Install in Frame Player** opens `frameplayer2://plugin/install?catalog=<id>`. The player's first
 question already shows the plugin's card — its name, description, author with a picture, glyph,
-category, version and the servers it reaches — and all of it comes from the signed index: the words
+category, version, the servers it reaches and those the player may load from — and all of it comes from the signed index: the words
 are the package's own (the check holds the entry to them), and the author's picture is the repository
 owner's, fetched from GitHub once per site build, made a 96 px WebP of at most 64 KiB and published
 beside the index with its hash in it. Before the viewer presses, the player asks nothing of GitHub, the

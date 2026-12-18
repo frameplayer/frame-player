@@ -369,6 +369,7 @@ export function manifestProblems(entry, manifest, files = {}) {
   if (manifest.version !== entry.version) out.push(`the package is version ${manifest.version}, the entry ${entry.version}`);
   if ((manifest.api ?? 1) !== entry.api) out.push(`the package is for API ${manifest.api}, the entry says ${entry.api}`);
   if (!same(manifest.hosts ?? [], entry.hosts)) out.push(`the package's hosts are ${JSON.stringify(manifest.hosts ?? [])}, the entry's ${JSON.stringify(entry.hosts)}`);
+  if (!same(manifest.mediaHosts ?? [], entry.mediaHosts ?? [])) out.push(`the package's mediaHosts are ${JSON.stringify(manifest.mediaHosts ?? [])}, the entry's ${JSON.stringify(entry.mediaHosts ?? [])}`);
   if (!!manifest.userHosts !== entry.userHosts) out.push(`the package's userHosts is ${!!manifest.userHosts}, the entry's ${entry.userHosts}`);
   if (!same(permissions, entry.permissions)) out.push(`the package asks for ${JSON.stringify(permissions)}, the entry lists ${JSON.stringify(entry.permissions)}`);
   if (typeof manifest.glyph === 'string' && manifest.glyph !== '' && !validGlyph(manifest.glyph)) out.push('the player refuses the package: its glyph is not path data from a moveto with plain spaces, up to 2048 characters');
@@ -485,17 +486,18 @@ const sentence = (s) => String(s).replace(/[\r\n]+/g, ' ').replace(/[\\<>[\]*_~|
 
 /** What changes for viewers between the listed entry (`was`, or null for a new one) and the proposed one. */
 export function entryChange(was, now) {
-  if (!was) return { added: { hosts: now.hosts, permissions: now.permissions }, removed: { hosts: [], permissions: [] }, userHosts: now.userHosts };
+  const media = (e) => e?.mediaHosts ?? [];
+  if (!was) return { added: { hosts: now.hosts, mediaHosts: media(now), permissions: now.permissions }, removed: { hosts: [], mediaHosts: [], permissions: [] }, userHosts: now.userHosts };
   const minus = (a, b) => a.filter((x) => !b.includes(x));
   return {
-    added: { hosts: minus(now.hosts, was.hosts), permissions: minus(now.permissions, was.permissions) },
-    removed: { hosts: minus(was.hosts, now.hosts), permissions: minus(was.permissions, now.permissions) },
+    added: { hosts: minus(now.hosts, was.hosts), mediaHosts: minus(media(now), media(was)), permissions: minus(now.permissions, was.permissions) },
+    removed: { hosts: minus(was.hosts, now.hosts), mediaHosts: minus(media(was), media(now)), permissions: minus(was.permissions, now.permissions) },
     userHosts: now.userHosts && !was.userHosts,
   };
 }
 
 /** An object whose lists the comment's details read are lists. */
-const shaped = (e) => !!e && typeof e === 'object' && !Array.isArray(e) && ['maintainers', 'hosts', 'permissions'].every((k) => Array.isArray(e[k]));
+const shaped = (e) => !!e && typeof e === 'object' && !Array.isArray(e) && ['maintainers', 'hosts', 'permissions'].every((k) => Array.isArray(e[k])) && (e.mediaHosts === undefined || Array.isArray(e.mediaHosts));
 
 /** The pull request's comment for one entry, in Markdown. `text` is GitHub's: everything from the entry is code-quoted. */
 export function commentFor({ entry, was, problems, notes }) {
@@ -511,13 +513,16 @@ export function commentFor({ entry, was, problems, notes }) {
   for (const p of entry.permissions) lines.push(`- ${typeof p === 'string' && Object.hasOwn(PERMISSION_WORDS, p) ? PERMISSION_WORDS[p] : 'Unknown'} (${code(p)})`);
   if (entry.userHosts) lines.push('- Connects to an address the viewer gives it, their home network included (each asked about separately)');
   lines.push(`- Hosts: ${list(entry.hosts)}`);
+  if (entry.mediaHosts?.length) lines.push(`- Plays video and shows pictures from (for the player; gives its code no access): ${list(entry.mediaHosts)}`);
   const change = entryChange(was, entry);
   if (was) {
     lines.push('', `**Against the listed ${code(was.version)}:**`, '');
     lines.push(`- Hosts added: ${list(change.added.hosts)}; removed: ${list(change.removed.hosts)}`);
+    if (change.added.mediaHosts.length || change.removed.mediaHosts.length) lines.push(`- Media hosts added: ${list(change.added.mediaHosts)}; removed: ${list(change.removed.mediaHosts)}`);
     lines.push(`- Permissions added: ${list(change.added.permissions)}; removed: ${list(change.removed.permissions)}`);
     if (change.userHosts) lines.push('- ⚠️ Now asks for addresses the viewer gives');
-    if (change.added.hosts.length || change.added.permissions.length || change.userHosts) lines.push('- ⚠️ It asks for more than the listed version: read the whole difference.');
+    // A host its code could fetch from before is no wider as one the player alone loads from.
+    if (change.added.hosts.length || change.added.mediaHosts.some((h) => !was.hosts.includes(h)) || change.added.permissions.length || change.userHosts) lines.push('- ⚠️ It asks for more than the listed version: read the whole difference.');
     if (was.repository === entry.repository && typeof was.tag === 'string' && typeof entry.tag === 'string') lines.push(`- The source between the two: ${entry.repository}/compare/${encodeURIComponent(was.tag)}...${encodeURIComponent(entry.tag)}`);
   }
   return lines.join('\n');

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as esbuild from 'esbuild';
+import { checkManifest } from '../lib/manifest.mjs';
 import { page } from './run.mjs';
 import { pack } from './hostile/pack.mjs';
 
@@ -58,4 +60,25 @@ test('the hostile plugin loads, packs, and its batches are stopped by the player
   churned.commit();
   assert.deepEqual([churned.dropped.size, churned.root.kids[0].kids.length], [0, 400]);
   assert.equal({}.x, undefined, 'a prop called __proto__ is a prop');
+});
+
+// The page's own reading of the manifest and the grants it makes of it: what the isolate would be created with.
+test('the host only the player loads from is in none of the hostile plugin’s grants', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('hostile/plugin.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.mediaHosts, ['video.example.com']);
+  assert.ok(!checkManifest(manifest).errors.some((e) => /media/.test(e)));
+  assert.match(source, /fetch \$\{address\}/);
+  assert.ok(source.includes("'https://video.example.com/'"), 'it tries');
+  const out = await esbuild.build({
+    stdin: { contents: "export * from './grants'; export * from './manifest'; export * from './origin';", resolveDir: fileURLToPath(new URL('../../app/src/lib/plugins', import.meta.url)), loader: 'ts' },
+    bundle: true, write: false, format: 'esm', platform: 'neutral', tsconfigRaw: '{}', target: 'esnext',
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'fp-hostile-'));
+  writeFileSync(join(dir, 'page.mjs'), out.outputFiles[0].contents);
+  const { accessOf, grantsOf, playerLoads, readManifest, scriptFetches } = await import(pathToFileURL(join(dir, 'page.mjs')).href).finally(() => rmSync(dir, { recursive: true, force: true }));
+  const record = { manifest: readManifest(manifest), locales: {}, hash: 'h', approved: true, on: true, level: 'vm', origins: [] };
+  assert.deepEqual(grantsOf(record).net.fetch, ['https://films.example.com/*']);
+  assert.ok(!JSON.stringify(grantsOf(record)).includes('video.example.com'));
+  const film = 'https://video.example.com/film.mp4';
+  assert.deepEqual([playerLoads(accessOf(record), film), scriptFetches(accessOf(record), film)], ['media', null]);
 });

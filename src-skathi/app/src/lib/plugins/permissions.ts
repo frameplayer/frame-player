@@ -20,6 +20,8 @@ export type LineId =
   | 'hosts'
   | 'hosts_wide'
   | 'user_hosts'
+  | 'media'
+  | 'media_wide'
   | 'secrets'
   | 'playback'
   | 'open'
@@ -41,7 +43,10 @@ export interface ConsentLine {
   reason: string | null;
 }
 
-/** The permission a line is about, where there is one: three lines can be of `net`. */
+/**
+ * The permission a line is about, where there is one: three lines can be of `net`. The media hosts are of none:
+ * they are the player's own requests, and stay when `net` is withheld, so no switch takes them.
+ */
 export const LINE_PERMISSION: Partial<Record<LineId, Permission>> = {
   hosts: 'net', hosts_wide: 'net', user_hosts: 'net', secrets: 'secrets', playback: 'playback', open: 'player.open',
   catalog: 'catalog.open', storage: 'storage', synced: 'storage.synced', toast: 'toast', image: 'image', browser: 'browser',
@@ -92,6 +97,11 @@ export function consentLines(manifest: Manifest): ConsentLine[] {
   if (wide.length) add('hosts_wide', 'high', 'network', 'net', wide);
   if (single.length) add('hosts', single.length > MANY_HOSTS ? 'high' : 'ordinary', 'network', 'net', single);
   if (manifest.userHosts) add('user_hosts', 'sensitive', 'network', 'net');
+  const media = manifest.mediaHosts ?? [];
+  const mediaWide = media.filter((h) => h.startsWith('*.'));
+  const mediaSingle = media.filter((h) => !h.startsWith('*.'));
+  if (mediaWide.length) add('media_wide', 'high', 'network', null, mediaWide);
+  if (mediaSingle.length) add('media', mediaSingle.length > MANY_HOSTS ? 'high' : 'ordinary', 'network', null, mediaSingle);
   if (has(manifest, 'secrets')) add('secrets', 'sensitive', 'data', 'secrets');
   if (has(manifest, 'playback')) add('playback', 'sensitive', 'data', 'playback');
   if (has(manifest, 'player.open')) add('open', 'ordinary', 'player', 'player.open');
@@ -106,7 +116,7 @@ export function consentLines(manifest: Manifest): ConsentLine[] {
 }
 
 /** Whether it reaches no server at all. */
-export const offline = (manifest: Manifest): boolean => manifest.hosts.length === 0 && !manifest.userHosts;
+export const offline = (manifest: Manifest): boolean => manifest.hosts.length === 0 && !manifest.userHosts && !manifest.mediaHosts?.length;
 
 export interface ConsentChange {
   /** Asked for the first time, or wider than it was; `hosts` are the new ones alone. */
@@ -120,29 +130,37 @@ export interface ConsentChange {
 /**
  * What an update asks for against what the viewer agreed to. A permission the viewer withholds
  * (`refused`) was never agreed to: an update that cannot do without it asks for it anew.
+ *
+ * A host the script may fetch from is wider than one the player alone loads from: one that moved from
+ * `hosts` to `mediaHosts` is not new, and one that moved the other way is. The first only where `net` was
+ * given: without it the viewer had agreed to nothing of that host.
  */
 export function consentChange(old: Manifest, now: Manifest, refused: readonly Permission[] = []): ConsentChange {
   const was = asGranted({ manifest: old, refused: refused.filter((name) => now.permissions.some((p) => p.name === name && !p.optional)) });
   const before = consentLines(was);
   const after = consentLines(now);
   const change: ConsentChange = { added: [], removed: [], same: [] };
+  const oldMedia = [...(old.mediaHosts ?? []), ...(has(old, 'net') && !refused.includes('net') ? old.hosts : [])];
+  const nowMedia = [...(now.mediaHosts ?? []), ...now.hosts];
+  const agreedTo = (line: ConsentLine, host: string) => covered(isMedia(line) ? oldMedia : was.hosts, host);
   const put = (to: ConsentLine[], line: ConsentLine, hosts: string[]) => hosts.length && to.push({ ...line, hosts });
   // Hosts are compared one by one and not by their line: a wildcard that became one of its names is
   // another line, and no new host.
   for (const line of after) {
     if (isHosts(line)) {
-      put(change.added, line, line.hosts.filter((h) => !covered(was.hosts, h)));
-      put(change.same, line, line.hosts.filter((h) => covered(was.hosts, h)));
+      put(change.added, line, line.hosts.filter((h) => !agreedTo(line, h)));
+      put(change.same, line, line.hosts.filter((h) => agreedTo(line, h)));
     } else (before.some((l) => l.id === line.id) ? change.same : change.added).push(line);
   }
   for (const line of before) {
-    if (isHosts(line)) put(change.removed, line, line.hosts.filter((h) => !covered(now.hosts, h)));
+    if (isHosts(line)) put(change.removed, line, line.hosts.filter((h) => !covered(isMedia(line) ? nowMedia : now.hosts, h)));
     else if (!after.some((l) => l.id === line.id)) change.removed.push(line);
   }
   return change;
 }
 
-const isHosts = (line: ConsentLine): boolean => line.id === 'hosts' || line.id === 'hosts_wide';
+const isMedia = (line: ConsentLine): boolean => line.id === 'media' || line.id === 'media_wide';
+const isHosts = (line: ConsentLine): boolean => line.id === 'hosts' || line.id === 'hosts_wide' || isMedia(line);
 
 /** Whether a list of hosts already allows this one. */
 export function covered(hosts: readonly string[], host: string): boolean {

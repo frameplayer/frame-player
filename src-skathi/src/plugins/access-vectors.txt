@@ -1,15 +1,17 @@
 # What a plugin may reach: the cases both implementations are held to.
 #
-#   the host   src-skathi/src/plugins/access.rs        Access::check
-#   the page   src-skathi/app/src/lib/plugins/origin.ts reach
+#   the host   src-skathi/src/plugins/access.rs        Access::player_may_load, script_may_fetch
+#   the page   src-skathi/app/src/lib/plugins/origin.ts playerLoads, scriptFetches
 #
-# The host answers for a plugin's own requests; the page for a picture it draws and a stream it
-# hands to mpv. A case added here fails on whichever side does not already agree.
+# Each case is asked of both questions. `declared` and `granted` are yes to both; `media` is yes to what
+# the player may load (a film, what it names, a picture) and no to what the script may fetch; `refused`
+# is no to both. A case added here fails on whichever side does not already agree.
 #
-# `hosts`: a manifest's list. `origins`: what the viewer granted, in the spelling a grant is kept in.
-# Then one case a line: the answer (`declared`, `granted`, `refused`) and the address.
+# `hosts`, `mediaHosts`: a manifest's lists. `origins`: what the viewer granted, in the spelling a grant
+# is kept in. Then one case a line: the answer and the address.
 
-hosts api.example.com *.cdn.example.com media.example.org:8443
+hosts api.example.com *.cdn.example.com media.example.org:8443 both.example.com
+mediaHosts video.example.com *.segments.example.net subs.example.org:8443 both.example.com *.example.com:9443
 origins http://192.168.1.20:8420 https://home.example.net:443 http://[fd00::1]:8420
 
 declared https://api.example.com/v1/items?x=1
@@ -52,3 +54,24 @@ refused file:///etc/hosts
 refused blob:https://api.example.com/1
 refused data:text/plain,hello
 refused javascript:alert(1)
+
+# The player's alone.
+media https://video.example.com/films/1.m3u8?sig=x
+media https://VIDEO.example.com:443/
+media https://eu-1.segments.example.net/1.ts
+media https://a.b.segments.example.net/1.ts
+media https://subs.example.org:8443/en.vtt
+media https://api.example.com:9443/
+# In both lists: the script's as well.
+declared https://both.example.com/1.mkv
+# A media host is held to the same shape: HTTPS, its own port, its own name.
+refused http://video.example.com/1.mkv
+refused https://video.example.com:8443/1.mkv
+refused https://segments.example.net/1.ts
+refused https://evilsegments.example.net/1.ts
+refused https://subs.example.org/en.vtt
+refused https://video.example.com.evil.test/
+refused https://cdn.video.example.com/
+refused https://user:pw@video.example.com/
+refused ftp://video.example.com/
+refused http://both.example.com/

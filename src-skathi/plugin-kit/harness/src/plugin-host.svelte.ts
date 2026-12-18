@@ -1,11 +1,12 @@
 import { isolator, IsolateLevel, type Isolate } from 'skathi:isolator';
-import { mayReach, originOf } from '$lib/plugins/origin';
+import { originOf, playerLoads } from '$lib/plugins/origin';
 import { mountSurface, type MountedSurface } from '$lib/plugins/ui/mount';
 
 interface Manifest {
   id: string;
   name: string;
   hosts?: string[];
+  mediaHosts?: string[];
   permissions: { name: string }[];
 }
 
@@ -35,6 +36,8 @@ class Harness {
   #last = 0;
   /** Of the manifest. */
   #hosts: string[] = [];
+  /** Its `mediaHosts`: for its pictures here, and in no `fetch` grant. */
+  #media: string[] = [];
   #start: { from: string; level: keyof typeof LEVELS; target: Target; locale: string } | null = null;
   /** Of `stop`: a start it overtook goes no further, and what it made is ended. */
   #generation = 0;
@@ -63,6 +66,7 @@ class Harness {
     lap('fetched');
     if (stale()) return times;
     this.#hosts = manifest.hosts ?? [];
+    this.#media = manifest.mediaHosts ?? [];
     const hosts = [...this.#hosts, ...this.granted];
     const isolate = await isolator.create({
       level: LEVELS[level],
@@ -151,7 +155,7 @@ class Harness {
           this.posted.push({ at: performance.now(), e: event.e });
           this.#isolate?.postMessage(event);
         },
-        allowedImage: (url) => /^https?:\/\/localhost[:/]/.test(url) || mayReach({ hosts: this.#hosts, origins: this.granted }, url),
+        allowedImage: (url) => /^https?:\/\/localhost[:/]/.test(url) || playerLoads({ hosts: this.#hosts, media: this.#media, origins: this.granted }, url) !== null,
         onstop: (fault, detail) => this.errors.push({ message: `${fault}: ${detail}`, stack: '', fatal: true }),
       }),
     );

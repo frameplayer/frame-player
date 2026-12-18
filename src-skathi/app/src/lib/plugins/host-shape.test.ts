@@ -23,6 +23,11 @@ it('reads the host’s record as the page’s, its words and what the viewer wit
   expect(grantsOf(record).modules).toContain('native:pluginapi');
 });
 
+it('carries the media hosts, and a host that sends none leaves none', () => {
+  expect(recordOf(info({ mediaHosts: ['cdn.example.org'] })).manifest.mediaHosts).toEqual(['cdn.example.org']);
+  expect(recordOf(info()).manifest).not.toHaveProperty('mediaHosts');
+});
+
 it('says what is wrong with a folder that is no plugin, and which is a developer’s', () => {
   expect(recordOf(info({ error: 'no plugin.json', permissions: [], sections: [] })).problem).toBe('no plugin.json');
   expect(recordOf(info({ source: { kind: 'dev', path: '/work/shelf' } }))).toMatchObject({ dev: true, from: '/work/shelf' });

@@ -4,7 +4,7 @@
 builds it, and its module runs in the test's process as it runs in its isolate; what it draws is read into a tree of
 nodes the test looks through and presses. The player around it is pretended: its stores and the keychain are kept in
 memory, the films it is asked to play are kept in a list, and the network is a `fetch` the test gives, reached only at
-the hosts the plugin may reach.
+`hosts` of `plugin.json` and the addresses the test allows; one to a host of `mediaHosts` alone is refused, as in the player.
 
 It tests the plugin, not the player: nothing is drawn or laid out, and the player's own checks of each prop are not
 made. `fp-plugin validate` and a run in the player are still the last word.

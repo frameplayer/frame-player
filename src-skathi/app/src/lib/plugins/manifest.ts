@@ -13,6 +13,7 @@ import { validGlyph } from './ui/schema';
 
 export const PLUGIN_API = 1;
 const MAX_HOSTS = 64;
+const MAX_MEDIA_HOSTS = 16;
 const MAX_SECTIONS = 4;
 
 const ID = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/;
@@ -36,7 +37,7 @@ const line = (v: unknown, max: number): string =>
 const badPort = (port: string | undefined): boolean => port !== undefined && (Number(port) < 1 || Number(port) > 65535);
 
 /**
- * One entry of `hosts`, in the one spelling it is kept in; throws for anything that is not a public name.
+ * One entry of `hosts` or `mediaHosts`, in the one spelling it is kept in; throws for anything that is not a public name.
  * `dev`: the plugin runs from its author's folder, whose own server is `http://localhost:8080`.
  */
 export function readHost(raw: unknown, dev = false): string {
@@ -85,12 +86,17 @@ export function readManifest(raw: unknown, dev = false): Manifest {
   if (m.api !== PLUGIN_API) fail('it is made for another version of the player');
   const hosts = Array.isArray(m.hosts) ? [...new Set(m.hosts.map((h) => readHost(h, dev)))] : m.hosts === undefined ? [] : fail('hosts is a list');
   if (hosts.length > MAX_HOSTS) fail(`it names more than ${MAX_HOSTS} hosts`);
+  const media = Array.isArray(m.mediaHosts) ? [...new Set(m.mediaHosts.map((h) => readHost(h, dev)))] : m.mediaHosts === undefined ? [] : fail('mediaHosts is a list');
+  if (media.length > MAX_MEDIA_HOSTS) fail(`it names more than ${MAX_MEDIA_HOSTS} media hosts`);
   const sections = (Array.isArray(m.sections) ? m.sections : []).map((s: unknown) => {
     const e = s && typeof s === 'object' ? (s as Record<string, unknown>) : fail('a section is { id, title }');
     const sid = typeof e.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,31}$/i.test(e.id) ? e.id : fail('a section has an id');
     return { id: sid, title: line(e.title, 60) || sid, ...(e.search === true ? { search: true } : {}) };
   });
   if (sections.length > MAX_SECTIONS || new Set(sections.map((s) => s.id)).size !== sections.length) fail(`it has up to ${MAX_SECTIONS} sections, each with its own id`);
+  const permissions = readPermissions(m.permissions ?? []);
+  // The player loads for a film or for an interface: a plugin with neither has nothing to load from them.
+  if (media.length && !permissions.some((p) => p.name === 'player.open') && !sections.length && m.settings !== true) fail('mediaHosts go with the permission "player.open", a section or settings');
   // The host's rule (`valid_glyph`), which an `fp-button`'s `glyph` is held to as well.
   const glyph = validGlyph(m.glyph) ? m.glyph : '';
   const author = line(m.author, 80);
@@ -103,8 +109,9 @@ export function readManifest(raw: unknown, dev = false): Manifest {
     ...(description ? { description } : {}),
     api: PLUGIN_API,
     hosts,
+    ...(media.length ? { mediaHosts: media } : {}),
     ...(m.userHosts === true ? { userHosts: true } : {}),
-    permissions: readPermissions(m.permissions ?? []),
+    permissions,
     ...(sections.length ? { sections } : {}),
     ...(m.settings === true ? { settings: true } : {}),
     ...(glyph ? { glyph } : {}),

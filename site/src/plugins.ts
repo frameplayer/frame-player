@@ -42,6 +42,7 @@ const ENTRY = z
     size: z.number().int().positive(),
     hash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
     hosts: z.array(z.string()),
+    mediaHosts: z.array(z.string()).optional(),
     userHosts: z.boolean(),
     names: z.record(z.string(), z.string()).optional(),
     description: z.record(z.string(), z.string()).optional(),
@@ -109,7 +110,7 @@ export const authorOf = (p: Entry): string => p.author ?? new URL(p.repository).
 
 export type Group = 'network' | 'data' | 'player'
 export type LineId =
-  | 'hosts' | 'hostsWide' | 'userHosts' | 'secrets' | 'playback' | 'storage' | 'synced'
+  | 'hosts' | 'hostsWide' | 'userHosts' | 'media' | 'mediaWide' | 'secrets' | 'playback' | 'storage' | 'synced'
   | 'open' | 'catalog' | 'browser' | 'toast' | 'image'
 
 export interface Line {
@@ -120,7 +121,7 @@ export interface Line {
 }
 
 const GROUPS: [Group, LineId[]][] = [
-  ['network', ['hostsWide', 'userHosts', 'hosts']],
+  ['network', ['hostsWide', 'mediaWide', 'userHosts', 'hosts', 'media']],
   ['data', ['secrets', 'playback', 'storage', 'synced']],
   ['player', ['open', 'catalog', 'browser', 'toast', 'image']],
 ]
@@ -133,9 +134,13 @@ const PERMISSION: Partial<Record<LineId, Entry['permissions'][number]>> = {
 export function consentOf(p: Entry): { group: Group; lines: Line[] }[] {
   const wide = p.hosts.filter((h) => h.startsWith('*.'))
   const single = p.hosts.filter((h) => !h.startsWith('*.'))
+  const mediaWide = (p.mediaHosts ?? []).filter((h) => h.startsWith('*.'))
+  const media = (p.mediaHosts ?? []).filter((h) => !h.startsWith('*.'))
   const line = (id: LineId): Line | undefined => {
     if (id === 'hostsWide') return wide.length > 0 ? { id, mark: true, hosts: wide } : undefined
     if (id === 'hosts') return single.length > 0 ? { id, mark: single.length > 12, hosts: single } : undefined
+    if (id === 'mediaWide') return mediaWide.length > 0 ? { id, mark: true, hosts: mediaWide } : undefined
+    if (id === 'media') return media.length > 0 ? { id, mark: media.length > 12, hosts: media } : undefined
     if (id === 'userHosts') return p.userHosts ? { id, mark: true, hosts: [] } : undefined
     return p.permissions.includes(PERMISSION[id]!) ? { id, mark: id === 'secrets' || id === 'playback', hosts: [] } : undefined
   }

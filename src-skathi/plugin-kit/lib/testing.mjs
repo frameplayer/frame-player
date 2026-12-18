@@ -39,7 +39,7 @@ function stringsOf(locales, locale) {
   return out;
 }
 
-/** Whether the manifest's hosts, or an address the viewer allowed, take this address. */
+/** Whether the plugin's own `fetch` takes this address: the manifest's hosts, or an address the viewer allowed; never `mediaHosts`. */
 function reachable(url, manifest, origins) {
   let at;
   try {
@@ -317,7 +317,7 @@ export async function startPlugin(options = {}) {
   const fetching = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (!declared.has('net') || !reachable(url, manifest, allowed)) {
-      throw new TypeError(`the player refuses ${url}: not a host of plugin.json, nor an address the viewer allowed`);
+      throw new TypeError(`the player refuses ${url}: not in "hosts" of plugin.json, nor an address the viewer allowed ("mediaHosts" are for the player to load from, not for fetch)`);
     }
     if (!net) throw new Error(`a request to ${url}, and the test gave no \`fetch\` to answer it`);
     // The plugin's partition keeps cookies, as a browser does: a simple jar by host, names and values only.

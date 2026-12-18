@@ -245,7 +245,7 @@ test("the card is the package's own words, in its languages", () => {
 test('a reviewer is told what is new against the listed version', () => {
   const was = entry();
   const now = { ...entry(), version: '1.3.0', tag: 'v1.3.0', hosts: ['api.example.com', 'cdn.example.com'], permissions: ['net'] };
-  assert.deepEqual(entryChange(was, now), { added: { hosts: ['cdn.example.com'], permissions: [] }, removed: { hosts: [], permissions: ['storage'] }, userHosts: false });
+  assert.deepEqual(entryChange(was, now), { added: { hosts: ['cdn.example.com'], mediaHosts: [], permissions: [] }, removed: { hosts: [], mediaHosts: [], permissions: ['storage'] }, userHosts: false });
   const text = commentFor({ entry: now, was, problems: [], notes: [] });
   assert.match(text, /asks for more than the listed version/);
   assert.match(text, /compare\/v1\.2\.0\.\.\.v1\.3\.0/);
@@ -258,8 +258,31 @@ test('a reviewer is told what is new against the listed version', () => {
   assert.ok(!lists.includes('[a]') && !lists.includes('<img>') && !lists.includes('@someone'));
 });
 
+test('the hosts only the player loads from are compared, shown, and wider when they are new', () => {
+  const media = { ...manifest, mediaHosts: ['video.example.com'], permissions: [...manifest.permissions, { name: 'player.open' }] };
+  const listed = { ...entry(), mediaHosts: ['video.example.com'], permissions: [...entry().permissions, 'player.open'] };
+  assert.deepEqual(schemaProblems(listed), []);
+  assert.ok(schemaProblems({ ...listed, mediaHosts: 'video.example.com' }).length > 0);
+  const said = (e, m) => manifestProblems(e, m, files).filter((p) => p.includes('mediaHosts'));
+  assert.deepEqual(said(listed, media), []);
+  assert.deepEqual(said(entry(), manifest), [], 'an entry without the field names none');
+  assert.equal(said(entry(), media).length, 1);
+  assert.equal(said(listed, manifest).length, 1);
+
+  const before = { ...listed, mediaHosts: undefined };
+  const later = { ...listed, version: '1.3.0', tag: 'v1.3.0' };
+  const text = commentFor({ entry: later, was: before, problems: [], notes: [] });
+  assert.match(text, /gives its code no access\): `video\.example\.com`/);
+  assert.match(text, /Media hosts added: `video\.example\.com`/);
+  assert.match(text, /asks for more than the listed version/);
+  // One its code could fetch from before is no wider; the other way is.
+  const script = { ...before, hosts: [...before.hosts, 'video.example.com'] };
+  assert.ok(!/asks for more/.test(commentFor({ entry: later, was: script, problems: [], notes: [] })));
+  assert.match(commentFor({ entry: { ...script, version: '1.3.0' }, was: listed, problems: [], notes: [] }), /asks for more/);
+});
+
 test('an entry not of its shape gets its problems said, not a stack trace', () => {
-  for (const bad of [{ ...entry(), maintainers: 'example-author' }, { ...entry(), hosts: null }, { ...entry(), permissions: {} }, null, []]) {
+  for (const bad of [{ ...entry(), maintainers: 'example-author' }, { ...entry(), hosts: null }, { ...entry(), mediaHosts: 'video.example.com' }, { ...entry(), mediaHosts: null }, { ...entry(), permissions: {} }, null, []]) {
     const problems = schemaProblems(bad);
     assert.ok(problems.length > 0);
     const text = commentFor({ entry: bad, was: null, problems, notes: [] });

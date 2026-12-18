@@ -435,6 +435,8 @@ declare module 'native:plugins' {
     category: string | null;
     hosts: string[];
     userHosts: boolean;
+    /** Hosts the player alone loads from: films, subtitles, pictures. */
+    mediaHosts: string[];
     avatar: { mime: string; data: string } | null;
   }
   /** A package downloaded for a plugin link and looked at, not installed (`plugins::fetch::Fetched`). */
@@ -456,6 +458,8 @@ declare module 'native:plugins' {
     description: string;
     hosts: string[];
     userHosts: boolean;
+    /** Hosts the player alone loads from: films, subtitles, pictures. Never in `fetch`. */
+    mediaHosts: string[];
     /** What it asks for, and what it has now; an optional one is granted by `setPermission`. */
     permissions: { name: Permission; reason?: string; optional: boolean; granted: boolean }[];
     sections: Section[];

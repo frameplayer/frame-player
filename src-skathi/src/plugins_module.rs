@@ -97,10 +97,12 @@ struct CookieFile {
 /// mpv's libcurl keeps to a line as a browser does. FFmpeg, which fetches where mpv has no libcurl, does
 /// less: it compares the end of the host's name, with its port when the address has one, and passes over
 /// `Secure`. So a line is there once more with the port, and a cookie FFmpeg would take to an address it
-/// is not of is left out. What it still gets wrong: a host's own cookie goes to the names under it too.
+/// is not of is left out, and one it would take to a media host that is not among `addresses`, such as a
+/// name under a wildcard (`strays_further`: the domain, and whether the cookie is the host's own). What it
+/// still gets wrong: a host's own cookie goes to the names under it too, where the script may fetch from them.
 /// And of a plain `http:` request sent to a proxy, as a plugin's film is (`plugins::gate`), it holds the
 /// cookie's path to the whole address: that is what the path is written as for it.
-fn cookie_file(addresses: &[Url], jar: impl Fn(&str) -> Vec<skathi::HostCookie>) -> Option<CookieFile> {
+fn cookie_file(addresses: &[Url], strays_further: impl Fn(&str, bool) -> bool, jar: impl Fn(&str) -> Vec<skathi::HostCookie>) -> Option<CookieFile> {
     let word = |text: &str| !text.contains(';') && text.bytes().all(|b| b.is_ascii_graphic());
     let mut found: Vec<(String, bool, String, skathi::HostCookie)> = Vec::new();
     for address in addresses {
@@ -114,7 +116,7 @@ fn cookie_file(addresses: &[Url], jar: impl Fn(&str) -> Vec<skathi::HostCookie>)
             if cookie.name.is_empty() || attribute || ![&cookie.name, &cookie.value, &path].into_iter().all(|t| word(t)) {
                 continue;
             }
-            if addresses.iter().any(|to| strays(&domain, cookie.secure, to)) {
+            if addresses.iter().any(|to| strays(&domain, cookie.secure, to)) || strays_further(&domain, !below) {
                 continue;
             }
             let path = if cfg!(not(windows)) && address.scheme() == "http" { address.origin().ascii_serialization() + &path } else { path };
@@ -350,15 +352,16 @@ impl PluginsModule {
     }
 
     /// The plugin's own session for mpv to open `url` with, and to go on with to `others` (redirects,
-    /// segments): `{file, values}`, or null for none. `others` the plugin may not reach are left out.
+    /// segments): `{file, values}`, or null for none. `others` the player may not load for it are left out.
     #[task]
     pub fn film_cookies(&self, caller: skathi::Caller, id: String, url: String, others: Vec<String>) -> Result<Option<Value>, String> {
         let store = page_only(&caller)?;
-        store.may_reach(&id, &url)?;
-        let others = others.into_iter().filter(|address| store.may_reach(&id, address).is_ok());
+        store.player_may_load(&id, &url)?;
+        let others = others.into_iter().filter(|address| store.player_may_load(&id, address).is_ok());
         let addresses: Vec<Url> = std::iter::once(url.clone()).chain(others).filter_map(|a| Url::parse(&a).ok()).collect();
         let jar = skathi::isolate_partition(&id)?.cookies;
-        Ok(cookie_file(&addresses, |address| jar.get_all(address)).map(value))
+        let access = store.load_access(&id)?;
+        Ok(cookie_file(&addresses, |domain, own| access.strays_to_media(domain, own), |address| jar.get_all(address)).map(value))
     }
 
     /// Where the plugin's pictures are asked for (`plugins::gate`): the picture's address follows,
@@ -518,7 +521,7 @@ mod tests {
             }
         }
         let of = |address: &str| jar.iter().filter(|(a, c)| *a == address && !c.name.starts_with('-')).map(|(_, c)| c.clone()).collect();
-        let Some(CookieFile { file, .. }) = cookie_file(&addresses, of) else { return Vec::new() };
+        let Some(CookieFile { file, .. }) = cookie_file(&addresses, |_, _| false, of) else { return Vec::new() };
         let hex = file.strip_prefix("hex://").unwrap();
         let bytes = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
         String::from_utf8(bytes).unwrap().lines().map(|l| l.replace('\t', " ")).collect()
@@ -540,7 +543,17 @@ mod tests {
                 "example.org TRUE /films FALSE 0 all b",
             ],
         );
-        assert_eq!(cookie_file(&[Url::parse(film).unwrap()], |_| Vec::new()), None);
+        assert_eq!(cookie_file(&[Url::parse(film).unwrap()], |_, _| false, |_| Vec::new()), None);
+    }
+
+    /// The session of the API stays with it: FFmpeg would take it to every name under the API's.
+    #[test]
+    fn a_cookie_ffmpeg_would_take_to_a_media_host_is_left_out() {
+        let film = [Url::parse("https://cdn.example.net/1.mkv").unwrap(), Url::parse("https://example.com/").unwrap()];
+        let jar = |address: &str| if address.contains("example.com") { vec![cookie("sid", "a", None, "/", true), cookie("all", "b", Some("example.com"), "/", true)] } else { vec![] };
+        let values = |strays: &dyn Fn(&str, bool) -> bool| cookie_file(&film, strays, jar).map(|f| f.values).unwrap_or_default();
+        assert_eq!(values(&|_, _| false), ["all=b", "sid=a"]);
+        assert_eq!(values(&|domain, own| domain == "example.com" && own), ["all=b"], "the one meant for every name under it stays");
     }
 
     /// FFmpeg asks a proxy for the whole address, and looks for the cookie's path at its beginning.

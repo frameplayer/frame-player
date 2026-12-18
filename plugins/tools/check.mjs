@@ -362,7 +362,7 @@ async function checkEntry(path, base, work, values) {
 }
 
 /**
- * `--fill`: the entry's fields that are its package's — the version, the API, the hosts and
+ * `--fill`: the entry's fields that are its package's — the version, the API, the hosts, the media hosts and
  * permissions, the size, the hash and the card's words — written from the package at `package`, so an
  * author does not copy them by hand. What only a person can say (the summary, the category, what the
  * source is, the release's tag and commit) is left as it is. The published kit's copy also writes `kit`,
@@ -375,6 +375,8 @@ async function fill(path) {
   const m = pack.manifest;
   const card = cardOf(m, pack.files);
   const out = { ...entry, version: m.version, api: m.api ?? 1, size: bytes.length, hash: pack.hash, hosts: m.hosts ?? [], userHosts: !!m.userHosts };
+  if (m.mediaHosts?.length) out.mediaHosts = m.mediaHosts;
+  else delete out.mediaHosts;
   out.permissions = (m.permissions ?? []).map((p) => (typeof p === 'string' ? p : p?.name));
   if (ownKit && kitOf().commit) out.kit = kitOf().commit;
   for (const key of CARD) {

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build, BuildError, pack, writeBuild } from '../lib/build.mjs';
+import { checkManifest } from '../lib/manifest.mjs';
 import { folder } from './run.mjs';
 
 const Section = { 'src/Section.svelte': '<fp-text>hi</fp-text>' };
@@ -33,6 +34,18 @@ test('a manifest that is not right is refused with what is wrong', async () => {
   await refused(Section, { hosts: ['*'] }, /hosts/);
   await refused(Section, { permissions: [{ name: 'everything' }] }, /everything/);
   await refused(Section, { sections: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, title: id })) }, /sections/);
+});
+
+test('a media host is a host, goes with something to load for, and needs no net', async () => {
+  const open = [{ name: 'player.open' }];
+  await build(folder(Section, { mediaHosts: ['video.example.com', '*.cdn.example.com', 'v.example.com:8443'], permissions: open }));
+  await build(folder(Section, { mediaHosts: ['video.example.com'] }));
+  for (const host of ['http://video.example.com', 'https://video.example.com', 'video.example.com/a', '*', 'localhost', '192.168.1.2']) await refused(Section, { mediaHosts: [host], permissions: open }, /host/);
+  await refused(Section, { mediaHosts: null }, /"mediaHosts" must be a list/);
+  await refused(Section, { mediaHosts: Array.from({ length: 17 }, (_, i) => `v${i}.example.com`) }, /more than 16 media hosts/);
+  await refused(Section, { mediaHosts: ['video.example.com'], permissions: [{ name: 'net' }] }, /"net" goes with/);
+  assert.deepEqual(checkManifest({ id: 'test-plugin', name: 'T', version: '1.0.0', api: 1, permissions: [{ name: 'toast' }], mediaHosts: ['video.example.com'] }).errors, ['"mediaHosts" goes with the permission "player.open", a section or "settings": true']);
+  assert.deepEqual(checkManifest({ id: 'test-plugin', name: 'T', version: '1.0.0', api: 1, permissions: [], settings: true, mediaHosts: ['video.example.com'] }), { errors: [], warnings: [] });
 });
 
 test('what the player would refuse at the install is refused here', async () => {
