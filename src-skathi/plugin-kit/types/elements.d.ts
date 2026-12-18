@@ -12,6 +12,12 @@ export interface Choice {
 export interface Mark {
   text: string;
   tone?: Tone;
+  /** A line drawing before the text, in its colour: path data in a 24 by 24 box, as a button's `glyph`. */
+  glyph?: string;
+  /** The drawing is 36 by 24 rather than 24 by 24: a mark wider than high, at the same height. */
+  wide?: boolean;
+  /** What `glyph` stands for, shown under the pointer and read to a screen reader with the text (`IMDb`). */
+  label?: string;
 }
 /** What a handler is given: the event’s own fields, and nothing of a browser’s event. */
 export type FpEvent<F = {}> = { readonly type: string } & Readonly<F>;
@@ -234,7 +240,7 @@ export interface FpElements {
     label: string;
     /** The shape of their pictures; `wide` unless said. */
     shape?: 'poster' | 'wide' | 'square' | null;
-    /** `l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said. */
+    /** `l`: large rows, a poster 116 px wide (174 high), as on a title's page in the catalog, and larger words, for a list that is the page itself. `m` unless said. */
     size?: 'm' | 'l' | null;
     /** Each row’s place in the list, from 1, left of its picture. */
     numbered?: boolean | null;
@@ -264,7 +270,7 @@ export interface FpElements {
     corner?: string | null;
     /** The colour of `corner`, by meaning; `normal` unless said. */
     cornertone?: Tone | null;
-    /** A few short facts, `{ text, tone }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating). At the start of the second line; in a large list (`size="l"`) a line of their own. What `corner` or `watched` already says is not repeated here. (Up to 4, 24 characters each, one line.) */
+    /** A few short facts, `{ text, tone, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `glyph` a line drawing before the text in its colour (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what it stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. (Up to 4, 24 characters each, one line.) */
     marks?: readonly Mark[] | null;
     /** How much was watched, as a line under the picture (in a list, under the words). (0 to 1.) */
     progress?: number | null;

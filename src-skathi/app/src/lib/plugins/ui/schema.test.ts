@@ -37,6 +37,20 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(TONES).toEqual(['normal', 'muted', 'accent', 'ok', 'warn', 'error']);
   });
 
+  it('take a mark\'s drawing when it is a line drawing, and its words for a screen reader', () => {
+    const marks = prop('fp-card', 'marks');
+    const star = 'M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z';
+    expect(coerce(marks, [{ text: '7.8', tone: 'ok', glyph: star, label: 'IMDb' }], any)).toEqual([{ text: '7.8', tone: 'ok', glyph: star, label: 'IMDb' }]);
+    // Wide only with a drawing, and only when said so.
+    expect(coerce(marks, [{ text: '7.8', glyph: star, wide: true }, { text: '1', glyph: star, wide: 'yes' }, { text: '2', wide: true }], any)).toEqual([
+      { text: '7.8', tone: 'normal', glyph: star, wide: true },
+      { text: '1', tone: 'normal', glyph: star },
+      { text: '2', tone: 'normal' },
+    ]);
+    // Not path data: the drawing is left out with its words, the fact stays.
+    expect(coerce(marks, [{ text: '91%', glyph: '<svg onload=x>', label: 'IMDb' }], any)).toEqual([{ text: '91%', tone: 'normal' }]);
+  });
+
   it('let the corner be one line, its tone one of the tones', () => {
     expect(coerce(prop('fp-card', 'corner'), '7.4', any)).toBe('7.4');
     expect(coerce(prop('fp-card', 'corner'), '7\n4', any)).toBeUndefined();

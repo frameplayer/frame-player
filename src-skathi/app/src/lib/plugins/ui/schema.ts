@@ -65,6 +65,12 @@ export interface Choice {
 export interface Mark {
   text: string;
   tone: Tone;
+  /// A line drawing before the text, in its colour (`GLYPH`, as a button's): whose rating it is, said by a mark.
+  glyph?: string;
+  /// The drawing is 36 by 24 rather than 24 by 24, as tall and half as wide again: a mark wider than high (a plaque).
+  wide?: boolean;
+  /// What the drawing stands for, in words, for a screen reader ("IMDb"): the text alone is read without it.
+  label?: string;
 }
 
 /** The type of a prop. `doc` is what the author reads. */
@@ -78,7 +84,7 @@ export type PropSpec = (
   | { type: 'image' }
   | { type: 'choices'; max: number }
   | { type: 'strings'; max: number; each: number }
-  /** `{ text, tone }` each, one line of up to `each` characters; `tone` one of `TONES`, `normal` unless said. */
+  /** `{ text, tone, glyph?, wide?, label? }` each, one line of up to `each` characters; `tone` one of `TONES`, `normal` unless said. */
   | { type: 'marks'; max: number; each: number }
   /** Path data of a line icon (`GLYPH`). */
   | { type: 'glyph' }
@@ -303,7 +309,7 @@ export const SCHEMA = {
     props: {
       label: { ...label, required: true, doc: 'What these rows are, for a screen reader.' },
       shape: { type: 'enum', of: SHAPES, doc: 'The shape of their pictures; `wide` unless said.' },
-      size: { type: 'enum', of: ['m', 'l'], doc: '`l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said.' },
+      size: { type: 'enum', of: ['m', 'l'], doc: '`l`: large rows, a poster 116 px wide (174 high), as on a title\'s page in the catalog, and larger words, for a list that is the page itself. `m` unless said.' },
       numbered: { type: 'bool', doc: 'Each row’s place in the list, from 1, left of its picture.' },
       busy,
       page,
@@ -326,7 +332,7 @@ export const SCHEMA = {
         type: 'marks',
         max: 4,
         each: 24,
-        doc: 'A few short facts, `{ text, tone }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating). At the start of the second line; in a large list (`size="l"`) a line of their own. What `corner` or `watched` already says is not repeated here.',
+        doc: 'A few short facts, `{ text, tone, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `glyph` a line drawing before the text in its colour (path data in a 24 by 24 box, as a button\'s; 36 by 24 with `wide: true`), `label` what it stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here.',
       },
       progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, under the words).' },
       watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
@@ -481,10 +487,17 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
       const out: Mark[] = [];
       for (const entry of value.slice(0, spec.max)) {
         if (typeof entry !== 'object' || entry === null) continue;
-        const { text, tone } = entry as Record<string, unknown>;
+        const { text, tone, glyph, label, wide } = entry as Record<string, unknown>;
         const words = typeof text === 'string' ? cleanText(text.replace(/[\t\n]+/g, ' '), spec.each).trim() : '';
+        const said = typeof label === 'string' ? cleanText(label.replace(/[\t\n]+/g, ' '), spec.each).trim() : '';
         // A tone this player does not know (a later one) is drawn as an ordinary fact, not left out.
-        if (words) out.push({ text: words, tone: TONES.includes(tone as Tone) ? (tone as Tone) : 'normal' });
+        if (words)
+          out.push({
+            text: words,
+            tone: TONES.includes(tone as Tone) ? (tone as Tone) : 'normal',
+            // The words are the drawing's: without it there is nothing for them to stand for.
+            ...(validGlyph(glyph) ? { glyph, ...(wide === true ? { wide: true } : {}), ...(said ? { label: said } : {}) } : {}),
+          });
       }
       return out;
     }

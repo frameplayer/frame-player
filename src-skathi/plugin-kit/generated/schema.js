@@ -653,7 +653,7 @@ export const SCHEMA = {
      "m",
      "l"
     ],
-    "doc": "`l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said."
+    "doc": "`l`: large rows, a poster 116 px wide (174 high), as on a title's page in the catalog, and larger words, for a list that is the page itself. `m` unless said."
    },
    "numbered": {
     "type": "bool",
@@ -734,7 +734,7 @@ export const SCHEMA = {
     "type": "marks",
     "max": 4,
     "each": 24,
-    "doc": "A few short facts, `{ text, tone }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating). At the start of the second line; in a large list (`size=\"l\"`) a line of their own. What `corner` or `watched` already says is not repeated here."
+    "doc": "A few short facts, `{ text, tone, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `glyph` a line drawing before the text in its colour (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what it stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
    },
    "progress": {
     "type": "number",
