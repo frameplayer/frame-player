@@ -19,6 +19,18 @@ Every way refuses a version lower than the one installed (the viewer removes the
 replace a plugin running from a developer's folder, and every new plugin starts switched off (an update keeps the
 switch it had).
 
+## Names
+
+| What | Like this |
+|---|---|
+| The repository | `frameplayer-plugin-archive`: `frameplayer-plugin-`, then what the plugin brings. `bun create @frameplayer/plugin` offers it as the folder's name, and leaves the prefix out of the name and the id it makes from a folder. |
+| `id` | `your-name.archive`. It never changes, so choose it first. |
+| `name` | `Archive`: what a viewer calls it, without "plugin" or "Frame Player". |
+| The repository's topic | `frameplayer2-plugin`: [the topic's page](https://github.com/topics/frameplayer2-plugin) is where people find plugins that are not in the catalog. |
+
+These are advice, except the id's letters: neither the player nor the catalog asks what a repository is called. A plugin
+for a service you do not run should say in its description that it is unofficial.
+
 ## The catalog
 
 The catalog lists plugins a person has reviewed, each pinned to one release by its hash. What may be listed, and the

@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { SCHEMA } from '../generated/schema.js';
 import { JSON_UNITS, OP, ROOT_ID, VALUE, WIRE_MAGIC, WIRE_VERSION } from '../generated/wire.js';
 import { build } from './build.mjs';
 
@@ -103,7 +104,10 @@ function readBatch(buffer, tree) {
           at += 2;
         } else if (arg === VALUE.string) value = string();
         else value = JSON.parse(string());
-        tree.nodes.get(id).props[name] = value;
+        const node = tree.nodes.get(id);
+        // An attribute with no value (`<fp-button submit>`) is an empty text on its way, and on to the player.
+        if (value === '' && SCHEMA[node.tag]?.props[name]?.type === 'bool') value = true;
+        node.props[name] = value;
         break;
       }
       case OP.unprop:
@@ -418,16 +422,16 @@ export async function startPlugin(options = {}) {
       async press(of, match) {
         const node = surface.node(of, match);
         if (node.props.disabled === true) throw new Error(`<${node.tag}> "${node.text || node.props.label || ''}" is disabled`);
-        // A button that sends its form sends the values of what is in it, as the player does.
+        if (node.tag === 'fp-button' && node.props.busy === true) throw new Error(`<fp-button> "${node.text}" is busy`);
+        await surface.fire(node, 'press');
+        // A button that sends its form sends the values of what is in it after its own press, as the player does.
         if (node.tag === 'fp-button' && node.props.submit === true) {
           let form = node.parent;
           while (form && form.tag !== 'fp-form') form = form.parent;
           if (form) {
             if (form.props.busy !== true) await surface.fire(form, 'submit', { values: valuesIn(form) });
-            return;
           }
         }
-        await surface.fire(node, 'press');
       },
       async type(of, text, match) {
         const node = typeof of === 'string' ? surface.find(of, match) : of;

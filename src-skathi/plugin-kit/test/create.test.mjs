@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { build } from '../lib/build.mjs';
-import { kitVersion, scaffold } from '../lib/create.mjs';
+import { startPlugin } from '../lib/testing.mjs';
+import { defaults, dialog, kitVersion, problemOf, scaffold } from '../lib/create.mjs';
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 
@@ -35,10 +36,135 @@ test('a new plugin builds as it is written, in every language', async () => {
 test('create refuses an id the player would, and a folder with something in it', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
   try {
-    assert.throws(() => scaffold(join(dir, 'a'), { id: 'Bad Id', name: 'x' }), /not an id/);
+    assert.throws(() => scaffold(join(dir, 'a'), { id: 'Bad Id', name: 'x' }), /"id" must be/);
     writeFileSync(join(dir, 'kept.txt'), 'mine');
     assert.throws(() => scaffold(dir, { id: 'example.x', name: 'x' }), /not empty/);
     assert.ok(!existsSync(join(dir, 'plugin.json')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the folder\'s prefix is in neither the name nor the id', () => {
+  const of = (base, given) => { const { id, name } = defaults(base, given); return [id, name]; };
+  assert.deepEqual(of('frameplayer-plugin-film-archive'), ['example.film-archive', 'Film archive']);
+  assert.deepEqual(of('frame-player-plugin-archive', { author: 'Anna K.' }), ['anna-k.archive', 'Archive']);
+  assert.deepEqual(of('my-plugin'), ['example.my-plugin', 'My plugin']);
+  for (const base of ['frameplayer-plugin-', 'frameplayer-plugin', 'архив', 'a'.repeat(100), `${'b'.repeat(31)}-c`]) {
+    for (const author of [undefined, 'Анна', 'a'.repeat(80), 'aux', 'COM1']) assert.equal(problemOf('id', defaults(base, { author }).id), null, base);
+  }
+});
+
+test('the author, the sentence and the host stand where the template had its own', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
+  try {
+    scaffold(dir, { id: 'anna.archive', name: 'Archive', author: 'Anna "A"', description: 'Old $& films, "free"', host: 'films.example.org' });
+    const manifest = JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'));
+    assert.equal(manifest.author, 'Anna "A"');
+    assert.equal(manifest.description, 'Old $& films, "free"');
+    assert.deepEqual(manifest.hosts, ['films.example.org']);
+    for (const lang of ['en', 'ru', 'zh']) assert.equal(JSON.parse(readFileSync(join(dir, 'locales', `${lang}.json`), 'utf8'))['manifest.description'], 'Old $& films, "free"');
+    assert.match(readFileSync(join(dir, 'src/sections/films.svelte'), 'utf8'), /https:\/\/films\.example\.org\/films\.json/);
+    assert.deepEqual((await build(dir)).warnings, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The dialog answered by `answers`, one a question; gives what it made and what it asked and said. */
+async function answered(given, answers, author) {
+  const asked = [];
+  const said = [];
+  const left = [...answers];
+  const ask = async (text) => {
+    asked.push(text);
+    assert.ok(left.length, `nothing to answer "${text}" with`);
+    return left.shift();
+  };
+  const plugin = await dialog(given, { ask, say: (text) => said.push(text), author });
+  assert.deepEqual(left, [], 'every answer was asked for');
+  return { plugin, asked, said };
+}
+
+test('the dialog offers the next answer from the ones before it', async () => {
+  const { plugin, asked } = await answered({}, ['Film archive', '', '', '', '', '', '', ''], 'Anna K');
+  assert.match(asked[1], /\(frameplayer-plugin-film-archive\)/);
+  assert.deepEqual({ ...plugin, dir: basename(plugin.dir) }, {
+    dir: 'frameplayer-plugin-film-archive', id: 'anna-k.film-archive', name: 'Film archive', author: 'Anna K', description: undefined, host: 'archive.example.com',
+  });
+});
+
+test('the dialog asks again after a wrong answer, skips what was given, and takes a no', async () => {
+  const { plugin, asked, said } = await answered({ folder: 'frameplayer-plugin-x', name: 'X', author: 'Anna', description: 'Films' }, ['Bad Id', 'anna.x', '3', '1', 'https://a.org/', 'a.org', 'maybe', 'no']);
+  assert.equal(plugin, null);
+  assert.equal(asked.length, 8);
+  assert.match(said[0], /"id" must be/);
+  assert.match(said.find((s) => s.includes('https')), /without https/);
+});
+
+test('a host with spaces around it, and a sentence too long for the manifest, still make a plugin that builds', async () => {
+  for (const [name, host] of [['Archive', ' films.example.org\n'], ['n'.repeat(60), `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.org`]]) {
+    const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
+    try {
+      scaffold(dir, { id: 'anna.archive', name, host });
+      assert.ok(readFileSync(join(dir, 'src/sections/films.svelte'), 'utf8').includes(`'https://${host.trim()}/films.json'`));
+      await build(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a plugin for the viewer\'s own server asks for the address, and plays with the key', async () => {
+  const { plugin, asked } = await answered({ folder: 'frameplayer-plugin-home', name: 'Home', author: 'Anna', description: 'Films' }, ['', '2', '']);
+  assert.equal(asked.length, 3, 'no site to ask for');
+  assert.equal(plugin.server, true);
+  const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
+  try {
+    scaffold(dir, { ...plugin, dir: undefined });
+    const { files, warnings } = await build(dir);
+    assert.deepEqual(warnings, []);
+    const manifest = JSON.parse(files['plugin.json'].toString());
+    assert.equal(manifest.userHosts, true);
+    assert.equal(manifest.hosts, undefined);
+
+    let answer;
+    const fresh = await startPlugin({ dir, requestOrigin: () => new Promise((done) => (answer = done)) });
+    const page = await fresh.mount();
+    await fresh.until(() => page.query('form'));
+    await page.type('input', 'http://192.168.1.10:8080/web', { name: 'address' });
+    await page.type('input', 'k1', { name: 'key' });
+    await page.press('button', fresh.strings.next);
+    await fresh.until(() => fresh.asked.length);
+    assert.deepEqual(fresh.asked, ['http://192.168.1.10:8080']);
+    await assert.rejects(page.press('button', fresh.strings.next), /is busy/);
+    answer(false);
+    await fresh.until(() => !('address' in fresh.storage));
+    assert.ok(!('key' in fresh.secrets), 'nothing is kept after a no');
+    await fresh.stop();
+
+    const sent = [];
+    const run = await startPlugin({
+      dir, origins: ['http://192.168.1.10:8080'], storage: { address: 'http://192.168.1.10:8080' }, secrets: { key: 'k1' },
+      fetch: async (url, init) => { sent.push([url, new Headers(init.headers).get('authorization')]); return Response.json([{ id: 'f1', title: 'The General', url: '/f1.mp4' }, { id: 'f2', title: 'Elsewhere', url: 'https://other.example.org/f2.mp4' }]); },
+    });
+    const films = await run.mount();
+    await run.until(() => films.query('card'));
+    await films.press('card', 'The General');
+    assert.deepEqual(sent, [['http://192.168.1.10:8080/films.json', 'Bearer k1']]);
+    assert.equal(run.opened[0].url, 'http://192.168.1.10:8080/f1.mp4');
+    assert.equal(run.opened[0].headers.authorization, 'Bearer k1');
+    await films.press('card', 'Elsewhere');
+    assert.equal(run.opened[1].headers, undefined, 'the key is not for another server');
+
+    // From the history, and only of the server it was played from.
+    const { key, source } = run.opened[0];
+    assert.ok(!source.includes('192.168'));
+    const again = await run.open({ key, source });
+    assert.equal(again.url, 'http://192.168.1.10:8080/f1.mp4');
+    assert.equal(await run.open({ key, source: 'server-9' }), undefined);
+    assert.deepEqual(run.errors, []);
+    await run.stop();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

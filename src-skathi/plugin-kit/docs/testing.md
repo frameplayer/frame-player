@@ -89,7 +89,7 @@ the network may take longer: wait for its result with `until`.
 
 | Action | What the viewer did |
 |---|---|
-| `press(node)` | Pressed a button or a card. A button with `submit` sends its form, with the values of the named fields in it. A disabled one throws. |
+| `press(node)` | Pressed a button or a card. A button with `submit` sends its form, with the values of the named fields in it. A disabled or a busy one throws. |
 | `type(node, text)` | Typed into an `fp-input`. |
 | `choose(node, value)` | Chose in an `fp-select` or `fp-tabs`; a value that is not among the choices throws. |
 | `toggle(node, checked)` | Turned an `fp-switch` on or off. |

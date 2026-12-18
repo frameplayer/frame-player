@@ -5,7 +5,7 @@
 
 | Command | What it does |
 |---|---|
-| `fp-plugin create <folder>` | a new plugin in that folder, the kit installed. `bun create @frameplayer/plugin <folder>` is the same, without the kit installed first. `--id`, `--name`, `--yes` (ask nothing), `--no-install` |
+| `fp-plugin create [folder]` | a new plugin in that folder, the kit installed. `bun create @frameplayer/plugin` is the same, without the kit installed first. In a terminal it asks for what is not given: `--name`, `--author`, `--id`, `--description`, and `--host` (a site) or `--server` (the viewer's own server). `--yes` (ask nothing; the folder is then required), `--no-install` |
 | `fp-plugin dev` | builds into `dist/plugin` at every change of `plugin.json`, `locales/`, `src/` or what that imports from elsewhere, and offers each build to a player whose developer mode is on, which loads it at once ([Running it in the player](getting-started.md#running-it-in-the-player)); `localhost` hosts are allowed. `--no-link` offers nothing |
 | `fp-plugin build` | the same, once |
 | `fp-plugin check` | the types of the code and the components, by `tsconfig.json` (svelte-check, as the kit has it). `--watch` |

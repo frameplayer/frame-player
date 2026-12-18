@@ -10,13 +10,22 @@ The kit is `@frameplayer/plugin` on npm, and it runs on [Bun](https://bun.sh) 1.
 Node included. A new plugin, in a folder of its own, with the kit installed:
 
 ```bash
-bun create @frameplayer/plugin my-plugin
-cd my-plugin
+bun create @frameplayer/plugin
+cd frameplayer-plugin-archive     # the folder you named
 bun run dev
 ```
 
-It asks for the plugin's id, which never changes, and its name (`--id`, `--name`, or `--yes` to ask nothing). The
-kit's versions are betas for now, and `bun create` makes the plugin with the newest of them. To add the kit to a
+It asks for the plugin's name, its folder, its author, its id (which never changes), a sentence about it and where
+its films come from, shows the answers and writes the files once you agree. Each question has an option
+([The command](command.md)), and with a folder and `--yes` it asks nothing. How to name the folder and the rest:
+[Publishing](publishing.md#names).
+
+The films come from one of two places, and the new plugin is written for the one you choose: **a site**, whose host
+stands in `plugin.json`, or **the viewer's own server** (`--server`), such as a media server at home. The second asks
+the viewer for the address and an access key, keeps the key in the system's keychain, and reads the films once they
+allow the address; `src/server.ts` has the requests to replace with your server's.
+
+The kit's versions are betas for now, and `bun create` makes the plugin with the newest of them. To add the kit to a
 folder you already have: `bun add -d @frameplayer/plugin@beta`.
 
 Svelte comes with the kit; your `tsconfig.json` extending the kit's (below) makes your checker and the tags' types

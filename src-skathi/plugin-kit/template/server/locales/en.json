@@ -1,0 +1,16 @@
+{
+  "manifest.name": "{{name}}",
+  "manifest.description": "{{name}}: films from your own server.",
+  "section.films": "Films",
+  "why.net": "To reach the server you give the address of.",
+  "why.secrets": "To keep the access key in the system's keychain.",
+  "films": "Films",
+  "failed": "The server does not answer, or the key is wrong",
+  "connect": "Connect to your server",
+  "connect_text": "For a server outside your home network give an https address: over http the key can be read on its way.",
+  "address": "Address",
+  "key": "Access key",
+  "next": "Next",
+  "address_wrong": "Give it like http://192.168.1.10:8080",
+  "another": "Another server"
+}
