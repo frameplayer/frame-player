@@ -82,6 +82,11 @@
   /// (its arrows, the keyboard) is let go of where it is.
   const EASE = 0.5;
   let owedPage = 0;
+  /// The sideways wheel not yet added to the aim: it is added in the frame, because inside a wheel event the
+  /// engine reports the rail already moved by that event's own delta (measured: 6 px swiped from 0 read 6 there
+  /// and 0 in the frame after), which looked like another mover and let the aim go, so a swipe towards the end
+  /// never moved the rail.
+  let owedRail = 0;
   let aimRail: number | null = null;
   /// Where this rail last put itself, to tell its own movement from another's.
   let wrote: number | null = null;
@@ -95,8 +100,17 @@
     if (owedTo && owedPage) owedTo.scrollTop += owedPage;
     owedPage = 0;
     owedTo = null;
-    if (!el || aimRail === null) return;
+    if (!el) return;
     const from = el.scrollLeft;
+    if (owedRail) {
+      // A gesture goes on from where the rail stands when there is no aim yet, or when something else moved
+      // it since it last wrote (a focused card brought into view between two frames).
+      if (aimRail === null || wrote === null || Math.abs(from - wrote) > 1) aimRail = wrote = from;
+      const end = Math.max(0, el.scrollWidth - el.clientWidth);
+      aimRail = Math.min(end, Math.max(0, aimRail + owedRail));
+      owedRail = 0;
+    }
+    if (aimRail === null) return;
     if (wrote !== null && Math.abs(from - wrote) > 1) {
       aimRail = wrote = null;
       return;
@@ -118,28 +132,18 @@
     wrote = el.scrollLeft;
     paying = requestAnimationFrame(pay);
   }
-  /// A gesture goes on from where the rail stands when there is no aim yet, or when something else moved it
-  /// since it last wrote (a focused card brought into view between two events): that position is also what
-  /// `pay` compares against, so a move before its first frame is seen as well.
-  function railBy(by: number) {
-    if (!el) return;
-    const now = el.scrollLeft;
-    if (aimRail === null || wrote === null || Math.abs(now - wrote) > 1) aimRail = wrote = now;
-    const end = Math.max(0, el.scrollWidth - el.clientWidth);
-    aimRail = Math.min(end, Math.max(0, aimRail + by));
-  }
   function onwheel(e: WheelEvent) {
     if (!el || e.ctrlKey) return;
     const screen = (owedTo ??= pageOf(el));
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view : 1;
     const { way, by } = wheel.route(e.deltaX * k, e.deltaY * k, performance.now());
-    if (way === 'across') railBy(by);
+    if (way === 'across') owedRail += by;
     else if (way === 'down') {
       if (!e.shiftKey && screen.scrollHeight > screen.clientHeight + 1) owedPage += by;
-      else railBy(by);
+      else owedRail += by;
     }
-    if (!paying && (owedPage || aimRail !== null)) paying = requestAnimationFrame(pay);
+    if (!paying && (owedPage || owedRail || aimRail !== null)) paying = requestAnimationFrame(pay);
   }
 
   /// The cards in order, by the control that has the keyboard: what opens one, or its menu.
