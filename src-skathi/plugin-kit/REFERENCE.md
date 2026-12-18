@@ -209,7 +209,7 @@ Cards as rows, the picture at the left: episodes, files. Only the rows in view a
 |---|---|---|
 | `label` * | `string` | What these rows are, for a screen reader. Up to 200 characters. |
 | `shape` | `'poster' \| 'wide' \| 'square'` | The shape of their pictures; `wide` unless said. |
-| `size` | `'m' \| 'l'` | `l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said. |
+| `size` | `'m' \| 'l'` | `l`: large rows, a poster 116 px wide (174 high), as on a title's page in the catalog, and larger words, for a list that is the page itself. `m` unless said. |
 | `numbered` | `boolean` | Each row’s place in the list, from 1, left of its picture. |
 | `busy` | `boolean` | More is on its way: placeholders after the last card. `onend` comes all the same. |
 | `page` | `string` | What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. Up to 1000 characters. |
@@ -230,7 +230,7 @@ A film, a series, an episode. In a shelf or a grid it is a picture over two line
 | `badge` | `string` | A few letters over the picture’s corner. Up to 24 characters. |
 | `corner` | `string` | A value over the picture’s other top corner, opposite `badge`: a rating. Say it here or in `marks`, not in both: the corner is where ratings are compared across a grid or a list, so a rating goes here and `marks` keep the other facts. One line, up to 12 characters. |
 | `cornertone` | a tone | The colour of `corner`, by meaning; `normal` unless said. |
-| `marks` | `readonly Mark[]` | A few short facts, `{ text, tone }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating). At the start of the second line; in a large list (`size="l"`) a line of their own. What `corner` or `watched` already says is not repeated here. Up to 4, 24 characters each, one line. |
+| `marks` | `readonly Mark[]` | A few short facts, `{ text, tone, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `glyph` a line drawing before the text in its colour (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what it stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. Up to 4, 24 characters each, one line. |
 | `progress` | `number` | How much was watched, as a line under the picture (in a list, under the words). 0 to 1. |
 | `watched` | `boolean` | A tick over the picture: seen to the end. |
 | `disabled` | `boolean` | Cannot be opened. |
