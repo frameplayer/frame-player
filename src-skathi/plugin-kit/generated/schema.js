@@ -740,7 +740,7 @@ export const SCHEMA = {
     "type": "number",
     "min": 0,
     "max": 1,
-    "doc": "How much was watched, as a line under the picture (in a list, under the words)."
+    "doc": "How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`."
    },
    "watched": {
     "type": "bool",
