@@ -47,8 +47,8 @@ describe('the props added for plugins of media servers and film lists', () => {
       { text: '1', tone: 'normal', glyph: star },
       { text: '2', tone: 'normal' },
     ]);
-    // Not path data: the drawing is left out, the fact stays.
-    expect(coerce(marks, [{ text: '91%', glyph: '<svg onload=x>', label: ' ' }], any)).toEqual([{ text: '91%', tone: 'normal' }]);
+    // Not path data: the drawing is left out with its words, the fact stays.
+    expect(coerce(marks, [{ text: '91%', glyph: '<svg onload=x>', label: 'IMDb' }], any)).toEqual([{ text: '91%', tone: 'normal' }]);
   });
 
   it('let the corner be one line, its tone one of the tones', () => {

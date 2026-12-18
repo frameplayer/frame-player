@@ -491,8 +491,8 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
           out.push({
             text: words,
             tone: TONES.includes(tone as Tone) ? (tone as Tone) : 'normal',
-            ...(validGlyph(glyph) ? { glyph, ...(wide === true ? { wide: true } : {}) } : {}),
-            ...(said ? { label: said } : {}),
+            // The words are the drawing's: without it there is nothing for them to stand for.
+            ...(validGlyph(glyph) ? { glyph, ...(wide === true ? { wide: true } : {}), ...(said ? { label: said } : {}) } : {}),
           });
       }
       return out;
