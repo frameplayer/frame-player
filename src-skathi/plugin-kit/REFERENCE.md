@@ -253,7 +253,7 @@ The page of one title: the poster, the name, what is known of it. Its children s
 | `image` | `string` | The picture at the left. An address on a host of the manifest. |
 | `backdrop` | `string` | A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9. An address on a host of the manifest. |
 | `shape` | `'poster' \| 'wide' \| 'square'` | Its shape; `poster` unless said. |
-| `back` | `string` | A way back over the name, with this text; `onback` hears it, from this button and from Escape. Up to 200 characters. |
+| `back` | `string` | A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape. Up to 200 characters. |
 
 - `onback`: The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.
 

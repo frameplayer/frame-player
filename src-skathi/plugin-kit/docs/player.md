@@ -141,12 +141,17 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   <fp-switch label={t('mark_watched')} hint={hears ? t('mark_watched_hint') : t('allow_playback')}
     checked={hears && settings.markWatched} disabled={!hears} onchange={(e) => settings.set('markWatched', e.checked)} />
   ```
-- **The way back.** Show one title as an `<fp-detail>` with `back` and `onback`: the button and Escape both send `back`,
-  and you show the page before. Escape on a page without one ends the search, then closes the section; so does a second
+- **The way back.** Show one title as an `<fp-detail>` with `back` and `onback`: the player puts an arrow in the head of
+  the section's window, left of the title, with `back` as its tooltip (on a settings page, a button over the name). The
+  arrow and Escape both send `back`, and you show the page before. Escape on a page without one ends the search, then closes the section; so does a second
   Escape on a page that stayed as it was after the first. Give each `<fp-card>` an `id`, your own name for the film, and
   the player does the rest: when the viewer comes back, the list is scrolled to where it was and the card they opened has
   the keyboard. Keep the list's films in your state rather than asking for them again, and its `label` (or a shelf's
   `title`) the same. A card that is not there any more is passed over.
+- **Between two pages** the section's window stays as it is: while you show nothing but an `<fp-spinner>`, or say
+  `view().busy(true)`, it keeps its width, its height as a minimum and its last title, and the page that comes appears
+  inside it. Another title's `<fp-detail>` is shown from its top. Switch `busy` off when the page is there: until then
+  the window does not get lower.
 - **More as the viewer scrolls** (`onend` of a grid, a list, a shelf) comes once for each number of cards. Where a page read
   may add none (the same episode in another translation, films your own filter leaves out), say what you have read in
   `page`, and `onend` comes again when it changes and the end is still near, once for each value:

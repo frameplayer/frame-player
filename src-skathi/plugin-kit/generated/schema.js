@@ -804,7 +804,7 @@ export const SCHEMA = {
    "back": {
     "type": "string",
     "max": 200,
-    "doc": "A way back over the name, with this text; `onback` hears it, from this button and from Escape."
+    "doc": "A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape."
    }
   },
   "events": {

@@ -6,22 +6,48 @@
   /// is, and beside it the search field. The line is always there, outside what scrolls: a page in the
   /// player's own look that asks for a password must not be taken for the player asking, and the title
   /// over it is the plugin's.
+  import { untrack } from 'svelte';
   import Dialog from '$lib/components/Dialog.svelte';
   import SurfaceSlot from '$lib/components/plugins/SurfaceSlot.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { locale, t } from '$lib/i18n.svelte';
-  import { spin } from '$lib/loop';
+  import { reducedMotion, spin } from '$lib/loop';
+  import { CLOSED, frameOf, type Frame } from '$lib/plugins/frame';
   import { keepScroll } from '$lib/plugins/keep-scroll';
-  import { pluginById } from '$lib/plugins/runtime.svelte';
+  import { pluginById, plugins } from '$lib/plugins/runtime.svelte';
   import { closePluginSection, leaveScroll, pluginSection, returnScroll, setQuery } from '$lib/plugins/section.svelte';
-  import type { Surface } from '$lib/plugins/surfaces.svelte';
+  import { goBackIn, type Surface } from '$lib/plugins/surfaces.svelte';
   import { pluginName, sectionTitle } from '$lib/plugins/words';
 
   const at = $derived(pluginSection.open);
   const plugin = $derived(at ? pluginById(at.plugin) : undefined);
   const shown = $derived(pluginSection.shown);
   const name = $derived(plugin ? pluginName(plugin, locale()) : '');
-  const title = $derived(shown?.title || (plugin && at ? sectionTitle(plugin, locale(), at.section) : ''));
+
+  /// The sheet through the time between two pages. It stands on what it was, so it is kept beside the derived
+  /// value, per opening: a page found by the search, or drawn by another isolate, comes into the same sheet.
+  let last: { at: typeof at; frame: Frame } = { at: null, frame: CLOSED };
+  const frame = $derived.by(() => {
+    const from = last.at === at ? last.frame : CLOSED;
+    last = { at, frame: shown ? frameOf(from, seenOf(shown)) : CLOSED };
+    return last.frame;
+  });
+  function seenOf(surface: Surface) {
+    const state = plugins.states[surface.plugin];
+    const failed = state?.phase === 'failed';
+    const page = failed ? null : surface.page;
+    return {
+      shape: page?.shape ?? ('empty' as const),
+      key: `${surface.n}/${page?.key ?? ''}`,
+      title: surface.title,
+      back: page?.back ?? '',
+      busy: surface.busy,
+      // One that starts again by itself is on its way, as a page is.
+      stopped: !!surface.error || (failed && !state.again),
+      wide: surface.wide,
+    };
+  }
+  const title = $derived(frame.title || (plugin && at ? sectionTitle(plugin, locale(), at.section) : ''));
   const searchable = $derived(plugin?.manifest.sections?.some((s) => s.id === at?.section && s.search) ?? false);
   const busy = $derived(shown?.busy || pluginSection.next !== null);
 
@@ -49,11 +75,39 @@
     return (node: HTMLElement) => {
       const box = node.closest<HTMLElement>('.settings-body');
       if (!box) return;
+      // Another title's page is read from its top. Before the card come back to is put in its place, which
+      // waits for the list to be drawn (`Cards`, `Shelf`).
+      let turns = untrack(() => surface.turns);
+      $effect(() => {
+        if (surface.turns === turns) return;
+        turns = surface.turns;
+        box.scrollTop = 0;
+      });
       const end = keepScroll(box, node, returnScroll(surface));
       return () => leaveScroll(surface, end());
     };
   }
+
+  /// Space on the way back is its press, and not the player's pause (as on the page itself, `SurfaceView`).
+  function keepKeys(e: KeyboardEvent) {
+    if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+  }
+
+  /// The page that was waited for comes in by its opacity alone; the sheet stands.
+  const arrived = $derived(frame.arrived);
+  let pageEl = $state<HTMLElement | undefined>();
+  $effect(() => {
+    if (arrived && !reducedMotion()) untrack(() => pageEl)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  });
 </script>
+
+{#snippet wayBack()}
+  <!-- Between two pages it keeps its place, so that the title keeps its own, and has nothing to go back from. -->
+  <button class="ps-back" data-tip={frame.back} aria-label={frame.back} aria-disabled={frame.waiting}
+    onclick={() => shown && goBackIn(shown, true)} onkeydown={keepKeys}>
+    <Glyph name="back" size={18} />
+  </button>
+{/snippet}
 
 {#snippet whose()}
   {#if plugin}
@@ -83,11 +137,11 @@
 
 {#if at && plugin && shown}
   <!-- A page without cards or tabs (a sign-in) is a form: a narrow sheet as tall as it is (`needsWidth`). -->
-  <Dialog {title} variant="catalog" compact={!shown.wide} pending={shaping} scrollable onclose={closePluginSection}
-    sub={whose} tools={searchable ? search : undefined}>
+  <Dialog {title} variant="catalog" compact={!frame.wide} held={frame.held} pending={shaping} scrollable onclose={closePluginSection}
+    lead={frame.back ? wayBack : undefined} sub={whose} tools={searchable ? search : undefined}>
     <!-- A floor under a wide page, so that the sheet does not jump between a short page and a long one. -->
     {#key shown}
-      <div class="ps-page" class:floor={shown.wide} {@attach kept(shown)}><SurfaceSlot surface={shown} /></div>
+      <div class="ps-page" class:floor={frame.wide} bind:this={pageEl} {@attach kept(shown)}><SurfaceSlot surface={shown} /></div>
     {/key}
   </Dialog>
 {/if}
@@ -102,6 +156,30 @@
     .ps-page.floor {
       min-height: calc(var(--win-h) * 0.6);
     }
+  }
+
+  /* As the × at the other end. Its arrow, 12px into the button, stands on the text's edge. */
+  .ps-back {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin: 0 -4px 0 -12px;
+    border-radius: var(--r1);
+    color: var(--fg2);
+    cursor: pointer;
+  }
+
+  .ps-back:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+
+  .ps-back[aria-disabled='true'] {
+    background: transparent;
+    color: var(--fg3);
+    cursor: default;
   }
 
   /* The name is never cut: it is what tells the viewer whose page this is, so a long one wraps instead. */

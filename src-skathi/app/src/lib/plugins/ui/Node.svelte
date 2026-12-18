@@ -59,6 +59,15 @@
   <span class="spinner-ring pring" style="width: {size}px; height: {size}px" {@attach spin}></span>
 {/snippet}
 
+<!-- Where the sheet has no head of the player's to hold it (a plugin's settings): the section's head has the button itself. -->
+{#snippet wayBack(words: string | undefined)}
+  {#if words && !surface.headed}
+    <button class="btn-quiet pback" onclick={() => surface.fire(node, 'back')}>
+      <Glyph name="back" size={16} /><span class="pbutton-text">{words}</span>
+    </button>
+  {/if}
+{/snippet}
+
 {#if node.tag === 'fp-stack'}
   {@const p = node.props as TagProps<'fp-stack'>}
   <div class="pstack" class:narrow={p.narrow} class:grow={p.grow} style={flex(p.gap ?? 'm', p.align ?? 'stretch')}>{@render children()}</div>
@@ -152,16 +161,12 @@
   <!-- The picture from edge to edge of the sheet, the name and the facts on its lower edge, the poster reaching
        up into it; under it the description and what the page holds, beside the poster. -->
   <article class="pdetail hero" style="--hero-h: {HERO.height}px; --hero-top: {HERO.top}px; --hero-side: {HERO.side}px">
+    {@render wayBack(p.back)}
     <div class="pdetail-hero">
       {#if backdrop && backdropFailed !== backdrop}
         <img class="pdetail-backdrop" src={backdrop} alt="" draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (backdropFailed = backdrop)} />
       {/if}
       <span class="pdetail-shade"></span>
-      {#if p.back}
-        <button class="pback pback-over" onclick={() => surface.fire(node, 'back')}>
-          <Glyph name="back" size={16} /><span class="pbutton-text">{p.back}</span>
-        </button>
-      {/if}
       <div class="pdetail-over" style="padding-left: {HERO.side + (p.image ? posterW + 24 : 0)}px">
         <h2 class="phead pdetail-name">{p.title ?? ''}</h2>
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
@@ -193,11 +198,7 @@
 {:else if node.tag === 'fp-detail'}
   {@const p = node.props as TagProps<'fp-detail'>}
   <article class="pdetail">
-    {#if p.back}
-      <button class="btn-quiet pback" onclick={() => surface.fire(node, 'back')}>
-        <Glyph name="back" size={16} /><span class="pbutton-text">{p.back}</span>
-      </button>
-    {/if}
+    {@render wayBack(p.back)}
     <div class="pdetail-head">
       {#if p.image}
         <Picture src={surface.pictureAt(p.image)} width={p.shape === 'wide' ? 228 : 150} ratio={RATIO[p.shape ?? 'poster']} />
@@ -340,9 +341,15 @@
     white-space: nowrap;
   }
 
+  /* The arrow's own line on the content's left edge: it is drawn 5px into its 16px box. */
   .pback {
     align-self: flex-start;
-    margin-left: -12px;
+    margin-left: -5px;
+    padding-left: 0;
+  }
+
+  .hero > .pback {
+    margin-bottom: 16px;
   }
 
   .pring {
@@ -460,20 +467,6 @@
     position: absolute;
     inset: 0;
     background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0.35) 58%, var(--sheet) 100%);
-  }
-
-  .pback-over {
-    position: absolute;
-    top: 14px;
-    left: var(--hero-side);
-    height: 34px;
-    margin: 0;
-    padding: 0 14px 0 10px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 17px;
-    background: rgba(18, 18, 22, 0.5);
-    backdrop-filter: blur(12px);
-    color: #fff;
   }
 
   .pdetail-over {

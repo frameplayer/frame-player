@@ -7,6 +7,7 @@
  * over their own.
  */
 import type { Choice } from './grants';
+import type { PageSeen } from './ui/surface.svelte';
 import type { Locales, Level, Permission, PluginCode, PluginInspection, PluginRecord } from './types';
 
 // ---- native:plugins ----
@@ -145,8 +146,8 @@ export interface SurfaceView {
   apply(buffer: unknown): void;
   /** Its element stands in another box than it did. */
   moved(): void;
-  /** Escape: sends the way back of the page on screen; false when it has none, or did not react to the last one. */
-  back(): boolean;
+  /** Escape, or the head's button (`pressed`): sends the way back of the page on screen; false when it has none, or did not react to the last Escape. */
+  back(pressed?: boolean): boolean;
   destroy(): void;
   /** What the plugin sent that this player does not draw, counted by name. */
   readonly dropped?: unknown;
@@ -161,8 +162,12 @@ export interface SurfaceOptions {
   pictureAt(url: string): string | null;
   /** Its stream was broken or over a limit: nothing more is drawn or sent. */
   onstop?(fault: string, detail: string): void;
-  /** What is drawn came to need the catalog's width, or no longer does. */
-  onwidth?(wide: boolean): void;
+  /** The sheet's head around it draws the way back, so the page does not. */
+  headed?: boolean;
+  /** What is drawn became another page, or the way back on it changed. */
+  onpage?(page: PageSeen): void;
+  /** Another title's page came in place of what stood: it is read from its top. */
+  onturn?(): void;
 }
 
 export type MountSurface = (target: HTMLElement, surface: number, options: SurfaceOptions) => SurfaceView;

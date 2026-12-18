@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UiTree } from './tree.svelte';
-import { cardWith, detailWithBack, WayBack, type Place } from './way-back';
+import { cardWith, detailIn, detailWithBack, turnedTo, WayBack, type Place } from './way-back';
 
 const PLACE: Place = { top: 120, list: -900, left: 0 };
 
@@ -233,4 +233,22 @@ it('of two cards with one identity the nearer to where it was is taken', () => {
   expect(cardWith(['a', 'b', 'a', undefined, 'a'], 'a', 3)).toBe(2);
   expect(cardWith(['a', 'b', 'a'], 'a', 0)).toBe(0);
   expect(cardWith(['b', undefined], 'a', 0)).toBe(-1);
+});
+
+it('another title’s page is told from the same one drawn anew or given its full title', () => {
+  const s = surface();
+  s.show(grid('All', 'a'));
+  expect(detailIn(s.tree.root)).toBe(null);
+  s.show(['fp-detail', { title: 'Series' }, [detail('Episode')]]);
+  const at = detailIn(s.tree.root);
+  expect(at?.title).toBe('Episode');
+
+  const page = (id: number, title: string) => ({ id, title });
+  expect(turnedTo(page(1, 'River'), null, true)).toBe(false);
+  expect(turnedTo(null, page(1, 'River'), false)).toBe(true);
+  expect(turnedTo(page(1, 'River'), page(2, 'Lake'), false)).toBe(true);
+  expect(turnedTo(page(1, 'River'), page(1, 'Lake'), true)).toBe(true);
+  expect(turnedTo(page(1, 'River'), page(1, 'River (1951)'), false)).toBe(false);
+  expect(turnedTo(page(1, 'River'), page(1, 'River'), true)).toBe(false);
+  expect(turnedTo(page(1, 'River'), page(2, 'River'), false)).toBe(false);
 });
