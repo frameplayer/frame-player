@@ -74,6 +74,7 @@
 
 {#snippet card(item: Item)}
   <fp-card
+    id={item.id}
     title={item.title}
     subtitle={String(item.year)}
     image={server.picture(item.art)}

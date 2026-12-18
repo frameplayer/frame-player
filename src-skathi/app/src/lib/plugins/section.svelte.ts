@@ -17,7 +17,7 @@ import { startScreen } from '$lib/start-screen.svelte';
 
 import { cleanLine } from './film';
 import { mayRun, noteGesture, pluginById, pressedLately, setCall } from './runtime.svelte';
-import { closeSurface, openSurface, type Surface } from './surfaces.svelte';
+import { closeSurface, goBackIn, openSurface, type Surface } from './surfaces.svelte';
 import { readNamedTitle } from './titles';
 import { pluginName } from './words';
 
@@ -131,9 +131,10 @@ export function leaveForAnotherFilm(): void {
   closePluginSection();
 }
 
-/** Escape: the search, then the section itself. False when no section is open. */
+/** Escape: the way back of the plugin's page on screen, then the search, then the section itself. False when no section is open. */
 export function unwindPluginSection(): boolean {
   if (!pluginSection.open) return false;
+  if (pluginSection.shown && goBackIn(pluginSection.shown)) return true;
   if (pluginSection.query || pluginSection.found) setQuery('');
   else closePluginSection();
   return true;

@@ -102,7 +102,7 @@
 
 {#snippet cards(of)}
   {#each of as film (film.id)}
-    <fp-card title={film.title} subtitle={String(film.year)} image={ARCHIVE + film.art} onpress={() => (open = film)} />
+    <fp-card id={film.id} title={film.title} subtitle={String(film.year)} image={ARCHIVE + film.art} onpress={() => (open = film)} />
   {/each}
 {/snippet}
 

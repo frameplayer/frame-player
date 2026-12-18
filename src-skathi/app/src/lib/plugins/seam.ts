@@ -145,6 +145,8 @@ export interface SurfaceView {
   apply(buffer: unknown): void;
   /** Its element stands in another box than it did. */
   moved(): void;
+  /** Escape: sends the way back of the page on screen; false when it has none, or did not react to the last one. */
+  back(): boolean;
   destroy(): void;
   /** What the plugin sent that this player does not draw, counted by name. */
   readonly dropped?: unknown;

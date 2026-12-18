@@ -5,6 +5,7 @@
   import { Glyph } from './glyph';
   import Picture from './Picture.svelte';
   import type { TagProps, Tone } from './schema';
+  import { standsAt } from './scroller';
   import type { Surface } from './surface.svelte';
   import type { UiNode } from './tree.svelte';
 
@@ -59,7 +60,7 @@
     tabindex={tab ? 0 : -1}
     disabled={p.disabled}
     aria-label={[digits ? String(index + 1) : '', p.title, p.subtitle, ...marks.map((m) => m.text), p.badge, p.corner].filter(Boolean).join(', ')}
-    onclick={() => surface.fire(node, 'press')}
+    onclick={(e) => surface.open(node, index, standsAt(e.currentTarget, y))}
   >
     {#if digits}<span class="pcard-place" style="min-width: {Math.max(2, digits)}ch" aria-hidden="true">{index + 1}</span>{/if}
     <span class="pcard-pic" style="width: {cells.picture.width}px; height: {cells.picture.height}px">
