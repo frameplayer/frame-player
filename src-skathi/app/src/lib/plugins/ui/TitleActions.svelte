@@ -62,19 +62,19 @@
   /* Over a picture the plate is the window's own dark, and all but opaque: a see-through one takes the colour of
      a light picture and the drawing goes with it. */
   .over .tact {
-    border-color: rgba(255, 255, 255, 0.2);
-    background: rgba(24, 24, 30, 0.94);
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-    color: #ffffff;
+    border-color: var(--over-line);
+    background: var(--over);
+    box-shadow: var(--over-shadow);
+    color: var(--over-fg);
   }
 
   .over .tact:hover:not(:disabled) {
-    background: rgb(50, 50, 58);
-    color: #ffffff;
+    background: var(--over-hover);
+    color: var(--over-fg);
   }
 
   .over .tact:active:not(:disabled) {
-    background: rgb(66, 66, 75);
+    background: var(--over-press);
   }
 
   /* On: the page's neutral "on", the same on the sheet and on a picture. */
@@ -97,12 +97,12 @@
   /* Dimmed by its own colours: the plate must not let the picture through. */
   .over .tact:disabled {
     opacity: 1;
-    color: rgba(255, 255, 255, 0.4);
+    color: var(--over-fg-off);
   }
 
   .tacts.over .tact.on:disabled {
-    background: rgb(120, 120, 128);
-    color: rgb(40, 40, 46);
+    background: var(--over-on-off);
+    color: var(--over-on-off-fg);
   }
 
   .tact[aria-busy='true'] {

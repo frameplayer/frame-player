@@ -442,8 +442,13 @@ export function writePicture(picture, bytes) {
   if (!bytes) return rmSync(picture, { force: true });
   mkdirSync(folder, { recursive: true });
   const part = `${picture}.${process.pid}.part`;
-  writeFileSync(part, bytes, { flag: 'wx' });
-  renameSync(part, picture);
+  try {
+    writeFileSync(part, bytes, { flag: 'wx' });
+    renameSync(part, picture);
+  } catch (error) {
+    rmSync(part, { force: true });
+    throw error;
+  }
 }
 
 /** The published kit's version and the commit it was published from (`catalog/kit.json`). */

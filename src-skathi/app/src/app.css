@@ -65,6 +65,16 @@
   --press: rgba(255, 255, 255, 0.16);
   --fill-hover: rgba(255, 255, 255, 0.181);
   --fill-press: rgba(255, 255, 255, 0.236);
+  /* A round button over a picture (a plugin's title's page): the window's dark, all but opaque. */
+  --over: rgba(24, 24, 30, 0.94);
+  --over-hover: #32323a;
+  --over-press: #42424b;
+  --over-line: rgba(255, 255, 255, 0.2);
+  --over-fg: #ffffff;
+  --over-fg-off: rgba(255, 255, 255, 0.4);
+  --over-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --over-on-off: #787880;
+  --over-on-off-fg: #28282e;
   --card-hover: rgba(255, 255, 255, 0.145);
   --card-press: rgba(255, 255, 255, 0.202);
   --accent: #6063f1;
