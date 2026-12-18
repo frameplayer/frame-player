@@ -885,7 +885,7 @@ export const SCHEMA = {
    "text": {
     "type": "string",
     "max": 1000,
-    "doc": "A sentence or two more."
+    "doc": "A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs."
    },
    "kind": {
     "type": "enum",

@@ -94,10 +94,15 @@
     cursor: default;
   }
 
-  /* Dimmed by its drawing alone: the plate must not let the picture through. */
-  .over .tact:disabled:not(.on) {
+  /* Dimmed by its own colours: the plate must not let the picture through. */
+  .over .tact:disabled {
     opacity: 1;
     color: rgba(255, 255, 255, 0.4);
+  }
+
+  .tacts.over .tact.on:disabled {
+    background: rgb(120, 120, 128);
+    color: rgb(40, 40, 46);
   }
 
   .tact[aria-busy='true'] {

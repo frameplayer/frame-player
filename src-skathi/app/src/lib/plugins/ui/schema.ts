@@ -415,7 +415,7 @@ export const SCHEMA = {
     doc: 'A state instead of content: nothing found, not connected, an error. Its children are what can be done about it.',
     props: {
       title: { ...label, required: true, doc: 'What it is.' },
-      text: { type: 'string', max: 1000, doc: 'A sentence or two more.' },
+      text: { type: 'string', max: 1000, doc: 'A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs.' },
       kind: { type: 'enum', of: ['info', 'warn', 'error'], doc: '`info` unless said.' },
       icon: { type: 'enum', of: ICONS, doc: 'An icon over the title.' },
     },

@@ -500,7 +500,6 @@ html .set-tab:active:not(:disabled),
 html .set-close:active:not(:disabled),
 html .set-search-x:active:not(:disabled),
 html .settings-close:active:not(:disabled),
-html .ps-back:active:not([aria-disabled='true']),
 html .hit:active:not(:disabled),
 html .link-recent-row:active:not(:disabled),
 html .lic-row:active:not(:disabled),
@@ -519,6 +518,7 @@ html .tcard-open:active:not(:disabled) {
 }
 
 html button.btn-fill:active:not(:disabled),
+html .ps-back:active:not([aria-disabled='true']),
 html .onb-btn:not(.primary):active:not(:disabled),
 html .endpill:active:not(:disabled),
 html .torrent-dir-pick:active:not(:disabled) {

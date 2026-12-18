@@ -179,10 +179,6 @@
     color: var(--fg);
   }
 
-  .ps-back:active {
-    background: var(--fill-press);
-  }
-
   .ps-back[aria-disabled='true'] {
     background: var(--fill);
     color: var(--fg3);

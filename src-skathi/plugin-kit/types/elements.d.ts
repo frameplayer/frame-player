@@ -353,7 +353,7 @@ export interface FpElements {
   'fp-message': {
     /** What it is. (Up to 200 characters.) */
     title: string;
-    /** A sentence or two more. (Up to 1000 characters.) */
+    /** A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs. (Up to 1000 characters.) */
     text?: string | null;
     /** `info` unless said. */
     kind?: 'info' | 'warn' | 'error' | null;

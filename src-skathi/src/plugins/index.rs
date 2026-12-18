@@ -644,6 +644,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    #[tokio::test]
+    async fn a_picture_that_fails_or_is_late_leaves_the_card_without_it_and_the_other_alone() {
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(30);
+        let (late, came) = tokio::join!(in_time(deadline, Some(std::future::pending())), in_time(deadline, Some(async { Ok(json!(1)) })));
+        assert_eq!((late, came), (None, Some(json!(1))));
+        assert_eq!(in_time(deadline, Some(async { Err("no such file".into()) })).await, None);
+        assert_eq!(in_time(deadline, None::<std::future::Ready<Result<Value, String>>>).await, None);
+    }
+
     #[test]
     fn another_process_stopped_while_it_holds_the_lock_refuses_the_catalog_in_time() {
         let dir = crate::plugins::package::tests::temp_dir("seq-stopped");

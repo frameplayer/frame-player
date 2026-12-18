@@ -281,7 +281,7 @@ A state instead of content: nothing found, not connected, an error. Its children
 | Prop | Type | What it is |
 |---|---|---|
 | `title` * | `string` | What it is. Up to 200 characters. |
-| `text` | `string` | A sentence or two more. Up to 1000 characters. |
+| `text` | `string` | A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs. Up to 1000 characters. |
 | `kind` | `'info' \| 'warn' \| 'error'` | `info` unless said. |
 | `icon` | an icon | An icon over the title. |
 
