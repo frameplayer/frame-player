@@ -196,8 +196,8 @@ export class Surface {
   #post(node: UiNode, event: string, fields: Record<string, unknown>, revision?: number): boolean {
     if (this.#ended || !node.live || !node.listens.has(event)) return false;
     if (event !== 'end') this.#touched = true;
-    // A list's own word that its end is near is nobody's doing, and a card's press is `open`'s.
-    if (event !== 'end' && node.tag !== 'fp-card') this.#acted(node, event);
+    // A list's own word that its end is near is nobody's doing, and a card's press is `open`'s: its play button is not.
+    if (event !== 'end' && !(node.tag === 'fp-card' && event === 'press')) this.#acted(node, event);
     this.#options.post({ t: 'ev', s: this.id, n: node.id, e: event, v: fields, ...(revision === undefined ? {} : { r: revision }) });
     return true;
   }

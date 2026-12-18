@@ -759,6 +759,10 @@ export const SCHEMA = {
    "press": {
     "doc": "It was pressed, by the pointer or the keyboard.",
     "fields": {}
+   },
+   "play": {
+    "doc": "Its play button was pressed. Listening for it puts a round see-through button in the middle of the picture (in a shelf or a grid, not in a list); a press anywhere else is still `press`, so the card can open a page and the button play.",
+    "fields": {}
    }
   },
   "children": "none"

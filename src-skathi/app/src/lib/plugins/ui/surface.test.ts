@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner', 'fp-progress'];
+const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner', 'fp-progress', 'play'];
 const text = (s: string) => {
   const out = [s.length];
   for (let i = 0; i < s.length; i += 2) out.push((s.charCodeAt(i) | ((i + 1 < s.length ? s.charCodeAt(i + 1) : 0) << 16)) >>> 0);
@@ -306,6 +306,18 @@ describe('the way back', () => {
     win.dispatchEvent(new Event('wheel'));
     expect(home()).toBe(null);
     vi.useRealTimers();
+  });
+
+  it('does not lead to a card pressed before another’s play button opened the page', () => {
+    const { surface, sent, apply } = made();
+    apply(list(2, 'a', 'b'), op(OP.listen, 4, 'play', 1));
+    surface.open(surface.tree.node(3)!, 0, PLACE);
+    expect(surface.fire(surface.tree.node(4)!, 'play')).toBe(true);
+    expect(sent.map((e) => e.e)).toEqual(['press', 'play']);
+    apply(op(OP.remove, 2), detail(5, 'B'));
+    surface.back();
+    apply(op(OP.remove, 5), list(6, 'a', 'b'));
+    expect(surface.returning).toBe(null);
   });
 
   it('is not taken after an action of a title’s page, which is the viewer’s own doing', () => {

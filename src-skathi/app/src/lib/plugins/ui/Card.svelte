@@ -1,6 +1,7 @@
 <script lang="ts">
   /// One `fp-card`: in a shelf or a grid a picture over two lines, in a list a row. It is given its size
   /// and says it to its caption in px (KNOWN-ISSUES 60).
+  import { t } from '$lib/i18n.svelte';
   import type { Cells } from './cards';
   import { Glyph } from './glyph';
   import MarkFace from './MarkFace.svelte';
@@ -36,6 +37,10 @@
   /// A large row has room for its facts on a line of their own, under its words, where they close what is said
   /// of the film; elsewhere they open the second line.
   const ownLine = $derived(row && large && marks.length > 0);
+  /// A play button over the picture's middle, where the plugin hears `play`: in a shelf or a grid, where the
+  /// picture is the card's top-left corner. A button inside the card's own would be a button in a button. The Tab
+  /// key comes to it after its card, and the arrows go on from it to the next card (`data-at`).
+  const playable = $derived(!row && !p.disabled && node.hears('play'));
 </script>
 
 {#snippet bar()}
@@ -83,6 +88,16 @@
       {#if ownLine}<span class="pcard-marks">{@render facts()}</span>{/if}
     </span>
   </button>
+  {#if playable}
+    <button
+      class="pcard-play"
+      data-at={index}
+      tabindex={tab ? 0 : -1}
+      aria-label={t('plugin.card_play', { title: p.title ?? '' })}
+      style="left: {cells.picture.width / 2}px; top: {cells.picture.height / 2}px"
+      onclick={() => surface.fire(node, 'play')}><Glyph name="play" size={26} /></button
+    >
+  {/if}
 </div>
 
 <style>
@@ -111,8 +126,42 @@
     border-radius: var(--r1);
   }
 
-  .pcard-open:hover:not(:disabled) .pcard-pic {
+  .pcard:hover .pcard-open:not(:disabled) .pcard-pic {
     box-shadow: 0 0 0 2px var(--line-hi);
+  }
+
+  /* Round, see-through, in the picture's middle, always there. The triangle is not moved: the glyph's own
+     drawing already sits its weight on the box's middle. */
+  .pcard-play {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    margin: -30px 0 0 -30px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    background: rgba(12, 12, 16, 0.42);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    cursor: pointer;
+    transition:
+      background 0.15s ease,
+      transform 0.15s ease;
+  }
+
+  .pcard:hover .pcard-play {
+    background: rgba(12, 12, 16, 0.62);
+  }
+
+  /* Three classes: over the card's own hover above. */
+  .pcard .pcard-play:hover {
+    background: var(--accent-hover);
+    border-color: transparent;
+    color: var(--on-accent);
+    transform: scale(1.08);
   }
 
   /* Under the progress line: 2px past its 5, which is drawn at 3. */

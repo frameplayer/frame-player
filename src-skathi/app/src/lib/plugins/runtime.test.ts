@@ -312,6 +312,15 @@ describe('a plugin’s section', () => {
     expect(opened).toEqual([FILM]);
   });
 
+  it('takes a card’s play button for the viewer’s press', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    forgetGestures();
+    views[0].options.post({ t: 'ev', s: 1, n: 2, e: 'play', v: {} });
+    await playerOf(now()).open({ key: '1', url: FILM });
+    expect(opened).toEqual([FILM]);
+  });
+
   it('tells the plugin at its start which permissions it has, the withheld left out', async () => {
     disk = [record({ refused: ['playback'] })];
     await refreshPlugins();
@@ -1144,8 +1153,10 @@ describe('what a plugin may call', () => {
     await manager.ensure(ID);
     await playerOf(now()).log('warn', 'a\u0007b'.padEnd(5000, 'x'));
     await playerOf(now()).log({}, { a: 1 });
-    expect(pluginLog(ID)).toContain('warn: a b');
-    expect(pluginLog(ID).length).toBeLessThan(1000);
+    // The line alone: the log holds those of the tests before as well.
+    const line = pluginLog(ID).split('\n').find((l) => l.includes('warn: a b')) ?? '';
+    expect(line).not.toBe('');
+    expect(line.length).toBeLessThan(1000);
   });
 
   it('opens an https page in the browser at a press, a few a minute, and says which server', async () => {
