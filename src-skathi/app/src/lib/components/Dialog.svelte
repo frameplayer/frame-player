@@ -247,7 +247,7 @@
     {:else}
       <!-- The head stands outside what scrolls, so the × is always in reach
            and nothing slides behind the title. -->
-      <div class="settings-head" class:tooled={!!tools}>
+      <div class="settings-head" class:tooled={!!tools} class:led={!!lead}>
         {#if lead}{@render lead()}{/if}
         <div class="settings-heads">
           <div class="settings-title">{title}</div>
@@ -511,6 +511,16 @@
     flex: 0 1 280px;
     min-width: 150px;
     display: flex;
+  }
+
+  /* With a way back before the title as well, the narrowest window (480px) has room for less of both: the ×
+     must stay inside the sheet. */
+  .settings-head.tooled.led .settings-heads {
+    min-width: 30%;
+  }
+
+  .settings-head.led .settings-tools {
+    min-width: 110px;
   }
 
   /* The scrollbar is drawn over the padding and takes no width of its own. */

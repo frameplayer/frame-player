@@ -158,26 +158,29 @@
     }
   }
 
-  /* As the × at the other end. Its arrow, 12px into the button, stands on the text's edge. */
+  /* A round button, as a title's own (`TitleActions`) and larger: a bare arrow is narrow to hit and does not read
+     as a press. Its edge, not its arrow, stands on the text's edge. */
   .ps-back {
     flex: none;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    margin: 0 -4px 0 -12px;
-    border-radius: var(--r1);
+    width: 40px;
+    height: 40px;
+    margin-right: 2px;
+    border: 1px solid var(--line-hi);
+    border-radius: 50%;
+    background: var(--fill);
     color: var(--fg2);
     cursor: pointer;
   }
 
   .ps-back:hover {
-    background: var(--hover);
+    background: var(--fill-hover);
     color: var(--fg);
   }
 
   .ps-back[aria-disabled='true'] {
-    background: transparent;
+    background: var(--fill);
     color: var(--fg3);
     cursor: default;
   }

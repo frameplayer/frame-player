@@ -790,7 +790,7 @@ export const SCHEMA = {
    "text": {
     "type": "string",
     "max": 4000,
-    "doc": "The description. A long one is cut to five lines, with a button to read the rest."
+    "doc": "The description. Its line breaks are kept, and an empty line parts two paragraphs. A long one is cut to five lines, with a button to read the rest."
    },
    "image": {
     "type": "image",
@@ -828,7 +828,7 @@ export const SCHEMA = {
    "back": {
     "type": "string",
     "max": 200,
-    "doc": "A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape."
+    "doc": "A way back, with this text: a round button in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape."
    }
   },
   "events": {
@@ -885,7 +885,7 @@ export const SCHEMA = {
    "text": {
     "type": "string",
     "max": 1000,
-    "doc": "A sentence or two more."
+    "doc": "A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs."
    },
    "kind": {
     "type": "enum",

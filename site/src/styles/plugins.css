@@ -51,6 +51,9 @@ a.pc-card:hover { background: var(--s2); border-color: var(--line3); }
   background: rgba(var(--sun-orange), 0.12);
 }
 .pc-tile svg { width: 22px; height: 22px; }
+.pc-tile img { display: block; width: 30px; height: 30px; object-fit: contain; }
+/* The plugin's own colour (src/plugin-accent.ts); the card's edge stays the page's. */
+.pc-tile[style] { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .pc-card h3 { align-self: center; font-size: 17px; line-height: 1.25; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .pc-card p { grid-column: 1 / -1; margin-top: 14px; font-size: 14.5px; line-height: 1.5; color: var(--fg2); text-wrap: pretty; }
 .pc-meta { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; line-height: 1.5; color: var(--fg3); overflow-wrap: anywhere; }
@@ -177,12 +180,15 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
 .pp-name { display: flex; align-items: center; gap: 20px; }
 .pp-name .pc-tile { flex: none; width: 72px; height: 72px; border-radius: 18px; }
 .pp-name .pc-tile svg { width: 36px; height: 36px; }
+.pp-name .pc-tile img { width: 51px; height: 51px; }
 .pp-name h1 { font-size: clamp(30px, 3.8vw, 50px); overflow-wrap: anywhere; }
 .pp-name .pc-meta { margin: 8px 0 0; font-size: 15px; }
 .pp-head .lede { margin-top: 26px; }
 
 .pp-side { grid-column: 2; grid-row: 1 / span 2; padding-top: 72px; }
 .pp-install .btn { width: 100%; }
+/* Its fills are the page's own (installStyle, src/plugin-accent.ts). */
+.pp-install .btn:active { background: var(--btn-active); }
 .pp-needs { margin: 12px 0 0; text-align: center; font-size: 13.5px; color: var(--fg3); }
 .pp-side .pp-needs a:not(.btn) { color: var(--fg2); }
 .pp-stuck { margin-top: 16px; padding: 16px 18px; border-radius: 12px; border: 1px solid rgba(var(--sun-orange), 0.45); background: rgba(var(--sun-orange), 0.07); font-size: 14px; line-height: 1.5; }
@@ -217,4 +223,5 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
   .pp-name { gap: 14px; }
   .pp-name .pc-tile { width: 56px; height: 56px; border-radius: 14px; }
   .pp-name .pc-tile svg { width: 28px; height: 28px; }
+  .pp-name .pc-tile img { width: 40px; height: 40px; }
 }

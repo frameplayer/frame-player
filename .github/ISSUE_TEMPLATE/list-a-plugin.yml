@@ -69,3 +69,5 @@ body:
           required: true
         - label: The plugin does not get past a paywall, a sign-in, a region lock or any technical protection, and does not find or index copies the viewer has no right to.
           required: true
+        - label: Its icon, if it has one, is my own drawing, or a mark that is mine or whose published terms allow this use (plugins/README.md, "Whose logo it is").
+          required: true

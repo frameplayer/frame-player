@@ -29,6 +29,7 @@ pub mod dev_links;
 pub mod failure;
 pub mod fetch;
 pub mod gate;
+mod icon;
 pub mod index;
 pub mod remote;
 mod disk;
@@ -83,6 +84,10 @@ pub struct Info {
     pub settings: bool,
     /// The plugin's own mark, the path data of a line glyph in a 24 by 24 box; null without one.
     pub glyph: Option<String>,
+    /// Its coloured icon, a PNG as a data URL; null without one.
+    pub icon: Option<String>,
+    /// Its colour, `#rrggbb` in lower case; null without one.
+    pub accent: Option<String>,
     /// The package's own words for its name, its description, its sections and its reasons, by language.
     pub labels: BTreeMap<String, Labels>,
     pub hash: String,
@@ -189,6 +194,8 @@ fn info_of(package: &Package, record: Option<&Record>) -> Info {
         sections: m.sections.clone(),
         settings: m.settings,
         glyph: (!m.glyph.is_empty()).then(|| m.glyph.clone()),
+        icon: (!m.icon.is_empty()).then(|| m.icon.clone()),
+        accent: (!m.accent.is_empty()).then(|| m.accent.clone()),
         labels: labels_of(&package.locales(), m),
         enabled: approved && record.is_some_and(|r| r.enabled),
         approved,

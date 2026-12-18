@@ -13,7 +13,8 @@
   every commit (without their trees), and a shallow checkout fails the build in CI.
 
   An entry's `avatar` is its repository owner's picture beside the index (scripts/plugin-avatars.mjs),
-  by path and hash, so the signature covers the picture too; without one there is none.
+  by path and hash, so the signature covers the picture too; without one there is none. Its `icon` is
+  the plugin's own (icons/[id].png.ts), named the same way by `indexOf`.
 */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

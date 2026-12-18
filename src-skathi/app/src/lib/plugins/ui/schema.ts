@@ -376,7 +376,7 @@ export const SCHEMA = {
       title: { type: 'string', max: 300, required: true, doc: 'The name.' },
       subtitle: { type: 'string', max: 300, doc: 'A second name, the original one.' },
       facts: { type: 'facts', max: 12, each: 80, doc: 'The year, the length, the genres: one line, divided by dots. A text alone, or a `Mark` as a card’s: `{ text: \'7.7\', icon: \'star\', label: \'Rating\' }`, `{ text: \'95%\', tone: \'ok\' }`. A player from before marks leaves them out and shows the texts.' },
-      text: { type: 'string', max: 4000, doc: 'The description. A long one is cut to five lines, with a button to read the rest.' },
+      text: { type: 'string', max: 4000, doc: 'The description. Its line breaks are kept, and an empty line parts two paragraphs. A long one is cut to five lines, with a button to read the rest.' },
       image: { type: 'image', doc: 'The picture at the left.' },
       progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, from 0 to 1: a line along the bottom edge of `image`. Nothing without an `image`.' },
       watched: { type: 'bool', doc: 'A tick over `image`, as a card’s: seen to the end. The line of `progress` is not drawn then.' },
@@ -388,7 +388,7 @@ export const SCHEMA = {
       },
       backdrop: { type: 'image', doc: 'A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9.' },
       shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },
-      back: { ...label, doc: 'A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape.' },
+      back: { ...label, doc: 'A way back, with this text: a round button in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape.' },
     },
     events: {
       back: { doc: 'The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.', fields: {} },
@@ -415,7 +415,7 @@ export const SCHEMA = {
     doc: 'A state instead of content: nothing found, not connected, an error. Its children are what can be done about it.',
     props: {
       title: { ...label, required: true, doc: 'What it is.' },
-      text: { type: 'string', max: 1000, doc: 'A sentence or two more.' },
+      text: { type: 'string', max: 1000, doc: 'A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs.' },
       kind: { type: 'enum', of: ['info', 'warn', 'error'], doc: '`info` unless said.' },
       icon: { type: 'enum', of: ICONS, doc: 'An icon over the title.' },
     },

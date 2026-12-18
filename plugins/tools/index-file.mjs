@@ -4,10 +4,10 @@
 
 /**
  * Names the site publishes in `/plugins/` beside the plugins' pages (`/plugins/<id>`): an entry with one
- * of them as its id would have its page shadowed by the index, its signature, the pictures' folder or the
+ * of them as its id would have its page shadowed by the index, its signature, the pictures' folders or the
  * plugin documentation (`/plugins/docs` and its Markdown twin, site/src/plugin-docs.ts).
  */
-export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'docs', 'docs.md'];
+export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'icons', 'docs', 'docs.md'];
 
 /**
  * The most bytes of index the player reads (`MAX_INDEX`, src-skathi/src/plugins/index.rs). A longer file is
@@ -25,7 +25,12 @@ const LOCAL = new Set(['$schema', 'listing']);
 export function indexOf(entries, sequence, generated) {
   const plugins = [...entries]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((entry) => Object.fromEntries(Object.entries(entry).filter(([k]) => !LOCAL.has(k))));
+    .map((entry) => {
+      const listed = Object.fromEntries(Object.entries(entry).filter(([k]) => !LOCAL.has(k)));
+      // Beside the index, where the site publishes `plugins/icons/<id>.png`: an entry says only its hash.
+      if (listed.icon !== undefined) listed.icon = { path: `icons/${entry.id}.png`, hash: entry.icon };
+      return listed;
+    });
   const text = `${JSON.stringify({ format: 1, sequence, generated, plugins }, null, 1)}\n`;
   tooLong(new TextEncoder().encode(text).length);
   return text;

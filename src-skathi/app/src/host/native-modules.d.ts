@@ -432,6 +432,10 @@ declare module 'native:plugins' {
     description: Record<string, string>;
     author: string | null;
     glyph: string | null;
+    /** The package's coloured icon from beside the index, a PNG as base64; null without one or when it did not come. */
+    icon: { mime: string; data: string } | null;
+    /** The package's colour, `#rrggbb`. */
+    accent: string | null;
     category: string | null;
     hosts: string[];
     userHosts: boolean;
@@ -466,6 +470,10 @@ declare module 'native:plugins' {
     settings: boolean;
     /** The plugin's own mark: the path data of a line glyph in a 24 by 24 box, or null. */
     glyph: string | null;
+    /** Its coloured icon, a PNG as a data URL, or null. */
+    icon: string | null;
+    /** Its colour, `#rrggbb` in lower case, or null. */
+    accent: string | null;
     labels: Record<string, Labels>;
     hash: string;
     enabled: boolean;
@@ -496,7 +504,7 @@ declare module 'native:plugins' {
   export function fetchLink(job: number, url: string, hash: string): void;
   /** The same for an entry of the signed catalog index, still the release the card showed (`hash`, `package`), or `catalogChanged` before anything is downloaded. */
   export function fetchCatalog(job: number, id: string, hash: string, package_: string): void;
-  /** What the signed catalog index says of `id`, and its author's picture from beside the index (`{mime, data}`, base64): the first question of a catalog link. Nothing but the site is asked. Started: the `CatalogCard` comes as `done` for `job`. */
+  /** What the signed catalog index says of `id`, and its icon and its author's picture from beside the index (`{mime, data}`, base64, each): the first question of a catalog link. Nothing but the site is asked. Started: the `CatalogCard` comes as `done` for `job`. */
   export function catalogCard(job: number, id: string): void;
   /** The answer to a started call (`fetchLink`, `fetchCatalog`, `catalogCard`, `privateAddresses`). */
   export function on(event: 'done', handler: (answer: { id: number; ok: boolean; value?: unknown; error?: string }) => void): () => void;

@@ -1,8 +1,8 @@
 // bun test ./plugins/tools/
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +10,14 @@ import { deflateRawSync } from 'node:zlib';
 import { test } from 'node:test';
 
 import { pack } from '../../src-skathi/plugin-kit/lib/build.mjs';
+import * as kitIcon from '../../src-skathi/plugin-kit/lib/icon.mjs';
 import { crc32, zip } from '../../src-skathi/plugin-kit/lib/zip.mjs';
-import { SEQUENCE_FLOOR, cardOf, commentFor, entryChange, entryProblems, indexOf, manifestProblems, readPackage, revisionsOf, schemaProblems, sequenceOf } from './catalog.mjs';
+import { PICTURES, png } from '../../src-skathi/plugin-kit/test/png.mjs';
+import { SEQUENCE_FLOOR, cardOf, commentFor, entryChange, entryProblems, indexOf, manifestProblems, pictureProblems, readPackage, revisionsOf, schemaProblems, sequenceOf } from './catalog.mjs';
 import { afterEdit } from './approval.mjs';
+import * as icons from './icon.mjs';
 import { MAX_INDEX_BYTES } from './index-file.mjs';
-import { approvalOfText, compareVersions, hasDependencies, issueFields, issueNames, listingOf } from './check.mjs';
+import { approvalOfText, changedIn, compareVersions, hasDependencies, issueFields, issueNames, listingOf, run, writePicture } from './check.mjs';
 
 const manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, author: 'Example Author', description: 'Films from a server at home.', hosts: ['api.example.com'], permissions: [{ name: 'net' }, { name: 'storage' }] };
 const files = {
@@ -218,11 +221,11 @@ test('the entry says what the package asks for', () => {
 });
 
 test("the card is the package's own words, in its languages", () => {
-  assert.deepEqual(cardOf(manifest, files), { name: 'Shelf', names: { en: 'Shelf', ru: 'Полка' }, description: { en: 'Films from a server at home.' }, author: 'Example Author', glyph: undefined });
+  assert.deepEqual(cardOf(manifest, files), { name: 'Shelf', names: { en: 'Shelf', ru: 'Полка' }, description: { en: 'Films from a server at home.' }, author: 'Example Author', glyph: undefined, icon: undefined, accent: undefined });
   // A text of the manifest may be a key of its locales; a language with the same words as English is left out.
   const keyed = { ...manifest, name: 'title', description: 'about', glyph: 'M4 4h16v16H4z' };
   const words = { 'locales/en.json': Buffer.from('{"title":"Shelf","about":"From home."}'), 'locales/de.json': Buffer.from('{"title":"Shelf","about":"Von zu Hause."}') };
-  assert.deepEqual(cardOf(keyed, words), { name: 'Shelf', names: undefined, description: { en: 'From home.', de: 'Von zu Hause.' }, author: 'Example Author', glyph: 'M4 4h16v16H4z' });
+  assert.deepEqual(cardOf(keyed, words), { name: 'Shelf', names: undefined, description: { en: 'From home.', de: 'Von zu Hause.' }, author: 'Example Author', glyph: 'M4 4h16v16H4z', icon: undefined, accent: undefined });
   // A key English lacks is taken from whatever language has it, as the player does (`stringsOf`).
   const elsewhere = { 'locales/en.json': Buffer.from('{}'), 'locales/de.json': Buffer.from('{"title":"Regal"}') };
   assert.equal(cardOf({ ...manifest, name: 'title' }, elsewhere).name, 'Regal');
@@ -240,6 +243,175 @@ test("the card is the package's own words, in its languages", () => {
   // An entry whose words are not the package's is told so.
   assert.ok(manifestProblems({ ...entry(), author: 'Somebody Else' }, manifest, files).some((p) => p.includes('author')));
   assert.ok(schemaProblems({ ...entry(), names: { 'not a language': 'x' } }).length > 0);
+});
+
+const picture = png(128);
+const sha = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const asData = (bytes) => `data:image/png;base64,${bytes.toString('base64')}`;
+const looking = { ...manifest, icon: asData(picture), accent: '#22B8C9' };
+const looked = () => ({ ...entry(), icon: sha(picture), accent: '#22b8c9' });
+
+test("the icon's rule is the kit's, case by case", () => {
+  for (const [what, bytes, says] of PICTURES) {
+    const problem = icons.pngProblem(bytes);
+    if (says) assert.match(String(problem), says, what);
+    else assert.equal(problem, null, what);
+    assert.equal(problem, kitIcon.pngProblem(bytes), what);
+    assert.equal(!icons.iconOf(asData(bytes)).bytes, says !== null, what);
+  }
+  for (const key of ['MAX_ICON', 'SHEET', 'MIN_CONTRAST']) assert.equal(icons[key], kitIcon[key], key);
+  for (const colour of ['#22B8C9', '#000000', '#1d1d23', '#ffffff', '#22b', 7]) assert.equal(icons.accentOf(colour), kitIcon.accentOf(colour));
+  for (const colour of ['#22b8c9', '#000000', '#7a3cc8']) assert.equal(icons.contrast(colour, icons.SHEET), kitIcon.contrast(colour, kitIcon.SHEET));
+  // In a manifest it is a PNG's data URL in standard, padded base64, and nothing near it.
+  const url = asData(png());
+  assert.ok(url.endsWith('='), 'the case below needs padding');
+  for (const bad of ['icon.png', url.replace('png', 'svg+xml'), url.replace(/=+$/, ''), `${url}\n`, `${url.slice(0, 40)} ${url.slice(40)}`, 'data:image/png;base64,', null, 7]) assert.ok(icons.iconOf(bad).problem, String(bad).slice(0, 40));
+});
+
+test("the entry's icon and accent are the package's, and the picture beside it is the icon", () => {
+  assert.deepEqual(manifestProblems(looked(), looking, files), []);
+  assert.deepEqual(schemaProblems(looked()), []);
+  for (const bad of [{ icon: 'icon.png' }, { accent: '#22B8C9' }, { accent: 'teal' }]) assert.equal(schemaProblems({ ...entry(), ...bad }).length, 1);
+  const said = (e, m, word) => manifestProblems(e, m, files).filter((p) => p.includes(word));
+  // Left out of the entry, another than the package's, or in the entry alone.
+  assert.equal(said(entry(), looking, '`icon`').length, 1);
+  assert.equal(said(entry(), looking, '`accent`').length, 1);
+  assert.equal(said({ ...looked(), icon: sha(png(64)) }, looking, '`icon`').length, 1);
+  assert.equal(said(looked(), manifest, '`icon`').length, 1);
+  // What the player would not draw.
+  assert.equal(said(entry(), { ...manifest, icon: asData(png(128, 64)) }, 'icon, which is 128 by 64').length, 1);
+  assert.equal(said(entry(), { ...manifest, icon: 'icon.png' }, "would not draw the package's icon").length, 1);
+  assert.equal(said(entry(), { ...manifest, accent: 'teal' }, 'would draw no accent').length, 1);
+  // A colour nobody sees on the player's sheet is not listed, though the player takes it.
+  assert.equal(said({ ...entry(), accent: '#1a2b6d' }, { ...manifest, accent: '#1a2b6d' }, 'hard to see').length, 1);
+
+  assert.deepEqual(pictureProblems(looked(), picture), []);
+  assert.deepEqual(pictureProblems(entry(), null), []);
+  assert.match(pictureProblems(looked(), null).join(), /is not there/);
+  assert.match(pictureProblems(looked(), png(64)).join(), /is not the package's icon/);
+  assert.match(pictureProblems(entry(), picture).join(), /names no `icon`/);
+});
+
+test('fill writes the picture beside the entry, check holds it there, and fill takes away one the package dropped', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-catalog-fill-'));
+  const fetched = globalThis.fetch;
+  const log = console.log;
+  try {
+    const at = join(dir, 'org.example.shelf.json');
+    const beside = join(dir, 'icons', 'org.example.shelf.png');
+    let made;
+    globalThis.fetch = async () => new Response(made);
+    let said = '';
+    console.log = (text) => (said += `${text}\n`);
+    const checked = async () => {
+      said = '';
+      return run(['--no-rebuild', at]);
+    };
+    made = zip({ ...files, 'plugin.json': Buffer.from(JSON.stringify(looking)) });
+    writeFileSync(at, JSON.stringify(entry()));
+    assert.equal(await run(['--fill', at]), 0);
+    const filled = JSON.parse(readFileSync(at, 'utf8'));
+    assert.deepEqual([filled.icon, filled.accent], [sha(picture), '#22b8c9']);
+    assert.ok(readFileSync(beside).equals(picture));
+    assert.equal(await checked(), 0, said);
+    writeFileSync(beside, png(64));
+    assert.equal(await checked(), 1);
+    assert.match(said, /is not the package's icon/);
+    rmSync(beside);
+    assert.equal(await checked(), 1);
+    assert.match(said, /is not there/);
+    // A release without one.
+    assert.equal(await run(['--fill', at]), 0);
+    made = zip(files);
+    assert.equal(await run(['--fill', at]), 0);
+    assert.deepEqual(readdirSync(join(dir, 'icons')), []);
+    assert.ok(!('icon' in JSON.parse(readFileSync(at, 'utf8'))));
+    assert.equal(await checked(), 0, said);
+  } finally {
+    globalThis.fetch = fetched;
+    console.log = log;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a change to a picture alone checks its entry, and a picture with no entry is said', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-changed-'));
+  try {
+    const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'commit.gpgsign=false', '-c', 'user.name=x', '-c', 'user.email=x@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const at = (path) => join(dir, 'plugins', path);
+    const commit = () => {
+      git('add', '-A');
+      git('commit', '-q', '-m', 'x');
+      return git('rev-parse', 'HEAD');
+    };
+    const since = (base) => {
+      const { entries, strays } = changedIn(dir, base);
+      return { entries: entries.map((p) => p.slice(join(dir, 'plugins').length + 1)), strays };
+    };
+    git('init', '-q');
+    mkdirSync(at('icons'), { recursive: true });
+    mkdirSync(at('schema'));
+    for (const id of ['a.one', 'b.two']) {
+      writeFileSync(at(`${id}.json`), '{}');
+      writeFileSync(at(`icons/${id}.png`), picture);
+    }
+    const base = commit();
+    // Its bytes alone.
+    writeFileSync(at('icons/a.one.png'), png(64));
+    const changed = commit();
+    assert.deepEqual(since(base), { entries: ['a.one.json'], strays: [] });
+    // Taken away, the entry staying: the entry is checked still.
+    rmSync(at('icons/a.one.png'));
+    const gone = commit();
+    assert.deepEqual(since(changed), { entries: ['a.one.json'], strays: [] });
+    // The entry delisted and its picture left; then both gone, which leaves nothing to check.
+    rmSync(at('b.two.json'));
+    const left = commit();
+    assert.deepEqual(since(gone), { entries: [], strays: ['plugins/icons/b.two.png'] });
+    rmSync(at('icons/b.two.png'));
+    const clean = commit();
+    assert.deepEqual(since(left), { entries: [], strays: [] });
+    // An entry with no name is one to check: the site reads it.
+    writeFileSync(at('.json'), '{}');
+    const unnamed = commit();
+    assert.deepEqual(since(clean), { entries: ['.json'], strays: [] });
+    // Anything else in that folder; a schema beside the entries is no entry.
+    mkdirSync(at('icons/sub'), { recursive: true });
+    for (const path of ['icons/a.one.svg', 'icons/sub/a.one.png', 'icons/c.three.png', 'schema/entry.schema.json']) writeFileSync(at(path), 'x');
+    commit();
+    assert.deepEqual(since(unnamed), { entries: [], strays: ['plugins/icons/a.one.svg', 'plugins/icons/c.three.png', 'plugins/icons/sub/a.one.png'] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a picture is written and taken away in the catalog, and never through a link', { skip: process.platform === 'win32' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-picture-'));
+  try {
+    const at = join(dir, 'plugins', 'icons', 'a.one.png');
+    writePicture(at, picture);
+    assert.deepEqual(readFileSync(at), picture);
+    writePicture(at, null);
+    assert.ok(!existsSync(at));
+    const outside = join(dir, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'a.one.png'), 'mine');
+    symlinkSync(join(outside, 'a.one.png'), at);
+    for (const bytes of [picture, null]) assert.throws(() => writePicture(at, bytes), /not a regular file/);
+    rmSync(join(dir, 'plugins', 'icons'), { recursive: true });
+    symlinkSync(outside, join(dir, 'plugins', 'icons'), 'dir');
+    for (const bytes of [picture, null]) assert.throws(() => writePicture(at, bytes), /not a folder of its own/);
+    assert.equal(readFileSync(join(outside, 'a.one.png'), 'utf8'), 'mine');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a reviewer is shown the icon and the accent, and asked whose mark it is', () => {
+  const text = commentFor({ entry: looked(), was: null, problems: [], notes: [] });
+  assert.match(text, /`icons\/org\.example\.shelf\.png`, accent `#22b8c9`\. .*whose it is/);
+  assert.match(commentFor({ entry: looked(), was: { ...looked(), icon: sha(png(64)) }, problems: [], notes: [] }), /shelf\.png` \(changed\), accent `#22b8c9`\./);
+  assert.ok(!commentFor({ entry: entry(), was: null, problems: [], notes: [] }).includes('Its look'));
 });
 
 test('a reviewer is told what is new against the listed version', () => {
@@ -305,7 +477,7 @@ test('values the schema refused are said, never made into text', () => {
 });
 
 test("an id that is one of the site's own names in /plugins/ is refused", () => {
-  for (const id of ['index.json', 'index.json.sig', 'avatars']) assert.ok(entryProblems({ ...entry(), id }, `${id}.json`).some((p) => p.includes('/plugins/')), id);
+  for (const id of ['index.json', 'index.json.sig', 'avatars', 'icons']) assert.ok(entryProblems({ ...entry(), id }, `${id}.json`).some((p) => p.includes('/plugins/')), id);
   assert.deepEqual(entryProblems(entry(), 'org.example.shelf.json'), []);
 });
 
@@ -360,6 +532,10 @@ test('the index lists every entry by id and keeps the repository’s own fields 
   assert.deepEqual(index.plugins.map((p) => p.id), ['org.example.archive', 'org.example.shelf']);
   assert.ok(!('listing' in index.plugins[0]) && !('$schema' in index.plugins[0]));
   assert.equal(JSON.parse(indexOf([], 1, 'x')).plugins.length, 0);
+  // The icon is named as a file beside the index, the accent as it is, and neither where there is none.
+  const [shelf] = JSON.parse(indexOf([looked()], 1, 'x')).plugins;
+  assert.deepEqual([shelf.icon, shelf.accent], [{ path: 'icons/org.example.shelf.png', hash: sha(picture) }, '#22b8c9']);
+  assert.ok(!('icon' in index.plugins[0]) && !('accent' in index.plugins[0]));
 });
 
 test("an edit's late job withdraws only an approval given before the edit", () => {

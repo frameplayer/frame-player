@@ -8,7 +8,7 @@ import { pluginDescription, pluginName, reasonWords, sectionTitle, stringsOf } f
 const info = (over: Partial<HostInfo> = {}): HostInfo => ({
   id: 'org.example.shelf', name: 'Shelf', version: '1.0.0', api: 1, author: 'An author', description: 'Films', hosts: ['media.example.org'], userHosts: true,
   permissions: [{ name: 'net', reason: 'why.net', optional: false, granted: true }, { name: 'secrets', optional: true, granted: false }],
-  sections: [{ id: 'home', title: 'Films', search: true }], settings: true, glyph: 'M0 0h4',
+  sections: [{ id: 'home', title: 'Films', search: true }], settings: true, glyph: 'M0 0h4', icon: null, accent: null,
   labels: { ru: { name: 'Полка', description: null, sections: { home: 'Фильмы' }, reasons: { 'why.net': 'Списки фильмов' } } },
   hash: 'h', enabled: true, approved: true, origins: ['http://192.168.1.20:8420'], level: 'vm', source: { kind: 'file', name: 'shelf.fpplugin' }, error: null, ...over,
 });
@@ -26,6 +26,13 @@ it('reads the host’s record as the page’s, its words and what the viewer wit
 it('carries the media hosts, and a host that sends none leaves none', () => {
   expect(recordOf(info({ mediaHosts: ['cdn.example.org'] })).manifest.mediaHosts).toEqual(['cdn.example.org']);
   expect(recordOf(info()).manifest).not.toHaveProperty('mediaHosts');
+});
+
+it('carries the icon and the colour, and leaves neither where there is none', () => {
+  const icon = 'data:image/png;base64,iVBORw0KGgo=';
+  expect(recordOf(info({ icon, accent: '#22b8c9' })).manifest).toMatchObject({ icon, accent: '#22b8c9' });
+  expect(recordOf(info()).manifest).not.toHaveProperty('icon');
+  expect(recordOf(info()).manifest).not.toHaveProperty('accent');
 });
 
 it('says what is wrong with a folder that is no plugin, and which is a developer’s', () => {

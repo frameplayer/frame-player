@@ -11,6 +11,7 @@
   import { Glyph, iconOf } from './glyph';
   import Self from './Node.svelte';
   import Picture from './Picture.svelte';
+  import { paragraphs } from './paragraphs';
   import Poster from './Poster.svelte';
   import type { TagProps } from './schema';
   import Shelf from './Shelf.svelte';
@@ -193,10 +194,11 @@
       {/if}
       <div class="pdetail-words pdetail-gap">
         {#if p.text}
-          {@const cut = longText(p.text) && !whole}
+          {@const text = paragraphs(p.text)}
+          {@const cut = longText(text) && !whole}
           <div class="pdetail-text">
-            <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
-            {#if longText(p.text)}
+            <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+            {#if longText(text)}
               <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
                 {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
               </button>
@@ -220,9 +222,10 @@
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
         {#if p.facts?.length}<div class="pdetail-sub"><Facts facts={p.facts} /></div>{/if}
         {#if p.text}
-          {@const cut = longText(p.text) && !whole}
-          <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
-          {#if longText(p.text)}
+          {@const text = paragraphs(p.text)}
+          {@const cut = longText(text) && !whole}
+          <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+          {#if longText(text)}
             <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
               {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
             </button>
@@ -244,7 +247,7 @@
   <div class="pmessage" role={p.kind === 'error' ? 'alert' : 'status'}>
     {#if icon}<span class="pmessage-icon kind-{p.kind ?? 'info'}"><Glyph name={icon} size={26} /></span>{/if}
     <div class="phead" style={letters(HEAD[2])}>{p.title ?? ''}</div>
-    {#if p.text}<p class="ptext">{p.text}</p>{/if}
+    {#if p.text}<p class="ptext">{paragraphs(p.text)}</p>{/if}
     {#if node.kids.length}<div class="prow pmessage-acts">{@render children()}</div>{/if}
   </div>
 {/if}

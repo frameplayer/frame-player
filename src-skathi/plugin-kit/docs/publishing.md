@@ -40,12 +40,17 @@ plugin" first, and once a maintainer approves it, a pull request that adds `plug
 hashes, and a person reads the code.
 
 The catalog's link shows your plugin's card before anything is downloaded: its name and description (in every language
-of `locales/`, through `manifest.name` and `manifest.description`), `author` and `glyph` from `plugin.json`, the
-category, and your GitHub picture. They are read from the package into the entry by
-`fp-plugin catalog fill plugins/<id>.json`, and the check holds the entry to them. Run it from your plugin's folder
+of `locales/`, through `manifest.name` and `manifest.description`), `author`, `glyph`, `icon` and `accent` from
+`plugin.json`, the category, and your GitHub picture. They are read from the package into the entry by
+`fp-plugin catalog fill plugins/<id>.json`, and the check holds the entry to them. `fill` also writes the icon itself,
+`plugins/icons/<id>.png`: commit it with the entry. Run it from your plugin's folder
 (`bunx fp-plugin catalog fill <path to the entry>`), so that it is the kit you packed with: it writes that kit's
 commit into the entry as `kit`, and the catalog rebuilds your release with the same kit.
 `fp-plugin catalog check <path to the entry>` then checks it as the pull request will.
+
+**A logo that is not yours** needs its owner's leave. Use a service's logo or name mark only when the plugin is that
+project's own, or when the mark's published terms allow it; otherwise draw an icon of your own. Say which in the pull
+request, with a link to the terms.
 
 **A new version is listed by hand.** Make the release as above, change the entry's `package`, `tag` and `commit`, run
 `fp-plugin catalog fill` for the rest, and open a pull request from one of the logins under its `maintainers`. Nothing opens that pull request for you, on purpose: every update is read by a person
