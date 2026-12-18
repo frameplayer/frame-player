@@ -751,32 +751,31 @@ export function upscaleScopes(path: string): { held: UpscaleRecords; hasFolder: 
 }
 
 /// Write one scope for this source; null deletes it. Nothing is kept for a
-/// file under a private root.
-export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMode | null) {
-  if (refuses(path)) return;
+/// file under a private root. False when the store refused it.
+export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMode | null): boolean {
+  if (refuses(path)) return true;
   if (scope === 'plugin') {
     const plugin = pluginOf(path);
-    if (!plugin) return;
+    if (!plugin) return true;
     const map = entriesLoad(PLUGIN_UPSCALE_KEY);
     const id = refPrefixOf(plugin);
     if (value) map[id] = { upscale: value, ts: Date.now() };
     else if (map[id]) delete map[id];
-    else return;
-    entriesSave(PLUGIN_UPSCALE_KEY, map, Infinity);
-    return;
+    else return true;
+    return entriesSave(PLUGIN_UPSCALE_KEY, map, Infinity);
   }
   const [key, id, limit] =
     scope === 'file'
       ? [TRACKS_KEY, sourceId(path), 300]
       : [FOLDER_TRACKS_KEY, folderScopeKey(path), 200];
-  if (!id) return;
+  if (!id) return true;
   const map = entriesLoad(key);
-  if (!value && !map[id]?.upscale) return;
+  if (!value && !map[id]?.upscale) return true;
   const entry: TrackEntry = { ...map[id], ts: Date.now() };
   if (value) entry.upscale = value;
   else delete entry.upscale;
   map[id] = entry;
-  entriesSave(key, map, limit as number);
+  return entriesSave(key, map, limit as number);
 }
 
 /// What to look for in this file: what was picked here before, or failing that

@@ -713,6 +713,36 @@ describe('everything from a plugin', () => {
     expect(upscale.mode).toBe('anime');
   });
 
+  it('writes nothing for a film mpv names before it has loaded it', async () => {
+    await film('a1', 'a');
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    const shown = player.filePath;
+    await film('b1', 'b', 'org.example.other');
+    const next = player.filePath;
+    player.filePath = shown;
+    restoreUpscale();
+    // The next film's path is here, its mode and scope are not yet.
+    player.filePath = next;
+    setUpscale('video');
+    setUpscaleScope('file');
+    expect(kept()).toEqual({ 'plugin://org.example.shelf/': expect.objectContaining({ upscale: 'anime' }) });
+    expect(upscaleScopes(next as string).held).toEqual({ file: null, folder: null, plugin: null });
+  });
+
+  it('keeps the narrower choice when the plugin’s cannot be written', async () => {
+    await film('a1', 'a');
+    setUpscale('anime');
+    const real = localStorage.setItem.bind(localStorage);
+    const refusing = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === STORE) throw new Error('full');
+      real(key, value);
+    });
+    setUpscaleScope('plugin');
+    refusing.mockRestore();
+    expect(upscaleScopes(player.filePath as string).held).toEqual({ file: 'anime', folder: null, plugin: null });
+  });
+
   it('goes with its plugin, and another plugin’s stays', async () => {
     await film('x', '', 'org.example.shelf2');
     setUpscale('video');

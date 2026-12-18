@@ -509,17 +509,27 @@ export function upscaleSourceChanged() {
   if (player.hasFile) void apply();
 }
 
-/// Write the mode on screen to the scope on screen.
+/// Write the mode on screen to the scope on screen. The widest first: the
+/// narrower records go only once what replaces them is kept.
 function save(path: string) {
   const writes = upscaleWrites(upscale.scope, upscale.chosen, upscaleScopes(path).held);
-  for (const [scope, value] of Object.entries(writes)) writeUpscale(path, scope as UpscaleScope, value);
+  for (const scope of ['plugin', 'folder', 'file'] as const) {
+    const value = writes[scope];
+    if (value !== undefined && !writeUpscale(path, scope, value)) return;
+  }
 }
+
+/// The file the mode and the scope on screen are of. mpv names the next one
+/// before it has loaded it, and a press meanwhile is about the one shown: it
+/// must not be written for another file, or another plugin.
+let shownFor: string | null = null;
 
 /// Put this file's mode in force: its own, its playlist's, its plugin's, or off. Runs on
 /// `file-loaded`.
 export function restoreUpscale() {
   const path = player.filePath;
   if (!path) return;
+  shownFor = path;
   const s = upscaleScopes(path);
   const r = resolveUpscale(s.held);
   upscale.hasFolder = s.hasFolder;
@@ -532,7 +542,7 @@ export function restoreUpscale() {
 
 export function setUpscale(mode: UpscaleMode) {
   const path = player.filePath;
-  if (!player.hasFile || !path) return;
+  if (!player.hasFile || !path || path !== shownFor) return;
   // The shader list is the viewer's own; a system upscaler is not a shader.
   if (upscale.userShaders && !isSystemMode(mode) && mode !== 'off') return;
   if (!upscale.offered.includes(mode)) return;
@@ -571,7 +581,7 @@ export function setDenoise(on: boolean) {
 /// Move the mode on screen to another scope.
 export function setUpscaleScope(scope: UpscaleScope) {
   const path = player.filePath;
-  if (!path || scope === upscale.scope) return;
+  if (!path || path !== shownFor || scope === upscale.scope) return;
   if (scope === 'folder' && !upscale.hasFolder) return;
   if (scope === 'plugin' && !upscale.plugin) return;
   upscale.scope = scope;
