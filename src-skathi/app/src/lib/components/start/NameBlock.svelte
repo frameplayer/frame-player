@@ -80,7 +80,7 @@
       <Glyph name="gear" size={15} /><span>{t('set.title')}</span>
     </button>
     <a class="name-link" href={support} data-tip={t('start.support_tip')} data-tip-below aria-label={t('start.support_tip')} onclick={openSupport}>
-      <Glyph name="heart" size={15} /><span>{t('start.support')}</span>
+      <Glyph name="love" size={15} /><span>{t('start.support')}</span>
     </a>
   </div>
   {#if first}

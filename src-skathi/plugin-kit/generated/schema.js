@@ -159,6 +159,7 @@ export const SCHEMA = {
      "folder",
      "gear",
      "grid",
+     "heart",
      "info",
      "link",
      "list",
@@ -170,6 +171,7 @@ export const SCHEMA = {
      "refresh",
      "repeat",
      "search",
+     "star",
      "subs",
      "trash",
      "tv",
@@ -351,6 +353,7 @@ export const SCHEMA = {
      "folder",
      "gear",
      "grid",
+     "heart",
      "info",
      "link",
      "list",
@@ -362,6 +365,7 @@ export const SCHEMA = {
      "refresh",
      "repeat",
      "search",
+     "star",
      "subs",
      "trash",
      "tv",
@@ -734,13 +738,13 @@ export const SCHEMA = {
     "type": "marks",
     "max": 4,
     "each": 24,
-    "doc": "A few short facts, `{ text, tone, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `glyph` a line drawing before the text in its colour (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what it stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
+    "doc": "A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a line drawing of your own in its place (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
    },
    "progress": {
     "type": "number",
     "min": 0,
     "max": 1,
-    "doc": "How much was watched, as a line under the picture (in a list, under the words)."
+    "doc": "How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`."
    },
    "watched": {
     "type": "bool",
@@ -774,10 +778,10 @@ export const SCHEMA = {
     "doc": "A second name, the original one."
    },
    "facts": {
-    "type": "strings",
+    "type": "facts",
     "max": 12,
     "each": 80,
-    "doc": "The year, the length, the genres: one line, divided by dots."
+    "doc": "The year, the length, the genres: one line, divided by dots. A text alone, or a `Mark` as a card’s: `{ text: '7.7', icon: 'star', label: 'Rating' }`, `{ text: '95%', tone: 'ok' }`. A player from before marks leaves them out and shows the texts."
    },
    "text": {
     "type": "string",
@@ -787,6 +791,22 @@ export const SCHEMA = {
    "image": {
     "type": "image",
     "doc": "The picture at the left."
+   },
+   "progress": {
+    "type": "number",
+    "min": 0,
+    "max": 1,
+    "doc": "How much was watched, from 0 to 1: a line along the bottom edge of `image`. Nothing without an `image`."
+   },
+   "watched": {
+    "type": "bool",
+    "doc": "A tick over `image`, as a card’s: seen to the end. The line of `progress` is not drawn then."
+   },
+   "actions": {
+    "type": "actions",
+    "max": 5,
+    "each": 80,
+    "doc": "What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page."
    },
    "backdrop": {
     "type": "image",
@@ -804,13 +824,19 @@ export const SCHEMA = {
    "back": {
     "type": "string",
     "max": 200,
-    "doc": "A way back over the name, with this text; `onback` hears it, from this button and from Escape."
+    "doc": "A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape."
    }
   },
   "events": {
    "back": {
     "doc": "The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.",
     "fields": {}
+   },
+   "action": {
+    "doc": "One of `actions` was pressed.",
+    "fields": {
+     "id": "string"
+    }
    }
   },
   "children": "any"
@@ -879,6 +905,7 @@ export const SCHEMA = {
      "folder",
      "gear",
      "grid",
+     "heart",
      "info",
      "link",
      "list",
@@ -890,6 +917,7 @@ export const SCHEMA = {
      "refresh",
      "repeat",
      "search",
+     "star",
      "subs",
      "trash",
      "tv",

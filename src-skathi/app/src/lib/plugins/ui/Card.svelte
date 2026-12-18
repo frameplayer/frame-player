@@ -3,8 +3,10 @@
   /// and says it to its caption in px (KNOWN-ISSUES 60).
   import type { Cells } from './cards';
   import { Glyph } from './glyph';
+  import MarkFace from './MarkFace.svelte';
+  import { inkOf } from './marks';
   import Picture from './Picture.svelte';
-  import type { TagProps, Tone } from './schema';
+  import type { TagProps } from './schema';
   import { standsAt } from './scroller';
   import type { Surface } from './surface.svelte';
   import type { UiNode } from './tree.svelte';
@@ -31,10 +33,6 @@
   const p = $derived(node.props as TagProps<'fp-card'>);
   const done = $derived(p.watched ? 1 : (p.progress ?? 0));
   const marks = $derived(p.marks ?? []);
-  /// A fact's colour is its meaning, in the theme's words for it. Over a picture the plate is dark whatever
-  /// the theme, and the ordinary one is the badge's.
-  const TONE: Record<Tone, string> = { normal: 'var(--fg2)', muted: 'var(--fg3)', accent: 'var(--accent-text)', ok: 'var(--ok)', warn: 'var(--warn)', error: 'var(--error)' };
-  const toneOver = (tone: Tone | undefined) => (tone && tone !== 'normal' ? TONE[tone] : '#d6d6de');
   /// A large row has room for its facts on a line of their own, under its words, where they close what is said
   /// of the film; elsewhere they open the second line.
   const ownLine = $derived(row && large && marks.length > 0);
@@ -45,11 +43,7 @@
     {#if done > 0 && !p.watched}<span class="pcard-bar-seg"><span style="width: {Math.max(2, done * 100)}%"></span></span>{/if}
   </span>
 {/snippet}
-{#snippet facts()}{#each marks as mark, i (i)}<span class="pmark" style="color: {TONE[mark.tone]}" data-tip={mark.label || undefined}
-      >{#if mark.glyph}<svg class="pmark-glyph" class:wide={mark.wide} viewBox="0 0 {mark.wide ? 36 : 24} 24" aria-hidden="true"
-          ><path d={mark.glyph} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg
-        >{/if}{mark.text}</span
-    >{/each}{/snippet}
+{#snippet facts()}{#each marks as mark, i (i)}<MarkFace {mark} plain="var(--fg2)" />{/each}{/snippet}
 
 <div
   class="pcard"
@@ -71,12 +65,14 @@
     <span class="pcard-pic" style="width: {cells.picture.width}px; height: {cells.picture.height}px">
       <Picture src={surface.pictureAt(p.image)} width={cells.picture.width} height={cells.picture.height} name={row ? '' : p.title} />
       {#if p.badge}<span class="pcard-badge">{p.badge}</span>{/if}
-      {#if p.corner}<span class="pcard-corner" style="color: {toneOver(p.cornertone)}">{p.corner}</span>{/if}
+      {#if p.corner}<span class="pcard-corner" style="color: {inkOf(p.cornertone, '#d6d6de')}">{p.corner}</span>{/if}
+      {#if row && done > 0 && !p.watched}<span class="pcard-edge">{@render bar()}</span>{/if}
       {#if p.watched}<span class="pcard-seen"><Glyph name="check" size={13} /></span>{/if}
     </span>
-    <!-- How far it was watched: a line under the picture, never over it, as the home screen's card has
-         it (`StillBar`). In a grid or a shelf its room stays when there is nothing to draw, so the
-         captions of a row stay level (`CAPTION`, cards.ts); in a list it runs under the words. -->
+    <!-- How far it was watched: in a grid or a shelf a line under the picture, as the home screen's card
+         has it (`StillBar`), its room kept when there is nothing to draw so the captions of a row stay
+         level (`CAPTION`, cards.ts). In a list nothing stands under the picture, and under the words it
+         read as an underline of them: there it lies along the picture's bottom edge. -->
     {#if !row}{@render bar()}{/if}
     <span class="pcard-text">
       <span class="pcard-title">{p.title ?? ''}</span>
@@ -85,7 +81,6 @@
       {/if}
       {#if row && p.text}<span class="pcard-more">{p.text}</span>{/if}
       {#if ownLine}<span class="pcard-marks">{@render facts()}</span>{/if}
-      {#if row && done > 0 && !p.watched}{@render bar()}{/if}
     </span>
   </button>
 </div>
@@ -228,15 +223,35 @@
     }
   }
 
-  /* In a list: along the row's foot under the words, in the 8 below the picture, as the home's torrent
-     card has it. The words' column is as tall as the picture for it to stand on. */
-  .pcard.row .pcard-bar {
+  /* In a list: on the picture's bottom edge, from side to side and cut by its corners, never a track floating
+     inside it. The badge and the corner are at the top, and a card with the tick has no line. */
+  .pcard-edge {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--r1);
+    pointer-events: none;
+  }
+
+  .pcard-edge .pcard-bar {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: -6px;
+    bottom: 0;
     width: auto;
     margin: 0;
+    transform-origin: bottom;
+  }
+
+  .pcard-edge .pcard-bar-seg {
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.8);
+  }
+
+  /* Long enough to be seen past the corner, however little was watched. */
+  .pcard-edge .pcard-bar-seg span {
+    min-width: 10px;
+    border-radius: 0;
   }
 
   /* A row: 8 around the picture, the words beside it. */
@@ -257,7 +272,6 @@
   }
 
   .pcard.row .pcard-text {
-    position: relative;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -278,23 +292,8 @@
     width: auto;
   }
 
-  .pmark {
+  .pcard-text :global(.pmark) {
     margin-right: 8px;
-    font-weight: 500;
-  }
-
-  /* Whose rating it is, drawn in the rating's colour just before it: as a glyph of the player's (24 by 24, its
-     stroke), or half as wide again for a plaque (`wide`, 36 by 24), at the same height. */
-  .pmark-glyph {
-    display: inline-block;
-    width: 15px;
-    height: 15px;
-    margin-right: 3px;
-    vertical-align: -3px;
-  }
-
-  .pmark-glyph.wide {
-    width: 22.5px;
   }
 
   .pcard-marks {

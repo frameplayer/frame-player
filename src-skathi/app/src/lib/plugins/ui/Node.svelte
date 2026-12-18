@@ -1,19 +1,21 @@
 <script lang="ts">
   /// One tag of the schema as the player draws it. The simple ones are here; a tag with a state or a
   /// geometry of its own is a component beside this one.
-  import Parts from '$lib/components/Parts.svelte';
   import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
   import Cards from './Cards.svelte';
   import Choose from './Choose.svelte';
   import Code from './Code.svelte';
+  import Facts from './Facts.svelte';
   import Field from './Field.svelte';
   import { Glyph, iconOf } from './glyph';
   import Self from './Node.svelte';
   import Picture from './Picture.svelte';
+  import Poster from './Poster.svelte';
   import type { TagProps } from './schema';
   import Shelf from './Shelf.svelte';
   import type { Surface } from './surface.svelte';
+  import TitleActions from './TitleActions.svelte';
   import { textOf, type UiNode } from './tree.svelte';
 
   let { node, surface }: { node: UiNode; surface: Surface } = $props();
@@ -57,6 +59,23 @@
 
 {#snippet ring(size: number)}
   <span class="spinner-ring pring" style="width: {size}px; height: {size}px" {@attach spin}></span>
+{/snippet}
+
+<!-- Where the sheet has no head of the player's to hold it (a plugin's settings): the section's head has the button itself. -->
+{#snippet wayBack(words: string | undefined)}
+  {#if words && !surface.headed}
+    <button class="btn-quiet pback" onclick={() => surface.fire(node, 'back')}>
+      <Glyph name="back" size={16} /><span class="pbutton-text">{words}</span>
+    </button>
+  {/if}
+{/snippet}
+
+<!-- The name of a title and, at its line's end, what else can be done with it. -->
+{#snippet titleLine(p: TagProps<'fp-detail'>, over: boolean)}
+  <div class="pdetail-line" class:over>
+    <h2 class="phead" class:pdetail-name={over} style={over ? undefined : letters(HEAD[1])}>{p.title ?? ''}</h2>
+    {#if p.actions?.length}<TitleActions actions={p.actions} {over} onpress={(id) => surface.fire(node, 'action', { id })} />{/if}
+  </div>
 {/snippet}
 
 {#if node.tag === 'fp-stack'}
@@ -108,10 +127,10 @@
 {:else if node.tag === 'fp-switch'}
   {@const p = node.props as TagProps<'fp-switch'>}
   {@const on = node.owned?.value === true}
-  <div class="row-toggle">
-    <div class="row-text">
-      <div class="setting-label">{p.label ?? ''}</div>
-      {#if p.hint}<div class="setting-hint">{p.hint}</div>{/if}
+  <div class="pswitch">
+    <div class="pswitch-words">
+      <div class="pswitch-label">{p.label ?? ''}</div>
+      {#if p.hint}<div class="pswitch-hint">{p.hint}</div>{/if}
     </div>
     <button
       class="switch"
@@ -152,26 +171,24 @@
   <!-- The picture from edge to edge of the sheet, the name and the facts on its lower edge, the poster reaching
        up into it; under it the description and what the page holds, beside the poster. -->
   <article class="pdetail hero" style="--hero-h: {HERO.height}px; --hero-top: {HERO.top}px; --hero-side: {HERO.side}px">
+    {@render wayBack(p.back)}
     <div class="pdetail-hero">
-      {#if backdrop && backdropFailed !== backdrop}
-        <img class="pdetail-backdrop" src={backdrop} alt="" draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (backdropFailed = backdrop)} />
-      {/if}
-      <span class="pdetail-shade"></span>
-      {#if p.back}
-        <button class="pback pback-over" onclick={() => surface.fire(node, 'back')}>
-          <Glyph name="back" size={16} /><span class="pbutton-text">{p.back}</span>
-        </button>
-      {/if}
-      <div class="pdetail-over" style="padding-left: {HERO.side + (p.image ? posterW + 24 : 0)}px">
-        <h2 class="phead pdetail-name">{p.title ?? ''}</h2>
+      <div class="pdetail-art">
+        {#if backdrop && backdropFailed !== backdrop}
+          <img class="pdetail-backdrop" src={backdrop} alt="" draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (backdropFailed = backdrop)} />
+        {/if}
+        <span class="pdetail-shade"></span>
+      </div>
+      <div class="pdetail-over" style="padding-left: {HERO.side + (p.image ? posterW + 20 : 0)}px">
+        {@render titleLine(p, true)}
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
-        {#if p.facts?.length}<div class="pdetail-facts"><Parts line={p.facts} wrap /></div>{/if}
+        {#if p.facts?.length}<div class="pdetail-facts"><Facts facts={p.facts} /></div>{/if}
       </div>
     </div>
     <div class="pdetail-head" style="margin-top: {HERO.under}px">
       {#if p.image}
         <span class="pdetail-poster" style="margin-top: -{HERO.overlap + HERO.under}px">
-          <Picture src={surface.pictureAt(p.image)} width={posterW} ratio={RATIO[p.shape ?? 'poster']} />
+          <Poster src={surface.pictureAt(p.image)} width={posterW} ratio={RATIO[p.shape ?? 'poster']} progress={p.progress} watched={p.watched} />
         </span>
       {/if}
       <div class="pdetail-words pdetail-gap">
@@ -193,19 +210,15 @@
 {:else if node.tag === 'fp-detail'}
   {@const p = node.props as TagProps<'fp-detail'>}
   <article class="pdetail">
-    {#if p.back}
-      <button class="btn-quiet pback" onclick={() => surface.fire(node, 'back')}>
-        <Glyph name="back" size={16} /><span class="pbutton-text">{p.back}</span>
-      </button>
-    {/if}
+    {@render wayBack(p.back)}
     <div class="pdetail-head">
       {#if p.image}
-        <Picture src={surface.pictureAt(p.image)} width={p.shape === 'wide' ? 228 : 150} ratio={RATIO[p.shape ?? 'poster']} />
+        <Poster src={surface.pictureAt(p.image)} width={p.shape === 'wide' ? 228 : 150} ratio={RATIO[p.shape ?? 'poster']} progress={p.progress} watched={p.watched} />
       {/if}
       <div class="pdetail-words">
-        <h2 class="phead" style={letters(HEAD[1])}>{p.title ?? ''}</h2>
+        {@render titleLine(p, false)}
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
-        {#if p.facts?.length}<div class="pdetail-sub"><Parts line={p.facts} wrap /></div>{/if}
+        {#if p.facts?.length}<div class="pdetail-sub"><Facts facts={p.facts} /></div>{/if}
         {#if p.text}
           {@const cut = longText(p.text) && !whole}
           <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
@@ -264,6 +277,37 @@
     max-width: none;
   }
 
+  /* The toggle (22 high) stands level with the label's first line: 20 and 1 over and under it, so without a
+     hint the two are one line of 22, and with one, or a label that wraps, the rest goes on below. Not the
+     settings' `.row-toggle`, whose label is shorter than its toggle and has room for a hint under it. */
+  .pswitch {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .pswitch-words {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pswitch-label {
+    padding: 1px 0;
+    color: var(--fg);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .pswitch-hint {
+    color: var(--fg3);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .pswitch .switch {
+    margin-top: 0;
+  }
+
   .ptext {
     min-width: 0;
     max-width: 70ch;
@@ -309,9 +353,15 @@
     white-space: nowrap;
   }
 
+  /* The arrow's own line on the content's left edge: it is drawn 5px into its 16px box. */
   .pback {
     align-self: flex-start;
-    margin-left: -12px;
+    margin-left: -5px;
+    padding-left: 0;
+  }
+
+  .hero > .pback {
+    margin-bottom: 16px;
   }
 
   .pring {
@@ -388,6 +438,29 @@
     min-width: 0;
   }
 
+  /* The name takes the line and the actions stand at its end; with less than a short name's room left for it
+     they go under it. */
+  .pdetail-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 16px;
+    min-width: 0;
+  }
+
+  .pdetail-line > .phead {
+    flex: 1 1 240px;
+  }
+
+  /* 34px buttons on the middle of a first line 28 high, and 40 over a backdrop. */
+  .pdetail-line > :global(.tacts) {
+    margin: -3px 0 0;
+  }
+
+  .pdetail-line.over > :global(.tacts) {
+    margin: 3px 0;
+  }
+
   .pdetail-words .ptext {
     margin-top: 6px;
   }
@@ -415,6 +488,15 @@
     overflow: hidden;
   }
 
+  /* The picture goes into the sheet at its bottom, so that it has no edge. By a mask on the box: the sheet's own
+     colour laid over it was an edge, since the sheet is see-through, and Skathi masks no `<img>`. */
+  .pdetail-art {
+    position: absolute;
+    inset: 0;
+    -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+  }
+
   .pdetail-backdrop {
     position: absolute;
     inset: 0;
@@ -424,25 +506,11 @@
     object-position: center 30%;
   }
 
-  /* Into the sheet at the bottom, so that the picture has no edge, and dark enough there for the name. */
+  /* Dark enough under the name. */
   .pdetail-shade {
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0.35) 58%, var(--sheet) 100%);
-  }
-
-  .pback-over {
-    position: absolute;
-    top: 14px;
-    left: var(--hero-side);
-    height: 34px;
-    margin: 0;
-    padding: 0 14px 0 10px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 17px;
-    background: rgba(18, 18, 22, 0.5);
-    backdrop-filter: blur(12px);
-    color: #fff;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0.45) 58%, rgba(0, 0, 0, 0.6) 100%);
   }
 
   .pdetail-over {
@@ -465,7 +533,7 @@
     font-size: 34px;
     font-weight: 700;
     line-height: 40px;
-    letter-spacing: -0.5px;
+    letter-spacing: var(--tight1);
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
   }
 
@@ -485,6 +553,8 @@
   .pdetail-poster {
     position: relative;
     flex: none;
+    /* Its own height, not that of the words beside it, or its shadow is drawn around an empty column. */
+    align-self: flex-start;
     border-radius: var(--r1);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   }

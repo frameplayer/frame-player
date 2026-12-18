@@ -96,7 +96,7 @@ export async function pluginStep(step: string, at: string): Promise<void> {
       case 'press': {
         // A dialog's controls too (the consent and link sheets: their buttons are in the footer, outside the surface).
         const all = [...document.querySelectorAll<HTMLElement>('.plugin-surface button, .plugin-surface [role="button"], .plugin-surface [role="switch"], .plugin-surface [role="radio"], .plugin-surface [role="tab"], .slot-say button, [role="dialog"] button')];
-        const found = all.find((b) => b.textContent?.trim() === value) ?? all.find((b) => b.textContent?.includes(value));
+        const found = all.find((b) => b.textContent?.trim() === value) ?? all.find((b) => b.textContent?.includes(value)) ?? all.find((b) => b.getAttribute('aria-label') === value);
         found?.click();
         if (!found) say(`press ${value}: not there, of ${all.length}`);
         break;
