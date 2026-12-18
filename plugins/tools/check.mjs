@@ -20,7 +20,7 @@
 // scripts and none of their bunfig.toml. CI runs it on `pull_request`, with a token that can read and
 // nothing else, and no secrets.
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -325,7 +325,7 @@ export function changedIn(root, base) {
   const entries = new Set();
   const strays = new Set();
   for (const path of changed) {
-    const id = /^plugins\/(?:([^/]+)\.json|icons\/([^/]+)\.png)$/.exec(path)?.slice(1).find(Boolean);
+    const id = /^plugins\/(?:([^/]*)\.json|icons\/([^/]+)\.png)$/.exec(path)?.slice(1).find((part) => part !== undefined);
     if (id !== undefined) {
       const entry = `plugins/${id}.json`;
       const picture = `plugins/icons/${id}.png`;
@@ -428,14 +428,22 @@ async function fill(path) {
     if (card[key] === undefined) delete out[key];
     else out[key] = card[key];
   }
-  const picture = pictureAt(path);
-  if (out.icon === undefined) rmSync(picture, { force: true });
-  else {
-    mkdirSync(dirname(picture), { recursive: true });
-    writeFileSync(picture, iconOf(m.icon).bytes);
-  }
+  writePicture(pictureAt(path), out.icon === undefined ? null : iconOf(m.icon).bytes);
   writeFileSync(path, `${JSON.stringify(out, null, 2)}\n`);
   console.log(`${path}: written from ${entry.package}`);
+}
+
+/** The picture written, or taken away (`null`). Never through a link, which would change a file of somewhere else. */
+export function writePicture(picture, bytes) {
+  const folder = dirname(picture);
+  const [beside, there] = [folder, picture].map((path) => lstatSync(path, { throwIfNoEntry: false }));
+  if (beside && !beside.isDirectory()) throw new Error(`${folder} is not a folder of its own`);
+  if (beside && there && !there.isFile()) throw new Error(`${picture} is not a regular file`);
+  if (!bytes) return rmSync(picture, { force: true });
+  mkdirSync(folder, { recursive: true });
+  const part = `${picture}.${process.pid}.part`;
+  writeFileSync(part, bytes, { flag: 'wx' });
+  renameSync(part, picture);
 }
 
 /** The published kit's version and the commit it was published from (`catalog/kit.json`). */

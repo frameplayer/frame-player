@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ import { SEQUENCE_FLOOR, cardOf, commentFor, entryChange, entryProblems, indexOf
 import { afterEdit } from './approval.mjs';
 import * as icons from './icon.mjs';
 import { MAX_INDEX_BYTES } from './index-file.mjs';
-import { approvalOfText, changedIn, compareVersions, hasDependencies, issueFields, issueNames, listingOf, run } from './check.mjs';
+import { approvalOfText, changedIn, compareVersions, hasDependencies, issueFields, issueNames, listingOf, run, writePicture } from './check.mjs';
 
 const manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, author: 'Example Author', description: 'Films from a server at home.', hosts: ['api.example.com'], permissions: [{ name: 'net' }, { name: 'storage' }] };
 const files = {
@@ -371,11 +371,37 @@ test('a change to a picture alone checks its entry, and a picture with no entry 
     rmSync(at('icons/b.two.png'));
     const clean = commit();
     assert.deepEqual(since(left), { entries: [], strays: [] });
+    // An entry with no name is one to check: the site reads it.
+    writeFileSync(at('.json'), '{}');
+    const unnamed = commit();
+    assert.deepEqual(since(clean), { entries: ['.json'], strays: [] });
     // Anything else in that folder; a schema beside the entries is no entry.
     mkdirSync(at('icons/sub'), { recursive: true });
     for (const path of ['icons/a.one.svg', 'icons/sub/a.one.png', 'icons/c.three.png', 'schema/entry.schema.json']) writeFileSync(at(path), 'x');
     commit();
-    assert.deepEqual(since(clean), { entries: [], strays: ['plugins/icons/a.one.svg', 'plugins/icons/c.three.png', 'plugins/icons/sub/a.one.png'] });
+    assert.deepEqual(since(unnamed), { entries: [], strays: ['plugins/icons/a.one.svg', 'plugins/icons/c.three.png', 'plugins/icons/sub/a.one.png'] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a picture is written and taken away in the catalog, and never through a link', { skip: process.platform === 'win32' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-picture-'));
+  try {
+    const at = join(dir, 'plugins', 'icons', 'a.one.png');
+    writePicture(at, picture);
+    assert.deepEqual(readFileSync(at), picture);
+    writePicture(at, null);
+    assert.ok(!existsSync(at));
+    const outside = join(dir, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'a.one.png'), 'mine');
+    symlinkSync(join(outside, 'a.one.png'), at);
+    for (const bytes of [picture, null]) assert.throws(() => writePicture(at, bytes), /not a regular file/);
+    rmSync(join(dir, 'plugins', 'icons'), { recursive: true });
+    symlinkSync(outside, join(dir, 'plugins', 'icons'), 'dir');
+    for (const bytes of [picture, null]) assert.throws(() => writePicture(at, bytes), /not a folder of its own/);
+    assert.equal(readFileSync(join(outside, 'a.one.png'), 'utf8'), 'mine');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

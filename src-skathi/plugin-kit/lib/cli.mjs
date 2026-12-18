@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -178,7 +178,8 @@ try {
     };
     // A picture in the plugin's folder itself is heard of by the watch on that.
     const followFolder = (name) => {
-      if (statSync(join(dir, name), { throwIfNoEntry: false })?.isDirectory()) follow(name);
+      // Never through a link, which the build refuses and which may lead round in a circle.
+      if (lstatSync(join(dir, name), { throwIfNoEntry: false })?.isDirectory()) follow(name);
     };
     // What the code imports from elsewhere, and the folders it is in.
     let used = new Set();

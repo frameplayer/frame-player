@@ -1,6 +1,6 @@
 // From a plugin's folder to its package's files: `plugin.json`, `main.js` (one ES module with the
 // plugin, Svelte and the kit in it) and `locales/`.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -227,7 +227,11 @@ function readManifest(dir, dev) {
  * Throws a `BuildError` with everything that is wrong. `dev`: hosts that only a folder may name (`localhost`).
  */
 export async function build(dir, { dev = false, minify = false } = {}) {
-  dir = resolve(dir);
+  const asked = resolve(dir);
+  // As esbuild names what it reads, whatever link the folder was reached through: `notices` looks beside those
+  // names. The caller hears of its files by the way it came.
+  dir = existsSync(asked) ? realpathSync(asked) : asked;
+  const named = (file) => (file.startsWith(dir + sep) ? asked + file.slice(dir.length) : file);
   const { manifest, locales, errors, warnings } = readManifest(dir, dev);
   if (errors.length) throw new BuildError(errors);
   const entry = entryOf(dir, manifest);
@@ -259,7 +263,7 @@ export async function build(dir, { dev = false, minify = false } = {}) {
     });
   } catch (error) {
     if (!error.errors) throw error;
-    const files = error.errors.map((e) => e.location?.file).filter(Boolean).map((file) => resolve(dir, file));
+    const files = error.errors.map((e) => e.location?.file).filter(Boolean).map((file) => named(resolve(dir, file)));
     throw new BuildError([...new Set(error.errors.map(line))], [...new Set(files)]);
   }
   warnings.push(...result.warnings.map(line));
@@ -285,7 +289,7 @@ export async function build(dir, { dev = false, minify = false } = {}) {
     return length > max * 1024 ? [`${name} is ${Math.ceil(length / 1024)} KiB, and the player takes ${max}`] : [];
   });
   if (over.length) throw new BuildError(over);
-  const own = [...inputs].map((i) => resolve(dir, i)).filter((i) => existsSync(i) && !i.startsWith(KIT + sep + 'guest') && !i.includes(`${sep}node_modules${sep}`));
+  const own = [...inputs].map((i) => resolve(dir, i)).filter((i) => existsSync(i) && !i.startsWith(KIT + sep + 'guest') && !i.includes(`${sep}node_modules${sep}`)).map(named);
   return { manifest, files, map: Buffer.from(map.contents), warnings, inputs: own };
 }
 

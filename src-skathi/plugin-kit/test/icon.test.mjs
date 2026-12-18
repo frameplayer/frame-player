@@ -40,6 +40,7 @@ test('a picture the player refuses is refused by the build, by its name', async 
   await refused(withIcon(Buffer.from('GIF89a')), /the icon icon\.png is not a PNG/);
   await refused(folder(Section, { icon: 'icon.png' }), /the icon icon\.png is not there/);
   await refused(folder({ ...Section, 'icon.png/a': 'x' }, { icon: 'icon.png' }), /is not a file/);
+  await refused(folder({ ...Section, assets: 'x' }, { icon: 'assets/icon.png' }), /the icon assets\/icon\.png is not there/);
 });
 
 test("an icon is a file of the plugin's own folder", async () => {

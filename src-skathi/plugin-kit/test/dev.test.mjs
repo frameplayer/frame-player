@@ -1,7 +1,7 @@
 // `fp-plugin dev`: what is made or replaced while it runs is built too.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -88,6 +88,12 @@ test('dev hears the icon: changed, put back, and in a folder of its own made whi
     await until(() => shows(pictures[2]));
     writeFileSync(at('assets', 'icon.png'), pictures[3]);
     await until(() => shows(pictures[3]));
+    // A folder that leads round to itself is said, and the watch goes on.
+    if (process.platform !== 'win32') symlinkSync('round', at('round'));
+    writeFileSync(at('plugin.json'), JSON.stringify({ ...manifest, icon: 'round/icon.png' }));
+    await until(() => /the icon round\/icon\.png is (behind a link|not there)/.test(dev.said));
+    writeFileSync(at('plugin.json'), JSON.stringify(manifest));
+    await until(() => shows(pictures[0]));
   } finally {
     dev.kill();
   }

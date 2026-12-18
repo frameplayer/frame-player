@@ -46,6 +46,9 @@ export const PICTURES = [
   ['with something after its end', Buffer.concat([png(), Buffer.from('x')]), /something after its end/],
   ['a header that is not the first chunk', Buffer.concat([SIGNATURE, chunk('tEXt', Buffer.from('a')), png().subarray(8)]), /not a PNG/],
   ['a header of another length', Buffer.concat([SIGNATURE, chunk('IHDR', Buffer.alloc(12)), chunk('IEND')]), /not a PNG/],
+  ['a header and an end alone', Buffer.concat([png().subarray(0, 33), chunk('IEND')]), /no picture in it/],
+  ['no pixels in its chunk of them', Buffer.concat([png().subarray(0, 33), chunk('IDAT'), chunk('IEND')]), /no picture in it/],
+  ['something in its end', Buffer.concat([png().subarray(0, -12), chunk('IEND', Buffer.from('x'))]), /something after its end/],
   ['a JPEG', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.from('JFIF'), Buffer.alloc(64)]), /not a PNG/],
   ['nothing', Buffer.alloc(0), /not a PNG/],
 ];

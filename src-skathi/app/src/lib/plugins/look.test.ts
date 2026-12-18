@@ -7,11 +7,11 @@ const PNG = 'data:image/png;base64,';
 
 describe('a plugin’s icon and colour', () => {
   it('an icon is a PNG’s data URL within the host’s size, and nothing else', () => {
-    const largest = PNG + 'A'.repeat(43692);
+    const largest = `${PNG}${'A'.repeat(43691)}=`;
     for (const good of [`${PNG}iVBORw0KGgo=`, largest]) expect(iconOf(good)).toBe(good);
     for (const bad of [
       'icon.png', 'https://example.com/icon.png', 'data:image/svg+xml;base64,PHN2Zz4=', PNG, `${PNG}iVB`, `${PNG}iVBORw0KGgo=\n`, `${PNG}iVB"onerror`,
-      `${PNG}=AAA`, `${largest}AAAA`, 7, null, undefined,
+      `${PNG}=AAA`, `${PNG}${'A'.repeat(43692)}`, 7, null, undefined,
     ]) expect(iconOf(bad)).toBeNull();
   });
 

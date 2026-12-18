@@ -7,14 +7,15 @@
  */
 
 const PNG = 'data:image/png;base64,';
-/** 32 KiB of PNG in base64, as the host's `MAX_ICON`. */
-const MAX_DATA = Math.ceil((32 * 1024) / 3) * 4;
+/** The host's `MAX_ICON`, bytes of PNG. */
+const MAX_ICON = 32 * 1024;
 
 /** The icon as a data URL, or null for anything that is not a PNG's. */
 export function iconOf(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.startsWith(PNG)) return null;
   const size = raw.length - PNG.length;
-  return size <= MAX_DATA && size % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(raw.slice(PNG.length)) ? raw : null;
+  const bytes = (size / 4) * 3 - (raw.endsWith('==') ? 2 : raw.endsWith('=') ? 1 : 0);
+  return bytes <= MAX_ICON && size % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(raw.slice(PNG.length)) ? raw : null;
 }
 
 /** The icon of a catalog card, `{ mime, data }` as the host sends a picture. */

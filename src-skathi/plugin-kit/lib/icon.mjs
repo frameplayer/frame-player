@@ -15,6 +15,7 @@ const DATA = 'data:image/png;base64,';
 export function pngProblem(bytes) {
   if (bytes.length > MAX_ICON) return `is ${Math.ceil(bytes.length / 1024)} KiB, and an icon is at most ${MAX_ICON / 1024}`;
   if (!bytes.subarray(0, 8).equals(SIGNATURE)) return 'is not a PNG';
+  let drawn = false;
   for (let at = 8, first = true; ; first = false) {
     if (at + 12 > bytes.length) return 'is cut short';
     const length = bytes.readUInt32BE(at);
@@ -29,7 +30,11 @@ export function pngProblem(bytes) {
       if (width < MIN_SIDE || width > MAX_SIDE) return `is ${width} by ${height}, and an icon is ${MIN_SIDE} to ${MAX_SIDE} pixels a side`;
     }
     if (type === 'acTL') return 'is animated, and an icon is a still picture';
-    if (type === 'IEND') return next === bytes.length ? null : 'has something after its end';
+    if (type === 'IDAT' && length > 0) drawn = true;
+    if (type === 'IEND') {
+      if (length > 0 || next !== bytes.length) return 'has something after its end';
+      return drawn ? null : 'has no picture in it';
+    }
     at = next;
   }
 }
@@ -46,14 +51,19 @@ export function readIcon(dir, value) {
   let at = dir;
   let stat;
   for (const part of iconPath(value)) {
-    at = join(at, part);
-    stat = lstatSync(at, { throwIfNoEntry: false });
+    // Something under a file is not there, and asked about it some systems answer with an error.
+    stat = stat && !stat.isDirectory() ? undefined : lstatSync((at = join(at, part)), { throwIfNoEntry: false });
     if (!stat) return { problem: `the icon ${value} is not there` };
     // What a link leads to may be outside the folder, and is not in the repository.
     if (stat.isSymbolicLink()) return { problem: `the icon ${value} is behind a link: it is a file of the plugin's own folder` };
   }
   if (!stat.isFile()) return { problem: `the icon ${value} is not a file` };
-  const bytes = readFileSync(at);
+  let bytes;
+  try {
+    bytes = readFileSync(at);
+  } catch (error) {
+    return { problem: `the icon ${value} cannot be read: ${error.message}` };
+  }
   const problem = pngProblem(bytes);
   return problem ? { problem: `the icon ${value} ${problem}` } : { data: `${DATA}${bytes.toString('base64')}` };
 }

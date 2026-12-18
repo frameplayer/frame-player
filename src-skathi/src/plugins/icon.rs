@@ -37,6 +37,7 @@ pub fn check_png(bytes: &[u8]) -> Result<(), String> {
     }
     let mut rest = bytes.strip_prefix(SIGNATURE).ok_or("the icon is not a PNG")?;
     let mut first = true;
+    let mut drawn = false;
     loop {
         let (kind, data, after) = chunk(rest).ok_or("the icon is a damaged PNG")?;
         if first {
@@ -50,10 +51,12 @@ pub fn check_png(bytes: &[u8]) -> Result<(), String> {
             }
             first = false;
         }
+        drawn |= kind == b"IDAT" && !data.is_empty();
         match kind {
             b"acTL" => return Err("the icon must not be animated".into()),
-            b"IEND" if after.is_empty() => return Ok(()),
-            b"IEND" => return Err("the icon has something after its picture".into()),
+            b"IEND" if !data.is_empty() || !after.is_empty() => return Err("the icon has something after its picture".into()),
+            b"IEND" if !drawn => return Err("the icon has no picture in it".into()),
+            b"IEND" => return Ok(()),
             _ => rest = after,
         }
     }
@@ -116,6 +119,10 @@ pub(crate) mod tests {
         assert!(check_png(&file(&[part(b"tEXt", b"a"), header(64, 64), end.clone()])).is_err(), "IHDR is first");
         assert!(check_png(&file(&[part(b"IHDR", &[0; 12]), end.clone()])).is_err(), "and of 13 bytes");
         assert!(check_png(&file(&[header(64, 64), part(b"acTL", &[0; 8]), end.clone()])).unwrap_err().contains("animated"));
+        for empty in [vec![header(64, 64), end.clone()], vec![header(64, 64), part(b"IDAT", b""), end.clone()]] {
+            assert!(check_png(&file(&empty)).unwrap_err().contains("no picture"));
+        }
+        assert!(check_png(&file(&[header(64, 64), part(b"IDAT", b"pixels"), part(b"IEND", b"x")])).is_err());
         // A length that goes past the file, up to the largest there is.
         let past = [&u32::MAX.to_be_bytes()[..], b"IDAT"].concat();
         assert!(check_png(&file(&[header(64, 64), past, end])).is_err());
