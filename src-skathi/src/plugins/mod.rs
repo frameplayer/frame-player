@@ -32,6 +32,7 @@ pub mod gate;
 pub mod index;
 pub mod remote;
 mod disk;
+mod kept_on_disk;
 pub mod manifest;
 pub mod package;
 mod pin;

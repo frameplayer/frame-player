@@ -39,6 +39,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 
 use super::access::{Access, Via};
+use super::kept_on_disk::{self, Step};
 use super::Store;
 
 const MAX_HEAD: usize = 32 * 1024;
@@ -258,6 +259,7 @@ pub fn forget(id: &str) {
     all.notes.remove(id);
     drop(all);
     kept().drop_of(id);
+    kept_on_disk::drop_of(id);
 }
 
 /// FFmpeg leaves the proxy out for the hosts of `no_proxy`, in small letters only; everything else here
@@ -985,9 +987,58 @@ async fn picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Result<P
             return Ok(found);
         }
     }
+    if let Some(found) = from_disk(grants, id, address, jar).await {
+        kept().put(id, address, found.clone(), removals);
+        return Ok(found);
+    }
     let found = fetch_picture(grants, id, address, jar).await?;
     kept().put(id, address, found.clone(), removals);
+    to_disk(id, address, &found, removals);
     Ok(found)
+}
+
+/// What a picture can be, as `measure` names it: a kind read from disk is one of these or nothing.
+const KINDS: [&str; 5] = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
+
+/// A picture kept on disk by an earlier run ([`kept_on_disk`]), under the memory's rule: every address of the way
+/// to it still the plugin's, with the same certificates and the same cookies (compared by digest).
+async fn from_disk(grants: &Grants, id: &str, address: &str, jar: Jar) -> Option<Picture> {
+    let (of, at) = (id.to_string(), address.to_string());
+    let stored = crate::net_runtime::spawn_blocking(move || kept_on_disk::get(&of, &at)).await.ok().flatten()?;
+    let kind = *KINDS.iter().find(|kind| **kind == stored.kind)?;
+    let access = now(grants).await.ok()?;
+    let mut way = Vec::with_capacity(stored.way.len());
+    for step in stored.way {
+        let url = Url::parse(&step.url).ok()?;
+        let cookies = cookies_for(id, &url, jar).await;
+        let same = access.player_may_load(&url).is_ok()
+            && access.pins_of(&url).map(<[String]>::to_vec) == step.pins
+            && kept_on_disk::cookies_digest(cookies.as_deref()) == step.cookies;
+        if !same {
+            return None;
+        }
+        way.push((url, cookies, step.pins));
+    }
+    if way.is_empty() {
+        return None;
+    }
+    Some(Picture { kind, bytes: stored.bytes.into(), way: way.into() })
+}
+
+/// Keeps a fetched picture on disk as well, off the request's way; not after a removal of the plugin that came
+/// while it was fetched.
+fn to_disk(id: &str, address: &str, picture: &Picture, removals: u64) {
+    let way = picture
+        .way
+        .iter()
+        .map(|(url, cookies, pins)| Step { url: url.to_string(), cookies: kept_on_disk::cookies_digest(cookies.as_deref()), pins: pins.clone() })
+        .collect();
+    let (id, address, kind, bytes) = (id.to_string(), address.to_string(), picture.kind, picture.bytes.clone());
+    drop(crate::net_runtime::spawn_blocking(move || {
+        if kept().removals_of(&id) == removals {
+            kept_on_disk::put(&id, &address, kind, &bytes, way);
+        }
+    }));
 }
 
 /// `encodeURIComponent`, undone.
