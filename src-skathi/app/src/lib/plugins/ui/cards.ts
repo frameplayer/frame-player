@@ -87,7 +87,7 @@ export function inView(step: number, size: number, perLine: number, count: numbe
   return [first * perLine, Math.min(count, (last + 1) * perLine)];
 }
 
-/** Pages of one length that are kept: a plugin that names more has had its answer long ago. */
+/** Pages of one length that are answered: a plugin that reads more of them without a card to show has asked enough. */
 const PAGES = 1000;
 
 /**
@@ -106,7 +106,7 @@ export class EndCalls {
       this.#pages.clear();
     } else if (page === undefined || this.#pages.has(page)) return false;
     if (page === undefined) return true;
-    if (this.#pages.size >= PAGES) this.#pages.delete(this.#pages.values().next().value as string);
+    if (this.#pages.size >= PAGES) return false;
     this.#pages.add(page);
     return true;
   }

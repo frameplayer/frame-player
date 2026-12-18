@@ -183,7 +183,7 @@ A titled row of cards that scrolls sideways. Only the cards in view are drawn. I
 | `shape` | `'poster' \| 'wide' \| 'square'` | The shape of its cards; `poster` unless said. |
 | `more` | `string` | A button at the title’s end with this text; `onmore` hears it. Up to 200 characters. |
 | `busy` | `boolean` | More is on its way: placeholders after the last card. `onend` comes all the same. |
-| `page` | `string` | What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. Up to 1000 characters. |
+| `page` | `string` | What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. Up to 1000 characters. |
 
 - `onmore`: The button at the title’s end was pressed.
 - `onend`: The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set.
@@ -197,7 +197,7 @@ Cards in as many columns as fit. Only the cards in view are drawn. Inside it: `f
 | `label` * | `string` | What these cards are, for a screen reader. Up to 200 characters. |
 | `shape` | `'poster' \| 'wide' \| 'square'` | The shape of its cards; `poster` unless said. |
 | `busy` | `boolean` | More is on its way: placeholders after the last card. `onend` comes all the same. |
-| `page` | `string` | What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. Up to 1000 characters. |
+| `page` | `string` | What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. Up to 1000 characters. |
 
 - `onend`: The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set.
 
@@ -212,7 +212,7 @@ Cards as rows, the picture at the left: episodes, files. Only the rows in view a
 | `size` | `'m' \| 'l'` | `l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said. |
 | `numbered` | `boolean` | Each row’s place in the list, from 1, left of its picture. |
 | `busy` | `boolean` | More is on its way: placeholders after the last card. `onend` comes all the same. |
-| `page` | `string` | What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. Up to 1000 characters. |
+| `page` | `string` | What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. Up to 1000 characters. |
 
 - `onend`: The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set.
 

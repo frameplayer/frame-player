@@ -28,7 +28,11 @@ export const app = {
     return world.granted;
   },
   /** Whether a permission of plugin.json is the plugin's at this start. */
-  allowed: (permission) => world.capabilities.includes(permission),
+  allowed(permission) {
+    // A module is read before the player has said anything: "no" there would be kept, and be wrong.
+    if (!world.capabilities) throw new Error('app.allowed: not known before the plugin starts; ask in start() or in a component');
+    return world.capabilities.includes(permission);
+  },
   /** Opens an https page in the viewer's browser, in answer to their press. */
   openExternal: async (url) => granted('openExternal', 'browser')(String(url)),
 };

@@ -138,7 +138,8 @@ export const app: {
   /**
    * Whether the plugin has a permission of its `plugin.json` now: one it cannot do without, or an optional one the
    * viewer switched on. `false` for one it does not declare. Nothing is asked by it. The answer holds for as long as
-   * the plugin runs: when the viewer changes a permission, the plugin starts again.
+   * the plugin runs: when the viewer changes a permission, the plugin starts again. Ask in `start` or in a component:
+   * while the module itself is read nothing is known yet, and the call throws.
    */
   allowed(permission: Permission): boolean;
   /**

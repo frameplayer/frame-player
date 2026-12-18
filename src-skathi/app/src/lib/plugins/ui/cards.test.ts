@@ -94,6 +94,13 @@ describe('when a list says its end is near', () => {
     expect(near(calls, 5, '4')).toBe(true);
   });
 
+  it('does not come again for a page it has forgotten', () => {
+    const calls = new EndCalls();
+    const round = () => Array.from({ length: 1001 }, (_, i) => near(calls, 3, `p${i}`)).filter(Boolean).length;
+    expect([round(), round(), round()]).toEqual([1000, 0, 0]);
+    expect(near(calls, 4, 'p0')).toBe(true);
+  });
+
   it('is not for a page that is named late or taken away, but for the one named', () => {
     const calls = new EndCalls();
     expect([near(calls, 3), near(calls, 3, 'next'), near(calls, 3), near(calls, 3, 'next')]).toEqual([true, true, false, false]);

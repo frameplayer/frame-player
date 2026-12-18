@@ -91,6 +91,21 @@ test('what the plugin may not reach or do is refused as in the player', async ()
   }
 });
 
+test('app.allowed refuses to answer while the module is read, before the plugin has started', async () => {
+  const run = await startPlugin({
+    dir: folder({
+      'src/Section.svelte': `<script module>import { app } from '@frameplayer/plugin';
+        let early; try { early = String(app.allowed('storage')); } catch (error) { early = error.message; }</script>
+        <fp-text>{early}</fp-text>`,
+    }, { permissions: [{ name: 'storage' }] }),
+  });
+  try {
+    assert.match((await run.mount()).find('text').text, /not known before the plugin starts/);
+  } finally {
+    await run.stop();
+  }
+});
+
 test('app.allowed says which of its permissions the plugin has', async () => {
   const dir = folder({
     'src/Section.svelte': `<script>import { app } from '@frameplayer/plugin';

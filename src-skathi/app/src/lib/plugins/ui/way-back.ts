@@ -84,14 +84,17 @@ function holds(list: UiNode, id: string): boolean {
 
 /**
  * The list of a step among those on screen: the one of the same tag and name that has the card, or had it; by its
- * tag alone (a name with a count in it) only where a single list has the card.
+ * tag alone (a name with a count in it) only where a single list has the card. `'unclear'` when several of that
+ * tag and name have it: an identity is one list's own, so which of them it was cannot be told.
  */
-function listOf(lists: readonly UiNode[], step: Step): UiNode | null {
+function listOf(lists: readonly UiNode[], step: Step): UiNode | 'unclear' | null {
   const same = lists.filter((list) => list.tag === step.tag);
   const named = same.filter((list) => nameOf(list) === step.name);
   const { id } = step;
   const having = (of: readonly UiNode[]) => (id === null ? [] : of.filter((list) => holds(list, id)));
-  if (named.length) return having(named)[0] ?? named[0];
+  const own = having(named);
+  if (own.length > 1) return 'unclear';
+  if (named.length) return own[0] ?? named[0];
   const others = having(same);
   return others.length === 1 ? others[0] : null;
 }
@@ -152,9 +155,11 @@ export class WayBack {
       const step = this.#steps[i];
       const list = listOf(lists, step);
       if (!list) continue;
+      // Its cards are still to come, in this list or in one drawn in its place: waited for.
+      if (list !== 'unclear' && !list.first) return null;
       this.#steps.length = i;
       this.#due = false;
-      return step.id === null ? null : { list, id: step.id, index: step.index, place: step.place };
+      return list === 'unclear' || step.id === null ? null : { list, id: step.id, index: step.index, place: step.place };
     }
     return null;
   }

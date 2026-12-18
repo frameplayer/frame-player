@@ -117,7 +117,7 @@ const busy = { type: 'bool', doc: 'More is on its way: placeholders after the la
 const page = {
   type: 'string',
   max: 1000,
-  doc: 'What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length.',
+  doc: 'What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length.',
 } as const;
 const PRESS = { doc: 'It was pressed, by the pointer or the keyboard.', fields: {} } as const;
 const END = {

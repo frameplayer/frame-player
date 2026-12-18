@@ -200,7 +200,7 @@ export interface FpElements {
     more?: string | null;
     /** More is on its way: placeholders after the last card. `onend` comes all the same. */
     busy?: boolean | null;
-    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
+    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
     page?: string | null;
     /** The button at the title’s end was pressed. */
     onmore?: Handler | null;
@@ -216,7 +216,7 @@ export interface FpElements {
     shape?: 'poster' | 'wide' | 'square' | null;
     /** More is on its way: placeholders after the last card. `onend` comes all the same. */
     busy?: boolean | null;
-    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
+    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
     page?: string | null;
     /** The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set. */
     onend?: Handler | null;
@@ -234,7 +234,7 @@ export interface FpElements {
     numbered?: boolean | null;
     /** More is on its way: placeholders after the last card. `onend` comes all the same. */
     busy?: boolean | null;
-    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
+    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
     page?: string | null;
     /** The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set. */
     onend?: Handler | null;

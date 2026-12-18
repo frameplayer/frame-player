@@ -174,6 +174,30 @@ describe('the card the viewer comes back to', () => {
     expect(again(shelf('11 films', 'a'))).toBe(null);
   });
 
+  it('is waited for while its list is empty, in the one drawn in its place too', () => {
+    const s = surface();
+    s.show(grid('All', 'a', 'b'));
+    s.press('b', 1);
+    s.show(detail('B'));
+    s.back();
+    expect(s.show(grid('All'))).toBe(null);
+    expect(s.way.due).toBe(true);
+    const back = s.show(grid('All', 'a', 'b'));
+    expect(back).toMatchObject({ id: 'b' });
+    expect(back?.list).toBe(s.node('fp-grid'));
+  });
+
+  it('is nobody’s when two lists of one name have it', () => {
+    const s = surface();
+    const home = [shelf('New', 'a'), shelf('New', 'a')];
+    s.show(...home);
+    s.press('a');
+    s.show(detail('A'));
+    s.back();
+    expect(s.show(...home)).toBe(null);
+    expect(s.way.due).toBe(false);
+  });
+
   it('that is gone leaves its list, for the place it was scrolled to', () => {
     const s = surface();
     s.show(grid('All', 'a', 'b'));
