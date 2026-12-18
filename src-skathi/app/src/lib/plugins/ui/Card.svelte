@@ -35,7 +35,8 @@
   /// the theme, and the ordinary one is the badge's.
   const TONE: Record<Tone, string> = { normal: 'var(--fg2)', muted: 'var(--fg3)', accent: 'var(--accent-text)', ok: 'var(--ok)', warn: 'var(--warn)', error: 'var(--error)' };
   const toneOver = (tone: Tone | undefined) => (tone && tone !== 'normal' ? TONE[tone] : '#d6d6de');
-  /// A large row has room for its facts on a line of their own; elsewhere they open the second line.
+  /// A large row has room for its facts on a line of their own, under its words, where they close what is said
+  /// of the film; elsewhere they open the second line.
   const ownLine = $derived(row && large && marks.length > 0);
 </script>
 
@@ -44,7 +45,11 @@
     {#if done > 0 && !p.watched}<span class="pcard-bar-seg"><span style="width: {Math.max(2, done * 100)}%"></span></span>{/if}
   </span>
 {/snippet}
-{#snippet facts()}{#each marks as mark, i (i)}<span class="pmark" style="color: {TONE[mark.tone]}">{mark.text}</span>{/each}{/snippet}
+{#snippet facts()}{#each marks as mark, i (i)}<span class="pmark" style="color: {TONE[mark.tone]}" data-tip={mark.label || undefined}
+      >{#if mark.glyph}<svg class="pmark-glyph" class:wide={mark.wide} viewBox="0 0 {mark.wide ? 36 : 24} 24" aria-hidden="true"
+          ><path d={mark.glyph} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg
+        >{/if}{mark.text}</span
+    >{/each}{/snippet}
 
 <div
   class="pcard"
@@ -59,7 +64,7 @@
     data-at={index}
     tabindex={tab ? 0 : -1}
     disabled={p.disabled}
-    aria-label={[digits ? String(index + 1) : '', p.title, p.subtitle, ...marks.map((m) => m.text), p.badge, p.corner].filter(Boolean).join(', ')}
+    aria-label={[digits ? String(index + 1) : '', p.title, p.subtitle, ...marks.map((m) => (m.label ? `${m.label} ${m.text}` : m.text)), p.badge, p.corner].filter(Boolean).join(', ')}
     onclick={(e) => surface.open(node, index, standsAt(e.currentTarget, y))}
   >
     {#if digits}<span class="pcard-place" style="min-width: {Math.max(2, digits)}ch" aria-hidden="true">{index + 1}</span>{/if}
@@ -75,11 +80,11 @@
     {#if !row}{@render bar()}{/if}
     <span class="pcard-text">
       <span class="pcard-title">{p.title ?? ''}</span>
-      {#if ownLine}<span class="pcard-marks">{@render facts()}</span>{/if}
       {#if p.subtitle || (marks.length && !ownLine)}
         <span class="pcard-sub">{#if !ownLine}{@render facts()}{/if}{p.subtitle ?? ''}</span>
       {/if}
       {#if row && p.text}<span class="pcard-more">{p.text}</span>{/if}
+      {#if ownLine}<span class="pcard-marks">{@render facts()}</span>{/if}
       {#if row && done > 0 && !p.watched}{@render bar()}{/if}
     </span>
   </button>
@@ -278,12 +283,26 @@
     font-weight: 500;
   }
 
+  /* Whose rating it is, drawn in the rating's colour just before it: as a glyph of the player's (24 by 24, its
+     stroke), or half as wide again for a plaque (`wide`, 36 by 24), at the same height. */
+  .pmark-glyph {
+    display: inline-block;
+    width: 15px;
+    height: 15px;
+    margin-right: 3px;
+    vertical-align: -3px;
+  }
+
+  .pmark-glyph.wide {
+    width: 22.5px;
+  }
+
   .pcard-marks {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    margin-top: 2px;
+    margin-top: 4px;
     font-size: 13px;
     line-height: 18px;
   }
@@ -313,9 +332,14 @@
     line-height: 17px;
   }
 
-  /* A large row: a poster of 104 and the words of a page rather than of a list beside a film. */
+  /* A large row: a poster of a title's page (`LARGE`, cards.ts) and the words of a page rather than of a list
+     beside a film, standing from the poster's top as they do on that page. */
   .pcard.row.large .pcard-open {
     gap: 18px;
+  }
+
+  .pcard.row.large .pcard-text {
+    justify-content: flex-start;
   }
 
   .pcard.large .pcard-title {
