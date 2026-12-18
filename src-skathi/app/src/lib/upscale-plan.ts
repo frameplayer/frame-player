@@ -414,25 +414,39 @@ export function upscaleEngaged(mode: ShaderMode | null, ratio: { x: number; y: n
   return ratio.x > threshold && ratio.y > threshold;
 }
 
-/// What a file plays with: its own choice, else its playlist's, else nothing
-/// — and with nothing stored, the panel speaks about this file.
-export function resolveUpscale(
-  file: UpscaleMode | null,
-  folder: UpscaleMode | null,
-): { mode: UpscaleMode; scope: 'file' | 'folder'; stored: boolean } {
-  if (file) return { mode: file, scope: 'file', stored: true };
-  if (folder) return { mode: folder, scope: 'folder', stored: true };
+/// Where a mode is kept, narrowest first: this file, its playlist (the folder,
+/// the torrent, a plugin's `group`), everything from the plugin the film is of.
+export type UpscaleScope = 'file' | 'folder' | 'plugin';
+
+/// What each scope holds for one source; null for no record.
+export type UpscaleRecords = Record<UpscaleScope, UpscaleMode | null>;
+
+/// What a file plays with: its own choice, else its playlist's, else its
+/// plugin's, else nothing — and with nothing stored, the panel speaks about
+/// this file. A stored 'off' is a choice like any other and stops the search.
+export function resolveUpscale(held: UpscaleRecords): { mode: UpscaleMode; scope: UpscaleScope; stored: boolean } {
+  for (const scope of ['file', 'folder', 'plugin'] as const) {
+    const mode = held[scope];
+    if (mode) return { mode, scope, stored: true };
+  }
   return { mode: 'off', scope: 'file', stored: false };
 }
 
 /**
- * What the file's own record should hold for `mode`. 'off' is a choice worth
- * keeping only when the playlist would otherwise turn the shader on — the one
- * episode of a season that is already sharp enough; anywhere else it is no
- * record at all.
+ * What to write so that `mode` is in force at `scope`: the scope's own record,
+ * and the narrower ones cleared, which would otherwise win over it. The wider
+ * ones are not in the answer and stay as they are.
+ *
+ * 'off' is a choice worth keeping only when a wider scope would otherwise turn
+ * something on — the one episode of a season that is already sharp enough, the
+ * one series of a plugin that is; anywhere else it is no record at all.
  */
-export function fileRecord(mode: UpscaleMode, folder: UpscaleMode | null): UpscaleMode | null {
-  return mode === 'off' && (folder ?? 'off') === 'off' ? null : mode;
+export function upscaleWrites(scope: UpscaleScope, mode: UpscaleMode, held: UpscaleRecords): Partial<UpscaleRecords> {
+  const wider = scope === 'file' ? (held.folder ?? held.plugin) : scope === 'folder' ? held.plugin : null;
+  const own = mode === 'off' && (wider ?? 'off') === 'off' ? null : mode;
+  if (scope === 'file') return { file: own };
+  if (scope === 'folder') return { file: null, folder: own };
+  return { file: null, folder: null, plugin: own };
 }
 
 /// The next mode for the hotkey among those this machine offers, wrapping

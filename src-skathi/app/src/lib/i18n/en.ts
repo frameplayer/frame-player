@@ -828,6 +828,8 @@ export const en = {
   'crop.auto_local': 'Not for links: the search reads frames from across the file',
   'crop.playlist_note': 'For the whole playlist. “Auto” looks for bars in each file separately.',
   'upscale.title': 'Upscaling',
+  'upscale.scope_plugin': 'Everything from {name}',
+  'upscale.scope_plugin_tip': 'Every film from “{name}” without a choice of its own',
   'upscale.off': 'Off',
   'upscale.video': 'Video',
   'upscale.anime': 'Anime',
