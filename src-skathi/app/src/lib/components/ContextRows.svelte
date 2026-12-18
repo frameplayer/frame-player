@@ -37,7 +37,7 @@
   import { canSetDefault, defaultApp, makeDefault, openDefaultAppsSettings } from '$lib/default-app.svelte';
   import { showOsd } from '$lib/osd.svelte';
 
-  import { t } from '$lib/i18n.svelte';
+  import { locale, t } from '$lib/i18n.svelte';
   import { wire } from '$lib/sync/wire.svelte';
   import { hint } from '$lib/keys.svelte';
   import { leveling, toggleLeveling } from '$lib/leveling.svelte';
@@ -78,6 +78,8 @@
     upscaleStatus,
   } from '$lib/upscale.svelte';
   import { ANIME_MODELS, isSystemMode } from '$lib/upscale-plan';
+  import { pluginById } from '$lib/plugins/runtime.svelte';
+  import { pluginName } from '$lib/plugins/words';
   import {
     fitWindowToVideo,
     setWindowFit,
@@ -113,6 +115,13 @@
 
   const role = $derived(roles ? ('menuitem' as const) : undefined);
   const hasFile = $derived(player.hasFile);
+
+  /// The name of the plugin whose film this is, for the upscaler's third scope.
+  const filmPlugin = $derived.by(() => {
+    if (!upscale.plugin) return null;
+    const record = pluginById(upscale.plugin);
+    return record ? pluginName(record, locale()) : upscale.plugin;
+  });
 
   /// The SDR-to-HDR row speaks about the display as it is now: Windows HDR may
   /// have been switched since the file loaded.
@@ -442,19 +451,33 @@
         {t('upscale.denoise')}
       </button>
     {/if}
-    <div class="speedrow">
-      {#each ['file', 'folder'] as const as scope (scope)}
-        {@const off = scope === 'folder' && !upscale.hasFolder}
+    <div class="speedrow scopes">
+      <div class="scope-pair">
+        {#each ['file', 'folder'] as const as scope (scope)}
+          {@const off = scope === 'folder' && !upscale.hasFolder}
+          <button role={role}
+            class="speedopt"
+            class:sel={upscale.scope === scope}
+            disabled={off} aria-disabled={roles && (off) ? 'true' : undefined}
+            data-tip={t(off ? 'adj.scope_folder_none' : `adj.scope_${scope}_tip`)}
+            onclick={() => setUpscaleScope(scope)}
+          >
+            {t(`adj.scope_${scope}`)}
+          </button>
+        {/each}
+      </div>
+      <!-- A plugin's film: the third scope, on a line of its own, since a
+           plugin's name does not fit a third of the row. -->
+      {#if filmPlugin}
         <button role={role}
-          class="speedopt"
-          class:sel={upscale.scope === scope}
-          disabled={off} aria-disabled={roles && (off) ? 'true' : undefined}
-          data-tip={t(off ? 'adj.scope_folder_none' : `adj.scope_${scope}_tip`)}
-          onclick={() => setUpscaleScope(scope)}
+          class="speedopt scope-plugin"
+          class:sel={upscale.scope === 'plugin'}
+          data-tip={t('upscale.scope_plugin_tip', { name: filmPlugin })}
+          onclick={() => setUpscaleScope('plugin')}
         >
-          {t(`adj.scope_${scope}`)}
+          <span class="scope-name">{t('upscale.scope_plugin', { name: filmPlugin })}</span>
         </button>
-      {/each}
+      {/if}
     </div>
   {:else}
     <div class="crop-note">{t('upscale.user_conf')}</div>
@@ -463,7 +486,7 @@
        its own, for every file, on a machine whose driver and display have it. -->
   {#if upscale.caps.rtxHdr && upscale.display.hdrCapable}
     {@const why = rtxHdrStatus()}
-    <!-- Apart from the upscaler and its two scopes: this one is the player's,
+    <!-- Apart from the upscaler and its scopes: this one is the player's,
          on for every SDR file, and the line under it says so. -->
     <div class="menu-sep"></div>
     <button role={role}
@@ -628,6 +651,34 @@
     padding: 3px;
     background: var(--fill);
     border-radius: var(--r1);
+  }
+
+  /* The upscaler's scopes: the two of every file side by side, the plugin's
+     under them in the same control. */
+  .speedrow.scopes {
+    flex-direction: column;
+  }
+
+  .scope-pair {
+    display: flex;
+    gap: 2px;
+  }
+
+  .scope-plugin {
+    flex: none;
+    padding: 6px;
+  }
+
+  /* A plugin's name may be sixty characters: cut, with the whole of it in the
+     tooltip, rather than allowed to widen the panel. The width is what the
+     narrowest panel (300px) leaves inside the cell. */
+  .scope-name {
+    display: block;
+    max-width: 250px;
+    margin: 0 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* The picture sliders. Three widths, a flex row (a px grid track is divided by

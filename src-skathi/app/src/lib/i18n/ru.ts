@@ -845,6 +845,8 @@ export const ru = {
   'crop.auto_local': 'Не для ссылок: поиск читает кадры из разных мест файла',
   'crop.playlist_note': 'Для всего плейлиста. «Авто» ищет полосы в каждом файле отдельно.',
   'upscale.title': 'Повышение чёткости',
+  'upscale.scope_plugin': 'Ко всему из «{name}»',
+  'upscale.scope_plugin_tip': 'Ко всем фильмам из «{name}», для которых не выбрано другое',
   'upscale.off': 'Выкл.',
   'upscale.video': 'Видео',
   'upscale.anime': 'Аниме',

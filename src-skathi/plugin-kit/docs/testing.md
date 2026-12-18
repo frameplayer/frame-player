@@ -9,6 +9,9 @@ the hosts the plugin may reach.
 It tests the plugin, not the player: nothing is drawn or laid out, and the player's own checks of each prop are not
 made. `fp-plugin validate` and a run in the player are still the last word.
 
+Requires `@frameplayer/plugin` 0.1.0-beta.2 or newer. In an older project, update it first:
+`bun add -d @frameplayer/plugin@beta`.
+
 ```js
 // tests/plugin.test.js — run with `bun test`
 import { expect, test } from 'bun:test';
@@ -47,7 +50,7 @@ test('a film is played from its card', async () => {
 | `fetch` | Answers the plugin's requests. A request to anything but a host of `plugin.json` or of `origins` is refused before it gets here, as the player refuses it. The plugin's module has a `fetch` of its own, so this one may call the global `fetch`: a test server of your own on loopback. Cookies a server sets are kept by host and sent back. |
 | `storage`, `synced`, `secrets` | What `storage`, `storage.synced` and `secrets` hold at the start. |
 | `origins`, `granted` | Addresses the viewer has allowed (`app.origins`), and the one just allowed (`app.granted`). |
-| `withhold` | Permissions of `plugin.json` the viewer did not allow: the plugin meets the refusal it would in the player. |
+| `withhold` | Permissions of `plugin.json` the viewer did not allow: the plugin meets the refusal it would in the player, and `app.allowed` answers `false`. |
 | `requestOrigin` | The viewer's answer when the plugin asks for an address; `false` unless said. |
 | `capabilities` | What `player.capabilities()` answers. |
 | `openExternal` | Called when the plugin opens a page in the browser. |

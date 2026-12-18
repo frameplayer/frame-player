@@ -80,7 +80,7 @@ export interface TestOptions {
   origins?: string[];
   /** The one just allowed, when that is why the plugin starts (`app.granted`). */
   granted?: string;
-  /** Permissions of `plugin.json` the viewer did not allow: the plugin meets the refusal it would. */
+  /** Permissions of `plugin.json` the viewer did not allow: the plugin meets the refusal it would, and `app.allowed` says so. */
   withhold?: string[];
   /** What `player.capabilities()` answers. */
   capabilities?: Capabilities;

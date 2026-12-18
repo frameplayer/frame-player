@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   appleFits,
-  fileRecord,
   hdrConversionWanted,
   modeInForce,
   nextUpscale,
@@ -22,6 +21,7 @@ import {
   storedMode,
   upscaleEngaged,
   upscaleRatio,
+  upscaleWrites,
   rtxTakes,
   vfCommands,
   vppChain,
@@ -29,6 +29,7 @@ import {
   vppPeakFilter,
   vppScale,
   type OsdBox,
+  type UpscaleRecords,
 } from './upscale-plan';
 
 const RTX = { rtx: true, rtxHdr: true, intel: false, apple: false, appleMax: null };
@@ -86,17 +87,44 @@ describe('upscaleEngaged', () => {
 });
 
 describe('scopes', () => {
-  it('lets the file beat the playlist, and is off with neither', () => {
-    expect(resolveUpscale('off', 'video')).toEqual({ mode: 'off', scope: 'file', stored: true });
-    expect(resolveUpscale(null, 'anime')).toEqual({ mode: 'anime', scope: 'folder', stored: true });
-    expect(resolveUpscale(null, null)).toEqual({ mode: 'off', scope: 'file', stored: false });
+  const held = (over: Partial<UpscaleRecords> = {}): UpscaleRecords => ({ file: null, folder: null, plugin: null, ...over });
+
+  it.each([
+    [held(), 'off', 'file', false],
+    [held({ plugin: 'anime' }), 'anime', 'plugin', true],
+    [held({ folder: 'video' }), 'video', 'folder', true],
+    [held({ folder: 'video', plugin: 'anime' }), 'video', 'folder', true],
+    [held({ folder: 'off', plugin: 'anime' }), 'off', 'folder', true],
+    [held({ file: 'off', plugin: 'anime' }), 'off', 'file', true],
+    [held({ file: 'off', folder: 'video' }), 'off', 'file', true],
+    [held({ file: 'off', folder: 'video', plugin: 'anime' }), 'off', 'file', true],
+    [held({ file: 'anime', folder: 'off', plugin: 'video' }), 'anime', 'file', true],
+  ] as const)('the narrowest record wins, Off included: %o', (records, mode, scope, stored) => {
+    expect(resolveUpscale(records)).toEqual({ mode, scope, stored });
   });
 
-  it('keeps a file’s "off" only where the playlist would turn it on', () => {
-    expect(fileRecord('off', 'video')).toBe('off');
-    expect(fileRecord('off', null)).toBeNull();
-    expect(fileRecord('off', 'off')).toBeNull();
-    expect(fileRecord('video', 'video')).toBe('video');
+  it('keeps "off" only where a wider scope would turn it on', () => {
+    expect(upscaleWrites('file', 'off', held())).toEqual({ file: null });
+    expect(upscaleWrites('file', 'off', held({ folder: 'video' }))).toEqual({ file: 'off' });
+    expect(upscaleWrites('file', 'off', held({ plugin: 'video' }))).toEqual({ file: 'off' });
+    // The playlist's own "off" already stands between the file and the plugin.
+    expect(upscaleWrites('file', 'off', held({ folder: 'off', plugin: 'video' }))).toEqual({ file: null });
+    expect(upscaleWrites('folder', 'off', held({ folder: 'video' }))).toEqual({ file: null, folder: null });
+    expect(upscaleWrites('folder', 'off', held({ plugin: 'video' }))).toEqual({ file: null, folder: 'off' });
+    expect(upscaleWrites('plugin', 'off', held({ plugin: 'video' }))).toEqual({ file: null, folder: null, plugin: null });
+  });
+
+  it('puts in force what was chosen at any scope over any records, and leaves the wider ones', () => {
+    const values = [null, 'off', 'video', 'anime'] as const;
+    for (const file of values) for (const folder of values) for (const plugin of values) {
+      for (const scope of ['file', 'folder', 'plugin'] as const) for (const mode of ['off', 'video', 'anime'] as const) {
+        const before = { file, folder, plugin };
+        const writes = upscaleWrites(scope, mode, before);
+        expect(resolveUpscale({ ...before, ...writes }).mode, JSON.stringify({ before, scope, mode })).toBe(mode);
+        if (scope !== 'plugin') expect(writes).not.toHaveProperty('plugin');
+        if (scope === 'file') expect(writes).not.toHaveProperty('folder');
+      }
+    }
   });
 
   it('cycles through the modes this machine offers, back to off', () => {

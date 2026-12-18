@@ -6,8 +6,9 @@ export const world = $state({
   appVersion: '',
   api: 1,
   synced: false,
-  /** @type {readonly string[]} */
-  capabilities: [],
+  /** The permissions the plugin has; nothing until its start. */
+  /** @type {readonly string[] | undefined} */
+  capabilities: undefined,
   /** @type {readonly string[]} */
   origins: [],
   /** @type {string | undefined} */

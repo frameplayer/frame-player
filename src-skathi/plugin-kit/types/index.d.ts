@@ -183,6 +183,10 @@ export function definePlugin(plugin: Plugin): Plugin;
 /** The words of a key of `locales/`, in the viewer's language. In a component it follows a change of language. */
 export function t(key: string, params?: Record<string, string | number>): string;
 
+/** A permission of `plugin.json`, by its name there. */
+export type Permission =
+  | 'net' | 'storage' | 'storage.synced' | 'secrets' | 'player.open' | 'playback' | 'catalog.open' | 'toast' | 'image' | 'browser';
+
 export const app: {
   /** `ru`, `en`, `zh`. */
   readonly locale: string;
@@ -191,6 +195,13 @@ export const app: {
   readonly origins: readonly string[];
   /** The one they have just allowed, when that is why the plugin started. */
   readonly granted: string | undefined;
+  /**
+   * Whether the plugin has a permission of its `plugin.json` now: one it cannot do without, or an optional one the
+   * viewer switched on. `false` for one it does not declare. Nothing is asked by it. The answer holds for as long as
+   * the plugin runs: when the viewer changes a permission, the plugin starts again. Ask in `start` or in a component:
+   * while the module itself is read nothing is known yet, and the call throws.
+   */
+  allowed(permission: Permission): boolean;
   /**
    * Opens an `https` page in the viewer's browser (`browser`): a sign-in, a code to enter. Only in answer to a press
    * of theirs, at most 3 a minute; the player shows which server it opened.

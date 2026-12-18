@@ -85,7 +85,7 @@ let cookies: FilmCookies | null;
 /** What each name leads to on the network, as the host would resolve it. */
 let addressesOf: Record<string, string[]> = {};
 let isolator: FakeIsolator;
-let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean }[];
+let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean; back: () => boolean }[];
 const find = (id: string) => disk.find((r) => r.manifest.id === id) as PluginRecord;
 
 const host: PluginHost = {
@@ -174,9 +174,9 @@ connectPlugins({
   host,
   isolator: { create: (o) => isolator.create(o), supports: () => isolator.supports() },
   mountSurface: (_, __, options) => {
-    const view = { options, applied: [] as unknown[], destroyed: false };
+    const view = { options, applied: [] as unknown[], destroyed: false, back: () => false };
     views.push(view);
-    return { apply: (b) => void view.applied.push(b), moved: () => {}, destroy: () => void (view.destroyed = true) };
+    return { apply: (b) => void view.applied.push(b), moved: () => {}, back: () => view.back(), destroy: () => void (view.destroyed = true) };
   },
 });
 initPluginSurfaces();
@@ -272,6 +272,53 @@ describe('a plugin’s section', () => {
     expect(pluginSection.open).not.toBeNull();
     closeTopmost();
     expect(pluginSection.open).toBeNull();
+  });
+
+  it('gives Escape to the page’s own way back first, and then to the search and the section', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    setQuery('river');
+    await vi.advanceTimersByTimeAsync(400);
+    const [section, found] = views;
+    const backs: string[] = [];
+    const once = (name: string) => () => backs[backs.push(name) - 2] !== name;
+    section.back = once('section');
+    found.back = once('found');
+    closeTopmost();
+    // The page did not react: Escape is the player's again.
+    expect(pluginSection.query).toBe('river');
+    closeTopmost();
+    expect(pluginSection.query).toBe('');
+    expect(pluginSection.open).not.toBeNull();
+    closeTopmost();
+    expect(backs).toEqual(['found', 'found', 'section']);
+    // A page that failed is not on screen.
+    now().send({ t: 'error', s: pluginSection.open?.surface.n, message: 'gone', fatal: true });
+    closeTopmost();
+    expect(backs).toHaveLength(3);
+    expect(pluginSection.open).toBeNull();
+  });
+
+  it('takes the way back for the viewer’s press', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    forgetGestures();
+    await expect(playerOf(now()).open({ key: '1', url: FILM })).rejects.toThrow('press');
+    views[0].options.post({ t: 'ev', s: 1, n: 2, e: 'back', v: {} });
+    await playerOf(now()).open({ key: '1', url: FILM });
+    expect(opened).toEqual([FILM]);
+  });
+
+  it('tells the plugin at its start which permissions it has, the withheld left out', async () => {
+    disk = [record({ refused: ['playback'] })];
+    await refreshPlugins();
+    openPluginSection(ID, 'home');
+    await settle();
+    expect(callsOf(now(), 'fpStart')[0].capabilities).toEqual(['net', 'player.open', 'catalog.open', 'toast']);
+    await setPluginPermission(pluginById(ID) as PluginRecord, 'playback', true);
+    await settle();
+    expect(isolator.made).toHaveLength(2);
+    expect(callsOf(now(), 'fpStart')[0].capabilities).toContain('playback');
   });
 
   it('is drawn again in its place after a crash', async () => {

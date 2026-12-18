@@ -1,15 +1,16 @@
 <script lang="ts">
   /// `fp-shelf`: the home screen's rail with a plugin's cards, of which only those in view are in the page.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Rail from '$lib/components/start/Rail.svelte';
   import { railLength } from '$lib/home-layout';
   import { fadeTo } from '$lib/loop';
   import Card from './Card.svelte';
-  import { asShape, cardStep, GAP, inView, shelfCells } from './cards';
+  import { asShape, cardStep, EndCalls, GAP, inView, shelfCells } from './cards';
   import type { TagProps } from './schema';
-  import { watchView } from './scroller';
+  import { putBack, reveal, watchView } from './scroller';
   import type { Surface } from './surface.svelte';
   import type { UiNode } from './tree.svelte';
+  import { cardWith, type Return } from './way-back';
 
   let { node, surface }: { node: UiNode; surface: Surface } = $props();
 
@@ -55,12 +56,30 @@
     el?.querySelector<HTMLElement>(`[data-at="${to}"]`)?.focus({ preventScroll: true });
   }
 
-  let told = -1;
+  const ends = new EndCalls();
   $effect(() => {
-    if (cards.length === 0 || to < cards.length - 2 || told === cards.length) return;
-    told = cards.length;
-    surface.fire(node, 'end');
+    if (ends.due(to >= cards.length - 2, cards.length, p.page)) surface.fire(node, 'end');
   });
+
+  /// The viewer came back to this shelf (`comeBack`, Cards.svelte).
+  $effect(() => {
+    const back = surface.returning;
+    if (!back || back.list !== node || !view) return;
+    const i = cardWith(cards.map((c) => (c.props as TagProps<'fp-card'>).id), back.id, back.index);
+    untrack(() => comeBack(back, i));
+  });
+
+  async function comeBack(back: Return, i: number) {
+    if (i >= 0) held = cards[i];
+    await tick();
+    const row = el?.querySelector('.shelf-cells');
+    if (!row || surface.returning !== back) return;
+    putBack(row, i < 0 ? null : 0, back.place);
+    if (i < 0) return;
+    reveal(row, 0, cells.height);
+    if (!surface.takeFocus(row.querySelector<HTMLElement>(`[data-at="${i}"]`))) held = null;
+    surface.cameBack();
+  }
 </script>
 
 <section class="shelf" bind:this={el}>

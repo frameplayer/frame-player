@@ -114,9 +114,14 @@ const grow = {
   doc: 'In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left.',
 } as const;
 const busy = { type: 'bool', doc: 'More is on its way: placeholders after the last card. `onend` comes all the same.' } as const;
+const page = {
+  type: 'string',
+  max: 1000,
+  doc: 'What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same, and for 1000 of them at most. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length.',
+} as const;
 const PRESS = { doc: 'It was pressed, by the pointer or the keyboard.', fields: {} } as const;
 const END = {
-  doc: 'The viewer is near the last card. Comes once for each length, so load the next page here.',
+  doc: 'The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set.',
   fields: {},
 } as const;
 
@@ -274,6 +279,7 @@ export const SCHEMA = {
       shape: { type: 'enum', of: SHAPES, doc: 'The shape of its cards; `poster` unless said.' },
       more: { ...label, doc: 'A button at the title’s end with this text; `onmore` hears it.' },
       busy,
+      page,
     },
     events: { more: { doc: 'The button at the title’s end was pressed.', fields: {} }, end: END },
     children: ['fp-card'],
@@ -284,6 +290,7 @@ export const SCHEMA = {
       label: { ...label, required: true, doc: 'What these cards are, for a screen reader.' },
       shape: { type: 'enum', of: SHAPES, doc: 'The shape of its cards; `poster` unless said.' },
       busy,
+      page,
     },
     events: { end: END },
     children: ['fp-card'],
@@ -296,6 +303,7 @@ export const SCHEMA = {
       size: { type: 'enum', of: ['m', 'l'], doc: '`l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said.' },
       numbered: { type: 'bool', doc: 'Each row’s place in the list, from 1, left of its picture.' },
       busy,
+      page,
     },
     events: { end: END },
     children: ['fp-card'],
@@ -303,6 +311,7 @@ export const SCHEMA = {
   'fp-card': {
     doc: 'A film, a series, an episode. In a shelf or a grid it is a picture over two lines, in a list a row.',
     props: {
+      id: { type: 'string', max: 200, doc: 'Which film this is, by your own name for it: the same each time the card is drawn, and no other card’s in its list. Never shown. The player brings the viewer back to the card by it, when they return from the `fp-detail` it opened: the list is scrolled to where it was and the card has the keyboard.' },
       title: { type: 'string', max: 300, required: true, doc: 'The first line.' },
       subtitle: { type: 'string', max: 300, doc: 'The second line.' },
       text: { type: 'string', max: 600, doc: 'In a list: two more lines of description. Its line breaks are kept.' },
@@ -332,9 +341,9 @@ export const SCHEMA = {
       text: { type: 'string', max: 4000, doc: 'The description. A long one is cut to five lines, with a button to read the rest.' },
       image: { type: 'image', doc: 'The picture at the left.' },
       shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },
-      back: { ...label, doc: 'A way back over the name, with this text; `onback` hears it.' },
+      back: { ...label, doc: 'A way back over the name, with this text; `onback` hears it, from this button and from Escape.' },
     },
-    events: { back: { doc: 'The way back was pressed.', fields: {} } },
+    events: { back: { doc: 'The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.', fields: {} } },
     children: 'any',
   },
   'fp-form': {

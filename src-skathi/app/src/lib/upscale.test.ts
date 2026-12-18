@@ -43,9 +43,12 @@ import type { SystemUpscalers } from './upscale-plan';
 import { t } from './i18n.svelte';
 import { renderBusy } from '$host/mpv';
 import { demo } from './demo.svelte';
-import { history, upscaleScopes } from './history.svelte';
+import { clearHistory, history, purgePluginHistory, rememberTrack, upscaleScopes } from './history.svelte';
+import { addPluginSource, pluginRef, setActivePlugins } from './plugins/sources';
+import { BEGINNING } from './plugins/resume-decision';
 import { player } from './player.svelte';
 import {
+  cycleUpscale,
   initUpscale,
   initUpscaleWatch,
   refreshUpscaleApplied,
@@ -167,7 +170,7 @@ describe('the upscaler', () => {
     await open(A);
     setUpscale('anime');
     setUpscaleScope('folder');
-    expect(upscaleScopes(A)).toMatchObject({ file: null, folder: 'anime' });
+    expect(upscaleScopes(A).held).toMatchObject({ file: null, folder: 'anime' });
     await open(B);
     expect(upscale).toMatchObject({ mode: 'anime', scope: 'folder' });
     expect(shaders()).toEqual(['/res/shaders/Anime4K_Upscale_CNN_x2_M.glsl']);
@@ -182,7 +185,7 @@ describe('the upscaler', () => {
     await open(B);
     setUpscaleScope('file');
     setUpscale('off');
-    expect(upscaleScopes(B)).toMatchObject({ file: 'off', folder: 'video' });
+    expect(upscaleScopes(B).held).toMatchObject({ file: 'off', folder: 'video' });
     await open(A);
     expect(upscale.mode).toBe('video');
     await open(B);
@@ -197,7 +200,7 @@ describe('the upscaler', () => {
     setUpscaleScope('file');
     setUpscale('anime');
     setUpscaleScope('folder');
-    expect(upscaleScopes(B)).toMatchObject({ file: null, folder: 'anime' });
+    expect(upscaleScopes(B).held).toMatchObject({ file: null, folder: 'anime' });
     await open(A);
     expect(upscale.mode).toBe('anime');
   });
@@ -246,7 +249,7 @@ describe('the upscaler', () => {
     setAnimeModel('detail');
     expect(localStorage.getItem('frameplayer.upscale.animeModel')).toBe('detail');
     // The record names the mode only: the model is the player's.
-    expect(upscaleScopes(A).file).toBe('anime');
+    expect(upscaleScopes(A).held.file).toBe('anime');
     player.decoded = { w: 854, h: 480, dw: 854, dh: 480, rotate: 0 };
     await open(OTHER);
     setUpscale('anime');
@@ -256,7 +259,7 @@ describe('the upscaler', () => {
 
   it('opens a record of the old generative mode as anime', async () => {
     localStorage.setItem('frameplayer.tracks', JSON.stringify({ [A]: { upscale: 'strong', ts: 1 } }));
-    expect(upscaleScopes(A).file).toBe('anime');
+    expect(upscaleScopes(A).held.file).toBe('anime');
   });
 });
 
@@ -296,7 +299,7 @@ describe('the driver’s own upscaler', () => {
     expect(upscale.chosen).toBe('rtx');
     expect(upscale.mode).toBe('off');
     expect(filter()).toBeNull();
-    expect(upscaleScopes(A).file).toBe('rtx');
+    expect(upscaleScopes(A).held.file).toBe('rtx');
   });
 
   it('stays in reach beside shaders set in mpv.conf, which the shader modes are not', async () => {
@@ -596,3 +599,185 @@ describe('the plate while a shader compiles', () => {
   });
 });
 
+describe('everything from a plugin', () => {
+  const STORE = 'frameplayer.upscale.plugin';
+  const SHELF = 'org.example.shelf';
+  let opened = 0;
+
+  /// A film a plugin opened, playing: each opening has an address of its own.
+  async function film(key: string, group = '', plugin = SHELF): Promise<string> {
+    const url = `http://192.168.1.20:8420/${key}.mkv#fp-film-${++opened}`;
+    addPluginSource({
+      plugin, source: 'home', key, group, url, title: key, session: opened, options: '',
+      start: BEGINNING, audio: null, subtitle: null,
+    });
+    await open(url);
+    return url;
+  }
+  const kept = () => JSON.parse(localStorage.getItem(STORE) ?? '{}') as Record<string, { upscale: string }>;
+
+  beforeEach(() => setActivePlugins([SHELF, 'org.example.other']));
+
+  it('starts a new series with the plugin’s mode, and nothing else with it', async () => {
+    await film('a1', 'series-a');
+    expect(upscale).toMatchObject({ mode: 'off', scope: 'file', plugin: SHELF, hasFolder: true });
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    await film('a2', 'series-a');
+    expect(upscale).toMatchObject({ mode: 'anime', scope: 'plugin' });
+    await film('b1', 'series-b');
+    expect(upscale).toMatchObject({ mode: 'anime', scope: 'plugin' });
+    await settle();
+    expect(shaders()).toEqual(['/res/shaders/Anime4K_Upscale_CNN_x2_M.glsl']);
+    await open(A);
+    expect(upscale).toMatchObject({ mode: 'off', scope: 'file', plugin: null });
+    expect(shaders()).toEqual([]);
+    await open('https://example.com/v.mp4');
+    expect(upscale).toMatchObject({ mode: 'off', plugin: null });
+    await film('a1', 'series-a', 'org.example.other');
+    expect(upscale).toMatchObject({ mode: 'off', plugin: 'org.example.other' });
+  });
+
+  it('is not a scope of a local file', async () => {
+    await open(A);
+    setUpscale('video');
+    setUpscaleScope('plugin');
+    expect(upscale.scope).toBe('file');
+    expect(localStorage.getItem(STORE)).toBeNull();
+  });
+
+  it('gives way to Off for one series and for one film', async () => {
+    await film('a1', 'series-a');
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    await film('b1', 'series-b');
+    setUpscaleScope('folder');
+    setUpscale('off');
+    expect(upscaleScopes(player.filePath as string).held).toEqual({ file: null, folder: 'off', plugin: 'anime' });
+    await film('b2', 'series-b');
+    expect(upscale).toMatchObject({ mode: 'off', scope: 'folder' });
+    await film('a3', 'series-a');
+    setUpscaleScope('file');
+    setUpscale('off');
+    await film('a3', 'series-a');
+    expect(upscale).toMatchObject({ mode: 'off', scope: 'file' });
+    await film('a4', 'series-a');
+    expect(upscale).toMatchObject({ mode: 'anime', scope: 'plugin' });
+  });
+
+  it('has the film and the plugin alone without a group', async () => {
+    await film('one');
+    expect(upscale.hasFolder).toBe(false);
+    setUpscaleScope('folder');
+    expect(upscale.scope).toBe('file');
+    setUpscale('video');
+    setUpscaleScope('plugin');
+    await film('two');
+    expect(upscale).toMatchObject({ mode: 'video', scope: 'plugin' });
+    setUpscaleScope('file');
+    setUpscale('off');
+    await film('two');
+    expect(upscale).toMatchObject({ mode: 'off', scope: 'file' });
+  });
+
+  it('is what the hotkey changes while it is the scope on screen', async () => {
+    await film('a1', 'series-a');
+    setUpscale('video');
+    setUpscaleScope('plugin');
+    await film('b1', 'series-b');
+    cycleUpscale();
+    expect(upscaleScopes(player.filePath as string).held).toEqual({ file: null, folder: null, plugin: 'anime' });
+    cycleUpscale();
+    expect(upscale.mode).toBe('off');
+    expect(kept()).toEqual({});
+  });
+
+  it('plays a mode this machine lacks with nothing, and keeps the record', async () => {
+    await rtxMachine();
+    await film('a1', 'series-a');
+    setUpscale('rtx');
+    setUpscaleScope('plugin');
+    upscale.caps = { rtx: false, rtxHdr: false, intel: false, apple: false, appleMax: null };
+    await film('b1', 'series-b');
+    expect(upscale).toMatchObject({ chosen: 'rtx', mode: 'off', scope: 'plugin' });
+    expect(filter()).toBeNull();
+    expect(kept()).toMatchObject({ 'plugin://org.example.shelf/': { upscale: 'rtx' } });
+  });
+
+  it('outlives two hundred other playlists', async () => {
+    await film('a1', 'series-a');
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    for (let i = 0; i < 210; i++) rememberTrack(`/Films/${i}/a.mkv`, 'audio', 'no');
+    await film('b1', 'series-b');
+    expect(upscale.mode).toBe('anime');
+  });
+
+  it('writes nothing for a film mpv names before it has loaded it', async () => {
+    await film('a1', 'a');
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    const shown = player.filePath;
+    await film('b1', 'b', 'org.example.other');
+    const next = player.filePath;
+    player.filePath = shown;
+    restoreUpscale();
+    // The next film's path is here, its mode and scope are not yet.
+    player.filePath = next;
+    setUpscale('video');
+    setUpscaleScope('file');
+    expect(kept()).toEqual({ 'plugin://org.example.shelf/': expect.objectContaining({ upscale: 'anime' }) });
+    expect(upscaleScopes(next as string).held).toEqual({ file: null, folder: null, plugin: null });
+  });
+
+  it('keeps the narrower choice when the plugin’s cannot be written', async () => {
+    await film('a1', 'a');
+    setUpscale('anime');
+    const real = localStorage.setItem.bind(localStorage);
+    const refusing = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === STORE) throw new Error('full');
+      real(key, value);
+    });
+    setUpscaleScope('plugin');
+    refusing.mockRestore();
+    expect(upscaleScopes(player.filePath as string).held).toEqual({ file: 'anime', folder: null, plugin: null });
+  });
+
+  it('goes with its plugin, and another plugin’s stays', async () => {
+    await film('x', '', 'org.example.shelf2');
+    setUpscale('video');
+    setUpscaleScope('plugin');
+    const url = await film('a1', 'series-a');
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    expect(purgePluginHistory(SHELF)).toBe(true);
+    expect(Object.keys(kept())).toEqual(['plugin://org.example.shelf2/']);
+    // The film still on screen writes nothing back.
+    setUpscale('video');
+    expect(upscaleScopes(url)).toMatchObject({ held: { file: null, folder: null, plugin: null }, plugin: null });
+    expect(Object.keys(kept())).toEqual(['plugin://org.example.shelf2/']);
+  });
+
+  it('is neither written nor used with the history off, and goes when it is cleared', async () => {
+    await film('a1', 'series-a');
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    history.prefs.enabled = false;
+    await film('b1', 'series-b');
+    expect(upscale.mode).toBe('off');
+    setUpscale('video');
+    setUpscaleScope('plugin');
+    expect(kept()).toMatchObject({ [`plugin://${SHELF}/`]: { upscale: 'anime' } });
+    history.prefs.enabled = true;
+    await clearHistory();
+    expect(localStorage.getItem(STORE)).toBeNull();
+  });
+
+  it('files no address, and is no film’s reference', async () => {
+    const url = await film('a1', 'series-a');
+    setUpscale('anime');
+    setUpscaleScope('plugin');
+    expect(Object.keys(kept())).not.toContain(pluginRef({ plugin: SHELF, source: 'home', key: 'a1' }));
+    expect(localStorage.getItem(STORE)).not.toContain(new URL(url).host);
+  });
+});

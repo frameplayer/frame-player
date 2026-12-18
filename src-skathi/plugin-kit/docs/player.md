@@ -115,6 +115,39 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   its line of the sheet) or later in the settings, and take it back at any time. Until they allow it, a call of `storage`,
   `secrets`, `toast`, `player` or `catalog` is a rejected promise and everything else of the plugin works: catch it. Without
   `net` there is no `fetch`. `image` cannot be optional: without it `skathi:image` is not there to import.
+- **What is allowed now** (`app.allowed('playback')`): whether the plugin has a permission of its own `plugin.json`; `false`
+  for one it does not declare. Some permissions have no call that could be refused: without `playback` the plugin simply
+  hears nothing, so say on your settings page why the setting cannot work. Keep what the viewer chose as it is, they may
+  allow it later. The answer never changes while the plugin runs: when the viewer changes a permission the plugin starts
+  again, and the page is drawn anew.
+
+  ```svelte
+  <script>
+    import { app, t } from '@frameplayer/plugin';
+    import { settings } from '../settings.svelte.js';
+    const hears = app.allowed('playback');
+  </script>
+
+  <fp-switch label={t('mark_watched')} hint={hears ? t('mark_watched_hint') : t('allow_playback')}
+    checked={hears && settings.markWatched} disabled={!hears} onchange={(e) => settings.set('markWatched', e.checked)} />
+  ```
+- **The way back.** Show one title as an `<fp-detail>` with `back` and `onback`: the button and Escape both send `back`,
+  and you show the page before. Escape on a page without one ends the search, then closes the section; so does a second
+  Escape on a page that stayed as it was after the first. Give each `<fp-card>` an `id`, your own name for the film, and
+  the player does the rest: when the viewer comes back, the list is scrolled to where it was and the card they opened has
+  the keyboard. Keep the list's films in your state rather than asking for them again, and its `label` (or a shelf's
+  `title`) the same. A card that is not there any more is passed over.
+- **More as the viewer scrolls** (`onend` of a grid, a list, a shelf) comes once for each number of cards. Where a page read
+  may add none (the same episode in another translation, films your own filter leaves out), say what you have read in
+  `page`, and `onend` comes again when it changes and the end is still near, once for each value:
+
+  ```svelte
+  <fp-list label={t('new')} busy={loading} page={cursor} onend={() => !loading && cursor && load(cursor)}>…</fp-list>
+  ```
+
+  `load` sets `cursor` to the one for the next page when the answer came, leaves it when the request failed, and to
+  `null` at the last page. Where one list shows one search after another, put the words into the value as well: the same
+  cursor with as many cards is otherwise the page it has asked for already.
 - **Stopped for silence.** Code that runs for 2 seconds without a pause, more than 3000 messages in a second, or
   calls left unanswered for 30 seconds three times in a row end the plugin; what it drew says why. It is also stopped
   after five minutes without anything on screen or playing: keep what must last in `storage`.

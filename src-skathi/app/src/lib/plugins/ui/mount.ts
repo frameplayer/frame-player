@@ -11,6 +11,8 @@ export interface MountedSurface {
   apply(buffer: unknown): void;
   /** Its element stands in another box than it did. */
   moved(): void;
+  /** Escape: the way back of the page on screen. False when it has none, or did not react to the last one. */
+  back(): boolean;
   destroy(): void;
   /** What the plugin sent that this player does not draw, for its log. */
   readonly dropped: Dropped;
@@ -23,6 +25,7 @@ export function mountSurface(target: HTMLElement, id: number, options: SurfaceOp
   return {
     apply: (buffer) => surface.apply(buffer),
     moved: () => surface.moved(),
+    back: () => surface.back(),
     destroy() {
       surface.end();
       void unmount(view);

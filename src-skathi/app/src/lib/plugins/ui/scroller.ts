@@ -1,6 +1,48 @@
 /** What of an element is in view, followed as the box around it scrolls. */
 import { deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
 import { observedSize } from '$lib/dom';
+import type { Place } from './way-back';
+
+/** Where a pressed card stands, `down` its list's first line. */
+export function standsAt(card: Element, down: number): Place {
+  const top = card.getBoundingClientRect().top - scrollerOf(card).getBoundingClientRect().top;
+  return { top, list: top - down, left: card.closest('.rail-view')?.scrollLeft ?? 0 };
+}
+
+/**
+ * Scrolls the page to where a list stood: so that its card, `down` its first line now, is where it was on
+ * screen, whatever has changed above it, or, with no card (`null`), the list itself.
+ */
+export function putBack(list: Element, down: number | null, place: Place): void {
+  const box = scrollerOf(list);
+  const top = list.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  box.scrollTop += down === null ? top - place.list : top + down - place.top;
+  const rail = list.closest('.rail-view');
+  if (rail) rail.scrollLeft = place.left;
+}
+
+/** Scrolls the page no more than it takes to have all of a card in view. Skathi moves the focus and leaves what scrolls where it was. */
+export function reveal(list: Element, down: number, height: number): void {
+  const box = scrollerOf(list);
+  const top = list.getBoundingClientRect().top + down;
+  const view = box.getBoundingClientRect();
+  if (top < view.top + 8) box.scrollTop += top - view.top - 8;
+  else if (top + height > view.bottom - 8) box.scrollTop += top + height - view.bottom + 8;
+}
+
+const BY_HAND = ['pointerdown', 'wheel', 'keydown'] as const;
+
+/** Calls `then` at the viewer's next press, turn of the wheel or key, and not for the one being handled now. */
+export function atNextHand(then: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const timer = setTimeout(() => {
+    for (const name of BY_HAND) window.addEventListener(name, then, { capture: true, passive: true });
+  }, 0);
+  return () => {
+    clearTimeout(timer);
+    for (const name of BY_HAND) window.removeEventListener(name, then, { capture: true });
+  };
+}
 
 /** The box that scrolls an element up and down, or the document's. */
 export function scrollerOf(el: Element): HTMLElement {
