@@ -51,7 +51,7 @@ test('the folder\'s prefix is in neither the name nor the id', () => {
   assert.deepEqual(of('frame-player-plugin-archive', { author: 'Anna K.' }), ['anna-k.archive', 'Archive']);
   assert.deepEqual(of('my-plugin'), ['example.my-plugin', 'My plugin']);
   for (const base of ['frameplayer-plugin-', 'frameplayer-plugin', 'архив', 'a'.repeat(100), `${'b'.repeat(31)}-c`]) {
-    for (const author of [undefined, 'Анна', 'a'.repeat(80)]) assert.equal(problemOf('id', defaults(base, { author }).id), null, base);
+    for (const author of [undefined, 'Анна', 'a'.repeat(80), 'aux', 'COM1']) assert.equal(problemOf('id', defaults(base, { author }).id), null, base);
   }
 });
 
@@ -102,6 +102,19 @@ test('the dialog asks again after a wrong answer, skips what was given, and take
   assert.match(said.find((s) => s.includes('https')), /without https/);
 });
 
+test('a host with spaces around it, and a sentence too long for the manifest, still make a plugin that builds', async () => {
+  for (const [name, host] of [['Archive', ' films.example.org\n'], ['n'.repeat(60), `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}.org`]]) {
+    const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
+    try {
+      scaffold(dir, { id: 'anna.archive', name, host });
+      assert.ok(readFileSync(join(dir, 'src/sections/films.svelte'), 'utf8').includes(`'https://${host.trim()}/films.json'`));
+      await build(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test('a plugin for the viewer\'s own server asks for the address, and plays with the key', async () => {
   const { plugin, asked } = await answered({ folder: 'frameplayer-plugin-home', name: 'Home', author: 'Anna', description: 'Films' }, ['', '2', '']);
   assert.equal(asked.length, 3, 'no site to ask for');
@@ -115,7 +128,8 @@ test('a plugin for the viewer\'s own server asks for the address, and plays with
     assert.equal(manifest.userHosts, true);
     assert.equal(manifest.hosts, undefined);
 
-    const fresh = await startPlugin({ dir });
+    let answer;
+    const fresh = await startPlugin({ dir, requestOrigin: () => new Promise((done) => (answer = done)) });
     const page = await fresh.mount();
     await fresh.until(() => page.query('form'));
     await page.type('input', 'http://192.168.1.10:8080/web', { name: 'address' });
@@ -123,6 +137,8 @@ test('a plugin for the viewer\'s own server asks for the address, and plays with
     await page.press('button', fresh.strings.next);
     await fresh.until(() => fresh.asked.length);
     assert.deepEqual(fresh.asked, ['http://192.168.1.10:8080']);
+    await assert.rejects(page.press('button', fresh.strings.next), /is busy/);
+    answer(false);
     await fresh.until(() => !('address' in fresh.storage));
     assert.ok(!('key' in fresh.secrets), 'nothing is kept after a no');
     await fresh.stop();
@@ -130,7 +146,7 @@ test('a plugin for the viewer\'s own server asks for the address, and plays with
     const sent = [];
     const run = await startPlugin({
       dir, origins: ['http://192.168.1.10:8080'], storage: { address: 'http://192.168.1.10:8080' }, secrets: { key: 'k1' },
-      fetch: async (url, init) => { sent.push([url, new Headers(init.headers).get('authorization')]); return Response.json([{ id: 'f1', title: 'The General', url: '/f1.mp4' }]); },
+      fetch: async (url, init) => { sent.push([url, new Headers(init.headers).get('authorization')]); return Response.json([{ id: 'f1', title: 'The General', url: '/f1.mp4' }, { id: 'f2', title: 'Elsewhere', url: 'https://other.example.org/f2.mp4' }]); },
     });
     const films = await run.mount();
     await run.until(() => films.query('card'));
@@ -138,6 +154,15 @@ test('a plugin for the viewer\'s own server asks for the address, and plays with
     assert.deepEqual(sent, [['http://192.168.1.10:8080/films.json', 'Bearer k1']]);
     assert.equal(run.opened[0].url, 'http://192.168.1.10:8080/f1.mp4');
     assert.equal(run.opened[0].headers.authorization, 'Bearer k1');
+    await films.press('card', 'Elsewhere');
+    assert.equal(run.opened[1].headers, undefined, 'the key is not for another server');
+
+    // From the history, and only of the server it was played from.
+    const { key, source } = run.opened[0];
+    assert.ok(!source.includes('192.168'));
+    const again = await run.open({ key, source });
+    assert.equal(again.url, 'http://192.168.1.10:8080/f1.mp4');
+    assert.equal(await run.open({ key, source: 'server-9' }), undefined);
     assert.deepEqual(run.errors, []);
     await run.stop();
   } finally {

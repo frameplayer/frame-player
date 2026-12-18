@@ -422,16 +422,16 @@ export async function startPlugin(options = {}) {
       async press(of, match) {
         const node = surface.node(of, match);
         if (node.props.disabled === true) throw new Error(`<${node.tag}> "${node.text || node.props.label || ''}" is disabled`);
-        // A button that sends its form sends the values of what is in it, as the player does.
+        if (node.tag === 'fp-button' && node.props.busy === true) throw new Error(`<fp-button> "${node.text}" is busy`);
+        await surface.fire(node, 'press');
+        // A button that sends its form sends the values of what is in it after its own press, as the player does.
         if (node.tag === 'fp-button' && node.props.submit === true) {
           let form = node.parent;
           while (form && form.tag !== 'fp-form') form = form.parent;
           if (form) {
             if (form.props.busy !== true) await surface.fire(form, 'submit', { values: valuesIn(form) });
-            return;
           }
         }
-        await surface.fire(node, 'press');
       },
       async type(of, text, match) {
         const node = typeof of === 'string' ? surface.find(of, match) : of;

@@ -1,17 +1,22 @@
 <script lang="ts">
   import { player, t } from '@frameplayer/plugin';
-  import { connect, films, forget, headers, load, type Film, type Server } from '../server';
+  import { connect, film, films, forget, load } from '../server';
 
   let server = $state.raw(load());
   let error = $state('');
+  let busy = $state(false);
 
   async function submit({ values }: { values: Record<string, string | boolean> }) {
+    if (busy) return;
     error = '';
+    busy = true;
     try {
       await connect(String(values.address).trim(), String(values.key).trim());
       server = load();
     } catch {
       error = t('address_wrong');
+    } finally {
+      busy = false;
     }
   }
 
@@ -19,9 +24,6 @@
     await forget();
     server = load();
   }
-
-  const at = (from: Server, path: string) => new URL(path, from.address).href;
-  const play = (from: Server, film: Film) => player.open({ key: film.id, url: at(from, film.url), title: film.title, headers: headers(from) });
 </script>
 
 {#await server}
@@ -32,8 +34,9 @@
       <fp-spinner />
     {:then list}
       <fp-grid label={t('films')}>
-        {#each list as film (film.id)}
-          <fp-card title={film.title} image={film.poster && at(from, film.poster)} onpress={() => play(from, film)} />
+        {#each list as item (item.id)}
+          <fp-card title={item.title} image={item.poster && new URL(item.poster, from.address).href}
+            onpress={() => player.open(film(from, item))} />
         {/each}
       </fp-grid>
     {:catch}
@@ -43,10 +46,11 @@
   {:else}
     <fp-stack narrow>
       <fp-heading>{t('connect')}</fp-heading>
-      <fp-form label={t('connect')} {error} onsubmit={submit}>
+      <fp-text tone="muted">{t('connect_text')}</fp-text>
+      <fp-form label={t('connect')} {busy} {error} onsubmit={submit}>
         <fp-input name="address" label={t('address')} kind="url" placeholder="http://192.168.1.10:8080" />
         <fp-input name="key" label={t('key')} kind="password" />
-        <fp-row><fp-button submit kind="primary">{t('next')}</fp-button></fp-row>
+        <fp-row><fp-button submit kind="primary" {busy}>{t('next')}</fp-button></fp-row>
       </fp-form>
     </fp-stack>
   {/if}

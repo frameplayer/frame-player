@@ -43,7 +43,7 @@ export interface TestSurface {
   query(tag: Tag, match?: Match): TestNode | null;
   /** The first, or it throws with what is drawn. */
   find(tag: Tag, match?: Match): TestNode;
-  /** Presses a button or a card. A button with `submit` sends its form's values, as the player does. Throws on a disabled one. */
+  /** Presses a button or a card. A button with `submit` sends its form's values, as the player does. Throws on a disabled or busy one. */
   press(node: TestNode | Tag, match?: Match): Promise<void>;
   /** Types into an `fp-input`: its `input` event with the whole text. */
   type(node: TestNode | Tag, text: string, match?: Match): Promise<void>;

@@ -38,7 +38,12 @@ const title = (text) => text.replace(/[-_.]+/g, ' ').trim().replace(/^./, (c) =>
 /** A folder's own name, without what says that it is a plugin of the player's: `frameplayer-plugin-archive` is `archive`. */
 const ownName = (base) => base.replace(/^frame-?player2?-plugin-(?=.)/i, '');
 /** The id offered: the author's part, then the plugin's. A name in another script gives no letters for it. */
-const idOf = (author, own) => `${slug(author ?? '').slice(0, 30).replace(/-+$/, '') || 'example'}.${slug(own).slice(0, 32).replace(/-+$/, '') || 'plugin'}`;
+function idOf(author, own) {
+  const plugin = slug(own).slice(0, 32).replace(/-+$/, '') || 'plugin';
+  const id = `${slug(author ?? '').slice(0, 30).replace(/-+$/, '') || 'example'}.${plugin}`;
+  // Some beginnings are a name Windows keeps for itself (`aux.archive`).
+  return problemOf('id', id) ? `example.${plugin}` : id;
+}
 
 /** What is wrong with one field of a new plugin, as the kit's own check of `plugin.json` says it; null when nothing is. */
 export function problemOf(field, value) {
@@ -83,6 +88,10 @@ export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOS
   }
   const taken = folderProblem(dir);
   if (taken) throw new Error(taken);
+  // The check of a host forgives the spaces around it; an address in the code does not.
+  host = host.trim();
+  // The template's sentence holds both, and a manifest's has 300 characters.
+  if (name.length + host.length > 250) description ??= name;
   const values = { id, name, host, package: slug(basename(dir)) || 'plugin', kit };
   const written = [];
   const parts = ['common', server ? 'server' : 'site'].map((part) => join(TEMPLATE, part));
