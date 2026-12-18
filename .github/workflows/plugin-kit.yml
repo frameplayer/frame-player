@@ -52,17 +52,20 @@ jobs:
           auto-install: true
 
       # `npm dist-tag` by trusted publishing needs npm 11.21.0 or later in 11, 12.2.0 or later in 12, so the
-      # version is named rather than compared.
+      # version is named rather than compared. It has a folder of its own, first in PATH for the steps after:
+      # where `npm install -g` puts it is not where the runner's `npm` is found once proto's shims are in PATH.
       - name: npm for trusted publishing
         run: |
           set -euo pipefail
-          [ "$(npm --version)" = 11.21.3 ] || npm install -g npm@11.21.3
-          test "$(npm --version)" = 11.21.3
+          npm install -g --prefix "$RUNNER_TEMP/npm-cli" npm@11.21.3
+          echo "$RUNNER_TEMP/npm-cli/bin" >> "$GITHUB_PATH"
+          test "$("$RUNNER_TEMP/npm-cli/bin/npm" --version)" = 11.21.3
 
       - name: Which versions npm lacks
         id: wanted
         run: |
           set -euo pipefail
+          test "$(npm --version)" = 11.21.3
           version=$(jq -r .version src-skathi/plugin-kit/package.json)
           wanted=""
           for name in @frameplayer/plugin @frameplayer/create-plugin create-frameplayer-plugin; do
