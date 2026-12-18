@@ -183,7 +183,11 @@ function unitsOf(value: PropValue | undefined): number {
   if (typeof value === 'string') return value.length;
   if (!Array.isArray(value)) return 0;
   let sum = 0;
-  for (const entry of value) sum += typeof entry === 'string' ? entry.length : 'text' in entry ? entry.text.length : entry.value.length + entry.label.length;
+  // Every string of an entry, its drawing's path data as well: that is the longest of a mark or an action.
+  for (const entry of value) {
+    if (typeof entry === 'string') sum += entry.length;
+    else for (const held of Object.values(entry)) if (typeof held === 'string') sum += held.length;
+  }
   return sum;
 }
 

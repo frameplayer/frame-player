@@ -51,10 +51,11 @@ export function shelfCells(shape: Shape): Cells {
   return { columns: 1, ...one, stepX: one.width + GAP, stepY: one.height };
 }
 
-/// A large row's picture: a poster 80 wide, the other shapes as tall as they stand well beside its words. A
-/// row is 136 high, about four and a half in a sheet: at 104 by 156 it was 176, and three were seen.
+/// A large row's picture: a poster as large as the catalog's on a title's page (`.cat-poster-big`, 116 wide), the
+/// other shapes as tall as they stand well beside its words. A row is 190 high, about three and a half in a sheet;
+/// at 80 by 120 the poster was small beside the words.
 const LARGE: Record<Shape, { width: number; height: number }> = {
-  poster: { width: 80, height: 120 },
+  poster: { width: 116, height: 174 },
   wide: { width: 160, height: 90 },
   square: { width: 96, height: 96 },
 };
@@ -63,7 +64,7 @@ const LARGE: Record<Shape, { width: number; height: number }> = {
 export function listCells(room: number, shape: Shape, large = false): Cells {
   const picture = large ? LARGE[shape] : { width: Math.round(72 * RATIO[shape]), height: 72 };
   // A large row's words (title 22, marks 2+18, subtitle 19, two lines of text 6+40) need 107: a picture lower
-  // than that (wide 90, square 96) would squeeze them onto the progress line at the row's foot.
+  // than that (wide 90, square 96) would squeeze them out of the row.
   const height = Math.max(picture.height, large ? 112 : 72) + 16;
   return { columns: 1, width: Math.max(0, Math.floor(room)), height, picture, stepX: room, stepY: height + 4 };
 }

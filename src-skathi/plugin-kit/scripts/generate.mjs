@@ -38,8 +38,10 @@ function tsType(p) {
       return p.of === ICONS ? 'Icon' : p.of === TONES ? 'Tone' : union(p.of);
     case 'choices':
       return 'readonly Choice[]';
-    case 'strings':
-      return 'readonly string[]';
+    case 'facts':
+      return 'readonly Fact[]';
+    case 'actions':
+      return 'readonly Action[]';
     case 'marks':
       return 'readonly Mark[]';
     case 'glyph':
@@ -55,7 +57,8 @@ function limits(p) {
       return `${p.int ? 'a whole number, ' : ''}${p.min} to ${p.max}`;
     case 'choices':
       return `up to ${p.max}`;
-    case 'strings':
+    case 'facts':
+    case 'actions':
       return `up to ${p.max}, ${p.each} characters each`;
     case 'marks':
       return `up to ${p.max}, ${p.each} characters each, one line`;
@@ -87,11 +90,41 @@ function elements() {
     '  value: string;',
     '  label: string;',
     '}',
-    '/** A short fact on a card: `{ text: \'8.1\', tone: \'ok\' }`. */',
+    '/**',
+    ' * A short fact on a card or a title\'s page: `{ text: \'8.1\', tone: \'ok\' }`, `{ text: \'7.7\', icon: \'star\' }`. Emoji in the',
+    ' * text are drawn in one colour, the text\'s: use `icon` or `glyph`.',
+    ' */',
     'export interface Mark {',
     '  text: string;',
+    '  /** Its colour, by what it means. With none the text is ordinary, and a `star` is yellow. */',
     '  tone?: Tone;',
+    '  /** An icon of the player before the text, in its colour. One a player does not know is left out, the text stays. */',
+    '  icon?: Icon;',
+    '  /** Your own line drawing in the place of `icon`: path data in a 24 by 24 box, as a button\'s `glyph`. */',
+    '  glyph?: string;',
+    '  /** The drawing is 36 by 24 rather than 24 by 24: a mark wider than high, at the same height. */',
+    '  wide?: boolean;',
+    '  /** What the drawing stands for, shown under the pointer and read to a screen reader with the text (`IMDb`). */',
+    '  label?: string;',
     '}',
+    '/** One fact of a title\'s page: a text, or a mark. */',
+    'export type Fact = string | Mark;',
+    '/** An icon button at the end of a title\'s line: `{ id: \'favorite\', icon: \'heart\', label: \'Favorite\', on: true }`. */',
+    'export type Action = {',
+    '  /** Your own name for it, which `onaction` is given. Up to 200 characters, no two the same. */',
+    '  id: string;',
+    '  /** What it is, shown under the pointer and read to a screen reader. The same whether it is on or off. */',
+    '  label: string;',
+    '  /** Drawn pressed, its `heart` or `star` filled. Leave it out for an action that is not on or off. */',
+    '  on?: boolean;',
+    '  /** What it started is running: a spinner, and no second press. */',
+    '  busy?: boolean;',
+    '  /** Cannot be pressed. */',
+    '  disabled?: boolean;',
+    '  /** Your own line drawing in the place of `icon`, as a button\'s `glyph`. One of the two has to be there. */',
+    '  glyph?: string;',
+    '  icon?: Icon;',
+    '} & ({ icon: Icon } | { glyph: string });',
     '/** What a handler is given: the event’s own fields, and nothing of a browser’s event. */',
     'export type FpEvent<F = {}> = { readonly type: string } & Readonly<F>;',
     'type Handler<F = {}> = (event: FpEvent<F>) => unknown;',
@@ -157,7 +190,16 @@ function reference() {
     }
     if (Object.keys(tag.events).length) out.push('');
   }
-  out.push('## Icons', '', ICONS.map((i) => `\`${i}\``).join(', ') + '.', '');
+  out.push(
+    '## Icons',
+    '',
+    ICONS.map((i) => `\`${i}\``).join(', ') + '.',
+    '',
+    'Each is drawn in the colour of the text beside it. `star` is filled, and yellow in a `Mark` that has no `tone`; as an',
+    'action `star` and `heart` are outlined, and filled when `on`. Emoji in a text are drawn in one colour, the text’s, so a',
+    'colour emoji comes out as a plain shape: use `icon`, or `glyph` with a drawing of your own.',
+    '',
+  );
   out.push(
     '## Tones',
     '',

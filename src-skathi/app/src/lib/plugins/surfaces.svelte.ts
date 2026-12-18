@@ -19,6 +19,7 @@ import { playerLoads } from './origin';
 import { manager, noteGesture, onPluginMessage, onPluginReady, pictureAt, pluginById } from './runtime.svelte';
 import { seam, type SurfaceEvent, type SurfaceView } from './seam';
 import { PluginEndedError, type Session } from './session';
+import type { PageSeen } from './ui/surface.svelte';
 import { pluginName } from './words';
 
 export interface Target {
@@ -29,7 +30,7 @@ export interface Target {
 }
 
 /** The viewer's own hand, unlike a list that came near its end or a letter typed. */
-const PRESSES = new Set(['press', 'submit', 'change', 'select', 'click', 'more', 'back']);
+const PRESSES = new Set(['press', 'submit', 'change', 'select', 'click', 'more', 'back', 'action']);
 
 let last = 0;
 
@@ -44,12 +45,16 @@ export class Surface {
   error = $state('');
   /** Something of the plugin's stands in it. */
   drawn = $state(false);
+  /** The page on it, as the sheet around it needs to know it (`frame.ts`); null before the first batch of an isolate. */
+  page = $state.raw<PageSeen | null>(null);
   /**
-   * What it draws needs the catalog's width (`needsWidth`). Kept over a new isolate's start, so that a page
-   * drawn again does not change its sheet; before the first batch it is a form, which is what a sign-in is.
+   * Its last page needed the catalog's width. Kept over a new isolate's start, so that a page drawn again does
+   * not change its sheet; before the first one it is a form, which is what a sign-in is.
    */
   wide = $state(false);
-  /** Its first batch said how wide it is (`wide`): till then the sheet is not shown at a width it may leave at once. */
+  /** How many times another title's page came in place of what stood. */
+  turns = $state(0);
+  /** Its first batch said how wide it is: till then the sheet is not shown at a width it may leave at once. */
   shaped = $state(false);
   session: Session | null = null;
   view: SurfaceView | null = null;
@@ -79,6 +84,9 @@ export function openSurface(plugin: string, target: Target): Surface {
   return surface;
 }
 
+/** A section and its search stand in a sheet whose head is the player's; settings stand among the other rows. */
+const hasHead = (target: Target): boolean => target.kind !== 'settings';
+
 function draw(surface: Surface, session: Session): void {
   if (surface.closed || surface.session === session || session.end) return;
   surface.session = session;
@@ -87,6 +95,7 @@ function draw(surface: Surface, session: Session): void {
   surface.busy = false;
   surface.error = '';
   surface.drawn = false;
+  surface.page = null;
   if (!seam.mountSurface) {
     surface.error = t('plugin.no_drawing');
     return;
@@ -101,10 +110,15 @@ function draw(surface: Surface, session: Session): void {
       return !!record && playerLoads(accessOf(record), url) !== null;
     },
     pictureAt: (url) => pictureAt(plugin, url),
-    onwidth: (wide) => {
+    headed: hasHead(surface.target),
+    onpage: (page) => {
       if (surface.session !== session) return;
-      surface.wide = wide;
+      surface.page = page;
+      if (page.shape !== 'empty') surface.wide = page.shape === 'wide';
       surface.shaped = true;
+    },
+    onturn: () => {
+      if (surface.session === session) surface.turns++;
     },
     onstop: (fault, detail) => {
       if (surface.session === session) fail(surface, new Error(`what it drew could not be read (${fault}): ${detail}`));
@@ -145,10 +159,10 @@ function post(surface: Surface, event: SurfaceEvent): void {
   surface.session.post({ ...event, t: 'ev', s: surface.n });
 }
 
-/** Escape on what the surface shows: the plugin's own way back. False when there is none to take, or nothing of the plugin's is shown. */
-export function goBackIn(surface: Surface): boolean {
+/** Escape on what the surface shows, or the button in the sheet's head (`pressed`): the plugin's own way back. False when there is none to take, or nothing of the plugin's is shown. */
+export function goBackIn(surface: Surface, pressed = false): boolean {
   if (surface.closed || surface.error || !surface.session || surface.session.end) return false;
-  return surface.view?.back() ?? false;
+  return surface.view?.back(pressed) ?? false;
 }
 
 /** Draws it again from the beginning: the viewer's "Try again" after the plugin's own failure. */

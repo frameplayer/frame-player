@@ -41,8 +41,10 @@
     refresh: 'M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 4.2v4.2h-4.2',
     info: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 11v5M12 7.8v.1',
     check: 'M4.5 12.5l5 5 10-11',
+    star: 'M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1-5.4-3-5.4 3 1.1-6.1-4.5-4.3 6.1-.8z',
+    heart: 'M12 20.3s-7.2-4.4-8.9-9.1C2 8 4 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.8 1.2-1.8 2.8-2.8 4.7-2.8 3.3 0 5.3 3.2 4.2 6.4-1.7 4.7-8.9 9.1-8.9 9.1z',
     play: '',
-    heart: '',
+    love: '',
     dots: '',
   } as const;
   export type GlyphName = keyof typeof PATHS;
@@ -53,7 +55,9 @@
   /// path data its manifest gives (held to path data by the host). It is drawn as every glyph
   /// here is, one stroke in the colour of the text around it, and cut to the box; without one the
   /// named glyph stands for it.
-  let { name, size = 16, path = null }: { name: GlyphName; size?: number; path?: string | null } = $props();
+  /// `solid` fills a shape that can be filled (the star, the heart) as well as outlining it, so that on and off
+  /// are one size: the star is filled unless said, as a rating is, the heart is not.
+  let { name, size = 16, path = null, solid = name === 'star' }: { name: GlyphName; size?: number; path?: string | null; solid?: boolean } = $props();
 </script>
 
 <svg class="glyph" class:own={!!path} data-glyph={path ? 'own' : name} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -61,15 +65,15 @@
     <path d={path} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
   {:else if name === 'play'}
     <path d="M7.5 4.5v15l12-7.5z" fill="currentColor" />
-  {:else if name === 'heart'}
-    <!-- Filled, and red by its own rule: the one colour in the home screen's quiet row. -->
+  {:else if name === 'love'}
+    <!-- The player's own thanks, not the plugins' `heart`. Filled, and red by its own rule: the one colour in the home screen's quiet row. -->
     <path d="M12 20.7s-7.6-4.6-9.4-9.5C1.4 7.9 3.6 4.4 7.1 4.4c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.5 6.8-1.8 4.9-9.4 9.5-9.4 9.5z" fill="#f43f5e" />
   {:else if name === 'dots'}
     <path d="M3.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0M10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0M17.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0" fill="currentColor" />
   {:else}
     <path
       d={PATHS[name]}
-      fill="none"
+      fill={solid && (name === 'star' || name === 'heart') ? 'currentColor' : 'none'}
       stroke="currentColor"
       stroke-width="1.8"
       stroke-linecap="round"

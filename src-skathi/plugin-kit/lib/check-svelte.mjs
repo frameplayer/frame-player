@@ -74,8 +74,9 @@ function valueProblem(spec, v) {
       if (typeof v === 'string' && spec.line && /[\t\n\r]/.test(v)) return 'is one line: it has a line break or a tab';
       return typeof v === 'string' && v.length > spec.max ? `is longer than ${spec.max} characters` : null;
     case 'choices':
-    case 'strings':
     case 'marks':
+    case 'facts':
+    case 'actions':
       return 'is a list: write {[…]}';
     case 'any':
       // A tag that is known only when it runs: a bare name may be any tag's flag, and the player checks the rest.

@@ -61,13 +61,39 @@ function* drawnIn(root: UiNode): Generator<UiNode> {
   }
 }
 
-/** The innermost detail page that offers a way back and hears it; of two as deep, the later. */
-export function detailWithBack(root: UiNode): UiNode | null {
+/** The innermost detail page `fits` says yes to; of two as deep, the later. */
+function innermost(root: UiNode, fits: (detail: UiNode) => boolean): UiNode | null {
   let found: UiNode | null = null;
   for (const node of drawnIn(root)) {
-    if (node.tag === 'fp-detail' && node.held('back') && node.listens.has('back') && (!found || node.depth >= found.depth)) found = node;
+    if (node.tag === 'fp-detail' && fits(node) && (!found || node.depth >= found.depth)) found = node;
   }
   return found;
+}
+
+/** The innermost detail page that offers a way back and hears it. */
+export const detailWithBack = (root: UiNode): UiNode | null => innermost(root, (node) => !!node.held('back') && node.listens.has('back'));
+
+/** The title's page on screen. */
+export interface Detail {
+  readonly id: number;
+  readonly title: unknown;
+}
+
+export function detailIn(root: UiNode): Detail | null {
+  const node = innermost(root, () => true);
+  return node && { id: node.id, title: node.held('title') };
+}
+
+/**
+ * Whether another title's page stands where `was` (a list, with null) stood: the viewer begins at its top. The
+ * same page drawn anew, or given its full title once the answer came, is not another one unless the viewer did
+ * something in between (`acted`): one tag may show one title after another.
+ */
+export function turnedTo(was: Detail | null, now: Detail | null, acted: boolean): boolean {
+  if (!now) return false;
+  if (!was) return true;
+  const retitled = was.title !== now.title;
+  return was.id === now.id ? retitled && acted : retitled || acted;
 }
 
 /** The place of the card with this identity, the nearest to where it was when there are several; -1 for none. */
