@@ -3,6 +3,20 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.5 (2026-12-18)
+
+### New
+
+- **A card's mark can show whose rating it is.** A mark of `<fp-card>` takes `glyph`, a line drawing before its text in its colour (path data in a 24 by 24 box, as a button's; `wide: true` for a 36 by 24 plaque), and `label`, what the drawing stands for, shown under the pointer and read to a screen reader. A player from before this shows the text alone.
+- **A card can have a play button.** Listen for `play` on an `<fp-card>` (`onplay`) and the player draws a round see-through play button in the middle of its picture, in a shelf or a grid. A press on the button is `play`, anywhere else on the card still `press`; from the keyboard, Tab goes from the card to its button. It is the viewer's press as any other, so `player.open` may follow it: a "Continue watching" card can open the film's page and play from its button, as media servers' own apps do. Give `onplay` only to the cards that play: an `onplay` attribute is a listener even when its value is empty. A player from before this draws no button, and the card is only pressed.
+- **A title's page with a backdrop, and choices that fit beside buttons.** `<fp-detail backdrop>` draws a wide picture across the top of the page, from edge to edge of the sheet, with the name and the facts on its lower edge and the poster overlapping it; the description and the page's children stand beside the poster. `<fp-select compact icon="audio">` is a small rounded button as wide as its value, for a film's sound or subtitles beside its play button. `<fp-button progress={0.34}>` draws how much was watched along the button's bottom edge. Three icons join the list: `audio`, `subs` and `repeat`. A player from before this draws the page without the backdrop and the choices at full size.
+- **A title's page has coloured ratings, a watched line and its own small buttons.** A fact of `<fp-detail>` may be a mark, as a card's: `{ text: '7.7', icon: 'star' }` or `{ text: '95%', tone: 'ok' }`, and a mark takes `icon`, an icon of the player, beside `glyph`. `progress` draws how much was watched along the bottom edge of the poster, and `watched` the tick a card has. `actions` puts up to five round icon buttons at the end of the title's line (watched, a favourite, a list), each with its label under the pointer, pressed or not, busy or not; `onaction` is given the `id` of the one pressed, and the test helper presses it with `action`. Two icons join the list: `star` and `heart`. A player from before this shows the facts that are texts and leaves the rest out.
+- **A plugin's window stays in place from one page to the next.** Opening a title in a plugin's section no longer makes its window shrink to a spinner and open again: it keeps its size and its title while the page loads, and the new page appears inside it, from its top. The way back from a title's page is now an arrow at the top of the window, left of the title, in view however far the page is scrolled, and Escape goes back as before. A plugin has nothing to change for it. A plugin's settings page, which has no such title line, keeps the button over the name.
+
+### Improvements and fixes
+
+- **Watch progress on the picture in a plugin's lists.** In a list, how much of a film or an episode was watched is drawn along the bottom edge of its picture instead of under its description, where it looked like an underline.
+
 ## 0.1.0-beta.4 (2026-12-18)
 
 ### New
