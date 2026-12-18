@@ -70,7 +70,8 @@ A service whose lists come from one server and whose video comes from another ne
   `net`, and does not stand in for `hosts` beside it: a plugin whose list of films is in its own code plays them with
   `mediaHosts` and no `fetch` at all.
 - The viewer reads it as a line of its own, "Plays video and shows pictures from servers", with the hosts under it. A
-  name moved from `mediaHosts` to `hosts` in an update is asked about again; the other way is not.
+  name moved from `mediaHosts` to `hosts` in an update is asked about again; the other way is not, unless the viewer had refused
+  `net`: the player could not load from it then, and now can.
 - It is no permission and has no switch. When `net` is optional and the viewer does not allow it, `hosts` are gone for
   the code and the player alike, and `mediaHosts` stay.
 - A player older than this field ignores it, and says nothing as it installs the plugin: a film there fails as one at

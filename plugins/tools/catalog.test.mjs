@@ -272,7 +272,7 @@ test('the hosts only the player loads from are compared, shown, and wider when t
   const before = { ...listed, mediaHosts: undefined };
   const later = { ...listed, version: '1.3.0', tag: 'v1.3.0' };
   const text = commentFor({ entry: later, was: before, problems: [], notes: [] });
-  assert.match(text, /its code cannot fetch\): `video\.example\.com`/);
+  assert.match(text, /gives its code no access\): `video\.example\.com`/);
   assert.match(text, /Media hosts added: `video\.example\.com`/);
   assert.match(text, /asks for more than the listed version/);
   // One its code could fetch from before is no wider; the other way is.

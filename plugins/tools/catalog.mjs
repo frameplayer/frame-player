@@ -513,7 +513,7 @@ export function commentFor({ entry, was, problems, notes }) {
   for (const p of entry.permissions) lines.push(`- ${typeof p === 'string' && Object.hasOwn(PERMISSION_WORDS, p) ? PERMISSION_WORDS[p] : 'Unknown'} (${code(p)})`);
   if (entry.userHosts) lines.push('- Connects to an address the viewer gives it, their home network included (each asked about separately)');
   lines.push(`- Hosts: ${list(entry.hosts)}`);
-  if (entry.mediaHosts?.length) lines.push(`- Plays video and shows pictures from (the player loads, its code cannot fetch): ${list(entry.mediaHosts)}`);
+  if (entry.mediaHosts?.length) lines.push(`- Plays video and shows pictures from (for the player; gives its code no access): ${list(entry.mediaHosts)}`);
   const change = entryChange(was, entry);
   if (was) {
     lines.push('', `**Against the listed ${code(was.version)}:**`, '');

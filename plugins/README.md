@@ -85,7 +85,8 @@ player's runs for it. For each entry added or changed it
   lockfile is not read), rebuilds the package with the plugin kit at the entry's `kit` commit and asks
   for the same hash;
 - writes one comment on the pull request: the permissions in the words the player will use, the hosts, those
-  the player alone loads from (`mediaHosts`), and, for an update, what changed since the listed version with a link to the diff.
+  the player alone loads from (`mediaHosts`, which gives its code no access), and, for an update, what changed since the listed version with a
+  link to the diff.
 
 Taking `plugin-approved` off the issue before the merge makes the check fail again: `plugins-approval.yml`
 re-runs it, and fails where it cannot. Once the re-run has started the check is pending and the merge
