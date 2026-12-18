@@ -14,25 +14,25 @@
   /// container scrolls with the content. Sticky is the only way to stay on the
   /// viewport's edge without wrapping the container in a positioned parent.
   ///
-  /// **The sticky box stands on the container's padding edge, not on its
-  /// content edge.** With `bottom: 0` Skathi puts it on the visible bottom edge
-  /// of the box itself, the bottom padding not counted (the settings' page,
+  /// **The sticky box is held at the content's edge, and what it draws stands on
+  /// the container's.** With `bottom: 0` Skathi puts it on the visible bottom
+  /// edge of the box itself, the bottom padding not counted (the settings' page,
   /// 18px of padding: the box at 724 of a page whose edge is 724, the content
-  /// ending at 706). So the fade and its arrow are placed from that edge as
-  /// they are, with no overhang into the padding: the overhang this file used
-  /// to add put the arrow 16px below the page's edge, cut away whole, and the
-  /// fade 18px short. The sides are not like that: the box is as wide as the
-  /// content, so the paint reaches out over the side padding (read from the
-  /// container, not passed in), or the rows' ends stay bright beside it.
+  /// ending at 706). But a sticky box is held inside its containing block, so
+  /// over the last `padding-bottom` pixels of the scroll such a box rose with
+  /// the content to its place in the flow, and after a fast scroll to the end
+  /// the arrow was seen going up while it faded out (2026-12-18). With `bottom`
+  /// equal to the padding (`--fade-pad`) the box's place at the end of the
+  /// scroll is the place it has had all along, so it never moves, and the paint
+  /// and the arrow reach back down over the padding to the visible edge. The
+  /// top edge is the same, upside down. The sides: the box is as wide as the
+  /// content, so the paint reaches out over the side padding too, or the rows'
+  /// ends stay bright beside it. All of it is read from the container, not
+  /// passed in.
   ///
-  /// **And it leaves that edge for the last stretch of the padding.** A sticky
-  /// box is held inside its containing block, so over the last `padding-bottom`
-  /// pixels of the scroll it rises with the content to where it stands in the
-  /// flow; a fade still on there moved its arrow up and down under the wheel
-  /// and showed it for a moment over the page's last row. Over that stretch
-  /// nothing of the content is under the fold any more (only padding is), so
-  /// the fade is off there: "more" is counted past the padding (`slack`). The
-  /// top edge is the same, upside down.
+  /// **Over that last stretch the fade is off**: nothing of the content is under
+  /// the fold any more (only padding is), so "more" is counted past the padding
+  /// (`slack`).
   ///
   /// **The gap is read from the container too.** A zero-height child of a flex
   /// column still takes a `row-gap` beside it — measured, 12px in the diagnosis
@@ -86,7 +86,9 @@
     const readBox = () => {
       const cs = getComputedStyle(box);
       const padding = Number.parseFloat(top ? cs.paddingTop : cs.paddingBottom);
-      slack = (Number.isFinite(padding) ? padding : 0) + EDGE;
+      const pad = Number.isFinite(padding) ? padding : 0;
+      slack = pad + EDGE;
+      fade.style.setProperty('--fade-pad', `${pad}px`);
       /// The sides: the sticky box is as wide as the content box, and a fade stopping at the
       /// container's side padding left the rows' ends uncovered beside it (the settings' menu, whose
       /// padding is its inset, 2026-12-17).
@@ -202,7 +204,9 @@
 <style>
   .scrollfade {
     position: sticky;
-    bottom: 0;
+    /* The container's own padding, so that the end of the scroll does not move
+       the box (see the note in the script). */
+    bottom: var(--fade-pad, 0px);
     /* No height of its own: both children paint upward out of a zero-height
        box, so the fade costs the content not one pixel and a box that does not
        scroll is laid out exactly as it was before. */
@@ -244,9 +248,9 @@
     position: absolute;
     /* Out over the container's side padding, to its edges. */
     right: calc(-1 * var(--fade-right, 0px));
-    /* From the container's visible edge, where the sticky box stands (see
-       the note in the script). */
-    bottom: 0;
+    /* From the container's visible edge, the padding's height under the
+       sticky box (see the note in the script). */
+    bottom: calc(-1 * var(--fade-pad, 0px));
     left: calc(-1 * var(--fade-left, 0px));
     /* Tall enough that the text under it goes from readable to gone across
        more than one line, which is what stops it reading as a bar. */
@@ -280,8 +284,8 @@
     );
   }
 
-  /* 8px above the container's visible bottom edge, which is where the sticky
-     box stands, whatever the container's padding. No optical nudge, unlike the
+  /* 8px above the container's visible bottom edge, whatever the container's
+     padding. No optical nudge, unlike the
      rail's chevrons: a downward one is symmetric about the axis it is centered
      on. */
   .scrollfade-arrow {
@@ -289,7 +293,7 @@
     /* The button is the hit area, 48×27 like the panels' chevrons, with the
        glyph 6px above its bottom edge — so the glyph stays the 8px above the
        visible edge it always was. */
-    bottom: 2px;
+    bottom: calc(2px - var(--fade-pad, 0px));
     left: 50%;
     display: grid;
     place-items: end center;
@@ -322,14 +326,14 @@
 
   /* The top edge: the same shapes upside down. */
   .scrollfade.top {
-    top: 0;
+    top: var(--fade-pad, 0px);
     bottom: auto;
   }
 
   /* Shorter than the foot's: under a head, a row scrolled past needs only to be seen going under
      it, and the first row a search or a key brings to the top is not to be hidden. */
   .scrollfade.top .scrollfade-paint {
-    top: 0;
+    top: calc(-1 * var(--fade-pad, 0px));
     bottom: auto;
     height: 40px;
     -webkit-mask-image: linear-gradient(
@@ -349,7 +353,7 @@
   }
 
   .scrollfade.top .scrollfade-arrow {
-    top: 2px;
+    top: calc(2px - var(--fade-pad, 0px));
     bottom: auto;
     place-items: start center;
     padding: 6px 0 0;
