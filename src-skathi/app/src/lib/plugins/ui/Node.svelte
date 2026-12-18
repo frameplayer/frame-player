@@ -523,13 +523,24 @@
     gap: 6px;
   }
 
+  /* The picture's height is fixed: a name or a second name past its room is cut, not drawn over the top. */
   .pdetail-name {
+    display: -webkit-box;
+    max-height: 120px;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
     color: #fff;
     font-size: 34px;
     font-weight: 700;
     line-height: 40px;
     letter-spacing: -0.5px;
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  .pdetail-over .pdetail-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .pdetail-facts {
