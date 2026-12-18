@@ -250,14 +250,14 @@ The page of one title: the poster, the name, what is known of it. Its children s
 | `title` * | `string` | The name. Up to 300 characters. |
 | `subtitle` | `string` | A second name, the original one. Up to 300 characters. |
 | `facts` | `readonly Fact[]` | The year, the length, the genres: one line, divided by dots. A text alone, or a `Mark` as a card’s: `{ text: '7.7', icon: 'star', label: 'Rating' }`, `{ text: '95%', tone: 'ok' }`. A player from before marks leaves them out and shows the texts. Up to 12, 80 characters each. |
-| `text` | `string` | The description. A long one is cut to five lines, with a button to read the rest. Up to 4000 characters. |
+| `text` | `string` | The description. Its line breaks are kept, and an empty line parts two paragraphs. A long one is cut to five lines, with a button to read the rest. Up to 4000 characters. |
 | `image` | `string` | The picture at the left. An address on a host of the manifest. |
 | `progress` | `number` | How much was watched, from 0 to 1: a line along the bottom edge of `image`. Nothing without an `image`. 0 to 1. |
 | `watched` | `boolean` | A tick over `image`, as a card’s: seen to the end. The line of `progress` is not drawn then. |
 | `actions` | `readonly Action[]` | What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page. Up to 5, 80 characters each. |
 | `backdrop` | `string` | A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9. An address on a host of the manifest. |
 | `shape` | `'poster' \| 'wide' \| 'square'` | Its shape; `poster` unless said. |
-| `back` | `string` | A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape. Up to 200 characters. |
+| `back` | `string` | A way back, with this text: a round button in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape. Up to 200 characters. |
 
 - `onback`: The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.
 - `onaction` (`{ id: string }`): One of `actions` was pressed.

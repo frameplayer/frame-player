@@ -315,7 +315,7 @@ export interface FpElements {
     subtitle?: string | null;
     /** The year, the length, the genres: one line, divided by dots. A text alone, or a `Mark` as a card’s: `{ text: '7.7', icon: 'star', label: 'Rating' }`, `{ text: '95%', tone: 'ok' }`. A player from before marks leaves them out and shows the texts. (Up to 12, 80 characters each.) */
     facts?: readonly Fact[] | null;
-    /** The description. A long one is cut to five lines, with a button to read the rest. (Up to 4000 characters.) */
+    /** The description. Its line breaks are kept, and an empty line parts two paragraphs. A long one is cut to five lines, with a button to read the rest. (Up to 4000 characters.) */
     text?: string | null;
     /** The picture at the left. (An address on a host of the manifest.) */
     image?: string | null;
@@ -329,7 +329,7 @@ export interface FpElements {
     backdrop?: string | null;
     /** Its shape; `poster` unless said. */
     shape?: 'poster' | 'wide' | 'square' | null;
-    /** A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape. (Up to 200 characters.) */
+    /** A way back, with this text: a round button in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape. (Up to 200 characters.) */
     back?: string | null;
     /** The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section. */
     onback?: Handler | null;
