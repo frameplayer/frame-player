@@ -108,10 +108,10 @@
 {:else if node.tag === 'fp-switch'}
   {@const p = node.props as TagProps<'fp-switch'>}
   {@const on = node.owned?.value === true}
-  <div class="row-toggle">
-    <div class="row-text">
-      <div class="setting-label">{p.label ?? ''}</div>
-      {#if p.hint}<div class="setting-hint">{p.hint}</div>{/if}
+  <div class="pswitch">
+    <div class="pswitch-words">
+      <div class="pswitch-label">{p.label ?? ''}</div>
+      {#if p.hint}<div class="pswitch-hint">{p.hint}</div>{/if}
     </div>
     <button
       class="switch"
@@ -262,6 +262,37 @@
   :global(.prow) > .grow {
     flex: 1 1 240px;
     max-width: none;
+  }
+
+  /* The toggle (22 high) stands level with the label's first line: 20 and 1 over and under it, so without a
+     hint the two are one line of 22, and with one, or a label that wraps, the rest goes on below. Not the
+     settings' `.row-toggle`, whose label is shorter than its toggle and has room for a hint under it. */
+  .pswitch {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .pswitch-words {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pswitch-label {
+    padding: 1px 0;
+    color: var(--fg);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .pswitch-hint {
+    color: var(--fg3);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .pswitch .switch {
+    margin-top: 0;
   }
 
   .ptext {

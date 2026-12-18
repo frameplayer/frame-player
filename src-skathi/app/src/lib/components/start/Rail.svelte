@@ -1,3 +1,31 @@
+<script lang="ts" module>
+  import { scrollSource } from '$host/input';
+  import { RailWheel } from '$lib/wheel';
+
+  /// A rail as the gesture that moves it across sees it.
+  interface Across {
+    across(by: number): void;
+  }
+
+  /// The one gesture under way, whichever rails it passes (`RailWheel`).
+  const wheel = new RailWheel<Across>();
+
+  /// What the wheel does outside the rails, so that a gesture under way on the page is known for the page's when
+  /// it brings a rail under the pointer. One listener for all of them, there while any rail is; it comes before
+  /// a rail's own handler, and what is over a rail is left to that.
+  let mounted = 0;
+  function outside(e: WheelEvent) {
+    if (e.ctrlKey || (e.target as Element | null)?.closest?.('.rail')) return;
+    wheel.elsewhere(performance.now(), scrollSource() === 'began');
+  }
+  function listen(): () => void {
+    if (mounted++ === 0) window.addEventListener('wheel', outside, { capture: true, passive: true });
+    return () => {
+      if (--mounted === 0) window.removeEventListener('wheel', outside, { capture: true });
+    };
+  }
+</script>
+
 <script lang="ts">
   /// One row of cards (or two, filled a column at a time) that scrolls across: the wheel, a trackpad,
   /// the arrow keys, two arrows over its ends, and a fade at an end there is more beyond.
@@ -7,7 +35,6 @@
   import type { Snippet } from 'svelte';
   import { t } from '$lib/i18n.svelte';
   import { railStep } from '$lib/home-layout';
-  import { RailWheel } from '$lib/wheel';
   import { scrollerOf } from '$lib/plugins/ui/scroller';
   import Glyph from './Glyph.svelte';
 
@@ -56,7 +83,7 @@
 
   /// Up and down is the page's where the page scrolls, and the rail's where nothing else would move: a
   /// mouse has one wheel. Across is the rail's. All of it is done here, by the direction the gesture
-  /// takes in its first 30px (`RailWheel`), and none of it is left to the engine, for three things it did:
+  /// took as it began, here or on the page (`RailWheel`), and none of it is left to the engine, for three things it did:
   /// - it gives a box that scrolls only sideways the vertical wheel as well, so a rail in a page that
   ///   scrolls held the page under the pointer;
   /// - in a swipe across, the momentum's up-and-down part moved the rail too, backwards: a fast swipe
@@ -66,7 +93,7 @@
   /// What a cancelled event moves is moved in the frames after it (`pay`): written during the event, it was undone, since
   /// Skathi puts every box under the pointer back where it found them after a cancelled wheel
   /// (measured: the rail stayed at 0 through a whole swipe).
-  const wheel = new RailWheel();
+  $effect(listen);
   /// The box the page scrolls in: the start screen, or for a rail in another sheet (a plugin's shelf,
   /// `fp-shelf`) the nearest box that scrolls up and down. Asking for the start screen alone left a shelf's
   /// wheel to the engine, which held the plugin's page under the pointer as soon as a shelf came under it.
@@ -132,18 +159,27 @@
     wrote = el.scrollLeft;
     paying = requestAnimationFrame(pay);
   }
+  function payLater() {
+    if (!paying && (owedPage || owedRail || aimRail !== null)) paying = requestAnimationFrame(pay);
+  }
+  const self: Across = {
+    across(by) {
+      owedRail += by;
+      payLater();
+    },
+  };
   function onwheel(e: WheelEvent) {
     if (!el || e.ctrlKey) return;
     const screen = (owedTo ??= pageOf(el));
     e.preventDefault();
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view : 1;
-    const { way, by } = wheel.route(e.deltaX * k, e.deltaY * k, performance.now());
-    if (way === 'across') owedRail += by;
+    const { way, by, rail } = wheel.route(self, e.deltaX * k, e.deltaY * k, performance.now(), scrollSource() === 'began');
+    if (way === 'across') rail.across(by);
     else if (way === 'down') {
       if (!e.shiftKey && screen.scrollHeight > screen.clientHeight + 1) owedPage += by;
       else owedRail += by;
     }
-    if (!paying && (owedPage || owedRail || aimRail !== null)) paying = requestAnimationFrame(pay);
+    payLater();
   }
 
   /// The cards in order, by the control that has the keyboard: what opens one, or its menu.

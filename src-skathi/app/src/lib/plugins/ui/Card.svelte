@@ -72,11 +72,13 @@
       <Picture src={surface.pictureAt(p.image)} width={cells.picture.width} height={cells.picture.height} name={row ? '' : p.title} />
       {#if p.badge}<span class="pcard-badge">{p.badge}</span>{/if}
       {#if p.corner}<span class="pcard-corner" style="color: {toneOver(p.cornertone)}">{p.corner}</span>{/if}
+      {#if row && done > 0 && !p.watched}<span class="pcard-edge">{@render bar()}</span>{/if}
       {#if p.watched}<span class="pcard-seen"><Glyph name="check" size={13} /></span>{/if}
     </span>
-    <!-- How far it was watched: a line under the picture, never over it, as the home screen's card has
-         it (`StillBar`). In a grid or a shelf its room stays when there is nothing to draw, so the
-         captions of a row stay level (`CAPTION`, cards.ts); in a list it runs under the words. -->
+    <!-- How far it was watched: in a grid or a shelf a line under the picture, as the home screen's card
+         has it (`StillBar`), its room kept when there is nothing to draw so the captions of a row stay
+         level (`CAPTION`, cards.ts). In a list nothing stands under the picture, and under the words it
+         read as an underline of them: there it lies along the picture's bottom edge. -->
     {#if !row}{@render bar()}{/if}
     <span class="pcard-text">
       <span class="pcard-title">{p.title ?? ''}</span>
@@ -85,7 +87,6 @@
       {/if}
       {#if row && p.text}<span class="pcard-more">{p.text}</span>{/if}
       {#if ownLine}<span class="pcard-marks">{@render facts()}</span>{/if}
-      {#if row && done > 0 && !p.watched}{@render bar()}{/if}
     </span>
   </button>
 </div>
@@ -228,15 +229,35 @@
     }
   }
 
-  /* In a list: along the row's foot under the words, in the 8 below the picture, as the home's torrent
-     card has it. The words' column is as tall as the picture for it to stand on. */
-  .pcard.row .pcard-bar {
+  /* In a list: on the picture's bottom edge, from side to side and cut by its corners, never a track floating
+     inside it. The badge and the corner are at the top, and a card with the tick has no line. */
+  .pcard-edge {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--r1);
+    pointer-events: none;
+  }
+
+  .pcard-edge .pcard-bar {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: -6px;
+    bottom: 0;
     width: auto;
     margin: 0;
+    transform-origin: bottom;
+  }
+
+  .pcard-edge .pcard-bar-seg {
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  /* Long enough to be seen past the corner, however little was watched. */
+  .pcard-edge .pcard-bar-seg span {
+    min-width: 10px;
+    border-radius: 0;
   }
 
   /* A row: 8 around the picture, the words beside it. */
@@ -257,7 +278,6 @@
   }
 
   .pcard.row .pcard-text {
-    position: relative;
     display: flex;
     flex-direction: column;
     justify-content: center;
