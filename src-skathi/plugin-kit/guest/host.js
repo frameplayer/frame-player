@@ -4,6 +4,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import renderer, { Surface } from './renderer.js';
 import Root from './Root.svelte';
 import { log } from './index.js';
+import { fitted } from './season.js';
 import { world } from './state.svelte.js';
 
 const post = (message, transfer) => globalThis.postMessage(message, transfer);
@@ -106,7 +107,7 @@ export function attach(plugin) {
       if (!plugin.open) throw new Error('the plugin does not open films by their key');
       // The film it answers with (`Plugin.open`) is the player's to play, under the key it asked for. A
       // plugin that has played it itself answers nothing.
-      return (await plugin.open(request)) ?? undefined;
+      return fitted(await plugin.open(request), request.key) ?? undefined;
     },
 
     /** Settles when the plugin is done with it: the player waits a moment for the last one before it quits. */

@@ -721,6 +721,16 @@ export function installSeq(): void {
             console.log(`[newwin] arrive to-new-window ${await m.arrivalsGoToNewWindow([act.slice(7)])} guest ${m.isGuestWindow}`);
             f.fileLaunched([act.slice(7)]);
           });
+          // fill:<selector>=<text>: that field's text, as typed. scrollto:<selector>=<px>: that box scrolled there.
+          else if (act.startsWith('fill:') || act.startsWith('scrollto:')) {
+            const k = act.lastIndexOf('=');
+            const el = document.querySelector<HTMLInputElement>(act.slice(act.indexOf(':') + 1, k));
+            if (!el) console.log(`[glass] ${act}: not there`);
+            else if (act.startsWith('fill:')) {
+              el.value = act.slice(k + 1);
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+            } else el.scrollTop = Number(act.slice(k + 1));
+          }
           // clicktext:<selector>=<text>: a click on the first of those elements whose text has <text> in it
           // (a menu's items and a dialog's links share one class and differ by their words), and a line
           // saying which was clicked, or that none was.

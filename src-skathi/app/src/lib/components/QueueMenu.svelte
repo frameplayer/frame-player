@@ -5,15 +5,18 @@
   /// The reorder lives here because nothing outside needs it — a grab offset,
   /// a hovered index and the flag that tells a drag's trailing click from a
   /// real one are as local as state gets.
-  import { tick } from 'svelte';
-  import { command } from '$host/mpv';
+  ///
+  /// A long queue (a plugin's season of a thousand episodes, of which mpv holds a part: `playlist.all`) has a field to
+  /// find an entry by, and draws the rows in sight alone, each of one height.
+  import { tick, untrack } from 'svelte';
 
   import { FINISHED_FRACTION, positionsLoad } from '$lib/history.svelte';
   import { t } from '$lib/i18n.svelte';
   import { stillsInView } from '$lib/menu-stills';
   import { openEntry } from '$lib/playback.svelte';
   import { player } from '$lib/player.svelte';
-  import { loadPlaylist, playlist } from '$lib/playlist.svelte';
+  import { moveInQueue, playlist, type PlaylistEntry } from '$lib/playlist.svelte';
+  import { rowsInSight, titlesWith } from '$lib/queue-window';
   import { sourceId } from '$lib/source';
   import { canHaveStill } from '$lib/stills.svelte';
   import MenuBack from './MenuBack.svelte';
@@ -35,10 +38,10 @@
   const INTO = 60;
   /// Songs have no frames, and a stream none that could be decoded.
   const pictures = $derived(
-    player.videoW > 0 && playlist.entries.length > 0 && playlist.entries.every((e) => canHaveStill(e.path)),
+    player.videoW > 0 && playlist.all.length > 0 && playlist.all.every((e) => canHaveStill(e.path)),
   );
   $effect(() => {
-    void playlist.entries.length;
+    void playlist.all.length;
     if (el && pictures) return stillsInView(el);
   });
 
@@ -47,10 +50,101 @@
     return at && at.dur > 0 && at.pos < at.dur * FINISHED_FRACTION ? at.pos / at.dur : 0;
   }
 
+  /// From here a list is long. A season of any show made by the year is under it, and looks as it always did.
+  const LONG = 100;
+  const long = $derived(playlist.all.length > LONG);
+  /// The one height of a long list's rows: the text's, or the picture's with its padding.
+  const ROW = $derived(pictures ? 49 : 34);
+  let typed = $state('');
+  let top = $state(0);
+  let height = $state(300);
+  /// The places in the queue of what the field leaves, and those of them that are drawn.
+  const left = $derived(long && typed.trim() ? titlesWith(playlist.all.map((e) => e.title), typed) : null);
+  const count = $derived(left?.length ?? playlist.all.length);
+  const span = $derived<[number, number]>(long ? rowsInSight(count, ROW, top, height) : [0, count]);
+  const drawn = $derived(Array.from({ length: span[1] - span[0] }, (_, i) => left?.[span[0] + i] ?? span[0] + i).filter((at) => playlist.all[at]));
+
+  const box = () => el?.querySelector<HTMLElement>('.menu-body') ?? null;
+  /// Over the first row, inside the box that scrolls.
+  const PAD = 6;
+  function scrollTo(to: number) {
+    const list = box();
+    if (!list) return;
+    list.scrollTop = Math.max(0, to);
+    top = list.scrollTop;
+    height = list.clientHeight;
+  }
+
+  $effect(() => {
+    if (!long || !el) return;
+    const list = box();
+    if (!list) return;
+    const scrolled = () => {
+      top = list.scrollTop;
+      height = list.clientHeight;
+    };
+    list.addEventListener('scroll', scrolled, { passive: true });
+    // Opened at the entry that plays, in the middle.
+    untrack(() => {
+      const at = playlist.all.findIndex((e) => e.index === player.playlistPos);
+      // Opened with the keyboard, which the panel has put on a row of the list's top: it goes along (`MenuBody`).
+      const keyboard = list.contains(document.activeElement);
+      void tick().then(() => {
+        if (at < 0) return;
+        scrollTo(PAD + at * ROW - (list.clientHeight - ROW) / 2);
+        if (keyboard) void focusRow(at);
+      });
+    });
+    return () => list.removeEventListener('scroll', scrolled);
+  });
+
+  /// Row `n` of what is listed, brought into sight and given the keyboard.
+  async function focusRow(n: number) {
+    const list = box();
+    if (!list) return;
+    const y = PAD + n * ROW;
+    if (y < list.scrollTop + ROW || y + 2 * ROW > list.scrollTop + list.clientHeight) scrollTo(y - (list.clientHeight - ROW) / 2);
+    await tick();
+    el?.querySelector<HTMLElement>(`[data-row="${n}"]`)?.focus({ preventScroll: true });
+  }
+
+  function onRowKey(e: KeyboardEvent) {
+    const n = Number((e.target as HTMLElement).dataset.row ?? NaN);
+    if (!long || Number.isNaN(n) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const to = { ArrowDown: n + 1, ArrowUp: n - 1, Home: 0, End: count - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (to < 0) el?.querySelector<HTMLElement>('.queue-find')?.focus({ preventScroll: true });
+    else void focusRow(Math.min(count - 1, to));
+  }
+
+  /// Typed letters are the field's own, not the player's keys; Enter opens the first of what is left.
+  function onFindKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (typed) typed = '';
+      else close();
+    } else if (e.key === 'ArrowDown' && count) {
+      e.preventDefault();
+      void focusRow(0);
+    } else if (e.key === 'Enter' && typed.trim() && left?.length) {
+      e.preventDefault();
+      pick(playlist.all[left[0]]);
+    }
+  }
+
+  function pick(entry: PlaylistEntry) {
+    close();
+    openEntry(entry);
+  }
+
   /// A film has dozens of entries and the list opens scrolled to the top, so
   /// the one playing is usually out of sight — the only row the viewer has a
   /// reference point for. `nearest`, so a row already visible scrolls nothing.
   $effect(() => {
+    if (long) return;
     void tick().then(() =>
       el?.querySelector('.menu-item.sel')?.scrollIntoView({ block: 'nearest' }),
     );
@@ -77,6 +171,8 @@ let swallowClick = false;
 function onQueueDown(event: PointerEvent, index: number) {
   // The × is a control of its own; a press there is never a drag.
   if ((event.target as HTMLElement).closest('.queue-remove')) return;
+  // What the field left out stands between the rows: there is no telling where one would land.
+  if (left) return;
   const row = (event.currentTarget as HTMLElement).closest('.queue-row');
   if (!row) return;
   dragStartY = event.clientY;
@@ -93,7 +189,7 @@ function onQueueMove(event: PointerEvent) {
   if (!dragArmed && Math.abs(traveled) < DRAG_SLOP) return;
   dragArmed = true;
   const steps = Math.round(traveled / dragRowHeight);
-  const last = playlist.entries.length - 1;
+  const last = playlist.all.length - 1;
   dragTo = Math.min(last, Math.max(0, dragFrom + steps));
 }
 
@@ -116,15 +212,7 @@ async function onQueueUp(event: PointerEvent) {
   // A press that never traveled is a click, and the click handler on the row
   // does the rest.
   if (!wasDrag || from === null || to === null || from === to) return;
-  // mpv moves the entry so that it *takes the place of* index2, computed on
-  // the list as it stands. Moving down therefore needs one more: in
-  // [A,B,C,D], putting A at index 2 means `playlist-move 0 3` — with 2 it
-  // would land before C, at index 1.
-  const target = to > from ? to + 1 : to;
-  await command('playlist-move', [String(from), String(target)]).catch((e: unknown) => {
-    console.warn('playlist-move failed:', e);
-  });
-  await loadPlaylist();
+  await moveInQueue(from, to);
 }
 
 /// How far a row is displaced while a drag is in flight. The dragged row
@@ -141,24 +229,55 @@ function queueRowShift(index: number): number {
 /// one playing is the only row the viewer has a reference point for.
 </script>
 
-<div class="menu chapters queue" class:pictured={pictures} class:grabbing={dragArmed} bind:this={el}>
+{#snippet head()}
+  <div class="menu-title">{t('osc.queue')}<span class="menu-count">{playlist.all.length}</span></div>
+{/snippet}
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="menu chapters queue" class:pictured={pictures} class:grabbing={dragArmed} class:long bind:this={el} onkeydown={onRowKey}>
+  {#if long}
+    <div class="queue-head">
+      <MenuBack />
+      {@render head()}
+      <input
+        class="queue-find"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+        placeholder={t('plugin.select_filter')}
+        aria-label={t('plugin.select_filter')}
+        bind:value={typed}
+        oninput={() => scrollTo(0)}
+        onkeydown={onFindKey}
+      />
+    </div>
+  {/if}
   <MenuBody>
-    <MenuBack />
-    <div class="menu-title">{t('osc.queue')}<span class="menu-count">{playlist.entries.length}</span></div>
-    {#each playlist.entries as entry (entry.index)}
+    {#if !long}
+      <MenuBack />
+      {@render head()}
+    {:else if !count}
+      <div class="queue-none">{t('plugin.select_none')}</div>
+    {:else}
+      <div class="queue-space" style:height="{span[0] * ROW}px"></div>
+    {/if}
+    {#each drawn as at, i (at)}
+      {@const entry = playlist.all[at]}
       <!-- A row and its remove button, not a button inside a button: nested
            interactive elements are invalid and the inner one stops being
            reachable. Same shape as the recents card and its × on the start
            screen. -->
       <div
         class="queue-row"
-        class:dragging={dragArmed && dragFrom === entry.index}
-        style="transform: translateY({queueRowShift(entry.index)}px)"
+        class:dragging={dragArmed && dragFrom === at}
+        style:transform="translateY({queueRowShift(at)}px)"
+        style:height={long ? `${ROW}px` : null}
       >
         <button
           class="menu-item chapter-item"
           class:sel={entry.index === player.playlistPos}
-          onpointerdown={(e) => onQueueDown(e, entry.index)}
+          data-row={span[0] + i}
+          onpointerdown={(e) => onQueueDown(e, at)}
           onpointermove={onQueueMove}
           onpointerup={(e) => void onQueueUp(e)}
           onpointercancel={(e) => void onQueueUp(e)}
@@ -169,8 +288,7 @@ function queueRowShift(index: number): number {
               swallowClick = false;
               return;
             }
-            close();
-            openEntry(entry);
+            pick(entry);
           }}
         >
           <svg class="queue-grip" viewBox="0 0 8 14" aria-hidden="true">
@@ -195,6 +313,9 @@ function queueRowShift(index: number): number {
         </button>
       </div>
     {/each}
+    {#if long && count}
+      <div class="queue-space" style:height="{(count - span[1]) * ROW}px"></div>
+    {/if}
   </MenuBody>
 </div>
 
@@ -234,5 +355,45 @@ function queueRowShift(index: number): number {
      says no. */
   .menu.queue {
     max-width: min(520px, calc(var(--win-w) - 48px));
+  }
+
+  /* As wide whatever rows are drawn: the widest of those in sight would be another at every scroll. */
+  .menu.queue.long {
+    --menu-cap: 420px;
+    width: 400px;
+  }
+
+  .queue-head {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    padding: 6px 6px 0;
+  }
+
+  .queue-find {
+    height: 32px;
+    margin: 4px 4px 2px;
+    padding: 0 10px;
+    border: 1px solid var(--line-hi);
+    border-radius: calc(var(--r1) - 3px);
+    background: var(--card);
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .queue-find:focus-visible {
+    outline: none;
+    border-color: var(--accent-hi);
+  }
+
+  .queue-space {
+    flex: none;
+  }
+
+  .queue-none {
+    padding: 10px 12px;
+    color: var(--fg3);
+    font-size: 13px;
   }
 </style>

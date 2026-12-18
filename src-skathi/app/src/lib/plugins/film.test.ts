@@ -186,7 +186,7 @@ describe('the season a plugin puts around its film', () => {
   it('refuses what is not one', () => {
     expect(() => open({ episodes: 'e1,e2' })).toThrow(/episodes is a list/);
     expect(() => open({ episodes: [{ title: 'no key' }] })).toThrow(/needs a key/);
-    expect(() => open({ episodes: Array.from({ length: 301 }, (_, i) => ({ key: `e${i}` })) })).toThrow(/no more than 300/);
+    expect(() => open({ episodes: Array.from({ length: 5001 }, (_, i) => ({ key: `e${i}` })) })).toThrow(/no more than 5000/);
     expect(() => open({ next: { key: 'x'.repeat(201) } })).toThrow(/up to 200/);
   });
 

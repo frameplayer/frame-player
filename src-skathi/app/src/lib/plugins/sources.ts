@@ -280,9 +280,9 @@ export function groupOf(path: string | null | undefined): string | null {
 
 /**
  * The names of the films queued by reference (`plugin://…` in mpv's playlist, never an address): mpv has no title
- * for an entry it has not opened, and a reference's own words are an encoded key. As many as a few queues hold.
+ * for an entry it has not opened, and a reference's own words are an encoded key. As many as a few seasons hold (`MAX_EPISODES`).
  */
-const QUEUED_TITLES = 1000;
+const QUEUED_TITLES = 15_000;
 const queuedTitles = new Map<string, string>();
 
 export function noteQueuedTitle(ref: string, title: string): void {

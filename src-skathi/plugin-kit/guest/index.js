@@ -2,6 +2,7 @@
 import { getContext } from 'svelte';
 // Written by the build from the manifest: the player's functions, and its native module when one is declared.
 import * as host from 'virtual:fp-host';
+import { fitted } from './season.js';
 import { world, t } from './state.svelte.js';
 
 export { t };
@@ -41,11 +42,11 @@ function granted(name, permission) {
 
 export const player = {
   /** Plays a film. Only after the viewer pressed something of the plugin's, or as its last film ended. Answers `{ session }`. */
-  open: async (film) => granted('open', 'player.open')(film),
+  open: async (film) => granted('open', 'player.open')(fitted(film)),
   /** Another stream of the film that plays, in its place: the same key and source. Answers `{ session }`. */
   replace: async (session, film) => {
     if (typeof host.player.open === 'function' && typeof host.player.replace !== 'function') throw new Error('This version of the player cannot replace a stream: open the film again');
-    return granted('replace', 'player.open')(session, film);
+    return granted('replace', 'player.open')(session, fitted(film));
   },
   /** What it plays as it is: codecs, containers, HDR, subtitles. Same permission as `open`. */
   capabilities: async () => granted('capabilities', 'player.open')(),

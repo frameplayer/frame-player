@@ -27,7 +27,7 @@ import type { PluginLink } from '$lib/sync/link.svelte';
 
 import { cardOfIndex, type PluginCard } from './card';
 import { failureOf, sayFailure, sayPluginError } from './failure';
-import { cleanLine } from './film';
+import { cleanLine, MAX_EPISODES } from './film';
 import { accessOf, grantsOf, may, originPattern, type Choice, type PlayerCall } from './grants';
 import { logLine } from './log';
 import { PluginManager, type State } from './manager';
@@ -1017,6 +1017,8 @@ async function launch(id: string, apart: boolean): Promise<Launch> {
       origins: [...record.origins],
       // The kit sends a longer list only to a player that says it reads one (`ui/wire.ts`).
       jsonUnits: LIMITS.jsonUnits,
+      // How long a `Film.episodes` is taken: without it the kit sends the part of the season around the film.
+      episodes: MAX_EPISODES,
       ...(origin ? { granted: origin } : {}),
     },
   };

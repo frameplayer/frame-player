@@ -419,7 +419,7 @@ function ownOpen(id: string): Attempt {
 }
 
 /**
- * The season an episode plays in when its plugin's answer names none: mpv's queue as it stands, when it holds
+ * The season an episode plays in when its plugin's answer names none: the queue as it stands, when it holds
  * the episode (the viewer's removals and moves kept, down to the episode alone), else the last season the plugin
  * put in it (`lastSeasonOf`), so the queue does not shrink to one film at the first plugin that answers with less.
  */
@@ -427,12 +427,14 @@ function queuedSeason(film: { plugin: string; source: string; key: string }): { 
   // Still on its way into the queue, which has only a part of it.
   if (filling && filling.plugin === film.plugin && filling.source === film.source && filling.films.some((f) => f.key === film.key)) return filling;
   const films: FilmQueue['films'] = [];
-  for (const entry of playlist.entries) {
+  const seen = new Set<string>();
+  for (const entry of playlist.all) {
+    if (entry.path === playlist.dropped) continue;
     const queued = parsePluginRef(entry.path) ?? pluginSourceOf(entry.path);
     if (!queued || queued.plugin !== film.plugin || queued.source !== film.source) continue;
-    if (!films.some((f) => f.key === queued.key)) films.push({ key: queued.key, title: queuedTitleOf(entry.path) ?? pluginSourceOf(entry.path)?.title ?? queued.key });
+    if (!seen.has(queued.key) && !!seen.add(queued.key)) films.push({ key: queued.key, title: queuedTitleOf(entry.path) ?? pluginSourceOf(entry.path)?.title ?? queued.key });
   }
-  return films.some((f) => f.key === film.key) ? { plugin: film.plugin, source: film.source, films } : null;
+  return seen.has(film.key) ? { plugin: film.plugin, source: film.source, films } : null;
 }
 
 /** The season of the film being opened, until mpv's queue holds it. */
@@ -448,9 +450,8 @@ function queueSeason(source: PluginSource, season: FilmQueue, run: Attempt): voi
   rememberSeason({ plugin: source.plugin, source: source.source, films: season.films });
   const entries = seasonEntries(source, source.url, season);
   entries.forEach((entry, i) => i !== season.at && noteQueuedTitle(entry.path, entry.title));
-  const paths = entries.map((entry) => entry.path);
   const mine = filling;
-  void queuePluginFilms(paths, season.at, run)
+  void queuePluginFilms(entries, season.at, run)
     .catch((e) => logLine(source.plugin, 'warn', `its season was not queued: ${e instanceof Error ? e.message : String(e)}`))
     .finally(() => {
       if (filling === mine) filling = null;

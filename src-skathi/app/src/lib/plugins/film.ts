@@ -82,8 +82,8 @@ const MAX_SUBTITLES = 32;
 const MAX_CHAPTERS = 500;
 /** A popular film has a few dozen translations; a menu of more is not one to choose from. */
 const MAX_VARIANTS = 64;
-/** As many as the player queues from a folder (`QUEUE_LIMIT`, `playlist.svelte.ts`). */
-export const MAX_EPISODES = 300;
+/** A season of a daily show with room to spare. mpv is given a part of it (`queuePluginFilms`); the kit is told the number (`runtime.svelte.ts`). */
+export const MAX_EPISODES = 5000;
 /** The connection's own, and the ones mpv writes itself to read a file in parts. */
 const REFUSED = new Set(['host', 'content-length', 'connection', 'transfer-encoding', 'upgrade', 'range', 'te', 'trailer', 'keep-alive', 'expect', 'icy-metadata']);
 

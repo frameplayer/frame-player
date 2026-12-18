@@ -489,6 +489,8 @@ export async function startPlugin(options = {}) {
     capabilities: [...declared],
     origins: [...origins],
     jsonUnits: JSON_UNITS,
+    // `MAX_EPISODES` of the player (`app/src/lib/plugins/film.ts`).
+    episodes: 5000,
     ...(granted ? { granted } : {}),
   });
   await settle();

@@ -51,7 +51,7 @@ export function initUpNext() {
     if (offered.has(path)) return;
     // By the queue's own order, not the playhead: the position of a file is written once more as
     // the queue moves on, when the playhead is already on the next one.
-    const entries = playlist.entries;
+    const entries = playlist.all;
     // The exact string first: a URL's path is case-sensitive, and `samePath` (for a local file's two
     // spellings) is not.
     let at = entries.findIndex((e) => e.path === path);

@@ -29,7 +29,9 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   beside it), `chapters` (for a stream without its own) and `skip` (the opening and the credits) feed the player's
   subtitle menu, chapter list and Skip button. `episodes` (or `previous` and `next`) is the season around it, by keys:
   the player's queue, Next and Previous and the next episode at the end come from it, and each is asked of `open` just
-  before it plays, so a plugin that gives a season answers `open` for every key in it. While one episode plays,
+  before it plays, so a plugin that gives a season answers `open` for every key in it. Name the whole of it, up to 5000
+  episodes: the viewer finds any of them in the queue. A player from before long seasons takes 300, and the kit gives
+  it the part around the film by itself. While one episode plays,
   `open` is also asked for the next with `prepare: true`: nothing plays, the player reads a few minutes of its start
   and end to find its opening and credits (the viewer can switch that off; never on a metered connection). Give
   `skip` and nothing of your films is read. A film from a server with an

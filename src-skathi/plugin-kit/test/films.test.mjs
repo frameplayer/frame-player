@@ -37,3 +37,23 @@ test('player.replace hands over the session and the film, and an older player is
   const { plugin: old } = await start(replacing, { host: { open: async () => ({ session: 4 }) } });
   await assert.rejects(old.fpOpen({ key: '1', resume: null }), /version of the player/);
 });
+
+test('a season longer than the player takes is sent as the part around the film, and whole to one that takes it', async () => {
+  const episodes = Array.from({ length: 1180 }, (_, i) => ({ key: String(i + 1), title: `Episode ${i + 1}` }));
+  const season = (body) => plugin(`async ({ key }) => { const film = { key, url: 'https://films.example/' + key, title: key, episodes: ${JSON.stringify(episodes)} }; ${body} }`);
+  const keys = (film) => [film.episodes.length, film.episodes[0].key, film.episodes.at(-1).key];
+
+  const { plugin: old } = await start(season('return film;'));
+  assert.deepEqual(keys(await old.fpOpen({ key: '671', resume: null })), [300, '521', '820']);
+  assert.deepEqual(keys(await old.fpOpen({ key: '1', resume: null })), [300, '1', '300']);
+  assert.deepEqual(keys(await old.fpOpen({ key: '1180', resume: null })), [300, '881', '1180']);
+
+  const { plugin: p } = await start(season('return film;'), { init: { episodes: 5000 } });
+  assert.equal((await p.fpOpen({ key: '671', resume: null })).episodes.length, 1180);
+
+  const played = [];
+  const host = { open: async (film) => (played.push(film), { session: 1 }), replace: async (_, film) => (played.push(film), { session: 2 }) };
+  const { plugin: own } = await start(season('await player.open(film); await player.replace(1, film);'), { host });
+  await own.fpOpen({ key: '671', resume: null });
+  assert.deepEqual(played.map(keys), [[300, '521', '820'], [300, '521', '820']]);
+});

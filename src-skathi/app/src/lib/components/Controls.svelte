@@ -583,7 +583,7 @@
   /// middle play stays in the middle either way (the column is centred), with it first the row closes
   /// up behind play, whose triangle then moves onto the pause bars' edge (`.controls.lone svg.tri`,
   /// Overrides.svelte).
-  const lone = $derived(player.playlistCount <= 1);
+  const lone = $derived(!playlist.hasQueue);
   /// The glyphs in the style the viewer picked, outline or solid (bar-icons.ts).
   const glyphs = $derived(GLYPHS[barIcons.style]);
 </script>
@@ -770,7 +770,7 @@
   </div>
   <div class="cluster cl-center" bind:this={centerEl}>
   {#if !lone}
-  <button data-tip={withKey(t('osc.prev'), 'playlist_prev')} aria-label={t('osc.prev')} disabled={player.playlistPos <= 0} onclick={() => advance(-1)}>
+  <button data-tip={withKey(t('osc.prev'), 'playlist_prev')} aria-label={t('osc.prev')} disabled={!playlist.hasPrevious} onclick={() => advance(-1)}>
     {@render glyph('prev')}
   </button>
   {/if}
@@ -782,7 +782,7 @@
     {/if}
   </button>
   {#if !lone}
-  <button data-tip={withKey(t('osc.next'), 'playlist_next')} aria-label={t('osc.next')} disabled={player.playlistPos >= player.playlistCount - 1} onclick={() => advance(1)}>
+  <button data-tip={withKey(t('osc.next'), 'playlist_next')} aria-label={t('osc.next')} disabled={!playlist.hasNext} onclick={() => advance(1)}>
     {@render glyph('next')}
   </button>
   {/if}

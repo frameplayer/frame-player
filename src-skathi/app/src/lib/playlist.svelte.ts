@@ -25,6 +25,7 @@ import { cast } from './cast/state.svelte';
 import { raiseCurtain } from './curtain.svelte';
 import { baseName, displayName, extensionOf, normalizePath, samePath } from './format';
 import { latest } from './latest';
+import { movedTo, placeFrom, windowAround } from './queue-window';
 import { queueInserts } from './queue-growth';
 import { isPluginRef, openPluginRef, queuedTitleOf } from './plugins/sources';
 import { type TrackNumber, albumOrder, naturalOrder } from './music';
@@ -36,9 +37,11 @@ import {
   player,
   pointAtExternalTracks,
   readList,
+  watchOpens,
 } from './player.svelte';
 
 export interface PlaylistEntry {
+  /// Its place in mpv's playlist; of an entry mpv does not hold (`before`, `after`), a number under -1 of its own.
   index: number;
   /// The path as mpv holds it, which is what we handed to `loadfile`.
   path: string;
@@ -68,6 +71,14 @@ const PREFS_KEY = 'frameplayer.playlist';
 
 class PlaylistState {
   entries = $state<PlaylistEntry[]>([]);
+  /// A plugin's season longer than mpv's playlist is given (`queuePluginFilms`): what stands before and after the
+  /// stretch mpv holds, which is always around the film that plays. Empty for every other queue.
+  before = $state.raw<PlaylistEntry[]>([]);
+  after = $state.raw<PlaylistEntry[]>([]);
+  /// The entry being taken out while it plays, for the one after it: not in the season that one is queued in.
+  dropped: string | null = null;
+  /// The queue as the viewer knows it, all of it.
+  all = $derived<readonly PlaylistEntry[]>(this.before.length || this.after.length ? [...this.before, ...this.entries, ...this.after] : this.entries);
   /// Blob URLs by path, for the end-of-file cards.
   posters = $state<Record<string, string>>({});
   /// Queue the rest of the folder when a single file is opened.
@@ -82,7 +93,17 @@ class PlaylistState {
   skipOverNetwork = $state(true);
 
   get hasQueue(): boolean {
-    return player.playlistCount > 1;
+    return player.playlistCount + this.before.length + this.after.length > 1;
+  }
+
+  /// Something to go back to and on to, as the two buttons and the system's controls ask. Round the ends of a queue
+  /// that repeats they do not go.
+  get hasPrevious(): boolean {
+    return player.playlistPos > 0 || this.before.length > 0;
+  }
+
+  get hasNext(): boolean {
+    return player.playlistPos < player.playlistCount - 1 || this.after.length > 0;
   }
 }
 
@@ -131,6 +152,9 @@ const queueReads = latest();
 /// The read started last: the one whose list is published.
 let lastRead: Promise<void> = Promise.resolve();
 
+/// mpv's playlist is being written again around its film (`rebuildAround`): a part of it is nobody's to see.
+let rebuilding = false;
+
 /// Read mpv's playlist into `playlist.entries`. Resolves once a list at least
 /// as new as this call is published: a read overtaken by a later one waits
 /// for that one (`latest` drops the older list).
@@ -164,7 +188,7 @@ async function readPlaylist() {
       named: !!known,
     } satisfies PlaylistEntry;
   }).catch(() => [] as PlaylistEntry[]);
-  if (run.stale) return;
+  if (run.stale || rebuilding) return;
   playlist.entries = list;
   // The queue that replaced the old one is read: unless its folder is being queued, it is chosen.
   if (queueOrigin === 'pending' && !building) queueOrigin = 'chosen';
@@ -237,7 +261,7 @@ async function getStr(prop: string): Promise<string | null> {
 // ---- Neighbours -----------------------------------------------------------
 
 /**
- * The entry `offset` steps away, wrapping when the queue repeats.
+ * The entry `offset` steps away, wrapping when the queue repeats: in all of the queue, what mpv does not hold too.
  *
  * The wrap is computed here rather than left to mpv: with `keep-open=always`
  * mpv never advances on its own, so `loop-playlist` never fires and "repeat
@@ -253,12 +277,9 @@ async function getStr(prop: string): Promise<string | null> {
 export const ADVANCE_MS = 5000;
 
 export function neighbour(offset: number): PlaylistEntry | null {
-  const count = playlist.entries.length;
-  if (count === 0) return null;
-  const target = player.playlistPos + offset;
-  if (target >= 0 && target < count) return playlist.entries[target] ?? null;
-  if (player.loopMode !== 'all') return null;
-  return playlist.entries[((target % count) + count) % count] ?? null;
+  const { all, before } = playlist;
+  const target = placeFrom(all.length, before.length + player.playlistPos, offset, player.loopMode === 'all');
+  return target === null ? null : (all[target] ?? null);
 }
 
 /** Switch to a queue entry and play it. False: mpv refused to (the queue changed under the entry),
@@ -353,14 +374,20 @@ export function dropPosters() {
 async function queueAround(entries: string[], at: number, what: string, limit = QUEUE_LIMIT, run?: Attempt) {
   if (at < 0 || entries.length < 2) return;
 
-  const half = Math.floor(limit / 2);
-  const from = Math.max(0, Math.min(at - half, entries.length - limit));
-  const chosen = entries.slice(from, from + limit);
+  const [from, to] = windowAround(entries.length, at, limit);
+  const chosen = entries.slice(from, to);
   if (chosen.length < entries.length) {
     console.info(`[playlist] ${what} has ${entries.length} videos, queued ${chosen.length}`);
   }
 
-  const here = at - from;
+  await putAround(chosen, at - from, run);
+  // Awaited: the end of a short file asks for the queue once this returns
+  // (`growFolderQueue`), and must see the entries it added.
+  await loadPlaylist();
+}
+
+/// `chosen` into mpv's playlist around its entry at `here`, which is the only one there.
+async function putAround(chosen: string[], here: number, run?: { readonly stale: boolean }) {
   for (const path of chosen.slice(here + 1)) {
     // Another open has mpv's list now.
     if (run?.stale) return;
@@ -375,9 +402,6 @@ async function queueAround(entries: string[], at: number, what: string, limit = 
       break;
     }
   }
-  // Awaited: the end of a short file asks for the queue once this returns
-  // (`growFolderQueue`), and must see the entries it added.
-  await loadPlaylist();
 }
 
 /// Read the opened file's folder: the files of its kind (a song's songs, an
@@ -442,7 +466,11 @@ export function queueFrom(): QueueOrigin {
 /// The queue is no longer the folder's (another file or a selection opened). `keepQueue`: only the
 /// look stops, the queue it built stays (the setting switched off).
 export function forgetFolder(keepQueue = false) {
-  if (!keepQueue) queueOrigin = 'pending';
+  if (!keepQueue) {
+    queueOrigin = 'pending';
+    playlist.before = [];
+    playlist.after = [];
+  }
   folderGen++;
   watched = null;
   clearInterval(watchTimer);
@@ -619,21 +647,87 @@ export async function queueChosen(paths: string[], openedPath: string, run: Atte
  * A plugin's season around its film, already loading: the film at `at` by its address, the others by their
  * references (`plugin://…`), which mpv never opens itself; `playEntry` asks the plugin for each when it is played.
  * Chosen by the plugin, so it is queued whatever "Queue the folder" says, and never grows.
+ *
+ * mpv is given the part of a long season around the film, and the rest is kept here (`playlist.before`, `after`):
+ * every episode opened is put in the middle of a part of its own, so the part follows the viewer by itself.
  */
-export async function queuePluginFilms(paths: string[], at: number, run: Attempt) {
+export async function queuePluginFilms(season: { path: string; title: string }[], at: number, run: Attempt) {
   if (run.stale) return;
   forgetFolder();
   queueOrigin = 'chosen';
-  await queueAround(paths, at, 'the plugin’s season', QUEUE_LIMIT, run);
+  await queueAround(season.map((f) => f.path), at, 'the plugin’s season', QUEUE_LIMIT, run);
+  if (run.stale) return;
+  const [from, to] = windowAround(season.length, at, QUEUE_LIMIT);
+  keepOutside(season.slice(0, from), season.slice(to));
   // A film that reached its end while its season was being queued is handled again, now with a next one,
   // as when a folder grows (`onFolderGrew`).
-  if (!run.stale) grew?.();
+  grew?.();
+}
+
+/// What mpv's playlist does not hold of the queue, each with a number of its own for its place in it.
+function keepOutside(before: readonly { path: string; title: string }[], after: readonly { path: string; title: string }[]) {
+  const apart = (entries: readonly { path: string; title: string }[], first: number): PlaylistEntry[] =>
+    entries.map(({ path, title }, i) => ({ index: first - i, path, title, named: true }));
+  playlist.before = apart(before, -2);
+  playlist.after = apart(after, -2 - before.length);
 }
 
 /// Drop an entry. mpv renumbers what follows, so the list is re-read rather
 /// than patched — and removing the entry that is playing is allowed, because
 /// mpv handles it by moving on, which is what the viewer asked for.
 export async function removeFromQueue(index: number) {
+  if (index < -1) {
+    playlist.before = playlist.before.filter((e) => e.index !== index);
+    playlist.after = playlist.after.filter((e) => e.index !== index);
+    return;
+  }
+  // mpv cannot move on to a plugin's episode by itself, and may hold none after this one though the season goes on:
+  // the next is opened first, and the queue it brings is without this one.
+  const next = index === player.playlistPos ? neighbour(1) : null;
+  if (next && isPluginRef(next.path)) {
+    const path = playlist.entries[index]?.path ?? null;
+    playlist.dropped = path;
+    await playEntry(next).finally(() => playlist.dropped === path && (playlist.dropped = null));
+    return;
+  }
   await command('playlist-remove', [String(index)]).catch(() => {});
   void loadPlaylist();
+}
+
+/** Puts the entry at `from` in the queue (`playlist.all`) at `to`. */
+export async function moveInQueue(from: number, to: number) {
+  const { all, before, entries } = playlist;
+  if (from === to || !all[from] || !all[to]) return;
+  const held = (at: number) => at >= before.length && at < before.length + entries.length;
+  if (!held(from) || !held(to)) return rebuildAround(movedTo(all, from, to));
+  // mpv moves the entry so that it *takes the place of* index2, computed on
+  // the list as it stands. Moving down therefore needs one more: in
+  // [A,B,C,D], putting A at index 2 means `playlist-move 0 3` — with 2 it
+  // would land before C, at index 1.
+  const at = from - before.length;
+  const target = to - before.length;
+  await command('playlist-move', [String(at), String(target > at ? target + 1 : target)]).catch((e: unknown) => {
+    console.warn('playlist-move failed:', e);
+  });
+  await loadPlaylist();
+}
+
+/// The queue in another order, with a move over an edge of what mpv holds: mpv keeps the film it plays, and is
+/// given the part around it again.
+async function rebuildAround(order: PlaylistEntry[]) {
+  const at = order.findIndex((e) => e.index === player.playlistPos);
+  if (at < 0 || rebuilding) return;
+  const opens = watchOpens();
+  const [from, to] = windowAround(order.length, at, QUEUE_LIMIT);
+  rebuilding = true;
+  try {
+    await command('playlist-clear', []);
+    await putAround(order.slice(from, to).map((e) => e.path), at - from, opens);
+  } catch (e) {
+    console.warn('the queue was not put in its new order:', e);
+  } finally {
+    rebuilding = false;
+  }
+  await loadPlaylist();
+  if (!opens.stale) keepOutside(order.slice(0, from), order.slice(to));
 }
