@@ -39,7 +39,9 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   server keeps beside it), `chapters` (for a stream without its own) and `skip` (the opening and the credits) feed the
   player's subtitle menu, chapter list and Skip button. `episodes` (or `previous` and `next`) is the season around it,
   by keys: the player's queue, Next and Previous and the next episode at the end come from it, and each is asked of
-  `open` just before it plays, so a plugin that gives a season answers `open` for every key in it. While one episode
+  `open` just before it plays, so a plugin that gives a season answers `open` for every key in it. Name the whole of it, up
+  to 5000 episodes: the viewer finds any of them in the queue. A player from before long seasons takes 300, and the
+  kit gives it the part around the film by itself. While one episode
   plays, `open` is also asked for the next with `prepare: true`: nothing plays, the player reads a few minutes of its
   start and end to find its opening and credits (the viewer can switch that off; never on a metered connection). Give
   `skip` and nothing of your films is read. A film from a server with an accepted certificate gets no cookie marked
@@ -62,8 +64,63 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   picks one, `ended` when it played to its end, and `stopped` once for every opening, after `ended` too. `failed` when the
   stream did not begin within 30 seconds. An answer is waited for as any call; `stopped` for 1.5 seconds when the player
   is quitting, and a late one does not count against the plugin.
+- **Which opening an event is of** is its `session`, the number `player.open` answered with. One key may be opened
+  twice in a moment (a second press, another quality): the first then ends with a `stopped` of its own session while the
+  second begins. A later opening has a higher number until the player is closed. Events may come before the answer of
+  `player.open` does, so keep what you know by `session`, not by key, and fill in the rest when the answer comes:
+
+  ```ts
+  const sessions = new Map<number, { key: string; position: number }>();
+  // in `playback`: the events carry the key, so nothing has to be known before them
+  playback({ session, key, type, position }) {
+    if (type === 'stopped') sessions.delete(session);
+    else sessions.set(session, { key, position });
+  }
+  // where you open it
+  const { session } = await player.open(film);
+  ```
+- **Another stream of the same film.** A service that keeps each translation as a stream of its own lists them in
+  `variants` and says in `variant` which one this is; the player's audio menu offers them over the stream's own tracks,
+  and calls `open` with `variant` when the viewer chooses. With `player.replace(session, film)` the plugin puts a stream
+  in the place of its own one that plays, when an address expired or its server stopped answering: after a press, or
+  once by itself after `failed`. Either way it is one film that goes on:
+  - the stream that plays goes on until the new one is ready, and stays if there is none;
+  - the place, the pause, the speed, the queue and the viewer's tracks are kept; `startAt`, `resume` and `episodes` of
+    the new film are not read;
+  - a new stream that does not open gives way to the one before it, once, and the viewer is told;
+  - the events are of two sessions: the old one ends with `stopped` and `replacedBy`, the new one begins with
+    `started` and `replaces`. Nothing is `ended`. A tracker that marks a film as put away on `stopped` passes one with
+    `replacedBy` by;
+  - only the newest counts: a late answer after another choice, Next or another film plays nothing;
+  - it is not offered while casting to a television or watching together.
+
+  ```ts
+  open: async ({ key, variant }) => {
+    const item = await api.item(key);
+    const voice = variant ?? item.voices[0].id;
+    return {
+      key, title: item.title, url: await api.stream(key, voice), variant: voice,
+      variants: item.voices.map((v) => ({ id: v.id, label: v.name, lang: v.lang })),
+    };
+  },
+  ```
 - **The address of a film is never kept.** The history has `key` and `source`; when the viewer chooses the film there, `open`
   is called and the film it *returns* is played. It may return nothing, and the player says the film could not be opened.
+- **Say why it cannot be played.** `open` may return a refusal instead of a film: `{ refused: 'sign-in' }`, `no-access`,
+  `no-variant`, `unavailable` or `network`. The player says it in the viewer's language, with the plugin's name, and
+  with `action` gives one button: `'settings'` (your settings), `'retry'` (the same request again) or
+  `{ section: 'home', route: 'sign-in' }`, which opens that section with `route` in its props. It is asked for by the
+  viewer, so nothing of yours is shown, and nothing else is opened in its place: the next episode does not play because
+  this one was refused, and a film whose other variant was refused plays on. With `prepare: true` it is not shown at all.
+
+  ```ts
+  open: async ({ key }) => {
+    const answer = await api.stream(key);
+    if (answer.status === 401) return { refused: 'sign-in', action: { section: 'home', route: 'sign-in' } };
+    if (!answer.ok) return { refused: 'network', action: 'retry' };
+    return { key, title: answer.title, url: answer.url };
+  },
+  ```
 - **An optional permission starts off**: the viewer may switch it on as they install or update the plugin (a switch on
   its line of the sheet) or later in the settings, and take it back at any time. Until they allow it, a call of `storage`,
   `secrets`, `toast`, `player` or `catalog` is a rejected promise and everything else of the plugin works: catch it. Without

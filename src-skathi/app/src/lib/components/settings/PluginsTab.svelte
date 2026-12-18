@@ -4,7 +4,7 @@
   ///
   /// What a row says comes from the manifest and the host's record, read without running any of the
   /// plugin's code. Only a plugin that is on is asked for its own settings (`PluginSettings`).
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
 
   import ErrorLine from '$lib/components/ErrorLine.svelte';
   import ConsentLines from '$lib/components/plugins/ConsentLines.svelte';
@@ -13,6 +13,7 @@
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { joinList, locale, t, type MessageKey } from '$lib/i18n.svelte';
+  import { overlays } from '$lib/overlays.svelte';
   import { devMode, setPluginDevMode } from '$lib/plugins/dev-mode.svelte';
   import { endWords } from '$lib/plugins/end-words';
   import { onLog, pluginLog } from '$lib/plugins/log';
@@ -32,6 +33,24 @@
   let logShown = $state<string | null>(null);
   let log = $state('');
   let copied = $state(false);
+
+  let rows = $state<HTMLElement | undefined>();
+  /// Sent here for one plugin (`openPluginSettings`): its page is unfolded and brought into sight.
+  $effect(() => {
+    const id = overlays.settingsPlugin;
+    if (!id || !rows) return;
+    untrack(() => {
+      overlays.settingsPlugin = null;
+      if (open !== id) toggle(id);
+    });
+    void tick().then(() => {
+      const row = [...(rows?.querySelectorAll<HTMLElement>('[data-plugin]') ?? [])].find((r) => r.dataset.plugin === id);
+      const box = row?.closest<HTMLElement>('.set-body');
+      if (!row || !box) return;
+      // Clear of the fade at the list's top, which the first of the rows in sight stands under.
+      box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - 56;
+    });
+  });
 
   // A folder put into the plugins folder while the player runs shows up when the page is opened.
   void refreshPlugins();
@@ -97,7 +116,7 @@
 </div>
 
 <div class="set-group">{t('sec.plugins_installed')}</div>
-<div class="set-panel">
+<div class="set-panel" bind:this={rows}>
   {#if plugins.unreadable}
     <div class="plug"><ErrorLine text={plugins.unreadable.includes('later version') ? t('plugin.unreadable') : plugins.unreadable} /></div>
   {/if}
@@ -108,7 +127,7 @@
     {@const on = mayRun(plugin)}
     {@const failed = failedOf(plugin)}
     {@const lines = consentLines(plugin.manifest)}
-    <div class="plug" class:off={!on}>
+    <div class="plug" class:off={!on} data-plugin={id}>
       <div class="plug-head">
         <div class="plug-text">
           <div class="plug-name">

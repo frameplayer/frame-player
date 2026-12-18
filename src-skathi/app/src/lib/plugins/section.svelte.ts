@@ -60,14 +60,14 @@ const scrolled = new WeakMap<Surface, number>();
 export const leaveScroll = (surface: Surface, top: number): void => void scrolled.set(surface, top);
 export const returnScroll = (surface: Surface): number => scrolled.get(surface) ?? 0;
 
-/** Opens a plugin's section: the press on its way in is the viewer's gesture in it. */
-export function openPluginSection(plugin: string, section: string): void {
+/** Opens a plugin's section: the press on its way in is the viewer's gesture in it. `route`: where in it the plugin asked to begin (`refusal.ts`). */
+export function openPluginSection(plugin: string, section: string, route?: string): void {
   const record = pluginById(plugin);
   if (!record || !mayRun(record)) return;
   forgetParkedSection();
   closePluginSection();
   noteGesture(plugin);
-  pluginSection.open = { plugin, section, surface: openSurface(plugin, { kind: 'section', id: section }) };
+  pluginSection.open = { plugin, section, surface: openSurface(plugin, { kind: 'section', id: section, ...(route === undefined ? {} : { route }) }) };
 }
 
 function endSearch(): void {

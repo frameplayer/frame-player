@@ -16,6 +16,9 @@ export const world = $state({
   /** How long a list in a prop the player reads, as JSON; a player before such lists says nothing (one text's length). */
   /** @type {number | undefined} */
   jsonUnits: undefined,
+  /** How many `episodes` a film may name; a player before long seasons says nothing (300). */
+  /** @type {number | undefined} */
+  episodes: undefined,
 });
 
 /** The words of a key in the viewer's language, `{name}` filled in from `params`. A key with no words is itself. */

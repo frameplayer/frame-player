@@ -42,6 +42,25 @@ export interface FilmId {
   key: string;
 }
 
+/** One of a film's streams by its plugin's own name for it: a translation, a cut. Never an address. */
+export interface FilmVariant {
+  id: string;
+  label: string;
+  lang?: string;
+}
+
+/** A track by description, or none: `TrackWish` of the player's, which this leaf cannot import. */
+type TrackWords = { lang: string | null; title: string | null; codec: string | null; forced: boolean | null; index: number } | 'no';
+
+/** The viewer's tracks as they stand when one stream takes over from another (`tracks.svelte.ts`). */
+export interface CarriedTracks {
+  audio?: TrackWords;
+  sub?: TrackWords;
+  sub2?: TrackWords;
+  /** Files of the viewer's own attached to the film: mpv lets go of them with the stream. */
+  files: { kind: 'audio' | 'sub'; path: string }[];
+}
+
 export interface PluginSource extends FilmId {
   /** What it belongs to (a season): its tracks are remembered for the rest of it. */
   group: string;
@@ -60,6 +79,12 @@ export interface PluginSource extends FilmId {
   chapters?: { start: number; title: string }[];
   /** The service's opening and closing credits, for the Skip button (`skip-detect.svelte.ts`). */
   skip?: { intro?: { start: number; end: number }; credits?: { start: number; end: number } };
+  /** What the audio menu offers of it beside the file's own tracks, and which of them this stream is. */
+  variants?: FilmVariant[];
+  variant?: string | null;
+  /** This opening took over from another of the same film (`handover.ts`): the session it replaced, and the viewer's tracks. */
+  replaces?: number;
+  carried?: CarriedTracks;
   /** The plugin that opened it was removed: another one under its id hears nothing of it. */
   orphan?: boolean;
   /**
@@ -67,8 +92,6 @@ export interface PluginSource extends FilmId {
    * the plugin's own address and headers, through the gate. In memory only, as the rest of this record.
    */
   fetch?: { address: string; headers: [string, string][] };
-  /** The season the plugin put around it, by keys (`Film.episodes`): mpv's queue holds their references. */
-  queue?: { films: { key: string; title: string }[]; at: number };
 }
 
 const REF = 'plugin://';
@@ -257,9 +280,9 @@ export function groupOf(path: string | null | undefined): string | null {
 
 /**
  * The names of the films queued by reference (`plugin://…` in mpv's playlist, never an address): mpv has no title
- * for an entry it has not opened, and a reference's own words are an encoded key. As many as a few queues hold.
+ * for an entry it has not opened, and a reference's own words are an encoded key. As many as a few seasons hold (`MAX_EPISODES`).
  */
-const QUEUED_TITLES = 1000;
+const QUEUED_TITLES = 15_000;
 const queuedTitles = new Map<string, string>();
 
 export function noteQueuedTitle(ref: string, title: string): void {

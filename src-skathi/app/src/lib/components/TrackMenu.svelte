@@ -25,6 +25,8 @@
     subSpeedLabel,
     toggleMixTrack,
   } from '$lib/tracks.svelte';
+  import { chooseVariant } from '$lib/plugins/playback.svelte';
+  import { filmVariants, offeredVariants } from '$lib/plugins/variants.svelte';
   import Glyph from './start/Glyph.svelte';
   import Parts from './Parts.svelte';
   import MenuBack from './MenuBack.svelte';
@@ -52,6 +54,9 @@
     onNudgeDelay,
     onResetDelay,
   }: Props = $props();
+
+  /// What a plugin's film can be heard in besides the tracks of the stream that plays.
+  const variants = $derived(kind === 'audio' ? offeredVariants() : []);
 
   /// Several audio tracks can play at once — see "Several audio tracks at once"
   /// in tracks.svelte.ts. The switch is offered only where there is something
@@ -178,6 +183,25 @@
       <div class="cast-hint">{t('cast.tracks_on_tv')}</div>
     {:else if kind === 'sub' && !playback.can.subChoice}
       <div class="cast-hint">{t('cast.airplay_no_subs')}</div>
+    {/if}
+    {#if variants.length}
+      <!-- A plugin's film in other translations or cuts, each a stream of its own: over the file's own tracks,
+           under a heading of their own, since a choice here changes the film's stream and those its track. -->
+      {#each variants as variant (variant.id)}
+        <button
+          class="menu-item choice"
+          class:sel={variant.id === filmVariants.now}
+          aria-pressed={variant.id === filmVariants.now}
+          data-tip={variant.label}
+          onclick={() => { close(); void chooseVariant(variant.id); }}
+        >
+          {@render choice(variant.label, variant.id === filmVariants.now)}
+        </button>
+      {/each}
+      {#if player.audioTracks.length}
+        <div class="menu-sep"></div>
+        <div class="menu-title">{t('osc.tracks_in_stream')}</div>
+      {/if}
     {/if}
     {#each kind === 'audio' ? player.audioTracks : player.subTracks as track (track.id)}
       <!-- The × appears for external subtitle tracks only. An embedded one

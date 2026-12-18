@@ -45,7 +45,7 @@ describe('the options an isolate is created with', () => {
 
   it('hold each permission and nothing beside it', () => {
     const of = (name: string) => grantsOf(record({ permissions: perms(name) }));
-    expect(of('player.open').player).toEqual(['open', 'capabilities', 'log']);
+    expect(of('player.open').player).toEqual(['open', 'replace', 'capabilities', 'log']);
     expect(of('toast').player).toEqual(['toast', 'log']);
     expect(of('catalog.open').player).toEqual(['catalogOpen', 'log']);
     expect(of('browser').player).toEqual(['openExternal', 'log']);

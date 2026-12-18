@@ -7,7 +7,7 @@ export interface ViewProps {
   kind: 'section' | 'settings' | 'search';
   /** The section's id in the manifest. */
   section?: string;
-  /** Where in the section the player asks to begin. */
+  /** Where in the section the player asks to begin: the `route` of a `Refusal` of yours, up to 2000 characters. */
   route?: string;
   /** What the viewer searches for, in the player's own search. */
   query?: string;
@@ -54,20 +54,49 @@ export interface Film {
   /** Where the opening and the closing credits are, in seconds: the Skip button offers them over anything else. */
   skip?: { intro?: { start: number; end: number }; credits?: { start: number; end: number } };
   /**
-   * The season around the film, in its order, up to 300, this film among them: the player's queue, its Next and
+   * The season around the film, in its order, up to 5000, this film among them: the player's queue, its Next and
    * Previous, and the next episode when this one ends. Keys, never addresses: `open` is asked for each just before
    * it plays, as for a film from the history. An episode whose answer names none keeps this list.
+   * A longer list, or one for a player that takes only 300, is cut to the part around this film.
    */
   episodes?: QueuedFilm[];
+  /**
+   * The film in other translations or cuts that your service keeps as streams of their own, up to 64: the player's
+   * audio menu lists them over the tracks of the stream that plays. When the viewer chooses one, `open` is called
+   * with its id in `variant`, and the film it returns takes over from the one that plays, at the same place. Ids and
+   * names only: an address is asked for when it is wanted. For the tracks inside one stream there is nothing to say.
+   */
+  variants?: FilmVariant[];
+  /** Which of `variants` this stream is, by its id: the one ticked in the menu. */
+  variant?: string;
   /** The one before and the one after, when there is no list: used only when `episodes` does not hold this film. */
   previous?: QueuedFilm;
   next?: QueuedFilm;
+}
+
+/** One of a film's streams: your id for it, up to 200 characters, and what the viewer reads in the menu. */
+export interface FilmVariant {
+  id: string;
+  label: string;
+  lang?: string;
 }
 
 /** A film of the queue: the key `open` is given when it plays, and the name the queue shows meanwhile. */
 export interface QueuedFilm {
   key: string;
   title?: string;
+}
+
+/**
+ * One opening of a film. Its `session` is in every event of it (`PlaybackEvent.session`), so that the events of two
+ * openings of one key are told apart. A later opening has a higher number for as long as the player runs; the numbers
+ * begin again when the player does. An opening that was refused (a rejected promise) has no number and no events.
+ *
+ * Its first events may come **before** this answer does: an event of a session you do not know yet, higher than the
+ * last one you were given, is of the opening you are waiting for, or of one made later.
+ */
+export interface Opening {
+  session: number;
 }
 
 export interface PlaybackEvent {
@@ -80,12 +109,19 @@ export interface PlaybackEvent {
   key: string;
   source?: string;
   group?: string;
-  /** The same for every event of one opening. */
+  /** The same for every event of one opening, and what `player.open` answered for it (`Opening`). */
   session: number;
   /** Seconds. */
   position: number;
   duration: number;
   paused: boolean;
+  /**
+   * With `stopped`, when another stream of the same film took over (`Film.variants`, `player.replace`): the session
+   * that goes on. The viewer did not leave the film: a service that is told when a film is put away need not be.
+   */
+  replacedBy?: number;
+  /** With `started`, the other end of it: the session this one goes on from. */
+  replaces?: number;
   /** With `track`: what was picked. `place` is the track's number, `null` for none. */
   track?: { kind: 'audio' | 'subtitle'; place: number | null; lang?: string; title?: string; external?: true };
 }
@@ -97,7 +133,10 @@ export interface Plugin {
   settings?: Component<any>;
   /** What the player's search shows of a section with `"search": true`. */
   search?: Component<any>;
-  /** A film chosen in the player, from the history: where it plays from now. What is returned is played. */
+  /**
+   * A film chosen in the player, from the history or the queue: where it plays from now. What is returned is played.
+   * When it cannot be, say why with a `Refusal`: the viewer is told in the player's words, and may be given the way out.
+   */
   open?(request: {
     key: string;
     source?: string;
@@ -110,7 +149,14 @@ export interface Plugin {
      * for a stream (a transcode) may prefer the file itself here.
      */
     prepare?: true;
-  }): Film | void | Promise<Film | void>;
+    /**
+     * The viewer chose this one of the film's `variants` in the audio menu: answer with the film in that stream. It
+     * plays from where the film is, so `startAt` and `resume` of the answer are not read, and neither are its
+     * `episodes`: the queue stays as the viewer has it. Until the answer comes, and if it is no film, the stream that
+     * plays goes on.
+     */
+    variant?: string;
+  }): Film | Refusal | void | Promise<Film | Refusal | void>;
   /**
    * A film of this plugin is being watched (the permission `playback`). What it returns is waited for as any call
    * is (30 seconds); `stopped` only up to 1.5 seconds when the player is quitting. A `stopped` answered late does
@@ -119,6 +165,20 @@ export interface Plugin {
   playback?(event: PlaybackEvent): void | Promise<void>;
   /** Before anything is drawn. Short: the first screen waits for it. */
   start?(): void | Promise<void>;
+}
+
+/**
+ * Why `open` gives no film, for the player to say in the viewer's language: `sign-in` (they have to sign in, again
+ * perhaps), `no-access` (their account does not include it), `no-variant` (that translation or cut is gone),
+ * `unavailable` (the service cannot play it now), `network` (your server was not reached). Your own words are not
+ * shown: write them to the log. A reason this version of the player does not know is said as "could not open this".
+ *
+ * `action` puts one button under it: `settings` opens your plugin's settings, `retry` asks `open` the same again, and
+ * a section of yours is opened with `route` in its `ViewProps`. Its press is the viewer's, as any in your plugin.
+ */
+export interface Refusal {
+  refused: 'sign-in' | 'no-access' | 'no-variant' | 'unavailable' | 'network';
+  action?: 'settings' | 'retry' | { section: string; route?: string };
 }
 
 /** The plugin, as `src/plugin.ts` exports it: `export default definePlugin({ … })`. Only types it. */
@@ -175,8 +235,19 @@ export interface Capabilities {
 }
 
 export const player: {
-  /** Plays a film (`player.open`). Only in answer to a press of the viewer's, or as the plugin's last film ended. */
-  open(film: Film): Promise<void>;
+  /**
+   * Plays a film (`player.open`). Only in answer to a press of the viewer's, or as the plugin's last film ended.
+   * Answers once the film is handed to the player, with the number of this opening: see `Opening`.
+   */
+  open(film: Film): Promise<Opening>;
+  /**
+   * Puts another stream in the place of the one that plays, of the same film (`player.open`): a server's address that
+   * has expired, another mirror. `session` is the one `open` or an event gave and has to be the film that plays or is
+   * being opened now; `film` keeps its `key` and `source`. It goes on from where the film is, with its pause, queue and
+   * the viewer's tracks: `startAt`, `resume` and `episodes` are not read. In answer to a press of the viewer's, or once
+   * without one after `failed` of that session. Not while casting or watching together.
+   */
+  replace(session: number, film: Film): Promise<Opening>;
   /** What it plays directly (`player.open`). Any time, no press needed. */
   capabilities(): Promise<Capabilities>;
 };

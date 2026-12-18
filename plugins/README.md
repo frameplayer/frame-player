@@ -85,7 +85,7 @@ player's runs for it. For each entry added or changed it
   lockfile is not read), rebuilds the package with the plugin kit at the entry's `kit` commit and asks
   for the same hash;
 - writes one comment on the pull request: the permissions in the words the player will use, the hosts, those
-  the player alone loads from (`mediaHosts`, which gives its code no access), and, for an update, what changed since the listed version with a
+  the player may load from (`mediaHosts`, which gives its code no access), and, for an update, what changed since the listed version with a
   link to the diff.
 
 Taking `plugin-approved` off the issue before the merge makes the check fail again: `plugins-approval.yml`
@@ -143,7 +143,7 @@ document, and it will never be used for a dispute about content.
 
 **Install in Frame Player** opens `frameplayer2://plugin/install?catalog=<id>`. The player's first
 question already shows the plugin's card — its name, description, author with a picture, glyph,
-category, version, the servers it reaches and those the player alone loads from — and all of it comes from the signed index: the words
+category, version, the servers it reaches and those the player may load from — and all of it comes from the signed index: the words
 are the package's own (the check holds the entry to them), and the author's picture is the repository
 owner's, fetched from GitHub once per site build, made a 96 px WebP of at most 64 KiB and published
 beside the index with its hash in it. Before the viewer presses, the player asks nothing of GitHub, the

@@ -10,9 +10,18 @@ describe('a film a plugin opens', () => {
     const r = open({ source: 'home', group: 'season-1', startAt: 12.5, audio: 2, subtitle: false, options: 'script=x', vo: 'null' });
     expect(r).toEqual({
       key: 'k', source: 'home', group: 'season-1', url: 'https://media.example.com/a.mkv', title: 'A film', headers: {},
-      startAt: 12.5, resume: null, audio: 2, subtitle: false, subtitles: [], chapters: [], skip: {}, queue: null,
+      startAt: 12.5, resume: null, audio: 2, subtitle: false, subtitles: [], chapters: [], skip: {}, queue: null, variants: [], variant: null,
     });
     expect(open({ title: ' \n ' }).title).toBe('Plugin');
+  });
+
+  it('lists its variants by the plugin’s own ids, cleaned and counted', () => {
+    const r = open({ variants: [{ id: 'a', label: 'Dub\u202e one', lang: 'en' }, { id: 'b' }, { id: 'a', label: 'again' }, { id: 'c', lang: 'fr', url: 'https://x.example/' }], variant: 'b' });
+    expect(r.variants).toEqual([{ id: 'a', label: 'Dub one', lang: 'en' }, { id: 'b', label: 'b' }, { id: 'c', label: 'fr', lang: 'fr' }]);
+    expect(r.variant).toBe('b');
+    expect(() => open({ variants: 'b' })).toThrow('variants is a list');
+    expect(() => open({ variants: [{ label: 'no id' }] })).toThrow('needs an id');
+    expect(() => open({ variants: Array.from({ length: 65 }, (_, i) => ({ id: `${i}` })) })).toThrow('no more than 64');
   });
 
   it('carries the subtitle files, chapters and credits a server lists beside the film', () => {
@@ -178,7 +187,7 @@ describe('the season a plugin puts around its film', () => {
   it('refuses what is not one', () => {
     expect(() => open({ episodes: 'e1,e2' })).toThrow(/episodes is a list/);
     expect(() => open({ episodes: [{ title: 'no key' }] })).toThrow(/needs a key/);
-    expect(() => open({ episodes: Array.from({ length: 301 }, (_, i) => ({ key: `e${i}` })) })).toThrow(/no more than 300/);
+    expect(() => open({ episodes: Array.from({ length: 5001 }, (_, i) => ({ key: `e${i}` })) })).toThrow(/no more than 5000/);
     expect(() => open({ next: { key: 'x'.repeat(201) } })).toThrow(/up to 200/);
   });
 

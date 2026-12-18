@@ -206,7 +206,7 @@ const CAPABILITIES = Object.freeze({
 });
 
 /** The functions of the player a permission gives. `log` needs none. */
-const PLAYER = { open: 'player.open', capabilities: 'player.open', catalogOpen: 'catalog.open', toast: 'toast', requestOrigin: 'net', openExternal: 'browser' };
+const PLAYER = { open: 'player.open', replace: 'player.open', capabilities: 'player.open', catalogOpen: 'catalog.open', toast: 'toast', requestOrigin: 'net', openExternal: 'browser' };
 
 /**
  * Builds the plugin in `dir` and starts it. See `types/test.d.ts` for the options and what it gives.
@@ -240,6 +240,7 @@ export async function startPlugin(options = {}) {
   const run = {
     manifest,
     opened: [],
+    replaced: [],
     toasts: [],
     external: [],
     asked: [],
@@ -253,9 +254,17 @@ export async function startPlugin(options = {}) {
 
   // What the player gives the isolate, by what is declared and not withheld: the kit's own refusal is what an
   // undeclared one meets, as in the player.
+  let sessions = 0;
   const player = {
     log: (level, text) => void run.log.push({ level, text }),
-    open: async (film) => void run.opened.push(film),
+    open: async (film) => {
+      run.opened.push(film);
+      return { session: ++sessions };
+    },
+    replace: async (session, film) => {
+      run.replaced.push({ session, film });
+      return { session: ++sessions };
+    },
     capabilities: async () => capabilities,
     catalogOpen: async (query) => void run.catalog.push(query),
     toast: async (text) => void run.toasts.push(text),
@@ -480,6 +489,8 @@ export async function startPlugin(options = {}) {
     capabilities: [...declared],
     origins: [...origins],
     jsonUnits: JSON_UNITS,
+    // `MAX_EPISODES` of the player (`app/src/lib/plugins/film.ts`).
+    episodes: 5000,
     ...(granted ? { granted } : {}),
   });
   await settle();

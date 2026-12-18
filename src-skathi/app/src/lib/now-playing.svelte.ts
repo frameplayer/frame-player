@@ -30,6 +30,7 @@ import { castPrivacy } from './cast.svelte';
 import { isPrivatePath } from './history.svelte';
 import { nowPlayingVeiled } from './now-playing-veil';
 import { advance, playback, seekFraction, togglePause } from './playback.svelte';
+import { playlist } from './playlist.svelte';
 import { isNetworkSource, player } from './player.svelte';
 import { IS_MAC } from './platform';
 
@@ -146,8 +147,8 @@ export function initNowPlaying() {
       position: playback.position,
       rate: paused ? 0 : player.speed,
       paused,
-      next: player.playlistPos < player.playlistCount - 1,
-      previous: player.playlistPos > 0,
+      next: playlist.hasNext,
+      previous: playlist.hasPrevious,
       audio: audioScreen.on,
       artist: tags ? audioScreen.tags.artist : null,
       album: tags ? audioScreen.tags.album : null,

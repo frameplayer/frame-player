@@ -156,6 +156,18 @@ export function primeResumeKnob(path: string) {
   holdKnob(at.pos, at.dur);
 }
 
+/**
+ * The place a film goes on from when another stream of it takes over (`plugins/playback.svelte.ts`), said right
+ * before `loadfile`: the film has played on since `prepareResume`. The caller has just seen that its open is the
+ * newest, so this reaches mpv before a later open's own place.
+ */
+export async function carryPlace(pos: number, dur: number): Promise<void> {
+  holdKnob(pos, dur);
+  startPrimed = true;
+  // Not taken by mpv: `applyResume` seeks there instead.
+  await setProperty('start', String(pos)).catch(() => void (startPrimed = false));
+}
+
 function holdKnob(pos: number, dur: number) {
   clearTimeout(holdTimer);
   resume.hint = { pos, dur };

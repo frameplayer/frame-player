@@ -43,7 +43,7 @@ export const PURE_MODULES = [
   'skathi:units',
 ] as const;
 
-export type PlayerCall = 'open' | 'capabilities' | 'toast' | 'catalogOpen' | 'requestOrigin' | 'openExternal' | 'log';
+export type PlayerCall = 'open' | 'replace' | 'capabilities' | 'toast' | 'catalogOpen' | 'requestOrigin' | 'openExternal' | 'log';
 
 export interface Grants {
   level: Level;
@@ -133,7 +133,7 @@ export function pinsOf(record: Pick<PluginRecord, 'manifest' | 'origins' | 'refu
 function playerCalls(manifest: Manifest): PlayerCall[] {
   const calls: PlayerCall[] = [];
   // What it plays directly is asked on the way to opening a film, and is no news to a plugin that may open one.
-  if (has(manifest, 'player.open')) calls.push('open', 'capabilities');
+  if (has(manifest, 'player.open')) calls.push('open', 'replace', 'capabilities');
   if (has(manifest, 'toast')) calls.push('toast');
   if (has(manifest, 'catalog.open')) calls.push('catalogOpen');
   if (manifest.userHosts) calls.push('requestOrigin');

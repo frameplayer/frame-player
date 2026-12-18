@@ -513,9 +513,11 @@ export const watchOpens = (): Attempt => playOpens.watch();
  * False when a newer open overtook it before anything reached mpv: a caller
  * with steps after the load (a torrent's season queue) stops there. `play`:
  * audio is to be played whatever plays now, never attached to it (undo
- * bringing a song back over a film).
+ * bringing a song back over a film). `takeOver`: the file goes on with the film
+ * playing now (another stream of a plugin's film), so the pause stays as it is;
+ * it is awaited last, once nothing can overtake this open, to say where.
  */
-export async function loadFiles(paths: string[], claim?: Attempt, play = false): Promise<boolean> {
+export async function loadFiles(paths: string[], claim?: Attempt, play = false, takeOver?: () => Promise<void>): Promise<boolean> {
   if (paths.length === 0) return true;
   let run = claim;
   // mpv is created on the first open: started now, so that it comes up while
@@ -615,6 +617,10 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
     await ensureYtdlpPath();
     if (mine.stale) return false;
   }
+  if (takeOver) {
+    await takeOver();
+    if (mine.stale) return false;
+  }
   // A plugin's film goes only with its options, the gate's proxy among them: one whose options were let go of
   // (many openings since) is not fetched by mpv on its own.
   const own = optionsFor(videos[0]);
@@ -639,7 +645,7 @@ export async function loadFiles(paths: string[], claim?: Attempt, play = false):
   for (const p of videos.slice(1)) {
     await command('loadfile', [p, 'append']);
   }
-  await setProperty('pause', false);
+  if (!takeOver) await setProperty('pause', false);
   hooks.filesOpened?.(videos);
   return true;
 }

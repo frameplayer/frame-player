@@ -29,6 +29,7 @@
   import { SPEED_LADDER } from '$lib/speed';
   import { playlist } from '$lib/playlist.svelte';
   import { settingsHaveKey } from '$lib/settings-place.svelte';
+  import { filmVariants, offeredVariants } from '$lib/plugins/variants.svelte';
   import { parseTorrentUrl } from '$lib/source';
   import { audioBadge, playingAudio, subBadge } from '$lib/track-badge';
   import { GLYPHS, type GlyphName } from '$lib/bar-icons';
@@ -72,7 +73,8 @@
   // keep in step with anything.
   const showQueue = $derived(playlist.hasQueue);
   const showChapters = $derived(player.hasChapters);
-  const showAudio = $derived(player.audioTracks.length > 1);
+  /// Also for a film its plugin has in several variants, whose one track is all there is in each.
+  const showAudio = $derived(player.audioTracks.length > 1 || offeredVariants().length > 0);
   const showSubs = $derived(hasFile);
   /// Local files and torrents (whose data may be a complete file on this disk),
   /// plus whatever is already casting.
@@ -92,6 +94,8 @@
   const subTag = $derived(subBadge(player.subTracks));
   const audioTip = $derived.by(() => {
     const list = player.audioTracks;
+    const variant = list.length > 1 ? undefined : offeredVariants().find((v) => v.id === filmVariants.now);
+    if (variant) return t('osc.variant_tip', { label: t('osc.audio'), variant: variant.label });
     if (heard && heard.length > 1) return t('osc.audio_mix_tip', { n: heard.length, total: list.length });
     const playing = playingAudio(list, heard);
     if (!playing) return t('osc.audio');
@@ -579,7 +583,7 @@
   /// middle play stays in the middle either way (the column is centred), with it first the row closes
   /// up behind play, whose triangle then moves onto the pause bars' edge (`.controls.lone svg.tri`,
   /// Overrides.svelte).
-  const lone = $derived(player.playlistCount <= 1);
+  const lone = $derived(!playlist.hasQueue);
   /// The glyphs in the style the viewer picked, outline or solid (bar-icons.ts).
   const glyphs = $derived(GLYPHS[barIcons.style]);
 </script>
@@ -766,7 +770,7 @@
   </div>
   <div class="cluster cl-center" bind:this={centerEl}>
   {#if !lone}
-  <button data-tip={withKey(t('osc.prev'), 'playlist_prev')} aria-label={t('osc.prev')} disabled={player.playlistPos <= 0} onclick={() => advance(-1)}>
+  <button data-tip={withKey(t('osc.prev'), 'playlist_prev')} aria-label={t('osc.prev')} disabled={!playlist.hasPrevious} onclick={() => advance(-1)}>
     {@render glyph('prev')}
   </button>
   {/if}
@@ -778,7 +782,7 @@
     {/if}
   </button>
   {#if !lone}
-  <button data-tip={withKey(t('osc.next'), 'playlist_next')} aria-label={t('osc.next')} disabled={player.playlistPos >= player.playlistCount - 1} onclick={() => advance(1)}>
+  <button data-tip={withKey(t('osc.next'), 'playlist_next')} aria-label={t('osc.next')} disabled={!playlist.hasNext} onclick={() => advance(1)}>
     {@render glyph('next')}
   </button>
   {/if}

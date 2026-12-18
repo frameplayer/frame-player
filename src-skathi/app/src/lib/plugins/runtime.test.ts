@@ -7,13 +7,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /** The films handed to mpv: their addresses, and those with what makes each opening's its own. */
 const opened: string[] = [];
 const full: string[] = [];
+/** Of each, whether it went on with the film that played: its pause is then left alone. */
+const taken: boolean[] = [];
 const latest = () => full.at(-1) as string;
+/** What the player does before a file is handed to mpv, when a test makes it last. */
+let preparing: Promise<void> | undefined;
 const blanked: [string[], string][] = [];
 const said: unknown[][] = [];
 vi.mock('$lib/player.svelte', async (orig) => ({
   ...(await orig<typeof import('$lib/player.svelte')>()),
-  loadFiles: vi.fn(async (paths: string[], claim: { stale: boolean }) => {
+  loadFiles: vi.fn(async (paths: string[], claim: { stale: boolean }, _play?: boolean, takeOver?: () => Promise<void>) => {
+    await preparing;
     if (claim.stale) return false;
+    await takeOver?.();
+    taken.push(!!takeOver);
     full.push(...paths);
     opened.push(...paths.map((path) => path.split('#')[0]));
     return true;
@@ -44,16 +51,20 @@ import { catalog } from '$lib/catalog.svelte';
 import { ownRecordOf, persistPosition } from '$lib/history.svelte';
 import { t } from '$lib/i18n.svelte';
 import { opening } from '$lib/open.svelte';
+import { playlist } from '$lib/playlist.svelte';
+import { wire } from '$lib/sync/wire.svelte';
 import { closeTopmost, overlays } from '$lib/overlays.svelte';
 import { beginOpen, player } from '$lib/player.svelte';
 
 import { FakeIsolator, type FakeIsolate, type FakePlugin } from './fake-isolator';
 import { pluginLog } from './log';
-import { initPluginPlayback, pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged } from './playback.svelte';
+import { initPluginPlayback, pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged, pluginStreamReturns, chooseVariant, replacementFailed } from './playback.svelte';
 import { answerPluginAsk, forgetGestures, initPlugins, installPluginFromFile, loadDevPlugin, manager, noteGesture, pluginById, plugins, refreshPlugins, removePlugin, revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission } from './runtime.svelte';
 import { connectPlugins, type FilmCookies, type PluginHost, type SurfaceOptions } from './seam';
+import { dropPluginNotice, keepPluginNotice, pluginNotice } from './notice.svelte';
 import { closePluginSection, initPluginSection, openPluginSection, parkPluginSection, pluginSection, setQuery, unparkPluginSection, unwindPluginSection } from './section.svelte';
-import { noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
+import { filmToRead, noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
+import { filmVariants, offeredVariants } from './variants.svelte';
 import { initPluginSurfaces } from './surfaces.svelte';
 import type { Choice } from './grants';
 import { linkInstall, offerPluginLink } from './link-install.svelte';
@@ -182,7 +193,7 @@ try {
 beforeEach(async () => {
   vi.useFakeTimers();
   localStorage.clear();
-  commands.length = opened.length = full.length = said.length = raised.length = browsed.length = 0;
+  commands.length = opened.length = taken.length = full.length = said.length = raised.length = browsed.length = 0;
   addressesOf = {};
   views = [];
   cookies = null;
@@ -1480,6 +1491,19 @@ describe('a film of a plugin’s', () => {
     expect(events().filter((e) => e.startsWith('stopped'))).toHaveLength(2);
   });
 
+  it('opened twice in a row under one key is two openings, each with its own session and its own end', async () => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    const film = { key: '1', source: 's', url: FILM, title: 'A film' };
+    const first = (await playerOf(now()).open(film)) as { session: number };
+    // Opened over before mpv had loaded the first.
+    const second = (await playerOf(now()).open(film)) as { session: number };
+    expect(second.session).toBeGreaterThan(first.session);
+    playing(latest(), 5, 100);
+    await settle();
+    expect(callsOf(now(), 'fpPlayback').map((e) => [e.type, e.key, e.session])).toEqual([['stopped', '1', first.session], ['started', '1', second.session]]);
+  });
+
   it('keeps its plugin running while it plays', async () => {
     await start();
     playing(latest(), 12, 10_000);
@@ -1856,4 +1880,382 @@ it('runs a developer’s folder as it is now, its own server over plain http wit
   disk = [record({ manifest: manifest({ hosts }) })];
   await refreshPlugins();
   expect(pluginById(ID)?.problem).toContain('not a host name');
+});
+
+describe('another stream of the film that plays', () => {
+  const OTHER = 'https://media.example.org/films/1-dub.mkv';
+  const variants = [{ id: 'a', label: 'Original', lang: 'en' }, { id: 'b', label: 'Dub' }, { id: 'c', label: 'Subtitled' }];
+  const film = (over: Record<string, unknown> = {}) => ({ key: '1', source: 's', group: 'g', url: FILM, title: 'A film', variants, variant: 'a', ...over });
+  const told = () => callsOf(now(), 'fpPlayback').map(({ type, session, position, replacedBy, replaces }) => ({ type, session, position, ...(replacedBy ? { replacedBy } : {}), ...(replaces ? { replaces } : {}) }));
+  const answers: ((film: unknown) => void)[] = [];
+  const asked = () => callsOf(now(), 'fpOpen').map((r) => r.variant);
+
+  /** The film playing at 500 of 3600, its plugin answering each variant when the test says so. */
+  async function watching(over: Record<string, unknown> = {}) {
+    answers.length = 0;
+    isolator.plugin = () => guest({ fpOpen: () => new Promise((resolve) => answers.push(resolve)) });
+    await manager.ensure(ID);
+    noteGesture(ID);
+    const { session } = (await playerOf(now()).open(film(over))) as { session: number };
+    playing(latest(), 500, 3600);
+    await settle();
+    return session;
+  }
+  const playerTurns = async (at: number) => {
+    playing(latest(), at, 3600);
+    await settle();
+  };
+
+  afterEach(() => {
+    wire.phase = 'off';
+    playlist.entries = [];
+    player.paused = false;
+    player.eofReached = false;
+  });
+
+  it('goes on at the place of the moment it is handed over, whatever the plugin names, and is one film', async () => {
+    const first = await watching();
+    expect(offeredVariants().map((v) => v.label)).toEqual(['Original', 'Dub', 'Subtitled']);
+    expect(filmVariants.now).toBe('a');
+    void chooseVariant('b');
+    await settle();
+    expect(asked()).toEqual(['b']);
+    expect(callsOf(now(), 'fpOpen')[0]).toEqual({ key: '1', source: 's', resume: null, variant: 'b' });
+    // It plays on while the plugin asks its server.
+    expect(opened).toHaveLength(1);
+    player.timePos = 503;
+    pluginPropertyChanged('time-pos');
+    answers[0](film({ key: 'another', url: OTHER, startAt: 10, resume: { position: 20 }, variants: undefined, variant: undefined }));
+    await settle();
+    expect(opened).toEqual([FILM.split('#')[0], OTHER]);
+    expect(taken).toEqual([false, true]);
+    expect(pluginSourceOf(latest())).toMatchObject({ key: '1', source: 's', start: { pos: 503, resumed: false }, variant: 'b', replaces: first });
+    await playerTurns(503);
+    expect(filmVariants.now).toBe('b');
+    expect(offeredVariants()).toHaveLength(3);
+    expect(told().slice(-2)).toEqual([
+      { type: 'stopped', session: first, position: 503, replacedBy: first + 1 },
+      { type: 'started', session: first + 1, position: 503, replaces: first },
+    ]);
+    expect(refOf(latest())).toBe('plugin://org.example.shelf/s/1');
+  });
+
+  it('is the newest choice: an earlier answer, or one after the viewer went on, opens nothing', async () => {
+    await watching();
+    void chooseVariant('b');
+    await settle();
+    void chooseVariant('c');
+    await settle();
+    answers[1](film({ url: OTHER, variant: 'c' }));
+    await settle();
+    answers[0](film({ url: 'https://media.example.org/late.mkv', variant: 'b' }));
+    await settle();
+    expect(opened.slice(1)).toEqual([OTHER]);
+    await playerTurns(500);
+    void chooseVariant('a');
+    await settle();
+    beginOpen();
+    said.length = 0;
+    answers[2](film());
+    await settle();
+    expect(opened).toHaveLength(2);
+    expect(said).toEqual([]);
+  });
+
+  it('is called off by choosing the one that plays', async () => {
+    await watching();
+    void chooseVariant('b');
+    await settle();
+    void chooseVariant('a');
+    answers[0](film({ url: OTHER, variant: 'b' }));
+    await settle();
+    expect(opened).toHaveLength(1);
+  });
+
+  it('gives way to what was chosen while it was handed over, the one before it too', async () => {
+    for (const wanted of ['a', 'c']) {
+      await watching();
+      let ready = () => {};
+      preparing = new Promise((resolve) => (ready = resolve));
+      void chooseVariant('b');
+      await settle();
+      answers[0](film({ url: OTHER, variant: 'b' }));
+      await settle();
+      void chooseVariant(wanted);
+      await settle();
+      expect(asked().at(-1)).toBe('b');
+      preparing = undefined;
+      ready();
+      await settle();
+      expect(asked().at(-1)).toBe(wanted);
+      answers[1](film({ variant: wanted }));
+      await settle();
+      expect(pluginSourceOf(latest())).toMatchObject({ variant: wanted, start: { pos: 500 } });
+      await playerTurns(500);
+      expect(filmVariants.now).toBe(wanted);
+    }
+  });
+
+  it('is not asked of another film that is on its way while the menu still shows this one’s', async () => {
+    await watching();
+    noteGesture(ID);
+    await playerOf(now()).open(film({ key: '2', variant: 'b' }));
+    void chooseVariant('a');
+    await settle();
+    expect(asked()).toEqual([]);
+  });
+
+  it('is offered when it is the only one named and does not play', async () => {
+    await watching({ variants: [variants[1]], variant: undefined });
+    expect(offeredVariants()).toHaveLength(1);
+    await watching({ variants: [variants[0]] });
+    expect(offeredVariants()).toEqual([]);
+  });
+
+  it('that the plugin does not give leaves the film playing, and the viewer is told once', async () => {
+    await watching();
+    said.length = 0;
+    void chooseVariant('b');
+    await settle();
+    answers[0](undefined);
+    await settle();
+    expect(opened).toHaveLength(1);
+    expect(said.slice(1)).toEqual([[t('plugin.switch_failed', { name: 'Shelf' })]]);
+    expect(told().some((e) => e.type === 'stopped')).toBe(false);
+    expect(opening.busy).toBe(false);
+  });
+
+  it('that mpv cannot open gives way to the one before it, once, at the place it was to go on from', async () => {
+    const first = await watching();
+    playlist.entries = ['plugin://org.example.shelf/s/0', latest(), 'plugin://org.example.shelf/s/2'].map((path, index) => ({ index, path, title: path, named: true }));
+    void chooseVariant('b');
+    await settle();
+    answers[0](film({ url: OTHER, variant: 'b' }));
+    await settle();
+    // mpv's queue is the new stream alone by then.
+    playlist.entries = [{ index: 0, path: latest(), title: 'A film', named: true }];
+    player.filePath = latest();
+    pluginPropertyChanged('path');
+    expect(pluginStreamReturns()).toBe(true);
+    expect(replacementFailed()).toBe(true);
+    await settle();
+    expect(opened).toEqual([FILM, OTHER, FILM]);
+    expect(taken).toEqual([false, true, true]);
+    expect(pluginSourceOf(latest())).toMatchObject({ variant: 'a', start: { pos: 500, dur: 3600 } });
+    // The queue is put back only with a stream that plays.
+    expect(commands).not.toContain('loadfile');
+    await playerTurns(500);
+    expect(commands.filter((c) => c === 'loadfile')).toHaveLength(2);
+    expect(pluginStreamReturns()).toBe(false);
+    expect(told().slice(-3)).toEqual([
+      { type: 'stopped', session: first, position: 500, replacedBy: first + 1 },
+      { type: 'stopped', session: first + 1, position: 500, replacedBy: first + 2 },
+      { type: 'started', session: first + 2, position: 500, replaces: first + 1 },
+    ]);
+    // The one gone back to that fails later is a film that failed.
+    expect(replacementFailed()).toBe(false);
+  });
+
+  it('that mpv cannot open gives the viewer’s own sound back with the stream before', async () => {
+    await watching();
+    player.tracksOf = latest();
+    player.audioTracks = ['en', 'ru'].map((lang, i) => ({ id: i + 1, lang, title: null, codec: 'aac', forced: false, selected: lang === 'ru', secondary: false, label: lang, external: false, path: null, channels: 2 }));
+    void chooseVariant('b');
+    await settle();
+    answers[0](film({ url: OTHER, variant: 'b', audio: { lang: 'fr' } }));
+    await settle();
+    expect(pluginSourceOf(latest())?.carried?.audio).toBeUndefined();
+    player.filePath = latest();
+    pluginPropertyChanged('path');
+    expect(replacementFailed()).toBe(true);
+    await settle();
+    expect(pluginSourceOf(latest())?.carried?.audio).toMatchObject({ lang: 'ru' });
+    player.audioTracks = [];
+  });
+
+  it('that never loads gives way too', async () => {
+    await watching();
+    void chooseVariant('b');
+    await settle();
+    answers[0](film({ url: OTHER, variant: 'b' }));
+    await settle();
+    player.filePath = latest();
+    pluginPropertyChanged('path');
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(opened).toEqual([FILM, OTHER, FILM]);
+    expect(told().some((e) => e.type === 'failed')).toBe(false);
+  });
+
+  it('is not said to have failed while the film is paused', async () => {
+    await watching();
+    player.paused = true;
+    pluginPropertyChanged('pause');
+    void chooseVariant('b');
+    await settle();
+    answers[0](film({ url: OTHER, variant: 'b' }));
+    await settle();
+    await playerTurns(500);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(told().some((e) => e.type === 'failed')).toBe(false);
+    expect(opened).toHaveLength(2);
+  });
+
+  it('is not offered in a room, nor carried out once one is joined', async () => {
+    await watching();
+    void chooseVariant('b');
+    await settle();
+    wire.phase = 'joined';
+    expect(offeredVariants()).toEqual([]);
+    answers[0](film({ url: OTHER, variant: 'b' }));
+    await settle();
+    expect(opened).toHaveLength(1);
+  });
+
+  it('opens nothing for a plugin switched off meanwhile', async () => {
+    await watching();
+    void chooseVariant('b');
+    await settle();
+    await setPluginEnabled(pluginById(ID) as PluginRecord, false);
+    answers[0](film({ url: OTHER, variant: 'b' }));
+    await settle();
+    expect(opened).toHaveLength(1);
+  });
+
+  it('is not followed as an end: the place a second before the end, and no turn of the next film', async () => {
+    await watching();
+    player.timePos = 3600;
+    player.eofReached = true;
+    pluginPropertyChanged('time-pos');
+    pluginPropertyChanged('eof-reached');
+    void chooseVariant('b');
+    await settle();
+    answers[0](film({ url: OTHER, variant: 'b' }));
+    await settle();
+    expect(pluginSourceOf(latest())?.start.pos).toBe(3599);
+  });
+
+  describe('that the plugin puts in its place', () => {
+    const replace = (session: number, over: Record<string, unknown> = {}) => playerOf(now()).replace(session, film({ url: OTHER, ...over })) as Promise<{ session: number }>;
+
+    it('answers with the new session, after a press', async () => {
+      const first = await watching();
+      noteGesture(ID);
+      const { session } = await replace(first);
+      expect(session).toBeGreaterThan(first);
+      expect(pluginSourceOf(latest())).toMatchObject({ session, start: { pos: 500 }, variant: 'a' });
+    });
+
+    it('is its own active film alone, under the same key and source', async () => {
+      const first = await watching();
+      noteGesture(ID);
+      await expect(replace(first + 1)).rejects.toThrow('not playing');
+      await expect(replace(first, { key: '2' })).rejects.toThrow('keep its key');
+      await expect(replace(first, { source: 'other' })).rejects.toThrow('keep its key');
+      await expect(replace(first, { url: 'https://elsewhere.example.org/x.mkv' })).rejects.toThrow('may reach');
+      expect(opened).toHaveLength(1);
+      playing('/films/mine.mkv', 5, 50);
+      await expect(replace(first)).rejects.toThrow('not playing');
+    });
+
+    it('does not come, after a failure, over what the viewer opened since', async () => {
+      const first = await watching();
+      forgetGestures();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(told().at(-1)?.type).toBe('failed');
+      const theirs = beginOpen();
+      await expect(replace(first)).rejects.toThrow('press');
+      expect(theirs.stale).toBe(false);
+    });
+
+    it('needs a press, or a stream that failed: and that once', async () => {
+      const first = await watching();
+      forgetGestures();
+      await expect(replace(first)).rejects.toThrow('press');
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(told().at(-1)?.type).toBe('failed');
+      const { session } = await replace(first);
+      await playerTurns(500);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(told().at(-1)).toMatchObject({ type: 'failed', session });
+      await expect(replace(session)).rejects.toThrow('press');
+      expect(opened).toHaveLength(2);
+    });
+  });
+});
+
+describe('a film its plugin refuses', () => {
+  const REF = 'plugin://org.example.shelf/s/1';
+  const answers = (...given: unknown[]) => {
+    isolator.plugin = () => guest({ fpOpen: () => given.length > 1 ? given.shift() : given[0] });
+  };
+  afterEach(() => {
+    dropPluginNotice();
+    closePluginSection();
+    playlist.entries = [];
+  });
+
+  it('is said once with its way out, and tried again by the button as the viewer’s press', async () => {
+    answers({ refused: 'network', action: 'retry' }, { url: FILM, title: 'A film' });
+    expect(await openPluginRef(REF, undefined, false)).toBe('failed');
+    expect(opened).toEqual([]);
+    expect(pluginNotice.now).toMatchObject({ plugin: ID, words: 'plugin.refused_network', action: { kind: 'retry' } });
+    pluginNotice.now?.retry();
+    expect(pluginNotice.now).toBeNull();
+    await settle();
+    expect(opened).toEqual([FILM]);
+  });
+
+  it('stays while either the pointer or the keyboard is on it', async () => {
+    answers({ refused: 'network', action: 'retry' });
+    await openPluginRef(REF);
+    keepPluginNotice('pointer', true);
+    keepPluginNotice('focus', true);
+    keepPluginNotice('pointer', false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(pluginNotice.now).not.toBeNull();
+    keepPluginNotice('focus', false);
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(pluginNotice.now).toBeNull();
+  });
+
+  it('is a line alone without an action, and the general one for a reason nobody knows', async () => {
+    answers({ refused: 'no-access' }, { refused: 'send money', action: 'retry' });
+    await openPluginRef(REF);
+    expect(pluginNotice.now).toBeNull();
+    await openPluginRef(REF);
+    expect(pluginNotice.now?.words).toBe('plugin.card_failed');
+    expect(pluginLog(ID)).toContain('send money');
+  });
+
+  it('opens its section at the route it names', async () => {
+    openPluginSection(ID, 'home', 'sign-in');
+    await settle();
+    expect(now().calls.find(([name]) => name === 'fpMount')?.[1][1]).toEqual({ kind: 'section', id: 'home', route: 'sign-in' });
+  });
+
+  it('leaves the stream that plays when it was asked for another, and is not asked again for another film', async () => {
+    isolator.plugin = () => guest({ fpOpen: () => ({ refused: 'no-variant', action: 'retry' }) });
+    await manager.ensure(ID);
+    noteGesture(ID);
+    const variants = [{ id: 'a', label: 'One' }, { id: 'b', label: 'Two' }];
+    await playerOf(now()).open({ key: '1', source: 's', url: FILM, title: 'A film', variants, variant: 'a' });
+    playing(latest(), 500, 3600);
+    await chooseVariant('b');
+    expect(opened).toHaveLength(1);
+    expect(filmVariants.now).toBe('a');
+    const retry = pluginNotice.now?.retry;
+    expect(pluginNotice.now?.words).toBe('plugin.refused_no_variant');
+    playing('/films/mine.mkv', 1, 10);
+    expect(pluginNotice.now).toBeNull();
+    retry?.();
+    await settle();
+    expect(callsOf(now(), 'fpOpen')).toHaveLength(1);
+  });
+
+  it('is not said when the player only prepares the next one', async () => {
+    answers({ refused: 'sign-in', action: 'settings' });
+    await manager.ensure(ID);
+    expect(await filmToRead(REF)).toBeNull();
+    expect(pluginNotice.now).toBeNull();
+  });
 });
