@@ -10,7 +10,7 @@
   import { tick } from 'svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { t } from '$lib/i18n.svelte';
-  import { Glyph } from './glyph';
+  import { Glyph, iconOf } from './glyph';
   import { filterChoices, LONG, placeList, rowsInView, scrollToRow, STEP, type Placed } from './choices';
   import type { Choice, TagProps } from './schema';
   import type { Surface } from './surface.svelte';
@@ -27,7 +27,12 @@
   const tabs = $derived(node.tag === 'fp-tabs');
   const choices = $derived<readonly Choice[]>(p.choices ?? []);
   const value = $derived(String(node.owned?.value ?? ''));
-  const row = $derived(tabs || (choices.length <= ROW.choices && choices.reduce((n, c) => n + c.label.length, 0) <= ROW.letters));
+  /// A small rounded button that unfolds the choices however few there are (`compact`); its list is wider than
+  /// it, since the choices' names are longer than the value it shows.
+  const compact = $derived(!tabs && p.compact === true);
+  const icon = $derived(compact ? iconOf(p.icon) : null);
+  const COMPACT_LIST = 300;
+  const row = $derived(tabs || (!compact && choices.length <= ROW.choices && choices.reduce((n, c) => n + c.label.length, 0) <= ROW.letters));
   const long = $derived(!row && choices.length > LONG);
   const chosen = $derived(choices.find((c) => c.value === value));
   /// The Tab key comes to the chosen one, or to the first where nothing is chosen.
@@ -62,7 +67,11 @@
   function measure() {
     if (!opener) return;
     const doc = opener.ownerDocument.documentElement;
-    place = placeList(opener.getBoundingClientRect(), doc.clientWidth, doc.clientHeight, long ? WANT.long : WANT.short);
+    const box = opener.getBoundingClientRect();
+    const placed = placeList(box, doc.clientWidth, doc.clientHeight, long ? WANT.long : WANT.short, compact ? COMPACT_LIST : undefined);
+    // A compact field in the window's right half: its wider list hangs from its right edge, over the page.
+    const hang = compact && box.left + box.width / 2 > doc.clientWidth / 2;
+    place = hang ? { ...placed, left: Math.max(8, box.right - placed.width) } : placed;
   }
 
   async function unfold() {
@@ -184,8 +193,8 @@
 
 <!-- The arrows go from choice to choice; the box itself takes nothing. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="choose" class:choose-tabs={tabs} {onkeydown} {onfocusout} bind:this={el}>
-  {#if p.label && !p.hidelabel && !tabs}<div class="choose-label">{p.label}</div>{/if}
+<div class="choose" class:choose-tabs={tabs} class:compact {onkeydown} {onfocusout} bind:this={el}>
+  {#if p.label && !p.hidelabel && !tabs && !compact}<div class="choose-label">{p.label}</div>{/if}
   {#if row}
     <div class="choose-line">
       <div class="segmented choose-row" role={tabs ? 'tablist' : 'radiogroup'} aria-label={p.label}>
@@ -193,7 +202,17 @@
       </div>
     </div>
   {:else}
-    <button class="choose-open" bind:this={opener} aria-expanded={open} aria-label={[p.label, chosen?.label].filter(Boolean).join(': ')} disabled={p.disabled} onclick={unfold}>
+    <button
+      class="choose-open"
+      class:compact
+      bind:this={opener}
+      aria-expanded={open}
+      aria-label={[p.label, chosen?.label].filter(Boolean).join(': ')}
+      data-tip={compact ? p.label : undefined}
+      disabled={p.disabled}
+      onclick={unfold}
+    >
+      {#if icon}<span class="choose-icon"><Glyph name={icon} size={15} /></span>{/if}
       <span class="choose-now">{chosen?.label ?? ''}</span>
       <span class="choose-mark" class:open><Glyph name="next" size={14} /></span>
     </button>
@@ -318,6 +337,27 @@
     flex: none;
     color: var(--fg3);
     transform: rotate(90deg);
+  }
+
+  /* As wide as its value beside buttons; the row does not stretch it. */
+  :global(.prow) > .choose.compact {
+    flex: none;
+  }
+
+  .choose-open.compact {
+    width: auto;
+    max-width: 200px;
+    height: 34px;
+    gap: 8px;
+    padding: 0 10px 0 12px;
+    border-radius: 17px;
+    font-size: 13px;
+  }
+
+  .choose-icon {
+    display: flex;
+    flex: none;
+    color: var(--fg2);
   }
 
   .choose-mark.open {
