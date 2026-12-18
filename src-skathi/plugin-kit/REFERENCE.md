@@ -66,6 +66,7 @@ A button. Its text is what stands inside it. Inside it: text.
 | `disabled` | `boolean` | Cannot be pressed. |
 | `busy` | `boolean` | What it started is running: a spinner, and no second press. |
 | `submit` | `boolean` | Sends the form it stands in. |
+| `progress` | `number` | How far what it goes on with was watched, from 0 to 1: a thin line along its bottom edge (a button that resumes). 0 to 1. |
 
 - `onpress`: It was pressed, by the pointer or the keyboard.
 
@@ -103,6 +104,8 @@ One of several values. Inside it: nothing.
 | `label` * | `string` | What is being chosen. Up to 200 characters. |
 | `hidelabel` | `boolean` | The label is for screen readers alone. |
 | `disabled` | `boolean` | Cannot be changed. |
+| `compact` | `boolean` | A small rounded button as wide as its value (200 px at the most) that unfolds the choices, however few; the label is for screen readers alone. For a choice that stands beside buttons: a film’s sound or subtitles. |
+| `icon` | an icon | An icon of the player before the value, when `compact`. |
 
 - `onchange` (`{ value: string }`): Another value was chosen.
 
@@ -248,6 +251,7 @@ The page of one title: the poster, the name, what is known of it. Its children s
 | `facts` | `readonly string[]` | The year, the length, the genres: one line, divided by dots. Up to 12, 80 characters each. |
 | `text` | `string` | The description. A long one is cut to five lines, with a button to read the rest. Up to 4000 characters. |
 | `image` | `string` | The picture at the left. An address on a host of the manifest. |
+| `backdrop` | `string` | A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9. An address on a host of the manifest. |
 | `shape` | `'poster' \| 'wide' \| 'square'` | Its shape; `poster` unless said. |
 | `back` | `string` | A way back over the name, with this text; `onback` hears it, from this button and from Escape. Up to 200 characters. |
 
@@ -278,7 +282,7 @@ A state instead of content: nothing found, not connected, an error. Its children
 
 ## Icons
 
-`back`, `check`, `clock`, `cross`, `external`, `film`, `folder`, `gear`, `grid`, `info`, `link`, `list`, `next`, `people`, `pin`, `play`, `plus`, `refresh`, `search`, `trash`, `tv`, `warn`.
+`audio`, `back`, `check`, `clock`, `cross`, `external`, `film`, `folder`, `gear`, `grid`, `info`, `link`, `list`, `next`, `people`, `pin`, `play`, `plus`, `refresh`, `repeat`, `search`, `subs`, `trash`, `tv`, `warn`.
 
 ## Tones
 

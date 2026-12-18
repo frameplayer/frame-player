@@ -41,6 +41,12 @@
   const longText = (text: string | undefined) => !!text && (text.length > DETAIL_LETTERS || text.split('\n').length > DETAIL_LINES);
   let whole = $state(false);
 
+  /// A title's page with a `backdrop`: the picture's height, how far the poster reaches up into it, and the
+  /// sheet's padding it is drawn across (`.settings-body`: 4px over, 20px each side).
+  const HERO = { height: 300, overlap: 120, under: 16, top: 4, side: 20 } as const;
+  /// A backdrop that failed to load leaves the shade alone, over the sheet.
+  let backdropFailed = $state<string | null>(null);
+
   function press() {
     surface.fire(node, 'press');
     if (node.props.submit === true) surface.submit(node);
@@ -79,6 +85,7 @@
   <button
     class={words ? BUTTON[p.kind ?? 'normal'] : 'iconbtn'}
     class:pbutton={words !== ''}
+    class:pwatched={words !== '' && p.progress !== undefined}
     disabled={p.disabled || p.busy}
     aria-busy={p.busy}
     aria-label={p.label || undefined}
@@ -87,6 +94,7 @@
   >
     {#if p.busy}{@render ring(16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
     {#if words}<span class="pbutton-text">{words}</span>{/if}
+    {#if words && p.progress}<span class="pbutton-watched" style="width: {Math.max(2, p.progress * 100)}%"></span>{/if}
   </button>
 {:else if node.tag === 'fp-input'}
   <Field {node} {surface} />
@@ -137,6 +145,51 @@
   <Shelf {node} {surface} />
 {:else if node.tag === 'fp-grid' || node.tag === 'fp-list'}
   <Cards {node} {surface} />
+{:else if node.tag === 'fp-detail' && node.props.backdrop}
+  {@const p = node.props as TagProps<'fp-detail'>}
+  {@const backdrop = surface.pictureAt(p.backdrop)}
+  {@const posterW = p.shape === 'wide' ? 228 : 150}
+  <!-- The picture from edge to edge of the sheet, the name and the facts on its lower edge, the poster reaching
+       up into it; under it the description and what the page holds, beside the poster. -->
+  <article class="pdetail hero" style="--hero-h: {HERO.height}px; --hero-top: {HERO.top}px; --hero-side: {HERO.side}px">
+    <div class="pdetail-hero">
+      {#if backdrop && backdropFailed !== backdrop}
+        <img class="pdetail-backdrop" src={backdrop} alt="" draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (backdropFailed = backdrop)} />
+      {/if}
+      <span class="pdetail-shade"></span>
+      {#if p.back}
+        <button class="pback pback-over" onclick={() => surface.fire(node, 'back')}>
+          <Glyph name="back" size={16} /><span class="pbutton-text">{p.back}</span>
+        </button>
+      {/if}
+      <div class="pdetail-over" style="padding-left: {HERO.side + (p.image ? posterW + 24 : 0)}px">
+        <h2 class="phead pdetail-name">{p.title ?? ''}</h2>
+        {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
+        {#if p.facts?.length}<div class="pdetail-facts"><Parts line={p.facts} wrap /></div>{/if}
+      </div>
+    </div>
+    <div class="pdetail-head" style="margin-top: {HERO.under}px">
+      {#if p.image}
+        <span class="pdetail-poster" style="margin-top: -{HERO.overlap + HERO.under}px">
+          <Picture src={surface.pictureAt(p.image)} width={posterW} ratio={RATIO[p.shape ?? 'poster']} />
+        </span>
+      {/if}
+      <div class="pdetail-words pdetail-gap">
+        {#if p.text}
+          {@const cut = longText(p.text) && !whole}
+          <div class="pdetail-text">
+            <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
+            {#if longText(p.text)}
+              <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
+                {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
+              </button>
+            {/if}
+          </div>
+        {/if}
+        {@render children()}
+      </div>
+    </div>
+  </article>
 {:else if node.tag === 'fp-detail'}
   {@const p = node.props as TagProps<'fp-detail'>}
   <article class="pdetail">
@@ -348,6 +401,117 @@
     color: var(--fg3);
     font-size: 13px;
     line-height: 18px;
+  }
+
+  /* A page with a backdrop. The picture is drawn across the sheet's padding, to its edges. */
+  .pdetail.hero {
+    gap: 0;
+  }
+
+  .pdetail-hero {
+    position: relative;
+    height: var(--hero-h);
+    margin: calc(-1 * var(--hero-top)) calc(-1 * var(--hero-side)) 0;
+    overflow: hidden;
+  }
+
+  .pdetail-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 30%;
+  }
+
+  /* Into the sheet at the bottom, so that the picture has no edge, and dark enough there for the name. */
+  .pdetail-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0.35) 58%, var(--sheet) 100%);
+  }
+
+  .pback-over {
+    position: absolute;
+    top: 14px;
+    left: var(--hero-side);
+    height: 34px;
+    margin: 0;
+    padding: 0 14px 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 17px;
+    background: rgba(18, 18, 22, 0.5);
+    backdrop-filter: blur(12px);
+    color: #fff;
+  }
+
+  .pdetail-over {
+    position: absolute;
+    right: var(--hero-side);
+    bottom: 16px;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* The picture's height is fixed: a name or a second name past its room is cut, not drawn over the top. */
+  .pdetail-name {
+    display: -webkit-box;
+    max-height: 120px;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+    color: #fff;
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 40px;
+    letter-spacing: -0.5px;
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+  }
+
+  .pdetail-over .pdetail-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pdetail-facts {
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* Over the picture's lower edge: lifted off it by a short shadow (a long one is drawn as a dark block under it). */
+  .pdetail-poster {
+    position: relative;
+    flex: none;
+    border-radius: var(--r1);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  }
+
+  .pdetail-gap {
+    gap: 16px;
+  }
+
+  .pdetail-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .pwatched {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .pbutton-watched {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.85);
+    pointer-events: none;
   }
 
   .pform-error {

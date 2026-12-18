@@ -149,6 +149,7 @@ export const SCHEMA = {
    "icon": {
     "type": "enum",
     "of": [
+     "audio",
      "back",
      "check",
      "clock",
@@ -167,7 +168,9 @@ export const SCHEMA = {
      "play",
      "plus",
      "refresh",
+     "repeat",
      "search",
+     "subs",
      "trash",
      "tv",
      "warn"
@@ -194,6 +197,12 @@ export const SCHEMA = {
    "submit": {
     "type": "bool",
     "doc": "Sends the form it stands in."
+   },
+   "progress": {
+    "type": "number",
+    "min": 0,
+    "max": 1,
+    "doc": "How far what it goes on with was watched, from 0 to 1: a thin line along its bottom edge (a button that resumes)."
    }
   },
   "events": {
@@ -324,6 +333,41 @@ export const SCHEMA = {
    "disabled": {
     "type": "bool",
     "doc": "Cannot be changed."
+   },
+   "compact": {
+    "type": "bool",
+    "doc": "A small rounded button as wide as its value (200 px at the most) that unfolds the choices, however few; the label is for screen readers alone. For a choice that stands beside buttons: a film’s sound or subtitles."
+   },
+   "icon": {
+    "type": "enum",
+    "of": [
+     "audio",
+     "back",
+     "check",
+     "clock",
+     "cross",
+     "external",
+     "film",
+     "folder",
+     "gear",
+     "grid",
+     "info",
+     "link",
+     "list",
+     "next",
+     "people",
+     "pin",
+     "play",
+     "plus",
+     "refresh",
+     "repeat",
+     "search",
+     "subs",
+     "trash",
+     "tv",
+     "warn"
+    ],
+    "doc": "An icon of the player before the value, when `compact`."
    }
   },
   "events": {
@@ -744,6 +788,10 @@ export const SCHEMA = {
     "type": "image",
     "doc": "The picture at the left."
    },
+   "backdrop": {
+    "type": "image",
+    "doc": "A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9."
+   },
    "shape": {
     "type": "enum",
     "of": [
@@ -821,6 +869,7 @@ export const SCHEMA = {
    "icon": {
     "type": "enum",
     "of": [
+     "audio",
      "back",
      "check",
      "clock",
@@ -839,7 +888,9 @@ export const SCHEMA = {
      "play",
      "plus",
      "refresh",
+     "repeat",
      "search",
+     "subs",
      "trash",
      "tv",
      "warn"

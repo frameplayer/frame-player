@@ -32,8 +32,8 @@ export const LIMITS = {
 
 /** The player's line icons a plugin may name. */
 export const ICONS = [
-  'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'info', 'link', 'list',
-  'next', 'people', 'pin', 'play', 'plus', 'refresh', 'search', 'trash', 'tv', 'warn',
+  'audio', 'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'info', 'link', 'list',
+  'next', 'people', 'pin', 'play', 'plus', 'refresh', 'repeat', 'search', 'subs', 'trash', 'tv', 'warn',
 ] as const;
 
 /** How a picture is cut: 2:3, 16:9, 1:1. */
@@ -181,6 +181,7 @@ export const SCHEMA = {
       disabled: { type: 'bool', doc: 'Cannot be pressed.' },
       busy: { type: 'bool', doc: 'What it started is running: a spinner, and no second press.' },
       submit: { type: 'bool', doc: 'Sends the form it stands in.' },
+      progress: { type: 'number', min: 0, max: 1, doc: 'How far what it goes on with was watched, from 0 to 1: a thin line along its bottom edge (a button that resumes).' },
     },
     events: { press: PRESS },
     children: 'text',
@@ -216,6 +217,8 @@ export const SCHEMA = {
       label: { ...label, required: true, doc: 'What is being chosen.' },
       hidelabel: { type: 'bool', doc: 'The label is for screen readers alone.' },
       disabled: { type: 'bool', doc: 'Cannot be changed.' },
+      compact: { type: 'bool', doc: 'A small rounded button as wide as its value (200 px at the most) that unfolds the choices, however few; the label is for screen readers alone. For a choice that stands beside buttons: a film’s sound or subtitles.' },
+      icon: { type: 'enum', of: ICONS, doc: 'An icon of the player before the value, when `compact`.' },
     },
     events: { change: { doc: 'Another value was chosen.', fields: { value: 'string' } } },
     children: 'none',
@@ -346,6 +349,7 @@ export const SCHEMA = {
       facts: { type: 'strings', max: 12, each: 80, doc: 'The year, the length, the genres: one line, divided by dots.' },
       text: { type: 'string', max: 4000, doc: 'The description. A long one is cut to five lines, with a button to read the rest.' },
       image: { type: 'image', doc: 'The picture at the left.' },
+      backdrop: { type: 'image', doc: 'A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9.' },
       shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },
       back: { ...label, doc: 'A way back over the name, with this text; `onback` hears it, from this button and from Escape.' },
     },
