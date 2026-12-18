@@ -155,12 +155,18 @@ jobs:
       - name: The kit's `latest` while there is no stable version
         env:
           VERSION: ${{ steps.wanted.outputs.version }}
+          # The .npmrc the step above writes for a first version names it.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           kit=@frameplayer/plugin
           if [[ "$VERSION" != *-* ]]; then echo "$VERSION is stable: published to latest"; exit 0; fi
-          stable=$(npm view "$kit" versions --json | jq -r '[.] | flatten | map(select(contains("-") | not)) | last // empty')
+          versions=$(npm view "$kit" versions --json | jq -r '[.] | flatten | .[]')
+          stable=$(grep -v -- - <<< "$versions" | tail -1 || true)
           if [ -n "$stable" ]; then echo "$kit has a stable version ($stable): latest is left alone"; exit 0; fi
+          # An older run started again: npm's list may lack a version published a moment ago, never an older one.
+          newest=$(printf '%s\n' "$versions" "$VERSION" | sort -V | tail -1)
+          if [ "$newest" != "$VERSION" ]; then echo "$kit@$newest is newer than $VERSION: latest is left alone"; exit 0; fi
           if [ "$(npm view "$kit" dist-tags.latest)" = "$VERSION" ]; then echo "latest is $VERSION already"; exit 0; fi
           # A version published a moment ago may not be there for the tag yet.
           for wait in 10 20 40 0; do
