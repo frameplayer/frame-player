@@ -1836,6 +1836,7 @@ export const ru = {
   'plugin.dev_ask_warn': 'Плагин сразу включится, без проверки файлов. Соглашайтесь, только если это ваш плагин.',
   'plugin.dev_ask_run': 'Запустить',
   'plugin.dev_failed': 'Плагин {id} не запущен из папки разработчика: {error}',
+  'plugin.card_play': 'Воспроизвести',
   'plugin.running': 'Работает',
   'plugin.dev': 'Разработка',
   'plugin.author': 'Автор: {author}',
