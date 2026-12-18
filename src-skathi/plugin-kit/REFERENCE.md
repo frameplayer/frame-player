@@ -233,7 +233,7 @@ A film, a series, an episode. In a shelf or a grid it is a picture over two line
 | `badge` | `string` | A few letters over the picture’s corner. Up to 24 characters. |
 | `corner` | `string` | A value over the picture’s other top corner, opposite `badge`: a rating. Say it here or in `marks`, not in both: the corner is where ratings are compared across a grid or a list, so a rating goes here and `marks` keep the other facts. One line, up to 12 characters. |
 | `cornertone` | a tone | The colour of `corner`, by meaning; `normal` unless said. |
-| `marks` | `readonly Mark[]` | A few short facts, `{ text, tone, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `glyph` a line drawing before the text in its colour (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what it stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. Up to 4, 24 characters each, one line. |
+| `marks` | `readonly Mark[]` | A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a line drawing of your own in its place (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. Up to 4, 24 characters each, one line. |
 | `progress` | `number` | How much was watched, as a line under the picture (in a list, under the words). 0 to 1. |
 | `watched` | `boolean` | A tick over the picture: seen to the end. |
 | `disabled` | `boolean` | Cannot be opened. |
@@ -248,14 +248,18 @@ The page of one title: the poster, the name, what is known of it. Its children s
 |---|---|---|
 | `title` * | `string` | The name. Up to 300 characters. |
 | `subtitle` | `string` | A second name, the original one. Up to 300 characters. |
-| `facts` | `readonly string[]` | The year, the length, the genres: one line, divided by dots. Up to 12, 80 characters each. |
+| `facts` | `readonly Fact[]` | The year, the length, the genres: one line, divided by dots. A text alone, or a `Mark` as a card’s: `{ text: '7.7', icon: 'star', label: 'Rating' }`, `{ text: '95%', tone: 'ok' }`. A player from before marks leaves them out and shows the texts. Up to 12, 80 characters each. |
 | `text` | `string` | The description. A long one is cut to five lines, with a button to read the rest. Up to 4000 characters. |
 | `image` | `string` | The picture at the left. An address on a host of the manifest. |
+| `progress` | `number` | How much was watched, from 0 to 1: a line along the bottom edge of `image`. Nothing without an `image`. 0 to 1. |
+| `watched` | `boolean` | A tick over `image`, as a card’s: seen to the end. The line of `progress` is not drawn then. |
+| `actions` | `readonly Action[]` | What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page. Up to 5, 80 characters each. |
 | `backdrop` | `string` | A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9. An address on a host of the manifest. |
 | `shape` | `'poster' \| 'wide' \| 'square'` | Its shape; `poster` unless said. |
 | `back` | `string` | A way back over the name, with this text; `onback` hears it, from this button and from Escape. Up to 200 characters. |
 
 - `onback`: The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.
+- `onaction` (`{ id: string }`): One of `actions` was pressed.
 
 ## `<fp-form>`
 
@@ -282,7 +286,11 @@ A state instead of content: nothing found, not connected, an error. Its children
 
 ## Icons
 
-`audio`, `back`, `check`, `clock`, `cross`, `external`, `film`, `folder`, `gear`, `grid`, `info`, `link`, `list`, `next`, `people`, `pin`, `play`, `plus`, `refresh`, `repeat`, `search`, `subs`, `trash`, `tv`, `warn`.
+`audio`, `back`, `check`, `clock`, `cross`, `external`, `film`, `folder`, `gear`, `grid`, `heart`, `info`, `link`, `list`, `next`, `people`, `pin`, `play`, `plus`, `refresh`, `repeat`, `search`, `star`, `subs`, `trash`, `tv`, `warn`.
+
+Each is drawn in the colour of the text beside it. `star` is filled, and yellow in a `Mark` that has no `tone`; as an
+action `star` and `heart` are outlined, and filled when `on`. Emoji in a text are drawn in one colour, the text’s, so a
+colour emoji comes out as a plain shape: use `icon`, or `glyph` with a drawing of your own.
 
 ## Tones
 

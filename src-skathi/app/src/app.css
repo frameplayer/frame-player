@@ -88,6 +88,8 @@
   --warn: #f1de7c;
   --error: #ff9a9a;
   --error-rgb: 255, 154, 154;
+  /* A rating's star that has no tone of its own: a thing viewers know by this colour, not a state. */
+  --star: #f5c542;
   /* Who is in a room: the circle behind a letter (white on each is 4.7:1 or more). */
   --who-1: #6554c4;
   --who-2: #1f756a;

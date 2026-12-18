@@ -271,12 +271,12 @@ test('the archive: a list that was asked for before a film was kept does not und
   await until(() => count(s) === 60);
   s.fire(s.find('fp-card'), 'press');
   await until(() => s.find('fp-detail'));
-  const keep = () => s.find('fp-button', (b) => b.props.kind !== 'primary');
-  s.fire(keep(), 'press');
-  await until(() => keep().props.icon === 'check');
+  const keep = () => s.find('fp-detail').props.actions[0];
+  s.fire(s.find('fp-detail'), 'action', { id: keep().id });
+  await until(() => keep().on);
   old.go();
   await new Promise((done) => setTimeout(done, 50));
-  assert.equal(keep().props.icon, 'check');
+  assert.equal(keep().on, true);
 });
 
 test('a range that ends before it begins is refused, and the server goes on', async () => {
@@ -315,8 +315,8 @@ test('the archive: a film that was kept shows it, though the list did not come a
   await until(() => count(s) === 60);
   s.fire(s.find('fp-card'), 'press');
   await until(() => s.find('fp-detail'));
-  const keep = () => s.find('fp-button', (b) => b.props.kind !== 'primary');
-  s.fire(keep(), 'press');
-  await until(() => lists === 2 && !keep().props.busy);
-  assert.equal(keep().props.icon, 'check');
+  const keep = () => s.find('fp-detail').props.actions[0];
+  s.fire(s.find('fp-detail'), 'action', { id: keep().id });
+  await until(() => lists === 2 && !keep().busy);
+  assert.equal(keep().on, true);
 });

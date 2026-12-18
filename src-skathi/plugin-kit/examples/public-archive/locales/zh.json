@@ -19,8 +19,6 @@
   "again": "重试",
   "back": "档案馆",
   "play": "播放",
-  "to_list": "加入我的列表",
-  "in_list": "已在我的列表中",
   "kept": "《{title}》已加入您的列表",
   "let_go": "《{title}》已从您的列表中移除",
   "list_empty": "这里还没有内容",
