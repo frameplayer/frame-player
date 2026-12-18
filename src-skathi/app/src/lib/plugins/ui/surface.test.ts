@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end'];
+const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner', 'fp-progress', 'play'];
 const text = (s: string) => {
   const out = [s.length];
   for (let i = 0; i < s.length; i += 2) out.push((s.charCodeAt(i) | ((i + 1 < s.length ? s.charCodeAt(i + 1) : 0) << 16)) >>> 0);
@@ -235,6 +235,41 @@ describe('the way back', () => {
     expect(surface.back()).toBe(false);
   });
 
+  it('is sent at every press of the button in the head, which is told its words', () => {
+    const pages: unknown[] = [];
+    const turned = vi.fn();
+    const { surface, sent, apply } = made({ headed: true, onpage: (p) => pages.push([p.shape, p.back]), onturn: turned });
+    apply(list(2, 'a'));
+    apply(detail(4, 'Season'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    expect(surface.back(true) && surface.back(true)).toBe(true);
+    expect(surface.back()).toBe(false);
+    expect(sent.map((e) => e.e)).toEqual(['back', 'back']);
+    // The press led to another title, in the same tag; what its answer adds to the name does not.
+    apply(str(4, 'title', 'Series'));
+    apply(str(4, 'title', 'Series (1998)'));
+    expect(turned).toHaveBeenCalledTimes(2);
+    apply(op(OP.remove, 4), op(OP.remove, 2));
+    expect(surface.back(true)).toBe(false);
+    expect(pages).toEqual([['wide', ''], ['wide', 'Back'], ['wide', 'Back'], ['wide', 'Back'], ['empty', '']]);
+  });
+
+  it('takes a title drawn again after a spinner for the same page, and one opened from a list for another', () => {
+    const turned = vi.fn();
+    const { apply } = made({ headed: true, onturn: turned });
+    apply(detail(2, 'River'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    apply(op(OP.remove, 2), el(3, 'fp-spinner'));
+    apply(op(OP.remove, 3), detail(4, 'River'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    apply(op(OP.remove, 4), el(8, 'fp-progress'));
+    apply(op(OP.remove, 8), detail(9, 'River'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    apply(op(OP.remove, 9), list(10, 'a'));
+    apply(op(OP.remove, 10), detail(12, 'River'));
+    expect(turned).toHaveBeenCalledTimes(2);
+  });
+
   it('leads to the card that was pressed, by Escape or by the button, and not after the viewer’s own hand', () => {
     vi.useFakeTimers();
     const win = new EventTarget();
@@ -271,6 +306,31 @@ describe('the way back', () => {
     win.dispatchEvent(new Event('wheel'));
     expect(home()).toBe(null);
     vi.useRealTimers();
+  });
+
+  it('does not lead to a card pressed before another’s play button opened the page', () => {
+    const { surface, sent, apply } = made();
+    apply(list(2, 'a', 'b'), op(OP.listen, 4, 'play', 1));
+    surface.open(surface.tree.node(3)!, 0, PLACE);
+    expect(surface.fire(surface.tree.node(4)!, 'play')).toBe(true);
+    expect(sent.map((e) => e.e)).toEqual(['press', 'play']);
+    apply(op(OP.remove, 2), detail(5, 'B'));
+    surface.back();
+    apply(op(OP.remove, 5), list(6, 'a', 'b'));
+    expect(surface.returning).toBe(null);
+  });
+
+  it('is not taken after an action of a title’s page, which is the viewer’s own doing', () => {
+    const { surface, sent, apply } = made();
+    apply(list(2, 'a'));
+    surface.open(surface.tree.node(3)!, 0, PLACE);
+    const actions = [{ id: 'like', icon: 'heart', label: 'Favorite' }];
+    apply(op(OP.remove, 2), detail(4, 'A'), [...op(OP.prop, 4, 'actions', VALUE.json), ...text(JSON.stringify(actions))], op(OP.listen, 4, 'action', 1));
+    surface.back();
+    expect(surface.fire(surface.tree.node(4)!, 'action', { id: 'like' })).toBe(true);
+    expect(sent.at(-1)).toMatchObject({ n: 4, e: 'action', v: { id: 'like' } });
+    apply(op(OP.remove, 4), list(5, 'a'));
+    expect(surface.returning).toBe(null);
   });
 
   it('gives the keyboard to the card, and takes it from nobody', () => {

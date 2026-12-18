@@ -49,6 +49,8 @@ export interface TestSurface {
   type(node: TestNode | Tag, text: string, match?: Match): Promise<void>;
   /** Chooses in an `fp-select` or `fp-tabs`. Throws for a value that is not among its choices. */
   choose(node: TestNode | Tag, value: string, match?: Match): Promise<void>;
+  /** Presses one of the `actions` of an `fp-detail` by its `id`. Throws for one that is not there, disabled or busy. */
+  action(node: TestNode | Tag, id: string, match?: Match): Promise<void>;
   /** Turns an `fp-switch` on or off; the other way round without `checked`. */
   toggle(node: TestNode | Tag, checked?: boolean, match?: Match): Promise<void>;
   /** Sends a form with its fields' values, or Enter in an `fp-input` outside one. */

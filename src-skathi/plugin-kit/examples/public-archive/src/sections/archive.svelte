@@ -112,12 +112,13 @@
     facts={[String(open.year), open.genre, t('minutes', { minutes: open.minutes })]}
     text={open.about}
     image={ARCHIVE + open.art}
+    actions={[{ id: 'keep', icon: isKept ? 'check' : 'plus', label: t('my_list'), on: !!isKept, busy: keeping }]}
+    onaction={keep}
     back={t('back')}
     onback={() => (open = null)}
   >
     <fp-row gap="s">
       <fp-button kind="primary" icon="play" onpress={() => player.open(play(open))}>{t('play')}</fp-button>
-      <fp-button icon={isKept ? 'check' : 'plus'} busy={keeping} onpress={keep}>{isKept ? t('in_list') : t('to_list')}</fp-button>
     </fp-row>
     <fp-divider />
     <fp-text tone="faint" size="s">{t('rights')}</fp-text>

@@ -6,8 +6,8 @@ import { flushSync, untrack } from 'svelte';
 import { atNextHand } from './scroller';
 import { UiTree, type Dropped, type UiNode } from './tree.svelte';
 import { readBatch, WireError, type WireFault } from './wire';
-import { detailWithBack, WayBack, type Place, type Return } from './way-back';
-import { needsWidth } from './width';
+import { detailIn, detailWithBack, turnedTo, WayBack, type Detail, type Place, type Return } from './way-back';
+import { shapeOf, type PageShape } from './width';
 
 /** What the page posts to the isolate. `r` goes with a change of a value the viewer owns (`wire.ts`). */
 export interface SurfaceEvent {
@@ -28,8 +28,21 @@ export interface SurfaceOptions {
   pictureAt?: (url: string) => string | null;
   /** The surface stopped: its stream was broken or over a limit. Nothing more is drawn or sent. */
   onstop?: (fault: WireFault, detail: string) => void;
-  /** What is drawn came to need the catalog's width, or no longer does (`needsWidth`). */
-  onwidth?: (wide: boolean) => void;
+  /** The sheet's head around it draws the way back (`PageSeen.back`), so the page does not. */
+  headed?: boolean;
+  /** What is drawn became another page, or the way back on it changed. */
+  onpage?: (page: PageSeen) => void;
+  /** Another title's page came in place of what stood: it is read from its top. */
+  onturn?: () => void;
+}
+
+/** What the sheet around a surface has to know of the page on it. */
+export interface PageSeen {
+  shape: PageShape;
+  /** Another one for another page, as far as it can be told. */
+  key: string;
+  /** The text of the way back, as `back()` takes it; empty without one. */
+  back: string;
 }
 
 /** What may wait to be drawn: more arrives only from a plugin that writes faster than a page can show. */
@@ -43,6 +56,7 @@ const TEXT_FIELD = 'input, textarea, [contenteditable="true"]';
 export class Surface {
   readonly id: number;
   readonly plugin: { id: string; name: string };
+  readonly headed: boolean;
   readonly tree: UiTree;
   stopped = $state.raw<{ fault: WireFault; detail: string } | null>(null);
   /** The element everything is drawn in, for the keyboard's place (`#keepFocus`). */
@@ -68,12 +82,16 @@ export class Surface {
   #resumeAt = 0;
   #waiting = 0;
   #ended = false;
-  #wide: boolean | null = null;
+  #page: PageSeen | null = null;
+  #detail: Detail | null = null;
+  /** The viewer did something since the last page came. */
+  #touched = false;
   readonly #options: SurfaceOptions;
 
   constructor(id: number, options: SurfaceOptions) {
     this.id = id;
     this.plugin = options.plugin;
+    this.headed = options.headed === true;
     this.#options = options;
     this.tree = new UiTree(options.allowedImage, (node, value, revision) => {
       const event = node.tag === 'fp-input' ? 'input' : 'change';
@@ -134,13 +152,26 @@ export class Surface {
     const back = this.#way.arrived(this.tree.root);
     if (back) this.returning = back;
     else if (due && !this.#way.due) this.#forgetReturn();
-    const wide = needsWidth(this.tree.root);
-    if (wide !== this.#wide) {
-      this.#wide = wide;
-      this.#options.onwidth?.(wide);
-    }
+    this.#tellPage();
     const took = performance.now() - started;
     if (took > LONG_MS) this.#resumeAt = performance.now() + took * 2;
+  }
+
+  #tellPage(): void {
+    const { root } = this.tree;
+    const detail = detailIn(root);
+    const back = detailWithBack(root)?.held('back');
+    const key = `${root.kids.map((kid) => kid.id).join(' ')}/${detail ? `${detail.id} ${String(detail.title)}` : ''}`;
+    const page: PageSeen = { shape: shapeOf(root), key, back: typeof back === 'string' ? back : '' };
+    const was = this.#page;
+    if (!was || was.shape !== page.shape || was.key !== page.key || was.back !== page.back) this.#options.onpage?.((this.#page = page));
+    const turned = turnedTo(this.#detail, detail, this.#touched);
+    // A spinner, or a word beside it, between two drawings of one page is not another page: the title's page before it
+    // is still the last.
+    if (detail || (page.shape !== 'empty' && page.shape !== 'words')) this.#detail = detail;
+    if (!turned) return;
+    this.#touched = false;
+    this.#options.onturn?.();
   }
 
   moved(): void {
@@ -164,8 +195,9 @@ export class Surface {
 
   #post(node: UiNode, event: string, fields: Record<string, unknown>, revision?: number): boolean {
     if (this.#ended || !node.live || !node.listens.has(event)) return false;
-    // A list's own word that its end is near is nobody's doing, and a card's press is `open`'s.
-    if (event !== 'end' && node.tag !== 'fp-card') this.#acted(node, event);
+    if (event !== 'end') this.#touched = true;
+    // A list's own word that its end is near is nobody's doing, and a card's press is `open`'s: its play button is not.
+    if (event !== 'end' && !(node.tag === 'fp-card' && event === 'press')) this.#acted(node, event);
     this.#options.post({ t: 'ev', s: this.id, n: node.id, e: event, v: fields, ...(revision === undefined ? {} : { r: revision }) });
     return true;
   }
@@ -186,13 +218,13 @@ export class Surface {
   }
 
   /**
-   * Escape: the way back of the innermost detail page, as its button does it. False when there is none, or when
-   * that page was sent `back` already and stands there as it did: the plugin did not react, and the next
-   * Escape is the player's own again.
+   * Escape, or the button in the sheet's head (`pressed`): the way back of the innermost detail page. False when
+   * there is none, or when that page was sent `back` already and stands there as it did: the plugin did not react,
+   * and the next Escape is the player's own again. The button has nothing else to do, and sends every press.
    */
-  back(): boolean {
+  back(pressed = false): boolean {
     const detail = this.#ended ? null : detailWithBack(this.tree.root);
-    return !!detail && !this.#way.asked(detail) && this.fire(detail, 'back');
+    return !!detail && (pressed || !this.#way.asked(detail)) && this.fire(detail, 'back');
   }
 
   #acted(node: UiNode, event: string): void {
