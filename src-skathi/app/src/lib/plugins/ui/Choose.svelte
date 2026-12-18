@@ -140,6 +140,9 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    // A choice with the keyboard takes its own two keys. The unfolded list stands at the document's root, where
+    // the surface does not keep them from the player (`SurfaceView`): Space was its pause.
+    if (e.key === ' ' || e.key === 'Enter') return e.stopPropagation();
     if (e.key === 'Escape' && open) {
       fold();
     } else {
