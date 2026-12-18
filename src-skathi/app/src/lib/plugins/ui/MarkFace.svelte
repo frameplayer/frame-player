@@ -11,6 +11,8 @@
 
 <span
   class="pmark"
+  class:drawn={!!(mark.glyph || mark.icon)}
+  class:wide={!!mark.glyph && mark.wide}
   class:yellow={yellowStar(mark)}
   style="color: {inkOf(mark.tone, plain)}"
   data-tip={mark.label}
@@ -23,18 +25,31 @@
 
 <style>
   .pmark {
+    position: relative;
+    display: inline-block;
     font-weight: 500;
+  }
+
+  /* The drawing's room is kept by the padding and it stands outside the line: in it, by `vertical-align` or as a
+     flex item, Skathi took the line's height or baseline from it and drew the mark over its neighbours. */
+  .pmark.drawn {
+    padding-left: 18px;
+  }
+
+  .pmark.drawn.wide {
+    padding-left: 25.5px;
   }
 
   /* Whose rating it is, drawn in the rating's colour just before it: as a glyph of the player's (24 by 24, its
      stroke), or half as wide again for a plaque (`wide`, 36 by 24), at the same height. */
   .pmark-glyph,
   .pmark > :global(.glyph) {
-    display: inline-block;
+    position: absolute;
+    left: 0;
+    top: 50%;
     width: 15px;
     height: 15px;
-    margin-right: 3px;
-    vertical-align: -3px;
+    margin-top: -7.5px;
   }
 
   .pmark-glyph.wide {

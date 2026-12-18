@@ -173,11 +173,13 @@
   <article class="pdetail hero" style="--hero-h: {HERO.height}px; --hero-top: {HERO.top}px; --hero-side: {HERO.side}px">
     {@render wayBack(p.back)}
     <div class="pdetail-hero">
-      {#if backdrop && backdropFailed !== backdrop}
-        <img class="pdetail-backdrop" src={backdrop} alt="" draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (backdropFailed = backdrop)} />
-      {/if}
-      <span class="pdetail-shade"></span>
-      <div class="pdetail-over" style="padding-left: {HERO.side + (p.image ? posterW + 24 : 0)}px">
+      <div class="pdetail-art">
+        {#if backdrop && backdropFailed !== backdrop}
+          <img class="pdetail-backdrop" src={backdrop} alt="" draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (backdropFailed = backdrop)} />
+        {/if}
+        <span class="pdetail-shade"></span>
+      </div>
+      <div class="pdetail-over" style="padding-left: {HERO.side + (p.image ? posterW + 20 : 0)}px">
         {@render titleLine(p, true)}
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
         {#if p.facts?.length}<div class="pdetail-facts"><Facts facts={p.facts} /></div>{/if}
@@ -452,7 +454,7 @@
 
   /* 34px buttons on the middle of a first line 28 high, and 40 over a backdrop. */
   .pdetail-line > :global(.tacts) {
-    margin: -3px 0;
+    margin: -3px 0 0;
   }
 
   .pdetail-line.over > :global(.tacts) {
@@ -486,6 +488,15 @@
     overflow: hidden;
   }
 
+  /* The picture goes into the sheet at its bottom, so that it has no edge. By a mask on the box: the sheet's own
+     colour laid over it was an edge, since the sheet is see-through, and Skathi masks no `<img>`. */
+  .pdetail-art {
+    position: absolute;
+    inset: 0;
+    -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+  }
+
   .pdetail-backdrop {
     position: absolute;
     inset: 0;
@@ -495,11 +506,11 @@
     object-position: center 30%;
   }
 
-  /* Into the sheet at the bottom, so that the picture has no edge, and dark enough there for the name. */
+  /* Dark enough under the name. */
   .pdetail-shade {
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0.35) 58%, var(--sheet) 100%);
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0.45) 58%, rgba(0, 0, 0, 0.6) 100%);
   }
 
   .pdetail-over {
@@ -531,6 +542,8 @@
   .pdetail-poster {
     position: relative;
     flex: none;
+    /* Its own height, not that of the words beside it, or its shadow is drawn around an empty column. */
+    align-self: flex-start;
     border-radius: var(--r1);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   }
