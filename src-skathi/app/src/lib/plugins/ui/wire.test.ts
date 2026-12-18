@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import form from './recorded/form.json';
 import library from './recorded/library.json';
-import { LIMITS } from './schema';
+import { GLYPH, LIMITS } from './schema';
 import { UiTree, type UiNode } from './tree.svelte';
 import { OP, readBatch, ROOT_ID, VALUE, WIRE_MAGIC, WIRE_VERSION, WireError } from './wire';
 
@@ -149,7 +149,7 @@ describe('a hostile stream', () => {
     t.text(1000, long, 2, 0);
     expect(() => t.text(1001, 'x', 2, 0)).toThrow(WireError);
 
-    for (const [tag, prop, value] of [['fp-detail', 'text', long], ['fp-input', 'value', long], ['fp-select', 'choices', [{ value: 'a', label: 'b'.repeat(99) }]]] as const) {
+    for (const [tag, prop, value] of [['fp-detail', 'text', long], ['fp-card', 'marks', [{ text: '7', glyph: `M${'0'.repeat(GLYPH.max - 1)}`, label: 'IMDb' }]], ['fp-input', 'value', long], ['fp-select', 'choices', [{ value: 'a', label: 'b'.repeat(99) }]]] as const) {
       const s = tree();
       let id = 1;
       const fill = () => {
@@ -159,7 +159,7 @@ describe('a hostile stream', () => {
       };
       fill();
       const one = s.node(2)!.units;
-      expect(one).toBe(tag === 'fp-select' ? 100 : tag === 'fp-detail' ? 4000 : 4096);
+      expect(one).toBe(tag === 'fp-select' ? 100 : tag === 'fp-detail' ? 4000 : tag === 'fp-card' ? 1 + GLYPH.max + 4 : 4096);
       expect(s.node(4)!.units).toBe(0);
       s.remove(2);
       s.remove(3);

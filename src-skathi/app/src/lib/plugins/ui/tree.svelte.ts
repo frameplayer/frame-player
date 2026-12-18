@@ -183,7 +183,11 @@ function unitsOf(value: PropValue | undefined): number {
   if (typeof value === 'string') return value.length;
   if (!Array.isArray(value)) return 0;
   let sum = 0;
-  for (const entry of value) sum += typeof entry === 'string' ? entry.length : 'text' in entry ? entry.text.length : entry.value.length + entry.label.length;
+  for (const entry of value) {
+    if (typeof entry === 'string') sum += entry.length;
+    else if ('text' in entry) sum += entry.text.length + (entry.glyph?.length ?? 0) + (entry.label?.length ?? 0);
+    else sum += entry.value.length + entry.label.length;
+  }
   return sum;
 }
 
