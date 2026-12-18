@@ -13,7 +13,7 @@ const KIT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const USAGE = `fp-plugin <command> [folder]
 
-  create     a new plugin in <folder>: the files, and the kit installed (bun create @frameplayer/plugin does the same)
+  create     a new plugin, asked about in the terminal: the files, and the kit installed (bun create @frameplayer/plugin does the same)
   build      builds the plugin into <folder>/dist/plugin, which the player can be pointed at
   dev        the same, and again at every change; hosts like localhost are allowed. A player with
              developer mode on (Settings → Plugins) runs it and loads each build by itself

@@ -1,29 +1,51 @@
 // `fp-plugin create`, and `bun create @frameplayer/plugin`: a new plugin from `template/`, the kit as its
 // dependency, installed.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { API, checkManifest } from './manifest.mjs';
 
 const KIT = dirname(dirname(fileURLToPath(import.meta.url)));
 const TEMPLATE = join(KIT, 'template');
-/** As `lib/manifest.mjs` holds a plugin's id. */
-const ID = /^[a-z0-9](?:[a-z0-9]|[.-](?=[a-z0-9])){1,62}[a-z0-9]$/;
 /** A file npm leaves out of every package under its own name: it travels as `gitignore`. */
 const RENAMED = { gitignore: '.gitignore' };
+/** What a plugin's repository is called before its own name (docs/publishing.md), and the GitHub topic it carries. */
+const PREFIX = 'frameplayer-plugin-';
+const TOPIC = 'frameplayer2-plugin';
+/** The host of the template's sample, which answers nobody: what stands there until the author names theirs. */
+const SAMPLE_HOST = 'archive.example.com';
 
-export const USAGE = `bun create @frameplayer/plugin <folder> [--id <id>] [--name <name>] [--no-install] [--yes]
+export const USAGE = `bun create @frameplayer/plugin [folder] [options]
 
-  --id <id>       the plugin's id, which never changes: example.my-plugin (asked when not given)
-  --name <name>   its name, as a viewer reads it (asked when not given)
-  --no-install    write the files and install nothing
-  --yes, -y       ask nothing: what is not given is made from the folder's name
+In a terminal it asks for what is not given, shows it all and writes nothing before you agree.
+A folder is best named as its repository will be: ${PREFIX}my-archive.
+
+  --name <name>          its name, as a viewer reads it
+  --author <author>      who makes it, as a viewer reads it
+  --id <id>              the plugin's id, which never changes: your-name.my-archive
+  --description <text>   one sentence about it
+  --host <host>          the host its films come from: api.example.com
+  --no-install           write the files and install nothing
+  --yes, -y              ask nothing: what is not given is made from the folder's name
 `;
 
-const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'plugin';
+const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
 const title = (text) => text.replace(/[-_.]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 60) || 'My plugin';
+/** A folder's own name, without what says that it is a plugin of the player's: `frameplayer-plugin-archive` is `archive`. */
+const ownName = (base) => base.replace(/^frame-?player2?-plugin-(?=.)/i, '');
+/** The id offered: the author's part, then the plugin's. A name in another script gives no letters for it. */
+const idOf = (author, own) => `${slug(author ?? '').slice(0, 30).replace(/-+$/, '') || 'example'}.${slug(own).slice(0, 32).replace(/-+$/, '') || 'plugin'}`;
+
+/** What is wrong with one field of a new plugin, as the kit's own check of `plugin.json` says it; null when nothing is. */
+export function problemOf(field, value) {
+  const manifest = { id: 'example.plugin', name: 'x', version: '0.1.0', api: API, permissions: [] };
+  if (field === 'host') Object.assign(manifest, { hosts: [value], permissions: [{ name: 'net' }] });
+  else manifest[field] = value;
+  return checkManifest(manifest).errors[0] ?? null;
+}
 
 function files(dir, at = '') {
   return readdirSync(join(dir, at), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(dir, join(at, e.name)) : [join(at, e.name)]));
@@ -33,18 +55,41 @@ function files(dir, at = '') {
 export const kitVersion = () => JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8')).version;
 
 /**
- * Writes a new plugin into `dir`, which is not there or is empty. `id` and `name` as given; `kit`, the range of
- * `@frameplayer/plugin` it depends on. Gives the files written, relative to `dir`.
+ * What the new plugin is, from what was given and the folder's name. `author` and `description` stay
+ * undefined when nobody gave them: the template then has no author, and its own sentence in every language.
  */
-export function scaffold(dir, { id, name, kit = `^${kitVersion()}` }) {
-  if (!ID.test(id)) throw new Error(`"${id}" is not an id: 3 to 64 lower-case letters and digits, with single dots and hyphens between them`);
-  if (existsSync(dir) && readdirSync(dir).length) throw new Error(`${dir} is not empty`);
-  const values = { id, name, package: slug(basename(dir)), kit };
+export function defaults(base, { id, name, author, description, host } = {}) {
+  const own = ownName(base);
+  return { id: id ?? idOf(author, own), name: name ?? title(own), author, description, host: host ?? SAMPLE_HOST };
+}
+
+function folderProblem(dir) {
+  if (!existsSync(dir)) return null;
+  if (!statSync(dir).isDirectory()) return `${dir} is a file`;
+  return readdirSync(dir).length ? `${dir} is not empty` : null;
+}
+
+/**
+ * Writes a new plugin into `dir`, which is not there or is empty. `id` and `name` as given, `author`,
+ * `description` and `host` where they are; `kit`, the range of `@frameplayer/plugin` it depends on. Gives the
+ * files written, relative to `dir`.
+ */
+export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOST, kit = `^${kitVersion()}` }) {
+  for (const [field, value] of Object.entries({ id, name, author, description, host })) {
+    const problem = value === undefined ? null : problemOf(field, value);
+    if (problem) throw new Error(problem);
+  }
+  const taken = folderProblem(dir);
+  if (taken) throw new Error(taken);
+  const values = { id, name, host, package: slug(basename(dir)) || 'plugin', kit };
   const written = [];
   for (const file of files(TEMPLATE)) {
     const json = file.endsWith('.json');
     // Into JSON as a string's inside, so that a name with a quote in it is still JSON.
-    const text = readFileSync(join(TEMPLATE, file), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, key) => (json ? JSON.stringify(values[key]).slice(1, -1) : values[key]));
+    let text = readFileSync(join(TEMPLATE, file), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, key) => (json ? JSON.stringify(values[key]).slice(1, -1) : values[key]));
+    // The author's sentence stands in every language until it is translated, as the name does.
+    if (json && description) text = text.replace(/^( *"(?:manifest\.)?description": ).*(?=,$)/m, (_, key) => key + JSON.stringify(description));
+    if (file === 'plugin.json' && author) text = text.replace(/^ *"description": .*\n/m, (line) => `  "author": ${JSON.stringify(author)},\n${line}`);
     const to = join(dirname(file), RENAMED[basename(file)] ?? basename(file));
     mkdirSync(join(dir, dirname(to)), { recursive: true });
     writeFileSync(join(dir, to), text);
@@ -53,10 +98,52 @@ export function scaffold(dir, { id, name, kit = `^${kitVersion()}` }) {
   return written;
 }
 
-async function ask(question, fallback) {
+/** The name git signs this person's commits with, offered as the author; nothing when there is none. */
+function gitName() {
+  const { status, stdout } = spawnSync('git', ['config', 'user.name'], { encoding: 'utf8' });
+  const name = status === 0 ? stdout.trim() : '';
+  return name && !problemOf('author', name) ? name : '';
+}
+
+/**
+ * The questions, through `ask(text)`, which gives one line typed, and `say(text)`. What `given` holds is not asked. Gives
+ * `{ dir, ...fields }`, or null when the person said no at the end.
+ */
+export async function dialog(given, { ask, say, author: guess = '' }) {
+  const question = async (text, fallback, problem) => {
+    for (;;) {
+      const answer = (await ask(fallback ? `${text} (${fallback}): ` : `${text}: `)).trim() || fallback;
+      const wrong = problem(answer);
+      if (!wrong) return answer;
+      say(`  ${wrong}`);
+    }
+  };
+  const field = (name, text, fallback) => given[name] ?? question(text, fallback, (v) => (v ? problemOf(name, v) : null));
+
+  let { folder } = given;
+  const name = await field('name', 'Name, as a viewer reads it', folder ? defaults(basename(resolve(folder))).name : 'My plugin');
+  folder ??= await question('Folder, named as its repository will be', PREFIX + (slug(name) || 'my-plugin'), (v) => folderProblem(resolve(v)));
+  const dir = resolve(folder);
+  const author = (await field('author', 'Author, as a viewer reads it', guess)) || undefined;
+  // The name's own letters first: the folder may be called anything.
+  const id = await field('id', 'Id, which never changes', idOf(author, slug(name) ? name : ownName(basename(dir))));
+  const description = (await field('description', 'One sentence about it (may wait)', '')) || undefined;
+  const host = await field('host', 'Host its films come from', SAMPLE_HOST);
+
+  const rows = { Folder: dir, Name: name, Author: author ?? 'none', Id: id, Description: description ?? 'the sample\'s', Host: host };
+  say(`\n${Object.entries(rows).map(([key, value]) => `  ${key.padEnd(13)}${value}`).join('\n')}\n`);
+  const yes = await question('Write it? yes or no', 'yes', (v) => (/^(y|yes|n|no)$/i.test(v) ? null : 'yes or no'));
+  return /^y/i.test(yes) ? { dir, id, name, author, description, host } : null;
+}
+
+/** The dialog in this terminal; null when it was left, by an answer or by Ctrl+C or Ctrl+D. */
+async function inTerminal(given) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
+  // A question to a closed interface is never answered.
+  const left = new Promise((done) => rl.once('close', () => done(null)));
+  rl.once('SIGINT', () => rl.close());
   try {
-    return (await rl.question(`${question} (${fallback}): `)).trim() || fallback;
+    return await Promise.race([left, dialog(given, { ask: (text) => rl.question(text), say: (text) => console.log(text), author: gitName() })]);
   } finally {
     rl.close();
   }
@@ -64,36 +151,59 @@ async function ask(question, fallback) {
 
 /** The command: `args` as after `create`. Gives the exit code. */
 export async function create(args) {
-  const { values, positionals } = parseArgs({
-    args,
-    allowPositionals: true,
-    options: { id: { type: 'string' }, name: { type: 'string' }, 'no-install': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' } },
-  });
-  if (values.help || positionals.length !== 1) {
+  const text = { type: 'string' };
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { id: text, name: text, author: text, description: text, host: text, 'no-install': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' } },
+    }));
+  } catch (error) {
+    console.error(`error: ${error.message}\n\n${USAGE}`);
+    return 2;
+  }
+  const interactive = !values.yes && process.stdin.isTTY && process.stdout.isTTY;
+  if (values.help || positionals.length > 1 || (!positionals.length && !interactive)) {
     console.error(USAGE);
     return values.help ? 0 : 2;
   }
-  const dir = resolve(positionals[0]);
-  const base = basename(dir);
-  const interactive = !values.yes && process.stdin.isTTY;
-  let id = values.id ?? `example.${slug(base)}`;
-  let name = values.name ?? title(base);
-  if (interactive && !values.id) {
-    for (;;) {
-      id = await ask('The plugin\'s id, which never changes', id);
-      if (ID.test(id)) break;
-      console.error('  3 to 64 lower-case letters and digits, with single dots and hyphens between them');
+  const { id, name, author, description, host } = values;
+  const given = { folder: positionals[0], id, name, author, description, host };
+  // What was given is checked before the first question, not after the last.
+  for (const [field, value] of Object.entries({ id, name, author, description, host })) {
+    const problem = value === undefined ? null : problemOf(field, value);
+    if (problem) {
+      console.error(`error: ${problem}`);
+      return 2;
     }
   }
-  if (interactive && !values.name) name = await ask('Its name', name);
+  const taken = given.folder === undefined ? null : folderProblem(resolve(given.folder));
+  if (taken) {
+    console.error(`error: ${taken}`);
+    return 2;
+  }
+  let plugin;
+  if (interactive) {
+    plugin = await inTerminal(given);
+    if (!plugin) {
+      console.log('\nNothing was written.');
+      return 1;
+    }
+  } else {
+    const dir = resolve(given.folder);
+    plugin = { dir, ...defaults(basename(dir), given) };
+  }
+  const { dir, ...fields } = plugin;
   try {
-    scaffold(dir, { id, name });
+    scaffold(dir, fields);
   } catch (error) {
     console.error(`error: ${error.message}`);
     return 2;
   }
   const at = relative(process.cwd(), dir) || '.';
-  console.log(`${id}: a new plugin in ${at}`);
+  console.log(`${fields.id}: a new plugin in ${at}`);
   if (!values['no-install']) {
     // Bun runs this command, and installs with itself.
     const install = spawnSync(process.execPath, ['install'], { cwd: dir, stdio: 'inherit' });
@@ -102,6 +212,6 @@ export async function create(args) {
       return 1;
     }
   }
-  console.log(`\n  cd ${at}${values['no-install'] ? '\n  bun install' : ''}\n  bun run dev\n\nthen in the player, Settings → Plugins, point it at ${join(at, 'dist', 'plugin')}.`);
+  console.log(`\n  cd ${at}${values['no-install'] ? '\n  bun install' : ''}\n  bun run dev\n\nwith Settings → Plugins → Developer mode on in the player.\nOn GitHub, give the repository the topic ${TOPIC}: that is where people look for plugins.`);
   return 0;
 }

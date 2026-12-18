@@ -1,6 +1,6 @@
 {
   "manifest.name": "{{name}}",
-  "manifest.description": "{{name}}：来自 archive.example.com 的影片。",
+  "manifest.description": "{{name}}：来自 {{host}} 的影片。",
   "section.films": "影片",
   "why.net": "用于读取影片列表并显示海报。",
   "films": "影片",

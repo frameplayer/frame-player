@@ -1,6 +1,6 @@
 {
   "manifest.name": "{{name}}",
-  "manifest.description": "{{name}}: films from archive.example.com.",
+  "manifest.description": "{{name}}: films from {{host}}.",
   "section.films": "Films",
   "why.net": "To read the list of films and show their posters.",
   "films": "Films",

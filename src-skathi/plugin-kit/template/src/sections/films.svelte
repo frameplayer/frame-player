@@ -9,7 +9,7 @@
   }
 
   // Replace the address with your source's, and name its host in plugin.json's "hosts".
-  const films: Promise<Film[]> = fetch('https://archive.example.com/films.json').then((r) => r.json());
+  const films: Promise<Film[]> = fetch('https://{{host}}/films.json').then((r) => r.json());
 </script>
 
 {#await films}

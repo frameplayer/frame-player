@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { build } from '../lib/build.mjs';
-import { kitVersion, scaffold } from '../lib/create.mjs';
+import { defaults, dialog, kitVersion, problemOf, scaffold } from '../lib/create.mjs';
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 
@@ -35,13 +35,70 @@ test('a new plugin builds as it is written, in every language', async () => {
 test('create refuses an id the player would, and a folder with something in it', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
   try {
-    assert.throws(() => scaffold(join(dir, 'a'), { id: 'Bad Id', name: 'x' }), /not an id/);
+    assert.throws(() => scaffold(join(dir, 'a'), { id: 'Bad Id', name: 'x' }), /"id" must be/);
     writeFileSync(join(dir, 'kept.txt'), 'mine');
     assert.throws(() => scaffold(dir, { id: 'example.x', name: 'x' }), /not empty/);
     assert.ok(!existsSync(join(dir, 'plugin.json')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the folder\'s prefix is in neither the name nor the id', () => {
+  const of = (base, given) => { const { id, name } = defaults(base, given); return [id, name]; };
+  assert.deepEqual(of('frameplayer-plugin-film-archive'), ['example.film-archive', 'Film archive']);
+  assert.deepEqual(of('frame-player-plugin-archive', { author: 'Anna K.' }), ['anna-k.archive', 'Archive']);
+  assert.deepEqual(of('my-plugin'), ['example.my-plugin', 'My plugin']);
+  for (const base of ['frameplayer-plugin-', 'frameplayer-plugin', 'архив', 'a'.repeat(100), `${'b'.repeat(31)}-c`]) {
+    for (const author of [undefined, 'Анна', 'a'.repeat(80)]) assert.equal(problemOf('id', defaults(base, { author }).id), null, base);
+  }
+});
+
+test('the author, the sentence and the host stand where the template had its own', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
+  try {
+    scaffold(dir, { id: 'anna.archive', name: 'Archive', author: 'Anna "A"', description: 'Old $& films, "free"', host: 'films.example.org' });
+    const manifest = JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'));
+    assert.equal(manifest.author, 'Anna "A"');
+    assert.equal(manifest.description, 'Old $& films, "free"');
+    assert.deepEqual(manifest.hosts, ['films.example.org']);
+    for (const lang of ['en', 'ru', 'zh']) assert.equal(JSON.parse(readFileSync(join(dir, 'locales', `${lang}.json`), 'utf8'))['manifest.description'], 'Old $& films, "free"');
+    assert.match(readFileSync(join(dir, 'src/sections/films.svelte'), 'utf8'), /https:\/\/films\.example\.org\/films\.json/);
+    assert.deepEqual((await build(dir)).warnings, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The dialog answered by `answers`, one a question; gives what it made and what it asked and said. */
+async function answered(given, answers, author) {
+  const asked = [];
+  const said = [];
+  const left = [...answers];
+  const ask = async (text) => {
+    asked.push(text);
+    assert.ok(left.length, `nothing to answer "${text}" with`);
+    return left.shift();
+  };
+  const plugin = await dialog(given, { ask, say: (text) => said.push(text), author });
+  assert.deepEqual(left, [], 'every answer was asked for');
+  return { plugin, asked, said };
+}
+
+test('the dialog offers the next answer from the ones before it', async () => {
+  const { plugin, asked } = await answered({}, ['Film archive', '', '', '', '', '', ''], 'Anna K');
+  assert.match(asked[1], /\(frameplayer-plugin-film-archive\)/);
+  assert.deepEqual({ ...plugin, dir: basename(plugin.dir) }, {
+    dir: 'frameplayer-plugin-film-archive', id: 'anna-k.film-archive', name: 'Film archive', author: 'Anna K', description: undefined, host: 'archive.example.com',
+  });
+});
+
+test('the dialog asks again after a wrong answer, skips what was given, and takes a no', async () => {
+  const { plugin, asked, said } = await answered({ folder: 'frameplayer-plugin-x', name: 'X', author: 'Anna', description: 'Films' }, ['Bad Id', 'anna.x', 'https://a.org/', 'a.org', 'maybe', 'no']);
+  assert.equal(plugin, null);
+  assert.equal(asked.length, 6);
+  assert.match(said[0], /"id" must be/);
+  assert.match(said[1], /without https/);
 });
 
 test('the kit and the two create packages are one version, and each create package depends on exactly it', () => {
