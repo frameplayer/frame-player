@@ -1798,7 +1798,7 @@ export const en = {
   'plugin.dev_ask_warn': 'It is switched on at once, with no check of its files. Say yes only for a plugin of your own.',
   'plugin.dev_ask_run': 'Run',
   'plugin.dev_failed': 'The plugin {id} was not run from the developer’s folder: {error}',
-  'plugin.card_play': 'Play',
+  'plugin.card_play': 'Play: {title}',
   'plugin.running': 'Running',
   'plugin.dev': 'Development',
   'plugin.author': 'By {author}',

@@ -38,7 +38,8 @@
   /// of the film; elsewhere they open the second line.
   const ownLine = $derived(row && large && marks.length > 0);
   /// A play button over the picture's middle, where the plugin hears `play`: in a shelf or a grid, where the
-  /// picture is the card's top-left corner. A button inside the card's own would be a button in a button.
+  /// picture is the card's top-left corner. A button inside the card's own would be a button in a button. The Tab
+  /// key comes to it after its card, and the arrows go on from it to the next card (`data-at`).
   const playable = $derived(!row && !p.disabled && node.hears('play'));
 </script>
 
@@ -90,8 +91,9 @@
   {#if playable}
     <button
       class="pcard-play"
-      tabindex="-1"
-      aria-label={[t('plugin.card_play'), p.title].join(': ')}
+      data-at={index}
+      tabindex={tab ? 0 : -1}
+      aria-label={t('plugin.card_play', { title: p.title ?? '' })}
       style="left: {cells.picture.width / 2}px; top: {cells.picture.height / 2}px"
       onclick={() => surface.fire(node, 'play')}><Glyph name="play" size={26} /></button
     >
@@ -154,9 +156,11 @@
     background: rgba(12, 12, 16, 0.62);
   }
 
-  .pcard-play:hover {
-    background: var(--accent);
+  /* Three classes: over the card's own hover above. */
+  .pcard .pcard-play:hover {
+    background: var(--accent-hover);
     border-color: transparent;
+    color: var(--on-accent);
     transform: scale(1.08);
   }
 

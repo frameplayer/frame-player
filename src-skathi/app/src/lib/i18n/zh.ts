@@ -1688,7 +1688,7 @@ export const zh = {
   'plugin.dev_ask_warn': '它会立即开启，且不检查其文件。仅对你自己的插件选择运行。',
   'plugin.dev_ask_run': '运行',
   'plugin.dev_failed': '未能从开发者文件夹运行插件 {id}：{error}',
-  'plugin.card_play': '播放',
+  'plugin.card_play': '播放：{title}',
   'plugin.running': '运行中',
   'plugin.dev': '开发中',
   'plugin.author': '作者：{author}',
