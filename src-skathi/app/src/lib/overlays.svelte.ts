@@ -57,6 +57,8 @@ class Overlays {
   /// The settings section to open on, when a surface sends the viewer to one
   /// setting rather than to the sheet. Cleared when the sheet closes.
   settingsTab = $state<string | null>(null);
+  /// The plugin whose own page the Plugins tab is to unfold, until it has (`PluginsTab.svelte`).
+  settingsPlugin = $state<string | null>(null);
   /// The sheet is showing its shortcuts tab, where Escape belongs to the key
   /// recorder: it cancels a recording, and a second press — made by somebody
   /// who could not tell the recording had already ended — closed the whole
@@ -199,6 +201,12 @@ export function openSettingsAt(tab: string) {
   openSettings(tab);
 }
 
+/// Open the settings on one plugin's own page.
+export function openPluginSettings(id: string) {
+  overlays.settingsPlugin = id;
+  openSettings('plugins');
+}
+
 /// The report closed, by any way out: its words and receipt go with it (`report-draft.svelte.ts`).
 /// The only way the report is closed; a move of the settings between window and sheet is not one.
 export function closeReport() {
@@ -215,6 +223,7 @@ export function closeSettings() {
   }
   overlays.settings = false;
   overlays.settingsTab = null;
+  overlays.settingsPlugin = null;
   settingsAt.carry = null;
   settingsAt.bringing = false;
 }

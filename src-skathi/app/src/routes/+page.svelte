@@ -12,6 +12,8 @@
   import StepOverlay from '$lib/components/StepOverlay.svelte';
   import Tooltip from '$lib/components/Tooltip.svelte';
   import Osd from '$lib/components/Osd.svelte';
+  import PluginNotice from '$lib/components/plugins/PluginNotice.svelte';
+  import { pluginNotice } from '$lib/plugins/notice.svelte';
   import RtxBadge from '$lib/components/RtxBadge.svelte';
   import Curtain from '$lib/components/Curtain.svelte';
   import Dialogs from '$lib/components/Dialogs.svelte';
@@ -539,6 +541,10 @@
 
   {#if osdState}
     <Osd state={osdState.state} leaving={osdState.leaving} mini={mini.on} line={endOfFile.shown && bars.windowPx < 480 && !mini.on} />
+  {/if}
+
+  {#if pluginNotice.now}
+    <PluginNotice notice={pluginNotice.now} film={!startScreen.showEmpty} />
   {/if}
 
   <!-- Deliberately outside .osc: this is the one control that has to stay up

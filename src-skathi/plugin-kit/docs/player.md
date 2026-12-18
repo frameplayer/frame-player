@@ -94,6 +94,21 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   ```
 - **The address of a film is never kept.** The history has `key` and `source`; when the viewer chooses the film there, `open`
   is called and the film it *returns* is played. It may return nothing, and the player says the film could not be opened.
+- **Say why it cannot be played.** `open` may return a refusal instead of a film: `{ refused: 'sign-in' }`, `no-access`,
+  `no-variant`, `unavailable` or `network`. The player says it in the viewer's language, with the plugin's name, and
+  with `action` gives one button: `'settings'` (your settings), `'retry'` (the same request again) or
+  `{ section: 'home', route: 'sign-in' }`, which opens that section with `route` in its props. It is asked for by the
+  viewer, so nothing of yours is shown, and nothing else is opened in its place: the next episode does not play because
+  this one was refused, and a film whose other variant was refused plays on. With `prepare: true` it is not shown at all.
+
+  ```ts
+  open: async ({ key }) => {
+    const answer = await api.stream(key);
+    if (answer.status === 401) return { refused: 'sign-in', action: { section: 'home', route: 'sign-in' } };
+    if (!answer.ok) return { refused: 'network', action: 'retry' };
+    return { key, title: answer.title, url: answer.url };
+  },
+  ```
 - **An optional permission starts off**: the viewer may switch it on as they install or update the plugin (a switch on
   its line of the sheet) or later in the settings, and take it back at any time. Until they allow it, a call of `storage`,
   `secrets`, `toast`, `player` or `catalog` is a rejected promise and everything else of the plugin works: catch it. Without

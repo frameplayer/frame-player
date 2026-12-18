@@ -58,8 +58,9 @@ import { pluginLog } from './log';
 import { initPluginPlayback, pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged, pluginStreamReturns, chooseVariant, replacementFailed } from './playback.svelte';
 import { answerPluginAsk, forgetGestures, initPlugins, installPluginFromFile, loadDevPlugin, manager, noteGesture, pluginById, plugins, refreshPlugins, removePlugin, revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission } from './runtime.svelte';
 import { connectPlugins, type FilmCookies, type PluginHost, type SurfaceOptions } from './seam';
+import { dropPluginNotice, pluginNotice } from './notice.svelte';
 import { closePluginSection, initPluginSection, openPluginSection, parkPluginSection, pluginSection, setQuery, unparkPluginSection, unwindPluginSection } from './section.svelte';
-import { noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
+import { filmToRead, noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
 import { filmVariants, offeredVariants } from './variants.svelte';
 import { initPluginSurfaces } from './surfaces.svelte';
 import type { Choice } from './grants';
@@ -2062,5 +2063,69 @@ describe('another stream of the film that plays', () => {
       await expect(replace(session)).rejects.toThrow('press');
       expect(opened).toHaveLength(2);
     });
+  });
+});
+
+describe('a film its plugin refuses', () => {
+  const REF = 'plugin://org.example.shelf/s/1';
+  const answers = (...given: unknown[]) => {
+    isolator.plugin = () => guest({ fpOpen: () => given.length > 1 ? given.shift() : given[0] });
+  };
+  afterEach(() => {
+    dropPluginNotice();
+    closePluginSection();
+    playlist.entries = [];
+  });
+
+  it('is said once with its way out, and tried again by the button as the viewer’s press', async () => {
+    answers({ refused: 'network', action: 'retry' }, { url: FILM, title: 'A film' });
+    expect(await openPluginRef(REF, undefined, false)).toBe('failed');
+    expect(opened).toEqual([]);
+    expect(pluginNotice.now).toMatchObject({ plugin: ID, words: 'plugin.refused_network', action: { kind: 'retry' } });
+    pluginNotice.now?.retry();
+    expect(pluginNotice.now).toBeNull();
+    await settle();
+    expect(opened).toEqual([FILM]);
+  });
+
+  it('is a line alone without an action, and the general one for a reason nobody knows', async () => {
+    answers({ refused: 'no-access' }, { refused: 'send money', action: 'retry' });
+    await openPluginRef(REF);
+    expect(pluginNotice.now).toBeNull();
+    await openPluginRef(REF);
+    expect(pluginNotice.now?.words).toBe('plugin.card_failed');
+    expect(pluginLog(ID)).toContain('send money');
+  });
+
+  it('opens its section at the route it names', async () => {
+    openPluginSection(ID, 'home', 'sign-in');
+    await settle();
+    expect(now().calls.find(([name]) => name === 'fpMount')?.[1][1]).toEqual({ kind: 'section', id: 'home', route: 'sign-in' });
+  });
+
+  it('leaves the stream that plays when it was asked for another, and is not asked again for another film', async () => {
+    isolator.plugin = () => guest({ fpOpen: () => ({ refused: 'no-variant', action: 'retry' }) });
+    await manager.ensure(ID);
+    noteGesture(ID);
+    const variants = [{ id: 'a', label: 'One' }, { id: 'b', label: 'Two' }];
+    await playerOf(now()).open({ key: '1', source: 's', url: FILM, title: 'A film', variants, variant: 'a' });
+    playing(latest(), 500, 3600);
+    await chooseVariant('b');
+    expect(opened).toHaveLength(1);
+    expect(filmVariants.now).toBe('a');
+    const retry = pluginNotice.now?.retry;
+    expect(pluginNotice.now?.words).toBe('plugin.refused_no_variant');
+    playing('/films/mine.mkv', 1, 10);
+    expect(pluginNotice.now).toBeNull();
+    retry?.();
+    await settle();
+    expect(callsOf(now(), 'fpOpen')).toHaveLength(1);
+  });
+
+  it('is not said when the player only prepares the next one', async () => {
+    answers({ refused: 'sign-in', action: 'settings' });
+    await manager.ensure(ID);
+    expect(await filmToRead(REF)).toBeNull();
+    expect(pluginNotice.now).toBeNull();
   });
 });

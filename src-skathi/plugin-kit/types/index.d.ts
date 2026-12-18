@@ -7,7 +7,7 @@ export interface ViewProps {
   kind: 'section' | 'settings' | 'search';
   /** The section's id in the manifest. */
   section?: string;
-  /** Where in the section the player asks to begin. */
+  /** Where in the section the player asks to begin: the `route` of a `Refusal` of yours, up to 2000 characters. */
   route?: string;
   /** What the viewer searches for, in the player's own search. */
   query?: string;
@@ -128,7 +128,10 @@ export interface Plugin {
   settings?: Component<any>;
   /** What the player's search shows of a section with `"search": true`. */
   search?: Component<any>;
-  /** A film chosen in the player, from the history: where it plays from now. What is returned is played. */
+  /**
+   * A film chosen in the player, from the history or the queue: where it plays from now. What is returned is played.
+   * When it cannot be, say why with a `Refusal`: the viewer is told in the player's words, and may be given the way out.
+   */
   open?(request: {
     key: string;
     source?: string;
@@ -148,7 +151,7 @@ export interface Plugin {
      * plays goes on.
      */
     variant?: string;
-  }): Film | void | Promise<Film | void>;
+  }): Film | Refusal | void | Promise<Film | Refusal | void>;
   /**
    * A film of this plugin is being watched (the permission `playback`). What it returns is waited for as any call
    * is (30 seconds); `stopped` only up to 1.5 seconds when the player is quitting. A `stopped` answered late does
@@ -157,6 +160,20 @@ export interface Plugin {
   playback?(event: PlaybackEvent): void | Promise<void>;
   /** Before anything is drawn. Short: the first screen waits for it. */
   start?(): void | Promise<void>;
+}
+
+/**
+ * Why `open` gives no film, for the player to say in the viewer's language: `sign-in` (they have to sign in, again
+ * perhaps), `no-access` (their account does not include it), `no-variant` (that translation or cut is gone),
+ * `unavailable` (the service cannot play it now), `network` (your server was not reached). Your own words are not
+ * shown: write them to the log. A reason this version of the player does not know is said as "could not open this".
+ *
+ * `action` puts one button under it: `settings` opens your plugin's settings, `retry` asks `open` the same again, and
+ * a section of yours is opened with `route` in its `ViewProps`. Its press is the viewer's, as any in your plugin.
+ */
+export interface Refusal {
+  refused: 'sign-in' | 'no-access' | 'no-variant' | 'unavailable' | 'network';
+  action?: 'settings' | 'retry' | { section: string; route?: string };
 }
 
 /** The plugin, as `src/plugin.ts` exports it: `export default definePlugin({ … })`. Only types it. */

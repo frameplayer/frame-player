@@ -38,6 +38,8 @@ import { addressesOf, asObject, loadOptions, loggedForms, mpvAddress, readOpen, 
 import { accessOf, may } from './grants';
 import { carriedPlace, replaceRefused, tracksAfter, variantsAfter } from './handover';
 import { logLine } from './log';
+import { dropPluginNotice, showPluginNotice } from './notice.svelte';
+import { readRefusal } from './refusal';
 import { decideStart } from './resume-decision';
 import { forgetGestures, keepPress, manager, mayRun, noteGesture, pluginById, pressStands, setCall } from './runtime.svelte';
 import { leaveForAnotherFilm, parkPluginSection } from './section.svelte';
@@ -294,6 +296,7 @@ function trackPicked(track: PickedTrack): void {
 
 /** A file opened in mpv (`file-loaded`, from the bridge). */
 export function pluginFileLoaded(): void {
+  dropPluginNotice();
   const source = pluginSourceOf(player.filePath);
   if (awaiting === source) awaiting = null;
   else neverLoaded();
@@ -663,6 +666,21 @@ async function replace(plugin: PluginRecord, session: unknown, args: unknown): P
 const byItself = new WeakSet<PluginSource>();
 
 /**
+ * The plugin said why it does not play what the viewer asked for (`readRefusal`): said to them once, with the way
+ * out when it named one. False when the answer is no refusal.
+ */
+function refusedBy(plugin: PluginRecord, answer: Record<string, unknown>, retry: () => void): boolean {
+  const id = plugin.manifest.id;
+  const refused = readRefusal(answer, (plugin.manifest.sections ?? []).map((s) => s.id));
+  if (!refused) return false;
+  if (refused.odd) logLine(id, 'warn', `its refusal of a film had ${refused.odd}`);
+  const words = refused.words ?? 'plugin.card_failed';
+  if (refused.action) showPluginNotice({ plugin: id, words, action: refused.action, retry });
+  else showOsd(t(words, { name: pluginName(plugin, locale()) }));
+  return true;
+}
+
+/**
  * The viewer chose another variant of the film in the audio menu: its plugin is asked for that stream, and it takes
  * over from the one that plays. Whatever goes wrong, the one that plays goes on.
  */
@@ -677,6 +695,7 @@ export async function chooseVariant(variant: string): Promise<void> {
   const name = pluginName(plugin, locale());
   if (!mayRun(plugin)) return void showOsd(t('plugin.card_off', { name }));
   const still = switching(from);
+  dropPluginNotice();
   // The next episode is not to begin while the viewer waits for this one in another voice.
   cancelAdvance();
   noteGesture(from.plugin);
@@ -687,8 +706,10 @@ export async function chooseVariant(variant: string): Promise<void> {
     noteGesture(from.plugin);
     const answer = asObject(await session.call('fpOpen', [{ key: from.key, ...(from.source ? { source: from.source } : {}), resume: null, variant }]));
     still();
-    if (!answer.url) throw new Error('the plugin gave no film for this variant');
     const now = pluginById(from.plugin) ?? plugin;
+    // The same choice again, while it is still this film that plays.
+    if (refusedBy(now, answer, () => (awaiting ?? playing) === from && void chooseVariant(variant))) return;
+    if (!answer.url) throw new Error('the plugin gave no film for this variant');
     await handOver(from, readOpen({ ...answer, key: from.key, source: from.source }, accessOf(now), from.title), variant, still);
   } catch (e) {
     if (e instanceof Overtaken) return;
@@ -716,6 +737,7 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
     showOsd(t('plugin.card_gone'));
     return 'failed';
   }
+  dropPluginNotice();
   const name = pluginName(plugin, locale());
   if (!mayRun(plugin)) {
     showOsd(t('plugin.card_off', { name }));
@@ -746,6 +768,7 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
     if (run.stale) return 'overtaken';
     // Opened by the plugin itself, under this card's press (`asked`).
     if (opened !== before) return 'opened';
+    if (refusedBy(pluginById(film.plugin) ?? plugin, answer, () => void openFilm(ref))) return 'failed';
     if (!answer.url) throw new Error('the plugin opened nothing');
     // The card is of this film, whatever the plugin calls the one it answers with.
     await open(pluginById(film.plugin) ?? plugin, { ...answer, key: film.key, source: film.source });
