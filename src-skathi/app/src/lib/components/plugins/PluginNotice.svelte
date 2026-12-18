@@ -72,6 +72,7 @@
     color: var(--fg);
     font-size: 13.5px;
     line-height: 18px;
+    cursor: default;
   }
 
   /* 10px over the skip button's row (44px), which stands 10px over the bar. */

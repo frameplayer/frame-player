@@ -30,6 +30,7 @@ import { latest, type Attempt } from '$lib/latest';
 import { beginOpen, loadFiles, player, watchOpens } from '$lib/player.svelte';
 import { playlist, queuePluginFilms } from '$lib/playlist.svelte';
 import { carryPlace } from '$lib/resume.svelte';
+import { enterStartScreen, startScreen } from '$lib/start-screen.svelte';
 import { tracksToCarry } from '$lib/tracks.svelte';
 import { whereNow } from '$lib/undo-log';
 
@@ -162,6 +163,8 @@ async function goBack(failed: PluginSource, back: PluginSource, tracks: CarriedT
     if (!run.stale) {
       opening.busy = false;
       goingBack = null;
+      // Held back for it (`pluginStreamReturns`), and no event of mpv's is to come.
+      if (player.filename === null && !startScreen.showEmpty) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
     }
   }
 }
