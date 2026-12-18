@@ -488,6 +488,11 @@ export class RailWheel<T> {
     this.axis ??= 'down';
   }
 
+  /// A rail left the page: what is left of a swipe across that was its own goes to the rail under the pointer.
+  leave(rail: T) {
+    if (this.owner === rail) this.owner = null;
+  }
+
   /// An event over `over`. Across it moves `rail`, which is the one that took the gesture; down, what is under
   /// the pointer now.
   route(over: T, dx: number, dy: number, now: number, began = false): { way: 'across' | 'down' | null; by: number; rail: T } {

@@ -51,14 +51,13 @@ export function frameOf(f: Frame, s: Seen): Frame {
     if (!f.begun) return { ...f, wide: s.wide, title: s.title, waiting: true };
     return { ...f, title: s.title || f.title, held: f.waiting ? f.held : f.held + 1, waiting: true, key: '' };
   }
-  const busy = f.begun && s.busy;
   return {
     begun: true,
     wide: s.shape === 'wide',
     // Busy over the page that stood: the next one is not there yet. Over another, its own word is the last.
-    title: s.title || (busy && s.key === f.key ? f.title : ''),
+    title: s.title || (s.busy && s.key === f.key ? f.title : ''),
     back: s.back,
-    held: busy ? f.held || 1 : 0,
+    held: s.busy ? f.held || 1 : 0,
     waiting: false,
     arrived: f.begun && f.waiting ? f.arrived + 1 : f.arrived,
     key: s.key,

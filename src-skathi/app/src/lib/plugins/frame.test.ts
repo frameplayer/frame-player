@@ -35,6 +35,12 @@ it('has nothing to keep before the first page', () => {
   expect(through(seen({ wide: true }))).toMatchObject({ wide: true, held: 0 });
 });
 
+it('a first page that is busy already reads the same twice', () => {
+  const list = { ...LIST, busy: true };
+  expect(through(list)).toMatchObject({ begun: true, title: 'Films', held: 1 });
+  expect(through(SPINNER, list, LIST)).toMatchObject({ held: 0, arrived: 0 });
+});
+
 it('a form is narrow, busy or not, and a word for a page on its way is not a form', () => {
   expect(through(LIST, SPINNER, SIGN_IN)).toMatchObject({ wide: false, title: 'Sign in', held: 0 });
   expect(through(LIST, { ...SIGN_IN, busy: true }).wide).toBe(false);

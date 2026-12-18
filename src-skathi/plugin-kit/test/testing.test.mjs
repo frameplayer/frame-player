@@ -154,7 +154,7 @@ test('an action of a title’s page is pressed by its id, and a player before fa
   const dir = folder({
     'src/Section.svelte': `<script>let liked = $state(false); let busy = $state(false);</script>
       <fp-detail title="One" facts={['1963', { text: '7.7', icon: 'star' }]} progress={0.4} onaction={(e) => { if (e.id === 'like') liked = !liked; else busy = true; }}
-        actions={[{ id: 'like', icon: 'heart', label: 'Favorite', on: liked }, { id: 'wait', icon: 'plus', label: 'Wait', busy }]} />`,
+        actions={[{ id: 'like', icon: 'heart', label: 'Favorite', on: liked }, { id: 'wait', icon: 'plus', label: 'Wait', busy }, { id: 'bare', label: 'Bare' }]} />`,
   });
   const run = await startPlugin({ dir });
   try {
@@ -164,6 +164,8 @@ test('an action of a title’s page is pressed by its id, and a player before fa
     await page.action('detail', 'wait');
     await assert.rejects(page.action('detail', 'wait'), /busy/);
     await assert.rejects(page.action('detail', 'other'), /no action "other": "like", "wait"/);
+    // Without a drawing the player leaves it out, so there is nothing to press.
+    await assert.rejects(page.action('detail', 'bare'), /no action "bare": "like", "wait"/);
   } finally {
     await run.stop();
   }

@@ -30,8 +30,11 @@
 <style>
   .tacts {
     display: flex;
-    flex: none;
+    /* In a narrow window beside a wide picture five of them are wider than the line. */
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
   }
 
   .tact {

@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions'];
+const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner'];
 const text = (s: string) => {
   const out = [s.length];
   for (let i = 0; i < s.length; i += 2) out.push((s.charCodeAt(i) | ((i + 1 < s.length ? s.charCodeAt(i + 1) : 0) << 16)) >>> 0);
@@ -252,6 +252,19 @@ describe('the way back', () => {
     apply(op(OP.remove, 4), op(OP.remove, 2));
     expect(surface.back(true)).toBe(false);
     expect(pages).toEqual([['wide', ''], ['wide', 'Back'], ['wide', 'Back'], ['wide', 'Back'], ['empty', '']]);
+  });
+
+  it('takes a title drawn again after a spinner for the same page, and one opened from a list for another', () => {
+    const turned = vi.fn();
+    const { apply } = made({ headed: true, onturn: turned });
+    apply(detail(2, 'River'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    apply(op(OP.remove, 2), el(3, 'fp-spinner'));
+    apply(op(OP.remove, 3), detail(4, 'River'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    apply(op(OP.remove, 4), list(5, 'a'));
+    apply(op(OP.remove, 5), detail(7, 'River'));
+    expect(turned).toHaveBeenCalledTimes(2);
   });
 
   it('leads to the card that was pressed, by Escape or by the button, and not after the viewer’s own hand', () => {

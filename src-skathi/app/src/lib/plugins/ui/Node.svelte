@@ -533,7 +533,7 @@
     font-size: 34px;
     font-weight: 700;
     line-height: 40px;
-    letter-spacing: -0.5px;
+    letter-spacing: var(--tight1);
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
   }
 

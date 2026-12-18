@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { SCHEMA } from '../generated/schema.js';
+import { GLYPH, SCHEMA } from '../generated/schema.js';
 import { JSON_UNITS, OP, ROOT_ID, VALUE, WIRE_MAGIC, WIRE_VERSION } from '../generated/wire.js';
 import { build } from './build.mjs';
 
@@ -26,6 +26,21 @@ function folder() {
   const dir = join(temp, `run${++count}`);
   mkdirSync(dir);
   return dir;
+}
+
+const { actions: ACTIONS } = SCHEMA['fp-detail'].props;
+const ICONS = SCHEMA['fp-select'].props.icon.of;
+const GLYPH_RE = new RegExp(GLYPH.pattern);
+
+/** The actions the player draws of those a page gives: the first few, each with an `id` of its own, a `label` and a drawing. */
+function drawnActions(node) {
+  const drawn = new Map();
+  for (const a of Array.isArray(node.props.actions) ? node.props.actions.slice(0, ACTIONS.max) : []) {
+    const glyph = typeof a?.glyph === 'string' && a.glyph.length <= GLYPH.max && GLYPH_RE.test(a.glyph);
+    const named = typeof a?.id === 'string' && a.id && a.id.length <= 200 && typeof a.label === 'string' && a.label.trim();
+    if (named && (glyph || ICONS.includes(a.icon)) && !drawn.has(a.id)) drawn.set(a.id, a);
+  }
+  return [...drawn.values()];
 }
 
 /** Waits for the next turn of the event loop, after what is due now. */
@@ -458,7 +473,7 @@ export async function startPlugin(options = {}) {
       },
       async action(of, id, match) {
         const node = surface.node(of, match);
-        const actions = node.props.actions ?? [];
+        const actions = drawnActions(node);
         const action = actions.find((a) => a.id === id);
         if (!action) throw new Error(`<${node.tag}> "${node.props.title ?? ''}" has no action ${JSON.stringify(id)}: ${actions.map((a) => JSON.stringify(a.id)).join(', ')}`);
         if (action.disabled === true || action.busy === true) throw new Error(`the action ${JSON.stringify(id)} is ${action.busy === true ? 'busy' : 'disabled'}`);

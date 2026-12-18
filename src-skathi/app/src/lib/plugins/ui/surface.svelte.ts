@@ -166,7 +166,8 @@ export class Surface {
     const was = this.#page;
     if (!was || was.shape !== page.shape || was.key !== page.key || was.back !== page.back) this.#options.onpage?.((this.#page = page));
     const turned = turnedTo(this.#detail, detail, this.#touched);
-    this.#detail = detail;
+    // A spinner between two drawings of one page is not another page: the title's page before it is still the last.
+    if (detail || page.shape !== 'empty') this.#detail = detail;
     if (!turned) return;
     this.#touched = false;
     this.#options.onturn?.();

@@ -75,6 +75,15 @@ it("a gesture a rail took across stays that rail's, over the page and over anoth
   expect(w.route('a', 5, 2, 24)).toEqual({ way: 'across', by: 5, rail: 'a' });
 });
 
+it('a rail that left the page has no more of the swipe, and one that did not keeps its own', () => {
+  const w = new RailWheel<string>();
+  w.route('a', 20, 0, 0);
+  w.leave('b');
+  expect(w.route('b', 12, 1, 8)).toEqual({ way: 'across', by: 12, rail: 'a' });
+  w.leave('a');
+  expect(w.route('b', 12, 1, 16)).toEqual({ way: 'across', by: 12, rail: 'b' });
+});
+
 it("a swipe across after the page stopped is the rail's: after the gap, or at once where the system says it began", () => {
   const paused = pageThenRail(3);
   expect(paused.w.route('a', 12, 0, paused.now + RAIL_GESTURE_GAP_MS + 1)).toEqual({ way: 'across', by: 12, rail: 'a' });

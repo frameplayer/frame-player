@@ -168,6 +168,7 @@
       payLater();
     },
   };
+  $effect(() => () => wheel.leave(self));
   function onwheel(e: WheelEvent) {
     if (!el || e.ctrlKey) return;
     const screen = (owedTo ??= pageOf(el));
