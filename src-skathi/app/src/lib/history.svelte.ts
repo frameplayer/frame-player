@@ -46,7 +46,7 @@ import { neighbours, type RecentItem } from './recents';
 import { creditsOf } from './skip-detect.svelte';
 import { closingCreditsStart } from './closing-credits';
 import { isLocalFile, parseTorrentUrl, sourceId, torrentFolderKey } from './source';
-import { storedMode, type UpscaleMode } from './upscale-plan';
+import { storedMode, type UpscaleMode, type UpscaleRecords, type UpscaleScope } from './upscale-plan';
 import {
   type PrivacyRules,
   doomedNow,
@@ -153,8 +153,8 @@ type TrackEntry = {
   /// applies to the playlist.
   adjust?: Adjust;
   /// The upscaler (upscale.svelte.ts), in the same two stores as `adjust` and
-  /// for the same reason; 'off' is kept in the file store only where the
-  /// playlist would otherwise show through.
+  /// for the same reason; 'off' is kept only where a wider scope would
+  /// otherwise show through (`upscaleWrites`).
   upscale?: UpscaleMode;
   ts: number;
 };
@@ -711,44 +711,71 @@ export function writeAdjust(path: string, scope: AdjustScope, value: Adjust | nu
 }
 
 // ---- The upscaler -----------------------------------------------------------
-// Two scopes, this file and its playlist, in the stores the picture
-// adjustments use. There is no global one: whether a picture is worth
-// enlarging is a property of a source, and a season shares one.
+// This file and its playlist, in the stores the picture adjustments use, and,
+// for a film a plugin opened, everything from that plugin. There is no global
+// scope: whether a picture is worth enlarging is a property of a source, and a
+// season shares one, as a plugin's catalog often does.
 
-export type UpscaleScope = 'file' | 'folder';
+/// The mode chosen for everything from a plugin: one entry per plugin, filed
+/// under what all its films' references begin with (`refPrefixOf`), so that
+/// removing the plugin takes it with the rest of what is kept of its films. A
+/// store of its own, without a limit: the folder store drops its oldest of 200,
+/// and a choice made once for a whole catalog would be the oldest of them.
+/// There are never more entries than plugins.
+const PLUGIN_UPSCALE_KEY = 'frameplayer.upscale.plugin';
 
-/// What each scope holds for this source, and whether it has a folder scope at
-/// all (a link does not).
-export function upscaleScopes(path: string): {
-  file: UpscaleMode | null;
-  folder: UpscaleMode | null;
-  hasFolder: boolean;
-} {
+/// The plugin the film at `path` is of, or null: any other source, and a film
+/// of a plugin removed while it played.
+function pluginOf(path: string): string | null {
+  const ref = refOf(path);
+  return ref && !refIsGone(ref) ? (parsePluginRef(ref)?.plugin ?? null) : null;
+}
+
+/// What each scope holds for this source, whether it has a folder scope at all
+/// (a link does not, nor does a plugin's film without a `group`), and which
+/// plugin it is of.
+export function upscaleScopes(path: string): { held: UpscaleRecords; hasFolder: boolean; plugin: string | null } {
   const folderKey = folderScopeKey(path);
+  const plugin = pluginOf(path);
   const priv = refuses(path);
+  const at = (key: string, id: string | null) => (priv || !id ? null : storedMode(entriesLoad(key)[id]?.upscale));
   return {
-    file: priv ? null : storedMode(entriesLoad(TRACKS_KEY)[sourceId(path)]?.upscale),
-    folder: priv || !folderKey ? null : storedMode(entriesLoad(FOLDER_TRACKS_KEY)[folderKey]?.upscale),
+    held: {
+      file: at(TRACKS_KEY, sourceId(path)),
+      folder: at(FOLDER_TRACKS_KEY, folderKey),
+      plugin: at(PLUGIN_UPSCALE_KEY, plugin && refPrefixOf(plugin)),
+    },
     hasFolder: !!folderKey,
+    plugin,
   };
 }
 
 /// Write one scope for this source; null deletes it. Nothing is kept for a
-/// file under a private root.
-export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMode | null) {
-  if (refuses(path)) return;
+/// file under a private root. False when the store refused it.
+export function writeUpscale(path: string, scope: UpscaleScope, value: UpscaleMode | null): boolean {
+  if (refuses(path)) return true;
+  if (scope === 'plugin') {
+    const plugin = pluginOf(path);
+    if (!plugin) return true;
+    const map = entriesLoad(PLUGIN_UPSCALE_KEY);
+    const id = refPrefixOf(plugin);
+    if (value) map[id] = { upscale: value, ts: Date.now() };
+    else if (map[id]) delete map[id];
+    else return true;
+    return entriesSave(PLUGIN_UPSCALE_KEY, map, Infinity);
+  }
   const [key, id, limit] =
     scope === 'file'
       ? [TRACKS_KEY, sourceId(path), 300]
       : [FOLDER_TRACKS_KEY, folderScopeKey(path), 200];
-  if (!id) return;
+  if (!id) return true;
   const map = entriesLoad(key);
-  if (!value && !map[id]?.upscale) return;
+  if (!value && !map[id]?.upscale) return true;
   const entry: TrackEntry = { ...map[id], ts: Date.now() };
   if (value) entry.upscale = value;
   else delete entry.upscale;
   map[id] = entry;
-  entriesSave(key, map, limit as number);
+  return entriesSave(key, map, limit as number);
 }
 
 /// What to look for in this file: what was picked here before, or failing that
@@ -2219,6 +2246,8 @@ const IDENTIFIED_STORES: IdentifiedStore[] = [
   // free: a folder is under itself, and a torrent's folder key *is* the
   // `torrent:<hash>/` prefix the torrent purge asks about.
   mapStore(FOLDER_TRACKS_KEY),
+  // The upscaler chosen for everything from a plugin, under the prefix a plugin's removal asks about.
+  mapStore(PLUGIN_UPSCALE_KEY),
   // The picture's shape per source and per folder: which films were opened, as plainly as a position.
   mapStore(SHAPES_KEY),
   mapStore(FOLDER_SHAPES_KEY),

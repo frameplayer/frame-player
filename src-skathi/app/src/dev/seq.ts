@@ -790,8 +790,8 @@ export function installSeq(): void {
             m.setUpscale((asked === 'strong' ? 'anime' : asked) as never);
             console.log(`[upscale] mode ${m.upscale.mode} shader ${m.upscale.shader ?? '-'} engaged ${m.upscale.engaged} at=${Date.now()}`);
           });
-          // upscalescope:<file|folder>: move the mode on screen to this file or to its playlist, as the panel's
-          // scope switch does.
+          // upscalescope:<file|folder|plugin>: move the mode on screen to this file, to its playlist or to
+          // everything from its plugin, as the panel's scope switch does.
           else if (act.startsWith('upscalescope:')) void import('$lib/upscale.svelte').then((m) => {
             m.setUpscaleScope(act.slice(13) as never);
             console.log(`[upscale] scope ${m.upscale.scope} mode ${m.upscale.mode} at=${Date.now()}`);

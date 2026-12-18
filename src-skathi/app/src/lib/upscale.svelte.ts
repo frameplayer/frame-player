@@ -10,18 +10,25 @@
  * is not an upscaler and runs with any of them: RTX Video HDR, the driver
  * turning an SDR picture into HDR.
  *
- * **Two scopes, and the narrower wins.** A mode is kept for this file or for
- * its playlist (the folder, or the torrent — the key the picture adjustments
- * and the folder track memory use), and on `file-loaded` the file's own record
- * beats the playlist's. There is deliberately no third, global scope: whether a
- * picture is worth enlarging is a property of the source, a season shares one,
- * and an always-on network would be paid for by every 4K film, on battery,
- * for nothing. With nothing stored it is off, and the panel speaks about this
- * file. **Moving to the playlist overwrites what the playlist held** rather
- * than asking, as the picture adjustments do: there the two sets of values are
- * both somebody's tuning, here the viewer has just said which mode the season
- * gets. Moving back to "this file" pins the mode on screen to this file and
- * leaves the playlist's record for the other episodes.
+ * **Three scopes, and the narrower wins.** A mode is kept for this file, for
+ * its playlist (the folder, the torrent, a plugin's `group` — the key the
+ * picture adjustments and the folder track memory use) or, for a film a plugin
+ * opened, for everything from that plugin; on `file-loaded` the file's own
+ * record beats the playlist's, and that the plugin's (`resolveUpscale`). There
+ * is deliberately no global scope: whether a picture is worth enlarging is a
+ * property of the source, and an always-on network would be paid for by every
+ * 4K film, on battery, for nothing. A season shares that property, and so does
+ * a plugin's catalog often enough (all animation, all old television) for the
+ * viewer to say it once; it says nothing about their own files, about links or
+ * about another plugin. The plugin has no part in it: it neither sees the mode
+ * nor sets one. With nothing stored it is off, and the panel speaks about this
+ * file. **Moving to a wider scope overwrites what that scope held** and clears
+ * the narrower records of this film, rather than asking, as the picture
+ * adjustments do: there the two sets of values are both somebody's tuning, here
+ * the viewer has just said which mode the season gets. Moving to a narrower one
+ * pins the mode on screen there and leaves the wider record for the rest. Off
+ * is a record only where a wider scope would turn something on
+ * (`upscaleWrites`).
  *
  * **Three things are the player's and not a source's**: which model `anime`
  * runs (a taste, chosen once), the SDR-to-HDR switch (a property of the display
@@ -52,14 +59,13 @@ import { command, getProperty, onRenderBusy } from '$host/mpv';
 import { hdrStatus, systemUpscalers, systemUpscalersActive } from '$host/system';
 import { currentMonitor } from '$host/window';
 
-import { upscaleScopes, writeUpscale, type UpscaleScope } from './history.svelte';
+import { upscaleScopes, writeUpscale } from './history.svelte';
 import { locale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
 import { player, userConfOptionNames } from './player.svelte';
 import {
   appleFits,
   denoiseWanted,
-  fileRecord,
   hdrConversionWanted,
   isHdrTransfer,
   isSystemMode,
@@ -73,6 +79,7 @@ import {
   shaderToSend,
   upscaleEngaged,
   upscaleRatio,
+  upscaleWrites,
   VPP_LABEL,
   vfCommands,
   vppChain,
@@ -84,6 +91,7 @@ import {
   type ShaderMode,
   type SystemUpscalers,
   type UpscaleMode,
+  type UpscaleScope,
 } from './upscale-plan';
 
 export type { AnimeModel, UpscaleMode, UpscaleScope };
@@ -115,12 +123,15 @@ function store(key: string, value: string) {
 }
 
 class Upscale {
-  /// The mode chosen for the file playing now (its record, or its playlist's).
+  /// The mode chosen for the file playing now (its record, its playlist's or its
+  /// plugin's).
   chosen = $state<UpscaleMode>('off');
   /// Where `chosen` came from, and where a change in the panel goes.
   scope = $state<UpscaleScope>('file');
-  /// A link has no playlist scope to offer.
+  /// A link has no playlist scope to offer, nor a plugin's film without a group.
   hasFolder = $state(true);
+  /// The plugin whose film this is, by its id: the third scope is offered only then.
+  plugin = $state<string | null>(null);
   /// The viewer's mpv.conf sets shaders of its own; the shader modes stay out
   /// of their way.
   userShaders = $state(false);
@@ -498,24 +509,31 @@ export function upscaleSourceChanged() {
   if (player.hasFile) void apply();
 }
 
-/// Write the mode on screen to the scope on screen.
+/// Write the mode on screen to the scope on screen. The widest first: the
+/// narrower records go only once what replaces them is kept.
 function save(path: string) {
-  if (upscale.scope === 'folder') {
-    writeUpscale(path, 'file', null);
-    writeUpscale(path, 'folder', upscale.chosen === 'off' ? null : upscale.chosen);
-  } else {
-    writeUpscale(path, 'file', fileRecord(upscale.chosen, upscaleScopes(path).folder));
+  const writes = upscaleWrites(upscale.scope, upscale.chosen, upscaleScopes(path).held);
+  for (const scope of ['plugin', 'folder', 'file'] as const) {
+    const value = writes[scope];
+    if (value !== undefined && !writeUpscale(path, scope, value)) return;
   }
 }
 
-/// Put this file's mode in force: its own, its playlist's, or off. Runs on
+/// The file the mode and the scope on screen are of. mpv names the next one
+/// before it has loaded it, and a press meanwhile is about the one shown: it
+/// must not be written for another file, or another plugin.
+let shownFor: string | null = null;
+
+/// Put this file's mode in force: its own, its playlist's, its plugin's, or off. Runs on
 /// `file-loaded`.
 export function restoreUpscale() {
   const path = player.filePath;
   if (!path) return;
+  shownFor = path;
   const s = upscaleScopes(path);
-  const r = resolveUpscale(s.file, s.folder);
+  const r = resolveUpscale(s.held);
   upscale.hasFolder = s.hasFolder;
+  upscale.plugin = s.plugin;
   upscale.chosen = r.mode;
   upscale.scope = r.scope;
   void refreshUpscaleDisplay();
@@ -524,7 +542,7 @@ export function restoreUpscale() {
 
 export function setUpscale(mode: UpscaleMode) {
   const path = player.filePath;
-  if (!player.hasFile || !path) return;
+  if (!player.hasFile || !path || path !== shownFor) return;
   // The shader list is the viewer's own; a system upscaler is not a shader.
   if (upscale.userShaders && !isSystemMode(mode) && mode !== 'off') return;
   if (!upscale.offered.includes(mode)) return;
@@ -563,8 +581,9 @@ export function setDenoise(on: boolean) {
 /// Move the mode on screen to another scope.
 export function setUpscaleScope(scope: UpscaleScope) {
   const path = player.filePath;
-  if (!path || scope === upscale.scope) return;
+  if (!path || path !== shownFor || scope === upscale.scope) return;
   if (scope === 'folder' && !upscale.hasFolder) return;
+  if (scope === 'plugin' && !upscale.plugin) return;
   upscale.scope = scope;
   save(path);
 }

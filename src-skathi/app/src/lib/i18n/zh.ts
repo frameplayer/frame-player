@@ -758,6 +758,8 @@ export const zh = {
   'crop.auto_local': '不适用于链接：检测需要读取文件各处的帧',
   'crop.playlist_note': '作用于整个播放列表。“自动”会分别检测每个文件的黑边。',
   'upscale.title': '超分辨率',
+  'upscale.scope_plugin': '“{name}”的全部影片',
+  'upscale.scope_plugin_tip': '“{name}”中所有未单独设置的影片',
   'upscale.off': '关闭',
   'upscale.video': '视频',
   'upscale.anime': '动画',
