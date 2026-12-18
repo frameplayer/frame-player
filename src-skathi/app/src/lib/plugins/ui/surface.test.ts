@@ -235,6 +235,25 @@ describe('the way back', () => {
     expect(surface.back()).toBe(false);
   });
 
+  it('is sent at every press of the button in the head, which is told its words', () => {
+    const pages: unknown[] = [];
+    const turned = vi.fn();
+    const { surface, sent, apply } = made({ headed: true, onpage: (p) => pages.push([p.shape, p.back]), onturn: turned });
+    apply(list(2, 'a'));
+    apply(detail(4, 'Season'));
+    expect(turned).toHaveBeenCalledTimes(1);
+    expect(surface.back(true) && surface.back(true)).toBe(true);
+    expect(surface.back()).toBe(false);
+    expect(sent.map((e) => e.e)).toEqual(['back', 'back']);
+    // The press led to another title, in the same tag; what its answer adds to the name does not.
+    apply(str(4, 'title', 'Series'));
+    apply(str(4, 'title', 'Series (1998)'));
+    expect(turned).toHaveBeenCalledTimes(2);
+    apply(op(OP.remove, 4), op(OP.remove, 2));
+    expect(surface.back(true)).toBe(false);
+    expect(pages).toEqual([['wide', ''], ['wide', 'Back'], ['wide', 'Back'], ['wide', 'Back'], ['empty', '']]);
+  });
+
   it('leads to the card that was pressed, by Escape or by the button, and not after the viewer’s own hand', () => {
     vi.useFakeTimers();
     const win = new EventTarget();

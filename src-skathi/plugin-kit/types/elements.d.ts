@@ -297,7 +297,7 @@ export interface FpElements {
     backdrop?: string | null;
     /** Its shape; `poster` unless said. */
     shape?: 'poster' | 'wide' | 'square' | null;
-    /** A way back over the name, with this text; `onback` hears it, from this button and from Escape. (Up to 200 characters.) */
+    /** A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape. (Up to 200 characters.) */
     back?: string | null;
     /** The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section. */
     onback?: Handler | null;

@@ -91,7 +91,7 @@ The place this component is drawn in. Call it while the component is set up.
 export function view(): {
   /** The name over the page. */
   title(text: string): void;
-  /** The whole page is loading. */
+  /** The whole page is loading: a section's window keeps its size and its title till the next one is there. */
   busy(on: boolean): void;
 };
 ```

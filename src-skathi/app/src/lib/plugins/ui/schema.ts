@@ -351,7 +351,7 @@ export const SCHEMA = {
       image: { type: 'image', doc: 'The picture at the left.' },
       backdrop: { type: 'image', doc: 'A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9.' },
       shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },
-      back: { ...label, doc: 'A way back over the name, with this text; `onback` hears it, from this button and from Escape.' },
+      back: { ...label, doc: 'A way back, with this text: an arrow in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape.' },
     },
     events: { back: { doc: 'The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.', fields: {} } },
     children: 'any',
