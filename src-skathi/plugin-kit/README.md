@@ -47,11 +47,12 @@ version npm does not have. The version is not raised by hand: a change to the ki
 raises `version` here and in both `create/*/package.json`, with each create package's dependency on the kit
 (`test/create.test.mjs` holds the four to one), and writes `CHANGELOG.md`. `release.json` keeps a hash of the
 package's files at the last release, and `set-version-v2 check` (a gate of `src-skathi/app`) fails on a change
-to them that no pending changeset names. A version like `0.2.0-beta.1` goes to the dist-tag `beta`, one without
-a pre-release part to `latest`; the create packages always go to `latest`, since `bun create` asks for it and
-each pins its kit exactly. Before packing, the workflow runs `scripts/stage-package.mjs`, which puts the
-catalog's tool beside the kit (`catalog/`, for `fp-plugin catalog`) with the commit it is published from, and
-builds a plugin made by `create` against the packed kit.
+to them that no pending changeset names. A version like `0.2.0-beta.1` goes to the dist-tag `beta`, and to
+`latest` as well while npm has no stable version of the kit; one without a pre-release part goes to `latest`.
+The create packages always go to `latest`, since `bun create` asks for it and each pins its kit exactly. Before
+packing, the workflow runs `scripts/stage-package.mjs`, which puts the catalog's tool beside the kit
+(`catalog/`, for `fp-plugin catalog`) with the commit it is published from, and builds a plugin made by `create`
+against the packed kit.
 
 It publishes with npm's trusted publishing, so no npm token is kept. Trusted publishing cannot create a package,
 so each package's **first** version goes up another way, once:
@@ -59,11 +60,12 @@ so each package's **first** version goes up another way, once:
 1. A granular access token on npmjs.com, short-lived, with read and write to all packages (one of the three has no
    scope) and two-factor authentication bypassed for it, from an account in the `frameplayer` organisation, as the
    repository's secret `NPM_TOKEN`; then run the workflow (Actions → Plugin kit →
-   Run workflow on `v2`). Or, by hand: `bun scripts/stage-package.mjs`, `bun pm pack` in each of the three
+   Run workflow on `main`). Or, by hand: `bun scripts/stage-package.mjs`, `bun pm pack` in each of the three
    folders, and `npm publish <file>.tgz --access public` (with `--tag beta` for the kit) from an account in the
    organisation.
 2. On npmjs.com, for each of the three packages: Settings → Trusted publishing → GitHub Actions, organisation
-   `frameplayer`, repository `frame-player`, workflow `plugin-kit.yml`, environment `npm`.
+   `frameplayer`, repository `frame-player`, workflow `plugin-kit.yml`, environment `npm`,
+   with `npm publish` allowed. For the kit also "Allow npm dist-tag", with which the workflow moves `latest`.
 3. Delete the `NPM_TOKEN` secret and the token. Every later version is published by the workflow alone.
 
 ### The harness
