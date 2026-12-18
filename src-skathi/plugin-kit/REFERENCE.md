@@ -234,6 +234,7 @@ A film, a series, an episode. In a shelf or a grid it is a picture over two line
 | `progress` | `number` | How much was watched, as a line under the picture (in a list, under the words). 0 to 1. |
 | `watched` | `boolean` | A tick over the picture: seen to the end. |
 | `disabled` | `boolean` | Cannot be opened. |
+| `prefetch` | `readonly string[]` | Pictures of the page the card opens (its poster, its backdrop), fetched in the background while the card is in view, so that the page is drawn whole when it opens. Up to 3 addresses on hosts of the manifest. |
 
 - `onpress`: It was pressed, by the pointer or the keyboard.
 

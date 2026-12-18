@@ -39,6 +39,7 @@ function tsType(p) {
     case 'choices':
       return 'readonly Choice[]';
     case 'strings':
+    case 'images':
       return 'readonly string[]';
     case 'marks':
       return 'readonly Mark[]';
@@ -63,6 +64,8 @@ function limits(p) {
       return `path data, up to ${GLYPH.max} characters`;
     case 'image':
       return 'an address on a host of the manifest';
+    case 'images':
+      return `up to ${p.max} addresses on hosts of the manifest`;
     default:
       return '';
   }

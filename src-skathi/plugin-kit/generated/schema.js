@@ -705,6 +705,11 @@ export const SCHEMA = {
    "disabled": {
     "type": "bool",
     "doc": "Cannot be opened."
+   },
+   "prefetch": {
+    "type": "images",
+    "max": 3,
+    "doc": "Pictures of the page the card opens (its poster, its backdrop), fetched in the background while the card is in view, so that the page is drawn whole when it opens."
    }
   },
   "events": {

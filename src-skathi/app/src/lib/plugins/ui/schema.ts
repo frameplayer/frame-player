@@ -76,6 +76,8 @@ export type PropSpec = (
   | { type: 'enum'; of: readonly string[] }
   /** An address of a picture. It is drawn only when the plugin may connect to its host. */
   | { type: 'image' }
+  /** Addresses of pictures, each as `image` takes one. */
+  | { type: 'images'; max: number }
   | { type: 'choices'; max: number }
   | { type: 'strings'; max: number; each: number }
   /** `{ text, tone }` each, one line of up to `each` characters; `tone` one of `TONES`, `normal` unless said. */
@@ -328,6 +330,7 @@ export const SCHEMA = {
       progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, under the words).' },
       watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
       disabled: { type: 'bool', doc: 'Cannot be opened.' },
+      prefetch: { type: 'images', max: 3, doc: 'Pictures of the page the card opens (its poster, its backdrop), fetched in the background while the card is in view, so that the page is drawn whole when it opens.' },
     },
     events: { press: PRESS },
     children: 'none',
@@ -386,7 +389,7 @@ type Value<P> = P extends { type: 'string' | 'image' }
         ? E
         : P extends { type: 'choices' }
           ? readonly Choice[]
-          : P extends { type: 'strings' }
+          : P extends { type: 'strings' } | { type: 'images' }
             ? readonly string[]
             : P extends { type: 'glyph' }
               ? string
@@ -453,6 +456,9 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
       return typeof value === 'string' && spec.of.includes(value) ? value : undefined;
     case 'image':
       return typeof value === 'string' && value.length <= 4096 && allowedImage(value) ? value : undefined;
+    case 'images':
+      if (!Array.isArray(value)) return undefined;
+      return value.slice(0, spec.max).filter((s): s is string => typeof s === 'string' && s.length <= 4096 && allowedImage(s));
     case 'choices': {
       if (!Array.isArray(value)) return undefined;
       const out: Choice[] = [];

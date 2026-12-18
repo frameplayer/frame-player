@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /// Pictures a card fetched ahead for the page it opens (`prefetch`): not asked again by the next card of them.
+  const fetchedAhead = new Set<string>();
+</script>
+
 <script lang="ts">
   /// One `fp-card`: in a shelf or a grid a picture over two lines, in a list a row. It is given its size
   /// and says it to its caption in px (KNOWN-ISSUES 60).
@@ -37,6 +42,18 @@
   const toneOver = (tone: Tone | undefined) => (tone && tone !== 'normal' ? TONE[tone] : '#d6d6de');
   /// A large row has room for its facts on a line of their own; elsewhere they open the second line.
   const ownLine = $derived(row && large && marks.length > 0);
+
+  /// The pictures of the page this card opens, asked for a moment after the card came into view, its own picture
+  /// and its neighbours' first: what the picture gate fetched it keeps (an hour), so the page draws them at once.
+  const AHEAD_AFTER = 800;
+  const AHEAD_STEP = 120;
+  const ahead = $derived((p.prefetch ?? []).map((src) => surface.pictureAt(src)).filter((src): src is string => !!src && !fetchedAhead.has(src)));
+  let fetching = $state(false);
+  $effect(() => {
+    if (!ahead.length) return;
+    const timer = setTimeout(() => (fetching = true), AHEAD_AFTER + (index % 12) * AHEAD_STEP);
+    return () => clearTimeout(timer);
+  });
 </script>
 
 {#snippet bar()}
@@ -83,6 +100,11 @@
       {#if row && done > 0 && !p.watched}{@render bar()}{/if}
     </span>
   </button>
+  {#if fetching}
+    {#each ahead as src (src)}
+      <img class="pcard-ahead" {src} alt="" aria-hidden="true" draggable="false" referrerpolicy="no-referrer" onload={() => fetchedAhead.add(src)} />
+    {/each}
+  {/if}
 </div>
 
 <style>
@@ -113,6 +135,17 @@
 
   .pcard-open:hover:not(:disabled) .pcard-pic {
     box-shadow: 0 0 0 2px var(--line-hi);
+  }
+
+  /* A picture fetched for another page: not drawn here. */
+  .pcard-ahead {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
   }
 
   /* Under the progress line: 2px past its 5, which is drawn at 3. */

@@ -266,6 +266,8 @@ export interface FpElements {
     watched?: boolean | null;
     /** Cannot be opened. */
     disabled?: boolean | null;
+    /** Pictures of the page the card opens (its poster, its backdrop), fetched in the background while the card is in view, so that the page is drawn whole when it opens. (Up to 3 addresses on hosts of the manifest.) */
+    prefetch?: readonly string[] | null;
     /** It was pressed, by the pointer or the keyboard. */
     onpress?: Handler | null;
   };

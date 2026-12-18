@@ -75,6 +75,7 @@ function valueProblem(spec, v) {
       return typeof v === 'string' && v.length > spec.max ? `is longer than ${spec.max} characters` : null;
     case 'choices':
     case 'strings':
+    case 'images':
     case 'marks':
       return 'is a list: write {[…]}';
     case 'any':

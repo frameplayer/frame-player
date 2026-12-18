@@ -37,6 +37,17 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(TONES).toEqual(['normal', 'muted', 'accent', 'ok', 'warn', 'error']);
   });
 
+  it('take a card\'s pictures ahead only as its pictures are taken, and no more than three', () => {
+    const prefetch = prop('fp-card', 'prefetch');
+    const ours = (url: string) => url.startsWith('https://media.example/');
+    const a = 'https://media.example/a.jpg';
+    const b = 'https://media.example/b.jpg';
+    expect(coerce(prefetch, [a, 'https://elsewhere.example/x.jpg', 7], ours)).toEqual([a]);
+    // The first three are looked at, as the entries of `strings` are: what follows is never read.
+    expect(coerce(prefetch, [a, 'https://elsewhere.example/x.jpg', b, b], ours)).toEqual([a, b]);
+    expect(coerce(prefetch, a, ours)).toBeUndefined();
+  });
+
   it('let the corner be one line, its tone one of the tones', () => {
     expect(coerce(prop('fp-card', 'corner'), '7.4', any)).toBe('7.4');
     expect(coerce(prop('fp-card', 'corner'), '7\n4', any)).toBeUndefined();
