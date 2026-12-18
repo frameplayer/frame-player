@@ -85,6 +85,8 @@ pub struct Entry {
     pub hosts: Vec<String>,
     #[serde(default, rename = "userHosts")]
     pub user_hosts: bool,
+    #[serde(default, rename = "mediaHosts")]
+    pub media_hosts: Vec<String>,
     #[serde(default)]
     pub avatar: Option<Avatar>,
 }
@@ -383,6 +385,7 @@ pub async fn card(id: &str) -> Result<Value, Failure> {
         "category": entry.category,
         "hosts": entry.hosts,
         "userHosts": entry.user_hosts,
+        "mediaHosts": entry.media_hosts,
         "avatar": avatar,
     }))
 }

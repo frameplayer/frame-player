@@ -17,7 +17,7 @@ export const PERMISSIONS = {
   image: 'the module skathi:image',
   browser: 'app.openExternal',
 };
-const FIELDS = ['$schema', 'id', 'name', 'version', 'author', 'description', 'api', 'glyph', 'hosts', 'userHosts', 'permissions', 'sections', 'settings'];
+const FIELDS = ['$schema', 'id', 'name', 'version', 'author', 'description', 'api', 'glyph', 'hosts', 'userHosts', 'mediaHosts', 'permissions', 'sections', 'settings'];
 const PRIVATE_TLD = new Set(['local', 'lan', 'internal', 'home', 'localhost', 'arpa', 'test', 'invalid', 'example']);
 // As `semver::Version::parse`: a numeric pre-release part has no leading zero, and no part is empty.
 const PRE = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
@@ -76,15 +76,21 @@ export function checkManifest(m, { dev = false } = {}) {
     bad('"glyph" must be the path data of a line drawing in a 24 by 24 box, beginning with M');
   }
   // `null` is not a missing field to the player, which reads the JSON as it is.
-  const hosts = m.hosts === undefined ? [] : m.hosts;
-  if (!Array.isArray(hosts)) bad('"hosts" must be a list');
-  else {
-    if (hosts.length > 16) bad('more than 16 hosts');
-    for (const host of hosts) {
+  const hostList = (field, many) => {
+    const list = m[field] === undefined ? [] : m[field];
+    if (!Array.isArray(list)) {
+      bad(`"${field}" must be a list`);
+      return [];
+    }
+    if (list.length > 16) bad(`more than 16 ${many}`);
+    for (const host of list) {
       const problem = hostProblem(host, dev);
       if (problem) bad(problem);
     }
-  }
+    return list;
+  };
+  const hosts = hostList('hosts', 'hosts');
+  const media = hostList('mediaHosts', 'media hosts');
   for (const key of ['userHosts', 'settings']) if (m[key] !== undefined && typeof m[key] !== 'boolean') bad(`"${key}" must be true or false`);
 
   const asked = new Set();
@@ -103,9 +109,13 @@ export function checkManifest(m, { dev = false } = {}) {
       // Its import would not link while the viewer has not allowed it, and the plugin would not start.
       if (name === 'image' && ask.optional === true) bad('"image" cannot be optional: a plugin that imports skathi:image does not start without it');
     }
-    if (asked.has('net') !== ((Array.isArray(hosts) && hosts.length > 0) || m.userHosts === true)) {
+    if (asked.has('net') !== (hosts.length > 0 || m.userHosts === true)) {
       bad('the permission "net" goes with "hosts" or "userHosts", and they with it');
     }
+  }
+  // Without one of these the player has nothing of the plugin's to load from them.
+  if (media.length && !asked.has('player.open') && !(Array.isArray(m.sections) && m.sections.length) && m.settings !== true) {
+    bad('"mediaHosts" goes with the permission "player.open", a section or "settings": true');
   }
   if (m.sections !== undefined) {
     if (!Array.isArray(m.sections)) bad('"sections" must be a list');

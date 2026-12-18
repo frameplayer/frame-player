@@ -23,6 +23,11 @@ describe('a card', () => {
     expect(cardOfIndex(raw, 'zh')).toMatchObject({ name: 'Shelf', description: 'Films from a server at home.' });
   });
 
+  it('names what the player alone loads from, and an entry without the field has none', () => {
+    expect(cardOfIndex({ ...raw, mediaHosts: ['cdn.example.com', 7] }, 'en')?.mediaHosts).toEqual(['cdn.example.com']);
+    expect(cardOfIndex(raw, 'en')?.mediaHosts).toEqual([]);
+  });
+
   it('carries the release it shows, which a press is bound to', () => {
     const release = { package: 'https://plugins.example.com/shelf-1.2.0.fpplugin', hash: 'sha256:aa' };
     expect(cardOfIndex({ ...raw, ...release }, 'en')?.release).toEqual(release);
@@ -38,9 +43,9 @@ describe('a card', () => {
   });
 
   it('of a package is its manifest’s, with the catalog’s category and picture only when given', () => {
-    const manifest: Manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, hosts: ['api.example.com'], permissions: [], description: 'manifest.description', author: 'Example Author' };
+    const manifest: Manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, hosts: ['api.example.com'], mediaHosts: ['cdn.example.com'], permissions: [], description: 'manifest.description', author: 'Example Author' };
     const locales = { en: { 'manifest.description': 'From home.' }, ru: { 'manifest.name': 'Полка' } };
-    expect(cardOfPackage({ manifest, locales }, 'ru')).toMatchObject({ name: 'Полка', description: 'From home.', category: null, avatar: null });
+    expect(cardOfPackage({ manifest, locales }, 'ru')).toMatchObject({ name: 'Полка', description: 'From home.', category: null, avatar: null, mediaHosts: ['cdn.example.com'] });
     const from = cardOfIndex(raw, 'en')!;
     expect(cardOfPackage({ manifest, locales }, 'en', from)).toMatchObject({ category: 'own-server', avatar: from.avatar });
   });

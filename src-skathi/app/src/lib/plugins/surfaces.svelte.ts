@@ -15,7 +15,7 @@ import { locale, t } from '$lib/i18n.svelte';
 import { cleanLine } from './film';
 import { accessOf } from './grants';
 import { logLine } from './log';
-import { mayReach } from './origin';
+import { playerLoads } from './origin';
 import { manager, noteGesture, onPluginMessage, onPluginReady, pictureAt, pluginById } from './runtime.svelte';
 import { seam, type SurfaceEvent, type SurfaceView } from './seam';
 import { PluginEndedError, type Session } from './session';
@@ -98,7 +98,7 @@ function draw(surface: Surface, session: Session): void {
     post: (event) => post(surface, event),
     allowedImage: (url) => {
       const record = pluginById(plugin);
-      return !!record && mayReach(accessOf(record), url);
+      return !!record && playerLoads(accessOf(record), url) !== null;
     },
     pictureAt: (url) => pictureAt(plugin, url),
     onwidth: (wide) => {

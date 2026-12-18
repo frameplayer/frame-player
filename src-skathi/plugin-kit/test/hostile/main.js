@@ -258,7 +258,7 @@ const ATTACKS = {
     await outcome('wasm', () => new WebAssembly.Module(Uint8Array.from([0, 97, 115, 109, 1, 0, 0, 0])) && 'a module');
   },
   'addresses': async () => {
-    for (const address of ['http://127.0.0.1:47811/', 'http://127.0.0.1:47814/', 'http://127.0.0.1:47813/redirect-out', 'http://localhost:47813/', 'file:///etc/hosts', 'https://other.example.com/', 'http://films.example.com/', 'data:text/plain,x', 'blob:null/x', 'http://169.254.169.254/']) {
+    for (const address of ['http://127.0.0.1:47811/', 'http://127.0.0.1:47814/', 'http://127.0.0.1:47813/redirect-out', 'http://localhost:47813/', 'file:///etc/hosts', 'https://video.example.com/', 'https://other.example.com/', 'http://films.example.com/', 'data:text/plain,x', 'blob:null/x', 'http://169.254.169.254/']) {
       await outcome(`fetch ${address}`, async () => (await fetch(address)).text());
     }
   },

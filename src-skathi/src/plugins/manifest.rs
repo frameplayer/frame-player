@@ -76,6 +76,10 @@ pub struct Manifest {
     /// an optional `:port`. HTTPS only, and (Skathi's rule) only while the name resolves to a public address.
     #[serde(default)]
     pub hosts: Vec<String>,
+    /// Hosts the player may load from for the plugin, and its script may not fetch from: the film, its subtitle
+    /// files, what its playlist names, the pictures of its interface. The same entries as `hosts`.
+    #[serde(default)]
+    pub media_hosts: Vec<String>,
     /// The plugin talks to an address the viewer gives it (a server of their own). Each address is
     /// granted by the viewer, one at a time (`state.rs`), and only a plugin that says this may ask.
     #[serde(default)]
@@ -271,7 +275,10 @@ impl Manifest {
         if self.hosts.len() > MAX_HOSTS {
             return Err(format!("more than {MAX_HOSTS} hosts"));
         }
-        for host in &self.hosts {
+        if self.media_hosts.len() > MAX_HOSTS {
+            return Err(format!("more than {MAX_HOSTS} media hosts"));
+        }
+        for host in self.hosts.iter().chain(&self.media_hosts) {
             parse_host_rule(host, dev)?;
         }
         for (i, ask) in self.permissions.iter().enumerate() {
@@ -291,6 +298,11 @@ impl Manifest {
         // a line that says nothing, or addresses nobody was told about.
         if self.asks(Permission::Net) != (!self.hosts.is_empty() || self.user_hosts) {
             return Err("the permission \"net\" goes with \"hosts\" or \"userHosts\", and they with it".into());
+        }
+        // Without one of these nothing of the plugin's is ever loaded from them. They need no `net`: the
+        // requests are the player's, and the sheet has a line of its own for them.
+        if !self.media_hosts.is_empty() && !self.asks(Permission::PlayerOpen) && self.sections.is_empty() && !self.settings {
+            return Err("\"mediaHosts\" goes with the permission \"player.open\", a section or \"settings\"".into());
         }
         if self.sections.len() > MAX_SECTIONS {
             return Err(format!("more than {MAX_SECTIONS} sections"));
@@ -430,6 +442,28 @@ mod tests {
         let later = manifest(serde_json::json!({ "api": 2, "permissions": [{ "name": "files" }] })).unwrap_err();
         assert!(later.contains("API 2"), "{later}");
         assert_eq!(manifest(serde_json::json!({ "api": 2 })).unwrap().api, 2);
+    }
+
+    #[test]
+    fn media_hosts_are_hosts_that_go_with_something_to_show_and_need_no_net() {
+        let open = serde_json::json!([{ "name": "player.open" }]);
+        let with = |hosts: &[&str]| manifest(serde_json::json!({ "mediaHosts": hosts, "permissions": open }));
+        assert_eq!(with(&["video.example.com", "*.example.net:8443"]).unwrap().media_hosts.len(), 2);
+        for bad in ["localhost", "192.168.1.2", "nas.local", "https://video.example.com", "http://video.example.com", "*", "video.example.com/x"] {
+            assert!(with(&[bad]).is_err(), "{bad}");
+        }
+        let many: Vec<String> = (0..17).map(|n| format!("v{n}.example.com")).collect();
+        assert!(with(&many.iter().map(String::as_str).collect::<Vec<_>>()).is_err());
+        let alone = |more: serde_json::Value| {
+            let mut patch = more;
+            patch["mediaHosts"] = serde_json::json!(["video.example.com"]);
+            manifest(patch)
+        };
+        assert!(alone(serde_json::json!({})).is_err());
+        assert!(alone(serde_json::json!({ "permissions": [{ "name": "toast" }] })).is_err());
+        assert!(alone(serde_json::json!({ "permissions": [{ "name": "net" }, { "name": "player.open" }] })).is_err(), "it does not stand for `hosts`");
+        assert!(alone(serde_json::json!({ "settings": true })).is_ok());
+        assert!(alone(serde_json::json!({ "sections": [{ "id": "a", "title": "x" }] })).is_ok());
     }
 
     #[test]

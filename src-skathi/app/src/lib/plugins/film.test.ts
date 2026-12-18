@@ -134,6 +134,7 @@ it('may be sent on to what the plugin names and was granted, not to the names un
   expect(addressesOf({ hosts: ['a.example.org:8443', '*.example.net', 'http://localhost:8080'], origins: ['http://192.168.1.20:8420'] })).toEqual([
     'https://a.example.org:8443/', 'http://localhost:8080/', 'http://192.168.1.20:8420/',
   ]);
+  expect(addressesOf({ hosts: ['a.example.org'], media: ['cdn.example.org', 'a.example.org', '*.example.net'], origins: [] })).toEqual(['https://a.example.org/', 'https://cdn.example.org/']);
 });
 
 describe('a line of somebody else’s text', () => {

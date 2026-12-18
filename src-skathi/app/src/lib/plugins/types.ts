@@ -37,6 +37,8 @@ export interface Manifest {
   api: 1;
   /** `api.example.org`, `*.example.org`, `h.example.org:8443`; https only. */
   hosts: string[];
+  /** Spelled as `hosts`: the player loads films, subtitles and pictures from them, and the plugin's script fetches nothing. */
+  mediaHosts?: string[];
   /** May ask for addresses the viewer gives. */
   userHosts?: boolean;
   permissions: PermissionEntry[];

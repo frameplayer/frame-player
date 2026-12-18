@@ -36,6 +36,7 @@ player does (`lib/manifest.mjs`), and a field the player does not know is a warn
 | `author` | | Up to 80 characters. |
 | `description` | | Up to 300 characters, shown on the consent sheet and the catalog's card. |
 | `hosts` | | Up to 16 public host names the plugin reaches: `api.example.com`, `*.example.com` for what is under it, `h.example.com:8443`. The name alone, never `https://` or a path. |
+| `mediaHosts` | | Up to 16 host names, spelled as `hosts`, that the player alone loads from: films, subtitles, pictures. The plugin's `fetch` does not reach them. Below. |
 | `userHosts` | | `true`: the plugin may ask the viewer for addresses they give (`requestOrigin`), a server at home among them. |
 | `sections` | | Up to 4 sections on the start screen: `id` (1 to 32 lower-case letters, digits and hyphens), `title` (up to 40 characters) and `search` (`true`: the section has a search field, and its plugin's `search` component stands in the player's own search). |
 | `settings` | | `true`: the plugin has a page in the player's settings (`src/Settings.svelte`, or `settings` of `src/plugin.ts`). |
@@ -44,6 +45,37 @@ player does (`lib/manifest.mjs`), and a field the player does not know is a warn
 `hosts` are public names: a name under `.example`, `.local`, `.lan`, `.internal`, `.home`, `.test` and the like is
 refused, and so is `http://` outside `fp-plugin dev`. An address on the viewer's own network is theirs to give, with
 `"userHosts": true` and `requestOrigin()` in the code.
+
+### `hosts` and `mediaHosts`
+
+Name a server in the list that says what you do with it:
+
+| | `fetch` in the code | The film and all its playlist names, subtitle files, redirects, pictures |
+|---|---|---|
+| `hosts` | yes | yes |
+| `mediaHosts` | no | yes |
+| in both | yes | yes |
+
+A service whose lists come from one server and whose video comes from another needs `fetch` for the first alone:
+
+```json
+{
+  "hosts": ["api.example.com"],
+  "mediaHosts": ["video.example.com", "*.cdn.example.com"],
+  "permissions": [{ "name": "net" }, { "name": "player.open" }]
+}
+```
+
+- `mediaHosts` needs something to load for: the permission `player.open`, a section or `"settings": true`. It needs no
+  `net`, and does not stand in for `hosts` beside it: a plugin whose list of films is in its own code plays them with
+  `mediaHosts` and no `fetch` at all.
+- The viewer reads it as a line of its own, "Plays video and shows pictures from servers", with the hosts under it. A
+  name moved from `mediaHosts` to `hosts` in an update is asked about again; the other way is not.
+- It is no permission and has no switch. When `net` is optional and the viewer does not allow it, `hosts` are gone for
+  the code and the player alike, and `mediaHosts` stay.
+- A player older than this field ignores it, and says nothing as it installs the plugin: a film there fails as one at
+  an address the plugin may not reach. Catch the refusal of `player.open`, and say that the player needs an update. A plugin
+  installed there is shown as not agreed to once the player knows the field, until the viewer switches it on again.
 
 ## Permissions
 

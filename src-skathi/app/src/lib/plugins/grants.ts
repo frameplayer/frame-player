@@ -105,13 +105,17 @@ export function originPattern(origin: string): string | null {
   return `${url.protocol}//${host}${url.port ? `:${url.port}` : ''}/*`;
 }
 
-/** What the page's own check reads: the same hosts and addresses the isolate's patterns are made from. */
+/**
+ * What the page's own checks read (`origin.ts`): the hosts and addresses the isolate's patterns are made from,
+ * and beside them the media hosts, which no pattern is made from. Those stay where `net` is withheld: they are
+ * the player's requests, agreed to as a line of their own.
+ */
 export function accessOf(record: Pick<PluginRecord, 'manifest' | 'origins' | 'refused' | 'addresses'>): Access {
   const manifest = asGranted(record);
   // Addresses the viewer granted to a version that could ask for them do not outlive that right; a name brings
   // the addresses in digits it was allowed to lead to.
   const granted = manifest.userHosts ? record.origins.flatMap((o) => [o, ...(record.addresses?.[o] ?? [])]) : [];
-  return { hosts: manifest.hosts, origins: [...new Set(granted)].filter((o) => originPattern(o) !== null) };
+  return { hosts: manifest.hosts, media: manifest.mediaHosts ?? [], origins: [...new Set(granted)].filter((o) => originPattern(o) !== null) };
 }
 
 /** The certificates the viewer accepted, of origins the plugin may reach now, for `net.pins`. */
@@ -153,6 +157,7 @@ export function grantsOf(record: PluginRecord): Grants {
   // not link without it. The host asks the record at every call and refuses what is withheld.
   if ((['storage', 'storage.synced', 'secrets'] as const).some((name) => has(record.manifest, name))) modules.push('native:pluginapi');
   if (has(manifest, 'image')) modules.push('skathi:image');
+  // `access.media` is the player's alone and goes into nothing of the isolate's.
   const access = accessOf(record);
   const fetch = has(manifest, 'net')
     ? [...access.hosts.map(hostPattern), ...access.origins.map((o) => originPattern(o) as string)]

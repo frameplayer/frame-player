@@ -77,6 +77,7 @@ pub struct Info {
     pub description: String,
     pub hosts: Vec<String>,
     pub user_hosts: bool,
+    pub media_hosts: Vec<String>,
     pub permissions: Vec<Asked>,
     pub sections: Vec<Section>,
     pub settings: bool,
@@ -86,8 +87,9 @@ pub struct Info {
     pub labels: BTreeMap<String, Labels>,
     pub hash: String,
     pub enabled: bool,
-    /// The viewer approved exactly these files. False for a folder put there by hand, and for one
-    /// changed since; always true in developer mode.
+    /// The viewer approved exactly these files, with everything their manifest names. False for a folder put
+    /// there by hand, for one changed since, and for one approved in a player that did not show the viewer its
+    /// `mediaHosts` ([`Record::agreed`]); always true in developer mode.
     pub approved: bool,
     pub origins: Vec<String>,
     /// For a granted name, the addresses of the viewer's network it may lead to, as origins in digits.
@@ -97,7 +99,8 @@ pub struct Info {
     pub level: Level,
     /// Where it was installed from; null for a folder put there by hand and for a package not installed.
     pub source: Option<Source>,
-    /// What the isolate's `net.fetch` is granted: the hosts and the granted addresses as URLPatterns.
+    /// What the isolate's `net.fetch` is granted: the hosts and the granted addresses as URLPatterns, and no
+    /// media host.
     pub fetch: Vec<String>,
     /// Why the folder is not a plugin that can run, in words; the other fields are then the folder's name.
     pub error: Option<String>,
@@ -169,7 +172,7 @@ fn labels_of(locales: &BTreeMap<String, Texts>, manifest: &Manifest) -> BTreeMap
 fn info_of(package: &Package, record: Option<&Record>) -> Info {
     let m = &package.manifest;
     let hash = package.hash();
-    let approved = record.is_some_and(|r| r.approved == hash || r.dev().is_some());
+    let approved = record.is_some_and(|r| r.agreed(m, &hash));
     // What was granted says nothing of files nobody approved.
     let granted = record.filter(|_| approved);
     Info {
@@ -181,6 +184,7 @@ fn info_of(package: &Package, record: Option<&Record>) -> Info {
         description: m.description.clone(),
         hosts: m.hosts.clone(),
         user_hosts: m.user_hosts,
+        media_hosts: m.media_hosts.clone(),
         permissions: m.permissions.iter().map(|ask| Asked { ask: ask.clone(), granted: granted.is_some_and(|r| r.may(ask.name)) }).collect(),
         sections: m.sections.clone(),
         settings: m.settings,
@@ -468,9 +472,11 @@ impl Store {
         self.state()?.plugins.get(id).map(Record::access).ok_or_else(|| format!("the plugin {id} is not here"))
     }
 
-    /// The same, for a plugin that also declared `permission` and has it.
-    fn allowed(&self, id: &str, permission: Permission) -> Result<Record, String> {
-        allowed(&self.state()?, id, Some(permission))
+    /// What the player may load for a plugin that is on, its pictures and its films: an error for one it
+    /// loads nothing for. The answer is [`access::Access::player_may_load`]'s to give, never the script's.
+    pub fn load_access(&self, id: &str) -> Result<access::Access, String> {
+        let record = self.active(id)?;
+        if record.loads() { Ok(record.access()) } else { Err(format!("the plugin {id} has no permission \"net\" and no media hosts")) }
     }
 
     /// Every folder of the plugins folder, a plugin or not (one that cannot be read is listed with
@@ -502,7 +508,9 @@ impl Store {
     fn installed(&self, id: &str, state: &State) -> Result<Option<Info>, String> {
         let Some(record) = state.plugins.get(id) else { return Ok(None) };
         let info = self.info(id, Some(record));
-        if info.approved { Ok(Some(info)) } else { Err(format!("the files of the installed {id} are gone or changed: remove it first")) }
+        // By the files alone: one whose media hosts were never shown is updated like any other, and its
+        // sheet, finding it not approved, shows everything the new package asks for.
+        if info.approved || (info.error.is_none() && info.hash == record.approved) { Ok(Some(info)) } else { Err(format!("the files of the installed {id} are gone or changed: remove it first")) }
     }
 
     /// A package at `path` (a `.fpplugin` file or a folder), read and not installed. One older than the
@@ -754,9 +762,9 @@ impl Store {
         let record = self.active(id)?;
         let package = self.package(id, Some(&record))?;
         let hash = package.hash();
-        if hash != record.approved {
+        if hash != record.approved || record.media_hosts != package.manifest.media_hosts {
             if record.dev().is_none() {
-                return Err("the plugin's files changed since they were approved".into());
+                return Err("the plugin's files changed since they were approved, or name media hosts nobody was shown".into());
             }
             speaks(&package.manifest)?;
             self.change(|s| {
@@ -861,10 +869,11 @@ impl Store {
         Ok(out)
     }
 
-    /// Whether the plugin's cookies may go to `address`: one it may reach itself.
-    pub fn may_reach(&self, id: &str, address: &str) -> Result<(), String> {
+    /// Whether the player may load `address` for the plugin, and so whether a film's cookies are looked up for
+    /// it: those its jar holds for that very host, and no other server's (`film_cookies`).
+    pub fn player_may_load(&self, id: &str, address: &str) -> Result<(), String> {
         let url = reqwest::Url::parse(address).map_err(|e| format!("not an address: {e}"))?;
-        self.allowed(id, Permission::Net)?.access().check(&url).map(|_| ())
+        self.load_access(id)?.player_may_load(&url).map(|_| ())
     }
 
     /// Reads or changes one of the plugin's stores, the record asked in the same turn ([`Store::turn`],
@@ -1211,13 +1220,13 @@ mod tests {
         assert!(store.source(id).is_err(), "off: no code is handed out");
         assert!(store.store_get(id, false, "a").is_err() && store.store_set(id, true, "a", "1".into()).is_err());
         assert!(store.secret_get(id, "token").is_err() && store.secret_set(id, "token", "x").is_err());
-        assert!(store.may_reach(id, "https://api.example.com/").is_err());
+        assert!(store.player_may_load(id, "https://api.example.com/").is_err());
 
         let on = store.set_enabled(id, true, &info.hash, &Choice::default()).unwrap();
         assert!(on.enabled && on.permissions.iter().all(|p| p.granted));
         assert_eq!(store.source(id).unwrap().main, "1");
-        assert!(store.may_reach(id, "https://api.example.com/stream").is_ok());
-        assert!(store.may_reach(id, "https://example.com/").is_err());
+        assert!(store.player_may_load(id, "https://api.example.com/stream").is_ok());
+        assert!(store.player_may_load(id, "https://example.com/").is_err());
 
         let off = store.set_enabled(id, false, "", &Choice::default()).unwrap();
         assert!(!off.enabled && off.approved);
@@ -1253,7 +1262,7 @@ mod tests {
             store.secret_get(none, "a").map(|_| ()),
             store.secret_set(none, "a", "1"),
             store.secret_remove(none, "a"),
-            store.may_reach(none, "https://api.example.com/"),
+            store.player_may_load(none, "https://api.example.com/"),
             store.grant_origin(none, "http://192.168.1.20", &[]).map(|_| ()),
         ] {
             assert!(refused.unwrap_err().contains("no permission"));
@@ -1263,6 +1272,31 @@ mod tests {
         running(&store, &dir, local, false, r#"[{"name":"storage"}]"#);
         store.store_set(local, false, "a", "1".into()).unwrap();
         assert!(store.store_set(local, true, "a", "1".into()).is_err(), "the synced store is its own permission");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_plugin_approved_where_its_media_hosts_were_not_shown_is_asked_about_again() {
+        let (store, dir) = store("media-shown");
+        let id = "org.example.media";
+        let text = |version: &str| format!(
+            r#"{{"id":"{id}","name":"Shelf","version":"{version}","api":1,"mediaHosts":["cdn.example.com"],"permissions":[{{"name":"player.open"}}]}}"#
+        );
+        let file = package_file(&dir, "a.fpplugin", &text("1.0.0"), "1");
+        let hash = store.inspect(&file).unwrap().plugin.hash;
+        store.install_now(&file, &hash, &Choice::default()).unwrap();
+        store.set_enabled(id, true, &hash, &Choice::default()).unwrap();
+        assert!(store.player_may_load(id, "https://cdn.example.com/a").is_ok());
+        assert!(store.player_may_load(id, "https://api.example.com/a").is_err());
+        // An older player saved the state without the field.
+        store.change(|s| { s.plugins.get_mut(id).unwrap().media_hosts.clear(); Ok(()) }).unwrap();
+        assert!(!store.list().unwrap()[0].approved);
+        assert!(store.source(id).is_err() && store.player_may_load(id, "https://cdn.example.com/a").is_err());
+        // It is updated like any other, and agreed to by the switch.
+        let next = package_file(&dir, "b.fpplugin", &text("1.1.0"), "2");
+        assert!(store.inspect(&next).unwrap().installed.is_some_and(|i| !i.approved));
+        assert!(store.set_enabled(id, true, &hash, &Choice::default()).unwrap().approved);
+        assert!(store.source(id).is_ok() && store.player_may_load(id, "https://cdn.example.com/a").is_ok());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1704,9 +1738,9 @@ mod tests {
         }
         assert_eq!(store.grant_origin(open, "http://192.168.1.0:8420", &[]).unwrap().len(), MAX_ORIGINS, "granted twice is granted once");
         assert!(store.grant_origin(open, "http://192.168.1.99:8420", &[]).is_err());
-        assert!(store.may_reach(open, "http://192.168.1.0:8420/stream").is_ok());
+        assert!(store.player_may_load(open, "http://192.168.1.0:8420/stream").is_ok());
         assert_eq!(store.revoke_origin(open, "http://192.168.1.0:8420").unwrap().len(), MAX_ORIGINS - 1);
-        assert!(store.may_reach(open, "http://192.168.1.0:8420/stream").is_err());
+        assert!(store.player_may_load(open, "http://192.168.1.0:8420/stream").is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -2034,7 +2068,7 @@ mod tests {
         std::fs::rename(&file, &aside).unwrap();
         std::fs::create_dir(&file).unwrap();
         assert!(store.list().is_err() && store.source(id).is_err() && store.film_access(id).is_err());
-        assert!(store.may_reach(id, "https://api.example.com/").is_err() && store.secret_get(id, "token").is_err());
+        assert!(store.player_may_load(id, "https://api.example.com/").is_err() && store.secret_get(id, "token").is_err());
         assert!(store.secret_set(id, "token", "s4").is_err() && store.remove(id).is_err());
         std::fs::remove_dir(&file).unwrap();
         std::fs::rename(&aside, &file).unwrap();
