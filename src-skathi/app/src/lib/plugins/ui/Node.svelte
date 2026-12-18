@@ -1,19 +1,21 @@
 <script lang="ts">
   /// One tag of the schema as the player draws it. The simple ones are here; a tag with a state or a
   /// geometry of its own is a component beside this one.
-  import Parts from '$lib/components/Parts.svelte';
   import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
   import Cards from './Cards.svelte';
   import Choose from './Choose.svelte';
   import Code from './Code.svelte';
+  import Facts from './Facts.svelte';
   import Field from './Field.svelte';
   import { Glyph, iconOf } from './glyph';
   import Self from './Node.svelte';
   import Picture from './Picture.svelte';
+  import Poster from './Poster.svelte';
   import type { TagProps } from './schema';
   import Shelf from './Shelf.svelte';
   import type { Surface } from './surface.svelte';
+  import TitleActions from './TitleActions.svelte';
   import { textOf, type UiNode } from './tree.svelte';
 
   let { node, surface }: { node: UiNode; surface: Surface } = $props();
@@ -66,6 +68,14 @@
       <Glyph name="back" size={16} /><span class="pbutton-text">{words}</span>
     </button>
   {/if}
+{/snippet}
+
+<!-- The name of a title and, at its line's end, what else can be done with it. -->
+{#snippet titleLine(p: TagProps<'fp-detail'>, over: boolean)}
+  <div class="pdetail-line" class:over>
+    <h2 class="phead" class:pdetail-name={over} style={over ? undefined : letters(HEAD[1])}>{p.title ?? ''}</h2>
+    {#if p.actions?.length}<TitleActions actions={p.actions} {over} onpress={(id) => surface.fire(node, 'action', { id })} />{/if}
+  </div>
 {/snippet}
 
 {#if node.tag === 'fp-stack'}
@@ -168,15 +178,15 @@
       {/if}
       <span class="pdetail-shade"></span>
       <div class="pdetail-over" style="padding-left: {HERO.side + (p.image ? posterW + 24 : 0)}px">
-        <h2 class="phead pdetail-name">{p.title ?? ''}</h2>
+        {@render titleLine(p, true)}
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
-        {#if p.facts?.length}<div class="pdetail-facts"><Parts line={p.facts} wrap /></div>{/if}
+        {#if p.facts?.length}<div class="pdetail-facts"><Facts facts={p.facts} /></div>{/if}
       </div>
     </div>
     <div class="pdetail-head" style="margin-top: {HERO.under}px">
       {#if p.image}
         <span class="pdetail-poster" style="margin-top: -{HERO.overlap + HERO.under}px">
-          <Picture src={surface.pictureAt(p.image)} width={posterW} ratio={RATIO[p.shape ?? 'poster']} />
+          <Poster src={surface.pictureAt(p.image)} width={posterW} ratio={RATIO[p.shape ?? 'poster']} progress={p.progress} watched={p.watched} />
         </span>
       {/if}
       <div class="pdetail-words pdetail-gap">
@@ -201,12 +211,12 @@
     {@render wayBack(p.back)}
     <div class="pdetail-head">
       {#if p.image}
-        <Picture src={surface.pictureAt(p.image)} width={p.shape === 'wide' ? 228 : 150} ratio={RATIO[p.shape ?? 'poster']} />
+        <Poster src={surface.pictureAt(p.image)} width={p.shape === 'wide' ? 228 : 150} ratio={RATIO[p.shape ?? 'poster']} progress={p.progress} watched={p.watched} />
       {/if}
       <div class="pdetail-words">
-        <h2 class="phead" style={letters(HEAD[1])}>{p.title ?? ''}</h2>
+        {@render titleLine(p, false)}
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
-        {#if p.facts?.length}<div class="pdetail-sub"><Parts line={p.facts} wrap /></div>{/if}
+        {#if p.facts?.length}<div class="pdetail-sub"><Facts facts={p.facts} /></div>{/if}
         {#if p.text}
           {@const cut = longText(p.text) && !whole}
           <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
@@ -424,6 +434,29 @@
     flex-direction: column;
     gap: 6px;
     min-width: 0;
+  }
+
+  /* The name takes the line and the actions stand at its end; with less than a short name's room left for it
+     they go under it. */
+  .pdetail-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 16px;
+    min-width: 0;
+  }
+
+  .pdetail-line > .phead {
+    flex: 1 1 240px;
+  }
+
+  /* 34px buttons on the middle of a first line 28 high, and 40 over a backdrop. */
+  .pdetail-line > :global(.tacts) {
+    margin: -3px 0;
+  }
+
+  .pdetail-line.over > :global(.tacts) {
+    margin: 3px 0;
   }
 
   .pdetail-words .ptext {

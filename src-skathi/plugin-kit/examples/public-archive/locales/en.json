@@ -19,8 +19,6 @@
   "again": "Try again",
   "back": "Archive",
   "play": "Play",
-  "to_list": "To my list",
-  "in_list": "In my list",
   "kept": "“{title}” is in your list",
   "let_go": "“{title}” is no longer in your list",
   "list_empty": "Nothing here yet",

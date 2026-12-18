@@ -46,7 +46,7 @@ test('a section is drawn, searched, opened and played', async () => {
     assert.equal(run.opened[0].title, first.props.title);
     assert.match(run.opened[0].url, /^http:\/\/localhost:47812\/stream\//);
 
-    await s.press('button', { icon: 'plus' });
+    await s.action('detail', 'keep');
     await run.until(() => run.toasts.length === 1);
     assert.match(run.toasts[0], /is in your list/);
 
@@ -147,6 +147,44 @@ test('a card’s id and a list’s page reach the player, and a player before th
   } finally {
     SCHEMA['fp-card'].props = { id, ...card };
     SCHEMA['fp-grid'].props = { ...grid, page };
+  }
+});
+
+test('an action of a title’s page is pressed by its id, and a player before facts and actions draws the rest', async () => {
+  const dir = folder({
+    'src/Section.svelte': `<script>let liked = $state(false); let busy = $state(false);</script>
+      <fp-detail title="One" facts={['1963', { text: '7.7', icon: 'star' }]} progress={0.4} onaction={(e) => { if (e.id === 'like') liked = !liked; else busy = true; }}
+        actions={[{ id: 'like', icon: 'heart', label: 'Favorite', on: liked }, { id: 'wait', icon: 'plus', label: 'Wait', busy }]} />`,
+  });
+  const run = await startPlugin({ dir });
+  try {
+    const page = await run.mount();
+    await page.action('detail', 'like');
+    assert.equal(page.find('detail').props.actions[0].on, true);
+    await page.action('detail', 'wait');
+    await assert.rejects(page.action('detail', 'wait'), /busy/);
+    await assert.rejects(page.action('detail', 'other'), /no action "other": "like", "wait"/);
+  } finally {
+    await run.stop();
+  }
+
+  const p = await start(dir);
+  const s = p.mount();
+  const { SCHEMA, UiTree, readBatch } = pageSide;
+  const now = SCHEMA['fp-detail'];
+  const { actions, progress, ...props } = now.props;
+  SCHEMA['fp-detail'] = { ...now, props, events: { back: now.events.back } };
+  const tags = pageSide.tagSpec?.('fp-detail');
+  const was = tags && { props: tags.props, events: tags.events };
+  if (tags) Object.assign(tags, { props, events: { back: now.events.back } });
+  try {
+    const old = new UiTree(() => true);
+    s.batches.forEach((batch, i) => (readBatch(batch, i + 1, old), old.commit()));
+    assert.deepEqual([...old.dropped.keys()].sort(), ['event fp-detail.action', 'prop fp-detail.actions', 'prop fp-detail.progress']);
+    assert.equal(old.root.kids[0].props.title, 'One');
+  } finally {
+    SCHEMA['fp-detail'] = now;
+    if (tags) Object.assign(tags, was);
   }
 });
 

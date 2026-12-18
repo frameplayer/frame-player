@@ -456,6 +456,14 @@ export async function startPlugin(options = {}) {
         node.props.value = value;
         await surface.fire(node, 'change', { value }, { owned: true });
       },
+      async action(of, id, match) {
+        const node = surface.node(of, match);
+        const actions = node.props.actions ?? [];
+        const action = actions.find((a) => a.id === id);
+        if (!action) throw new Error(`<${node.tag}> "${node.props.title ?? ''}" has no action ${JSON.stringify(id)}: ${actions.map((a) => JSON.stringify(a.id)).join(', ')}`);
+        if (action.disabled === true || action.busy === true) throw new Error(`the action ${JSON.stringify(id)} is ${action.busy === true ? 'busy' : 'disabled'}`);
+        await surface.fire(node, 'action', { id });
+      },
       async toggle(of, checked, match) {
         const node = typeof of === 'string' ? surface.find(of, match) : of;
         const next = checked ?? node.props.checked !== true;

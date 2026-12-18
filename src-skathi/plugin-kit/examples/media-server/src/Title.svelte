@@ -18,9 +18,10 @@
 
 <fp-detail
   title={item.title}
-  facts={[String(item.year), item.genre, ...(item.series ? [] : [t('title.minutes', { minutes: item.minutes })])]}
+  facts={[String(item.year), item.genre, ...(item.series ? [] : [t('title.minutes', { minutes: item.minutes }), ...(item.position > 0 ? [t('title.left', { minutes: left })] : [])])]}
   text={item.about}
   image={server.picture(item.art)}
+  progress={item.series ? 0 : item.position / 60 / item.minutes}
   back={t('title.back')}
   onback={onback}
 >
@@ -45,9 +46,6 @@
       <fp-message kind="error" title={t('failed')} />
     {/await}
   {:else}
-    {#if item.position > 0}
-      <fp-progress value={item.position / 60 / item.minutes} label={t('title.left', { minutes: left })} />
-    {/if}
     <fp-row gap="s">
       <fp-button kind="primary" icon="play" onpress={() => play(item, item.title)}>
         {item.position > 0 ? t('title.resume') : t('title.play')}

@@ -60,6 +60,16 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   <fp-card title={film.title} image={film.poster} corner={film.rating.toFixed(1)} cornertone={film.rating >= 7 ? 'ok' : 'normal'}
     marks={[{ text: film.genre, tone: 'muted' }]} watched={film.seen} />
   ```
+- **A title's page** (`<fp-detail>`) says the same of its film: a rating among the `facts` as a mark, `progress` or `watched`
+  on the poster, and what belongs to the title itself (watched, a favourite, a list) as `actions` at the end of its line.
+  Emoji are drawn in one colour, so name an `icon` or give a `glyph`:
+
+  ```svelte
+  <fp-detail title={film.title} image={film.poster} progress={film.progress} watched={film.seen}
+    facts={['1963', { text: '7.7', icon: 'star', label: t('rating') }, { text: '95%', tone: 'ok' }]}
+    actions={[{ id: 'favorite', icon: 'heart', label: t('favorite'), on: film.liked, busy: saving }]}
+    onaction={({ id }) => mark(id)} />
+  ```
 - **What the plugin hears of it** (`playback`): `started`, `progress`, `paused`, `resumed`, `track` when the viewer
   picks one, `ended` when it played to its end, and `stopped` once for every opening, after `ended` too. `failed` when the
   stream did not begin within 30 seconds. An answer is waited for as any call; `stopped` for 1.5 seconds when the player

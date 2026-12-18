@@ -3,8 +3,10 @@
   /// and says it to its caption in px (KNOWN-ISSUES 60).
   import type { Cells } from './cards';
   import { Glyph } from './glyph';
+  import MarkFace from './MarkFace.svelte';
+  import { inkOf } from './marks';
   import Picture from './Picture.svelte';
-  import type { TagProps, Tone } from './schema';
+  import type { TagProps } from './schema';
   import { standsAt } from './scroller';
   import type { Surface } from './surface.svelte';
   import type { UiNode } from './tree.svelte';
@@ -31,10 +33,6 @@
   const p = $derived(node.props as TagProps<'fp-card'>);
   const done = $derived(p.watched ? 1 : (p.progress ?? 0));
   const marks = $derived(p.marks ?? []);
-  /// A fact's colour is its meaning, in the theme's words for it. Over a picture the plate is dark whatever
-  /// the theme, and the ordinary one is the badge's.
-  const TONE: Record<Tone, string> = { normal: 'var(--fg2)', muted: 'var(--fg3)', accent: 'var(--accent-text)', ok: 'var(--ok)', warn: 'var(--warn)', error: 'var(--error)' };
-  const toneOver = (tone: Tone | undefined) => (tone && tone !== 'normal' ? TONE[tone] : '#d6d6de');
   /// A large row has room for its facts on a line of their own, under its words, where they close what is said
   /// of the film; elsewhere they open the second line.
   const ownLine = $derived(row && large && marks.length > 0);
@@ -45,11 +43,7 @@
     {#if done > 0 && !p.watched}<span class="pcard-bar-seg"><span style="width: {Math.max(2, done * 100)}%"></span></span>{/if}
   </span>
 {/snippet}
-{#snippet facts()}{#each marks as mark, i (i)}<span class="pmark" style="color: {TONE[mark.tone]}" data-tip={mark.label || undefined}
-      >{#if mark.glyph}<svg class="pmark-glyph" class:wide={mark.wide} viewBox="0 0 {mark.wide ? 36 : 24} 24" aria-hidden="true"
-          ><path d={mark.glyph} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg
-        >{/if}{mark.text}</span
-    >{/each}{/snippet}
+{#snippet facts()}{#each marks as mark, i (i)}<MarkFace {mark} plain="var(--fg2)" />{/each}{/snippet}
 
 <div
   class="pcard"
@@ -71,7 +65,7 @@
     <span class="pcard-pic" style="width: {cells.picture.width}px; height: {cells.picture.height}px">
       <Picture src={surface.pictureAt(p.image)} width={cells.picture.width} height={cells.picture.height} name={row ? '' : p.title} />
       {#if p.badge}<span class="pcard-badge">{p.badge}</span>{/if}
-      {#if p.corner}<span class="pcard-corner" style="color: {toneOver(p.cornertone)}">{p.corner}</span>{/if}
+      {#if p.corner}<span class="pcard-corner" style="color: {inkOf(p.cornertone, '#d6d6de')}">{p.corner}</span>{/if}
       {#if row && done > 0 && !p.watched}<span class="pcard-edge">{@render bar()}</span>{/if}
       {#if p.watched}<span class="pcard-seen"><Glyph name="check" size={13} /></span>{/if}
     </span>
@@ -251,7 +245,7 @@
 
   .pcard-edge .pcard-bar-seg {
     border-radius: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.8);
   }
 
   /* Long enough to be seen past the corner, however little was watched. */
@@ -298,23 +292,8 @@
     width: auto;
   }
 
-  .pmark {
+  .pcard-text :global(.pmark) {
     margin-right: 8px;
-    font-weight: 500;
-  }
-
-  /* Whose rating it is, drawn in the rating's colour just before it: as a glyph of the player's (24 by 24, its
-     stroke), or half as wide again for a plaque (`wide`, 36 by 24), at the same height. */
-  .pmark-glyph {
-    display: inline-block;
-    width: 15px;
-    height: 15px;
-    margin-right: 3px;
-    vertical-align: -3px;
-  }
-
-  .pmark-glyph.wide {
-    width: 22.5px;
   }
 
   .pcard-marks {

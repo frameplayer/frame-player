@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end'];
+const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions'];
 const text = (s: string) => {
   const out = [s.length];
   for (let i = 0; i < s.length; i += 2) out.push((s.charCodeAt(i) | ((i + 1 < s.length ? s.charCodeAt(i + 1) : 0) << 16)) >>> 0);
@@ -290,6 +290,19 @@ describe('the way back', () => {
     win.dispatchEvent(new Event('wheel'));
     expect(home()).toBe(null);
     vi.useRealTimers();
+  });
+
+  it('is not taken after an action of a title’s page, which is the viewer’s own doing', () => {
+    const { surface, sent, apply } = made();
+    apply(list(2, 'a'));
+    surface.open(surface.tree.node(3)!, 0, PLACE);
+    const actions = [{ id: 'like', icon: 'heart', label: 'Favorite' }];
+    apply(op(OP.remove, 2), detail(4, 'A'), [...op(OP.prop, 4, 'actions', VALUE.json), ...text(JSON.stringify(actions))], op(OP.listen, 4, 'action', 1));
+    surface.back();
+    expect(surface.fire(surface.tree.node(4)!, 'action', { id: 'like' })).toBe(true);
+    expect(sent.at(-1)).toMatchObject({ n: 4, e: 'action', v: { id: 'like' } });
+    apply(op(OP.remove, 4), list(5, 'a'));
+    expect(surface.returning).toBe(null);
   });
 
   it('gives the keyboard to the card, and takes it from nobody', () => {
