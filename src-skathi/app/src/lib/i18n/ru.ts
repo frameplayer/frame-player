@@ -1995,6 +1995,7 @@ export const ru = {
   'plugin.stream_failed': 'Фильм из «{name}» не запускается: сервер ничего не присылает',
   'plugin.switching': 'Переключаем…',
   'plugin.switch_failed': 'Плагин «{name}» не смог переключить. Фильм идёт дальше как был',
+  'plugin.switch_back': 'Новый вариант из «{name}» не открылся. Возвращаемся к прежнему',
   'plugin.refused_sign_in': 'Чтобы открыть это, войдите в «{name}»',
   'plugin.refused_no_access': 'Вашему аккаунту в «{name}» это недоступно',
   'plugin.refused_no_variant': 'В «{name}» больше нет этого варианта',

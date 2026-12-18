@@ -154,6 +154,15 @@ let lastRead: Promise<void> = Promise.resolve();
 
 /// mpv's playlist is being written again around its film (`rebuildAround`): a part of it is nobody's to see.
 let rebuilding = false;
+/// A long season is on its way into mpv (`queuePluginFilms`, `rebuildAround`): what the viewer takes out meanwhile
+/// waits for it, or the list it was begun with would bring it back.
+let writing: Promise<void> | null = null;
+
+async function writeSeason(work: () => Promise<void>): Promise<void> {
+  const mine = work().finally(() => writing === mine && (writing = null));
+  writing = mine;
+  await mine;
+}
 
 /// Read mpv's playlist into `playlist.entries`. Resolves once a list at least
 /// as new as this call is published: a read overtaken by a later one waits
@@ -655,17 +664,22 @@ export async function queuePluginFilms(season: { path: string; title: string }[]
   if (run.stale) return;
   forgetFolder();
   queueOrigin = 'chosen';
-  await queueAround(season.map((f) => f.path), at, 'the plugin’s season', QUEUE_LIMIT, run);
+  await writeSeason(async () => {
+    await queueAround(season.map((f) => f.path), at, 'the plugin’s season', QUEUE_LIMIT, run);
+    if (!run.stale) keepOutside(season, at);
+  });
   if (run.stale) return;
-  const [from, to] = windowAround(season.length, at, QUEUE_LIMIT);
-  keepOutside(season.slice(0, from), season.slice(to));
   // A film that reached its end while its season was being queued is handled again, now with a next one,
   // as when a folder grows (`onFolderGrew`).
   grew?.();
 }
 
-/// What mpv's playlist does not hold of the queue, each with a number of its own for its place in it.
-function keepOutside(before: readonly { path: string; title: string }[], after: readonly { path: string; title: string }[]) {
+/// What mpv's playlist does not hold of the queue `season`, whose film at `at` plays, each with a number of its own
+/// for its place in it. By what mpv took, not by what it was given: an entry it refused is kept here, not lost.
+function keepOutside(season: readonly { path: string; title: string }[], at: number) {
+  const held = new Set(playlist.entries.map((e) => e.path));
+  const before = season.slice(0, at).filter((e) => !held.has(e.path));
+  const after = season.slice(at + 1).filter((e) => !held.has(e.path));
   const apart = (entries: readonly { path: string; title: string }[], first: number): PlaylistEntry[] =>
     entries.map(({ path, title }, i) => ({ index: first - i, path, title, named: true }));
   playlist.before = apart(before, -2);
@@ -675,7 +689,14 @@ function keepOutside(before: readonly { path: string; title: string }[], after: 
 /// Drop an entry. mpv renumbers what follows, so the list is re-read rather
 /// than patched — and removing the entry that is playing is allowed, because
 /// mpv handles it by moving on, which is what the viewer asked for.
-export async function removeFromQueue(index: number) {
+export async function removeFromQueue(index: number): Promise<void> {
+  if (writing) {
+    const path = playlist.all.find((e) => e.index === index)?.path;
+    await writing.catch(() => {});
+    // Its number is another by now.
+    const there = playlist.all.find((e) => e.path === path);
+    return there ? removeFromQueue(there.index) : undefined;
+  }
   if (index < -1) {
     playlist.before = playlist.before.filter((e) => e.index !== index);
     playlist.after = playlist.after.filter((e) => e.index !== index);
@@ -697,9 +718,10 @@ export async function removeFromQueue(index: number) {
 /** Puts the entry at `from` in the queue (`playlist.all`) at `to`. */
 export async function moveInQueue(from: number, to: number) {
   const { all, before, entries } = playlist;
-  if (from === to || !all[from] || !all[to]) return;
+  // The places it was dragged between are of a list that is being written.
+  if (writing || from === to || !all[from] || !all[to]) return;
   const held = (at: number) => at >= before.length && at < before.length + entries.length;
-  if (!held(from) || !held(to)) return rebuildAround(movedTo(all, from, to));
+  if (!held(from) || !held(to)) return writeSeason(() => rebuildAround(movedTo(all, from, to)));
   // mpv moves the entry so that it *takes the place of* index2, computed on
   // the list as it stands. Moving down therefore needs one more: in
   // [A,B,C,D], putting A at index 2 means `playlist-move 0 3` — with 2 it
@@ -716,7 +738,7 @@ export async function moveInQueue(from: number, to: number) {
 /// given the part around it again.
 async function rebuildAround(order: PlaylistEntry[]) {
   const at = order.findIndex((e) => e.index === player.playlistPos);
-  if (at < 0 || rebuilding) return;
+  if (at < 0) return;
   const opens = watchOpens();
   const [from, to] = windowAround(order.length, at, QUEUE_LIMIT);
   rebuilding = true;
@@ -729,5 +751,5 @@ async function rebuildAround(order: PlaylistEntry[]) {
     rebuilding = false;
   }
   await loadPlaylist();
-  if (!opens.stale) keepOutside(order.slice(0, from), order.slice(to));
+  if (!opens.stale) keepOutside(order, at);
 }

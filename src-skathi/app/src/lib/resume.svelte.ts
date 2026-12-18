@@ -164,7 +164,8 @@ export function primeResumeKnob(path: string) {
 export async function carryPlace(pos: number, dur: number): Promise<void> {
   holdKnob(pos, dur);
   startPrimed = true;
-  await setProperty('start', String(pos)).catch(() => {});
+  // Not taken by mpv: `applyResume` seeks there instead.
+  await setProperty('start', String(pos)).catch(() => void (startPrimed = false));
 }
 
 function holdKnob(pos: number, dur: number) {

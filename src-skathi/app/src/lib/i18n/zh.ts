@@ -1847,6 +1847,7 @@ export const zh = {
   'plugin.stream_failed': '来自“{name}”的影片无法开始播放：服务器没有发送任何数据',
   'plugin.switching': '正在切换…',
   'plugin.switch_failed': '插件“{name}”无法切换，影片将照原样继续播放',
+  'plugin.switch_back': '“{name}”提供的新版本无法打开，正在返回之前的版本',
   'plugin.refused_sign_in': '请先登录“{name}”再播放此内容',
   'plugin.refused_no_access': '你在“{name}”中的账号无权观看此内容',
   'plugin.refused_no_variant': '“{name}”中已没有这个版本',

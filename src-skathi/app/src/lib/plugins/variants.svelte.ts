@@ -7,19 +7,22 @@
 import { cast } from '../cast/state.svelte';
 import { wire } from '../sync/wire.svelte';
 
-import type { FilmVariant } from './sources';
+import { pluginRef, type FilmId, type FilmVariant } from './sources';
 
 class FilmVariants {
   list = $state.raw<readonly FilmVariant[]>([]);
   /** The one that plays; null when its plugin did not say. */
   now = $state<string | null>(null);
+  /** The film they are of, by its reference: another may be on its way to mpv while they are still shown. */
+  of: string | null = null;
 }
 
 export const filmVariants = new FilmVariants();
 
-export function showVariants(list: readonly FilmVariant[] | undefined, now: string | null | undefined): void {
-  filmVariants.list = list ?? [];
-  filmVariants.now = now ?? null;
+export function showVariants(film: (FilmId & { variants?: FilmVariant[]; variant?: string | null }) | null): void {
+  filmVariants.list = film?.variants ?? [];
+  filmVariants.now = film?.variant ?? null;
+  filmVariants.of = film ? pluginRef(film) : null;
 }
 
 /**
@@ -28,5 +31,5 @@ export function showVariants(list: readonly FilmVariant[] | undefined, now: stri
  */
 export const mayHandOver = (): boolean => !cast.active && wire.phase === 'off';
 
-/** What the audio menu offers now: something to choose between, where a choice can be carried out. */
-export const offeredVariants = (): readonly FilmVariant[] => (filmVariants.list.length > 1 && mayHandOver() ? filmVariants.list : []);
+/** What the audio menu offers now: something other than what plays, where a choice can be carried out. */
+export const offeredVariants = (): readonly FilmVariant[] => (filmVariants.list.some((v) => v.id !== filmVariants.now) && mayHandOver() ? filmVariants.list : []);

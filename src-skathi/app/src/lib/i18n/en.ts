@@ -1957,6 +1957,7 @@ export const en = {
   'plugin.stream_failed': 'The film from “{name}” does not start: the server sends nothing',
   'plugin.switching': 'Switching…',
   'plugin.switch_failed': 'The plugin “{name}” could not switch. The film goes on as it was',
+  'plugin.switch_back': 'The new version from “{name}” did not open. Going back to the one before',
   'plugin.refused_sign_in': 'Sign in to “{name}” to play this',
   'plugin.refused_no_access': 'Your account in “{name}” does not give access to this',
   'plugin.refused_no_variant': '“{name}” no longer has this version',

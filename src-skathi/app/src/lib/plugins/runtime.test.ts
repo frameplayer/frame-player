@@ -10,11 +10,14 @@ const full: string[] = [];
 /** Of each, whether it went on with the film that played: its pause is then left alone. */
 const taken: boolean[] = [];
 const latest = () => full.at(-1) as string;
+/** What the player does before a file is handed to mpv, when a test makes it last. */
+let preparing: Promise<void> | undefined;
 const blanked: [string[], string][] = [];
 const said: unknown[][] = [];
 vi.mock('$lib/player.svelte', async (orig) => ({
   ...(await orig<typeof import('$lib/player.svelte')>()),
   loadFiles: vi.fn(async (paths: string[], claim: { stale: boolean }, _play?: boolean, takeOver?: () => Promise<void>) => {
+    await preparing;
     if (claim.stale) return false;
     await takeOver?.();
     taken.push(!!takeOver);
@@ -58,7 +61,7 @@ import { pluginLog } from './log';
 import { initPluginPlayback, pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged, pluginStreamReturns, chooseVariant, replacementFailed } from './playback.svelte';
 import { answerPluginAsk, forgetGestures, initPlugins, installPluginFromFile, loadDevPlugin, manager, noteGesture, pluginById, plugins, refreshPlugins, removePlugin, revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission } from './runtime.svelte';
 import { connectPlugins, type FilmCookies, type PluginHost, type SurfaceOptions } from './seam';
-import { dropPluginNotice, pluginNotice } from './notice.svelte';
+import { dropPluginNotice, keepPluginNotice, pluginNotice } from './notice.svelte';
 import { closePluginSection, initPluginSection, openPluginSection, parkPluginSection, pluginSection, setQuery, unparkPluginSection, unwindPluginSection } from './section.svelte';
 import { filmToRead, noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
 import { filmVariants, offeredVariants } from './variants.svelte';
@@ -1969,6 +1972,46 @@ describe('another stream of the film that plays', () => {
     expect(opened).toHaveLength(1);
   });
 
+  it('gives way to what was chosen while it was handed over, the one before it too', async () => {
+    for (const wanted of ['a', 'c']) {
+      await watching();
+      let ready = () => {};
+      preparing = new Promise((resolve) => (ready = resolve));
+      void chooseVariant('b');
+      await settle();
+      answers[0](film({ url: OTHER, variant: 'b' }));
+      await settle();
+      void chooseVariant(wanted);
+      await settle();
+      expect(asked().at(-1)).toBe('b');
+      preparing = undefined;
+      ready();
+      await settle();
+      expect(asked().at(-1)).toBe(wanted);
+      answers[1](film({ variant: wanted }));
+      await settle();
+      expect(pluginSourceOf(latest())).toMatchObject({ variant: wanted, start: { pos: 500 } });
+      await playerTurns(500);
+      expect(filmVariants.now).toBe(wanted);
+    }
+  });
+
+  it('is not asked of another film that is on its way while the menu still shows this one’s', async () => {
+    await watching();
+    noteGesture(ID);
+    await playerOf(now()).open(film({ key: '2', variant: 'b' }));
+    void chooseVariant('a');
+    await settle();
+    expect(asked()).toEqual([]);
+  });
+
+  it('is offered when it is the only one named and does not play', async () => {
+    await watching({ variants: [variants[1]], variant: undefined });
+    expect(offeredVariants()).toHaveLength(1);
+    await watching({ variants: [variants[0]] });
+    expect(offeredVariants()).toEqual([]);
+  });
+
   it('that the plugin does not give leaves the film playing, and the viewer is told once', async () => {
     await watching();
     said.length = 0;
@@ -2011,6 +2054,23 @@ describe('another stream of the film that plays', () => {
     ]);
     // The one gone back to that fails later is a film that failed.
     expect(replacementFailed()).toBe(false);
+  });
+
+  it('that mpv cannot open gives the viewer’s own sound back with the stream before', async () => {
+    await watching();
+    player.tracksOf = latest();
+    player.audioTracks = ['en', 'ru'].map((lang, i) => ({ id: i + 1, lang, title: null, codec: 'aac', forced: false, selected: lang === 'ru', secondary: false, label: lang, external: false, path: null, channels: 2 }));
+    void chooseVariant('b');
+    await settle();
+    answers[0](film({ url: OTHER, variant: 'b', audio: { lang: 'fr' } }));
+    await settle();
+    expect(pluginSourceOf(latest())?.carried?.audio).toBeUndefined();
+    player.filePath = latest();
+    pluginPropertyChanged('path');
+    expect(replacementFailed()).toBe(true);
+    await settle();
+    expect(pluginSourceOf(latest())?.carried?.audio).toMatchObject({ lang: 'ru' });
+    player.audioTracks = [];
   });
 
   it('that never loads gives way too', async () => {
@@ -2097,6 +2157,16 @@ describe('another stream of the film that plays', () => {
       await expect(replace(first)).rejects.toThrow('not playing');
     });
 
+    it('does not come, after a failure, over what the viewer opened since', async () => {
+      const first = await watching();
+      forgetGestures();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(told().at(-1)?.type).toBe('failed');
+      const theirs = beginOpen();
+      await expect(replace(first)).rejects.toThrow('press');
+      expect(theirs.stale).toBe(false);
+    });
+
     it('needs a press, or a stream that failed: and that once', async () => {
       const first = await watching();
       forgetGestures();
@@ -2133,6 +2203,19 @@ describe('a film its plugin refuses', () => {
     expect(pluginNotice.now).toBeNull();
     await settle();
     expect(opened).toEqual([FILM]);
+  });
+
+  it('stays while either the pointer or the keyboard is on it', async () => {
+    answers({ refused: 'network', action: 'retry' });
+    await openPluginRef(REF);
+    keepPluginNotice('pointer', true);
+    keepPluginNotice('focus', true);
+    keepPluginNotice('pointer', false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(pluginNotice.now).not.toBeNull();
+    keepPluginNotice('focus', false);
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(pluginNotice.now).toBeNull();
   });
 
   it('is a line alone without an action, and the general one for a reason nobody knows', async () => {

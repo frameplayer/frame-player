@@ -45,7 +45,7 @@
     });
     void tick().then(() => {
       const row = [...(rows?.querySelectorAll<HTMLElement>('[data-plugin]') ?? [])].find((r) => r.dataset.plugin === id);
-      const box = row?.closest<HTMLElement>('.settings-body');
+      const box = row?.closest<HTMLElement>('.set-body');
       if (!row || !box) return;
       // Clear of the fade at the list's top, which the first of the rows in sight stands under.
       box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - 56;

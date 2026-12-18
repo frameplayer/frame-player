@@ -32,6 +32,7 @@ import {
   frameStepNoteRestart,
 } from './frame-step.svelte';
 import { flushPosition, maybeRecordPosition, rememberTitle } from './history.svelte';
+import { dropPluginNotice } from './plugins/notice.svelte';
 import { pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged, pluginStreamReturns, queuedRefFailed, replacementFailed } from './plugins/playback.svelte';
 import { t } from './i18n.svelte';
 import {
@@ -117,6 +118,8 @@ export const playerHooks: PlayerHooks = {
     // First: the lines below let go of the queue and end the cast it reads.
     noteFilmLeaving(run);
     demoGivesWay();
+    // Its button ("try again") would open over what is being opened now.
+    dropPluginNotice();
     // Whatever opens now replaces mpv's playlist: the queued folder's look
     // must not write into the new one (`filesOpened` watches again for one file).
     forgetFolder();

@@ -138,7 +138,7 @@ const trackCount = (): Promise<number> => getProperty('track-list/count', 'int64
 /// value of a name, so two `sub-files-append` there would leave the last alone (measured): hence `sub-add`, once
 /// the film is loaded. A choice by number past the film's own tracks names one of these, so it is made again
 /// once they are there; by words it is the restore's (`applyPending`), which sees them arrive.
-async function addPluginSubtitles(path: string, files: readonly { url: string; title: string; lang: string }[], choice: TrackChoice | null) {
+async function addPluginSubtitles(path: string, files: readonly { url: string; title: string; lang: string }[], choice: TrackChoice | null, carried?: TrackWish) {
   // A subtitle the viewer picks meanwhile is theirs: the plugin's choice is not put back over it.
   const picks = subPicks;
   // While they arrive a choice by words stays armed past its usual window (`applyPending`).
@@ -163,6 +163,11 @@ async function addPluginSubtitles(path: string, files: readonly { url: string; t
   // The last file is in: a choice by words gets one more window from here, as it would from a file's start.
   if (pending?.path === path) pending.until = Math.max(pending.until, Date.now() + RESTORE_WINDOW_MS);
   const mine = () => player.filePath === path && subPicks === picks;
+  // The viewer's own subtitle of the stream before goes first, where this one has it; none is a choice too.
+  if (typeof choice === 'number' && carried && mine()) {
+    await loadTracks();
+    if (carried === 'no' || matchTrack(player.subTracks, carried)) choice = null;
+  }
   if (typeof choice === 'number' && mine() && (await getProperty('sid', 'string').catch(() => null)) !== String(choice) && mine()) {
     // The film's per-file option already says this number, which named no track when the film opened, and mpv
     // took another: setting the same value again changes nothing (measured), so the choice is let go of first.
@@ -194,7 +199,7 @@ export function restoreTrackChoice() {
   const film = pluginSourceOf(player.filePath);
   // Another stream of the film that was playing: the viewer's own tracks go before both.
   const carried = film?.carried;
-  if (film?.subtitles?.length) void addPluginSubtitles(player.filePath, film.subtitles, carried?.sub ? null : film.subtitle);
+  if (film?.subtitles?.length) void addPluginSubtitles(player.filePath, film.subtitles, film.subtitle, carried?.sub);
   for (const file of carried?.files ?? []) void command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).catch(() => {});
   const audioHere = film?.audio != null ? wishOfPlugin(film.audio) : trackWishFor(player.filePath, 'audio');
   const subHere = film?.subtitle != null ? wishOfPlugin(film.subtitle) : trackWishFor(player.filePath, 'sub');

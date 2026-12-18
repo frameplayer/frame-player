@@ -2,7 +2,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const commands: unknown[][] = [];
-vi.mock('$host/mpv', async (orig) => ({ ...(await orig<typeof import('$host/mpv')>()), command: vi.fn(async (...args: unknown[]) => void commands.push(args)) }));
+/** The film's tracks as mpv lists them: a subtitle file added to it is one more. */
+let inMpv: { type: string; id: number; lang: string }[] = [];
+vi.mock('$host/mpv', async (orig) => ({
+  ...(await orig<typeof import('$host/mpv')>()),
+  command: vi.fn(async (...args: unknown[]) => {
+    commands.push(args);
+    const [what, , , , lang] = (args[1] ?? []) as string[];
+    if (args[0] === 'async' && what === 'sub-add') inMpv.push({ type: 'sub', id: inMpv.length + 1, lang });
+  }),
+  getProperty: vi.fn(async (name: string) => {
+    if (name === 'track-list/count') return inMpv.length;
+    const at = /^track-list\/(\d+)\/(type|id|lang)$/.exec(name);
+    return at ? (inMpv[Number(at[1])]?.[at[2] as 'type'] ?? null) : null;
+  }),
+}));
 
 import { player, type Track } from '$lib/player.svelte';
 
@@ -27,6 +41,7 @@ function opens(over: Partial<PluginSource>, carried: CarriedTracks, audio: Track
 beforeEach(() => {
   localStorage.clear();
   commands.length = 0;
+  inMpv = [];
 });
 
 describe('the tracks a stream hands on', () => {
@@ -47,6 +62,22 @@ describe('the tracks a stream hands on', () => {
     expect(set('sid')).toEqual(['no']);
     expect(commands).toContainEqual(['sub-add', ['/films/mine.srt', 'auto']]);
     expect(JSON.stringify(localStorage)).toBe(before);
+  });
+
+  it('leave the plugin’s numbered subtitle for a stream that has none of the viewer’s', async () => {
+    const files = [{ url: 'https://media.example.org/en.srt', title: 'English', lang: 'en' }, { url: 'https://media.example.org/fr.srt', title: 'French', lang: 'fr' }];
+    const wish = (lang: string) => ({ lang, title: null, codec: null, forced: false, index: 0 });
+    const picked = async (sub: CarriedTracks['sub']) => {
+      inMpv = [];
+      commands.length = 0;
+      const set = opens({ subtitle: 2, subtitles: files }, { sub, files: [] }, [], []);
+      await vi.waitFor(() => expect(inMpv).toHaveLength(2));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return set('sid').includes('2');
+    };
+    expect(await picked(wish('de'))).toBe(true);
+    expect(await picked(wish('en'))).toBe(false);
+    expect(await picked('no')).toBe(false);
   });
 
   it('give way to the plugin’s words where this stream has no such track', () => {

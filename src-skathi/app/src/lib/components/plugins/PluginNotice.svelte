@@ -40,10 +40,10 @@
     class:film
     onclick={(e) => e.stopPropagation()}
     ondblclick={(e) => e.stopPropagation()}
-    onpointerenter={() => keepPluginNotice(true)}
-    onpointerleave={() => keepPluginNotice(false)}
-    onfocusin={() => keepPluginNotice(true)}
-    onfocusout={() => keepPluginNotice(false)}
+    onpointerenter={() => keepPluginNotice('pointer', true)}
+    onpointerleave={() => keepPluginNotice('pointer', false)}
+    onfocusin={() => keepPluginNotice('focus', true)}
+    onfocusout={() => keepPluginNotice('focus', false)}
   >
     <span class="pn-text" role="status">{t(notice.words, { name: pluginName(plugin, locale()) })}</span>
     <button class="btn-fill pn-btn" onclick={() => void act()}>{t(LABEL[notice.action.kind])}</button>

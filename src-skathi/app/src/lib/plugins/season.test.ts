@@ -5,11 +5,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** mpv's playlist and what it plays. */
-const mpv = vi.hoisted(() => ({ list: [] as string[], at: 0, longest: 0, sync: () => {} }));
+const mpv = vi.hoisted(() => ({ list: [] as string[], at: 0, longest: 0, refuses: '', sync: () => {} }));
 vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
   command: vi.fn(async (name: string, args: string[] = []) => {
     const [a, b, c] = args;
+    if (name === 'loadfile' && a === mpv.refuses) throw new Error('mpv refused it');
     if (name === 'loadfile' && b === 'append') mpv.list.push(a);
     else if (name === 'loadfile' && b === 'insert-at') {
       mpv.list.splice(Number(c), 0, a);
@@ -93,6 +94,7 @@ beforeEach(async () => {
     player.playlistCount = mpv.list.length;
   };
   mpv.longest = 0;
+  mpv.refuses = '';
   answer = (key) => ({ url: `https://media.example.org/${key}.mkv`, title: `Episode ${key}`, episodes: SEASON });
   isolator = new FakeIsolator(() => ({ fpStart: () => ({ open: true }), fpOpen: (r) => answer((r as { key: string }).key), fpPlayback: () => undefined }));
   const record = {
@@ -215,6 +217,19 @@ describe('a season of 1180 episodes', () => {
     expect(now()).toBe('1180');
     expect(keys()).toHaveLength(1177);
     expect(neighbour(1)?.title).toBe('Episode 674');
+  });
+
+  it('loses nothing when an entry is removed while the order is written, nor when mpv refuses one', async () => {
+    await open(671);
+    const at = (key: string) => keys().indexOf(key);
+    const gone = [playlist.all[at('5')].index, playlist.all[at('672')].index];
+    mpv.refuses = refTo(700);
+    const moved = moveInQueue(at('1180'), at('671') + 1);
+    await Promise.all([moved, ...gone.map((index) => removeFromQueue(index))]);
+    await settle();
+    expect(mpv.list).not.toContain(refTo(700));
+    expect(keys().slice().sort()).toEqual(SEASON.map((e) => e.key).filter((k) => k !== '5' && k !== '672').sort());
+    expect(neighbour(1)?.title).toBe('Episode 1180');
   });
 
   it('goes on to the next when the one playing is removed, and keeps it when there is no next to be had', async () => {

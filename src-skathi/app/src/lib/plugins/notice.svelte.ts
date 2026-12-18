@@ -23,19 +23,28 @@ class Notice {
 
 export const pluginNotice = new Notice();
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** What is on it now: the pointer, the keyboard, or both. */
+const held = new Set<'pointer' | 'focus'>();
 
 export function dropPluginNotice(): void {
   clearTimeout(timer);
+  held.clear();
   pluginNotice.now = null;
 }
 
 export function showPluginNotice(notice: PluginNotice): void {
   pluginNotice.now = notice;
-  keepPluginNotice(false);
+  runOut();
 }
 
-/** Not taken away from under the pointer or the keyboard: its time runs again once they leave. */
-export function keepPluginNotice(on: boolean): void {
+function runOut(): void {
   clearTimeout(timer);
-  if (!on && pluginNotice.now) timer = setTimeout(dropPluginNotice, SHOWN_MS);
+  if (!held.size && pluginNotice.now) timer = setTimeout(dropPluginNotice, SHOWN_MS);
+}
+
+/** Not taken away from under the pointer or the keyboard: its time runs again once both have left. */
+export function keepPluginNotice(by: 'pointer' | 'focus', on: boolean): void {
+  if (on) held.add(by);
+  else held.delete(by);
+  runOut();
 }
