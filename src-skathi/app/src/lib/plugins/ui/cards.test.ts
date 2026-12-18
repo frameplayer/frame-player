@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { cardStep, entryOf, gridCells, gridStep, inView, lengthOf, listCells } from './cards';
+import { describe, expect, it } from 'vitest';
+import { cardStep, EndCalls, entryOf, gridCells, gridStep, inView, lengthOf, listCells } from './cards';
 
 it('a grid fills its width with whole pixels and never goes under two columns', () => {
   for (const shape of ['poster', 'wide', 'square'] as const) {
@@ -71,4 +71,31 @@ it('a large row has a poster 80 wide and room for it, the other shapes as tall a
   expect(listCells(800, 'wide', true).picture).toEqual({ width: 160, height: 90 });
   expect(listCells(800, 'square', true).picture).toEqual({ width: 96, height: 96 });
   expect(listCells(800, 'poster')).toMatchObject({ picture: { width: 48, height: 72 }, height: 88, stepY: 92 });
+});
+
+describe('when a list says its end is near', () => {
+  const near = (calls: EndCalls, length: number, page?: string) => calls.due(true, length, page);
+
+  it('is once for each length without a page', () => {
+    const calls = new EndCalls();
+    expect(calls.due(false, 60, undefined)).toBe(false);
+    expect(near(calls, 0)).toBe(false);
+    expect([near(calls, 60), near(calls, 60), near(calls, 120), near(calls, 120), near(calls, 60)]).toEqual([true, false, true, false, true]);
+  });
+
+  it('is once for each page while the length stands', () => {
+    const calls = new EndCalls();
+    expect([near(calls, 3, '1'), near(calls, 3, '1'), near(calls, 3, '2'), near(calls, 3, '2')]).toEqual([true, false, true, false]);
+    // A page that comes again asks for nothing: two of them in turn would never stop.
+    expect([near(calls, 3, '1'), near(calls, 3, '2')]).toEqual([false, false]);
+    expect([near(calls, 5, '2'), near(calls, 5, '2'), near(calls, 5, '3')]).toEqual([true, false, true]);
+    // Changed while the end was far away: told when it is near.
+    expect(calls.due(false, 5, '4')).toBe(false);
+    expect(near(calls, 5, '4')).toBe(true);
+  });
+
+  it('is not for a page that is named late or taken away, but for the one named', () => {
+    const calls = new EndCalls();
+    expect([near(calls, 3), near(calls, 3, 'next'), near(calls, 3), near(calls, 3, 'next')]).toEqual([true, true, false, false]);
+  });
 });

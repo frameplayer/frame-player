@@ -27,6 +27,8 @@ export const app = {
   get granted() {
     return world.granted;
   },
+  /** Whether a permission of plugin.json is the plugin's at this start. */
+  allowed: (permission) => world.capabilities.includes(permission),
   /** Opens an https page in the viewer's browser, in answer to their press. */
   openExternal: async (url) => granted('openExternal', 'browser')(String(url)),
 };

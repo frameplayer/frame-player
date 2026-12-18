@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices'];
+const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end'];
 const text = (s: string) => {
   const out = [s.length];
   for (let i = 0; i < s.length; i += 2) out.push((s.charCodeAt(i) | ((i + 1 < s.length ? s.charCodeAt(i + 1) : 0) << 16)) >>> 0);
@@ -213,4 +213,94 @@ it('the keyboard goes back to what a batch moved, and not from a field the batch
   expect(focus).toHaveBeenCalledTimes(1);
   drawn({ tagName: 'INPUT' });
   expect(focus).toHaveBeenCalledTimes(1);
+});
+
+describe('the way back', () => {
+  const PLACE = { top: 100, list: -300, left: 0 };
+  const detail = (id: number, title: string) => [...el(id, 'fp-detail'), ...str(id, 'title', title), ...str(id, 'back', 'Back'), ...op(OP.listen, id, 'back', 1)];
+  const list = (id: number, ...cards: string[]) => [...el(id, 'fp-grid'), ...str(id, 'label', 'All'), ...cards.flatMap((c, i) => [...el(id + 1 + i, 'fp-card', id), ...str(id + 1 + i, 'id', c), ...op(OP.listen, id + 1 + i, 'press', 1)])];
+
+  it('is the detail page’s own, once, and then the player’s again until the page is another', () => {
+    const { surface, sent, apply } = made();
+    expect(surface.back()).toBe(false);
+    apply(detail(2, 'Season'));
+    expect(surface.back()).toBe(true);
+    expect(sent).toEqual([{ t: 'ev', s: 7, n: 2, e: 'back', v: {} }]);
+    expect(surface.back()).toBe(false);
+    apply(str(2, 'title', 'Series'));
+    expect(surface.back()).toBe(true);
+    apply(op(OP.listen, 2, 'back', 0), str(2, 'title', 'Deaf'));
+    expect(surface.back()).toBe(false);
+    surface.end();
+    expect(surface.back()).toBe(false);
+  });
+
+  it('leads to the card that was pressed, by Escape or by the button, and not after the viewer’s own hand', () => {
+    vi.useFakeTimers();
+    const win = new EventTarget();
+    vi.stubGlobal('window', win);
+    const { surface, apply } = made();
+    let id = 2;
+    const there = () => {
+      apply(list(id, 'a', 'b'));
+      expect(surface.open(surface.tree.node(id + 2)!, 1, PLACE)).toBe(true);
+      apply(op(OP.remove, id), detail(id + 3, 'B'));
+      id += 4;
+    };
+    const home = () => {
+      apply(op(OP.remove, id - 1), list(id, 'a', 'b'));
+      const { returning } = surface;
+      apply(op(OP.remove, id));
+      id += 3;
+      return returning;
+    };
+    there();
+    surface.back();
+    expect(home()).toMatchObject({ id: 'b', index: 1, place: PLACE });
+    there();
+    surface.fire(surface.tree.node(id - 1)!, 'back');
+    expect(home()).toMatchObject({ id: 'b' });
+    // It is held a moment for the sheet to settle, and then let go.
+    surface.cameBack();
+    vi.advanceTimersByTime(1000);
+    expect(surface.returning).toBe(null);
+
+    there();
+    surface.back();
+    vi.advanceTimersByTime(1);
+    win.dispatchEvent(new Event('wheel'));
+    expect(home()).toBe(null);
+    vi.useRealTimers();
+  });
+
+  it('gives the keyboard to the card, and takes it from nobody', () => {
+    const { surface, apply } = made();
+    const body = { isConnected: true };
+    const page = { activeElement: body as unknown, body, documentElement: {} };
+    vi.stubGlobal('document', page);
+    const thing = (over = {}) => ({ isConnected: true, matches: () => false, ...over });
+    const card = thing({ focus: () => void (page.activeElement = card) }) as unknown as HTMLElement;
+    const take = (from: unknown) => {
+      page.activeElement = from;
+      return surface.takeFocus(card);
+    };
+    expect(take(body)).toBe(true);
+    expect(take(null)).toBe(true);
+    expect(take(thing({ isConnected: false }))).toBe(true);
+    expect(take(card)).toBe(true);
+    expect(take(thing())).toBe(false);
+    expect(surface.takeFocus(null)).toBe(false);
+    // The sheet itself had it when they went back; a search field keeps it all the same.
+    for (const [field, taken] of [[false, true], [true, false]] as const) {
+      const had = thing({ matches: () => field });
+      const id = field ? 20 : 10;
+      apply(list(id, 'a'));
+      surface.open(surface.tree.node(id + 1)!, 0, PLACE);
+      apply(op(OP.remove, id), detail(id + 2, 'A'));
+      page.activeElement = had;
+      surface.back();
+      expect(take(had)).toBe(taken);
+      apply(op(OP.remove, id + 2));
+    }
+  });
 });

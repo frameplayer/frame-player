@@ -1,9 +1,12 @@
 // `@frameplayer/plugin/test`, as an author uses it: the archive example, pressed through.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { start as archive } from '../examples/public-archive/server.mjs';
+import { PERMISSIONS } from '../lib/manifest.mjs';
 import { startPlugin } from '../lib/testing.mjs';
+import { folder, page as pageSide, start } from './run.mjs';
 
 const dir = fileURLToPath(new URL('../examples/public-archive', import.meta.url));
 const ARCHIVE = 'http://localhost:47812';
@@ -86,4 +89,54 @@ test('what the plugin may not reach or do is refused as in the player', async ()
   } finally {
     await run.stop();
   }
+});
+
+test('app.allowed says which of its permissions the plugin has', async () => {
+  const dir = folder({
+    'src/Section.svelte': `<script>import { app } from '@frameplayer/plugin';
+      const names = ['storage', 'playback', 'toast', 'net', 'nonsense'];</script>
+      <fp-text>{names.filter((name) => app.allowed(name)).join(' ')}</fp-text>`,
+  }, { permissions: [{ name: 'storage' }, { name: 'playback', optional: true }, { name: 'toast', optional: true }] });
+  for (const [withhold, has] of [[[], 'storage playback toast'], [['playback'], 'storage toast']]) {
+    const run = await startPlugin({ dir, withhold });
+    try {
+      // `net` is not declared, and the last is no permission at all.
+      assert.equal((await run.mount()).find('text').text, has);
+    } finally {
+      await run.stop();
+    }
+  }
+});
+
+test('a card’s id and a list’s page reach the player, and a player before them draws the rest', async () => {
+  const p = await start(folder({
+    'src/Section.svelte': `<script>let page = $state('1');</script>
+      <fp-grid label="All" {page} onend={() => (page = '2')}><fp-card id="f1" title="One" /></fp-grid>`,
+  }));
+  const s = p.mount();
+  assert.equal(s.find('fp-card').props.id, 'f1');
+  s.fire(s.find('fp-grid'), 'end');
+  assert.equal(s.find('fp-grid').props.page, '2');
+
+  // The same stream, read with a schema that has neither: dropped and counted, the surface stands.
+  const { SCHEMA, UiTree, readBatch } = pageSide;
+  const { id, ...card } = SCHEMA['fp-card'].props;
+  const { page, ...grid } = SCHEMA['fp-grid'].props;
+  SCHEMA['fp-card'].props = card;
+  SCHEMA['fp-grid'].props = grid;
+  try {
+    const old = new UiTree(() => true);
+    s.batches.forEach((batch, i) => (readBatch(batch, i + 1, old), old.commit()));
+    assert.deepEqual([...old.dropped], [['prop fp-grid.page', 2], ['prop fp-card.id', 1]]);
+    assert.deepEqual(old.root.kids[0].kids[0].props, { title: 'One' });
+  } finally {
+    SCHEMA['fp-card'].props = { id, ...card };
+    SCHEMA['fp-grid'].props = { ...grid, page };
+  }
+});
+
+test('the permissions of the types are those of the manifest', () => {
+  const types = readFileSync(new URL('../types/index.d.ts', import.meta.url), 'utf8');
+  const named = [.../export type Permission =([^;]+);/.exec(types)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(named.sort(), Object.keys(PERMISSIONS).sort());
 });

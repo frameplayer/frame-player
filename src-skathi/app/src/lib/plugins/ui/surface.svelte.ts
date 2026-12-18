@@ -3,8 +3,10 @@
  * stream is not what it should be.
  */
 import { flushSync, untrack } from 'svelte';
+import { atNextHand } from './scroller';
 import { UiTree, type Dropped, type UiNode } from './tree.svelte';
 import { readBatch, WireError, type WireFault } from './wire';
+import { detailWithBack, WayBack, type Place, type Return } from './way-back';
 import { needsWidth } from './width';
 
 /** What the page posts to the isolate. `r` goes with a change of a value the viewer owns (`wire.ts`). */
@@ -34,6 +36,9 @@ export interface SurfaceOptions {
 const QUEUE = { batches: 256, bytes: 16 * 1024 * 1024 };
 /** A batch that took this long to draw is followed by a pause twice as long, so the page has most of its time. */
 const LONG_MS = 4;
+/** The sheet may turn to another width just after a page is drawn: a list come back to is put right for so long. */
+const SETTLE_MS = 700;
+const TEXT_FIELD = 'input, textarea, [contenteditable="true"]';
 
 export class Surface {
   readonly id: number;
@@ -48,6 +53,14 @@ export class Surface {
    * box, or the plugin put two parts in another order. What follows the view is measured anew (`watchView`).
    */
   place = $state.raw(0);
+
+  /** The list the viewer has just come back to, until its card has the keyboard again (`Cards`, `Shelf`). */
+  returning = $state.raw<Return | null>(null);
+  readonly #way = new WayBack();
+  /** What had the keyboard when they went back. */
+  #focused: Element | null = null;
+  #unwatch: (() => void) | null = null;
+  #settling: ReturnType<typeof setTimeout> | undefined;
 
   #seq = 0;
   #queue: ArrayBuffer[] = [];
@@ -117,6 +130,10 @@ export class Surface {
     }
     this.#keepFocus(() => this.tree.commit());
     if (this.tree.takeReordered()) this.moved();
+    const { due } = this.#way;
+    const back = this.#way.arrived(this.tree.root);
+    if (back) this.returning = back;
+    else if (due && !this.#way.due) this.#forgetReturn();
     const wide = needsWidth(this.tree.root);
     if (wide !== this.#wide) {
       this.#wide = wide;
@@ -147,6 +164,8 @@ export class Surface {
 
   #post(node: UiNode, event: string, fields: Record<string, unknown>, revision?: number): boolean {
     if (this.#ended || !node.live || !node.listens.has(event)) return false;
+    // A list's own word that its end is near is nobody's doing, and a card's press is `open`'s.
+    if (event !== 'end' && node.tag !== 'fp-card') this.#acted(node, event);
     this.#options.post({ t: 'ev', s: this.id, n: node.id, e: event, v: fields, ...(revision === undefined ? {} : { r: revision }) });
     return true;
   }
@@ -155,6 +174,62 @@ export class Surface {
   fire(node: UiNode, event: string, fields: Record<string, unknown> = {}): boolean {
     this.tree.flushOwned();
     return this.#post(node, event, fields);
+  }
+
+  /** A card was pressed: it may lead to a page the viewer comes back from. */
+  open(card: UiNode, index: number, place: Place): boolean {
+    this.#forgetReturn();
+    // First: a text that waits is the viewer's doing before this press.
+    this.tree.flushOwned();
+    this.#way.opened(card, index, place);
+    return this.fire(card, 'press');
+  }
+
+  /**
+   * Escape: the way back of the innermost detail page, as its button does it. False when there is none, or when
+   * that page was sent `back` already and stands there as it did: the plugin did not react, and the next
+   * Escape is the player's own again.
+   */
+  back(): boolean {
+    const detail = this.#ended ? null : detailWithBack(this.tree.root);
+    return !!detail && !this.#way.asked(detail) && this.fire(detail, 'back');
+  }
+
+  #acted(node: UiNode, event: string): void {
+    this.#forgetReturn();
+    if (event !== 'back') return this.#way.acted(node);
+    this.#way.left(node);
+    if (!this.#way.due) return;
+    this.#focused = document.activeElement;
+    this.#unwatch = atNextHand(() => this.#forgetReturn());
+  }
+
+  /** The viewer is not taken anywhere any more: they are there, or did something of their own. */
+  #forgetReturn(): void {
+    this.#way.handled();
+    this.#unwatch?.();
+    this.#unwatch = this.#focused = null;
+    clearTimeout(this.#settling);
+    this.#settling = undefined;
+    this.returning = null;
+  }
+
+  /** The card come back to is on screen, where it was. */
+  cameBack(): void {
+    this.#settling ??= setTimeout(() => this.#forgetReturn(), SETTLE_MS);
+  }
+
+  /**
+   * Gives the keyboard to the card come back to, unless the viewer, or a field the plugin drew with
+   * `autofocus`, has it elsewhere: what had it when they went back may lose it, a text field never.
+   */
+  takeFocus(card: HTMLElement | null): boolean {
+    const now = document.activeElement;
+    if (!card || now === card) return !!card;
+    const nowhere = !now || now === document.body || now === document.documentElement || !now.isConnected;
+    if (!nowhere && (now !== this.#focused || now.matches(TEXT_FIELD))) return false;
+    card.focus({ preventScroll: true });
+    return document.activeElement === card;
   }
 
   /** Enter in a field, or a button that sends: the form around it, if there is one. */
@@ -175,6 +250,7 @@ export class Surface {
 
   end(): void {
     this.#ended = true;
+    this.#forgetReturn();
     this.#queue = [];
     this.#queued = 0;
     if (this.#waiting) cancelAnimationFrame(this.#waiting);

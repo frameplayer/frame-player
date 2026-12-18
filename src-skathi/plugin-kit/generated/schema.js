@@ -526,6 +526,11 @@ export const SCHEMA = {
    "busy": {
     "type": "bool",
     "doc": "More is on its way: placeholders after the last card. `onend` comes all the same."
+   },
+   "page": {
+    "type": "string",
+    "max": 1000,
+    "doc": "What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length."
    }
   },
   "events": {
@@ -534,7 +539,7 @@ export const SCHEMA = {
     "fields": {}
    },
    "end": {
-    "doc": "The viewer is near the last card. Comes once for each length, so load the next page here.",
+    "doc": "The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set.",
     "fields": {}
    }
   },
@@ -563,11 +568,16 @@ export const SCHEMA = {
    "busy": {
     "type": "bool",
     "doc": "More is on its way: placeholders after the last card. `onend` comes all the same."
+   },
+   "page": {
+    "type": "string",
+    "max": 1000,
+    "doc": "What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length."
    }
   },
   "events": {
    "end": {
-    "doc": "The viewer is near the last card. Comes once for each length, so load the next page here.",
+    "doc": "The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set.",
     "fields": {}
    }
   },
@@ -608,11 +618,16 @@ export const SCHEMA = {
    "busy": {
     "type": "bool",
     "doc": "More is on its way: placeholders after the last card. `onend` comes all the same."
+   },
+   "page": {
+    "type": "string",
+    "max": 1000,
+    "doc": "What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length."
    }
   },
   "events": {
    "end": {
-    "doc": "The viewer is near the last card. Comes once for each length, so load the next page here.",
+    "doc": "The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set.",
     "fields": {}
    }
   },
@@ -623,6 +638,11 @@ export const SCHEMA = {
  "fp-card": {
   "doc": "A film, a series, an episode. In a shelf or a grid it is a picture over two lines, in a list a row.",
   "props": {
+   "id": {
+    "type": "string",
+    "max": 200,
+    "doc": "Which film this is, by your own name for it: the same each time the card is drawn, and no other card’s in its list. Never shown. The player brings the viewer back to the card by it, when they return from the `fp-detail` it opened: the list is scrolled to where it was and the card has the keyboard."
+   },
    "title": {
     "type": "string",
     "max": 300,
@@ -736,12 +756,12 @@ export const SCHEMA = {
    "back": {
     "type": "string",
     "max": 200,
-    "doc": "A way back over the name, with this text; `onback` hears it."
+    "doc": "A way back over the name, with this text; `onback` hears it, from this button and from Escape."
    }
   },
   "events": {
    "back": {
-    "doc": "The way back was pressed.",
+    "doc": "The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.",
     "fields": {}
    }
   },

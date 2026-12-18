@@ -29,7 +29,7 @@ export interface Target {
 }
 
 /** The viewer's own hand, unlike a list that came near its end or a letter typed. */
-const PRESSES = new Set(['press', 'submit', 'change', 'select', 'click', 'more']);
+const PRESSES = new Set(['press', 'submit', 'change', 'select', 'click', 'more', 'back']);
 
 let last = 0;
 
@@ -143,6 +143,12 @@ function post(surface: Surface, event: SurfaceEvent): void {
   if (surface.closed || !surface.session) return;
   if (PRESSES.has(event.e)) noteGesture(surface.plugin);
   surface.session.post({ ...event, t: 'ev', s: surface.n });
+}
+
+/** Escape on what the surface shows: the plugin's own way back. False when there is none to take, or nothing of the plugin's is shown. */
+export function goBackIn(surface: Surface): boolean {
+  if (surface.closed || surface.error || !surface.session || surface.session.end) return false;
+  return surface.view?.back() ?? false;
 }
 
 /** Draws it again from the beginning: the viewer's "Try again" after the plugin's own failure. */

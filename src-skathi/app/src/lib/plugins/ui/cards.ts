@@ -87,6 +87,31 @@ export function inView(step: number, size: number, perLine: number, count: numbe
   return [first * perLine, Math.min(count, (last + 1) * perLine)];
 }
 
+/** Pages of one length that are kept: a plugin that names more has had its answer long ago. */
+const PAGES = 1000;
+
+/**
+ * When a list says that the viewer is near its end (`onend`): once for each length, and, where the plugin names
+ * the page it has read (`page`), once for each page of one length as well. A page that added no card asks for the next
+ * one so, and nothing asks twice for the same: not a page that comes again, nor one taken away.
+ */
+export class EndCalls {
+  #length = -1;
+  readonly #pages = new Set<string>();
+
+  due(near: boolean, length: number, page: string | undefined): boolean {
+    if (!near || length === 0) return false;
+    if (length !== this.#length) {
+      this.#length = length;
+      this.#pages.clear();
+    } else if (page === undefined || this.#pages.has(page)) return false;
+    if (page === undefined) return true;
+    if (this.#pages.size >= PAGES) this.#pages.delete(this.#pages.values().next().value as string);
+    this.#pages.add(page);
+    return true;
+  }
+}
+
 /** Where a key leads in a grid, or `null`: the key is not one of these, or there is nothing that way. */
 export function gridStep(key: string, at: number, count: number, columns: number): number | null {
   let to: number;

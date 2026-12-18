@@ -200,9 +200,11 @@ export interface FpElements {
     more?: string | null;
     /** More is on its way: placeholders after the last card. `onend` comes all the same. */
     busy?: boolean | null;
+    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
+    page?: string | null;
     /** The button at the title’s end was pressed. */
     onmore?: Handler | null;
-    /** The viewer is near the last card. Comes once for each length, so load the next page here. */
+    /** The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set. */
     onend?: Handler | null;
     children?: Snippet;
   };
@@ -214,7 +216,9 @@ export interface FpElements {
     shape?: 'poster' | 'wide' | 'square' | null;
     /** More is on its way: placeholders after the last card. `onend` comes all the same. */
     busy?: boolean | null;
-    /** The viewer is near the last card. Comes once for each length, so load the next page here. */
+    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
+    page?: string | null;
+    /** The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set. */
     onend?: Handler | null;
     children?: Snippet;
   };
@@ -230,12 +234,16 @@ export interface FpElements {
     numbered?: boolean | null;
     /** More is on its way: placeholders after the last card. `onend` comes all the same. */
     busy?: boolean | null;
-    /** The viewer is near the last card. Comes once for each length, so load the next page here. */
+    /** What you have read so far, by a name of your own: the number of the last page, the cursor for the next. When it changes and the viewer is still near the end, `onend` comes again, though no card was added (a page of films already here, or all of them filtered out): once for each value while the number of cards is the same. Change it when a page has been read, leave it when the request failed, and take it away when there is nothing more. Without it `onend` comes once for each length. (Up to 1000 characters.) */
+    page?: string | null;
+    /** The viewer is near the last card: load the next page here. Comes once for each length, and for each `page` where that is set. */
     onend?: Handler | null;
     children?: Snippet;
   };
   /** A film, a series, an episode. In a shelf or a grid it is a picture over two lines, in a list a row. Inside it: nothing. */
   'fp-card': {
+    /** Which film this is, by your own name for it: the same each time the card is drawn, and no other card’s in its list. Never shown. The player brings the viewer back to the card by it, when they return from the `fp-detail` it opened: the list is scrolled to where it was and the card has the keyboard. (Up to 200 characters.) */
+    id?: string | null;
     /** The first line. (Up to 300 characters.) */
     title: string;
     /** The second line. (Up to 300 characters.) */
@@ -275,9 +283,9 @@ export interface FpElements {
     image?: string | null;
     /** Its shape; `poster` unless said. */
     shape?: 'poster' | 'wide' | 'square' | null;
-    /** A way back over the name, with this text; `onback` hears it. (Up to 200 characters.) */
+    /** A way back over the name, with this text; `onback` hears it, from this button and from Escape. (Up to 200 characters.) */
     back?: string | null;
-    /** The way back was pressed. */
+    /** The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section. */
     onback?: Handler | null;
     children?: Snippet;
   };

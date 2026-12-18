@@ -1,14 +1,15 @@
 <script lang="ts">
   /// `fp-grid` and `fp-list`: every card has its place by arithmetic (`cards.ts`), and only those in view
   /// are in the page, with the one that has the keyboard wherever it is.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { fadeTo } from '$lib/loop';
   import Card from './Card.svelte';
-  import { asShape, cardStep, entryOf, gridCells, inView, lengthOf, listCells } from './cards';
+  import { asShape, cardStep, EndCalls, entryOf, gridCells, inView, lengthOf, listCells } from './cards';
   import type { TagProps } from './schema';
-  import { scrollerOf, watchView } from './scroller';
+  import { putBack, reveal, watchView } from './scroller';
   import type { Surface } from './surface.svelte';
   import type { UiNode } from './tree.svelte';
+  import { cardWith, type Return } from './way-back';
 
   let { node, surface }: { node: UiNode; surface: Surface } = $props();
 
@@ -58,14 +59,39 @@
     if (el) return watchView(el, (next) => (seen = next));
   });
 
-  /// Told once for each length: what was asked for changes it, or nothing more is there. Told while `busy` too,
-  /// which a plugin may keep on for as long as more exists: held back by it, the first page would be the last.
-  let told = -1;
+  /// Told while `busy` too, which a plugin may keep on for as long as more exists: held back by it, the first
+  /// page would be the last.
+  const ends = new EndCalls();
   $effect(() => {
-    if (cards.length === 0 || to < cards.length - cells.columns || told === cards.length) return;
-    told = cards.length;
-    surface.fire(node, 'end');
+    if (ends.due(to >= cards.length - cells.columns, cards.length, p.page)) surface.fire(node, 'end');
   });
+
+  const downOf = (i: number) => Math.floor(i / cells.columns) * cells.stepY;
+
+  /// The viewer came back to this list. Again when its width or its cards change, for as long as the surface
+  /// holds it (`cameBack`): the sheet may turn wide after the page is drawn, and the card come with a later page.
+  $effect(() => {
+    const back = surface.returning;
+    if (!back || back.list !== node || !width) return;
+    const i = cardWith(cards.map((c) => (c.props as TagProps<'fp-card'>).id), back.id, back.index);
+    void cells;
+    untrack(() => comeBack(back, i));
+  });
+
+  async function comeBack(back: Return, i: number) {
+    if (i >= 0) {
+      current = cards[i];
+      held = true;
+    }
+    // The list is as long as its cards now, and the card is in the page wherever it is.
+    await tick();
+    if (!el || surface.returning !== back) return;
+    putBack(el, i < 0 ? null : downOf(i), back.place);
+    if (i < 0) return;
+    reveal(el, downOf(i), cells.height);
+    if (!surface.takeFocus(el.querySelector<HTMLElement>(`[data-at="${i}"]`))) held = false;
+    surface.cameBack();
+  }
 
   async function onkeydown(e: KeyboardEvent) {
     const from = (e.target as HTMLElement).closest<HTMLElement>('[data-at]');
@@ -79,18 +105,9 @@
     current = cards[to];
     held = true;
     await tick();
-    el?.querySelector<HTMLElement>(`[data-at="${to}"]`)?.focus({ preventScroll: true });
-    reveal(to);
-  }
-
-  /// Skathi moves the focus and leaves what scrolls where it was.
-  function reveal(i: number) {
-    const box = el && scrollerOf(el);
-    if (!el || !box) return;
-    const top = el.getBoundingClientRect().top + Math.floor(i / cells.columns) * cells.stepY;
-    const view = box.getBoundingClientRect();
-    if (top < view.top + 8) box.scrollTop += top - view.top - 8;
-    else if (top + cells.height > view.bottom - 8) box.scrollTop += top + cells.height - view.bottom + 8;
+    if (!el) return;
+    el.querySelector<HTMLElement>(`[data-at="${to}"]`)?.focus({ preventScroll: true });
+    reveal(el, downOf(to), cells.height);
   }
 
   function onfocusin(e: FocusEvent) {
@@ -129,7 +146,7 @@
       index={i}
       tab={i === entry}
       x={(i % cells.columns) * cells.stepX}
-      y={Math.floor(i / cells.columns) * cells.stepY}
+      y={downOf(i)}
     />
   {/each}
   {#each shownGhosts as i (i)}
