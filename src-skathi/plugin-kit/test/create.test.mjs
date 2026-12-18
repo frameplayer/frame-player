@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { build } from '../lib/build.mjs';
+import { startPlugin } from '../lib/testing.mjs';
 import { defaults, dialog, kitVersion, problemOf, scaffold } from '../lib/create.mjs';
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -86,7 +87,7 @@ async function answered(given, answers, author) {
 }
 
 test('the dialog offers the next answer from the ones before it', async () => {
-  const { plugin, asked } = await answered({}, ['Film archive', '', '', '', '', '', ''], 'Anna K');
+  const { plugin, asked } = await answered({}, ['Film archive', '', '', '', '', '', '', ''], 'Anna K');
   assert.match(asked[1], /\(frameplayer-plugin-film-archive\)/);
   assert.deepEqual({ ...plugin, dir: basename(plugin.dir) }, {
     dir: 'frameplayer-plugin-film-archive', id: 'anna-k.film-archive', name: 'Film archive', author: 'Anna K', description: undefined, host: 'archive.example.com',
@@ -94,11 +95,54 @@ test('the dialog offers the next answer from the ones before it', async () => {
 });
 
 test('the dialog asks again after a wrong answer, skips what was given, and takes a no', async () => {
-  const { plugin, asked, said } = await answered({ folder: 'frameplayer-plugin-x', name: 'X', author: 'Anna', description: 'Films' }, ['Bad Id', 'anna.x', 'https://a.org/', 'a.org', 'maybe', 'no']);
+  const { plugin, asked, said } = await answered({ folder: 'frameplayer-plugin-x', name: 'X', author: 'Anna', description: 'Films' }, ['Bad Id', 'anna.x', '3', '1', 'https://a.org/', 'a.org', 'maybe', 'no']);
   assert.equal(plugin, null);
-  assert.equal(asked.length, 6);
+  assert.equal(asked.length, 8);
   assert.match(said[0], /"id" must be/);
-  assert.match(said[1], /without https/);
+  assert.match(said.find((s) => s.includes('https')), /without https/);
+});
+
+test('a plugin for the viewer\'s own server asks for the address, and plays with the key', async () => {
+  const { plugin, asked } = await answered({ folder: 'frameplayer-plugin-home', name: 'Home', author: 'Anna', description: 'Films' }, ['', '2', '']);
+  assert.equal(asked.length, 3, 'no site to ask for');
+  assert.equal(plugin.server, true);
+  const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
+  try {
+    scaffold(dir, { ...plugin, dir: undefined });
+    const { files, warnings } = await build(dir);
+    assert.deepEqual(warnings, []);
+    const manifest = JSON.parse(files['plugin.json'].toString());
+    assert.equal(manifest.userHosts, true);
+    assert.equal(manifest.hosts, undefined);
+
+    const fresh = await startPlugin({ dir });
+    const page = await fresh.mount();
+    await fresh.until(() => page.query('form'));
+    await page.type('input', 'http://192.168.1.10:8080/web', { name: 'address' });
+    await page.type('input', 'k1', { name: 'key' });
+    await page.press('button', fresh.strings.next);
+    await fresh.until(() => fresh.asked.length);
+    assert.deepEqual(fresh.asked, ['http://192.168.1.10:8080']);
+    await fresh.until(() => !('address' in fresh.storage));
+    assert.ok(!('key' in fresh.secrets), 'nothing is kept after a no');
+    await fresh.stop();
+
+    const sent = [];
+    const run = await startPlugin({
+      dir, origins: ['http://192.168.1.10:8080'], storage: { address: 'http://192.168.1.10:8080' }, secrets: { key: 'k1' },
+      fetch: async (url, init) => { sent.push([url, new Headers(init.headers).get('authorization')]); return Response.json([{ id: 'f1', title: 'The General', url: '/f1.mp4' }]); },
+    });
+    const films = await run.mount();
+    await run.until(() => films.query('card'));
+    await films.press('card', 'The General');
+    assert.deepEqual(sent, [['http://192.168.1.10:8080/films.json', 'Bearer k1']]);
+    assert.equal(run.opened[0].url, 'http://192.168.1.10:8080/f1.mp4');
+    assert.equal(run.opened[0].headers.authorization, 'Bearer k1');
+    assert.deepEqual(run.errors, []);
+    await run.stop();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the kit and the two create packages are one version, and each create package depends on exactly it', () => {

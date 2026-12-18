@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { SCHEMA } from '../generated/schema.js';
 import { JSON_UNITS, OP, ROOT_ID, VALUE, WIRE_MAGIC, WIRE_VERSION } from '../generated/wire.js';
 import { build } from './build.mjs';
 
@@ -103,7 +104,10 @@ function readBatch(buffer, tree) {
           at += 2;
         } else if (arg === VALUE.string) value = string();
         else value = JSON.parse(string());
-        tree.nodes.get(id).props[name] = value;
+        const node = tree.nodes.get(id);
+        // An attribute with no value (`<fp-button submit>`) is an empty text on its way, and on to the player.
+        if (value === '' && SCHEMA[node.tag]?.props[name]?.type === 'bool') value = true;
+        node.props[name] = value;
         break;
       }
       case OP.unprop:

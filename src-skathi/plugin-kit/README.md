@@ -33,7 +33,7 @@ bun run test                  # the kit: Svelte's features, the package, trace, 
 bun scripts/record.mjs        # the streams that the page's tests replay
 ```
 
-`template/` is what `fp-plugin create` writes (`{{id}}`, `{{name}}`, `{{host}}`, `{{package}}` and `{{kit}}` filled in;
+`template/` is what `fp-plugin create` writes: `common`, and `site` or `server` by where the films come from (`{{id}}`, `{{name}}`, `{{host}}`, `{{package}}` and `{{kit}}` filled in;
 `gitignore` becomes `.gitignore`, which npm leaves out of a package). `create/scoped` and `create/global` are the two
 packages `bun create` runs, `@frameplayer/create-plugin` and `create-frameplayer-plugin`: each only calls the kit's
 `create`.

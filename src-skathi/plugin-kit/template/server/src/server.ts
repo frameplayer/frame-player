@@ -1,0 +1,57 @@
+// The viewer's server: its address, which they give and allow, and the key it lets them in with.
+import { app, requestOrigin, secrets, storage } from '@frameplayer/plugin';
+
+export interface Server {
+  address: string;
+  key: string;
+}
+
+export interface Film {
+  id: string;
+  title: string;
+  poster?: string;
+  url: string;
+}
+
+/** The server given before; null when there is none, or the viewer has taken its address back in the settings. */
+export async function load(): Promise<Server | null> {
+  const address = await storage.get('address');
+  // `app.origins` always have their port, which `origin` leaves out where it is the usual one.
+  if (!app.origins.some((o) => new URL(o).origin === address)) return null;
+  return { address, key: (await secrets.get('key')) ?? '' };
+}
+
+/**
+ * Asks the viewer to let the plugin reach the address. When they agree the plugin starts again, and `load` finds
+ * what was kept here before the question. Throws when it is not an address.
+ */
+export async function connect(address: string, key: string): Promise<void> {
+  const { origin } = new URL(address);
+  let allowed = false;
+  try {
+    await storage.set('address', origin);
+    await secrets.set('key', key);
+    allowed = await requestOrigin(origin);
+  } finally {
+    if (!allowed) await forget();
+  }
+}
+
+export async function forget(): Promise<void> {
+  await storage.remove('address');
+  await secrets.remove('key');
+}
+
+/** What the server wants with every request. Replace it with your server's own way. */
+export const headers = (server: Server) => ({ authorization: `Bearer ${server.key}` });
+
+/** The films. Replace the path, and what is read from the answer, with your server's. */
+export async function films(server: Server): Promise<Film[]> {
+  const answer = await fetch(`${server.address}/films.json`, { headers: headers(server) });
+  if (!answer.ok) {
+    // An answer left unread counts against the plugin's memory.
+    await answer.body?.cancel();
+    throw new Error(`the server answered ${answer.status}`);
+  }
+  return answer.json();
+}

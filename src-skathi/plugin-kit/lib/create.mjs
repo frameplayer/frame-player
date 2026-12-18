@@ -27,7 +27,8 @@ A folder is best named as its repository will be: ${PREFIX}my-archive.
   --author <author>      who makes it, as a viewer reads it
   --id <id>              the plugin's id, which never changes: your-name.my-archive
   --description <text>   one sentence about it
-  --host <host>          the host its films come from: api.example.com
+  --host <host>          the site its films come from: api.example.com
+  --server               its films come from the viewer's own server, at an address they give
   --no-install           write the files and install nothing
   --yes, -y              ask nothing: what is not given is made from the folder's name
 `;
@@ -58,9 +59,9 @@ export const kitVersion = () => JSON.parse(readFileSync(join(KIT, 'package.json'
  * What the new plugin is, from what was given and the folder's name. `author` and `description` stay
  * undefined when nobody gave them: the template then has no author, and its own sentence in every language.
  */
-export function defaults(base, { id, name, author, description, host } = {}) {
+export function defaults(base, { id, name, author, description, host, server = false } = {}) {
   const own = ownName(base);
-  return { id: id ?? idOf(author, own), name: name ?? title(own), author, description, host: host ?? SAMPLE_HOST };
+  return { id: id ?? idOf(author, own), name: name ?? title(own), author, description, ...(server ? { server } : { host: host ?? SAMPLE_HOST }) };
 }
 
 function folderProblem(dir) {
@@ -71,10 +72,11 @@ function folderProblem(dir) {
 
 /**
  * Writes a new plugin into `dir`, which is not there or is empty. `id` and `name` as given, `author`,
- * `description` and `host` where they are; `kit`, the range of `@frameplayer/plugin` it depends on. Gives the
+ * `description` and `host` where they are; `server`, that the films are on the viewer's own server, whose address
+ * they give, and not on `host`; `kit`, the range of `@frameplayer/plugin` it depends on. Gives the
  * files written, relative to `dir`.
  */
-export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOST, kit = `^${kitVersion()}` }) {
+export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOST, server = false, kit = `^${kitVersion()}` }) {
   for (const [field, value] of Object.entries({ id, name, author, description, host })) {
     const problem = value === undefined ? null : problemOf(field, value);
     if (problem) throw new Error(problem);
@@ -83,10 +85,11 @@ export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOS
   if (taken) throw new Error(taken);
   const values = { id, name, host, package: slug(basename(dir)) || 'plugin', kit };
   const written = [];
-  for (const file of files(TEMPLATE)) {
+  const parts = ['common', server ? 'server' : 'site'].map((part) => join(TEMPLATE, part));
+  for (const [part, file] of parts.flatMap((from) => files(from).map((name) => [from, name]))) {
     const json = file.endsWith('.json');
     // Into JSON as a string's inside, so that a name with a quote in it is still JSON.
-    let text = readFileSync(join(TEMPLATE, file), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, key) => (json ? JSON.stringify(values[key]).slice(1, -1) : values[key]));
+    let text = readFileSync(join(part, file), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, key) => (json ? JSON.stringify(values[key]).slice(1, -1) : values[key]));
     // The author's sentence stands in every language until it is translated, as the name does.
     if (json && description) text = text.replace(/^( *"(?:manifest\.)?description": ).*(?=,$)/m, (_, key) => key + JSON.stringify(description));
     if (file === 'plugin.json' && author) text = text.replace(/^ *"description": .*\n/m, (line) => `  "author": ${JSON.stringify(author)},\n${line}`);
@@ -128,12 +131,17 @@ export async function dialog(given, { ask, say, author: guess = '' }) {
   // The name's own letters first: the folder may be called anything.
   const id = await field('id', 'Id, which never changes', idOf(author, slug(name) ? name : ownName(basename(dir))));
   const description = (await field('description', 'One sentence about it (may wait)', '')) || undefined;
-  const host = await field('host', 'Host its films come from', SAMPLE_HOST);
+  let { server, host } = given;
+  if (!server && host === undefined) {
+    say('Its films come from\n  1  a site\n  2  the viewer\'s own server, at an address they give');
+    server = (await question('1 or 2', '1', (v) => (/^[12]$/.test(v) ? null : '1 or 2'))) === '2';
+  }
+  if (!server) host = await field('host', 'The site\'s host', SAMPLE_HOST);
 
-  const rows = { Folder: dir, Name: name, Author: author ?? 'none', Id: id, Description: description ?? 'the sample\'s', Host: host };
+  const rows = { Folder: dir, Name: name, Author: author ?? 'none', Id: id, Description: description ?? 'the sample\'s', Films: server ? 'the viewer\'s own server' : host };
   say(`\n${Object.entries(rows).map(([key, value]) => `  ${key.padEnd(13)}${value}`).join('\n')}\n`);
   const yes = await question('Write it? yes or no', 'yes', (v) => (/^(y|yes|n|no)$/i.test(v) ? null : 'yes or no'));
-  return /^y/i.test(yes) ? { dir, id, name, author, description, host } : null;
+  return /^y/i.test(yes) ? { dir, id, name, author, description, ...(server ? { server } : { host }) } : null;
 }
 
 /** The dialog in this terminal; null when it was left, by an answer or by Ctrl+C or Ctrl+D. */
@@ -158,7 +166,7 @@ export async function create(args) {
     ({ values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: { id: text, name: text, author: text, description: text, host: text, 'no-install': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' } },
+      options: { id: text, name: text, author: text, description: text, host: text, server: { type: 'boolean' }, 'no-install': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' } },
     }));
   } catch (error) {
     console.error(`error: ${error.message}\n\n${USAGE}`);
@@ -169,8 +177,12 @@ export async function create(args) {
     console.error(USAGE);
     return values.help ? 0 : 2;
   }
-  const { id, name, author, description, host } = values;
-  const given = { folder: positionals[0], id, name, author, description, host };
+  const { id, name, author, description, host, server } = values;
+  if (server && host !== undefined) {
+    console.error('error: --host is a site\'s, and --server has no site: give one of them');
+    return 2;
+  }
+  const given = { folder: positionals[0], id, name, author, description, host, server };
   // What was given is checked before the first question, not after the last.
   for (const [field, value] of Object.entries({ id, name, author, description, host })) {
     const problem = value === undefined ? null : problemOf(field, value);
