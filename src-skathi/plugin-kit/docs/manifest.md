@@ -75,7 +75,8 @@ A service whose lists come from one server and whose video comes from another ne
 - It is no permission and has no switch. When `net` is optional and the viewer does not allow it, `hosts` are gone for
   the code and the player alike, and `mediaHosts` stay.
 - A player older than this field ignores it, and says nothing as it installs the plugin: a film there fails as one at
-  an address the plugin may not reach. Catch the refusal of `player.open`, and say that the player needs an update. A plugin
+  an address the plugin may not reach. Catch the refusal of `player.open`, and say that the player needs an update;
+  a playlist on one of `hosts` whose parts are on a media host opens there and stops, and no refusal comes. A plugin
   installed there is shown as not agreed to once the player knows the field, until the viewer switches it on again.
 
 ## Permissions

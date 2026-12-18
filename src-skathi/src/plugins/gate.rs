@@ -183,6 +183,9 @@ struct Film {
     /// The `https` origins whose certificate the viewer had accepted when the film was opened: the page
     /// wrote them as `http:` for the hop to the gate, and they are never fetched in plain text, pinned or not.
     pinned: Vec<String>,
+    /// What the player could load then. The cookies mpv holds were chosen by it (`Access::strays_to_media`), so a
+    /// media host that came with a later version of the plugin is for the next opening, not for this one.
+    opened: Arc<Access>,
 }
 
 static TICKETS: OnceLock<Mutex<Tickets>> = OnceLock::new();
@@ -235,14 +238,15 @@ pub fn film(store: &Store, id: &str) -> Result<String, String> {
         return Err("the player was started with NO_PROXY set: a plugin's film cannot be held to its addresses".into());
     }
     store.load_access(id)?;
-    let pinned = store.film_access(id)?.pins.into_keys().collect();
+    let opened = store.film_access(id)?;
+    let pinned = opened.pins.keys().cloned().collect();
     let port = port()?;
     let ticket = word();
     let mut all = tickets();
     if all.films.len() >= FILMS {
         all.films.pop_front();
     }
-    all.films.push_back(Film { ticket: ticket.clone(), plugin: id.to_string(), store: store.clone(), pinned });
+    all.films.push_back(Film { ticket: ticket.clone(), plugin: id.to_string(), store: store.clone(), pinned, opened: Arc::new(opened) });
     Ok(format!("http://film:{ticket}@127.0.0.1:{port}"))
 }
 
@@ -353,15 +357,15 @@ async fn serve(mut stream: TcpStream) {
 
 // ---- Films: the proxy ----
 
-fn film_ticket(head: &Head) -> Option<(String, Store, Vec<String>)> {
+fn film_ticket(head: &Head) -> Option<(String, Store, Vec<String>, Arc<Access>)> {
     let given = head.value("proxy-authorization")?.strip_prefix("Basic ")?.trim();
     let pair = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(given).ok()?).ok()?;
     let ticket = pair.strip_prefix("film:")?;
-    tickets().films.iter().find(|film| film.ticket == ticket).map(|film| (film.plugin.clone(), film.store.clone(), film.pinned.clone()))
+    tickets().films.iter().find(|film| film.ticket == ticket).map(|film| (film.plugin.clone(), film.store.clone(), film.pinned.clone(), film.opened.clone()))
 }
 
 async fn serve_film(mut stream: TcpStream, head: &Head) {
-    let Some((id, store, was_pinned)) = film_ticket(head) else {
+    let Some((id, store, was_pinned, opened)) = film_ticket(head) else {
         // FFmpeg sends the ticket only once it is asked for it.
         return say(&mut stream, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"film\"\r\n").await;
     };
@@ -390,6 +394,10 @@ async fn serve_film(mut stream: TcpStream, head: &Head) {
     if tunnel && access.pins_of(&url).is_some() {
         // Its certificate is checked here or nowhere: FFmpeg would hold it to the system's trust and fail.
         note(&id, format!("a film was not opened: {} is reached by its accepted certificate through the player, not directly", host_of(&url)));
+        return say(&mut stream, "403 Forbidden", "").await;
+    }
+    if access.player_may_load(&url) == Ok(Via::Media) && opened.player_may_load(&url).is_err() {
+        note(&id, format!("a film has to be opened again: {} was added to the plugin since", host_of(&url)));
         return say(&mut stream, "403 Forbidden", "").await;
     }
     let mut server = match dial(&access, &url).await {
@@ -1305,8 +1313,8 @@ mod tests {
         let folder = dir.join("work");
         std::fs::create_dir_all(&folder).unwrap();
         // No `net` at all: the script has no fetch, and the player loads.
-        let manifest = format!(r#"{{"id":"{id}","name":"Shelf","version":"1.0.0","api":1,"mediaHosts":["{media}"],"permissions":[{{"name":"player.open"}}]}}"#);
-        std::fs::write(folder.join("plugin.json"), manifest).unwrap();
+        let manifest = |hosts: &str| format!(r#"{{"id":"{id}","name":"Shelf","version":"1.0.0","api":1,"mediaHosts":[{hosts}],"permissions":[{{"name":"player.open"}}]}}"#);
+        std::fs::write(folder.join("plugin.json"), manifest(&format!("\"{media}\""))).unwrap();
         std::fs::write(folder.join("main.js"), "1").unwrap();
         let info = store.dev_folder(&folder).unwrap();
         assert_eq!((info.media_hosts, info.fetch), (vec![media.clone()], Vec::<String>::new()), "the script is granted nothing");
@@ -1324,6 +1332,15 @@ mod tests {
         assert!(fetch_picture(&grants, id, &format!("{media}/poster.png"), NO_JAR).await.is_ok());
         assert!(fetch_picture(&grants, id, &format!("{media}/poster-away.png"), NO_JAR).await.map(|p| p.kind).unwrap_err().contains("may reach"));
         assert_eq!(undeclared_asked.load(Ordering::SeqCst), 0);
+
+        // A later version names it: not for the film that plays, whose cookies were chosen before.
+        std::fs::write(folder.join("plugin.json"), manifest(&format!("\"{media}\",\"{undeclared}\""))).unwrap();
+        store.dev_folder(&folder).unwrap();
+        let ask = format!("GET {undeclared}/list.m3u8 HTTP/1.1");
+        assert!(through(port, Some(&ticket), &ask).await.starts_with("HTTP/1.1 403"));
+        assert!(through(port, Some(&ticket), &format!("GET {media}/a.mp4 HTTP/1.1")).await.starts_with("HTTP/1.1 200"));
+        let again = film(&store, id).unwrap().strip_prefix("http://film:").unwrap().split('@').next().unwrap().to_string();
+        assert!(through(port, Some(&again), &ask).await.starts_with("HTTP/1.1 200"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
