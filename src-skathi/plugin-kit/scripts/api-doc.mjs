@@ -12,7 +12,7 @@ const OUT = new URL('../docs/api.md', import.meta.url);
 
 const GROUPS = [
   ['The plugin', 'What `src/plugin.ts` exports, and what its components are given.', ['definePlugin', 'Plugin', 'ViewProps', 'view']],
-  ['Films', 'What the player plays, and what it says of it.', ['Film', 'QueuedFilm', 'Track', 'PlaybackEvent', 'player', 'Capabilities']],
+  ['Films', 'What the player plays, and what it says of it.', ['Film', 'QueuedFilm', 'Track', 'player', 'Opening', 'PlaybackEvent', 'Capabilities']],
   ['The viewer and the player', '', ['app', 't', 'toast', 'requestOrigin', 'catalog', 'log']],
   ['Keeping things', '', ['storage', 'Store', 'secrets']],
 ];

@@ -100,7 +100,7 @@ export interface TestPlugin {
   readonly started: Record<string, boolean>;
   /** Its words in the language of the run, the keys of `locales/`: `strings.play`. */
   readonly strings: Record<string, string>;
-  /** Every film given to `player.open`, in order. */
+  /** Every film given to `player.open`, in order. The first is answered with `session` 1, the next with 2. */
   readonly opened: Film[];
   readonly toasts: string[];
   /** Pages given to `app.openExternal`. */

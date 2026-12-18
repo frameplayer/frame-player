@@ -66,6 +66,18 @@ export interface QueuedFilm {
   title?: string;
 }
 
+/**
+ * One opening of a film. Its `session` is in every event of it (`PlaybackEvent.session`), so that the events of two
+ * openings of one key are told apart. A later opening has a higher number for as long as the player runs; the numbers
+ * begin again when the player does. An opening that was refused (a rejected promise) has no number and no events.
+ *
+ * Its first events may come **before** this answer does: an event of a session you do not know yet, higher than the
+ * last one you were given, is of the opening you are waiting for, or of one made later.
+ */
+export interface Opening {
+  session: number;
+}
+
 export interface PlaybackEvent {
   /**
    * `ended` when the film played to its end, and `stopped` after it whenever the viewer leaves it: every opening
@@ -76,7 +88,7 @@ export interface PlaybackEvent {
   key: string;
   source?: string;
   group?: string;
-  /** The same for every event of one opening. */
+  /** The same for every event of one opening, and what `player.open` answered for it (`Opening`). */
   session: number;
   /** Seconds. */
   position: number;
@@ -160,8 +172,11 @@ export interface Capabilities {
 }
 
 export const player: {
-  /** Plays a film (`player.open`). Only in answer to a press of the viewer's, or as the plugin's last film ended. */
-  open(film: Film): Promise<void>;
+  /**
+   * Plays a film (`player.open`). Only in answer to a press of the viewer's, or as the plugin's last film ended.
+   * Answers once the film is handed to the player, with the number of this opening: see `Opening`.
+   */
+  open(film: Film): Promise<Opening>;
   /** What it plays directly (`player.open`). Any time, no press needed. */
   capabilities(): Promise<Capabilities>;
 };

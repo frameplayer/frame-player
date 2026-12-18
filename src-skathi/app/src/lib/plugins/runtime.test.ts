@@ -1433,6 +1433,19 @@ describe('a film of a plugin’s', () => {
     expect(events().filter((e) => e.startsWith('stopped'))).toHaveLength(2);
   });
 
+  it('opened twice in a row under one key is two openings, each with its own session and its own end', async () => {
+    await manager.ensure(ID);
+    noteGesture(ID);
+    const film = { key: '1', source: 's', url: FILM, title: 'A film' };
+    const first = (await playerOf(now()).open(film)) as { session: number };
+    // Opened over before mpv had loaded the first.
+    const second = (await playerOf(now()).open(film)) as { session: number };
+    expect(second.session).toBeGreaterThan(first.session);
+    playing(latest(), 5, 100);
+    await settle();
+    expect(callsOf(now(), 'fpPlayback').map((e) => [e.type, e.key, e.session])).toEqual([['stopped', '1', first.session], ['started', '1', second.session]]);
+  });
+
   it('keeps its plugin running while it plays', async () => {
     await start();
     playing(latest(), 12, 10_000);

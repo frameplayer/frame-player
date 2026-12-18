@@ -255,7 +255,7 @@ export async function startPlugin(options = {}) {
   // undeclared one meets, as in the player.
   const player = {
     log: (level, text) => void run.log.push({ level, text }),
-    open: async (film) => void run.opened.push(film),
+    open: async (film) => ({ session: run.opened.push(film) }),
     capabilities: async () => capabilities,
     catalogOpen: async (query) => void run.catalog.push(query),
     toast: async (text) => void run.toasts.push(text),

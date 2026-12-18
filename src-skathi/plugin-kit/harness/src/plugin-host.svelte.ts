@@ -95,8 +95,12 @@ class Harness {
 
   #player() {
     const say = (text: string) => void (this.said = [...this.said.slice(-20), text]);
+    let sessions = 0;
     return {
-      open: (film: { key: string; url: string }) => say(`open ${JSON.stringify(film)}`),
+      open: (film: { key: string; url: string }) => {
+        say(`open ${JSON.stringify(film)}`);
+        return { session: ++sessions };
+      },
       toast: (text: string) => say(`toast ${text}`),
       catalogOpen: (query: unknown) => say(`catalog ${JSON.stringify(query)}`),
       openExternal: (url: string) => say(`browser ${url}`),

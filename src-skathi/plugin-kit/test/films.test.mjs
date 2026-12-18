@@ -22,3 +22,8 @@ test('one that plays it itself and answers nothing is not asked twice', async ()
   assert.equal(await p.fpOpen({ key: '1', resume: null }), undefined);
   assert.deepEqual(played, films);
 });
+
+test('player.open answers with the session its events carry', async () => {
+  const { plugin: p } = await start(plugin(`async ({ key }) => { const { session } = await player.open({ key, url: 'https://films.example/' + key, title: 'One' }); if (session !== 7) throw new Error('not the session'); }`), { host: { open: async () => ({ session: 7 }) } });
+  assert.equal(await p.fpOpen({ key: '1', resume: null }), undefined);
+});

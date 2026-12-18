@@ -52,6 +52,21 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   picks one, `ended` when it played to its end, and `stopped` once for every opening, after `ended` too. `failed` when the
   stream did not begin within 30 seconds. An answer is waited for as any call; `stopped` for 1.5 seconds when the player
   is quitting, and a late one does not count against the plugin.
+- **Which opening an event is of** is its `session`, the number `player.open` answered with. One key may be opened
+  twice in a moment (a second press, another quality): the first then ends with a `stopped` of its own session while the
+  second begins. A later opening has a higher number until the player is closed. Events may come before the answer of
+  `player.open` does, so keep what you know by `session`, not by key, and fill in the rest when the answer comes:
+
+  ```ts
+  const sessions = new Map<number, { key: string; position: number }>();
+  // in `playback`: the events carry the key, so nothing has to be known before them
+  playback({ session, key, type, position }) {
+    if (type === 'stopped') sessions.delete(session);
+    else sessions.set(session, { key, position });
+  }
+  // where you open it
+  const { session } = await player.open(film);
+  ```
 - **The address of a film is never kept.** The history has `key` and `source`; when the viewer chooses the film there, `open`
   is called and the film it *returns* is played. It may return nothing, and the player says the film could not be opened.
 - **An optional permission starts off**: the viewer may switch it on as they install or update the plugin (a switch on
