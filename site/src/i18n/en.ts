@@ -652,6 +652,8 @@ export const en = {
       hosts: 'Connects to servers',
       hostsWide: 'Connects to many addresses at once',
       userHosts: 'Connects to an address you give it, your home network included. Each address is asked about separately',
+      media: 'Plays video and shows pictures from servers. This alone does not let the plugin’s code read anything from them',
+      mediaWide: 'Plays video and shows pictures from many addresses at once. This alone does not let the plugin’s code read anything from them',
       secrets: 'Keeps a password or a sign-in token',
       playback: 'Knows which of its own films you watch and how far. Of other films it learns nothing',
       storage: 'Keeps its own settings on this computer',

@@ -41,6 +41,15 @@ describe('what the viewer is asked to agree to', () => {
     expect(offline(manifest())).toBe(true);
   });
 
+  it('says what the player loads from as a line of its own, a wildcard costed as for hosts', () => {
+    const m = manifest({ hosts: ['api.example.org'], mediaHosts: ['cdn.example.org', '*.example.net'], permissions: perms('net', 'player.open') });
+    expect(ids(consentLines(m))).toEqual(['high media_wide', 'ordinary hosts', 'ordinary media', 'ordinary open']);
+    expect(consentLines(m).filter((l) => l.id.startsWith('media')).map((l) => [l.group, l.hosts, l.reason])).toEqual([['network', ['*.example.net'], null], ['network', ['cdn.example.org'], null]]);
+    const many = Array.from({ length: 13 }, (_, i) => `h${i}.example.org`);
+    expect(ids(consentLines(manifest({ mediaHosts: many, permissions: perms('player.open') })))[0]).toBe('high media');
+    expect(offline(manifest({ mediaHosts: ['cdn.example.org'], permissions: perms('player.open') }))).toBe(false);
+  });
+
   it('carries the author’s reason as a key', () => {
     const m = manifest({ hosts: ['api.example.org'], permissions: [{ name: 'net', reason: 'perm.net' }] });
     expect(consentLines(m)[0].reason).toBe('perm.net');
@@ -81,6 +90,28 @@ describe('what an update changes', () => {
     expect(consentChange(optional, needs).added).toEqual([]);
     // Still the viewer's to withhold: nothing to agree to.
     expect(consentChange(optional, optional, ['net', 'playback']).added).toEqual([]);
+  });
+
+  it('asks about a media host that is new, and about one the plugin’s code is to fetch from, and not the other way', () => {
+    const open = (over: Record<string, unknown>) => manifest({ permissions: perms('net', 'player.open'), ...over });
+    const lines = (list: { id: string; hosts: string[] }[]) => list.filter((l) => l.hosts.length).map((l) => [l.id, l.hosts]);
+    const media = open({ hosts: ['api.example.org'], mediaHosts: ['cdn.example.org'] });
+    expect(lines(consentChange(open({ hosts: ['api.example.org'] }), media).added)).toEqual([['media', ['cdn.example.org']]]);
+    expect(lines(consentChange(media, open({ hosts: ['api.example.org'], mediaHosts: ['cdn.example.org', '*.example.net'] })).added)).toEqual([['media_wide', ['*.example.net']]]);
+
+    const script = open({ hosts: ['api.example.org', 'cdn.example.org'] });
+    expect(lines(consentChange(media, script).added)).toEqual([['hosts', ['cdn.example.org']]]);
+    expect(lines(consentChange(media, script).removed)).toEqual([]);
+    expect(lines(consentChange(script, media).added)).toEqual([]);
+    expect(lines(consentChange(script, media).removed)).toEqual([['hosts', ['cdn.example.org']]]);
+    expect(lines(consentChange(media, open({ hosts: ['api.example.org'] })).removed)).toEqual([['media', ['cdn.example.org']]]);
+
+    // With `net` withheld nothing of `hosts` was agreed to: the player's right to load from one is new.
+    const optional = [{ name: 'net', optional: true }, { name: 'player.open' }];
+    const before = manifest({ hosts: ['cdn.example.org'], permissions: optional });
+    const after = manifest({ mediaHosts: ['cdn.example.org'], permissions: optional });
+    expect(lines(consentChange(before, after, ['net']).added)).toEqual([['media', ['cdn.example.org']]]);
+    expect(lines(consentChange(before, after).added)).toEqual([]);
   });
 
   it('knows what a wildcard covers', () => {

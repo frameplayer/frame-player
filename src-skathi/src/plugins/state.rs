@@ -57,6 +57,9 @@ pub struct Record {
     /// The approved package's `hosts` and `userHosts`.
     pub hosts: Vec<String>,
     pub user_hosts: bool,
+    /// Its `mediaHosts`, as the viewer was shown them. A player that does not know the field leaves it out of
+    /// what it writes, so a plugin approved there comes here with none and is asked about again ([`Record::agreed`]).
+    pub media_hosts: Vec<String>,
     /// What the plugin may use now: what the approved package requires, and those of its optional
     /// permissions the viewer said yes to.
     pub permissions: Vec<Permission>,
@@ -108,12 +111,26 @@ impl Record {
         }
     }
 
-    /// What the plugin may reach: nothing without `net`.
+    /// Whether these files, with everything their manifest names, are what the viewer agreed to. A developer's
+    /// folder is agreed to whatever is in it.
+    pub fn agreed(&self, manifest: &Manifest, hash: &str) -> bool {
+        self.dev().is_some() || (self.approved == hash && self.media_hosts == manifest.media_hosts)
+    }
+
+    /// Whether the player loads anything for the plugin: what `net` gives it, or its media hosts.
+    pub fn loads(&self) -> bool {
+        self.may(Permission::Net) || !self.media_hosts.is_empty()
+    }
+
+    /// What the plugin may reach. Without `net` its script reaches nothing, and the player still loads from
+    /// the media hosts: those are the player's own requests, agreed to as a line of their own.
     pub fn access(&self) -> Access {
-        if !self.may(Permission::Net) {
-            return Access::default();
-        }
         let dev = self.dev().is_some();
+        let rules = |hosts: &[String]| hosts.iter().filter_map(|h| parse_host_rule(h, dev).ok()).collect::<Vec<_>>();
+        let media = rules(&self.media_hosts);
+        if !self.may(Permission::Net) {
+            return Access { media, ..Access::default() };
+        }
         let origins: Vec<String> = self
             .origins
             .iter()
@@ -121,7 +138,7 @@ impl Record {
             .collect();
         // A pin counts for what may be reached and is `https` alone.
         let pins = self.pins.iter().filter(|(o, _)| o.starts_with("https://") && origins.contains(o)).map(|(o, f)| (o.clone(), f.clone())).collect();
-        Access { hosts: self.hosts.iter().filter_map(|h| parse_host_rule(h, dev).ok()).collect(), origins, pins }
+        Access { hosts: rules(&self.hosts), media, origins, pins }
     }
 }
 
@@ -253,6 +270,7 @@ impl State {
         record.approved = hash.to_string();
         record.hosts = manifest.hosts.clone();
         record.user_hosts = manifest.user_hosts;
+        record.media_hosts = manifest.media_hosts.clone();
         let held = |name: &Permission| !choice.refuse.contains(name) && (record.permissions.contains(name) || choice.give.contains(name));
         record.permissions = manifest.permissions.iter().filter(|p| !p.optional || held(&p.name)).map(|p| p.name).collect();
         if !manifest.user_hosts {
@@ -367,6 +385,36 @@ mod tests {
         assert!(state.plugins["org.example.shelf"].access().hosts.is_empty());
         state.approve(&manifest(false), "b", &Choice::default());
         assert_eq!(state.plugins["org.example.shelf"].access().hosts.len(), 1);
+    }
+
+    #[test]
+    fn media_hosts_are_the_players_with_or_without_net_and_only_as_they_were_shown() {
+        let parse = |hosts: &str| Manifest::parse(format!(
+            r#"{{"id":"org.example.shelf","name":"Shelf","version":"1.0.0","api":1,"hosts":["api.example.com"],"mediaHosts":{hosts},"permissions":[{{"name":"player.open"}},{{"name":"net","optional":true}}]}}"#
+        ).as_bytes(), false).unwrap();
+        let manifest = parse(r#"["cdn.example.com"]"#);
+        let at = |host: &str| reqwest::Url::parse(&format!("https://{host}/a")).unwrap();
+        let mut state = State::default();
+        state.approve(&manifest, "a", &Choice::default());
+        let record = &state.plugins["org.example.shelf"];
+        let access = record.access();
+        assert!(record.loads() && record.agreed(&manifest, "a") && !record.agreed(&manifest, "b"));
+        assert!(access.player_may_load(&at("cdn.example.com")).is_ok() && access.player_may_load(&at("api.example.com")).is_err(), "net is withheld");
+        assert!(access.patterns().is_empty() && access.script_may_fetch(&at("cdn.example.com")).is_err());
+
+        state.approve(&manifest, "a", &Choice { give: vec![Permission::Net], refuse: vec![] });
+        let access = state.plugins["org.example.shelf"].access();
+        assert!(access.player_may_load(&at("cdn.example.com")).is_ok() && access.player_may_load(&at("api.example.com")).is_ok());
+        assert_eq!(access.patterns().len(), 1);
+        assert!(access.script_may_fetch(&at("cdn.example.com")).is_err());
+
+        // Written again by a player that does not know the field: the same files, and not what was agreed to.
+        let mut text = serde_json::to_value(&state).unwrap();
+        text["plugins"]["org.example.shelf"].as_object_mut().unwrap().remove("mediaHosts").unwrap();
+        let state: State = serde_json::from_value(text).unwrap();
+        let record = &state.plugins["org.example.shelf"];
+        assert!(!record.agreed(&manifest, "a") && record.access().player_may_load(&at("cdn.example.com")).is_err());
+        assert!(record.agreed(&parse("[]"), "a"), "a plugin that names none is asked about no more than before");
     }
 
     #[test]

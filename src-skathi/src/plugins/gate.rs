@@ -5,7 +5,8 @@
 //! address. An `<img>` and mpv fetch by themselves, and a check of the address they are given says
 //! nothing about where a redirect leads, what a playlist names, or what a name resolves to on the
 //! viewer's network. So neither is given the address to fetch on its own. Both go through this
-//! server on the loopback, which asks the plugin's record at every hop and dials only what it checked:
+//! server on the loopback, which asks the plugin's record at every hop ([`Access::player_may_load`]: what the
+//! script may fetch, and the manifest's `mediaHosts`) and dials only what it checked:
 //!
 //! - **Pictures**: `/p/<ticket>/<address>`. The host fetches it with the cookies of the plugin's own jar,
 //!   follows the redirects one by one, and answers with nothing but a picture of a size that can be drawn.
@@ -37,8 +38,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 
-use super::access::Access;
-use super::manifest::Permission;
+use super::access::{Access, Via};
 use super::Store;
 
 const MAX_HEAD: usize = 32 * 1024;
@@ -147,7 +147,7 @@ async fn first_of(addresses: Vec<SocketAddr>) -> Option<TcpStream> {
 
 /// A connection to the server of `url`, which the plugin may reach.
 async fn dial(access: &Access, url: &Url) -> Result<TcpStream, String> {
-    access.check(url)?;
+    access.player_may_load(url)?;
     let port = url.port_or_known_default().ok_or("an address without a port")?;
     let reach = async {
         // Digits are in the record as they are, or the check above would have refused them.
@@ -183,6 +183,9 @@ struct Film {
     /// The `https` origins whose certificate the viewer had accepted when the film was opened: the page
     /// wrote them as `http:` for the hop to the gate, and they are never fetched in plain text, pinned or not.
     pinned: Vec<String>,
+    /// What the player could load then. The cookies mpv holds were chosen by it (`Access::strays_to_media`), so a
+    /// media host that came with a later version of the plugin is for the next opening, not for this one.
+    opened: Arc<Access>,
 }
 
 static TICKETS: OnceLock<Mutex<Tickets>> = OnceLock::new();
@@ -214,7 +217,7 @@ pub fn take_notes(id: &str) -> Vec<String> {
 
 /// Where the pictures of a plugin are asked for: the address follows, percent-encoded. One for the player's run.
 pub fn pictures(store: &Store, id: &str) -> Result<String, String> {
-    store.allowed(id, Permission::Net)?;
+    store.load_access(id)?;
     let port = port()?;
     let mut all = tickets();
     let ticket = match all.pictures.iter().find(|(_, of)| *of == id) {
@@ -234,15 +237,16 @@ pub fn film(store: &Store, id: &str) -> Result<String, String> {
     if std::env::var_os("no_proxy").is_some_and(|v| !v.is_empty()) {
         return Err("the player was started with NO_PROXY set: a plugin's film cannot be held to its addresses".into());
     }
-    store.allowed(id, Permission::Net)?;
-    let pinned = store.film_access(id)?.pins.into_keys().collect();
+    store.load_access(id)?;
+    let opened = store.film_access(id)?;
+    let pinned = opened.pins.keys().cloned().collect();
     let port = port()?;
     let ticket = word();
     let mut all = tickets();
     if all.films.len() >= FILMS {
         all.films.pop_front();
     }
-    all.films.push_back(Film { ticket: ticket.clone(), plugin: id.to_string(), store: store.clone(), pinned });
+    all.films.push_back(Film { ticket: ticket.clone(), plugin: id.to_string(), store: store.clone(), pinned, opened: Arc::new(opened) });
     Ok(format!("http://film:{ticket}@127.0.0.1:{port}"))
 }
 
@@ -353,15 +357,15 @@ async fn serve(mut stream: TcpStream) {
 
 // ---- Films: the proxy ----
 
-fn film_ticket(head: &Head) -> Option<(String, Store, Vec<String>)> {
+fn film_ticket(head: &Head) -> Option<(String, Store, Vec<String>, Arc<Access>)> {
     let given = head.value("proxy-authorization")?.strip_prefix("Basic ")?.trim();
     let pair = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(given).ok()?).ok()?;
     let ticket = pair.strip_prefix("film:")?;
-    tickets().films.iter().find(|film| film.ticket == ticket).map(|film| (film.plugin.clone(), film.store.clone(), film.pinned.clone()))
+    tickets().films.iter().find(|film| film.ticket == ticket).map(|film| (film.plugin.clone(), film.store.clone(), film.pinned.clone(), film.opened.clone()))
 }
 
 async fn serve_film(mut stream: TcpStream, head: &Head) {
-    let Some((id, store, was_pinned)) = film_ticket(head) else {
+    let Some((id, store, was_pinned, opened)) = film_ticket(head) else {
         // FFmpeg sends the ticket only once it is asked for it.
         return say(&mut stream, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"film\"\r\n").await;
     };
@@ -390,6 +394,10 @@ async fn serve_film(mut stream: TcpStream, head: &Head) {
     if tunnel && access.pins_of(&url).is_some() {
         // Its certificate is checked here or nowhere: FFmpeg would hold it to the system's trust and fail.
         note(&id, format!("a film was not opened: {} is reached by its accepted certificate through the player, not directly", host_of(&url)));
+        return say(&mut stream, "403 Forbidden", "").await;
+    }
+    if access.player_may_load(&url) == Ok(Via::Media) && opened.player_may_load(&url).is_err() {
+        note(&id, format!("a film has to be opened again: {} was added to the plugin since", host_of(&url)));
         return say(&mut stream, "403 Forbidden", "").await;
     }
     let mut server = match dial(&access, &url).await {
@@ -734,7 +742,7 @@ async fn fetch_picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Re
     let mut way = Vec::new();
     for _ in 0..MAX_HOPS {
         let access = now(grants).await?;
-        access.check(&url)?;
+        access.player_may_load(&url)?;
         let mut request = client_for(&access, &url).await?.get(url.clone()).header("accept", "image/*");
         let cookies = cookies_for(id, &url, jar).await;
         if let Some(cookies) = &cookies {
@@ -784,16 +792,28 @@ pub(crate) struct Part {
     pub stamp: String,
 }
 
+/// What the plugin's script gave with a film: the address it opened, and the headers for its requests.
+pub(crate) struct Given<'a> {
+    pub film: &'a str,
+    pub headers: &'a [(String, String)],
+}
+
+/// What the plugin's script wrote to prove who it is: not for a server only the player may load from, unless
+/// the film itself is there. What else may be a key (`x-api-key`) cannot be told from any other header.
+fn names_the_viewer(header: &str) -> bool {
+    ["authorization", "cookie"].iter().any(|name| header.eq_ignore_ascii_case(name))
+}
+
 /// The bytes `from..from + len` of a plugin's film, every hop of the way asked of `grants` before it, with the
-/// plugin's `headers` and the cookies of its own jar (none from the jar where the plugin writes `Cookie`
-/// itself). A server that ignores the range answers the whole file, which is taken only up to `whole_limit`:
+/// plugin's headers (an `Authorization` or a `Cookie` among them stays off a media host that is not the film's
+/// own origin) and the cookies of its own jar (none from the jar where the plugin writes `Cookie` itself). A server that ignores the range answers the whole file, which is taken only up to `whole_limit`:
 /// a playlist, a segment, a key. What the plugin may not reach, a redirect out of it included, is refused
 /// before it is asked; the reason names a host, never the whole address.
 pub(crate) async fn fetch_part(
     grants: &Grants,
     id: &str,
+    given: Given<'_>,
     address: &str,
-    headers: &[(String, String)],
     range: (u64, u64),
     whole_limit: usize,
     jar: Jar,
@@ -801,12 +821,15 @@ pub(crate) async fn fetch_part(
     let (from, len) = range;
     let mut url = Url::parse(address).map_err(|e| format!("not an address: {e}"))?;
     let host = |url: &Url| url.host_str().unwrap_or_default().to_string();
+    let Given { film, headers } = given;
     let own_cookie = headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("cookie"));
+    let home = Url::parse(film).ok().map(|film| film.origin());
     for _ in 0..MAX_HOPS {
         let access = now(grants).await?;
-        access.check(&url)?;
+        let via = access.player_may_load(&url)?;
+        let elsewhere = via == Via::Media && home.as_ref() != Some(&url.origin());
         let mut request = client_for(&access, &url).await?.get(url.clone()).timeout(PART_TIME);
-        for (name, value) in headers {
+        for (name, value) in headers.iter().filter(|(name, _)| !(elsewhere && names_the_viewer(name))) {
             request = request.header(name.as_str(), value.as_str());
         }
         if !own_cookie {
@@ -866,7 +889,7 @@ pub(crate) async fn fetch_part(
 /// film mpv plays, nothing here goes on for a plugin that is off: it is the player's errand, not the viewer's.
 pub(crate) fn film_grants(store: &Store, id: &str) -> Grants {
     let (store, id) = (store.clone(), id.to_string());
-    Arc::new(move || store.allowed(&id, Permission::Net).map(|record| record.access()))
+    Arc::new(move || store.load_access(&id))
 }
 
 /// The plugin's own jar, for a film read outside mpv.
@@ -928,7 +951,7 @@ async fn serve_picture(mut stream: TcpStream, head: &Head) {
         return say(&mut stream, "404 Not Found", "").await;
     };
     let of = id.clone();
-    let grants: Grants = Arc::new(move || Store::of_app().allowed(&of, Permission::Net).map(|record| record.access()));
+    let grants: Grants = Arc::new(move || Store::of_app().load_access(&of));
     let Picture { kind, bytes, .. } = match picture(&grants, &id, &address, own_cookies).await {
         Ok(picture) => picture,
         Err(why) => {
@@ -956,7 +979,7 @@ async fn picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Result<P
         let mut same = true;
         for (url, cookies, pins) in found.way.iter() {
             // A certificate accepted in place of another is a server the kept picture did not come from.
-            same = same && access.check(url).is_ok() && access.pins_of(url).map(<[String]>::to_vec) == *pins && cookies_for(id, url, jar).await == *cookies;
+            same = same && access.player_may_load(url).is_ok() && access.pins_of(url).map(<[String]>::to_vec) == *pins && cookies_for(id, url, jar).await == *cookies;
         }
         if same {
             return Ok(found);
@@ -1016,6 +1039,13 @@ mod tests {
 
     fn granted(origins: &[&str]) -> Grants {
         let access = Access { origins: origins.iter().map(|o| o.to_string()).collect(), ..Access::default() };
+        Arc::new(move || Ok(access.clone()))
+    }
+
+    /// Hosts the author declared: `hosts`, and `mediaHosts`, which are the player's alone.
+    fn declared(hosts: &[&str], media: &[&str]) -> Grants {
+        let rules = |all: &[&str]| all.iter().map(|h| crate::plugins::manifest::parse_host_rule(h, true).unwrap()).collect::<Vec<_>>();
+        let access = Access { hosts: rules(hosts), media: rules(media), ..Access::default() };
         Arc::new(move || Ok(access.clone()))
     }
 
@@ -1265,6 +1295,89 @@ mod tests {
         assert!(!notes.is_empty() && notes.iter().all(|n| !n.contains("a.mp4")));
         assert!(take_notes("org.example.film").is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_film_plays_from_a_media_host_its_script_is_not_given() {
+        let (undeclared, undeclared_asked) = server(|_| answer("200 OK", "", b"elsewhere")).await;
+        let to = undeclared.clone();
+        let (media, _) = server(move |head| match head.split([' ', '\n']).nth(1).unwrap() {
+            "/moved.m3u8" => answer("302 Found", &format!("Location: {to}/list.m3u8\r\n"), b""),
+            "/poster.png" => answer("200 OK", "", PNG),
+            "/poster-away.png" => answer("302 Found", &format!("Location: {to}/poster.png\r\n"), b""),
+            _ => answer("200 OK", "", b"film"),
+        })
+        .await;
+        let id = "org.example.mediahost";
+        let (store, dir) = super::super::tests::store("mediahost");
+        let folder = dir.join("work");
+        std::fs::create_dir_all(&folder).unwrap();
+        // No `net` at all: the script has no fetch, and the player loads.
+        let manifest = |hosts: &str| format!(r#"{{"id":"{id}","name":"Shelf","version":"1.0.0","api":1,"mediaHosts":[{hosts}],"permissions":[{{"name":"player.open"}}]}}"#);
+        std::fs::write(folder.join("plugin.json"), manifest(&format!("\"{media}\""))).unwrap();
+        std::fs::write(folder.join("main.js"), "1").unwrap();
+        let info = store.dev_folder(&folder).unwrap();
+        assert_eq!((info.media_hosts, info.fetch), (vec![media.clone()], Vec::<String>::new()), "the script is granted nothing");
+
+        let ticket = film(&store, id).unwrap().strip_prefix("http://film:").unwrap().split('@').next().unwrap().to_string();
+        let port = port().unwrap();
+        let got = through(port, Some(&ticket), &format!("GET {media}/a.mp4 HTTP/1.1")).await;
+        assert!(got.starts_with("HTTP/1.1 200") && got.ends_with("film"), "{got}");
+        // The redirect is mpv's to follow, and it asks here again.
+        let moved = through(port, Some(&ticket), &format!("GET {media}/moved.m3u8 HTTP/1.1")).await;
+        assert!(moved.starts_with("HTTP/1.1 302"), "{moved}");
+        assert!(through(port, Some(&ticket), &format!("GET {undeclared}/list.m3u8 HTTP/1.1")).await.starts_with("HTTP/1.1 403"));
+
+        let grants = film_grants(&store, id);
+        assert!(fetch_picture(&grants, id, &format!("{media}/poster.png"), NO_JAR).await.is_ok());
+        assert!(fetch_picture(&grants, id, &format!("{media}/poster-away.png"), NO_JAR).await.map(|p| p.kind).unwrap_err().contains("may reach"));
+        assert_eq!(undeclared_asked.load(Ordering::SeqCst), 0);
+
+        // A later version names it: not for the film that plays, whose cookies were chosen before.
+        std::fs::write(folder.join("plugin.json"), manifest(&format!("\"{media}\",\"{undeclared}\""))).unwrap();
+        store.dev_folder(&folder).unwrap();
+        let ask = format!("GET {undeclared}/list.m3u8 HTTP/1.1");
+        assert!(through(port, Some(&ticket), &ask).await.starts_with("HTTP/1.1 403"));
+        assert!(through(port, Some(&ticket), &format!("GET {media}/a.mp4 HTTP/1.1")).await.starts_with("HTTP/1.1 200"));
+        let again = film(&store, id).unwrap().strip_prefix("http://film:").unwrap().split('@').next().unwrap().to_string();
+        assert!(through(port, Some(&again), &ask).await.starts_with("HTTP/1.1 200"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What proves who the viewer is goes to the film's own server and to the author's `hosts`, as ever, and to
+    /// no other media host: the API's key is not the CDN's to read.
+    #[tokio::test]
+    async fn a_key_for_the_api_does_not_go_to_a_media_host() {
+        let (cdn, _) = server(|head| answer("200 OK", "", head.as_bytes())).await;
+        let to = cdn.clone();
+        let (home, _) = server(move |head| match head.contains("/away") {
+            true => answer("302 Found", &format!("Location: {to}/film\r\n"), b""),
+            false => answer("200 OK", "", head.as_bytes()),
+        })
+        .await;
+        let headers = vec![("authorization".to_string(), "Bearer k".to_string()), ("x-app".to_string(), "1".to_string())];
+        let get = |grants: Grants, film: String, address: String, headers: Vec<(String, String)>, jar: Jar| async move {
+            let part = fetch_part(&grants, "org.example.keys", Given { film: &film, headers: &headers }, &address, (0, 4096), 4096, jar).await.unwrap();
+            String::from_utf8(part.bytes).unwrap().to_lowercase()
+        };
+        let film = format!("{home}/away");
+        let media = || declared(&[], &[&home, &cdn]);
+        let own = get(media(), film.clone(), format!("{home}/list"), headers.clone(), NO_JAR).await;
+        assert!(own.contains("authorization: bearer k") && own.contains("x-app: 1"), "the film's own server: {own}");
+        for address in [film.clone(), format!("{cdn}/film")] {
+            let got = get(media(), film.clone(), address, headers.clone(), NO_JAR).await;
+            assert!(!got.contains("bearer") && got.contains("x-app: 1"), "{got}");
+        }
+        let script = declared(&[&cdn], &[&home]);
+        assert!(get(script, film.clone(), film.clone(), headers, NO_JAR).await.contains("authorization: bearer k"), "a host of `hosts` is asked as before");
+
+        // The jar answers by host: the session of the one is not sent to the other, and one the plugin wrote itself goes nowhere else.
+        static HOME: Mutex<String> = Mutex::new(String::new());
+        *HOME.lock().unwrap() = home.clone();
+        let jar: Jar = |_, address| address.starts_with(HOME.lock().unwrap().as_str()).then(|| "session=1".to_string());
+        assert!(get(media(), film.clone(), format!("{home}/list"), vec![], jar).await.contains("cookie: session=1"));
+        assert!(!get(media(), film.clone(), film.clone(), vec![], jar).await.contains("cookie"));
+        assert!(!get(media(), film.clone(), film.clone(), vec![("Cookie".into(), "own=1".into())], jar).await.contains("cookie"));
     }
 
     #[tokio::test]

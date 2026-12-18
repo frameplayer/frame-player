@@ -1,11 +1,14 @@
 /**
- * Which addresses a plugin may reach, as the page asks it, for the two places an address of a
- * plugin's is used without its isolate: a picture the page draws, and a stream handed to mpv.
+ * Which addresses a plugin may reach, as two questions that are never one:
  *
- * The isolate's own requests are held by its grants (`grants.ts`). This check exists because an
- * `<img>` and mpv fetch by themselves: without it a plugin could name any address in a card's
- * picture or as a film, and the player would call it. Both are held to the host's own cases,
- * `src/plugins/access-vectors.txt`.
+ * - `playerLoads`: may the **player** load this for the plugin? For the places an address of a plugin's
+ *   is used without its isolate: a picture the page draws, and a film with its subtitles handed to mpv.
+ *   An `<img>` and mpv fetch by themselves, and without the question a plugin could name any address
+ *   there and the player would call it. The manifest's `mediaHosts` count here.
+ * - `scriptFetches`: may the plugin's own **script** fetch this? Its isolate is held to that by its grants
+ *   (`grantsOf`, `grants.ts`); asked here before the viewer is asked for an address. `mediaHosts` never count.
+ *
+ * Both are held to the host's own cases, `src/plugins/access-vectors.txt`.
  *
  * Pure.
  */
@@ -13,10 +16,12 @@
 /** What the viewer's record lets a plugin reach: the approved manifest's hosts, and the addresses granted. */
 export interface Access {
   hosts: readonly string[];
+  /** The manifest's `mediaHosts`: the player's to load from, never the script's to fetch from. */
+  media?: readonly string[];
   origins: readonly string[];
 }
 
-export type Via = 'declared' | 'granted';
+export type Via = 'declared' | 'granted' | 'media';
 
 const DEFAULT_PORT: Record<string, number> = { 'http:': 80, 'https:': 443 };
 
@@ -40,7 +45,7 @@ export function originOf(address: string): string | null {
   return `${url.protocol}//${url.hostname.toLowerCase()}:${port}`;
 }
 
-/** One entry of a manifest's `hosts` against an address: `name`, `*.name`, either with `:port`; `http://` in front of a developer's alone. */
+/** One entry of a manifest's `hosts` or `mediaHosts` against an address: `name`, `*.name`, either with `:port`; `http://` in front of a developer's alone. */
 function ruleMatches(rule: string, protocol: string, host: string, port: number): boolean {
   let entry = rule.trim().toLowerCase();
   const plain = entry.startsWith('http://');
@@ -55,8 +60,8 @@ function ruleMatches(rule: string, protocol: string, host: string, port: number)
   return wildcard ? host.length > name.length + 1 && host.endsWith(`.${name}`) : host === name;
 }
 
-/** By which half of the record `address` is allowed, or null when it is not. */
-export function reach(access: Access, address: string): Via | null {
+/** By which part of the record `address` is allowed, or null when it is not; `player`: the media hosts count. */
+function reach(access: Access, address: string, player: boolean): Via | null {
   const url = parse(address);
   if (!url || !(url.protocol in DEFAULT_PORT)) return null;
   if (url.username || url.password || !url.hostname) return null;
@@ -64,10 +69,13 @@ export function reach(access: Access, address: string): Via | null {
   if (origin && access.origins.includes(origin)) return 'granted';
   const port = url.port ? Number(url.port) : DEFAULT_PORT[url.protocol];
   const host = url.hostname.toLowerCase();
-  if (access.hosts.some((rule) => ruleMatches(rule, url.protocol, host, port))) return 'declared';
-  return null;
+  const named = (rules: readonly string[] = []) => rules.some((rule) => ruleMatches(rule, url.protocol, host, port));
+  if (named(access.hosts)) return 'declared';
+  return player && named(access.media) ? 'media' : null;
 }
 
-export function mayReach(access: Access, address: string): boolean {
-  return reach(access, address) !== null;
-}
+/** By what the player may load `address` for the plugin (a film, its subtitles, a picture), or null when it may not. */
+export const playerLoads = (access: Access, address: string): Via | null => reach(access, address, true);
+
+/** By what the plugin's own script may fetch `address`, or null when it may not: a media host alone never. */
+export const scriptFetches = (access: Access, address: string): Via | null => reach(access, address, false);

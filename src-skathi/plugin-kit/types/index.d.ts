@@ -23,9 +23,13 @@ export interface Film {
   source?: string;
   /** What it belongs to, a season: the tracks chosen in one of them are chosen in the rest. */
   group?: string;
-  /** Where it plays from now. Never kept: `open` is asked for a fresh one. On a host the plugin may reach. */
+  /** Where it plays from now. Never kept: `open` is asked for a fresh one. On a host the plugin may reach, or one of `mediaHosts`. */
   url: string;
   title: string;
+  /**
+   * Sent with the film's requests, to every server it is loaded from: the playlist's, the segments', one a redirect
+   * leads to. A key for your service's API does not belong here: put a short-lived token in the address instead.
+   */
   headers?: Record<string, string>;
   /** Seconds. Over everything the player remembers. */
   startAt?: number;
@@ -38,8 +42,8 @@ export interface Film {
   /** A number counts the film's own tracks first, then `subtitles` in their order. */
   subtitle?: Track | false;
   /**
-   * Subtitle files your server keeps beside the film, up to 32, each on an address the plugin may reach. They are
-   * fetched as the film is, with its `headers`.
+   * Subtitle files your server keeps beside the film, up to 32, each on an address the plugin may reach or a host
+   * of `mediaHosts`. They are fetched as the film is, with its `headers`.
    */
   subtitles?: { url: string; title?: string; lang?: string }[];
   /**

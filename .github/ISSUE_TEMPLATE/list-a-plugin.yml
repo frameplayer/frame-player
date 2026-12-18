@@ -48,7 +48,7 @@ body:
     id: hosts
     attributes:
       label: Hosts it reaches
-      description: Every host in its plugin.json's `hosts`, one per line, with what each is for. Say if it asks the viewer for their own server's address (`userHosts`).
+      description: Every host in its plugin.json's `hosts` and `mediaHosts`, one per line, with what each is for and which list it is in. Say if it asks the viewer for their own server's address (`userHosts`).
       render: text
     validations:
       required: true

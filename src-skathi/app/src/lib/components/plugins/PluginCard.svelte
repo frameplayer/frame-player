@@ -74,7 +74,8 @@
     <div class="pcard-hosts" data-selectable>
       {#if card.hosts.length}<div>{t('plugin.card_hosts', { hosts: joinList(card.hosts) })}</div>{/if}
       {#if card.userHosts}<div>{t('plugin.card_user_hosts')}</div>{/if}
-      {#if !card.hosts.length && !card.userHosts}<div>{t('plugin.card_no_hosts')}</div>{/if}
+      {#if card.mediaHosts.length}<div>{t('plugin.card_media', { hosts: joinList(card.mediaHosts) })}</div>{/if}
+      {#if !card.hosts.length && !card.userHosts && !card.mediaHosts.length}<div>{t('plugin.card_no_hosts')}</div>{/if}
     </div>
   {/if}
   {#if badge === 'listed'}

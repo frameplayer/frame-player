@@ -64,6 +64,8 @@ pub(crate) struct Reading {
     grants: Grants,
     jar: Jar,
     plugin: String,
+    /// The film's own address: what its credentials are for (`gate::fetch_part`).
+    film: String,
     headers: Vec<(String, String)>,
     limits: Limits,
     spent: AtomicU64,
@@ -77,6 +79,7 @@ impl Reading {
             grants,
             jar,
             plugin: film.plugin.clone(),
+            film: film.address.clone(),
             headers: film.headers.clone(),
             limits,
             spent: AtomicU64::new(0),
@@ -116,7 +119,7 @@ impl Reading {
         let len = if len == 0 { 0 } else { len.min(budget) };
         let whole = WHOLE_LIMIT.min(usize::try_from(budget).unwrap_or(usize::MAX));
         let left = self.limits.deadline.saturating_duration_since(Instant::now());
-        let fetch = gate::fetch_part(&self.grants, &self.plugin, address, &self.headers, (from, len), whole, self.jar);
+        let fetch = gate::fetch_part(&self.grants, &self.plugin, gate::Given { film: &self.film, headers: &self.headers }, address, (from, len), whole, self.jar);
         let part = crate::net_runtime::block_on(async { tokio::time::timeout(left, fetch).await })
             .map_err(|_| self.fail("out of time".into()))?
             .map_err(|e| self.fail(e))?;

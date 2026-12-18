@@ -3,8 +3,10 @@
 What a plugin can count on, and what it is held to. Every limit here is the player's, not a convention.
 
 - **The network.** `fetch` reaches the manifest's `hosts` and the addresses the viewer allowed (`requestOrigin`, with
-  `"userHosts": true`), redirects included. A plugin that may reach nothing has no `fetch` at all: look at `app.origins` before
-  you call a server of the viewer's, they can take the address back in the settings.
+  `"userHosts": true`), redirects included. A host of `mediaHosts` is the player's to load films, subtitles and
+  pictures from, and `fetch` is refused there ([`hosts` and `mediaHosts`](manifest.md#hosts-and-mediahosts)). A plugin
+  that may reach nothing has no `fetch` at all: look at `app.origins` before you call a server of the viewer's, they
+  can take the address back in the settings.
 - **A server at home** is reached by its digits (`http://192.168.1.20:8420`) or by a name a DNS server answers for. When
   the viewer allows a name, they see the addresses of their network it leads to, and it may lead there alone: if it leads
   to another one later, its requests fail (the log says so) until `requestOrigin` is called again from a press and the
@@ -15,25 +17,33 @@ What a plugin can count on, and what it is held to. Every limit here is the play
 - **A certificate of the viewer's own server.** An `https` server they allowed whose certificate the system does not trust
   (one they made themselves) fails as any refused connection; the player asks the viewer at their next press in the plugin
   whether to accept that certificate. When they do, the plugin starts again and the server is held to that certificate
-  alone, its films and pictures too; a different one is asked about again. A server named in `hosts` is always held to
+  alone, its films and pictures too; a different one is asked about again. A server named in `hosts` or `mediaHosts` is always held to
   the system's trust.
 - **A page in the browser** (`app.openExternal`, permission `browser`): a sign-in, a code to enter on a site. `https`
   only, in answer to the viewer's press, at most 3 a minute; the player says which server it opened.
 - **Every answer is read or let go of**: `await answer.body?.cancel()` when its status was enough. The ones left unread are
   kept and count against the plugin's memory.
-- **Pictures** are fetched by the player, from the same addresses, with the cookies of the plugin's own `fetch` and with no
-  header of yours: a key goes into the query or a cookie. PNG, JPEG, GIF, WebP, AVIF; no SVG; up to 8 MiB, 8192 px a side and
-  33 megapixels.
-- **A film** plays from an address the plugin may reach, and so does everything its playlist names. `headers` go with
-  each request. A value cannot end in a backslash, nor hold a control character. `subtitles` (files your server keeps
-  beside it), `chapters` (for a stream without its own) and `skip` (the opening and the credits) feed the player's
-  subtitle menu, chapter list and Skip button. `episodes` (or `previous` and `next`) is the season around it, by keys:
-  the player's queue, Next and Previous and the next episode at the end come from it, and each is asked of `open` just
-  before it plays, so a plugin that gives a season answers `open` for every key in it. While one episode plays,
-  `open` is also asked for the next with `prepare: true`: nothing plays, the player reads a few minutes of its start
-  and end to find its opening and credits (the viewer can switch that off; never on a metered connection). Give
-  `skip` and nothing of your films is read. A film from a server with an
-  accepted certificate gets no cookie marked `Secure`: send a key in `headers` or the address.
+- **Pictures** are fetched by the player, from the same addresses and from `mediaHosts`, with the cookies of the
+  plugin's own `fetch` and with no header of yours: a key goes into the query or a cookie. PNG, JPEG, GIF, WebP, AVIF;
+  no SVG; up to 8 MiB, 8192 px a side and 33 megapixels.
+- **A film** plays from an address the plugin may reach or from a host of `mediaHosts`, and so does everything its
+  playlist names and every redirect on the way; one to any other server is refused. `headers` go with each request, so
+  **every server the film is loaded from reads them**: the playlist's, the segments', the one a redirect leads to. Put
+  there only what is for all of them, and never the key of your service's API: ask the API for an address with a
+  short-lived token in it instead. A cookie goes to the servers it was set for. One set by a host without a `Domain`,
+  whose name a host of `mediaHosts` is under (`example.com` and `cdn.example.com`), does not go with a film at all:
+  the film's reader on macOS would give it to both. Put a server whose films need such a cookie in `hosts`, or use an
+  address with a token. When the player itself reads a film (`prepare` below), it keeps `Authorization` and `Cookie`
+  from a host that is in `mediaHosts` alone and is not the film's own; nothing holds back any other header, nor any at
+  all while the film plays. A value cannot end in a backslash, nor hold a control character. `subtitles` (files your
+  server keeps beside it), `chapters` (for a stream without its own) and `skip` (the opening and the credits) feed the
+  player's subtitle menu, chapter list and Skip button. `episodes` (or `previous` and `next`) is the season around it,
+  by keys: the player's queue, Next and Previous and the next episode at the end come from it, and each is asked of
+  `open` just before it plays, so a plugin that gives a season answers `open` for every key in it. While one episode
+  plays, `open` is also asked for the next with `prepare: true`: nothing plays, the player reads a few minutes of its
+  start and end to find its opening and credits (the viewer can switch that off; never on a metered connection). Give
+  `skip` and nothing of your films is read. A film from a server with an accepted certificate gets no cookie marked
+  `Secure`: send a key in `headers` or the address.
 - **What the player plays as it is** (`player.capabilities()`, with `player.open`): video and audio codecs, containers,
   segmented streams, HDR kinds, subtitle formats and the largest picture, by FFmpeg's names, so that a media server
   can send the file itself rather than a transcode. It is the same on every machine (what the player's decoders take,

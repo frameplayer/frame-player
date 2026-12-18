@@ -6,6 +6,7 @@
   "author": "The player’s own authors",
   "api": 1,
   "hosts": ["films.example.com"],
+  "mediaHosts": ["video.example.com"],
   "userHosts": true,
   "permissions": [
     { "name": "net", "reason": "why.net" },

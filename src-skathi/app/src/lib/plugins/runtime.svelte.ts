@@ -32,7 +32,7 @@ import { accessOf, grantsOf, may, originPattern, type Choice, type PlayerCall } 
 import { logLine } from './log';
 import { PluginManager, type State } from './manager';
 import { PLUGIN_API, readManifest } from './manifest';
-import { mayReach, originOf } from './origin';
+import { originOf, scriptFetches } from './origin';
 import { seam, type FetchedPackage, type HostFunctions, type NetworkEvent, type PluginHost } from './seam';
 import type { Launch, Session } from './session';
 import { noteGone, parsePluginRef, pluginsCameLate, refOf, setActivePlugins } from './sources';
@@ -826,7 +826,8 @@ setCall('requestOrigin', async (plugin, address) => {
   }
   const allowed = plugin.addresses?.[origin] ?? [];
   const fresh = addresses.filter((a) => !allowed.includes(privateOrigin(origin, a)));
-  if (mayReach(accessOf(plugin), origin) && !fresh.length) return true;
+  // What its own requests reach, not what the player loads: a media host is asked about like any other.
+  if (scriptFetches(accessOf(plugin), origin) && !fresh.length) return true;
   const id = plugin.manifest.id;
   if (!pressedLately(id)) return false;
   // Not while an installation holds the questions (`holdQuestions`): this one would take the slot its sheet
@@ -994,7 +995,7 @@ async function launch(id: string, apart: boolean): Promise<Launch> {
   if (!record) throw new Error('the plugin is off');
   // For anything else the code is the code agreed to.
   if (source.hash !== record.hash) throw new Error('its files are not the ones that were agreed to');
-  if (may(record, 'net')) pictures.set(id, await host.pictures(id));
+  if (may(record, 'net') || record.manifest.mediaHosts?.length) pictures.set(id, await host.pictures(id));
   running.set(id, record.hash);
   const { player, ...grants } = grantsOf(apart ? { ...record, level: 'process' } : record);
   words.set(id, asLocales(source.locales));

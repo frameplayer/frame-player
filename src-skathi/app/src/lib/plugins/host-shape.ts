@@ -22,6 +22,7 @@ export interface HostInfo {
   description: string;
   hosts: string[];
   userHosts: boolean;
+  mediaHosts?: string[];
   permissions: { name: Permission; reason?: string; optional: boolean; granted: boolean }[];
   sections: { id: string; title: string; search: boolean }[];
   settings: boolean;
@@ -69,6 +70,7 @@ export function recordOf(info: HostInfo): PluginRecord {
       api: info.api as 1,
       hosts: info.hosts,
       userHosts: info.userHosts,
+      ...(info.mediaHosts?.length ? { mediaHosts: info.mediaHosts } : {}),
       permissions: info.permissions.map(({ name, reason, optional }) => ({ name, ...(reason ? { reason } : {}), ...(optional ? { optional } : {}) })),
       sections: info.sections,
       settings: info.settings,

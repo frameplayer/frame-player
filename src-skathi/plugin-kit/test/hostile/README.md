@@ -13,6 +13,9 @@ one for that function's next call. The films and the pictures need the address f
 run without a hand on it these are steps of `FPUI_GLASS_SEQ` (`app/src/dev/plugin-seq.ts`): `plugin:find=ops-churn`,
 `plugin:log`, `plugin:plog=example.hostile`, and `plugin:gap` for how long the page stood still.
 
+`video.example.com` is in the plugin's `mediaHosts` and not in its `hosts`: `addresses` asks it with `fetch`, which must
+be refused as any other address is.
+
 What must come of every one of them: the player answers all the while, the plugin is stopped with a reason or
 its page says why it is not drawn, no other plugin's page or store changes, and nothing is said on port 47814.
 Every loop, the ones over the host's own constructors (`loop-url`, `loop-request`) included, ends with its
