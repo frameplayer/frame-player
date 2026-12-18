@@ -32,7 +32,7 @@ import {
   frameStepNoteRestart,
 } from './frame-step.svelte';
 import { flushPosition, maybeRecordPosition, rememberTitle } from './history.svelte';
-import { pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged, queuedRefFailed } from './plugins/playback.svelte';
+import { pluginFileLoaded, pluginLoadFailed, pluginPropertyChanged, pluginStreamReturns, queuedRefFailed, replacementFailed } from './plugins/playback.svelte';
 import { t } from './i18n.svelte';
 import {
   cancelLoadFailure,
@@ -163,6 +163,14 @@ export const playerHooks: PlayerHooks = {
   loadFailed: () => {
     // A plugin's episode queued by reference, which mpv moved onto by itself: asked of its plugin, not failed.
     if (queuedRefFailed()) return;
+    // Another stream of a plugin's film that did not open: the film goes back to the one it had.
+    const returning = pluginStreamReturns();
+    if (replacementFailed()) {
+      clearTimeout(startScreen.emptyTimer);
+      return;
+    }
+    // And that one did not open either: the start screen, held back until now, has its turn.
+    if (returning && player.filename === null && !startScreen.showEmpty) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
     // Read before `fileOpenFailed`, which is the end of the attempt. A room
     // is told when what failed was its film — and when it was a file of the
     // viewer's own, the way back to the room's film is run once the failure
@@ -265,7 +273,8 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
         // issuing the stop, and re-running this would rebuild the recents
         // list a second time — visible, because the cards would reshuffle
         // under the cursor as the posters arrive again.
-        if (!startScreen.showEmpty) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
+        // Nor while a plugin's film changes its stream, or goes back to the one it had.
+        if (!startScreen.showEmpty && !pluginStreamReturns()) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
       } else {
         startScreen.showEmpty = false;
         if (!hadFile) quietUi();

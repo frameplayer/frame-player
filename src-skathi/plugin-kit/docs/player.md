@@ -67,6 +67,31 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   // where you open it
   const { session } = await player.open(film);
   ```
+- **Another stream of the same film.** A service that keeps each translation as a stream of its own lists them in
+  `variants` and says in `variant` which one this is; the player's audio menu offers them over the stream's own tracks,
+  and calls `open` with `variant` when the viewer chooses. With `player.replace(session, film)` the plugin puts a stream
+  in the place of its own one that plays, when an address expired or its server stopped answering: after a press, or
+  once by itself after `failed`. Either way it is one film that goes on:
+  - the stream that plays goes on until the new one is ready, and stays if there is none;
+  - the place, the pause, the speed, the queue and the viewer's tracks are kept; `startAt`, `resume` and `episodes` of
+    the new film are not read;
+  - a new stream that does not open gives way to the one before it, once, and the viewer is told;
+  - the events are of two sessions: the old one ends with `stopped` and `replacedBy`, the new one begins with
+    `started` and `replaces`. Nothing is `ended`. A tracker that marks a film as put away on `stopped` passes one with
+    `replacedBy` by;
+  - only the newest counts: a late answer after another choice, Next or another film plays nothing;
+  - it is not offered while casting to a television or watching together.
+
+  ```ts
+  open: async ({ key, variant }) => {
+    const item = await api.item(key);
+    const voice = variant ?? item.voices[0].id;
+    return {
+      key, title: item.title, url: await api.stream(key, voice), variant: voice,
+      variants: item.voices.map((v) => ({ id: v.id, label: v.name, lang: v.lang })),
+    };
+  },
+  ```
 - **The address of a film is never kept.** The history has `key` and `source`; when the viewer chooses the film there, `open`
   is called and the film it *returns* is played. It may return nothing, and the player says the film could not be opened.
 - **An optional permission starts off**: the viewer may switch it on as they install or update the plugin (a switch on

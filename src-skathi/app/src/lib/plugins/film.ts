@@ -11,7 +11,7 @@
  * Pure.
  */
 import { mayReach, originOf, type Access } from './origin';
-import { pluginRef, referable, type FilmId, type TrackChoice } from './sources';
+import { pluginRef, referable, type FilmId, type FilmVariant, type TrackChoice } from './sources';
 import type { ServiceRecord } from './resume-decision';
 
 export interface OpenRequest {
@@ -33,6 +33,10 @@ export interface OpenRequest {
   skip: FilmSkip;
   /** The season around it, by keys (`Film.episodes`, or `previous` and `next`); null when the plugin named none. */
   queue: FilmQueue | null;
+  /** The film in other sounds or qualities its service keeps as streams of their own, for the audio menu. */
+  variants: FilmVariant[];
+  /** Which of them this stream is. */
+  variant: string | null;
 }
 
 /** One film of a plugin's queue: its key, never its address, which is asked for just before it plays. */
@@ -76,6 +80,8 @@ const MAX_NAME = 200;
 /** A server lists every subtitle file it has beside a film: a release may carry dozens of languages. */
 const MAX_SUBTITLES = 32;
 const MAX_CHAPTERS = 500;
+/** A popular film has a few dozen translations; a menu of more is not one to choose from. */
+const MAX_VARIANTS = 64;
 /** As many as the player queues from a folder (`QUEUE_LIMIT`, `playlist.svelte.ts`). */
 export const MAX_EPISODES = 300;
 /** The connection's own, and the ones mpv writes itself to read a file in parts. */
@@ -142,6 +148,20 @@ function skipOf(v: unknown): FilmSkip {
   const intro = span(o.intro);
   const credits = span(o.credits);
   return { ...(intro ? { intro } : {}), ...(credits ? { credits } : {}) };
+}
+
+function variantList(v: unknown): FilmVariant[] {
+  const list = v === undefined || v === null ? [] : Array.isArray(v) ? v : fail('variants is a list');
+  if (list.length > MAX_VARIANTS) fail(`no more than ${MAX_VARIANTS} variants`);
+  const seen = new Set<string>();
+  return list
+    .map((e) => {
+      const o = asObject(e);
+      const id = name(o.id, "a variant's id") || fail('a variant needs an id');
+      const lang = cleanLine(o.lang, 35);
+      return { id, label: cleanLine(o.label, 200) || lang || id, ...(lang ? { lang } : {}) };
+    })
+    .filter((one) => !seen.has(one.id) && !!seen.add(one.id));
 }
 
 function queued(v: unknown, what: string): QueuedFilm {
@@ -243,6 +263,8 @@ export function readOpen(args: unknown, access: Access, fallbackTitle: string): 
     chapters: chapterList(a.chapters),
     skip: skipOf(a.skip),
     queue: queueOf(a, key, title),
+    variants: variantList(a.variants),
+    variant: name(a.variant, 'the variant') || null,
   };
 }
 

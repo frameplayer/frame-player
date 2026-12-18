@@ -1618,6 +1618,8 @@ export const ru = {
   /** The audio and subtitle buttons' tooltips once they carry a tag: what is
       playing, and where it sits among the file's tracks. */
   'osc.track_tip': '{label}: {track} ({n} из {total})',
+  'osc.variant_tip': '{label}: {variant}',
+  'osc.tracks_in_stream': 'Дорожки в этой версии',
   'osc.audio_mix_tip': 'Аудиодорожки: слышно {n} из {total}',
   'osc.subs_off_tip': 'Субтитры выключены (доступно: {total})',
   'osc.chapters': 'Главы',
@@ -1986,6 +1988,8 @@ export const ru = {
   'plugin.catalog_off': 'Каталог выключен в настройках',
   'plugin.opened_external': 'Открыто в браузере: {host}',
   'plugin.stream_failed': 'Фильм из «{name}» не запускается: сервер ничего не присылает',
+  'plugin.switching': 'Переключаем…',
+  'plugin.switch_failed': 'Плагин «{name}» не смог переключить. Фильм идёт дальше как был',
   'plugin.ask_origin_addresses': 'В вашей сети это имя ведёт к адресам:',
   'plugin.ask_certificate_title': 'Доверять сертификату этого сервера для «{name}»?',
   'plugin.ask_certificate_body': 'Сертификат сервера не подписан никем, кому доверяет ваш компьютер. Так обычно бывает у сервера, который вы настроили сами. Разрешайте, только если этот отпечаток совпадает с тем, что показывает ваш сервер.',

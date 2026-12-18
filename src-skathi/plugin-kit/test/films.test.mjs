@@ -27,3 +27,13 @@ test('player.open answers with the session its events carry', async () => {
   const { plugin: p } = await start(plugin(`async ({ key }) => { const { session } = await player.open({ key, url: 'https://films.example/' + key, title: 'One' }); if (session !== 7) throw new Error('not the session'); }`), { host: { open: async () => ({ session: 7 }) } });
   assert.equal(await p.fpOpen({ key: '1', resume: null }), undefined);
 });
+
+test('player.replace hands over the session and the film, and an older player is named as the reason', async () => {
+  const replacing = plugin(`async ({ key }) => { await player.replace(4, { key, url: 'https://films.example/' + key, title: 'One' }); }`);
+  const asked = [];
+  const { plugin: p } = await start(replacing, { host: { open: async () => ({ session: 4 }), replace: async (session, film) => (asked.push([session, film]), { session: 5 }) } });
+  await p.fpOpen({ key: '1', variant: 'dub', resume: null });
+  assert.deepEqual(asked, [[4, films[0]]]);
+  const { plugin: old } = await start(replacing, { host: { open: async () => ({ session: 4 }) } });
+  await assert.rejects(old.fpOpen({ key: '1', resume: null }), /version of the player/);
+});

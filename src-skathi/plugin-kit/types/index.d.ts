@@ -55,9 +55,25 @@ export interface Film {
    * it plays, as for a film from the history. An episode whose answer names none keeps this list.
    */
   episodes?: QueuedFilm[];
+  /**
+   * The film in other translations or cuts that your service keeps as streams of their own, up to 64: the player's
+   * audio menu lists them over the tracks of the stream that plays. When the viewer chooses one, `open` is called
+   * with its id in `variant`, and the film it returns takes over from the one that plays, at the same place. Ids and
+   * names only: an address is asked for when it is wanted. For the tracks inside one stream there is nothing to say.
+   */
+  variants?: FilmVariant[];
+  /** Which of `variants` this stream is, by its id: the one ticked in the menu. */
+  variant?: string;
   /** The one before and the one after, when there is no list: used only when `episodes` does not hold this film. */
   previous?: QueuedFilm;
   next?: QueuedFilm;
+}
+
+/** One of a film's streams: your id for it, up to 200 characters, and what the viewer reads in the menu. */
+export interface FilmVariant {
+  id: string;
+  label: string;
+  lang?: string;
 }
 
 /** A film of the queue: the key `open` is given when it plays, and the name the queue shows meanwhile. */
@@ -94,6 +110,13 @@ export interface PlaybackEvent {
   position: number;
   duration: number;
   paused: boolean;
+  /**
+   * With `stopped`, when another stream of the same film took over (`Film.variants`, `player.replace`): the session
+   * that goes on. The viewer did not leave the film: a service that is told when a film is put away need not be.
+   */
+  replacedBy?: number;
+  /** With `started`, the other end of it: the session this one goes on from. */
+  replaces?: number;
   /** With `track`: what was picked. `place` is the track's number, `null` for none. */
   track?: { kind: 'audio' | 'subtitle'; place: number | null; lang?: string; title?: string; external?: true };
 }
@@ -118,6 +141,13 @@ export interface Plugin {
      * for a stream (a transcode) may prefer the file itself here.
      */
     prepare?: true;
+    /**
+     * The viewer chose this one of the film's `variants` in the audio menu: answer with the film in that stream. It
+     * plays from where the film is, so `startAt` and `resume` of the answer are not read, and neither are its
+     * `episodes`: the queue stays as the viewer has it. Until the answer comes, and if it is no film, the stream that
+     * plays goes on.
+     */
+    variant?: string;
   }): Film | void | Promise<Film | void>;
   /**
    * A film of this plugin is being watched (the permission `playback`). What it returns is waited for as any call
@@ -177,6 +207,14 @@ export const player: {
    * Answers once the film is handed to the player, with the number of this opening: see `Opening`.
    */
   open(film: Film): Promise<Opening>;
+  /**
+   * Puts another stream in the place of the one that plays, of the same film (`player.open`): a server's address that
+   * has expired, another mirror. `session` is the one `open` or an event gave and has to be the film that plays or is
+   * being opened now; `film` keeps its `key` and `source`. It goes on from where the film is, with its pause, queue and
+   * the viewer's tracks: `startAt`, `resume` and `episodes` are not read. In answer to a press of the viewer's, or once
+   * without one after `failed` of that session. Not while casting or watching together.
+   */
+  replace(session: number, film: Film): Promise<Opening>;
   /** What it plays directly (`player.open`). Any time, no press needed. */
   capabilities(): Promise<Capabilities>;
 };

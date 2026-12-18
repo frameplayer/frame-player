@@ -27,6 +27,7 @@
 import { command, getProperty, setProperty } from '$host/mpv';
 
 import { cast, castRefusesAudio, castSwitchAudio, castSwitchSub } from './cast.svelte';
+import { isLocalFile } from './source';
 import { publishTrack, wire } from './sync/wire.svelte';
 import { withFileDialog } from './chrome.svelte';
 import {
@@ -38,7 +39,7 @@ import {
   trackChoiceFor,
   trackWishFor,
 } from './history.svelte';
-import { pluginSourceOf, pluginTrackPicked, type TrackChoice } from './plugins/sources';
+import { pluginSourceOf, pluginTrackPicked, type CarriedTracks, type TrackChoice } from './plugins/sources';
 import { onDeviceOffset, output } from './audio-output.svelte';
 import { locale, t } from './i18n.svelte';
 import { showOsd } from './osd.svelte';
@@ -78,6 +79,13 @@ type PendingTracks = {
   sub?: TrackWish;
   /// The second subtitle. Never shared with a room and never legacy-shaped.
   sub2?: TrackWish;
+  /// What to look for where nothing matches `audio` or `sub`: the plugin's words for its film, when a stream
+  /// took over from another and the viewer's own track (`audio`, `sub`) is not in it.
+  orAudio?: TrackWish;
+  orSub?: TrackWish;
+  /// The kinds `orAudio` and `orSub` stand in for now: the viewer's own track, once it is there, is taken over
+  /// them whatever either scored.
+  fell?: { audio: boolean; sub: boolean };
   /// Legacy ids, exact in the file they were stored for.
   aid?: string;
   sid?: string;
@@ -96,6 +104,28 @@ function wishOfPlugin(choice: TrackChoice): TrackWish | null {
   if (choice === false) return 'no';
   if (typeof choice === 'number') return null;
   return { lang: choice.lang ?? null, title: choice.title ?? null, codec: null, forced: null, index: -1 };
+}
+
+/**
+ * The tracks as the viewer has them now, for the stream that takes over from this one (`plugins/handover.ts`).
+ * By description, as a remembered choice: the numbers are this stream's. Nothing is said of a kind whose list is
+ * not read yet, nor of a mix of several, which is this file's alone. Nothing is written down.
+ */
+export function tracksToCarry(): CarriedTracks {
+  const files: CarriedTracks['files'] = [];
+  if (player.tracksOf !== player.filePath) return { files };
+  const wish = (list: Track[], on: Track | undefined): TrackWish | undefined => (on ? describeTrack(on, list) : list.length ? 'no' : undefined);
+  for (const [kind, list] of [['audio', player.audioTracks], ['sub', player.subTracks]] as const) {
+    for (const track of list) if (track.external && track.path && isLocalFile(track.path)) files.push({ kind, path: track.path });
+  }
+  const second = player.subTracks.find((track) => track.secondary);
+  const heard = player.audioTracks.find((track) => track.selected);
+  return {
+    files,
+    ...(heard && !audioMix.multi ? { audio: describeTrack(heard, player.audioTracks) } : {}),
+    sub: wish(player.subTracks, player.subTracks.find((track) => track.selected)),
+    ...(second ? { sub2: describeTrack(second, player.subTracks) } : {}),
+  };
 }
 
 /// How long one of a plugin's subtitle files is waited for before the next is added (one that failed adds no track).
@@ -162,10 +192,15 @@ export function restoreTrackChoice() {
   // be what the viewer chose on its own page a second ago. Named by its number it is already mpv's
   // option for the file (`plugins/film.ts`), and there is nothing to look for.
   const film = pluginSourceOf(player.filePath);
-  if (film?.subtitles?.length) void addPluginSubtitles(player.filePath, film.subtitles, film.subtitle);
-  const audio = film?.audio != null ? wishOfPlugin(film.audio) : trackWishFor(player.filePath, 'audio');
-  const sub = film?.subtitle != null ? wishOfPlugin(film.subtitle) : trackWishFor(player.filePath, 'sub');
-  const sub2 = trackWishFor(player.filePath, 'sub2');
+  // Another stream of the film that was playing: the viewer's own tracks go before both.
+  const carried = film?.carried;
+  if (film?.subtitles?.length) void addPluginSubtitles(player.filePath, film.subtitles, carried?.sub ? null : film.subtitle);
+  for (const file of carried?.files ?? []) void command(file.kind === 'sub' ? 'sub-add' : 'audio-add', [file.path, 'auto']).catch(() => {});
+  const audioHere = film?.audio != null ? wishOfPlugin(film.audio) : trackWishFor(player.filePath, 'audio');
+  const subHere = film?.subtitle != null ? wishOfPlugin(film.subtitle) : trackWishFor(player.filePath, 'sub');
+  const audio = carried?.audio ?? audioHere;
+  const sub = carried?.sub ?? subHere;
+  const sub2 = carried ? carried.sub2 : trackWishFor(player.filePath, 'sub2');
   // `secondary-sid` survives a `loadfile` as an id (measured on 0.41), and an id
   // means nothing in the next file — its #3 is whatever that file has as #3. So
   // every file starts with the second slot empty, and only a remembered choice
@@ -182,6 +217,8 @@ export function restoreTrackChoice() {
     audio: audio ?? undefined,
     sub: sub ?? undefined,
     sub2: sub2 ?? undefined,
+    orAudio: (carried?.audio && audioHere) || undefined,
+    orSub: (carried?.sub && subHere) || undefined,
     // A kind the plugin chose for is its own: an id the player kept for the address from before is not put over it.
     aid: film?.audio != null ? undefined : legacy?.aid,
     sid: film?.subtitle != null ? undefined : legacy?.sid,
@@ -224,13 +261,19 @@ function applyPending(audioList: Track[], subList: Track[]) {
   // as "already in the slot", so the restore stood down and the next file
   // opened without it. Only this file's own list is worth acting on.
   if (player.tracksOf !== want.path) return;
-  const audioScore = applySavedTrack('aid', want.audio, want.aid, audioList, want.applied.audio);
-  const subScore = applySavedTrack('sid', want.sub, want.sid, subList, want.applied.sub);
+  const audioWish = wishIn(audioList, want.audio, want.orAudio);
+  const subWish = wishIn(subList, want.sub, want.orSub);
+  const fell = { audio: audioWish !== want.audio, sub: subWish !== want.sub };
+  if (want.fell?.audio && !fell.audio) want.applied.audio = 0;
+  if (want.fell?.sub && !fell.sub) want.applied.sub = 0;
+  want.fell = fell;
+  const audioScore = applySavedTrack('aid', audioWish, want.aid, audioList, want.applied.audio);
+  const subScore = applySavedTrack('sid', subWish, want.sid, subList, want.applied.sub);
   // The second slot may not take the track the first one is getting: mpv would
   // accept the id and show one subtitle where two were remembered. Which track
   // that is comes from the same match the first slot just acted on, not from
   // `selected`, which is stale until the list is read again.
-  const firstWish = want.sub && want.sub !== 'no' ? matchTrack(subList, want.sub)?.track : undefined;
+  const firstWish = subWish && subWish !== 'no' ? matchTrack(subList, subWish)?.track : undefined;
   const first = firstWish ?? subList.find((track) => track.selected);
   const sub2Score = applySavedTrack(
     'secondary-sid',
@@ -254,6 +297,11 @@ function applyPending(audioList: Track[], subList: Track[]) {
   // The pending entry stays until its deadline: a better match can still arrive,
   // and a manual pick clears it in `selectTrack`.
   setTimeout(() => void loadTracks(), RELIST_MS);
+}
+
+/// The wish to look for in `list`: the first, or `or` where this file has no such track.
+function wishIn(list: Track[], first: TrackWish | undefined, or: TrackWish | undefined): TrackWish | undefined {
+  return or && first && first !== 'no' && !matchTrack(list, first) ? or : first;
 }
 
 /**

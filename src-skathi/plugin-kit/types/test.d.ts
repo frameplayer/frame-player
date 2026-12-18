@@ -100,8 +100,10 @@ export interface TestPlugin {
   readonly started: Record<string, boolean>;
   /** Its words in the language of the run, the keys of `locales/`: `strings.play`. */
   readonly strings: Record<string, string>;
-  /** Every film given to `player.open`, in order. The first is answered with `session` 1, the next with 2. */
+  /** Every film given to `player.open`, in order. The first is answered with `session` 1, the next opening or replacement with 2. */
   readonly opened: Film[];
+  /** Every film given to `player.replace`, with the session it was to replace. The player's checks are not made here. */
+  readonly replaced: { session: number; film: Film }[];
   readonly toasts: string[];
   /** Pages given to `app.openExternal`. */
   readonly external: string[];
@@ -119,7 +121,7 @@ export interface TestPlugin {
   /** Draws a section (by its id, or the first of the manifest), the settings or the search. */
   mount(target?: string | ({ kind: ViewProps['kind'] } & Omit<ViewProps, 'kind' | 'section'> & { id?: string })): Promise<TestSurface>;
   /** Asks `open` for a film by its key, as the history and the queue do. */
-  open(request: { key: string; source?: string; prepare?: true; resume?: { position: number; updatedAt: number; finished: boolean } | null }): Promise<Film | undefined>;
+  open(request: { key: string; source?: string; prepare?: true; variant?: string; resume?: { position: number; updatedAt: number; finished: boolean } | null }): Promise<Film | undefined>;
   /** Tells `playback` of its film; `session`, `position`, `duration` and `paused` have defaults. */
   playback(event: Partial<PlaybackEvent> & Pick<PlaybackEvent, 'type' | 'key'>): Promise<void>;
   /** The viewer changed the player's language. */

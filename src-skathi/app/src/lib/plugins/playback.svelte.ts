@@ -12,21 +12,31 @@
  * events go to the plugin named in the film's record, for a file that is in the record; what else
  * the viewer watches never reaches a plugin, by name, by position or by the fact of it.
  *
+ * **One stream may take over from another of the same film** (`handOver`): the viewer chose another variant of it
+ * in the audio menu, or its plugin replaced a stream (`player.replace`). The film goes on from where it is, with
+ * its pause, its queue and the viewer's tracks; a replacement that does not open gives way to the stream before it,
+ * once.
+ *
  * **A plugin opens a film only in the wake of the viewer's press** in its interface or on its film's
  * card, or to follow a film of its own that has just ended; never by itself over what is watched.
  */
 import { onBeforeQuit } from '$lib/before-quit';
+import { cancelAdvance } from '$lib/endscreen.svelte';
 import { ownRecordOf } from '$lib/history.svelte';
 import { locale, t } from '$lib/i18n.svelte';
 import { opening } from '$lib/open.svelte';
 import { showOsd } from '$lib/osd.svelte';
-import type { Attempt } from '$lib/latest';
+import { latest, type Attempt } from '$lib/latest';
 import { beginOpen, loadFiles, player, watchOpens } from '$lib/player.svelte';
 import { playlist, queuePluginFilms } from '$lib/playlist.svelte';
+import { carryPlace } from '$lib/resume.svelte';
+import { tracksToCarry } from '$lib/tracks.svelte';
+import { whereNow } from '$lib/undo-log';
 
 import { capabilitiesCopy } from './capabilities';
-import { addressesOf, asObject, loadOptions, loggedForms, mpvAddress, readOpen, seasonEntries, seasonOf, type FilmQueue } from './film';
+import { addressesOf, asObject, loadOptions, loggedForms, mpvAddress, readOpen, seasonEntries, seasonOf, type FilmQueue, type OpenRequest } from './film';
 import { accessOf, may } from './grants';
+import { carriedPlace, replaceRefused, tracksAfter, variantsAfter } from './handover';
 import { logLine } from './log';
 import { decideStart } from './resume-decision';
 import { forgetGestures, keepPress, manager, mayRun, noteGesture, pluginById, pressStands, setCall } from './runtime.svelte';
@@ -34,6 +44,7 @@ import { leaveForAnotherFilm, parkPluginSection } from './section.svelte';
 import { seam } from './seam';
 import { addPluginSource, addressOfOpening, isPluginRef, setFilmReader, type FilmToRead, carriedSecrets, lastSeasonOf, noteCarried, noteQueuedTitle, queuedTitleOf, rememberSeason, onPluginTrackPicked, parsePluginRef, pluginRef, pluginSourceOf, setPluginOpener, type PickedTrack, type PluginSource, type RefOpened } from './sources';
 import type { PluginRecord } from './types';
+import { mayHandOver, showVariants } from './variants.svelte';
 import { pluginName } from './words';
 
 /** How often the plugin is told where its film is while it plays. */
@@ -74,17 +85,87 @@ let opened = 0;
 /** A film handed to mpv and not loaded yet: if it never is, its plugin still hears it end (`stopped`), once. */
 let awaiting: PluginSource | null = null;
 
+/** The opening that took over from this one, by its session: said with this one's `stopped`. */
+const replacedBy = new WeakMap<PluginSource, number>();
+const replacement = (source: PluginSource): Record<string, number> => {
+  const by = replacedBy.get(source);
+  return by === undefined ? {} : { replacedBy: by };
+};
+
 /** The film that was waited for will not load: failed, or replaced before it did. */
 function neverLoaded(): void {
   const source = awaiting;
   awaiting = null;
-  if (source) void send(source, 'stopped', undefined, { position: 0, duration: 0 });
+  if (source) void send(source, 'stopped', undefined, { ...unloadedPlace(source), ...replacement(source) });
 }
+
+/** A film mpv never loaded has no place of its own (the last one's is not lent to it), but for one that took over: the place it was to go on from. */
+const unloadedPlace = (source: PluginSource): { position: number; duration: number } => (source.replaces === undefined ? { position: 0, duration: 0 } : { position: source.start.pos, duration: source.start.dur });
 
 /** mpv could not open what it was given (from the bridge): a plugin's film it was is over. */
 export function pluginLoadFailed(): void {
   neverLoaded();
+  showVariants([], null);
 }
+
+/** A replacement handed to mpv and not loaded yet, and the stream to go back to when it never is: once. */
+let trial: { source: PluginSource; back: PluginSource; season: Films | null } | null = null;
+/** Going back to the stream before, by its own open. */
+let goingBack: Attempt | null = null;
+
+type Films = { films: FilmQueue['films'] };
+
+/** Between two streams of one film: the window is not to turn to the start screen. Over once anything else is opened, or the film is left. */
+export const pluginStreamReturns = (): boolean => (!!goingBack && !goingBack.stale) || (!!trial && !runs.get(trial.source)?.stale);
+
+/** mpv could not open a replacement (from the bridge): the film goes back to the stream it had, and nothing has failed. */
+export function replacementFailed(): boolean {
+  const failed = trial;
+  trial = null;
+  if (!failed || runs.get(failed.source)?.stale) {
+    goingBack = null;
+    return false;
+  }
+  void goBack(failed.source, failed.back, failed.season);
+  return true;
+}
+
+/** The stream `back` again, at the place and with the pause of the replacement that did not open. */
+async function goBack(failed: PluginSource, back: PluginSource, season: Films | null): Promise<void> {
+  const record = pluginById(back.plugin);
+  logLine(back.plugin, 'warn', 'the stream that was to take over did not open: back to the one before');
+  if (record) showOsd(t('plugin.switch_failed', { name: pluginName(record, locale()) }));
+  if (startWatch?.source === failed) stopWatchingStart();
+  const source: PluginSource = {
+    ...back,
+    url: addressOfOpening(back.url),
+    session: ++opened,
+    start: failed.start,
+    replaces: failed.session,
+    carried: failed.carried,
+  };
+  replacedBy.set(failed, source.session);
+  // Said here and not when the load is over: whichever of the two is first, the failed one ends before it.
+  if (awaiting === failed) neverLoaded();
+  else void send(failed, 'stopped', undefined, { ...unloadedPlace(failed), ...replacement(failed) });
+  given.add(failed);
+  const run = claimPlayer(back.plugin);
+  goingBack = run;
+  runs.set(source, run);
+  addPluginSource(source);
+  try {
+    await load(source, run, () => carryPlace(source.start.pos, source.start.dur), season, false);
+  } catch (e) {
+    logLine(back.plugin, 'warn', `the stream before did not come back: ${e instanceof Error ? e.message : String(e)}`);
+    if (!run.stale) {
+      opening.busy = false;
+      goingBack = null;
+    }
+  }
+}
+
+/** The openings already told that they are over, though mpv's answer about them is still to come. */
+const given = new WeakSet<PluginSource>();
 
 /**
  * mpv moved onto a queued reference by itself (the entry playing was removed from the queue), which it cannot
@@ -124,14 +205,14 @@ function send(source: PluginSource, type: PlaybackEvent, ms?: number, more: Reco
   );
 }
 
-function tell(type: PlaybackEvent): void {
+function tell(type: PlaybackEvent, more?: Record<string, unknown>): void {
   if (!playing) return;
   if (type === 'progress') {
     if (reporting) return;
     reporting = true;
   }
   told = performance.now();
-  const sent = send(playing, type);
+  const sent = send(playing, type, undefined, more);
   if (type === 'progress') void sent.finally(() => (reporting = false));
 }
 
@@ -155,7 +236,10 @@ function leave(quitting = false): void {
   // A newer film's own wait (armed when its load was handed over, before mpv says it loaded) is not this one's.
   if (startWatch?.source === source) stopWatchingStart();
   // The time is for all of it: a plugin that is starting again is waited for no longer than one that runs.
-  const told = quitting ? Promise.race([send(source, 'stopped', LAST_WORD_MS), sleep(LAST_WORD_MS)]) : send(source, 'stopped');
+  const more = replacement(source);
+  // While another stream of it takes over, the menu keeps what it offers.
+  if (!pluginStreamReturns()) showVariants([], null);
+  const told = quitting ? Promise.race([send(source, 'stopped', LAST_WORD_MS, more), sleep(LAST_WORD_MS)]) : send(source, 'stopped', undefined, more);
   const done = Promise.all([blankLog(source), told]).then(() => {
     manager.release(source.plugin, 'film');
     leaving.delete(done);
@@ -184,17 +268,24 @@ function watchStart(source: PluginSource): void {
     if (startWatch?.source !== source) return;
     startWatch = null;
     if (runs.get(source)?.stale) return;
+    // It took over from a film that was paused: whether it would move is not known.
+    if (playing === source && player.paused) return;
+    // A replacement that mpv still has not loaded: the stream before it is gone back to.
+    if (trial?.source === source && replacementFailed()) return;
     const record = pluginById(source.plugin);
     logLine(source.plugin, 'warn', `its film did not start within ${STREAM_START_MS / 1000} s`);
     // Over the film itself, or while it is still being opened (a playlist with nothing in it never loads): one
     // that failed to open at all has said so already (`sayLoadFailure`, which ends `opening.busy`).
     const waited = player.hasFile ? player.filePath === source.url : opening.busy;
     if (record && waited) showOsd(t('plugin.stream_failed', { name: pluginName(record, locale()) }));
-    // A film mpv never loaded has no place of its own: the last one's is not lent to it.
-    void send(source, 'failed', undefined, playing === source ? {} : { position: 0, duration: 0 });
+    failedOnes.add(source);
+    void send(source, 'failed', undefined, playing === source ? {} : unloadedPlace(source));
   }, STREAM_START_MS);
   startWatch = { source, timer, first: null };
 }
+
+/** The openings whose plugin was told `failed`: such a stream it may replace without a press (`player.replace`). */
+const failedOnes = new WeakSet<PluginSource>();
 
 /** The viewer picked a track of the film in the player (`tracks.svelte.ts`): its plugin hears which, to remember it. */
 function trackPicked(track: PickedTrack): void {
@@ -207,6 +298,11 @@ export function pluginFileLoaded(): void {
   if (awaiting === source) awaiting = null;
   else neverLoaded();
   if (playing && playing !== source) leave();
+  trial = null;
+  goingBack = null;
+  showVariants(source?.variants, source?.variant);
+  if (toQueue && toQueue.source === source) queueSeason(source, toQueue.season, toQueue.run);
+  toQueue = null;
   if (!source) {
     // Something else plays now (a file dropped over a plugin's section, a link).
     if (player.filePath) {
@@ -235,7 +331,7 @@ function sayStarted(): void {
   if (!starting) return;
   starting = false;
   clearTimeout(startTimer);
-  tell('started');
+  tell('started', playing?.replaces === undefined ? {} : { replaces: playing.replaces });
 }
 
 /** A property of mpv's changed to `data` (from the bridge, after the mirrors). */
@@ -300,6 +396,14 @@ const followsItsOwn = (id: string): boolean => {
 /** Neither the press nor the end counts once something else was opened after it: a late plugin opens nothing over that. */
 const allowed = (id: string): boolean => pressStands(id) || followsItsOwn(id);
 
+/** An open on the film's own account, for a stream that takes over: a press that stood still stands. */
+function claimPlayer(id: string): Attempt {
+  const pressed = pressStands(id);
+  const run = beginOpen();
+  if (pressed) keepPress(id);
+  return run;
+}
+
 /** This plugin's own opening takes neither from it: one that failed may be tried again. */
 function ownOpen(id: string): Attempt {
   const followed = followsItsOwn(id);
@@ -317,6 +421,8 @@ function ownOpen(id: string): Attempt {
  * put in it (`lastSeasonOf`), so the queue does not shrink to one film at the first plugin that answers with less.
  */
 function queuedSeason(film: { plugin: string; source: string; key: string }): { plugin: string; source: string; films: FilmQueue['films'] } | null {
+  // Still on its way into the queue, which has only a part of it.
+  if (filling && filling.plugin === film.plugin && filling.source === film.source && filling.films.some((f) => f.key === film.key)) return filling;
   const films: FilmQueue['films'] = [];
   for (const entry of playlist.entries) {
     const queued = parsePluginRef(entry.path) ?? pluginSourceOf(entry.path);
@@ -326,6 +432,12 @@ function queuedSeason(film: { plugin: string; source: string; key: string }): { 
   return films.some((f) => f.key === film.key) ? { plugin: film.plugin, source: film.source, films } : null;
 }
 
+/** The season of the film being opened, until mpv's queue holds it. */
+let filling: { plugin: string; source: string; films: FilmQueue['films'] } | null = null;
+
+/** The season to queue once its film is loaded: a replacement may fail, and mpv would go on to the next entry. */
+let toQueue: { source: PluginSource; season: FilmQueue; run: Attempt } | null = null;
+
 /** The season around a film that is loading, in mpv's queue by reference (`queuePluginFilms`). */
 function queueSeason(source: PluginSource, season: FilmQueue, run: Attempt): void {
   // A newer open owns the player: neither the queue nor the season kept for the next answer is this one's.
@@ -334,11 +446,82 @@ function queueSeason(source: PluginSource, season: FilmQueue, run: Attempt): voi
   const entries = seasonEntries(source, source.url, season);
   entries.forEach((entry, i) => i !== season.at && noteQueuedTitle(entry.path, entry.title));
   const paths = entries.map((entry) => entry.path);
-  void queuePluginFilms(paths, season.at, run).catch((e) => logLine(source.plugin, 'warn', `its season was not queued: ${e instanceof Error ? e.message : String(e)}`));
+  const mine = filling;
+  void queuePluginFilms(paths, season.at, run)
+    .catch((e) => logLine(source.plugin, 'warn', `its season was not queued: ${e instanceof Error ? e.message : String(e)}`))
+    .finally(() => {
+      if (filling === mine) filling = null;
+    });
 }
 
 /** The films asked for again from their cards, by reference: the plugin may open one itself before it answers. */
 const asked = new Map<string, Attempt>();
+
+/** Hands a film to mpv, with the season it plays in. False never comes back: what overtook it is thrown. */
+async function load(source: PluginSource, run: Attempt, takeOver: (() => Promise<void>) | undefined, season: { films: FilmQueue['films'] } | null, mayStop = true): Promise<void> {
+  setTimeout(() => void blankLog(source), OPENED_MS);
+  // Switched off while the player prepared the load: not sent to mpv. One sent already plays on.
+  let sent = false;
+  const gated: Attempt = {
+    of: run,
+    get stale() {
+      const record = pluginById(source.plugin);
+      return run.stale || (mayStop && !sent && !(record && mayRun(record) && may(record, 'player.open')));
+    },
+  };
+  const at = season ? season.films.findIndex((f) => f.key === source.key) : -1;
+  const queue = season && at >= 0 ? { films: season.films, at } : null;
+  const loaded = await (takeOver ? loadFiles([source.url], gated, false, takeOver) : loadFiles([source.url], gated));
+  const off = !loaded && gated.stale;
+  sent = true;
+  if (!loaded) {
+    if (run.stale) throw new Error('player.open: the viewer opened something else');
+    if (off) throw new Error('player.open: the plugin is off');
+  } else if (!given.has(source) && playing !== source) {
+    if (awaiting !== source) neverLoaded();
+    awaiting = source;
+  }
+  // mpv gave it up before this came back (`goBack`): nothing of it is waited for.
+  if (given.has(source)) return;
+  filling = loaded && queue ? { plugin: source.plugin, source: source.source, films: queue.films } : null;
+  if (loaded && queue) {
+    if (!takeOver || playing === source) queueSeason(source, queue, run);
+    else toQueue = { source, season: queue, run };
+  }
+  watchStart(source);
+}
+
+/** What mpv needs of a film besides what its plugin said: read again at every opening, the plugin still on at the end. */
+async function dressed(id: string, request: OpenRequest, still: () => void): Promise<Pick<PluginSource, 'url' | 'options' | 'subtitles' | 'fetch'>> {
+  const plugin = pluginById(id);
+  // Its own session with its servers, for mpv, which has none. Without one the film may still open.
+  const own = Object.keys(request.headers).some((h) => h.toLowerCase() === 'cookie');
+  const cookies = own || !plugin ? null : await Promise.resolve(seam.host?.filmCookies(id, request.url, addressesOf(accessOf(plugin)))).catch(() => null);
+  // Without it nothing is opened: the film would be fetched from wherever its server says.
+  const proxy = await seam.host?.filmProxy(id);
+  if (!proxy) throw new Error('player.open: this build cannot play it');
+  const now = pluginById(id);
+  // Switched off while the jar was read.
+  if (!now || !mayRun(now) || !may(now, 'player.open')) throw new Error('player.open: the plugin is off');
+  still();
+  noteCarried([proxy, ...Object.values(request.headers).flatMap(loggedForms), ...(cookies ? [cookies.file, ...cookies.values] : [])]);
+  const pins = now.pins;
+  return {
+    url: addressOfOpening(mpvAddress(request.url, pins)),
+    options: loadOptions(request, proxy, cookies?.file ?? null),
+    ...(request.subtitles.length ? { subtitles: request.subtitles.map((file) => ({ ...file, url: mpvAddress(file.url, pins) })) } : {}),
+    fetch: { address: request.url, headers: Object.entries(request.headers) },
+  };
+}
+
+/** The parts of a film's record that its plugin's answer says as they are. */
+const saidOf = (request: OpenRequest): Pick<PluginSource, 'title' | 'audio' | 'subtitle' | 'chapters' | 'skip'> => ({
+  title: request.title,
+  audio: request.audio,
+  subtitle: request.subtitle,
+  ...(request.chapters.length ? { chapters: request.chapters } : {}),
+  ...(request.skip.intro || request.skip.credits ? { skip: request.skip } : {}),
+});
 
 /**
  * `player.open` of a plugin's: checked, given its beginning, and handed to the player. It claims the
@@ -347,8 +530,7 @@ const asked = new Map<string, Attempt>();
  */
 async function open(plugin: PluginRecord, args: unknown): Promise<{ session: number }> {
   const id = plugin.manifest.id;
-  const name = pluginName(plugin, locale());
-  const request = readOpen(args, accessOf(plugin), name);
+  const request = readOpen(args, accessOf(plugin), pluginName(plugin, locale()));
   const film = { plugin: id, source: request.source, key: request.key };
   // The film asked for by a card or the queue, while it is asked: opened on that account, press or no press.
   const begun = asked.get(pluginRef(film));
@@ -359,35 +541,16 @@ async function open(plugin: PluginRecord, args: unknown): Promise<{ session: num
   };
   try {
     still();
-    // Its own session with its servers, for mpv, which has none. Without one the film may still open.
-    const own = Object.keys(request.headers).some((h) => h.toLowerCase() === 'cookie');
-    const cookies = own ? null : await Promise.resolve(seam.host?.filmCookies(id, request.url, addressesOf(accessOf(plugin)))).catch(() => null);
-    // Without it nothing is opened: the film would be fetched from wherever its server says.
-    const proxy = await seam.host?.filmProxy(id);
-    if (!proxy) throw new Error('player.open: this build cannot play it');
-    const now = pluginById(id);
-    // Switched off while the jar was read.
-    if (!now || !mayRun(now) || !may(now, 'player.open')) throw new Error('player.open: the plugin is off');
-    still();
-    noteCarried([proxy, ...Object.values(request.headers).flatMap(loggedForms), ...(cookies ? [cookies.file, ...cookies.values] : [])]);
-    const pins = now.pins;
-    const queued = queuedSeason(film);
-    const season = queued ? seasonOf(film, request.queue, queued) : seasonOf(film, request.queue, lastSeasonOf(film));
+    const forMpv = await dressed(id, request, still);
+    const season = seasonOf(film, request.queue, queuedSeason(film) ?? lastSeasonOf(film));
     const source: PluginSource = {
       ...film,
+      ...saidOf(request),
+      ...forMpv,
       group: request.group,
-      url: addressOfOpening(mpvAddress(request.url, pins)),
-      title: request.title,
       session: ++opened,
-      options: loadOptions(request, proxy, cookies?.file ?? null),
       start: decideStart(request, ownRecordOf(pluginRef(film)), Date.now()),
-      audio: request.audio,
-      subtitle: request.subtitle,
-      ...(request.subtitles.length ? { subtitles: request.subtitles.map((file) => ({ ...file, url: mpvAddress(file.url, pins) })) } : {}),
-      ...(request.chapters.length ? { chapters: request.chapters } : {}),
-      ...(request.skip.intro || request.skip.credits ? { skip: request.skip } : {}),
-      ...(season ? { queue: season } : {}),
-      fetch: { address: request.url, headers: Object.entries(request.headers) },
+      ...(request.variants.length ? { variants: request.variants, variant: request.variant } : {}),
     };
     addPluginSource(source);
     runs.set(source, run);
@@ -395,33 +558,147 @@ async function open(plugin: PluginRecord, args: unknown): Promise<{ session: num
     endedAt.delete(id);
     // The section steps aside for the film, and is come back to when the film is left.
     parkPluginSection();
-    setTimeout(() => void blankLog(source), OPENED_MS);
-    // Switched off while the player prepared the load: not sent to mpv. One sent already plays on.
-    let sent = false;
-    const gated: Attempt = {
-      of: run,
-      get stale() {
-        const record = pluginById(id);
-        return run.stale || (!sent && !(record && mayRun(record) && may(record, 'player.open')));
-      },
-    };
-    const loaded = await loadFiles([source.url], gated);
-    const off = !loaded && gated.stale;
-    sent = true;
-    if (!loaded) {
-      still();
-      if (off) throw new Error('player.open: the plugin is off');
-    } else {
-      if (awaiting !== source) neverLoaded();
-      awaiting = source;
-      if (season) queueSeason(source, season, run);
-    }
-    watchStart(source);
+    await load(source, run, undefined, season);
     return { session: source.session };
   } catch (e) {
     // The busy state is this open's to take down, unless a newer one has it.
     if (!run.stale) opening.busy = false;
     throw e;
+  }
+}
+
+/** The replacements of a stream, the viewer's and the plugins' own: the newest alone goes on. */
+const switches = latest();
+
+/** Whether the film `from` is still the one to replace: nothing opened, nothing newer chosen, the film not left. */
+function switching(from: PluginSource): () => void {
+  const mine = switches.begin();
+  const opens = watchOpens();
+  return () => {
+    if (mine.stale || opens.stale || (awaiting ?? playing) !== from) throw new Overtaken();
+    if (!mayHandOver()) throw new Error('player.replace: not while casting or watching together');
+  };
+}
+
+/** Something newer of the viewer's took its place: nothing to say to them. */
+class Overtaken extends Error {
+  constructor() {
+    super('player.replace: the viewer went on to something else');
+  }
+}
+
+/**
+ * Another stream in the place of `from`, the same film: it plays on until the new one is ready to be handed over,
+ * and only then is the player claimed. The place, the pause and the tracks are read at that moment, and the place
+ * the plugin named is not: the viewer is where they are.
+ */
+async function handOver(from: PluginSource, request: OpenRequest, chosen: string | null, still: () => void): Promise<{ session: number }> {
+  const id = from.plugin;
+  still();
+  const forMpv = await dressed(id, request, still);
+  const variants = variantsAfter(from, request, chosen);
+  // What it plays in is the queue as the viewer has it, whatever the answer says.
+  const season = queuedSeason(from) ?? lastSeasonOf(from);
+  const run = claimPlayer(id);
+  const source: PluginSource = {
+    plugin: id,
+    source: from.source,
+    key: from.key,
+    ...saidOf(request),
+    ...forMpv,
+    group: request.group || from.group,
+    session: ++opened,
+    start: { ...from.start, resumed: false },
+    ...(variants.variants.length ? variants : {}),
+    replaces: from.session,
+  };
+  addPluginSource(source);
+  runs.set(source, run);
+  try {
+    await load(source, run, async () => {
+      // Nothing can overtake it from here to mpv. A film that has not loaded yet goes on from where it was to begin.
+      const live = playing === from;
+      const at = live ? { pos: whereNow()?.pos ?? position, dur: duration } : from.start;
+      source.start = { pos: carriedPlace(at.pos, at.dur), dur: at.dur, resumed: false };
+      source.carried = from.carried;
+      if (live) {
+        source.carried = tracksAfter(tracksToCarry(), { variantChanged: variants.variant !== (from.variant ?? null), audioNamed: request.audio !== null });
+        position = source.start.pos;
+      }
+      // The stream to go back to is the last one that played: not one that failed, nor one that never loaded.
+      const back = live ? from : trial?.source === from ? trial.back : null;
+      trial = back && !failedOnes.has(back) ? { source, back, season } : null;
+      replacedBy.set(from, source.session);
+      await carryPlace(source.start.pos, source.start.dur);
+    }, season);
+  } catch (e) {
+    if (trial?.source === source) trial = null;
+    if (!run.stale) {
+      opening.busy = false;
+      // Nothing reached mpv: the film it has is its own again.
+      replacedBy.delete(from);
+    }
+    throw run.stale ? new Overtaken() : e;
+  }
+  return { session: source.session };
+}
+
+/** `player.replace` of a plugin's: its own film that plays (or is being opened) goes on from another stream. */
+async function replace(plugin: PluginRecord, session: unknown, args: unknown): Promise<{ session: number }> {
+  const id = plugin.manifest.id;
+  const from = awaiting ?? playing;
+  const request = readOpen(args, accessOf(plugin), from?.title || pluginName(plugin, locale()));
+  const pressed = pressStands(id);
+  const failed = !!from && failedOnes.has(from) && !byItself.has(from);
+  const refused = replaceRefused(from, { plugin: id, source: request.source, key: request.key, session }, { pressed, failed, alone: mayHandOver() });
+  if (refused || !from || from.orphan) throw new Error(`player.replace: ${refused ?? 'that session is not playing'}`);
+  const done = await handOver(from, request, null, switching(from));
+  const now = awaiting ?? playing;
+  // Not a chain of them: one that replaced a failed stream with no press of the viewer's is the last such.
+  if (!pressed && now?.session === done.session) byItself.add(now);
+  return done;
+}
+
+/** The openings a plugin made by itself in the place of one that failed. */
+const byItself = new WeakSet<PluginSource>();
+
+/**
+ * The viewer chose another variant of the film in the audio menu: its plugin is asked for that stream, and it takes
+ * over from the one that plays. Whatever goes wrong, the one that plays goes on.
+ */
+export async function chooseVariant(variant: string): Promise<void> {
+  const from = awaiting ?? playing;
+  const label = from?.variants?.find((v) => v.id === variant)?.label;
+  if (!from || label === undefined || !mayHandOver()) return;
+  // The one that plays: whatever was on its way to take its place is not wanted any more.
+  if (variant === from.variant) return void switches.begin();
+  const plugin = from.orphan ? undefined : pluginById(from.plugin);
+  if (!plugin) return void showOsd(t('plugin.card_gone'));
+  const name = pluginName(plugin, locale());
+  if (!mayRun(plugin)) return void showOsd(t('plugin.card_off', { name }));
+  const still = switching(from);
+  // The next episode is not to begin while the viewer waits for this one in another voice.
+  cancelAdvance();
+  noteGesture(from.plugin);
+  showOsd(t('plugin.switching'), { sub: label });
+  try {
+    const session = await manager.ensure(from.plugin);
+    still();
+    noteGesture(from.plugin);
+    const answer = asObject(await session.call('fpOpen', [{ key: from.key, ...(from.source ? { source: from.source } : {}), resume: null, variant }]));
+    still();
+    if (!answer.url) throw new Error('the plugin gave no film for this variant');
+    const now = pluginById(from.plugin) ?? plugin;
+    await handOver(from, readOpen({ ...answer, key: from.key, source: from.source }, accessOf(now), from.title), variant, still);
+  } catch (e) {
+    if (e instanceof Overtaken) return;
+    try {
+      still();
+    } catch {
+      return;
+    }
+    logLine(from.plugin, 'error', `another variant of its film did not open: ${e instanceof Error ? e.message : String(e)}`);
+    showOsd(t('plugin.switch_failed', { name }));
   }
 }
 
@@ -526,5 +803,6 @@ export function initPluginPlayback(): void {
   });
   // The plugin's own arguments end here.
   setCall('open', (plugin, args) => open(plugin, args));
+  setCall('replace', (plugin, session, args) => replace(plugin, session, args));
   setCall('capabilities', () => capabilitiesCopy());
 }
