@@ -1126,6 +1126,7 @@
     color: var(--fg2);
     font-size: 13px;
     line-height: 18px;
+    text-wrap: balance;
   }
 
   /* Over the content, under the dialogs. */

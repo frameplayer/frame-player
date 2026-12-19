@@ -34,6 +34,7 @@
 
 export {
   AUDIO_EXTENSIONS,
+  hasPicture,
   isAudioPath,
   soundOnly,
   isNetworkSource,

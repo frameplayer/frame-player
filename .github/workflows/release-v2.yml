@@ -212,8 +212,8 @@ jobs:
               printf '%s\\src-skathi\\lib-win\n' "$GITHUB_WORKSPACE"
             } >> "$GITHUB_PATH"
           else
-            # Skathi compiles its Metal shaders at build time; Xcode 26 ships the Metal toolchain
-            # as a component of its own.
+            # build.rs and `sk build` compile the player's own Metal shaders; Xcode 26 ships the
+            # Metal toolchain as a component of its own.
             if ! xcrun metal -v >/dev/null 2>&1; then
               xcodebuild -downloadComponent MetalToolchain
             fi

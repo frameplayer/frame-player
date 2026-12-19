@@ -224,6 +224,7 @@
     color: var(--fg3);
     font-size: 12.5px;
     line-height: 17px;
+    text-wrap: balance;
   }
 
   /* The lead's sentences, each on a line of its own (the dictionary's line breaks). */

@@ -2,7 +2,8 @@
  * Short interface texts break where a reader would (frontend.md, "Two generations"): a second sentence
  * that would leave one or two words on the line above starts a line of its own, by a line break in the
  * dictionary, and the last words of a sentence are held together by a no-break space where they would
- * otherwise stand alone on a line. Skathi has no `text-wrap: balance`, so this is the dictionary's.
+ * otherwise stand alone on a line. `text-wrap: balance` on the elements evens the lines out; where a
+ * sentence begins is still the dictionary's.
  *
  * What a test can see is the dictionary: a break that leaves a word alone after it, a break inside a
  * sentence, and a break in a string whose element does not draw it (`white-space: pre-line`).

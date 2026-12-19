@@ -106,6 +106,7 @@
   .name-hint,
   .name-private {
     max-width: 640px;
+    text-wrap: balance;
   }
 
   .name-block.left {

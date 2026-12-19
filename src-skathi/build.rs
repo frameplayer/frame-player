@@ -77,42 +77,34 @@ fn macos() {
         .flag("-fobjc-arc")
         .flag("-fmodules")
         .compile("fp_unpremul");
-    // The same kernels precompiled (`kSource` in unpremul.m, unescaped), so the pass need not compile
-    // at start (FPUI_METALLIB=1). An empty file when the Metal toolchain is missing.
-    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let objc = std::fs::read_to_string("src/macos/unpremul.m").unwrap();
-    let body = objc.split("kSource =").nth(1).and_then(|t| t.split(";\n").next()).unwrap_or("");
-    let mut msl = String::new();
-    for line in body.lines() {
-        let t = line.trim().trim_start_matches('@');
-        if let (Some(a), Some(b)) = (t.find('"'), t.rfind('"')) {
-            if b > a {
-                msl.push_str(&t[a + 1..b].replace("\\n", "\n").replace("\\\"", "\""));
-            }
-        }
-    }
-    std::fs::write(out.join("unpremul.metal"), &msl).unwrap();
-    let air = out.join("unpremul.air");
-    let lib = out.join("unpremul.metallib");
-    let ok = std::process::Command::new("xcrun")
-        .args(["-sdk", "macosx", "metal", "-c", "-o"])
-        .arg(&air)
-        .arg(out.join("unpremul.metal"))
-        .status()
-        .is_ok_and(|s| s.success())
-        && std::process::Command::new("xcrun")
-            .args(["-sdk", "macosx", "metallib", "-o"])
-            .arg(&lib)
-            .arg(&air)
-            .status()
-            .is_ok_and(|s| s.success());
-    if !ok {
-        println!("cargo:warning=unpremul.metallib not built; the pass compiles at start");
-        std::fs::write(&lib, b"").unwrap();
-    }
+    // The host's own Metal kernels, compiled here rather than at start, for the oldest macOS the app runs on:
+    // a library built for a newer one is refused there.
+    println!("cargo:rerun-if-changed=src/macos/metal_library.m");
+    cc::Build::new().file("src/macos/metal_library.m").flag("-fobjc-arc").compile("fp_metal_library");
+    println!("cargo:rerun-if-changed=src/macos/kernels.metal");
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
+    let floor = std::env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "15.0".into());
+    let lib = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("kernels.metallib");
+    let built = std::process::Command::new("xcrun")
+        .args(["-sdk", "macosx", "metal", &format!("-mmacosx-version-min={floor}"), "src/macos/kernels.metal", "-o"])
+        .arg(&lib)
+        .status();
+    assert!(
+        built.is_ok_and(|s| s.success()),
+        "src/macos/kernels.metal did not compile; Xcode 26 ships the Metal toolchain apart: xcodebuild -downloadComponent MetalToolchain"
+    );
 }
 
 fn windows() {
+    // The host's own D3D11 passes, compiled here rather than at their first use.
+    for (file, pass) in [("src/windows/unpremul.hlsl", "unpremul"), ("src/windows/picture.hlsl", "picture")] {
+        println!("cargo:rerun-if-changed={file}");
+        let source = std::fs::read(file).unwrap();
+        for entry in ["vs", "ps"] {
+            let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join(format!("{pass}.{entry}.dxbc"));
+            std::fs::write(out, hlsl(&source, file, entry)).unwrap();
+        }
+    }
     // The manifest with Common Controls 6, without which Windows refuses to start the exe.
     if let Ok(dir) = std::env::var("DEP_SKATHI_WINDOWS_RESOURCES") {
         let rc = std::path::Path::new(&dir).join("gpui.rc");
@@ -126,4 +118,38 @@ fn windows() {
     embed_resource::compile("src/windows/app.rc", embed_resource::ParamsIncludeDirs(["icons"]))
         .manifest_optional()
         .unwrap();
+}
+
+/// One entry point of `source` as shader model 5 bytecode, by the system's own compiler.
+#[cfg(windows)]
+fn hlsl(source: &[u8], file: &str, entry: &str) -> Vec<u8> {
+    use windows::Win32::Graphics::Direct3D::{Fxc, ID3DBlob};
+    use windows::core::PCSTR;
+    let (name, target) = (format!("{entry}\0"), format!("{entry}_5_0\0"));
+    let bytes = |b: &ID3DBlob| unsafe { std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()).to_vec() };
+    let (mut code, mut errors) = (None, None);
+    let built = unsafe {
+        Fxc::D3DCompile(
+            source.as_ptr().cast(),
+            source.len(),
+            PCSTR::null(),
+            None,
+            None,
+            PCSTR(name.as_ptr()),
+            PCSTR(target.as_ptr()),
+            Fxc::D3DCOMPILE_OPTIMIZATION_LEVEL3,
+            0,
+            &mut code,
+            Some(&mut errors),
+        )
+    };
+    match (built, code) {
+        (Ok(()), Some(code)) => bytes(&code),
+        (e, _) => panic!("{file}, {entry}: {e:?} {}", errors.as_ref().map(|b| String::from_utf8_lossy(&bytes(b)).into_owned()).unwrap_or_default()),
+    }
+}
+
+#[cfg(not(windows))]
+fn hlsl(_source: &[u8], file: &str, _entry: &str) -> Vec<u8> {
+    panic!("{file}: the Windows host is built on Windows")
 }

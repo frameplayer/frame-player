@@ -27,8 +27,7 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use skathi::{FrameEvent, SurfaceError, SurfaceEvent, SurfaceHandle};
-use windows::core::{Interface, PCSTR};
-use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
+use windows::core::Interface;
 use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -349,43 +348,7 @@ fn scale() -> f32 {
 /// How long an unread ring is kept after its last hand-over.
 const RING_KEEP: Duration = Duration::from_secs(2);
 
-const HLSL: &str = r#"
-Texture2D<float4> src : register(t0);
-cbuffer C : register(b0) { float sdr_nits; float top; float left; float pad; };
-float4 vs(uint id : SV_VertexID) : SV_Position {
-    float2 u = float2((id << 1) & 2, id & 2);
-    return float4(u * float2(2., -2.) + float2(-1., 1.), 0., 1.);
-}
-float3 pq_to_nits(float3 e) {
-    const float m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;
-    float3 p = pow(saturate(e), 1. / m2);
-    return pow(max(p - c1, 0.) / (c2 - c3 * p), 1. / m1) * 10000.;
-}
-float3 bt2020_to_709(float3 c) {
-    return float3(dot(c, float3(1.6605, -0.5876, -0.0728)),
-                  dot(c, float3(-0.1246, 1.1329, -0.0083)),
-                  dot(c, float3(-0.0182, -0.1006, 1.1187)));
-}
-// SDR from extended linear: identity to 0.8, then a shoulder that reaches 1.0 at infinity, on the largest channel
-// so hues hold.
-float3 to_sdr(float3 c) {
-    c = max(c, 0.);
-    float m = max(max(c.r, c.g), c.b);
-    if (m <= 0.8) return c;
-    float k = 0.8 + 0.2 * (1. - exp(-(m - 0.8) / 0.2));
-    return c * (k / m);
-}
-float3 linear_to_srgb(float3 c) {
-    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1. / 2.4) - 0.055;
-}
-float4 ps(float4 p : SV_Position) : SV_Target {
-    float3 e = src.Load(int3(p.xy + float2(left, top), 0)).rgb;
-    float3 lin = bt2020_to_709(pq_to_nits(e) / max(sdr_nits, 1.));
-    return float4(linear_to_srgb(to_sdr(lin)), 1.);
-}
-"#;
-
-/// The HDR10 → 8-bit sRGB pass.
+/// The HDR10 → 8-bit sRGB pass (picture.hlsl, compiled by build.rs).
 struct PqPass {
     vs: ID3D11VertexShader,
     ps: ID3D11PixelShader,
@@ -398,18 +361,11 @@ struct PqPass {
 
 impl PqPass {
     unsafe fn new(dev: &ID3D11Device) -> Result<Self, String> {
-        let compile = |entry: &[u8], target: &[u8]| -> Result<Vec<u8>, String> {
-            let (mut code, mut errors) = (None, None);
-            let r = D3DCompile(HLSL.as_ptr().cast(), HLSL.len(), PCSTR::null(), None, None, PCSTR(entry.as_ptr()), PCSTR(target.as_ptr()), 0, 0, &mut code, Some(&mut errors));
-            let text = |b: &ID3DBlob| std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()).to_vec();
-            match (r, code) {
-                (Ok(()), Some(code)) => Ok(text(&code)),
-                (e, _) => Err(format!("D3DCompile (picture {}): {e:?} {}", String::from_utf8_lossy(entry), errors.as_ref().map(|b| String::from_utf8_lossy(&text(b)).into_owned()).unwrap_or_default())),
-            }
-        };
+        let vs_code = include_bytes!(concat!(env!("OUT_DIR"), "/picture.vs.dxbc"));
+        let ps_code = include_bytes!(concat!(env!("OUT_DIR"), "/picture.ps.dxbc"));
         let (mut vs, mut ps, mut cb) = (None, None, None);
-        dev.CreateVertexShader(&compile(b"vs\0", b"vs_5_0\0")?, None, Some(&mut vs)).map_err(|e| format!("CreateVertexShader: {e}"))?;
-        dev.CreatePixelShader(&compile(b"ps\0", b"ps_5_0\0")?, None, Some(&mut ps)).map_err(|e| format!("CreatePixelShader: {e}"))?;
+        dev.CreateVertexShader(vs_code, None, Some(&mut vs)).map_err(|e| format!("CreateVertexShader: {e}"))?;
+        dev.CreatePixelShader(ps_code, None, Some(&mut ps)).map_err(|e| format!("CreatePixelShader: {e}"))?;
         let desc = D3D11_BUFFER_DESC { ByteWidth: 16, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() };
         dev.CreateBuffer(&desc, None, Some(&mut cb)).map_err(|e| format!("CreateBuffer: {e}"))?;
         Ok(Self { vs: vs.ok_or("no vertex shader")?, ps: ps.ok_or("no pixel shader")?, cb: cb.ok_or("no buffer")?, cb_now: [-1.0; 3], rtvs: Vec::new() })

@@ -31,43 +31,12 @@ static uint64_t sSignal;
 static id<MTLComputePipelineState> sPq;
 static int sPqFailed;
 
-static NSString *const kPqKernel = @
-"#include <metal_stdlib>\n"
-"using namespace metal;\n"
-"static float3 pq_to_nits(float3 e) {\n"
-"  const float m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;\n"
-"  float3 p = pow(clamp(e, 0., 1.), 1. / m2);\n"
-"  return pow(max(p - c1, 0.) / (c2 - c3 * p), 1. / m1) * 10000.;\n"
-"}\n"
-"static float3 bt2020_to_709(float3 c) {\n"
-"  return float3(dot(c, float3(1.6605, -0.5876, -0.0728)),\n"
-"                dot(c, float3(-0.1246, 1.1329, -0.0083)),\n"
-"                dot(c, float3(-0.0182, -0.1006, 1.1187)));\n"
-"}\n"
-"static float3 to_sdr(float3 c) {\n"
-"  c = max(c, 0.);\n"
-"  float m = max(max(c.r, c.g), c.b);\n"
-"  if (m <= 0.8) return c;\n"
-"  float k = 0.8 + 0.2 * (1. - exp(-(m - 0.8) / 0.2));\n"
-"  return c * (k / m);\n"
-"}\n"
-"static float3 linear_to_srgb(float3 c) {\n"
-"  return select(1.055 * pow(c, 1. / 2.4) - 0.055, c * 12.92, c <= 0.0031308);\n"
-"}\n"
-"// dst is the strip; it starts `top` rows down the drawable.\n"
-"kernel void fp_pq_to_srgb(texture2d<float, access::read> src [[texture(0)]],\n"
-"                          texture2d<float, access::write> dst [[texture(1)]],\n"
-"                          constant uint &top [[buffer(0)]],\n"
-"                          uint2 at [[thread_position_in_grid]]) {\n"
-"  if (at.x >= dst.get_width() || at.y >= dst.get_height()) return;\n"
-"  float3 lin = bt2020_to_709(pq_to_nits(src.read(uint2(at.x, at.y + top)).rgb) / 100.);\n"
-"  dst.write(float4(linear_to_srgb(saturate(to_sdr(lin))), 1.), at);\n"
-"}\n";
+id<MTLLibrary> fp_metal_library(id<MTLDevice> dev);
 
 static id<MTLComputePipelineState> pq_pipeline(id<MTLDevice> dev) {
     if (sPq || sPqFailed) return sPq;
     NSError *err = nil;
-    id<MTLLibrary> lib = [dev newLibraryWithSource:kPqKernel options:nil error:&err];
+    id<MTLLibrary> lib = fp_metal_library(dev);
     id<MTLFunction> f = [lib newFunctionWithName:@"fp_pq_to_srgb"];
     if (f) sPq = [dev newComputePipelineStateWithFunction:f error:&err];
     if (!sPq) {

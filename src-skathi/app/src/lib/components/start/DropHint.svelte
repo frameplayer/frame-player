@@ -53,6 +53,7 @@
     font-size: 26px;
     line-height: 34px;
     font-weight: 600;
+    text-wrap: balance;
   }
 
   .drop-text {
@@ -60,5 +61,6 @@
     color: var(--fg2);
     font-size: 14px;
     line-height: 20px;
+    text-wrap: balance;
   }
 </style>

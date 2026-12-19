@@ -5,11 +5,11 @@
     "": {
       "name": "frameplayer-v2-app",
       "dependencies": {
-        "@skathi-native/runtime": "0.13.0",
+        "@skathi-native/runtime": "0.14.0",
         "svelte": "5.59.0",
       },
       "devDependencies": {
-        "@skathi-native/cli": "0.13.0",
+        "@skathi-native/cli": "0.14.0",
         "@sveltejs/vite-plugin-svelte": "^7.3.2",
         "svelte-check": "^4.7.8",
         "typescript": "^6",
@@ -74,9 +74,9 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
 
-    "@skathi-native/cli": ["@skathi-native/cli@0.13.0", "", { "dependencies": { "@commander-js/extra-typings": "~15.1.0", "@skathi-native/runtime": "0.13.0", "commander": "~15.1.0", "postcss": "^8.4.31", "typescript": "6", "vite": "^8.3.8" }, "peerDependencies": { "tailwindcss": "^3.4", "vite-plus": "^1.7.0" }, "optionalPeers": ["tailwindcss", "vite-plus"], "bin": { "sk": "cli/sk.ts" } }, "sha512-G5uS3oX1E9aJ1ZweAzY+ZMVriNW2YQfTQtdiRJjkpjwEVd4x5kidPmwB1Vp0mrCOLQn3QjPh51EnxQy6KNRiBA=="],
+    "@skathi-native/cli": ["@skathi-native/cli@0.14.0", "", { "dependencies": { "@commander-js/extra-typings": "~15.1.0", "@skathi-native/runtime": "0.14.0", "commander": "~15.1.0", "postcss": "^8.4.31", "typescript": "6", "vite": "^8.3.8" }, "peerDependencies": { "tailwindcss": "^3.4 || ^4", "vite-plus": "^1.7.0" }, "optionalPeers": ["tailwindcss", "vite-plus"], "bin": { "sk": "cli/sk.ts" } }, "sha512-WKHt4hLDja5rAfqnDxthQXn+Qfmk3+O4Ultf+BPQ8rtZ0m5nqrQjoZ60Xi9VRN6b88zTBcKZlKcAp3GjPaRFqw=="],
 
-    "@skathi-native/runtime": ["@skathi-native/runtime@0.13.0", "", { "dependencies": { "@webgpu/types": "0.1.74" }, "peerDependencies": { "svelte": "^5.59.0", "vue": "^3.5" }, "optionalPeers": ["svelte", "vue"] }, "sha512-5ZJL88bE/VvENnNhekWyUUVIA2+wTpmmKJ6Ey3oGyj8cxQ98MiTkZp4ouM5a8YR4yv5rfndY09dK0KvRwH595g=="],
+    "@skathi-native/runtime": ["@skathi-native/runtime@0.14.0", "", { "dependencies": { "@webgpu/types": "0.1.74" }, "peerDependencies": { "svelte": "^5.59.0", "vue": "^3.5" }, "optionalPeers": ["svelte", "vue"] }, "sha512-8ctWjSYeNCYex1XeULm3Yl9xDPNxOAwEAXqo0APNJ1WIOzgBS1Y+dv34i8IfOVI3kZ1UpBewoQk8R/OKP9OOPg=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 

@@ -45,7 +45,7 @@ pub struct OverlayFbo {
 }
 
 extern "C" {
-    fn fpui_unpremul_new(metallib: *const c_void, len: usize) -> *mut c_void;
+    fn fpui_unpremul_new() -> *mut c_void;
     fn fpui_unpremul_texture(ctx: *mut c_void, surface: *mut c_void, w: c_int, h: c_int, eight: c_int) -> *mut c_void;
     #[allow(clippy::too_many_arguments)]
     fn fpui_unpremul_run(ctx: *mut c_void, texture: *mut c_void, dest: *mut c_void, event: *mut c_void, wait: u64, signal: u64, offset_y: u32, mode: u32, scan: c_int) -> c_int;
@@ -65,14 +65,19 @@ impl Drop for Unpremul {
         unsafe { fpui_unpremul_free(self.0) };
     }
 }
+/// The host's own Metal kernels (kernels.metal), compiled by build.rs; metal_library.m makes the library of them.
+#[unsafe(no_mangle)]
+extern "C" fn fp_metallib(len: &mut usize) -> *const c_void {
+    static LIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kernels.metallib"));
+    *len = LIB.len();
+    LIB.as_ptr().cast()
+}
+
 impl Unpremul {
     /// `linear`: mpv's overlay holds linear values (target-trc=linear), so an 8-bit output is
     /// sRGB-encoded here; with an sRGB target (section 17's 8-bit picture) it is not.
     pub fn new(linear: bool) -> Result<Self, String> {
-        // Section 21: FPUI_METALLIB=1 loads the kernels precompiled at build time.
-        static LIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/unpremul.metallib"));
-        let pre = std::env::var("FPUI_METALLIB").is_ok_and(|v| v == "1") && !LIB.is_empty();
-        let p = unsafe { if pre { fpui_unpremul_new(LIB.as_ptr().cast(), LIB.len()) } else { fpui_unpremul_new(std::ptr::null(), 0) } };
+        let p = unsafe { fpui_unpremul_new() };
         if p.is_null() { Err("the Metal un-premultiply pass did not build".into()) } else { Ok(Self(p, linear)) }
     }
     /// Section 21: whether an 8-bit output holds linear values, set again when the picture's
