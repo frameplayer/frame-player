@@ -5,7 +5,7 @@
   import { railLength } from '$lib/home-layout';
   import { fadeTo } from '$lib/loop';
   import Card from './Card.svelte';
-  import { asShape, cardStep, EndCalls, GAP, inView, shelfCells } from './cards';
+  import { asShape, cardStep, Drawn, EndCalls, GAP, inView, shelfCells } from './cards';
   import type { TagProps } from './schema';
   import { putBack, reveal, watchView } from './scroller';
   import type { Surface } from './surface.svelte';
@@ -51,6 +51,9 @@
     if (at >= to) list.push({ card: cards[at], i: at });
     return list;
   });
+
+  const drawn = new Drawn<UiNode>();
+  const placed = $derived(drawn.of(shown));
 
   /// The rail walks the cards it finds in the page, which are those in view: the way over all of them is here.
   async function onkeydown(e: KeyboardEvent) {
@@ -105,12 +108,13 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="shelf-cells"
+        data-by-view
         {onkeydown}
         style="width: {length}px; height: {cells.height}px"
         onfocusin={(e) => (held = cards[Number((e.target as HTMLElement).closest<HTMLElement>('[data-at]')?.dataset.at)] ?? null)}
         onfocusout={() => (held = null)}
       >
-        {#each shown as { card, i } (card.id)}
+        {#each placed as { card, i } (card.id)}
           <Card node={card} {surface} {cells} index={i} x={i * cells.stepX} y={0} sight={i >= sight[0] && i < sight[1]} />
         {/each}
         {#each { length: Math.max(0, to - Math.max(from, cards.length)) } as _, g (g)}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardStep, EndCalls, entryOf, gridCells, gridStep, inView, lengthOf, listCells } from './cards';
+import { cardStep, Drawn, EndCalls, entryOf, gridCells, gridStep, inView, lengthOf, listCells, nearEnd } from './cards';
 
 it('a grid fills its width with whole pixels and never goes under two columns', () => {
   for (const shape of ['poster', 'wide', 'square'] as const) {
@@ -105,4 +105,28 @@ describe('when a list says its end is near', () => {
     const calls = new EndCalls();
     expect([near(calls, 3), near(calls, 3, 'next'), near(calls, 3), near(calls, 3, 'next')]).toEqual([true, true, false, false]);
   });
+});
+
+it('the end of a list is near from three lines under the view on, and never of a list that is away from it', () => {
+  const near = (count: number, from: number) => nearEnd(inView(100, 90, 6, count, { from, to: from + 300 }, 1)[1], count, 6);
+  // Ten lines, three in view.
+  expect([near(60, 0), near(60, 300), near(60, 400), near(60, 700)]).toEqual([false, false, true, true]);
+  // One line, two, and two with the last not full, far below the view; then in it.
+  expect([6, 12, 7].map((count) => near(count, -4000))).toEqual([false, false, false]);
+  expect([6, 12, 7].map((count) => near(count, 0))).toEqual([true, true, true]);
+});
+
+it('a card drawn where it was is the very object it was, so that a scroll writes only to the cards that came', () => {
+  const drawn = new Drawn<string>();
+  const row = (from: number, cards: string) => [...cards].map((card, k) => ({ card, i: from + k }));
+  const first = drawn.of(row(0, 'abcd'));
+  const next = drawn.of(row(2, 'cdef'));
+  expect(next).toEqual(row(2, 'cdef'));
+  expect([next[0] === first[2], next[1] === first[3]]).toEqual([true, true]);
+  // Moved by a card put before it, it is another: its place is written.
+  const moved = drawn.of(row(3, 'cdef'));
+  expect(moved).toEqual(row(3, 'cdef'));
+  // Gone and back, nothing of it was kept.
+  drawn.of([]);
+  expect(drawn.of(row(3, 'cdef'))[0]).not.toBe(moved[0]);
 });

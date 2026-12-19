@@ -4796,3 +4796,34 @@ upstream in argon-chat/skathi#557 (2026-12-16, `css_pair` premultiplies), after 
 `--fade-fill`, and a `mask-image` of black at falling alpha says how much of it shows: a mask reads only the alpha,
 which mixes the same premultiplied or not. Stops in per cent (68). Skathi 0.14.0, the version used now, has #557;
 the mask draws the same with it.
+
+## 117. A plugin's grid of cards drops frames as it is scrolled (both systems' page)
+
+**Seen** in a plugin's catalog: short hitches all through a scroll, where a browser's page is even.
+
+**Cause.** Skathi scrolls on the page's own thread, so whatever a line of cards coming into view costs is taken from
+that frame. Two things cost more than the line itself:
+
+- `Tree::set_prop` (Skathi 0.14.0) marks an element for a restyle at any write of a property, the same value or not,
+  and Svelte writes `button.disabled` each time the effect it is in runs. `Cards.svelte` made new `{ card, i }` objects
+  for its `{#each}` at every line, so every card ran its effect: about 525 nodes restyled, 6 ms, for six new cards.
+- `ScrollFade` read `scrollHeight` at every scroll and every change of the content, and `scrollTop` was read by three
+  listeners: a read after a change in the page lays it out, and the frame lays it out again. 45 such reads took 229 ms
+  of a 6 s scroll.
+
+**Changed.** A card that stays where it is keeps its object (`Drawn`, `plugins/ui/cards.ts`). `ScrollFade` measures the
+height at rest and not in a scroll, and leaves out the changes inside a list drawn by its view (`data-by-view`);
+`scrollTop` is read once for an event (`lib/scrolled.ts`). One line is drawn beyond the view instead of two.
+
+**Measured** (macOS, M3 Max, 120 Hz, 3000 cards, six a line; 16 fed trackpad swipes, 7568 px in 6 s; `plugin:frames`,
+one to four runs each): frames over 12 ms in a grid with posters 63-74, now 10-18; with the play button 84-88, now
+17-36; with no pictures 39, now 6. `fp-list` (1-4) and the settings (1) were even before.
+The runs after the change are of the build before two last ones: `ScrollFade` following the page's content when it is
+replaced (one run of a grid with it: 18), and a list away from the view asking for no page (not timed).
+
+**Tried and left out.** Giving a card that comes in the elements of one that left: no better than the above. The play
+button without its `backdrop-filter`: the same.
+
+**Left.** About 6 ms of each frame is Skathi building and drawing the window, so a slower machine still drops some.
+
+**Not checked.** Windows; `fp-shelf`, which has the same change, was not timed.

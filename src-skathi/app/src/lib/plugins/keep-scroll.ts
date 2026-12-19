@@ -8,6 +8,7 @@
 
 import { tick } from 'svelte';
 import { deferWhileResizing, forgetDeferred } from '../chrome.svelte';
+import { scrolledTo } from '../scrolled';
 
 /** What only the viewer does to a box that scrolls. Its scrollbar is pressed like the rest of it. */
 const BY_HAND = ['wheel', 'pointerdown', 'keydown'] as const;
@@ -16,8 +17,8 @@ const BY_HAND = ['wheel', 'pointerdown', 'keydown'] as const;
 export function keepScroll(box: HTMLElement, page: HTMLElement, back: number): () => number {
   let top = back;
   let pending = true;
-  const note = () => {
-    if (!pending) top = box.scrollTop;
+  const note = (e: Event) => {
+    if (!pending) top = scrolledTo(e, box);
   };
   const byHand = () => {
     // As far as it got is where it is from here on: a press scrolls nothing and says nothing of it.
