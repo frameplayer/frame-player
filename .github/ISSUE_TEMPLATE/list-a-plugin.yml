@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The catalog lists plugins whose viewers are entitled to what they play: their own server, a service's official API, public-domain or openly licensed works, or a tool that plays nothing by itself. What may and may not be listed is in [plugins/README.md](https://github.com/frameplayer/frame-player/blob/v2/plugins/README.md).
+        The catalog lists plugins whose viewers are entitled to what they play: their own server, a service's official API, public-domain or openly licensed works, or a tool that plays nothing by itself. What may and may not be listed is in [plugins/README.md](https://github.com/frameplayer/frame-player/blob/main/plugins/README.md).
 
         A maintainer reads this and adds `plugin-approved` if the source fits. Then you open a pull request that adds `plugins/<id>.json` and says `Listing: #<this issue>` on a line of its own.
   - type: input

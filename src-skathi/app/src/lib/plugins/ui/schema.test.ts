@@ -17,6 +17,17 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(coerce(value, 1234, any)).toBe('1234');
   });
 
+  it('take a button’s tip on one line and of a bounded length, and only the sizes there are', () => {
+    const tip = prop('fp-button', 'tip');
+    expect(coerce(tip, '1 h 25 min left', any)).toBe('1 h 25 min left');
+    expect(coerce(tip, 'two\nlines', any)).toBeUndefined();
+    expect(coerce(tip, 'x'.repeat(200), any)).toHaveLength(120);
+    const size = prop('fp-button', 'size');
+    expect(coerce(size, 'l', any)).toBe('l');
+    expect(coerce(size, 'xl', any)).toBeUndefined();
+    expect(coerce(prop('fp-button', 'icon'), 'start', any)).toBe('start');
+  });
+
   it('take marks with a tone of the player’s, a few of them and short', () => {
     const marks = prop('fp-card', 'marks');
     expect(coerce(marks, [{ text: '8.1', tone: 'ok' }, { text: '2h 5m' }, { text: 'IMAX', tone: 'accent' }], any)).toEqual([

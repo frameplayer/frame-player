@@ -49,7 +49,7 @@ const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
         <p class="pg-text">{s.one.go.text}</p>
         {/* Pressed before the script came: it then asks nothing more. */}
         <a class="btn btn-primary btn-lg" href={installLink(p.id)} style={installStyle(p.accent)} data-open-player onclick="this.dataset.pressed = ''">{s.one.go.open}</a>
-        <p class="pg-fine">{s.one.go.none} <a href={`${href('/v2')}#download`}>{s.one.needsLink}</a></p>
+        <p class="pg-fine">{s.one.go.none} <a href={href('/v2')}>{s.one.needsLink}</a></p>
         <p class="pg-fine"><a href={href(`/plugins/${p.id}`)}>{s.one.go.page}</a></p>
       </div>
     </main>

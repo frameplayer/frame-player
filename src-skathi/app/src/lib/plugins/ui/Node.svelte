@@ -113,6 +113,8 @@
   <button
     class={words ? BUTTON[p.kind ?? 'normal'] : 'iconbtn'}
     class:pbutton={words !== ''}
+    class:plarge={words === '' && p.size === 'l'}
+    class:pfilled={words === '' && p.size === 'l' && p.kind === 'primary'}
     class:round={round && words !== ''}
     class:leads={words !== '' && (p.busy || icon !== null || !!p.glyph)}
     class:pwatched={words !== '' && !!p.progress}
@@ -120,10 +122,10 @@
     disabled={p.disabled || p.busy}
     aria-busy={p.busy}
     aria-label={p.label || undefined}
-    data-tip={words ? undefined : p.label}
+    data-tip={p.tip || (words ? undefined : p.label)}
     onclick={press}
   >
-    {#if p.busy}{@render ring(words ? 12 : 16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
+    {#if p.busy}{@render ring(words ? 12 : p.size === 'l' ? 20 : 16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={words === '' && p.size === 'l' ? 22 : 16} path={p.glyph} />{/if}
     {#if words}<span class="pbutton-text">{words}</span>{/if}
   </button>
 {:else if node.tag === 'fp-input'}
@@ -272,6 +274,37 @@
 {/if}
 
 <style>
+  /* An icon alone, large: as tall as the buttons with words in its row, and nothing under it but its colour on hover. */
+  .iconbtn.plarge {
+    width: 36px;
+    height: 36px;
+  }
+
+  .iconbtn.plarge:hover:not(:disabled) {
+    background: transparent;
+  }
+
+  .iconbtn.plarge:active:not(:disabled) {
+    background: var(--press);
+  }
+
+  /* Beside a resume button, starting over: round, in the colour of what is left of that one, its icon as its words. */
+  .iconbtn.plarge.pfilled {
+    border-radius: 50%;
+    background: var(--accent-dim);
+    color: var(--on-accent);
+  }
+
+  .iconbtn.plarge.pfilled:hover:not(:disabled) {
+    background: var(--accent-dim);
+    box-shadow: inset 0 0 0 40px var(--hover);
+  }
+
+  .iconbtn.plarge.pfilled:active:not(:disabled) {
+    background: var(--accent-dim);
+    box-shadow: inset 0 0 0 40px var(--press);
+  }
+
   .pstack,
   .prow {
     display: flex;

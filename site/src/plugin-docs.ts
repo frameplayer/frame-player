@@ -14,10 +14,10 @@
 */
 
 export const REPO = 'https://github.com/frameplayer/frame-player'
-/** The branch the kit lives on. Version 2 is not on `main` yet. */
-export const BRANCH = 'v2'
+/** The branch the kit lives on. */
+export const BRANCH = 'main'
 
-export type DocGroup = 'start' | 'build' | 'ship' | 'agents'
+export type DocGroup = 'start' | 'build' | 'ship' | 'agents' | 'kit'
 
 export interface DocPage {
   /** The address under /plugins/docs; '' is /plugins/docs itself. */
@@ -36,6 +36,7 @@ export const GROUPS: Record<DocGroup, string> = {
   build: 'Building',
   ship: 'Shipping',
   agents: 'Agents',
+  kit: 'The kit',
 }
 
 /** The order here is the order of the sidebar and of "Previous" and "Next". */
@@ -117,6 +118,13 @@ export const DOCS: readonly DocPage[] = [
     short: 'For an agent',
     description: 'What an AI agent helping with a Frame Player plugin may do on the author’s behalf, and what stays the author’s.',
   },
+  {
+    slug: 'contributing',
+    file: 'src-skathi/plugin-kit/docs/contributing.md',
+    group: 'kit',
+    short: 'Working on the kit',
+    description: 'For a change to the plugin kit itself: setting it up from the repository, its two test plugins, what is generated and how to send the change.',
+  },
 ]
 
 /** The chrome of the pages, in English as the pages are. */
@@ -135,6 +143,8 @@ export const UI = {
   copyCode: 'Copy',
   more: 'More ways to read this page',
   viewMarkdown: 'View as Markdown',
+  askDocs: 'Ask the docs',
+  askNote: 'AI answers from these pages. What you type goes to Tolkly.',
   askClaude: 'Ask Claude about this page',
   askChatGPT: 'Ask ChatGPT about this page',
   askClaudeShort: 'Ask Claude',

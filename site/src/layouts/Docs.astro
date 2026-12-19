@@ -116,6 +116,14 @@ const schema = [
                 <kbd aria-hidden="true">{UI.searchKey}</kbd>
               </div>
               <ul class="docs-hits" data-hits hidden></ul>
+              <div class="docs-askbox">
+                <button class="docs-askbtn" type="button" data-ask aria-haspopup="dialog" aria-describedby="docs-ask-note">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 13.8 10.2 19.5 12 13.8 13.8 12 19.5 10.2 13.8 4.5 12 10.2 10.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                  <span>{UI.askDocs}</span>
+                  <kbd aria-hidden="true" data-ask-key>Ctrl K</kbd>
+                </button>
+                <p id="docs-ask-note">{UI.askNote}</p>
+              </div>
               <nav class="docs-nav" data-docs-nav>
                 {groups.map(([g, label]) => (
                   <div class="docs-group">
@@ -133,10 +141,11 @@ const schema = [
               </p>
             </div>
           </aside>
-          <!-- Before the first paint: the current page's link in view, in a window too short for the whole list.
+          <!-- Before the first paint: the keys as this system writes them, and the current page's link in view, in a window too short for the whole list.
                Where it was scrolled on the last page is not kept: that would be a write to the visitor's storage,
                which Analytics.astro allows only for the theme and the language. -->
           <script is:inline>
+            if (/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelector('[data-ask-key]').textContent = '⌘K'
             document.querySelector('#docs-nav [aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
           </script>
 
@@ -222,10 +231,12 @@ const schema = [
       import { initV2 } from '../scripts/v2/stage.ts'
       import { initLang } from '../scripts/lang.ts'
       import { initDocs } from '../scripts/docs.ts'
+      import { initAsk } from '../scripts/docs-ask.ts'
 
       initLang()
       initV2()
       initDocs()
+      initAsk()
     </script>
   </body>
 </html>
