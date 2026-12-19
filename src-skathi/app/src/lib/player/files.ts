@@ -36,6 +36,12 @@ export function soundOnly(p: { filePath: string | null; tracksOf: string | null;
   return p.audioTracks.length > 0 && p.pictureTracks === 0;
 }
 
+/// The open file is known to have a picture: its own tracks were read and one is a video. Not the opposite of
+/// `soundOnly`: before the tracks are read, or when that failed, neither is known.
+export function hasPicture(p: { filePath: string | null; tracksOf: string | null; pictureTracks: number }): boolean {
+  return !!p.filePath && p.tracksOf === p.filePath && p.pictureTracks > 0;
+}
+
 /// Longer than this, an audio file is listened to the way a film is watched —
 /// an audiobook chapter, a podcast, a concert — and resumes where it stopped.
 /// Shorter, it is a song: it starts from the top and stays out of the history.

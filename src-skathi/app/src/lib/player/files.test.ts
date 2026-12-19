@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AUDIO_EXTENSIONS, isAudioPath, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS } from './files';
+import { AUDIO_EXTENSIONS, hasPicture, isAudioPath, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS } from './files';
 
 describe('the extension lists', () => {
   it('are the file associations, so a format is never queued without being associated', () => {
@@ -27,5 +27,15 @@ describe('the extension lists', () => {
   it('decide which files are audio', () => {
     expect(isAudioPath('/books/Chapter 1.m4b')).toBe(true);
     expect(isAudioPath('/films/Film.RMVB')).toBe(false);
+  });
+});
+
+describe('hasPicture', () => {
+  it('says yes only by the tracks read for the open file', () => {
+    const link = 'https://example.com/stream';
+    expect(hasPicture({ filePath: link, tracksOf: null, pictureTracks: 0 })).toBe(false);
+    expect(hasPicture({ filePath: link, tracksOf: '/films/last.mkv', pictureTracks: 1 })).toBe(false);
+    expect(hasPicture({ filePath: link, tracksOf: link, pictureTracks: 0 })).toBe(false);
+    expect(hasPicture({ filePath: link, tracksOf: link, pictureTracks: 1 })).toBe(true);
   });
 });
