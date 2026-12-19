@@ -11,7 +11,8 @@ interface Kid {
 
 /** Whether a row of these draws its buttons round; `titled`, it stands in a title's page. Asked once for the row. */
 export function roundRow(kids: readonly Kid[], titled: boolean): boolean {
-  const selects = kids.filter((kid) => kid.tag === 'fp-select');
-  if (selects.some((kid) => kid.props.compact === true)) return true;
-  return titled && !selects.length && !kids.some((kid) => kid.tag === 'fp-input' || kid.tag === 'fp-tabs');
+  const select = (compact: boolean) => kids.some((kid) => kid.tag === 'fp-select' && (kid.props.compact === true) === compact);
+  // First: a compact select that comes later must not turn them round.
+  if (select(false) || kids.some((kid) => kid.tag === 'fp-input' || kid.tag === 'fp-tabs')) return false;
+  return titled || select(true);
 }

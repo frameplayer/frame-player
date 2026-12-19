@@ -61,7 +61,8 @@
   }
 </script>
 
-{#snippet children(round = false)}{#each node.kids as kid (kid.id)}<Self node={kid} {surface} {round} />{/each}{/snippet}
+<!-- A row within a row is told what the page said, not what the row around it made of its own controls. -->
+{#snippet children(buttons = false, rows = buttons)}{#each node.kids as kid (kid.id)}<Self node={kid} {surface} round={kid.tag === 'fp-row' ? rows : buttons} />{/each}{/snippet}
 
 {#snippet ring(size: number)}
   <span class="spinner-ring pring" style="width: {size}px; height: {size}px" {@attach spin}></span>
@@ -89,7 +90,7 @@
   <div class="pstack" class:narrow={p.narrow} class:grow={p.grow} style={flex(p.gap ?? 'm', p.align ?? 'stretch')}>{@render children()}</div>
 {:else if node.tag === 'fp-row'}
   {@const p = node.props as TagProps<'fp-row'>}
-  <div class="prow" style="{flex(p.gap ?? 'm', p.align ?? 'center')}; justify-content: {ALONG[p.justify ?? 'start']}">{@render children(roundRow(node.kids, round))}</div>
+  <div class="prow" style="{flex(p.gap ?? 'm', p.align ?? 'center')}; justify-content: {ALONG[p.justify ?? 'start']}">{@render children(roundRow(node.kids, round), round)}</div>
 {:else if node.tag === 'fp-text'}
   {@const p = node.props as TagProps<'fp-text'>}
   <p

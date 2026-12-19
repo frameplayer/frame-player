@@ -9,6 +9,7 @@ it('rounds the buttons of a title\'s page and those beside a compact select, not
   for (const titled of [true, false]) {
     expect(roundRow([button, select(true)], titled)).toBe(true);
     expect(roundRow([button, select(false)], titled)).toBe(false);
+    expect(roundRow([button, select(false), select(true)], titled)).toBe(false);
     expect(roundRow([button, { tag: 'fp-input', props: {} }], titled)).toBe(false);
     expect(roundRow([button, { tag: 'fp-tabs', props: {} }], titled)).toBe(false);
   }
