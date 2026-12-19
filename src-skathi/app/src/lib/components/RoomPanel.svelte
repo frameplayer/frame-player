@@ -19,6 +19,7 @@
   import { chrome } from '$lib/chrome.svelte';
   import { blockContextMenu } from '$lib/dom';
   import { endOfFile } from '$lib/endscreen.svelte';
+  import { skipNotice } from '$lib/skip-notice.svelte';
   import { formatTime } from '$lib/format';
   import { joinList, t } from '$lib/i18n.svelte';
   import { roomSpin } from '$lib/loop';
@@ -60,7 +61,7 @@
   /// window). While the skip button shows it ends over the bar wherever the bar is, since the button
   /// stands on the bar's top edge and the room it keeps for it is measured from there.
   const fit = $derived.by(() => {
-    const skip = endOfFile.hint !== null;
+    const skip = endOfFile.hint !== null || skipNotice.on !== null;
     return roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, skip ? bars.reach : bars.floor, Math.min(bars.insetX, PANEL_INSET), skip);
   });
   const face = $derived(faceOf(wire.phase, wire.room));

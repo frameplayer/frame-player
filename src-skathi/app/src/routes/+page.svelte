@@ -26,6 +26,7 @@
   import LoadingOverlay from '$lib/components/LoadingOverlay.svelte';
   import CastScreen from '$lib/components/CastScreen.svelte';
   import SkipButton from '$lib/components/SkipButton.svelte';
+  import { skipNotice } from '$lib/skip-notice.svelte';
   import AudioScreen from '$lib/components/AudioScreen.svelte';
   import EndScreen from '$lib/components/EndScreen.svelte';
   import QueueMenu from '$lib/components/QueueMenu.svelte';
@@ -82,7 +83,8 @@
     initEndScreen,
     openFromEnd,
     takeSkip,
-    refuseAutoSkip,
+    alwaysSkip,
+    watchInstead,
   } from '$lib/endscreen.svelte';
   import {
     deleteTorrent,
@@ -557,8 +559,16 @@
        while the UI is chrome.idle, since the whole point is to appear over video the
        viewer is not touching. Its offset is fixed rather than tied to the bar,
        so it does not hop when the OSC comes and goes. -->
-  {#if endOfFile.hint && !mini.stashed}
-    <SkipButton hint={endOfFile.hint} mini={mini.on} auto={endOfFile.autoShown} onskip={takeSkip} onwatch={() => refuseAutoSkip()} />
+  {#if (endOfFile.hint || (skipNotice.on && !chrome.overlayOpen && !endOfFile.shown)) && !mini.stashed}
+    <SkipButton
+      hint={endOfFile.hint}
+      notice={skipNotice.on}
+      mini={mini.on}
+      auto={endOfFile.autoShown}
+      onskip={() => takeSkip()}
+      onwatch={watchInstead}
+      onalways={alwaysSkip}
+    />
   {/if}
 
   <MiniButton />

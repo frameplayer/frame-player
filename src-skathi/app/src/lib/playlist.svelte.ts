@@ -27,6 +27,7 @@ import { baseName, displayName, extensionOf, normalizePath, samePath } from './f
 import { latest } from './latest';
 import { movedTo, placeFrom, windowAround } from './queue-window';
 import { queueInserts } from './queue-growth';
+import { SKIP_DEFAULTS, skipWaitsFrom, type SkipWait } from './skip-rules';
 import { isPluginRef, openPluginRef, queuedTitleOf } from './plugins/sources';
 import { type TrackNumber, albumOrder, naturalOrder } from './music';
 import {
@@ -85,9 +86,12 @@ class PlaylistState {
   queueFolder = $state(true);
   /// Roll on to the next entry by itself when a file ends.
   autoAdvance = $state(true);
-  /// Take the "Skip intro" (and recap) offer by itself after a short
-  /// countdown, as the credits are with `autoAdvance`.
-  autoSkipIntro = $state(false);
+  /// How long until the "Skip intro" (and recap) offer and the credits' are taken by themselves, null for the
+  /// button alone (`skip-rules.ts`). The credits' holds only while `autoAdvance` is on.
+  skipIntro = $state<SkipWait>(SKIP_DEFAULTS.skipIntro);
+  skipCredits = $state<SkipWait>(SKIP_DEFAULTS.skipCredits);
+  /// The first episode of a season keeps its opening, whatever the wait.
+  keepFirstIntro = $state(SKIP_DEFAULTS.keepFirstIntro);
   /// Read a few minutes of a plugin's episodes over the network to find their openings and credits
   /// (`skip-detect.svelte.ts`): this one's start and end, and the next one's. Never on a metered connection.
   skipOverNetwork = $state(true);
@@ -116,10 +120,10 @@ export function loadPlaylistPrefs() {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return;
-    const saved = JSON.parse(raw) as { queueFolder?: boolean; autoAdvance?: boolean; autoSkipIntro?: boolean; skipOverNetwork?: boolean; skipDatabases?: boolean };
+    const saved = JSON.parse(raw) as Record<string, unknown>;
     if (typeof saved.queueFolder === 'boolean') playlist.queueFolder = saved.queueFolder;
     if (typeof saved.autoAdvance === 'boolean') playlist.autoAdvance = saved.autoAdvance;
-    if (typeof saved.autoSkipIntro === 'boolean') playlist.autoSkipIntro = saved.autoSkipIntro;
+    Object.assign(playlist, skipWaitsFrom(saved));
     if (typeof saved.skipOverNetwork === 'boolean') playlist.skipOverNetwork = saved.skipOverNetwork;
     if (typeof saved.skipDatabases === 'boolean') playlist.skipDatabases = saved.skipDatabases;
   } catch {
@@ -127,8 +131,10 @@ export function loadPlaylistPrefs() {
   }
 }
 
-export function setPlaylistPref(key: 'queueFolder' | 'autoAdvance' | 'autoSkipIntro' | 'skipOverNetwork' | 'skipDatabases', value: boolean) {
-  playlist[key] = value;
+type PlaylistPrefs = Pick<PlaylistState, 'queueFolder' | 'autoAdvance' | 'skipIntro' | 'skipCredits' | 'keepFirstIntro' | 'skipOverNetwork' | 'skipDatabases'>;
+
+export function setPlaylistPref<K extends keyof PlaylistPrefs>(key: K, value: PlaylistPrefs[K]) {
+  (playlist as PlaylistPrefs)[key] = value;
   // Off: a look already reading the folder must not add to the queue after it.
   // The queue already built stays the folder's (`queueFromFolder`).
   if (key === 'queueFolder' && !value) forgetFolder(true);
@@ -138,7 +144,9 @@ export function setPlaylistPref(key: 'queueFolder' | 'autoAdvance' | 'autoSkipIn
       JSON.stringify({
         queueFolder: playlist.queueFolder,
         autoAdvance: playlist.autoAdvance,
-        autoSkipIntro: playlist.autoSkipIntro,
+        skipIntro: playlist.skipIntro,
+        skipCredits: playlist.skipCredits,
+        keepFirstIntro: playlist.keepFirstIntro,
         skipOverNetwork: playlist.skipOverNetwork,
         skipDatabases: playlist.skipDatabases,
       }),

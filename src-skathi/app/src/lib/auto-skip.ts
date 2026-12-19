@@ -21,7 +21,7 @@
  * a seek, so a seek is what is asked about (`Travel`).
  */
 
-/// The length of the countdown, in seconds of playback.
+/// The length of the countdown unless the viewer chose another (`skip-rules.ts`), in seconds of playback.
 export const AUTO_SKIP_SECONDS = 5;
 
 /// How far past the start of an offer a landing still counts as before it.
@@ -66,6 +66,10 @@ export interface AutoSkip {
   from: number;
   start: number;
   last: number;
+  /// The whole of it: a setting changed meanwhile is for the next one.
+  seconds: number;
+  /// Of a mark other viewers made (`AutoOffer.listed`).
+  listed?: boolean;
 }
 
 /// The offer as the countdown needs it: which one, where what it skips
@@ -74,6 +78,11 @@ export interface AutoOffer {
   from: number;
   start: number;
   end: number;
+  /// How long it counts down; 0 is taken on the report that meets it.
+  seconds: number;
+  /// Marked by other viewers. Such an offer may take the place of the file's own under the same `from`,
+  /// and the other way round: a countdown is for the one it began with.
+  listed?: boolean;
 }
 
 /// Why a countdown is not running, for the log: `sought` the viewer went into
@@ -98,24 +107,25 @@ export function autoStep(
   travel: Travel,
 ): { auto: AutoSkip | null; fire: boolean; stopped?: boolean; why?: AutoWhy } {
   if (!offer) return { auto: null, fire: false };
-  if (!current || current.from !== offer.from) {
+  if (!current || current.from !== offer.from || !!current.listed !== !!offer.listed) {
     if (pos < offer.start) return { auto: null, fire: false };
     if (travel.landed > offer.start + AUTO_ARM_SECONDS) return { auto: null, fire: false, why: 'sought' };
-    if (pos + AUTO_SKIP_SECONDS + AUTO_WORTH_SECONDS > offer.end) return { auto: null, fire: false, why: 'late' };
-    return { auto: { from: offer.from, start: pos, last: pos }, fire: false };
+    if (pos + offer.seconds + AUTO_WORTH_SECONDS > offer.end) return { auto: null, fire: false, why: 'late' };
+    if (offer.seconds <= 0) return { auto: null, fire: true };
+    return { auto: { from: offer.from, start: pos, last: pos, seconds: offer.seconds, ...(offer.listed ? { listed: true } : {}) }, fire: false };
   }
   // A seek forward inside the offer is the viewer choosing a place in it: the
   // countdown stops, as it would not have started for a seek into it.
   if (travel.landed === pos && pos > current.last + AUTO_JUMP_SECONDS) return { auto: null, fire: false, stopped: true, why: 'seek' };
   // A step back inside the offer starts the countdown again from there.
-  if (pos < current.start) return { auto: { from: current.from, start: pos, last: pos }, fire: false };
-  if (pos >= current.start + AUTO_SKIP_SECONDS) return { auto: null, fire: true };
+  if (pos < current.start) return { auto: { ...current, start: pos, last: pos }, fire: false };
+  if (pos >= current.start + current.seconds) return { auto: null, fire: true };
   return { auto: { ...current, last: pos }, fire: false };
 }
 
 /// What is left of a running countdown at `pos`: a share for the button's
 /// fill (1 at the start, 0 when it is taken) and whole seconds for its label.
 export function autoLeft(current: AutoSkip, pos: number): { share: number; seconds: number } {
-  const left = Math.min(AUTO_SKIP_SECONDS, Math.max(0, current.start + AUTO_SKIP_SECONDS - pos));
-  return { share: left / AUTO_SKIP_SECONDS, seconds: Math.max(1, Math.ceil(left)) };
+  const left = Math.min(current.seconds, Math.max(0, current.start + current.seconds - pos));
+  return { share: left / current.seconds, seconds: Math.max(1, Math.ceil(left)) };
 }

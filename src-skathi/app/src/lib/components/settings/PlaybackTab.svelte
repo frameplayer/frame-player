@@ -13,10 +13,15 @@
   import { frameStep, setFastBackStep } from '$lib/frame-step.svelte';
   import { PRECISE_START_MAX, PRECISE_START_STEP, type PrecisePlace } from '$lib/precise-seek';
   import { precisePrefs, setPreciseOn, setPreciseStart } from '$lib/precise-prefs.svelte';
+  import { SKIP_DEFAULTS, SKIP_STOPS, stopOf, type SkipWait } from '$lib/skip-rules';
   import { seekbarLook, setDragPreview } from '$lib/seekbar.svelte';
 
   function exactLimitText(ms: number): string {
     return t('set.seek_sec', { s: (ms / 1000).toLocaleString(locale(), { maximumFractionDigits: 2 }) });
+  }
+
+  function skipWaitText(wait: SkipWait): string {
+    return wait === null ? t('set.skip_button_only') : wait === 0 ? t('set.skip_at_once') : t('set.skip_after', { s: wait });
   }
 
   const EXACT_LABEL: Record<ExactMode, MessageKey> = {
@@ -63,6 +68,30 @@
         <span class="slider-value">{t('set.precise_start_value', { value: start })}</span>
       </div>
     </div>
+{/snippet}
+
+{#snippet skipWait(id: MessageKey, wait: SkipWait, usual: SkipWait, set: (wait: SkipWait) => void, disabled = false)}
+  {@const at = stopOf(wait)}
+  {@const last = SKIP_STOPS.length - 1}
+  <div class="skip-wait">
+    <span class="skip-wait-now">{skipWaitText(wait)}</span>
+    <input
+      type="range"
+      class="set-slider"
+      min="0"
+      max={last}
+      step="1"
+      value={at}
+      {disabled}
+      aria-label={t(id)}
+      aria-valuetext={skipWaitText(wait)}
+      style="--progress: {(at / last) * 100}%"
+      oninput={(e) => set(SKIP_STOPS[+e.currentTarget.value])}
+      onchange={(e) => e.currentTarget.blur()}
+      ondblclick={() => set(usual)}
+    />
+    <span class="skip-wait-ends" aria-hidden="true"><span>{t('set.skip_at_once')}</span><span>{t('set.skip_button_only')}</span></span>
+  </div>
 {/snippet}
 
 <!-- Handed to the row only while its switch is on: an empty `below` would still take a line. -->
@@ -169,12 +198,27 @@
     onclick={() => setPlaylistPref('autoAdvance', !playlist.autoAdvance)}
   />
 
+</div>
+
+<!-- When the player skips by itself, one slider per kind, from at once to never: the button alone. The
+     credits' holds only while the next file comes by itself, and stands at the button without that. -->
+<div class="set-group">{t('sec.skip')}</div>
+<div class="set-panel">
+  <SettingRow id="set.skip_intro" hint={t('set.skip_intro_hint')}>
+    {@render skipWait('set.skip_intro', playlist.skipIntro, SKIP_DEFAULTS.skipIntro, (w) => setPlaylistPref('skipIntro', w))}
+  </SettingRow>
+
   <SwitchRow
-    id="set.autoskip_intro"
-    hint={t('set.autoskip_intro_hint')}
-    on={playlist.autoSkipIntro}
-    onclick={() => setPlaylistPref('autoSkipIntro', !playlist.autoSkipIntro)}
+    id="set.keep_first_intro"
+    hint={t('set.keep_first_intro_hint')}
+    on={playlist.keepFirstIntro}
+    muted={playlist.skipIntro === null}
+    onclick={() => setPlaylistPref('keepFirstIntro', !playlist.keepFirstIntro)}
   />
+
+  <SettingRow id="set.skip_credits" hint={t(playlist.autoAdvance ? 'set.skip_credits_hint' : 'set.skip_credits_off')} muted={!playlist.autoAdvance}>
+    {@render skipWait('set.skip_credits', playlist.autoAdvance ? playlist.skipCredits : null, SKIP_DEFAULTS.skipCredits, (w) => setPlaylistPref('skipCredits', w), !playlist.autoAdvance)}
+  </SettingRow>
 
   <SwitchRow
     id="set.skip_over_network"
@@ -192,6 +236,36 @@
 </div>
 
 <style>
+  /* The readout over its slider, since "Manual only" is wider than a number's place beside it. */
+  .skip-wait {
+    display: flex;
+    flex-direction: column;
+    width: 240px;
+    max-width: 100%;
+  }
+
+  .skip-wait .set-slider {
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .skip-wait-now {
+    margin-bottom: 10px;
+    color: var(--fg);
+    font-size: 13px;
+    line-height: 17px;
+    text-align: center;
+  }
+
+  .skip-wait-ends {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    color: var(--fg3);
+    font-size: 12px;
+    line-height: 15px;
+  }
+
   /* The threshold under its switch: the label on the left, the slider and its readout on the right. */
   .precise-start {
     display: flex;

@@ -230,7 +230,7 @@ published whole. That settled the cost this item was held back for: the player
 downloads the databases and searches its own copies, so neither of them is
 told what is being watched. Checked at launch and when a file opens, at most every four
 hours (half an hour after a failed check); IntroDB publishes daily and AniSkip weekly, so asking more often finds
-nothing newer. A button only, never taken by itself. The rules are in
+nothing newer. A button; only an opening of AniSkip's may count down, where the viewer set openings to be skipped. The rules are in
 [rules/mpv-playback](rules/mpv-playback.md) and
 [rules/sources-and-privacy](rules/sources-and-privacy.md).
 
