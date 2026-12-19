@@ -310,9 +310,9 @@ impl MpvModule {
         subtitle_fonts::subtitle_font_remove(&name)
     }
 
-    /// now_playing.rs is the macOS Now Playing centre; the player has no Windows side to it
-    /// (`now_playing_start` and `now_playing_set` do nothing there either). Kept so that the
-    /// module's surface is the macOS port's.
+    /// now_playing.rs is the macOS Now Playing centre. On Windows the page lists what plays through
+    /// `navigator.mediaSession` (app/src/host/media-listing.ts) and calls neither of these. Kept so
+    /// that the module's surface is the macOS port's.
     pub fn now_playing_start(&self) {}
 
     pub fn now_playing_set(&self, _info: Value) -> Result<(), String> {

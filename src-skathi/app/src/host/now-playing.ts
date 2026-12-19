@@ -1,25 +1,44 @@
-// The system's Now Playing: what is on, and the commands that come back from it (media keys,
-// Control Center, headphones).
+// What plays, as the system lists it, and the commands that come back (media keys, a headset's
+// buttons, Control Center, Windows' media controls). macOS: the host's MediaPlayer code
+// (now_playing.rs). Windows: Skathi's `navigator.mediaSession` (media-listing.ts).
 import { call } from './calls';
 import { signal } from './events';
+import { coverArt } from './files';
+import { MediaListing, type NowPlaying, type RemoteCommand } from './media-listing';
 import { mpv } from './native';
+import { IS_MAC, IS_WINDOWS } from './platform';
 
-export interface RemoteCommand {
-  command: 'pause' | 'play' | 'toggle' | 'next' | 'previous' | 'seek';
-  position?: number;
-}
+export type { NowPlaying, RemoteCommand } from './media-listing';
 
-/** The host feeds it (`connectHostEvents`). */
+/** macOS: the host feeds it (`connectHostEvents`). Windows: the listing does. */
 export const remoteCommands = signal<RemoteCommand>();
 
-/** The handlers, once; commands then arrive through `onRemoteCommand`. */
+/** Whether this system has a listing to give. */
+export const listsNowPlaying = IS_MAC || IS_WINDOWS;
+
+const session = IS_WINDOWS ? navigator.mediaSession : undefined;
+const listing =
+  session &&
+  new MediaListing({
+    session,
+    emit: (command) => remoteCommands.emit(command),
+    readCover: (path) => coverArt({ path }),
+    later: (then) => void setTimeout(then, 0),
+    now: () => performance.now(),
+  });
+
+/** The handlers, once; commands then arrive through `onRemoteCommand`. Windows hangs them with the listing. */
 export function nowPlayingStart(): Promise<void> {
-  return call('nowPlaying.start', () => mpv.nowPlayingStart());
+  return call('nowPlaying.start', () => {
+    if (IS_MAC) mpv.nowPlayingStart();
+  });
 }
 
-/** The listing; its shape is the page's (now-playing.svelte.ts), read by the host field by field. */
-export function nowPlayingSet(arg: { info: unknown }): Promise<void> {
-  return call('nowPlaying.set', () => mpv.nowPlayingSet(arg.info));
+export function nowPlayingSet(arg: { info: NowPlaying }): Promise<void> {
+  return call('nowPlaying.set', () => {
+    if (IS_MAC) mpv.nowPlayingSet(arg.info);
+    else listing?.report(arg.info);
+  });
 }
 
 export function onRemoteCommand(handler: (command: RemoteCommand) => void): () => void {

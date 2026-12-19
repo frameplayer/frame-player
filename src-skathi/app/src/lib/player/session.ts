@@ -30,7 +30,7 @@ import { extensionOf } from '../format';
 import { setHdrHint } from '../hdr-output.svelte';
 import { t } from '../i18n.svelte';
 import { showOsd } from '../osd.svelte';
-import { IS_MAC, IS_WINDOWS } from '../platform';
+import { IS_WINDOWS } from '../platform';
 import { loadChapters } from './chapters';
 import { applyLoopMode, loadAmplify, loadLoopMode, loopOptions, volumeCeiling } from './commands';
 import { AUDIO_EXTENSIONS, isAudioPath, PATH_LIST_SEP, SUB_DIRS, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS } from './files';
@@ -246,15 +246,17 @@ async function createPlayer(): Promise<boolean> {
     // mpv's own Now Playing integration is built for mpv.app and under libmpv
     // is half of itself: a Control Center entry reading "mpv" that never
     // learns a title or a pause, with buttons that do nothing. Off, so that it
-    // does not compete with the player's own (now-playing.svelte.ts).
-    ...(IS_MAC ? { 'input-media-keys': 'no' } : {}),
+    // does not compete with the player's own (now-playing.svelte.ts). Its Windows
+    // one, `media-controls`, would be a second entry in the system's controls whose
+    // buttons set mpv's own pause, so the two would answer one press.
+    'input-media-keys': 'no',
+    'media-controls': 'no',
     'osc': 'no',
     'hr-seek': 'yes',
     // The "HDR output" row's default, Auto, said here rather than left to mpv's own default for the
     // option: version 2's host reads it to choose between HDR and SDR output (hdr-output.svelte.ts), and
     // `no` (SDR) is a line the viewer's mpv.conf carries.
     'target-colorspace-hint': 'auto',
-    'media-controls': 'yes',
     // Closed captions (eia_608/708) are decoded incrementally — roll-up and
     // paint-on modes build the on-screen text over many packets — so a seek
     // into the middle of a caption leaves residue behind. This player seeks far

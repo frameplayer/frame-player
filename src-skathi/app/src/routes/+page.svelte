@@ -233,8 +233,8 @@
   initAnnounce();
   // The control bar, off the page once it has faded out — see `faded`.
   const oscGone = faded(() => chrome.idle || chrome.oscAway);
-  // Now Playing on macOS: what Control Center shows, and where the AirPods'
-  // pause goes. Started here for the same reason as the chrome's effects.
+  // Now Playing: what Control Center and Windows' media controls show, and
+  // where the media keys and the AirPods' pause go. Started here for the same reason as the chrome's effects.
   initNowPlaying();
   // The display stays on while a film plays.
   initKeepAwake();
