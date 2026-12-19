@@ -57,7 +57,7 @@ class Overlays {
   /// The settings section to open on, when a surface sends the viewer to one
   /// setting rather than to the sheet. Cleared when the sheet closes.
   settingsTab = $state<string | null>(null);
-  /// The plugin whose own page the Plugins tab is to unfold, until it has (`PluginsTab.svelte`).
+  /// The plugin whose own page the Plugins tab is to show, until it does (`SettingsDialog.svelte`).
   settingsPlugin = $state<string | null>(null);
   /// The sheet is showing its shortcuts tab, where Escape belongs to the key
   /// recorder: it cancels a recording, and a second press — made by somebody

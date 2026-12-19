@@ -94,6 +94,12 @@ export const plugins = new Plugins();
 
 export const mayRun = (record: PluginRecord): boolean => record.on && record.approved && !record.problem;
 
+/** Why a plugin that should run does not: how it ended, unless it is being started again. */
+export function endOfRun(record: PluginRecord) {
+  const state = plugins.states[record.manifest.id];
+  return mayRun(record) && state?.phase === 'failed' && !state.again ? state.end : null;
+}
+
 export function pluginById(id: string): PluginRecord | undefined {
   return plugins.list.find((p) => p.manifest.id === id);
 }
