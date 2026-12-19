@@ -602,6 +602,17 @@ export const en = {
       rules: 'Catalog rules',
       fine: 'The form and the rules are on GitHub, in English.',
     },
+    /* /plugins/install#<owner>/<repository>: a plugin outside the catalog. */
+    from: {
+      title: 'A plugin from GitHub',
+      warn: 'It is not in the Frame Player catalog, and we have not checked it. Install only what you trust.',
+      text: 'The player takes the plugin from this repository’s latest release that has one. It first shows what the plugin may do, and installs it only when you agree.',
+      old: 'Nothing happens? These links need Frame Player 2 beta 108 or later.',
+      report: 'Something wrong with this plugin? Write to {mail}.',
+      blocked: 'This page no longer installs plugins from this repository.',
+      none: 'An install link ends with a repository on GitHub: {example}',
+      docs: 'How to make such a link',
+    },
     wild: {
       title: 'Unofficial plugins',
       button: 'See unofficial plugins',
@@ -616,11 +627,20 @@ export const en = {
       needs: 'Needs Frame Player 2.',
       needsLink: 'Download',
       note: 'The player first shows what the plugin may do, and installs it only when you agree.',
+      /* /plugins/<id>/install: the page that opens the player by itself. */
+      go: {
+        title: 'Install {name}',
+        text: 'Your browser asks whether to open Frame Player 2. The player then shows what the plugin may do, and installs it only when you agree.',
+        open: 'Open Frame Player 2',
+        none: 'Do not have Frame Player 2 yet?',
+        page: 'More about the plugin',
+      },
       stuck: {
         title: 'Nothing opened?',
         text: 'This button opens Frame Player 2. If it is not on this computer yet, download it and press the button again.',
         link: 'Download Frame Player 2',
       },
+      shots: { title: 'Screenshots', close: 'Close', previous: 'Previous screenshot', next: 'Next screenshot', count: '({n} of {all})' },
       plays: 'What it plays',
       may: 'What it may do',
       mayNothing: 'It asks for nothing.',
@@ -634,7 +654,7 @@ export const en = {
       size: '{kb} KB',
       hash: 'Checksum',
       install: 'Install',
-      off: 'It is installed switched off. Switch it on in the list when you are ready.',
+      off: 'You can switch it on as you install it, or later in the list of plugins.',
     },
     category: {
       'own-server': 'Media server',

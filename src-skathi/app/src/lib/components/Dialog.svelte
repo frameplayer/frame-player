@@ -20,7 +20,7 @@
   import { onMount, untrack, type Snippet } from 'svelte';
   import Parts from '$lib/components/Parts.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
-  import { blockContextMenu, keepFocusInView } from '$lib/dom';
+  import { blockContextMenu, keepFocusInView, observedSize } from '$lib/dom';
   import { chrome, dragFromTitleStrip } from '$lib/chrome.svelte';
   import { reducedMotion } from '$lib/loop';
   import { t } from '$lib/i18n.svelte';
@@ -43,6 +43,12 @@
     /// A catalog sheet whose page is a form (a plugin's sign-in): as wide as the diagnosis sheet, and hung
     /// from the same place, so a page that turns wide grows to the right and left and down, never moves up.
     compact?: boolean;
+    /// Between two pages of its content: while it is not 0 the sheet is no lower than it was when the number
+    /// came, or last changed (a plugin's section, `lib/plugins/frame.ts`). A resize of the window lets go of it.
+    held?: number;
+    /// The body begins with a picture drawn to the sheet's edges (a title's page of a plugin): the head has as much
+    /// room under its content as over it. Elsewhere the page's own space makes up for what the head lacks.
+    art?: boolean;
     /// Not shown yet, though laid out: its width is still to be decided (a plugin's section before its page's
     /// first batch). The width it is first shown at is no turn.
     pending?: boolean;
@@ -70,6 +76,8 @@
     hideWhileResizing?: boolean;
     onclose: () => void;
     children: Snippet;
+    /// What stands in the head before the title: a way back.
+    lead?: Snippet;
     /// What stands in the head between the title and the ×, always in sight: a
     /// plugin's search field. The title is cut short before it narrows.
     tools?: Snippet;
@@ -85,12 +93,15 @@
     variant = 'settings',
     scrollable = false,
     compact = false,
+    held,
+    art = false,
     pending = false,
     closeDisabled = false,
     hideWhileResizing = false,
     peek = false,
     onclose,
     children,
+    lead,
     tools,
     footer,
   }: Props = $props();
@@ -121,6 +132,27 @@
     widthWas = compact;
     pendingWas = pending;
   });
+  /// The sheet's height as last drawn, from its observer: by the time a page has gone it is too late to ask.
+  /// Numbers of their own: the caller's reading may be made anew with the same number in it.
+  const holds = $derived(held !== undefined);
+  const hold = $derived(held ?? 0);
+  let height = 0;
+  let floor = $state(0);
+  $effect(() => {
+    if (!holds || !sheetEl) return;
+    const observer = new ResizeObserver((entries) => (height = observedSize(entries[entries.length - 1]).height));
+    const letGo = () => (floor = 0);
+    observer.observe(sheetEl);
+    window.addEventListener('resize', letGo);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', letGo);
+    };
+  });
+  $effect.pre(() => {
+    floor = hold ? height : 0;
+  });
+
   /// The body has more under the footer: then, and only then, a line stands over the footer, as a
   /// shade does under a head (the owner's choice of «Детали 2», 14: 20px round, no line at rest).
   let more = $state(false);
@@ -203,6 +235,8 @@
     class:turn-a={turns % 2 === 1}
     class:turn-b={turns > 0 && turns % 2 === 0}
     class:pending
+    class:held={floor > 0}
+    style:--held={floor > 0 ? `${floor}px` : undefined}
     class:resizing-away={resizingAway}
     role="dialog"
     aria-label={label ?? title}
@@ -217,7 +251,8 @@
     {:else}
       <!-- The head stands outside what scrolls, so the × is always in reach
            and nothing slides behind the title. -->
-      <div class="settings-head" class:tooled={!!tools}>
+      <div class="settings-head" class:tooled={!!tools} class:led={!!lead} class:art>
+        {#if lead}{@render lead()}{/if}
         <div class="settings-heads">
           <div class="settings-title">{title}</div>
           {#if typeof sub === 'function'}
@@ -295,6 +330,11 @@
 
   .settings.pending {
     opacity: 0;
+  }
+
+  /* Never over its own cap (`max-height`), which a minimum would win against. */
+  .settings.held {
+    min-height: min(var(--held), calc(var(--win-h) - 52px - 24px));
   }
 
   .settings.resizing-away {
@@ -380,6 +420,11 @@
     padding: 16px 16px 8px 20px;
   }
 
+  /* 16 over the content and the sheet's border. */
+  .settings-head.art {
+    padding-bottom: 17px;
+  }
+
   .settings-heads {
     flex: 1;
     min-width: 0;
@@ -443,8 +488,16 @@
       max-height: calc(var(--win-h) - 56px);
     }
 
+    .plain .settings.held {
+      min-height: min(var(--held), calc(var(--win-h) - 56px));
+    }
+
     .plain .settings-head {
       padding: 6px 8px 4px 16px;
+    }
+
+    .plain .settings-head.art {
+      padding-bottom: 7px;
     }
 
     .plain .settings-body {
@@ -471,6 +524,16 @@
     flex: 0 1 280px;
     min-width: 150px;
     display: flex;
+  }
+
+  /* With a way back before the title as well, the narrowest window (480px) has room for less of both: the ×
+     must stay inside the sheet. */
+  .settings-head.tooled.led .settings-heads {
+    min-width: 30%;
+  }
+
+  .settings-head.led .settings-tools {
+    min-width: 110px;
   }
 
   /* The scrollbar is drawn over the padding and takes no width of its own. */

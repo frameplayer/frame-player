@@ -1,7 +1,7 @@
 /** Hands the plugin system what it stands on (`seam.ts`). Imported once, by the page. */
 import { createIsolate, pluginLevelSupport } from '$host/isolator';
 import {
-  blankPluginLog, catalogCard, devPluginFolder, devPluginLink, pluginDevLinks, fetchCatalogPlugin, fetchPluginLink, forgetFetchedPlugin, grantPluginOrigin, inspectPlugin, installFetchedPlugin,
+  blankPluginLog, catalogCard, devPluginFolder, devPluginLink, pluginDevLinks, fetchCatalogPlugin, fetchGithubPlugin, fetchPluginLink, forgetFetchedPlugin, grantPluginOrigin, inspectPlugin, installFetchedPlugin,
   installPlugin, listPlugins, pinPluginOrigin, pluginCode, pluginFilmCookies, pluginFilmProxy, pluginPictures, pluginRefusals, privateAddresses, removePlugin,
   revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission, type PluginFetched,
 } from '$host/plugins';
@@ -36,9 +36,9 @@ export function connect(): void {
         // A package that is not installed has no source of its own yet: it is the file being looked at.
         return { manifest, locales, hash, from: path.split(/[/\\]/).at(-1), installed: installed && recordOf(installed), incumbent };
       },
-      install: async (path, hash, choice, incumbent) => {
+      install: async (path, hash, choice, incumbent, on) => {
         const { give, refuse } = choiceLists(choice);
-        return recordOf(await installPlugin(path, hash, incumbent, give, refuse));
+        return recordOf(await installPlugin(path, hash, incumbent, give, refuse, on));
       },
       setEnabled: async (id, on, hash, choice) => {
         const { give, refuse } = choiceLists(choice);
@@ -61,11 +61,12 @@ export function connect(): void {
       devLink: async (id, path, reload) => recordOf(await devPluginLink(id, path, reload)),
       devFolder: async (path) => recordOf(await devPluginFolder(path)),
       fetchLink: async (url, hash) => fetchedOf(await fetchPluginLink(url, hash)),
+      fetchGithub: async (repository) => fetchedOf(await fetchGithubPlugin(repository)),
       fetchCatalog: async (id, shown) => fetchedOf(await fetchCatalogPlugin(id, shown.hash, shown.package)),
       catalogCard,
-      installFetched: async (ticket, hash, choice) => {
+      installFetched: async (ticket, hash, choice, on) => {
         const { give, refuse } = choiceLists(choice);
-        return recordOf(await installFetchedPlugin(ticket, hash, give, refuse));
+        return recordOf(await installFetchedPlugin(ticket, hash, give, refuse, on));
       },
       forgetFetched: forgetFetchedPlugin,
     },

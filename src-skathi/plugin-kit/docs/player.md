@@ -60,6 +60,33 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   <fp-card title={film.title} image={film.poster} corner={film.rating.toFixed(1)} cornertone={film.rating >= 7 ? 'ok' : 'normal'}
     marks={[{ text: film.genre, tone: 'muted' }]} watched={film.seen} />
   ```
+- **A title's page** (`<fp-detail>`) says the same of its film: a rating among the `facts` as a mark, `progress` or `watched`
+  on the poster, and what belongs to the title itself (watched, a favourite, a list) as `actions` at the end of its line.
+  Emoji are drawn in one colour, so name an `icon` or give a `glyph`, which may have colours of its own (below):
+
+  ```svelte
+  <fp-detail title={film.title} image={film.poster} progress={film.progress} watched={film.seen}
+    facts={['1963', { text: '7.7', icon: 'star', label: t('rating') }, { text: '95%', tone: 'ok' }]}
+    actions={[{ id: 'favorite', icon: 'heart', label: t('favorite'), on: film.liked, busy: saving }]}
+    onaction={({ id }) => mark(id)} />
+  ```
+- **A drawing in colour**, such as the mark of a rating service, is a `glyph` of filled shapes: path data in a 24 by 24 box
+  and a colour each, the first at the back, up to 16 of them. A shape without a `fill` takes the colour of the text. It
+  works wherever a `glyph` does: a mark, a fact, a button, an action. An SVG file is not taken as it is: bring its paths to the
+  24 by 24 box (36 by 24 for a mark with `wide: true`) and copy their `d` and `fill`, each colour as `#rrggbb` (`red` and `#f00` are not taken). Put a `d` on one line, with
+  spaces for its tabs and line breaks. Gradients, outlines and the even-odd rule are not drawn.
+
+  ```ts
+  const ripe = [
+    { d: 'M4 14.2a8 7 0 1 0 16 0a8 7 0 1 0-16 0z', fill: '#e8472b' },
+    { d: 'M12 2.5l2.6 4.4 4.4 1.2-7 2-7-2 4.4-1.2z', fill: '#1f9d45' },
+  ];
+  const facts = [{ text: '95%', glyph: ripe, icon: 'star' as const, label: 'Critics' }];
+  ```
+
+  A player that knows no shapes draws the `icon` beside them. Without one, a mark keeps its text there, a button of an icon
+  alone is empty and an action is left out. Simplify a detailed logo: an old player is sent no list of marks, facts or
+  actions that is over 32768 characters with its drawings.
 - **What the plugin hears of it** (`playback`): `started`, `progress`, `paused`, `resumed`, `track` when the viewer
   picks one, `ended` when it played to its end, and `stopped` once for every opening, after `ended` too. `failed` when the
   stream did not begin within 30 seconds. An answer is waited for as any call; `stopped` for 1.5 seconds when the player
@@ -141,12 +168,18 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   <fp-switch label={t('mark_watched')} hint={hears ? t('mark_watched_hint') : t('allow_playback')}
     checked={hears && settings.markWatched} disabled={!hears} onchange={(e) => settings.set('markWatched', e.checked)} />
   ```
-- **The way back.** Show one title as an `<fp-detail>` with `back` and `onback`: the button and Escape both send `back`,
-  and you show the page before. Escape on a page without one ends the search, then closes the section; so does a second
+- **The way back.** Show one title as an `<fp-detail>` with `back` and `onback`: the player puts a round button in the head of
+  the section's window, left of the title, with `back` as its tooltip (on a settings page, a button over the name). The
+  button and Escape both send `back`, and you show the page before. Escape on a page without one ends the search, then closes the section; so does a second
   Escape on a page that stayed as it was after the first. Give each `<fp-card>` an `id`, your own name for the film, and
   the player does the rest: when the viewer comes back, the list is scrolled to where it was and the card they opened has
   the keyboard. Keep the list's films in your state rather than asking for them again, and its `label` (or a shelf's
   `title`) the same. A card that is not there any more is passed over.
+- **Between two pages** the section's window stays as it is: while you show nothing but an `<fp-spinner>`, or
+  only text and say `view().busy(true)`, it keeps its width, its height as a minimum and its last title, and the page
+  that comes appears inside it. Any other page you draw while `busy` is on keeps the height alone: a form is narrow, and
+  a page without a title of its own has none, unless it is the page that stood there. Another title's `<fp-detail>` is shown from its top. Switch `busy` off when the page is there: until then
+  the window does not get lower.
 - **More as the viewer scrolls** (`onend` of a grid, a list, a shelf) comes once for each number of cards. Where a page read
   may add none (the same episode in another translation, films your own filter leaves out), say what you have read in
   `page`, and `onend` comes again when it changes and the end is still near, once for each value:

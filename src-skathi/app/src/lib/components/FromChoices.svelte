@@ -55,7 +55,7 @@
         {:else if icon}
           <img class="fr-icon" src={icon} alt="" />
         {:else}
-          <span class="fr-icon fr-tile"><Glyph name={card === 'youtube' ? 'play' : 'film'} size={13} /></span>
+          <span class="fr-icon fr-tile"><Glyph name={card === 'youtube' ? 'play' : 'film'} size={card === 'youtube' ? 11 : 13} /></span>
         {/if}
         <span class="fr-text">
           <span class="fr-name">{PLAYER_NAMES[card]}</span>

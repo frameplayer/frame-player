@@ -3,6 +3,45 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.9 (2026-12-19)
+
+### New
+
+- **The plugin you are writing runs beside the released one.** `fp-plugin dev` (`bun run dev`) now builds a copy of the plugin under an id of its own: `<id>.dev`, with "(Dev)" after its name and its sections' titles, in `dist/dev`. The player runs it next to the plugin you have installed, each with its own settings, sign-in and permissions, so you no longer remove the one to work on the other. `fp-plugin build` and `fp-plugin pack` keep your id and name, and `fp-plugin dev --same-id` does as before, in `dist/plugin`. If the player already runs your plugin from its folder, it asks once about the copy; remove the old entry in Settings → Plugins. A new plugin's README and its notes for an agent now say how to give viewers an install link.
+
+## 0.1.0-beta.8 (2026-12-19)
+
+### New
+
+- **An install link for a plugin that is not in the catalog.** `https://frameplayer.app/plugins/install#owner/repository`, with a GitHub repository after the `#`, opens the player and offers the plugin from that repository's latest release. An author puts it in a README once, and it goes on working with every new release. The page and the player both say that nobody has checked the plugin, and nothing is downloaded before you agree.
+
+## 0.1.0-beta.7 (2026-12-19)
+
+### Improvements and fixes
+
+- **A plugin’s resume button fills with how much was watched.** The button that goes on with a film shows how far you got as its own colour, in place of a short line under its words. A text beside buttons on a plugin’s page also stands level with them now.
+- **Screenshots of a listed plugin.** `fp-plugin catalog check` knows the `screenshots` of a catalog entry: up to five pictures in `plugins/screenshots/<id>/`, shown on the plugin’s page on frameplayer.app.
+
+## 0.1.0-beta.6 (2026-12-18)
+
+### New
+
+- **A plugin can have a coloured icon and a colour of its own.** `"icon": "icon.png"` in `plugin.json` names a square PNG in the plugin's folder (64 to 512 pixels a side, at most 32 KiB, not animated), and `"accent": "#22b8c9"` its colour. The player draws the icon in the place of the glyph, on a tile tinted with the accent, and so does the catalog, where the Install button of the plugin's page takes the accent too, darkened where white words need it. The build puts the picture into the package's `plugin.json`, `fp-plugin dev` builds again when it changes, and `fp-plugin catalog fill` writes it beside the entry. Keep the `glyph`: players from before this, and places with one colour, draw that. The catalog's policy now says when an icon may be a service's own logo.
+
+## 0.1.0-beta.5 (2026-12-18)
+
+### New
+
+- **A card's mark can show whose rating it is.** A mark of `<fp-card>` takes `glyph`, a line drawing before its text in its colour (path data in a 24 by 24 box, as a button's; `wide: true` for a 36 by 24 plaque), and `label`, what the drawing stands for, shown under the pointer and read to a screen reader. A player from before this shows the text alone.
+- **A card can have a play button.** Listen for `play` on an `<fp-card>` (`onplay`) and the player draws a round see-through play button in the middle of its picture, in a shelf or a grid. A press on the button is `play`, anywhere else on the card still `press`; from the keyboard, Tab goes from the card to its button. It is the viewer's press as any other, so `player.open` may follow it: a "Continue watching" card can open the film's page and play from its button, as media servers' own apps do. Give `onplay` only to the cards that play: an `onplay` attribute is a listener even when its value is empty. A player from before this draws no button, and the card is only pressed.
+- **A title's page with a backdrop, and choices that fit beside buttons.** `<fp-detail backdrop>` draws a wide picture across the top of the page, from edge to edge of the sheet, with the name and the facts on its lower edge and the poster overlapping it; the description and the page's children stand beside the poster. `<fp-select compact icon="audio">` is a small rounded button as wide as its value, for a film's sound or subtitles beside its play button. `<fp-button progress={0.34}>` draws how much was watched along the button's bottom edge. Three icons join the list: `audio`, `subs` and `repeat`. A player from before this draws the page without the backdrop and the choices at full size.
+- **A title's page has coloured ratings, a watched line and its own small buttons.** A fact of `<fp-detail>` may be a mark, as a card's: `{ text: '7.7', icon: 'star' }` or `{ text: '95%', tone: 'ok' }`, and a mark takes `icon`, an icon of the player, beside `glyph`. `progress` draws how much was watched along the bottom edge of the poster, and `watched` the tick a card has. `actions` puts up to five round icon buttons at the end of the title's line (watched, a favourite, a list), each with its label under the pointer, pressed or not, busy or not; `onaction` is given the `id` of the one pressed, and the test helper presses it with `action`. Two icons join the list: `star` and `heart`. A player from before this shows the facts that are texts and leaves the rest out.
+- **A plugin's window stays in place from one page to the next.** Opening a title in a plugin's section no longer makes its window shrink to a spinner and open again: it keeps its size and its title while the page loads, and the new page appears inside it, from its top. The way back from a title's page is now an arrow at the top of the window, left of the title, in view however far the page is scrolled, and Escape goes back as before. A plugin has nothing to change for it. A plugin's settings page, which has no such title line, keeps the button over the name.
+
+### Improvements and fixes
+
+- **Watch progress on the picture in a plugin's lists.** In a list, how much of a film or an episode was watched is drawn along the bottom edge of its picture instead of under its description, where it looked like an underline.
+
 ## 0.1.0-beta.4 (2026-12-18)
 
 ### New

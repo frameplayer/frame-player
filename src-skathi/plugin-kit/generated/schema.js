@@ -144,11 +144,12 @@ export const SCHEMA = {
      "quiet",
      "danger"
     ],
-    "doc": "One `primary` at most on a screen."
+    "doc": "One `primary` at most on a screen, besides a large icon alone that stands beside it (`size`)."
    },
    "icon": {
     "type": "enum",
     "of": [
+     "audio",
      "back",
      "check",
      "clock",
@@ -158,6 +159,7 @@ export const SCHEMA = {
      "folder",
      "gear",
      "grid",
+     "heart",
      "info",
      "link",
      "list",
@@ -167,7 +169,11 @@ export const SCHEMA = {
      "play",
      "plus",
      "refresh",
+     "repeat",
      "search",
+     "star",
+     "start",
+     "subs",
      "trash",
      "tv",
      "warn"
@@ -176,7 +182,7 @@ export const SCHEMA = {
    },
    "glyph": {
     "type": "glyph",
-    "doc": "The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`."
+    "doc": "The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too."
    },
    "label": {
     "type": "string",
@@ -194,6 +200,26 @@ export const SCHEMA = {
    "submit": {
     "type": "bool",
     "doc": "Sends the form it stands in."
+   },
+   "tip": {
+    "type": "string",
+    "max": 120,
+    "line": true,
+    "doc": "A few words shown under the pointer: what a button with words leaves unsaid (how much is left of what it resumes). A button with an icon alone shows its `label` there unless this says otherwise."
+   },
+   "size": {
+    "type": "enum",
+    "of": [
+     "m",
+     "l"
+    ],
+    "doc": "`l`: an icon alone drawn large (22 px in a 36 px box, as tall as the buttons with words beside it) and with no plate under it, for the one icon of a row of them; with `kind=\"primary\"` it is round and filled as what is left of a resume button beside it (starting over, beside going on). `m` unless said."
+   },
+   "progress": {
+    "type": "number",
+    "min": 0,
+    "max": 1,
+    "doc": "How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0, or on a button of an icon alone."
    }
   },
   "events": {
@@ -324,6 +350,44 @@ export const SCHEMA = {
    "disabled": {
     "type": "bool",
     "doc": "Cannot be changed."
+   },
+   "compact": {
+    "type": "bool",
+    "doc": "A small rounded button as wide as its value (200 px at the most) that unfolds the choices, however few; the label is for screen readers alone. For a choice that stands beside buttons: a film’s sound or subtitles."
+   },
+   "icon": {
+    "type": "enum",
+    "of": [
+     "audio",
+     "back",
+     "check",
+     "clock",
+     "cross",
+     "external",
+     "film",
+     "folder",
+     "gear",
+     "grid",
+     "heart",
+     "info",
+     "link",
+     "list",
+     "next",
+     "people",
+     "pin",
+     "play",
+     "plus",
+     "refresh",
+     "repeat",
+     "search",
+     "star",
+     "start",
+     "subs",
+     "trash",
+     "tv",
+     "warn"
+    ],
+    "doc": "An icon of the player before the value, when `compact`."
    }
   },
   "events": {
@@ -609,7 +673,7 @@ export const SCHEMA = {
      "m",
      "l"
     ],
-    "doc": "`l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said."
+    "doc": "`l`: large rows, a poster 116 px wide (174 high), as on a title's page in the catalog, and larger words, for a list that is the page itself. `m` unless said."
    },
    "numbered": {
     "type": "bool",
@@ -690,13 +754,13 @@ export const SCHEMA = {
     "type": "marks",
     "max": 4,
     "each": 24,
-    "doc": "A few short facts, `{ text, tone }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating). At the start of the second line; in a large list (`size=\"l\"`) a line of their own. What `corner` or `watched` already says is not repeated here."
+    "doc": "A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
    },
    "progress": {
     "type": "number",
     "min": 0,
     "max": 1,
-    "doc": "How much was watched, as a line under the picture (in a list, under the words)."
+    "doc": "How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`."
    },
    "watched": {
     "type": "bool",
@@ -705,11 +769,20 @@ export const SCHEMA = {
    "disabled": {
     "type": "bool",
     "doc": "Cannot be opened."
+   },
+   "prefetch": {
+    "type": "images",
+    "max": 3,
+    "doc": "Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise."
    }
   },
   "events": {
    "press": {
     "doc": "It was pressed, by the pointer or the keyboard.",
+    "fields": {}
+   },
+   "play": {
+    "doc": "Its play button was pressed. Listening for it puts a round see-through button in the middle of the picture (in a shelf or a grid, not in a list); a press anywhere else is still `press`, so the card can open a page and the button play.",
     "fields": {}
    }
   },
@@ -730,19 +803,39 @@ export const SCHEMA = {
     "doc": "A second name, the original one."
    },
    "facts": {
-    "type": "strings",
+    "type": "facts",
     "max": 12,
     "each": 80,
-    "doc": "The year, the length, the genres: one line, divided by dots."
+    "doc": "The year, the length, the genres: one line, divided by dots. A text alone, or a `Mark` as a card’s: `{ text: '7.7', icon: 'star', label: 'Rating' }`, `{ text: '95%', tone: 'ok' }`. A player from before marks leaves them out and shows the texts."
    },
    "text": {
     "type": "string",
     "max": 4000,
-    "doc": "The description. A long one is cut to five lines, with a button to read the rest."
+    "doc": "The description. Its line breaks are kept, and an empty line parts two paragraphs. A long one is cut to five lines, with a button to read the rest."
    },
    "image": {
     "type": "image",
     "doc": "The picture at the left."
+   },
+   "progress": {
+    "type": "number",
+    "min": 0,
+    "max": 1,
+    "doc": "How much was watched, from 0 to 1: a line along the bottom edge of `image`. Nothing without an `image`."
+   },
+   "watched": {
+    "type": "bool",
+    "doc": "A tick over `image`, as a card’s: seen to the end. The line of `progress` is not drawn then."
+   },
+   "actions": {
+    "type": "actions",
+    "max": 5,
+    "each": 80,
+    "doc": "What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page."
+   },
+   "backdrop": {
+    "type": "image",
+    "doc": "A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9."
    },
    "shape": {
     "type": "enum",
@@ -756,13 +849,19 @@ export const SCHEMA = {
    "back": {
     "type": "string",
     "max": 200,
-    "doc": "A way back over the name, with this text; `onback` hears it, from this button and from Escape."
+    "doc": "A way back, with this text: a round button in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape."
    }
   },
   "events": {
    "back": {
     "doc": "The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.",
     "fields": {}
+   },
+   "action": {
+    "doc": "One of `actions` was pressed.",
+    "fields": {
+     "id": "string"
+    }
    }
   },
   "children": "any"
@@ -807,7 +906,7 @@ export const SCHEMA = {
    "text": {
     "type": "string",
     "max": 1000,
-    "doc": "A sentence or two more."
+    "doc": "A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs."
    },
    "kind": {
     "type": "enum",
@@ -821,6 +920,7 @@ export const SCHEMA = {
    "icon": {
     "type": "enum",
     "of": [
+     "audio",
      "back",
      "check",
      "clock",
@@ -830,6 +930,7 @@ export const SCHEMA = {
      "folder",
      "gear",
      "grid",
+     "heart",
      "info",
      "link",
      "list",
@@ -839,7 +940,11 @@ export const SCHEMA = {
      "play",
      "plus",
      "refresh",
+     "repeat",
      "search",
+     "star",
+     "start",
+     "subs",
      "trash",
      "tv",
      "warn"
@@ -862,4 +967,9 @@ export const LIMITS = {
 export const GLYPH = {
  "max": 2048,
  "pattern": "^ *[Mm][0-9 .,+eEMmLlHhVvCcSsQqTtAaZz-]*$"
+};
+export const SHAPES_OF_GLYPH = {
+ "count": 16,
+ "max": 8192,
+ "fill": "^#[0-9a-fA-F]{6}$"
 };

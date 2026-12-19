@@ -8,6 +8,7 @@
  *
  * Pure.
  */
+import { accentOf, iconOf } from './look';
 import { PERMISSIONS, type Manifest, type Permission, type PermissionEntry } from './types';
 import { validGlyph } from './ui/schema';
 
@@ -99,6 +100,8 @@ export function readManifest(raw: unknown, dev = false): Manifest {
   if (media.length && !permissions.some((p) => p.name === 'player.open') && !sections.length && m.settings !== true) fail('mediaHosts go with the permission "player.open", a section or settings');
   // The host's rule (`valid_glyph`), which an `fp-button`'s `glyph` is held to as well.
   const glyph = validGlyph(m.glyph) ? m.glyph : '';
+  const icon = iconOf(m.icon);
+  const accent = accentOf(m.accent);
   const author = line(m.author, 80);
   const description = line(m.description, 300);
   return {
@@ -115,6 +118,8 @@ export function readManifest(raw: unknown, dev = false): Manifest {
     ...(sections.length ? { sections } : {}),
     ...(m.settings === true ? { settings: true } : {}),
     ...(glyph ? { glyph } : {}),
+    ...(icon ? { icon } : {}),
+    ...(accent ? { accent } : {}),
   };
 }
 

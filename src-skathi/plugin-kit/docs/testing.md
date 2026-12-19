@@ -95,6 +95,7 @@ the network may take longer: wait for its result with `until`.
 | `press(node)` | Pressed a button or a card. A button with `submit` sends its form, with the values of the named fields in it. A disabled or a busy one throws. |
 | `type(node, text)` | Typed into an `fp-input`. |
 | `choose(node, value)` | Chose in an `fp-select` or `fp-tabs`; a value that is not among the choices throws. |
+| `action(node, id)` | Pressed one of the `actions` of an `fp-detail`; one that is not there, disabled or busy throws. |
 | `toggle(node, checked)` | Turned an `fp-switch` on or off. |
 | `submit(node)` | Sent a form, or pressed Enter in a field. |
 | `fire(node, event, fields)` | Anything else: `fire('grid', 'end')` for the next page, `fire('detail', 'back')`. |

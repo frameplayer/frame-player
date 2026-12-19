@@ -1,6 +1,6 @@
 {
   "name": "create-frameplayer-plugin",
-  "version": "0.1.0-beta.4",
+  "version": "0.1.0-beta.9",
   "description": "Start a plugin for Frame Player 2: bun create frameplayer-plugin my-plugin",
   "keywords": [
     "frame-player",
@@ -27,7 +27,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@frameplayer/plugin": "0.1.0-beta.4"
+    "@frameplayer/plugin": "0.1.0-beta.9"
   },
   "publishConfig": {
     "access": "public"

@@ -20,17 +20,27 @@
 
   let el = $state<HTMLElement | undefined>();
   let view = $state(0);
+  /// The stretch of the page in view, from the shelf's own top.
+  let upright = $state.raw({ from: 0, to: 0 });
   let x = $state(0);
   let held = $state.raw<UiNode | null>(null);
 
   $effect(() => {
     void surface.place;
-    if (el) return watchView(el, (seen) => (view = Math.floor(seen.width)));
+    if (el)
+      return watchView(el, (seen) => {
+        view = Math.floor(seen.width);
+        upright = { from: seen.from, to: seen.to };
+      });
   });
 
   const ghosts = $derived(p.busy ? (cards.length ? 2 : Math.ceil(view / cells.stepX)) : 0);
   const length = $derived(railLength(cards.length + ghosts, cells.width, GAP, { left: 0, right: 0 }));
   const span = $derived(inView(cells.stepX, cells.width, 1, cards.length + ghosts, { from: x, to: x + view }, 2));
+  /// The cards seen: in the rail's own view, and the rail in the page's (under its head, `.shelf-head`: 34 + 8).
+  const HEAD = 42;
+  const rowSeen = $derived(upright.to > HEAD && upright.from < HEAD + cells.height);
+  const sight = $derived(rowSeen ? inView(cells.stepX, cells.width, 1, cards.length, { from: x, to: x + view }, 0) : ([0, 0] as const));
   const from = $derived(span[0]);
   const to = $derived(span[1]);
   const at = $derived(held?.live ? cards.indexOf(held) : -1);
@@ -101,7 +111,7 @@
         onfocusout={() => (held = null)}
       >
         {#each shown as { card, i } (card.id)}
-          <Card node={card} {surface} {cells} index={i} x={i * cells.stepX} y={0} />
+          <Card node={card} {surface} {cells} index={i} x={i * cells.stepX} y={0} sight={i >= sight[0] && i < sight[1]} />
         {/each}
         {#each { length: Math.max(0, to - Math.max(from, cards.length)) } as _, g (g)}
           {@const i = Math.max(from, cards.length) + g}

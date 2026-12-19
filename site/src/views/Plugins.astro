@@ -20,7 +20,8 @@ import CodeSample from '../components/plugins/CodeSample.astro'
 import T from '../i18n/T.astro'
 import { fill, html, useLocale } from '../i18n/index.ts'
 import { checkV2MockStrings } from '../i18n/app-v2.ts'
-import { CATEGORIES, COMPLAINTS, KIT, LISTING, LIST_ISSUE, UNOFFICIAL, aboutOf, authorOf, listedPlugins, nameOf } from '../plugins.ts'
+import { CATEGORIES, COMPLAINTS, KIT, LISTING, LIST_ISSUE, UNOFFICIAL, aboutOf, authorOf, iconPath, listedPlugins, nameOf } from '../plugins.ts'
+import { tileStyle } from '../plugin-accent.ts'
 import '../styles/v2-frame.css'
 import '../styles/v2.css'
 import '../styles/plugins.css'
@@ -85,7 +86,7 @@ const schema = [
               return (
                 <li data-category={p.category}>
                   <a class="pc-card" href={href(`/plugins/${id}`)}>
-                    <span class="pc-tile"><CategoryGlyph of={p.category} own={p.glyph} /></span>
+                    <span class="pc-tile" style={tileStyle(p.accent)}><CategoryGlyph of={p.category} own={p.glyph} icon={iconPath(p)} /></span>
                     <h3 lang={name.lang}>{name.text}</h3>
                     <p lang={about.lang}>{about.text}</p>
                     <span class="pc-meta"><span>{s.category[p.category]}</span><span>{fill(s.by, { author: authorOf(p) })}</span></span>

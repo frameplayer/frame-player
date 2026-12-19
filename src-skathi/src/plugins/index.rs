@@ -16,6 +16,7 @@
 //! place. A floor set by a key this build no longer trusts does not bind ([`Floor::binding`]): a leaked
 //! key's huge sequence goes with the key.
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -26,6 +27,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::failure::{Failure, Kind};
+use super::manifest::valid_accent;
 use crate::update::parse_keys;
 
 /// Where the player reads the index. `FPUI_PLUGIN_INDEX_URL` replaces it (a test of a signed index of
@@ -56,7 +58,7 @@ const FLOOR_WAIT: Duration = Duration::from_secs(5);
 /// commit); a field this player does not know is ignored.
 ///
 /// What the first question of a `?catalog=` link shows comes from here and nothing else: the words are
-/// the package's own (the catalog's check holds the entry to them), the picture the site's.
+/// the package's own (the catalog's check holds the entry to them), the pictures the site's.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Entry {
     pub id: String,
@@ -88,13 +90,19 @@ pub struct Entry {
     #[serde(default, rename = "mediaHosts")]
     pub media_hosts: Vec<String>,
     #[serde(default)]
-    pub avatar: Option<Avatar>,
+    pub avatar: Option<Picture>,
+    /// The package's own icon, as a file beside the index.
+    #[serde(default)]
+    pub icon: Option<Picture>,
+    /// The package's own colour, `#rrggbb`.
+    #[serde(default)]
+    pub accent: Option<String>,
 }
 
-/// The author's picture beside the index: its place relative to the index's address and the hash of
+/// A picture beside the index: its place relative to the index's address and the hash of
 /// its bytes, so the signature covers it too.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Avatar {
+pub struct Picture {
     pub path: String,
     pub hash: String,
 }
@@ -357,20 +365,17 @@ pub async fn entry(id: &str) -> Result<Option<Entry>, Failure> {
 }
 
 /// The first question of a `?catalog=<id>` link: what the signed index says of the plugin, and its
-/// author's picture from beside the index when it has the index's hash. Nothing is asked of the
+/// icon and its author's picture from beside the index when they have the index's hashes. Nothing is asked of the
 /// plugin's author or of anybody but the site before the viewer presses.
 pub async fn card(id: &str) -> Result<Value, Failure> {
     // One deadline for the card, the viewer waiting on a question that is not up yet: the index and its
-    // signature, then the picture in whatever time is left, and without it when there is none.
+    // signature, then both pictures at once in whatever time is left, and without one that is late.
     let deadline = tokio::time::Instant::now() + CARD_TIME;
     let late = || Failure::new(Kind::CatalogUnavailable, "the plugin catalog took too long to answer");
     let Some(entry) = tokio::time::timeout_at(deadline, entry(id)).await.map_err(|_| late())?? else {
         return Err(not_listed(id));
     };
-    let avatar = match &entry.avatar {
-        Some(a) => tokio::time::timeout_at(deadline, avatar(a)).await.ok().and_then(Result::ok),
-        None => None,
-    };
+    let (icon, avatar) = tokio::join!(in_time(deadline, entry.icon.as_ref().map(icon)), in_time(deadline, entry.avatar.as_ref().map(avatar)));
     Ok(json!({
         "id": entry.id,
         "version": entry.version,
@@ -382,6 +387,8 @@ pub async fn card(id: &str) -> Result<Value, Failure> {
         "description": entry.description,
         "author": entry.author,
         "glyph": entry.glyph,
+        "icon": icon,
+        "accent": entry.accent.filter(|a| valid_accent(a)).map(|a| a.to_ascii_lowercase()),
         "category": entry.category,
         "hosts": entry.hosts,
         "userHosts": entry.user_hosts,
@@ -390,17 +397,32 @@ pub async fn card(id: &str) -> Result<Value, Failure> {
     }))
 }
 
-/// The picture at `path` beside the index, as `{mime, data}` (base64), if it has `hash` and is a PNG or
-/// a WebP of at most [`MAX_AVATAR`].
-async fn avatar(a: &Avatar) -> Result<Value, String> {
-    let index = Url::parse(&index_url()).map_err(|e| e.to_string())?;
-    let url = beside(&index, &a.path)?;
-    let bytes = super::fetch::get_within(&url, MAX_AVATAR, on_the_site).await.map_err(|f| f.detail)?;
-    avatar_of(&bytes, &a.hash)
+/// A picture of the card, if it has one and it came before the deadline: the card is shown without one.
+async fn in_time(deadline: tokio::time::Instant, picture: Option<impl Future<Output = Result<Value, String>>>) -> Option<Value> {
+    tokio::time::timeout_at(deadline, picture?).await.ok()?.ok()
 }
 
-/// What is asked before the viewer presses (the index, its signature, the author's picture, whose path
-/// is the plugin's owner's) reaches the catalog's own site and nobody else: a redirect to any other
+/// The author's picture, as `{mime, data}` (base64), if it has `hash` and is a PNG or
+/// a WebP of at most [`MAX_AVATAR`].
+async fn avatar(a: &Picture) -> Result<Value, String> {
+    avatar_of(&fetched(a, MAX_AVATAR).await?, &a.hash)
+}
+
+/// The package's icon, as `{mime, data}` (base64), if it has `hash` and is what a package may carry
+/// (`icon.rs`).
+async fn icon(a: &Picture) -> Result<Value, String> {
+    icon_of(&fetched(a, super::icon::MAX_ICON as u64).await?, &a.hash)
+}
+
+/// The bytes at `path` beside the index.
+async fn fetched(a: &Picture, max: u64) -> Result<Vec<u8>, String> {
+    let index = Url::parse(&index_url()).map_err(|e| e.to_string())?;
+    let url = beside(&index, &a.path)?;
+    super::fetch::get_within(&url, max, on_the_site).await.map_err(|f| f.detail)
+}
+
+/// What is asked before the viewer presses (the index, its signature, the plugin's icon and its author's
+/// picture, whose paths name the plugin and its owner) reaches the catalog's own site and nobody else: a redirect to any other
 /// origin is refused before it is followed.
 fn on_the_site(url: &Url) -> Result<(), Failure> {
     super::fetch::checked_address(url)?;
@@ -413,7 +435,7 @@ fn within(site: &Url, url: &Url) -> Result<(), Failure> {
         return Ok(());
     }
     let host = url.host_str().unwrap_or_default().to_string();
-    Err(Failure::new(Kind::BadRedirect { host: host.clone() }, format!("the author's picture would go to {host}, away from the catalog's site")))
+    Err(Failure::new(Kind::BadRedirect { host: host.clone() }, format!("a request to the catalog would go to {host}, away from the catalog's site")))
 }
 
 /// `path` under the index's own folder, never anywhere else.
@@ -429,12 +451,28 @@ fn beside(index: &Url, path: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn avatar_of(bytes: &[u8], hash: &str) -> Result<Value, String> {
+/// Whether `bytes` have `hash`, `sha256:<hex>`.
+fn named(bytes: &[u8], hash: &str) -> Result<(), String> {
     let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
     let hex: String = digest.as_ref().iter().map(|b| format!("{b:02x}")).collect();
     if hash != format!("sha256:{hex}") {
         return Err("the picture is not the one the index names".into());
     }
+    Ok(())
+}
+
+fn picture(mime: &str, bytes: &[u8]) -> Value {
+    json!({ "mime": mime, "data": base64::engine::general_purpose::STANDARD.encode(bytes) })
+}
+
+fn icon_of(bytes: &[u8], hash: &str) -> Result<Value, String> {
+    named(bytes, hash)?;
+    super::icon::check_png(bytes)?;
+    Ok(picture("image/png", bytes))
+}
+
+fn avatar_of(bytes: &[u8], hash: &str) -> Result<Value, String> {
+    named(bytes, hash)?;
     let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
@@ -442,7 +480,7 @@ fn avatar_of(bytes: &[u8], hash: &str) -> Result<Value, String> {
     } else {
         return Err("the picture is not a PNG or a WebP".into());
     };
-    Ok(json!({ "mime": mime, "data": base64::engine::general_purpose::STANDARD.encode(bytes) }))
+    Ok(picture(mime, bytes))
 }
 
 #[cfg(test)]
@@ -511,13 +549,18 @@ mod tests {
         assert!(avatar_of(png, &hash(b"other")).is_err());
         let svg = b"<svg xmlns='http://www.w3.org/2000/svg'/>";
         assert!(avatar_of(svg, &hash(svg)).is_err(), "only PNG and WebP");
+        // The plugin's icon: by its hash too, and no picture a package could not carry.
+        let icon = super::super::icon::tests::png(128, 128);
+        assert_eq!(icon_of(&icon, &hash(&icon)).unwrap()["mime"], "image/png");
+        assert!(icon_of(&icon, &hash(png)).is_err());
+        assert!(icon_of(png, &hash(png)).is_err(), "a PNG an avatar may be and an icon may not");
     }
 
     #[test]
     fn an_entry_without_the_cards_words_is_still_an_entry() {
         let old = r#"{"id":"org.example.a","version":"1.0.0","package":"https://github.com/e/a/releases/download/v1/a.fpplugin","size":1,"hash":"sha256:00"}"#;
         let entry: Entry = serde_json::from_str(old).unwrap();
-        assert!(entry.names.is_empty() && entry.avatar.is_none() && !entry.user_hosts);
+        assert!(entry.names.is_empty() && entry.avatar.is_none() && entry.icon.is_none() && entry.accent.is_none() && !entry.user_hosts);
     }
 
     #[test]
@@ -599,6 +642,15 @@ mod tests {
         assert_eq!(taken.map(|i| i.sequence).map_err(|f| f.kind), Err(Kind::CatalogUnverified));
         assert_eq!(seen_at(&file).map(|f| f.sequence), Ok(9), "the floor never goes down");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_picture_that_fails_or_is_late_leaves_the_card_without_it_and_the_other_alone() {
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(30);
+        let (late, came) = tokio::join!(in_time(deadline, Some(std::future::pending())), in_time(deadline, Some(async { Ok(json!(1)) })));
+        assert_eq!((late, came), (None, Some(json!(1))));
+        assert_eq!(in_time(deadline, Some(async { Err("no such file".into()) })).await, None);
+        assert_eq!(in_time(deadline, None::<std::future::Ready<Result<Value, String>>>).await, None);
     }
 
     #[test]

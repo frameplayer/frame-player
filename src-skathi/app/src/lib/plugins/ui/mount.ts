@@ -4,15 +4,15 @@ import { Surface, type SurfaceOptions } from './surface.svelte';
 import SurfaceView from './SurfaceView.svelte';
 import type { Dropped } from './tree.svelte';
 
-export type { SurfaceEvent, SurfaceOptions } from './surface.svelte';
+export type { PageSeen, SurfaceEvent, SurfaceOptions } from './surface.svelte';
 
 export interface MountedSurface {
   /** A batch as it came from the isolate, whatever it is: nothing thrown here is the plugin's doing. */
   apply(buffer: unknown): void;
   /** Its element stands in another box than it did. */
   moved(): void;
-  /** Escape: the way back of the page on screen. False when it has none, or did not react to the last one. */
-  back(): boolean;
+  /** Escape, or the head's button (`pressed`): the way back of the page on screen. False when it has none, or did not react to the last Escape. */
+  back(pressed?: boolean): boolean;
   destroy(): void;
   /** What the plugin sent that this player does not draw, for its log. */
   readonly dropped: Dropped;
@@ -25,7 +25,7 @@ export function mountSurface(target: HTMLElement, id: number, options: SurfaceOp
   return {
     apply: (buffer) => surface.apply(buffer),
     moved: () => surface.moved(),
-    back: () => surface.back(),
+    back: (pressed) => surface.back(pressed),
     destroy() {
       surface.end();
       void unmount(view);

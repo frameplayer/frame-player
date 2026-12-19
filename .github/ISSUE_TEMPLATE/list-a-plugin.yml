@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        The catalog lists plugins whose viewers are entitled to what they play: their own server, a service's official API, public-domain or openly licensed works, or a tool that plays nothing by itself. What may and may not be listed is in [plugins/README.md](https://github.com/frameplayer/frame-player/blob/v2/plugins/README.md).
+        The catalog lists plugins whose viewers are entitled to what they play: their own server, a service's official API, public-domain or openly licensed works, or a tool that plays nothing by itself. What may and may not be listed is in [plugins/README.md](https://github.com/frameplayer/frame-player/blob/main/plugins/README.md).
 
         A maintainer reads this and adds `plugin-approved` if the source fits. Then you open a pull request that adds `plugins/<id>.json` and says `Listing: #<this issue>` on a line of its own.
   - type: input
@@ -68,4 +68,6 @@ body:
         - label: The repository has the plugin's readable source, and its releases are made with `fp-plugin pack` from a tagged commit.
           required: true
         - label: The plugin does not get past a paywall, a sign-in, a region lock or any technical protection, and does not find or index copies the viewer has no right to.
+          required: true
+        - label: Its icon, if it has one, is my own drawing, or a mark that is mine or whose published terms allow this use (plugins/README.md, "Whose logo it is").
           required: true

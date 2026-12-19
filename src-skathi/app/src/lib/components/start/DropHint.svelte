@@ -7,7 +7,7 @@
 
 <div class="drop">
   <div class="drop-frame">
-    <span class="drop-mark"><Glyph name="play" size={32} /></span>
+    <span class="drop-mark"><Glyph name="play" size={26} /></span>
     <span class="drop-title">{t('start.drop_title')}</span>
     <span class="drop-text">{t('start.drop_text')}</span>
   </div>
@@ -40,6 +40,8 @@
     place-items: center;
     width: 72px;
     height: 72px;
+    /* A triangle's weight is at its left. */
+    padding-left: 3px;
     margin-bottom: 18px;
     border-radius: 50%;
     background: var(--accent);

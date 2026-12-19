@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { build, BuildError, pack, writeBuild } from './build.mjs';
 import { create } from './create.mjs';
 import { devLinkDir, removeDevLink, writeDevLink } from './dev-link.mjs';
+import { iconPath } from './icon.mjs';
 import { trace } from './trace.mjs';
 
 const KIT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -15,8 +16,9 @@ const USAGE = `fp-plugin <command> [folder]
 
   create     a new plugin, asked about in the terminal: the files, and the kit installed (bun create @frameplayer/plugin does the same)
   build      builds the plugin into <folder>/dist/plugin, which the player can be pointed at
-  dev        the same, and again at every change; hosts like localhost are allowed. A player with
-             developer mode on (Settings → Plugins) runs it and loads each build by itself
+  dev        builds a copy named "… (Dev)", with the id <id>.dev, into <folder>/dist/dev, and again at
+             every change; hosts like localhost are allowed. A player with developer mode on
+             (Settings → Plugins) runs it beside the installed plugin and loads each build by itself
   check      checks the types of the plugin's code and components
   validate   says what is wrong and writes nothing
   trace      reads an error from the player's log on its input and says it in your own files
@@ -27,6 +29,7 @@ const USAGE = `fp-plugin <command> [folder]
   --out <path>   where to write instead: a folder, or for pack the folder the file goes to
   --minify       a smaller main.js that nobody can read
   --dev          allow localhost and http:// hosts (build and validate; dev has it by itself)
+  --same-id      dev only: build under the plugin's own id and name, into <folder>/dist/plugin
   --no-link      dev only: do not offer the build to the player's developer mode
 
 \`fp-plugin <command> --help\` for create and catalog.
@@ -84,7 +87,7 @@ if (Object.hasOwn(OTHER, first)) {
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: 'string' }, minify: { type: 'boolean' }, dev: { type: 'boolean' }, 'no-link': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+  options: { out: { type: 'string' }, minify: { type: 'boolean' }, dev: { type: 'boolean' }, 'no-link': { type: 'boolean' }, 'same-id': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
 });
 const [command, folder = '.'] = positionals;
 if (values.help || !['build', 'dev', 'validate', 'pack', 'trace'].includes(command)) {
@@ -101,12 +104,14 @@ function problems(error) {
 }
 
 async function once(dev) {
-  const built = await build(dir, { dev, minify: values.minify });
+  const built = await build(dir, { dev, minify: values.minify, copy: COPY });
   for (const warning of built.warnings) console.error(`warning: ${warning}`);
   return built;
 }
 
-const outFolder = () => (values.out ? resolve(values.out) : join(dir, 'dist', 'plugin'));
+/** `dev`'s copy has a folder of its own: a `build` there would leave the player another plugin than the one it runs. */
+const COPY = command === 'dev' && !values['same-id'];
+const outFolder = (copy = COPY) => (values.out ? resolve(values.out) : join(dir, 'dist', copy ? 'dev' : 'plugin'));
 const within = (folder, path) => path === folder || path.startsWith(folder + sep);
 
 async function intoFolder(dev) {
@@ -120,7 +125,9 @@ async function intoFolder(dev) {
 
 try {
   if (command === 'trace') {
-    const map = join(outFolder(), 'main.js.map');
+    // Of the last build, whichever command made it.
+    const time = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    const [map] = [false, true].map((copy) => join(outFolder(copy), 'main.js.map')).sort((a, b) => time(b) - time(a));
     if (!existsSync(map)) throw new BuildError([`there is no ${here(map)}: build the plugin first, from the sources the error came from`]);
     process.stdout.write(trace(readFileSync(0, 'utf8'), readFileSync(map, 'utf8')));
   } else if (command === 'validate') {
@@ -144,6 +151,7 @@ try {
       // An editor writes a file in several steps: after the last of them.
       timer = setTimeout(() => (running = running.then(make)), 60);
     };
+    const SOURCES = ['src', 'locales'];
     const folders = new Map();
     const follow = (name) => {
       folders.get(name)?.close();
@@ -155,6 +163,29 @@ try {
         if (!file || !within(out, join(dir, name, file))) again();
       });
       folders.set(name, watcher.on('error', () => {}));
+    };
+    // What stands in the plugin's folder that the icon is, or is in.
+    let picture = null;
+    const followIcon = () => {
+      let name = null;
+      try {
+        name = iconPath(JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8')).icon)?.[0] ?? null;
+      } catch {
+        // The build says what is wrong with plugin.json; until it reads again the picture is the last one's.
+        return;
+      }
+      if (name === picture) return;
+      if (picture && !SOURCES.includes(picture)) {
+        folders.get(picture)?.close();
+        folders.delete(picture);
+      }
+      picture = name;
+      if (picture && !SOURCES.includes(picture)) followFolder(picture);
+    };
+    // A picture in the plugin's folder itself is heard of by the watch on that.
+    const followFolder = (name) => {
+      // Never through a link, which the build refuses and which may lead round in a circle.
+      if (lstatSync(join(dir, name), { throwIfNoEntry: false })?.isDirectory()) follow(name);
     };
     // What the code imports from elsewhere, and the folders it is in.
     let used = new Set();
@@ -190,6 +221,7 @@ try {
     process.on('exit', unlink);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
     const make = async () => {
+      followIcon();
       let broken = [];
       const built = await intoFolder(true).catch((error) => {
         broken = error?.files ?? [];
@@ -207,11 +239,12 @@ try {
     // Before the first build, and before it is said: what was saved ahead of a watch is not heard of.
     // The plugin's folder itself, for what is made or replaced in it: a watch on a file ends with that file.
     watch(dir, (_, name) => {
-      if (name === 'src' || name === 'locales') follow(name);
+      if (SOURCES.includes(name)) follow(name);
+      else if (name !== null && name === picture) followFolder(name);
       else if (name !== 'plugin.json') return;
       again();
     });
-    for (const name of ['src', 'locales']) follow(name);
+    for (const name of SOURCES) follow(name);
     await (running = make());
     console.log('watching for changes');
   }

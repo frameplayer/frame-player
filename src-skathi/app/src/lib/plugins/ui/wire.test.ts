@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import form from './recorded/form.json';
 import library from './recorded/library.json';
-import { LIMITS } from './schema';
+import { GLYPH, LIMITS } from './schema';
 import { UiTree, type UiNode } from './tree.svelte';
 import { OP, readBatch, ROOT_ID, VALUE, WIRE_MAGIC, WIRE_VERSION, WireError } from './wire';
 
@@ -137,6 +137,24 @@ describe('a hostile stream', () => {
     });
   }
 
+  it('the path data of a drawing in shapes counts as text, as far in as it stands', () => {
+    const glyph = [{ d: 'M0 0h9', fill: '#fa320a' }, { d: 'M1 1h9' }];
+    const s = tree();
+    for (const [i, [tag, prop, value, units]] of ([
+      ['fp-button', 'glyph', glyph, 19],
+      ['fp-card', 'marks', [{ text: '95%', glyph }], 22],
+      ['fp-detail', 'facts', ['1963', { text: '95%', glyph }], 26],
+      ['fp-detail', 'actions', [{ id: 'a', label: 'b', glyph }], 21],
+    ] as const).entries()) {
+      const id = 2 + i;
+      s.element(id, tag, ROOT_ID, 0);
+      s.prop(id, prop, value);
+      expect(s.node(id)!.units).toBe(units);
+      s.unprop(id, prop);
+      expect(s.node(id)!.units).toBe(0);
+    }
+  });
+
   it('more text than a surface may hold stops it, wherever it stands, and what goes makes room', () => {
     const long = 'x'.repeat(LIMITS.stringUnits);
     const full = LIMITS.textUnits / LIMITS.stringUnits;
@@ -149,7 +167,7 @@ describe('a hostile stream', () => {
     t.text(1000, long, 2, 0);
     expect(() => t.text(1001, 'x', 2, 0)).toThrow(WireError);
 
-    for (const [tag, prop, value] of [['fp-detail', 'text', long], ['fp-input', 'value', long], ['fp-select', 'choices', [{ value: 'a', label: 'b'.repeat(99) }]]] as const) {
+    for (const [tag, prop, value] of [['fp-detail', 'text', long], ['fp-card', 'marks', [{ text: '7', glyph: `M${'0'.repeat(GLYPH.max - 1)}`, label: 'IMDb' }]], ['fp-input', 'value', long], ['fp-select', 'choices', [{ value: 'a', label: 'b'.repeat(99) }]]] as const) {
       const s = tree();
       let id = 1;
       const fill = () => {
@@ -159,7 +177,7 @@ describe('a hostile stream', () => {
       };
       fill();
       const one = s.node(2)!.units;
-      expect(one).toBe(tag === 'fp-select' ? 100 : tag === 'fp-detail' ? 4000 : 4096);
+      expect(one).toBe(tag === 'fp-select' ? 100 : tag === 'fp-detail' ? 4000 : tag === 'fp-card' ? 1 + GLYPH.max + 4 : 4096);
       expect(s.node(4)!.units).toBe(0);
       s.remove(2);
       s.remove(3);

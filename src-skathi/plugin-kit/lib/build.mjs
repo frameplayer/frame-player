@@ -1,12 +1,14 @@
 // From a plugin's folder to its package's files: `plugin.json`, `main.js` (one ES module with the
 // plugin, Svelte and the kit in it) and `locales/`.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import remapping from '@jridgewell/remapping';
 import * as esbuild from 'esbuild';
 import { compile, compileModule, parse } from 'svelte/compiler';
+import { devCopy } from './dev-copy.mjs';
+import { accentOf, iconPath, readIcon } from './icon.mjs';
 import { checkManifest, readLocales } from './manifest.mjs';
 import { checkSvelte, EXPLAINED, textKeys } from './check-svelte.mjs';
 import { zip } from './zip.mjs';
@@ -192,6 +194,8 @@ function line(m) {
   return `${at}${m.text}`;
 }
 
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 function readManifest(dir, dev) {
   const file = join(dir, 'plugin.json');
   if (!existsSync(file)) throw new BuildError([`there is no plugin.json in ${dir}`]);
@@ -202,6 +206,15 @@ function readManifest(dir, dev) {
     throw new BuildError([`plugin.json: ${error.message}`]);
   }
   const { errors, warnings } = checkManifest(manifest, { dev });
+  if (isObject(manifest)) {
+    // Into plugin.json itself: an older player hashes only the three kinds of file, and would refuse a fourth.
+    if (iconPath(manifest.icon)) {
+      const { data, problem } = readIcon(dir, manifest.icon);
+      if (problem) errors.push(problem);
+      else manifest.icon = data;
+    }
+    if (accentOf(manifest.accent)) manifest.accent = accentOf(manifest.accent);
+  }
   const texts = readLocales(dir);
   for (const ask of Array.isArray(manifest?.permissions) ? manifest.permissions : []) {
     if (ask?.reason && !Object.hasOwn(texts.locales.en ?? {}, ask.reason)) errors.push(`the reason of "${ask.name}" is the key "${ask.reason}", which locales/en.json does not have`);
@@ -213,11 +226,17 @@ function readManifest(dir, dev) {
  * Builds the plugin in `dir`: `{ manifest, files, map, warnings, inputs }`, `files` being the package's, in
  * memory, and `inputs` the author's own that are in the script.
  * Throws a `BuildError` with everything that is wrong. `dev`: hosts that only a folder may name (`localhost`).
+ * `copy`: under an id and a name of its own (`dev-copy.mjs`).
  */
-export async function build(dir, { dev = false, minify = false } = {}) {
-  dir = resolve(dir);
-  const { manifest, locales, errors, warnings } = readManifest(dir, dev);
+export async function build(dir, { dev = false, minify = false, copy = false } = {}) {
+  const asked = resolve(dir);
+  // As esbuild names what it reads, whatever link the folder was reached through: `notices` looks beside those
+  // names. The caller hears of its files by the way it came.
+  dir = existsSync(asked) ? realpathSync(asked) : asked;
+  const named = (file) => (file.startsWith(dir + sep) ? asked + file.slice(dir.length) : file);
+  const { errors, warnings, ...read } = readManifest(dir, dev);
   if (errors.length) throw new BuildError(errors);
+  const { manifest, locales } = copy ? devCopy(read.manifest, read.locales) : read;
   const entry = entryOf(dir, manifest);
   if (entry.problems.length) throw new BuildError(entry.problems);
   const seen = { sources: [] };
@@ -247,7 +266,7 @@ export async function build(dir, { dev = false, minify = false } = {}) {
     });
   } catch (error) {
     if (!error.errors) throw error;
-    const files = error.errors.map((e) => e.location?.file).filter(Boolean).map((file) => resolve(dir, file));
+    const files = error.errors.map((e) => e.location?.file).filter(Boolean).map((file) => named(resolve(dir, file)));
     throw new BuildError([...new Set(error.errors.map(line))], [...new Set(files)]);
   }
   warnings.push(...result.warnings.map(line));
@@ -261,7 +280,7 @@ export async function build(dir, { dev = false, minify = false } = {}) {
 
   const used = new Set(seen.sources.flatMap((s) => [...textKeys(s)]));
   for (const key of used) {
-    if (Object.keys(locales).length && !Object.hasOwn(locales.en ?? {}, key)) throw new BuildError([`t('${key}') is in the code and not in locales/en.json`]);
+    if (Object.keys(read.locales).length && !Object.hasOwn(read.locales.en ?? {}, key)) throw new BuildError([`t('${key}') is in the code and not in locales/en.json`]);
   }
   for (const [name, call] of [['storage', /\bstorage\s*\.\s*(get|set|remove|all)\b/], ['secrets', /\bsecrets\s*\.\s*(get|set|remove)\b/], ['player.open', /\bplayer\s*\.\s*(open|capabilities)\b/], ['toast', /\btoast\s*\(/], ['net', /\bfetch\s*\(/]]) {
     if (seen.sources.some((s) => call.test(s)) && !manifest.permissions.some((p) => p.name === name)) warnings.push(`the code seems to use "${name}", which plugin.json does not ask for`);
@@ -273,7 +292,7 @@ export async function build(dir, { dev = false, minify = false } = {}) {
     return length > max * 1024 ? [`${name} is ${Math.ceil(length / 1024)} KiB, and the player takes ${max}`] : [];
   });
   if (over.length) throw new BuildError(over);
-  const own = [...inputs].map((i) => resolve(dir, i)).filter((i) => existsSync(i) && !i.startsWith(KIT + sep + 'guest') && !i.includes(`${sep}node_modules${sep}`));
+  const own = [...inputs].map((i) => resolve(dir, i)).filter((i) => existsSync(i) && !i.startsWith(KIT + sep + 'guest') && !i.includes(`${sep}node_modules${sep}`)).map(named);
   return { manifest, files, map: Buffer.from(map.contents), warnings, inputs: own };
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   /// A plugin's picture in a box whose size is known before it arrives, and what stands there without it.
   /// `src` is where the page loads it from (`Surface.pictureAt`), not the plugin's word for it.
+  import { loading } from './ahead-pictures';
   import { Glyph, type GlyphName } from './glyph';
 
   interface Props {
@@ -24,7 +25,15 @@
 
 <span class="pic" style="width: {px(width)}; {height === undefined ? `aspect-ratio: ${ratio}` : `height: ${height}px`}">
   {#if shown}
-    <img src={shown} {alt} draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (failed = shown)} />
+    <img
+      src={shown}
+      {alt}
+      draggable="false"
+      decoding="async"
+      referrerpolicy="no-referrer"
+      onerror={() => (failed = shown)}
+      {@attach loading(shown)}
+    />
   {:else if name}
     <span class="pic-name">{name}</span>
   {:else}

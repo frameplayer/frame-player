@@ -32,9 +32,11 @@ export const LIMITS = {
 
 /** The player's line icons a plugin may name. */
 export const ICONS = [
-  'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'info', 'link', 'list',
-  'next', 'people', 'pin', 'play', 'plus', 'refresh', 'search', 'trash', 'tv', 'warn',
+  'audio', 'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'heart', 'info', 'link', 'list',
+  'next', 'people', 'pin', 'play', 'plus', 'refresh', 'repeat', 'search', 'star', 'start', 'subs', 'trash', 'tv', 'warn',
 ] as const;
+
+export type Icon = (typeof ICONS)[number];
 
 /** How a picture is cut: 2:3, 16:9, 1:1. */
 export const SHAPES = ['poster', 'wide', 'square'] as const;
@@ -56,15 +58,73 @@ const GLYPH_RE = new RegExp(GLYPH.pattern);
 
 export const validGlyph = (d: unknown): d is string => typeof d === 'string' && d.length <= GLYPH.max && GLYPH_RE.test(d);
 
+/**
+ * A drawing in colours of its own (a rating service's mark): filled shapes in the same box, the first at the back.
+ * Path data and six digits of a colour are all there is to it, so it is nothing but shapes in the player's box:
+ * an SVG as it is could carry styles, scripts and addresses. `max` is of all its path data together.
+ */
+export const SHAPES_OF_GLYPH = { count: 16, max: 8192, fill: '^#[0-9a-fA-F]{6}$' } as const;
+const FILL_RE = new RegExp(SHAPES_OF_GLYPH.fill);
+
+export interface GlyphShape {
+  d: string;
+  /// `#rrggbb`; without one the colour of the text beside it.
+  fill?: string;
+}
+
+/** A plugin's own drawing: one line, in the colour of the text beside it, or filled shapes. */
+export type Drawing = string | readonly GlyphShape[];
+
+/** A drawing as the player draws it, or `null`. One shape that is wrong spoils it whole: half a mark is another mark. */
+export function readDrawing(value: unknown): Drawing | null {
+  if (validGlyph(value)) return value;
+  if (!Array.isArray(value) || !value.length || value.length > SHAPES_OF_GLYPH.count) return null;
+  const shapes: GlyphShape[] = [];
+  let length = 0;
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) return null;
+    const { d, fill } = entry as Record<string, unknown>;
+    if (typeof d !== 'string' || (length += d.length) > SHAPES_OF_GLYPH.max || !GLYPH_RE.test(d)) return null;
+    if (fill === undefined || fill === null) shapes.push({ d });
+    else if (typeof fill === 'string' && FILL_RE.test(fill)) shapes.push({ d, fill });
+    else return null;
+  }
+  return shapes;
+}
+
 export interface Choice {
   value: string;
   label: string;
 }
 
-/** A short fact on a card: a rating, a year, a mark of quality. */
+/** A short fact on a card or a title's page: a rating, a year, a mark of quality. */
 export interface Mark {
   text: string;
-  tone: Tone;
+  /// Missing when the plugin gave none this player knows: an ordinary fact, whose `star` is yellow.
+  tone?: Tone;
+  /// An icon of the player before the text, in its colour. `glyph` stands in its place.
+  icon?: Icon;
+  /// A drawing of the plugin's before the text, as a button's: whose rating it is, said by a mark.
+  glyph?: Drawing;
+  /// The drawing is 36 by 24 rather than 24 by 24, as tall and half as wide again: a mark wider than high (a plaque).
+  wide?: boolean;
+  /// What the drawing stands for, in words, for a screen reader ("IMDb"): the text alone is read without it.
+  label?: string;
+}
+
+/** What is known of a title, in a line: words alone, or a mark. */
+export type Fact = string | Mark;
+
+/** A secondary action of a title, an icon button: watched, a favourite, a list. */
+export interface Action {
+  id: string;
+  label: string;
+  icon?: Icon;
+  glyph?: Drawing;
+  /// Pressed or not; missing for an action that has no state.
+  on?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
 }
 
 /** The type of a prop. `doc` is what the author reads. */
@@ -76,11 +136,16 @@ export type PropSpec = (
   | { type: 'enum'; of: readonly string[] }
   /** An address of a picture. It is drawn only when the plugin may connect to its host. */
   | { type: 'image' }
+  /** Addresses of pictures, each as `image` takes one. */
+  | { type: 'images'; max: number }
   | { type: 'choices'; max: number }
-  | { type: 'strings'; max: number; each: number }
-  /** `{ text, tone }` each, one line of up to `each` characters; `tone` one of `TONES`, `normal` unless said. */
+  /** `{ text, tone?, icon?, glyph?, wide?, label? }` each, one line of up to `each` characters; `tone` one of `TONES`. */
   | { type: 'marks'; max: number; each: number }
-  /** Path data of a line icon (`GLYPH`). */
+  /** A string of up to `each` characters, or a mark as of `marks`. */
+  | { type: 'facts'; max: number; each: number }
+  /** `{ id, label, icon | glyph, on?, busy?, disabled? }` each, `label` up to `each` characters, no `id` twice. */
+  | { type: 'actions'; max: number; each: number }
+  /** A drawing of the plugin's own: path data of a line icon (`GLYPH`), or filled shapes (`SHAPES_OF_GLYPH`). */
   | { type: 'glyph' }
 ) & {
   doc: string;
@@ -168,13 +233,16 @@ export const SCHEMA = {
   'fp-button': {
     doc: 'A button. Its text is what stands inside it.',
     props: {
-      kind: { type: 'enum', of: ['normal', 'primary', 'quiet', 'danger'], doc: 'One `primary` at most on a screen.' },
+      kind: { type: 'enum', of: ['normal', 'primary', 'quiet', 'danger'], doc: 'One `primary` at most on a screen, besides a large icon alone that stands beside it (`size`).' },
       icon: { type: 'enum', of: ICONS, doc: 'An icon of the player before the text.' },
-      glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`.' },
+      glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too.' },
       label: { ...label, doc: 'What a screen reader says; needed when there is only an icon.' },
       disabled: { type: 'bool', doc: 'Cannot be pressed.' },
       busy: { type: 'bool', doc: 'What it started is running: a spinner, and no second press.' },
       submit: { type: 'bool', doc: 'Sends the form it stands in.' },
+      tip: { type: 'string', max: 120, line: true, doc: 'A few words shown under the pointer: what a button with words leaves unsaid (how much is left of what it resumes). A button with an icon alone shows its `label` there unless this says otherwise.' },
+      size: { type: 'enum', of: ['m', 'l'], doc: '`l`: an icon alone drawn large (22 px in a 36 px box, as tall as the buttons with words beside it) and with no plate under it, for the one icon of a row of them; with `kind="primary"` it is round and filled as what is left of a resume button beside it (starting over, beside going on). `m` unless said.' },
+      progress: { type: 'number', min: 0, max: 1, doc: 'How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0, or on a button of an icon alone.' },
     },
     events: { press: PRESS },
     children: 'text',
@@ -210,6 +278,8 @@ export const SCHEMA = {
       label: { ...label, required: true, doc: 'What is being chosen.' },
       hidelabel: { type: 'bool', doc: 'The label is for screen readers alone.' },
       disabled: { type: 'bool', doc: 'Cannot be changed.' },
+      compact: { type: 'bool', doc: 'A small rounded button as wide as its value (200 px at the most) that unfolds the choices, however few; the label is for screen readers alone. For a choice that stands beside buttons: a film’s sound or subtitles.' },
+      icon: { type: 'enum', of: ICONS, doc: 'An icon of the player before the value, when `compact`.' },
     },
     events: { change: { doc: 'Another value was chosen.', fields: { value: 'string' } } },
     children: 'none',
@@ -300,7 +370,7 @@ export const SCHEMA = {
     props: {
       label: { ...label, required: true, doc: 'What these rows are, for a screen reader.' },
       shape: { type: 'enum', of: SHAPES, doc: 'The shape of their pictures; `wide` unless said.' },
-      size: { type: 'enum', of: ['m', 'l'], doc: '`l`: large rows, a poster 80 px wide (120 high) and larger words, for a list that is the page itself. `m` unless said.' },
+      size: { type: 'enum', of: ['m', 'l'], doc: '`l`: large rows, a poster 116 px wide (174 high), as on a title\'s page in the catalog, and larger words, for a list that is the page itself. `m` unless said.' },
       numbered: { type: 'bool', doc: 'Each row’s place in the list, from 1, left of its picture.' },
       busy,
       page,
@@ -323,13 +393,20 @@ export const SCHEMA = {
         type: 'marks',
         max: 4,
         each: 24,
-        doc: 'A few short facts, `{ text, tone }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating). At the start of the second line; in a large list (`size="l"`) a line of their own. What `corner` or `watched` already says is not repeated here.',
+        doc: 'A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button\'s; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here.',
       },
-      progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, under the words).' },
+      progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`.' },
       watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
       disabled: { type: 'bool', doc: 'Cannot be opened.' },
+      prefetch: { type: 'images', max: 3, doc: 'Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise.' },
     },
-    events: { press: PRESS },
+    events: {
+      press: PRESS,
+      play: {
+        doc: 'Its play button was pressed. Listening for it puts a round see-through button in the middle of the picture (in a shelf or a grid, not in a list); a press anywhere else is still `press`, so the card can open a page and the button play.',
+        fields: {},
+      },
+    },
     children: 'none',
   },
   'fp-detail': {
@@ -337,13 +414,25 @@ export const SCHEMA = {
     props: {
       title: { type: 'string', max: 300, required: true, doc: 'The name.' },
       subtitle: { type: 'string', max: 300, doc: 'A second name, the original one.' },
-      facts: { type: 'strings', max: 12, each: 80, doc: 'The year, the length, the genres: one line, divided by dots.' },
-      text: { type: 'string', max: 4000, doc: 'The description. A long one is cut to five lines, with a button to read the rest.' },
+      facts: { type: 'facts', max: 12, each: 80, doc: 'The year, the length, the genres: one line, divided by dots. A text alone, or a `Mark` as a card’s: `{ text: \'7.7\', icon: \'star\', label: \'Rating\' }`, `{ text: \'95%\', tone: \'ok\' }`. A player from before marks leaves them out and shows the texts.' },
+      text: { type: 'string', max: 4000, doc: 'The description. Its line breaks are kept, and an empty line parts two paragraphs. A long one is cut to five lines, with a button to read the rest.' },
       image: { type: 'image', doc: 'The picture at the left.' },
+      progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, from 0 to 1: a line along the bottom edge of `image`. Nothing without an `image`.' },
+      watched: { type: 'bool', doc: 'A tick over `image`, as a card’s: seen to the end. The line of `progress` is not drawn then.' },
+      actions: {
+        type: 'actions',
+        max: 5,
+        each: 80,
+        doc: 'What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page.',
+      },
+      backdrop: { type: 'image', doc: 'A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9.' },
       shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },
-      back: { ...label, doc: 'A way back over the name, with this text; `onback` hears it, from this button and from Escape.' },
+      back: { ...label, doc: 'A way back, with this text: a round button in the head of the section’s window, left of the title, with the text as its tooltip and its name for a screen reader. It stays in view as the page scrolls. On a settings page, a button over the name. `onback` hears it, from the button and from Escape.' },
     },
-    events: { back: { doc: 'The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.', fields: {} } },
+    events: {
+      back: { doc: 'The way back was pressed, or Escape: show the page before this one. Escape on a page that stays as it was leaves the section.', fields: {} },
+      action: { doc: 'One of `actions` was pressed.', fields: { id: 'string' } },
+    },
     children: 'any',
   },
   'fp-form': {
@@ -365,7 +454,7 @@ export const SCHEMA = {
     doc: 'A state instead of content: nothing found, not connected, an error. Its children are what can be done about it.',
     props: {
       title: { ...label, required: true, doc: 'What it is.' },
-      text: { type: 'string', max: 1000, doc: 'A sentence or two more.' },
+      text: { type: 'string', max: 1000, doc: 'A sentence or two more. Its line breaks are kept, and an empty line parts two paragraphs.' },
       kind: { type: 'enum', of: ['info', 'warn', 'error'], doc: '`info` unless said.' },
       icon: { type: 'enum', of: ICONS, doc: 'An icon over the title.' },
     },
@@ -386,20 +475,24 @@ type Value<P> = P extends { type: 'string' | 'image' }
         ? E
         : P extends { type: 'choices' }
           ? readonly Choice[]
-          : P extends { type: 'strings' }
+          : P extends { type: 'images' }
             ? readonly string[]
-            : P extends { type: 'glyph' }
-              ? string
-              : P extends { type: 'marks' }
-                ? readonly Mark[]
-                : never;
+            : P extends { type: 'facts' }
+              ? readonly Fact[]
+              : P extends { type: 'glyph' }
+                ? Drawing
+                : P extends { type: 'marks' }
+                  ? readonly Mark[]
+                  : P extends { type: 'actions' }
+                    ? readonly Action[]
+                    : never;
 
 /** A tag's props as the page reads them: any may be missing, `required` is the build's word, not the wire's. */
 export type TagProps<T extends Tag> = { readonly [K in keyof (typeof SCHEMA)[T]['props']]?: Value<(typeof SCHEMA)[T]['props'][K]> };
 export type TagEvents<T extends Tag> = keyof (typeof SCHEMA)[T]['events'];
 
 /** A prop's value after the decoder: one of the types above. */
-export type PropValue = string | number | boolean | readonly Choice[] | readonly string[] | readonly Mark[];
+export type PropValue = string | number | boolean | readonly string[] | readonly Choice[] | readonly Fact[] | readonly Action[] | readonly GlyphShape[];
 
 const TAGS: ReadonlyMap<string, TagSpec> = new Map(Object.entries(SCHEMA));
 
@@ -430,6 +523,56 @@ export function cleanText(text: string, max: number): string {
   return cut.toWellFormed().replace(UNSAFE, '');
 }
 
+const oneLine = (value: unknown, max: number): string => (typeof value === 'string' ? cleanText(value.replace(/[\t\n]+/g, ' '), max).trim() : '');
+
+/** What is drawn before a mark's text or on an action: the plugin's own drawing, or else an icon this player has. */
+function drawingOf({ glyph, icon }: Record<string, unknown>): { glyph: Drawing } | { icon: Icon } | null {
+  const own = readDrawing(glyph);
+  if (own) return { glyph: own };
+  return ICONS.includes(icon as Icon) ? { icon: icon as Icon } : null;
+}
+
+/** One mark of a card or a title's page, or `null`: it has no text. */
+function markOf(entry: unknown, each: number): Mark | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const raw = entry as Record<string, unknown>;
+  const text = oneLine(raw.text, each);
+  if (!text) return null;
+  const drawing = drawingOf(raw);
+  // The words are the drawing's: without it there is nothing for them to stand for.
+  const label = drawing ? oneLine(raw.label, each) : '';
+  return {
+    text,
+    // A tone this player does not know (a later one) is drawn as an ordinary fact, not left out.
+    ...(TONES.includes(raw.tone as Tone) ? { tone: raw.tone as Tone } : {}),
+    ...drawing,
+    ...(drawing && 'glyph' in drawing && raw.wide === true ? { wide: true } : {}),
+    ...(label ? { label } : {}),
+  };
+}
+
+/** One action, or `null`: nothing to call it by, nothing to say of it, or nothing this player can draw. */
+function actionOf(entry: unknown, each: number): Action | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const raw = entry as Record<string, unknown>;
+  const { id } = raw;
+  const label = oneLine(raw.label, each);
+  const drawing = drawingOf(raw);
+  if (typeof id !== 'string' || !id || id.length > 200 || !label || !drawing) return null;
+  return {
+    id,
+    label,
+    ...drawing,
+    ...(typeof raw.on === 'boolean' ? { on: raw.on } : {}),
+    ...(raw.busy === true ? { busy: true } : {}),
+    ...(raw.disabled === true ? { disabled: true } : {}),
+  };
+}
+
+/** An address of a picture the player may load. One with a broken surrogate cannot be encoded for the gate (`pictureAt`). */
+const validImage = (value: unknown, allowed: (url: string) => boolean): value is string =>
+  typeof value === 'string' && value.length <= 4096 && value.isWellFormed() && allowed(value);
+
 /**
  * A value as its prop allows it, or `undefined`: the wrong type, an unknown name of an enum, a picture
  * from a host the plugin has no right to. Numbers are brought within their range and strings cut; nothing
@@ -452,7 +595,10 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
     case 'enum':
       return typeof value === 'string' && spec.of.includes(value) ? value : undefined;
     case 'image':
-      return typeof value === 'string' && value.length <= 4096 && allowedImage(value) ? value : undefined;
+      return validImage(value, allowedImage) ? value : undefined;
+    case 'images':
+      if (!Array.isArray(value)) return undefined;
+      return [...new Set(value.slice(0, spec.max).filter((s): s is string => validImage(s, allowedImage)))];
     case 'choices': {
       if (!Array.isArray(value)) return undefined;
       const out: Choice[] = [];
@@ -466,25 +612,28 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
       }
       return out;
     }
-    case 'strings':
+    case 'marks':
       if (!Array.isArray(value)) return undefined;
       return value
         .slice(0, spec.max)
-        .filter((s): s is string => typeof s === 'string' && s !== '')
-        .map((s) => cleanText(s, spec.each));
-    case 'marks': {
+        .map((entry) => markOf(entry, spec.each))
+        .filter((m) => m !== null);
+    case 'facts':
       if (!Array.isArray(value)) return undefined;
-      const out: Mark[] = [];
+      return value
+        .slice(0, spec.max)
+        .map((entry): Fact | null => (typeof entry === 'string' ? cleanText(entry, spec.each) || null : markOf(entry, spec.each)))
+        .filter((f) => f !== null);
+    case 'actions': {
+      if (!Array.isArray(value)) return undefined;
+      const out = new Map<string, Action>();
       for (const entry of value.slice(0, spec.max)) {
-        if (typeof entry !== 'object' || entry === null) continue;
-        const { text, tone } = entry as Record<string, unknown>;
-        const words = typeof text === 'string' ? cleanText(text.replace(/[\t\n]+/g, ' '), spec.each).trim() : '';
-        // A tone this player does not know (a later one) is drawn as an ordinary fact, not left out.
-        if (words) out.push({ text: words, tone: TONES.includes(tone as Tone) ? (tone as Tone) : 'normal' });
+        const action = actionOf(entry, spec.each);
+        if (action && !out.has(action.id)) out.set(action.id, action);
       }
-      return out;
+      return [...out.values()];
     }
     case 'glyph':
-      return validGlyph(value) ? value : undefined;
+      return readDrawing(value) ?? undefined;
   }
 }

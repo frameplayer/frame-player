@@ -7,7 +7,7 @@ HTML and no styles, and looks like the player under every theme.
 The documentation is in [docs/](docs/getting-started.md), and on the site at
 [frameplayer.app/plugins/docs](https://frameplayer.app/plugins/docs) with a Markdown copy of every page for an agent:
 
-- [Getting started](docs/getting-started.md): the kit, a first plugin, running it in the player, the examples.
+- [Getting started](docs/getting-started.md): the kit, a first plugin, running it in the player, a whole plugin to read.
 - [The manifest](docs/manifest.md): `plugin.json`, the permissions, the words.
 - [The tags](REFERENCE.md): every tag, prop and event a plugin draws with.
 - [The API](docs/api.md): everything `@frameplayer/plugin` gives, with what it promises.
@@ -17,21 +17,15 @@ The documentation is in [docs/](docs/getting-started.md), and on the site at
 - [The command](docs/command.md): `fp-plugin create`, `dev`, `build`, `check`, `validate`, `pack`, `trace`, `catalog`.
 - [Publishing](docs/publishing.md): the package, install links and the catalog.
 - [For an agent](AGENTS.md): what an AI agent may and may not do on an author's behalf.
+- [Working on the kit](docs/contributing.md): a change to the kit itself, and the two test plugins to try it on.
 
 The kit is MIT ([LICENSE](LICENSE)): your plugin may have any licence; the player itself is GPL-3.0-or-later.
 `harness/` builds the player's own components, so it is GPL as they are, and is not part of the kit.
 
 ## Working on the kit
 
-The interface is defined in `app/src/lib/plugins/ui/schema.ts`. After a change there, or to the comments of
-`types/index.d.ts`: `bun run generate`, which writes `REFERENCE.md` and `docs/api.md`.
-
-A page of `docs/` is also a page of the site: `site/src/plugin-docs.ts` lists them, and a new page goes there too.
-
-```bash
-bun run test                  # the kit: Svelte's features, the package, trace, create
-bun scripts/record.mjs        # the streams that the page's tests replay
-```
+Setting it up, the test plugins and what is generated: [docs/contributing.md](docs/contributing.md). Below is what
+only its maintainers need.
 
 `template/` is what `fp-plugin create` writes: `common`, and `site` or `server` by where the films come from (`{{id}}`, `{{name}}`, `{{host}}`, `{{package}}` and `{{kit}}` filled in;
 `gitignore` becomes `.gitignore`, which npm leaves out of a package). `create/scoped` and `create/global` are the two

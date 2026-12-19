@@ -27,6 +27,8 @@ export interface HostInfo {
   sections: { id: string; title: string; search: boolean }[];
   settings: boolean;
   glyph: string | null;
+  icon: string | null;
+  accent: string | null;
   labels: Record<string, HostLabels>;
   hash: string;
   enabled: boolean;
@@ -75,6 +77,8 @@ export function recordOf(info: HostInfo): PluginRecord {
       sections: info.sections,
       settings: info.settings,
       ...(info.glyph ? { glyph: info.glyph } : {}),
+      ...(info.icon ? { icon: info.icon } : {}),
+      ...(info.accent ? { accent: info.accent } : {}),
     },
     locales: localesOf(info.labels),
     hash: info.hash,

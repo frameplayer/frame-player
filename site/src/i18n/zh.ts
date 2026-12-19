@@ -549,6 +549,16 @@ export const zh: Translation = {
       rules: '收录规则',
       fine: '表单和规则在 GitHub 上，为英文。',
     },
+    from: {
+      title: '来自 GitHub 的插件',
+      warn: '它不在 Frame Player 目录中，我们也没有审核过它。请只安装你信任的插件。',
+      text: '播放器会从这个仓库中包含插件的最新发行版获取插件，先显示插件可以做什么，只有在你同意后才会安装。',
+      old: '没有反应？这类链接需要 Frame Player 2 beta 108 或更高版本。',
+      report: '这个插件有问题？请写信至 {mail}。',
+      blocked: '此页面不再安装来自该仓库的插件。',
+      none: '安装链接以 GitHub 仓库结尾：{example}',
+      docs: '如何制作这样的链接',
+    },
     wild: {
       title: '非官方插件',
       button: '查看非官方插件',
@@ -563,11 +573,20 @@ export const zh: Translation = {
       needs: '需要 Frame Player 2。',
       needsLink: '下载',
       note: '播放器会先显示插件可以做什么，只有在你同意后才会安装。',
+      /* /plugins/<id>/install: the page that opens the player by itself. */
+      go: {
+        title: '安装 {name}',
+        text: '浏览器会询问是否打开 Frame Player 2。随后播放器会显示插件可以做什么，只有在你同意后才会安装。',
+        open: '打开 Frame Player 2',
+        none: '还没有 Frame Player 2？',
+        page: '插件详情',
+      },
       stuck: {
         title: '什么都没有打开？',
         text: '这个按钮会打开 Frame Player 2。如果这台电脑上还没有安装，请先下载，然后再按一次按钮。',
         link: '下载 Frame Player 2',
       },
+      shots: { title: '截图', close: '关闭', previous: '上一张截图', next: '下一张截图', count: '（{n}/{all}）' },
       plays: '它播放什么',
       may: '它可以做什么',
       mayNothing: '它不请求任何权限。',
@@ -581,7 +600,7 @@ export const zh: Translation = {
       size: '{kb} KB',
       hash: '校验和',
       install: '安装',
-      off: '安装后处于关闭状态。准备好后在列表中开启。',
+      off: '你可以在安装时直接开启它，也可以稍后在插件列表中开启。',
     },
     category: {
       'own-server': '媒体服务器',

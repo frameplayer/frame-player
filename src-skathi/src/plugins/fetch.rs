@@ -1,5 +1,6 @@
 //! What the player downloads for a plugin: the package a link names
-//! (`frameplayer2://plugin/install?url=…&hash=sha256:…`) or the catalog's entry for an id
+//! (`frameplayer2://plugin/install?url=…&hash=sha256:…`), the one in the latest release of a GitHub
+//! repository (`?github=<owner>/<repository>`, [`super::github`]) or the catalog's entry for an id
 //! (`?catalog=<id>`), and the catalog's index itself ([`super::index`]).
 //!
 //! A link is a surface any web page can aim at, so nothing here runs on the link's word. The page asks
@@ -16,7 +17,8 @@
 //!   [`TIME`] in all.
 //! - **The hash is the link's, or the signed index's, and it is checked before the viewer sees the
 //!   sheet**: a file that is not the one promised is deleted and refused. Installing then goes by the hash
-//!   the viewer was shown, as for a file (`Store::install_fetched`).
+//!   the viewer was shown, as for a file (`Store::install_fetched`). A repository promises no hash: its
+//!   file is held to the size and the digest GitHub gives for it, and the sheet says where it came from.
 //!
 //! One download at a time, and one waiting to be installed: a second link while one is on its way is
 //! refused, and a new download drops the one before it. Another player on the same cache keeps its own:
@@ -35,7 +37,7 @@ use super::failure::{Failure, Kind};
 use super::gate::public_address;
 use super::package::{Package, MAX_ARCHIVE};
 use super::state::Source;
-use super::{index, Choice, Info, Store};
+use super::{github, index, Choice, Info, Store};
 
 /// A package is read to this size and no further (`package.rs`).
 pub const MAX_PACKAGE: u64 = MAX_ARCHIVE;
@@ -211,6 +213,8 @@ fn failed_request(host: &str, e: &reqwest::Error) -> Failure {
 pub enum Ask {
     /// `?url=<https>&hash=sha256:<hex>`.
     Link { url: String, hash: String },
+    /// `?github=<owner>/<repository>`: the plugin in its latest release ([`github::latest`]).
+    Github { repository: String },
     /// `?catalog=<id>`: the address, the size and the hash are the signed index's, and must still be the
     /// release the first question showed (`shown`: its hash and address, from `index::card`).
     Catalog { id: String, shown: Shown },
@@ -233,7 +237,7 @@ pub struct Fetched {
     pub installed: Option<Info>,
     /// Its files are the ones the signed catalog index names for its id. Never a link's word.
     pub catalog: bool,
-    /// Where it was downloaded from, as the link or the index gave it.
+    /// Where it was downloaded from, as the link, GitHub or the index gave it.
     pub url: String,
 }
 
@@ -375,16 +379,28 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
     // download, and the index again for a link's attribution, which gets only what time is left.
     let deadline = tokio::time::Instant::now() + TIME;
     let late = || Failure::new(Kind::Slow { host: String::new() }, "the plugin took too long to download");
-    let (url, hash, size, catalog_id, bytes) = tokio::time::timeout_at(deadline, download(&ask)).await.map_err(|_| late())??;
+    let Download { url, promise, size, catalog_id, bytes } = tokio::time::timeout_at(deadline, download(&ask)).await.map_err(|_| late())??;
     if size.is_some_and(|size| size != bytes.len() as u64) {
-        return Err(Failure::new(Kind::CatalogMismatch, "the file is not the one the catalog lists: its size is another").into());
-    }
-    // Bytes that are not a package (a web page answered in its place) cannot be the files promised.
-    let package = Package::read_zip(&bytes).map_err(|e| {
         let kind = if catalog_id.is_some() { Kind::CatalogMismatch } else { Kind::Mismatch };
-        Failure::new(kind, format!("the file is not the one promised: it is not a plugin package ({e})"))
+        return Err(Failure::new(kind, "the file is not the one listed: its size is another").into());
+    }
+    if let Promise::File(Some(digest)) = &promise {
+        if github::digest_of(&bytes) != *digest {
+            return Err(Failure::new(Kind::Mismatch, "the file is not the one in the release: its digest is another").into());
+        }
+    }
+    let package = Package::read_zip(&bytes).map_err(|e| match &promise {
+        // A release's own file, whole. Why it is refused is its author's to read, in the log: a manifest's
+        // words are not put before a viewer a link brought here.
+        Promise::File(_) => Failure::new(Kind::BadPackage, format!("the release's file is not a plugin package this player reads: {e}")),
+        // Bytes that are not a package (a web page answered in its place) cannot be the files promised.
+        Promise::Package(_) => {
+            let kind = if catalog_id.is_some() { Kind::CatalogMismatch } else { Kind::Mismatch };
+            Failure::new(kind, format!("the file is not the one promised: it is not a plugin package ({e})"))
+        }
     })?;
-    if package.hash() != hash {
+    let hash = package.hash();
+    if matches!(&promise, Promise::Package(promised) if *promised != hash) {
         return Err(Failure::new(Kind::Mismatch, "the file is not the one the link promised: its hash is another").into());
     }
     if catalog_id.as_ref().is_some_and(|id| *id != package.manifest.id) {
@@ -427,12 +443,33 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
     Ok(Fetched { ticket, plugin: inspection.plugin, installed: inspection.installed, catalog, url })
 }
 
-/// What `ask` names, and its bytes: the address, the hash and, from the catalog, the size and the id.
-async fn download(ask: &Ask) -> Result<(String, String, Option<u64>, Option<String>, Vec<u8>), Failure> {
-    let (url, hash, size, catalog_id) = match ask {
+/// What a download is held to before it is shown.
+enum Promise {
+    /// The player's hash of the package's files: a link's, or the signed index's.
+    Package(String),
+    /// The SHA-256 of the file itself, as GitHub gives it for a release; None where it gives none.
+    File(Option<String>),
+}
+
+/// What an [`Ask`] came to: the file's address and bytes, what it must be, and what the catalog or the
+/// release says of it.
+struct Download {
+    url: String,
+    promise: Promise,
+    size: Option<u64>,
+    catalog_id: Option<String>,
+    bytes: Vec<u8>,
+}
+
+async fn download(ask: &Ask) -> Result<Download, Failure> {
+    let (url, promise, size, catalog_id) = match ask {
         Ask::Link { url, hash } => {
             let hash = parse_hash(hash).ok_or_else(|| Failure::new(Kind::NoHash, "the link carries no hash of the plugin, or not one this player reads"))?;
-            (url.clone(), hash, None, None)
+            (url.clone(), Promise::Package(hash), None, None)
+        }
+        Ask::Github { repository } => {
+            let file = github::latest(repository).await?;
+            (file.url, Promise::File(file.digest), Some(file.size), None)
         }
         Ask::Catalog { id, shown } => {
             let entry = index::entry(id).await?.ok_or_else(|| index::not_listed(id))?;
@@ -443,12 +480,16 @@ async fn download(ask: &Ask) -> Result<(String, String, Option<u64>, Option<Stri
                 return Err(Failure::new(Kind::CatalogChanged { id: id.clone() }, detail));
             }
             let hash = parse_hash(&entry.hash).ok_or_else(|| Failure::new(Kind::CatalogUnverified, format!("the catalog's entry for {id} has no hash this player reads")))?;
-            (entry.package.clone(), hash, Some(entry.size), Some(entry.id.clone()))
+            (entry.package.clone(), Promise::Package(hash), Some(entry.size), Some(entry.id.clone()))
         }
     };
     let address = Url::parse(&url).map_err(|e| Failure::new(Kind::BadAddress, format!("not an address: {e}")))?;
-    let bytes = get(&address, size.unwrap_or(MAX_PACKAGE).min(MAX_PACKAGE)).await.map_err(|f| beyond_listed(f, size))?;
-    Ok((url, hash, size, catalog_id, bytes))
+    let cap = size.unwrap_or(MAX_PACKAGE).min(MAX_PACKAGE);
+    let bytes = match &promise {
+        Promise::File(_) => get_within(&address, cap, github::on_github).await.map_err(|f| beyond_listed(f, size, Kind::Mismatch))?,
+        Promise::Package(_) => get(&address, cap).await.map_err(|f| beyond_listed(f, size, Kind::CatalogMismatch))?,
+    };
+    Ok(Download { url, promise, size, catalog_id, bytes })
 }
 
 /// Whether the index's entry is the release a question showed: the same files from the same address.
@@ -456,11 +497,11 @@ fn same_release(entry: &index::Entry, shown: &Shown) -> bool {
     entry.hash == shown.hash && entry.package == shown.package
 }
 
-/// A download cut off at the size the signed index lists, below the most a package may be, is a file
+/// A download cut off at the size the signed index or the release lists, below the most a package may be, is a file
 /// other than the listed one, not one too large for a plugin.
-fn beyond_listed(failure: Failure, listed: Option<u64>) -> Failure {
+fn beyond_listed(failure: Failure, listed: Option<u64>, other: Kind) -> Failure {
     if matches!(failure.kind, Kind::TooLarge { .. }) && listed.is_some_and(|size| size < MAX_PACKAGE) {
-        failure.with_kind(Kind::CatalogMismatch)
+        failure.with_kind(other)
     } else {
         failure
     }
@@ -720,7 +761,7 @@ mod tests {
         let source = Source::Link { url: "https://plugins.example.com/choice.fpplugin".into() };
         let incumbent = store.incumbent_now(&file);
         *waiting() = Some(Waiting { ticket: "t2".into(), file, source, incumbent });
-        let refuse = Choice { give: vec![], refuse: vec![super::super::Permission::Secrets] };
+        let refuse = Choice { give: vec![], refuse: vec![super::super::Permission::Secrets], on: false };
         let info = install(&store, "t2", &hash, &refuse).unwrap();
         let secrets = |info: &Info| info.permissions.iter().find(|p| p.ask.name == super::super::Permission::Secrets).map(|p| p.granted);
         assert!(info.approved && !info.enabled);
@@ -756,6 +797,7 @@ mod tests {
     #[test]
     fn a_file_longer_than_the_index_lists_is_not_the_listed_one() {
         let large = || Failure::new(Kind::TooLarge { host: "plugins.example.com".into(), mib: 1 }, "x");
+        let beyond_listed = |f, listed| beyond_listed(f, listed, Kind::CatalogMismatch);
         assert_eq!(beyond_listed(large(), Some(4096)).kind, Kind::CatalogMismatch);
         assert_eq!(beyond_listed(large(), Some(MAX_PACKAGE)).kind, large().kind, "at the most a package may be, it is too large");
         assert_eq!(beyond_listed(large(), None).kind, large().kind, "a link names no size");

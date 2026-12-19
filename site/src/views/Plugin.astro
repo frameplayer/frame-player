@@ -16,10 +16,12 @@ import Mark from '../components/v2/Mark.astro'
 import Nav2 from '../components/v2/Nav2.astro'
 import Foot2 from '../components/v2/Foot2.astro'
 import CategoryGlyph from '../components/plugins/CategoryGlyph.astro'
+import Screenshots from '../components/plugins/Screenshots.astro'
 import T from '../i18n/T.astro'
 import { fill, html, useLocale } from '../i18n/index.ts'
 import { checkV2MockStrings } from '../i18n/app-v2.ts'
-import { COMPLAINTS, aboutOf, authorOf, consentOf, installLink, nameOf, type Plugin } from '../plugins.ts'
+import { COMPLAINTS, aboutOf, authorOf, consentOf, iconPath, installLink, nameOf, type Plugin } from '../plugins.ts'
+import { installStyle, tileStyle } from '../plugin-accent.ts'
 import '../styles/v2-frame.css'
 import '../styles/v2.css'
 import '../styles/plugins.css'
@@ -30,7 +32,7 @@ interface Props {
 
 checkV2MockStrings()
 
-const p = Astro.props.plugin.data
+const { data: p, shots } = Astro.props.plugin
 const { lang, s: site, href } = useLocale(Astro)
 const s = site.plugins
 const name = nameOf(p, lang)
@@ -38,7 +40,7 @@ const about = aboutOf(p, lang)
 const groups = consentOf(p)
 const kb = Math.max(1, Math.round(p.size / 1024))
 const english = lang === 'en' ? undefined : 'en'
-const download = `${href('/v2')}#download`
+const download = href('/v2')
 
 const mail = html(`<a href="mailto:${COMPLAINTS}?subject=${encodeURIComponent(p.id)}">${COMPLAINTS}</a>`)
 const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
@@ -66,7 +68,7 @@ const schema = [
         <header class="pp-head">
           <p class="pp-back"><a href={href('/plugins')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>{s.one.back}</a></p>
           <div class="pp-name">
-            <span class="pc-tile"><CategoryGlyph of={p.category} own={p.glyph} /></span>
+            <span class="pc-tile" style={tileStyle(p.accent)}><CategoryGlyph of={p.category} own={p.glyph} icon={iconPath(p)} /></span>
             <div>
               <h1 lang={name.lang}>{name.text}</h1>
               <p class="pc-meta"><span>{s.category[p.category]}</span><span>{fill(s.by, { author: authorOf(p) })}</span></p>
@@ -77,7 +79,7 @@ const schema = [
 
         <aside class="pp-side">
           <div class="pp-install" data-plugin-install>
-            <a class="btn btn-primary btn-lg" href={installLink(p.id)} data-install>{s.one.install}</a>
+            <a class="btn btn-primary btn-lg" href={installLink(p.id)} style={installStyle(p.accent)} data-install>{s.one.install}</a>
             <p class="pp-needs">{s.one.needs} <a href={download}>{s.one.needsLink}</a></p>
             {/* The live region is on the page before it speaks: one that arrives with its words is not read out. */}
             <div role="status">
@@ -101,6 +103,7 @@ const schema = [
         </aside>
 
         <div class="pp-body">
+          {shots.length > 0 && <Screenshots id={p.id} shots={shots} />}
           {p.content && (
             <section aria-labelledby="pp-plays">
               <h2 id="pp-plays">{s.one.plays}</h2>
@@ -141,8 +144,10 @@ const schema = [
     import { initV2 } from '../scripts/v2/stage.ts'
     import { initLang } from '../scripts/lang.ts'
     import { initPluginInstall } from '../scripts/plugin-install.ts'
+    import { initPluginShots } from '../scripts/plugin-shots.ts'
     initLang()
     initV2()
     initPluginInstall()
+    initPluginShots()
   </script>
 </Page>

@@ -46,7 +46,8 @@
 
 /* The accent and what stands on it. Every component takes it from here, so that the colour is one
    decision: `--accent` fills what is primary (a primary button rests at `--accent-rest`, a step darker
-   so that its press keeps 4.5:1, and lightens to `--accent-hover` and `--accent-press`),
+   so that its press keeps 4.5:1, and lightens to `--accent-hover` and `--accent-press`; one that fills
+   with how much was watched is `--accent-dim` under `--accent-seen`),
    `--accent-hi` a line or a glyph (focus, the chosen card, progress; never the app's mark, which is the icon's own, `AppMark`),
    `--accent-text` accent-coloured text, `--accent-bar` a glyph that is on, on the control bar, and `--on-accent` text and glyphs ON an accent fill. The
    `-rgb` pair is for a translucent one.
@@ -63,14 +64,32 @@
      on every row (measured, KNOWN-ISSUES 67). */
   --hover: rgba(255, 255, 255, 0.1);
   --press: rgba(255, 255, 255, 0.16);
+  /* A button that fills with how much was watched: the whole, and the watched part over it; fainter where
+     its words are. On a primary one it is the accent's pair, below. */
+  --watched-rest: rgba(255, 255, 255, 0.07);
+  --watched-seen: rgba(255, 255, 255, 0.17);
+  --watched-rest-quiet: rgba(255, 255, 255, 0.04);
+  --watched-seen-quiet: rgba(255, 255, 255, 0.1);
   --fill-hover: rgba(255, 255, 255, 0.181);
   --fill-press: rgba(255, 255, 255, 0.236);
+  /* A round button over a picture (a plugin's title's page): the window's dark, all but opaque. */
+  --over: rgba(24, 24, 30, 0.94);
+  --over-hover: #32323a;
+  --over-press: #42424b;
+  --over-line: rgba(255, 255, 255, 0.2);
+  --over-fg: #ffffff;
+  --over-fg-off: rgba(255, 255, 255, 0.4);
+  --over-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --over-on-off: #787880;
+  --over-on-off-fg: #28282e;
   --card-hover: rgba(255, 255, 255, 0.145);
   --card-press: rgba(255, 255, 255, 0.202);
   --accent: #6063f1;
   --accent-rest: #4d4ad7;
   --accent-hover: #5f5cdb;
   --accent-press: #6967dd;
+  --accent-dim: #302f6b;
+  --accent-seen: #4d4ad7;
   --accent-hi: #818cf8;
   --accent-text: #a5b4fc;
   --accent-bar: #b9c6ff;
@@ -88,6 +107,8 @@
   --warn: #f1de7c;
   --error: #ff9a9a;
   --error-rgb: 255, 154, 154;
+  /* A rating's star that has no tone of its own: a thing viewers know by this colour, not a state. */
+  --star: #f5c542;
   /* Who is in a room: the circle behind a letter (white on each is 4.7:1 or more). */
   --who-1: #6554c4;
   --who-2: #1f756a;
@@ -516,6 +537,7 @@ html .tcard-open:active:not(:disabled) {
 }
 
 html button.btn-fill:active:not(:disabled),
+html .ps-back:active:not([aria-disabled='true']),
 html .onb-btn:not(.primary):active:not(:disabled),
 html .endpill:active:not(:disabled),
 html .torrent-dir-pick:active:not(:disabled) {

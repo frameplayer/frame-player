@@ -331,7 +331,8 @@ Astro renders them like any Markdown, and `src/plugin-docs-rehype.ts` fits them 
 only: a relative link goes to the page it names or to the file on GitHub (resolved from the file's own address
 there, so `../../issues/new` still opens an issue), the `# title` gives way to the layout's, and a table scrolls in
 its own box. `layouts/Docs.astro` is the page: a sidebar with a search over every page's titles and headings
-(`/` to reach it), the headings of the page on the right, "Previous" and "Next", a copy button on every block of
+(`/` to reach it), "Ask the docs" under it (Cmd+K or Ctrl+K: Tolkly's box, which answers from these pages and is
+loaded only when it is opened, `src/scripts/docs-ask.ts`), the headings of the page on the right, "Previous" and "Next", a copy button on every block of
 code, "Copy page" (the Markdown twin) and a menu to read it as Markdown or open it in an assistant. It is in
 English only, as the kit is, so its chrome is in `plugin-docs.ts` rather than in the dictionaries.
 
@@ -419,6 +420,8 @@ Addresses have no trailing slash and no extension: the build writes
 | `src/views/` | The home page, `/updates` and the 404, each drawn once for every language: `src/pages/index.astro` and `src/pages/[lang]/index.astro` are both one line that renders `Home.astro`, and so on |
 | `src/views/V2.astro`, `src/components/v2/`, `src/scripts/v2/` | Version 2's landing page, `/v2`: dark only, out of the index until it is announced. Its mocks' labels are version 2's own, held to a table of them in `src/i18n/app-v2.ts` |
 | `src/views/Plugins.astro`, `src/views/Plugin.astro`, `src/plugins.ts` | The plugin catalog, `/plugins` and `/plugins/<id>`, in version 2's look: one page per `plugins/<id>.json` at the root of the repository, and an empty catalog while that folder is missing. Permissions are named in the words of the player's consent sheet (`src/i18n/app-v2.ts`); the Markdown twins are `src/plugins-md.ts` |
+| `src/views/PluginGo.astro`, `src/plugin-open.ts`, `src/scripts/plugin-open.ts` | `/plugins/<id>/install`, the address for a README or a chat, where a `frameplayer2://` link is not kept: opens the player by itself (once, in sight, not on a phone), and stays with the same link as a button, the download and the plugin's page. `noindex` |
+| `src/views/PluginFrom.astro`, `src/plugin-from.ts`, `src/scripts/plugin-from.ts`, `src/plugin-blocked.json` | `/plugins/install#<owner>/<repository>`, the same for a plugin outside the catalog. Shows the repository and nothing else its author wrote, says nobody checked it, and opens the player at a press only. The repository is in the fragment, so the server never learns it; `plugin-blocked.json` takes one (or `owner/*`) off the page. `noindex` |
 | `src/views/NotFound.astro` | Every missing address: the path the reader asked for, drawn as a file the player failed to open, over a test card. `noindex`, no canonical |
 | `src/components/` | One file per section; `mocks/` holds the interface mocks the sections and the guides share — the player window, the title bar every other window carries, and one per section, `prose/` what a guide can use in its text. Each mock is the application's own surface rebuilt in HTML — the control row, the cast panel and the start screen carry the measurements and the glyphs from `src/lib/components/` rather than a screenshot |
 | `src/scripts/` | `theme.ts` (system/light/dark, two switches, one state), `lang.ts` (the language choice and the hint), `nav.ts` (the header's backdrop, driven by an observer on a 1 px marker rather than a scroll handler), `motion.ts` (`--p` from 0 to 1 per scene, once, when the section is properly in view) |

@@ -179,11 +179,12 @@ export function textOf(node: UiNode): string {
   return out.trim();
 }
 
-function unitsOf(value: PropValue | undefined): number {
+/** Every string a value holds, however deep: the path data of a mark's drawing in shapes is its longest. `coerce` made it, so it is no deeper than that. */
+function unitsOf(value: unknown): number {
   if (typeof value === 'string') return value.length;
-  if (!Array.isArray(value)) return 0;
+  if (typeof value !== 'object' || value === null) return 0;
   let sum = 0;
-  for (const entry of value) sum += typeof entry === 'string' ? entry.length : 'text' in entry ? entry.text.length : entry.value.length + entry.label.length;
+  for (const held of Object.values(value)) sum += unitsOf(held);
   return sum;
 }
 

@@ -1,6 +1,7 @@
 // The `plugin:` steps of FPUI_GLASS_SEQ: plugins driven as the settings and a section's controls drive
 // them, each answered with `[plugin-seq]` lines. A value keeps `;` for a comma.
 //   install=<package>  dev=<folder>   through the same questions a viewer is asked (answered by `yes`)
+//   link=<frameplayer2://plugin/install?…>   a plugin link, as it arrives from a browser (`yes`, then the sheet's)
 //   devmode=<on|off>                  Settings → Plugins → Developer mode: what `fp-plugin dev` offers is asked about (`yes`) and loaded
 //   yes  no                           the question on screen
 //   on=<id>  off=<id>  remove=<id>  level=<id>/<vm|process>  perm=<id>/<permission>/<on|off>  revoke=<id>|<origin>
@@ -26,6 +27,7 @@
 import { openPluginRef, pluginSourceOf } from '$lib/plugins/sources';
 import { closePluginSection, openPluginSection, pluginSection, setQuery } from '$lib/plugins/section.svelte';
 import { answerPluginAsk, installPlugin, loadDevPlugin, pluginById, plugins, removePlugin, revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission, logRefusals } from '$lib/plugins/runtime.svelte';
+import { invite, pluginLinkFrom } from '$lib/sync/link.svelte';
 import { pluginLog } from '$lib/plugins/log';
 import { setPluginDevMode } from '$lib/plugins/dev-mode.svelte';
 import { closeWindow } from '$lib/chrome.svelte';
@@ -83,8 +85,9 @@ export async function pluginStep(step: string, at: string): Promise<void> {
     switch (what) {
       case 'install': await installPlugin(value); break;
       case 'dev': await loadDevPlugin(value); break;
+      case 'link': invite.plugin = pluginLinkFrom(value); break;
       case 'devmode': setPluginDevMode(value === 'on'); break;
-      case 'yes': case 'no': say(`asked ${JSON.stringify(plugins.ask?.kind ?? null)}`); answerPluginAsk(what === 'yes'); return;
+      case 'yes': case 'no': case 'yes-on': say(`asked ${JSON.stringify(plugins.ask?.kind ?? null)}`); answerPluginAsk(what !== 'no', {}, what === 'yes-on'); return;
       case 'on': case 'off': await setPluginEnabled(record(), what === 'on'); break;
       case 'remove': await removePlugin(record()); break;
       case 'level': await setPluginLevel(record(value.split('/')[0]), value.endsWith('/process') ? 'process' : 'vm'); break;
@@ -96,7 +99,7 @@ export async function pluginStep(step: string, at: string): Promise<void> {
       case 'press': {
         // A dialog's controls too (the consent and link sheets: their buttons are in the footer, outside the surface).
         const all = [...document.querySelectorAll<HTMLElement>('.plugin-surface button, .plugin-surface [role="button"], .plugin-surface [role="switch"], .plugin-surface [role="radio"], .plugin-surface [role="tab"], .slot-say button, [role="dialog"] button')];
-        const found = all.find((b) => b.textContent?.trim() === value) ?? all.find((b) => b.textContent?.includes(value));
+        const found = all.find((b) => b.textContent?.trim() === value) ?? all.find((b) => b.textContent?.includes(value)) ?? all.find((b) => b.getAttribute('aria-label') === value);
         found?.click();
         if (!found) say(`press ${value}: not there, of ${all.length}`);
         break;

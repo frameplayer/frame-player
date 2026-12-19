@@ -1,0 +1,55 @@
+---
+/*
+  A listed plugin's screenshots: a strip that scrolls sideways, and one large in a dialog at a press
+  (scripts/plugin-shots.ts). Without the script each is a link to its large copy.
+*/
+import { fill, useLocale } from '../../i18n/index.ts'
+import type { Shot } from '../../plugins.ts'
+
+interface Props {
+  id: string
+  shots: Shot[]
+}
+
+const { id, shots } = Astro.props
+const { lang, s: site } = useLocale(Astro)
+const s = site.plugins.one.shots
+const at = (shot: Shot, width: number) => `/plugins/screenshots/${id}/${shot.name}-${width}.webp`
+const said = (shot: Shot) => ({ text: shot.alt[lang] ?? shot.alt.en!, lang: shot.alt[lang] ? undefined : 'en' })
+---
+
+<section class="pp-shots" aria-labelledby="pp-shots" data-shots>
+  <h2 id="pp-shots">{s.title}</h2>
+  {/* Several never fit, so the fade is there from the first frame; the script only follows the scroll. */}
+  <ul style={shots.length > 1 ? '--fade-b: 72px' : undefined}>
+    {shots.map((shot, i) => {
+      const alt = said(shot)
+      return (
+        <li>
+          <a href={at(shot, shot.widths.at(-1)!)} data-shot data-caption={alt.text} data-lang={alt.lang}>
+            <img
+              src={at(shot, shot.widths[0]!)}
+              srcset={shot.widths.map((w) => `${at(shot, w)} ${w}w`).join(', ')}
+              sizes="(max-width: 600px) 86vw, 520px"
+              width={shot.width}
+              height={shot.height}
+              alt={alt.text}
+              lang={alt.lang}
+              loading={i === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+            />
+          </a>
+        </li>
+      )
+    })}
+  </ul>
+  <dialog class="pp-shot" aria-label={s.title} tabindex="-1" style={`--fw: ${Math.max(...shots.map((x) => x.width))}; --fh: ${Math.max(...shots.map((x) => x.height))}`}>
+    <button type="button" class="pp-shot-x" data-close aria-label={s.close}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="pp-shot-frame"><img alt="" data-large /></div>
+    <div class="pp-shot-foot">
+      {shots.length > 1 && <button type="button" data-step="-1" aria-label={s.previous}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>}
+      <p data-words data-count={fill(s.count, { n: '{n}', all: shots.length })} aria-live="polite"></p>
+      {shots.length > 1 && <button type="button" data-step="1" aria-label={s.next}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>}
+    </div>
+  </dialog>
+</section>

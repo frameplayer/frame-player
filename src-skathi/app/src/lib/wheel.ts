@@ -456,22 +456,49 @@ export const RAIL_DECIDE_PX = 40;
  * Why the page decides it and not the engine: Skathi moves a box that scrolls only sideways by the
  * vertical delta as well, and in a swipe across the momentum's up-and-down part took the rail back
  * (beta.67, the rail swinging back to its start).
+ *
+ * One for all the rails on screen, because a gesture outlives the box under the pointer: a page scrolled under
+ * a still pointer brings one rail after another there. With a router to each rail the gesture was undecided
+ * again at every one, and small deltas moved nothing until `RAIL_DECIDE_PX` was travelled: at 3 px every 8 ms
+ * the page stood for 104 ms at each shelf. So a gesture that has been the page's (`elsewhere`) or was decided
+ * down over one rail is down over the next, and one a rail took across stays that rail's (`rail`).
  */
-export class RailWheel {
+export class RailWheel<T> {
   private axis: 'across' | 'down' | null = null;
+  private owner: T | null = null;
   private last = -Infinity;
   private x = 0;
   private y = 0;
 
-  route(dx: number, dy: number, now: number): { way: 'across' | 'down' | null; by: number } {
-    if (now - this.last > RAIL_GESTURE_GAP_MS) {
+  private arrive(now: number, began: boolean) {
+    if (began || now - this.last > RAIL_GESTURE_GAP_MS) {
       this.axis = null;
+      this.owner = null;
       this.x = 0;
       this.y = 0;
     }
     this.last = now;
-    if (this.axis === 'across') return { way: 'across', by: dx };
-    if (this.axis === 'down') return { way: 'down', by: dy };
+  }
+
+  /// An event that came to the page outside every rail. `began`: the system says that a gesture begins with it
+  /// (`scrollSource`), however short the pause before: fingers put down stop the momentum, and a swipe across
+  /// over the rail it brought is its own gesture.
+  elsewhere(now: number, began = false) {
+    this.arrive(now, began);
+    this.axis ??= 'down';
+  }
+
+  /// A rail left the page: what is left of a swipe across that was its own goes to the rail under the pointer.
+  leave(rail: T) {
+    if (this.owner === rail) this.owner = null;
+  }
+
+  /// An event over `over`. Across it moves `rail`, which is the one that took the gesture; down, what is under
+  /// the pointer now.
+  route(over: T, dx: number, dy: number, now: number, began = false): { way: 'across' | 'down' | null; by: number; rail: T } {
+    this.arrive(now, began);
+    if (this.axis === 'across') return { way: 'across', by: dx, rail: this.owner ?? over };
+    if (this.axis === 'down') return { way: 'down', by: dy, rail: over };
     this.x += dx;
     this.y += dy;
     const ax = Math.abs(dx);
@@ -479,8 +506,9 @@ export class RailWheel {
     if (ax >= RAIL_CLEAR_PX && ax >= 2 * ay) this.axis = 'across';
     else if (ay >= RAIL_CLEAR_PX && ay >= 2 * ax) this.axis = 'down';
     else if (Math.abs(this.x) + Math.abs(this.y) >= RAIL_DECIDE_PX) this.axis = Math.abs(this.x) > Math.abs(this.y) ? 'across' : 'down';
-    else return { way: null, by: 0 };
-    return { way: this.axis, by: this.axis === 'across' ? this.x : this.y };
+    else return { way: null, by: 0, rail: over };
+    this.owner = over;
+    return { way: this.axis, by: this.axis === 'across' ? this.x : this.y, rail: over };
   }
 }
 

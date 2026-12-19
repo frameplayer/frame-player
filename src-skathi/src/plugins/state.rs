@@ -287,6 +287,9 @@ impl State {
 pub struct Choice {
     pub give: Vec<Permission>,
     pub refuse: Vec<Permission>,
+    /// "Install and switch on": a new plugin is installed on. Nothing to an update, which keeps its switch, and
+    /// nothing to an approval of files already there.
+    pub on: bool,
 }
 
 /// An address a viewer may grant, in one spelling: `http://host:port` or `https://host:port`, the
@@ -367,11 +370,11 @@ mod tests {
     fn the_sheet_the_approval_was_given_on_is_saved_with_it() {
         let mut state = State::default();
         let optional = r#"{"name":"net"},{"name":"secrets","optional":true},{"name":"toast","optional":true}"#;
-        let give = Choice { give: vec![Permission::Secrets, Permission::Net], refuse: vec![] };
+        let give = Choice { give: vec![Permission::Secrets, Permission::Net], refuse: vec![], on: false };
         state.approve(&with(false, optional), "a", &give);
         assert_eq!(state.plugins["org.example.shelf"].permissions, [Permission::Net, Permission::Secrets]);
         // Taken back on the next sheet, held before: gone in the same record as the approval.
-        let refuse = Choice { give: vec![Permission::Toast], refuse: vec![Permission::Secrets, Permission::Net] };
+        let refuse = Choice { give: vec![Permission::Toast], refuse: vec![Permission::Secrets, Permission::Net], on: false };
         state.approve(&with(false, optional), "b", &refuse);
         let record = &state.plugins["org.example.shelf"];
         assert_eq!(record.approved, "b");
@@ -402,7 +405,7 @@ mod tests {
         assert!(access.player_may_load(&at("cdn.example.com")).is_ok() && access.player_may_load(&at("api.example.com")).is_err(), "net is withheld");
         assert!(access.patterns().is_empty() && access.script_may_fetch(&at("cdn.example.com")).is_err());
 
-        state.approve(&manifest, "a", &Choice { give: vec![Permission::Net], refuse: vec![] });
+        state.approve(&manifest, "a", &Choice { give: vec![Permission::Net], refuse: vec![], on: false });
         let access = state.plugins["org.example.shelf"].access();
         assert!(access.player_may_load(&at("cdn.example.com")).is_ok() && access.player_may_load(&at("api.example.com")).is_ok());
         assert_eq!(access.patterns().len(), 1);

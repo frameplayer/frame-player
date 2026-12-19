@@ -28,7 +28,7 @@ const at = (id: string) => (page === 'v2' ? `#${id}` : `${href('/v2')}#${id}`)
     </span>
     <span class="v2-pill-r">
       <Langs />
-      <a class="v2-pill-cta" href={at('download')}>{s.nav.cta}</a>
+      <a class="v2-pill-cta" href={page === 'v2' ? '#download' : href('/v2')}>{s.nav.cta}</a>
     </span>
   </nav>
 </header>
