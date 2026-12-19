@@ -1113,9 +1113,7 @@ html[data-theme='minimal'] .set-panel {
      the gap above it and 32px of clearance from the top of the window, so it
      moves with `bottom`. The bar's part was a number, 98, and a bar standing
      16px off the window's edge left 9px of the 32.
-     The cap has a name because `MenuBody` asks which of the two terms won: the
-     fades at the ends of the list are drawn only while the panel stands at its
-     full height, and not once the window is what cuts it short. */
+     The cap has a name because the chapters, the queue and the cast picker give it another size. */
   --menu-cap: 300px;
   max-height: min(var(--menu-cap), calc(var(--win-h) - var(--bar-reach, 98px) - 44px));
   /* The panel is the surface and nothing else: what scrolls is the list inside
