@@ -1,0 +1,46 @@
+{
+  "$schema": "./schema/entry.schema.json",
+  "id": "frameplayer.jellyfin",
+  "summary": "Browse and play your own Jellyfin server, with progress and watched marks kept in step with it.",
+  "category": "own-server",
+  "content": "The viewer's own Jellyfin media server: they give its address and sign in with their own account; the plugin shows that account's libraries and plays the files the server holds. It reaches nothing else.",
+  "repository": "https://github.com/frameplayer/frameplayer-plugin-jellyfin",
+  "license": "MIT",
+  "maintainers": [
+    "risenxxx"
+  ],
+  "listing": 367,
+  "tag": "v0.1.0",
+  "commit": "b9fd3aa0e6b2727f3e0904ba03f75ed78068cfa9",
+  "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.1.0/frameplayer.jellyfin-0.1.0.fpplugin",
+  "version": "0.1.0",
+  "api": 1,
+  "size": 471899,
+  "hash": "sha256:b1e31ab1039f63afd14b9131a7bccf692d5c71897c018fe7f30cbb9de6f626de",
+  "hosts": [],
+  "userHosts": true,
+  "permissions": [
+    "net",
+    "storage",
+    "secrets",
+    "player.open",
+    "playback",
+    "toast"
+  ],
+  "kit": "3d13aae6756a5169c6080ae34a323dbefda8236a",
+  "name": "Jellyfin Client",
+  "names": {
+    "en": "Jellyfin Client",
+    "ru": "Клиент Jellyfin",
+    "zh": "Jellyfin 客户端"
+  },
+  "description": {
+    "en": "Browse and play your own Jellyfin server, with what you watch kept in step. Not affiliated with the Jellyfin project.",
+    "ru": "Библиотека вашего сервера Jellyfin в плеере, с общим прогрессом просмотра. Не связан с проектом Jellyfin.",
+    "zh": "在播放器中浏览并播放你自己的 Jellyfin 服务器，观看进度保持同步。与 Jellyfin 项目无关联。"
+  },
+  "author": "Frame Player",
+  "glyph": "M3.5 10 12 2.8l8.5 7.2v8.2a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5zM10.3 9.8v5.6l4.8-2.8z",
+  "icon": "sha256:d0c8033ecba432708edbe90617b3e7fe9ef255165f47c32c423dc1a9e897b404",
+  "accent": "#aa5cc3"
+}
