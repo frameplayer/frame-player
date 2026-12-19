@@ -95,7 +95,9 @@
   /// already scrolled to its end is worse than one that leaves a hair early.
   const EDGE = 2;
 
-  /// How much of each end fades: a row and a third.
+  /// How much of each end fades: a row and a third, `scroll-padding-block` below too. In a short window
+  /// as well, where version 1 has no edges: the window cuts the list between two rows as often as through
+  /// one, and then nothing says that it goes on.
   const FADE = 42;
 
   /// A chevron's click: just under a view, so the row at the edge stays in
@@ -158,26 +160,9 @@
       /// centering, so both need to know it — read off the box rather than
       /// copied from the scrollbar skin in app.css.
       frame.style.setProperty('--menu-bar', `${box.offsetWidth - box.clientWidth}px`);
-      /// **The edges are for a panel at its full height.** Once the window is
-      /// what limits the panel — a short window, the mini player — the list is
-      /// visibly cut off by the window itself, which says "scroll" without any
-      /// help, and two 42px edges would be most of what is left of it. Both
-      /// numbers are the panel's own (`--menu-cap` and the `max-height` built
-      /// from it, in app.css), read here rather than repeated. An answer that
-      /// cannot be read is a yes: a panel with no cap has all the room it
-      /// wants.
-      const style = getComputedStyle(panel);
-      const cap = Number.parseFloat(style.getPropertyValue('--menu-cap'));
-      const room = Number.parseFloat(style.maxHeight);
-      const edges = !(room < cap);
-      /// Written straight to the element rather than through a class: the
-      /// panel that owns this list scrolls to its entry in the same tick, and
-      /// `scroll-padding` has to be in force by then whatever order the two
-      /// effects' writes are flushed in.
-      frame.style.setProperty('--menu-fade', edges ? `${FADE}px` : '0px');
       instant = now;
-      more = edges && box.scrollHeight - box.scrollTop - box.clientHeight > EDGE;
-      above = edges && box.scrollTop > EDGE;
+      more = box.scrollHeight - box.scrollTop - box.clientHeight > EDGE;
+      above = box.scrollTop > EDGE;
       paintMask(box, above ? FADE : 0, more ? FADE : 0);
       /// Given back on the next frame, by which time the value is committed —
       /// restoring a transition never animates anything retroactively.
@@ -215,8 +200,6 @@
     };
     const ro = new ResizeObserver(resized);
     ro.observe(box);
-    /// (The window crossing the height the edges need is a resize of the box
-    /// too — below it the box is as tall as the window lets it be.)
     /// The box resizing is not enough on its own: the queue's names arrive
     /// after the panel has opened and an entry can be removed from it, and
     /// under a `max-height` neither changes the size of the box. Attributes
@@ -315,9 +298,8 @@
     padding: 6px;
     /* The list scrolls itself to the entry being played (`nearest`), and
        without this the entry lands on the very edge — under the fade, which is
-       the one row that must not be. `--menu-fade` is 0 where there are no
-       edges, and the entry goes back to the edge it always went to. */
-    scroll-padding-block: var(--menu-fade, 0px);
+       the one row that must not be. The length is `FADE`. */
+    scroll-padding-block: 42px;
 
     /* The ends' fade is the list's mask, written by `paintMask` in plain pixels. */
   }
