@@ -1,14 +1,14 @@
-// `@frameplayer/plugin/test`, as an author uses it: the archive example, pressed through.
+// `@frameplayer/plugin/test`, as an author uses it: the archive of `plugins/`, pressed through.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { start as archive } from '../examples/public-archive/server.mjs';
+import { start as archive } from './plugins/public-archive/server.mjs';
 import { PERMISSIONS } from '../lib/manifest.mjs';
 import { startPlugin } from '../lib/testing.mjs';
 import { folder, page as pageSide, start } from './run.mjs';
 
-const dir = fileURLToPath(new URL('../examples/public-archive', import.meta.url));
+const dir = fileURLToPath(new URL('./plugins/public-archive', import.meta.url));
 const ARCHIVE = 'http://localhost:47812';
 const server = await archive(0);
 after(() => server.close().closeAllConnections());

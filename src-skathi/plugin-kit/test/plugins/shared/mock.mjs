@@ -1,4 +1,4 @@
-// What both example servers are made of: JSON over HTTP on this computer alone, and pictures drawn here.
+// What both test plugins' servers are made of: JSON over HTTP on this computer alone, and pictures drawn here.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { deflateSync, crc32 } from 'node:zlib';
