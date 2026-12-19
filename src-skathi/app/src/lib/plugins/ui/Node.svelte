@@ -614,8 +614,8 @@
      to stand under the words. A little still shows (`LEAST_WATCHED`). Three classes and more,
      to outweigh each kind's own rest, hover and press. */
   .pbutton.pwatched.pwatched.pwatched {
-    --dim: rgba(255, 255, 255, 0.07);
-    --seen: rgba(255, 255, 255, 0.17);
+    --dim: var(--watched-rest);
+    --seen: var(--watched-seen);
     background-color: var(--dim);
     background-image: linear-gradient(var(--seen), var(--seen));
     background-position: left center;
@@ -626,8 +626,8 @@
   /* Their words are the fainter ones. */
   .pbutton.pwatched.pwatched.pwatched:global(.btn-quiet),
   .pbutton.pwatched.pwatched.pwatched:global(.btn-danger) {
-    --dim: rgba(255, 255, 255, 0.04);
-    --seen: rgba(255, 255, 255, 0.1);
+    --dim: var(--watched-rest-quiet);
+    --seen: var(--watched-seen-quiet);
   }
 
   /* Off or busy, it is the plain pair: its words are the faint ones then, unreadable on an accent. */
@@ -640,11 +640,11 @@
      fills the button: a background image from a custom property that `:hover` sets is drawn at rest too
      (KNOWN-ISSUES 67). */
   .pbutton.pwatched:hover:not(:disabled) {
-    box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 0 0 40px var(--hover);
   }
 
   .pbutton.pwatched:active:not(:disabled) {
-    box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 0 0 40px var(--press);
   }
 
   .pform-error {
