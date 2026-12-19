@@ -122,8 +122,8 @@ export interface OptionalCalls {
   screenEdges(): { left: boolean; right: boolean } | null;
   /** The window moved, its size kept, past the screen's edge too (`setBounds` keeps it inside on Windows). CSS px. */
   windowPlace(x: number, y: number): void;
-  /** Windows: whether the system may arrange the window when it is dragged to a screen's edge. */
-  windowSnaps(on: boolean): void;
+  /** Windows: what the window is now, for what the system does with it by itself (windows/morph.rs `set_role`). */
+  windowRole(role: 'window' | 'mini' | 'tab'): void;
   /** A way of `miniMorph` runs. */
   miniMorphBusy(): boolean;
   /**

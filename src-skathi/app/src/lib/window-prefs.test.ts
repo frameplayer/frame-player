@@ -73,6 +73,8 @@ vi.mock('$host/fullscreen', async (orig) => ({
 let openEdges = { left: true, right: true };
 /// Whether the host animates the frame, which is also its only way past the screen's edge.
 let canMorph = false;
+/// A width the system lets no window go under, whatever was asked (Windows).
+let keptWide = 0;
 let minimized = false;
 /// The order the frame and the panel's swap were asked for in (the mini player's way in and out).
 const order: string[] = [];
@@ -115,7 +117,7 @@ vi.mock('$host/window', async (orig) => {
       to.started?.();
       // The host keeps every way but the one past the edge inside the work area.
       const x = to.ease === 'past' ? to.x : Math.min(Math.max(to.x, 0), win.work.w - to.width);
-      Object.assign(win, { x, y: to.y, w: Math.max(to.width - win.border.w, win.min.w), h: Math.max(to.height - win.border.h, win.min.h) });
+      Object.assign(win, { x, y: to.y, w: Math.max(to.width - win.border.w, win.min.w, keptWide), h: Math.max(to.height - win.border.h, win.min.h) });
       return { x: to.x, y: to.y, width: to.width, height: to.height };
     }),
     windowPinchMode: vi.fn(async () => undefined),
@@ -160,6 +162,7 @@ vi.mock('$host/window', async (orig) => {
 });
 
 import { command, getProperty } from '$host/mpv';
+import { windowMorph } from '$host/window';
 import { player } from './player.svelte';
 import {
   fitWindowToVideo,
@@ -1210,6 +1213,15 @@ describe('the mini player put away past an edge', () => {
     show('/b.mkv', 1440, 1080);
     await settle(700);
     expect({ stashed: mini.stashed, x: win.x, w: win.w }).toEqual({ stashed: 'right', x: 1698, w: 56 });
+  });
+
+  it('stays the tab it became where the system keeps it larger than asked', async () => {
+    keptWide = 70;
+    const ways = vi.mocked(windowMorph).mock.calls.length;
+    await drop(1600, 400);
+    await vi.advanceTimersByTimeAsync(7000);
+    keptWide = 0;
+    expect({ stashed: mini.stashed, w: win.w, ways: vi.mocked(windowMorph).mock.calls.length - ways }).toEqual({ stashed: 'right', w: 70, ways: 1 });
   });
 
   it('goes back to its window from there, and opens at its own size the next time', async () => {

@@ -13,7 +13,7 @@ import { primaryButtonDown } from '$host/input';
 import { command, getProperty } from '$host/mpv';
 import { guestIndex } from '$host/new-window';
 import { popupClosedAgo } from '$host/popup-menu';
-import { syncWindowMenu, windowBorder, windowFitLocked, windowFloatOverFullscreen, windowFrameGlide, windowMorph, windowOpenEdges, windowPinchMode, windowPlace, windowPlayerKeys, windowShapeLock, windowSnaps } from '$host/window';
+import { syncWindowMenu, windowBorder, windowFitLocked, windowFloatOverFullscreen, windowFrameGlide, windowMorph, windowOpenEdges, windowPinchMode, windowPlace, windowPlayerKeys, windowRole, windowShapeLock } from '$host/window';
 import { LogicalSize, PhysicalPosition, PhysicalSize } from '$host/window';
 import { currentMonitor, mainWindow, type MainWindow } from '$host/window';
 import { fsOwnsSize, transitionSettled } from '$host/fullscreen';
@@ -302,7 +302,7 @@ export async function toggleMini() {
   const over = (keys ? way.then(swapLanded).then(() => void windowPlayerKeys('end')) : way).finally(() => {
     miniSwitch = null;
     if (leaving === over) leaving = null;
-    windowSnaps(!mini.on);
+    windowRole(mini.on ? 'mini' : 'window');
   });
   miniSwitch = over;
   leaving = over;
@@ -766,6 +766,8 @@ async function settleMini() {
 let stashWay: Promise<void> | null = null;
 /// The size it had, CSS px, for the way back.
 let stashedFrom: Size | null = null;
+/// The size the window took as the tab, physical px, the frame's.
+let tabSize: { width: number; height: number } | null = null;
 /// mpv's `keepaspect` from before the tab; null while there is none.
 let aspectBefore: string | null = null;
 /// How long the way to the tab and back takes.
@@ -809,7 +811,8 @@ function stashRun(work: () => Promise<void>): Promise<void> {
 async function stashMini(win: MainWindow, side: Side, at: MiniPlace): Promise<boolean> {
   const to = at.frameOf(tabFrame(at.picture.y + at.picture.h / 2, at.screen, side));
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
-  if (mini.stashed && near(at.size.width, to.w) && near(at.size.height, to.h)) {
+  // At the size the window took as the tab, whatever was asked: one the system keeps wider would shrink again at every look.
+  if (mini.stashed && tabSize && near(at.size.width, tabSize.width) && near(at.size.height, tabSize.height)) {
     mini.stashed = side;
     if (near(at.pos.x, to.x) && near(at.pos.y, to.y)) return true;
     await stashRun(() => glideTo(async (p) => windowPlace(p), at.pos.x, at.pos.y, to.x, to.y));
@@ -824,8 +827,11 @@ async function stashMini(win: MainWindow, side: Side, at: MiniPlace): Promise<bo
     shapeLocked = false;
     await win.setMinSize(new LogicalSize(TAB_BOX.w, TAB_BOX.h));
     const from = { w: at.picture.w, h: at.picture.h };
+    windowRole('tab');
     // Before the way: over a window of the film's own shape it changes nothing, and after it the bars of a tab were seen.
+    // Drawn so by the time the way holds the picture.
     await pictureFills(true);
+    await swapLanded();
     const morphed = await windowMorph({
       x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 1 : STASH_MS, ease: 'past',
       started: () => {
@@ -833,9 +839,13 @@ async function stashMini(win: MainWindow, side: Side, at: MiniPlace): Promise<bo
         mini.stashed = side;
       },
     }).catch(() => null);
-    if (!morphed) return void (await pictureFills(false));
+    if (!morphed) {
+      windowRole('mini');
+      return void (await pictureFills(false));
+    }
     done = true;
     await frameLanded(win, { w: morphed.width, h: morphed.height }, at.border);
+    tabSize = await win.outerSize();
   });
   return done;
 }
@@ -859,7 +869,12 @@ export async function unstashMini() {
     // The film may have changed its shape meanwhile.
     const shape = windowPrefs.fitToVideo ? currentShape() : null;
     if (shape && Math.abs(shape.w / shape.h / (size.w / size.h) - 1) > 0.015) size = miniSize(size, shape.w / shape.h, at.screen);
-    const to = at.frameOf(backFrom(at.picture, size, at.screen, side, SCREEN_PADDING));
+    // Its place by the whole frame, the invisible border of Windows included, as the edge snap has it: by the picture it
+    // landed 11 px off its resting place and the snap then took it there.
+    const px = at.frameOf({ x: 0, y: 0, ...size });
+    const outer = toLogical({ x: at.pos.x, y: at.pos.y, w: at.size.width, h: at.size.height }, at.dpr);
+    const spot = toPhysical(backFrom(outer, { w: px.w / at.dpr, h: px.h / at.dpr }, at.screen, side, SCREEN_PADDING), at.dpr);
+    const to = { x: spot.x, y: spot.y, w: px.w, h: px.h };
     const started = () => {
       mini.stashed = null;
     };
@@ -869,7 +884,9 @@ export async function unstashMini() {
       await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
     }
     await frameLanded(win, to, at.border);
+    await swapLanded();
     await pictureFills(false);
+    windowRole('mini');
   });
 }
 

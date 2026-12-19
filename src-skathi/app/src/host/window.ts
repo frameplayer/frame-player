@@ -420,10 +420,13 @@ export function windowPlace(position: PhysicalPosition): void {
   hostCall(() => optional.windowPlace?.(position.x / k, position.y / k), undefined);
 }
 
-/** Windows: whether a drag to a screen's edge may arrange the window (half the screen). Nothing on a Mac. */
-export function windowSnaps(on: boolean): void {
-  count('window.snaps');
-  hostCall(() => optional.windowSnaps?.(on), undefined);
+/**
+ * Windows: what the window is now. The mini player is not arranged by a drag to a screen's edge (half the screen), and
+ * its tab past the edge may be narrower than the system lets a window with its menu be. Nothing on a Mac.
+ */
+export function windowRole(role: 'window' | 'mini' | 'tab'): void {
+  count('window.role');
+  hostCall(() => optional.windowRole?.(role), undefined);
 }
 
 /** A fit's height follows its width as the shape's hold rounds it (KNOWN-ISSUES 109); off under `FPUI_GLASS_FIT_EXACT=0`. */

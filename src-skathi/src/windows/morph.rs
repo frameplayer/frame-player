@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, Monito
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetWindowLongPtrW, GetWindowRect, IsIconic, IsZoomed, SendMessageW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SIZE_RESTORED,
-    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, WM_SIZE, WS_MAXIMIZEBOX,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, WM_SIZE, WS_MAXIMIZEBOX, WS_SYSMENU,
 };
 
 use crate::mpv::SkVisual;
@@ -205,19 +205,26 @@ pub fn edges(hwnd: isize) -> Value {
     json!({ "left": left, "right": right })
 }
 
-/// Whether a drag to a screen's edge may arrange the window (half the screen, maximized): Windows does it to a window
-/// with a maximize box only. The mini player goes without one, or a drag past the edge that is meant to put it away
-/// made it half the screen.
-pub fn set_snaps(hwnd: isize, on: bool) {
+/// What the window is now, by two bits of its style that make the system act on it by itself. The maximize box: a
+/// window with one dragged to a screen's edge is arranged (half the screen, maximized), and the mini player is dragged
+/// there to be put away. The system menu: a window with it and a caption is never narrower than the buttons it had room
+/// for (198 px at 150 %, whatever `WM_GETMINMAXINFO` answers; measured), and the tab past the edge is. The menu goes for
+/// the tab alone: the taskbar and Alt+Space have it for the mini player.
+pub fn set_role(hwnd: isize, role: &str) {
     if hwnd == 0 {
         return;
     }
     let win = HWND(hwnd as *mut _);
+    let off = match role {
+        "tab" => WS_MAXIMIZEBOX.0 | WS_SYSMENU.0,
+        "mini" => WS_MAXIMIZEBOX.0,
+        _ => 0,
+    } as isize;
+    let both = (WS_MAXIMIZEBOX.0 | WS_SYSMENU.0) as isize;
     // SAFETY: our own window's style, read and written on the page's thread.
     unsafe {
         let was = GetWindowLongPtrW(win, GWL_STYLE);
-        let bit = WS_MAXIMIZEBOX.0 as isize;
-        let now = if on { was | bit } else { was & !bit };
+        let now = (was | both) & !off;
         if now != was {
             SetWindowLongPtrW(win, GWL_STYLE, now);
         }

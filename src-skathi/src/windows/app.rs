@@ -549,9 +549,9 @@ impl MpvModule {
         crate::morph::edges(self.core.window.load(std::sync::atomic::Ordering::Relaxed))
     }
 
-    /// Whether the system may arrange the window when it is dragged to a screen's edge (morph.rs `set_snaps`).
-    pub fn window_snaps(&self, on: bool) {
-        crate::morph::set_snaps(self.core.window.load(std::sync::atomic::Ordering::Relaxed), on);
+    /// What the window is now, `window`, `mini` or `tab` (morph.rs `set_role`).
+    pub fn window_role(&self, role: String) {
+        crate::morph::set_role(self.core.window.load(std::sync::atomic::Ordering::Relaxed), &role);
     }
 
     /// `FPUI_PTR_TEST=1` or `2` (rz.rs `test_pointer`): a pointer event at that point of the window (CSS px), posted to
