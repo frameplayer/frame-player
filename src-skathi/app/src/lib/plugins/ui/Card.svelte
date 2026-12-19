@@ -130,8 +130,7 @@
     box-shadow: 0 0 0 2px var(--line-hi);
   }
 
-  /* Round, see-through, in the picture's middle, always there. The triangle is not moved: the glyph's own
-     drawing already sits its weight on the box's middle. */
+  /* Round, see-through, in the picture's middle, always there. */
   .pcard-play {
     position: absolute;
     display: flex;

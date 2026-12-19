@@ -1,17 +1,17 @@
 /**
- * Which of a plugin's buttons are drawn with round ends: those of a row of a title's page, and those beside a
- * compact select, which is round itself. The title's page by its place and not by the selects in it: they come
- * once the film's tracks are known, and a button must not change its shape then, nor from one film to another.
+ * Which of a plugin's buttons are drawn with round ends: those beside a compact select, which is round itself, and
+ * those of a title's page (`Node.svelte` tells its rows so). The title's page by its place and not by the selects in
+ * it: they come once the film's tracks are known, and a button must not change its shape then, nor from one film to
+ * another. A row with a field or a full select in it is a row of rectangles, and its buttons are too.
  */
-interface Placed {
+interface Kid {
   readonly tag: string | null;
-  readonly parent?: Placed | null;
-  readonly kids: readonly { readonly tag: string | null; readonly props: Readonly<Record<string, unknown>> }[];
+  readonly props: Readonly<Record<string, unknown>>;
 }
 
-/** Whether a button standing in `holder` is round. */
-export function roundIn(holder: Placed | null): boolean {
-  if (holder?.tag === 'fp-detail') return true;
-  if (holder?.tag !== 'fp-row') return false;
-  return holder.parent?.tag === 'fp-detail' || holder.kids.some((kid) => kid.tag === 'fp-select' && kid.props.compact === true);
+/** Whether a row of these draws its buttons round; `titled`, it stands in a title's page. Asked once for the row. */
+export function roundRow(kids: readonly Kid[], titled: boolean): boolean {
+  const selects = kids.filter((kid) => kid.tag === 'fp-select');
+  if (selects.some((kid) => kid.props.compact === true)) return true;
+  return titled && !selects.length && !kids.some((kid) => kid.tag === 'fp-input' || kid.tag === 'fp-tabs');
 }

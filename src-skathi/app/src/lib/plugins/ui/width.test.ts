@@ -33,7 +33,7 @@ it('a spinner, or nothing, is no page yet; words are one of their own kind', () 
 it('says when the sheet begins with a wide picture: a title\'s page with one, first on the page', () => {
   const film: Shaped = { tag: 'fp-detail', kids: [], props: { backdrop: 'https://films.example/a.jpg' } };
   expect(startsWithArt(n(null, film))).toBe(true);
-  expect(startsWithArt(n(null, n('fp-stack', n('fp-stack', film))))).toBe(true);
+  expect(startsWithArt(n(null, n('fp-form', n('fp-stack', film))))).toBe(true);
   expect(startsWithArt(n(null, n('fp-text'), film))).toBe(false);
   expect(startsWithArt(n(null, n('fp-tabs', film)))).toBe(false);
   expect(startsWithArt(n(null, n('fp-detail')))).toBe(false);

@@ -1,16 +1,15 @@
 import { expect, it } from 'vitest';
-import { roundIn } from './round';
+import { roundRow } from './round';
 
-type Holder = NonNullable<Parameters<typeof roundIn>[0]>;
-const node = (tag: string, parent: Holder | null = null, kids: Holder['kids'] = []): Holder => ({ tag, parent, kids });
-
-it('rounds the buttons of a title\'s page whatever else is in their row, and elsewhere those beside a compact select', () => {
-  const detail = node('fp-detail');
-  expect(roundIn(detail)).toBe(true);
-  expect(roundIn(node('fp-row', detail))).toBe(true);
-  expect(roundIn(node('fp-row', node('fp-stack', detail)))).toBe(false);
-  expect(roundIn(node('fp-row', null, [{ tag: 'fp-select', props: { compact: true } }]))).toBe(true);
-  expect(roundIn(node('fp-row', null, [{ tag: 'fp-select', props: {} }, { tag: 'fp-button', props: {} }]))).toBe(false);
-  expect(roundIn(node('fp-form'))).toBe(false);
-  expect(roundIn(null)).toBe(false);
+it('rounds the buttons of a title\'s page and those beside a compact select, not those beside a field or a full select', () => {
+  const button = { tag: 'fp-button', props: {} };
+  const select = (compact: boolean) => ({ tag: 'fp-select', props: { compact } });
+  expect(roundRow([button], true)).toBe(true);
+  expect(roundRow([button], false)).toBe(false);
+  for (const titled of [true, false]) {
+    expect(roundRow([button, select(true)], titled)).toBe(true);
+    expect(roundRow([button, select(false)], titled)).toBe(false);
+    expect(roundRow([button, { tag: 'fp-input', props: {} }], titled)).toBe(false);
+    expect(roundRow([button, { tag: 'fp-tabs', props: {} }], titled)).toBe(false);
+  }
 });

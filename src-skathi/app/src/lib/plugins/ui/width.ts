@@ -34,7 +34,7 @@ export function needsWidth(root: Shaped): boolean {
 /** Whether the page begins with a title's wide picture, which is drawn from the top of the sheet's body. */
 export function startsWithArt(root: Shaped): boolean {
   let at: Shaped | undefined = root.kids[0];
-  while (at?.tag === 'fp-stack') at = at.kids[0];
+  while (at?.tag === 'fp-stack' || at?.tag === 'fp-form') at = at.kids[0];
   return at?.tag === 'fp-detail' && !!at.props?.backdrop;
 }
 

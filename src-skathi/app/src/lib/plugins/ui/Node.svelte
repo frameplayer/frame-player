@@ -14,13 +14,14 @@
   import { paragraphs } from './paragraphs';
   import Poster from './Poster.svelte';
   import type { TagProps } from './schema';
-  import { roundIn } from './round';
+  import { roundRow } from './round';
   import Shelf from './Shelf.svelte';
   import type { Surface } from './surface.svelte';
   import TitleActions from './TitleActions.svelte';
   import { textOf, type UiNode } from './tree.svelte';
 
-  let { node, surface }: { node: UiNode; surface: Surface } = $props();
+  /// `round`: told by a title's page to what stands in it, and by a row to its buttons (`roundRow`): draw them round.
+  let { node, surface, round = false }: { node: UiNode; surface: Surface; round?: boolean } = $props();
 
   const RATIO = { poster: '2 / 3', wide: '16 / 9', square: '1 / 1' } as const;
   const IMAGE_WIDTH = { s: 120, m: 240, l: 400, full: '100%' } as const;
@@ -51,8 +52,8 @@
   /// A backdrop that failed to load leaves the shade alone, over the sheet.
   let backdropFailed = $state<string | null>(null);
 
-  /// The line at a button's foot. On a round one the corners hide 18px at each end, so it runs between them.
-  const watchedWidth = (part: number, round: boolean) => (round ? `calc(${18 - 36 * part}px + ${100 * part}%)` : `${100 * part}%`);
+  /// The line at a button's foot. On a round one it runs between the corners, 18px at each end.
+  const watchedWidth = (part: number) => (round ? `calc(${100 * part}% - ${36 * part}px)` : `${100 * part}%`);
 
   function press() {
     surface.fire(node, 'press');
@@ -60,7 +61,7 @@
   }
 </script>
 
-{#snippet children()}{#each node.kids as kid (kid.id)}<Self node={kid} {surface} />{/each}{/snippet}
+{#snippet children(round = false)}{#each node.kids as kid (kid.id)}<Self node={kid} {surface} {round} />{/each}{/snippet}
 
 {#snippet ring(size: number)}
   <span class="spinner-ring pring" style="width: {size}px; height: {size}px" {@attach spin}></span>
@@ -88,7 +89,7 @@
   <div class="pstack" class:narrow={p.narrow} class:grow={p.grow} style={flex(p.gap ?? 'm', p.align ?? 'stretch')}>{@render children()}</div>
 {:else if node.tag === 'fp-row'}
   {@const p = node.props as TagProps<'fp-row'>}
-  <div class="prow" style="{flex(p.gap ?? 'm', p.align ?? 'center')}; justify-content: {ALONG[p.justify ?? 'start']}">{@render children()}</div>
+  <div class="prow" style="{flex(p.gap ?? 'm', p.align ?? 'center')}; justify-content: {ALONG[p.justify ?? 'start']}">{@render children(roundRow(node.kids, round))}</div>
 {:else if node.tag === 'fp-text'}
   {@const p = node.props as TagProps<'fp-text'>}
   <p
@@ -106,11 +107,10 @@
   {@const p = node.props as TagProps<'fp-button'>}
   {@const words = textOf(node)}
   {@const icon = iconOf(p.icon)}
-  {@const round = words !== '' && roundIn(node.parent)}
   <button
     class={words ? BUTTON[p.kind ?? 'normal'] : 'iconbtn'}
     class:pbutton={words !== ''}
-    class:round
+    class:round={round && words !== ''}
     class:leads={words !== '' && (p.busy || icon !== null || !!p.glyph)}
     class:pwatched={words !== '' && p.progress !== undefined}
     disabled={p.disabled || p.busy}
@@ -119,9 +119,9 @@
     data-tip={words ? undefined : p.label}
     onclick={press}
   >
-    {#if p.busy}{@render ring(16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
+    {#if p.busy}{@render ring(words ? 12 : 16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
     {#if words}<span class="pbutton-text">{words}</span>{/if}
-    {#if words && p.progress}<span class="pbutton-watched" style="width: {watchedWidth(Math.max(0.02, p.progress), round)}"></span>{/if}
+    {#if words && p.progress}<span class="pbutton-watched" style="width: {watchedWidth(Math.max(0.02, p.progress))}"></span>{/if}
   </button>
 {:else if node.tag === 'fp-input'}
   <Field {node} {surface} />
@@ -212,7 +212,7 @@
             {/if}
           </div>
         {/if}
-        {@render children()}
+        {@render children(true)}
       </div>
     </div>
   </article>
@@ -240,7 +240,7 @@
         {/if}
       </div>
     </div>
-    {@render children()}
+    {@render children(true)}
   </article>
 {:else if node.tag === 'fp-form'}
   {@const p = node.props as TagProps<'fp-form'>}
@@ -367,10 +367,15 @@
 
   /* An icon before the words: its box has 2 to 3px of its own around the drawing, which the padding and the gap
      do not add to. The drawing stands about 3px nearer the edge than the words do at the other end, as a mark
-     reads as beginning further in than a letter does, and 8 from the words. */
+     reads as beginning further in than a letter does, and about 8 from the words with the box's side and the first letter's counted. */
   .pbutton.leads {
-    gap: 6px;
+    gap: 5px;
     padding-left: 11px;
+  }
+
+  /* The ring fills its box: the side a drawing has in its own. */
+  .pbutton.leads > .pring {
+    margin: 0 2px;
   }
 
   .pbutton.leads:global(.btn-quiet),
@@ -378,8 +383,9 @@
     padding-left: 8px;
   }
 
-  /* Half its height: the buttons of a title's page, and beside a compact select (`roundIn`). */
+  /* Half its height: the buttons of a title's page, and beside a compact select (`roundRow`). Every kind as tall as the select. */
   .pbutton.round {
+    min-height: 36px;
     border-radius: 18px;
   }
 
@@ -612,6 +618,12 @@
     height: 3px;
     background: rgba(255, 255, 255, 0.85);
     pointer-events: none;
+  }
+
+  .round > .pbutton-watched {
+    bottom: 3px;
+    left: 18px;
+    border-radius: 1.5px;
   }
 
   .pform-error {

@@ -496,6 +496,10 @@
       padding: 6px 8px 4px 16px;
     }
 
+    .plain .settings-head.art {
+      padding-bottom: 7px;
+    }
+
     .plain .settings-body {
       padding: 2px 16px 10px;
     }
