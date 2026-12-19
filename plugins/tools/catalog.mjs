@@ -13,6 +13,7 @@ import { inflateRawSync } from 'node:zlib';
 
 import { MIN_CONTRAST, SHEET, accentOf, contrast, iconOf } from './icon.mjs';
 import { isReserved } from './index-file.mjs';
+import { screenshotProblem } from './screenshot.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SCHEMA = JSON.parse(readFileSync(join(here, '..', 'schema', 'entry.schema.json'), 'utf8'));
@@ -406,6 +407,26 @@ export function pictureProblems(entry, bytes) {
   return sha256(bytes) === entry.icon ? [] : [`${name} is not the package's icon: it hashes to ${sha256(bytes)}, the entry says ${entry.icon} (\`check.mjs --fill\` writes it)`];
 }
 
+/**
+ * The screenshots beside the entry, `plugins/screenshots/<id>/`, against the entry: `files` by name. Each is
+ * named there once and is a picture the site can show; what the entry does not name is nobody's.
+ */
+export function screenshotProblems(entry, files) {
+  const named = (entry.screenshots ?? []).map((s) => s.file);
+  const at = (file) => `screenshots/${entry.id}/${file}`;
+  const out = [];
+  for (const file of new Set(named)) {
+    if (named.indexOf(file) !== named.lastIndexOf(file)) out.push(`the entry names ${at(file)} twice`);
+    const problem = files[file] ? screenshotProblem(file, files[file]) : 'is not there';
+    if (problem) out.push(`${at(file)} ${problem}`);
+  }
+  // The site serves each under its name without the ending.
+  const stems = [...new Set(named)].map((f) => f.slice(0, f.lastIndexOf('.')));
+  for (const stem of new Set(stems.filter((s, i) => stems.indexOf(s) !== i))) out.push(`two screenshots are called ${stem}`);
+  for (const file of Object.keys(files).sort()) if (!named.includes(file)) out.push(`${at(file)} is there and the entry does not name it`);
+  return out;
+}
+
 /** A manifest's glyph as the player takes it: path data from a moveto, plain spaces only, up to 2048 characters (`manifest.rs` `valid_glyph`). */
 const GLYPH = /^ *[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE., +-]*$/;
 const validGlyph = (d) => typeof d === 'string' && d.length <= 2048 && GLYPH.test(d);
@@ -537,6 +558,9 @@ export function commentFor({ entry, was, problems, notes }) {
     if (entry.icon !== undefined) look.push(`\`icons/${shown(entry.id).replace(/[`\r\n]/g, ' ')}.png\`${changed('icon')}`);
     if (entry.accent !== undefined) look.push(`accent ${code(entry.accent)}${changed('accent')}`);
     lines.push('', `**Its look:** ${look.join(', ')}. If it shows a service's logo or name, the pull request says whose it is and what allows it (plugins/README.md, "Whose logo it is").`);
+  }
+  if (Array.isArray(entry.screenshots)) {
+    lines.push('', `**Screenshots:** ${list(entry.screenshots.map((s) => s?.file))}. The pull request shows the pictures: they are of this plugin, and what they show is the viewer's to watch (plugins/README.md, "Screenshots").`);
   }
   lines.push('', '**What the consent sheet will say:**', '');
   for (const p of entry.permissions) lines.push(`- ${typeof p === 'string' && Object.hasOwn(PERMISSION_WORDS, p) ? PERMISSION_WORDS[p] : 'Unknown'} (${code(p)})`);

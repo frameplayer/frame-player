@@ -23,7 +23,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'tools'), { recursive: true });
 mkdirSync(join(out, 'schema'));
 // Only what `check.mjs` imports: the site's half and the tests stay in the repository.
-for (const file of ['check.mjs', 'catalog.mjs', 'approval.mjs', 'icon.mjs', 'index-file.mjs']) cpSync(join(repo, 'plugins', 'tools', file), join(out, 'tools', file));
+for (const file of ['check.mjs', 'catalog.mjs', 'approval.mjs', 'icon.mjs', 'index-file.mjs', 'screenshot.mjs']) cpSync(join(repo, 'plugins', 'tools', file), join(out, 'tools', file));
 cpSync(join(repo, 'plugins', 'schema', 'entry.schema.json'), join(out, 'schema', 'entry.schema.json'));
 const { version } = JSON.parse(readFileSync(join(kit, 'package.json'), 'utf8'));
 writeFileSync(join(out, 'kit.json'), `${JSON.stringify({ version, commit }, null, 2)}\n`);

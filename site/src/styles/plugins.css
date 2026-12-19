@@ -56,7 +56,21 @@ a.pc-card:hover { background: var(--s2); border-color: var(--line3); }
 .pc-tile[style] { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .pc-card h3 { align-self: center; font-size: 17px; line-height: 1.25; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .pc-card p { grid-column: 1 / -1; margin-top: 14px; font-size: 14.5px; line-height: 1.5; color: var(--fg2); text-wrap: pretty; }
-.pc-meta { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; line-height: 1.5; color: var(--fg3); overflow-wrap: anywhere; }
+.pc-meta { display: flex; flex-wrap: wrap; gap: 2px 19px; overflow-x: clip; font-size: 13px; line-height: 1.5; color: var(--fg3); overflow-wrap: anywhere; }
+/* A small sun between the two. It stands left of the author's box, so a name that went to its own line
+   takes it past the row's edge, where it is cut. */
+.pc-meta span + span { position: relative; }
+.pc-meta span + span::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: calc(0.75em - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgb(var(--sun-high)), rgb(var(--sun-orange)) 70%);
+  box-shadow: 0 0 6px rgba(var(--sun-orange), 0.6);
+}
 .pc-card .pc-meta { grid-column: 1 / -1; margin-top: 18px; }
 
 .pc-soon .pc-card { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
@@ -214,10 +228,29 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
 .pp-host { display: block; color: var(--fg2); font-size: 14.5px; overflow-wrap: anywhere; }
 .pp-body .pp-note { margin-top: 18px; font-size: 14.5px; color: var(--fg3); }
 
+/* The screenshots: a strip that scrolls by itself, never the page. */
+.pp-shots ul { display: flex; gap: 14px; margin: 18px 0 0; padding: 4px 4px 14px; margin-inline: -4px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--line3) transparent; }
+.pp-shots li { flex: none; width: min(520px, 86%); scroll-snap-align: start; scroll-margin-left: 4px; }
+.pp-shots li:only-child { width: 100%; }
+.pp-shots li a { display: block; border-radius: 12px; cursor: zoom-in; }
+.pp-shots li img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 12px; background: var(--s1); box-shadow: 0 0 0 1px var(--line); }
+.pp-shots li:only-child img { aspect-ratio: auto; }
+.pp-shot { --foot: 72px; width: fit-content; max-width: min(96vw, 2000px); max-height: 96vh; max-height: 96dvh; margin: auto; padding: 0; border: 0; background: none; color: var(--fg); overflow: visible; }
+.pp-shot::backdrop { background: rgba(4, 4, 7, 0.9); }
+.pp-shot > img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(96vh - var(--foot)); max-height: calc(96dvh - var(--foot)); margin: auto; border-radius: 10px; }
+.pp-shot-foot { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 12px; }
+.pp-shot .pp-shot-foot p { min-width: 0; max-height: calc(var(--foot) - 12px); overflow-y: auto; overflow-wrap: anywhere; margin: 0; max-width: 46em; text-align: center; font-size: 15px; line-height: 1.45; color: var(--fg2); }
+.pp-shot button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--fg); cursor: pointer; }
+.pp-shot button:hover { background: rgba(255, 255, 255, 0.18); }
+.pp-shot button svg { width: 22px; height: 22px; }
+.pp-shot .pp-shot-x { position: absolute; top: 10px; right: 10px; background: rgba(4, 4, 7, 0.72); }
+
 @media (max-width: 900px) {
   .pp { grid-template-columns: minmax(0, 1fr); padding-top: 100px; }
   .pp-side { grid-column: 1; grid-row: auto; padding-top: 28px; }
 }
+/* The picture is as wide as the phone and leaves room: for a caption of several lines. */
+@media (max-width: 600px) and (min-height: 600px) { .pp-shot { --foot: 168px; } }
 @media (max-width: 600px) {
   .pp-back { margin-bottom: 18px; }
   .pp-name { gap: 14px; }

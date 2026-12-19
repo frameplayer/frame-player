@@ -629,6 +629,7 @@ export const en = {
         text: 'This button opens Frame Player 2. If it is not on this computer yet, download it and press the button again.',
         link: 'Download Frame Player 2',
       },
+      shots: { title: 'Screenshots', close: 'Close', previous: 'Previous screenshot', next: 'Next screenshot', count: '({n} of {all})' },
       plays: 'What it plays',
       may: 'What it may do',
       mayNothing: 'It asks for nothing.',
