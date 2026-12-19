@@ -162,10 +162,11 @@ mod tests {
 
     #[test]
     fn the_exit_code_is_the_programs() {
-        let cmd = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join(r"System32\cmd.exe");
-        let run = |code: &str| run_quietly(&cmd, &["/d".into(), "/c".into(), "exit".into(), code.into()]);
-        assert_eq!(run("0"), Ok(0));
-        assert_eq!(run("3"), Ok(3));
+        // `where /q` answers by its exit code alone, and reads its arguments as C programs do (cmd.exe does not).
+        let program = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join(r"System32\where.exe");
+        let find = |name: &str| run_quietly(&program, &["/q".into(), name.into()]);
+        assert_eq!(find("cmd.exe"), Ok(0));
+        assert_eq!(find("no such program.exe"), Ok(1));
         assert!(run_quietly(Path::new(r"C:\no such\program.exe"), &[]).is_err());
     }
 
