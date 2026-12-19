@@ -31,7 +31,7 @@ import { type NowPlaying, type RemoteCommand, listsNowPlaying, nowPlayingSet, no
 
 import { APP_NAME } from './app-name';
 import { audioScreen } from './audio-screen.svelte';
-import { castPrivacy } from './cast.svelte';
+import { cast, castPrivacy } from './cast.svelte';
 import { isPrivatePath } from './history.svelte';
 import { nowPlayingVeiled } from './now-playing-veil';
 import { advance, playback, seekFraction, togglePause } from './playback.svelte';
@@ -52,6 +52,13 @@ let sent: (NowPlaying & { at: number }) | null = null;
 function report(info: NowPlaying) {
   sent = { ...info, at: performance.now() };
   void nowPlayingSet({ info }).catch((e) => console.warn('now_playing_set failed:', e));
+}
+
+/// How fast the position moves while not on pause. A television plays at 1× whatever speed mpv was left
+/// at, and a stream that ran out of data stands still without being paused.
+function clockRate(): number {
+  if (playback.remote) return cast.busy ? 0 : 1;
+  return player.stalled ? 0 : player.speed;
 }
 
 function onRemote({ command, position }: RemoteCommand) {
@@ -135,7 +142,7 @@ export function initNowPlaying() {
       title: veiled ? APP_NAME : player.displayTitle,
       duration: playback.duration,
       position: playback.position,
-      rate: paused ? 0 : player.speed,
+      rate: paused ? 0 : clockRate(),
       paused,
       next: playlist.hasNext,
       previous: playlist.hasPrevious,

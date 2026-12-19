@@ -14,7 +14,7 @@ export interface NowPlaying {
   duration: number;
   /** Seconds, as of the report: the system counts on from it at `rate`. */
   position: number;
-  /** The speed, 0 on pause. */
+  /** The speed; 0 on pause, and while playback waits for data. */
   rate: number;
   paused: boolean;
   next: boolean;
@@ -49,6 +49,9 @@ export interface ListingParts {
  * of it, and Skathi sends the whole listing again each time, the cover with it.
  */
 const POSITION_MS = 500;
+
+/** As good as standing still, for a session that takes no rate of 0. */
+const STILL_RATE = 0.001;
 
 /** Two reports that differ in nothing but where playback is. */
 function onlyMoved(a: NowPlaying, b: NowPlaying): boolean {
@@ -148,8 +151,8 @@ export class MediaListing {
       session.setPositionState({
         duration: info.duration,
         position: Math.min(Math.max(info.position + since, 0), info.duration),
-        // Zero is refused, and a paused listing does not count on.
-        playbackRate: info.rate > 0 ? info.rate : 1,
+        // Zero is refused. A paused listing does not count on; one waiting for data would.
+        playbackRate: info.rate > 0 ? info.rate : info.paused ? 1 : STILL_RATE,
       });
     } else {
       session.setPositionState();

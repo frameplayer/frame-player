@@ -226,6 +226,10 @@ export function unloadPlayer(contextOnly = false): void {
   starting = null;
 }
 
+/// Options a line of the viewer's mpv.conf does not win: mpv's own listing beside the player's would
+/// name a private file the player's keeps back while it is cast, and answer each press a second time.
+const OURS_ALONE = { 'input-media-keys': 'no', 'media-controls': 'no' };
+
 async function createPlayer(): Promise<boolean> {
   const volume = savedVolume();
   // Where yt-dlp is, if anywhere. Asked for BEFORE init because the answer goes
@@ -249,8 +253,7 @@ async function createPlayer(): Promise<boolean> {
     // does not compete with the player's own (now-playing.svelte.ts). Its Windows
     // one, `media-controls`, would be a second entry in the system's controls whose
     // buttons set mpv's own pause, so the two would answer one press.
-    'input-media-keys': 'no',
-    'media-controls': 'no',
+    ...OURS_ALONE,
     'osc': 'no',
     'hr-seek': 'yes',
     // The "HDR output" row's default, Auto, said here rather than left to mpv's own default for the
@@ -420,7 +423,7 @@ async function createPlayer(): Promise<boolean> {
 
     if (Object.keys(userOptions).length > 0) {
       try {
-        await attempt({ ...initialOptions, ...userOptions });
+        await attempt({ ...initialOptions, ...userOptions, ...OURS_ALONE });
         setUserConfKeys(new Set(Object.keys(userOptions)));
         return true;
       } catch (e) {

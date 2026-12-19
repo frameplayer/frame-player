@@ -110,6 +110,15 @@ describe('the listing in the system media controls', () => {
     expect(session.position).toEqual({ duration: 100, position: 10, playbackRate: 1 });
   });
 
+  it('stands still, not paused, while playback waits for data', () => {
+    listing.report({ ...film, rate: 0 });
+    clock = 60_000;
+    turn();
+    expect(session.playbackState).toBe('playing');
+    expect(session.position?.position).toBe(10);
+    expect(session.position?.playbackRate).toBeLessThan(0.01);
+  });
+
   it('adds the cover when it is read, where playback is by then', async () => {
     listing.report({ ...song, rate: 2 });
     turn();
