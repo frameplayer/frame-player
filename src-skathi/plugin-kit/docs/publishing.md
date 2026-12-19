@@ -13,8 +13,10 @@ A viewer installs a package these ways:
   `https://frameplayer.app/plugins/install#<owner>/<repository>`. The page names the repository, says that nobody has
   checked the plugin, and opens the player at a press (`frameplayer2://plugin/install?github=<owner>/<repository>`).
   After the viewer agrees, the player takes the one `.fpplugin` attached to the repository's latest release on GitHub, and
-  checks it against the size and the digest GitHub gives. So attach exactly one package to a release. If the latest release
-  has none, the newest of the last 20 that has one is taken, a full release before a pre-release. The player needs to be 2.0.0-beta.108 or later.
+  checks it against the size and the digest GitHub gives (only the size, if GitHub gives no digest). So attach exactly one package to a release. If the latest release
+  has none, the newest of the last 20 that has one is taken, a full release before a pre-release. The link trusts the
+  name: if you rename the repository or your account, change the link, because whoever takes the old name gets it. The
+  player needs to be 2.0.0-beta.108 or later.
 - **A link to one exact file**, with its hash, for a page of your own:
   `frameplayer2://plugin/install?url=<https address of the .fpplugin>&hash=sha256:<hex>` (both values URL-encoded).
   The link only asks: the player downloads nothing until the viewer agrees, then only over HTTPS, at most 16 MiB, from

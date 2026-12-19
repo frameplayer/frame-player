@@ -52,6 +52,6 @@ These touch other people, so you suggest them and the author does them, unless t
 - **Install links.** In a README write `https://frameplayer.app/plugins/install#<owner>/<repository>`, or
   `https://frameplayer.app/plugins/<id>/install` once the plugin is in the catalog; neither changes with a release, which
   carries exactly one `.fpplugin`. `frameplayer2://plugin/install?url=…&hash=sha256:…` always carries the hash `pack` printed for that
-  exact file. Never write a link without a hash, with an `http:` address, or with a hash you did not get from `pack`.
+  exact file: never write a `?url=` link without a hash, with an `http:` address, or with a hash you did not get from `pack`.
 
 Never put a token, a password or a viewer's server address into a plugin's sources, its tests or a release.

@@ -606,7 +606,7 @@ export const en = {
     from: {
       title: 'A plugin from GitHub',
       warn: 'It is not in the Frame Player catalog, and we have not checked it. Install only what you trust.',
-      text: 'The player takes the plugin from the latest release of this repository. It first shows what the plugin may do, and installs it only when you agree.',
+      text: 'The player takes the plugin from this repository’s latest release that has one. It first shows what the plugin may do, and installs it only when you agree.',
       old: 'Nothing happens? These links need Frame Player 2 beta 108 or later.',
       report: 'Something wrong with this plugin? Write to {mail}.',
       blocked: 'This page no longer installs plugins from this repository.',

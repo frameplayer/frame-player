@@ -54,6 +54,18 @@ export function installMarkdown(plugin: Plugin, lang: Locale, site: URL): Respon
   ])
 }
 
+/** The twin of `/plugins/install`: the page without a repository, whose fragment never reaches the server. */
+export function fromMarkdown(lang: Locale, site: URL): Response {
+  const s = strings(lang).plugins
+  return reply([
+    `# ${s.from.title}`,
+    s.from.warn,
+    s.from.text,
+    fill(s.from.none, { example: `\`${new URL('/plugins/install', site).href}#owner/repository\`` }),
+    `[${s.from.docs}](${new URL('/plugins/docs/publishing.md', site).href})`,
+  ])
+}
+
 export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Response {
   const s = strings(lang).plugins
   const p = plugin.data
