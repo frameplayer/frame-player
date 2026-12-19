@@ -5,6 +5,7 @@ import { Ahead, AT_ONCE, LOST, QUIET } from './ahead';
 function queue() {
   let now = 0;
   let timers: { at: number; run: () => void; live: boolean }[] = [];
+  const held = new Set<string>();
   const ends: { address: string; end: () => void }[] = [];
   const ahead = new Ahead(
     (ms, run) => {
@@ -12,7 +13,11 @@ function queue() {
       timers.push(timer);
       return () => (timer.live = false);
     },
-    (address, end) => ends.push({ address, end }),
+    (address, end) => {
+      ends.push({ address, end });
+      held.add(address);
+      return () => void held.delete(address);
+    },
   );
   const tick = (ms: number) => {
     now += ms;
@@ -23,7 +28,7 @@ function queue() {
   const running = () => [...ahead.running];
   /** The last fetch of this address loads, or fails. */
   const done = (address: string) => ends.findLast((e) => e.address === address)?.end();
-  return { ahead, tick, running, done, ends };
+  return { ahead, tick, running, done, ends, held };
 }
 
 describe('the pictures fetched ahead of the pages cards open', () => {
@@ -114,12 +119,13 @@ describe('the pictures fetched ahead of the pages cards open', () => {
   });
 
   it('give up a picture that never ends, and take nothing from its late end once it is fetched again', () => {
-    const { ahead, tick, running, ends } = queue();
+    const { ahead, tick, running, ends, held } = queue();
     const leave = ahead.want({}, ['a', 'b']);
     tick(QUIET);
     leave();
     tick(LOST);
     expect(running()).toEqual([]);
+    expect(held.size).toBe(0);
     ahead.want({}, ['a', 'c', 'd']);
     tick(QUIET);
     expect(running()).toEqual(['a', 'c']);

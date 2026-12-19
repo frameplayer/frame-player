@@ -35,8 +35,9 @@ export class Ahead {
 
   constructor(
     private readonly after: After,
-    /** Fetches a picture, and calls `end` once it has loaded or failed. */
-    private readonly fetch: (address: string, end: () => void) => void,
+    /** Fetches a picture, and calls `end` once it has loaded or failed, never before it returns. The function
+     *  returned lets go of what held it, called at its end and when it is given up. */
+    private readonly fetch: (address: string, end: () => void) => () => void,
   ) {}
 
   /** A card in sight wants these, in this order. The same list again changes nothing. */
@@ -111,10 +112,11 @@ export class Ahead {
       if (!open) return;
       open = false;
       lost();
+      letGo();
       this.running.delete(address);
       this.#pump();
     };
     const lost = this.after(LOST, end);
-    this.fetch(address, end);
+    const letGo = this.fetch(address, end);
   }
 }

@@ -2,7 +2,7 @@
 import { Ahead } from './ahead';
 
 /**
- * Each is fetched by an image that stands in no page, kept here until it has loaded or failed: a plugin's page that
+ * Each is fetched by an image that stands in no page, kept here until it has loaded or failed or is given up: a plugin's page that
  * closes takes nothing under way with it, and no decoded picture is held once it is done.
  */
 const images = new Set<HTMLImageElement>();
@@ -15,11 +15,12 @@ export const ahead = new Ahead(
   (address, end) => {
     const img = new Image();
     images.add(img);
-    img.onload = img.onerror = () => {
-      images.delete(img);
-      end();
-    };
+    img.onload = img.onerror = end;
     img.src = address;
+    return () => {
+      img.onload = img.onerror = null;
+      images.delete(img);
+    };
   },
 );
 
