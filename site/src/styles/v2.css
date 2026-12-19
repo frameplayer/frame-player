@@ -1282,5 +1282,6 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .gp[data-width="floating"] { --bar-line: 1.8; }
 
 /* The downloads stand in the first screen, under its title: a link to them shows that screen whole, not the
-   buttons under the header. */
-.v2-hero #download { scroll-margin-top: 100vh; }
+   buttons under the header. On a screen too short to hold them both the buttons go first. */
+.v2-hero #download { scroll-margin-top: 88px; }
+@media (min-height: 700px) { .v2-hero #download { scroll-margin-top: 100vh; } }
