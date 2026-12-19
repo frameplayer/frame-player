@@ -62,7 +62,7 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   ```
 - **A title's page** (`<fp-detail>`) says the same of its film: a rating among the `facts` as a mark, `progress` or `watched`
   on the poster, and what belongs to the title itself (watched, a favourite, a list) as `actions` at the end of its line.
-  Emoji are drawn in one colour, so name an `icon` or give a `glyph`:
+  Emoji are drawn in one colour, so name an `icon` or give a `glyph`, which may have colours of its own (below):
 
   ```svelte
   <fp-detail title={film.title} image={film.poster} progress={film.progress} watched={film.seen}
@@ -70,6 +70,23 @@ What a plugin can count on, and what it is held to. Every limit here is the play
     actions={[{ id: 'favorite', icon: 'heart', label: t('favorite'), on: film.liked, busy: saving }]}
     onaction={({ id }) => mark(id)} />
   ```
+- **A drawing in colour**, such as the mark of a rating service, is a `glyph` of filled shapes: path data in a 24 by 24 box
+  and a colour each, the first at the back, up to 16 of them. A shape without a `fill` takes the colour of the text. It
+  works wherever a `glyph` does: a mark, a fact, a button, an action. An SVG file is not taken as it is: bring its paths to the
+  24 by 24 box (36 by 24 for a mark with `wide: true`) and copy their `d` and `fill`, each colour as `#rrggbb` (`red` and `#f00` are not taken). Put a `d` on one line, with
+  spaces for its tabs and line breaks. Gradients, outlines and the even-odd rule are not drawn.
+
+  ```ts
+  const ripe = [
+    { d: 'M4 14.2a8 7 0 1 0 16 0a8 7 0 1 0-16 0z', fill: '#e8472b' },
+    { d: 'M12 2.5l2.6 4.4 4.4 1.2-7 2-7-2 4.4-1.2z', fill: '#1f9d45' },
+  ];
+  const facts = [{ text: '95%', glyph: ripe, icon: 'star' as const, label: 'Critics' }];
+  ```
+
+  A player that knows no shapes draws the `icon` beside them. Without one, a mark keeps its text there, a button of an icon
+  alone is empty and an action is left out. Simplify a detailed logo: an old player is sent no list of marks, facts or
+  actions that is over 32768 characters with its drawings.
 - **What the plugin hears of it** (`playback`): `started`, `progress`, `paused`, `resumed`, `track` when the viewer
   picks one, `ended` when it played to its end, and `stopped` once for every opening, after `ended` too. `failed` when the
   stream did not begin within 30 seconds. An answer is waited for as any call; `stopped` for 1.5 seconds when the player

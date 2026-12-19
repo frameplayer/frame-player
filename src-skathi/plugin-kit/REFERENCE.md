@@ -61,7 +61,7 @@ A button. Its text is what stands inside it. Inside it: text.
 |---|---|---|
 | `kind` | `'normal' \| 'primary' \| 'quiet' \| 'danger'` | One `primary` at most on a screen, besides a large icon alone that stands beside it (`size`). |
 | `icon` | an icon | An icon of the player before the text. |
-| `glyph` | `string` | The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`. Path data, up to 2048 characters. |
+| `glyph` | `Drawing` | The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too. Path data, up to 2048 characters; or up to 16 shapes, 8192 characters of path data together. |
 | `label` | `string` | What a screen reader says; needed when there is only an icon. Up to 200 characters. |
 | `disabled` | `boolean` | Cannot be pressed. |
 | `busy` | `boolean` | What it started is running: a spinner, and no second press. |
@@ -235,7 +235,7 @@ A film, a series, an episode. In a shelf or a grid it is a picture over two line
 | `badge` | `string` | A few letters over the picture’s corner. Up to 24 characters. |
 | `corner` | `string` | A value over the picture’s other top corner, opposite `badge`: a rating. Say it here or in `marks`, not in both: the corner is where ratings are compared across a grid or a list, so a rating goes here and `marks` keep the other facts. One line, up to 12 characters. |
 | `cornertone` | a tone | The colour of `corner`, by meaning; `normal` unless said. |
-| `marks` | `readonly Mark[]` | A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a line drawing of your own in its place (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. Up to 4, 24 characters each, one line. |
+| `marks` | `readonly Mark[]` | A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. Up to 4, 24 characters each, one line. |
 | `progress` | `number` | How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`. 0 to 1. |
 | `watched` | `boolean` | A tick over the picture: seen to the end. |
 | `disabled` | `boolean` | Cannot be opened. |
@@ -294,7 +294,7 @@ A state instead of content: nothing found, not connected, an error. Its children
 
 Each is drawn in the colour of the text beside it. `star` is filled, and yellow in a `Mark` that has no `tone`; as an
 action `star` and `heart` are outlined, and filled when `on`. Emoji in a text are drawn in one colour, the text’s, so a
-colour emoji comes out as a plain shape: use `icon`, or `glyph` with a drawing of your own.
+colour emoji comes out as a plain shape: use `icon`, or `glyph` with a drawing of your own, in one colour or in several (`Drawing`).
 
 ## Tones
 
