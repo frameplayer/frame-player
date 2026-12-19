@@ -496,6 +496,8 @@ executable `fpui`); nothing of it was ever public, and Frame Player 2 does not u
    `src-skathi/icons/icon.icns`), signs, notarizes and staples the
    image. A copy dragged to `/Applications` or `~/Applications` updates without a password; one
    run from the image or translocated keeps the download and does not apply it (KNOWN-ISSUES 30).
+   Its background is drawn by `site/tools/dmg-background.mjs` — the landing page's star, so it runs
+   against the site's dev server — and committed; Finder only draws the two names over it.
 
 `.github/workflows/release-v2.yml` runs these five steps on a `macos-26` runner: step 4 is
 `scripts/pkg-per-user.sh`, the signing identities and the notarytool profile come from
