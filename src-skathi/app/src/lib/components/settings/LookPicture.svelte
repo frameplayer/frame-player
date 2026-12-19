@@ -12,6 +12,7 @@
   import { GLYPHS, barIconLine, type GlyphName } from '$lib/bar-icons';
   import { barIcons } from '$lib/bar-icons.svelte';
   import { DEMO_FRAME } from '$lib/demo-frame';
+  import { borderWidth } from '$lib/dom';
   import { t } from '$lib/i18n.svelte';
   import { FRAME, PICTURE_H, PICTURE_W, REST_W, TIME_W, TRANSPORT_W, VOLUME_W, lookPicture, type Box } from '$lib/look-picture';
   import { LOOK_STILL } from '$lib/look-still';
@@ -45,7 +46,7 @@
   </svg>
 {/snippet}
 
-<div class="lp" class:classic={look.bar === 'minimal'} style="height: {width ? px(PICTURE_H) : 'auto'}; font-size: {px(10.5)}; line-height: {px(14)}" bind:clientWidth={width} aria-hidden="true">
+<div class="lp" class:classic={look.bar === 'minimal'} style="height: {width ? px(PICTURE_H) : 'auto'}; font-size: {px(10.5)}; line-height: {px(14)}" {@attach borderWidth((px) => (width = px))} aria-hidden="true">
   {#if width}
     <img class="lp-film" src={LOOK_STILL} alt="" />
 
