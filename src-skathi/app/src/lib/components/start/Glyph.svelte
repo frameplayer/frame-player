@@ -64,7 +64,8 @@
   {#if path}
     <path d={path} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
   {:else if name === 'play'}
-    <path d="M7.5 4.5v15l12-7.5z" fill="currentColor" />
+    <!-- As large in the box as the line drawings: a smaller one put the box's empty side on a button's padding. -->
+    <path d="M5 3v18l15-9z" fill="currentColor" />
   {:else if name === 'love'}
     <!-- The player's own thanks, not the plugins' `heart`. Filled, and red by its own rule: the one colour in the home screen's quiet row. -->
     <path d="M12 20.7s-7.6-4.6-9.4-9.5C1.4 7.9 3.6 4.4 7.1 4.4c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.5 6.8-1.8 4.9-9.4 9.5-9.4 9.5z" fill="#f43f5e" />

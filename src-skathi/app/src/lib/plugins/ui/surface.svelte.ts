@@ -7,7 +7,7 @@ import { atNextHand } from './scroller';
 import { UiTree, type Dropped, type UiNode } from './tree.svelte';
 import { readBatch, WireError, type WireFault } from './wire';
 import { detailIn, detailWithBack, turnedTo, WayBack, type Detail, type Place, type Return } from './way-back';
-import { shapeOf, type PageShape } from './width';
+import { shapeOf, startsWithArt, type PageShape } from './width';
 
 /** What the page posts to the isolate. `r` goes with a change of a value the viewer owns (`wire.ts`). */
 export interface SurfaceEvent {
@@ -43,6 +43,8 @@ export interface PageSeen {
   key: string;
   /** The text of the way back, as `back()` takes it; empty without one. */
   back: string;
+  /** It begins with a title's wide picture (`startsWithArt`). */
+  art: boolean;
 }
 
 /** What may wait to be drawn: more arrives only from a plugin that writes faster than a page can show. */
@@ -162,9 +164,9 @@ export class Surface {
     const detail = detailIn(root);
     const back = detailWithBack(root)?.held('back');
     const key = `${root.kids.map((kid) => kid.id).join(' ')}/${detail ? `${detail.id} ${String(detail.title)}` : ''}`;
-    const page: PageSeen = { shape: shapeOf(root), key, back: typeof back === 'string' ? back : '' };
+    const page: PageSeen = { shape: shapeOf(root), key, back: typeof back === 'string' ? back : '', art: startsWithArt(root) };
     const was = this.#page;
-    if (!was || was.shape !== page.shape || was.key !== page.key || was.back !== page.back) this.#options.onpage?.((this.#page = page));
+    if (!was || was.shape !== page.shape || was.key !== page.key || was.back !== page.back || was.art !== page.art) this.#options.onpage?.((this.#page = page));
     const turned = turnedTo(this.#detail, detail, this.#touched);
     // A spinner, or a word beside it, between two drawings of one page is not another page: the title's page before it
     // is still the last.

@@ -69,7 +69,7 @@
     {/if}
     {#each sections as section (section.key)}
       <button class="way" onclick={section.open}>
-        <PluginMark icon={section.icon} glyph={section.glyph} size={18} glyphSize={15} /><span>{section.label}</span>
+        <PluginMark icon={section.icon} glyph={section.glyph} size={15} glyphSize={15} /><span>{section.label}</span>
       </button>
     {/each}
   </div>
@@ -210,9 +210,13 @@
     color: var(--fg2);
   }
 
-  /* A plugin's coloured icon, in the place of a glyph of 15: the button is as wide with either. */
-  .way > :global(.plugin-icon) {
-    margin: 0 -1.5px;
+  /* On one line with the capitals, which stand 0.3 to 0.7px over the middle of their line in every face of the
+     player: the pixel under the icon lifts it by a half, which puts
+     its 15px on whole pixels. A plugin's coloured icon has the same size: the button is as wide with either. */
+  .way > :global(.glyph),
+  .way > :global(.plugin-icon),
+  .name-link > :global(.glyph) {
+    margin-bottom: 1px;
   }
 
   .way:hover {

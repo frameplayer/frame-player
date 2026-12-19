@@ -16,6 +16,7 @@ export interface Shaped {
   readonly tag: string | null;
   readonly kids: readonly Shaped[];
   readonly text?: string;
+  readonly props?: Readonly<Record<string, unknown>>;
 }
 
 /** Whether anything under `root` (the surface itself, or any node) needs the wide sheet. */
@@ -28,6 +29,13 @@ export function needsWidth(root: Shaped): boolean {
     for (const kid of node.kids) stack.push(kid);
   }
   return false;
+}
+
+/** Whether the page begins with a title's wide picture, which is drawn from the top of the sheet's body. */
+export function startsWithArt(root: Shaped): boolean {
+  let at: Shaped | undefined = root.kids[0];
+  while (at?.tag === 'fp-stack' || at?.tag === 'fp-form') at = at.kids[0];
+  return at?.tag === 'fp-detail' && !!at.props?.backdrop;
 }
 
 /**
