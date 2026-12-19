@@ -46,7 +46,7 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   kit gives it the part around the film by itself. While one episode
   plays, `open` is also asked for the next with `prepare: true`: nothing plays, the player reads a few minutes of its
   start and end to find its opening and credits (the viewer can switch that off; never on a metered connection). Give
-  `skip` and nothing of your films is read. A film from a server with an accepted certificate gets no cookie marked
+  `skip` and nothing of your films is read. What to give for a series, and why: [below](#a-plugin-with-series). A film from a server with an accepted certificate gets no cookie marked
   `Secure`: send a key in `headers` or the address.
 - **What the player plays as it is** (`player.capabilities()`, with `player.open`): video and audio codecs, containers,
   segmented streams, HDR kinds, subtitle formats and the largest picture, by FFmpeg's names, so that a media server
@@ -198,3 +198,41 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   after five minutes without anything on screen or playing: keep what must last in `storage`.
 
 The settings have the plugin's log, with what was refused and why.
+
+## A plugin with series
+
+Give everything below that your service knows, in what you pass to `player.open` and in every answer of `open` alike.
+It is what makes the next episode start by itself and the Skip button appear, and the viewer sets up nothing.
+
+1. **`episodes`, always.** The whole season in its order, this episode among them. It is the queue and the next episode,
+   and it is also how the player finds an opening and the credits by itself: it compares the sound of two neighbouring
+   episodes, so one opened without a neighbour has nothing to be compared with. Only when your service cannot list
+   the season, give `previous` and `next`.
+2. **`skip`, when the service has the times.** It is exact, it is there from the first second, and the player downloads
+   nothing to find them.
+3. **`ids` with `episode`, whenever the service has them.** They cover what the sound cannot: the first minutes while the
+   search still runs, an episode alone, an ending with another song each time, a recap. For anime give `mal`, `anilist`
+   or `anidb`, with the episode counted in that entry; for any other series `imdb` with `season` and `episode`. Take
+   them from the service's own answer. Do not look a title up by its name: a wrong id offers another show's times.
+4. **`group`, the same for the whole season**: the dub and the subtitles chosen in one episode are chosen in the rest,
+   and so is "Always in this series" for its openings.
+
+```ts
+async function film(season: Season, n: number): Promise<Film> {
+  const episode = season.episodes[n];
+  return {
+    key: episode.id,
+    group: season.id,
+    url: await address(episode.id),
+    title: `${season.title} – ${episode.number}`,
+    episodes: season.episodes.map((e) => ({ key: e.id, title: `${season.title} – ${e.number}` })),
+    // Only what the service has said: a field it did not give is left out, never guessed.
+    ...(season.malId ? { ids: { mal: season.malId, episode: episode.number } } : {}),
+    ...(episode.opening ? { skip: { intro: episode.opening } } : {}),
+  };
+}
+```
+
+Use one such function for a press on a card and for `open({ key })`, so that an episode started from the queue or from the
+history knows as much as one started from your page. To see what the player made of it, play an episode and read the
+`[skip]` lines of the player's own log (Settings → About → Report a problem → Log files): they say what was found, where it came from and why a button was not pressed.

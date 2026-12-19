@@ -34,6 +34,12 @@ author is writing for that service under its terms; use `example.com` and its ki
   each permission a reason a viewer understands; the viewer reads those words before agreeing.
 - Test the plugin with `@frameplayer/plugin/test` ([Testing](docs/testing.md)): it builds the plugin, draws its
   sections and presses them, with the player and the network pretended. Do not decode the player's messages by hand.
+- **A plugin that plays episodes gives the season and the ids.** Look through the service's answers for them before you
+  write `player.open`, and put them into every `Film`, `open`'s answers included: `episodes` always, `skip` when the service
+  has the times of the opening and the credits, `ids` (`mal`, `anilist`, `anidb` or `imdb`, with the episode) when it has
+  the numbers. The next episode, the queue and the Skip button come from them. Never guess an id from a title. When
+  you change a plugin that plays episodes without them, suggest adding them. How:
+  [A plugin with series](docs/player.md#a-plugin-with-series).
 - Keep the `bun.lock` committed: the catalog rebuilds the release from it with `bun install --frozen-lockfile`, without
   install scripts, and a plugin with dependencies and no `bun.lock` does not pass.
 
