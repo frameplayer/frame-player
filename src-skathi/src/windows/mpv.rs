@@ -407,6 +407,10 @@ struct PicLayout {
     margin: [f64; 4],
 }
 
+/// Counts the page's writes of `keepaspect`: a look of the control thread's that began before one does not put the old
+/// value back over it.
+static KEEPASPECT_SET: AtomicU64 = AtomicU64::new(0);
+
 static PIC_LAYOUT: Mutex<PicLayout> = Mutex::new(PicLayout {
     dw: 0,
     dh: 0,
@@ -4234,6 +4238,7 @@ impl Core {
                                 Some("downscale-big") => 2,
                                 _ => 0,
                             };
+                            let asked = KEEPASPECT_SET.load(Ordering::Acquire);
                             let layout = PicLayout {
                                 dw: w as i32,
                                 dh: h as i32,
@@ -4249,7 +4254,9 @@ impl Core {
                                 scale: [dbl("video-scale-x", 1.0), dbl("video-scale-y", 1.0)],
                                 margin: [dbl("video-margin-ratio-left", 0.0), dbl("video-margin-ratio-right", 0.0), dbl("video-margin-ratio-top", 0.0), dbl("video-margin-ratio-bottom", 0.0)],
                             };
-                            *PIC_LAYOUT.lock().unwrap() = layout;
+                            let mut held = PIC_LAYOUT.lock().unwrap();
+                            let keepaspect = if KEEPASPECT_SET.load(Ordering::Acquire) == asked { layout.keepaspect } else { held.keepaspect };
+                            *held = PicLayout { keepaspect, ..layout };
                         }
                         // The viewer's HDR output choice (hdr_choice.rs), stored first: from here the render thread
                         // draws into a chain of the kind it calls for, which the visual takes only once mpv's target
@@ -4414,7 +4421,9 @@ impl Core {
         // player into its tab) placed the picture by the old value, with bars above and below it for its first steps.
         if name == "set" && args.first().and_then(Value::as_str) == Some("keepaspect") {
             if let Some(v) = args.get(1).and_then(Value::as_str) {
-                PIC_LAYOUT.lock().unwrap().keepaspect = v != "no";
+                let mut held = PIC_LAYOUT.lock().unwrap();
+                KEEPASPECT_SET.fetch_add(1, Ordering::Release);
+                held.keepaspect = v != "no";
             }
         }
         Ok(())

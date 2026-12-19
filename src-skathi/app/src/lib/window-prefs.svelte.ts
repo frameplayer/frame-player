@@ -338,6 +338,15 @@ async function frameLanded(win: MainWindow, to: { w: number; h: number }, chrome
   await frame();
 }
 
+/// The rest of a way at once, where something cut it short: the host answers with the frame asked for all the same, and
+/// a window whose tab is gone stayed small at the screen's edge.
+async function finishWay(win: MainWindow, to: { x: number; y: number; w: number; h: number }) {
+  const now = await win.outerSize();
+  if (Math.abs(now.width - to.w) <= 2 && Math.abs(now.height - to.h) <= 2) return;
+  if ((await win.isFullscreen()) || (await win.isMaximized())) return;
+  await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
+}
+
 /// Two page frames: Skathi swaps its panel in or out at its next commit, not in the call, and a way animated
 /// meanwhile went on in the window the page had just left (measured: the picture black for the whole way).
 async function swapLanded() {
@@ -421,7 +430,9 @@ async function leaveMini(win: MainWindow) {
         x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 0 : MINI_MORPH_MS, grow: true, started: out,
       }).catch(() => null);
       if (morphed) {
-        await frameLanded(win, { w: morphed.width, h: morphed.height }, chrome);
+        const end = { x: morphed.x, y: morphed.y, w: morphed.width, h: morphed.height };
+        await frameLanded(win, end, chrome);
+        await finishWay(win, end);
       } else {
         const landed = await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
         out();
@@ -897,12 +908,7 @@ export async function unstashMini() {
       await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
     }
     await frameLanded(win, to, at.border);
-    // Cut short on the way (the host answers with the frame asked for): the rest of it at once, or a window with no tab
-    // any more stayed small at the edge.
-    const now = await win.outerSize();
-    if (Math.abs(now.width - to.w) > 2 || Math.abs(now.height - to.h) > 2) {
-      await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
-    }
+    await finishWay(win, to);
     await swapLanded();
     await pictureFills(false);
     windowRole('mini');
@@ -922,6 +928,8 @@ async function windowOwnAgain(win: MainWindow) {
 /// where a corner-sized window with nothing playing is a trap: the button that
 /// leaves it is drawn over the video.
 export async function exitMini() {
+  // One on its way in is not on yet.
+  if (miniSwitch) await miniSwitch;
   if (mini.on) await toggleMini();
 }
 
