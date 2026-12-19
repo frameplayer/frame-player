@@ -324,7 +324,8 @@ pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: 
     WITHHELD.store(true, Ordering::Relaxed);
     let sk = sk.clone();
     let ms = Duration::from_secs_f64(ms / 1000.0);
-    std::thread::spawn(move || run(sk, hwnd, from, to, ms, ease));
+    let border = (from[2] - client.0, from[3] - client.1);
+    std::thread::spawn(move || run(sk, hwnd, from, to, border, ms, ease));
     answer
 }
 
@@ -335,7 +336,7 @@ pub fn busy() -> bool {
 
 /// The steps, on a thread of ours: `SetWindowPos` is sent to the window's thread and returns once it has been
 /// handled there, after the compositor's frame (`size_jump`'s wait), so one step goes with each desktop frame.
-fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: Duration, kind: Ease) {
+fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], border: (i32, i32), ms: Duration, kind: Ease) {
     let win = HWND(hwnd as *mut _);
     let period = refresh_period();
     // The way out: the chain at the end size is made, drawn and taken before the first step (at most 150 ms). Made
@@ -367,6 +368,10 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: 
         }
         let asked = Instant::now();
         if r != last {
+            if r[2] >= last[2] && r[3] >= last[3] && (r[2], r[3]) != (last[2], last[3]) {
+                // SAFETY: the layer's own objects, under its lock, which is let go before the window's thread is waited for.
+                unsafe { sk.lock().unwrap().morph_ahead((r[2] - border.0).max(1), (r[3] - border.1).max(1)) };
+            }
             STEPPING.store(true, Ordering::Relaxed);
             // SAFETY: our own window; the call is sent to its thread and waits for it.
             let _ = unsafe { SetWindowPos(win, None, r[0], r[1], r[2], r[3], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };

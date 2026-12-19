@@ -768,6 +768,7 @@ let stashWay: Promise<void> | null = null;
 let stashedFrom: Size | null = null;
 /// The size the window took as the tab, physical px, the frame's.
 let tabSize: { width: number; height: number } | null = null;
+let tabMissed = false;
 /// mpv's `keepaspect` from before the tab; null while there is none.
 let aspectBefore: string | null = null;
 /// How long the way to the tab and back takes.
@@ -845,7 +846,12 @@ async function stashMini(win: MainWindow, side: Side, at: MiniPlace): Promise<bo
     }
     done = true;
     await frameLanded(win, { w: morphed.width, h: morphed.height }, at.border);
-    tabSize = await win.outerSize();
+    const landed = await win.outerSize();
+    const hit = near(landed.width, morphed.width) && near(landed.height, morphed.height);
+    // Missed once, the way may have been cut short by something else, and the next look takes it again; twice, it is
+    // the size the system lets it have.
+    tabSize = hit || tabMissed ? landed : null;
+    tabMissed = !hit;
   });
   return done;
 }
@@ -884,6 +890,12 @@ export async function unstashMini() {
       await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
     }
     await frameLanded(win, to, at.border);
+    // Cut short on the way (the host answers with the frame asked for): the rest of it at once, or a window with no tab
+    // any more stayed small at the edge.
+    const now = await win.outerSize();
+    if (Math.abs(now.width - to.w) > 2 || Math.abs(now.height - to.h) > 2) {
+      await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
+    }
     await swapLanded();
     await pictureFills(false);
     windowRole('mini');

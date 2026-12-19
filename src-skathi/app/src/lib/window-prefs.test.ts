@@ -1221,7 +1221,7 @@ describe('the mini player put away past an edge', () => {
     await drop(1600, 400);
     await vi.advanceTimersByTimeAsync(7000);
     keptWide = 0;
-    expect({ stashed: mini.stashed, w: win.w, ways: vi.mocked(windowMorph).mock.calls.length - ways }).toEqual({ stashed: 'right', w: 70, ways: 1 });
+    expect({ stashed: mini.stashed, w: win.w, ways: vi.mocked(windowMorph).mock.calls.length - ways }).toEqual({ stashed: 'right', w: 70, ways: 2 });
   });
 
   it('goes back to its window from there, and opens at its own size the next time', async () => {

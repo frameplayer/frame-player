@@ -1914,6 +1914,18 @@ impl SkVisual {
         }
     }
 
+    /// The box of a way's next step, committed before the window grows to it (morph.rs `run`): the desktop frame that
+    /// had the new rect and not yet the box showed the window's own black beside the picture (measured on the way back
+    /// from the mini player's tab: 8 of 36 ways, none of 16 with it). A box ahead of the window is clipped by it.
+    pub unsafe fn morph_ahead(&mut self, cw: i32, ch: i32) {
+        if self.morph.is_none() || self.bounds.is_none() || self.bounds == Some([0, 0, cw, ch]) {
+            return;
+        }
+        self.resized_at = Some(Instant::now());
+        self.bounds = Some([0, 0, cw, ch]);
+        self.apply(true);
+    }
+
     /// After a one-step size change: whether the hold on Skathi's placement is over (three page frames, or
     /// `JUMP_HOLD`). When it is, a placement kept aside that is not the box replaces it (`late`: from
     /// `frame_submitted`, where no placement comes with the call).

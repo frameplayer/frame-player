@@ -24,6 +24,8 @@
 
   function move(e: PointerEvent) {
     e.stopPropagation();
+    // Let go of outside the window, where no release reached the page.
+    if (!(e.buttons & 1)) press = null;
     if (!press || (e.clientX - press.x) ** 2 + (e.clientY - press.y) ** 2 <= 25) return;
     press = null;
     dragged = true;
@@ -82,14 +84,14 @@
     padding: 0;
     border: none;
     border-radius: 0;
-    background: rgba(16, 16, 22, 0.22);
+    background: var(--tab-veil);
     backdrop-filter: blur(14px) saturate(1.5);
-    color: #fff;
+    color: var(--tab-arrow);
     cursor: pointer;
   }
 
   .minitab:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--tab-veil-hover);
   }
 
   /* The part of the window on the screen: put away past the right edge, its left side. */
@@ -111,7 +113,7 @@
   .arrow svg {
     width: 22px;
     height: 22px;
-    filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.6));
+    filter: drop-shadow(0 0 3px var(--tab-arrow-shade));
   }
 
   .minitab:focus-visible {
