@@ -20,7 +20,8 @@ const said = (shot: Shot) => ({ text: shot.alt[lang] ?? shot.alt.en!, lang: shot
 
 <section class="pp-shots" aria-labelledby="pp-shots" data-shots>
   <h2 id="pp-shots">{s.title}</h2>
-  <ul>
+  {/* Several never fit, so the fade is there from the first frame; the script only follows the scroll. */}
+  <ul style={shots.length > 1 ? '--fade-b: 72px' : undefined}>
     {shots.map((shot, i) => {
       const alt = said(shot)
       return (
