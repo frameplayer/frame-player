@@ -115,7 +115,11 @@
   }
 
   .audio-title {
-    margin-bottom: 4px;
+    /* The clamp clips at the box, and lines this tight are shorter than the letters: Onest's "g" goes 0.241em
+       below the baseline where the line leaves 0.228, and "Å" over its top. The padding is the room they need,
+       taken back by the margins. */
+    padding: 0.1em 0;
+    margin: -0.1em 0 calc(4px - 0.1em);
     font-size: 36px;
     line-height: 1.12;
     font-weight: 600;

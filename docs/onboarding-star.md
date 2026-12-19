@@ -17,6 +17,8 @@ is split the way it is.
   preview and the pictures beside the choices: a synthetic source has no storyboard. It was taken by mpv
   with the shader and the options onboarding passes, in a 1280x720 window, at 4 s with `sun_kindle=0`
   and `sun_freeze=4`. A new backdrop needs a new still.
+  The settings' picture of the look has a larger one, taken the same way and cut to 5:2
+  (`look-still.ts`, 1200x480).
 
 The shader lays the picture out in the window's own pixels, as `onboarding-sun.glsl` does, and fades
 the clip out along an ellipse inside its frame. The halo has no edge, so a window of any shape shows

@@ -1,66 +1,64 @@
 /**
- * Now Playing on macOS: the player as the system's current media application.
+ * Now Playing: the player as the system's current media application, on macOS
+ * and on Windows.
  *
  * What it buys is everything the system does for such an application: the
  * entry in Control Center with the title and the progress, the keyboard's
  * play/pause key, the Now Playing buttons — and the pause that AirPods send
- * when they leave the ears, which is what this was written for.
+ * when they leave the ears, which is what this was written for. On Windows it
+ * is the same by its System Media Transport Controls: the media keys, a
+ * headset's buttons, the entry in the system's media controls.
  *
  * The facts travel down, the commands travel up. This side sends the title,
- * the length, the position and the rate to `now_playing_set` whenever one of
+ * the length, the position and the rate to `nowPlayingSet` whenever one of
  * them changes; the system extrapolates the position from the rate on its own,
  * so a playing file sends nothing most of the time. What does send is a seek:
  * a position more than `DRIFT_S` away from where the last report said it would
- * be by now. Commands arrive as `frameplayer://remote` and are answered by the
+ * be by now. Commands arrive through `onRemoteCommand` and are answered by the
  * verbs in `playback`, the same ones the keys use, so a pause from the AirPods
  * pauses a television the player is casting to.
  *
  * mpv has an integration of its own and it is off (`input-media-keys=no` in
  * `initialOptions`): under libmpv it never learns what is playing, since its
  * event helper refuses to start unless the application is mpv.app's — Control
- * Center showed "mpv" with mpv's icon, and its buttons did nothing.
+ * Center showed "mpv" with mpv's icon, and its buttons did nothing. So is its
+ * Windows one (`media-controls=no`): it would be a second entry beside this,
+ * whose buttons set mpv's own pause and never reach a television.
  */
 
 import { demo } from './demo.svelte';
-import { type RemoteCommand, nowPlayingSet, nowPlayingStart, onRemoteCommand } from '$host/now-playing';
+import { type NowPlaying, type RemoteCommand, listsNowPlaying, nowPlayingSet, nowPlayingStart, onRemoteCommand } from '$host/now-playing';
 
 import { APP_NAME } from './app-name';
 import { audioScreen } from './audio-screen.svelte';
-import { castPrivacy } from './cast.svelte';
+import { cast, castPrivacy } from './cast.svelte';
 import { isPrivatePath } from './history.svelte';
 import { nowPlayingVeiled } from './now-playing-veil';
 import { advance, playback, seekFraction, togglePause } from './playback.svelte';
 import { playlist } from './playlist.svelte';
 import { isNetworkSource, player } from './player.svelte';
-import { IS_MAC } from './platform';
 
 /// How far the position may stray from the system's extrapolation of it before
 /// it is reported again. Wide enough that the clock drift of a long film never
 /// trips it; a seek of any size does.
 const DRIFT_S = 1.5;
-
-interface Report {
-  playing: boolean;
-  title: string;
-  duration: number;
-  position: number;
-  rate: number;
-  paused: boolean;
-  next: boolean;
-  previous: boolean;
-  audio: boolean;
-  artist: string | null;
-  album: string | null;
-  /// The file whose cover the native side reads, for an audio file.
-  artwork: string | null;
-}
+/// The same on pause, where nothing is extrapolated and no clock drifts: the last small steps of a
+/// slow drag are the place the film stays at.
+const PAUSED_DRIFT_S = 0.1;
 
 /// The last report, with the clock it was made on, for the extrapolation.
-let sent: (Report & { at: number }) | null = null;
+let sent: (NowPlaying & { at: number }) | null = null;
 
-function report(info: Report) {
+function report(info: NowPlaying) {
   sent = { ...info, at: performance.now() };
   void nowPlayingSet({ info }).catch((e) => console.warn('now_playing_set failed:', e));
+}
+
+/// How fast the position moves while not on pause. A television plays at 1× whatever speed mpv was left
+/// at, and a stream that ran out of data stands still without being paused.
+function clockRate(): number {
+  if (playback.remote) return cast.busy ? 0 : 1;
+  return player.stalled ? 0 : player.speed;
 }
 
 function onRemote({ command, position }: RemoteCommand) {
@@ -90,10 +88,9 @@ function onRemote({ command, position }: RemoteCommand) {
 
 /// The standing effects: the listener for the system's commands, installed
 /// before the native side is asked to send any, and the report of what is
-/// playing. macOS only — elsewhere this is a no-op, and the native commands it
-/// would call are too.
+/// playing. A no-op on a system without a listing to give.
 export function initNowPlaying() {
-  if (!IS_MAC) return;
+  if (!listsNowPlaying) return;
 
   $effect(() => {
     const unlisten = onRemoteCommand((command) => onRemote(command));
@@ -140,12 +137,12 @@ export function initNowPlaying() {
       privacy.unknown,
     );
     const tags = audioScreen.on && !veiled;
-    const info: Report = {
+    const info: NowPlaying = {
       playing: true,
       title: veiled ? APP_NAME : player.displayTitle,
       duration: playback.duration,
       position: playback.position,
-      rate: paused ? 0 : player.speed,
+      rate: paused ? 0 : clockRate(),
       paused,
       next: playlist.hasNext,
       previous: playlist.hasPrevious,
@@ -168,7 +165,7 @@ export function initNowPlaying() {
         last.artist === info.artist &&
         last.album === info.album &&
         last.artwork === info.artwork;
-      if (same && Math.abs(info.position - expected) < DRIFT_S) return;
+      if (same && Math.abs(info.position - expected) < (paused ? PAUSED_DRIFT_S : DRIFT_S)) return;
     }
     report(info);
   });
