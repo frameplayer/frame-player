@@ -4410,6 +4410,13 @@ impl Core {
         if e < 0 {
             return Err(format!("mpv command '{name}' failed: {}", api.err(e)));
         }
+        // Known to the layer now and not at its thread's next look (50 ms): a way that begins right after it (the mini
+        // player into its tab) placed the picture by the old value, with bars above and below it for its first steps.
+        if name == "set" && args.first().and_then(Value::as_str) == Some("keepaspect") {
+            if let Some(v) = args.get(1).and_then(Value::as_str) {
+                PIC_LAYOUT.lock().unwrap().keepaspect = v != "no";
+            }
+        }
         Ok(())
     }
 
