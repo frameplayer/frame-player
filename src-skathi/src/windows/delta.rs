@@ -65,10 +65,17 @@ pub fn download(log: &dyn Fn(&str), source: &dyn UpdateSource, info: &UpdateInfo
     }
     fs::rename(&partial, &target).map_err(|e| format!("{}: {e}", target.display()))?;
 
-    // The updater that applies a release is that release's own.
-    let taken = velopack::bundle::load_bundle_from_file(&target).and_then(|b| b.extract_zip_predicate_to_path(|f| f.ends_with("Squirrel.exe"), &updater));
+    // The updater that applies a release is that release's own. Written beside the old one and renamed
+    // over it: Velopack writes in place, where a full disk would leave a piece of a program that
+    // neither applies this release nor patches the next. Without the new one the old one applies it.
+    let fresh = updater.with_extension("new");
+    let taken = velopack::bundle::load_bundle_from_file(&target)
+        .and_then(|b| b.extract_zip_predicate_to_path(|f| f.ends_with("Squirrel.exe"), &fresh))
+        .map_err(|e| e.to_string())
+        .and_then(|_| fs::rename(&fresh, &updater).map_err(|e| e.to_string()));
     if let Err(e) = taken {
-        log(&format!("the new Update.exe was not taken out of the package: {e}"));
+        let _ = fs::remove_file(&fresh);
+        log(&format!("the old Update.exe stays, the new one was not put in its place: {e}"));
     }
     for old in leftovers(&packages, &target) {
         let _ = fs::remove_file(old);
