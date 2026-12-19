@@ -102,6 +102,8 @@ export type PropSpec = (
   | { type: 'enum'; of: readonly string[] }
   /** An address of a picture. It is drawn only when the plugin may connect to its host. */
   | { type: 'image' }
+  /** Addresses of pictures, each as `image` takes one. */
+  | { type: 'images'; max: number }
   | { type: 'choices'; max: number }
   /** `{ text, tone?, icon?, glyph?, wide?, label? }` each, one line of up to `each` characters; `tone` one of `TONES`. */
   | { type: 'marks'; max: number; each: number }
@@ -362,6 +364,7 @@ export const SCHEMA = {
       progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`.' },
       watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
       disabled: { type: 'bool', doc: 'Cannot be opened.' },
+      prefetch: { type: 'images', max: 3, doc: 'Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise.' },
     },
     events: {
       press: PRESS,
@@ -438,22 +441,24 @@ type Value<P> = P extends { type: 'string' | 'image' }
         ? E
         : P extends { type: 'choices' }
           ? readonly Choice[]
-          : P extends { type: 'facts' }
-            ? readonly Fact[]
-            : P extends { type: 'glyph' }
-              ? string
-              : P extends { type: 'marks' }
-                ? readonly Mark[]
-                : P extends { type: 'actions' }
-                  ? readonly Action[]
-                  : never;
+          : P extends { type: 'images' }
+            ? readonly string[]
+            : P extends { type: 'facts' }
+              ? readonly Fact[]
+              : P extends { type: 'glyph' }
+                ? string
+                : P extends { type: 'marks' }
+                  ? readonly Mark[]
+                  : P extends { type: 'actions' }
+                    ? readonly Action[]
+                    : never;
 
 /** A tag's props as the page reads them: any may be missing, `required` is the build's word, not the wire's. */
 export type TagProps<T extends Tag> = { readonly [K in keyof (typeof SCHEMA)[T]['props']]?: Value<(typeof SCHEMA)[T]['props'][K]> };
 export type TagEvents<T extends Tag> = keyof (typeof SCHEMA)[T]['events'];
 
 /** A prop's value after the decoder: one of the types above. */
-export type PropValue = string | number | boolean | readonly Choice[] | readonly Fact[] | readonly Action[];
+export type PropValue = string | number | boolean | readonly string[] | readonly Choice[] | readonly Fact[] | readonly Action[];
 
 const TAGS: ReadonlyMap<string, TagSpec> = new Map(Object.entries(SCHEMA));
 
@@ -529,6 +534,10 @@ function actionOf(entry: unknown, each: number): Action | null {
   };
 }
 
+/** An address of a picture the player may load. One with a broken surrogate cannot be encoded for the gate (`pictureAt`). */
+const validImage = (value: unknown, allowed: (url: string) => boolean): value is string =>
+  typeof value === 'string' && value.length <= 4096 && value.isWellFormed() && allowed(value);
+
 /**
  * A value as its prop allows it, or `undefined`: the wrong type, an unknown name of an enum, a picture
  * from a host the plugin has no right to. Numbers are brought within their range and strings cut; nothing
@@ -551,7 +560,10 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
     case 'enum':
       return typeof value === 'string' && spec.of.includes(value) ? value : undefined;
     case 'image':
-      return typeof value === 'string' && value.length <= 4096 && allowedImage(value) ? value : undefined;
+      return validImage(value, allowedImage) ? value : undefined;
+    case 'images':
+      if (!Array.isArray(value)) return undefined;
+      return [...new Set(value.slice(0, spec.max).filter((s): s is string => validImage(s, allowedImage)))];
     case 'choices': {
       if (!Array.isArray(value)) return undefined;
       const out: Choice[] = [];

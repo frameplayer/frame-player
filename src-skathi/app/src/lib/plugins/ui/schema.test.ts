@@ -48,6 +48,22 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(TONES).toEqual(['normal', 'muted', 'accent', 'ok', 'warn', 'error']);
   });
 
+  it('take a card\'s pictures ahead only as its pictures are taken, each once, and no more than three', () => {
+    const prefetch = prop('fp-card', 'prefetch');
+    const ours = (url: string) => url.startsWith('https://media.example/');
+    const a = 'https://media.example/a.jpg';
+    const b = 'https://media.example/b.jpg';
+    expect(coerce(prefetch, [a, 'https://elsewhere.example/x.jpg', 7], ours)).toEqual([a]);
+    // The first three are looked at, as the entries of `strings` are: what follows is never read.
+    expect(coerce(prefetch, [a, 'https://elsewhere.example/x.jpg', b, b], ours)).toEqual([a, b]);
+    expect(coerce(prefetch, a, ours)).toBeUndefined();
+    // Each address once: a card names its poster twice when its page has no backdrop of its own.
+    expect(coerce(prefetch, [a, a, b], ours)).toEqual([a, b]);
+    // A broken surrogate cannot be encoded for the gate: such an address is none.
+    expect(coerce(prefetch, [`${a}\ud800`, b], ours)).toEqual([b]);
+    expect(coerce(prop('fp-card', 'image'), `${a}\ud800`, ours)).toBeUndefined();
+  });
+
   it('take a mark\'s drawing when it is a line drawing, and its words for a screen reader', () => {
     const marks = prop('fp-card', 'marks');
     const star = 'M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z';

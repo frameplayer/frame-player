@@ -38,6 +38,8 @@ function tsType(p) {
       return p.of === ICONS ? 'Icon' : p.of === TONES ? 'Tone' : union(p.of);
     case 'choices':
       return 'readonly Choice[]';
+    case 'images':
+      return 'readonly string[]';
     case 'facts':
       return 'readonly Fact[]';
     case 'actions':
@@ -66,6 +68,8 @@ function limits(p) {
       return `path data, up to ${GLYPH.max} characters`;
     case 'image':
       return 'an address on a host of the manifest';
+    case 'images':
+      return `up to ${p.max} addresses on hosts of the manifest`;
     default:
       return '';
   }

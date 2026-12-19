@@ -11,6 +11,7 @@
   import { Glyph, iconOf } from './glyph';
   import Self from './Node.svelte';
   import Picture from './Picture.svelte';
+  import { loading } from './ahead-pictures';
   import { paragraphs } from './paragraphs';
   import Poster from './Poster.svelte';
   import type { TagProps } from './schema';
@@ -187,7 +188,16 @@
     <div class="pdetail-hero">
       <div class="pdetail-art">
         {#if backdrop && backdropFailed !== backdrop}
-          <img class="pdetail-backdrop" src={backdrop} alt="" draggable="false" decoding="async" referrerpolicy="no-referrer" onerror={() => (backdropFailed = backdrop)} />
+          <img
+            class="pdetail-backdrop"
+            src={backdrop}
+            alt=""
+            draggable="false"
+            decoding="async"
+            referrerpolicy="no-referrer"
+            onerror={() => (backdropFailed = backdrop)}
+            {@attach loading(backdrop)}
+          />
         {/if}
         <span class="pdetail-shade"></span>
       </div>

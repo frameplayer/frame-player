@@ -74,6 +74,7 @@ function valueProblem(spec, v) {
       if (typeof v === 'string' && spec.line && /[\t\n\r]/.test(v)) return 'is one line: it has a line break or a tab';
       return typeof v === 'string' && v.length > spec.max ? `is longer than ${spec.max} characters` : null;
     case 'choices':
+    case 'images':
     case 'marks':
     case 'facts':
     case 'actions':
