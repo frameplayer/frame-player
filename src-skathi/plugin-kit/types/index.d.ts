@@ -55,7 +55,8 @@ export interface Film {
   skip?: { intro?: { start: number; end: number }; credits?: { start: number; end: number } };
   /**
    * Which title this is in the public catalogs, by the ids your service has. The player finds the
-   * opening, the recap and the credits other viewers marked for it, where neither `skip` nor its own search has any.
+   * opening, the recap and the credits other viewers marked for it, where neither `skip` nor its own search has any, and
+   * takes credits from there too when they begin over half a minute before the ones it found itself.
    * It looks in databases it keeps on the viewer's computer: the ids are sent nowhere.
    */
   ids?: FilmIds;
@@ -87,7 +88,8 @@ export interface Film {
  * of one, and `episode` is counted in it. `tmdb` and `imdb` name a whole series, so an episode needs its `season` too.
  * Given both kinds, the player goes by the first, and `episode` is counted as there.
  *
- * One is enough: any of the first three, or `imdb`. `tmdb` alone finds an episode of an anime and nothing else.
+ * One is enough: any of the first three, or `imdb`. AniDB may give a season and its later part one number, which then
+ * finds neither: give `mal` or `anilist` beside it where you have them. `tmdb` alone finds an episode of an anime and nothing else.
  */
 export interface FilmIds {
   mal?: number;

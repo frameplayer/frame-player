@@ -189,6 +189,7 @@ export interface FileTitle {
 export function titleOfFile(path: string, dur: number): FileTitle | null {
   if (!coversOn()) return null;
   const s = subjectOfItem({ id: sourceId(path), path, dur });
+  if (torrentHashOf(s.source) && torrentRootExcluded()) return null;
   const view = viewOf(s.scope);
   if (!view || view.ask || !view.entry.id) return null;
   return { kind: view.kind, id: view.entry.id, title: view.title, parsed: s.parsed, season: s.origin?.season ?? null, imdb: view.entry.imdb };

@@ -110,13 +110,35 @@ impl Source {
     }
 }
 
+/// A reader of at most `left` bytes. More than that is an error and not an end: cut off in silence, a file
+/// would pass for a whole one with its last rows missing.
+struct Capped<R> {
+    inner: R,
+    left: u64,
+}
+
+impl<R: Read> Read for Capped<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.left == 0 {
+            return match self.inner.read(&mut [0])? {
+                0 => Ok(0),
+                _ => Err(std::io::Error::other("larger than a database is")),
+            };
+        }
+        let most = buf.len().min(usize::try_from(self.left).unwrap_or(usize::MAX));
+        let read = self.inner.read(&mut buf[..most])?;
+        self.left -= read as u64;
+        Ok(read)
+    }
+}
+
 /// The text of a file that may be packed, never more than `MAX_UNPACKED` of it.
 fn unpacked<'a>(mut raw: impl BufRead + 'a) -> Box<dyn BufRead + 'a> {
     let packed = raw.fill_buf().is_ok_and(|b| b.starts_with(&[0x1f, 0x8b]));
     if packed {
-        Box::new(BufReader::new(flate2::bufread::MultiGzDecoder::new(raw).take(MAX_UNPACKED)))
+        Box::new(BufReader::new(Capped { inner: flate2::bufread::MultiGzDecoder::new(raw), left: MAX_UNPACKED }))
     } else {
-        Box::new(raw.take(MAX_UNPACKED))
+        Box::new(BufReader::new(Capped { inner: raw, left: MAX_UNPACKED }))
     }
 }
 
@@ -155,10 +177,8 @@ fn load_state(dir: &Path) -> State {
     std::fs::read(dir.join("state.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn save_state(dir: &Path, state: &State) {
-    if std::fs::create_dir_all(dir).is_ok() {
-        let _ = serde_json::to_vec(state).map(|b| write_whole(&dir.join("state.json"), &b));
-    }
+fn save_state(dir: &Path, state: &State) -> std::io::Result<()> {
+    write_whole(&dir.join("state.json"), &serde_json::to_vec(state)?)
 }
 
 fn now() -> u64 {
@@ -190,13 +210,21 @@ pub async fn refresh() -> Result<bool, String> {
     }
     let _one = CHECKING.lock().await;
     let dir = dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // And one among the players on this folder: the state is read under the lock, so the second finds it not due.
+    // It goes with the file.
+    let alone = std::fs::File::create(dir.join("lock")).map_err(|e| e.to_string())?;
+    if alone.try_lock().is_err() {
+        return Ok(false);
+    }
     let mut state = load_state(&dir);
     if !due(&state, now()) {
         return Ok(false);
     }
     // Counted as failed until it is over: a player closed in the middle of it does not ask again at its next start.
+    // Where that cannot be written nothing is asked, or every start would ask.
     state.failed = now();
-    save_state(&dir, &state);
+    save_state(&dir, &state).map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder()
         .user_agent(format!("FramePlayer/{}", env!("CARGO_PKG_VERSION")))
         .timeout(TIMEOUT)
@@ -243,7 +271,9 @@ pub async fn refresh() -> Result<bool, String> {
         None => (state.checked, state.failed) = (now(), 0),
         Some(_) => state.failed = now(),
     }
-    save_state(&dir, &state);
+    if let Err(e) = save_state(&dir, &state) {
+        eprintln!("[skip] the date of the check was not kept ({e}); asked again in half an hour");
+    }
     if let Some(e) = error {
         eprintln!("[skip] the databases were not all reached ({e}); the copies here stay");
     }
@@ -391,7 +421,8 @@ fn place_of_entry(list: &[AnimeIds], asked: &Asked, episode: i64) -> Place {
 /// A season of a series may be several entries ("part 2" starts at one again), told apart by
 /// `episode_offset`; TVDB and TMDB may cut the same series into seasons differently, and a file's name
 /// follows either. Where the two give different episodes there is no telling which the name meant, and
-/// nothing is answered. An episode numbered through its series is taken only for a series of one
+/// nothing is answered. Two entries in one place by either (a remake, a recut) leave no entry at all, though the
+/// season and the episode still say where IntroDB has it. An episode numbered through its series is taken only for a series of one
 /// season, where the numbers are the season's own.
 fn place(list: &[AnimeIds], tmdb: i64, season: Option<i64>, episode: i64) -> Place {
     let mine: Vec<&AnimeIds> = list
@@ -409,18 +440,22 @@ fn place(list: &[AnimeIds], tmdb: i64, season: Option<i64>, episode: i64) -> Pla
         None if !mine.is_empty() && mine.iter().all(|a| a.season.is_some_and(|s| s.tvdb.unwrap_or(1) == 1 && s.tmdb.unwrap_or(1) == 1)) => 1,
         None => return Place { imdb, ..Default::default() },
     };
-    let by = |number: fn(&Numbers) -> Option<i64>| -> Option<(i64, i64)> {
+    // None: this numbering has no entry there. `Err`: it has two.
+    let by = |number: fn(&Numbers) -> Option<i64>| -> Option<Result<(i64, i64), ()>> {
         let offset = |a: &AnimeIds| a.episode_offset.as_ref().and_then(number).unwrap_or(0);
         let here: Vec<&&AnimeIds> = mine.iter().filter(|a| a.season.as_ref().and_then(number) == Some(wanted) && offset(a) < episode).collect();
         let last = here.iter().map(|a| offset(a)).max()?;
         let mut last = here.iter().filter(|a| offset(a) == last);
         let only = last.next()?;
-        // Two entries in one place (a remake, a recut): no telling which.
-        last.next().is_none().then_some((only.mal_id?, episode - offset(only)))
+        Some(if last.next().is_none() { Ok((only.mal_id?, episode - offset(only))) } else { Err(()) })
     };
     let (tvdb, tmdb) = (by(|n| n.tvdb), by(|n| n.tmdb));
-    let ambiguous = tvdb.zip(tmdb).is_some_and(|(a, b)| a != b);
-    let mal = if ambiguous { None } else { tvdb.or(tmdb) };
+    let ambiguous = matches!((tvdb, tmdb), (Some(Ok(a)), Some(Ok(b))) if a != b);
+    let mal = match (tvdb, tmdb) {
+        (Some(Err(())), _) | (_, Some(Err(()))) => None,
+        _ if ambiguous => None,
+        _ => tvdb.or(tmdb).and_then(Result::ok),
+    };
     Place { mal, imdb, season: Some(wanted), episode: Some(episode), ambiguous }
 }
 
@@ -683,6 +718,22 @@ mod tests {
         assert_eq!(place(&list, 7, None, 3).mal, None);
         // A series with no seasons at all is numbered through.
         assert_eq!(place(&list, 8, None, 1000), Place { mal: Some((5, 1000)), ..Default::default() });
+    }
+
+    #[test]
+    fn two_entries_in_one_place_are_not_told_apart_by_the_other_numbering() {
+        let list = ids(
+            r#"[{"type":"TV","mal_id":1,"imdb_id":["tt9"],"themoviedb_id":{"tv":7},"season":{"tvdb":1,"tmdb":1}},
+                {"type":"ONA","mal_id":2,"themoviedb_id":{"tv":7},"season":{"tvdb":1}}]"#,
+        );
+        assert_eq!(place(&list, 7, Some(1), 3), Place { imdb: Some("tt9".into()), season: Some(1), episode: Some(3), ..Default::default() });
+    }
+
+    #[test]
+    fn a_file_larger_than_the_most_taken_is_no_end() {
+        let read = |left| std::io::read_to_string(Capped { inner: &b"12345"[..], left });
+        assert_eq!(read(5).unwrap(), "12345");
+        assert!(read(4).is_err());
     }
 
     #[test]

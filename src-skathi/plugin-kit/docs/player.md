@@ -212,7 +212,8 @@ It is what makes the next episode start by itself and the Skip button appear, an
    nothing to find them.
 3. **`ids` with `episode`, whenever the service has them.** They cover what the sound cannot: the first minutes while the
    search still runs, an episode alone, an ending with another song each time, a recap. For anime give `mal`, `anilist`
-   or `anidb`, with the episode counted in that entry; for any other series `imdb` with `season` and `episode`. Take
+   or `anidb`, with the episode counted in that entry (`anidb` alone does not tell a season from its later part when both have one
+   number); for any other series `imdb` with `season` and `episode`. Take
    them from the service's own answer. Do not look a title up by its name: a wrong id offers another show's times.
 4. **`group`, the same for the whole season**: the dub and the subtitles chosen in one episode are chosen in the rest,
    and so is "Always in this series" for its openings.

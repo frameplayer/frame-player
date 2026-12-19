@@ -212,7 +212,6 @@
     id="set.keep_first_intro"
     hint={t('set.keep_first_intro_hint')}
     on={playlist.keepFirstIntro}
-    muted={playlist.skipIntro === null}
     onclick={() => setPlaylistPref('keepFirstIntro', !playlist.keepFirstIntro)}
   />
 

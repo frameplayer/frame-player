@@ -8,7 +8,7 @@
  */
 
 import { foldersOf, foldName, parseName, type ParsedName } from './covers/parse';
-import { rememberSeriesSkip, seriesSkip } from './history.svelte';
+import { onStoresDropped, rememberSeriesSkip, seriesSkip } from './history.svelte';
 import { playlist } from './playlist.svelte';
 import { groupOf, isPluginSource, pluginSourceOf } from './plugins/sources';
 import { isFirstEpisode, offersAlways, type SeriesSkip } from './skip-rules';
@@ -75,6 +75,9 @@ function fileOf(path: string): Known {
   return (known = { path, parsed, series, kept: (series !== null && seriesSkip(path, series)) || { n: 0 }, counted: false });
 }
 
+// What was counted for this series may have just been erased, and must not come back with the next skip.
+onStoresDropped(() => forgetSkipFile());
+
 /** Another file, or the same one opened again: what is kept for its series is read anew. */
 export function forgetSkipFile() {
   known = null;
@@ -106,6 +109,6 @@ export function setAlwaysSkips(path: string, on: boolean) {
   const file = fileOf(path);
   if (file.series === null) return;
   file.kept = { n: file.kept.n, ...(on ? { auto: true as const } : {}) };
-  rememberSeriesSkip(path, file.series, file.kept);
-  dropSkipNotice();
+  // Not kept, the choice would end with this file: the button stays to be pressed again.
+  if (rememberSeriesSkip(path, file.series, file.kept)) dropSkipNotice();
 }

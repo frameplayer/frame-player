@@ -12,7 +12,7 @@ vi.mock('./playback.svelte', async (orig) => ({
 }));
 
 import { alwaysSkip, endOfFile, noteLanding, noteLocalPosition, resetSkipGuard, takeSkip, watchInstead } from './endscreen.svelte';
-import { history } from './history.svelte';
+import { clearHistory, history } from './history.svelte';
 import { player } from './player.svelte';
 import { playlist } from './playlist.svelte';
 import { SKIP_DEFAULTS } from './skip-rules';
@@ -136,6 +136,18 @@ describe('always in this series', () => {
     open(episode(5));
     play(38, 60);
     expect(went.seeks).toEqual([]);
+  });
+
+  it('is counted anew once the history is cleared', async () => {
+    skipByHand(2);
+    await clearHistory();
+    player.timePos = 200;
+    noteLocalPosition();
+    went.seeks = [];
+    play(38, 42);
+    takeSkip();
+    expect(went.seeks).toEqual([130]);
+    expect(skipNotice.on).toBeNull();
   });
 
   it('is neither kept nor offered with the history off', () => {
