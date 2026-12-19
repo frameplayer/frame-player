@@ -438,6 +438,11 @@ impl MpvModule {
         crate::morph::frame()
     }
 
+    /// The sides of the window's screen the mini player may be put away past (morph.rs `edges`), or null.
+    pub fn screen_edges(&self) -> Value {
+        crate::morph::edges()
+    }
+
     /// The "fullscreen in its own Space" setting (fullscreen.rs `set_space`), for the next way in.
     pub fn fs_space(&self, on: bool) {
         crate::fullscreen::set_space(on);

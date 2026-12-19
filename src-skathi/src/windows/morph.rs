@@ -17,10 +17,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::core::BOOL;
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromRect, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetWindowRect, IsIconic, IsZoomed, SendMessageW, SetWindowPos, SIZE_RESTORED, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WM_SIZE,
+    GetClientRect, GetWindowLongPtrW, GetWindowRect, IsIconic, IsZoomed, SendMessageW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SIZE_RESTORED,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WM_SIZE, WS_MAXIMIZEBOX,
 };
 
 use crate::mpv::SkVisual;
@@ -140,6 +142,66 @@ pub fn border(hwnd: isize) -> Option<(i32, i32)> {
     }
 }
 
+/// Every monitor's rect, as `EnumDisplayMonitors` gives them.
+fn monitors() -> Vec<RECT> {
+    unsafe extern "system" fn each(_: HMONITOR, _: HDC, r: *mut RECT, all: LPARAM) -> BOOL {
+        // SAFETY: `all` is the vector below, alive for the whole enumeration; `r` is the system's.
+        unsafe { (*(all.0 as *mut Vec<RECT>)).push(*r) };
+        true.into()
+    }
+    let mut all: Vec<RECT> = Vec::new();
+    // SAFETY: called back on this thread before it returns.
+    let _ = unsafe { EnumDisplayMonitors(None, None, Some(each), LPARAM(&raw mut all as isize)) };
+    all
+}
+
+/// The sides of `monitor` with nothing beyond them, (left, right): its work area reaches the edge (no taskbar) and
+/// none of `all` stands beside any part of it, on which a window past the edge would show instead.
+fn open_sides(monitor: RECT, work: RECT, all: &[RECT]) -> (bool, bool) {
+    let (mut left, mut right) = (work.left <= monitor.left, work.right >= monitor.right);
+    for o in all.iter().filter(|o| **o != monitor && o.bottom > monitor.top && o.top < monitor.bottom) {
+        if o.left < monitor.left {
+            left = false;
+        } else {
+            right = false;
+        }
+    }
+    (left, right)
+}
+
+/// The sides of the window's monitor the mini player may be put away past, `{left, right}`, or null.
+pub fn edges(hwnd: isize) -> Value {
+    if hwnd == 0 {
+        return Value::Null;
+    }
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: queries about our own window's monitor; an out parameter.
+    if !unsafe { GetMonitorInfoW(MonitorFromWindow(HWND(hwnd as *mut _), MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool() {
+        return Value::Null;
+    }
+    let (left, right) = open_sides(info.rcMonitor, info.rcWork, &monitors());
+    json!({ "left": left, "right": right })
+}
+
+/// Whether a drag to a screen's edge may arrange the window (half the screen, maximized): Windows does it to a window
+/// with a maximize box only. The mini player goes without one, or a drag past the edge that is meant to put it away
+/// made it half the screen.
+pub fn set_snaps(hwnd: isize, on: bool) {
+    if hwnd == 0 {
+        return;
+    }
+    let win = HWND(hwnd as *mut _);
+    // SAFETY: our own window's style, read and written on the page's thread.
+    unsafe {
+        let was = GetWindowLongPtrW(win, GWL_STYLE);
+        let bit = WS_MAXIMIZEBOX.0 as isize;
+        let now = if on { was | bit } else { was & !bit };
+        if now != was {
+            SetWindowLongPtrW(win, GWL_STYLE, now);
+        }
+    }
+}
+
 /// A frame (x, y, w, h) moved whole into `area` and no larger than it, each axis on its own (as the page's
 /// `insideArea`), by the outer frame, its invisible border included, as the edge snap counts it.
 fn inside(f: [i32; 4], area: RECT) -> [i32; 4] {
@@ -159,7 +221,7 @@ fn between(a: [i32; 4], b: [i32; 4], e: f64) -> [i32; 4] {
     r
 }
 
-unsafe fn work_area(monitor: windows::Win32::Graphics::Gdi::HMONITOR) -> Option<RECT> {
+unsafe fn work_area(monitor: HMONITOR) -> Option<RECT> {
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     GetMonitorInfoW(monitor, &mut info).as_bool().then_some(info.rcWork)
 }
@@ -324,6 +386,20 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_side_is_open_with_no_taskbar_and_no_monitor_beyond_it() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let main = r(0, 0, 1920, 1080);
+        let work = r(0, 0, 1920, 1040);
+        assert_eq!(open_sides(main, work, &[main]), (true, true));
+        // One to the right, reaching only part of the edge; one above, beside neither.
+        assert_eq!(open_sides(main, work, &[main, r(1920, 700, 3840, 1780)]), (true, false));
+        assert_eq!(open_sides(main, work, &[main, r(-400, -1080, 1520, 0)]), (true, true));
+        assert_eq!(open_sides(main, work, &[r(-1280, 0, 0, 1024), main]), (false, true));
+        // A taskbar on the left.
+        assert_eq!(open_sides(main, r(62, 0, 1920, 1080), &[main]), (false, true));
+    }
 
     #[test]
     fn a_way_is_eased_from_one_end_to_the_other() {

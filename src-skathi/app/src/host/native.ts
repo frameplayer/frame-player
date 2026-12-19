@@ -118,6 +118,10 @@ export interface OptionalCalls {
   miniMorph(x: number, y: number, w: number, h: number, corner: boolean, pad: number, ms: number, grow: boolean): { x: number; y: number; width: number; height: number } | null;
   /** Windows: what the window's frame has outside its client area, physical px (its invisible border), or null. */
   windowBorder(): { width: number; height: number } | null;
+  /** The sides of the window's screen with nothing beyond them: no Dock or taskbar, no other screen. Null with no window. */
+  screenEdges(): { left: boolean; right: boolean } | null;
+  /** Windows: whether the system may arrange the window when it is dragged to a screen's edge. */
+  windowSnaps(on: boolean): void;
   /** A way of `miniMorph` runs. */
   miniMorphBusy(): boolean;
   /**

@@ -32,6 +32,7 @@ extern "C" {
     ) -> std::ffi::c_int;
     fn fpui_morph_busy() -> std::ffi::c_int;
     fn fpui_window_frame(win: *mut std::ffi::c_void, out: *mut f64) -> std::ffi::c_int;
+    fn fpui_screen_edges(win: *mut std::ffi::c_void, out: *mut std::ffi::c_int) -> std::ffi::c_int;
     fn fpui_morph_install();
     fn fpui_edges_install();
 }
@@ -135,6 +136,21 @@ pub fn frame() -> serde_json::Value {
     .flatten();
     match answer {
         Some([x, y, w, h, scale]) => json!({ "x": x, "y": y, "width": w, "height": h, "scale": scale }),
+        None => serde_json::Value::Null,
+    }
+}
+
+/// The sides of the window's screen with nothing beyond them, `{left, right}`: no Dock and no other screen
+/// (morph.m), or null with no window.
+pub fn edges() -> serde_json::Value {
+    let answer = main(|| unsafe {
+        let win = crate::child::window();
+        let mut out = [0 as std::ffi::c_int; 2];
+        (!win.is_null() && fpui_screen_edges(win.cast(), out.as_mut_ptr()) != 0).then_some(out)
+    })
+    .flatten();
+    match answer {
+        Some([left, right]) => json!({ "left": left != 0, "right": right != 0 }),
         None => serde_json::Value::Null,
     }
 }

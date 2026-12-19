@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { MINI_MIN_H, MINI_MIN_W, fitFrame, insideArea, miniAtShape, miniSize, toLogical, toPhysical } from './mini-geometry';
+import { MINI_MIN_H, MINI_MIN_W, PULL_OUT, TAB_W, fitFrame, insideArea, miniAtShape, miniSize, stashSide, stashX, toLogical, toPhysical } from './mini-geometry';
 
 const screen = { w: 1728, h: 1080 };
 
@@ -72,4 +72,42 @@ it('re-forms the mini player for a new shape in the corner it is in, inside the 
   const up = miniAtShape({ x: 1241, y: 820, w: 487, h: 204 }, 9 / 16, area);
   expect(up.y + up.h).toBeLessThanOrEqual(area.y + area.h);
   expect(up.x + up.w).toBeLessThanOrEqual(area.x + area.w);
+});
+
+describe('put away past an edge', () => {
+  const area = { x: 0, y: 25, w: 1728, h: 1000 };
+  const both = { left: true, right: true };
+  const at = (x: number) => ({ x, y: 400, w: 420, h: 236 });
+
+  it('takes the edge two fifths of it are past, and no less', () => {
+    expect(stashSide(at(1728 - 420 * 0.6), area, both, null)).toBe('right');
+    expect(stashSide(at(1728 - 420 * 0.6 - 2), area, both, null)).toBeNull();
+    expect(stashSide(at(-168), area, both, null)).toBe('left');
+    expect(stashSide(at(-166), area, both, null)).toBeNull();
+    expect(stashSide(at(600), area, both, null)).toBeNull();
+  });
+
+  it('never past an edge with a screen or a Dock beyond it', () => {
+    expect(stashSide(at(1700), area, { left: true, right: false }, null)).toBeNull();
+    // Put away there, and a screen was then connected on that side: back out.
+    expect(stashSide(at(1700), area, { left: true, right: false }, 'right')).toBeNull();
+  });
+
+  it('stays through a move along the edge and comes out when pulled off it', () => {
+    for (const side of ['left', 'right'] as const) {
+      const x = stashX(420, area, side);
+      const off = side === 'right' ? -1 : 1;
+      expect(stashSide(at(x), area, both, side)).toBe(side);
+      expect(stashSide(at(x + off * (PULL_OUT - 1)), area, both, side)).toBe(side);
+      // Most of it is still past the edge.
+      expect(stashSide(at(x + off * PULL_OUT), area, both, side)).toBeNull();
+    }
+    // Across the whole screen to the other edge.
+    expect(stashSide(at(-300), area, both, 'right')).toBe('left');
+  });
+
+  it('leaves the tab on the screen', () => {
+    expect(stashX(420, area, 'right')).toBe(1728 - TAB_W);
+    expect(stashX(420, area, 'left') + 420).toBe(TAB_W);
+  });
 });

@@ -401,6 +401,21 @@ export function windowBorder(): { w: number; h: number } | null {
   return b && b.width >= 0 && b.height >= 0 ? { w: b.width, h: b.height } : null;
 }
 
+/**
+ * The sides of the window's screen it may stand past out of sight: no Dock or taskbar there and no other screen. A
+ * host without the call cannot tell whether a screen is there, so neither side is.
+ */
+export function windowOpenEdges(): { left: boolean; right: boolean } {
+  count('window.openEdges');
+  return hostCall(() => optional.screenEdges?.() ?? null, null) ?? { left: false, right: false };
+}
+
+/** Windows: whether a drag to a screen's edge may arrange the window (half the screen). Nothing on a Mac. */
+export function windowSnaps(on: boolean): void {
+  count('window.snaps');
+  hostCall(() => optional.windowSnaps?.(on), undefined);
+}
+
 /** A fit's height follows its width as the shape's hold rounds it (KNOWN-ISSUES 109); off under `FPUI_GLASS_FIT_EXACT=0`. */
 export function windowFitLocked(): boolean {
   return !fitInexact;

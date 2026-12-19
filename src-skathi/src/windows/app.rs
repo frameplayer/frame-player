@@ -539,6 +539,16 @@ impl MpvModule {
         }
     }
 
+    /// The sides of the window's monitor the mini player may be put away past (morph.rs `edges`), or null.
+    pub fn screen_edges(&self) -> Value {
+        crate::morph::edges(self.core.window.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Whether the system may arrange the window when it is dragged to a screen's edge (morph.rs `set_snaps`).
+    pub fn window_snaps(&self, on: bool) {
+        crate::morph::set_snaps(self.core.window.load(std::sync::atomic::Ordering::Relaxed), on);
+    }
+
     /// `FPUI_PTR_TEST=1` or `2` (rz.rs `test_pointer`): a pointer event at that point of the window (CSS px), posted to
     /// the window as the system posts one, and the cursor the window then takes logged (`[ptr]`).
     pub fn test_pointer(&self, kind: i32, x: f64, y: f64, tag: String) {

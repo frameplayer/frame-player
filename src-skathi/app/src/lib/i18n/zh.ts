@@ -716,6 +716,7 @@ export const zh = {
   'ctx.fullscreen': '全屏',
   'ctx.mini': '迷你播放器',
   'ctx.bar_home': '控制栏归位',
+  'mini.show': '显示迷你播放器',
   'ctx.mini_exit': '退出迷你播放器',
   'ctx.geometry': '尺寸与旋转',
   'ctx.picture': '画面',

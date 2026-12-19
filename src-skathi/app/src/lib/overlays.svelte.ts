@@ -14,6 +14,7 @@
  * any of them is for.
  */
 
+import { untrack } from 'svelte';
 import { FULLSCREEN_TAKES_SETTINGS, playerMinimized, restorePlayer } from '$host/settings-window';
 
 import { cast, declineConversion } from './cast.svelte';
@@ -35,7 +36,7 @@ import { choosePlace } from './settings-place';
 import { canWindow, forcedPlace, requested, settingsAt, settingsHaveKey } from './settings-place.svelte';
 import { subs } from './subs.svelte';
 import { answerVpnAsk, net } from './torrent.svelte';
-import { mini } from './window-prefs.svelte';
+import { mini, unstashMini } from './window-prefs.svelte';
 
 /// `more` is the overflow panel: the right-hand cluster folded into one
 /// button when the bar is too narrow to carry it (see Controls.svelte). It is
@@ -134,6 +135,11 @@ export function initOverlays() {
     // link field: each takes Escape for itself, so the countdown could not be
     // stopped from there.
     if (overlays.any || overlays.ctxAt || overlays.room || opening.linkOpen) dropAutoSkip();
+  });
+  $effect(() => {
+    // Something opened in a mini player that is out of sight past an edge (by a key): it comes back for it. Only as
+    // it opens: one put away with a panel open stays away.
+    if (overlays.any || overlays.ctxAt || overlays.room || opening.linkOpen) untrack(() => void unstashMini());
   });
   $effect(() => {
     chrome.overlayOpen = overlays.any;

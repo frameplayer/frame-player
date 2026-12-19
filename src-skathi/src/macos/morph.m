@@ -327,6 +327,26 @@ int fpui_window_frame(void *win, double *out) {
     return 1;
 }
 
+// Which sides of the window's screen the mini player may be put away past (`out`: left, right): the visible frame
+// reaches the screen's edge there (no Dock; an auto-hidden one takes a few points) and no other screen stands
+// beside it, on which the window would show instead. A screen beside any part of that edge counts: the window
+// can be moved along it. 0 with no window.
+int fpui_screen_edges(void *win, int *out) {
+    NSWindow *window = (__bridge NSWindow *)win;
+    if (!window) return 0;
+    NSScreen *screen = fp_screen_for(window.frame, window);
+    NSRect f = screen.frame, vf = screen.visibleFrame;
+    out[0] = NSMinX(vf) - NSMinX(f) <= 5;
+    out[1] = NSMaxX(f) - NSMaxX(vf) <= 5;
+    for (NSScreen *s in NSScreen.screens) {
+        NSRect o = s.frame;
+        if (NSEqualRects(o, f) || NSMaxY(o) <= NSMinY(f) || NSMinY(o) >= NSMaxY(f)) continue;
+        if (NSMidX(o) < NSMidX(f)) out[0] = 0;
+        else out[1] = 0;
+    }
+    return 1;
+}
+
 // Skathi's panel (the mini player's window: always on top, over other apps' Spaces) is ordered in by a swap at the
 // frame the window has, and AppKit constrains a window it orders in: one mostly past the screen's edge was moved
 // whole onto it (measured: x 1400 to 410 for a 1318 px window on a 1728 px screen) before the way into the mini

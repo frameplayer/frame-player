@@ -69,6 +69,8 @@ vi.mock('$host/fullscreen', async (orig) => ({
   fsOwnsSize: () => false,
 }));
 
+/// The sides of the screen with nothing beyond them.
+let openEdges = { left: true, right: true };
 /// The order the frame and the panel's swap were asked for in (the mini player's way in and out).
 const order: string[] = [];
 /// How long ago a menu's window closed (`popupClosedAgo`).
@@ -103,11 +105,13 @@ vi.mock('$host/window', async (orig) => {
     windowFloatOverFullscreen: vi.fn(async (arg: { on: boolean }) => {
       order.push(`spaces ${arg.on ? 'on' : 'off'}`);
     }),
+    windowOpenEdges: () => openEdges,
     windowPinchMode: vi.fn(async () => undefined),
     syncWindowMenu: vi.fn(async () => undefined),
     mainWindow: {
       isFullscreen: async () => win.fullscreen,
       isMaximized: async () => win.maximized,
+      isMinimized: async () => false,
       scaleFactor: async () => win.dpr,
       outerSize: async () => ({ width: win.w + win.border.w, height: win.h + win.border.h }),
       innerSize: async () => ({ width: win.w, height: win.h }),
@@ -150,10 +154,12 @@ import {
   loadWindowPrefs,
   mini,
   openAtShape,
+  scheduleMiniSnap,
   scheduleShape,
   shapeState,
   setWindowFit,
   toggleMini,
+  unstashMini,
   windowFit,
   windowPrefs,
 } from './window-prefs.svelte';
@@ -1059,5 +1065,99 @@ describe('the order of the mini player\'s way in and out', () => {
     await Promise.all([toggleMini(), toggleMini()]);
     expect(mini.on).toBe(true);
     expect(order.filter((c) => c === 'frame')).toHaveLength(1);
+  });
+});
+
+describe('the mini player put away past an edge', () => {
+  beforeEach(async () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 8));
+    openEdges = { left: true, right: true };
+    windowPrefs.fitToVideo = false;
+    windowPrefs.snapMini = true;
+    windowPrefs.miniSize = null;
+    show('/a.mkv', 1920, 1080);
+    Object.assign(win, { w: 1100, h: 660, x: 200, y: 120 });
+    await enter();
+  });
+  afterEach(async () => {
+    if (mini.on) await enter();
+    vi.unstubAllGlobals();
+  });
+
+  async function enter() {
+    const way = toggleMini();
+    await vi.advanceTimersByTimeAsync(1000);
+    await way;
+  }
+  /// Let go of at a place by a drag.
+  async function drop(x: number, y = win.y) {
+    win.x = x;
+    win.y = y;
+    scheduleMiniSnap();
+    await vi.advanceTimersByTimeAsync(600);
+  }
+
+  it('leaves its tab on the screen, moves along the edge and comes back by a click', async () => {
+    await drop(1728 - 200, 400);
+    expect(mini.stashed).toBe('right');
+    expect({ x: win.x, y: win.y }).toEqual({ x: 1700, y: 400 });
+    await drop(1690, 500);
+    expect(mini.stashed).toBe('right');
+    expect({ x: win.x, y: win.y }).toEqual({ x: 1700, y: 500 });
+    void unstashMini();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mini.stashed).toBeNull();
+    expect({ x: win.x, y: win.y }).toEqual({ x: 1728 - 420 - 24, y: 500 });
+    // At rest, and it stays there.
+    await drop(win.x);
+    expect(mini.stashed).toBeNull();
+  });
+
+  it('comes out when pulled off the edge, to its place beside it', async () => {
+    await drop(-300, 400);
+    expect(mini.stashed).toBe('left');
+    expect(win.x).toBe(28 - 420);
+    await drop(-320, 400);
+    expect(mini.stashed).toBeNull();
+    expect(win.x).toBe(24);
+  });
+
+  it('is put away with snapping off too, and is otherwise left where it was dropped', async () => {
+    windowPrefs.snapMini = false;
+    await drop(1728 - 400, 400);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: null, x: 1328 });
+    await drop(1728 - 100, 400);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: 'right', x: 1700 });
+  });
+
+  it('stays whole on a screen with another beside it', async () => {
+    openEdges = { left: true, right: false };
+    await drop(1600, 400);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: null, x: 1728 - 420 });
+  });
+
+  it('counts the picture, not the invisible border of Windows', async () => {
+    win.border = { w: 22, h: 12 };
+    await drop(1728 - 100, 400);
+    expect(win.x).toBe(1700 - 11);
+    win.border = { w: 0, h: 0 };
+  });
+
+  it('goes back to its window from there', async () => {
+    await drop(1600, 400);
+    await enter();
+    expect({ on: mini.on, stashed: mini.stashed }).toEqual({ on: false, stashed: null });
+    expect({ w: win.w, h: win.h, x: win.x, y: win.y }).toEqual({ w: 1100, h: 660, x: 200, y: 120 });
+  });
+
+  it('keeps its tab on the screen through a film of another shape', async () => {
+    await drop(1600, 400);
+    windowPrefs.fitToVideo = true;
+    show('/b.mkv', 1440, 1080);
+    scheduleShape();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(mini.stashed).toBe('right');
+    expect(win.w / win.h).toBeCloseTo(4 / 3, 1);
+    expect(win.x).toBe(1700);
   });
 });

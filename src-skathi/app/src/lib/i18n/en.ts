@@ -786,6 +786,7 @@ export const en = {
   'ctx.fullscreen': 'Fullscreen',
   'ctx.mini': 'Mini player',
   'ctx.bar_home': 'Put the bar back',
+  'mini.show': 'Show the mini player',
   'ctx.mini_exit': 'Leave the mini player',
   'ctx.geometry': 'Geometry',
   'ctx.picture': 'Picture',

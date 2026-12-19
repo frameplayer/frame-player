@@ -99,3 +99,34 @@ export function miniAtShape(now: Frame, aspect: number, area: Frame): Frame {
   const y = bottom ? now.y + now.h - size.h : now.y;
   return insideArea({ x, y, w: size.w, h: size.h }, area);
 }
+
+// ---- Put away past an edge ----------------------------------------------
+
+export type Side = 'left' | 'right';
+
+/** What of a mini player put away past the screen's edge stays on it: the tab that brings it back. */
+export const TAB_W = 28;
+/** The share of its width past the edge, when let go of, that puts it away. */
+export const STASH_SHARE = 0.4;
+/** How far the tab has to be pulled off the edge to bring the mini player back; less is a move along the edge. */
+export const PULL_OUT = 56;
+
+/**
+ * Which edge a mini player let go of at `f` is put away past, or null for none. `open`: the sides with nothing
+ * beyond them (`windowOpenEdges`); `was`: the side it is put away past already. CSS px, `f` the picture's own
+ * frame, without the invisible border Windows has around it.
+ */
+export function stashSide(f: Frame, area: Frame, open: Record<Side, boolean>, was: Side | null): Side | null {
+  const past = { left: area.x - f.x, right: f.x + f.w - (area.x + area.w) };
+  if (was && open[was] && f.w - past[was] < TAB_W + PULL_OUT) return was;
+  for (const side of ['left', 'right'] as const) {
+    // Off the edge it was put away past it is being pulled out, however much of it is still beyond.
+    if (side !== was && open[side] && past[side] >= f.w * STASH_SHARE) return side;
+  }
+  return null;
+}
+
+/** The left edge of a mini player of that width put away past `side`: its tab on the screen, the rest beyond. */
+export function stashX(w: number, area: Frame, side: Side): number {
+  return side === 'right' ? area.x + area.w - TAB_W : area.x + TAB_W - w;
+}
