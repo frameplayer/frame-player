@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coerce, GLYPH, SCHEMA, TONES, validGlyph, type PropSpec } from './schema';
+import { coerce, GLYPH, SCHEMA, SHAPES_OF_GLYPH, TONES, validGlyph, type PropSpec } from './schema';
 import { readManifest } from '../manifest';
 
 const any = () => true;
@@ -15,6 +15,27 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(coerce(value, 'AB‮CD\u0007', any)).toBe('ABCD');
     expect(coerce(value, 'x'.repeat(100), any)).toHaveLength(64);
     expect(coerce(value, 1234, any)).toBe('1234');
+  });
+
+  it('take a drawing of filled shapes in colours of its own, whole or not at all', () => {
+    const glyph = prop('fp-button', 'glyph');
+    const red = { d: 'M4 14a8 7 0 1 0 16 0z', fill: '#fa320a' };
+    const plain = { d: 'M12 2l1 3z' };
+    expect(coerce(glyph, [red, plain], any)).toEqual([red, plain]);
+    expect(coerce(glyph, [{ ...plain, fill: null, stroke: 'red', onclick: 'x' }], any)).toEqual([plain]);
+    for (const bad of [[], [red, { d: 'L0 0' }], [red, null], [{ fill: '#fa320a' }], Array(SHAPES_OF_GLYPH.count + 1).fill(plain)]) expect(coerce(glyph, bad, any)).toBeUndefined();
+    // A colour is six digits: no name, no address, nothing after it.
+    for (const fill of ['red', '#fff', 'url(https://example.com/x.svg)', '#fa320a;x', 'var(--fg)', '#fa320a\n', 7]) expect(coerce(glyph, [{ d: plain.d, fill }], any)).toBeUndefined();
+    // The path data is bounded together, and one shape may have all of it.
+    const long = (n: number) => ({ d: 'M' + '0'.repeat(n - 1) });
+    expect(coerce(glyph, [long(SHAPES_OF_GLYPH.max)], any)).toHaveLength(1);
+    expect(coerce(glyph, [long(SHAPES_OF_GLYPH.max), plain], any)).toBeUndefined();
+    // On a mark and an action, and the icon in its place where it cannot be drawn.
+    expect(coerce(prop('fp-card', 'marks'), [{ text: '95%', glyph: [red], icon: 'star' }, { text: '40%', glyph: [{ ...red, fill: 'red' }], icon: 'star' }], any)).toEqual([
+      { text: '95%', glyph: [red] },
+      { text: '40%', icon: 'star' },
+    ]);
+    expect(coerce(prop('fp-detail', 'actions'), [{ id: 'a', label: 'A', glyph: [red] }, { id: 'b', label: 'B', glyph: [] }], any)).toEqual([{ id: 'a', label: 'A', glyph: [red] }]);
   });
 
   it('take a button’s tip on one line and of a bounded length, and only the sizes there are', () => {

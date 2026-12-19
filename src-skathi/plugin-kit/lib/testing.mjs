@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { GLYPH, SCHEMA } from '../generated/schema.js';
+import { GLYPH, SCHEMA, SHAPES_OF_GLYPH } from '../generated/schema.js';
 import { JSON_UNITS, OP, ROOT_ID, VALUE, WIRE_MAGIC, WIRE_VERSION } from '../generated/wire.js';
 import { build } from './build.mjs';
 
@@ -31,14 +31,22 @@ function folder() {
 const { actions: ACTIONS } = SCHEMA['fp-detail'].props;
 const ICONS = SCHEMA['fp-select'].props.icon.of;
 const GLYPH_RE = new RegExp(GLYPH.pattern);
+const FILL_RE = new RegExp(SHAPES_OF_GLYPH.fill);
+
+/** Whether the player draws it: a line drawing, or a few filled shapes (`readDrawing` of the player's schema). */
+function drawable(glyph) {
+  if (typeof glyph === 'string') return glyph.length <= GLYPH.max && GLYPH_RE.test(glyph);
+  if (!Array.isArray(glyph) || !glyph.length || glyph.length > SHAPES_OF_GLYPH.count) return false;
+  if (!glyph.every((s) => typeof s?.d === 'string' && GLYPH_RE.test(s.d) && (s.fill == null || (typeof s.fill === 'string' && FILL_RE.test(s.fill))))) return false;
+  return glyph.reduce((sum, s) => sum + s.d.length, 0) <= SHAPES_OF_GLYPH.max;
+}
 
 /** The actions the player draws of those a page gives: the first few, each with an `id` of its own, a `label` and a drawing. */
 function drawnActions(node) {
   const drawn = new Map();
   for (const a of Array.isArray(node.props.actions) ? node.props.actions.slice(0, ACTIONS.max) : []) {
-    const glyph = typeof a?.glyph === 'string' && a.glyph.length <= GLYPH.max && GLYPH_RE.test(a.glyph);
     const named = typeof a?.id === 'string' && a.id && a.id.length <= 200 && typeof a.label === 'string' && a.label.trim();
-    if (named && (glyph || ICONS.includes(a.icon)) && !drawn.has(a.id)) drawn.set(a.id, a);
+    if (named && (drawable(a.glyph) || ICONS.includes(a.icon)) && !drawn.has(a.id)) drawn.set(a.id, a);
   }
   return [...drawn.values()];
 }

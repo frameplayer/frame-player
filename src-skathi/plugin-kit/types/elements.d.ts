@@ -4,6 +4,15 @@ import type { Snippet } from 'svelte';
 export type Icon = 'audio' | 'back' | 'check' | 'clock' | 'cross' | 'external' | 'film' | 'folder' | 'gear' | 'grid' | 'heart' | 'info' | 'link' | 'list' | 'next' | 'people' | 'pin' | 'play' | 'plus' | 'refresh' | 'repeat' | 'search' | 'star' | 'start' | 'subs' | 'trash' | 'tv' | 'warn';
 /** The colour of a fact by what it means, in the player’s theme. */
 export type Tone = 'normal' | 'muted' | 'accent' | 'ok' | 'warn' | 'error';
+/** One shape of a drawing in colour. */
+export interface GlyphShape {
+  /** Path data in the drawing's box, beginning with `M`. It is filled; a hole in it runs the other way round (there is no even-odd rule). */
+  d: string;
+  /** `#rrggbb`. Without one, the colour of the text beside it. */
+  fill?: string | null;
+}
+/** A drawing of your own in a 24 by 24 box: the path data of a line drawing, in the colour of the text beside it, or up to 16 filled shapes, the first at the back. */
+export type Drawing = string | readonly GlyphShape[];
 export interface Choice {
   value: string;
   label: string;
@@ -18,8 +27,8 @@ export interface Mark {
   tone?: Tone;
   /** An icon of the player before the text, in its colour. One a player does not know is left out, the text stays. */
   icon?: Icon;
-  /** Your own line drawing in the place of `icon`: path data in a 24 by 24 box, as a button's `glyph`. */
-  glyph?: string;
+  /** Your own drawing in the place of `icon`, as a button's `glyph`. */
+  glyph?: Drawing;
   /** The drawing is 36 by 24 rather than 24 by 24: a mark wider than high, at the same height. */
   wide?: boolean;
   /** What the drawing stands for, shown under the pointer and read to a screen reader with the text (`IMDb`). */
@@ -39,8 +48,8 @@ export type Action = {
   busy?: boolean;
   /** Cannot be pressed. */
   disabled?: boolean;
-  /** Your own line drawing in the place of `icon`, as a button's `glyph`. One of the two has to be there. */
-  glyph?: string;
+  /** Your own drawing in the place of `icon`, as a button's `glyph`. One of the two has to be there, and an `icon` beside shapes: a player that knows no shapes draws it. */
+  glyph?: Drawing;
   icon?: Icon;
 } & ({ icon: Icon } | { glyph: string });
 /** What a handler is given: the event’s own fields, and nothing of a browser’s event. */
@@ -98,8 +107,8 @@ export interface FpElements {
     kind?: 'normal' | 'primary' | 'quiet' | 'danger' | null;
     /** An icon of the player before the text. */
     icon?: Icon | null;
-    /** The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`. (Path data, up to 2048 characters.) */
-    glyph?: string | null;
+    /** The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too. (Path data, up to 2048 characters; or up to 16 shapes, 8192 characters of path data together.) */
+    glyph?: Drawing | null;
     /** What a screen reader says; needed when there is only an icon. (Up to 200 characters.) */
     label?: string | null;
     /** Cannot be pressed. */
@@ -298,7 +307,7 @@ export interface FpElements {
     corner?: string | null;
     /** The colour of `corner`, by meaning; `normal` unless said. */
     cornertone?: Tone | null;
-    /** A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a line drawing of your own in its place (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. (Up to 4, 24 characters each, one line.) */
+    /** A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. (Up to 4, 24 characters each, one line.) */
     marks?: readonly Mark[] | null;
     /** How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`. (0 to 1.) */
     progress?: number | null;

@@ -58,6 +58,40 @@ const GLYPH_RE = new RegExp(GLYPH.pattern);
 
 export const validGlyph = (d: unknown): d is string => typeof d === 'string' && d.length <= GLYPH.max && GLYPH_RE.test(d);
 
+/**
+ * A drawing in colours of its own (a rating service's mark): filled shapes in the same box, the first at the back.
+ * Path data and six digits of a colour are all there is to it, so it is nothing but shapes in the player's box:
+ * an SVG as it is could carry styles, scripts and addresses. `max` is of all its path data together.
+ */
+export const SHAPES_OF_GLYPH = { count: 16, max: 8192, fill: '^#[0-9a-fA-F]{6}$' } as const;
+const FILL_RE = new RegExp(SHAPES_OF_GLYPH.fill);
+
+export interface GlyphShape {
+  d: string;
+  /// `#rrggbb`; without one the colour of the text beside it.
+  fill?: string;
+}
+
+/** A plugin's own drawing: one line, in the colour of the text beside it, or filled shapes. */
+export type Drawing = string | readonly GlyphShape[];
+
+/** A drawing as the player draws it, or `null`. One shape that is wrong spoils it whole: half a mark is another mark. */
+export function readDrawing(value: unknown): Drawing | null {
+  if (validGlyph(value)) return value;
+  if (!Array.isArray(value) || !value.length || value.length > SHAPES_OF_GLYPH.count) return null;
+  const shapes: GlyphShape[] = [];
+  let length = 0;
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) return null;
+    const { d, fill } = entry as Record<string, unknown>;
+    if (typeof d !== 'string' || (length += d.length) > SHAPES_OF_GLYPH.max || !GLYPH_RE.test(d)) return null;
+    if (fill === undefined || fill === null) shapes.push({ d });
+    else if (typeof fill === 'string' && FILL_RE.test(fill)) shapes.push({ d, fill });
+    else return null;
+  }
+  return shapes;
+}
+
 export interface Choice {
   value: string;
   label: string;
@@ -70,8 +104,8 @@ export interface Mark {
   tone?: Tone;
   /// An icon of the player before the text, in its colour. `glyph` stands in its place.
   icon?: Icon;
-  /// A line drawing before the text, in its colour (`GLYPH`, as a button's): whose rating it is, said by a mark.
-  glyph?: string;
+  /// A drawing of the plugin's before the text, as a button's: whose rating it is, said by a mark.
+  glyph?: Drawing;
   /// The drawing is 36 by 24 rather than 24 by 24, as tall and half as wide again: a mark wider than high (a plaque).
   wide?: boolean;
   /// What the drawing stands for, in words, for a screen reader ("IMDb"): the text alone is read without it.
@@ -86,7 +120,7 @@ export interface Action {
   id: string;
   label: string;
   icon?: Icon;
-  glyph?: string;
+  glyph?: Drawing;
   /// Pressed or not; missing for an action that has no state.
   on?: boolean;
   busy?: boolean;
@@ -109,7 +143,7 @@ export type PropSpec = (
   | { type: 'facts'; max: number; each: number }
   /** `{ id, label, icon | glyph, on?, busy?, disabled? }` each, `label` up to `each` characters, no `id` twice. */
   | { type: 'actions'; max: number; each: number }
-  /** Path data of a line icon (`GLYPH`). */
+  /** A drawing of the plugin's own: path data of a line icon (`GLYPH`), or filled shapes (`SHAPES_OF_GLYPH`). */
   | { type: 'glyph' }
 ) & {
   doc: string;
@@ -199,7 +233,7 @@ export const SCHEMA = {
     props: {
       kind: { type: 'enum', of: ['normal', 'primary', 'quiet', 'danger'], doc: 'One `primary` at most on a screen, besides a large icon alone that stands beside it (`size`).' },
       icon: { type: 'enum', of: ICONS, doc: 'An icon of the player before the text.' },
-      glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`.' },
+      glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too.' },
       label: { ...label, doc: 'What a screen reader says; needed when there is only an icon.' },
       disabled: { type: 'bool', doc: 'Cannot be pressed.' },
       busy: { type: 'bool', doc: 'What it started is running: a spinner, and no second press.' },
@@ -357,7 +391,7 @@ export const SCHEMA = {
         type: 'marks',
         max: 4,
         each: 24,
-        doc: 'A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a line drawing of your own in its place (path data in a 24 by 24 box, as a button\'s; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here.',
+        doc: 'A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button\'s; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here.',
       },
       progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`.' },
       watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
@@ -441,7 +475,7 @@ type Value<P> = P extends { type: 'string' | 'image' }
           : P extends { type: 'facts' }
             ? readonly Fact[]
             : P extends { type: 'glyph' }
-              ? string
+              ? Drawing
               : P extends { type: 'marks' }
                 ? readonly Mark[]
                 : P extends { type: 'actions' }
@@ -453,7 +487,7 @@ export type TagProps<T extends Tag> = { readonly [K in keyof (typeof SCHEMA)[T][
 export type TagEvents<T extends Tag> = keyof (typeof SCHEMA)[T]['events'];
 
 /** A prop's value after the decoder: one of the types above. */
-export type PropValue = string | number | boolean | readonly Choice[] | readonly Fact[] | readonly Action[];
+export type PropValue = string | number | boolean | readonly Choice[] | readonly Fact[] | readonly Action[] | readonly GlyphShape[];
 
 const TAGS: ReadonlyMap<string, TagSpec> = new Map(Object.entries(SCHEMA));
 
@@ -487,8 +521,9 @@ export function cleanText(text: string, max: number): string {
 const oneLine = (value: unknown, max: number): string => (typeof value === 'string' ? cleanText(value.replace(/[\t\n]+/g, ' '), max).trim() : '');
 
 /** What is drawn before a mark's text or on an action: the plugin's own drawing, or else an icon this player has. */
-function drawingOf({ glyph, icon }: Record<string, unknown>): { glyph: string } | { icon: Icon } | null {
-  if (validGlyph(glyph)) return { glyph };
+function drawingOf({ glyph, icon }: Record<string, unknown>): { glyph: Drawing } | { icon: Icon } | null {
+  const own = readDrawing(glyph);
+  if (own) return { glyph: own };
   return ICONS.includes(icon as Icon) ? { icon: icon as Icon } : null;
 }
 
@@ -587,6 +622,6 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
       return [...out.values()];
     }
     case 'glyph':
-      return validGlyph(value) ? value : undefined;
+      return readDrawing(value) ?? undefined;
   }
 }

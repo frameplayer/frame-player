@@ -182,7 +182,7 @@ export const SCHEMA = {
    },
    "glyph": {
     "type": "glyph",
-    "doc": "The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`."
+    "doc": "The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too."
    },
    "label": {
     "type": "string",
@@ -754,7 +754,7 @@ export const SCHEMA = {
     "type": "marks",
     "max": 4,
     "each": 24,
-    "doc": "A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a line drawing of your own in its place (path data in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
+    "doc": "A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
    },
    "progress": {
     "type": "number",
@@ -962,4 +962,9 @@ export const LIMITS = {
 export const GLYPH = {
  "max": 2048,
  "pattern": "^ *[Mm][0-9 .,+eEMmLlHhVvCcSsQqTtAaZz-]*$"
+};
+export const SHAPES_OF_GLYPH = {
+ "count": 16,
+ "max": 8192,
+ "fill": "^#[0-9a-fA-F]{6}$"
 };

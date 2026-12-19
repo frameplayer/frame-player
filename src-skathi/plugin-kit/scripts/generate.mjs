@@ -22,7 +22,7 @@ const bundled = await build({
   platform: 'neutral',
   tsconfigRaw: '{}',
 });
-const { SCHEMA, LIMITS, ICONS, TONES, GLYPH, ...wire } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].contents).toString('base64')}`);
+const { SCHEMA, LIMITS, ICONS, TONES, GLYPH, SHAPES_OF_GLYPH, ...wire } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].contents).toString('base64')}`);
 const union = (names) => names.map((n) => `'${n}'`).join(' | ');
 
 function tsType(p) {
@@ -45,7 +45,7 @@ function tsType(p) {
     case 'marks':
       return 'readonly Mark[]';
     case 'glyph':
-      return 'string';
+      return 'Drawing';
   }
 }
 
@@ -63,7 +63,7 @@ function limits(p) {
     case 'marks':
       return `up to ${p.max}, ${p.each} characters each, one line`;
     case 'glyph':
-      return `path data, up to ${GLYPH.max} characters`;
+      return `path data, up to ${GLYPH.max} characters; or up to ${SHAPES_OF_GLYPH.count} shapes, ${SHAPES_OF_GLYPH.max} characters of path data together`;
     case 'image':
       return 'an address on a host of the manifest';
     default:
@@ -86,6 +86,15 @@ function elements() {
     `export type Icon = ${union(ICONS)};`,
     '/** The colour of a fact by what it means, in the player’s theme. */',
     `export type Tone = ${union(TONES)};`,
+    '/** One shape of a drawing in colour. */',
+    'export interface GlyphShape {',
+    '  /** Path data in the drawing\'s box, beginning with `M`. It is filled; a hole in it runs the other way round (there is no even-odd rule). */',
+    '  d: string;',
+    '  /** `#rrggbb`. Without one, the colour of the text beside it. */',
+    '  fill?: string | null;',
+    '}',
+    `/** A drawing of your own in a 24 by 24 box: the path data of a line drawing, in the colour of the text beside it, or up to ${SHAPES_OF_GLYPH.count} filled shapes, the first at the back. */`,
+    'export type Drawing = string | readonly GlyphShape[];',
     'export interface Choice {',
     '  value: string;',
     '  label: string;',
@@ -100,8 +109,8 @@ function elements() {
     '  tone?: Tone;',
     '  /** An icon of the player before the text, in its colour. One a player does not know is left out, the text stays. */',
     '  icon?: Icon;',
-    '  /** Your own line drawing in the place of `icon`: path data in a 24 by 24 box, as a button\'s `glyph`. */',
-    '  glyph?: string;',
+    '  /** Your own drawing in the place of `icon`, as a button\'s `glyph`. */',
+    '  glyph?: Drawing;',
     '  /** The drawing is 36 by 24 rather than 24 by 24: a mark wider than high, at the same height. */',
     '  wide?: boolean;',
     '  /** What the drawing stands for, shown under the pointer and read to a screen reader with the text (`IMDb`). */',
@@ -121,8 +130,8 @@ function elements() {
     '  busy?: boolean;',
     '  /** Cannot be pressed. */',
     '  disabled?: boolean;',
-    '  /** Your own line drawing in the place of `icon`, as a button\'s `glyph`. One of the two has to be there. */',
-    '  glyph?: string;',
+    '  /** Your own drawing in the place of `icon`, as a button\'s `glyph`. One of the two has to be there, and an `icon` beside shapes: a player that knows no shapes draws it. */',
+    '  glyph?: Drawing;',
     '  icon?: Icon;',
     '} & ({ icon: Icon } | { glyph: string });',
     '/** What a handler is given: the event’s own fields, and nothing of a browser’s event. */',
@@ -197,7 +206,7 @@ function reference() {
     '',
     'Each is drawn in the colour of the text beside it. `star` is filled, and yellow in a `Mark` that has no `tone`; as an',
     'action `star` and `heart` are outlined, and filled when `on`. Emoji in a text are drawn in one colour, the text’s, so a',
-    'colour emoji comes out as a plain shape: use `icon`, or `glyph` with a drawing of your own.',
+    'colour emoji comes out as a plain shape: use `icon`, or `glyph` with a drawing of your own, in one colour or in several (`Drawing`).',
     '',
   );
   out.push(
@@ -213,7 +222,7 @@ function reference() {
 
 const json = (value) => JSON.stringify(value, null, 1);
 const files = {
-  'generated/schema.js': `// ${NOTE}\nexport const SCHEMA = ${json(SCHEMA)};\nexport const LIMITS = ${json(LIMITS)};\nexport const GLYPH = ${json(GLYPH)};\n`,
+  'generated/schema.js': `// ${NOTE}\nexport const SCHEMA = ${json(SCHEMA)};\nexport const LIMITS = ${json(LIMITS)};\nexport const GLYPH = ${json(GLYPH)};\nexport const SHAPES_OF_GLYPH = ${json(SHAPES_OF_GLYPH)};\n`,
   'generated/wire.js':
     `// ${NOTE} The format is described in app/src/lib/plugins/ui/wire.ts.\n` +
     ['WIRE_VERSION', 'WIRE_MAGIC', 'ROOT_ID', 'OP', 'VALUE', 'NAMES', 'NAME_UNITS'].map((n) => `export const ${n} = ${json(wire[n])};\n`).join('') +
