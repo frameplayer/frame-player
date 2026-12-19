@@ -88,6 +88,7 @@ import {
   scheduleGeometrySave,
   scheduleMiniSnap,
   miniLiveResize,
+  unstashMini,
   syncMenuChecks,
 } from './window-prefs.svelte';
 import { markZoomLuaLoaded, reclampPan } from './zoom.svelte';
@@ -165,6 +166,8 @@ async function drainPendingFiles() {
         // The window could not be opened (said in the OSD).
         if (since.stale) continue;
       }
+      // To be seen, if the mini player is out of sight past an edge.
+      void unstashMini();
       await loadFiles(paths);
     } while (drainAgain);
   } finally {
@@ -382,7 +385,10 @@ export async function boot() {
       else if (event.type !== 'over') home.dragging = false;
       if (event.type === 'drop' && event.paths.length > 0) {
         const films = setAsidePackages(event.paths);
-        if (films.length) void loadFiles(films);
+        if (films.length) {
+          void unstashMini();
+          void loadFiles(films);
+        }
       }
     }),
   );

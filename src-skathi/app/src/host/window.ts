@@ -410,6 +410,16 @@ export function windowOpenEdges(): { left: boolean; right: boolean } {
   return hostCall(() => optional.screenEdges?.() ?? null, null) ?? { left: false, right: false };
 }
 
+/**
+ * The window moved, its size kept, past the screen's edge too. Not `mainWindow.setPosition`: on Windows Skathi's
+ * `setBounds` keeps a window inside the work area. Nothing where the host lacks the call.
+ */
+export function windowPlace(position: PhysicalPosition): void {
+  count('window.place');
+  const k = appWindow.scaleFactor;
+  hostCall(() => optional.windowPlace?.(position.x / k, position.y / k), undefined);
+}
+
 /** Windows: whether a drag to a screen's edge may arrange the window (half the screen). Nothing on a Mac. */
 export function windowSnaps(on: boolean): void {
   count('window.snaps');
@@ -484,7 +494,8 @@ export function windowFrameGlide(to: { x: number; y: number; width: number; heig
  * visible frame of the screen the window is on, `pad` CSS px in; either way the host keeps it inside its
  * screen's visible frame. `grow`: the picture is drawn at the size the window ends at from the start (the way
  * out). `ease`: `"out"` moves the frame from the first step and lets it settle at the end (the fit to a picture's
- * shape, whose new film already stands beside bars in the old window), told to the host for this way alone
+ * shape, whose new film already stands beside bars in the old window), `"past"` does too and is not kept inside the
+ * screen (the mini player put away past its edge), told to the host for this way alone
  * (`morphEase`; a host without it eases in and out, as it does without the word). `started` runs once the picture
  * is held and the page hidden, before the first step: what the page lays
  * out from then on is first seen at the end. Answers the frame the window went to once it is there, or null
@@ -500,7 +511,7 @@ export function windowMorph(to: {
   corner?: boolean;
   pad?: number;
   grow?: boolean;
-  ease?: 'out';
+  ease?: 'out' | 'past';
   started?: () => void;
 }): Promise<{ x: number; y: number; width: number; height: number } | null> {
   return call('window.morph', () => {

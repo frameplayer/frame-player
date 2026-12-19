@@ -22,7 +22,7 @@ use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, Monito
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetWindowLongPtrW, GetWindowRect, IsIconic, IsZoomed, SendMessageW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SIZE_RESTORED,
-    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WM_SIZE, WS_MAXIMIZEBOX,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, WM_SIZE, WS_MAXIMIZEBOX,
 };
 
 use crate::mpv::SkVisual;
@@ -85,12 +85,15 @@ pub enum Ease {
 /// The ease the page asked for the next way (`morph_ease`), taken by it (`Ease::take`).
 static NEXT_OUT: AtomicBool = AtomicBool::new(false);
 
+/// The next way may end past the work area (the page's word `past`): the mini player put away past the screen's edge.
+static NEXT_PAST: AtomicBool = AtomicBool::new(false);
+
 impl Ease {
     /// The page's word for it; `FPUI_MORPH_EASE=inout` keeps a fit eased in and out, as before (the Mac's switch too).
     pub fn asked(word: Option<&str>) -> Self {
         static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let keep = *KEEP.get_or_init(|| std::env::var("FPUI_MORPH_EASE").is_ok_and(|v| v == "inout"));
-        if word == Some("out") && !keep {
+        if matches!(word, Some("out" | "past")) && !keep {
             Ease::Out
         } else {
             Ease::InOut
@@ -100,6 +103,7 @@ impl Ease {
     /// The next way's ease (app.rs `morph_ease`): for that one way only.
     pub fn ask(word: &str) {
         NEXT_OUT.store(Ease::asked(Some(word)) == Ease::Out, Ordering::Relaxed);
+        NEXT_PAST.store(word == "past", Ordering::Relaxed);
     }
 
     /// The ease asked for this way, and none for the next: a way the page asked nothing for eases in and out.
@@ -139,6 +143,20 @@ pub fn border(hwnd: isize) -> Option<(i32, i32)> {
         GetClientRect(win, &mut c).ok()?;
         let (w, h) = ((r.right - r.left) - (c.right - c.left), (r.bottom - r.top) - (c.bottom - c.top));
         (w >= 0 && h >= 0).then_some((w, h))
+    }
+}
+
+/// The window moved to `x, y` (CSS px, as `start`'s), its size kept, past the screen's edge too: the engine's own
+/// `setBounds` keeps a window inside the work area.
+pub fn place(hwnd: isize, x: f64, y: f64) {
+    if hwnd == 0 || busy() {
+        return;
+    }
+    let win = HWND(hwnd as *mut _);
+    // SAFETY: our own window.
+    unsafe {
+        let k = f64::from(GetDpiForWindow(win).max(96)) / 96.0;
+        let _ = SetWindowPos(win, None, (x * k).round() as i32, (y * k).round() as i32, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 }
 
@@ -248,6 +266,7 @@ fn refresh_period() -> Duration {
 /// the frame it goes to, in the same CSS px, or null where the host does not do it (the page takes the old path).
 #[allow(clippy::too_many_arguments)]
 pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool, ease: Ease) -> Value {
+    let past = NEXT_PAST.swap(false, Ordering::Relaxed);
     if !on() || hwnd == 0 || BUSY.load(Ordering::Relaxed) || !(w > 0.0 && h > 0.0) {
         return Value::Null;
     }
@@ -278,7 +297,7 @@ pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: 
     let (tw, th) = ((w * k).round() as i32, (h * k).round() as i32);
     let p = (pad * k).round() as i32;
     let asked = if corner { [area.right - tw - p, area.bottom - th - p, tw, th] } else { [(x * k).round() as i32, (y * k).round() as i32, tw, th] };
-    let to = inside(asked, area);
+    let to = if past { asked } else { inside(asked, area) };
     let answer = json!({ "x": f64::from(to[0]) / k, "y": f64::from(to[1]) / k, "width": f64::from(to[2]) / k, "height": f64::from(to[3]) / k });
     if ms <= 0.0 || to == from {
         return Value::Null;

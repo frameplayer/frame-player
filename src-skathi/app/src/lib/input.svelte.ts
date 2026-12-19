@@ -751,6 +751,8 @@ function takeOffer(e: KeyboardEvent) {
   // too would fire two things at once — and cancel the link's own activation.
   const focused = document.activeElement;
   if (e.repeat || focused instanceof HTMLButtonElement || focused instanceof HTMLAnchorElement) return;
+  // Nor an offer nobody can see: the mini player is put away past the edge of the screen.
+  if (mini.stashed) return;
   if (endOfFile.hint) {
     e.preventDefault();
     takeSkip();

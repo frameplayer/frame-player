@@ -120,13 +120,16 @@ export interface OptionalCalls {
   windowBorder(): { width: number; height: number } | null;
   /** The sides of the window's screen with nothing beyond them: no Dock or taskbar, no other screen. Null with no window. */
   screenEdges(): { left: boolean; right: boolean } | null;
+  /** The window moved, its size kept, past the screen's edge too (`setBounds` keeps it inside on Windows). CSS px. */
+  windowPlace(x: number, y: number): void;
   /** Windows: whether the system may arrange the window when it is dragged to a screen's edge. */
   windowSnaps(on: boolean): void;
   /** A way of `miniMorph` runs. */
   miniMorphBusy(): boolean;
   /**
    * The easing of the next `miniMorph` call alone (macOS; `miniMorph` already takes the most parameters a host
-   * method may): `"out"` moves from the first frame and settles at the end (a fit to a picture's shape), anything
+   * method may): `"out"` moves from the first frame and settles at the end (a fit to a picture's shape), `"past"` does too and
+   * may end past the screen's edge (the mini player put away), anything
    * else the default ease in and out. Told in the same turn as the call it is for.
    */
   morphEase(ease: string): void;

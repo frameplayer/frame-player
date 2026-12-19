@@ -26,12 +26,14 @@ extern "C" {
         pad: f64,
         ms: f64,
         ease_out: std::ffi::c_int,
+        past: std::ffi::c_int,
         step: extern "C" fn(),
         done: extern "C" fn(),
         out: *mut f64,
     ) -> std::ffi::c_int;
     fn fpui_morph_busy() -> std::ffi::c_int;
     fn fpui_window_frame(win: *mut std::ffi::c_void, out: *mut f64) -> std::ffi::c_int;
+    fn fpui_window_place(win: *mut std::ffi::c_void, x: f64, y: f64);
     fn fpui_screen_edges(win: *mut std::ffi::c_void, out: *mut std::ffi::c_int) -> std::ffi::c_int;
     fn fpui_morph_install();
     fn fpui_edges_install();
@@ -54,12 +56,18 @@ static HELD: AtomicBool = AtomicBool::new(false);
 /// The next way eases out (`set_ease`), taken by `start`.
 static EASE_OUT: AtomicBool = AtomicBool::new(false);
 
+/// The next way may end past its screen's edge (`set_ease`), taken by `start`.
+static PAST: AtomicBool = AtomicBool::new(false);
+
 /// The easing of the next way alone: `"out"` moves from its first frame and settles at the end (the fit to a
 /// picture's shape: under the ease in and out the window stood still for its first frames with the new film's
-/// bars beside it, KNOWN-ISSUES 112); anything else, the ease in and out of the mini player's ways. Told by the
-/// page in the same turn as `start`, which takes it back to the default whatever it was.
+/// bars beside it, KNOWN-ISSUES 112); `"past"` the same, and the
+/// frame is not kept inside the screen (the mini player put away past its edge); anything else, the ease in and
+/// out of the mini player's ways. Told by the page in the same turn as `start`, which takes it back to the
+/// default whatever it was.
 pub fn set_ease(ease: &str) {
-    EASE_OUT.store(ease == "out", Ordering::Relaxed);
+    EASE_OUT.store(ease == "out" || ease == "past", Ordering::Relaxed);
+    PAST.store(ease == "past", Ordering::Relaxed);
 }
 
 #[no_mangle]
@@ -92,6 +100,7 @@ fn main<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<
 #[allow(clippy::too_many_arguments)]
 pub fn start(x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool) -> serde_json::Value {
     let ease_out = EASE_OUT.swap(false, Ordering::Relaxed);
+    let past = PAST.swap(false, Ordering::Relaxed);
     let answer = main(move || unsafe {
         let win = crate::child::window();
         if win.is_null() {
@@ -106,7 +115,7 @@ pub fn start(x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, gr
             crate::child::freeze(target, !grow);
         }
         let mut out = [0f64; 4];
-        let r = fpui_morph(win.cast(), x, y, w, h, i32::from(corner), pad, ms, i32::from(ease_out), step, done, out.as_mut_ptr());
+        let r = fpui_morph(win.cast(), x, y, w, h, i32::from(corner), pad, ms, i32::from(ease_out), i32::from(past), step, done, out.as_mut_ptr());
         if r != 1 && HELD.swap(false, Ordering::Relaxed) {
             crate::child::thaw();
         }
@@ -138,6 +147,16 @@ pub fn frame() -> serde_json::Value {
         Some([x, y, w, h, scale]) => json!({ "x": x, "y": y, "width": w, "height": h, "scale": scale }),
         None => serde_json::Value::Null,
     }
+}
+
+/// The window moved to `x, y` (as `start`'s), its size kept, past the screen's edge too.
+pub fn place(x: f64, y: f64) {
+    let _ = main(move || unsafe {
+        let win = crate::child::window();
+        if !win.is_null() {
+            fpui_window_place(win.cast(), x, y);
+        }
+    });
 }
 
 /// The sides of the window's screen with nothing beyond them, `{left, right}`: no Dock and no other screen

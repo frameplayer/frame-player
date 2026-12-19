@@ -137,8 +137,8 @@ export function initOverlays() {
     if (overlays.any || overlays.ctxAt || overlays.room || opening.linkOpen) dropAutoSkip();
   });
   $effect(() => {
-    // Something opened in a mini player that is out of sight past an edge (by a key): it comes back for it. Only as
-    // it opens: one put away with a panel open stays away.
+    // A menu or a panel opened in a mini player that is out of sight past an edge (by a key): it comes back for it, as
+    // for a dialog (`Dialog.svelte`). Only as it opens: one put away with a panel open stays away.
     if (overlays.any || overlays.ctxAt || overlays.room || opening.linkOpen) untrack(() => void unstashMini());
   });
   $effect(() => {

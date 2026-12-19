@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MINI_MIN_H, MINI_MIN_W, PULL_OUT, TAB_W, fitFrame, insideArea, miniAtShape, miniSize, stashSide, stashX, toLogical, toPhysical } from './mini-geometry';
+import { MINI_MIN_H, MINI_MIN_W, PULL_OUT, TAB_BOX, TAB_W, backFrom, fitFrame, insideArea, miniAtShape, miniSize, stashSide, tabFrame, toLogical, toPhysical } from './mini-geometry';
 
 const screen = { w: 1728, h: 1080 };
 
@@ -95,19 +95,29 @@ describe('put away past an edge', () => {
 
   it('stays through a move along the edge and comes out when pulled off it', () => {
     for (const side of ['left', 'right'] as const) {
-      const x = stashX(420, area, side);
+      const tab = tabFrame(500, area, side);
       const off = side === 'right' ? -1 : 1;
-      expect(stashSide(at(x), area, both, side)).toBe(side);
-      expect(stashSide(at(x + off * (PULL_OUT - 1)), area, both, side)).toBe(side);
-      // Most of it is still past the edge.
-      expect(stashSide(at(x + off * PULL_OUT), area, both, side)).toBeNull();
+      const moved = (by: number) => ({ ...tab, x: tab.x + off * by });
+      expect(stashSide(tab, area, both, side)).toBe(side);
+      expect(stashSide(moved(PULL_OUT - 1), area, both, side)).toBe(side);
+      expect(stashSide(moved(PULL_OUT), area, both, side)).toBeNull();
     }
     // Across the whole screen to the other edge.
-    expect(stashSide(at(-300), area, both, 'right')).toBe('left');
+    expect(stashSide({ x: -40, y: 400, ...TAB_BOX }, area, both, 'right')).toBe('left');
   });
 
-  it('leaves the tab on the screen', () => {
-    expect(stashX(420, area, 'right')).toBe(1728 - TAB_W);
-    expect(stashX(420, area, 'left') + 420).toBe(TAB_W);
+  it('leaves the tab on the screen, at the height the mini player had and whole', () => {
+    expect(tabFrame(500, area, 'right')).toEqual({ x: 1728 - TAB_W, y: 500 - TAB_BOX.h / 2, ...TAB_BOX });
+    const left = tabFrame(30, area, 'left');
+    expect(left.x + left.w).toBe(TAB_W);
+    expect(left.y).toBe(25);
+    expect(tabFrame(2000, area, 'left').y).toBe(1025 - TAB_BOX.h);
+  });
+
+  it('comes back beside its edge, or where the tab was pulled to', () => {
+    const size = { w: 420, h: 236 };
+    expect(backFrom(tabFrame(500, area, 'right'), size, area, 'right', 24)).toEqual({ x: 1728 - 444, y: 382, ...size });
+    expect(backFrom(tabFrame(30, area, 'left'), size, area, 'left', 24)).toEqual({ x: 24, y: 25, ...size });
+    expect(backFrom({ x: 800, y: 400, ...TAB_BOX }, size, area, 'right', 24).x).toBe(800 + TAB_BOX.w / 2 - 210);
   });
 });

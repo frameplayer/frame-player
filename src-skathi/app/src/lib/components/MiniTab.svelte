@@ -1,17 +1,12 @@
 <script lang="ts">
-  /// What stays on the screen of a mini player put away past its edge (`mini.stashed`): a strip down its
-  /// visible side with an arrow towards the screen, as the system's picture in picture has on a phone.
-  /// A click brings the mini player back; a drag moves it along the edge, or off it. The film plays on.
+  /// The mini player put away past the edge of the screen (`mini.stashed`): the whole window is this tab then,
+  /// an arrow towards the screen over the film's own colours. mpv draws the whole frame over the small window
+  /// (`pictureFills`) and the tab blurs it, so the colours move as the film does. A click brings the mini player
+  /// back; a drag moves the tab along the edge, or pulls it off.
   import { mainWindow } from '$host/window';
   import { t } from '$lib/i18n.svelte';
-  import { TAB_W, type Side } from '$lib/mini-geometry';
+  import { TAB_W } from '$lib/mini-geometry';
   import { mini, unstashMini } from '$lib/window-prefs.svelte';
-
-  /// The side it was last put away past, for the strip to fade where it stood.
-  let side = $state<Side>('right');
-  $effect(() => {
-    if (mini.stashed) side = mini.stashed;
-  });
 
   let press: { x: number; y: number } | null = null;
   /// The press became a drag: the system's loop takes the release, but the click may still arrive.
@@ -23,19 +18,27 @@
     press = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
   }
 
+  /// The button must not keep the keyboard once it is gone, or Enter would stay with it (`takeOffer`).
+  const letGo = (e: Event) => (e.currentTarget as HTMLElement).blur();
+
   function move(e: PointerEvent) {
     e.stopPropagation();
     if (!press || (e.clientX - press.x) ** 2 + (e.clientY - press.y) ** 2 <= 25) return;
     press = null;
     dragged = true;
+    letGo(e);
     void mainWindow.startDragging();
   }
 
   function click(e: MouseEvent) {
     e.stopPropagation();
     press = null;
-    if (!dragged) void unstashMini();
+    // A press of the keyboard's (`detail` 0) is no end of a drag.
+    const drop = dragged && e.detail !== 0;
     dragged = false;
+    if (drop) return;
+    letGo(e);
+    void unstashMini();
   }
 
   const stop = (e: Event) => e.stopPropagation();
@@ -46,14 +49,12 @@
   }
 </script>
 
-{#if mini.on}
+{#if mini.stashed}
   <button
     class="minitab"
-    class:shown={mini.stashed !== null}
-    class:left={side === 'left'}
-    style:width="{TAB_W}px"
+    class:left={mini.stashed === 'left'}
+    style:--tab-w="{TAB_W}px"
     aria-label={t('mini.show')}
-    tabindex={mini.stashed ? 0 : -1}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={() => (press = null)}
@@ -62,52 +63,53 @@
     ondblclick={stop}
     oncontextmenu={menu}
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d={side === 'left' ? 'm9 5 7 7-7 7' : 'm15 5-7 7 7 7'} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
+    <span class="arrow">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d={mini.stashed === 'left' ? 'm9 5 7 7-7 7' : 'm15 5-7 7 7 7'} fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </span>
   </button>
 {/if}
 
 <style>
-  /* Over everything of the player's, the resize strips (50) included: all of it that can be reached is this. */
+  /* Over everything of the player's, the resize strips (50) included: the window is this. */
   .minitab {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: rgba(16, 16, 22, 0.22);
+    backdrop-filter: blur(14px) saturate(1.5);
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .minitab:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  /* The part of the window on the screen: put away past the right edge, its left side. */
+  .arrow {
     position: absolute;
     top: 0;
     bottom: 0;
     left: 0;
-    z-index: 60;
     display: grid;
     place-items: center;
-    padding: 0;
-    border: none;
-    border-radius: 0;
-    background: rgba(20, 20, 26, 0.72);
-    color: #f2f2f6;
-    cursor: pointer;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.15s ease;
+    width: var(--tab-w);
   }
 
-  /* Put away past the left edge, the window's right side is what stays. */
-  .minitab.left {
+  .left .arrow {
     left: auto;
     right: 0;
   }
 
-  .minitab.shown {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .minitab:hover {
-    background: rgba(44, 44, 54, 0.86);
-    color: #fff;
-  }
-
-  .minitab svg {
-    width: 20px;
-    height: 20px;
+  .arrow svg {
+    width: 22px;
+    height: 22px;
+    filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.6));
   }
 
   .minitab:focus-visible {

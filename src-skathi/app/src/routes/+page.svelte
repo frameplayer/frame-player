@@ -540,7 +540,7 @@
 
   <RtxBadge on={upscale.rtxOn} mini={mini.on} />
 
-  {#if osdState}
+  {#if osdState && !mini.stashed}
     <Osd state={osdState.state} leaving={osdState.leaving} mini={mini.on} line={endOfFile.shown && bars.windowPx < 480 && !mini.on} />
   {/if}
 

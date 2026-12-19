@@ -225,10 +225,11 @@ static CGFloat fp_primary_height(void) {
 // `x`, `y`, `w`, `h`: the frame in points, `y` down from the primary screen's top (the page's coordinates,
 // Skathi's `getBounds`). `corner`: `x` and `y` are not used, the frame goes to the bottom right corner of the
 // visible frame of the screen the window is on, `pad` points in. The frame is taken inside the visible frame of
-// its screen either way. `ms` 0: at once. `ease_out`: eased out from the first frame (a fit), else in and out.
+// its screen either way, unless `past`: the mini player put away past the screen's edge. `ms` 0: at once.
+// `ease_out`: eased out from the first frame (a fit), else in and out.
 // `out`: the frame it goes to, in the page's coordinates. 1 when the animation started (its end calls `done`), 2
 // when the frame was set at once, 0 with no window.
-int fpui_morph(void *win, double x, double y, double w, double h, int corner, double pad, double ms, int ease_out,
+int fpui_morph(void *win, double x, double y, double w, double h, int corner, double pad, double ms, int ease_out, int past,
                fp_morph_fn step, fp_morph_fn done, double *out) {
     NSWindow *window = (__bridge NSWindow *)win;
     if (!window) return 0;
@@ -247,7 +248,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
         to = fp_inside(to, vf);
     } else {
         to = NSMakeRect(x, ph - y - h, w, h);
-        to = fp_inside(to, fp_screen_for(to, window).visibleFrame);
+        if (!past) to = fp_inside(to, fp_screen_for(to, window).visibleFrame);
     }
     to = NSMakeRect(round(to.origin.x), round(to.origin.y), round(to.size.width), round(to.size.height));
     out[0] = to.origin.x;
@@ -327,8 +328,15 @@ int fpui_window_frame(void *win, double *out) {
     return 1;
 }
 
+// The window moved, its size kept, wherever that is: `x`, `y` as `fpui_morph`'s.
+void fpui_window_place(void *win, double x, double y) {
+    NSWindow *window = (__bridge NSWindow *)win;
+    if (!window || g_morph) return;
+    [window setFrameOrigin:NSMakePoint(round(x), round(fp_primary_height() - y - window.frame.size.height))];
+}
+
 // Which sides of the window's screen the mini player may be put away past (`out`: left, right): the visible frame
-// reaches the screen's edge there (no Dock; an auto-hidden one takes a few points) and no other screen stands
+// reaches the screen's edge there (no Dock, nor the few points an auto-hidden one keeps) and no other screen stands
 // beside it, on which the window would show instead. A screen beside any part of that edge counts: the window
 // can be moved along it. 0 with no window.
 int fpui_screen_edges(void *win, int *out) {
@@ -336,8 +344,8 @@ int fpui_screen_edges(void *win, int *out) {
     if (!window) return 0;
     NSScreen *screen = fp_screen_for(window.frame, window);
     NSRect f = screen.frame, vf = screen.visibleFrame;
-    out[0] = NSMinX(vf) - NSMinX(f) <= 5;
-    out[1] = NSMaxX(f) - NSMaxX(vf) <= 5;
+    out[0] = NSMinX(vf) - NSMinX(f) < 1;
+    out[1] = NSMaxX(f) - NSMaxX(vf) < 1;
     for (NSScreen *s in NSScreen.screens) {
         NSRect o = s.frame;
         if (NSEqualRects(o, f) || NSMaxY(o) <= NSMinY(f) || NSMinY(o) >= NSMaxY(f)) continue;
@@ -350,8 +358,8 @@ int fpui_screen_edges(void *win, int *out) {
 // Skathi's panel (the mini player's window: always on top, over other apps' Spaces) is ordered in by a swap at the
 // frame the window has, and AppKit constrains a window it orders in: one mostly past the screen's edge was moved
 // whole onto it (measured: x 1400 to 410 for a 1318 px window on a 1728 px screen) before the way into the mini
-// player began, which the owner saw as a jump. The mini player keeps itself inside the work area on its own (the
-// morph's target, the edge snap), so the panel takes its frame as it is.
+// player began, which the owner saw as a jump. Where the mini player stands is the page's and the morph's to say (kept
+// inside the work area, or a tab of it left past the edge), so the panel takes its frame as it is.
 static NSRect (*g_constrain)(id, SEL, NSRect, NSScreen *);
 static NSRect fp_constrain(id self, SEL cmd, NSRect r, NSScreen *s) {
     static Class panel;

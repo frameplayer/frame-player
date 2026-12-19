@@ -20,11 +20,12 @@
   import { onMount, untrack, type Snippet } from 'svelte';
   import Parts from '$lib/components/Parts.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
-  import { blockContextMenu, keepFocusInView, observedSize } from '$lib/dom';
+  import { blockContextMenu, inOwnWindow, keepFocusInView, observedSize } from '$lib/dom';
   import { chrome, dragFromTitleStrip } from '$lib/chrome.svelte';
   import { reducedMotion } from '$lib/loop';
   import { t } from '$lib/i18n.svelte';
   import { parts, type Part } from '$lib/parts';
+  import { unstashMini } from '$lib/window-prefs.svelte';
 
   interface Props {
     /// Shown in the head. Also the accessible name unless `label` overrides it —
@@ -161,6 +162,11 @@
   /// when the dialog leaves. The sheet itself takes it, not a control: nothing
   /// is pressed by the key that led here, and no ring is drawn for the mouse.
   /// A dialog that puts it into a field of its own does so after this.
+  // In a mini player put away past the edge of the screen it would open out of sight.
+  onMount(() => {
+    if (!inOwnWindow(sheetEl ?? null)) void unstashMini();
+  });
+
   onMount(() => {
     const before = document.activeElement as HTMLElement | null;
     if (!sheetEl?.contains(before)) sheetEl?.focus({ preventScroll: true });

@@ -438,6 +438,11 @@ impl MpvModule {
         crate::morph::frame()
     }
 
+    /// The window moved, its size kept, past the screen's edge too (morph.rs `place`). CSS px.
+    pub fn window_place(&self, x: f64, y: f64) {
+        crate::morph::place(x, y);
+    }
+
     /// The sides of the window's screen the mini player may be put away past (morph.rs `edges`), or null.
     pub fn screen_edges(&self) -> Value {
         crate::morph::edges()

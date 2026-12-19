@@ -36,7 +36,7 @@ import { inOwnWindow, observedSize, OWN_WINDOW_ROOTS } from './dom';
 import { flushPosition } from './history.svelte';
 import { player } from './player.svelte';
 import { seek } from './seek.svelte';
-import { mini, miniUi, shapeState, toggleMini, unstashMini, windowPrefs } from './window-prefs.svelte';
+import { mini, miniUi, shapeState, toggleMini, windowPrefs } from './window-prefs.svelte';
 import { holdWindowSize } from './window-size';
 import { barsReturn, windowTransition } from './window-transition';
 import { FullscreenRequests } from './fullscreen-request';
@@ -987,8 +987,6 @@ export function quietUi() {
 /// (`windowPrefs.barOnOpen`). The queue moving on is no open and does not come here.
 export function fileOpening() {
   openQuiet.opening(windowPrefs.barOnOpen);
-  // Opened by the viewer while the mini player is out of sight past an edge: to be seen.
-  void unstashMini();
 }
 
 /// The file is there (`filename`, after `quietUi` when it came over nothing). With the setting on and an
