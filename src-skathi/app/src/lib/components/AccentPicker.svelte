@@ -12,11 +12,12 @@
     /// Onboarding's panel: the sliders side by side, and their place kept while they are not shown, so
     /// that the panel's height is one.
     tight?: boolean;
-    /// The element that names the group.
-    labelledby: string;
+    /// The element that names the group, or the name itself.
+    labelledby?: string;
+    label?: string;
   }
 
-  let { tight = false, labelledby }: Props = $props();
+  let { tight = false, labelledby, label }: Props = $props();
 
   const choices = $derived<AccentChoice[]>([...ACCENT_IDS, ...(accent.system ? (['system'] as const) : []), 'own']);
   /// What is chosen, for a system that stopped saying its colour as well: something has to be the stop.
@@ -54,7 +55,7 @@
 
 <div class="accent" class:tight>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div class="accent-row" role="radiogroup" aria-labelledby={labelledby} onkeydown={onKey} bind:this={row}>
+  <div class="accent-row" role="radiogroup" aria-labelledby={labelledby} aria-label={label} onkeydown={onKey} bind:this={row}>
     {#each choices as c (c)}
       <button
         class="accent-swatch"

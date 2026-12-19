@@ -24,6 +24,8 @@
     /// The control is taller than a line (a list of choices): the label stands at its top, on the
     /// middle of its first choice, rather than at the middle of the whole list.
     top?: boolean;
+    /// Beside the label, quieter: a mark, or a small way back.
+    aside?: Snippet;
     /// More lines under the hint: a readout, a warning.
     more?: Snippet;
     /// Across the card, under the label and the control.
@@ -36,12 +38,16 @@
   /// under it.
   const LONG = 170;
 
-  let { id, label, hint, tip, muted = false, live = false, top = false, more, below, children }: Props = $props();
+  let { id, label, hint, tip, muted = false, live = false, top = false, aside, more, below, children }: Props = $props();
 </script>
 
 <div class="srow" class:muted class:live class:top class:set-marked={mark.id === id} data-set={id}>
   <div class="srow-text" class:long={(hint?.length ?? 0) > LONG}>
-    <div class="srow-label" data-tip={tip}>{label ?? t(id)}</div>
+    {#if aside}
+      <div class="srow-named"><div class="srow-label" data-tip={tip}>{label ?? t(id)}</div>{@render aside()}</div>
+    {:else}
+      <div class="srow-label" data-tip={tip}>{label ?? t(id)}</div>
+    {/if}
     {#if hint}<div class="srow-hint">{hint}</div>{/if}
     {@render more?.()}
   </div>
@@ -100,6 +106,13 @@
     color: var(--fg);
     font-size: 14px;
     line-height: 19px;
+  }
+
+  .srow-named {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
   }
 
   .srow-hint {

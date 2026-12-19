@@ -7,9 +7,11 @@
   /// room for another row, and a floating bar is a compact one); the settings
   /// keep them apart. One
   /// implementation with two hosts: the Appearance tab of the settings, where
-  /// each is a row of cards, and onboarding's panel (`tight`), where the player
-  /// behind it is the picture, so only the theme has cards and the rest are
-  /// segmented.
+  /// each is a settings row under one picture of them all (`LookPicture`), and
+  /// onboarding's panel (`tight`), where the player behind it is the picture,
+  /// and the theme has cards. Each card of the settings had a picture too, the
+  /// same star thirteen times, brighter than the mark of what is chosen (the
+  /// owner, 2026-12-19).
   ///
   /// A choice that nobody picked follows the ones above it (`appearance.ts`)
   /// and says so with an "auto" mark; one that was picked carries a way back.
@@ -22,8 +24,6 @@
     TRANSPORTS,
     WIDTHS,
     available,
-    resolve,
-    withPick,
     type Appearance,
     type AppearanceKey,
   } from '$lib/appearance';
@@ -36,9 +36,11 @@
   } from '$lib/appearance.svelte';
   import { accent } from '$lib/accent.svelte';
   import AccentPicker from '$lib/components/AccentPicker.svelte';
+  import LookPicture from '$lib/components/settings/LookPicture.svelte';
+  import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { DEMO_FRAME } from '$lib/demo-frame';
   import { t } from '$lib/i18n.svelte';
-  import { mark } from '$lib/settings/mark.svelte';
   import { PREVIEW_TEXTS, seekbarLook, setPreviewText } from '$lib/seekbar.svelte';
 
   interface Props {
@@ -55,12 +57,6 @@
   function choose<K extends AppearanceKey>(key: K, value: Appearance[K]) {
     setAppearance(key, value);
     onTouch?.(key);
-  }
-
-  /// What picking this value would put in force, for its card's picture: a card draws the bar its
-  /// click gives (a density that follows the width, a minimal bar that cannot float), not the one now.
-  function candidate<K extends AppearanceKey>(key: K, value: Appearance[K]): Appearance {
-    return resolve(withPick(appearance.picks, key, value), appearance.caps);
   }
 
   function reset(key: AppearanceKey) {
@@ -89,7 +85,10 @@
   }
 
   function can<K extends AppearanceKey>(key: K, value: Appearance[K]): boolean {
-    return available(key, value, look.bar, appearance.caps);
+    if (!available(key, value, look.bar, appearance.caps)) return false;
+    // The frame on the bar's edge needs a bar with room for two lines: picked on a compact one it
+    // would change nothing (`resolve`).
+    return value !== 'overlap' || look.density !== 'compact';
   }
 </script>
 
@@ -122,34 +121,6 @@
   </span>
 {/snippet}
 
-{#snippet previewPic(place: string)}
-  <span class="pic">
-    <img class="pic-sun" src={DEMO_FRAME} alt="" />
-    <span class="pic-bar" data-pic-bar="glass">
-      <span class="pic-line"></span>
-    </span>
-    <span class="pic-thumb" data-pic-place={place}></span>
-  </span>
-{/snippet}
-
-<!-- The bar itself, for its style and for both layout choices: the three dots are the transport, the
-     fourth the rest; each row varies its own value and shows the other as it is
-     in force, so a card is the bar that picking it would give. -->
-{#snippet layoutPic(bar: string, transport: string, density: string, width: string = look.width)}
-  <span class="pic low">
-    <img class="pic-sun" src={DEMO_FRAME} alt="" />
-    <span class="pic-bar tall" data-pic-bar={bar} data-pic-transport={transport} data-pic-density={density} data-pic-width={width}>
-      <span class="pic-line"></span>
-      <span class="pic-dots">
-        <span class="pic-dot a"></span>
-        <span class="pic-dot b"></span>
-        <span class="pic-dot c"></span>
-        <span class="pic-dot r"></span>
-      </span>
-    </span>
-  </span>
-{/snippet}
-
 <!-- Onboarding's form of a row: the player is the picture. -->
 {#snippet segments<K extends AppearanceKey>(key: K, label: string, values: readonly Appearance[K][], name: (v: Appearance[K]) => string)}
   <div class="look-row" role="group" aria-label={label}>
@@ -162,154 +133,130 @@
   </div>
 {/snippet}
 
-{#snippet accentRow()}
-  <div class="look-row" class:set-marked={mark.id === 'look.accent'} data-set="look.accent">
-    <div class="look-head">
-      <span class="look-label named" id="look-accent">{t('look.accent')}</span>
-      <span class="look-auto">{t(`accent.${accent.pick.choice}`)}</span>
-    </div>
-    <AccentPicker {tight} labelledby="look-accent" />
+<!-- The settings' form: whether a choice follows, beside its name, and its values at the right. -->
+{#snippet follow(key: AppearanceKey)}
+  {#if appearanceFollows(key)}
+    <span class="look-auto">{t('look.auto')}</span>
+  {:else}
+    <button class="look-reset" onclick={() => reset(key)}>{t('look.reset')}</button>
+  {/if}
+{/snippet}
+
+{#snippet pills<K extends AppearanceKey>(key: K, label: string, values: readonly Appearance[K][], name: (v: Appearance[K]) => string)}
+  <div class="segmented" role="group" aria-label={label}>
+    {#each values as v (v)}
+      <button class="segopt" class:sel={look[key] === v} aria-pressed={look[key] === v} disabled={!can(key, v)} onclick={() => choose(key, v)}>{name(v)}</button>
+    {/each}
   </div>
 {/snippet}
 
-<div class="look" class:tight>
-  <div class="look-row" class:set-marked={mark.id === 'look.theme'} data-set="look.theme" role="group" aria-label={t('look.theme')}>
-    {@render head('theme', t('look.theme'))}
-    <div class="look-cards">
-      {#each THEMES as v (v)}
-        <button class="look-card" class:sel={look.theme === v} aria-pressed={look.theme === v} disabled={!can('theme', v)} onclick={() => choose('theme', v)}>
-          {@render themePic(v)}
-          <span class="look-name">{t(`look.style_${v}`)}</span>
-        </button>
-      {/each}
+{#if tight}
+  <div class="look">
+    <div class="look-row" role="group" aria-label={t('look.theme')}>
+      {@render head('theme', t('look.theme'))}
+      <div class="look-cards">
+        {#each THEMES as v (v)}
+          <button class="look-card" class:sel={look.theme === v} aria-pressed={look.theme === v} disabled={!can('theme', v)} onclick={() => choose('theme', v)}>
+            {@render themePic(v)}
+            <span class="look-name">{t(`look.style_${v}`)}</span>
+          </button>
+        {/each}
+      </div>
     </div>
-  </div>
 
-  {#if tight}
     {@render segments('bar', t('look.bar'), BAR_STYLES, (v) => t(`look.style_${v}`))}
     {@render segments('preview', t('look.preview'), places, (v) => t(`set.preview_place_${v}`))}
     {@render segments('transport', t('look.transport'), TRANSPORTS, (v) => t(`look.transport_${v}`))}
-  {:else}
-  {@render accentRow()}
 
-  <div class="look-row" class:set-marked={mark.id === 'look.bar'} data-set="look.bar" role="group" aria-label={t('look.bar')}>
-    {@render head('bar', t('look.bar'))}
-    <div class="look-cards">
-      {#each BAR_STYLES as v (v)}
-        {@const c = candidate('bar', v)}
-        <button class="look-card" class:sel={look.bar === v} aria-pressed={look.bar === v} disabled={!can('bar', v)} onclick={() => choose('bar', v)}>
-          {@render layoutPic(v, c.transport, c.density, c.width)}
-          <span class="look-name">{t(`look.style_${v}`)}</span>
-        </button>
-      {/each}
+    <!-- The width and the density in one row, on one line, as tall as the switch it replaced: the panel
+         is as tall as its tallest step, and this one is it. -->
+    <div class="look-size" role="group" aria-labelledby="look-size">
+      <span class="look-label" id="look-size">{t('look.size')}</span>
+      <div class="segmented">
+        {#each SIZES as v (v)}
+          <button
+            class="segopt"
+            class:sel={size === v}
+            aria-pressed={size === v}
+            disabled={v === 'floating' && !can('width', 'floating')}
+            onclick={() => chooseSize(v)}
+          >{t(`look.size_${v}`)}</button>
+        {/each}
+      </div>
+    </div>
+
+    <div class="look-row">
+      <div class="look-head">
+        <span class="look-label named" id="look-accent">{t('look.accent')}</span>
+        <span class="look-auto">{t(`accent.${accent.pick.choice}`)}</span>
+      </div>
+      <AccentPicker tight labelledby="look-accent" />
     </div>
   </div>
-
-  <div class="look-row" class:set-marked={mark.id === 'look.width'} data-set="look.width" role="group" aria-label={t('look.width')}>
-    {@render head('width', t('look.width'))}
-    <div class="look-cards">
-      {#each WIDTHS as v (v)}
-        {@const c = candidate('width', v)}
-        <button class="look-card" class:sel={look.width === v} aria-pressed={look.width === v} disabled={!can('width', v)} onclick={() => choose('width', v)}>
-          {@render layoutPic(c.bar, c.transport, c.density, v)}
-          <span class="look-name">{t(`look.width_${v}`)}</span>
-        </button>
-      {/each}
-    </div>
-  </div>
-
-  <div class="look-row" class:set-marked={mark.id === 'look.preview'} data-set="look.preview" role="group" aria-label={t('look.preview')}>
-    {@render head('preview', t('look.preview'))}
-    <div class="look-cards">
-      {#each PREVIEW_PLACES as v (v)}
-        <button class="look-card" class:sel={look.preview === v} aria-pressed={look.preview === v} disabled={!can('preview', v)} onclick={() => choose('preview', v)}>
-          {@render previewPic(v)}
-          <span class="look-name">{t(`set.preview_place_${v}`)}</span>
-        </button>
-      {/each}
-    </div>
-  </div>
-
-  <!-- The preview's text, stacked or in one row: beside its place, and not one of the linked
-       choices (it follows nothing, so no "auto"), nor in onboarding, whose panel is tall enough. -->
-  <div class="look-switch" class:set-marked={mark.id === 'look.preview_text'} data-set="look.preview_text" role="group" aria-labelledby="look-preview-text">
-    <span class="look-label" id="look-preview-text">{t('look.preview_text')}</span>
-    <div class="segmented">
-      {#each PREVIEW_TEXTS as v (v)}
-        <button class="segopt" class:sel={seekbarLook.previewText === v} aria-pressed={seekbarLook.previewText === v} onclick={() => setPreviewText(v)}>
-          {t(`look.preview_text_${v}`)}
-        </button>
-      {/each}
-    </div>
-  </div>
-
-  <div class="look-row" class:set-marked={mark.id === 'look.transport'} data-set="look.transport" role="group" aria-label={t('look.transport')}>
-    {@render head('transport', t('look.transport'))}
-    <div class="look-cards">
-      {#each TRANSPORTS as v (v)}
-        <button class="look-card" class:sel={look.transport === v} aria-pressed={look.transport === v} disabled={!can('transport', v)} onclick={() => choose('transport', v)}>
-          {@render layoutPic(look.bar, v, look.density)}
-          <span class="look-name">{t(`look.transport_${v}`)}</span>
-        </button>
-      {/each}
-    </div>
-  </div>
-  {/if}
-
-  {#if tight}
-  <!-- The width and the density in one row, on one line, as tall as the switch it replaced: the panel
-       is as tall as its tallest step, and this one is it. -->
-  <div class="look-switch look-size" role="group" aria-labelledby="look-size">
-    <span class="look-label" id="look-size">{t('look.size')}</span>
-    <div class="segmented">
-      {#each SIZES as v (v)}
-        <button
-          class="segopt"
-          class:sel={size === v}
-          aria-pressed={size === v}
-          disabled={v === 'floating' && !can('width', 'floating')}
-          onclick={() => chooseSize(v)}
-        >{t(`look.size_${v}`)}</button>
-      {/each}
-    </div>
-  </div>
-  {:else}
-  <!-- The density: on or off, so a switch. It follows the bar like the rest
-       until it is switched by hand, and says so the same way: the "auto" mark
-       while it follows, the way back once it does not. -->
-  <div class="look-switch" class:set-marked={mark.id === 'look.compact'} data-set="look.compact">
-    <span class="look-label">{t('look.compact')}</span>
-    {#if appearanceFollows('density')}
-      <span class="look-auto">{t('look.auto')}</span>
-    {:else}
-      <button class="look-reset" onclick={() => reset('density')}>{t('look.reset')}</button>
-    {/if}
-    <button
-      class="switch"
-      class:on={look.density === 'compact'}
-      role="switch"
-      aria-checked={look.density === 'compact'}
-      aria-label={t('look.compact')}
+{:else}
+  <div class="look-picture"><LookPicture /></div>
+  <!-- The theme, the accent, then the bar whole, then the seek preview. -->
+  <div>
+    <SettingRow id="look.theme">
+      {@render pills('theme', t('look.theme'), THEMES, (v) => t(`look.style_${v}`))}
+    </SettingRow>
+    <SettingRow id="look.accent">
+      {#snippet aside()}<span class="look-auto">{t(`accent.${accent.pick.choice}`)}</span>{/snippet}
+      <AccentPicker label={t('look.accent')} />
+    </SettingRow>
+    <SettingRow id="look.bar">
+      {#snippet aside()}{@render follow('bar')}{/snippet}
+      {@render pills('bar', t('look.bar'), BAR_STYLES, (v) => t(`look.style_${v}`))}
+    </SettingRow>
+    <SettingRow id="look.width">
+      {#snippet aside()}{@render follow('width')}{/snippet}
+      {@render pills('width', t('look.width'), WIDTHS, (v) => t(`look.width_${v}`))}
+    </SettingRow>
+    <SettingRow id="look.transport">
+      {#snippet aside()}{@render follow('transport')}{/snippet}
+      {@render pills('transport', t('look.transport'), TRANSPORTS, (v) => t(`look.transport_${v}`))}
+    </SettingRow>
+    <!-- On or off, so a switch; it follows the bar like the rest until it is switched by hand. -->
+    <SwitchRow
+      id="look.compact"
+      on={look.density === 'compact'}
       disabled={!can('density', look.density === 'compact' ? 'regular' : 'compact')}
       onclick={() => choose('density', look.density === 'compact' ? 'regular' : 'compact')}
     >
-      <span class="switch-knob"></span>
-    </button>
+      {#snippet aside()}{@render follow('density')}{/snippet}
+    </SwitchRow>
+    <SettingRow id="look.preview">
+      {#snippet aside()}{@render follow('preview')}{/snippet}
+      {@render pills('preview', t('look.preview'), PREVIEW_PLACES, (v) => t(`set.preview_place_${v}`))}
+    </SettingRow>
+    <!-- Not one of the linked choices (it follows nothing, so no "auto"), nor in onboarding, whose
+         panel is tall enough. -->
+    <SettingRow id="look.preview_text">
+      <div class="segmented" role="group" aria-label={t('look.preview_text')}>
+        {#each PREVIEW_TEXTS as v (v)}
+          <button class="segopt" class:sel={seekbarLook.previewText === v} aria-pressed={seekbarLook.previewText === v} onclick={() => setPreviewText(v)}>
+            {t(`look.preview_text_${v}`)}
+          </button>
+        {/each}
+      </div>
+    </SettingRow>
   </div>
-  {/if}
-
-  {#if tight}{@render accentRow()}{/if}
-</div>
+{/if}
 
 <style>
+  /* Onboarding's panel. */
   .look {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
 
-  .look-row,
-  .look-switch {
+  /* The settings' picture, on the rows' own edges. */
+  .look-picture {
+    padding: 10px 10px 4px;
+  }
+
+  .look-row {
     border-radius: var(--r1);
   }
 
@@ -358,33 +305,18 @@
     gap: 8px;
   }
 
-  /* The switch's row: the label, the mark or the way back, the switch. */
-  .look-switch {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 24px;
-  }
-
   .look-card {
     flex: 1 1 0;
     min-width: 0;
     display: block;
     padding: 0;
-    background: var(--card);
-    border: 1.5px solid var(--line);
-    border-radius: var(--r1);
+    background: transparent;
+    border: 0;
     color: var(--fg2);
-    overflow: hidden;
     cursor: pointer;
   }
 
-  .look-card:hover {
-    background: var(--card-hover);
-  }
-
   .look-card.sel {
-    border-color: var(--accent-hi);
     color: #ffffff;
   }
 
@@ -397,13 +329,9 @@
     cursor: default;
   }
 
-  .look-card:disabled:hover {
-    background: var(--card);
-  }
-
   .look-name {
     display: block;
-    padding: 4px 2px 5px;
+    padding: 5px 0 0;
     font-size: 12px;
     line-height: 16px;
     text-align: center;
@@ -412,14 +340,21 @@
   .pic {
     position: relative;
     display: block;
-    height: 58px;
+    height: 52px;
+    border: 1px solid var(--line);
+    border-radius: var(--r1);
     /* The disc's own darkest tone, for whatever a fraction of a pixel leaves uncovered. */
     background: #6b2208;
     overflow: hidden;
   }
 
-  .pic.low {
-    height: 46px;
+  .look-card:hover .pic {
+    border-color: var(--line-hi);
+  }
+
+  .look-card.sel .pic {
+    border-color: var(--accent-hi);
+    box-shadow: 0 0 0 1px var(--accent-hi);
   }
 
   /* The disc's face, edge to edge of the card: the frame at three times the card's width, its part
@@ -446,11 +381,6 @@
     flex-direction: column;
     justify-content: center;
     padding: 0 7px;
-  }
-
-  .pic-bar.tall {
-    height: 22px;
-    gap: 4px;
   }
 
   /* Glass: a clear pane, told by its edge. */
@@ -523,116 +453,7 @@
     opacity: 0.5;
   }
 
-  /* The preview's frame. */
-  .pic-thumb {
-    position: absolute;
-    left: 34%;
-    width: 28px;
-    height: 16px;
-    border-radius: 2px;
-    border: 1px solid rgba(255, 255, 255, 0.7);
-    background: #86b8c9;
-  }
-
-  .pic-thumb[data-pic-place='above'] {
-    bottom: 25px;
-  }
-
-  /* By the seekbar: on a card of its own. */
-  .pic-thumb[data-pic-place='near'] {
-    bottom: 16px;
-    box-shadow: 0 0 0 2px rgba(20, 20, 26, 0.85);
-  }
-
-  .pic-thumb[data-pic-place='overlap'] {
-    bottom: 21px;
-    border-radius: 2px 2px 0 0;
-  }
-
-  .pic-dots {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    height: 5px;
-  }
-
-  .pic-dot {
-    display: block;
-    width: 5px;
-    height: 5px;
-    border-radius: 3px;
-    background: #ffffff;
-  }
-
-  .pic-dot.r {
-    width: 12px;
-    border-radius: 2px;
-    margin-left: auto;
-    opacity: 0.6;
-  }
-
-  /* Centered: the three transport dots in the middle. */
-  .pic-bar[data-pic-transport='centered'] .pic-dot.a {
-    margin-left: auto;
-  }
-
-  /* Compact: a lower bar, the seekbar's line shorter by the times at its two ends. */
-  .pic-bar[data-pic-density='compact'] {
-    height: 18px;
-    gap: 2px;
-  }
-
-  .pic-bar[data-pic-density='compact'] .pic-line {
-    margin: 0 13px;
-  }
-
-  /* Floating: a panel of its own width in the middle, higher off the bottom. */
-  .pic-bar[data-pic-width='floating'] {
-    left: 22%;
-    right: 22%;
-    bottom: 6px;
-  }
-
-  .pic-bar[data-pic-width='floating'][data-pic-density='compact'] .pic-line {
-    margin: 0 9px;
-  }
-
-  /* Onboarding's panel. */
-  .look.tight {
-    gap: 12px;
-  }
-
-  .look.tight .look-cards {
-    gap: 8px;
-  }
-
-  .look.tight .look-card {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-
-  .look.tight .pic {
-    height: 52px;
-    border: 1px solid var(--line);
-    border-radius: var(--r1);
-  }
-
-  .look.tight .look-card:hover .pic {
-    border-color: var(--line-hi);
-  }
-
-  .look.tight .look-card.sel .pic {
-    border-color: var(--accent-hi);
-    box-shadow: 0 0 0 1px var(--accent-hi);
-  }
-
-  .look.tight .look-name {
-    padding: 5px 0 0;
-  }
-
-  .look.tight .segopt {
+  .look .segopt {
     padding: 3px 4px;
     font-size: 12.5px;
   }
@@ -641,19 +462,23 @@
      fit (English, Chinese); where they do not (Russian: 246px in 223, measured) the three go under the
      label, as wide as the rows above, into the room that language's panel has on a Mac anyway (its
      tallest step is another; on Windows the look step is the tallest, and grows by the line). */
-  .look.tight .look-size {
+  .look-size {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
+    min-height: 24px;
     row-gap: 6px;
   }
 
   /* Growing, so that under the label it is as wide as the rows above it, and beside it reaches the
      panel's edge as they do. */
-  .look.tight .look-size .segmented {
+  .look .look-size .segmented {
     flex: 1 0 auto;
     padding: 2px;
   }
 
-  .look.tight .look-size .segopt {
+  .look .look-size .segopt {
     flex: 1 0 auto;
     min-height: 20px;
     padding: 1px 7px;
