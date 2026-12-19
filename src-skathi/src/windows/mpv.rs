@@ -74,9 +74,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use skathi::{SharedTexture, SurfaceError, SurfaceFormat, SurfaceHandle};
-use windows::core::{Interface, PCSTR, PCWSTR};
+use windows::core::{Interface, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, GENERIC_ALL, HANDLE, HMODULE, WAIT_OBJECT_0};
-use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
 use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Direct3D12::ID3D12Device;
@@ -3111,21 +3110,7 @@ impl Drop for Layer {
 // ---- the overlay ---------------------------------------------------------------------------------
 
 /// libplacebo's overlay pass leaves premultiplied alpha; Skathi composites a surface as straight
-/// alpha. One texel in, one out: no sampler, no constants.
-const UNPREMUL_HLSL: &str = "
-Texture2D<float4> src : register(t0);
-float4 vs(uint id : SV_VertexID) : SV_Position {
-    float2 uv = float2((id << 1) & 2, id & 2);
-    return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
-}
-float4 ps(float4 pos : SV_Position) : SV_Target {
-    float4 c = src.Load(int3(pos.xy, 0));
-    if (c.a <= 0) return float4(0, 0, 0, 0);
-    c.rgb = saturate(c.rgb / c.a);
-    return c;
-}
-";
-
+/// alpha. One texel in, one out (unpremul.hlsl, compiled by build.rs).
 struct Unpremul {
     vs: ID3D11VertexShader,
     ps: ID3D11PixelShader,
@@ -3133,31 +3118,11 @@ struct Unpremul {
 
 impl Unpremul {
     unsafe fn new(dev: &ID3D11Device) -> Result<Self, String> {
-        let compile = |entry: &[u8], target: &[u8]| -> Result<Vec<u8>, String> {
-            let (mut code, mut errors) = (None, None);
-            let r = D3DCompile(
-                UNPREMUL_HLSL.as_ptr().cast(),
-                UNPREMUL_HLSL.len(),
-                PCSTR::null(),
-                None,
-                None,
-                PCSTR(entry.as_ptr()),
-                PCSTR(target.as_ptr()),
-                0,
-                0,
-                &mut code,
-                Some(&mut errors),
-            );
-            let text = |b: &ID3DBlob| std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()).to_vec();
-            match (r, code) {
-                (Ok(()), Some(code)) => Ok(text(&code)),
-                (e, _) => Err(format!("D3DCompile: {e:?} {}", errors.as_ref().map(|b| String::from_utf8_lossy(&text(b)).into_owned()).unwrap_or_default())),
-            }
-        };
-        let (vs_code, ps_code) = (compile(b"vs\0", b"vs_5_0\0")?, compile(b"ps\0", b"ps_5_0\0")?);
+        let vs_code = include_bytes!(concat!(env!("OUT_DIR"), "/unpremul.vs.dxbc"));
+        let ps_code = include_bytes!(concat!(env!("OUT_DIR"), "/unpremul.ps.dxbc"));
         let (mut vs, mut ps) = (None, None);
-        dev.CreateVertexShader(&vs_code, None, Some(&mut vs)).map_err(|e| format!("CreateVertexShader: {e}"))?;
-        dev.CreatePixelShader(&ps_code, None, Some(&mut ps)).map_err(|e| format!("CreatePixelShader: {e}"))?;
+        dev.CreateVertexShader(vs_code, None, Some(&mut vs)).map_err(|e| format!("CreateVertexShader: {e}"))?;
+        dev.CreatePixelShader(ps_code, None, Some(&mut ps)).map_err(|e| format!("CreatePixelShader: {e}"))?;
         Ok(Self { vs: vs.ok_or("no vertex shader")?, ps: ps.ok_or("no pixel shader")? })
     }
 

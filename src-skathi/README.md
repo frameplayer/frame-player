@@ -44,7 +44,7 @@ library build under `../scripts`, `../scripts/dmg-settings.py`, and `../.prototo
 | `src/import_v1.rs` | `native:importv1`: version 1's data for the import (`docs/v2-beta-release.md`, "Migration"). Finds a copy of version 1 (the installed one; on Windows also a portable copy, by its shell registration or a folder the viewer chooses), says whether it is running (macOS: the bundle identifier among running applications; Windows: its store's `LOCK` cannot be opened unshared), and reads the page's stored `frameplayer.*` entries from a copy of the web view's store: WebKit's SQLite file through the system's `libsqlite3` (macOS), WebView2's LevelDB through `rusty-leveldb` (Windows). The store is never opened in place: its folder is copied into the data folder's `import/<time>/`, the copy is read and deleted. Copies the files: subtitle fonts, the active lines of mpv.conf that this player's file does not set (not those about version 1's own window and folders, such as `wid`, `vo` and `log-file`, nor those that run something, write a file or are not a plain option's name: the whole list is in "Migration"), the viewer's own OpenSubtitles key. What is done with the entries is the page's (`app/src/lib/import-v1/`). `src/import-fixture/` is a store Chromium wrote, for the tests. Not here: the torrents, the OpenSubtitles sign-in |
 | `src/relaunch.rs` | The player started again once this process has ended, the restart an import from version 1 ends with (`mpv.restart`, `host/app.ts` `restartApp`). Skathi's `app.restart` refuses in an embedded host, so the host starts its own executable with `FP_AFTER_EXIT=<pid>`; that process waits first thing in `main` for this one to end. With an update downloaded, the quit applies it and Velopack starts the player instead |
 | `app/src/shell/{Root.svelte,Overrides.svelte,fonts.ts}` | The video surfaces under the page (`Root.svelte`), and where Skathi's page differs from a browser's: the CSS restated for it (`Overrides.svelte`, global rules over the page's classes; KNOWN-ISSUES 10–13), Rubik's `unicode-range` faces loaded at start (`fonts.ts`) |
-| `src/macos/` | The `native:mpv` module (`app.rs`), libmpv and its render routes (`mpv.rs`), the Vulkan producer (`vk.rs`) and its Metal un-premultiply pass (`unpremul.m`), the `<sk-layer>` route (`child.rs`), Now Playing, AppKit glue |
+| `src/macos/` | The `native:mpv` module (`app.rs`), libmpv and its render routes (`mpv.rs`), the Vulkan producer (`vk.rs`) and its Metal un-premultiply pass (`unpremul.m`), whose kernels are in `kernels.metal`, the `<sk-layer>` route (`child.rs`), Now Playing, AppKit glue |
 | `src/macos/preview.rs`, `preview_host.rs`, `preview_layer.rs`, `app/src/lib/components/PreviewLayer.svelte` | The preview core (ROADMAP-v2 V2-12): a second libmpv core in the process for the exact frame under a resting cursor, paused, without audio, drawing through a render context of its own on playback's Vulkan device (`VkEnv::shared`, the queue locked between the two) with playback's colour options. `preview.rs` is the core (a control thread and a render thread, which seek is whose frame, the decoder timing) and its selftest; `preview_host.rs` when there is one and on what (local files, made by the first hover, closed 6 s after the last and before playback opens a file, playback's decoder first); `preview_layer.rs` the CAMetalLayer under `<sk-layer name="preview">`, tagged as the video's. The page asks through `previewFrame` (`host/thumbs.ts`); on a rejection it falls back to `thumbGet`'s exact frame in Always, which is also what a host without the call gets, and to the storyboard's cell in Auto (`thumbShow` when the cell is drawn on the layer, an HDR file's). **A CSS transform does not reach a native layer**, and the popup is moved by one: the layer's element is laid out by `PreviewLayer.svelte` at the box the seekbar measured, and the popup paints only the outline there |
 | `src/windows/` | The same module, libmpv with the D3D11 producer and the swap-chain layer routes, Win32 glue |
 | `patches/` | The mpv patches the default routes need (see its README) |
@@ -53,8 +53,8 @@ library build under `../scripts`, `../scripts/dmg-settings.py`, and `../.prototo
 
 ## Skathi
 
-Skathi 0.13.0 from the registries: `skathi = "0.13"` on the `skathi` line of `Cargo.toml` (crates.io)
-and `@skathi-native/runtime` and `@skathi-native/cli` at `0.13.0` in `app/package.json` (npm; the CLI
+Skathi 0.14.0 from the registries: `skathi = "0.14"` on the `skathi` line of `Cargo.toml` (crates.io)
+and `@skathi-native/runtime` and `@skathi-native/cli` at `0.14.0` in `app/package.json` (npm; the CLI
 ships its CSS checker). The host refuses a payload another Skathi version built, so the two numbers move
 together, and the build scripts hold them to each other (`skathi-version.mjs`, `check-payload.mjs`). To
 move: the version on the `skathi` line and in `package.json`, `cargo update -p skathi` (and, for each
@@ -62,6 +62,23 @@ locked crate the new Skathi asks newer, `cargo update <crate>@<locked version>`)
 `app/`, `bunx sk check` there for new findings, and `node scripts/gen-notices.mjs --refresh-v2` at the
 repository root; commit `Cargo.lock`, `bun.lock`, the two `licenses/v2-*.json` snapshots and
 `THIRD-PARTY-NOTICES.md`. `[patch.crates-io]` carries nothing of Skathi's.
+
+What 0.14 took, against 0.13.0:
+
+- **`sk` needs Bun 1.5** (`.prototools`, which version 1, the site and the plugin kit read too).
+- **`getComputedStyle()` answers `row-gap` and `max-height`**, which were empty. Two places of the
+  page were written for the answer and had never had it here: `ScrollFade` takes the last gap back off (the room's
+  panel no longer says "more below" when only its padding is), and a bar menu the window limits has no fades at its
+  ends (`MenuBody.svelte`, as in version 1).
+- **A percentage height in a box sized by `aspect-ratio` is definite**, so `object-fit: cover` there crops around
+  the middle (a plugin's pictures); it was the top before. Dashes of a dashed border are drawn at CSS's length.
+- **The renderer's own shaders come compiled in the crate.** `sk build` still compiles the page's
+  (`app/shaders/`), and `build.rs` the host's own: `src/macos/kernels.metal` and the two passes under
+  `src/windows/*.hlsl`. Nothing of ours is compiled at start any more; a Mac without the Metal toolchain now
+  fails the build. mpv's shaders and the two that run as GLSL in the page stay with their drivers.
+- **`text-wrap: balance` and `text-decoration: none` work**, so the page uses them (frontend.md, "a short text
+  breaks where a reader would").
+- **The inspector is native**: no bundle to build, the player's own executable is it (Devtools, below).
 
 What 0.13 took, against 0.12.0: the plugins' isolates (`skathi:isolator`; `main` begins with
 `skathi::isolator::run_helper_if_requested()`); the `native-dx12` feature is gone (Windows always draws
@@ -161,6 +178,7 @@ Taken from Skathi (imported in `app/src/host/` only, from `skathi:*`):
 | A file shown in its folder | `appShell.showItemInFolder` | `host/app.ts` `revealItemInDir` |
 | The window: size, position, limits, the picture's shape held, maximize, minimize, focus, on top, on every Space, the traffic lights (place, fade, rectangle), drag, resize drag, the scale factor, fullscreen's plain switch | `appWindow` of `skathi:app` | `host/window.ts`, `host/fullscreen.ts`, `shell/start.ts` |
 | The path of a dropped file | `appFiles.getPathForFile` | `host/window.ts` |
+| The display kept on while a film plays: not on pause, for a sound file, while a television plays it or with the window out of sight | `navigator.wakeLock` (the `power` feature) | `host/awake.ts`, decided in `lib/keep-awake.svelte.ts` |
 | Text on the clipboard, the language of the system, storage | `navigator.clipboard.writeText`, `navigator.language`, `localStorage` | the page |
 
 `SK_SHELL=record` makes `appShell` check a call and answer without opening anything: a test run
@@ -191,8 +209,7 @@ Not taken, and why:
 | The context menu: the page's own (`ContextMenu.svelte`) inside the window, where the host cannot open a window for it or the viewer turned that off | `SkContextMenu`, `SkSubmenu`, `SkMenuItem` of `@skathi-native/runtime/svelte`: each level a popup window of the player's that can hang past its edge | The engine's popups are used, on by default on macOS and on Windows (`DEFAULT_ON` in `lib/popup-menu.svelte.ts`; the stored key `fp.popupMenu` "0" or "1" is the viewer's switch either way, `FPUI_GLASS_MENU=window` or `popup` a run's): `PopupContextMenu.svelte` shows the same rows (`ContextRows.svelte`) through `host/popup-menu.ts`, which takes the machinery under the components (`contextMenuRenderer` of the runtime: a level's markup is then the page's own, with its glyphs, sliders and pills). The engine places a level (at the point, beside its row, flipped and clamped to the work area of the screen), opens a submenu on hover and holds it on the way there, walks the rows with the arrows and closes on Escape, a press outside and the player's deactivation. The page adds what the engine lacks (KNOWN-ISSUES 61): the material's change while a picture slider is dragged (a host call, `popupMaterial`, macOS), a side arrow on a slider's row, the page's font on each level's root. Windows (KNOWN-ISSUES 61): the host hides the acrylic for a slider's drag (`windows/sys.rs`); on by default since the pin `fcc2a198`, which reuses a closed menu window and shares the GPU pipelines (argon-chat/skathi#213) and makes a popup topmost over a topmost owner (#214): measured, the cost of openings fell from ~800 % of a core and 2.4 GB to under 60 % and 760 MB |
 | Key hints as text from a table of codes (`keys.svelte.ts` `hint()`) | `SkKbd` (draws a shortcut with the platform's symbols and the layout's letters), `SkKeyMap` (chords, sequences, double clicks, gamepad buttons) | New in 0.10 and not tried. The table of actions stays the page's (the editor stores codes); `SkKbd` is a candidate for how a hint is drawn |
 | No notifications | `appNotifications` (0.10): a native notification with buttons and a reply | Nothing in the player notifies today (version 1 has none either). A candidate for "the download finished" of a torrent |
-| Now Playing and the media keys: `now_playing.rs` on macOS, nothing on Windows | `navigator.mediaSession` | Planned: it takes the place of the now-playing code. It is in this build (the `media-session` feature of the `skathi` line), and gives Windows the media keys. Artwork, position and seeking are compared with `now_playing.rs` as it is ported |
-| Nothing keeps the display awake while a film plays, nor the system while a television plays one | `navigator.wakeLock` (the `power` feature of the `skathi` line) | Planned: a wake lock held while a film plays, which is new behaviour for the player. Not while a cast is live (decided 2026-12-02): the system's own sleep settings decide, as in version 1, and a Mac that sleeps takes the LAN server (and AirPlay's player) with it. The host has no mechanism of its own for either |
+| Now Playing and the media keys: `now_playing.rs` on macOS, nothing on Windows | `navigator.mediaSession` | Planned (Windows: issue #394): it takes the place of the now-playing code. It is in this build (the `media-session` feature of the `skathi` line), and gives Windows the media keys. Artwork, position and seeking are compared with `now_playing.rs` as it is ported |
 | The system's accent colour: `systemAccent` and the `accent` event (`src/macos/accent.rs`, `src/windows/accent.rs`) | the CSS keyword `AccentColor` | System colours are not supported (its CSS reference says so), and no API says the colour (looked at on `1b22a3a3`) |
 | The default sound output: `audioOutputDefault` and the `audio-output` event (`src/audio_output.rs`, version 1's file) | none | No audio API says which device the system plays through (looked at on 0.12); CoreAudio's default output and WASAPI's multimedia endpoint, polled every 1.5 s on a thread of its own |
 | Fingers on the trackpad through a scroll: the `scroll-phase` event (`src/macos/scroll_phase.rs`, macOS) | the `wheel` event | It carries no phase, and none arrives while the fingers rest, so a pause cannot be told from the end; a local monitor reads `NSEvent.phase` and returns every event as it came |
@@ -246,9 +263,9 @@ data in `src-skathi/runs/NAME/data`. Anything that starts the app for a test set
 `FPUI_MUTE=1` the same way. The default route needs the libmpv of
 `patches/` (Vulkan render API); `FPUI_ROUTE=gl` runs on a stock libmpv, such as version 1's set (`MPV_LIB_DIR`).
 
-Devtools: `cargo build --release --no-default-features --features devtools` with
-`SK_DEVTOOLS_BUNDLE` pointing at a devtools bundle built from the same Skathi version (its `v0.12.0` tag)
-(`apps/devtools` in Skathi's repository); the payload then needs `publishDevtools: true`.
+Devtools: `cargo build --release --no-default-features --features devtools`, and a payload built with
+`publishDevtools: true` in `app/sk.config.json`. F12 then starts the same executable with `--devtools`, which
+is Skathi's inspector (`main.rs`, `inspector_exe` in `src/{macos,windows}/app.rs`).
 
 ## Where version 2 keeps things
 
@@ -291,7 +308,7 @@ chosen. `FPUI_` is the prototype's prefix.
 | `FPUI_SDR8` | macOS | `0`: beta.8's colour, every file linear into half float or 8-bit; the file-driven surfaces are the default since REPORT s39 |
 | `FPUI_HDR`, `FPUI_HDR_FMT` | macOS | `linear`: HDR as linear EDR, mpv tone-mapping; `16`: the PQ layer in half float (both measured and rejected, KNOWN-ISSUES 25) |
 | `FPUI_QUIT_HALT`, `FPUI_QUIT_TEST`, `FPUI_QUIT_LOG`, `FPUI_QUIT_ASK` | macOS | quit timing: `0` as before; a way out in process (`key`, `menu`, `close`, `dock` @ seconds); the steps on the uptime clock (KNOWN-ISSUES 26) |
-| `FPUI_LEAN` | macOS | the measured memory levers (`FPUI_OVL_RING`, `FPUI_OVL_DROP`, `FPUI_NOJIT`, `FPUI_RING`, `FPUI_METALLIB`); on by default with the `lean` feature |
+| `FPUI_LEAN` | macOS | the measured memory levers (`FPUI_OVL_RING`, `FPUI_OVL_DROP`, `FPUI_NOJIT`, `FPUI_RING`); on by default with the `lean` feature |
 | `FPUI_FRAME_SOURCE` | macOS | the window's Metal frame source: `next` (default since 2.0.0-beta.36; its stall on entering fullscreen is fixed in Skathi since 0.10, by a patch of ours before that), `auto` (Skathi's own default, the app's until beta.35), `link` |
 | `FPUI_GLASS_SYNC` | macOS | the video held for the page frame whose glass shows it: `at` always (the default since beta.36 with the `next` frame source), `paused` only while paused (the default until beta.35, and still with `FPUI_FRAME_SOURCE=auto` or `link`), `1` released at the page's submit, `0` never |
 | `FPUI_GLASS_RETURN=0` | macOS, the glass bar | the picture under the glass is not handed over anew when the window comes back into sight (uncovered, restored, its app shown again): the glass then shows the picture of the moment the window left until the next video frame has been handed over and taken, 33-61 ms measured, against one page frame (`src/macos/backdrop.rs` `fp_backdrop_window_seen`, KNOWN-ISSUES 63). With `FPUI_GLASS_LOG=1` the lines `[fpui window]` say when the window can be seen, is key, is minimised |

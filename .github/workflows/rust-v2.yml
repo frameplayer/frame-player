@@ -196,7 +196,7 @@ jobs:
           fi
           echo "libraries: \`$name\`" >> "$GITHUB_STEP_SUMMARY"
 
-      # Skathi compiles its Metal shaders at build time; Xcode 26 ships the Metal toolchain as a
+      # build.rs compiles the host's own Metal shader; Xcode 26 ships the Metal toolchain as a
       # component of its own.
       - name: Metal toolchain
         run: xcrun metal -v >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain

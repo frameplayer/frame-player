@@ -178,8 +178,7 @@
     font-weight: 500;
   }
 
-  /* 34px at a 960px window. Balanced wrapping (`text-wrap: balance`) is not drawn by Skathi: the
-     measure is held a little narrower instead, so a second line is not a single word. */
+  /* 34px at a 960px window. */
   .castscreen-title {
     max-width: min(680px, calc(var(--win-w) - 80px));
     font-size: 34px;
@@ -187,6 +186,7 @@
     font-weight: 600;
     letter-spacing: var(--tight2);
     overflow-wrap: anywhere;
+    text-wrap: balance;
     /* Three lines at most, two in a low window: a longer name pushed the button under the control bar. */
     display: -webkit-box;
     -webkit-line-clamp: 3;

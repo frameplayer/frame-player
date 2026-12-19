@@ -182,6 +182,11 @@ fn main() {
     // never returns. Before everything else, since the helper starts with an empty environment and must
     // not wait for a restart, sweep an import, meet Velopack or open a window.
     skathi::isolator::run_helper_if_requested();
+    // A developer build's F12 starts this executable again as Skathi's inspector (`inspector_exe`, app.rs).
+    #[cfg(feature = "devtools")]
+    if std::env::args().nth(1).as_deref() == Some("--devtools") {
+        return skathi::run_exe();
+    }
     // `no_proxy` put where FFmpeg does not look (a plugin's film is held to its addresses by a proxy).
     plugins::gate::at_start();
     // A restart of the player waits here for the process that started it (relaunch.rs).

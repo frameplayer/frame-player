@@ -936,13 +936,8 @@ button.btn-quiet:hover {
   font-size: inherit;
   color: var(--accent-text);
   cursor: pointer;
-  text-underline-offset: 2px;
-}
-
-/* Underlined only while it works: Skathi cannot take an underline back off (`text-decoration:
-   none` on `:disabled`), so the disabled state is the one that never gets it. */
-.settings-link:not(:disabled) {
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .settings-link:hover {
@@ -951,6 +946,7 @@ button.btn-quiet:hover {
 
 .settings-link:disabled {
   color: var(--fg3);
+  text-decoration: none;
   cursor: default;
 }
 

@@ -10,42 +10,7 @@
 #import <Metal/Metal.h>
 #import <IOSurface/IOSurface.h>
 
-static NSString *const kSource =
-    @"#include <metal_stdlib>\n"
-     "using namespace metal;\n"
-     "static half3 enc(half3 l) {\n"
-     "  float3 c = clamp(float3(l), 0.0, 1.0);\n"
-     "  return half3(select(1.055 * pow(c, 1.0 / 2.4) - 0.055, 12.92 * c, c <= 0.0031308));\n"
-     "}\n"
-     "static half4 fix(half4 c, uint mode) {\n"
-     "  if (c.a <= 0.0h) return half4(0.0h);\n"
-     "  if (c.a < 1.0h) c.rgb = c.rgb / c.a;\n"
-     "  if (mode & 1u) c.rgb = enc(c.rgb);\n"
-     "  return c;\n"
-     "}\n"
-     "kernel void unpremul(texture2d<half, access::read_write> t [[texture(0)]],\n"
-     "                     constant uint2 &p [[buffer(0)]],\n"
-     "                     uint2 g [[thread_position_in_grid]]) {\n"
-     "  if (g.x >= t.get_width() || g.y >= t.get_height()) return;\n"
-     "  half4 c = t.read(g);\n"
-     "  if (c.a < 1.0h || (p.y & 1u)) t.write(fix(c, p.y), g);\n"
-     "}\n"
-     "kernel void band(texture2d<half, access::read> s [[texture(0)]],\n"
-     "                 texture2d<half, access::write> d [[texture(1)]],\n"
-     "                 constant uint2 &p [[buffer(0)]],\n"
-     "                 uint2 g [[thread_position_in_grid]]) {\n"
-     "  if (g.x >= d.get_width() || g.y >= d.get_height()) return;\n"
-     "  d.write(fix(s.read(uint2(g.x, g.y + p.x)), p.y), g);\n"
-     "}\n"
-     "kernel void scan(texture2d<half, access::read> s [[texture(0)]],\n"
-     "                 device atomic_uint *box [[buffer(0)]],\n"
-     "                 uint2 g [[thread_position_in_grid]]) {\n"
-     "  if (g.x >= s.get_width() || g.y >= s.get_height()) return;\n"
-     "  if (s.read(g).a > 0.0h) {\n"
-     "    atomic_fetch_min_explicit(&box[0], g.y, memory_order_relaxed);\n"
-     "    atomic_fetch_max_explicit(&box[1], g.y, memory_order_relaxed);\n"
-     "  }\n"
-     "}\n";
+id<MTLLibrary> fp_metal_library(id<MTLDevice> dev);
 
 @interface FpuiUnpremul : NSObject
 @property(strong) id<MTLDevice> device;
@@ -62,24 +27,14 @@ static NSString *const kSource =
 @end
 
 // Returns a retained context, or NULL (the message goes to stderr).
-// Section 21: `metallib`/`len`, when given, is kSource precompiled at build time (build.rs).
-void *fpui_unpremul_new(const void *metallib, size_t len) {
+void *fpui_unpremul_new(void) {
     @autoreleasepool {
         FpuiUnpremul *u = [FpuiUnpremul new];
         u.device = MTLCreateSystemDefaultDevice();
         if (!u.device) return NULL;
         NSError *err = nil;
-        id<MTLLibrary> lib = nil;
-        if (metallib && len) {
-            dispatch_data_t data = dispatch_data_create(metallib, len, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
-            lib = [u.device newLibraryWithData:data error:&err];
-            if (!lib) fprintf(stderr, "[fpui unpremul] precompiled library refused: %s\n", err.localizedDescription.UTF8String);
-        }
-        if (!lib) lib = [u.device newLibraryWithSource:kSource options:nil error:&err];
-        if (!lib) {
-            fprintf(stderr, "[fpui unpremul] %s\n", err.localizedDescription.UTF8String);
-            return NULL;
-        }
+        id<MTLLibrary> lib = fp_metal_library(u.device);
+        if (!lib) return NULL;
         u.pipeline = [u.device newComputePipelineStateWithFunction:[lib newFunctionWithName:@"unpremul"] error:&err];
         if (!u.pipeline) {
             fprintf(stderr, "[fpui unpremul] %s\n", err.localizedDescription.UTF8String);

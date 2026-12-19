@@ -212,15 +212,8 @@
       const centerBox = center.getBoundingClientRect();
       centerW = centerBox.width;
       if (fsEl && rightEl) {
-        // From the boxes: there is always a button before fullscreen (loop, or
-        // the folded cluster's gear). The computed `column-gap` reads as
-        // nothing in version 2's engine, which counted the cluster 50px short
-        // and folded it 98px of window late, the transport 49px off meanwhile.
-        const before = fsEl.previousElementSibling?.getBoundingClientRect();
         const fs = fsEl.getBoundingClientRect();
-        gapW = before && before.width > 0
-          ? Math.max(0, fs.left - before.right)
-          : parseFloat(getComputedStyle(rightEl).columnGap) || 0;
+        gapW = parseFloat(getComputedStyle(rightEl).columnGap) || 0;
         btnStep = fs.width + gapW;
       }
       if (leftEl) {

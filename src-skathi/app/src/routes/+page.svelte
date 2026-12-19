@@ -143,6 +143,7 @@
   import { locale, t } from '$lib/i18n.svelte';
   import { osdPlate } from '$lib/osd.svelte';
   import { initNowPlaying } from '$lib/now-playing.svelte';
+  import { initKeepAwake } from '$lib/keep-awake.svelte';
   import { audioScreen, initAudioScreen } from '$lib/audio-screen.svelte';
   import { initAudioOutput } from '$lib/audio-output.svelte';
   import { IS_MAC } from '$lib/platform';
@@ -235,6 +236,8 @@
   // Now Playing on macOS: what Control Center shows, and where the AirPods'
   // pause goes. Started here for the same reason as the chrome's effects.
   initNowPlaying();
+  // The display stays on while a film plays.
+  initKeepAwake();
   // Which device plays the sound, for its own offset (Bluetooth lag).
   initAudioOutput();
   // Keeps the window in the picture's shape while "match video aspect ratio"

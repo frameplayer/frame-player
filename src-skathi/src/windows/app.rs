@@ -1087,6 +1087,8 @@ pub fn main() {
     if core.route == mpv::Route::SkLayer {
         builder = builder.backdrop("transparent");
     }
+    #[cfg(feature = "devtools")]
+    let builder = builder.inspector_exe(std::env::current_exe().expect("the executable's own path"));
     let builder = builder
         .visible(!hidden)
         .activate(!hidden)

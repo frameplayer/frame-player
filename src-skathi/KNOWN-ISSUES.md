@@ -4769,4 +4769,5 @@ upstream in argon-chat/skathi#557 (2026-12-16, `css_pair` premultiplies), after 
 
 **Changed** (`app/src/lib/components/ScrollFade.svelte`). The paint is one solid colour, the sheet's or the box's
 `--fade-fill`, and a `mask-image` of black at falling alpha says how much of it shows: a mask reads only the alpha,
-which mixes the same premultiplied or not. Stops in per cent (68). It stays right after the pin moves past #557.
+which mixes the same premultiplied or not. Stops in per cent (68). Skathi 0.14.0, the version used now, has #557;
+the mask draws the same with it.

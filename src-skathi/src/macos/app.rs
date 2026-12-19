@@ -21,7 +21,6 @@ const LEAN: &[(&str, &str)] = &[
     // page grows it.
     ("FPUI_NOJIT", "1"),
     ("FPUI_RING", "1"),
-    ("FPUI_METALLIB", "1"),
 ];
 
 struct MpvModule {
@@ -1026,6 +1025,8 @@ pub fn main() {
         .module("plugins", crate::plugins_module::PluginsModule)
         .module("pluginapi", crate::plugins_module::PluginApiModule)
         .module("torrents", crate::torrent_module::TorrentModule);
+    #[cfg(feature = "devtools")]
+    let builder = builder.inspector_exe(std::env::current_exe().expect("the executable's own path"));
     // The child route: the main window's backdrop pinned by the embedder (FPUI_PIN=0: the
     // payload's), the display heard from Skathi, mpv's layer under <sk-layer name="video">.
     let child_route = route == mpv::Route::Child;
