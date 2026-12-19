@@ -26,6 +26,9 @@ const chars = (min: number, max: number) =>
 /** What a listed plugin may be, in the order the empty shelves stand in. */
 export const CATEGORIES = ['own-server', 'official-api', 'public-domain', 'open-licence', 'tool'] as const
 
+/** One line that says what a picture shows, as the catalog's schema has it. */
+const CAPTION = chars(1, 160).refine((v) => /^\S[^\p{Cc}\p{Zl}\p{Zp}]*$/u.test(v), { message: 'one line of text' })
+
 const ENTRY = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/),
@@ -52,7 +55,7 @@ const ENTRY = z
     glyph: z.string().regex(/^M[A-Za-z0-9 ,.+-]*$/).max(2048).optional(),
     icon: z.string().regex(/^sha256:[0-9a-f]{64}$/).optional(),
     accent: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
-    screenshots: z.array(z.object({ file: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}\.(webp|jpg|png)$/), alt: z.object({ en: chars(1, 160) }).catchall(chars(1, 160)) })).max(5).optional(),
+    screenshots: z.array(z.object({ file: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}\.(webp|jpg|png)$/), alt: z.object({ en: CAPTION }).catchall(CAPTION) })).max(5).optional(),
     permissions: z.array(z.enum(['net', 'storage', 'storage.synced', 'secrets', 'player.open', 'playback', 'catalog.open', 'toast', 'image', 'browser'])),
   })
   .loose()
@@ -131,8 +134,8 @@ async function shotsOf(dir: string, id: string, named: NonNullable<Entry['screen
       const at = resolve(dir, 'screenshots', id, file)
       if (!(await lstat(at)).isFile()) throw new Error(`plugins/screenshots/${id}/${file} is not a regular file`)
       const bytes = new Uint8Array(await readFile(at))
-      // As it is seen: a turned photograph's sides change places (`autoOrient`).
-      const { width, height } = (await sharp(bytes).metadata()).autoOrient
+      // As the file holds it, like the check: a photograph's note that it is to be turned is not followed.
+      const { width, height } = await sharp(bytes).metadata()
       const most = Math.min(width, SHOT_WIDTHS.at(-1)!)
       return { name: file.slice(0, file.lastIndexOf('.')), alt, bytes, width: most, height: Math.round((height * most) / width), widths: [...SHOT_WIDTHS.filter((w) => w < most), most] }
     }),

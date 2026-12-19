@@ -318,7 +318,8 @@ function screenshotsOf(path) {
   const id = basename(path, '.json');
   const all = join(dirname(path), 'screenshots');
   const folder = join(all, id);
-  const files = {};
+  // Without a prototype: a file called `__proto__` is a file like another.
+  const files = Object.create(null);
   // Neither folder is a link: one leads to files no review of this entry sees.
   for (const [at, name] of [[all, 'screenshots'], [folder, `screenshots/${id}`]]) {
     const stat = lstatSync(at, { throwIfNoEntry: false });
@@ -356,7 +357,10 @@ export function changedIn(root, base) {
       const picture = `plugins/icons/${id}.png`;
       if (there(entry)) entries.add(entry);
       // Its entry was deleted, or never came.
-      else if (there(picture)) strays.add(picture);
+      else {
+        if (there(picture)) strays.add(picture);
+        if (there(`plugins/screenshots/${id}`)) strays.add(`plugins/screenshots/${id}`);
+      }
       continue;
     }
     const shot = /^plugins\/screenshots\/([^/]+)\/[^/]+$/.exec(path)?.[1];

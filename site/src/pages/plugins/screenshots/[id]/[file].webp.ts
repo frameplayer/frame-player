@@ -12,6 +12,6 @@ export const getStaticPaths = async () =>
   )
 
 export const GET: APIRoute = async ({ props }) => {
-  const webp = await sharp(props.bytes, { limitInputPixels: 3840 * 2400 }).rotate().resize({ width: props.width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer()
+  const webp = await sharp(props.bytes, { limitInputPixels: 3840 * 2400 }).resize({ width: props.width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer()
   return new Response(new Uint8Array(webp), { headers: { 'Content-Type': 'image/webp' } })
 }

@@ -106,12 +106,12 @@
         "properties": {
           "file": { "description": "The file's name in plugins/screenshots/<id>/.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}\\.(webp|jpg|png)$" },
           "alt": {
-            "description": "What the picture shows, by language: read out to who does not see it, and written under it when it is open. English always.",
+            "description": "What the picture shows, by language: one line, read out to who does not see it, and written under it when it is open. English always.",
             "type": "object",
             "required": ["en"],
             "maxProperties": 33,
             "propertyNames": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$" },
-            "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 160 }
+            "additionalProperties": { "type": "string", "pattern": "^\\S[^\\p{Cc}\\p{Zl}\\p{Zp}]*$", "maxLength": 160 }
           }
         }
       }

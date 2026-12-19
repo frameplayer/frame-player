@@ -15,8 +15,10 @@ export function initPluginShots(): void {
       at = (i + links.length) % links.length
       const link = links[at]!
       const small = link.querySelector('img')!
-      // The small copy stands in its place until the large one is here, so that the last picture never stays.
-      large.src = small.currentSrc || small.src
+      // The small copy stands in its place until the large one is here, and nothing where it is not here
+      // either: the last picture never stays under this one's words.
+      if (small.complete && small.naturalWidth > 0) large.src = small.currentSrc || small.src
+      else large.removeAttribute('src')
       large.width = small.width
       large.height = small.height
       large.alt = small.alt

@@ -655,18 +655,19 @@ const shots = {
     const head = Buffer.alloc(13);
     head.writeUInt32BE(w, 0);
     head.writeUInt32BE(h, 4);
-    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), ...(animated ? [chunk('acTL', Buffer.alloc(8))] : []), chunk('IDAT', Buffer.alloc(4))]);
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), ...(animated ? [chunk('acTL', Buffer.alloc(8))] : []), chunk('IDAT', Buffer.alloc(4)), chunk('IEND', Buffer.alloc(0))]);
   },
   jpg: (w, h) => {
     const frame = Buffer.from([0xff, 0xc2, 0, 17, 8, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     frame.writeUInt16BE(h, 5);
     frame.writeUInt16BE(w, 7);
     // A thumbnail's table (C4) and a fill byte before the frame.
-    return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc4, 0, 3, 9, 0xff]), frame]);
+    return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc4, 0, 3, 9, 0xff]), frame, Buffer.from([0xff, 0xd9])]);
   },
   webp: (w, h, { kind = 'VP8 ', animated = false } = {}) => {
     const out = Buffer.alloc(40);
     out.write('RIFF', 0, 'latin1');
+    out.writeUInt32LE(32, 4);
     out.write(`WEBP${kind}`, 8, 'latin1');
     if (kind === 'VP8X') {
       out[20] = animated ? 2 : 0;
@@ -689,7 +690,9 @@ test('a screenshot is a still picture of a window, whatever of the three kinds i
   for (const [ext, make] of Object.entries(shots)) {
     assert.match(screenshotProblem(`a.${ext}`, make(799, 500)), /is 799 by 500/);
     assert.match(screenshotProblem(`a.${ext}`, make(1000, 1200)), /wider than it is high/);
-    // Another kind under this ending, and a file cut short.
+    assert.match(screenshotProblem(`a.${ext}`, make(1000, 1000)), /wider than it is high/);
+    // Cut short; not a picture; another kind under this ending.
+    assert.match(screenshotProblem(`a.${ext}`, make(1600, 1000).subarray(0, -2)), /is not a whole /);
     assert.match(screenshotProblem(`a.${ext}`, Buffer.from('<svg/>')), /is not a /);
     for (const other of Object.keys(shots)) if (other !== ext) assert.match(screenshotProblem(`a.${other}`, make(1600, 1000)), /is not a /);
   }
@@ -703,7 +706,7 @@ test("an entry's screenshots are the files beside it, all of them and nothing el
   const picture = shots.webp(1600, 1000);
   assert.deepEqual(schemaProblems(shown('home.webp')), []);
   assert.equal(SCHEMA.properties.screenshots.maxItems, MAX_SCREENSHOTS);
-  for (const bad of [[], [{ file: 'home.webp' }], [{ file: 'home.webp', alt: { ru: 'Без английского' } }], [{ file: '../home.webp', alt: { en: 'x' } }], [{ file: 'home.svg', alt: { en: 'x' } }]]) {
+  for (const bad of [[], [{ file: 'home.webp' }], [{ file: 'home.webp', alt: { ru: 'Без английского' } }], [{ file: '../home.webp', alt: { en: 'x' } }], [{ file: 'home.svg', alt: { en: 'x' } }], [{ file: 'home.webp', alt: { en: 'x\n\n# y' } }], [{ file: 'home.webp', alt: { en: ' ' } }]]) {
     assert.ok(schemaProblems({ ...entry(), screenshots: bad }).length > 0, JSON.stringify(bad));
   }
   assert.deepEqual(screenshotProblems(shown('home.webp'), { 'home.webp': picture }), []);
@@ -739,6 +742,11 @@ test('a change to a screenshot alone checks its entry, and one of no entry is sa
     for (const path of ['screenshots/b.two/home.webp', 'screenshots/loose.webp', 'screenshots/a.one/deeper/home.webp']) writeFileSync(at(path), 'x');
     commit();
     assert.deepEqual(changedIn(dir, added), { entries: [], strays: ['plugins/screenshots/a.one/deeper/home.webp', 'plugins/screenshots/b.two/home.webp', 'plugins/screenshots/loose.webp'] });
+    // Delisted, its pictures left: the change names only the entry.
+    const before = git('rev-parse', 'HEAD');
+    rmSync(at('a.one.json'));
+    commit();
+    assert.deepEqual(changedIn(dir, before), { entries: [], strays: ['plugins/screenshots/a.one'] });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -761,6 +769,12 @@ test('the check reads the screenshots beside the entry, and no link', { skip: pr
     // Written by hand: what fills the rest leaves it.
     assert.equal(JSON.parse(readFileSync(at, 'utf8')).screenshots.length, 1);
     assert.equal(await run(['--no-rebuild', at]), 0, said);
+    // A name that is no plain key of an object.
+    writeFileSync(join(folder, '__proto__'), 'x');
+    said = '';
+    assert.equal(await run(['--no-rebuild', at]), 1);
+    assert.match(said, /proto\\_\\_ is there and the entry does not name it/);
+    rmSync(join(folder, '__proto__'));
     rmSync(join(folder, 'home.webp'));
     symlinkSync(at, join(folder, 'home.webp'));
     said = '';
