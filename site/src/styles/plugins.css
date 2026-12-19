@@ -225,3 +225,18 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
   .pp-name .pc-tile svg { width: 28px; height: 28px; }
   .pp-name .pc-tile img { width: 40px; height: 40px; }
 }
+
+/* ── /plugins/<id>/install ──────────────────────────────────────────────── */
+
+.pg { display: flex; flex-direction: column; align-items: center; padding-top: clamp(120px, 20vh, 220px); padding-bottom: 140px; text-align: center; }
+.pg .pc-tile { width: 88px; height: 88px; border-radius: 22px; }
+.pg .pc-tile svg { width: 44px; height: 44px; }
+.pg .pc-tile img { width: 62px; height: 62px; }
+.pg h1 { margin-top: 26px; font-size: clamp(30px, 4vw, 48px); overflow-wrap: anywhere; text-wrap: balance; }
+.pg-text { margin: 18px 0 30px; max-width: 34em; font-size: 16.5px; line-height: 1.6; color: var(--fg2); text-wrap: pretty; }
+.pg .btn { min-width: 260px; }
+.pg .btn:active { background: var(--btn-active); }
+.pg-fine { margin: 16px 0 0; font-size: 14.5px; color: var(--fg3); }
+.pg-fine + .pg-fine { margin-top: 4px; }
+.pg-fine a { display: inline-block; padding-block: 6px; color: var(--fg2); text-decoration: underline; text-underline-offset: 3px; }
+.pg-fine a:hover { color: var(--fg); }
