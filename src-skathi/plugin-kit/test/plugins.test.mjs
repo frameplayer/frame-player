@@ -1,13 +1,13 @@
-// The examples against their own servers: they are what authors copy.
+// The test plugins (`plugins/`) against their own servers.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { serve } from '../examples/shared/mock.mjs';
-import { start as archive } from '../examples/public-archive/server.mjs';
-import { start as media } from '../examples/media-server/server.mjs';
+import { serve } from './plugins/shared/mock.mjs';
+import { start as archive } from './plugins/public-archive/server.mjs';
+import { start as media } from './plugins/media-server/server.mjs';
 import { start } from './run.mjs';
 
-const example = (name) => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
+const testPlugin = (name) => fileURLToPath(new URL(`./plugins/${name}`, import.meta.url));
 const net = globalThis.fetch;
 const servers = [];
 after(() => {
@@ -40,7 +40,7 @@ const held = () => {
 };
 
 const ARCHIVE = 'http://localhost:47812';
-const inArchive = (meet) => serving(archive, ARCHIVE, meet).then(() => start(example('public-archive')));
+const inArchive = (meet) => serving(archive, ARCHIVE, meet).then(() => start(testPlugin('public-archive')));
 const pick = (s, tag, value) => {
   s.find(tag).owned.edit(value);
   s.deliver();
@@ -108,7 +108,7 @@ async function atHome({ kept = {}, secrets = {}, origins = [HOME], requestOrigin
     secretSet: async (key, value) => void (secrets[key] = value),
     secretRemove: async (key) => void delete secrets[key],
   };
-  return { ...(await start(example('media-server'), { native, init: { origins }, host: { requestOrigin } })), kept, secrets };
+  return { ...(await start(testPlugin('media-server'), { native, init: { origins }, host: { requestOrigin } })), kept, secrets };
 }
 async function signedIn(options) {
   const p = await atHome({ kept: { address: JSON.stringify(HOME) }, ...options });
@@ -259,7 +259,7 @@ test('the archive: a list that was asked for before a film was kept does not und
   const old = held();
   let lists = 0;
   await serving(archive, ARCHIVE);
-  const p = await start(example('public-archive'), { host: { toast: async () => true } });
+  const p = await start(testPlugin('public-archive'), { host: { toast: async () => true } });
   const meet = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     // As the isolate's cookies do.
@@ -305,7 +305,7 @@ test('a request the mock server fails on is answered, and the server goes on', a
 test('the archive: a film that was kept shows it, though the list did not come after', async () => {
   let lists = 0;
   await serving(archive, ARCHIVE);
-  const p = await start(example('public-archive'), { host: { toast: async () => true } });
+  const p = await start(testPlugin('public-archive'), { host: { toast: async () => true } });
   const meet = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     if (new URL(url).pathname === '/list' && lists++) return new Response('', { status: 503 });

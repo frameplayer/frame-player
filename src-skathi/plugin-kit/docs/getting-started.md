@@ -75,7 +75,9 @@ The manifest above and this component are built by `test/guide.test.mjs`. Every 
 permissions and the locale files: [The manifest](manifest.md).
 
 A film played this way stands in the viewer's history, and is played again from there only by `open` of `src/plugin.ts`
-([The API](api.md)): `examples/public-archive` has the two side by side.
+([The API](api.md)). In a whole plugin:
+[`src/state/playing.ts`](https://github.com/frameplayer/frameplayer-plugin-jellyfin/blob/main/src/state/playing.ts) of
+Jellyfin Client.
 
 ## Running it in the player
 
@@ -106,22 +108,12 @@ bun run check
 
 (`fp-plugin check`, which is svelte-check as the kit has it, told that `<fp-spinner />` is not an HTML tag left open.)
 
-## The examples
+## A whole plugin to read
 
-The kit has two whole plugins, each with a pretend server to run it against. From the root of the player's
-repository:
-
-```bash
-cd src-skathi/plugin-kit
-bun install
-bun examples/media-server/server.mjs      # a pretend server on 127.0.0.1:47811, name and password "guest"
-bun bin/fp-plugin.mjs build examples/media-server
-bun examples/public-archive/server.mjs    # 127.0.0.1:47812
-bun bin/fp-plugin.mjs build --dev examples/public-archive
-```
-
-Then point the player at `examples/<name>/dist/plugin` (Settings, Plugins), or run `bun bin/fp-plugin.mjs dev
-examples/<name>` with developer mode on.
+[Jellyfin Client](https://github.com/frameplayer/frameplayer-plugin-jellyfin) is our own plugin, for the viewer's own
+Jellyfin server, and its source is open (MIT). It has what a plugin of some size comes to: a sign-in with the token in
+the system's keychain, pages with a way back, search, settings, series and the queue, what is told to the server about
+playback, three languages, and tests against a pretend server.
 
 ## Where to go next
 
@@ -132,3 +124,4 @@ examples/<name>` with developer mode on.
 - [What of Svelte works](svelte.md), and what the build refuses.
 - [Publishing](publishing.md): the package, install links and the catalog.
 - [For an agent](../AGENTS.md): what an AI agent may and may not do on an author's behalf.
+- [Working on the kit](contributing.md), for a change to the kit itself.
