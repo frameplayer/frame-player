@@ -1,6 +1,6 @@
 <script lang="ts">
-  /// Settings → Appearance: the linked choices of the look (the same cards the
-  /// setup shows), when the bars and the cursor go, the seekbar's look, the
+  /// Settings → Appearance: the linked choices of the look (the same the
+  /// setup shows) under one picture of them, when the bars and the cursor go, the seekbar's look, the
   /// type, and the home screen.
   import LookChoices from '$lib/components/LookChoices.svelte';
   import HomeLayoutCards from '$lib/components/settings/HomeLayoutCards.svelte';
@@ -48,9 +48,7 @@
 {#if appearance.caps.panel}
   <div class="set-group">{t('sec.look')}</div>
   <div class="set-panel">
-    <div class="look-in">
-      <LookChoices />
-    </div>
+    <LookChoices />
     <div class="settings-foot set-note lines">{t('look.hint')}</div>
     <div class="settings-foot set-note lines">{t('set.preview_place_hint')}</div>
     <!-- The glass bar's own, so only under it. Not in onboarding. -->
@@ -220,9 +218,3 @@
     />
   {/if}
 </div>
-
-<style>
-  .look-in {
-    padding: 10px;
-  }
-</style>

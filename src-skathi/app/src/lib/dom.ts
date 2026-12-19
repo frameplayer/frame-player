@@ -123,6 +123,16 @@ export function borderHeight(set: (px: number) => void): Attachment<HTMLElement>
   };
 }
 
+/// `bind:clientWidth` without its read, the same way, for a box without a border.
+export function borderWidth(set: (px: number) => void): Attachment<HTMLElement> {
+  return (el) => {
+    set(el.offsetWidth);
+    const observer = new ResizeObserver((entries) => set(Math.round(observedSize(entries[entries.length - 1]).width)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  };
+}
+
 /// What Skathi paints in a system window of its own while it stays a part of this page's tree: the
 /// settings' window (`SkWindow`'s root, `SettingsHost`) and a level of the context menu in its own
 /// window (`.popmenu`, `PopupContextMenu`).

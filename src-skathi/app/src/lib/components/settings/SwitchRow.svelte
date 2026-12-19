@@ -10,14 +10,15 @@
     on: boolean;
     disabled?: boolean;
     muted?: boolean;
+    aside?: Snippet;
     more?: Snippet;
     onclick: () => void;
   }
 
-  let { id, hint, on, disabled = false, muted = false, more, onclick }: Props = $props();
+  let { id, hint, on, disabled = false, muted = false, aside, more, onclick }: Props = $props();
 </script>
 
-<SettingRow {id} {hint} {muted} {more}>
+<SettingRow {id} {hint} {muted} {aside} {more}>
   <button class="switch" class:on role="switch" aria-checked={on} aria-label={t(id)} {disabled} {onclick}>
     <span class="switch-knob"></span>
   </button>
