@@ -94,10 +94,10 @@ const find = (id: string) => disk.find((r) => r.manifest.id === id) as PluginRec
 const host: PluginHost = {
   list: async () => structuredClone(disk),
   inspect: async () => ({ manifest: next.manifest, locales: next.locales, hash: next.hash }),
-  install: async (_, hash, choice) => {
+  install: async (_, hash, choice, _incumbent, on) => {
     if (hash !== next.hash) throw new Error('not the package that was looked at');
     const old = find(ID);
-    disk = disk.filter((r) => r !== old).concat(withSheet({ ...next, on: !!old?.on && !old.dev, approved: true, origins: old?.origins ?? [] }, choice));
+    disk = disk.filter((r) => r !== old).concat(withSheet({ ...next, on: old ? old.on && !old.dev : on, approved: true, origins: old?.origins ?? [] }, choice));
     return structuredClone(find(ID));
   },
   // As the host's: an approval and the sheet's switches are one change.
@@ -133,10 +133,10 @@ const host: PluginHost = {
     category: 'own-server', hosts: ['media.example.org'], userHosts: true, avatar: { mime: 'image/webp', data: 'UklGRg==' },
   }),
   // As the host's: a ticket is taken by the installation whatever comes of it, and installs once.
-  installFetched: async (ticket, hash, choice) => {
+  installFetched: async (ticket, hash, choice, on) => {
     if (ticket !== issued) throw new Error('plugin-failure:{"kind":"gone"}');
     issued = null;
-    return host.install('', hash, choice, '');
+    return host.install('', hash, choice, '', on);
   },
   forgetFetched: async (ticket) => {
     if (ticket === issued) issued = null;
@@ -577,15 +577,16 @@ describe('installing', () => {
 
   it('switches a new plugin on only when the answer said so, and never an update', async () => {
     const set = vi.spyOn(host, 'setEnabled');
+    const install = vi.spyOn(host, 'install');
     disk = [];
     await refreshPlugins();
     const work = installPluginFromFile();
     await settle();
     answerPluginAsk(true, {}, true);
     await work;
-    expect(set).toHaveBeenCalledWith(ID, true, 'h2', {});
+    // In the installation's own change: a second one could meet another player's plugin under the id.
+    expect(install.mock.lastCall?.[4]).toBe(true);
     expect(pluginById(ID)).toMatchObject({ on: true, approved: true, hash: 'h2' });
-    set.mockClear();
     // The sheet of an update has no such answer; one that came all the same changes no switch.
     disk = [record({ on: false })];
     await refreshPlugins();
@@ -593,22 +594,11 @@ describe('installing', () => {
     await settle();
     answerPluginAsk(true, {}, true);
     await again;
+    expect(install.mock.lastCall?.[4]).toBe(false);
     expect(set).not.toHaveBeenCalled();
     expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
     set.mockRestore();
-  });
-
-  it('says a new plugin is installed and off when it could not be switched on', async () => {
-    disk = [];
-    await refreshPlugins();
-    const set = vi.spyOn(host, 'setEnabled').mockRejectedValueOnce(new Error('plugin-failure:{"kind":"locked"}'));
-    const work = installPluginFromFile();
-    await settle();
-    answerPluginAsk(true, {}, true);
-    await work;
-    expect(plugins.error).toBe(t('plugin.installed_not_on', { name: next.manifest.name }));
-    expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
-    set.mockRestore();
+    install.mockRestore();
   });
 
   it('gives what the sheet’s switches gave with the approval itself, before anything of it runs', async () => {
@@ -845,7 +835,7 @@ describe('a plugin link', () => {
     expect(plugins.ask?.kind).toBe('install');
     answerPluginAsk(true, { toast: false });
     await work;
-    expect(installed).toHaveBeenCalledWith('t-link', 'h2', { toast: false });
+    expect(installed).toHaveBeenCalledWith('t-link', 'h2', { toast: false }, false);
     expect(find(ID)).toMatchObject({ approved: true, on: false, refused: ['toast'] });
     expect(pluginById(ID)?.refused).toEqual(['toast']);
     expect(told).not.toHaveBeenCalled();

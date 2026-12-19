@@ -38,7 +38,7 @@ import type { Launch, Session } from './session';
 import { noteGone, parsePluginRef, pluginsCameLate, refOf, setActivePlugins } from './sources';
 import { PERMISSIONS, type Level, type Locales, type Manifest, type Permission, type PluginInspection, type PluginRecord } from './types';
 import { LIMITS } from './ui/schema';
-import { pluginName, stringsOf } from './words';
+import { stringsOf } from './words';
 
 /**
  * Where a package being installed was downloaded from, for the sheet's badge: the catalog only when the
@@ -417,7 +417,7 @@ interface Offered {
   inspection: PluginInspection;
   downloaded?: Downloaded;
   /** By the hash shown, with the sheet's switches (`choice`) saved in the same change as the approval. */
-  install(hash: string, choice: Choice): Promise<unknown>;
+  install(hash: string, choice: Choice, on: boolean): Promise<unknown>;
   /** The viewer said no. */
   drop?(): Promise<void>;
 }
@@ -427,7 +427,7 @@ export function installPlugin(path: string): Promise<Installed> {
   return installOffered(async (host) => {
     const inspection = readInspection(await host.inspect(path));
     // Over the record the sheet shows: another player on the same data folder may change it meanwhile.
-    return { inspection, install: (hash, choice) => host.install(path, hash, choice, inspection.incumbent ?? '') };
+    return { inspection, install: (hash, choice, on) => host.install(path, hash, choice, inspection.incumbent ?? '', on) };
   });
 }
 
@@ -482,7 +482,7 @@ export async function installFromLink(link: PluginLink, card: PluginCard | null 
           ? { from: { category: card.category, avatar: card.avatar } }
           : {}),
       },
-      install: (hash, choice) => host.installFetched(fetched.ticket, hash, choice),
+      install: (hash, choice, on) => host.installFetched(fetched.ticket, hash, choice, on),
       drop: () => host.forgetFetched(fetched.ticket),
     };
   });
@@ -513,11 +513,11 @@ async function installOffered(offer: (host: PluginHost) => Promise<Offered>): Pr
         ended = 'declined';
         return;
       }
-      const { choice } = consent;
+      const { choice, on } = consent;
       const id = inspection.manifest.id;
       // The record the sheet showed as replaced, from the host's reading the installation is held to
       // (`incumbent`) — never the list's copy, which another player may have changed since: none is a
-      // new plugin, which stays off unless the answer was to switch it on too.
+      // new plugin, which stays off unless the answer was to switch it on too (the host's, in the installation's own change).
       const was = inspection.installed;
       const held = manager.held(id);
       // The files that ran until now are not the ones that will: the old code is gone before they change.
@@ -529,19 +529,17 @@ async function installOffered(offer: (host: PluginHost) => Promise<Offered>): Pr
         handed = true;
         // The sheet's switches are saved with the approval, in the same change, whichever way the package
         // came: the new files never hold what the sheet withheld.
-        let installed = readRecord(await settled(offered.install(inspection.hash, choice)));
+        let installed = readRecord(await settled(offered.install(inspection.hash, choice, on && !was)));
         // The switch is kept by the host, but for a file in the place of a developer's folder that was on,
-        // which the sheet said it replaces, and for a new plugin, whose sheet asks: no other disagreement
-        // is a yes to switching anything on.
-        const back = was?.on && was.dev && !downloaded;
-        if ((back || (!was && consent.on)) && !installed.on) {
+        // which the sheet said it replaces: no other disagreement is a yes to switching anything on.
+        if (was?.on && was.dev && !downloaded && !installed.on) {
           try {
             installed = readRecord(await settled(host.setEnabled(id, true, inspection.hash, {})));
           } catch {
             // The installation stands, off: the switch's own failure ("nothing was changed") would say
             // otherwise. The list was read again by `settled`.
             ended = 'installed';
-            throw new Error(back ? t('plugin.installed_left_off', { id }) : t('plugin.installed_not_on', { name: pluginName(installed, locale()) }));
+            throw new Error(t('plugin.installed_left_off', { id }));
           }
         }
         put(installed);

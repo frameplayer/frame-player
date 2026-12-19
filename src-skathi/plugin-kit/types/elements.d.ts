@@ -108,7 +108,7 @@ export interface FpElements {
     busy?: boolean | null;
     /** Sends the form it stands in. */
     submit?: boolean | null;
-    /** How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0. (0 to 1.) */
+    /** How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0, or on a button of an icon alone. (0 to 1.) */
     progress?: number | null;
     /** It was pressed, by the pointer or the keyboard. */
     onpress?: Handler | null;

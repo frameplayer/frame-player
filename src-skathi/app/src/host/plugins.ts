@@ -85,9 +85,9 @@ function ask<T>(name: string, run: (host: Module) => Promise<T>): Promise<T> {
 export const listPlugins = (): Promise<PluginInfo[]> => (plugins ? ask('list', (h) => h.list()) : Promise.resolve([]));
 /** A package looked at, for the consent sheet: nothing is installed. */
 export const inspectPlugin = (path: string): Promise<PluginInspection> => ask('inspect', (h) => h.inspect(path));
-/** Installs the package whose sheet the viewer confirmed (`hash`), with what its switches `give` and `refuse`. A new one is off. */
-export const installPlugin = (path: string, hash: string, incumbent: string, give: PluginPermission[], refuse: PluginPermission[]): Promise<PluginInfo> =>
-  ask('install', (h) => h.install(path, hash, incumbent, give, refuse));
+/** Installs the package whose sheet the viewer confirmed (`hash`), with what its switches `give` and `refuse`. A new one is off unless `on`. */
+export const installPlugin = (path: string, hash: string, incumbent: string, give: PluginPermission[], refuse: PluginPermission[], on: boolean): Promise<PluginInfo> =>
+  ask('install', (h) => h.install(path, hash, incumbent, give, refuse, on));
 /** A link's package, downloaded after the viewer's press and checked against the link's hash; nothing is installed. */
 export const fetchPluginLink = (url: string, hash: string): Promise<PluginFetched> => started('fetchLink', (h, job) => h.fetchLink(job, url, hash));
 /** The same for an entry of the signed catalog index: its address, size and hash are the index's, and still the release shown (`hash`, `package`). */
@@ -95,9 +95,9 @@ export const fetchCatalogPlugin = (id: string, hash: string, package_: string): 
   started('fetchCatalog', (h, job) => h.fetchCatalog(job, id, hash, package_));
 /** What the signed catalog index says of a plugin, for a catalog link's first question; nothing is downloaded but from the site. */
 export const catalogCard = (id: string): Promise<unknown> => started('catalogCard', (h, job) => h.catalogCard(job, id));
-/** Installs the download whose sheet the viewer confirmed (`hash`), with what its switches `give` and `refuse`. A new one is off. */
-export const installFetchedPlugin = (ticket: string, hash: string, give: PluginPermission[], refuse: PluginPermission[]): Promise<PluginInfo> =>
-  ask('installFetched', (h) => h.installFetched(ticket, hash, give, refuse));
+/** Installs the download whose sheet the viewer confirmed (`hash`), with what its switches `give` and `refuse`. A new one is off unless `on`. */
+export const installFetchedPlugin = (ticket: string, hash: string, give: PluginPermission[], refuse: PluginPermission[], on: boolean): Promise<PluginInfo> =>
+  ask('installFetched', (h) => h.installFetched(ticket, hash, give, refuse, on));
 export const forgetFetchedPlugin = (ticket: string): Promise<void> => ask('forgetFetched', (h) => h.forgetFetched(ticket));
 /** Developer mode: what `fp-plugin dev` registered, read again while the switch is on (`dev-mode.svelte.ts`). */
 export const pluginDevLinks = (): Promise<PluginDevLink[]> => ask('devLinks', (h) => h.devLinks());

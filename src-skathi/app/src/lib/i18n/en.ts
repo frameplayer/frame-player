@@ -1886,7 +1886,6 @@ export const en = {
   'plugin.fail_locked': 'Another running copy of {app} is changing plugins right now. Nothing was changed: try again in a moment.',
   'plugin.fail_unwritable': '{app} cannot write to its plugins folder, so nothing was changed. Trying again will not help until the folder can be written to; the log says why.',
   'plugin.installed_left_off': '{id} was installed in the place of the developer’s folder, but it could not be switched back on, so it is off. Switch it on in the list.',
-  'plugin.installed_not_on': '“{name}” is installed, but it could not be switched on. Switch it on in the list of plugins.',
   'plugin.fail_gone': 'The download is no longer there. Open the link again.',
   'plugin.fail_other': 'The plugin could not be downloaded.',
   'plugin.in_catalog': 'In the {app} catalog: a person reviewed this version.',

@@ -52,6 +52,10 @@
   /// A backdrop that failed to load leaves the shade alone, over the sheet.
   let backdropFailed = $state<string | null>(null);
 
+  /// The least of a button its watched part takes, in per cent: about the round end of a resume button. A share and
+  /// not `max(18px, …)`, whose per cent Skathi does not count in a background's size (0.13): it filled the button whole.
+  const LEAST_WATCHED = 10;
+
   function press() {
     surface.fire(node, 'press');
     if (node.props.submit === true) surface.submit(node);
@@ -111,7 +115,7 @@
     class:round={round && words !== ''}
     class:leads={words !== '' && (p.busy || icon !== null || !!p.glyph)}
     class:pwatched={words !== '' && !!p.progress}
-    style={words && p.progress ? `--watched: ${100 * p.progress}%` : undefined}
+    style={words && p.progress ? `--watched: ${Math.max(LEAST_WATCHED, 100 * p.progress)}%` : undefined}
     disabled={p.disabled || p.busy}
     aria-busy={p.busy}
     aria-label={p.label || undefined}
@@ -607,7 +611,7 @@
 
   /* A button that goes on with something fills with how much of it was watched: the whole in a dimmer tone,
      the watched part over it, cut by the button's own shape. A background and not an element, which would have
-     to stand under the words. A little still shows: never narrower than the round end. Three classes and more,
+     to stand under the words. A little still shows (`LEAST_WATCHED`). Three classes and more,
      to outweigh each kind's own rest, hover and press. */
   .pbutton.pwatched.pwatched.pwatched {
     --dim: rgba(255, 255, 255, 0.07);
@@ -616,7 +620,14 @@
     background-image: linear-gradient(var(--seen), var(--seen));
     background-position: left center;
     background-repeat: no-repeat;
-    background-size: max(18px, var(--watched)) 100%;
+    background-size: var(--watched) 100%;
+  }
+
+  /* Their words are the fainter ones. */
+  .pbutton.pwatched.pwatched.pwatched:global(.btn-quiet),
+  .pbutton.pwatched.pwatched.pwatched:global(.btn-danger) {
+    --dim: rgba(255, 255, 255, 0.04);
+    --seen: rgba(255, 255, 255, 0.1);
   }
 
   /* Off or busy, it is the plain pair: its words are the faint ones then, unreadable on an accent. */

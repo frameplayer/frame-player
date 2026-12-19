@@ -204,7 +204,7 @@ export const SCHEMA = {
       disabled: { type: 'bool', doc: 'Cannot be pressed.' },
       busy: { type: 'bool', doc: 'What it started is running: a spinner, and no second press.' },
       submit: { type: 'bool', doc: 'Sends the form it stands in.' },
-      progress: { type: 'number', min: 0, max: 1, doc: 'How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0.' },
+      progress: { type: 'number', min: 0, max: 1, doc: 'How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0, or on a button of an icon alone.' },
     },
     events: { press: PRESS },
     children: 'text',

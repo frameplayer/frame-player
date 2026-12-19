@@ -535,7 +535,8 @@ impl Store {
     /// Installs the package at `path`, which must still be the one the viewer was shown (`hash`,
     /// from [`Store::inspect`]), over the record the sheet showed (`incumbent`, from the same
     /// inspection: [`failure::Kind::Changed`] if it is another now). Installing is approving: the sheet they confirmed named its hosts
-    /// and its permissions. A new plugin is installed switched off; an update keeps the switch, the
+    /// and its permissions. A new plugin is installed switched off unless the sheet's answer was to switch it on
+    /// too (`choice.on`), in the same change, so nothing put under the id since is ever switched on by it; an update keeps the switch, the
     /// level, the store and the granted addresses; the sheet's switches of optional permissions
     /// (`choice`) are saved with the approval. It takes the place of one in developer mode.
     pub fn install(&self, path: &Path, hash: &str, incumbent: &str, choice: &Choice) -> Result<Info, String> {
@@ -574,9 +575,10 @@ impl Store {
             not_older(self.installed(id, s)?.as_ref(), &package)?;
             self.make_room(id, s)?;
             package.write_to(&dir)?;
+            let new = !s.plugins.contains_key(id);
             s.approve(&package.manifest, hash, choice);
             let record = s.plugins.entry(id.clone()).or_default();
-            record.enabled &= record.dev().is_none();
+            record.enabled = if new { choice.on } else { record.enabled && record.dev().is_none() };
             record.source = Some(source);
             Ok(record.clone())
         })?;
@@ -1337,17 +1339,37 @@ mod tests {
         // Changed files are asked about again; the sheet takes the permission back, and the switch is saved with it.
         std::fs::write(store.root.join(id).join("main.js"), "2").unwrap();
         let hash = store.list().unwrap()[0].hash.clone();
-        let refuse = Choice { give: vec![], refuse: vec![Permission::Secrets] };
+        let refuse = Choice { give: vec![], refuse: vec![Permission::Secrets], on: false };
         let on = store.set_enabled(id, true, &hash, &refuse).unwrap();
         assert!(on.enabled && on.approved && on.permissions.iter().any(|p| p.ask.name == Permission::Secrets && !p.granted));
         assert!(store.secret_set(id, "token", "x").is_err());
         // An update's sheet likewise, in the one call that approves it.
         let v2 = package_file(&dir, "v2.fpplugin", &manifest(id, "[]", false, permissions), "3");
         let seen = store.inspect(&v2).unwrap().plugin.hash;
-        let info = store.install_now(&v2, &seen, &Choice { give: vec![Permission::Secrets], refuse: vec![] }).unwrap();
+        let info = store.install_now(&v2, &seen, &Choice { give: vec![Permission::Secrets], refuse: vec![], on: false }).unwrap();
         assert!(info.permissions.iter().all(|p| p.granted));
         let info = store.install_now(&v2, &seen, &refuse).unwrap();
         assert!(info.enabled && !info.permissions.iter().all(|p| p.granted));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_new_plugin_is_on_only_by_the_sheets_answer_and_an_update_keeps_its_switch() {
+        let (store, dir) = store("switched");
+        let id = "org.example.switched";
+        let on = Choice { on: true, ..Choice::default() };
+        let v1 = package_file(&dir, "v1.fpplugin", &manifest(id, "[]", false, ALL), "1");
+        let seen = store.inspect(&v1).unwrap().plugin.hash;
+        // Left off, and an update's yes does not switch it on, whatever came with it.
+        assert!(!store.install_now(&v1, &seen, &Choice::default()).unwrap().enabled);
+        let v2 = package_file(&dir, "v2.fpplugin", &manifest(id, "[]", false, ALL), "2");
+        let newer = store.inspect(&v2).unwrap().plugin.hash;
+        assert!(!store.install_now(&v2, &newer, &on).unwrap().enabled);
+        store.remove(id).unwrap();
+        // "Install and switch on": saved with the installation.
+        let info = store.install_now(&v1, &seen, &on).unwrap();
+        assert!(info.enabled && info.approved && store.list().unwrap()[0].enabled);
+        assert!(store.install_now(&v2, &newer, &Choice::default()).unwrap().enabled);
         let _ = std::fs::remove_dir_all(dir);
     }
 
