@@ -32,8 +32,9 @@ export const LIMITS = {
 
 /** The player's line icons a plugin may name. */
 export const ICONS = [
-  'audio', 'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'heart', 'info', 'link', 'list',
-  'next', 'people', 'pin', 'play', 'plus', 'refresh', 'repeat', 'search', 'star', 'subs', 'trash', 'tv', 'warn',
+  'audio', 'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'heart', 'info', 'link',
+  'list', 'next', 'people', 'pin', 'play', 'plus', 'refresh', 'repeat', 'rotten', 'search', 'star', 'start', 'subs',
+  'tomato', 'trash', 'tv', 'warn',
 ] as const;
 
 export type Icon = (typeof ICONS)[number];
@@ -204,6 +205,8 @@ export const SCHEMA = {
       disabled: { type: 'bool', doc: 'Cannot be pressed.' },
       busy: { type: 'bool', doc: 'What it started is running: a spinner, and no second press.' },
       submit: { type: 'bool', doc: 'Sends the form it stands in.' },
+      tip: { type: 'string', max: 120, line: true, doc: 'A few words shown under the pointer: what a button with words leaves unsaid (how much is left of what it resumes). A button with an icon alone shows its `label` there unless this says otherwise.' },
+      size: { type: 'enum', of: ['m', 'l'], doc: '`l`: an icon alone drawn large (22 px in a 36 px box, as tall as the buttons with words beside it) and with no plate under it, for the one icon of a row of them; with `kind="primary"` it is round and filled as what is left of a resume button beside it (starting over, beside going on). `m` unless said.' },
       progress: { type: 'number', min: 0, max: 1, doc: 'How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0, or on a button of an icon alone.' },
     },
     events: { press: PRESS },

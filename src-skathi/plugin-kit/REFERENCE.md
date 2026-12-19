@@ -66,6 +66,8 @@ A button. Its text is what stands inside it. Inside it: text.
 | `disabled` | `boolean` | Cannot be pressed. |
 | `busy` | `boolean` | What it started is running: a spinner, and no second press. |
 | `submit` | `boolean` | Sends the form it stands in. |
+| `tip` | `string` | A few words shown under the pointer: what a button with words leaves unsaid (how much is left of what it resumes). A button with an icon alone shows its `label` there unless this says otherwise. One line, up to 120 characters. |
+| `size` | `'m' \| 'l'` | `l`: an icon alone drawn large (22 px in a 36 px box, as tall as the buttons with words beside it) and with no plate under it, for the one icon of a row of them; with `kind="primary"` it is round and filled as what is left of a resume button beside it (starting over, beside going on). `m` unless said. |
 | `progress` | `number` | How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0, or on a button of an icon alone. 0 to 1. |
 
 - `onpress`: It was pressed, by the pointer or the keyboard.
@@ -287,7 +289,7 @@ A state instead of content: nothing found, not connected, an error. Its children
 
 ## Icons
 
-`audio`, `back`, `check`, `clock`, `cross`, `external`, `film`, `folder`, `gear`, `grid`, `heart`, `info`, `link`, `list`, `next`, `people`, `pin`, `play`, `plus`, `refresh`, `repeat`, `search`, `star`, `subs`, `trash`, `tv`, `warn`.
+`audio`, `back`, `check`, `clock`, `cross`, `external`, `film`, `folder`, `gear`, `grid`, `heart`, `info`, `link`, `list`, `next`, `people`, `pin`, `play`, `plus`, `refresh`, `repeat`, `rotten`, `search`, `star`, `start`, `subs`, `tomato`, `trash`, `tv`, `warn`.
 
 Each is drawn in the colour of the text beside it. `star` is filled, and yellow in a `Mark` that has no `tone`; as an
 action `star` and `heart` are outlined, and filled when `on`. Emoji in a text are drawn in one colour, the text’s, so a

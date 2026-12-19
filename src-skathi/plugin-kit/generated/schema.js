@@ -170,9 +170,12 @@ export const SCHEMA = {
      "plus",
      "refresh",
      "repeat",
+     "rotten",
      "search",
      "star",
+     "start",
      "subs",
+     "tomato",
      "trash",
      "tv",
      "warn"
@@ -199,6 +202,20 @@ export const SCHEMA = {
    "submit": {
     "type": "bool",
     "doc": "Sends the form it stands in."
+   },
+   "tip": {
+    "type": "string",
+    "max": 120,
+    "line": true,
+    "doc": "A few words shown under the pointer: what a button with words leaves unsaid (how much is left of what it resumes). A button with an icon alone shows its `label` there unless this says otherwise."
+   },
+   "size": {
+    "type": "enum",
+    "of": [
+     "m",
+     "l"
+    ],
+    "doc": "`l`: an icon alone drawn large (22 px in a 36 px box, as tall as the buttons with words beside it) and with no plate under it, for the one icon of a row of them; with `kind=\"primary\"` it is round and filled as what is left of a resume button beside it (starting over, beside going on). `m` unless said."
    },
    "progress": {
     "type": "number",
@@ -364,9 +381,12 @@ export const SCHEMA = {
      "plus",
      "refresh",
      "repeat",
+     "rotten",
      "search",
      "star",
+     "start",
      "subs",
+     "tomato",
      "trash",
      "tv",
      "warn"
@@ -920,9 +940,12 @@ export const SCHEMA = {
      "plus",
      "refresh",
      "repeat",
+     "rotten",
      "search",
      "star",
+     "start",
      "subs",
+     "tomato",
      "trash",
      "tv",
      "warn"
