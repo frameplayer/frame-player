@@ -1,0 +1,42 @@
+/**
+ * The opening, recap and credits that people marked for the file playing, out of the open databases on
+ * this machine (`skip-databases.svelte.ts` finds them, `src/skip_times.rs` keeps the copies).
+ *
+ * The last word and never the first: a file's chapters, a service's marks and the player's own search
+ * (`skip-detect.svelte.ts`) are all of *this* file, and a mark here was made on somebody else's. So the
+ * skip button asks here only where those have nothing, and an offer from here is never taken by itself
+ * (`keepsItsButton`, endscreen.svelte.ts).
+ *
+ * State alone, in a module of its own: the button reads it, and what finds it needs the covers and the
+ * history, which read the button's own searches.
+ */
+
+export interface ListedSpan {
+  start: number;
+  end: number;
+}
+
+export type ListedSegment = 'intro' | 'recap' | 'credits';
+
+export interface ListedMarks {
+  intro: ListedSpan | null;
+  recap: ListedSpan | null;
+  credits: ListedSpan | null;
+}
+
+class Listed {
+  /// What was found, and the source it was found for, as mpv holds it.
+  marks = $state.raw<(ListedMarks & { path: string }) | null>(null);
+}
+
+const listed = new Listed();
+
+export function setListed(path: string, marks: ListedMarks | null): void {
+  listed.marks = marks && (marks.intro || marks.recap || marks.credits) ? { path, ...marks } : null;
+}
+
+/** What people marked for this source, if it is the one that was looked up. */
+export function listedOf(path: string | null, segment: ListedSegment): ListedSpan | null {
+  const marks = listed.marks;
+  return marks && path && marks.path === path ? marks[segment] : null;
+}

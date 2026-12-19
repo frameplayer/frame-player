@@ -105,6 +105,7 @@
   import {
     initTracks,
   } from '$lib/tracks.svelte';
+  import { initSkipDatabases } from '$lib/skip-databases.svelte';
   import { initSkipDetect } from '$lib/skip-detect.svelte';
   import {
     onCastScreenClick,
@@ -285,6 +286,7 @@
   // The next file of a queue, offered in "continue watching" once the one before it is finished.
   initUpNext();
   initSkipDetect();
+  initSkipDatabases();
   initAudioScreen();
   // Keeps the window shell told what is over the video.
   initOverlays();

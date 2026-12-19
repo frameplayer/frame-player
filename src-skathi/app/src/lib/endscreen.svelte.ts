@@ -29,7 +29,9 @@ import { frameStep } from './frame-step.svelte';
 import { t } from './i18n.svelte';
 import { osd, showOsd } from './osd.svelte';
 import { creditsOf, introOf, serviceMarked, type FoundSpan } from './skip-detect.svelte';
+import { listedOf } from './skip-listed.svelte';
 import { skipLog } from './skip-log';
+import { startsWellBefore } from './skip-asked';
 import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelte';
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
 import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbour, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
@@ -60,15 +62,38 @@ const SKIP_FADE = 0.6;
 /// index of their own. -1 is "none used".
 const FOUND_INTRO = -2;
 const FOUND_CREDITS = -3;
+/// A recap other viewers marked: nothing here searches for one.
+const FOUND_RECAP = -4;
+
+/// The opening and the credits offered without a chapter: what the player found in this file, else what
+/// other viewers marked for it (`skip-listed.svelte.ts`). `listed` says which of the two it is.
+function openingOf(path: string | null): (FoundSpan & { listed?: true }) | null {
+  return introOf(path) ?? listedSpan(path, 'intro');
+}
+
+function closingOf(path: string | null): (FoundSpan & { listed?: true }) | null {
+  const own = creditsOf(path);
+  const marked = serviceMarked(path) ? null : listedSpan(path, 'credits');
+  return own && marked && !startsWellBefore(marked, own) ? own : (marked ?? own);
+}
+
+function listedSpan(path: string | null, segment: 'intro' | 'recap' | 'credits'): (FoundSpan & { listed: true }) | null {
+  const span = listedOf(path, segment);
+  return span && path ? { path, ...span, listed: true } : null;
+}
 
 /// Is the position still inside what the skip button was last used on?
 function insideSkipped(pos: number): boolean {
   if (endOfFile.skipUsed === FOUND_INTRO) {
-    const found = introOf(player.filePath);
+    const found = openingOf(player.filePath);
+    return !!found && pos >= found.start && pos < found.end;
+  }
+  if (endOfFile.skipUsed === FOUND_RECAP) {
+    const found = listedSpan(player.filePath, 'recap');
     return !!found && pos >= found.start && pos < found.end;
   }
   if (endOfFile.skipUsed === FOUND_CREDITS) {
-    const found = creditsOf(player.filePath);
+    const found = closingOf(player.filePath);
     return !!found && pos >= found.start && (creditsReachEnd(found.end) || pos < found.end);
   }
   return chapterAt(pos)?.index === endOfFile.skipUsed;
@@ -88,6 +113,8 @@ interface SkipHint {
   chapter: Chapter | null;
   to: number | null;
   entry: PlaylistEntry | null;
+  /// Marked by other viewers rather than found in this file or named by it.
+  listed?: true;
   left: number;
   fade: number;
 }
@@ -126,14 +153,24 @@ function shownWithNext(shown: number, now: number): number {
   return late !== null && now >= late ? Math.max(shown, late) : shown;
 }
 
-/// The offer over an opening found by its sound (`skip-detect.svelte.ts`), for a file
-/// without chapters: the same window and the same fade as a chapter's.
+/// The offer over an opening found by its sound (`skip-detect.svelte.ts`) or marked by other viewers,
+/// for a file without chapters: the same window and the same fade as a chapter's.
 function foundIntroHint(now: number, used: number): SkipHint | null {
-  const found = introOf(player.filePath);
-  if (!found || used === FOUND_INTRO || now >= found.end) return null;
-  const window = offerWindow(FOUND_INTRO, shownFrom(found, now), found.end, now);
+  const found = openingOf(player.filePath);
+  return found && used !== FOUND_INTRO ? insideHint('intro', FOUND_INTRO, found, now) : null;
+}
+
+function listedRecapHint(now: number, used: number): SkipHint | null {
+  const found = listedSpan(player.filePath, 'recap');
+  return found && used !== FOUND_RECAP ? insideHint('recap', FOUND_RECAP, found, now) : null;
+}
+
+/// An offer that leads to the end of what it skips, in the same file.
+function insideHint(kind: SkipKind, from: number, found: FoundSpan & { listed?: true }, now: number): SkipHint | null {
+  if (now >= found.end) return null;
+  const window = offerWindow(from, shownFrom(found, now), found.end, now);
   if (!window) return null;
-  return { kind: 'intro', from: FOUND_INTRO, start: found.start, end: found.end, chapter: null, to: found.end, entry: null, ...window };
+  return { kind, from, start: found.start, end: found.end, chapter: null, to: found.end, entry: null, listed: found.listed, ...window };
 }
 
 /// Found credits this close to the end of the file run to it: the host and mpv
@@ -145,12 +182,12 @@ function creditsReachEnd(end: number): boolean {
 }
 
 /// The offer over closing credits found by their song or the picture
-/// (`skip-detect.svelte.ts`): the next entry, as a last chapter of credits
+/// (`skip-detect.svelte.ts`), or marked by other viewers: the next entry, as a last chapter of credits
 /// offers. Without a different file next there is nothing to propose — the end
 /// screen comes on its own. Credits with a scene after them are skipped to that
 /// scene instead, as an opening is.
 function foundCreditsHint(now: number, used: number): SkipHint | null {
-  const found = creditsOf(player.filePath);
+  const found = closingOf(player.filePath);
   if (!found || used === FOUND_CREDITS) return null;
   const toEnd = creditsReachEnd(found.end);
   const after = toEnd ? neighbour(1) : null;
@@ -160,7 +197,19 @@ function foundCreditsHint(now: number, used: number): SkipHint | null {
   const shown = toEnd ? shownWithNext(shownFrom(found, now), now) : shownFrom(found, now);
   const window = offerWindow(FOUND_CREDITS, shown, end, now);
   if (!window) return null;
-  return { kind: 'credits', from: FOUND_CREDITS, start: found.start, end, chapter: null, to: toEnd ? null : found.end, entry: after, ...window };
+  return { kind: 'credits', from: FOUND_CREDITS, start: found.start, end, chapter: null, to: toEnd ? null : found.end, entry: after, listed: found.listed, ...window };
+}
+
+/// What other viewers marked, for a file whose chapters name nothing of the kind: releases often name
+/// the credits' chapter and not the opening's. A kind the file does name is the file's to say.
+function listedBesideChapters(now: number, used: number): SkipHint | null {
+  const named = new Set(player.chapters.map(skipKind));
+  const path = player.filePath;
+  return (
+    (!named.has('recap') ? listedRecapHint(now, used) : null) ??
+    (!named.has('intro') && listedOf(path, 'intro') ? foundIntroHint(now, used) : null) ??
+    (!named.has('credits') && listedOf(path, 'credits') ? foundCreditsHint(now, used) : null)
+  );
 }
 
 class EndOfFile {
@@ -227,8 +276,12 @@ class EndOfFile {
     // opens the next entry before the television switches to it, so the two
     // can disagree for a moment: no offer from it then.
     if (!player.hasChapters || serviceMarked(player.filePath)) {
-      return playback.remote ? null : (foundIntroHint(now, this.skipUsed) ?? foundCreditsHint(now, this.skipUsed));
+      return playback.remote ? null : (listedRecapHint(now, this.skipUsed) ?? foundIntroHint(now, this.skipUsed) ?? foundCreditsHint(now, this.skipUsed));
     }
+    return this.chapterHint(now) ?? (playback.remote ? null : listedBesideChapters(now, this.skipUsed));
+  });
+
+  private chapterHint(now: number): SkipHint | null {
     // From the position rather than the `chapter` mirror: the mirror lags a
     // seek, and the elapsed time below has to be measured against the same
     // chapter the button would skip.
@@ -279,7 +332,7 @@ class EndOfFile {
       entry,
       ...window,
     };
-  });
+  }
 }
 
 export const endOfFile = new EndOfFile();
@@ -325,6 +378,8 @@ export function takeSkip(by = 'by the viewer') {
 /// a trailer, an ad) keeps its button.
 function keepsItsButton(hint: SkipHint): string | null {
   if (endOfFile.autoRefused.includes(hint.from)) return 'stopped earlier in this file';
+  // Made on somebody else's copy, and a wrong one takes a scene: the viewer decides.
+  if (hint.listed) return 'marked by other viewers';
   // A guest of a room the host drives does not move the room. And not with a
   // cast session at all, preparing included: local playback runs on while the
   // television gets ready, and the next episode opened under it would go to
@@ -343,7 +398,7 @@ function creditsWithoutNext(pos: number): boolean {
   const after = neighbour(1);
   if (after && after.path !== player.filePath && after.index !== player.playlistPos) return false;
   if (!player.hasChapters || serviceMarked(player.filePath)) {
-    const found = creditsOf(player.filePath);
+    const found = closingOf(player.filePath);
     return !!found && pos >= found.start && creditsReachEnd(found.end);
   }
   const here = chapterAt(pos);

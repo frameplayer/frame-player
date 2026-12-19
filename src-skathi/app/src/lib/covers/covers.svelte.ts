@@ -172,6 +172,47 @@ export function coverOfItem(item: Pick<RecentItem, 'id' | 'path' | 'dur'>): Cove
   return viewOf(subjectOfItem(item).scope);
 }
 
+/** Which title a file is, for what is looked up by its ids (`skip-databases.svelte.ts`). */
+export interface FileTitle {
+  kind: 'movie' | 'tv';
+  id: number;
+  title: string;
+  /// What the file's name says: its episode.
+  parsed: ParsedName | null;
+  /// The season of the release it came from, for a name without one.
+  season: number | null;
+  /// As `CoverEntry.imdb`: undefined until it is asked for (`imdbOf`).
+  imdb: string | null | undefined;
+}
+
+/** The title a file was found to be; null for one only offered as a question, not found, or not to be named. */
+export function titleOfFile(path: string, dur: number): FileTitle | null {
+  if (!coversOn()) return null;
+  const s = subjectOfItem({ id: sourceId(path), path, dur });
+  const view = viewOf(s.scope);
+  if (!view || view.ask || !view.entry.id) return null;
+  return { kind: view.kind, id: view.entry.id, title: view.title, parsed: s.parsed, season: s.origin?.season ?? null, imdb: view.entry.imdb };
+}
+
+/**
+ * The IMDb id of the title a file was found to be: kept with the cover, and asked of the metadata service
+ * by the title's own id for an entry from before it was kept. Null when there is none, or no answer.
+ */
+export async function imdbOf(path: string, dur: number): Promise<string | null> {
+  if (!coversOn()) return null;
+  const s = subjectOfItem({ id: sourceId(path), path, dur });
+  const entry = readCovers()[s.scope];
+  if (!entry?.id || !entry.kind || entry.state !== 'match') return null;
+  if (entry.imdb !== undefined) return entry.imdb;
+  const t = ticket();
+  if (!speakable(s) || (await torrentFolderExcluded(s)) || !(await ensureCatalogConfig()) || stale(s.scope, t)) return null;
+  const { kind, id } = entry;
+  const imdb = await details(s, kind, id, null).then((d) => d.imdb ?? null, () => undefined);
+  if (imdb === undefined) return null;
+  commit(s.scope, t, (now) => (now?.id === id && now.kind === kind ? { ...now, imdb } : (now ?? null)));
+  return imdb;
+}
+
 /** What was found for a torrent's card; null when nothing is to be shown. */
 export function coverOfTorrent(row: Pick<TorrentRow, 'info_hash'>): CoverView | null {
   if (!coversOn() || !row.info_hash) return null;
@@ -430,6 +471,7 @@ function matchEntry(d: CoverDetails | CoverItem, extra: Partial<CoverEntry>, old
     backdrop: d.backdrop ?? null,
     rejected: old?.rejected,
     seasons,
+    ...('imdb' in d && d.imdb !== undefined ? { imdb: d.imdb } : {}),
     ...extra,
   };
 }

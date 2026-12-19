@@ -135,6 +135,7 @@
   </SettingRow>
   <!-- Always here, whether or not the catalog and the covers are on: it is what the player uses. -->
   <div class="about-tmdb"><TmdbNote /></div>
+  <div class="about-databases">{t('skip.databases_notice')}</div>
 </div>
 
 <!-- The switch is here as well as in the report itself because the order of use
@@ -161,6 +162,13 @@
   /* The row above has its own padding; the note's margin is for a dialog's text. */
   .about-tmdb :global(.tmdb-note) {
     margin-top: 0;
+  }
+
+  .about-databases {
+    padding: 0 10px 12px;
+    color: var(--fg3);
+    font-size: 11px;
+    line-height: 1.45;
   }
 
   .about-top {

@@ -127,6 +127,8 @@ pub fn open(paths: &[String]) -> Result<(), String> {
         let _ = std::fs::remove_dir_all(&dir);
         return Err(format!("new window: {e}"));
     }
+    // A guest downloads no database of openings for its own short life (`skip_times.rs`): it gets a copy.
+    crate::skip_times::copy_for(&dir.join("cache"));
     let exe = std::env::current_exe().map_err(|e| format!("new window: {e}"))?;
     let mut command = Command::new(exe);
     command.env(FILES, serde_json::to_string(paths).unwrap_or_default()).env(DIR, &dir).env(INDEX, (open + 1).to_string()).env(ROOT, &root).env(ORIGIN, &origin).stdin(Stdio::null());

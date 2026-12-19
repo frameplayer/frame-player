@@ -95,6 +95,9 @@ export const zh = {
   'catalog.no_key_hint': '无法连接元数据服务，因此没有海报和简介，将直接搜索资源。',
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
+  // The attribution the databases' licence asks for, beside TMDB's.
+  'skip.databases_notice':
+    '包含来自 IntroDB (introdb.app) 和 AniSkip (aniskip.com) 的跳过时间，依据 ODbL 1.0 许可提供。',
   'catalog.setting': '电影和剧集片库',
   'catalog.setting_hint': '开始界面上的“片库”按钮：简介和海报来自 TMDB，资源来自你自己的搜索服务器（如已在下方设置）。两者都会知道你在搜索什么；如果不希望这样，请关闭此项。',
   'catalog.tmdb_label': '元数据服务',
@@ -1241,6 +1244,9 @@ export const zh = {
   'set.autoskip_intro_hint': '“跳过片头”按钮倒计时几秒后自动跳过片头（以及前情提要）。点击“观看片头”或按 Esc 可保留。',
   'set.skip_over_network': '通过网络查找插件剧集的片头和片尾',
   'set.skip_over_network_hint': '播放来自插件的剧集时，会下载本集和下一集开头与结尾的几分钟，凭音乐找出片头和片尾。按流量计费的网络下不会下载。',
+  'set.skip_databases': '使用其他观众标记的片头和片尾时间',
+  'set.skip_databases_hint':
+    '文件本身未识别出片头或片尾时，“跳过”按钮会使用开放数据库 IntroDB 和 AniSkip 中的时间。数据库会完整下载并在本机查找，因此没有人会知道您在看什么。需要开启“查找封面”。此类跳过不会自动执行。',
   'set.history': '观看历史',
   'set.history_hint': '播放位置、“继续观看”列表以及磁盘上的缩略图。',
   'set.home_layout': '布局',

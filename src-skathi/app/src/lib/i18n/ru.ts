@@ -101,6 +101,9 @@ export const ru = {
   // smaller fault than reproducing a required notice inaccurately.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
+  // The attribution the databases' licence asks for, beside TMDB's.
+  'skip.databases_notice':
+    'Содержит отметки времени из IntroDB (introdb.app) и AniSkip (aniskip.com), доступные по лицензии ODbL 1.0.',
   'catalog.setting': 'Каталог фильмов и сериалов',
   'catalog.setting_hint':
     'Кнопка «Каталог» на стартовом экране: описания и постеры берутся с TMDB, раздачи — с вашего сервера поиска, если он указан ниже. Оба узнают, что вы ищете — выключите, если это нежелательно.',
@@ -1354,6 +1357,9 @@ export const ru = {
   'set.skip_over_network': 'Искать заставку и титры серий из плагинов по сети',
   'set.skip_over_network_hint':
     'Пока идёт серия из плагина, несколько минут её начала и конца и следующей серии скачиваются, чтобы найти заставку и титры по музыке. Не в сети с оплатой за трафик.',
+  'set.skip_databases': 'Брать время заставок и титров из открытых баз',
+  'set.skip_databases_hint':
+    'Если в самом файле ничего не нашлось, кнопка «Пропустить» берёт время из открытых баз IntroDB и AniSkip. Базы скачиваются целиком, поиск идёт на этом компьютере, поэтому никто не узнаёт, что вы смотрите. Нужна настройка «Искать обложки». Автоматически такой пропуск не срабатывает.',
   'set.history': 'История просмотров',
   'set.history_hint': 'Позиция просмотра, список «Продолжить просмотр» и миниатюры на диске.',
   'set.home_layout': 'Расположение',

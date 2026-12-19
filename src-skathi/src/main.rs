@@ -75,6 +75,7 @@ mod preview_release;
 mod preview_verdict;
 mod relaunch;
 mod render_watch;
+mod skip_times;
 
 #[cfg(target_os = "macos")]
 #[path = "macos/airplay.rs"]

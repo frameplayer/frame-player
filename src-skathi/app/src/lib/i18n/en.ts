@@ -98,6 +98,9 @@ export const en = {
   // Verbatim from the TMDB terms — see the note beside the Russian entry.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
+  // The attribution the databases' licence asks for, beside TMDB's.
+  'skip.databases_notice':
+    'Contains skip times from IntroDB (introdb.app) and AniSkip (aniskip.com), available under the ODbL 1.0.',
   'catalog.setting': 'Film and series catalog',
   'catalog.setting_hint':
     'The «Catalog» button on the start screen: descriptions and posters come from TMDB, releases from your own search server, if you set one below. Both learn what you are looking for — turn this off if that is unwelcome.',
@@ -1331,6 +1334,9 @@ export const en = {
   'set.skip_over_network': 'Find openings and credits of plugin episodes over the network',
   'set.skip_over_network_hint':
     'While an episode from a plugin plays, a few minutes of its start and end, and of the next episode, are downloaded to find the opening and the credits by their music. Not on a metered connection.',
+  'set.skip_databases': 'Use intro and credits times marked by other viewers',
+  'set.skip_databases_hint':
+    'When nothing is found in the file itself, the “Skip” button uses the open IntroDB and AniSkip databases. They are downloaded whole and searched on this computer, so nobody learns what you watch. Needs “Look up covers”. Such a skip is never automatic.',
   'set.history': 'Watch history',
   'set.history_hint': 'Playback position, the “Continue watching” list and thumbnails on disk.',
   'set.home_layout': 'Layout',

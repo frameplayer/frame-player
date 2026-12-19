@@ -182,6 +182,13 @@
     on={playlist.skipOverNetwork}
     onclick={() => setPlaylistPref('skipOverNetwork', !playlist.skipOverNetwork)}
   />
+
+  <SwitchRow
+    id="set.skip_databases"
+    hint={t('set.skip_databases_hint')}
+    on={playlist.skipDatabases}
+    onclick={() => setPlaylistPref('skipDatabases', !playlist.skipDatabases)}
+  />
 </div>
 
 <style>

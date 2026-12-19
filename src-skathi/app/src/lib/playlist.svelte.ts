@@ -91,6 +91,9 @@ class PlaylistState {
   /// Read a few minutes of a plugin's episodes over the network to find their openings and credits
   /// (`skip-detect.svelte.ts`): this one's start and end, and the next one's. Never on a metered connection.
   skipOverNetwork = $state(true);
+  /// Offer the openings, recaps and credits marked in two open databases, where nothing was found in the
+  /// file itself (`skip-databases.svelte.ts`).
+  skipDatabases = $state(true);
 
   get hasQueue(): boolean {
     return player.playlistCount + this.before.length + this.after.length > 1;
@@ -113,17 +116,18 @@ export function loadPlaylistPrefs() {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return;
-    const saved = JSON.parse(raw) as { queueFolder?: boolean; autoAdvance?: boolean; autoSkipIntro?: boolean; skipOverNetwork?: boolean };
+    const saved = JSON.parse(raw) as { queueFolder?: boolean; autoAdvance?: boolean; autoSkipIntro?: boolean; skipOverNetwork?: boolean; skipDatabases?: boolean };
     if (typeof saved.queueFolder === 'boolean') playlist.queueFolder = saved.queueFolder;
     if (typeof saved.autoAdvance === 'boolean') playlist.autoAdvance = saved.autoAdvance;
     if (typeof saved.autoSkipIntro === 'boolean') playlist.autoSkipIntro = saved.autoSkipIntro;
     if (typeof saved.skipOverNetwork === 'boolean') playlist.skipOverNetwork = saved.skipOverNetwork;
+    if (typeof saved.skipDatabases === 'boolean') playlist.skipDatabases = saved.skipDatabases;
   } catch {
     // corrupt entry — the defaults stay
   }
 }
 
-export function setPlaylistPref(key: 'queueFolder' | 'autoAdvance' | 'autoSkipIntro' | 'skipOverNetwork', value: boolean) {
+export function setPlaylistPref(key: 'queueFolder' | 'autoAdvance' | 'autoSkipIntro' | 'skipOverNetwork' | 'skipDatabases', value: boolean) {
   playlist[key] = value;
   // Off: a look already reading the folder must not add to the queue after it.
   // The queue already built stays the folder's (`queueFromFolder`).
@@ -136,6 +140,7 @@ export function setPlaylistPref(key: 'queueFolder' | 'autoAdvance' | 'autoSkipIn
         autoAdvance: playlist.autoAdvance,
         autoSkipIntro: playlist.autoSkipIntro,
         skipOverNetwork: playlist.skipOverNetwork,
+        skipDatabases: playlist.skipDatabases,
       }),
     );
   } catch {
