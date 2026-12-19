@@ -42,5 +42,47 @@
   "author": "Frame Player",
   "glyph": "M3.5 10 12 2.8l8.5 7.2v8.2a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5zM10.3 9.8v5.6l4.8-2.8z",
   "icon": "sha256:d0c8033ecba432708edbe90617b3e7fe9ef255165f47c32c423dc1a9e897b404",
-  "accent": "#aa5cc3"
+  "accent": "#aa5cc3",
+  "screenshots": [
+    {
+      "file": "home.jpg",
+      "alt": {
+        "en": "Home: films and episodes you have begun, what is next up, and the latest of each library",
+        "ru": "Главная: начатые фильмы и серии, что смотреть дальше и новинки каждой библиотеки",
+        "zh": "首页：继续观看、接下来播放，以及各媒体库的最新内容"
+      }
+    },
+    {
+      "file": "library.jpg",
+      "alt": {
+        "en": "A library as a grid of posters, with sorting, a genre filter, unwatched and favorites",
+        "ru": "Библиотека сеткой постеров: сортировка, фильтр по жанру, непросмотренное и избранное",
+        "zh": "以海报网格显示的媒体库，可排序、按类型筛选，并可只看未观看或收藏"
+      }
+    },
+    {
+      "file": "title.jpg",
+      "alt": {
+        "en": "A film's page: ratings, description, Resume from where you stopped, and the choice of soundtrack and subtitles",
+        "ru": "Страница фильма: оценки, описание, продолжение с места остановки, выбор озвучки и субтитров",
+        "zh": "影片页面：评分、简介、从上次位置继续播放，以及音轨和字幕选择"
+      }
+    },
+    {
+      "file": "series.jpg",
+      "alt": {
+        "en": "A series: continue with the next episode, seasons and their episodes",
+        "ru": "Страница сериала: продолжение со следующей серии, сезоны и серии",
+        "zh": "剧集页面：继续播放下一集，按季浏览各集"
+      }
+    },
+    {
+      "file": "search.jpg",
+      "alt": {
+        "en": "Search across films, series and episodes of the server",
+        "ru": "Поиск по фильмам, сериалам и сериям сервера",
+        "zh": "搜索服务器上的电影、剧集和单集"
+      }
+    }
+  ]
 }
