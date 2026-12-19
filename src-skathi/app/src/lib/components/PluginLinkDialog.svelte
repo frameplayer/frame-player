@@ -22,7 +22,7 @@
 
   const link = $derived(ask.kind === 'link' ? ask.link : null);
   /// The catalog card scrolls with the body; its name goes in the title, which does not. A `?url=`
-  /// question names no plugin: only its host, inside.
+  /// question names no plugin: only its host, and a `?github=` one its repository, inside.
   const card = $derived(ask.kind === 'link' && ask.link.kind === 'catalog' ? ask.card : null);
   const title = $derived(card ? t('plugin.link_catalog_title', { name: card.name }) : t('plugin.link_title'));
 </script>
@@ -35,8 +35,8 @@
     {:else if link.kind === 'catalog'}
       <div class="ask-body">{t('plugin.link_catalog', { id: link.id, app: APP_NAME })}</div>
     {:else}
-      <!-- Only the host: a name or a path in the link is anybody's to write. -->
-      <div class="ask-body">{t('plugin.link_url', { host: hostOf(link.url) })}</div>
+      <!-- Only the host, or the repository, which is GitHub's: a name or a path in the link is anybody's to write. -->
+      <div class="ask-body">{link.kind === 'github' ? t('plugin.link_github', { repository: link.repository }) : t('plugin.link_url', { host: hostOf(link.url) })}</div>
       <div class="note wait"><Glyph name="warn" />{t('plugin.link_unreviewed', { app: APP_NAME })}</div>
     {/if}
     <div class="ask-body ask-last">{t('plugin.link_nothing_yet')}</div>
@@ -73,6 +73,12 @@
     color: var(--fg2);
     font-size: 13.5px;
     line-height: 1.45;
+    /* A repository's name may be a hundred letters without a place to break: its end tells two apart. */
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    margin-bottom: 12px;
   }
 
   .ask-body.ask-last {

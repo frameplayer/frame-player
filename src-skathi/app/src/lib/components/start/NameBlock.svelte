@@ -8,6 +8,7 @@
   import { supportUrl } from '$lib/links';
   import { withKey } from '$lib/keys.svelte';
   import { holidayHat } from '$lib/holiday-hat.svelte';
+  import PluginMark from '$lib/components/plugins/PluginMark.svelte';
   import Glyph from './Glyph.svelte';
   import HolidayHat from './HolidayHat.svelte';
   import NewsBadge from './NewsBadge.svelte';
@@ -26,7 +27,7 @@
     /// Null while the catalog is switched off — see StartScreen's props.
     onOpenCatalog: (() => void) | null;
     /// The sections of the plugins that are on: each is a way in, like the catalog.
-    sections?: readonly { key: string; label: string; glyph: string | null; open: () => void }[];
+    sections?: readonly { key: string; label: string; glyph: string | null; icon: string | null; open: () => void }[];
     onOpenRoom: () => void;
     onOpenSettings: () => void;
   }
@@ -68,7 +69,7 @@
     {/if}
     {#each sections as section (section.key)}
       <button class="way" onclick={section.open}>
-        <Glyph name="grid" size={15} path={section.glyph} /><span>{section.label}</span>
+        <PluginMark icon={section.icon} glyph={section.glyph} size={15} glyphSize={15} /><span>{section.label}</span>
       </button>
     {/each}
   </div>
@@ -207,6 +208,15 @@
 
   .way > :global(.glyph) {
     color: var(--fg2);
+  }
+
+  /* On one line with the capitals, which stand 0.3 to 0.7px over the middle of their line in every face of the
+     player: the pixel under the icon lifts it by a half, which puts
+     its 15px on whole pixels. A plugin's coloured icon has the same size: the button is as wide with either. */
+  .way > :global(.glyph),
+  .way > :global(.plugin-icon),
+  .name-link > :global(.glyph) {
+    margin-bottom: 1px;
   }
 
   .way:hover {

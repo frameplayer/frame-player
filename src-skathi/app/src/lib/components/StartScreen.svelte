@@ -306,6 +306,7 @@
         key: `${plugin.manifest.id}/${section.id}`,
         label: sectionTitle(plugin, locale(), section.id),
         glyph: plugin.manifest.glyph ?? null,
+        icon: plugin.manifest.icon ?? null,
         open: () => openPluginSection(plugin.manifest.id, section.id),
       })),
     ),

@@ -72,6 +72,16 @@ pub struct Manifest {
     /// has no colour, no fill and no way to name a file or an address.
     #[serde(default)]
     pub glyph: String,
+    /// The plugin's coloured icon, a small square PNG as a data URL (`icon.rs`); empty without one. Its
+    /// author names a file, and `fp-plugin` puts the picture here: a player that knows only the three
+    /// kinds of file of a package would count another hash for one with a fourth, and refuse it. One that is
+    /// not such a picture is none ([`shown`]).
+    #[serde(default, deserialize_with = "icon_or_none")]
+    pub icon: String,
+    /// The plugin's own colour, `#rrggbb` in lower case; empty without one. It tints what the icon
+    /// stands on, and no button of the player's.
+    #[serde(default, deserialize_with = "accent_or_none")]
+    pub accent: String,
     /// Hosts the plugin talks to, fixed by its author: `api.example.com`, `*.example.com`, with
     /// an optional `:port`. HTTPS only, and (Skathi's rule) only while the name resolves to a public address.
     #[serde(default)]
@@ -189,6 +199,29 @@ pub fn valid_glyph(d: &str) -> bool {
     d.len() <= MAX_GLYPH
         && d.trim_start().starts_with(['M', 'm'])
         && d.bytes().all(|b| b.is_ascii_digit() || b" .,-+eEMmLlHhVvCcSsQqTtAaZz".contains(&b))
+}
+
+/// A colour as an accent is written: `#` and six hex digits.
+pub fn valid_accent(colour: &str) -> bool {
+    colour.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// How a plugin looks is no reason not to run it: a value of any other kind is read as none. An installed
+/// package from before these fields may say something else in them, and refused for it, it could only be
+/// removed, with everything it keeps. The kit and the catalog's check refuse a bad one.
+fn shown<'de, D: serde::Deserializer<'de>>(from: D, read: impl Fn(String) -> Option<String>) -> Result<String, D::Error> {
+    Ok(match serde_json::Value::deserialize(from)? {
+        serde_json::Value::String(text) => read(text).unwrap_or_default(),
+        _ => String::new(),
+    })
+}
+
+fn icon_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    shown(from, |icon| super::icon::png_of(&icon).is_ok().then_some(icon))
+}
+
+fn accent_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    shown(from, |accent| valid_accent(&accent).then(|| accent.to_ascii_lowercase()))
 }
 
 /// The key of a text in `locales/*.json`.
@@ -400,6 +433,23 @@ mod tests {
         assert!(manifest(serde_json::json!({ "sections": [{ "id": "a", "title": "x" }, { "id": "a", "title": "y" }] })).is_err());
         let ok = manifest(serde_json::json!({ "sections": [{ "id": "library", "title": "Library", "search": true }], "userHosts": true, "settings": true, "permissions": [{ "name": "net" }] })).unwrap();
         assert!(ok.sections[0].search && ok.user_hosts && ok.settings);
+    }
+
+    #[test]
+    fn a_bad_icon_or_accent_is_none_and_the_plugin_is_read_all_the_same() {
+        use crate::plugins::icon::tests::{data_url, png};
+        let plain = manifest(serde_json::json!({})).unwrap();
+        assert!(plain.icon.is_empty() && plain.accent.is_empty());
+        let icon = data_url(&png(128, 128));
+        let m = manifest(serde_json::json!({ "icon": icon, "accent": "#22B8C9" })).unwrap();
+        assert_eq!((m.icon, m.accent.as_str()), (icon, "#22b8c9"), "the accent in lower case");
+        use serde_json::json;
+        for bad in [json!("icon.png"), json!(data_url(b"GIF89a")), json!(data_url(&png(128, 64))), json!(7), json!(null), json!({ "src": "icon.png" })] {
+            assert_eq!(manifest(json!({ "icon": bad })).unwrap().icon, "", "{bad}");
+        }
+        for bad in [json!("22b8c9"), json!("#22b"), json!("#22b8c9ff"), json!("#22b8cg"), json!("red"), json!("#+2b8c9"), json!("#22b8c9;"), json!(7), json!(null)] {
+            assert_eq!(manifest(json!({ "accent": bad })).unwrap().accent, "", "{bad}");
+        }
     }
 
     #[test]

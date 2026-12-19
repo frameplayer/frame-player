@@ -47,6 +47,12 @@ pub enum Kind {
     NoHash,
     /// The file is not the one the link promised: its hash is another.
     Mismatch,
+    /// The file of a repository's release is not a package this player reads; why is in the log.
+    BadPackage,
+    /// No release of the GitHub repository has a plugin in it, or there is no such repository.
+    NoRelease { repository: String },
+    /// The release has several packages, and nothing says which one the link means.
+    ManyPackages { repository: String },
     /// Another plugin is being downloaded.
     Busy,
     /// The download the sheet was for is gone.

@@ -113,25 +113,27 @@ export function magnetFromLink(raw: string): string {
   return /^magnet:\?/i.test(text) ? text : '';
 }
 
-/** What a plugin link asks for: an entry of the signed catalog, or a package at an address with its hash. */
-export type PluginLink = { kind: 'catalog'; id: string } | { kind: 'url'; url: string; hash: string };
+/** What a plugin link asks for: an entry of the signed catalog, the plugin a GitHub repository last released, or a package at an address with its hash. */
+export type PluginLink = { kind: 'catalog'; id: string } | { kind: 'github'; repository: string } | { kind: 'url'; url: string; hash: string };
 
 /** A plugin's id, as `manifest.ts` reads one. */
 const PLUGIN_ID = /^[a-z0-9][a-z0-9.-]{1,62}[a-z0-9]$/;
 /** The player's hash of a package's files, with the name of the function (`fp-plugin pack` prints it so). */
 const PLUGIN_HASH = /^sha256:[0-9a-f]{64}$/;
+/** `<owner>/<repository>`, as `plugins/github.rs` reads one. */
+const PLUGIN_REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 /** Longer than any address a release names; a link past it is not read at all. */
 const MAX_PLUGIN_LINK = 4096;
 
 /**
- * `frameplayer2://plugin/install?catalog=<id>` or `frameplayer2://plugin/install?url=<https>&hash=sha256:<hex>`,
+ * `frameplayer2://plugin/install?catalog=<id>`, `?github=<owner>/<repository>` or `?url=<https>&hash=sha256:<hex>`,
  * or null for anything else.
  *
  * Version 2's scheme only: version 1 has no plugins. The same care as `codeFromLink`: no `new URL` on the
  * custom scheme, the exact path, a malformed escape kept as it came, a parameter it does not know
- * ignored. A parameter given twice, or both kinds at once, is a link that says two things and is read as
- * none. A `url` is HTTPS with a host and no name or password in it; a link without a valid hash is not a
- * plugin link (the file dialog is the way to install what nobody vouches for). Exported for its test.
+ * ignored. A parameter given twice, or two kinds at once, is a link that says two things and is read as
+ * none. A `url` is HTTPS with a host and no name or password in it; one without a valid hash is not a
+ * plugin link. A repository needs none: GitHub says which file its latest release has. Exported for its test.
  */
 export function pluginLinkFrom(raw: string): PluginLink | null {
   const text = raw.trim();
@@ -143,7 +145,7 @@ export function pluginLinkFrom(raw: string): PluginLink | null {
     if (!part) continue;
     const at = part.indexOf('=');
     const key = (at < 0 ? part : part.slice(0, at)).toLowerCase();
-    if (!['catalog', 'url', 'hash'].includes(key)) continue;
+    if (!['catalog', 'github', 'url', 'hash'].includes(key)) continue;
     if (params.has(key)) return null;
     let value = at < 0 ? '' : part.slice(at + 1);
     try {
@@ -154,10 +156,12 @@ export function pluginLinkFrom(raw: string): PluginLink | null {
     params.set(key, value.trim());
   }
   const catalog = params.get('catalog');
+  const repository = params.get('github');
   const url = params.get('url');
-  if (catalog !== undefined) {
-    if (url !== undefined || params.has('hash')) return null;
-    return PLUGIN_ID.test(catalog) ? { kind: 'catalog', id: catalog } : null;
+  if (catalog !== undefined || repository !== undefined) {
+    if (params.size > 1) return null;
+    if (repository !== undefined) return PLUGIN_REPOSITORY.test(repository) ? { kind: 'github', repository } : null;
+    return PLUGIN_ID.test(catalog!) ? { kind: 'catalog', id: catalog! } : null;
   }
   const hash = params.get('hash')?.toLowerCase() ?? '';
   if (url === undefined || !PLUGIN_HASH.test(hash)) return null;

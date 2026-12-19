@@ -1,14 +1,16 @@
 <script lang="ts">
-  /// A plugin as it is shown before it is installed (`plugins/card.ts`): its glyph, its name, its
+  /// A plugin as it is shown before it is installed (`plugins/card.ts`): its icon, its name, its
   /// version and category, its author with a picture, its description, the servers it reaches, and
   /// where it comes from. The same card on a catalog link's first question (from the signed index,
   /// before anything is downloaded) and on the consent sheet (from the package).
   ///
   /// Every word but the plugin's name, description and author is the player's.
+  import PluginMark from '$lib/components/plugins/PluginMark.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { APP_NAME } from '$lib/app-name';
   import { joinList, t, type MessageKey } from '$lib/i18n.svelte';
   import type { Category, PluginCard } from '$lib/plugins/card';
+  import { pictureUrl, tintOf } from '$lib/plugins/look';
 
   interface Props {
     card: PluginCard;
@@ -35,26 +37,21 @@
   let avatar = $state<string | null>(null);
   $effect(() => {
     const a = card.avatar;
-    if (!a || typeof URL.createObjectURL !== 'function') {
+    if (!a) {
       avatar = null;
       return;
     }
-    let url: string;
-    try {
-      const bytes = Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0));
-      url = URL.createObjectURL(new Blob([bytes], { type: a.mime }));
-    } catch {
-      avatar = null;
-      return;
-    }
+    const url = pictureUrl(a.mime, a.data);
     avatar = url;
-    return () => URL.revokeObjectURL(url);
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
   });
 </script>
 
 <div class="pcard">
   <div class="pcard-head">
-    <span class="pcard-mark"><Glyph name="grid" size={22} path={card.glyph} /></span>
+    <span class="pcard-mark" style:background={tintOf(card.accent)}><PluginMark icon={card.icon} glyph={card.glyph} size={30} glyphSize={22} /></span>
     <div class="pcard-title">
       <div class="pcard-name">{card.name}</div>
       <div class="pcard-meta">

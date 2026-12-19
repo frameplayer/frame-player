@@ -49,7 +49,9 @@ These touch other people, so you suggest them and the author does them, unless t
   (`package`, `tag`, `commit`, then `fp-plugin catalog fill` for the fields the package decides). Do not open it,
   and do not set up a workflow, a bot or a scheduled job that opens such pull requests: every update to the catalog is
   read by a person, and it must be the author who asks for that reading.
-- **Install links.** `frameplayer2://plugin/install?url=…&hash=sha256:…` always carries the hash `pack` printed for that
-  exact file. Never write a link without a hash, with an `http:` address, or with a hash you did not get from `pack`.
+- **Install links.** In a README write `https://frameplayer.app/plugins/install#<owner>/<repository>`, or
+  `https://frameplayer.app/plugins/<id>/install` once the plugin is in the catalog; neither changes with a release, which
+  carries exactly one `.fpplugin`. `frameplayer2://plugin/install?url=…&hash=sha256:…` always carries the hash `pack` printed for that
+  exact file: never write a `?url=` link without a hash, with an `http:` address, or with a hash you did not get from `pack`.
 
 Never put a token, a password or a viewer's server address into a plugin's sources, its tests or a release.

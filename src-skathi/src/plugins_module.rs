@@ -55,7 +55,7 @@ fn word<T: serde::de::DeserializeOwned>(text: String) -> Result<T, String> {
 /// A consent sheet's switches, by the permissions' names. One name that is not a permission refuses the call.
 fn choice(give: Vec<String>, refuse: Vec<String>) -> Result<plugins::Choice, String> {
     let words = |names: Vec<String>| names.into_iter().map(word).collect::<Result<Vec<_>, _>>();
-    Ok(plugins::Choice { give: words(give)?, refuse: words(refuse)? })
+    Ok(plugins::Choice { give: words(give)?, refuse: words(refuse)?, on: false })
 }
 
 /// Deletes a partition, or empties it while something holds it. A file held for a moment is waited for,
@@ -215,10 +215,11 @@ impl PluginsModule {
 
     /// Installs the package at `path` if it is still the one inspected (`hash`) and the plugin it replaces
     /// is still as the inspection showed it (`incumbent`), with the sheet's switches of optional
-    /// permissions: those it `give`s and those it `refuse`s.
+    /// permissions: those it `give`s and those it `refuse`s. `on`: a new plugin is installed switched on.
     #[task]
-    pub fn install(&self, caller: skathi::Caller, path: String, hash: String, incumbent: String, give: Vec<String>, refuse: Vec<String>) -> Result<Value, String> {
-        page_only(&caller)?.install(Path::new(&path), &hash, &incumbent, &choice(give, refuse)?).map(value)
+    #[allow(clippy::too_many_arguments)]
+    pub fn install(&self, caller: skathi::Caller, path: String, hash: String, incumbent: String, give: Vec<String>, refuse: Vec<String>, on: bool) -> Result<Value, String> {
+        page_only(&caller)?.install(Path::new(&path), &hash, &incumbent, &plugins::Choice { on, ..choice(give, refuse)? }).map(value)
     }
 
     /// Downloads the package a link named, after the viewer's press: HTTPS to public addresses only, at
@@ -228,6 +229,14 @@ impl PluginsModule {
     pub fn fetch_link(&self, caller: skathi::Caller, job_id: f64, url: String, hash: String) -> Result<(), String> {
         let store = page_only(&caller)?;
         job(job_id, async move { plugins::fetch::fetch(&store, plugins::fetch::Ask::Link { url, hash }).await.map(value) });
+        Ok(())
+    }
+
+    /// The same for `?github=<owner>/<repository>`: the plugin in the repository's latest release, which
+    /// GitHub's API is asked for now, held to the size and the digest GitHub gives (`plugins::github`).
+    pub fn fetch_github(&self, caller: skathi::Caller, job_id: f64, repository: String) -> Result<(), String> {
+        let store = page_only(&caller)?;
+        job(job_id, async move { plugins::fetch::fetch(&store, plugins::fetch::Ask::Github { repository }).await.map(value) });
         Ok(())
     }
 
@@ -241,7 +250,7 @@ impl PluginsModule {
         Ok(())
     }
 
-    /// What the signed index says of the plugin `id`, and its author's picture from beside the index: the
+    /// What the signed index says of the plugin `id`, and its icon and its author's picture from beside the index: the
     /// first question of a `?catalog=<id>` link. Nothing but the site is asked (`plugins::index::card`).
     pub fn catalog_card(&self, caller: skathi::Caller, job_id: f64, id: String) -> Result<(), String> {
         page_only(&caller)?;
@@ -250,11 +259,11 @@ impl PluginsModule {
     }
 
     /// Installs a download whose sheet the viewer confirmed (`hash`), switched off when new, with the
-    /// sheet's switches of optional permissions: those it `give`s and those it `refuse`s.
+    /// sheet's switches of optional permissions: those it `give`s and those it `refuse`s. `on`: a new plugin is installed switched on.
     #[task]
-    pub fn install_fetched(&self, caller: skathi::Caller, ticket: String, hash: String, give: Vec<String>, refuse: Vec<String>) -> Result<Value, String> {
+    pub fn install_fetched(&self, caller: skathi::Caller, ticket: String, hash: String, give: Vec<String>, refuse: Vec<String>, on: bool) -> Result<Value, String> {
         let store = page_only(&caller)?;
-        let choice = choice(give, refuse)?;
+        let choice = plugins::Choice { on, ..choice(give, refuse)? };
         plugins::fetch::install(&store, &ticket, &hash, &choice).map(value)
     }
 

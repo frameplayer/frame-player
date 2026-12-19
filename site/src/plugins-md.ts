@@ -40,6 +40,32 @@ export async function catalogMarkdown(lang: Locale, site: URL): Promise<Response
   ])
 }
 
+/** The twin of `/plugins/<id>/install`. */
+export function installMarkdown(plugin: Plugin, lang: Locale, site: URL): Response {
+  const s = strings(lang).plugins.one
+  const p = plugin.data
+  const at = (path: string) => new URL(linkFor(lang, path), site).href
+  return reply([
+    `# ${fill(s.go.title, { name: nameOf(p, lang).text })}`,
+    aboutOf(p, lang).text,
+    `${s.go.open}: \`${installLink(p.id)}\`\n\n${s.go.none} ${s.needsLink}: ${at('/v2')}#download`,
+    s.note,
+    `[${s.go.page}](${at(`/plugins/${p.id}`)}.md)`,
+  ])
+}
+
+/** The twin of `/plugins/install`: the page without a repository, whose fragment never reaches the server. */
+export function fromMarkdown(lang: Locale, site: URL): Response {
+  const s = strings(lang).plugins
+  return reply([
+    `# ${s.from.title}`,
+    s.from.warn,
+    s.from.text,
+    fill(s.from.none, { example: `\`${new URL('/plugins/install', site).href}#owner/repository\`` }),
+    `[${s.from.docs}](${new URL('/plugins/docs/publishing.md', site).href})`,
+  ])
+}
+
 export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Response {
   const s = strings(lang).plugins
   const p = plugin.data
@@ -59,6 +85,9 @@ export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Respons
       `${s.one.hash}: ${p.hash}`,
     ]),
     `${s.one.install}: \`${installLink(p.id)}\`\n\n${s.one.needs} ${s.one.needsLink}: ${at('/v2')}#download`,
+    ...(plugin.shots.length > 0
+      ? [`## ${s.one.shots.title}`, plugin.shots.map((shot) => `![${(shot.alt[lang] ?? shot.alt.en!).replace(/[\\[\]()<>*_`~!&#|]/g, '\\$&')}](${new URL(`/plugins/screenshots/${p.id}/${shot.name}-${shot.width}.webp`, site).href})`).join('\n\n')]
+      : []),
     ...(p.content ? [`## ${s.one.plays}`, p.content] : []),
     `## ${s.one.may}`,
     ...(may.length > 0 ? may : [s.one.mayNothing]),

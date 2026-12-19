@@ -46,6 +46,9 @@
     /// Between two pages of its content: while it is not 0 the sheet is no lower than it was when the number
     /// came, or last changed (a plugin's section, `lib/plugins/frame.ts`). A resize of the window lets go of it.
     held?: number;
+    /// The body begins with a picture drawn to the sheet's edges (a title's page of a plugin): the head has as much
+    /// room under its content as over it. Elsewhere the page's own space makes up for what the head lacks.
+    art?: boolean;
     /// Not shown yet, though laid out: its width is still to be decided (a plugin's section before its page's
     /// first batch). The width it is first shown at is no turn.
     pending?: boolean;
@@ -91,6 +94,7 @@
     scrollable = false,
     compact = false,
     held,
+    art = false,
     pending = false,
     closeDisabled = false,
     hideWhileResizing = false,
@@ -247,7 +251,7 @@
     {:else}
       <!-- The head stands outside what scrolls, so the × is always in reach
            and nothing slides behind the title. -->
-      <div class="settings-head" class:tooled={!!tools}>
+      <div class="settings-head" class:tooled={!!tools} class:led={!!lead} class:art>
         {#if lead}{@render lead()}{/if}
         <div class="settings-heads">
           <div class="settings-title">{title}</div>
@@ -416,6 +420,11 @@
     padding: 16px 16px 8px 20px;
   }
 
+  /* 16 over the content and the sheet's border. */
+  .settings-head.art {
+    padding-bottom: 17px;
+  }
+
   .settings-heads {
     flex: 1;
     min-width: 0;
@@ -487,6 +496,10 @@
       padding: 6px 8px 4px 16px;
     }
 
+    .plain .settings-head.art {
+      padding-bottom: 7px;
+    }
+
     .plain .settings-body {
       padding: 2px 16px 10px;
     }
@@ -511,6 +524,16 @@
     flex: 0 1 280px;
     min-width: 150px;
     display: flex;
+  }
+
+  /* With a way back before the title as well, the narrowest window (480px) has room for less of both: the ×
+     must stay inside the sheet. */
+  .settings-head.tooled.led .settings-heads {
+    min-width: 30%;
+  }
+
+  .settings-head.led .settings-tools {
+    min-width: 110px;
   }
 
   /* The scrollbar is drawn over the padding and takes no width of its own. */

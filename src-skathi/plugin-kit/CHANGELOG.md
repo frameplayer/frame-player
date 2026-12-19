@@ -3,6 +3,25 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.8 (2026-12-19)
+
+### New
+
+- **An install link for a plugin that is not in the catalog.** `https://frameplayer.app/plugins/install#owner/repository`, with a GitHub repository after the `#`, opens the player and offers the plugin from that repository's latest release. An author puts it in a README once, and it goes on working with every new release. The page and the player both say that nobody has checked the plugin, and nothing is downloaded before you agree.
+
+## 0.1.0-beta.7 (2026-12-19)
+
+### Improvements and fixes
+
+- **A plugin’s resume button fills with how much was watched.** The button that goes on with a film shows how far you got as its own colour, in place of a short line under its words. A text beside buttons on a plugin’s page also stands level with them now.
+- **Screenshots of a listed plugin.** `fp-plugin catalog check` knows the `screenshots` of a catalog entry: up to five pictures in `plugins/screenshots/<id>/`, shown on the plugin’s page on frameplayer.app.
+
+## 0.1.0-beta.6 (2026-12-18)
+
+### New
+
+- **A plugin can have a coloured icon and a colour of its own.** `"icon": "icon.png"` in `plugin.json` names a square PNG in the plugin's folder (64 to 512 pixels a side, at most 32 KiB, not animated), and `"accent": "#22b8c9"` its colour. The player draws the icon in the place of the glyph, on a tile tinted with the accent, and so does the catalog, where the Install button of the plugin's page takes the accent too, darkened where white words need it. The build puts the picture into the package's `plugin.json`, `fp-plugin dev` builds again when it changes, and `fp-plugin catalog fill` writes it beside the entry. Keep the `glyph`: players from before this, and places with one colour, draw that. The catalog's policy now says when an icon may be a service's own logo.
+
 ## 0.1.0-beta.5 (2026-12-18)
 
 ### New

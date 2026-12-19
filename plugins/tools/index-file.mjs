@@ -4,10 +4,17 @@
 
 /**
  * Names the site publishes in `/plugins/` beside the plugins' pages (`/plugins/<id>`): an entry with one
- * of them as its id would have its page shadowed by the index, its signature, the pictures' folder or the
- * plugin documentation (`/plugins/docs` and its Markdown twin, site/src/plugin-docs.ts).
+ * of them as its id would have its page shadowed by the index, its signature, the pictures' folders or the
+ * plugin documentation (`/plugins/docs` and its Markdown twin, site/src/plugin-docs.ts), or by the install
+ * link of a plugin outside the catalog (`/plugins/install`, site/src/plugin-from.ts).
  */
-export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'docs', 'docs.md'];
+export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'icons', 'screenshots', 'docs', 'docs.md', 'install'];
+
+/**
+ * Whether an id cannot have a page: one of those names, or one that ends as the page of another id does. The page
+ * of `shelf` is the file `shelf.html` with its twin `shelf.md`, and its install page stands in the folder `shelf/`.
+ */
+export const isReserved = (id) => RESERVED_IDS.includes(id) || /\.(html|md)$/.test(id);
 
 /**
  * The most bytes of index the player reads (`MAX_INDEX`, src-skathi/src/plugins/index.rs). A longer file is
@@ -15,8 +22,8 @@ export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars',
  */
 export const MAX_INDEX_BYTES = 1 << 20;
 
-/** Fields of an entry that stay in the repository. */
-const LOCAL = new Set(['$schema', 'listing']);
+/** Fields of an entry the player has no use for: the repository's own, and what only the plugin's page shows. */
+const LOCAL = new Set(['$schema', 'listing', 'screenshots']);
 
 /**
  * The index's text. `sequence` only ever grows (the player refuses one lower than the last it took);
@@ -25,7 +32,12 @@ const LOCAL = new Set(['$schema', 'listing']);
 export function indexOf(entries, sequence, generated) {
   const plugins = [...entries]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((entry) => Object.fromEntries(Object.entries(entry).filter(([k]) => !LOCAL.has(k))));
+    .map((entry) => {
+      const listed = Object.fromEntries(Object.entries(entry).filter(([k]) => !LOCAL.has(k)));
+      // Beside the index, where the site publishes `plugins/icons/<id>.png`: an entry says only its hash.
+      if (listed.icon !== undefined) listed.icon = { path: `icons/${entry.id}.png`, hash: entry.icon };
+      return listed;
+    });
   const text = `${JSON.stringify({ format: 1, sequence, generated, plugins }, null, 1)}\n`;
   tooLong(new TextEncoder().encode(text).length);
   return text;

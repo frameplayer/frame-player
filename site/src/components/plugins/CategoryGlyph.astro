@@ -1,11 +1,14 @@
 ---
-/* A plugin's mark: its own line drawing where its package has one, its
-   category's otherwise, in the player's line (24 by 24, stroke, no fill). */
+/* A plugin's mark: its coloured icon, else its own line drawing, where its
+   package has one, its category's otherwise; the drawings in the player's
+   line (24 by 24, stroke, no fill). */
 import type { CATEGORIES } from '../../plugins.ts'
 
 interface Props {
   of: (typeof CATEGORIES)[number] | 'yours'
   own?: string
+  /** Where its coloured icon is (`iconPath`). */
+  icon?: string
 }
 
 const PATHS: Record<Props['of'], string> = {
@@ -16,7 +19,9 @@ const PATHS: Record<Props['of'], string> = {
   tool: 'M4 7.5h9.5M18 7.5h2M13.5 7.5a2.25 2.25 0 1 0 4.5 0a2.25 2.25 0 1 0-4.5 0M4 16.5h2M10.5 16.5H20M6 16.5a2.25 2.25 0 1 0 4.5 0a2.25 2.25 0 1 0-4.5 0',
   yours: 'M12 5v14M5 12h14',
 }
-const { of, own } = Astro.props
+const { of, own, icon } = Astro.props
 ---
 
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={own ?? PATHS[of]} /></svg>
+{icon
+  ? <img src={icon} width="30" height="30" alt="" decoding="async" />
+  : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={own ?? PATHS[of]} /></svg>}

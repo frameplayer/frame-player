@@ -1,0 +1,12 @@
+---
+import PluginGo from '../../../views/PluginGo.astro'
+import { listedPlugins } from '../../../plugins.ts'
+
+export async function getStaticPaths() {
+  return (await listedPlugins()).map((plugin) => ({ params: { id: plugin.id }, props: { plugin } }))
+}
+
+const { plugin } = Astro.props
+---
+
+<PluginGo plugin={plugin} />

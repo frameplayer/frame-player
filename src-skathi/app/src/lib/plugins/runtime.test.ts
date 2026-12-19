@@ -91,13 +91,15 @@ let isolator: FakeIsolator;
 let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean; back: () => boolean }[];
 const find = (id: string) => disk.find((r) => r.manifest.id === id) as PluginRecord;
 
+/** The package of a repository's latest release, as GitHub names its address. */
+const released = (repository: string) => `https://github.com/${repository}/releases/download/v2.0.0/shelf.fpplugin`;
 const host: PluginHost = {
   list: async () => structuredClone(disk),
   inspect: async () => ({ manifest: next.manifest, locales: next.locales, hash: next.hash }),
-  install: async (_, hash, choice) => {
+  install: async (_, hash, choice, _incumbent, on) => {
     if (hash !== next.hash) throw new Error('not the package that was looked at');
     const old = find(ID);
-    disk = disk.filter((r) => r !== old).concat(withSheet({ ...next, on: !!old?.on && !old.dev, approved: true, origins: old?.origins ?? [] }, choice));
+    disk = disk.filter((r) => r !== old).concat(withSheet({ ...next, on: old ? old.on && !old.dev : on, approved: true, origins: old?.origins ?? [] }, choice));
     return structuredClone(find(ID));
   },
   // As the host's: an approval and the sheet's switches are one change.
@@ -123,6 +125,7 @@ const host: PluginHost = {
   devLink: async () => structuredClone(next),
   devFolder: async () => structuredClone(next),
   fetchLink: async (url) => ({ ticket: (issued = 't-link'), inspection: { manifest: next.manifest, locales: next.locales, hash: next.hash, from: url }, catalog: false, url }),
+  fetchGithub: async (repository) => ({ ticket: (issued = 't-link'), inspection: { manifest: next.manifest, locales: next.locales, hash: next.hash, from: released(repository) }, catalog: false, url: released(repository) }),
   // As the host's: the index's entry now must still be the release the card showed, or nothing is downloaded.
   fetchCatalog: async (_id, shown) => {
     if (shown.hash !== listed.hash || shown.package !== listed.package) throw new Error(`plugin-failure:{"kind":"catalogChanged","id":"${_id}"}`);
@@ -133,10 +136,10 @@ const host: PluginHost = {
     category: 'own-server', hosts: ['media.example.org'], userHosts: true, avatar: { mime: 'image/webp', data: 'UklGRg==' },
   }),
   // As the host's: a ticket is taken by the installation whatever comes of it, and installs once.
-  installFetched: async (ticket, hash, choice) => {
+  installFetched: async (ticket, hash, choice, on) => {
     if (ticket !== issued) throw new Error('plugin-failure:{"kind":"gone"}');
     issued = null;
-    return host.install('', hash, choice, '');
+    return host.install('', hash, choice, '', on);
   },
   forgetFetched: async (ticket) => {
     if (ticket === issued) issued = null;
@@ -575,6 +578,32 @@ describe('installing', () => {
     inspect.mockRestore();
   });
 
+  it('switches a new plugin on only when the answer said so, and never an update', async () => {
+    const set = vi.spyOn(host, 'setEnabled');
+    const install = vi.spyOn(host, 'install');
+    disk = [];
+    await refreshPlugins();
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true, {}, true);
+    await work;
+    // In the installation's own change: a second one could meet another player's plugin under the id.
+    expect(install.mock.lastCall?.[4]).toBe(true);
+    expect(pluginById(ID)).toMatchObject({ on: true, approved: true, hash: 'h2' });
+    // The sheet of an update has no such answer; one that came all the same changes no switch.
+    disk = [record({ on: false })];
+    await refreshPlugins();
+    const again = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true, {}, true);
+    await again;
+    expect(install.mock.lastCall?.[4]).toBe(false);
+    expect(set).not.toHaveBeenCalled();
+    expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
+    set.mockRestore();
+    install.mockRestore();
+  });
+
   it('gives what the sheet’s switches gave with the approval itself, before anything of it runs', async () => {
     const asks = [{ name: 'net' }, { name: 'toast', optional: true }, { name: 'catalog.open', optional: true }] as Manifest['permissions'];
     disk = [];
@@ -809,7 +838,7 @@ describe('a plugin link', () => {
     expect(plugins.ask?.kind).toBe('install');
     answerPluginAsk(true, { toast: false });
     await work;
-    expect(installed).toHaveBeenCalledWith('t-link', 'h2', { toast: false });
+    expect(installed).toHaveBeenCalledWith('t-link', 'h2', { toast: false }, false);
     expect(find(ID)).toMatchObject({ approved: true, on: false, refused: ['toast'] });
     expect(pluginById(ID)?.refused).toEqual(['toast']);
     expect(told).not.toHaveBeenCalled();
@@ -941,6 +970,24 @@ describe('a plugin link', () => {
     await work;
     expect(linkInstall.reading).toBe(false);
     card.mockRestore();
+  });
+
+  it('asks about a repository by its name, and takes what GitHub says it released', async () => {
+    const fetch = vi.spyOn(host, 'fetchGithub');
+    const link = { kind: 'github' as const, repository: 'anna/shelf' };
+    const work = offerPluginLink(link);
+    await settle();
+    expect(plugins.ask).toEqual({ kind: 'link', link, card: null });
+    expect(fetch).not.toHaveBeenCalled();
+    answerPluginAsk(true);
+    await settle();
+    expect(fetch).toHaveBeenCalledWith('anna/shelf');
+    expect(linkInstall.fetching).toBe('github.com');
+    expect(plugins.ask).toMatchObject({ kind: 'install', downloaded: { catalog: false, url: released('anna/shelf') } });
+    answerPluginAsk(true);
+    await work;
+    expect(pluginById(ID)).toMatchObject({ hash: 'h2' });
+    fetch.mockRestore();
   });
 
   it('says why when the host refused the download', async () => {

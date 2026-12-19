@@ -11,14 +11,17 @@
   import { Glyph, iconOf } from './glyph';
   import Self from './Node.svelte';
   import Picture from './Picture.svelte';
+  import { paragraphs } from './paragraphs';
   import Poster from './Poster.svelte';
   import type { TagProps } from './schema';
+  import { roundRow } from './round';
   import Shelf from './Shelf.svelte';
   import type { Surface } from './surface.svelte';
   import TitleActions from './TitleActions.svelte';
   import { textOf, type UiNode } from './tree.svelte';
 
-  let { node, surface }: { node: UiNode; surface: Surface } = $props();
+  /// `round`: told by a title's page to what stands in it, and by a row to its buttons (`roundRow`): draw them round.
+  let { node, surface, round = false }: { node: UiNode; surface: Surface; round?: boolean } = $props();
 
   const RATIO = { poster: '2 / 3', wide: '16 / 9', square: '1 / 1' } as const;
   const IMAGE_WIDTH = { s: 120, m: 240, l: 400, full: '100%' } as const;
@@ -49,13 +52,18 @@
   /// A backdrop that failed to load leaves the shade alone, over the sheet.
   let backdropFailed = $state<string | null>(null);
 
+  /// The least of a button its watched part takes, in per cent: about the round end of a resume button. A share and
+  /// not `max(18px, …)`, whose per cent Skathi does not count in a background's size (0.13): it filled the button whole.
+  const LEAST_WATCHED = 10;
+
   function press() {
     surface.fire(node, 'press');
     if (node.props.submit === true) surface.submit(node);
   }
 </script>
 
-{#snippet children()}{#each node.kids as kid (kid.id)}<Self node={kid} {surface} />{/each}{/snippet}
+<!-- A row within a row is told what the page said, not what the row around it made of its own controls. -->
+{#snippet children(buttons = false, rows = buttons)}{#each node.kids as kid (kid.id)}<Self node={kid} {surface} round={kid.tag === 'fp-row' ? rows : buttons} />{/each}{/snippet}
 
 {#snippet ring(size: number)}
   <span class="spinner-ring pring" style="width: {size}px; height: {size}px" {@attach spin}></span>
@@ -83,7 +91,7 @@
   <div class="pstack" class:narrow={p.narrow} class:grow={p.grow} style={flex(p.gap ?? 'm', p.align ?? 'stretch')}>{@render children()}</div>
 {:else if node.tag === 'fp-row'}
   {@const p = node.props as TagProps<'fp-row'>}
-  <div class="prow" style="{flex(p.gap ?? 'm', p.align ?? 'center')}; justify-content: {ALONG[p.justify ?? 'start']}">{@render children()}</div>
+  <div class="prow" style="{flex(p.gap ?? 'm', p.align ?? 'center')}; justify-content: {ALONG[p.justify ?? 'start']}">{@render children(roundRow(node.kids, round), round)}</div>
 {:else if node.tag === 'fp-text'}
   {@const p = node.props as TagProps<'fp-text'>}
   <p
@@ -104,16 +112,18 @@
   <button
     class={words ? BUTTON[p.kind ?? 'normal'] : 'iconbtn'}
     class:pbutton={words !== ''}
-    class:pwatched={words !== '' && p.progress !== undefined}
+    class:round={round && words !== ''}
+    class:leads={words !== '' && (p.busy || icon !== null || !!p.glyph)}
+    class:pwatched={words !== '' && !!p.progress}
+    style={words && p.progress ? `--watched: ${Math.max(LEAST_WATCHED, 100 * p.progress)}%` : undefined}
     disabled={p.disabled || p.busy}
     aria-busy={p.busy}
     aria-label={p.label || undefined}
     data-tip={words ? undefined : p.label}
     onclick={press}
   >
-    {#if p.busy}{@render ring(16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
+    {#if p.busy}{@render ring(words ? 12 : 16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
     {#if words}<span class="pbutton-text">{words}</span>{/if}
-    {#if words && p.progress}<span class="pbutton-watched" style="width: {Math.max(2, p.progress * 100)}%"></span>{/if}
   </button>
 {:else if node.tag === 'fp-input'}
   <Field {node} {surface} />
@@ -193,17 +203,18 @@
       {/if}
       <div class="pdetail-words pdetail-gap">
         {#if p.text}
-          {@const cut = longText(p.text) && !whole}
+          {@const text = paragraphs(p.text)}
+          {@const cut = longText(text) && !whole}
           <div class="pdetail-text">
-            <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
-            {#if longText(p.text)}
+            <p class="ptext pdescribed" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+            {#if longText(text)}
               <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
                 {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
               </button>
             {/if}
           </div>
         {/if}
-        {@render children()}
+        {@render children(true)}
       </div>
     </div>
   </article>
@@ -220,9 +231,10 @@
         {#if p.subtitle}<div class="pdetail-sub">{p.subtitle}</div>{/if}
         {#if p.facts?.length}<div class="pdetail-sub"><Facts facts={p.facts} /></div>{/if}
         {#if p.text}
-          {@const cut = longText(p.text) && !whole}
-          <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{p.text}</p>
-          {#if longText(p.text)}
+          {@const text = paragraphs(p.text)}
+          {@const cut = longText(text) && !whole}
+          <p class="ptext pdescribed" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+          {#if longText(text)}
             <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
               {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
             </button>
@@ -230,7 +242,7 @@
         {/if}
       </div>
     </div>
-    {@render children()}
+    {@render children(true)}
   </article>
 {:else if node.tag === 'fp-form'}
   {@const p = node.props as TagProps<'fp-form'>}
@@ -244,7 +256,7 @@
   <div class="pmessage" role={p.kind === 'error' ? 'alert' : 'status'}>
     {#if icon}<span class="pmessage-icon kind-{p.kind ?? 'info'}"><Glyph name={icon} size={26} /></span>{/if}
     <div class="phead" style={letters(HEAD[2])}>{p.title ?? ''}</div>
-    {#if p.text}<p class="ptext">{p.text}</p>{/if}
+    {#if p.text}<p class="ptext">{paragraphs(p.text)}</p>{/if}
     {#if node.kids.length}<div class="prow pmessage-acts">{@render children()}</div>{/if}
   </div>
 {/if}
@@ -344,6 +356,8 @@
     justify-content: center;
     gap: 8px;
     max-width: 100%;
+    /* With the padding no more than the 36 (30 when quiet) that a compact select beside it has. */
+    line-height: 20px;
   }
 
   .pbutton-text {
@@ -351,6 +365,30 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* An icon before the words: its box has 2 to 3px of its own around the drawing, which the padding and the gap
+     do not add to. The drawing stands about 3px nearer the edge than the words do at the other end, as a mark
+     reads as beginning further in than a letter does, and about 8 from the words with the box's side and the first letter's counted. */
+  .pbutton.leads {
+    gap: 5px;
+    padding-left: 11px;
+  }
+
+  /* The ring fills its box: the side a drawing has in its own. */
+  .pbutton.leads > .pring {
+    margin: 0 2px;
+  }
+
+  .pbutton.leads:global(.btn-quiet),
+  .pbutton.leads:global(.btn-danger) {
+    padding-left: 8px;
+  }
+
+  /* Half its height: the buttons of a title's page, and beside a compact select (`roundRow`). Every kind as tall as the select. */
+  .pbutton.round {
+    min-height: 36px;
+    border-radius: 18px;
   }
 
   /* The arrow's own line on the content's left edge: it is drawn 5px into its 16px box. */
@@ -461,7 +499,8 @@
     margin: 3px 0;
   }
 
-  .pdetail-words .ptext {
+  /* The title's own description, not the text of a row under it, which is centred on its buttons. */
+  .ptext.pdescribed {
     margin-top: 6px;
   }
 
@@ -570,18 +609,42 @@
     gap: 6px;
   }
 
-  .pwatched {
-    position: relative;
-    overflow: hidden;
+  /* A button that goes on with something fills with how much of it was watched: the whole in a dimmer tone,
+     the watched part over it, cut by the button's own shape. A background and not an element, which would have
+     to stand under the words. A little still shows (`LEAST_WATCHED`). Three classes and more,
+     to outweigh each kind's own rest, hover and press. */
+  .pbutton.pwatched.pwatched.pwatched {
+    --dim: var(--watched-rest);
+    --seen: var(--watched-seen);
+    background-color: var(--dim);
+    background-image: linear-gradient(var(--seen), var(--seen));
+    background-position: left center;
+    background-repeat: no-repeat;
+    background-size: var(--watched) 100%;
   }
 
-  .pbutton-watched {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 3px;
-    background: rgba(255, 255, 255, 0.85);
-    pointer-events: none;
+  /* Their words are the fainter ones. */
+  .pbutton.pwatched.pwatched.pwatched:global(.btn-quiet),
+  .pbutton.pwatched.pwatched.pwatched:global(.btn-danger) {
+    --dim: var(--watched-rest-quiet);
+    --seen: var(--watched-seen-quiet);
+  }
+
+  /* Off or busy, it is the plain pair: its words are the faint ones then, unreadable on an accent. */
+  .pbutton.pwatched.pwatched.pwatched:global(.primary):not(:disabled) {
+    --dim: var(--accent-dim);
+    --seen: var(--accent-seen);
+  }
+
+  /* The veil every control takes under the pointer (10 %, 16 % pressed), over both parts, as a shadow that
+     fills the button: a background image from a custom property that `:hover` sets is drawn at rest too
+     (KNOWN-ISSUES 67). */
+  .pbutton.pwatched:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 40px var(--hover);
+  }
+
+  .pbutton.pwatched:active:not(:disabled) {
+    box-shadow: inset 0 0 0 40px var(--press);
   }
 
   .pform-error {

@@ -35,7 +35,7 @@ const KIT_CHANGELOG = join(kit, 'CHANGELOG.md');
 /** The kit's package and the two create packages, which pin it. */
 const KIT_PACKAGES = ['package.json', 'create/scoped/package.json', 'create/global/package.json'].map((f) => join(kit, f));
 /** What `plugin-kit.yml` publishes from outside the kit's folder (`scripts/stage-package.mjs`). */
-const STAGED = ['check.mjs', 'catalog.mjs', 'approval.mjs', 'index-file.mjs'].map((f) => `plugins/tools/${f}`).concat('plugins/schema/entry.schema.json');
+const STAGED = ['check.mjs', 'catalog.mjs', 'approval.mjs', 'icon.mjs', 'screenshot.mjs', 'index-file.mjs'].map((f) => `plugins/tools/${f}`).concat('plugins/schema/entry.schema.json');
 
 const read = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const json = (path) => JSON.parse(read(path));

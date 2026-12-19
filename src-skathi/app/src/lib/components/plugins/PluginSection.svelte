@@ -41,6 +41,7 @@
       key: `${surface.n}/${page?.key ?? ''}`,
       title: surface.title,
       back: page?.back ?? '',
+      art: page?.art ?? false,
       busy: surface.busy,
       // One that starts again by itself is on its way, as a page is.
       stopped: !!surface.error || (failed && !state.again),
@@ -137,7 +138,7 @@
 
 {#if at && plugin && shown}
   <!-- A page without cards or tabs (a sign-in) is a form: a narrow sheet as tall as it is (`needsWidth`). -->
-  <Dialog {title} variant="catalog" compact={!frame.wide} held={frame.held} pending={shaping} scrollable onclose={closePluginSection}
+  <Dialog {title} variant="catalog" compact={!frame.wide} held={frame.held} art={frame.art} pending={shaping} scrollable onclose={closePluginSection}
     lead={frame.back ? wayBack : undefined} sub={whose} tools={searchable ? search : undefined}>
     <!-- A floor under a wide page, so that the sheet does not jump between a short page and a long one. -->
     {#key shown}
@@ -158,26 +159,29 @@
     }
   }
 
-  /* As the × at the other end. Its arrow, 12px into the button, stands on the text's edge. */
+  /* A round button, as a title's own (`TitleActions`) and larger: a bare arrow is narrow to hit and does not read
+     as a press. Its edge, not its arrow, stands on the text's edge. */
   .ps-back {
     flex: none;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    margin: 0 -4px 0 -12px;
-    border-radius: var(--r1);
+    width: 40px;
+    height: 40px;
+    margin-right: 2px;
+    border: 1px solid var(--line-hi);
+    border-radius: 50%;
+    background: var(--fill);
     color: var(--fg2);
     cursor: pointer;
   }
 
   .ps-back:hover {
-    background: var(--hover);
+    background: var(--fill-hover);
     color: var(--fg);
   }
 
   .ps-back[aria-disabled='true'] {
-    background: transparent;
+    background: var(--fill);
     color: var(--fg3);
     cursor: default;
   }

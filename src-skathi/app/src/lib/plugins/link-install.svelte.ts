@@ -7,13 +7,14 @@
  *    it always, so the link itself downloads nothing and reaches no server.
  * 2. After "Look at it" the host downloads the package (HTTPS, public addresses only, at most 16 MiB)
  *    and refuses it unless its files are the ones the link's hash, or the signed catalog index, names
- *    (`plugins/fetch.rs`). Then the consent sheet a file gets, with where it came from: "From the Frame
+ *    (`plugins/fetch.rs`); for a GitHub repository (`?github=`) it first asks GitHub for the latest
+ *    release, and the file is held to the digest GitHub gives. Then the consent sheet a file gets, with where it came from: "From the Frame
  *    Player catalog" only when the host found these very files in the signed index.
  *
  * A `.fpplugin` from the system (`setAsidePackages`) skips the first question: opening a file is the
  * viewer's own act. Its sheet is the one Settings shows for "Choose a file…".
  *
- * Installed switched off, by the hash the viewer was shown. Refused: a link while a question is up, one
+ * Installed by the hash the viewer was shown, switched on only if they said so. Refused: a link while a question is up, one
  * soon after a no and more than a few a minute (`LinkLimit`); in a window that runs no plugins; and by the
  * host, an older version than the one installed and a plugin in developer mode.
  */
@@ -102,7 +103,7 @@ export async function offerPluginLink(link: PluginLink): Promise<void> {
       }
       if (round === 1) limit.shown();
       if (!(await askAboutLink(link, card))) return;
-      linkInstall.fetching = link.kind === 'catalog' ? '' : hostOf(link.url);
+      linkInstall.fetching = link.kind === 'catalog' ? '' : link.kind === 'github' ? 'github.com' : hostOf(link.url);
       const ended = await installFromLink(link, card);
       linkInstall.fetching = null;
       if (ended === 'relisted' && round < MAX_ROUNDS) continue;
@@ -134,7 +135,7 @@ export function takePluginLink(): void {
   void offerPluginLink(link);
 }
 
-/** Installed switched off: the list is where it is switched on. */
+/** The list shows it there, and is where one installed switched off is switched on. */
 function afterwards(ended: Installed): void {
   if (ended === 'installed') openSettingsAt('plugins');
 }

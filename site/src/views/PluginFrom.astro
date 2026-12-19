@@ -1,0 +1,76 @@
+---
+/*
+  `/plugins/install#<owner>/<repository>`: an install link for a plugin outside the catalog, for a README,
+  where GitHub keeps only `http(s)` links. Written once: the player takes the plugin from the repository's
+  latest release (`frameplayer2://plugin/install?github=…`, src-skathi's plugins/github.rs).
+
+  **Nothing here may pass for the project's word on the plugin.** The page shows the repository's address and
+  nothing else the author wrote, says that nobody checked the plugin, and opens the player at a press only.
+  The repository is in the fragment, which a browser does not send: the server does not learn what is being
+  installed. `src/plugin-blocked.json` takes a repository off the page; the player's own link is not held by it.
+*/
+import Page from '../layouts/Page.astro'
+import Icons from '../components/Icons.astro'
+import LangHint from '../components/LangHint.astro'
+import Mark from '../components/v2/Mark.astro'
+import Nav2 from '../components/v2/Nav2.astro'
+import Foot2 from '../components/v2/Foot2.astro'
+import CategoryGlyph from '../components/plugins/CategoryGlyph.astro'
+import T from '../i18n/T.astro'
+import { html, useLocale } from '../i18n/index.ts'
+import { COMPLAINTS } from '../plugins.ts'
+import '../styles/v2-frame.css'
+import '../styles/v2.css'
+import '../styles/plugins.css'
+
+const { lang, s: site, href } = useLocale(Astro)
+const s = site.plugins
+const mail = html(`<a href="mailto:${COMPLAINTS}">${COMPLAINTS}</a>`)
+const example = html('<code>frameplayer.app/plugins/install#owner/repository</code>')
+const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
+---
+
+<Page title={`${s.from.title} — ${s.title}`} description={s.from.warn} image={card} imageAlt={site.v2.meta.imageAlt} dark="#040407" icon="/v2/favicon.svg" noindex>
+  <Icons />
+  <Mark />
+  <div class="v2-night v2-page pc-page">
+    <Nav2 page="plugins" />
+    <LangHint />
+
+    <main id="top">
+      <div class="wrap pg" data-from>
+        <span class="pc-tile"><CategoryGlyph of="yours" /></span>
+        <h1>{s.from.title}</h1>
+        <div class="pg-part" data-when="repository" hidden>
+          <p class="pg-repo"><a data-repository rel="noopener nofollow"></a></p>
+          <p class="pg-warn">{s.from.warn}</p>
+          <p class="pg-text">{s.from.text}</p>
+          <a class="btn btn-primary btn-lg" data-open>{s.one.go.open}</a>
+          <p class="pg-fine">{s.one.go.none} <a href={`${href('/v2')}#download`}>{s.one.needsLink}</a></p>
+          <p class="pg-fine pg-old">{s.from.old}</p>
+          <p class="pg-fine"><T s={s.from.report} p={{ mail }} /></p>
+        </div>
+        <div class="pg-part" data-when="blocked" hidden>
+          <p class="pg-text">{s.from.blocked}</p>
+          <p class="pg-fine"><a href={href('/plugins')}>{s.one.back}</a></p>
+        </div>
+        <div class="pg-part" data-when="none" hidden>
+          <p class="pg-text"><T s={s.from.none} p={{ example }} /></p>
+          <p class="pg-fine"><a href="/plugins/docs/publishing">{s.from.docs}</a></p>
+        </div>
+        <noscript><p class="pg-text"><T s={s.from.none} p={{ example }} /></p></noscript>
+      </div>
+    </main>
+
+    <Foot2 page="plugins" />
+  </div>
+
+  <script>
+    import { initV2 } from '../scripts/v2/stage.ts'
+    import { initLang } from '../scripts/lang.ts'
+    import { initPluginFrom } from '../scripts/plugin-from.ts'
+    initPluginFrom()
+    initLang()
+    initV2()
+  </script>
+</Page>

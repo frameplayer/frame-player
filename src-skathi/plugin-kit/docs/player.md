@@ -151,9 +151,9 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   <fp-switch label={t('mark_watched')} hint={hears ? t('mark_watched_hint') : t('allow_playback')}
     checked={hears && settings.markWatched} disabled={!hears} onchange={(e) => settings.set('markWatched', e.checked)} />
   ```
-- **The way back.** Show one title as an `<fp-detail>` with `back` and `onback`: the player puts an arrow in the head of
+- **The way back.** Show one title as an `<fp-detail>` with `back` and `onback`: the player puts a round button in the head of
   the section's window, left of the title, with `back` as its tooltip (on a settings page, a button over the name). The
-  arrow and Escape both send `back`, and you show the page before. Escape on a page without one ends the search, then closes the section; so does a second
+  button and Escape both send `back`, and you show the page before. Escape on a page without one ends the search, then closes the section; so does a second
   Escape on a page that stayed as it was after the first. Give each `<fp-card>` an `id`, your own name for the film, and
   the player does the rest: when the viewer comes back, the list is scrolled to where it was and the card they opened has
   the keyboard. Keep the list's films in your state rather than asking for them again, and its `label` (or a shelf's
