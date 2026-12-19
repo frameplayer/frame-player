@@ -32,9 +32,8 @@ export const LIMITS = {
 
 /** The player's line icons a plugin may name. */
 export const ICONS = [
-  'audio', 'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'heart', 'info', 'link',
-  'list', 'next', 'people', 'pin', 'play', 'plus', 'refresh', 'repeat', 'rotten', 'search', 'star', 'start', 'subs',
-  'tomato', 'trash', 'tv', 'warn',
+  'audio', 'back', 'check', 'clock', 'cross', 'external', 'film', 'folder', 'gear', 'grid', 'heart', 'info', 'link', 'list',
+  'next', 'people', 'pin', 'play', 'plus', 'refresh', 'repeat', 'search', 'star', 'start', 'subs', 'trash', 'tv', 'warn',
 ] as const;
 
 export type Icon = (typeof ICONS)[number];
@@ -198,7 +197,7 @@ export const SCHEMA = {
   'fp-button': {
     doc: 'A button. Its text is what stands inside it.',
     props: {
-      kind: { type: 'enum', of: ['normal', 'primary', 'quiet', 'danger'], doc: 'One `primary` at most on a screen.' },
+      kind: { type: 'enum', of: ['normal', 'primary', 'quiet', 'danger'], doc: 'One `primary` at most on a screen, besides a large icon alone that stands beside it (`size`).' },
       icon: { type: 'enum', of: ICONS, doc: 'An icon of the player before the text.' },
       glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`.' },
       label: { ...label, doc: 'What a screen reader says; needed when there is only an icon.' },

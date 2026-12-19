@@ -274,6 +274,10 @@
     background: transparent;
   }
 
+  .iconbtn.plarge:active:not(:disabled) {
+    background: var(--press);
+  }
+
   /* Beside a resume button, starting over: round, in the colour of what is left of that one, its icon as its words. */
   .iconbtn.plarge.pfilled {
     border-radius: 50%;
@@ -284,6 +288,11 @@
   .iconbtn.plarge.pfilled:hover:not(:disabled) {
     background: var(--accent-dim);
     box-shadow: inset 0 0 0 40px var(--hover);
+  }
+
+  .iconbtn.plarge.pfilled:active:not(:disabled) {
+    background: var(--accent-dim);
+    box-shadow: inset 0 0 0 40px var(--press);
   }
 
   .pstack,

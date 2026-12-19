@@ -45,8 +45,6 @@
     heart: 'M12 20.3s-7.2-4.4-8.9-9.1C2 8 4 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.8 1.2-1.8 2.8-2.8 4.7-2.8 3.3 0 5.3 3.2 4.2 6.4-1.7 4.7-8.9 9.1-8.9 9.1z',
     play: '',
     start: '',
-    tomato: '',
-    rotten: '',
     love: '',
     dots: '',
   } as const;
@@ -73,13 +71,6 @@
     <!-- To the beginning: `play`'s own triangle turned round, sharp and filled, at the size `play` has at 16 px when this
          is drawn at 22 (a large icon button beside a resume button), and the line it goes back to, as tall. -->
     <path d="M4.65 5.45h2.2v13.09h-2.2zM19.35 5.45v13.09L8.45 12z" fill="currentColor" />
-  {:else if name === 'tomato'}
-    <!-- A critics' score that is fresh, in its own colours whatever the line's, as the rating sites draw it. -->
-    <path d="M4 14.2a8 7 0 1 0 16 0a8 7 0 1 0-16 0z" fill="#fa320a" />
-    <path d="M12 2.5 L13 5.52 L16.18 5.54 L13.62 7.43 L14.59 10.46 L12 8.6 L9.41 10.46 L10.38 7.43 L7.82 5.54 L11 5.52z" fill="#00912d" />
-  {:else if name === 'rotten'}
-    <!-- And one that is not: a green splat. -->
-    <path d="M18.77 11.35Q20 12.5 18.77 13.65Q17.54 14.8 17.6 16.48Q17.66 18.16 15.98 18.1Q14.3 18.04 13.15 19.27Q12 20.5 10.85 19.27Q9.7 18.04 8.02 18.1Q6.34 18.16 6.4 16.48Q6.46 14.8 5.23 13.65Q4 12.5 5.23 11.35Q6.46 10.2 6.4 8.52Q6.34 6.84 8.02 6.9Q9.7 6.96 10.85 5.73Q12 4.5 13.15 5.73Q14.3 6.96 15.98 6.9Q17.66 6.84 17.6 8.52Q17.54 10.2 18.77 11.35zM2.6 5.2a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0zM19.4 20.6a1 1 0 1 0 2 0a1 1 0 1 0-2 0z" fill="#0ac855" />
   {:else if name === 'love'}
     <!-- The player's own thanks, not the plugins' `heart`. Filled, and red by its own rule: the one colour in the home screen's quiet row. -->
     <path d="M12 20.7s-7.6-4.6-9.4-9.5C1.4 7.9 3.6 4.4 7.1 4.4c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.5 6.8-1.8 4.9-9.4 9.5-9.4 9.5z" fill="#f43f5e" />

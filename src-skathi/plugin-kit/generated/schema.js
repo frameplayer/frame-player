@@ -144,7 +144,7 @@ export const SCHEMA = {
      "quiet",
      "danger"
     ],
-    "doc": "One `primary` at most on a screen."
+    "doc": "One `primary` at most on a screen, besides a large icon alone that stands beside it (`size`)."
    },
    "icon": {
     "type": "enum",
@@ -170,12 +170,10 @@ export const SCHEMA = {
      "plus",
      "refresh",
      "repeat",
-     "rotten",
      "search",
      "star",
      "start",
      "subs",
-     "tomato",
      "trash",
      "tv",
      "warn"
@@ -381,12 +379,10 @@ export const SCHEMA = {
      "plus",
      "refresh",
      "repeat",
-     "rotten",
      "search",
      "star",
      "start",
      "subs",
-     "tomato",
      "trash",
      "tv",
      "warn"
@@ -940,12 +936,10 @@ export const SCHEMA = {
      "plus",
      "refresh",
      "repeat",
-     "rotten",
      "search",
      "star",
      "start",
      "subs",
-     "tomato",
      "trash",
      "tv",
      "warn"
