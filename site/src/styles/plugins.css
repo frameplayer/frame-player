@@ -245,7 +245,7 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
 /* It holds the focus itself, so that no button is ringed before Tab is pressed. */
 .pp-shot:focus { outline: none; }
 .pp-shot::backdrop { background: rgba(4, 4, 7, 0.9); }
-.pp-shot > img { display: block; width: var(--pic); height: auto; aspect-ratio: var(--w, 16) / var(--h, 10); margin: auto; border-radius: 10px; background: var(--s1); }
+.pp-shot > img { display: block; width: var(--pic); height: auto; aspect-ratio: var(--w, 16) / var(--h, 10); margin: auto; border-radius: 10px; background: var(--s1); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .pp-shot-foot { display: flex; align-items: flex-start; justify-content: center; gap: 14px; height: var(--foot); padding-top: 12px; box-sizing: border-box; }
 .pp-shot .pp-shot-foot p { flex: 0 1 46em; min-width: 0; min-height: 44px; max-height: 100%; align-content: center; overflow-y: auto; overflow-wrap: anywhere; margin: 0; text-align: center; font-size: 15px; line-height: 1.45; color: var(--fg2); }
 .pp-shot button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--fg); cursor: pointer; }
