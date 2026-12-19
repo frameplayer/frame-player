@@ -6,7 +6,7 @@
  * **The databases are not told what is watched.** The databases are downloaded whole by the host and searched on
  * this machine (`src/skip_times.rs`): the request is the same for everybody. They are checked at launch
  * (with the cover lookup on) and when a file they can be used for opens, at most every four hours, which
- * the host counts; never on a metered connection.
+ * the host counts; a check does not begin on a metered connection.
  *
  * **Which title a file is comes from the cover lookup** (`covers/`), under its switch and its privacy
  * rules: a private file and a link have none, and are not looked up here either. A plugin's film is the
