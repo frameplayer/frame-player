@@ -1328,6 +1328,7 @@ pub fn forget_private_thumbs() -> usize {
     let _gate = cache_gate();
     remove_posters_where(|source| source.is_none_or(is_private));
     crate::intro::disk::forget_where(is_private);
+    forget_plugin_pictures(&rules, crate::plugins::kept_on_disk::player());
     let Some(dir) = thumbs_dir() else {
         return 0;
     };
@@ -1349,6 +1350,19 @@ pub fn forget_private_thumbs() -> usize {
         }
     }
     removed
+}
+
+/// The pictures of plugins' pages (`plugins::kept_on_disk`), every one of them, once links are private under `rules`:
+/// each came by a link, and a file says nothing of its address, so none can be judged by its own. Under the gate,
+/// where a write of one under way finds its address private at its commit.
+fn forget_plugin_pictures(rules: &PrivacyState, pictures: &crate::plugins::kept_on_disk::Place) {
+    // Asked of a link that names no place: the rule is the same for every link.
+    if !doomed_now("https://", rules) {
+        return;
+    }
+    if let Err(e) = pictures.clear() {
+        eprintln!("[plugins] the pictures kept for plugins' pages are not all deleted: {e}");
+    }
 }
 
 fn thumbs_dir() -> Option<PathBuf> {
@@ -2658,6 +2672,25 @@ mod tests {
         }
         assert!(captured(&file, true));
         let _ = std::fs::remove_file(poster_file(&id).unwrap());
+    }
+
+    /// Links made private under a whitelist take every picture kept for plugins' pages, whose files do
+    /// not say their addresses; links kept, or no whitelist, take none.
+    #[test]
+    fn links_made_private_take_the_pictures_of_plugins_pages() {
+        use super::{forget_plugin_pictures, PrivacyState};
+        use crate::plugins::kept_on_disk::{Place, Rules};
+        let root = std::env::temp_dir().join(format!("fp-test-plugin-pictures-{}", std::process::id()));
+        let place = Place::at(root.clone(), Rules { keeps: |_| true, epoch: || 0, commit: |_, _, commit| commit() });
+        let picture = place.keep_any(7, "https://media.example.test/poster.png");
+        let whitelist = |links: bool| PrivacyState { allowed: vec!["/Films".into()], links, ..PrivacyState::default() };
+        for (rules, what) in [(PrivacyState::default(), "no whitelist"), (whitelist(true), "links kept")] {
+            forget_plugin_pictures(&rules, &place);
+            assert!(picture.exists(), "{what}");
+        }
+        forget_plugin_pictures(&whitelist(false), &place);
+        assert!(!picture.exists() && !picture.parent().unwrap().exists());
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// A card's box is its width by 16:9, within the poster's limits; an upright picture stands whole

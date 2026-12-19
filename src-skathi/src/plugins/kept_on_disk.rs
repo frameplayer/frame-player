@@ -13,13 +13,15 @@
 //!
 //! Kept only while the history keeps anything about the address (`thumbs::is_private`), and written through the
 //! thumbnails' gate with the purge count taken before the picture was fetched (`commit_cache_write`), its temporary
-//! file made under that gate as well: "Clear history" empties the folder ([`Place::clear`]), and a write under way
-//! then neither lands nor makes anything after it. A removed installation's folder goes with the rest of its removal
+//! file made under that gate as well: "Clear history" empties the folder ([`Place::clear`]), and so does a whitelist
+//! that makes links private (`thumbs::forget_private_thumbs`), since a file does not say its address; a write under
+//! way then neither lands nor makes anything after it. A removed installation's folder goes with the rest of its removal
 //! ([`Place::drop_vault`]), and one that no installation has goes in a run's clean-up ([`Place::sweep`]).
 //!
-//! Each picture kept has a version ([`Header::version`]), new when its server gives it and the same when its server
-//! confirms it: what a request does to the file because of its server's answer, it does to the version it asked
-//! about, never to one another request kept meanwhile ([`Place::renew`], [`Place::delete`]).
+//! A picture is asked for by one request at a time in this player (the gate's `under_way`), from its file read to what
+//! its server's answer does to that file: a picture written over it, its header given a new time
+//! ([`Place::confirm`]), or the file deleted ([`Place::delete`]). So what a request does to the file is never undone by
+//! another request's answer about the same picture, and the file needs nothing to tell one picture from another.
 //!
 //! All of it stays under [`KEPT_BYTES`]: counted once a run, then by what is written and deleted, every change of
 //! the files made in one turn ([`Place::turn`]) so that a count of the folder is never overtaken by a change it did
@@ -27,7 +29,7 @@
 //! was last used.
 
 use std::fs;
-use std::io::{Read as _, Write as _};
+use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -52,7 +54,8 @@ pub(crate) const MODIFIED_MAX: usize = 64;
 const MAGIC: &[u8; 4] = b"FPK1";
 const HEADER_MAX: usize = 64 * 1024;
 
-/// What a picture is kept with, beside its bytes.
+/// What a picture is kept with, beside its bytes. A field it does not know is passed over when read: a header written
+/// by an earlier build, with a `version` the pictures once had, is read as one of this build's.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Header {
     pub kind: String,
@@ -67,8 +70,6 @@ pub(crate) struct Header {
     pub cookies: Option<String>,
     /// The picture's length, against a file cut short.
     pub length: u64,
-    /// Which picture this is: drawn when its server gives it ([`fresh_version`]), kept when its server confirms it.
-    pub version: u64,
 }
 
 impl Header {
@@ -223,11 +224,6 @@ fn random() -> u64 {
     u64::from_le_bytes(b)
 }
 
-/// The version of a picture its server has just given.
-pub(crate) fn fresh_version() -> u64 {
-    random()
-}
-
 /// The size of a real file, never one a link leads to.
 fn real_file(path: &Path) -> Option<fs::Metadata> {
     fs::symlink_metadata(path).ok().filter(fs::Metadata::is_file)
@@ -236,32 +232,6 @@ fn real_file(path: &Path) -> Option<fs::Metadata> {
 /// An error that says there is nothing there, nor anything it could be in.
 fn not_there(e: &std::io::Error) -> bool {
     matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
-}
-
-/// What tells a file from another moved over its name since: its place on the disk, where the system gives it, its
-/// length and its times. A file moved into place is a new one, written by another request.
-#[derive(PartialEq)]
-struct Identity {
-    #[cfg(unix)]
-    inode: (u64, u64),
-    length: u64,
-    modified: Option<SystemTime>,
-    created: Option<SystemTime>,
-}
-
-impl Identity {
-    fn of(meta: &fs::Metadata) -> Identity {
-        Identity {
-            #[cfg(unix)]
-            inode: {
-                use std::os::unix::fs::MetadataExt as _;
-                (meta.dev(), meta.ino())
-            },
-            length: meta.len(),
-            modified: meta.modified().ok(),
-            created: meta.created().ok(),
-        }
-    }
 }
 
 impl Place {
@@ -295,9 +265,9 @@ impl Place {
     }
 
     /// The picture kept for this address, checked whole: its header read, its time one a clock holds, its length the
-    /// header's, its bytes a picture of the header's kind by `valid` (the gate's own measure and limits). Anything
-    /// wrong with it is no picture, and its file goes. Not marked used: that is the caller's once the way to it is
-    /// checked ([`Self::used`]).
+    /// header's and within [`MAX_PICTURE`] as a fetched one is, its bytes a picture of the header's kind by `valid` (the
+    /// gate's own measure and limits). Anything wrong with it is no picture, and its file goes. Not marked used: that
+    /// is the caller's once the way to it is checked ([`Self::used`]).
     pub(crate) fn read(&self, vault: u64, address: &str, valid: impl Fn(&[u8]) -> Option<&'static str>) -> Option<Stored> {
         if vault == 0 || !self.keeps(address) {
             return None;
@@ -305,25 +275,19 @@ impl Place {
         let file = self.file_of(vault, address);
         real_file(&file)?;
         let mut all = Vec::new();
-        // Which file was read: another request may move a whole picture over its name before this one is judged.
-        let read = fs::File::open(&file).and_then(|f| {
-            let identity = Identity::of(&f.metadata()?);
-            f.take((8 + HEADER_MAX + MAX_PICTURE + 1) as u64).read_to_end(&mut all)?;
-            Ok(identity)
-        });
-        let Ok(identity) = read else { return None };
+        fs::File::open(&file).and_then(|f| f.take((8 + HEADER_MAX + MAX_PICTURE + 1) as u64).read_to_end(&mut all)).ok()?;
         let whole = Self::split(&all).and_then(|(header, bytes)| {
             let fetched = header.fetched_at()?;
-            let kind = valid(bytes).filter(|kind| *kind == header.kind && header.length == bytes.len() as u64)?;
+            if bytes.len() > MAX_PICTURE || header.length != bytes.len() as u64 {
+                return None;
+            }
+            let kind = valid(bytes).filter(|kind| *kind == header.kind)?;
             Some(Stored { bytes: bytes.to_vec(), header, kind, fetched })
         });
-        match whole {
-            Some(stored) => Some(stored),
-            None => {
-                self.remove(&file, &identity);
-                None
-            }
+        if whole.is_none() {
+            self.remove(&file);
         }
+        whole
     }
 
     fn split(all: &[u8]) -> Option<(Header, &[u8])> {
@@ -336,14 +300,6 @@ impl Place {
         }
         let header = serde_json::from_slice(all.get(8..8 + length)?).ok()?;
         Some((header, all.get(8 + length..)?))
-    }
-
-    /// The header of the file kept there, read without its picture.
-    fn header_at(file: &Path) -> Option<Header> {
-        real_file(file)?;
-        let mut head = Vec::new();
-        fs::File::open(file).and_then(|f| f.take((8 + HEADER_MAX) as u64).read_to_end(&mut head)).ok()?;
-        Self::split(&head).map(|(header, _)| header)
     }
 
     /// A picture read and found to be the one its way leads to now: used now, for the clean-up's order.
@@ -363,28 +319,10 @@ impl Place {
     /// that gate too. `still` is asked under that gate just before the move: whether the installation in the state is
     /// still the one the picture was fetched for. Whether it landed.
     pub(crate) fn write(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool) -> bool {
-        self.put(vault, address, epoch, header, bytes, still, false)
-    }
-
-    /// Keeps a picture its server confirmed (a `304`) with its header renewed, as [`Self::write`] does, but only over
-    /// the very picture it confirms (`header.version`): one another request deleted or replaced meanwhile, on an
-    /// answer of its own, is neither brought back nor overwritten by this one.
-    pub(crate) fn renew(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool) -> bool {
-        self.put(vault, address, epoch, header, bytes, still, true)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn put(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool, renewal: bool) -> bool {
         if vault == 0 || !self.keeps(address) {
             return false;
         }
-        // Its validators are its server's text: one that names the address is left out, and the picture is then
-        // asked for again by the other, or whole.
-        let header = Header {
-            etag: header.etag.clone().filter(|etag| !names_the_address(etag, address)),
-            modified: header.modified.clone().filter(|modified| !names_the_address(modified, address)),
-            ..header.clone()
-        };
+        let header = Self::kept_header(header, address);
         let Ok(header_bytes) = serde_json::to_vec(&header) else { return false };
         if header_bytes.len() > HEADER_MAX || header.length != bytes.len() as u64 {
             return false;
@@ -427,9 +365,6 @@ impl Place {
                 return false;
             }
             let mut count = self.turn();
-            if renewal && Self::header_at(&dest).is_none_or(|kept| kept.version != header.version) {
-                return false;
-            }
             let replaced = real_file(&dest).map_or(0, |m| m.len());
             landed = fs::rename(&temp, &dest).is_ok();
             if let Some(n) = count.as_mut().filter(|_| landed) {
@@ -448,6 +383,60 @@ impl Place {
         true
     }
 
+    /// The header as it is written down. Its validators are its server's text: one that names the address is left
+    /// out, and the picture is then asked for again by the other, or whole.
+    fn kept_header(header: &Header, address: &str) -> Header {
+        Header {
+            etag: header.etag.clone().filter(|etag| !names_the_address(etag, address)),
+            modified: header.modified.clone().filter(|modified| !names_the_address(modified, address)),
+            ..header.clone()
+        }
+    }
+
+    /// A picture its server confirmed (a `304`): its header written again in place with the new time, the picture left
+    /// as it is, so that a confirmation does not copy the picture. Only over the header it confirms, the same but for
+    /// the time, and only by one of the same length, which every header of this build's has while the time has ten
+    /// digits (until 2286); one written by an earlier build is written whole with its picture ([`Self::write`]). Under
+    /// the purges' gate as a write is, so nothing is renewed of a picture whose history was cleared since `epoch` or
+    /// whose address is private now; and it makes no file, so one deleted meanwhile stays deleted. Whether it was
+    /// renewed.
+    pub(crate) fn confirm(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool) -> bool {
+        if vault == 0 || !self.keeps(address) {
+            return false;
+        }
+        let header = Self::kept_header(header, address);
+        let Ok(header_bytes) = serde_json::to_vec(&header) else { return false };
+        let file = self.file_of(vault, address);
+        // Not let through, the same as not renewed.
+        let mut in_place = Some(false);
+        (self.rules.commit)(address, epoch, &mut || {
+            in_place = Self::in_place(&file, &header, &header_bytes);
+            in_place == Some(true)
+        });
+        // `None`: the header it confirms, of another length.
+        in_place.unwrap_or_else(|| self.write(vault, address, epoch, &header, bytes, still))
+    }
+
+    /// The header written over the one there when that one is `header` but for its time: whether it was, and `None`
+    /// when the two are of other lengths.
+    fn in_place(file: &Path, header: &Header, header_bytes: &[u8]) -> Option<bool> {
+        let opened = real_file(file).and_then(|_| fs::File::options().read(true).write(true).open(file).ok());
+        let Some(mut out) = opened else { return Some(false) };
+        let mut head = Vec::new();
+        if (&out).take((8 + HEADER_MAX) as u64).read_to_end(&mut head).is_err() {
+            return Some(false);
+        }
+        let Some((kept, _)) = Self::split(&head) else { return Some(false) };
+        let confirmed = Header { fetched: header.fetched, ..kept };
+        if confirmed != *header {
+            return Some(false);
+        }
+        if head[4..8] != (header_bytes.len() as u32).to_le_bytes() {
+            return None;
+        }
+        Some(out.seek(std::io::SeekFrom::Start(8)).and_then(|_| out.write_all(header_bytes)).is_ok())
+    }
+
     /// A temporary file that is not to land, and its folder when nothing else is in it: a removal may have taken it
     /// while the file was written, and a write that made it for nothing leaves no empty folder behind.
     fn discard(&self, temp: &Path) {
@@ -459,23 +448,15 @@ impl Place {
     }
 
     /// The picture a request asked its server about again, which its server no longer gives, or gives only by a
-    /// redirect: deleted while it is still the one kept (`version`), and never a later one another request kept
-    /// meanwhile on an answer of its own.
-    pub(crate) fn delete(&self, vault: u64, address: &str, version: u64) {
-        let file = self.file_of(vault, address);
-        let mut count = self.turn();
-        if Self::header_at(&file).is_some_and(|kept| kept.version == version) {
-            Self::unlink(&mut count, &file);
-        }
+    /// redirect. The request is the only one for the picture until it has done this, so the file is the one it read.
+    pub(crate) fn delete(&self, vault: u64, address: &str) {
+        self.remove(&self.file_of(vault, address));
     }
 
-    /// A file found not whole, deleted only while it is still the one read (`read`): a picture another request moved
-    /// over its name meanwhile is whole, and stays.
-    fn remove(&self, file: &Path, read: &Identity) {
+    /// A file found not whole, or deleted for its server: in the turn, with the count.
+    fn remove(&self, file: &Path) {
         let mut count = self.turn();
-        if real_file(file).is_some_and(|now| Identity::of(&now) == *read) {
-            Self::unlink(&mut count, file);
-        }
+        Self::unlink(&mut count, file);
     }
 
     fn unlink(count: &mut Option<u64>, file: &Path) {
@@ -680,7 +661,11 @@ impl Place {
 
     #[cfg(test)]
     pub(crate) fn header_of(&self, vault: u64, address: &str) -> Option<Header> {
-        Self::header_at(&self.file_of(vault, address))
+        let file = self.file_of(vault, address);
+        real_file(&file)?;
+        let mut head = Vec::new();
+        fs::File::open(file).and_then(|f| f.take((8 + HEADER_MAX) as u64).read_to_end(&mut head)).ok()?;
+        Self::split(&head).map(|(header, _)| header)
     }
 
     /// A test's: every folder (with no bytes) and every file in them, by name.
@@ -700,7 +685,7 @@ impl Place {
     #[cfg(test)]
     pub(crate) fn keep_any(&self, vault: u64, address: &str) -> PathBuf {
         let open = Place::at(self.root.clone(), Rules { keeps: |_| true, epoch: || 0, commit: |_, _, commit| commit() });
-        let header = Header { kind: "image/png".into(), fetched: seconds(SystemTime::now()), etag: None, modified: None, pins: None, cookies: None, length: 3, version: 1 };
+        let header = Header { kind: "image/png".into(), fetched: seconds(SystemTime::now()), etag: None, modified: None, pins: None, cookies: None, length: 3 };
         assert!(open.write(vault, address, 0, &header, b"PIC", &|| true));
         self.file_of(vault, address)
     }
@@ -732,7 +717,6 @@ mod tests {
             pins: None,
             cookies: cookies_digest(7, Some("session=wombat")),
             length: bytes.len() as u64,
-            version: 1,
         }
     }
     const YES: &dyn Fn() -> bool = &|| true;
@@ -822,21 +806,6 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_file_goes_only_while_it_is_the_one_read() {
-        let place = place("replaced");
-        let address = "https://media.example.test/p.png";
-        assert!(place.write(7, address, 0, &header(b"NOT A PICTURE"), b"NOT A PICTURE", YES));
-        // A whole picture moved over its name after it was read, before it was found to be none.
-        let judged = |bytes: &[u8]| {
-            assert!(place.write(7, address, 0, &header(b"PIC2"), b"PIC2", YES));
-            valid(bytes)
-        };
-        assert!(place.read(7, address, judged).is_none(), "what was read is no picture");
-        assert_eq!(place.read(7, address, valid).expect("the whole one stays").bytes, b"PIC2");
-        let _ = fs::remove_dir_all(&place.root);
-    }
-
-    #[test]
     fn a_validator_that_names_the_address_is_found_in_any_of_its_forms() {
         let address = "https://Media.Example.test:8920/Items/0123456789abcdef/Images/Primary%20Art?tag=feedface99&api_key=SECRETKEY&w=300";
         let named = [
@@ -867,8 +836,70 @@ mod tests {
         let kept = place.header_of(7, address).expect("kept without them");
         assert_eq!((kept.etag, kept.modified), (None, None));
         let unnamed = Header { modified: Some("Tue, 01 Dec 2026 10:00:00 GMT".into()), ..header(b"PIC") };
-        assert!(place.renew(7, address, 0, &unnamed, b"PIC", YES));
+        assert!(place.write(7, address, 0, &unnamed, b"PIC", YES));
         assert_eq!(place.header_of(7, address), Some(unnamed), "the others are kept");
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn a_confirmation_writes_the_header_alone_and_only_over_the_one_it_confirms() {
+        let place = place("confirmed");
+        let address = "https://media.example.test/p.png";
+        let bytes = [b"PIC".as_slice(), &[7u8; 4096]].concat();
+        let kept = Header { fetched: seconds(SystemTime::now()) - 7200, ..header(&bytes) };
+        assert!(place.write(7, address, 0, &kept, &bytes, YES));
+        let file = place.file_of(7, address);
+        #[cfg(unix)]
+        let inode = || std::os::unix::fs::MetadataExt::ino(&fs::metadata(&file).unwrap());
+        #[cfg(unix)]
+        let before = inode();
+        let confirmed = Header { fetched: kept.fetched + 3600, ..kept.clone() };
+        assert!(place.confirm(7, address, 0, &confirmed, &bytes, YES));
+        assert_eq!(place.header_of(7, address), Some(confirmed.clone()));
+        assert_eq!(place.read(7, address, valid).expect("whole").bytes, bytes);
+        #[cfg(unix)]
+        assert_eq!(inode(), before, "the same file, its picture not written again");
+        assert!(place.files().iter().all(|(name, _)| !name.ends_with(".tmp")));
+        // Another picture there (another validator): not taken for the one confirmed.
+        let other = Header { etag: Some("\"v2\"".into()), fetched: confirmed.fetched + 60, ..confirmed.clone() };
+        assert!(!place.confirm(7, address, 0, &other, &bytes, YES));
+        assert_eq!(place.header_of(7, address), Some(confirmed.clone()));
+        // Deleted meanwhile: it stays deleted.
+        place.delete(7, address);
+        assert!(!place.confirm(7, address, 0, &confirmed, &bytes, YES));
+        assert!(!file.exists());
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn a_header_of_an_earlier_build_is_read_and_confirmed_whole() {
+        let place = place("earlier");
+        let address = "https://media.example.test/p.png";
+        // With the version pictures once had, which makes it longer than this build's.
+        let kept = Header { fetched: seconds(SystemTime::now()) - 7200, ..header(b"PIC1") };
+        let mut json = serde_json::to_value(&kept).unwrap();
+        json["version"] = serde_json::json!(8_675_309_u64);
+        let header_bytes = serde_json::to_vec(&json).unwrap();
+        fs::create_dir_all(place.folder(7)).unwrap();
+        fs::write(place.file_of(7, address), [MAGIC.as_slice(), &(header_bytes.len() as u32).to_le_bytes(), &header_bytes, b"PIC1"].concat()).unwrap();
+        assert_eq!(place.read(7, address, valid).expect("read as this build's").header, kept);
+        let confirmed = Header { fetched: kept.fetched + 3600, ..kept };
+        assert!(place.confirm(7, address, 0, &confirmed, b"PIC1", YES));
+        assert_eq!(place.read(7, address, valid).expect("written whole").header, confirmed);
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn a_picture_over_the_limit_is_no_picture_from_disk_either() {
+        let place = place("heavy");
+        let address = "https://media.example.test/p.png";
+        let bytes = [b"PIC".as_slice(), &vec![0; MAX_PICTURE]].concat();
+        let header_bytes = serde_json::to_vec(&header(&bytes)).unwrap();
+        fs::create_dir_all(place.folder(7)).unwrap();
+        let file = place.file_of(7, address);
+        fs::write(&file, [MAGIC.as_slice(), &(header_bytes.len() as u32).to_le_bytes(), &header_bytes, &bytes].concat()).unwrap();
+        assert!(place.read(7, address, valid).is_none(), "its length its header's, its body over the limit");
+        assert!(!file.exists());
         let _ = fs::remove_dir_all(&place.root);
     }
 
@@ -976,29 +1007,6 @@ mod tests {
         let (stale, _) = at(4, UNUSED_FOR.as_secs() + 60);
         place.trim(None);
         assert!(!stale.exists() && middle.exists());
-        let _ = fs::remove_dir_all(&place.root);
-    }
-
-    #[test]
-    fn an_answer_about_one_picture_neither_deletes_nor_renews_another() {
-        let place = place("versions");
-        let address = "https://media.example.test/p.png";
-        let version = |version: u64, bytes: &[u8]| Header { version, ..header(bytes) };
-        assert!(place.write(7, address, 0, &version(1, b"PIC1"), b"PIC1", YES));
-        // Another request kept a newer picture before this one's answer about the first came back.
-        assert!(place.write(7, address, 0, &version(2, b"PIC2"), b"PIC2", YES));
-        place.delete(7, address, 1);
-        assert_eq!(place.read(7, address, valid).expect("the newer one stays").bytes, b"PIC2");
-        assert!(!place.renew(7, address, 0, &version(1, b"PIC1"), b"PIC1", YES), "a confirmation of the first does not bring it back");
-        assert_eq!(place.read(7, address, valid).unwrap().bytes, b"PIC2");
-        // A confirmation of the one kept renews it, and a deletion of that one, however late, takes it renewed.
-        let renewed = Header { fetched: header(b"PIC2").fetched + 60, ..version(2, b"PIC2") };
-        assert!(place.renew(7, address, 0, &renewed, b"PIC2", YES));
-        assert_eq!(place.header_of(7, address), Some(renewed));
-        place.delete(7, address, 2);
-        assert!(place.header_of(7, address).is_none());
-        assert!(!place.renew(7, address, 0, &version(2, b"PIC2"), b"PIC2", YES), "nor one deleted meanwhile");
-        assert!(place.files().iter().all(|(name, _)| !name.ends_with(".tmp")));
         let _ = fs::remove_dir_all(&place.root);
     }
 
