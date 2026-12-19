@@ -71,4 +71,18 @@ describe('the display kept on', () => {
     k.want(true);
     expect(asked).toHaveLength(2);
   });
+
+  it('asks once more when the refusal is of a request from before the window came back', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const k = new AwakeKeeper(ask);
+    k.want(true);
+    k.want(false);
+    k.want(true);
+    asked[0].refuse();
+    await settle();
+    expect(asked).toHaveLength(2);
+    asked[1].refuse();
+    await settle();
+    expect(asked).toHaveLength(2);
+  });
 });

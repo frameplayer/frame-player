@@ -8,12 +8,15 @@ export class AwakeKeeper {
   #wanted = false;
   #held: AwakeHold | null = null;
   #asking = false;
+  /// Wanted anew while a request was out: its refusal answered what was wanted before.
+  #anew = false;
 
   constructor(private readonly ask: Ask) {}
 
   want(on: boolean): void {
     this.#wanted = on;
-    if (on) void this.#take();
+    if (on && this.#asking) this.#anew = true;
+    else if (on) void this.#take();
     else this.#let();
   }
 
@@ -23,8 +26,9 @@ export class AwakeKeeper {
   }
 
   async #take(): Promise<void> {
-    if (this.#held || this.#asking) return;
+    if (this.#held) return;
     this.#asking = true;
+    this.#anew = false;
     try {
       const hold = await this.ask(() => {
         // Taken away (the window minimized): asked for again when it is wanted again, which is when it is back.
@@ -38,5 +42,6 @@ export class AwakeKeeper {
       this.#asking = false;
     }
     if (!this.#wanted) this.#let();
+    else if (this.#anew) void this.#take();
   }
 }
