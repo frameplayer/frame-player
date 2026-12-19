@@ -29,8 +29,8 @@ export function initPluginShots(): void {
       const small = link.querySelector('img')!
       const image = full(link)
       const here = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0
-      // The room is the large copy's from the start (its size is in the strip's markup), whichever copy is in
-      // it: sized by the picture, the dialog would jump when the large one replaces the small one.
+      // The picture has the large copy's size from the start (it is in the strip's markup), whichever copy is in
+      // it, and stands in a frame that takes every picture of the strip: nothing moves from one to the next.
       dialog.style.setProperty('--w', small.getAttribute('width'))
       dialog.style.setProperty('--h', small.getAttribute('height'))
       // The small copy stands in its place until the large one is here, and nothing where it is not here
@@ -38,7 +38,11 @@ export function initPluginShots(): void {
       if (here(image)) large.src = image.src
       else {
         if (here(small)) large.src = small.currentSrc || small.src
-        else large.removeAttribute('src')
+        else {
+          large.removeAttribute('src')
+          // A lazy one may come after this, and the large one not at all.
+          small.addEventListener('load', () => links[at] === link && !large.src && (large.src = small.currentSrc), { once: true })
+        }
         image.decode().then(
           () => {
             if (links[at] === link) large.src = image.src
@@ -71,7 +75,7 @@ export function initPluginShots(): void {
         show(at + Number(button.dataset.step))
         // A pressed button would be ringed at the next arrow key. One reached with Tab keeps the focus.
         if (e.detail > 0) dialog.focus()
-      } else if (button || e.target === dialog) dialog.close()
+      } else if (button || e.target === dialog || e.target === large.parentElement) dialog.close()
     })
     dialog.addEventListener('keydown', (e) => {
       if (links.length < 2 || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return

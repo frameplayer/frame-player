@@ -234,18 +234,22 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
 @property --fade-a { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --fade-b { syntax: '<length>'; inherits: false; initial-value: 0px; }
 .pp-shots ul { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-a), #000 calc(100% - var(--fade-b)), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-a), #000 calc(100% - var(--fade-b)), transparent 100%); transition: --fade-a 0.2s, --fade-b 0.2s; }
+/* Nothing would follow the scroll. */
+@media (scripting: none) { .pp-shots ul { -webkit-mask-image: none; mask-image: none; } }
 .pp-shots li { flex: none; width: min(520px, 86%); scroll-snap-align: start; scroll-margin-left: 4px; }
 .pp-shots li:only-child { width: 100%; }
 .pp-shots li a { display: block; border-radius: 12px; cursor: zoom-in; }
 .pp-shots li img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 12px; background: var(--s1); box-shadow: 0 0 0 1px var(--line); }
 .pp-shots li:only-child img { aspect-ratio: auto; }
-/* One large: the room for the picture is worked out from its own size (--w and --h, scripts/plugin-shots.ts) and the
-   room for the words is fixed, so neither the large copy's arrival nor the next caption moves anything. */
-.pp-shot { --foot: 84px; --pic: min(var(--w, 2000) * 1px, 96vw, (96vh - var(--foot)) * var(--w, 16) / var(--h, 10)); --pic: min(var(--w, 2000) * 1px, 96vw, (96dvh - var(--foot)) * var(--w, 16) / var(--h, 10)); width: max(var(--pic), min(96vw, 480px)); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; color: var(--fg); overflow: visible; }
+/* One large: the frame takes the largest width and height among the strip's pictures (--fw and --fh, in the markup), each
+   picture its own size in it (--w and --h, scripts/plugin-shots.ts), and the room for the words is fixed, so neither the
+   large copy's arrival nor the next picture or caption moves anything. */
+.pp-shot { --foot: 84px; --frame: min(var(--fw) * 1px, 96vw, (96vh - var(--foot)) * var(--fw) / var(--fh)); --frame: min(var(--fw) * 1px, 96vw, (96dvh - var(--foot)) * var(--fw) / var(--fh)); width: max(var(--frame), min(96vw, 480px)); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; color: var(--fg); overflow: visible; }
 /* It holds the focus itself, so that no button is ringed before Tab is pressed. */
 .pp-shot:focus { outline: none; }
 .pp-shot::backdrop { background: rgba(4, 4, 7, 0.9); }
-.pp-shot > img { display: block; width: var(--pic); height: auto; aspect-ratio: var(--w, 16) / var(--h, 10); margin: auto; border-radius: 10px; background: var(--s1); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.pp-shot-frame { display: grid; place-items: center; width: var(--frame); aspect-ratio: var(--fw) / var(--fh); margin: auto; }
+.pp-shot-frame img { display: block; width: min(var(--w, 2000) * 1px, var(--frame), var(--frame) * var(--fh) / var(--fw) * var(--w, 16) / var(--h, 10)); height: auto; aspect-ratio: var(--w, 16) / var(--h, 10); border-radius: 10px; background: var(--s1); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16); }
 .pp-shot-foot { display: flex; align-items: flex-start; justify-content: center; gap: 14px; height: var(--foot); padding-top: 12px; box-sizing: border-box; }
 .pp-shot .pp-shot-foot p { flex: 0 1 46em; min-width: 0; min-height: 44px; max-height: 100%; align-content: center; overflow-y: auto; overflow-wrap: anywhere; margin: 0; text-align: center; font-size: 15px; line-height: 1.45; color: var(--fg2); }
 .pp-shot button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--fg); cursor: pointer; }
