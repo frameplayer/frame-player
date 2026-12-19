@@ -44,6 +44,7 @@
     star: 'M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1-5.4-3-5.4 3 1.1-6.1-4.5-4.3 6.1-.8z',
     heart: 'M12 20.3s-7.2-4.4-8.9-9.1C2 8 4 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.8 1.2-1.8 2.8-2.8 4.7-2.8 3.3 0 5.3 3.2 4.2 6.4-1.7 4.7-8.9 9.1-8.9 9.1z',
     play: '',
+    start: '',
     love: '',
     dots: '',
   } as const;
@@ -66,6 +67,10 @@
   {:else if name === 'play'}
     <!-- As large in the box as the line drawings: a smaller one put the box's empty side on a button's padding. -->
     <path d="M5 3v18l15-9z" fill="currentColor" />
+  {:else if name === 'start'}
+    <!-- To the beginning: `play`'s own triangle turned round, sharp and filled, at the size `play` has at 16 px when this
+         is drawn at 22 (a large icon button beside a resume button), and the line it goes back to, as tall. -->
+    <path d="M4.65 5.45h2.2v13.09h-2.2zM19.35 5.45v13.09L8.45 12z" fill="currentColor" />
   {:else if name === 'love'}
     <!-- The player's own thanks, not the plugins' `heart`. Filled, and red by its own rule: the one colour in the home screen's quiet row. -->
     <path d="M12 20.7s-7.6-4.6-9.4-9.5C1.4 7.9 3.6 4.4 7.1 4.4c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.7 3.5 4.5 6.8-1.8 4.9-9.4 9.5-9.4 9.5z" fill="#f43f5e" />
