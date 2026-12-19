@@ -11,7 +11,7 @@
  * Pure.
  */
 import { playerLoads, originOf, type Access } from './origin';
-import { pluginRef, referable, type FilmId, type FilmVariant, type TrackChoice } from './sources';
+import { pluginRef, referable, type FilmId, type FilmIds, type FilmVariant, type TrackChoice } from './sources';
 import type { ServiceRecord } from './resume-decision';
 
 export interface OpenRequest {
@@ -31,6 +31,8 @@ export interface OpenRequest {
   chapters: FilmChapter[];
   /** Where the service says the opening and the closing credits are: what the Skip button offers. */
   skip: FilmSkip;
+  /** Which title it is in the public catalogs (`skip-databases.svelte.ts`); null when the plugin named none. */
+  ids: FilmIds | null;
   /** The season around it, by keys (`Film.episodes`, or `previous` and `next`); null when the plugin named none. */
   queue: FilmQueue | null;
   /** The film in other sounds or qualities its service keeps as streams of their own, for the audio menu. */
@@ -150,6 +152,26 @@ function skipOf(v: unknown): FilmSkip {
   return { ...(intro ? { intro } : {}), ...(credits ? { credits } : {}) };
 }
 
+/** The ids that are ids; the rest is left out, since nothing here is worth refusing a film for. */
+function idsOf(v: unknown): FilmIds | null {
+  const o = asObject(v);
+  const ids: FilmIds = {};
+  for (const k of ['mal', 'anilist', 'anidb', 'tmdb'] as const) {
+    const n = o[k];
+    if (typeof n === 'number' && Number.isInteger(n) && n > 0 && n < 2 ** 31) ids[k] = n;
+  }
+  if (typeof o.imdb === 'string' && /^tt\d{1,12}$/.test(o.imdb)) ids.imdb = o.imdb;
+  if (!Object.keys(ids).length) return null;
+  for (const [k, least] of [['season', 0], ['episode', 1]] as const) {
+    const n = o[k];
+    if (n === undefined || n === null) continue;
+    // An episode the plugin names wrongly is not a film: nothing is known then.
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < least || n > 100_000) return null;
+    ids[k] = n;
+  }
+  return ids;
+}
+
 function variantList(v: unknown): FilmVariant[] {
   const list = v === undefined || v === null ? [] : Array.isArray(v) ? v : fail('variants is a list');
   if (list.length > MAX_VARIANTS) fail(`no more than ${MAX_VARIANTS} variants`);
@@ -262,6 +284,7 @@ export function readOpen(args: unknown, access: Access, fallbackTitle: string): 
     subtitles: subtitleFiles(a.subtitles, access),
     chapters: chapterList(a.chapters),
     skip: skipOf(a.skip),
+    ids: idsOf(a.ids),
     queue: queueOf(a, key, title),
     variants: variantList(a.variants),
     variant: name(a.variant, 'the variant') || null,

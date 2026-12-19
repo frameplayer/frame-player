@@ -4,6 +4,7 @@
  */
 
 import type { ParsedName } from './covers/parse';
+import type { FilmIds } from './plugins/sources';
 
 /// A part of a series named in a title: "Part 2", "2nd Season", "III".
 const PART = /(?:^|\s)(?:season|part|cour|сезон|часть|\d+(?:st|nd|rd|th)|ii|iii|iv|vi{0,3}|[2-9])(?=\s|$)/i;
@@ -20,6 +21,18 @@ export function askedOf(title: { kind: 'movie' | 'tv'; title: string; parsed: Pa
   // numbers begin again ("Show Part 2 - 01" is found as the series "Show").
   if (n === null || (PART.test(parsed.title) && !PART.test(title.title))) return null;
   return { season: null, episode: n };
+}
+
+/**
+ * The same for a film a plugin gave ids of: an anime's own entry where there is one, since the series' season and
+ * episode are found from it, else the series or the film. Null for an episode of a series without its season.
+ */
+export function askedOfIds(ids: FilmIds) {
+  const { mal, anilist, anidb, tmdb, imdb, season = null, episode = null } = ids;
+  const kind: 'movie' | 'tv' = episode === null ? 'movie' : 'tv';
+  if (mal || anilist || anidb) return { kind, mal, anilist, anidb, imdb: null, season: null, episode };
+  if (kind === 'tv' && season === null) return null;
+  return { kind, tmdb, imdb: imdb ?? null, season, episode };
 }
 
 /// How much earlier than the player's own find an ending others marked has to begin to be taken over it.

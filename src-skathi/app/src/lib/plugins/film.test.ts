@@ -10,7 +10,7 @@ describe('a film a plugin opens', () => {
     const r = open({ source: 'home', group: 'season-1', startAt: 12.5, audio: 2, subtitle: false, options: 'script=x', vo: 'null' });
     expect(r).toEqual({
       key: 'k', source: 'home', group: 'season-1', url: 'https://media.example.com/a.mkv', title: 'A film', headers: {},
-      startAt: 12.5, resume: null, audio: 2, subtitle: false, subtitles: [], chapters: [], skip: {}, queue: null, variants: [], variant: null,
+      startAt: 12.5, resume: null, audio: 2, subtitle: false, subtitles: [], chapters: [], skip: {}, ids: null, queue: null, variants: [], variant: null,
     });
     expect(open({ title: ' \n ' }).title).toBe('Plugin');
   });
@@ -34,6 +34,13 @@ describe('a film a plugin opens', () => {
     expect(r.chapters).toEqual([{ start: 0, title: 'One' }, { start: 600, title: 'Two' }, { start: 1200, title: '' }]);
     // A span that ends before it starts is no span.
     expect(r.skip).toEqual({ intro: { start: 30, end: 95 } });
+  });
+
+  it('keeps the ids of the public catalogs that are ids, and drops the rest without refusing the film', () => {
+    expect(open({ ids: { mal: 60285, imdb: 'tt17069148', episode: 3, shikimori: 1, tmdb: '7' } }).ids).toEqual({ mal: 60285, imdb: 'tt17069148', episode: 3 });
+    expect(open({ ids: { mal: 0, imdb: '0', episode: 3 } }).ids).toBeNull();
+    expect(open({ ids: { mal: 60285, episode: 3.5 } }).ids).toBeNull();
+    expect(open({ ids: 'mal' }).ids).toBeNull();
   });
 
   it.each([

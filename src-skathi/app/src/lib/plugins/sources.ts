@@ -43,6 +43,17 @@ export interface FilmId {
 }
 
 /** One of a film's streams by its plugin's own name for it: a translation, a cut. Never an address. */
+/** A film's ids in the public catalogs, as the kit's `FilmIds` describes them. */
+export interface FilmIds {
+  mal?: number;
+  anilist?: number;
+  anidb?: number;
+  tmdb?: number;
+  imdb?: string;
+  season?: number;
+  episode?: number;
+}
+
 export interface FilmVariant {
   id: string;
   label: string;
@@ -79,6 +90,8 @@ export interface PluginSource extends FilmId {
   chapters?: { start: number; title: string }[];
   /** The service's opening and closing credits, for the Skip button (`skip-detect.svelte.ts`). */
   skip?: { intro?: { start: number; end: number }; credits?: { start: number; end: number } };
+  /** Which title it is in the public catalogs, for the marks other viewers made (`skip-databases.svelte.ts`). */
+  ids?: FilmIds;
   /** What the audio menu offers of it beside the file's own tracks, and which of them this stream is. */
   variants?: FilmVariant[];
   variant?: string | null;

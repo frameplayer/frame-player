@@ -227,8 +227,8 @@ player's own search first, a database where it has nothing (a lone episode, an
 ending heard once, a recap). Version 2 uses **IntroDB** (series and films by
 IMDb id) and **AniSkip** (anime, by MyAnimeList id), both ODbL and both
 published whole. That settled the cost this item was held back for: the player
-downloads the databases and searches its own copies, so nobody is told what is
-being watched. Checked at launch and when a file opens, at most every four
+downloads the databases and searches its own copies, so neither of them is
+told what is being watched. Checked at launch and when a file opens, at most every four
 hours; IntroDB publishes daily and AniSkip weekly, so asking more often finds
 nothing newer. A button only, never taken by itself. The rules are in
 [rules/mpv-playback](rules/mpv-playback.md) and
@@ -240,8 +240,8 @@ putting a proxy between, and allow only non-commercial use. What is left is a
 request per episode from the viewer's own address. It had the most marks of the
 three for recent series, so it is worth asking its authors for permission.
 
-Open: a plugin's film. The player is not told which title it is, so it is not
-looked up; an optional field for the film's public ids would let it be.
+A plugin says which title its film is (`Film.ids`, MyAnimeList's number for most
+anime services), since the player never sends a plugin's film anywhere to ask.
 
 ### 48. A slow torrent member is not sent where they have nothing
 

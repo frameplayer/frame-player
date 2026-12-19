@@ -1336,7 +1336,7 @@ export const en = {
     'While an episode from a plugin plays, a few minutes of its start and end, and of the next episode, are downloaded to find the opening and the credits by their music. Not on a metered connection.',
   'set.skip_databases': 'Use intro and credits times marked by other viewers',
   'set.skip_databases_hint':
-    'When nothing is found in the file itself, the “Skip” button uses the open IntroDB and AniSkip databases. They are downloaded whole and searched on this computer, so nobody learns what you watch. Needs “Look up covers”. Such a skip is never automatic.',
+    'When nothing is found in the file itself, the “Skip” button uses the open IntroDB and AniSkip databases. They are downloaded whole and searched on this computer, so they never learn what you watch. Files need “Look up covers”; for an episode from a plugin, the plugin says which one it is. Such a skip is never automatic.',
   'set.history': 'Watch history',
   'set.history_hint': 'Playback position, the “Continue watching” list and thumbnails on disk.',
   'set.home_layout': 'Layout',

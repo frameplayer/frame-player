@@ -37,7 +37,9 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   from a host that is in `mediaHosts` alone and is not the film's own; nothing holds back any other header, nor any at
   all while the film plays. A value cannot end in a backslash, nor hold a control character. `subtitles` (files your
   server keeps beside it), `chapters` (for a stream without its own) and `skip` (the opening and the credits) feed the
-  player's subtitle menu, chapter list and Skip button. `episodes` (or `previous` and `next`) is the season around it,
+  player's subtitle menu, chapter list and Skip button. `ids` says which title it is in the public catalogs
+  (MyAnimeList, AniList, AniDB, TMDB, IMDb: whichever your service has), with its episode: the Skip button then offers
+  the opening and the credits other viewers marked, found in databases on the viewer's computer. `episodes` (or `previous` and `next`) is the season around it,
   by keys: the player's queue, Next and Previous and the next episode at the end come from it, and each is asked of
   `open` just before it plays, so a plugin that gives a season answers `open` for every key in it. Name the whole of it, up
   to 5000 episodes: the viewer finds any of them in the queue. A player from before long seasons takes 300, and the

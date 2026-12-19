@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseName } from './covers/parse';
-import { askedOf, startsWellBefore } from './skip-asked';
+import { askedOf, askedOfIds, startsWellBefore } from './skip-asked';
 
 const tv = (name: string, title: string, season: number | null = null) => askedOf({ kind: 'tv', title, season, parsed: parseName(name) });
 
@@ -32,4 +32,16 @@ it('takes an ending others marked over black frames found after it, and not over
   expect(startsWellBefore({ start: 1226 }, { start: 1410 })).toBe(true);
   expect(startsWellBefore({ start: 3047 }, { start: 3051 })).toBe(false);
   expect(startsWellBefore({ start: 1300 }, { start: 1226 })).toBe(false);
+});
+
+describe('askedOfIds', () => {
+  it("goes by an anime's own entry before the series', whose season and episode it is not counted in", () => {
+    expect(askedOfIds({ mal: 60285, tmdb: 207332, imdb: 'tt17069148', season: 1, episode: 3 })).toEqual({ kind: 'tv', mal: 60285, imdb: null, season: null, episode: 3 });
+  });
+
+  it('asks about an episode of a series only with its season, and about a film without either', () => {
+    expect(askedOfIds({ imdb: 'tt1', season: 2, episode: 3 })).toEqual({ kind: 'tv', imdb: 'tt1', season: 2, episode: 3 });
+    expect(askedOfIds({ tmdb: 7, episode: 3 })).toBeNull();
+    expect(askedOfIds({ imdb: 'tt1' })).toEqual({ kind: 'movie', imdb: 'tt1', season: null, episode: null });
+  });
 });

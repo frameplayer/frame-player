@@ -73,8 +73,9 @@ function openingOf(path: string | null): (FoundSpan & { listed?: true }) | null 
 
 function closingOf(path: string | null): (FoundSpan & { listed?: true }) | null {
   const own = creditsOf(path);
-  const marked = serviceMarked(path) ? null : listedSpan(path, 'credits');
-  return own && marked && !startsWellBefore(marked, own) ? own : (marked ?? own);
+  const marked = listedSpan(path, 'credits');
+  if (!own || !marked) return own ?? marked;
+  return !serviceMarked(path) && startsWellBefore(marked, own) ? marked : own;
 }
 
 function listedSpan(path: string | null, segment: 'intro' | 'recap' | 'credits'): (FoundSpan & { listed: true }) | null {
@@ -400,6 +401,10 @@ function creditsWithoutNext(pos: number): boolean {
   if (!player.hasChapters || serviceMarked(player.filePath)) {
     const found = closingOf(player.filePath);
     return !!found && pos >= found.start && creditsReachEnd(found.end);
+  }
+  if (!playback.remote && !player.chapters.some((c) => skipKind(c) === 'credits')) {
+    const marked = listedOf(player.filePath, 'credits');
+    return !!marked && pos >= marked.start && creditsReachEnd(marked.end);
   }
   const here = chapterAt(pos);
   return !!here && skipKind(here) === 'credits' && !player.chapters[here.index + 1];

@@ -365,7 +365,7 @@ declare module 'native:catalog' {
   /** skip_times.rs: the open databases of openings and credits checked when due; `done` with whether a copy changed. */
   export function skipTimesRefresh(job: Job): void;
   /** skip_times.rs: what they mark for an episode or a film, from the copies here: `{intro, recap, credits}`. */
-  export function skipTimesFind(job: Job, asked: { kind: string; tmdb: number; imdb: string | null; season: number | null; episode: number | null; duration: number }): void;
+  export function skipTimesFind(job: Job, asked: { kind: string; mal?: number; anilist?: number; anidb?: number; tmdb?: number; imdb?: string | null; season: number | null; episode: number | null; duration: number }): void;
   /** oembed.rs: a web video's title from its site's oEmbed endpoint; `done` with a string or null. */
   export function oembedTitle(job: Job, url: string): void;
   /** The announcement feed's verified copy on disk, no request: `{serial, base, entries, devOrigin, refused}` (announce.rs). */

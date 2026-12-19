@@ -54,6 +54,12 @@ export interface Film {
   /** Where the opening and the closing credits are, in seconds: the Skip button offers them over anything else. */
   skip?: { intro?: { start: number; end: number }; credits?: { start: number; end: number } };
   /**
+   * Which title this is in the public catalogs, by the ids your service has: one is enough. The player finds the
+   * opening, the recap and the credits other viewers marked for it, where neither `skip` nor its own search has any.
+   * It looks in databases it keeps on the viewer's computer: the ids are sent nowhere.
+   */
+  ids?: FilmIds;
+  /**
    * The season around the film, in its order, up to 5000, this film among them: the player's queue, its Next and
    * Previous, and the next episode when this one ends. Keys, never addresses: `open` is asked for each just before
    * it plays, as for a film from the history. An episode whose answer names none keeps this list.
@@ -72,6 +78,25 @@ export interface Film {
   /** The one before and the one after, when there is no list: used only when `episodes` does not hold this film. */
   previous?: QueuedFilm;
   next?: QueuedFilm;
+}
+
+/**
+ * A film's place in the public catalogs. Without an `episode` it is a film.
+ *
+ * `mal` (MyAnimeList; Shikimori's numbers are the same), `anilist` and `anidb` name one season of an anime, or a part
+ * of one, and `episode` is counted in it. `tmdb` and `imdb` name a whole series, so an episode needs its `season` too.
+ * Given both kinds, the player goes by the first, and `episode` is counted as there.
+ */
+export interface FilmIds {
+  mal?: number;
+  anilist?: number;
+  anidb?: number;
+  /** The film's or the series' number on TMDB, not the episode's. */
+  tmdb?: number;
+  /** `tt` and digits: the film's or the series', not the episode's. */
+  imdb?: string;
+  season?: number;
+  episode?: number;
 }
 
 /** One of a film's streams: your id for it, up to 200 characters, and what the viewer reads in the menu. */

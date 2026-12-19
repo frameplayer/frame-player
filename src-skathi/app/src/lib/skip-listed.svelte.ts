@@ -14,6 +14,8 @@
 export interface ListedSpan {
   start: number;
   end: number;
+  /// As `FoundSpan.late`: where playback was when the marks came, when that was already inside.
+  late?: number;
 }
 
 export type ListedSegment = 'intro' | 'recap' | 'credits';
@@ -31,8 +33,21 @@ class Listed {
 
 const listed = new Listed();
 
-export function setListed(path: string, marks: ListedMarks | null): void {
-  listed.marks = marks && (marks.intro || marks.recap || marks.credits) ? { path, ...marks } : null;
+export function setListed(path: string, marks: ListedMarks | null, pos = 0): void {
+  if (!marks || !(marks.intro || marks.recap || marks.credits)) {
+    listed.marks = null;
+    return;
+  }
+  const old = listed.marks?.path === path ? listed.marks : null;
+  // The same mark found again keeps its moment, or each lookup would show the offer anew.
+  const at = (segment: ListedSegment): ListedSpan | null => {
+    const span = marks[segment];
+    if (!span) return null;
+    const before = old?.[segment];
+    if (before && before.start === span.start && before.end === span.end) return before;
+    return { start: span.start, end: span.end, ...(pos > span.start && pos < span.end ? { late: pos } : {}) };
+  };
+  listed.marks = { path, intro: at('intro'), recap: at('recap'), credits: at('credits') };
 }
 
 /** What people marked for this source, if it is the one that was looked up. */

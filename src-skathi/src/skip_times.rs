@@ -25,13 +25,13 @@
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 /// The least time between two checks of the databases, across launches.
 const INTERVAL: Duration = Duration::from_secs(4 * 3600);
-/// After a check that failed, in this run.
+/// After a check that failed.
 const RETRY: Duration = Duration::from_secs(30 * 60);
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// The largest download taken, and the largest it may unpack to. The files are 0.8–1.7 MB packed.
@@ -126,9 +126,13 @@ struct State {
     /// When the databases were last checked, in seconds since 1970.
     #[serde(default)]
     checked: u64,
-    /// The `ETag` of each copy, by `Source::file`.
+    /// When a check last failed, kept so that a relaunch does not ask at once again.
     #[serde(default)]
-    etags: std::collections::BTreeMap<String, String>,
+    failed: u64,
+    /// The `ETag` of each copy and the copy's length, by `Source::file`. A copy of another length was written
+    /// by another player on this folder, and its tag is not known.
+    #[serde(default)]
+    tags: std::collections::BTreeMap<String, (String, u64)>,
 }
 
 fn dir() -> PathBuf {
@@ -155,19 +159,20 @@ fn now() -> u64 {
 }
 
 /// Whether the databases are to be checked again. A clock set back since the last check is due too.
-fn due(checked: u64, now: u64) -> bool {
-    checked > now || now - checked >= INTERVAL.as_secs()
+fn due(state: &State, now: u64) -> bool {
+    let past = |at: u64, wait: Duration| at > now || now - at >= wait.as_secs();
+    past(state.checked, INTERVAL) && past(state.failed, RETRY)
 }
 
 /// Written beside and renamed over: a reader finds the old file or the new one.
 fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
 }
 
-/// When a check last failed in this run. Held for the length of a check, so there is one at a time.
-static FAILED: tokio::sync::Mutex<Option<Instant>> = tokio::sync::Mutex::const_new(None);
+/// One check at a time.
+static CHECKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Check the databases, when that is due, and answer whether any copy changed. The page calls it only
 /// while the setting is on, at launch and when a file opens. A window opened by another has a folder of
@@ -176,13 +181,10 @@ pub async fn refresh() -> Result<bool, String> {
     if crate::guest::is_guest() {
         return Ok(false);
     }
-    let mut failed = FAILED.lock().await;
-    if failed.is_some_and(|at| at.elapsed() < RETRY) {
-        return Ok(false);
-    }
+    let _one = CHECKING.lock().await;
     let dir = dir();
     let mut state = load_state(&dir);
-    if !due(state.checked, now()) {
+    if !due(&state, now()) {
         return Ok(false);
     }
     let client = reqwest::Client::builder()
@@ -196,7 +198,8 @@ pub async fn refresh() -> Result<bool, String> {
     let mut error = None;
     for source in SOURCES {
         let path = dir.join(source.file());
-        let etag = path.exists().then(|| state.etags.get(source.file()).cloned()).flatten();
+        let length = std::fs::metadata(&path).map(|m| m.len()).ok();
+        let etag = state.tags.get(source.file()).filter(|(_, l)| Some(*l) == length).map(|(tag, _)| tag.clone());
         match fetch(&client, source, etag).await {
             Ok(None) => {}
             Ok(Some((bytes, etag))) => {
@@ -213,8 +216,8 @@ pub async fn refresh() -> Result<bool, String> {
                 match written {
                     Ok(()) => {
                         match etag {
-                            Some(tag) => state.etags.insert(source.file().into(), tag),
-                            None => state.etags.remove(source.file()),
+                            Some(tag) => state.tags.insert(source.file().into(), (tag, size as u64)),
+                            None => state.tags.remove(source.file()),
                         };
                         changed = true;
                         eprintln!("[skip] {} updated, {} KB", source.file(), size / 1024);
@@ -226,13 +229,13 @@ pub async fn refresh() -> Result<bool, String> {
         }
     }
     // Only a check all three answered counts for `INTERVAL`; the tags of those that did are kept.
-    if error.is_none() {
-        state.checked = now();
+    match error {
+        None => state.checked = now(),
+        Some(_) => state.failed = now(),
     }
     if std::fs::create_dir_all(&dir).is_ok() {
         let _ = serde_json::to_vec(&state).map(|b| write_whole(&dir.join("state.json"), &b));
     }
-    *failed = error.is_some().then(Instant::now);
     if let Some(e) = error {
         eprintln!("[skip] the databases were not all reached ({e}); the copies here stay");
     }
@@ -270,7 +273,15 @@ async fn fetch(client: &reqwest::Client, source: Source, etag: Option<String>) -
 #[derive(Deserialize, Debug, Clone)]
 pub struct Asked {
     pub kind: String,
-    pub tmdb: i64,
+    /// An anime's entry, as a plugin names it: `episode` is counted in it, and the series is found from it.
+    #[serde(default)]
+    pub mal: Option<i64>,
+    #[serde(default)]
+    pub anilist: Option<i64>,
+    #[serde(default)]
+    pub anidb: Option<i64>,
+    #[serde(default)]
+    pub tmdb: Option<i64>,
     #[serde(default)]
     pub imdb: Option<String>,
     /// None for an episode numbered through its series, as anime releases are.
@@ -304,6 +315,10 @@ struct AnimeIds {
     #[serde(default)]
     mal_id: Option<i64>,
     #[serde(default)]
+    anilist_id: Option<i64>,
+    #[serde(default)]
+    anidb_id: Option<i64>,
+    #[serde(default)]
     imdb_id: Option<Vec<String>>,
     #[serde(default)]
     themoviedb_id: Option<TmdbIds>,
@@ -333,8 +348,34 @@ struct Place {
     /// MyAnimeList's entry and the episode in it.
     mal: Option<(i64, i64)>,
     imdb: Option<String>,
-    /// The season IMDb would file it under.
+    /// The season IMDb would file it under, and the episode in it.
     season: Option<i64>,
+    episode: Option<i64>,
+    /// TVDB and TMDB number it differently: no database is asked by a season and an episode then.
+    ambiguous: bool,
+}
+
+/// The place of an episode whose entry is named. Entries several of which share one AniDB number (a season
+/// and its later part) are not told apart by it. MyAnimeList's own number needs no table: the episode of a
+/// series too new for it is still found in AniSkip.
+fn place_of_entry(list: &[AnimeIds], asked: &Asked, episode: i64) -> Place {
+    let by = |wanted: Option<i64>, of: fn(&AnimeIds) -> Option<i64>| -> Option<&AnimeIds> {
+        let wanted = wanted?;
+        let mut here = list.iter().filter(|a| of(a) == Some(wanted));
+        here.next().filter(|_| here.next().is_none())
+    };
+    let entry = by(asked.mal, |a| a.mal_id).or_else(|| by(asked.anilist, |a| a.anilist_id)).or_else(|| by(asked.anidb, |a| a.anidb_id));
+    let mal = asked.mal.or(entry.and_then(|a| a.mal_id)).map(|m| (m, episode));
+    let Some(entry) = entry else { return Place { mal, ..Default::default() } };
+    let offset = |number: fn(&Numbers) -> Option<i64>| entry.episode_offset.as_ref().and_then(number).unwrap_or(0);
+    let at = entry.season.as_ref().and_then(|s| s.tvdb.map(|n| (n, offset(|o| o.tvdb))).or(s.tmdb.map(|n| (n, offset(|o| o.tmdb)))));
+    Place {
+        mal,
+        imdb: entry.imdb_id.as_ref().and_then(|ids| ids.first().cloned()),
+        season: at.map(|(season, _)| season).filter(|&s| s > 0),
+        episode: at.map(|(_, before)| before + episode),
+        ambiguous: false,
+    }
 }
 
 /// Which entry of MyAnimeList an episode is, and what else the table knows.
@@ -355,10 +396,10 @@ fn place(list: &[AnimeIds], tmdb: i64, season: Option<i64>, episode: i64) -> Pla
     let wanted = match season {
         Some(s) => s,
         None if mine.len() == 1 && mine[0].season.is_none() => {
-            return Place { mal: mine[0].mal_id.map(|m| (m, episode)), imdb, season: None };
+            return Place { mal: mine[0].mal_id.map(|m| (m, episode)), imdb, ..Default::default() };
         }
         None if !mine.is_empty() && mine.iter().all(|a| a.season.is_some_and(|s| s.tvdb.unwrap_or(1) == 1 && s.tmdb.unwrap_or(1) == 1)) => 1,
-        None => return Place { mal: None, imdb, season: None },
+        None => return Place { imdb, ..Default::default() },
     };
     let by = |number: fn(&Numbers) -> Option<i64>| -> Option<(i64, i64)> {
         let offset = |a: &AnimeIds| a.episode_offset.as_ref().and_then(number).unwrap_or(0);
@@ -369,11 +410,10 @@ fn place(list: &[AnimeIds], tmdb: i64, season: Option<i64>, episode: i64) -> Pla
         // Two entries in one place (a remake, a recut): no telling which.
         last.next().is_none().then_some((only.mal_id?, episode - offset(only)))
     };
-    let mal = match (by(|n| n.tvdb), by(|n| n.tmdb)) {
-        (Some(a), Some(b)) => (a == b).then_some(a),
-        (a, b) => a.or(b),
-    };
-    Place { mal, imdb, season: Some(wanted) }
+    let (tvdb, tmdb) = (by(|n| n.tvdb), by(|n| n.tmdb));
+    let ambiguous = tvdb.zip(tmdb).is_some_and(|(a, b)| a != b);
+    let mal = if ambiguous { None } else { tvdb.or(tmdb) };
+    Place { mal, imdb, season: Some(wanted), episode: Some(episode), ambiguous }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -474,22 +514,38 @@ fn find_in(dir: &Path, asked: &Asked) -> Marks {
         return Marks::default();
     }
     let imdb = asked.imdb.clone().filter(|id| id.starts_with("tt") && id[2..].bytes().all(|b| b.is_ascii_digit()));
+    let anime = asked.mal.or(asked.anilist).or(asked.anidb).is_some();
+    let list: Vec<AnimeIds> = if film && !anime { Vec::new() } else { open(dir, Source::Ids).and_then(|r| serde_json::from_reader(r).ok()).unwrap_or_default() };
     if film {
-        return match (imdb, open(dir, Source::IntroDb)) {
+        let at = if anime { place_of_entry(&list, asked, 1) } else { Place::default() };
+        let aniskip = match (at.mal, open(dir, Source::AniSkip)) {
+            (Some((mal, n)), Some(rows)) => aniskip_marks(rows, mal, n, asked.duration),
+            _ => Marks::default(),
+        };
+        let introdb = match (imdb.or(at.imdb), open(dir, Source::IntroDb)) {
             (Some(id), Some(rows)) => introdb_marks(rows, &id, None, asked.duration),
             _ => Marks::default(),
         };
+        return combined(aniskip, introdb);
     }
     let episode = asked.episode.unwrap_or_default();
-    let list: Vec<AnimeIds> = open(dir, Source::Ids).and_then(|r| serde_json::from_reader(r).ok()).unwrap_or_default();
-    let at = place(&list, asked.tmdb, asked.season, episode);
+    let at = match asked.tmdb {
+        _ if anime => place_of_entry(&list, asked, episode),
+        Some(tmdb) => place(&list, tmdb, asked.season, episode),
+        None => Place::default(),
+    };
     drop(list);
     let aniskip = match (at.mal, open(dir, Source::AniSkip)) {
         (Some((mal, n)), Some(rows)) => aniskip_marks(rows, mal, n, asked.duration),
         _ => Marks::default(),
     };
-    let introdb = match (imdb.or(at.imdb), asked.season.or(at.season), open(dir, Source::IntroDb)) {
-        (Some(id), Some(season), Some(rows)) => introdb_marks(rows, &id, Some((season, episode)), asked.duration),
+    // An entry's episode is not the series': with an entry named, only its place in the table says which.
+    if at.ambiguous {
+        return combined(aniskip, Marks::default());
+    }
+    let (season, n) = if anime { (at.season, at.episode) } else { (asked.season.or(at.season), Some(episode)) };
+    let introdb = match (imdb.or(at.imdb), season.zip(n), open(dir, Source::IntroDb)) {
+        (Some(id), Some(place), Some(rows)) => introdb_marks(rows, &id, Some(place), asked.duration),
         _ => Marks::default(),
     };
     combined(aniskip, introdb)
@@ -580,12 +636,28 @@ mod tests {
                 {"type":"MOVIE","mal_id":4,"themoviedb_id":{"movie":[7]}}]"#,
         );
         let at = |season, episode| place(&two_parts, 7, season, episode);
-        assert_eq!(at(Some(1), 11), Place { mal: Some((1, 11)), imdb: Some("tt9".into()), season: Some(1) });
+        assert_eq!(at(Some(1), 11), Place { mal: Some((1, 11)), imdb: Some("tt9".into()), season: Some(1), episode: Some(11), ambiguous: false });
         assert_eq!(at(Some(1), 14).mal, Some((2, 3)));
         // Numbered through a series of one season: the season's own numbers.
-        assert_eq!(at(None, 14), Place { mal: Some((2, 3)), imdb: Some("tt9".into()), season: Some(1) });
+        assert_eq!(at(None, 14), Place { mal: Some((2, 3)), imdb: Some("tt9".into()), season: Some(1), episode: Some(14), ambiguous: false });
         assert_eq!(at(Some(2), 1).mal, None);
-        assert_eq!(place(&two_parts, 8, Some(1), 1), Place { season: Some(1), ..Default::default() });
+        assert_eq!(place(&two_parts, 8, Some(1), 1), Place { season: Some(1), episode: Some(1), ..Default::default() });
+    }
+
+    #[test]
+    fn a_named_entry_is_found_by_any_of_its_numbers() {
+        let list = ids(
+            r#"[{"type":"TV","mal_id":1,"anilist_id":10,"anidb_id":100,"imdb_id":["tt9"],"season":{"tvdb":1,"tmdb":1}},
+                {"type":"TV","mal_id":2,"anilist_id":20,"anidb_id":100,"imdb_id":["tt9"],"season":{"tvdb":1,"tmdb":1},"episode_offset":{"tvdb":11,"tmdb":11}}]"#,
+        );
+        let at = |ask: &str| place_of_entry(&list, &serde_json::from_str(&format!(r#"{{"kind":"tv","duration":1,{ask}}}"#)).unwrap(), 3);
+        // The third episode of the second part is the series' fourteenth.
+        let second = Place { mal: Some((2, 3)), imdb: Some("tt9".into()), season: Some(1), episode: Some(14), ambiguous: false };
+        assert_eq!(at(r#""mal":2"#), second);
+        assert_eq!(at(r#""anilist":20"#), second);
+        // One AniDB number for both parts; an entry the table does not have yet.
+        assert_eq!(at(r#""anidb":100"#), Place::default());
+        assert_eq!(at(r#""mal":77"#), Place { mal: Some((77, 3)), ..Default::default() });
     }
 
     #[test]
@@ -597,7 +669,8 @@ mod tests {
         );
         assert_eq!(place(&list, 7, Some(2), 3).mal, Some((2, 3)));
         // Episode 30 of season 1: TMDB's numbering alone knows one, TVDB's would give entry 1 a thirtieth.
-        assert_eq!(place(&list, 7, Some(1), 30).mal, None);
+        let at = place(&list, 7, Some(1), 30);
+        assert_eq!((at.mal, at.ambiguous), (None, true));
         // Two seasons: an episode numbered through the series is not a season's.
         assert_eq!(place(&list, 7, None, 3).mal, None);
         // A series with no seasons at all is numbered through.
@@ -607,10 +680,14 @@ mod tests {
     #[test]
     fn a_check_is_due_after_the_interval_or_a_clock_set_back() {
         let hours = |h: u64| h * 3600;
-        assert!(due(0, hours(500_000)));
-        assert!(!due(hours(100), hours(103)));
-        assert!(due(hours(100), hours(104)));
-        assert!(due(hours(100), hours(99)));
+        let at = |checked, failed, now| due(&State { checked, failed, ..Default::default() }, now);
+        assert!(at(0, 0, hours(500_000)));
+        assert!(!at(hours(100), 0, hours(103)));
+        assert!(at(hours(100), 0, hours(104)));
+        assert!(at(hours(100), 0, hours(99)));
+        // A failed check is asked again after half an hour, a relaunch between them or not.
+        assert!(!at(0, hours(100), hours(100) + 60));
+        assert!(at(0, hours(100), hours(101)));
     }
 
     #[test]
@@ -639,7 +716,7 @@ mod tests {
         let Ok(asks) = std::env::var("FP_SKIP_ASK") else { return };
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         for _ in 0..2 {
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             println!("refresh: {:?} in {:.2} s", rt.block_on(refresh()), t.elapsed().as_secs_f64());
         }
         // The second check of a run is not due; with the date forgotten it asks by `ETag`.
@@ -649,7 +726,7 @@ mod tests {
         println!("by ETag: {:?}", rt.block_on(refresh()));
         for ask in asks.lines().filter(|l| !l.trim().is_empty()) {
             let asked: Asked = serde_json::from_str(ask).unwrap();
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             println!("{ask} -> {:?} in {:.0} ms", find_in(&dir(), &asked), t.elapsed().as_secs_f64() * 1000.0);
         }
     }

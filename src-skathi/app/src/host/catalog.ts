@@ -154,8 +154,12 @@ export function skipTimesRefresh(): Promise<boolean> {
 /** What they mark for an episode or a film, out of the copies on this machine: nothing is sent. */
 export function skipTimesFind(arg: {
   kind: 'movie' | 'tv';
-  tmdb: number;
-  imdb: string | null;
+  /** With an anime's entry named, `episode` is counted in that entry and the rest is not read. */
+  mal?: number;
+  anilist?: number;
+  anidb?: number;
+  tmdb?: number;
+  imdb?: string | null;
   /** Null for an episode numbered through its series. */
   season: number | null;
   episode: number | null;
