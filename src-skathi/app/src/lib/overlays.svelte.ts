@@ -169,7 +169,8 @@ export function initOverlays() {
  * (`SettingsHost`) and leads to the section it names (`SettingsDialog`).
  */
 export function openSettings(tab: string | null = null) {
-  if (tab) overlays.settingsTab = tab;
+  // While they are open, one that names no section leads nowhere: not to the section of the request before it.
+  if (tab || overlays.settings) overlays.settingsTab = tab;
   // Asked for while the player is in the Dock (the app menu, Cmd+comma; macOS): the player comes
   // back, and the settings with it. Wherever they open they are the player's: the sheet is drawn in
   // its window, and their own window is hidden while the player is away (`SettingsHost`).

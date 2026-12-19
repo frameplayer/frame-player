@@ -60,6 +60,7 @@
   import { holidayHat } from '$lib/holiday-hat.svelte';
   import { onboardingOffered } from '$lib/onboarding.svelte';
   import { IS_MAC } from '$lib/platform';
+  import { plugins } from '$lib/plugins/runtime.svelte';
   import { portable } from '$lib/portable.svelte';
   import { windowTransition } from '$lib/window-transition';
   import { player } from '$lib/player.svelte';
@@ -170,7 +171,7 @@
   // ---- The search ----
   /// What the settings showed in their window, when they have just left it for the sheet (a new
   /// dialog: `SettingsHost`): the search and the page's scroll come with the section.
-  const carried = takeCarried('query', 'scroll', 'plugin');
+  const carried = takeCarried('query', 'scroll', 'plugin', 'listScroll');
   let query = $state(carried?.query ?? '');
   let scrollBack = carried?.scroll ?? 0;
   // This opening's own position: the mirror outlives a dialog, and one closed while scrolled would
@@ -187,7 +188,8 @@
   let pluginPage = $state<string | null>(carried?.plugin ?? overlays.settingsPlugin);
   overlays.settingsPlugin = null;
   /// Where the list was when a row of it was pressed.
-  let listScroll = 0;
+  let listScroll = carried?.listScroll ?? 0;
+  settingsAt.shows.listScroll = listScroll;
 
   $effect(() => {
     settingsAt.shows.plugin = pluginPage;
@@ -195,7 +197,9 @@
 
   /// The focus follows only when the keyboard is what pressed: a ring drawn for a mouse is noise.
   async function showPlugin(id: string, byKey: boolean) {
-    listScroll = pageEl?.scrollTop ?? 0;
+    listScroll = settingsAt.shows.listScroll = pageEl?.scrollTop ?? 0;
+    // The page says its own refusals; what was refused in the list is not about this plugin.
+    plugins.error = '';
     pluginPage = id;
     await tick();
     pageEl?.scrollTo({ top: 0 });
@@ -205,6 +209,7 @@
   async function closePlugin(byKey: boolean) {
     const id = pluginPage;
     pluginPage = null;
+    plugins.error = '';
     await tick();
     pageEl?.scrollTo({ top: listScroll });
     if (byKey) [...(pageEl?.querySelectorAll<HTMLElement>('[data-plugin]') ?? [])].find((r) => r.dataset.plugin === id)?.querySelector<HTMLElement>('.plug-open')?.focus({ preventScroll: true });

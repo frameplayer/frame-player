@@ -23,10 +23,18 @@
 
   const id = $derived(plugin.manifest.id);
   const on = $derived(mayRun(plugin));
+  /// One that is `stuck` is started again by the player's next start alone, which its words say.
+  const ended = $derived(endOfRun(plugin));
   const lines = $derived(consentLines(plugin.manifest));
 
   /// The removal waits for a second press.
   let removing = $state(false);
+  // It was asked about the version on the page: an update, or a developer's new build, is asked about anew.
+  const hash = $derived(plugin.hash);
+  $effect(() => {
+    void hash;
+    removing = false;
+  });
   let logShown = $state(false);
   let log = $state('');
   let copied = $state(false);
@@ -56,6 +64,10 @@
     if (logShown) void logRefusals(id).then(() => logShown && (log = pluginLog(id)));
   }
 
+  /// The control that was refused may be a screen away from the words about it. The middle: at an edge
+  /// they would stand under the page's fade.
+  const intoView = (el: HTMLElement) => el.scrollIntoView({ block: 'center' });
+
   async function copyLog() {
     try {
       await navigator.clipboard.writeText(log);
@@ -68,6 +80,9 @@
 </script>
 
 <div class="set-panel"><PluginHead {plugin} page /></div>
+
+<!-- What the host refused: a switch, a permission, an address; a removal says it beside its own buttons. -->
+{#if plugins.error && !removing}<div class="set-panel plug-card plug-problem" {@attach intoView}><ErrorLine text={plugins.error} /></div>{/if}
 
 {#if plugin.problem}
   <div class="set-panel plug-card plug-problem"><ErrorLine text={plugin.problem} /></div>
@@ -147,13 +162,14 @@
   <pre class="plug-log" data-selectable>{log || t('plugin.log_empty')}</pre>
 {/if}
 
+{#if plugins.error && removing}<div class="set-panel plug-card plug-problem" {@attach intoView}><ErrorLine text={plugins.error} /></div>{/if}
 <div class="plug-actions">
   {#if removing}
     <span class="plug-confirm">{t('plugin.remove_confirm')}</span>
     <button class="btn-danger" disabled={plugins.busy} onclick={() => void removePlugin(plugin)}>{t('plugin.remove')}</button>
     <button class="btn-outline btn-sm" onclick={() => (removing = false)}>{t('plugin.cancel')}</button>
   {:else}
-    {#if endOfRun(plugin)}
+    {#if ended && ended.reason !== 'stuck'}
       <button
         class="btn-outline btn-sm"
         onclick={() => {

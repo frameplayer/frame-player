@@ -250,8 +250,8 @@
     if (settingsAt.section) overlays.settingsTab = settingsAt.section;
     // The move makes new dialogs: what they showed besides the section goes with them. The report
     // keeps its own (`report-draft.svelte.ts`).
-    const { query, scroll, plugin, noticesQuery, notice } = settingsAt.shows;
-    settingsAt.carry = overlays.licenses ? { query, scroll, plugin, noticesQuery, notice } : { query, scroll, plugin };
+    const { query, scroll, plugin, listScroll, noticesQuery, notice } = settingsAt.shows;
+    settingsAt.carry = overlays.licenses ? { query, scroll, plugin, listScroll, noticesQuery, notice } : { query, scroll, plugin, listScroll };
     settingsAt.place = 'sheet';
     windowReports({ width: null, key: false, root: null });
     if (tips.host && tips.host === root) hideTooltip();

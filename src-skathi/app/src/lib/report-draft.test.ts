@@ -60,3 +60,17 @@ describe('opening the settings while the player is minimized', () => {
     closeSettings();
   });
 });
+
+describe('a request made while the settings are open', () => {
+  it('names a section of its own, or none: never the one before it', () => {
+    openSettings('plugins');
+    expect(overlays.settingsTab).toBe('plugins');
+    const asked = settingsAt.asked;
+    openSettings();
+    expect(settingsAt.asked).toBe(asked + 1);
+    expect(overlays.settingsTab).toBeNull();
+    openSettings('keys');
+    expect(overlays.settingsTab).toBe('keys');
+    closeSettings();
+  });
+});

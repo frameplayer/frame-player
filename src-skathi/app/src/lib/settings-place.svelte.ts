@@ -40,7 +40,7 @@ class SettingsAt {
   section: string | null = null;
   /** What the open dialogs show besides the section, as they last said: the settings' search and
    *  page scroll, and the plugin whose page is open (`SettingsDialog`), the notices' search and open notice (`LicensesDialog`). */
-  shows: Shown = { query: '', scroll: 0, plugin: null, noticesQuery: '', notice: null };
+  shows: Shown = { query: '', scroll: 0, plugin: null, listScroll: 0, noticesQuery: '', notice: null };
   /** Set as the settings leave their window for the sheet (`SettingsHost`), which makes new dialogs:
    *  what they start from. Each takes its own part once, so a later opening starts afresh. */
   carry: Partial<Shown> | null = null;
@@ -53,6 +53,8 @@ interface Shown {
   query: string;
   scroll: number;
   plugin: string | null;
+  /** Where the list of plugins was when that page was opened: the way back leads there. */
+  listScroll: number;
   noticesQuery: string;
   notice: string | null;
 }
