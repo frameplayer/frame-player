@@ -14,6 +14,7 @@
   import { paragraphs } from './paragraphs';
   import Poster from './Poster.svelte';
   import type { TagProps } from './schema';
+  import { roundIn } from './round';
   import Shelf from './Shelf.svelte';
   import type { Surface } from './surface.svelte';
   import TitleActions from './TitleActions.svelte';
@@ -49,6 +50,9 @@
   const HERO = { height: 300, overlap: 120, under: 16, top: 4, side: 20 } as const;
   /// A backdrop that failed to load leaves the shade alone, over the sheet.
   let backdropFailed = $state<string | null>(null);
+
+  /// The line at a button's foot. On a round one the corners hide 18px at each end, so it runs between them.
+  const watchedWidth = (part: number, round: boolean) => (round ? `calc(${18 - 36 * part}px + ${100 * part}%)` : `${100 * part}%`);
 
   function press() {
     surface.fire(node, 'press');
@@ -102,9 +106,12 @@
   {@const p = node.props as TagProps<'fp-button'>}
   {@const words = textOf(node)}
   {@const icon = iconOf(p.icon)}
+  {@const round = words !== '' && roundIn(node.parent)}
   <button
     class={words ? BUTTON[p.kind ?? 'normal'] : 'iconbtn'}
     class:pbutton={words !== ''}
+    class:round
+    class:leads={words !== '' && (p.busy || icon !== null || !!p.glyph)}
     class:pwatched={words !== '' && p.progress !== undefined}
     disabled={p.disabled || p.busy}
     aria-busy={p.busy}
@@ -114,7 +121,7 @@
   >
     {#if p.busy}{@render ring(16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
     {#if words}<span class="pbutton-text">{words}</span>{/if}
-    {#if words && p.progress}<span class="pbutton-watched" style="width: {Math.max(2, p.progress * 100)}%"></span>{/if}
+    {#if words && p.progress}<span class="pbutton-watched" style="width: {watchedWidth(Math.max(0.02, p.progress), round)}"></span>{/if}
   </button>
 {:else if node.tag === 'fp-input'}
   <Field {node} {surface} />
@@ -347,6 +354,8 @@
     justify-content: center;
     gap: 8px;
     max-width: 100%;
+    /* With the padding no more than the 36 (30 when quiet) that a compact select beside it has. */
+    line-height: 20px;
   }
 
   .pbutton-text {
@@ -354,6 +363,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* An icon before the words: its box has 2 to 3px of its own around the drawing, which the padding and the gap
+     do not add to. The drawing stands about 3px nearer the edge than the words do at the other end, as a mark
+     reads as beginning further in than a letter does, and 8 from the words. */
+  .pbutton.leads {
+    gap: 6px;
+    padding-left: 11px;
+  }
+
+  .pbutton.leads:global(.btn-quiet),
+  .pbutton.leads:global(.btn-danger) {
+    padding-left: 8px;
+  }
+
+  /* Half its height: the buttons of a title's page, and beside a compact select (`roundIn`). */
+  .pbutton.round {
+    border-radius: 18px;
   }
 
   /* The arrow's own line on the content's left edge: it is drawn 5px into its 16px box. */

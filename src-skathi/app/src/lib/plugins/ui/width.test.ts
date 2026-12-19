@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { needsWidth, shapeOf, WIDE_TAGS, type Shaped } from './width';
+import { needsWidth, shapeOf, startsWithArt, WIDE_TAGS, type Shaped } from './width';
 
 const n = (tag: string | null, ...kids: Shaped[]): Shaped => ({ tag, kids });
 
@@ -28,4 +28,15 @@ it('a spinner, or nothing, is no page yet; words are one of their own kind', () 
   }
   // A title's page with nothing but a spinner in it is that title's page.
   expect(shapeOf(n(null, n('fp-detail', n('fp-spinner'))))).toBe('wide');
+});
+
+it('says when the sheet begins with a wide picture: a title\'s page with one, first on the page', () => {
+  const film: Shaped = { tag: 'fp-detail', kids: [], props: { backdrop: 'https://films.example/a.jpg' } };
+  expect(startsWithArt(n(null, film))).toBe(true);
+  expect(startsWithArt(n(null, n('fp-stack', n('fp-stack', film))))).toBe(true);
+  expect(startsWithArt(n(null, n('fp-text'), film))).toBe(false);
+  expect(startsWithArt(n(null, n('fp-tabs', film)))).toBe(false);
+  expect(startsWithArt(n(null, n('fp-detail')))).toBe(false);
+  expect(startsWithArt(n(null, n('fp-stack')))).toBe(false);
+  expect(startsWithArt(n(null))).toBe(false);
 });

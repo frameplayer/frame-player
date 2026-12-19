@@ -95,7 +95,7 @@
       tabindex={tab ? 0 : -1}
       aria-label={t('plugin.card_play', { title: p.title ?? '' })}
       style="left: {cells.picture.width / 2}px; top: {cells.picture.height / 2}px"
-      onclick={() => surface.fire(node, 'play')}><Glyph name="play" size={26} /></button
+      onclick={() => surface.fire(node, 'play')}><Glyph name="play" size={21} /></button
     >
   {/if}
 </div>
@@ -140,7 +140,8 @@
     width: 60px;
     height: 60px;
     margin: -30px 0 0 -30px;
-    padding: 0;
+    /* A triangle's weight is at its left: 1px to the right of the middle it looks centred. */
+    padding: 0 0 0 2px;
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 50%;
     background: rgba(12, 12, 16, 0.42);

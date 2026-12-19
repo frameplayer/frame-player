@@ -350,10 +350,11 @@
   .choose-open.compact {
     width: auto;
     max-width: 200px;
-    height: 34px;
+    /* A button's, which it stands beside. */
+    height: 36px;
     gap: 8px;
     padding: 0 10px 0 12px;
-    border-radius: 17px;
+    border-radius: 18px;
     font-size: 13px;
   }
 

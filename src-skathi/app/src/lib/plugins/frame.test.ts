@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { CLOSED, frameOf, type Frame, type Seen } from './frame';
 
-const seen = (over: Partial<Seen>): Seen => ({ shape: 'empty', key: '1/', title: '', back: '', busy: false, stopped: false, wide: false, ...over });
+const seen = (over: Partial<Seen>): Seen => ({ shape: 'empty', key: '1/', title: '', back: '', art: false, busy: false, stopped: false, wide: false, ...over });
 const LIST = seen({ shape: 'wide', key: '1/2', title: 'Films' });
-const FILM = seen({ shape: 'wide', key: '1/9 River', title: 'River', back: 'Films' });
+const FILM = seen({ shape: 'wide', key: '1/9 River', title: 'River', back: 'Films', art: true });
 const SPINNER = seen({ key: '1/5' });
 const SIGN_IN = seen({ shape: 'form', key: '1/3', title: 'Sign in' });
 
@@ -21,8 +21,8 @@ it('keeps the width, the height, the title and the way back from one page to the
   expect(through(LIST)).toMatchObject({ wide: true, title: 'Films', held: 0, waiting: false, arrived: 0 });
   expect(through(LIST, SPINNER)).toMatchObject({ wide: true, title: 'Films', held: 1, waiting: true });
   expect(through(LIST, SPINNER, FILM)).toMatchObject({ wide: true, title: 'River', back: 'Films', held: 0, waiting: false, arrived: 1 });
-  expect(through(LIST, FILM, SPINNER)).toMatchObject({ title: 'River', back: 'Films', held: 1 });
-  expect(through(LIST, FILM, SPINNER, LIST)).toMatchObject({ title: 'Films', back: '', held: 0 });
+  expect(through(LIST, FILM, SPINNER)).toMatchObject({ title: 'River', back: 'Films', art: true, held: 1 });
+  expect(through(LIST, FILM, SPINNER, LIST)).toMatchObject({ title: 'Films', back: '', art: false, held: 0 });
   // The plugin's own word for what is on its way goes first.
   expect(through(LIST, { ...SPINNER, title: 'River' }).title).toBe('River');
   // Another surface, of a search or of the next isolate, comes into the same sheet.
