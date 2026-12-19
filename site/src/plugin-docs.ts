@@ -135,6 +135,8 @@ export const UI = {
   copyCode: 'Copy',
   more: 'More ways to read this page',
   viewMarkdown: 'View as Markdown',
+  askDocs: 'Ask the docs',
+  askNote: 'AI answers from these pages. What you type goes to Tolkly.',
   askClaude: 'Ask Claude about this page',
   askChatGPT: 'Ask ChatGPT about this page',
   askClaudeShort: 'Ask Claude',
