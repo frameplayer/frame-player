@@ -280,7 +280,7 @@ export async function build(dir, { dev = false, minify = false, copy = false } =
 
   const used = new Set(seen.sources.flatMap((s) => [...textKeys(s)]));
   for (const key of used) {
-    if (Object.keys(locales).length && !Object.hasOwn(locales.en ?? {}, key)) throw new BuildError([`t('${key}') is in the code and not in locales/en.json`]);
+    if (Object.keys(read.locales).length && !Object.hasOwn(read.locales.en ?? {}, key)) throw new BuildError([`t('${key}') is in the code and not in locales/en.json`]);
   }
   for (const [name, call] of [['storage', /\bstorage\s*\.\s*(get|set|remove|all)\b/], ['secrets', /\bsecrets\s*\.\s*(get|set|remove)\b/], ['player.open', /\bplayer\s*\.\s*(open|capabilities)\b/], ['toast', /\btoast\s*\(/], ['net', /\bfetch\s*\(/]]) {
     if (seen.sources.some((s) => call.test(s)) && !manifest.permissions.some((p) => p.name === name)) warnings.push(`the code seems to use "${name}", which plugin.json does not ask for`);

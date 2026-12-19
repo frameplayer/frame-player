@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +16,9 @@ const USAGE = `fp-plugin <command> [folder]
 
   create     a new plugin, asked about in the terminal: the files, and the kit installed (bun create @frameplayer/plugin does the same)
   build      builds the plugin into <folder>/dist/plugin, which the player can be pointed at
-  dev        the same, and again at every change; hosts like localhost are allowed. A player with
-             developer mode on (Settings → Plugins) runs it and loads each build by itself
+  dev        builds a copy named "… (Dev)", with the id <id>.dev, into <folder>/dist/dev, and again at
+             every change; hosts like localhost are allowed. A player with developer mode on
+             (Settings → Plugins) runs it beside the installed plugin and loads each build by itself
   check      checks the types of the plugin's code and components
   validate   says what is wrong and writes nothing
   trace      reads an error from the player's log on its input and says it in your own files
@@ -28,8 +29,7 @@ const USAGE = `fp-plugin <command> [folder]
   --out <path>   where to write instead: a folder, or for pack the folder the file goes to
   --minify       a smaller main.js that nobody can read
   --dev          allow localhost and http:// hosts (build and validate; dev has it by itself)
-  --same-id      dev only: build under the plugin's own id and name. Without it dev builds <id>.dev, named
-                 "… (Dev)", which the player runs beside the installed plugin
+  --same-id      dev only: build under the plugin's own id and name, into <folder>/dist/plugin
   --no-link      dev only: do not offer the build to the player's developer mode
 
 \`fp-plugin <command> --help\` for create and catalog.
@@ -104,12 +104,14 @@ function problems(error) {
 }
 
 async function once(dev) {
-  const built = await build(dir, { dev, minify: values.minify, copy: command === 'dev' && !values['same-id'] });
+  const built = await build(dir, { dev, minify: values.minify, copy: COPY });
   for (const warning of built.warnings) console.error(`warning: ${warning}`);
   return built;
 }
 
-const outFolder = () => (values.out ? resolve(values.out) : join(dir, 'dist', 'plugin'));
+/** `dev`'s copy has a folder of its own: a `build` there would leave the player another plugin than the one it runs. */
+const COPY = command === 'dev' && !values['same-id'];
+const outFolder = (copy = COPY) => (values.out ? resolve(values.out) : join(dir, 'dist', copy ? 'dev' : 'plugin'));
 const within = (folder, path) => path === folder || path.startsWith(folder + sep);
 
 async function intoFolder(dev) {
@@ -123,7 +125,9 @@ async function intoFolder(dev) {
 
 try {
   if (command === 'trace') {
-    const map = join(outFolder(), 'main.js.map');
+    // Of the last build, whichever command made it.
+    const time = (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    const [map] = [false, true].map((copy) => join(outFolder(copy), 'main.js.map')).sort((a, b) => time(b) - time(a));
     if (!existsSync(map)) throw new BuildError([`there is no ${here(map)}: build the plugin first, from the sources the error came from`]);
     process.stdout.write(trace(readFileSync(0, 'utf8'), readFileSync(map, 'utf8')));
   } else if (command === 'validate') {

@@ -41,7 +41,7 @@ async function watching(dev) {
 test('dev takes a new locales folder, a manifest replaced more than once, and one that was no object', async () => {
   const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>' });
   const at = (...parts) => join(dir, ...parts);
-  const built = (...parts) => (existsSync(at('dist', 'plugin', ...parts)) ? readFileSync(at('dist', 'plugin', ...parts), 'utf8') : '');
+  const built = (...parts) => (existsSync(at('dist', 'dev', ...parts)) ? readFileSync(at('dist', 'dev', ...parts), 'utf8') : '');
   const manifest = JSON.parse(readFileSync(at('plugin.json'), 'utf8'));
   const replace = (value) => {
     writeFileSync(at('plugin.json.new'), JSON.stringify(value));
@@ -72,7 +72,7 @@ test('dev hears the icon: changed, put back, and in a folder of its own made whi
   const pictures = [[34, 184, 201], [200, 40, 90], [250, 200, 60], [90, 90, 240]].map((colour) => png(64, 64, { colour }));
   const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>', 'icon.png': pictures[0] }, { icon: 'icon.png' });
   const at = (...parts) => join(dir, ...parts);
-  const shows = (picture) => existsSync(at('dist', 'plugin', 'plugin.json')) && readFileSync(at('dist', 'plugin', 'plugin.json'), 'utf8').includes(picture.toString('base64'));
+  const shows = (picture) => existsSync(at('dist', 'dev', 'plugin.json')) && readFileSync(at('dist', 'dev', 'plugin.json'), 'utf8').includes(picture.toString('base64'));
   const dev = running(dir);
   try {
     await watching(dev);
@@ -131,7 +131,7 @@ test('dev follows what the code imports from beside the plugin, and not what it 
 test('dev hears an imported file mended when no build has ended well yet', async () => {
   const beside = folder({ 'words.js': 'export const word = ;' });
   const dir = folder({ 'src/Section.svelte': `<script>import { word } from '../../${beside.split(/[\\/]/).at(-1)}/words.js';</script><fp-text>{word}</fp-text>` });
-  const out = join(dir, 'dist', 'plugin');
+  const out = join(dir, 'dist', 'dev');
   const script = () => (existsSync(join(out, 'main.js')) ? readFileSync(join(out, 'main.js'), 'utf8') : '');
   const dev = running(dir);
   try {
@@ -157,7 +157,7 @@ test('dev offers each build to the player, and takes the offer back when it ends
     await until(() => read() !== null);
     const first = read();
     assert.equal(first.id, id);
-    assert.equal(first.path, join(dir, 'dist', 'plugin'));
+    assert.equal(first.path, join(dir, 'dist', 'dev'));
     assert.equal(JSON.parse(readFileSync(join(first.path, 'plugin.json'), 'utf8')).id, id, 'the folder holds the plugin it is offered as');
     writeFileSync(join(dir, 'src', 'Section.svelte'), '<fp-text>there</fp-text>');
     await until(() => read()?.build !== first.build);
@@ -229,7 +229,8 @@ test("the copy's id and names are within what the player takes", () => {
     assert.ok(manifest.id.endsWith('.dev') && manifest.name.endsWith('(Dev)') && manifest.sections[0].title.endsWith('(Dev)'));
   }
   assert.equal(devId('org.example.shelf'), 'org.example.shelf.dev');
-  assert.equal(devId(`${'a'.repeat(59)}.bcde`), `${'a'.repeat(59)}.dev`);
+  const long = [`${'a'.repeat(60)}.dev`, `${'a'.repeat(60)}bcde`, 'a'.repeat(64)];
+  assert.equal(new Set([...long, ...long.map(devId)]).size, 6);
 });
 
 test('the copy is marked in every language, and the words the code shows are left alone', () => {
@@ -245,4 +246,24 @@ test('the copy is marked in every language, and the words the code shows are lef
   assert.equal(locales.ru['section.main'], undefined);
   assert.equal(manifest.name, 'Shelf (Dev)');
   assert.equal(manifest.sections[0].title, 'Main (Dev)');
+});
+
+test('the copy of any valid plugin is one the player takes, and shows the name the release shows', () => {
+  const full = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`k${i}`, 'word']));
+  const base = { id: 'org.example.shelf', version: '1.0.0', api: 1, permissions: [] };
+  const crowded = devCopy({ ...base, name: 'k0' }, { en: full });
+  assert.equal(Object.keys(crowded.locales.en).length, 2000);
+  assert.equal(crowded.manifest.name, 'word (Dev)');
+  const lines = devCopy({ ...base, name: 'title' }, { en: { title: 'Two\nlines' } });
+  assert.deepEqual(checkManifest(lines.manifest, {}).errors, []);
+  assert.equal(lines.manifest.name, 'Two lines (Dev)');
+  // English's own word for the player goes before another language's text under the manifest's.
+  const { locales } = devCopy({ ...base, name: 'title' }, { en: { 'manifest.name': 'Player', title: 'Inner' }, ru: { title: 'Внутреннее' } });
+  assert.equal(locales.en['manifest.name'], 'Player (Dev)');
+  assert.equal(locales.ru['manifest.name'], undefined);
+});
+
+test('a text the copy alone would have is missing in dev too', async () => {
+  const dir = folder({ 'src/Section.svelte': "<script>import { t } from '@frameplayer/plugin';</script><fp-text>{t('manifest.name')}</fp-text>", 'locales/en.json': '{"title":"Shelf"}' }, { name: 'title' });
+  await assert.rejects(build(dir, { copy: true }), /manifest\.name/);
 });
