@@ -76,6 +76,28 @@ that is not the service's own says in its description that it is unofficial.
    the description whose it is and link to the terms that allow it ("Whose logo it is" above). You write the rest: the summary, the
    category, what the source is, the repository, the tag and the commit.
 
+### Screenshots
+
+An entry may show the plugin on its page on the site, with up to 5 pictures. Put the files in
+`plugins/screenshots/<id>/` and name them in the entry, in the order they are to be seen, each with a line
+that says what it shows (English always, other languages if you have them):
+
+```json
+"screenshots": [
+  { "file": "home.webp", "alt": { "en": "The start page with films you have begun", "ru": "Начальная страница с начатыми фильмами" } }
+]
+```
+
+Each is a still WebP, JPEG or PNG, 800 to 3840 pixels wide, 450 to 2400 high, wider than it is high, at most
+600 KiB: the player's window as it is, with no frame or words added. The site makes smaller copies and serves
+them itself, so a visitor's browser asks nothing of you.
+
+**What is in the picture matters as much as what is in the code.** Show works that may be shown: in the
+public domain, under an open licence, or your own. Posters and frames of films somebody else owns are turned
+down, also from your own server's library, and so is anything that shows a person's name, address or
+server. A screenshot is of the version listed; change them with an update when the plugin looks different. A pull
+request that changes nothing but the screenshots needs no new release.
+
 ### What the check does
 
 The workflow `plugins.yml` runs for a pull request that touches `plugins/`, and nothing of the
@@ -95,6 +117,8 @@ player's runs for it. For each entry added or changed it
 - asks that `plugins/icons/<id>.png` is the package's icon byte for byte, and refuses a picture there that no
   entry names: a change to the picture alone, or one that takes it away, checks its entry. An accent with a
   contrast under 3 to 1 with the player's sheet (`#1d1d23`) fails;
+- asks that each file the entry names under `screenshots` is in `plugins/screenshots/<id>/` and is a picture of the
+  kind above, and that nothing else is there;
 - clones the repository at `commit`, checks that `tag` points there and that `folder` is inside it, installs the dependencies
   (every kind `package.json` lists, optional and peer ones included)
   from `bun.lock` with `bun install --frozen-lockfile`, no install scripts and none of the plugin's
@@ -118,7 +142,8 @@ the listed commit for an update — and holds it to the issue: the source is wha
 the ones that source needs, one that serves only video and pictures is in `mediaHosts` rather than
 `hosts`, every permission is used for what its reason says. They look at the icon, which the pull request shows:
 whose mark it is, that the terms linked allow it, and that neither it nor the words suggest an
-endorsement ("Whose logo it is"). A reviewer turns down
+endorsement ("Whose logo it is"), and at the screenshots, which are of this plugin and of works that may be shown
+("Screenshots"). A reviewer turns down
 code they cannot follow, a host nobody explained, a permission the plugin does not need, and a
 `summary` or `content` that promises more than the code does.
 
@@ -142,7 +167,7 @@ version installed is not offered an older one.
 
 ## Removal and takedown
 
-**Delisting** is how a plugin leaves the catalog: its file, and its picture in `plugins/icons/`, are deleted here by a pull request, and the
+**Delisting** is how a plugin leaves the catalog: its file, its picture in `plugins/icons/` and its folder in `plugins/screenshots/` are deleted here by a pull request, and the
 next index does not name it. It stays installed where it is installed, and keeps working; the player
 does not reach into a viewer's copy for a content dispute.
 
@@ -190,7 +215,9 @@ hash is the one the signed index lists for that id.
 |---|---|
 | `<id>.json` | One listed plugin |
 | `icons/<id>.png` | Its icon, as the package has it; the entry says its hash |
+| `screenshots/<id>/` | Pictures of it at work, for its page on the site; the signed index does not name them |
 | `schema/entry.schema.json` | What an entry may say |
 | `tools/check.mjs` | The check, also run by hand: `fp-plugin catalog check plugins/<id>.json` (the kit's command runs this file, or the copy the published kit carries) |
 | `tools/catalog.mjs` | Reading a package, the comment, the index (shared with the site's build) |
 | `tools/icon.mjs` | What an icon and an accent may be; the kit has a copy of the rule |
+| `tools/screenshot.mjs` | What a screenshot may be |

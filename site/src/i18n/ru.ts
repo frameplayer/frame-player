@@ -582,6 +582,7 @@ export const ru: Translation = {
         text: 'Эта кнопка открывает Frame Player\u00a02. Если его\u00a0ещё нет на\u00a0этом компьютере, скачайте его\u00a0и\u00a0нажмите кнопку снова.',
         link: 'Скачать Frame Player\u00a02',
       },
+      shots: { title: 'Скриншоты', close: 'Закрыть', previous: 'Предыдущий скриншот', next: 'Следующий скриншот', count: '({n} из {all})' },
       plays: 'Что\u00a0он\u00a0показывает',
       may: 'Что\u00a0ему можно',
       mayNothing: 'Он\u00a0ничего не\u00a0просит.',

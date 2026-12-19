@@ -13,10 +13,11 @@ import { pack } from '../../src-skathi/plugin-kit/lib/build.mjs';
 import * as kitIcon from '../../src-skathi/plugin-kit/lib/icon.mjs';
 import { crc32, zip } from '../../src-skathi/plugin-kit/lib/zip.mjs';
 import { PICTURES, png } from '../../src-skathi/plugin-kit/test/png.mjs';
-import { SEQUENCE_FLOOR, cardOf, commentFor, entryChange, entryProblems, indexOf, manifestProblems, pictureProblems, readPackage, revisionsOf, schemaProblems, sequenceOf } from './catalog.mjs';
+import { SCHEMA, SEQUENCE_FLOOR, cardOf, commentFor, entryChange, entryProblems, indexOf, manifestProblems, pictureProblems, readPackage, revisionsOf, schemaProblems, screenshotProblems, sequenceOf } from './catalog.mjs';
 import { afterEdit } from './approval.mjs';
 import * as icons from './icon.mjs';
 import { isReserved, MAX_INDEX_BYTES } from './index-file.mjs';
+import { MAX_SCREENSHOT, MAX_SCREENSHOTS, screenshotProblem } from './screenshot.mjs';
 import { approvalOfText, changedIn, compareVersions, hasDependencies, issueFields, issueNames, listingOf, run, writePicture } from './check.mjs';
 
 const manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, author: 'Example Author', description: 'Films from a server at home.', hosts: ['api.example.com'], permissions: [{ name: 'net' }, { name: 'storage' }] };
@@ -639,4 +640,134 @@ test("the index's sequence is its revision's place on the branch, not its time a
 test('an id that the site could not give a page to is reserved', () => {
   for (const id of ['index', 'docs', 'docs.md', 'org.example.html', 'org.example.md']) assert.equal(isReserved(id), true, id);
   for (const id of ['org.example.shelf', 'html', 'md.example', 'org.example-md']) assert.equal(isReserved(id), false, id);
+});
+
+/** The head of a picture of each kind, which is all a check reads of it. */
+const shots = {
+  png: (w, h, { animated = false } = {}) => {
+    const chunk = (type, data) => {
+      const out = Buffer.alloc(12 + data.length);
+      out.writeUInt32BE(data.length, 0);
+      out.write(type, 4, 'latin1');
+      data.copy(out, 8);
+      return out;
+    };
+    const head = Buffer.alloc(13);
+    head.writeUInt32BE(w, 0);
+    head.writeUInt32BE(h, 4);
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), ...(animated ? [chunk('acTL', Buffer.alloc(8))] : []), chunk('IDAT', Buffer.alloc(4))]);
+  },
+  jpg: (w, h) => {
+    const frame = Buffer.from([0xff, 0xc2, 0, 17, 8, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    frame.writeUInt16BE(h, 5);
+    frame.writeUInt16BE(w, 7);
+    // A thumbnail's table (C4) and a fill byte before the frame.
+    return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc4, 0, 3, 9, 0xff]), frame]);
+  },
+  webp: (w, h, { kind = 'VP8 ', animated = false } = {}) => {
+    const out = Buffer.alloc(40);
+    out.write('RIFF', 0, 'latin1');
+    out.write(`WEBP${kind}`, 8, 'latin1');
+    if (kind === 'VP8X') {
+      out[20] = animated ? 2 : 0;
+      out.writeUIntLE(w - 1, 24, 3);
+      out.writeUIntLE(h - 1, 27, 3);
+    } else if (kind === 'VP8L') {
+      out[20] = 0x2f;
+      out.writeUInt32LE((w - 1) + (h - 1) * 0x4000, 21);
+    } else {
+      out.writeUInt16LE(w, 26);
+      out.writeUInt16LE(h, 28);
+    }
+    return out;
+  },
+};
+
+test('a screenshot is a still picture of a window, whatever of the three kinds it is', () => {
+  const good = [['a.png', shots.png(1600, 1000)], ['a.jpg', shots.jpg(1600, 1000)], ...['VP8 ', 'VP8L', 'VP8X'].map((kind) => ['a.webp', shots.webp(1600, 1000, { kind })])];
+  for (const [file, bytes] of good) assert.equal(screenshotProblem(file, bytes), null, file);
+  for (const [ext, make] of Object.entries(shots)) {
+    assert.match(screenshotProblem(`a.${ext}`, make(799, 500)), /is 799 by 500/);
+    assert.match(screenshotProblem(`a.${ext}`, make(1000, 1200)), /wider than it is high/);
+    // Another kind under this ending, and a file cut short.
+    assert.match(screenshotProblem(`a.${ext}`, Buffer.from('<svg/>')), /is not a /);
+    for (const other of Object.keys(shots)) if (other !== ext) assert.match(screenshotProblem(`a.${other}`, make(1600, 1000)), /is not a /);
+  }
+  assert.match(screenshotProblem('a.png', shots.png(1600, 1000, { animated: true })), /animated/);
+  assert.match(screenshotProblem('a.webp', shots.webp(1600, 1000, { kind: 'VP8X', animated: true })), /animated/);
+  assert.match(screenshotProblem('a.webp', Buffer.alloc(MAX_SCREENSHOT + 1)), /at most 600/);
+});
+
+test("an entry's screenshots are the files beside it, all of them and nothing else", () => {
+  const shown = (...names) => ({ ...entry(), screenshots: names.map((file) => ({ file, alt: { en: 'The start page' } })) });
+  const picture = shots.webp(1600, 1000);
+  assert.deepEqual(schemaProblems(shown('home.webp')), []);
+  assert.equal(SCHEMA.properties.screenshots.maxItems, MAX_SCREENSHOTS);
+  for (const bad of [[], [{ file: 'home.webp' }], [{ file: 'home.webp', alt: { ru: 'Без английского' } }], [{ file: '../home.webp', alt: { en: 'x' } }], [{ file: 'home.svg', alt: { en: 'x' } }]]) {
+    assert.ok(schemaProblems({ ...entry(), screenshots: bad }).length > 0, JSON.stringify(bad));
+  }
+  assert.deepEqual(screenshotProblems(shown('home.webp'), { 'home.webp': picture }), []);
+  assert.deepEqual(screenshotProblems(entry(), {}), []);
+  assert.match(screenshotProblems(shown('home.webp'), {}).join(), /screenshots\/org\.example\.shelf\/home\.webp is not there/);
+  assert.match(screenshotProblems(entry(), { 'old.webp': picture }).join(), /does not name it/);
+  assert.match(screenshotProblems(shown('home.webp', 'home.webp'), { 'home.webp': picture }).join(), /twice/);
+  assert.match(screenshotProblems(shown('home.webp', 'home.jpg'), { 'home.webp': picture, 'home.jpg': shots.jpg(1600, 1000) }).join(), /two screenshots are called home/);
+  // The page's own, not the player's: the signed index does not carry them.
+  assert.ok(!indexOf([shown('home.webp')], 1, 'now').includes('screenshots'));
+  assert.ok(isReserved('screenshots'));
+  assert.match(commentFor({ entry: shown('home.webp'), was: null, problems: [], notes: [] }), /Screenshots:\*\* `home\.webp`/);
+});
+
+test('a change to a screenshot alone checks its entry, and one of no entry is said', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-shots-'));
+  try {
+    const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'commit.gpgsign=false', '-c', 'user.name=x', '-c', 'user.email=x@example.com', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const at = (path) => join(dir, 'plugins', path);
+    const commit = () => {
+      git('add', '-A');
+      git('commit', '-q', '-m', 'x');
+      return git('rev-parse', 'HEAD');
+    };
+    git('init', '-q');
+    mkdirSync(at('screenshots/a.one'), { recursive: true });
+    writeFileSync(at('a.one.json'), '{}');
+    const base = commit();
+    writeFileSync(at('screenshots/a.one/home.webp'), 'x');
+    const added = commit();
+    assert.deepEqual(changedIn(dir, base), { entries: [at('a.one.json')], strays: [] });
+    for (const path of ['screenshots/b.two', 'screenshots/a.one/deeper']) mkdirSync(at(path));
+    for (const path of ['screenshots/b.two/home.webp', 'screenshots/loose.webp', 'screenshots/a.one/deeper/home.webp']) writeFileSync(at(path), 'x');
+    commit();
+    assert.deepEqual(changedIn(dir, added), { entries: [], strays: ['plugins/screenshots/a.one/deeper/home.webp', 'plugins/screenshots/b.two/home.webp', 'plugins/screenshots/loose.webp'] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the check reads the screenshots beside the entry, and no link', { skip: process.platform === 'win32' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-shots-check-'));
+  const [fetched, log] = [globalThis.fetch, console.log];
+  let said = '';
+  try {
+    const made = zip(files);
+    globalThis.fetch = async () => new Response(made);
+    console.log = (text) => (said += text);
+    const at = join(dir, 'org.example.shelf.json');
+    const folder = join(dir, 'screenshots', 'org.example.shelf');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'home.webp'), shots.webp(1600, 1000));
+    writeFileSync(at, JSON.stringify({ ...entry(), screenshots: [{ file: 'home.webp', alt: { en: 'The start page' } }] }));
+    assert.equal(await run(['--fill', at]), 0);
+    // Written by hand: what fills the rest leaves it.
+    assert.equal(JSON.parse(readFileSync(at, 'utf8')).screenshots.length, 1);
+    assert.equal(await run(['--no-rebuild', at]), 0, said);
+    rmSync(join(folder, 'home.webp'));
+    symlinkSync(at, join(folder, 'home.webp'));
+    said = '';
+    assert.equal(await run(['--no-rebuild', at]), 1);
+    assert.match(said, /is not a regular file/);
+  } finally {
+    [globalThis.fetch, console.log] = [fetched, log];
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

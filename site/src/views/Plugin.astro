@@ -16,6 +16,7 @@ import Mark from '../components/v2/Mark.astro'
 import Nav2 from '../components/v2/Nav2.astro'
 import Foot2 from '../components/v2/Foot2.astro'
 import CategoryGlyph from '../components/plugins/CategoryGlyph.astro'
+import Screenshots from '../components/plugins/Screenshots.astro'
 import T from '../i18n/T.astro'
 import { fill, html, useLocale } from '../i18n/index.ts'
 import { checkV2MockStrings } from '../i18n/app-v2.ts'
@@ -31,7 +32,7 @@ interface Props {
 
 checkV2MockStrings()
 
-const p = Astro.props.plugin.data
+const { data: p, shots } = Astro.props.plugin
 const { lang, s: site, href } = useLocale(Astro)
 const s = site.plugins
 const name = nameOf(p, lang)
@@ -102,6 +103,7 @@ const schema = [
         </aside>
 
         <div class="pp-body">
+          {shots.length > 0 && <Screenshots id={p.id} shots={shots} />}
           {p.content && (
             <section aria-labelledby="pp-plays">
               <h2 id="pp-plays">{s.one.plays}</h2>
@@ -142,8 +144,10 @@ const schema = [
     import { initV2 } from '../scripts/v2/stage.ts'
     import { initLang } from '../scripts/lang.ts'
     import { initPluginInstall } from '../scripts/plugin-install.ts'
+    import { initPluginShots } from '../scripts/plugin-shots.ts'
     initLang()
     initV2()
     initPluginInstall()
+    initPluginShots()
   </script>
 </Page>

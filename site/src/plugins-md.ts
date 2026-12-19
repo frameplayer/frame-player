@@ -73,6 +73,9 @@ export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Respons
       `${s.one.hash}: ${p.hash}`,
     ]),
     `${s.one.install}: \`${installLink(p.id)}\`\n\n${s.one.needs} ${s.one.needsLink}: ${at('/v2')}#download`,
+    ...(plugin.shots.length > 0
+      ? [`## ${s.one.shots.title}`, plugin.shots.map((shot) => `![${(shot.alt[lang] ?? shot.alt.en!).replace(/[[\]\\]/g, '\\$&')}](${new URL(`/plugins/screenshots/${p.id}/${shot.name}-${shot.width}.webp`, site).href})`).join('\n\n')]
+      : []),
     ...(p.content ? [`## ${s.one.plays}`, p.content] : []),
     `## ${s.one.may}`,
     ...(may.length > 0 ? may : [s.one.mayNothing]),

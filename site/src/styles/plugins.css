@@ -214,6 +214,23 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
 .pp-host { display: block; color: var(--fg2); font-size: 14.5px; overflow-wrap: anywhere; }
 .pp-body .pp-note { margin-top: 18px; font-size: 14.5px; color: var(--fg3); }
 
+/* The screenshots: a strip that scrolls by itself, never the page. */
+.pp-shots ul { display: flex; gap: 14px; margin: 18px 0 0; padding: 4px 4px 14px; margin-inline: -4px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--line3) transparent; }
+.pp-shots li { flex: none; width: min(520px, 86%); scroll-snap-align: start; scroll-margin-left: 4px; }
+.pp-shots li:only-child { width: 100%; }
+.pp-shots li a { display: block; border-radius: 12px; cursor: zoom-in; }
+.pp-shots li img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 12px; background: var(--s1); box-shadow: 0 0 0 1px var(--line); }
+.pp-shots li:only-child img { aspect-ratio: auto; }
+.pp-shot { width: fit-content; max-width: min(96vw, 2000px); max-height: 96vh; max-height: 96dvh; margin: auto; padding: 0; border: 0; background: none; color: var(--fg); overflow: visible; }
+.pp-shot::backdrop { background: rgba(4, 4, 7, 0.9); }
+.pp-shot > img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(96vh - 72px); max-height: calc(96dvh - 72px); margin: auto; border-radius: 10px; }
+.pp-shot-foot { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 12px; }
+.pp-shot .pp-shot-foot p { margin: 0; max-width: 46em; text-align: center; font-size: 15px; line-height: 1.45; color: var(--fg2); }
+.pp-shot button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: var(--fg); cursor: pointer; }
+.pp-shot button:hover { background: rgba(255, 255, 255, 0.18); }
+.pp-shot button svg { width: 22px; height: 22px; }
+.pp-shot .pp-shot-x { position: absolute; top: 10px; right: 10px; background: rgba(4, 4, 7, 0.72); }
+
 @media (max-width: 900px) {
   .pp { grid-template-columns: minmax(0, 1fr); padding-top: 100px; }
   .pp-side { grid-column: 1; grid-row: auto; padding-top: 28px; }

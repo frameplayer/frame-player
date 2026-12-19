@@ -576,6 +576,7 @@ export const zh: Translation = {
         text: '这个按钮会打开 Frame Player 2。如果这台电脑上还没有安装，请先下载，然后再按一次按钮。',
         link: '下载 Frame Player 2',
       },
+      shots: { title: '截图', close: '关闭', previous: '上一张截图', next: '下一张截图', count: '（{n}/{all}）' },
       plays: '它播放什么',
       may: '它可以做什么',
       mayNothing: '它不请求任何权限。',

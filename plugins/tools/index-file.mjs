@@ -7,7 +7,7 @@
  * of them as its id would have its page shadowed by the index, its signature, the pictures' folders or the
  * plugin documentation (`/plugins/docs` and its Markdown twin, site/src/plugin-docs.ts).
  */
-export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'icons', 'docs', 'docs.md'];
+export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'icons', 'screenshots', 'docs', 'docs.md'];
 
 /**
  * Whether an id cannot have a page: one of those names, or one that ends as the page of another id does. The page
@@ -21,8 +21,8 @@ export const isReserved = (id) => RESERVED_IDS.includes(id) || /\.(html|md)$/.te
  */
 export const MAX_INDEX_BYTES = 1 << 20;
 
-/** Fields of an entry that stay in the repository. */
-const LOCAL = new Set(['$schema', 'listing']);
+/** Fields of an entry the player has no use for: the repository's own, and what only the plugin's page shows. */
+const LOCAL = new Set(['$schema', 'listing', 'screenshots']);
 
 /**
  * The index's text. `sequence` only ever grows (the player refuses one lower than the last it took);

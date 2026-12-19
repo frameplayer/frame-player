@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { z } from 'astro/zod'
+import sharp from 'sharp'
 import { DEFAULT_LOCALE, type Locale } from './i18n/locales.ts'
 import { GITHUB } from './components/v2/links.ts'
 import { isReserved } from '../../plugins/tools/index-file.mjs'
@@ -51,6 +52,7 @@ const ENTRY = z
     glyph: z.string().regex(/^M[A-Za-z0-9 ,.+-]*$/).max(2048).optional(),
     icon: z.string().regex(/^sha256:[0-9a-f]{64}$/).optional(),
     accent: z.string().regex(/^#[0-9a-f]{6}$/).optional(),
+    screenshots: z.array(z.object({ file: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}\.(webp|jpg|png)$/), alt: z.object({ en: chars(1, 160) }).catchall(chars(1, 160)) })).max(5).optional(),
     permissions: z.array(z.enum(['net', 'storage', 'storage.synced', 'secrets', 'player.open', 'playback', 'catalog.open', 'toast', 'image', 'browser'])),
   })
   .loose()
@@ -62,7 +64,25 @@ export interface Plugin {
   data: Entry
   /** Its coloured icon, a PNG, for an entry that names one. */
   icon: Uint8Array<ArrayBuffer> | undefined
+  /** Pictures of it at work, in the entry's order. */
+  shots: Shot[]
 }
+
+export interface Shot {
+  /** The file's name without its ending. */
+  name: string
+  /** What it shows, by language; English always. */
+  alt: Record<string, string>
+  bytes: Uint8Array<ArrayBuffer>
+  /** Of the largest copy. */
+  width: number
+  height: number
+  /** The copies the site makes (pages/plugins/screenshots), narrowest first. */
+  widths: number[]
+}
+
+/** The widths a screenshot is served at: in the strip on either kind of screen, and large. */
+const SHOT_WIDTHS = [640, 1120, 2000]
 
 let cached: Promise<Plugin[]> | undefined
 
@@ -89,7 +109,7 @@ async function read(): Promise<Plugin[]> {
       const parsed = ENTRY.safeParse(JSON.parse(await readFile(resolve(dir, file), 'utf8')))
       if (!parsed.success) throw new Error(`plugins/${file}: ${parsed.error.message}`)
       if (parsed.data.id !== id) throw new Error(`plugins/${file} says its id is ${parsed.data.id}`)
-      return { id, data: parsed.data, icon: parsed.data.icon ? await iconFile(dir, id, parsed.data.icon) : undefined }
+      return { id, data: parsed.data, icon: parsed.data.icon ? await iconFile(dir, id, parsed.data.icon) : undefined, shots: await shotsOf(dir, id, parsed.data.screenshots ?? []) }
     }),
   )
   return all.sort((a, b) => a.data.name.localeCompare(b.data.name, 'en'))
@@ -102,6 +122,21 @@ async function iconFile(dir: string, id: string, hash: string): Promise<Uint8Arr
   const bytes = new Uint8Array(await readFile(file))
   if (`sha256:${createHash('sha256').update(bytes).digest('hex')}` !== hash) throw new Error(`plugins/icons/${id}.png is not the icon plugins/${id}.json names`)
   return bytes
+}
+
+/** The pictures beside the entry. The catalog's check holds them to a kind and a size; this reads what it names. */
+async function shotsOf(dir: string, id: string, named: NonNullable<Entry['screenshots']>): Promise<Shot[]> {
+  return Promise.all(
+    named.map(async ({ file, alt }) => {
+      const at = resolve(dir, 'screenshots', id, file)
+      if (!(await lstat(at)).isFile()) throw new Error(`plugins/screenshots/${id}/${file} is not a regular file`)
+      const bytes = new Uint8Array(await readFile(at))
+      // As it is seen: a turned photograph's sides change places (`autoOrient`).
+      const { width, height } = (await sharp(bytes).metadata()).autoOrient
+      const most = Math.min(width, SHOT_WIDTHS.at(-1)!)
+      return { name: file.slice(0, file.lastIndexOf('.')), alt, bytes, width: most, height: Math.round((height * most) / width), widths: [...SHOT_WIDTHS.filter((w) => w < most), most] }
+    }),
+  )
 }
 
 /** Where the site publishes a plugin's icon, or undefined for one that has none. */

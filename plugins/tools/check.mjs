@@ -28,8 +28,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { afterEdit } from './approval.mjs';
-import { CARD, MAX_PACKAGE, cardOf, commentFor, entryProblems, manifestProblems, pictureProblems, readPackage } from './catalog.mjs';
+import { CARD, MAX_PACKAGE, cardOf, commentFor, entryProblems, manifestProblems, pictureProblems, readPackage, screenshotProblems } from './catalog.mjs';
 import { MAX_ICON, iconOf } from './icon.mjs';
+import { MAX_SCREENSHOT, MAX_SCREENSHOTS } from './screenshot.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /**
@@ -312,16 +313,39 @@ function pictureOf(path) {
   return readFileSync(at);
 }
 
+/** The files of `screenshots/<id>/` beside the entry at `path`, by name. A problem is thrown. */
+function screenshotsOf(path) {
+  const id = basename(path, '.json');
+  const all = join(dirname(path), 'screenshots');
+  const folder = join(all, id);
+  const files = {};
+  // Neither folder is a link: one leads to files no review of this entry sees.
+  for (const [at, name] of [[all, 'screenshots'], [folder, `screenshots/${id}`]]) {
+    const stat = lstatSync(at, { throwIfNoEntry: false });
+    if (!stat) return files;
+    if (!stat.isDirectory()) throw new Error(`${name} is not a folder of its own`);
+  }
+  const names = readdirSync(folder);
+  if (names.length > MAX_SCREENSHOTS) throw new Error(`screenshots/${id} holds ${names.length} files, and an entry has at most ${MAX_SCREENSHOTS}`);
+  for (const name of names) {
+    const stat = lstatSync(join(folder, name));
+    if (!stat.isFile()) throw new Error(`screenshots/${id}/${name} is not a regular file`);
+    if (stat.size > MAX_SCREENSHOT) throw new Error(`screenshots/${id}/${name} is larger than ${MAX_SCREENSHOT / 1024} KiB`);
+    files[name] = readFileSync(join(folder, name));
+  }
+  return files;
+}
+
 /**
  * What the change between `base` and the checkout asks to check: `entries`, each entry it adds or changes and
- * each whose picture it touches, a picture taken away included; `strays`, what it leaves in `plugins/icons`
- * that no entry there is the owner of.
+ * each whose picture it touches, its icon or a screenshot, one taken away included; `strays`, what it leaves
+ * in `plugins/icons` and `plugins/screenshots` that no entry there is the owner of.
  */
 export function changedIn(root, base) {
   // Every path the change names, whatever git would call it: with rename detection a renamed entry is
   // an `R`, and a filter of `AM` passes it unchecked. NUL-separated: a name with a character outside
   // ASCII is otherwise quoted, and the quoted name is in no folder.
-  const changed = git(['-C', root, 'diff', '-z', '--name-only', '--no-renames', `${base}...HEAD`, '--', 'plugins/*.json', 'plugins/icons']).split('\0').filter(Boolean);
+  const changed = git(['-C', root, 'diff', '-z', '--name-only', '--no-renames', `${base}...HEAD`, '--', 'plugins/*.json', 'plugins/icons', 'plugins/screenshots']).split('\0').filter(Boolean);
   const there = (p) => lstatSync(join(root, p), { throwIfNoEntry: false }) !== undefined;
   const entries = new Set();
   const strays = new Set();
@@ -333,7 +357,13 @@ export function changedIn(root, base) {
       if (there(entry)) entries.add(entry);
       // Its entry was deleted, or never came.
       else if (there(picture)) strays.add(picture);
-    } else if ((path === 'plugins/icons' || path.startsWith('plugins/icons/')) && there(path)) strays.add(path);
+      continue;
+    }
+    const shot = /^plugins\/screenshots\/([^/]+)\/[^/]+$/.exec(path)?.[1];
+    const owner = shot === undefined ? null : `plugins/${shot}.json`;
+    if (owner && there(owner)) entries.add(owner);
+    else if (path.startsWith('plugins/screenshots') && there(path)) strays.add(path);
+    else if ((path === 'plugins/icons' || path.startsWith('plugins/icons/')) && there(path)) strays.add(path);
   }
   return { entries: [...entries].sort().map((p) => join(root, p)), strays: [...strays].sort() };
 }
@@ -363,6 +393,11 @@ async function checkEntry(path, base, work, values) {
   if (problems.length) return { entry, was, problems, notes };
   try {
     problems.push(...pictureProblems(entry, pictureOf(path)));
+  } catch (e) {
+    problems.push(e.message);
+  }
+  try {
+    problems.push(...screenshotProblems(entry, screenshotsOf(path)));
   } catch (e) {
     problems.push(e.message);
   }
@@ -489,7 +524,7 @@ export async function run(args) {
     rmSync(work, { recursive: true, force: true });
   }
   // A picture no entry names is nobody's: the site does not publish it, and it is not left behind a delisted plugin.
-  for (const path of strays) results.push({ entry: { id: path, version: '' }, was: null, problems: ['a picture with no entry that names it: `plugins/icons/` holds `<id>.png` of listed plugins and nothing else'], notes: [] });
+  for (const path of strays) results.push({ entry: { id: path, version: '' }, was: null, problems: ['a picture with no entry that names it: `plugins/icons/` holds `<id>.png` of listed plugins and `plugins/screenshots/<id>/` their screenshots, and nothing else'], notes: [] });
   const failed = results.some((r) => r.problems.length);
   const comment = [
     '<!-- plugin-catalog-check -->',
