@@ -3,6 +3,18 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.10 (2026-12-19)
+
+### New
+
+- **A card can fetch the pictures of the page it opens.** `<fp-card prefetch={[poster, backdrop]}>` names up to three pictures of the page the card opens, by the addresses that page uses. While the card is in sight and nothing on screen is still loading, the player fetches them in the background, a few at a time for all cards, so they may already be there when the page opens. It is a help, not a promise. A player from before this ignores it.
+- **A button's tip, a large icon button, and an icon for starting over.** `<fp-button tip="1 h 25 min left">` shows a few words under the pointer, for what a button with words leaves unsaid, such as how much is left of what it resumes. `<fp-button size="l" icon=… label=…>` draws an icon alone large, as tall as the buttons with words beside it; with `kind="primary"` it is round and filled like what is left of a resume button, for starting over beside it. The icons gain `start` (to the beginning). A player from before this shows no tip and draws the icon at its usual size. It does not know `start`: a button of that icon alone is empty there and a title's action with it is left out, so give a `glyph` in its place where older players matter.
+- **A `glyph` can have colours of its own.** A mark, a fact, a button or a title's action can carry a drawing in colour, such as the mark of a rating service: `glyph={[{ d: 'M…', fill: '#fa320a' }, …]}`, up to 16 filled shapes in the same 24 by 24 box as before. A shape without a `fill` takes the colour of the text. Name an `icon` as well: a player from before this draws that one.
+
+### Improvements and fixes
+
+- **The documentation points at a whole plugin to read.** Getting started now sends you to the source of Jellyfin Client, a complete plugin in a repository of its own, instead of two samples that only ran from the player’s repository. How to work on the kit itself is a page of its own.
+
 ## 0.1.0-beta.9 (2026-12-19)
 
 ### New
