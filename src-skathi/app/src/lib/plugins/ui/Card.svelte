@@ -2,7 +2,7 @@
   /// One `fp-card`: in a shelf or a grid a picture over two lines, in a list a row. It is given its size
   /// and says it to its caption in px (KNOWN-ISSUES 60).
   import { t } from '$lib/i18n.svelte';
-  import { ahead } from './ahead.svelte';
+  import { ahead } from './ahead-pictures';
   import type { Cells } from './cards';
   import { Glyph } from './glyph';
   import MarkFace from './MarkFace.svelte';

@@ -532,6 +532,10 @@ function actionOf(entry: unknown, each: number): Action | null {
   };
 }
 
+/** An address of a picture the player may load. One with a broken surrogate cannot be encoded for the gate (`pictureAt`). */
+const validImage = (value: unknown, allowed: (url: string) => boolean): value is string =>
+  typeof value === 'string' && value.length <= 4096 && value.isWellFormed() && allowed(value);
+
 /**
  * A value as its prop allows it, or `undefined`: the wrong type, an unknown name of an enum, a picture
  * from a host the plugin has no right to. Numbers are brought within their range and strings cut; nothing
@@ -554,10 +558,10 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
     case 'enum':
       return typeof value === 'string' && spec.of.includes(value) ? value : undefined;
     case 'image':
-      return typeof value === 'string' && value.length <= 4096 && allowedImage(value) ? value : undefined;
+      return validImage(value, allowedImage) ? value : undefined;
     case 'images':
       if (!Array.isArray(value)) return undefined;
-      return [...new Set(value.slice(0, spec.max).filter((s): s is string => typeof s === 'string' && s.length <= 4096 && allowedImage(s)))];
+      return [...new Set(value.slice(0, spec.max).filter((s): s is string => validImage(s, allowedImage)))];
     case 'choices': {
       if (!Array.isArray(value)) return undefined;
       const out: Choice[] = [];

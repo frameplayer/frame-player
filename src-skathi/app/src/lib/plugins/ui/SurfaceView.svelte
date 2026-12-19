@@ -2,7 +2,6 @@
   /// What a plugin draws, inside the player's page.
   import { keepFocusInView } from '$lib/dom';
   import { t } from '$lib/i18n.svelte';
-  import AheadPictures from './AheadPictures.svelte';
   import { Glyph } from './glyph';
   import Node from './Node.svelte';
   import type { Surface } from './surface.svelte';
@@ -33,7 +32,6 @@
   {:else}
     {#each surface.tree.root.kids as node (node.id)}<Node {node} {surface} />{/each}
   {/if}
-  <AheadPictures />
 </div>
 
 <style>

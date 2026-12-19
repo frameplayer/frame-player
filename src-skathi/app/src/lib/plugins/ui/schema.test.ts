@@ -48,6 +48,9 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(coerce(prefetch, a, ours)).toBeUndefined();
     // Each address once: a card names its poster twice when its page has no backdrop of its own.
     expect(coerce(prefetch, [a, a, b], ours)).toEqual([a, b]);
+    // A broken surrogate cannot be encoded for the gate: such an address is none.
+    expect(coerce(prefetch, [`${a}\ud800`, b], ours)).toEqual([b]);
+    expect(coerce(prop('fp-card', 'image'), `${a}\ud800`, ours)).toBeUndefined();
   });
 
   it('take a mark\'s drawing when it is a line drawing, and its words for a screen reader', () => {

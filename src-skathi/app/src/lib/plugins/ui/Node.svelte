@@ -11,7 +11,7 @@
   import { Glyph, iconOf } from './glyph';
   import Self from './Node.svelte';
   import Picture from './Picture.svelte';
-  import { loading } from './ahead.svelte';
+  import { loading } from './ahead-pictures';
   import { paragraphs } from './paragraphs';
   import Poster from './Poster.svelte';
   import type { TagProps } from './schema';

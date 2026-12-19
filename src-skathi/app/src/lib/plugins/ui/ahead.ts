@@ -4,16 +4,18 @@
  *
  * - A card wants its pictures while it is in sight (`want`), and no more when it leaves it, leaves the page or its
  *   list changes (the function `want` returns): what it wanted that was not begun is dropped.
- * - What was begun goes on to its end in one place for all cards (`AheadPictures.svelte`), whatever became of the
- *   card: the gate would finish a request whose element went anyway, holding one of its permits, so stopping it
- *   here would only let more than `AT_ONCE` run at once. What it brings the gate keeps.
+ * - What was begun goes on to its end, whatever became of the card or of the plugin's page: the gate would finish
+ *   a request nobody waits for anyway, holding one of its permits, so letting go of it here would only let more
+ *   than `AT_ONCE` run at once. What it brings the gate keeps.
  * - `AT_ONCE` at a time, and only while no picture on screen is waited for (`busy`) and has not been for `QUIET` ms.
- * - Nothing is remembered once a picture has loaded or failed (`done`): the picture gate answers for what it keeps,
+ * - Nothing is remembered once a picture has loaded or failed: the picture gate answers for what it keeps,
  *   and forgets it when it must.
  */
 
 export const AT_ONCE = 2;
 export const QUIET = 300;
+/** A picture that has said nothing in this long is given up, so that a lost end does not stop the queue for good. */
+export const LOST = 60_000;
 
 /** A timer: `run` after `ms`; the function returned cancels it. */
 export type After = (ms: number, run: () => void) => () => void;
@@ -23,7 +25,7 @@ export class Ahead {
   readonly #wants = new Map<object, readonly string[]>();
   /** Wanted and not begun, in the order they were first wanted. */
   #waiting: string[] = [];
-  /** Under way, in `AheadPictures.svelte`, until each has loaded or failed. */
+  /** Under way, until each has loaded or failed. */
   readonly running = new Set<string>();
   /** Pictures on screen still loading. */
   #busy = 0;
@@ -33,8 +35,8 @@ export class Ahead {
 
   constructor(
     private readonly after: After,
-    /** `running` changed: the cards draw what they fetch from it. */
-    private readonly changed: () => void,
+    /** Fetches a picture, and calls `end` once it has loaded or failed. */
+    private readonly fetch: (address: string, end: () => void) => void,
   ) {}
 
   /** A card in sight wants these, in this order. The same list again changes nothing. */
@@ -68,22 +70,6 @@ export class Ahead {
     } else this.#arm();
   }
 
-  /** A picture fetched ahead loaded or failed: its element goes, and nothing is kept of it here. Said once for each:
-   *  its element is the only one of that address. */
-  done(address: string): void {
-    if (!this.running.delete(address)) return;
-    this.changed();
-    this.#pump();
-  }
-
-  /** What was under way went with the page that drew it: nothing is waited for from it. */
-  stop(): void {
-    if (!this.running.size) return;
-    this.running.clear();
-    this.changed();
-    this.#pump();
-  }
-
   /** What is wanted and not begun, in its order. */
   get waiting(): readonly string[] {
     return this.#waiting;
@@ -114,11 +100,21 @@ export class Ahead {
 
   #pump(): void {
     if (!this.#quiet || this.#busy > 0) return;
-    let begun = false;
-    while (this.running.size < AT_ONCE && this.#waiting.length) {
-      this.running.add(this.#waiting.shift() as string);
-      begun = true;
-    }
-    if (begun) this.changed();
+    while (this.running.size < AT_ONCE && this.#waiting.length) this.#begin(this.#waiting.shift() as string);
+  }
+
+  /** Its end is taken once: one that comes after it was given up says nothing of a later fetch of the address. */
+  #begin(address: string): void {
+    this.running.add(address);
+    let open = true;
+    const end = () => {
+      if (!open) return;
+      open = false;
+      lost();
+      this.running.delete(address);
+      this.#pump();
+    };
+    const lost = this.after(LOST, end);
+    this.fetch(address, end);
   }
 }

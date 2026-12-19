@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { Ahead, AT_ONCE, QUIET } from './ahead';
+import { Ahead, AT_ONCE, LOST, QUIET } from './ahead';
 
 /** A queue on a clock of its own: `tick(ms)` runs what is due. */
 function queue() {
   let now = 0;
   let timers: { at: number; run: () => void; live: boolean }[] = [];
-  let changes = 0;
+  const ends: { address: string; end: () => void }[] = [];
   const ahead = new Ahead(
     (ms, run) => {
       const timer = { at: now + ms, run, live: true };
       timers.push(timer);
       return () => (timer.live = false);
     },
-    () => changes++,
+    (address, end) => ends.push({ address, end }),
   );
   const tick = (ms: number) => {
     now += ms;
@@ -20,8 +20,10 @@ function queue() {
     timers = timers.filter((t) => !due.includes(t));
     for (const t of due) t.run();
   };
-  const running = () => [...ahead.running.keys()];
-  return { ahead, tick, running, changes: () => changes };
+  const running = () => [...ahead.running];
+  /** The last fetch of this address loads, or fails. */
+  const done = (address: string) => ends.findLast((e) => e.address === address)?.end();
+  return { ahead, tick, running, done, ends };
 }
 
 describe('the pictures fetched ahead of the pages cards open', () => {
@@ -37,14 +39,14 @@ describe('the pictures fetched ahead of the pages cards open', () => {
   });
 
   it(`fetch ${AT_ONCE} at a time, in the order they were wanted`, () => {
-    const { ahead, tick, running } = queue();
+    const { ahead, tick, running, done } = queue();
     ahead.want({}, ['a', 'b', 'c']);
     tick(QUIET);
     expect(running()).toEqual(['a', 'b']);
-    ahead.done('a');
+    done('a');
     expect(running()).toEqual(['b', 'c']);
-    ahead.done('b');
-    ahead.done('c');
+    done('b');
+    done('c');
     expect(running()).toEqual([]);
   });
 
@@ -73,7 +75,7 @@ describe('the pictures fetched ahead of the pages cards open', () => {
   });
 
   it('drop what a card wanted when it leaves before its turn, and keep what another card still wants', () => {
-    const { ahead, tick, running } = queue();
+    const { ahead, tick, running, done } = queue();
     const first = {};
     const second = {};
     ahead.want(first, ['a', 'b']);
@@ -82,13 +84,13 @@ describe('the pictures fetched ahead of the pages cards open', () => {
     expect(running()).toEqual(['a', 'b']);
     leave();
     expect(ahead.waiting).toEqual([]);
-    ahead.done('a');
-    ahead.done('b');
+    done('a');
+    done('b');
     expect(running()).toEqual([]);
   });
 
   it('let what was begun go on to its end when its card leaves, so that no more than two are ever under way', () => {
-    const { ahead, tick, running } = queue();
+    const { ahead, tick, running, done } = queue();
     const leave = ahead.want({}, ['a', 'b', 'c']);
     tick(QUIET);
     expect(running()).toEqual(['a', 'b']);
@@ -98,46 +100,52 @@ describe('the pictures fetched ahead of the pages cards open', () => {
     // The card's waiting one is gone; its two go on, and the new card waits for a place.
     expect(running()).toEqual(['a', 'b']);
     expect(ahead.waiting).toEqual(['d']);
-    ahead.done('a');
+    done('a');
     expect(running()).toEqual(['b', 'd']);
   });
 
   it('take a picture\'s end once, however late it comes', () => {
-    const { ahead, tick, running } = queue();
+    const { ahead, tick, running, done } = queue();
     ahead.want({}, ['a', 'b', 'c']);
     tick(QUIET);
-    ahead.done('a');
-    ahead.done('a');
+    done('a');
+    done('a');
     expect(running()).toEqual(['b', 'c']);
   });
 
-  it('forget what was under way when the page that drew it goes, and go on with what is wanted', () => {
-    const { ahead, tick, running } = queue();
-    ahead.want({}, ['a', 'b', 'c']);
+  it('give up a picture that never ends, and take nothing from its late end once it is fetched again', () => {
+    const { ahead, tick, running, ends } = queue();
+    const leave = ahead.want({}, ['a', 'b']);
     tick(QUIET);
-    ahead.stop();
-    expect(running()).toEqual(['c']);
+    leave();
+    tick(LOST);
+    expect(running()).toEqual([]);
+    ahead.want({}, ['a', 'c', 'd']);
+    tick(QUIET);
+    expect(running()).toEqual(['a', 'c']);
+    ends[0].end();
+    expect(running()).toEqual(['a', 'c']);
   });
 
   it('change nothing when a card says the same list again, as on a change of its other props', () => {
-    const { ahead, tick, running, changes } = queue();
+    const { ahead, tick, running, ends } = queue();
     const card = {};
     ahead.want(card, ['a', 'b', 'c']);
     tick(QUIET - 10);
     ahead.want(card, ['a', 'b', 'c']);
     tick(10);
     expect(running()).toEqual(['a', 'b']);
-    const before = changes();
+    const before = ends.length;
     ahead.want(card, ['a', 'b', 'c']);
-    expect(changes()).toBe(before);
+    expect(ends).toHaveLength(before);
     expect(ahead.waiting).toEqual(['c']);
   });
 
   it('keep nothing of a picture once it is done: wanted again, it is fetched again, from the gate', () => {
-    const { ahead, tick, running } = queue();
+    const { ahead, tick, running, done } = queue();
     const leave = ahead.want({}, ['a']);
     tick(QUIET);
-    ahead.done('a');
+    done('a');
     leave();
     ahead.want({}, ['a']);
     tick(QUIET);
