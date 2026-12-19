@@ -38,8 +38,7 @@ import type { Launch, Session } from './session';
 import { noteGone, parsePluginRef, pluginsCameLate, refOf, setActivePlugins } from './sources';
 import { PERMISSIONS, type Level, type Locales, type Manifest, type Permission, type PluginInspection, type PluginRecord } from './types';
 import { LIMITS } from './ui/schema';
-import { stringsOf } from './words';
-import { pluginName } from './words';
+import { pluginName, stringsOf } from './words';
 
 /**
  * Where a package being installed was downloaded from, for the sheet's badge: the catalog only when the
