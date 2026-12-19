@@ -106,6 +106,14 @@ export class Drawn<T> {
   }
 }
 
+/**
+ * Whether the viewer is near the last card: the lines drawn (`to`, one beyond the view) reach the last two. A list
+ * with nothing drawn is away from the view, and its end is near to nobody, however short it is.
+ */
+export function nearEnd(to: number, count: number, columns: number): boolean {
+  return to > 0 && to >= count - 2 * columns;
+}
+
 /** Pages of one length that are answered: a plugin that reads more of them without a card to show has asked enough. */
 const PAGES = 1000;
 

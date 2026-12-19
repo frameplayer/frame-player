@@ -73,6 +73,9 @@ function watchGaps(): void {
   requestAnimationFrame(draw);
 }
 
+/** A `frames` step is under way: a second one would time the first one's wrappers, and put them back for good. */
+let timing = false;
+
 /** Times every read of a box, by what was read and where from. */
 function watchReads(reads: Map<string, { n: number; ms: number; max: number }>): () => void {
   const undo: (() => void)[] = [];
@@ -219,6 +222,8 @@ export async function pluginStep(step: string, at: string): Promise<void> {
         return;
       }
       case 'frames': {
+        if (timing) return say('frames: one is under way');
+        timing = true;
         const gaps: number[] = [];
         const reads = new Map<string, { n: number; ms: number; max: number }>();
         const undo = watchReads(reads);
@@ -242,6 +247,7 @@ export async function pluginStep(step: string, at: string): Promise<void> {
           before = now;
           if (now - from < parseInt(value)) return void requestAnimationFrame(step);
           undo();
+          timing = false;
           mo.disconnect();
           if (changed.size) say(`changed ${[...changed].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([k, n]) => `${k} ${n}`).join(', ')}`);
           const total = now - from;

@@ -4,7 +4,7 @@
   import { tick, untrack } from 'svelte';
   import { fadeTo } from '$lib/loop';
   import Card from './Card.svelte';
-  import { asShape, cardStep, Drawn, EndCalls, entryOf, gridCells, inView, lengthOf, listCells } from './cards';
+  import { asShape, cardStep, Drawn, EndCalls, entryOf, gridCells, inView, lengthOf, listCells, nearEnd } from './cards';
   import type { TagProps } from './schema';
   import { putBack, reveal, watchView } from './scroller';
   import type { Surface } from './surface.svelte';
@@ -67,7 +67,7 @@
   /// page would be the last.
   const ends = new EndCalls();
   $effect(() => {
-    if (ends.due(to >= cards.length - 2 * cells.columns, cards.length, p.page)) surface.fire(node, 'end');
+    if (ends.due(nearEnd(to, cards.length, cells.columns), cards.length, p.page)) surface.fire(node, 'end');
   });
 
   const downOf = (i: number) => Math.floor(i / cells.columns) * cells.stepY;
