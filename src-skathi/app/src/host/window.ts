@@ -498,10 +498,10 @@ export function windowFrameGlide(to: { x: number; y: number; width: number; heig
  * screen's visible frame. `grow`: the picture is drawn at the size the window ends at from the start (the way
  * out). `ease`: `"out"` moves the frame from the first step and lets it settle at the end (the fit to a picture's
  * shape, whose new film already stands beside bars in the old window), `"past"` does too and is not kept inside the
- * screen (the mini player put away past its edge), told to the host for this way alone
- * (`morphEase`; a host without it eases in and out, as it does without the word). `started` runs once the picture
- * is held and the page hidden, before the first step: what the page lays
- * out from then on is first seen at the end. Answers the frame the window went to once it is there, or null
+ * screen (the mini player put away past its edge), `"back"` is its way back from there (on a Mac both stretch the held
+ * picture over the window, the tab being of another shape), told to the host for this way alone (`morphEase`; a host
+ * without it eases in and out, as it does without the word). `started` runs once the picture is held and the page
+ * hidden, before the first step: what the page lays out from then on is first seen at the end. Answers the frame the window went to once it is there, or null
  * where the host does not take it (on Windows: a route other than the video layer, a box that is not the whole
  * window, `FPUI_MORPH=0`) or fullscreen has the window: the caller takes the frame in one call.
  */
@@ -514,7 +514,7 @@ export function windowMorph(to: {
   corner?: boolean;
   pad?: number;
   grow?: boolean;
-  ease?: 'out' | 'past';
+  ease?: 'out' | 'past' | 'back';
   started?: () => void;
 }): Promise<{ x: number; y: number; width: number; height: number } | null> {
   return call('window.morph', () => {

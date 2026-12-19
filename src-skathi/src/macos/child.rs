@@ -146,6 +146,15 @@ pub fn freeze(target: Option<(u32, u32)>, fill: bool) {
     eprintln!("[fpui fs] t={:.0}ms freeze at {:?}", ms(), wanted_size(&c.layer));
 }
 
+/// After `freeze`: the held picture is stretched over the layer instead. For the mini player's tab past the edge, where
+/// mpv draws the whole frame over a window of another shape: kept in its own shape on the way back, it had bars at
+/// both ends of the way. Until the first drawable of the new size, as any transition's gravity. Main thread.
+pub fn stretch() {
+    if let Some(c) = CHILD.get() {
+        unsafe { set_gravity(c, c"resize") };
+    }
+}
+
 /// The page covers the picture (`set_covered`): a television plays it, and the frame here is the one the cast
 /// started from, paused.
 static COVERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

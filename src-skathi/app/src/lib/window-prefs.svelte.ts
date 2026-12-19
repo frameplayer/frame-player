@@ -795,6 +795,7 @@ function stashRun(work: () => Promise<void>): Promise<void> {
     .catch((e) => console.warn('mini stash failed:', e))
     .finally(() => {
       stashWay = null;
+      if (mini.on) miniUi.settled();
       clearInterval(stashWatch);
       if (mini.stashed) stashWatch = setInterval(scheduleMiniSnap, STASH_WATCH_MS);
       // The minimum and the shape's hold belong to the mini player at its own size (`holdShape`).
@@ -821,6 +822,7 @@ async function stashMini(win: MainWindow, side: Side, at: MiniPlace): Promise<bo
   }
   let done = false;
   await stashRun(async () => {
+    miniUi.entering();
     // Anything the shape still had under way would hold the tab to the picture's shape.
     shapeRuns.begin();
     holding = '';
@@ -868,6 +870,9 @@ export async function unstashMini() {
   backAfterRestore = await mainWindow.isMinimized().catch(() => false);
   if (backAfterRestore || mini.stashed !== side || miniSwitch || stashWay) return;
   await stashRun(async () => {
+    // Back with its controls away, as at every change of the window's mode: the click on the tab, or the drag that
+    // pulled it off, had raised them, and they were up with the first frame and gone again.
+    miniUi.entering();
     const win = mainWindow;
     const at = await miniPlace(win);
     if (!at) return;
@@ -884,7 +889,7 @@ export async function unstashMini() {
     const started = () => {
       mini.stashed = null;
     };
-    const morphed = await windowMorph({ x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 1 : STASH_MS, grow: true, started }).catch(() => null);
+    const morphed = await windowMorph({ x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 1 : STASH_MS, ease: 'back', grow: true, started }).catch(() => null);
     if (!morphed) {
       started();
       await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);

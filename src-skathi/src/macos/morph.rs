@@ -56,18 +56,23 @@ static HELD: AtomicBool = AtomicBool::new(false);
 /// The next way eases out (`set_ease`), taken by `start`.
 static EASE_OUT: AtomicBool = AtomicBool::new(false);
 
+/// The next way is into the mini player's tab past the edge or back from it (`set_ease`), taken by `start`: the
+/// picture fills the window whatever its shape (child.rs `stretch`).
+static TAB: AtomicBool = AtomicBool::new(false);
+
 /// The next way may end past its screen's edge (`set_ease`), taken by `start`.
 static PAST: AtomicBool = AtomicBool::new(false);
 
 /// The easing of the next way alone: `"out"` moves from its first frame and settles at the end (the fit to a
 /// picture's shape: under the ease in and out the window stood still for its first frames with the new film's
 /// bars beside it, KNOWN-ISSUES 112); `"past"` the same, and the
-/// frame is not kept inside the screen (the mini player put away past its edge); anything else, the ease in and
-/// out of the mini player's ways. Told by the page in the same turn as `start`, which takes it back to the
+/// frame is not kept inside the screen (the mini player put away past its edge); `"back"`
+/// its way back from there; anything else, the ease in and out of the mini player's ways. Told by the page in the same turn as `start`, which takes it back to the
 /// default whatever it was.
 pub fn set_ease(ease: &str) {
     EASE_OUT.store(ease == "out" || ease == "past", Ordering::Relaxed);
     PAST.store(ease == "past", Ordering::Relaxed);
+    TAB.store(ease == "past" || ease == "back", Ordering::Relaxed);
 }
 
 #[no_mangle]
@@ -101,6 +106,7 @@ fn main<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<
 pub fn start(x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool) -> serde_json::Value {
     let ease_out = EASE_OUT.swap(false, Ordering::Relaxed);
     let past = PAST.swap(false, Ordering::Relaxed);
+    let tab = TAB.swap(false, Ordering::Relaxed);
     let answer = main(move || unsafe {
         let win = crate::child::window();
         if win.is_null() {
@@ -113,6 +119,9 @@ pub fn start(x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, gr
             // Fill on the way in: a window with bars around the picture shrinks to the picture's shape, and
             // filling crops the bars, never the picture. Fit on the way out, as the window it grows to shows it.
             crate::child::freeze(target, !grow);
+            if tab {
+                crate::child::stretch();
+            }
         }
         let mut out = [0f64; 4];
         let r = fpui_morph(win.cast(), x, y, w, h, i32::from(corner), pad, ms, i32::from(ease_out), i32::from(past), step, done, out.as_mut_ptr());
