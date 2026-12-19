@@ -638,7 +638,7 @@ test("the index's sequence is its revision's place on the branch, not its time a
 });
 
 test('an id that the site could not give a page to is reserved', () => {
-  for (const id of ['index', 'docs', 'docs.md', 'org.example.html', 'org.example.md']) assert.equal(isReserved(id), true, id);
+  for (const id of ['index', 'docs', 'docs.md', 'install', 'org.example.html', 'org.example.md']) assert.equal(isReserved(id), true, id);
   for (const id of ['org.example.shelf', 'html', 'md.example', 'org.example-md']) assert.equal(isReserved(id), false, id);
 });
 

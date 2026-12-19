@@ -90,6 +90,8 @@ export const installPlugin = (path: string, hash: string, incumbent: string, giv
   ask('install', (h) => h.install(path, hash, incumbent, give, refuse, on));
 /** A link's package, downloaded after the viewer's press and checked against the link's hash; nothing is installed. */
 export const fetchPluginLink = (url: string, hash: string): Promise<PluginFetched> => started('fetchLink', (h, job) => h.fetchLink(job, url, hash));
+/** The same for the plugin in the latest release of a GitHub repository, `<owner>/<repository>`. */
+export const fetchGithubPlugin = (repository: string): Promise<PluginFetched> => started('fetchGithub', (h, job) => h.fetchGithub(job, repository));
 /** The same for an entry of the signed catalog index: its address, size and hash are the index's, and still the release shown (`hash`, `package`). */
 export const fetchCatalogPlugin = (id: string, hash: string, package_: string): Promise<PluginFetched> =>
   started('fetchCatalog', (h, job) => h.fetchCatalog(job, id, hash, package_));

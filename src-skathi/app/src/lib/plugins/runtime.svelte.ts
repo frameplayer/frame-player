@@ -446,7 +446,7 @@ const releaseIs = (listed: string, files: string): boolean => listed.trim().toLo
 
 /**
  * What a plugin link asks for, after the viewer said yes to looking at it: the host downloads it and
- * checks it is the package the link (or the signed index) names; then the same sheet as for a file, with
+ * checks it is the package the link (or the signed index, or GitHub for a repository's release) names; then the same sheet as for a file, with
  * where it came from, and the same installation by the hash shown. `failed` says nothing of whether the
  * sheet was shown: `plugins.error` says what went wrong.
  */
@@ -464,7 +464,8 @@ export async function installFromLink(link: PluginLink, card: PluginCard | null 
         relisted = failureOf(e instanceof Error ? e.message : String(e))?.kind === 'catalogChanged';
         throw e;
       }
-    } else fetched = await host.fetchLink(link.url, link.hash);
+    } else if (link.kind === 'github') fetched = await host.fetchGithub(link.repository);
+    else fetched = await host.fetchLink(link.url, link.hash);
     let inspection: PluginInspection;
     try {
       inspection = readInspection(fetched.inspection);

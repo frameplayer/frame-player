@@ -549,6 +549,16 @@ export const zh: Translation = {
       rules: '收录规则',
       fine: '表单和规则在 GitHub 上，为英文。',
     },
+    from: {
+      title: '来自 GitHub 的插件',
+      warn: '它不在 Frame Player 目录中，我们也没有审核过它。请只安装你信任的插件。',
+      text: '播放器会从这个仓库中包含插件的最新发行版获取插件，先显示插件可以做什么，只有在你同意后才会安装。',
+      old: '没有反应？这类链接需要 Frame Player 2 beta 108 或更高版本。',
+      report: '这个插件有问题？请写信至 {mail}。',
+      blocked: '此页面不再安装来自该仓库的插件。',
+      none: '安装链接以 GitHub 仓库结尾：{example}',
+      docs: '如何制作这样的链接',
+    },
     wild: {
       title: '非官方插件',
       button: '查看非官方插件',

@@ -267,6 +267,14 @@ a.pc-yours:hover { background: rgba(var(--sun-orange), 0.07); border-color: rgb(
 .pg .pc-tile img { width: 62px; height: 62px; }
 .pg h1 { margin-top: 26px; font-size: clamp(30px, 4vw, 48px); overflow-wrap: anywhere; text-wrap: balance; }
 .pg-text { margin: 18px 0 30px; max-width: 34em; font-size: 16.5px; line-height: 1.6; color: var(--fg2); text-wrap: pretty; }
+.pg-part { display: flex; flex-direction: column; align-items: center; }
+.pg-part[hidden] { display: none; }
+/* The repository is the one thing here that is not ours: said as the address it is. */
+.pg-repo { margin: 16px 0 0; font: 500 17px/1.5 var(--mono); overflow-wrap: anywhere; }
+.pg-repo a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--line3); text-underline-offset: 4px; }
+.pg-repo a:hover { text-decoration-color: currentColor; }
+.pg-warn { margin: 26px 0 0; max-width: 34em; padding: 14px 20px; border-radius: 12px; border: 1px solid rgba(var(--sun-orange), 0.45); background: rgba(var(--sun-orange), 0.07); font-size: 15.5px; line-height: 1.5; text-wrap: balance; }
+.pg-text code { font: 400 0.9em var(--mono); color: var(--fg); overflow-wrap: anywhere; }
 .pg .btn { min-width: 260px; }
 .pg .btn:active { background: var(--btn-active); }
 .pg-fine { margin: 16px 0 0; font-size: 14.5px; color: var(--fg3); }

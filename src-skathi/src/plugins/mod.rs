@@ -29,6 +29,7 @@ pub mod dev_links;
 pub mod failure;
 pub mod fetch;
 pub mod gate;
+pub mod github;
 mod icon;
 pub mod index;
 pub mod remote;
