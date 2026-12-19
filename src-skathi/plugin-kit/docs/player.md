@@ -73,7 +73,7 @@ What a plugin can count on, and what it is held to. Every limit here is the play
 - **A drawing in colour**, such as the mark of a rating service, is a `glyph` of filled shapes: path data in a 24 by 24 box
   and a colour each, the first at the back, up to 16 of them. A shape without a `fill` takes the colour of the text. It
   works wherever a `glyph` does: a mark, a fact, a button, an action. An SVG file is not taken as it is: bring its paths to the
-  24 by 24 box and copy their `d` and `fill`, each colour as `#rrggbb` (`red` and `#f00` are not taken). Put a `d` on one line, with
+  24 by 24 box (36 by 24 for a mark with `wide: true`) and copy their `d` and `fill`, each colour as `#rrggbb` (`red` and `#f00` are not taken). Put a `d` on one line, with
   spaces for its tabs and line breaks. Gradients, outlines and the even-odd rule are not drawn.
 
   ```ts
@@ -85,7 +85,8 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   ```
 
   A player that knows no shapes draws the `icon` beside them. Without one, a mark keeps its text there, a button of an icon
-  alone is empty and an action is left out.
+  alone is empty and an action is left out. Simplify a detailed logo: an old player is sent no list of marks, facts or
+  actions that is over 32768 characters with its drawings.
 - **What the plugin hears of it** (`playback`): `started`, `progress`, `paused`, `resumed`, `track` when the viewer
   picks one, `ended` when it played to its end, and `stopped` once for every opening, after `ended` too. `failed` when the
   stream did not begin within 30 seconds. An answer is waited for as any call; `stopped` for 1.5 seconds when the player
