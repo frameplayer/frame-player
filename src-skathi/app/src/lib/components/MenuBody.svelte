@@ -95,8 +95,8 @@
   /// already scrolled to its end is worse than one that leaves a hair early.
   const EDGE = 2;
 
-  /// How much of each end fades: a row and a third, `scroll-padding-block` below too. In a short window
-  /// as well, where version 1 has no edges: the window cuts the list between two rows as often as through
+  /// How much of each end fades: a row and a third, or a quarter of a list too short for two of
+  /// those (a menu under a floating bar that stands near the window's foot). In a short window as well, where version 1 has no edges: the window cuts the list between two rows as often as through
   /// one, and then nothing says that it goes on.
   const FADE = 42;
 
@@ -160,10 +160,16 @@
       /// centering, so both need to know it — read off the box rather than
       /// copied from the scrollbar skin in app.css.
       frame.style.setProperty('--menu-bar', `${box.offsetWidth - box.clientWidth}px`);
+      /// Written straight to the element rather than through a class: the
+      /// panel that owns this list scrolls to its entry in the same tick, and
+      /// `scroll-padding` has to be in force by then whatever order the two
+      /// effects' writes are flushed in.
+      const fade = Math.min(FADE, box.offsetHeight / 4);
+      frame.style.setProperty('--menu-fade', `${fade}px`);
       instant = now;
       more = box.scrollHeight - box.scrollTop - box.clientHeight > EDGE;
       above = box.scrollTop > EDGE;
-      paintMask(box, above ? FADE : 0, more ? FADE : 0);
+      paintMask(box, above ? fade : 0, more ? fade : 0);
       /// Given back on the next frame, by which time the value is committed —
       /// restoring a transition never animates anything retroactively.
       if (now) {
@@ -298,8 +304,8 @@
     padding: 6px;
     /* The list scrolls itself to the entry being played (`nearest`), and
        without this the entry lands on the very edge — under the fade, which is
-       the one row that must not be. The length is `FADE`. */
-    scroll-padding-block: 42px;
+       the one row that must not be. The fade's own length. */
+    scroll-padding-block: var(--menu-fade, 42px);
 
     /* The ends' fade is the list's mask, written by `paintMask` in plain pixels. */
   }
