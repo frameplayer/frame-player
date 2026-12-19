@@ -693,6 +693,31 @@ whole in the window at 100 %).** It has Edge's ink as it is:
 
 A capture of the screen has the same ink. Nothing taken: the face's Regular is this thin, and it has no weight between it and Bold.
 
+**Again with Onest, at three scales, and with hinted files (measured 2026-12-19, Skathi 0.14.0, Windows, main
+7962a34d).** The table above is 150 % and Rubik against Edge; this is Onest against itself, 152-158 lines of the
+settings sheet, the context menu, the bar, the title bar and the start screen per scale, en and ru, the scale given
+to the engine by `GPUI_SCALE_FACTOR` on a display at 150 %. None of our faces has TrueType instructions (nor have the
+upstream variable files), so DirectWrite has no hints to apply. Sharpness is the share of an edge that one pixel row
+carries (1 crisp, 0.5 spread over two):
+
+| 100 / 125 / 150 % | Ink | Top of lowercase | Baseline |
+|---|---|---|---|
+| **optimized + `font-dilation: luminance` (as shipped)** | **1** | **0.86 / 0.80 / 0.71** | **0.98 / 0.93 / 0.86** |
+| skathi-mode | 1.02 / 1.05 / 1.08 | 0.79 / 0.77 / 0.70 | 0.93 / 0.84 / 0.79 |
+| skathi-mode + `antialiased` | 0.76 / 0.79 / 0.81 | 0.94 / 0.82 / 0.68 | 0.98 / 0.95 / 0.87 |
+| as shipped, Onest hinted by ttfautohint, a file per weight | 1.08 / 0.99 / 1.00 | 0.95 / 0.92 / 0.85 | 0.95 / 0.92 / 0.85 |
+| the same without the x-height's rounding up | 0.99 / 0.99 / 1.00 | 0.97 / 0.92 / 0.85 | 0.98 / 0.92 / 0.85 |
+
+No text box changed its size in any of them (470 compared).
+
+**Nothing taken; the text stays as shipped.** skathi-mode is softer at every scale, its thin variant pale. The hinted
+files are the sharper ones by the number and were refused by eye (the owner): the title bar's text is drawn out
+upwards, and the `e` of the start screen's buttons narrows its eye. The outlines say the same (FreeType, 150 %,
+with the rounding up or without): the 13px title's capitals 13.8 -> 15 px and its lowercase 10.3 -> 11 with the width
+unchanged, the eye of a 14px `e` 2.8 -> 2.2 px at weight 500 and 2.5 -> 1.7 at 600. A sharp edge is an edge moved to a
+whole pixel, so instructions of our own could spare the eye and not the height. Not looked at: displays really at
+100 and 125 %, Chinese, text over a moving picture, the other three faces.
+
 ## 20. Live resize on Windows: the picture flickers or doubles, the window's edge jumps
 
 **Reported (beta.5).** Resizing the window still makes the picture flicker or look doubled, and the window's edge

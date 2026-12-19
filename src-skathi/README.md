@@ -67,10 +67,9 @@ repository root; commit `Cargo.lock`, `bun.lock`, the two `licenses/v2-*.json` s
 What 0.14 took, against 0.13.0:
 
 - **`sk` needs Bun 1.5** (`.prototools`, which version 1, the site and the plugin kit read too).
-- **`getComputedStyle()` answers `row-gap` and `max-height`**, which were empty. Two places of the
-  page were written for the answer and had never had it here: `ScrollFade` takes the last gap back off (the room's
-  panel no longer says "more below" when only its padding is), and a bar menu the window limits has no fades at its
-  ends (`MenuBody.svelte`, as in version 1).
+- **`getComputedStyle()` answers `row-gap` and `max-height`**, which were empty. `ScrollFade` was
+  written for the answer and had never had it here: it takes the last gap back off (the room's panel no longer says
+  "more below" when only its padding is).
 - **A percentage height in a box sized by `aspect-ratio` is definite**, so `object-fit: cover` there crops around
   the middle (a plugin's pictures); it was the top before. Dashes of a dashed border are drawn at CSS's length.
 - **The renderer's own shaders come compiled in the crate.** `sk build` still compiles the page's
