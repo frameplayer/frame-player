@@ -18,7 +18,8 @@
     press = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
   }
 
-  /// The button must not keep the keyboard once it is gone, or Enter would stay with it (`takeOffer`).
+  /// The button must not keep the keyboard once it is gone, or Enter would stay with it (`takeOffer`). Focused by the
+  /// keyboard only (`onmousedown`): a key right after a press went nowhere, and all of them once it left under the press.
   const letGo = (e: Event) => (e.currentTarget as HTMLElement).blur();
 
   function move(e: PointerEvent) {
@@ -56,6 +57,7 @@
     style:--tab-w="{TAB_W}px"
     aria-label={t('mini.show')}
     onpointerdown={down}
+    onmousedown={(e) => e.preventDefault()}
     onpointermove={move}
     onpointerup={() => (press = null)}
     onpointercancel={() => (press = null)}

@@ -878,7 +878,7 @@ export async function unstashMini() {
     const started = () => {
       mini.stashed = null;
     };
-    const morphed = await windowMorph({ x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 1 : STASH_MS, ease: 'out', grow: true, started }).catch(() => null);
+    const morphed = await windowMorph({ x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 1 : STASH_MS, grow: true, started }).catch(() => null);
     if (!morphed) {
       started();
       await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
@@ -899,7 +899,7 @@ async function windowOwnAgain(win: MainWindow) {
   }
 }
 
-/// Leave mini if it is on — used when the player goes back to the start screen,
+/// Leave mini if it is on — used when the player goes back to the start screen (not between two files of a queue),
 /// where a corner-sized window with nothing playing is a trap: the button that
 /// leaves it is drawn over the video.
 export async function exitMini() {

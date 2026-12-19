@@ -256,7 +256,6 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
         // the file is gone (switched or closed) — commit the last position
         flushPosition();
         dropPosters();
-        void exitMini();
         // Nothing is playing, so nothing may still be talking to a swarm:
         // uploading to strangers after the film is closed is not something a
         // video player gets to do quietly. The pieces stay on disk, so
@@ -277,7 +276,15 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
         // list a second time — visible, because the cards would reshuffle
         // under the cursor as the posters arrive again.
         // Nor while a plugin's film changes its stream, or goes back to the one it had.
-        if (!startScreen.showEmpty && !pluginStreamReturns()) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
+        if (startScreen.showEmpty) void exitMini();
+        else if (!pluginStreamReturns()) {
+          startScreen.emptyTimer = setTimeout(() => {
+            // With the start screen and not at once: the next file of the queue stays in the mini player, or the tab
+            // put away past the edge came out as the full window between two episodes.
+            void exitMini();
+            enterStartScreen();
+          }, 300);
+        }
       } else {
         startScreen.showEmpty = false;
         if (!hadFile) quietUi();
