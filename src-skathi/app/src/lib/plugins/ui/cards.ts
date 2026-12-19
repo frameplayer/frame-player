@@ -88,6 +88,24 @@ export function inView(step: number, size: number, perLine: number, count: numbe
   return [first * perLine, Math.min(count, (last + 1) * perLine)];
 }
 
+/**
+ * The cards drawn, each the very object it was for as long as it is drawn in the same place. An `{#each}` given a new
+ * object writes all of the card's properties again, and Skathi restyles a button for any `disabled` written, the same
+ * or not: every line that came into view restyled the whole grid, 6 ms of a frame's 8.3 at 120 Hz (M3 Max).
+ */
+export class Drawn<T> {
+  #now = new Map<T, { card: T; i: number }>();
+
+  of(shown: readonly { card: T; i: number }[]): { card: T; i: number }[] {
+    const next = shown.map((s) => {
+      const had = this.#now.get(s.card);
+      return had?.i === s.i ? had : s;
+    });
+    this.#now = new Map(next.map((s) => [s.card, s]));
+    return next;
+  }
+}
+
 /** Pages of one length that are answered: a plugin that reads more of them without a card to show has asked enough. */
 const PAGES = 1000;
 

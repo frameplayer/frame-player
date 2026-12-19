@@ -40,6 +40,7 @@
   /// trade.
 
   import { deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
+  import { scrolledTo } from '$lib/scrolled';
 
   interface Props {
     /// False whenever the box fits, which is what keeps the fade off entirely.
@@ -98,8 +99,20 @@
       fade.style[top ? 'marginBottom' : 'marginTop'] = Number.isFinite(gap) && gap ? `${-gap}px` : '';
     };
 
+    const read = () => {
+      at = box.scrollTop;
+      if (!top) end = box.scrollHeight - box.clientHeight;
+    };
     let raf = 0;
     let clear = 0;
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    /// How far the box can be scrolled, as it was last measured. **A scroll does not ask for it again**:
+    /// `scrollHeight` lays the page out when anything in it has changed, and a list that draws only what is in
+    /// view changes at every line of the scroll, so each of those frames was laid out twice (measured on a
+    /// plugin's grid: 5 ms a read, up to 6, of a frame's 8.3 at 120 Hz). It is measured once more at rest.
+    let end = 0;
+    let at = 0;
+    const REST_MS = 150;
     /// **Only a scroll earns the transition.** A fade that grows in over 140ms
     /// is right when it answers the viewer's own gesture — they are dragging
     /// the content and the hint arrives with it. It is wrong for everything
@@ -132,8 +145,11 @@
       const now = jump;
       jump = false;
       instant = now;
-      if (now) readBox();
-      more = top ? box.scrollTop > slack : box.scrollHeight - box.scrollTop - box.clientHeight > slack;
+      if (now) {
+        readBox();
+        read();
+      }
+      more = top ? at > slack : end - at > slack;
       /// Given back on the next frame, by which time the value is committed —
       /// restoring a transition never animates anything retroactively.
       if (now) {
@@ -145,7 +161,18 @@
       if (!animated) jump = true;
       if (!raf) raf = requestAnimationFrame(measure);
     };
-    const onScroll = () => schedule(true);
+    const onScroll = (e: Event) => {
+      at = scrolledTo(e, box);
+      schedule(true);
+      clearTimeout(rest);
+      rest = setTimeout(atRest, REST_MS);
+    };
+    /// What the observers below do not see (a style that made the content longer), and what they put off.
+    const atRest = () => {
+      if (deferWhileResizing(atRest)) return;
+      read();
+      schedule(true);
+    };
 
     measure();
     box.addEventListener('scroll', onScroll, { passive: true });
@@ -156,18 +183,37 @@
     };
     const ro = new ResizeObserver(resized);
     ro.observe(box);
+    /// A list drawn by its view gets longer with no change this element would take for one (below).
+    /// What stands before this element may be put in later, or be another one after a change of page.
+    let before: Element | null = null;
+    const watchBefore = () => {
+      const now = top ? null : fade.previousElementSibling;
+      if (now === before) return;
+      if (before) ro.unobserve(before);
+      if ((before = now)) ro.observe(now as Element);
+    };
+    watchBefore();
     /// The container resizing is not enough on its own, and the case that
     /// proves it is the subtitle panel: results arrive into a box with a
     /// `max-height`, so the content grows while the container's own size never
     /// changes and no `ResizeObserver` fires. Attributes are deliberately not
     /// observed — this element's own `on` class lives inside `box`, and
     /// watching attributes would make every toggle schedule another measure.
-    const mo = new MutationObserver(() => schedule(false));
+    /// **The cards of a list drawn by its view come and go with the scroll and leave its length as it was**
+    /// (`data-by-view`, `plugins/ui/Cards.svelte`): no measure for them.
+    const mo = new MutationObserver((changes) => {
+      if (changes.some((c) => !(c.target instanceof Element ? c.target : c.target.parentElement)?.closest('[data-by-view]'))) {
+        watchBefore();
+        schedule(false);
+      }
+    });
     mo.observe(box, { childList: true, subtree: true, characterData: true });
 
     return () => {
       if (raf) cancelAnimationFrame(raf);
       if (clear) cancelAnimationFrame(clear);
+      clearTimeout(rest);
+      forgetDeferred(atRest);
       box.removeEventListener('scroll', onScroll);
       ro.disconnect();
       mo.disconnect();

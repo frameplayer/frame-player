@@ -4,7 +4,7 @@
   import { tick, untrack } from 'svelte';
   import { fadeTo } from '$lib/loop';
   import Card from './Card.svelte';
-  import { asShape, cardStep, EndCalls, entryOf, gridCells, inView, lengthOf, listCells } from './cards';
+  import { asShape, cardStep, Drawn, EndCalls, entryOf, gridCells, inView, lengthOf, listCells } from './cards';
   import type { TagProps } from './schema';
   import { putBack, reveal, watchView } from './scroller';
   import type { Surface } from './surface.svelte';
@@ -34,7 +34,7 @@
   /// Placeholders: to the end of the last line and one line more, or two lines where there is nothing yet.
   const ghosts = $derived(p.busy ? (cells.columns - (cards.length % cells.columns)) % cells.columns + cells.columns * (cards.length ? 1 : 2) : 0);
   /// Two numbers and not the pair: a scroll that leaves the same cards in view goes no further than here.
-  const span = $derived(inView(cells.stepY, cells.height, cells.columns, width ? cards.length + ghosts : 0, seen, 2));
+  const span = $derived(inView(cells.stepY, cells.height, cells.columns, width ? cards.length + ghosts : 0, seen, 1));
   /// The cards seen, not the lines drawn beyond them: only those fetch ahead.
   const sight = $derived(inView(cells.stepY, cells.height, cells.columns, width ? cards.length : 0, seen, 0));
   const from = $derived(span[0]);
@@ -48,6 +48,8 @@
     if (held && at >= to) list.push({ card: cards[at], i: at });
     return list;
   });
+  const drawn = new Drawn<UiNode>();
+  const placed = $derived(drawn.of(shown));
   const usable = (i: number) => (cards[i].props as TagProps<'fp-card'>).disabled !== true;
   const entry = $derived(entryOf(shown.map((s) => s.i), at, usable));
   const shownGhosts = $derived.by(() => {
@@ -65,7 +67,7 @@
   /// page would be the last.
   const ends = new EndCalls();
   $effect(() => {
-    if (ends.due(to >= cards.length - cells.columns, cards.length, p.page)) surface.fire(node, 'end');
+    if (ends.due(to >= cards.length - 2 * cells.columns, cards.length, p.page)) surface.fire(node, 'end');
   });
 
   const downOf = (i: number) => Math.floor(i / cells.columns) * cells.stepY;
@@ -128,6 +130,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="cells"
+  data-by-view
   bind:this={el}
   role="list"
   aria-label={p.label}
@@ -137,7 +140,7 @@
   {onfocusin}
   {onfocusout}
 >
-  {#each shown as { card, i } (card.id)}
+  {#each placed as { card, i } (card.id)}
     <Card
       node={card}
       {surface}

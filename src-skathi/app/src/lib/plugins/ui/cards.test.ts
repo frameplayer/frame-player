@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardStep, EndCalls, entryOf, gridCells, gridStep, inView, lengthOf, listCells } from './cards';
+import { cardStep, Drawn, EndCalls, entryOf, gridCells, gridStep, inView, lengthOf, listCells } from './cards';
 
 it('a grid fills its width with whole pixels and never goes under two columns', () => {
   for (const shape of ['poster', 'wide', 'square'] as const) {
@@ -105,4 +105,19 @@ describe('when a list says its end is near', () => {
     const calls = new EndCalls();
     expect([near(calls, 3), near(calls, 3, 'next'), near(calls, 3), near(calls, 3, 'next')]).toEqual([true, true, false, false]);
   });
+});
+
+it('a card drawn where it was is the very object it was, so that a scroll writes only to the cards that came', () => {
+  const drawn = new Drawn<string>();
+  const row = (from: number, cards: string) => [...cards].map((card, k) => ({ card, i: from + k }));
+  const first = drawn.of(row(0, 'abcd'));
+  const next = drawn.of(row(2, 'cdef'));
+  expect(next).toEqual(row(2, 'cdef'));
+  expect([next[0] === first[2], next[1] === first[3]]).toEqual([true, true]);
+  // Moved by a card put before it, it is another: its place is written.
+  const moved = drawn.of(row(3, 'cdef'));
+  expect(moved).toEqual(row(3, 'cdef'));
+  // Gone and back, nothing of it was kept.
+  drawn.of([]);
+  expect(drawn.of(row(3, 'cdef'))[0]).not.toBe(moved[0]);
 });

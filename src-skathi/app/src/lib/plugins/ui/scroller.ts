@@ -1,6 +1,7 @@
 /** What of an element is in view, followed as the box around it scrolls. */
 import { deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
 import { observedSize } from '$lib/dom';
+import { scrolledTo } from '$lib/scrolled';
 import type { Place } from './way-back';
 
 /** Where a pressed card stands, `down` its list's first line. */
@@ -80,8 +81,8 @@ export function watchView(el: HTMLElement, set: (seen: Seen) => void): () => voi
     set((last = next));
   };
   // A scroll moves the view over the element and nothing else: no box is read for it.
-  const scrolled = () => {
-    const by = box.scrollTop - top;
+  const scrolled = (e: Event) => {
+    const by = scrolledTo(e, box) - top;
     top += by;
     put({ width: last.width, from: last.from + by, to: last.to + by });
   };
