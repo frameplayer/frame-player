@@ -144,7 +144,7 @@ export interface Film {
   /** Where the opening and the closing credits are, in seconds: the Skip button offers them over anything else. */
   skip?: { intro?: { start: number; end: number }; credits?: { start: number; end: number } };
   /**
-   * Which title this is in the public catalogs, by the ids your service has: one is enough. The player finds the
+   * Which title this is in the public catalogs, by the ids your service has. The player finds the
    * opening, the recap and the credits other viewers marked for it, where neither `skip` nor its own search has any.
    * It looks in databases it keeps on the viewer's computer: the ids are sent nowhere.
    */
@@ -178,6 +178,8 @@ A film's place in the public catalogs. Without an `episode` it is a film.
 `mal` (MyAnimeList; Shikimori's numbers are the same), `anilist` and `anidb` name one season of an anime, or a part
 of one, and `episode` is counted in it. `tmdb` and `imdb` name a whole series, so an episode needs its `season` too.
 Given both kinds, the player goes by the first, and `episode` is counted as there.
+
+One is enough: any of the first three, or `imdb`. `tmdb` alone finds an episode of an anime and nothing else.
 
 ```ts
 export interface FilmIds {

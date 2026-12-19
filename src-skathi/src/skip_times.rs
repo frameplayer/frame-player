@@ -17,8 +17,9 @@
 //!   is: a series there is often several entries here, each numbered from one.
 //!
 //! **Asked for at launch and when a file opens, at most every `INTERVAL`**, or `RETRY` after a check
-//! that failed (`refresh`), and by `ETag`: a file that has not changed is an empty answer. What arrives replaces the copy only once it has been
-//! read through (`Source::sound`), so a truncated download or an error page leaves the old one.
+//! that failed (`refresh`), and by `ETag`: a file that has not changed is an empty answer. What arrives
+//! replaces the copy only once it has been read through (`Source::sound`), so a truncated download or an
+//! error page leaves the old one.
 //!
 //! What the marks are worth, and why the player's own search comes first: `docs/rules/mpv-playback.md`.
 
@@ -154,6 +155,12 @@ fn load_state(dir: &Path) -> State {
     std::fs::read(dir.join("state.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
+fn save_state(dir: &Path, state: &State) {
+    if std::fs::create_dir_all(dir).is_ok() {
+        let _ = serde_json::to_vec(state).map(|b| write_whole(&dir.join("state.json"), &b));
+    }
+}
+
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -187,6 +194,9 @@ pub async fn refresh() -> Result<bool, String> {
     if !due(&state, now()) {
         return Ok(false);
     }
+    // Counted as failed until it is over: a player closed in the middle of it does not ask again at its next start.
+    state.failed = now();
+    save_state(&dir, &state);
     let client = reqwest::Client::builder()
         .user_agent(format!("FramePlayer/{}", env!("CARGO_PKG_VERSION")))
         .timeout(TIMEOUT)
@@ -230,12 +240,10 @@ pub async fn refresh() -> Result<bool, String> {
     }
     // Only a check all three answered counts for `INTERVAL`; the tags of those that did are kept.
     match error {
-        None => state.checked = now(),
+        None => (state.checked, state.failed) = (now(), 0),
         Some(_) => state.failed = now(),
     }
-    if std::fs::create_dir_all(&dir).is_ok() {
-        let _ = serde_json::to_vec(&state).map(|b| write_whole(&dir.join("state.json"), &b));
-    }
+    save_state(&dir, &state);
     if let Some(e) = error {
         eprintln!("[skip] the databases were not all reached ({e}); the copies here stay");
     }

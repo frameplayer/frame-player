@@ -244,7 +244,8 @@ class EndOfFile {
   /// offer than the one on screen.
   autoShown = $derived.by(() => {
     const a = this.auto;
-    if (!a || this.hint?.from !== a.from) return null;
+    // A listed ending may take the place of the one counted down, until the next report puts the countdown away.
+    if (!a || this.hint?.from !== a.from || this.hint.listed) return null;
     return autoLeft(a, playback.position);
   });
 
