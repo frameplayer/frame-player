@@ -6,10 +6,16 @@ the package is the source. `pack` prints the hash of the package's files, `sha25
 same hash on its consent sheet. Commit the `bun.lock` beside `package.json`: the catalog rebuilds a release from it with
 `bun install --frozen-lockfile`, and a plugin with dependencies and no `bun.lock` does not pass its check.
 
-A viewer installs a package three ways:
+A viewer installs a package these ways:
 
 - **The file.** Double-click a `.fpplugin`, drop it on the player, or Settings → Plugins → Install a plugin.
-- **A link** with its hash, for a page of your own:
+- **A link to your repository**, for a README. Write it once:
+  `https://frameplayer.app/plugins/install#<owner>/<repository>`. The page names the repository, says that nobody has
+  checked the plugin, and opens the player at a press (`frameplayer2://plugin/install?github=<owner>/<repository>`).
+  After the viewer agrees, the player takes the one `.fpplugin` attached to the repository's latest release on GitHub, and
+  checks it against the size and the digest GitHub gives. So attach exactly one package to a release. While there are only
+  pre-releases, the newest of them is taken. The player needs to be 2.0.0-beta.108 or later.
+- **A link to one exact file**, with its hash, for a page of your own:
   `frameplayer2://plugin/install?url=<https address of the .fpplugin>&hash=sha256:<hex>` (both values URL-encoded).
   The link only asks: the player downloads nothing until the viewer agrees, then only over HTTPS, at most 16 MiB, from
   public addresses, and installs nothing whose files do not have that hash. The sheet says the plugin was not reviewed.

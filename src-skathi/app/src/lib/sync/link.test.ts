@@ -113,6 +113,15 @@ describe('pluginLinkFrom', () => {
     expect(pluginLinkFrom(link(`from=readme&hash=${hash.toUpperCase().replace('SHA256', 'sha256')}&url=${at}`))).toEqual({ kind: 'url', url: at, hash });
   });
 
+  it('takes a GitHub repository, whose latest release GitHub names', () => {
+    expect(pluginLinkFrom(link('github=anna/frameplayer-plugin-shelf'))).toEqual({ kind: 'github', repository: 'anna/frameplayer-plugin-shelf' });
+    expect(pluginLinkFrom(link('github=anna%2Fshelf.js'))).toEqual({ kind: 'github', repository: 'anna/shelf.js' });
+    for (const bad of ['anna', 'anna/', '/shelf', 'anna/..', 'anna/shelf/releases', '-anna/shelf', 'anna/sh%20elf', 'https://github.com/anna/shelf', 'anna/shelf%3Fx']) {
+      expect(pluginLinkFrom(link(`github=${bad}`)), bad).toBeNull();
+    }
+    for (const more of ['catalog=org.example.shelf', `hash=${hash}`, `url=${at}`, 'github=anna/other']) expect(pluginLinkFrom(link(`github=anna/shelf&${more}`)), more).toBeNull();
+  });
+
   it('refuses a link that cannot be trusted to mean one thing', () => {
     expect(pluginLinkFrom(link(`catalog=org.example.shelf&url=${at}&hash=${hash}`))).toBeNull();
     expect(pluginLinkFrom(link('catalog=org.example.shelf&catalog=org.example.other'))).toBeNull();

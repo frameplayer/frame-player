@@ -7,7 +7,8 @@
  *    it always, so the link itself downloads nothing and reaches no server.
  * 2. After "Look at it" the host downloads the package (HTTPS, public addresses only, at most 16 MiB)
  *    and refuses it unless its files are the ones the link's hash, or the signed catalog index, names
- *    (`plugins/fetch.rs`). Then the consent sheet a file gets, with where it came from: "From the Frame
+ *    (`plugins/fetch.rs`); for a GitHub repository (`?github=`) it first asks GitHub for the latest
+ *    release, and the file is held to the digest GitHub gives. Then the consent sheet a file gets, with where it came from: "From the Frame
  *    Player catalog" only when the host found these very files in the signed index.
  *
  * A `.fpplugin` from the system (`setAsidePackages`) skips the first question: opening a file is the
@@ -102,7 +103,7 @@ export async function offerPluginLink(link: PluginLink): Promise<void> {
       }
       if (round === 1) limit.shown();
       if (!(await askAboutLink(link, card))) return;
-      linkInstall.fetching = link.kind === 'catalog' ? '' : hostOf(link.url);
+      linkInstall.fetching = link.kind === 'catalog' ? '' : link.kind === 'github' ? 'github.com' : hostOf(link.url);
       const ended = await installFromLink(link, card);
       linkInstall.fetching = null;
       if (ended === 'relisted' && round < MAX_ROUNDS) continue;

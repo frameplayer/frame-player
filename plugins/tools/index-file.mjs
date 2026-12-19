@@ -5,9 +5,10 @@
 /**
  * Names the site publishes in `/plugins/` beside the plugins' pages (`/plugins/<id>`): an entry with one
  * of them as its id would have its page shadowed by the index, its signature, the pictures' folders or the
- * plugin documentation (`/plugins/docs` and its Markdown twin, site/src/plugin-docs.ts).
+ * plugin documentation (`/plugins/docs` and its Markdown twin, site/src/plugin-docs.ts), or by the install
+ * link of a plugin outside the catalog (`/plugins/install`, site/src/plugin-from.ts).
  */
-export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'icons', 'screenshots', 'docs', 'docs.md'];
+export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'icons', 'screenshots', 'docs', 'docs.md', 'install'];
 
 /**
  * Whether an id cannot have a page: one of those names, or one that ends as the page of another id does. The page

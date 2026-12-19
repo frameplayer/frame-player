@@ -602,6 +602,17 @@ export const en = {
       rules: 'Catalog rules',
       fine: 'The form and the rules are on GitHub, in English.',
     },
+    /* /plugins/install#<owner>/<repository>: a plugin outside the catalog. */
+    from: {
+      title: 'A plugin from GitHub',
+      warn: 'It is not in the Frame Player catalog, and we have not checked it. Install only what you trust.',
+      text: 'The player takes the plugin from the latest release of this repository. It first shows what the plugin may do, and installs it only when you agree.',
+      old: 'Nothing happens? These links need Frame Player 2 beta 108 or later.',
+      report: 'Something wrong with this plugin? Write to {mail}.',
+      blocked: 'This page no longer installs plugins from this repository.',
+      none: 'An install link ends with a repository on GitHub: {example}',
+      docs: 'How to make such a link',
+    },
     wild: {
       title: 'Unofficial plugins',
       button: 'See unofficial plugins',

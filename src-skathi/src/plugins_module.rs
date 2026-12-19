@@ -232,6 +232,14 @@ impl PluginsModule {
         Ok(())
     }
 
+    /// The same for `?github=<owner>/<repository>`: the plugin in the repository's latest release, which
+    /// GitHub's API is asked for now, held to the size and the digest GitHub gives (`plugins::github`).
+    pub fn fetch_github(&self, caller: skathi::Caller, job_id: f64, repository: String) -> Result<(), String> {
+        let store = page_only(&caller)?;
+        job(job_id, async move { plugins::fetch::fetch(&store, plugins::fetch::Ask::Github { repository }).await.map(value) });
+        Ok(())
+    }
+
     /// The same for `?catalog=<id>`: the address, the size and the hash are the signed index's, and still
     /// those of the release the first question showed (`hash`, `package`, from `catalog_card`); a later
     /// index's other release is refused before anything is downloaded (`catalogChanged`).

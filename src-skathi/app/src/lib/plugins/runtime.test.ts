@@ -91,6 +91,8 @@ let isolator: FakeIsolator;
 let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean; back: () => boolean }[];
 const find = (id: string) => disk.find((r) => r.manifest.id === id) as PluginRecord;
 
+/** The package of a repository's latest release, as GitHub names its address. */
+const released = (repository: string) => `https://github.com/${repository}/releases/download/v2.0.0/shelf.fpplugin`;
 const host: PluginHost = {
   list: async () => structuredClone(disk),
   inspect: async () => ({ manifest: next.manifest, locales: next.locales, hash: next.hash }),
@@ -123,6 +125,7 @@ const host: PluginHost = {
   devLink: async () => structuredClone(next),
   devFolder: async () => structuredClone(next),
   fetchLink: async (url) => ({ ticket: (issued = 't-link'), inspection: { manifest: next.manifest, locales: next.locales, hash: next.hash, from: url }, catalog: false, url }),
+  fetchGithub: async (repository) => ({ ticket: (issued = 't-link'), inspection: { manifest: next.manifest, locales: next.locales, hash: next.hash, from: released(repository) }, catalog: false, url: released(repository) }),
   // As the host's: the index's entry now must still be the release the card showed, or nothing is downloaded.
   fetchCatalog: async (_id, shown) => {
     if (shown.hash !== listed.hash || shown.package !== listed.package) throw new Error(`plugin-failure:{"kind":"catalogChanged","id":"${_id}"}`);
@@ -967,6 +970,24 @@ describe('a plugin link', () => {
     await work;
     expect(linkInstall.reading).toBe(false);
     card.mockRestore();
+  });
+
+  it('asks about a repository by its name, and takes what GitHub says it released', async () => {
+    const fetch = vi.spyOn(host, 'fetchGithub');
+    const link = { kind: 'github' as const, repository: 'anna/shelf' };
+    const work = offerPluginLink(link);
+    await settle();
+    expect(plugins.ask).toEqual({ kind: 'link', link, card: null });
+    expect(fetch).not.toHaveBeenCalled();
+    answerPluginAsk(true);
+    await settle();
+    expect(fetch).toHaveBeenCalledWith('anna/shelf');
+    expect(linkInstall.fetching).toBe('github.com');
+    expect(plugins.ask).toMatchObject({ kind: 'install', downloaded: { catalog: false, url: released('anna/shelf') } });
+    answerPluginAsk(true);
+    await work;
+    expect(pluginById(ID)).toMatchObject({ hash: 'h2' });
+    fetch.mockRestore();
   });
 
   it('says why when the host refused the download', async () => {

@@ -15,6 +15,7 @@ export type PluginFailure =
   | { kind: 'catalogUnavailable' | 'catalogUnverified' | 'catalogOutdated' | 'catalogMismatch' }
   | { kind: 'notListed' | 'devFolder' | 'changed' | 'catalogChanged'; id: string }
   | { kind: 'unreachable' | 'badRedirect' | 'slow' | 'privateAddress'; host: string }
+  | { kind: 'noRelease' | 'manyPackages'; repository: string }
   | { kind: 'refused'; host: string; status: number }
   | { kind: 'tooLarge'; host: string; mib: number }
   | { kind: 'older'; id: string; version: string; installed: string }
@@ -60,6 +61,9 @@ export function failureOf(message: string): PluginFailure | null {
     case 'slow':
     case 'privateAddress':
       return { kind: r.kind, host: str(r.host) };
+    case 'noRelease':
+    case 'manyPackages':
+      return { kind: r.kind, repository: str(r.repository) };
     case 'refused':
       return { kind: 'refused', host: str(r.host), status: num(r.status) };
     case 'tooLarge':
@@ -105,6 +109,10 @@ export function sayFailure(f: PluginFailure): string {
       return t('plugin.fail_refused', { host: f.host, status: f.status });
     case 'tooLarge':
       return t('plugin.fail_too_large', { host: f.host, mib: f.mib });
+    case 'noRelease':
+      return t('plugin.fail_no_release', { repository: f.repository });
+    case 'manyPackages':
+      return t('plugin.fail_many_packages', { repository: f.repository });
     case 'notHttps':
       return t('plugin.fail_not_https');
     case 'credentials':

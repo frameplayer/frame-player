@@ -196,6 +196,12 @@ beside the index with its hash in it. The plugin's icon is published there the s
 `plugins/icons/`. Before the viewer presses, the player asks nothing of GitHub, the
 author's server or anybody but the site.
 
+A plugin outside the catalog has an address of its own, `https://frameplayer.app/plugins/install#<owner>/<repository>`
+(`?github=<owner>/<repository>` in the player): the package in the repository's latest release. The page shows the
+repository and nothing else of the author's, says that nobody checked the plugin, and never opens the player by itself.
+A repository, or a whole owner (`owner/*`), is taken off that page in `site/src/plugin-blocked.json`, for the reasons a
+plugin is taken out of the catalog; the link inside the player is not held by that list.
+
 A link with an address and a hash (`?url=…&hash=sha256:…`) shows only the host it downloads from and
 that nobody reviewed it: what a link says of itself is anybody's to write. Its card comes from the
 package, after the press, the download and the hash check.
