@@ -2,6 +2,7 @@
   /// One `fp-card`: in a shelf or a grid a picture over two lines, in a list a row. It is given its size
   /// and says it to its caption in px (KNOWN-ISSUES 60).
   import { t } from '$lib/i18n.svelte';
+  import { ahead } from './ahead-pictures';
   import type { Cells } from './cards';
   import { Glyph } from './glyph';
   import MarkFace from './MarkFace.svelte';
@@ -27,9 +28,11 @@
     large?: boolean;
     /// A numbered list: the digits of its longest number; its column is as wide as that, two at the least.
     digits?: number;
+    /// Seen, not only drawn: a list draws a line or two beyond its view. Only a card in sight fetches ahead.
+    sight?: boolean;
   }
 
-  let { node, surface, cells, row = false, x, y, index, tab = true, large = false, digits = 0 }: Props = $props();
+  let { node, surface, cells, row = false, x, y, index, tab = true, large = false, digits = 0, sight = false }: Props = $props();
 
   const p = $derived(node.props as TagProps<'fp-card'>);
   const done = $derived(p.watched ? 1 : (p.progress ?? 0));
@@ -41,6 +44,15 @@
   /// picture is the card's top-left corner. A button inside the card's own would be a button in a button. The Tab
   /// key comes to it after its card, and the arrows go on from it to the next card (`data-at`).
   const playable = $derived(!row && !p.disabled && node.hears('play'));
+
+  /// The pictures of the page this card opens (`prefetch`), wanted from the one queue while the card is in sight
+  /// (`ahead.ts`). Followed by their addresses alone, one string: a change of the card's other props (its progress)
+  /// leaves its place in the queue as it was.
+  const me = {};
+  const aheadOf = $derived((p.prefetch ?? []).map((src) => surface.pictureAt(src)).filter((src): src is string => !!src).join('\n'));
+  $effect(() => {
+    if (sight && aheadOf) return ahead.want(me, aheadOf.split('\n'));
+  });
 </script>
 
 {#snippet bar()}

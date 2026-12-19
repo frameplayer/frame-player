@@ -769,6 +769,11 @@ export const SCHEMA = {
    "disabled": {
     "type": "bool",
     "doc": "Cannot be opened."
+   },
+   "prefetch": {
+    "type": "images",
+    "max": 3,
+    "doc": "Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise."
    }
   },
   "events": {

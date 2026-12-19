@@ -35,6 +35,8 @@
   const ghosts = $derived(p.busy ? (cells.columns - (cards.length % cells.columns)) % cells.columns + cells.columns * (cards.length ? 1 : 2) : 0);
   /// Two numbers and not the pair: a scroll that leaves the same cards in view goes no further than here.
   const span = $derived(inView(cells.stepY, cells.height, cells.columns, width ? cards.length + ghosts : 0, seen, 2));
+  /// The cards seen, not the lines drawn beyond them: only those fetch ahead.
+  const sight = $derived(inView(cells.stepY, cells.height, cells.columns, width ? cards.length : 0, seen, 0));
   const from = $derived(span[0]);
   const to = $derived(span[1]);
   const at = $derived(current?.live ? cards.indexOf(current) : -1);
@@ -145,6 +147,7 @@
       {digits}
       index={i}
       tab={i === entry}
+      sight={i >= sight[0] && i < sight[1]}
       x={(i % cells.columns) * cells.stepX}
       y={downOf(i)}
     />

@@ -315,6 +315,8 @@ export interface FpElements {
     watched?: boolean | null;
     /** Cannot be opened. */
     disabled?: boolean | null;
+    /** Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise. (Up to 3 addresses on hosts of the manifest.) */
+    prefetch?: readonly string[] | null;
     /** It was pressed, by the pointer or the keyboard. */
     onpress?: Handler | null;
     /** Its play button was pressed. Listening for it puts a round see-through button in the middle of the picture (in a shelf or a grid, not in a list); a press anywhere else is still `press`, so the card can open a page and the button play. */
