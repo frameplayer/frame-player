@@ -118,11 +118,18 @@ export interface OptionalCalls {
   miniMorph(x: number, y: number, w: number, h: number, corner: boolean, pad: number, ms: number, grow: boolean): { x: number; y: number; width: number; height: number } | null;
   /** Windows: what the window's frame has outside its client area, physical px (its invisible border), or null. */
   windowBorder(): { width: number; height: number } | null;
+  /** The sides of the window's screen with nothing beyond them: no Dock or taskbar, no other screen. Null with no window. */
+  screenEdges(): { left: boolean; right: boolean } | null;
+  /** The window moved, its size kept, past the screen's edge too (`setBounds` keeps it inside on Windows). CSS px. */
+  windowPlace(x: number, y: number): void;
+  /** Windows: what the window is now, for what the system does with it by itself (windows/morph.rs `set_role`). */
+  windowRole(role: 'window' | 'mini' | 'tab'): void;
   /** A way of `miniMorph` runs. */
   miniMorphBusy(): boolean;
   /**
    * The easing of the next `miniMorph` call alone (macOS; `miniMorph` already takes the most parameters a host
-   * method may): `"out"` moves from the first frame and settles at the end (a fit to a picture's shape), anything
+   * method may): `"out"` moves from the first frame and settles at the end (a fit to a picture's shape), `"past"` does too and
+   * may end past the screen's edge (the mini player put away), anything
    * else the default ease in and out. Told in the same turn as the call it is for.
    */
   morphEase(ease: string): void;

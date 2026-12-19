@@ -401,6 +401,34 @@ export function windowBorder(): { w: number; h: number } | null {
   return b && b.width >= 0 && b.height >= 0 ? { w: b.width, h: b.height } : null;
 }
 
+/**
+ * The sides of the window's screen it may stand past out of sight: no Dock or taskbar there and no other screen. A
+ * host without the call cannot tell whether a screen is there, so neither side is.
+ */
+export function windowOpenEdges(): { left: boolean; right: boolean } {
+  count('window.openEdges');
+  return hostCall(() => optional.screenEdges?.() ?? null, null) ?? { left: false, right: false };
+}
+
+/**
+ * The window moved, its size kept, past the screen's edge too. Not `mainWindow.setPosition`: on Windows Skathi's
+ * `setBounds` keeps a window inside the work area. Nothing where the host lacks the call.
+ */
+export function windowPlace(position: PhysicalPosition): void {
+  count('window.place');
+  const k = appWindow.scaleFactor;
+  hostCall(() => optional.windowPlace?.(position.x / k, position.y / k), undefined);
+}
+
+/**
+ * Windows: what the window is now. The mini player is not arranged by a drag to a screen's edge (half the screen), and
+ * its tab past the edge may be narrower than the system lets a window with its menu be. Nothing on a Mac.
+ */
+export function windowRole(role: 'window' | 'mini' | 'tab'): void {
+  count('window.role');
+  hostCall(() => optional.windowRole?.(role), undefined);
+}
+
 /** A fit's height follows its width as the shape's hold rounds it (KNOWN-ISSUES 109); off under `FPUI_GLASS_FIT_EXACT=0`. */
 export function windowFitLocked(): boolean {
   return !fitInexact;
@@ -469,10 +497,11 @@ export function windowFrameGlide(to: { x: number; y: number; width: number; heig
  * visible frame of the screen the window is on, `pad` CSS px in; either way the host keeps it inside its
  * screen's visible frame. `grow`: the picture is drawn at the size the window ends at from the start (the way
  * out). `ease`: `"out"` moves the frame from the first step and lets it settle at the end (the fit to a picture's
- * shape, whose new film already stands beside bars in the old window), told to the host for this way alone
- * (`morphEase`; a host without it eases in and out, as it does without the word). `started` runs once the picture
- * is held and the page hidden, before the first step: what the page lays
- * out from then on is first seen at the end. Answers the frame the window went to once it is there, or null
+ * shape, whose new film already stands beside bars in the old window), `"past"` does too and is not kept inside the
+ * screen (the mini player put away past its edge), `"back"` is its way back from there (on a Mac both stretch the held
+ * picture over the window, the tab being of another shape), told to the host for this way alone (`morphEase`; a host
+ * without it eases in and out, as it does without the word). `started` runs once the picture is held and the page
+ * hidden, before the first step: what the page lays out from then on is first seen at the end. Answers the frame the window went to once it is there, or null
  * where the host does not take it (on Windows: a route other than the video layer, a box that is not the whole
  * window, `FPUI_MORPH=0`) or fullscreen has the window: the caller takes the frame in one call.
  */
@@ -485,7 +514,7 @@ export function windowMorph(to: {
   corner?: boolean;
   pad?: number;
   grow?: boolean;
-  ease?: 'out';
+  ease?: 'out' | 'past' | 'back';
   started?: () => void;
 }): Promise<{ x: number; y: number; width: number; height: number } | null> {
   return call('window.morph', () => {

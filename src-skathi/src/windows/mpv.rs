@@ -407,6 +407,10 @@ struct PicLayout {
     margin: [f64; 4],
 }
 
+/// Counts the page's writes of `keepaspect`: a look of the control thread's that began before one does not put the old
+/// value back over it.
+static KEEPASPECT_SET: AtomicU64 = AtomicU64::new(0);
+
 static PIC_LAYOUT: Mutex<PicLayout> = Mutex::new(PicLayout {
     dw: 0,
     dh: 0,
@@ -1912,6 +1916,18 @@ impl SkVisual {
         if !wake.is_null() {
             (*wake).kick(true);
         }
+    }
+
+    /// The box of a way's next step, committed before the window grows to it (morph.rs `run`): the desktop frame that
+    /// had the new rect and not yet the box showed the window's own black beside the picture (measured on the way back
+    /// from the mini player's tab: 8 of 36 ways, none of 16 with it). A box ahead of the window is clipped by it.
+    pub unsafe fn morph_ahead(&mut self, cw: i32, ch: i32) {
+        if self.morph.is_none() || self.bounds.is_none() || self.bounds == Some([0, 0, cw, ch]) {
+            return;
+        }
+        self.resized_at = Some(Instant::now());
+        self.bounds = Some([0, 0, cw, ch]);
+        self.apply(true);
     }
 
     /// After a one-step size change: whether the hold on Skathi's placement is over (three page frames, or
@@ -4222,6 +4238,7 @@ impl Core {
                                 Some("downscale-big") => 2,
                                 _ => 0,
                             };
+                            let asked = KEEPASPECT_SET.load(Ordering::Acquire);
                             let layout = PicLayout {
                                 dw: w as i32,
                                 dh: h as i32,
@@ -4237,7 +4254,9 @@ impl Core {
                                 scale: [dbl("video-scale-x", 1.0), dbl("video-scale-y", 1.0)],
                                 margin: [dbl("video-margin-ratio-left", 0.0), dbl("video-margin-ratio-right", 0.0), dbl("video-margin-ratio-top", 0.0), dbl("video-margin-ratio-bottom", 0.0)],
                             };
-                            *PIC_LAYOUT.lock().unwrap() = layout;
+                            let mut held = PIC_LAYOUT.lock().unwrap();
+                            let keepaspect = if KEEPASPECT_SET.load(Ordering::Acquire) == asked { layout.keepaspect } else { held.keepaspect };
+                            *held = PicLayout { keepaspect, ..layout };
                         }
                         // The viewer's HDR output choice (hdr_choice.rs), stored first: from here the render thread
                         // draws into a chain of the kind it calls for, which the visual takes only once mpv's target
@@ -4397,6 +4416,15 @@ impl Core {
         let e = unsafe { (api.command)(handle.0, ptrs.as_ptr()) };
         if e < 0 {
             return Err(format!("mpv command '{name}' failed: {}", api.err(e)));
+        }
+        // Known to the layer now and not at its thread's next look (50 ms): a way that begins right after it (the mini
+        // player into its tab) placed the picture by the old value, with bars above and below it for its first steps.
+        if name == "set" && args.first().and_then(Value::as_str) == Some("keepaspect") {
+            if let Some(v) = args.get(1).and_then(Value::as_str) {
+                let mut held = PIC_LAYOUT.lock().unwrap();
+                KEEPASPECT_SET.fetch_add(1, Ordering::Release);
+                held.keepaspect = v != "no";
+            }
         }
         Ok(())
     }

@@ -99,3 +99,48 @@ export function miniAtShape(now: Frame, aspect: number, area: Frame): Frame {
   const y = bottom ? now.y + now.h - size.h : now.y;
   return insideArea({ x, y, w: size.w, h: size.h }, area);
 }
+
+// ---- Put away past an edge ----------------------------------------------
+
+export type Side = 'left' | 'right';
+
+/** How much of the put away mini player stays on the screen: the tab that brings it back. */
+export const TAB_W = 30;
+/** Its window while it is put away: the tab, and the far corners past the edge. Less than half of it there: the hosts
+ *  name the screen most of a window is on, and a screen connected beside the edge must not become the tab's. */
+export const TAB_BOX = { w: 56, h: 92 };
+/** The share of its width past the edge, when let go of, that puts it away. */
+export const STASH_SHARE = 0.4;
+/** How far the tab has to be pulled off the edge to bring the mini player back; less is a move along the edge. */
+export const PULL_OUT = 48;
+
+/**
+ * Which edge a mini player let go of at `f` is put away past, or null for none. `open`: the sides with nothing
+ * beyond them (`windowOpenEdges`); `was`: the side it is put away past already, `f` then being the tab's own window.
+ * CSS px, `f` the picture's frame, without the invisible border Windows has around it.
+ */
+export function stashSide(f: Frame, area: Frame, open: Record<Side, boolean>, was: Side | null): Side | null {
+  const past = { left: area.x - f.x, right: f.x + f.w - (area.x + area.w) };
+  if (was && open[was] && f.w - past[was] < TAB_W + PULL_OUT) return was;
+  for (const side of ['left', 'right'] as const) {
+    // Off the edge it was put away past it is being pulled out.
+    if (side !== was && open[side] && past[side] >= f.w * STASH_SHARE) return side;
+  }
+  return null;
+}
+
+/** The tab's window past `side` of the screen, its middle at the height `midY` and whole inside the screen. */
+export function tabFrame(midY: number, area: Frame, side: Side): Frame {
+  const y = Math.min(Math.max(midY - TAB_BOX.h / 2, area.y), Math.max(area.y, area.y + area.h - TAB_BOX.h));
+  return { x: side === 'right' ? area.x + area.w - TAB_W : area.x + TAB_W - TAB_BOX.w, y, ...TAB_BOX };
+}
+
+/**
+ * Where a mini player of that size comes back to from a tab at `tab`: around it, no nearer to `side` than its
+ * resting place beside that edge (`pad` in), and whole inside the screen.
+ */
+export function backFrom(tab: Frame, size: Box, area: Frame, side: Side, pad: number): Frame {
+  const mid = tab.x + tab.w / 2 - size.w / 2;
+  const x = side === 'right' ? Math.min(mid, area.x + area.w - size.w - pad) : Math.max(mid, area.x + pad);
+  return insideArea({ x, y: tab.y + tab.h / 2 - size.h / 2, ...size }, area);
+}

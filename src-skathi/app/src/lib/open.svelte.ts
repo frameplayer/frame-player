@@ -22,6 +22,7 @@
  */
 
 import { isDemoSource } from './demo.svelte';
+import { unstashMini } from './window-prefs.svelte';
 import { isPluginRef, isPluginSource, openPluginRef, refOf } from './plugins/sources';
 import { ytdlpInstall, ytdlpUpdate } from '$host/system';
 import { torrentClearCache, torrentForgetFiles, torrentSetDir } from '$host/torrents';
@@ -809,6 +810,8 @@ export async function openTorrent(source: string, origin?: CatalogOrigin) {
 /// opening a file is what this module is for; the window dimming belongs to the
 /// shell and is borrowed through `withFileDialog`.
 export async function openFileDialog() {
+  // The picker in front of a mini player that is out of sight past an edge, and the film then in it.
+  void unstashMini();
   await withFileDialog(pickAndLoadFiles);
 }
 

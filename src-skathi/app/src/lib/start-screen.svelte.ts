@@ -20,6 +20,7 @@ import { player } from './player.svelte';
 import { title } from './title.svelte';
 import { releaseTorrent, torrent } from './torrent.svelte';
 import { undoStartsOver } from './undo-log';
+import { exitMini } from './window-prefs.svelte';
 
 class StartScreen {
   // Debounced "empty" state: switching files in the playlist blanks filename
@@ -87,6 +88,8 @@ export function initVideoReady() {
 export function enterStartScreen() {
   clearTimeout(startScreen.emptyTimer);
   startScreen.showEmpty = true;
+  // A corner-sized window is no place for it, and a tab past the screen's edge would hide it.
+  void exitMini();
   // Nothing is coming that it could be waiting for.
   liftCurtain(0);
   void loadRecent();

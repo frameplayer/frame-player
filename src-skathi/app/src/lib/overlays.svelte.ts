@@ -14,9 +14,11 @@
  * any of them is for.
  */
 
+import { untrack } from 'svelte';
 import { FULLSCREEN_TAKES_SETTINGS, playerMinimized, restorePlayer } from '$host/settings-window';
 
 import { cast, declineConversion } from './cast.svelte';
+import { pluginNotice } from './plugins/notice.svelte';
 import { diag } from './cast-diagnosis.svelte';
 import { whatsNew } from './whats-new.svelte';
 import { closePost, surfaces } from './announce/shown.svelte';
@@ -35,7 +37,7 @@ import { choosePlace } from './settings-place';
 import { canWindow, forcedPlace, requested, settingsAt, settingsHaveKey } from './settings-place.svelte';
 import { subs } from './subs.svelte';
 import { answerVpnAsk, net } from './torrent.svelte';
-import { mini } from './window-prefs.svelte';
+import { mini, unstashMini } from './window-prefs.svelte';
 
 /// `more` is the overflow panel: the right-hand cluster folded into one
 /// button when the bar is too narrow to carry it (see Controls.svelte). It is
@@ -103,7 +105,8 @@ class Overlays {
   settingsSheet = $derived((this.settings || this.licenses || this.report) && !this.settingsApart);
 
   /// A menu or a dialog is up.
-  private over = $derived(
+  /// Read by `initOverlays` too, which must not count the room.
+  over = $derived(
     this.menu !== null ||
       this.settingsSheet ||
       catalog.open ||
@@ -134,6 +137,18 @@ export function initOverlays() {
     // link field: each takes Escape for itself, so the countdown could not be
     // stopped from there.
     if (overlays.any || overlays.ctxAt || overlays.room || opening.linkOpen) dropAutoSkip();
+  });
+  // A menu or a panel opened in a mini player that is out of sight past an edge (by a key): it comes back for it, as for
+  // a dialog (`Dialog.svelte`). Only as it opens, each on its own: one put away with a panel open stays away, the
+  // room's too, which covers the window (`any`) once that is a tab.
+  for (const open of [() => overlays.over, () => overlays.ctxAt, () => overlays.room, () => opening.linkOpen]) {
+    $effect(() => {
+      if (open()) untrack(() => void unstashMini());
+    });
+  }
+  $effect(() => {
+    // A plugin's answer to something the viewer waits for (the next episode refused): gone in seconds, and seen nowhere else.
+    if (pluginNotice.now) untrack(() => void unstashMini());
   });
   $effect(() => {
     chrome.overlayOpen = overlays.any;

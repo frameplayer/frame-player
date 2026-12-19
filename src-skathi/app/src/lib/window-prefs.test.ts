@@ -69,6 +69,13 @@ vi.mock('$host/fullscreen', async (orig) => ({
   fsOwnsSize: () => false,
 }));
 
+/// The sides of the screen with nothing beyond them.
+let openEdges = { left: true, right: true };
+/// Whether the host animates the frame, which is also its only way past the screen's edge.
+let canMorph = false;
+/// A width the system lets no window go under, whatever was asked (Windows).
+let keptWide = 0;
+let minimized = false;
 /// The order the frame and the panel's swap were asked for in (the mini player's way in and out).
 const order: string[] = [];
 /// How long ago a menu's window closed (`popupClosedAgo`).
@@ -103,11 +110,22 @@ vi.mock('$host/window', async (orig) => {
     windowFloatOverFullscreen: vi.fn(async (arg: { on: boolean }) => {
       order.push(`spaces ${arg.on ? 'on' : 'off'}`);
     }),
+    windowOpenEdges: () => openEdges,
+    windowPlace: (to: { x: number; y: number }) => Object.assign(win, { x: to.x, y: to.y }),
+    windowMorph: vi.fn(async (to: { x: number; y: number; width: number; height: number; ease?: string; started?: () => void }) => {
+      if (!canMorph) return null;
+      to.started?.();
+      // The host keeps every way but the one past the edge inside the work area.
+      const x = to.ease === 'past' ? to.x : Math.min(Math.max(to.x, 0), win.work.w - to.width);
+      Object.assign(win, { x, y: to.y, w: Math.max(to.width - win.border.w, win.min.w, keptWide), h: Math.max(to.height - win.border.h, win.min.h) });
+      return { x: to.x, y: to.y, width: to.width, height: to.height };
+    }),
     windowPinchMode: vi.fn(async () => undefined),
     syncWindowMenu: vi.fn(async () => undefined),
     mainWindow: {
       isFullscreen: async () => win.fullscreen,
       isMaximized: async () => win.maximized,
+      isMinimized: async () => minimized,
       scaleFactor: async () => win.dpr,
       outerSize: async () => ({ width: win.w + win.border.w, height: win.h + win.border.h }),
       innerSize: async () => ({ width: win.w, height: win.h }),
@@ -143,6 +161,8 @@ vi.mock('$host/window', async (orig) => {
   };
 });
 
+import { command, getProperty } from '$host/mpv';
+import { windowMorph } from '$host/window';
 import { player } from './player.svelte';
 import {
   fitWindowToVideo,
@@ -150,10 +170,12 @@ import {
   loadWindowPrefs,
   mini,
   openAtShape,
+  scheduleMiniSnap,
   scheduleShape,
   shapeState,
   setWindowFit,
   toggleMini,
+  unstashMini,
   windowFit,
   windowPrefs,
 } from './window-prefs.svelte';
@@ -1059,5 +1081,170 @@ describe('the order of the mini player\'s way in and out', () => {
     await Promise.all([toggleMini(), toggleMini()]);
     expect(mini.on).toBe(true);
     expect(order.filter((c) => c === 'frame')).toHaveLength(1);
+  });
+});
+
+describe('the mini player put away past an edge', () => {
+  beforeEach(async () => {
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 8));
+    openEdges = { left: true, right: true };
+    canMorph = true;
+    vi.mocked(command).mockClear();
+    vi.mocked(getProperty).mockResolvedValue('yes');
+    windowPrefs.fitToVideo = false;
+    windowPrefs.snapMini = true;
+    windowPrefs.miniSize = null;
+    show('/a.mkv', 1920, 1080);
+    Object.assign(win, { w: 1100, h: 660, x: 200, y: 120 });
+    await toggle();
+  });
+  afterEach(async () => {
+    if (mini.on) await toggle();
+    canMorph = false;
+    vi.mocked(getProperty).mockResolvedValue(null);
+    vi.unstubAllGlobals();
+  });
+
+  async function toggle() {
+    const way = toggleMini();
+    await vi.advanceTimersByTimeAsync(1000);
+    await way;
+  }
+  /// Let go of at a place by a drag.
+  async function drop(x: number, y = win.y) {
+    win.x = x;
+    win.y = y;
+    scheduleMiniSnap();
+    await vi.advanceTimersByTimeAsync(600);
+  }
+  const frame = () => ({ x: win.x, y: win.y, w: win.w, h: win.h });
+  const aspects = () => vi.mocked(command).mock.calls.filter(([, a]) => a?.[0] === 'keepaspect').map(([, a]) => a?.[1]);
+
+  it('becomes a tab over the whole frame, moves along the edge and comes back by a click', async () => {
+    await drop(1528, 400);
+    expect(mini.stashed).toBe('right');
+    expect(frame()).toEqual({ x: 1698, y: 472, w: 56, h: 92 });
+    expect(aspects()).toEqual(['no']);
+    await drop(1690, 572);
+    expect(mini.stashed).toBe('right');
+    expect(frame()).toEqual({ x: 1698, y: 572, w: 56, h: 92 });
+    void unstashMini();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mini.stashed).toBeNull();
+    expect(frame()).toEqual({ x: 1284, y: 500, w: 420, h: 236 });
+    expect(aspects()).toEqual(['no', 'yes']);
+    expect(win.min).toEqual({ w: 240, h: 135 });
+    // At rest, and it stays there.
+    await drop(win.x);
+    expect(mini.stashed).toBeNull();
+  });
+
+  it('comes out when pulled off the edge', async () => {
+    await drop(-300, 400);
+    expect(mini.stashed).toBe('left');
+    expect(win.x).toBe(30 - 56);
+    await drop(30, 472);
+    expect(mini.stashed).toBeNull();
+    expect(frame()).toEqual({ x: 24, y: 400, w: 420, h: 236 });
+  });
+
+  it('is put away with snapping off too, and is otherwise left where it was dropped', async () => {
+    windowPrefs.snapMini = false;
+    await drop(1728 - 400, 400);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: null, x: 1328 });
+    await drop(1728 - 100, 400);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: 'right', x: 1698 });
+  });
+
+  it('stays whole beside another screen, and where the host cannot take it past the edge', async () => {
+    openEdges = { left: true, right: false };
+    await drop(1600, 400);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: null, x: 1728 - 420 });
+    openEdges = { left: true, right: true };
+    canMorph = false;
+    await drop(1600, 400);
+    expect({ stashed: mini.stashed, x: win.x, w: win.w }).toEqual({ stashed: null, x: 1728 - 420, w: 420 });
+    expect(win.min).toEqual({ w: 240, h: 135 });
+  });
+
+  it('comes back by itself when a screen is connected beside its edge', async () => {
+    await drop(1600, 400);
+    expect(mini.stashed).toBe('right');
+    openEdges = { left: true, right: false };
+    await vi.advanceTimersByTimeAsync(3000);
+    expect({ stashed: mini.stashed, x: win.x, w: win.w }).toEqual({ stashed: null, x: 1284, w: 420 });
+  });
+
+  it('counts the picture, not the invisible border of Windows, at any scale', async () => {
+    const was = { dpr: win.dpr, border: win.border, min: win.min, work: win.work };
+    try {
+      await toggle();
+      Object.assign(win, { dpr: 1.5, w: 1650, h: 990, x: 300, y: 200, border: { w: 22, h: 12 }, min: { w: 720, h: 480 }, work: { w: 3840, h: 2088 } });
+      await toggle();
+      await drop(3840 - 200, 600);
+      expect({ x: win.x, w: win.w, h: win.h }).toEqual({ x: 3840 - 45 - 11, w: 84, h: 138 });
+      void unstashMini();
+      await vi.advanceTimersByTimeAsync(600);
+      await drop(-400, 600);
+      expect(win.x).toBe(45 - 84 - 11);
+    } finally {
+      if (mini.on) await toggle();
+      Object.assign(win, was);
+    }
+  });
+
+  it('asked back while minimized, comes back beside its edge with the restore', async () => {
+    await drop(1600, 400);
+    minimized = true;
+    Object.assign(win, { x: -32000, y: -32000 });
+    void unstashMini();
+    await vi.advanceTimersByTimeAsync(600);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: 'right', x: -32000 });
+    minimized = false;
+    await drop(1698, 472);
+    expect({ stashed: mini.stashed, ...frame() }).toEqual({ stashed: null, x: 1284, y: 400, w: 420, h: 236 });
+  });
+
+  it('is put away by a drop that the next film came in the middle of', async () => {
+    windowPrefs.fitToVideo = true;
+    await settle();
+    Object.assign(win, { x: 1600, y: 400 });
+    scheduleMiniSnap();
+    show('/b.mkv', 1440, 1080);
+    await settle(700);
+    expect({ stashed: mini.stashed, x: win.x, w: win.w }).toEqual({ stashed: 'right', x: 1698, w: 56 });
+  });
+
+  it('stays the tab it became where the system keeps it larger than asked', async () => {
+    keptWide = 70;
+    const ways = vi.mocked(windowMorph).mock.calls.length;
+    await drop(1600, 400);
+    await vi.advanceTimersByTimeAsync(7000);
+    keptWide = 0;
+    expect({ stashed: mini.stashed, w: win.w, ways: vi.mocked(windowMorph).mock.calls.length - ways }).toEqual({ stashed: 'right', w: 70, ways: 2 });
+  });
+
+  it('goes back to its window from there, and opens at its own size the next time', async () => {
+    await drop(1600, 400);
+    await toggle();
+    expect({ on: mini.on, stashed: mini.stashed }).toEqual({ on: false, stashed: null });
+    expect(frame()).toEqual({ x: 200, y: 120, w: 1100, h: 660 });
+    expect(aspects()).toEqual(['no', 'yes']);
+    await toggle();
+    expect({ w: win.w, h: win.h }).toEqual({ w: 420, h: 236 });
+  });
+
+  it('is held to no shape as a tab, and comes back at the shape of the film that came on meanwhile', async () => {
+    windowPrefs.fitToVideo = true;
+    await settle();
+    await drop(1600, 400);
+    expect(locked).toBeNull();
+    show('/b.mkv', 1440, 1080);
+    await settle(600);
+    expect({ stashed: mini.stashed, w: win.w, h: win.h, locked }).toEqual({ stashed: 'right', w: 56, h: 92, locked: null });
+    void unstashMini();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(win.w / win.h).toBeCloseTo(4 / 3, 1);
+    expect(locked).not.toBeNull();
   });
 });

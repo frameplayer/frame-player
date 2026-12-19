@@ -73,7 +73,7 @@ import { upNextFileLoaded } from './up-next';
 import { attachTorrentSubtitles, releaseTorrent, torrent } from './torrent.svelte';
 import { applyTiming, restoreTrackChoice, viewerAttaches } from './tracks.svelte';
 import { restoreUpscale, upscaleSourceChanged } from './upscale.svelte';
-import { exitMini, scheduleShape } from './window-prefs.svelte';
+import { scheduleShape } from './window-prefs.svelte';
 import { resetZoom } from './zoom.svelte';
 
 /// The accent's strength at the middle of the casting screen's glow, as app.css `.cast-ground` writes it (a
@@ -256,7 +256,6 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
         // the file is gone (switched or closed) — commit the last position
         flushPosition();
         dropPosters();
-        void exitMini();
         // Nothing is playing, so nothing may still be talking to a swarm:
         // uploading to strangers after the film is closed is not something a
         // video player gets to do quietly. The pieces stay on disk, so
@@ -277,6 +276,7 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
         // list a second time — visible, because the cards would reshuffle
         // under the cursor as the posters arrive again.
         // Nor while a plugin's film changes its stream, or goes back to the one it had.
+        // The mini player is left there too and not here: between two files of a queue it stays.
         if (!startScreen.showEmpty && !pluginStreamReturns()) startScreen.emptyTimer = setTimeout(enterStartScreen, 300);
       } else {
         startScreen.showEmpty = false;

@@ -19,6 +19,7 @@
   import Dialogs from '$lib/components/Dialogs.svelte';
   import PreciseHint from '$lib/components/PreciseHint.svelte';
   import MiniButton from '$lib/components/MiniButton.svelte';
+  import MiniTab from '$lib/components/MiniTab.svelte';
   import Osc from '$lib/components/Osc.svelte';
   import PreviewLayer from '$lib/components/PreviewLayer.svelte';
   import ResizeEdges from '$lib/components/ResizeEdges.svelte';
@@ -539,7 +540,7 @@
 
   <RtxBadge on={upscale.rtxOn} mini={mini.on} />
 
-  {#if osdState}
+  {#if osdState && !mini.stashed}
     <Osd state={osdState.state} leaving={osdState.leaving} mini={mini.on} line={endOfFile.shown && bars.windowPx < 480 && !mini.on} />
   {/if}
 
@@ -551,7 +552,7 @@
        while the UI is chrome.idle, since the whole point is to appear over video the
        viewer is not touching. Its offset is fixed rather than tied to the bar,
        so it does not hop when the OSC comes and goes. -->
-  {#if endOfFile.hint}
+  {#if endOfFile.hint && !mini.stashed}
     <SkipButton hint={endOfFile.hint} mini={mini.on} auto={endOfFile.autoShown} onskip={takeSkip} onwatch={() => refuseAutoSkip()} />
   {/if}
 
@@ -563,6 +564,8 @@
   <Osc gone={oscGone.on} />
   <PreviewLayer />
   {/if}
+
+  <MiniTab />
 
   <!-- After the bar, so it paints over it: its shield keeps the pointer off
        everything under the title bar while the player is its own preview. -->

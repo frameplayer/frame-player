@@ -250,7 +250,9 @@ class Chrome {
   /// picture slider is being worked, the window is moving under them, the
   /// glass is being warmed up, or a fullscreen change sent them away.
   /// Everything that fades reads this.
-  idle = $derived(this.tuning || this.unsteady || this.warming || this.hushed || (this.mayHide && this.pointerIdle));
+  idle = $derived(
+    this.tuning || this.unsteady || this.warming || this.hushed || mini.stashed !== null || (this.mayHide && this.pointerIdle),
+  );
 }
 
 export const chrome = new Chrome();

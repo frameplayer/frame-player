@@ -17,10 +17,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromRect, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+use windows::core::BOOL;
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromRect, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetWindowRect, IsIconic, IsZoomed, SendMessageW, SetWindowPos, SIZE_RESTORED, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WM_SIZE,
+    GetClientRect, GetWindowLongPtrW, GetWindowRect, IsIconic, IsZoomed, SendMessageW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SIZE_RESTORED,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, WM_SIZE, WS_MAXIMIZEBOX, WS_SYSMENU,
 };
 
 use crate::mpv::SkVisual;
@@ -83,12 +85,15 @@ pub enum Ease {
 /// The ease the page asked for the next way (`morph_ease`), taken by it (`Ease::take`).
 static NEXT_OUT: AtomicBool = AtomicBool::new(false);
 
+/// The next way may end past the work area (the page's word `past`): the mini player put away past the screen's edge.
+static NEXT_PAST: AtomicBool = AtomicBool::new(false);
+
 impl Ease {
     /// The page's word for it; `FPUI_MORPH_EASE=inout` keeps a fit eased in and out, as before (the Mac's switch too).
     pub fn asked(word: Option<&str>) -> Self {
         static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         let keep = *KEEP.get_or_init(|| std::env::var("FPUI_MORPH_EASE").is_ok_and(|v| v == "inout"));
-        if word == Some("out") && !keep {
+        if matches!(word, Some("out" | "past")) && !keep {
             Ease::Out
         } else {
             Ease::InOut
@@ -98,6 +103,7 @@ impl Ease {
     /// The next way's ease (app.rs `morph_ease`): for that one way only.
     pub fn ask(word: &str) {
         NEXT_OUT.store(Ease::asked(Some(word)) == Ease::Out, Ordering::Relaxed);
+        NEXT_PAST.store(word == "past", Ordering::Relaxed);
     }
 
     /// The ease asked for this way, and none for the next: a way the page asked nothing for eases in and out.
@@ -140,6 +146,91 @@ pub fn border(hwnd: isize) -> Option<(i32, i32)> {
     }
 }
 
+/// The window moved to `x, y` (CSS px, as `start`'s), its size kept, past the screen's edge too: the engine's own
+/// `setBounds` keeps a window inside the work area.
+pub fn place(hwnd: isize, x: f64, y: f64) {
+    if hwnd == 0 || busy() {
+        return;
+    }
+    let win = HWND(hwnd as *mut _);
+    // SAFETY: our own window.
+    unsafe {
+        let k = f64::from(GetDpiForWindow(win).max(96)) / 96.0;
+        let _ = SetWindowPos(win, None, (x * k).round() as i32, (y * k).round() as i32, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+}
+
+/// Every monitor's rect, as `EnumDisplayMonitors` gives them.
+fn monitors() -> Vec<RECT> {
+    unsafe extern "system" fn each(_: HMONITOR, _: HDC, r: *mut RECT, all: LPARAM) -> BOOL {
+        // SAFETY: `all` is the vector below, alive for the whole enumeration; `r` is the system's.
+        unsafe { (*(all.0 as *mut Vec<RECT>)).push(*r) };
+        true.into()
+    }
+    let mut all: Vec<RECT> = Vec::new();
+    // SAFETY: called back on this thread before it returns.
+    let _ = unsafe { EnumDisplayMonitors(None, None, Some(each), LPARAM(&raw mut all as isize)) };
+    all
+}
+
+/// How far past the edge the tab reaches, its border and shadow with it, physical px at any scale.
+const BEYOND: i32 = 200;
+
+/// The sides of `monitor` with nothing beyond them, (left, right): its work area reaches the edge (no taskbar) and
+/// none of `all` reaches the strip beyond any part of it (`BEYOND`), on which a window past the edge would show instead.
+fn open_sides(monitor: RECT, work: RECT, all: &[RECT]) -> (bool, bool) {
+    let (mut left, mut right) = (work.left <= monitor.left, work.right >= monitor.right);
+    for o in all.iter().filter(|o| **o != monitor && o.bottom > monitor.top && o.top < monitor.bottom) {
+        if o.left < monitor.left && o.right > monitor.left - BEYOND {
+            left = false;
+        }
+        if o.right > monitor.right && o.left < monitor.right + BEYOND {
+            right = false;
+        }
+    }
+    (left, right)
+}
+
+/// The sides of the window's monitor the mini player may be put away past, `{left, right}`, or null.
+pub fn edges(hwnd: isize) -> Value {
+    if hwnd == 0 {
+        return Value::Null;
+    }
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: queries about our own window's monitor; an out parameter.
+    if !unsafe { GetMonitorInfoW(MonitorFromWindow(HWND(hwnd as *mut _), MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool() {
+        return Value::Null;
+    }
+    let (left, right) = open_sides(info.rcMonitor, info.rcWork, &monitors());
+    json!({ "left": left, "right": right })
+}
+
+/// What the window is now, by two bits of its style that make the system act on it by itself. The maximize box: a
+/// window with one dragged to a screen's edge is arranged (half the screen, maximized), and the mini player is dragged
+/// there to be put away. The system menu: a window with it and a caption is never narrower than the buttons it had room
+/// for (198 px at 150 %, whatever `WM_GETMINMAXINFO` answers; measured), and the tab past the edge is. The menu goes for
+/// the tab alone: the taskbar and Alt+Space have it for the mini player.
+pub fn set_role(hwnd: isize, role: &str) {
+    if hwnd == 0 {
+        return;
+    }
+    let win = HWND(hwnd as *mut _);
+    let off = match role {
+        "tab" => WS_MAXIMIZEBOX.0 | WS_SYSMENU.0,
+        "mini" => WS_MAXIMIZEBOX.0,
+        _ => 0,
+    } as isize;
+    let both = (WS_MAXIMIZEBOX.0 | WS_SYSMENU.0) as isize;
+    // SAFETY: our own window's style, read and written on the page's thread.
+    unsafe {
+        let was = GetWindowLongPtrW(win, GWL_STYLE);
+        let now = (was | both) & !off;
+        if now != was {
+            SetWindowLongPtrW(win, GWL_STYLE, now);
+        }
+    }
+}
+
 /// A frame (x, y, w, h) moved whole into `area` and no larger than it, each axis on its own (as the page's
 /// `insideArea`), by the outer frame, its invisible border included, as the edge snap counts it.
 fn inside(f: [i32; 4], area: RECT) -> [i32; 4] {
@@ -159,7 +250,7 @@ fn between(a: [i32; 4], b: [i32; 4], e: f64) -> [i32; 4] {
     r
 }
 
-unsafe fn work_area(monitor: windows::Win32::Graphics::Gdi::HMONITOR) -> Option<RECT> {
+unsafe fn work_area(monitor: HMONITOR) -> Option<RECT> {
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     GetMonitorInfoW(monitor, &mut info).as_bool().then_some(info.rcWork)
 }
@@ -181,11 +272,12 @@ fn refresh_period() -> Duration {
 
 /// The window's frame to `x, y, w, h` (CSS px of the virtual screen, the outer frame, as `host/window.ts` divides
 /// physical px by the scale), or to the bottom right corner of the work area of the monitor the window is on,
-/// `pad` CSS px in (`corner`), over `ms`, kept inside that work area. `grow`: the chain is made at the end size from
-/// the start (the way out: the picture is sharp at the end), else it keeps its size until the end. The answer is
-/// the frame it goes to, in the same CSS px, or null where the host does not do it (the page takes the old path).
+/// `pad` CSS px in (`corner`), over `ms`, kept inside that work area unless the ease is `past`. `grow`:
+/// the chain is made at the end size from the start (the way out: the picture is sharp at the end), else it keeps its
+/// size until the end. The answer is the frame it goes to, in the same CSS px, or null where the host does not do it (the page takes the old path).
 #[allow(clippy::too_many_arguments)]
 pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool, ease: Ease) -> Value {
+    let past = NEXT_PAST.swap(false, Ordering::Relaxed);
     if !on() || hwnd == 0 || BUSY.load(Ordering::Relaxed) || !(w > 0.0 && h > 0.0) {
         return Value::Null;
     }
@@ -216,7 +308,7 @@ pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: 
     let (tw, th) = ((w * k).round() as i32, (h * k).round() as i32);
     let p = (pad * k).round() as i32;
     let asked = if corner { [area.right - tw - p, area.bottom - th - p, tw, th] } else { [(x * k).round() as i32, (y * k).round() as i32, tw, th] };
-    let to = inside(asked, area);
+    let to = if past { asked } else { inside(asked, area) };
     let answer = json!({ "x": f64::from(to[0]) / k, "y": f64::from(to[1]) / k, "width": f64::from(to[2]) / k, "height": f64::from(to[3]) / k });
     if ms <= 0.0 || to == from {
         return Value::Null;
@@ -232,7 +324,8 @@ pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: 
     WITHHELD.store(true, Ordering::Relaxed);
     let sk = sk.clone();
     let ms = Duration::from_secs_f64(ms / 1000.0);
-    std::thread::spawn(move || run(sk, hwnd, from, to, ms, ease));
+    let border = (from[2] - client.0, from[3] - client.1);
+    std::thread::spawn(move || run(sk, hwnd, from, to, border, ms, ease));
     answer
 }
 
@@ -243,7 +336,7 @@ pub fn busy() -> bool {
 
 /// The steps, on a thread of ours: `SetWindowPos` is sent to the window's thread and returns once it has been
 /// handled there, after the compositor's frame (`size_jump`'s wait), so one step goes with each desktop frame.
-fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: Duration, kind: Ease) {
+fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], border: (i32, i32), ms: Duration, kind: Ease) {
     let win = HWND(hwnd as *mut _);
     let period = refresh_period();
     // The way out: the chain at the end size is made, drawn and taken before the first step (at most 150 ms). Made
@@ -275,6 +368,10 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: 
         }
         let asked = Instant::now();
         if r != last {
+            if r[2] >= last[2] && r[3] >= last[3] && (r[2], r[3]) != (last[2], last[3]) {
+                // SAFETY: the layer's own objects, under its lock, which is let go before the window's thread is waited for.
+                unsafe { sk.lock().unwrap().morph_ahead((r[2] - border.0).max(1), (r[3] - border.1).max(1)) };
+            }
             STEPPING.store(true, Ordering::Relaxed);
             // SAFETY: our own window; the call is sent to its thread and waits for it.
             let _ = unsafe { SetWindowPos(win, None, r[0], r[1], r[2], r[3], SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
@@ -324,6 +421,22 @@ fn run(sk: Arc<Mutex<SkVisual>>, hwnd: isize, from: [i32; 4], to: [i32; 4], ms: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_side_is_open_with_no_taskbar_and_no_monitor_beyond_it() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let main = r(0, 0, 1920, 1080);
+        let work = r(0, 0, 1920, 1040);
+        assert_eq!(open_sides(main, work, &[main]), (true, true));
+        // One to the right, reaching only part of the edge; one above, beside neither.
+        assert_eq!(open_sides(main, work, &[main, r(1920, 700, 3840, 1780)]), (true, false));
+        assert_eq!(open_sides(main, work, &[main, r(-400, -1080, 1520, 0)]), (true, true));
+        assert_eq!(open_sides(main, work, &[r(-1280, 0, 0, 1024), main]), (false, true));
+        // One beyond a gap, bridged by a third above.
+        assert_eq!(open_sides(main, work, &[main, r(2320, 0, 4240, 1080), r(0, -1440, 5120, 0)]), (true, true));
+        // A taskbar on the left.
+        assert_eq!(open_sides(main, r(62, 0, 1920, 1080), &[main]), (false, true));
+    }
 
     #[test]
     fn a_way_is_eased_from_one_end_to_the_other() {

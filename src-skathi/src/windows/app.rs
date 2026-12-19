@@ -539,6 +539,21 @@ impl MpvModule {
         }
     }
 
+    /// The window moved, its size kept, past the screen's edge too (morph.rs `place`). CSS px.
+    pub fn window_place(&self, x: f64, y: f64) {
+        crate::morph::place(self.core.window.load(std::sync::atomic::Ordering::Relaxed), x, y);
+    }
+
+    /// The sides of the window's monitor the mini player may be put away past (morph.rs `edges`), or null.
+    pub fn screen_edges(&self) -> Value {
+        crate::morph::edges(self.core.window.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// What the window is now, `window`, `mini` or `tab` (morph.rs `set_role`).
+    pub fn window_role(&self, role: String) {
+        crate::morph::set_role(self.core.window.load(std::sync::atomic::Ordering::Relaxed), &role);
+    }
+
     /// `FPUI_PTR_TEST=1` or `2` (rz.rs `test_pointer`): a pointer event at that point of the window (CSS px), posted to
     /// the window as the system posts one, and the cursor the window then takes logged (`[ptr]`).
     pub fn test_pointer(&self, kind: i32, x: f64, y: f64, tag: String) {

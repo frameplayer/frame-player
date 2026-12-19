@@ -101,6 +101,12 @@
   --control-on: #d9d9e0;
   --control-on-hi: #ececf1;
   --on-control: #17171c;
+
+  /* The mini player's tab past the edge of the screen: a veil over the film's blurred colours, and its arrow. */
+  --tab-veil: rgba(16, 16, 22, 0.22);
+  --tab-veil-hover: rgba(255, 255, 255, 0.1);
+  --tab-arrow: #fff;
+  --tab-arrow-shade: rgba(0, 0, 0, 0.6);
   /* The states. A word or a glyph stands beside each, never the colour alone; one that is too near
      the accent gives way to a spare colour (`statesFor`). */
   --ok: #7fd8a4;

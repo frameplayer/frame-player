@@ -10,13 +10,14 @@
 
 import { DEFAULT_CLICKS, readClicks, type VideoClicks } from './video-click';
 import { primaryButtonDown } from '$host/input';
+import { command, getProperty } from '$host/mpv';
 import { guestIndex } from '$host/new-window';
 import { popupClosedAgo } from '$host/popup-menu';
-import { syncWindowMenu, windowBorder, windowFitLocked, windowFloatOverFullscreen, windowFrameGlide, windowMorph, windowPinchMode, windowPlayerKeys, windowShapeLock } from '$host/window';
+import { syncWindowMenu, windowBorder, windowFitLocked, windowFloatOverFullscreen, windowFrameGlide, windowMorph, windowOpenEdges, windowPinchMode, windowPlace, windowPlayerKeys, windowRole, windowShapeLock } from '$host/window';
 import { LogicalSize, PhysicalPosition, PhysicalSize } from '$host/window';
 import { currentMonitor, mainWindow, type MainWindow } from '$host/window';
 import { fsOwnsSize, transitionSettled } from '$host/fullscreen';
-import { MINI_MAX_SHARE, MINI_MIN_H, MINI_MIN_W, fitFrame, insideArea, miniAtShape, miniSize, toLogical, toPhysical, type Frame as MiniFrame } from './mini-geometry';
+import { MINI_MAX_SHARE, MINI_MIN_H, MINI_MIN_W, TAB_BOX, backFrom, fitFrame, insideArea, miniAtShape, miniSize, stashSide, tabFrame, toLogical, toPhysical, type Frame as MiniFrame, type Side } from './mini-geometry';
 
 import { DEFAULT_CHROME_FADE, DEFAULT_MINI_FADE, readFade, type ChromeFade } from './chrome-fade';
 import { parseRect } from './crop-geometry';
@@ -203,6 +204,16 @@ let beforeMini: {
 
 class MiniState {
   on = $state(false);
+  /// The edge of the screen it is put away past: the window is the small tab then (`MiniTab.svelte`).
+  stashed = $state<Side | null>(null);
+
+  /// Over: the window is its own again.
+  end() {
+    this.on = false;
+    this.stashed = null;
+    clearInterval(stashWatch);
+    backAfterRestore = snapAhead = shapeAfterSnap = false;
+  }
 }
 export const mini = new MiniState();
 
@@ -285,10 +296,13 @@ export async function toggleMini() {
   // Whether this application has the keyboard (or the viewer's press started this), read before anything
   // moves; given to the window the player ends in once the way's swap has landed (`windowPlayerKeys`, macOS).
   const keys = windowPlayerKeys('begin');
-  const way = mini.on ? leaveMini(win) : enterMini(win);
+  // Being put away, or on its way back: that ends first.
+  const go = () => (mini.on ? leaveMini(win) : enterMini(win));
+  const way = stashWay ? stashWay.then(go) : go();
   const over = (keys ? way.then(swapLanded).then(() => void windowPlayerKeys('end')) : way).finally(() => {
     miniSwitch = null;
     if (leaving === over) leaving = null;
+    windowRole(mini.on ? 'mini' : 'window');
   });
   miniSwitch = over;
   leaving = over;
@@ -322,6 +336,15 @@ async function frameLanded(win: MainWindow, to: { w: number; h: number }, chrome
     await frame();
   }
   await frame();
+}
+
+/// The rest of a way at once, where something cut it short: the host answers with the frame asked for all the same, and
+/// a window whose tab is gone stayed small at the screen's edge.
+async function finishWay(win: MainWindow, to: { x: number; y: number; w: number; h: number }) {
+  const now = await win.outerSize();
+  if (Math.abs(now.width - to.w) <= 2 && Math.abs(now.height - to.h) <= 2) return;
+  if ((await win.isFullscreen()) || (await win.isMaximized())) return;
+  await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
 }
 
 /// Two page frames: Skathi swaps its panel in or out at its next commit, not in the call, and a way animated
@@ -377,8 +400,9 @@ async function leaveMini(win: MainWindow) {
     // The mini player's own size, for the next time (its area: `miniSize`). The content's size, which is
     // what it opens at: on Windows the outer one has the invisible border too, and the mini player came
     // back 14x8 px larger every time.
-    windowPrefs.miniSize = { w: now.width / dpr, h: now.height / dpr };
+    windowPrefs.miniSize = mini.stashed && stashedFrom ? stashedFrom : { w: now.width / dpr, h: now.height / dpr };
     saveWindowPrefs();
+    await pictureFills(false);
     if (back) {
       // The frame it left, as one change: the content's size is no exact way back (it is read in whole
       // CSS pixels, and a window a fit left at 1316.67 came back 1 px narrower), nor is the frame's size
@@ -397,7 +421,7 @@ async function leaveMini(win: MainWindow) {
       }
       const out = () => {
         beforeMini = null;
-        mini.on = false;
+        mini.end();
         miniUi.left();
       };
       // The window grows from the corner to its frame, the picture held and the page hidden meanwhile
@@ -406,7 +430,9 @@ async function leaveMini(win: MainWindow) {
         x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 0 : MINI_MORPH_MS, grow: true, started: out,
       }).catch(() => null);
       if (morphed) {
-        await frameLanded(win, { w: morphed.width, h: morphed.height }, chrome);
+        const end = { x: morphed.x, y: morphed.y, w: morphed.width, h: morphed.height };
+        await frameLanded(win, end, chrome);
+        await finishWay(win, end);
       } else {
         const landed = await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
         out();
@@ -419,7 +445,7 @@ async function leaveMini(win: MainWindow) {
       // The panel goes once the window has its frame (step 3 above).
       if (!fromMenu) await fromPanel(win, back.onTop);
     } else {
-      mini.on = false;
+      mini.end();
       miniUi.left();
       await floatOverFullscreen(false);
     }
@@ -431,7 +457,7 @@ async function leaveMini(win: MainWindow) {
     // Leave the mode anyway: being stuck in mini chrome is worse than a
     // window that kept the small size and can be resized by hand.
     console.warn('leaving mini failed:', e);
-    mini.on = false;
+    mini.end();
     miniUi.left();
   }
   beforeMini = null;
@@ -491,7 +517,7 @@ async function enterMini(win: MainWindow) {
     const chrome = chromeOf(size, inner);
     // Bottom-right of the work area, which already excludes the Dock and the
     // taskbar — the corner a small window is expected to go to. Counted by the frame, as the edge snap
-    // counts it (`snapMiniToEdges`): counted by the content, the Windows frame landed its invisible border's
+    // counts it (`settleMini`): counted by the content, the Windows frame landed its invisible border's
     // width right of and below that place (22x11 px at 150 %), and the snap's glide took it the rest of the
     // way over 190 ms (measured on beta.71: every way in).
     const pad = Math.round(SCREEN_PADDING * dpr);
@@ -584,6 +610,10 @@ const SNAP_POLL_MS = 60;
 const GLIDE_MS = 190;
 
 let snapTimer: ReturnType<typeof setTimeout> | undefined;
+/// From a move of the mini player to the look at where it was let go. The next film's shape waits for that look
+/// (`holdShape`): its way clamps into the work area, and one begun in between took the place of the drop past the edge.
+let snapAhead = false;
+let shapeAfterSnap = false;
 /// Bumped by anything that takes over the window's position, so a glide in
 /// flight gives up instead of fighting it.
 let glideSeq = 0;
@@ -597,12 +627,12 @@ let glideSeq = 0;
  * because the window is being *caught* by the edge — the motion belongs at the
  * start, next to the gesture that caused it.
  */
-async function glideTo(win: MainWindow, fromX: number, fromY: number, x: number, y: number) {
+async function glideTo(place: (to: PhysicalPosition) => Promise<void>, fromX: number, fromY: number, x: number, y: number) {
   const dx = x - fromX;
   const dy = y - fromY;
   // Under a few pixels the animation is invisible while the round trips are not.
   if (Math.hypot(dx, dy) < 3) {
-    await win.setPosition(new PhysicalPosition(x, y));
+    await place(new PhysicalPosition(x, y));
     return;
   }
   const seq = ++glideSeq;
@@ -612,7 +642,7 @@ async function glideTo(win: MainWindow, fromX: number, fromY: number, x: number,
     if (seq !== glideSeq) return;
     const t = Math.min(1, (performance.now() - start) / GLIDE_MS);
     const k = 1 - (1 - t) ** 3;
-    await win.setPosition(
+    await place(
       new PhysicalPosition(Math.round(fromX + dx * k), Math.round(fromY + dy * k)),
     );
     if (t >= 1) return;
@@ -636,7 +666,8 @@ export function miniLiveResize(on: boolean) {
 
 /// Called for every move event; the work happens once the window has been let go.
 export function scheduleMiniSnap() {
-  if (!mini.on || !windowPrefs.snapMini || miniSwitch || liveResize) return;
+  if (!mini.on || miniSwitch || liveResize) return;
+  snapAhead = true;
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => void snapOnRelease(), SNAP_POLL_MS);
 }
@@ -645,27 +676,54 @@ async function snapOnRelease() {
   // A failed ask counts as released: the old behaviour rather than none.
   const held = await primaryButtonDown().catch(() => false);
   if (held) {
+    clearTimeout(snapTimer);
     snapTimer = setTimeout(() => void snapOnRelease(), SNAP_POLL_MS);
     return;
   }
-  await snapMiniToEdges();
+  await settleMini();
+  snapAhead = false;
+  if (shapeAfterSnap) {
+    shapeAfterSnap = false;
+    scheduleShape();
+  }
+}
+
+/// The mini player, its screen and its resting places, in physical pixels; `border` is the invisible one Windows
+/// has around the picture (`size` and `pos` are the frame's). Null where there is no screen to settle on.
+async function miniPlace(win: MainWindow) {
+  const [mon, dpr, pos, size, inner] = await Promise.all([currentMonitor(), win.scaleFactor(), win.outerPosition(), win.outerSize(), win.innerSize()]);
+  if (!mon?.workArea) return null;
+  const { position, size: work } = mon.workArea;
+  const border = chromeOf(size, inner);
+  const area: MiniFrame = { x: position.x, y: position.y, w: work.width, h: work.height };
+  /// The picture's own frame, and the screen, in CSS px.
+  const picture = toLogical({ x: pos.x + border.w / 2, y: pos.y, w: size.width - border.w, h: size.height - border.h }, dpr);
+  const screen = toLogical(area, dpr);
+  /// The window's frame for a picture's, physical.
+  const frameOf = (f: MiniFrame): MiniFrame => {
+    const p = toPhysical(f, dpr);
+    return { x: p.x - Math.round(border.w / 2), y: p.y, w: p.w + border.w, h: p.h + border.h };
+  };
+  return { dpr, pos, size, area, border, picture, screen, frameOf };
 }
 
 /**
- * Pull the mini window to the nearest edge, and never let it hang off one.
+ * Where the mini player stays once it is let go of: put away past the edge it was dragged over
+ * (`stashSide`), or pulled to the nearest edge, and never left hanging off one.
  *
- * The two halves answer different things and both are needed: snapping owns
+ * The last two answer different things and both are needed: snapping owns
  * the band near an edge (dragged to 5 px from it, the window means the corner,
  * and the gutter it lands in is the same one it opened in), while clamping
- * owns everything outside the work area — a window half off the screen is
+ * owns everything outside the work area — a window a little off the screen is
  * never what was meant, and the mini player has no title bar to grab it back
  * by. The axes are independent, so a window dragged to the right edge keeps
- * the height it was put at.
+ * the height it was put at. With "snap to edges" off neither is done; putting
+ * it away is no snap, and is.
  */
-async function snapMiniToEdges() {
+async function settleMini() {
   // Not while a way in or out moves the window: a snap that fired then took the full-size window for
-  // the mini player and pulled it to an edge.
-  if (!mini.on || !windowPrefs.snapMini || miniSwitch || liveResize) return;
+  // the mini player and pulled it to an edge. Nor while it is being put away or comes back.
+  if (!mini.on || miniSwitch || stashWay || liveResize) return;
   try {
     const win = mainWindow;
     // Nor while minimized: Windows moves a minimized window to (-32000, -32000), a move like any other,
@@ -674,23 +732,27 @@ async function snapMiniToEdges() {
     // restore, so the mini player came back in the corner (measured on Windows, every way of
     // minimizing). The restore is a move too, and snaps from where the window really is.
     if (await win.isMinimized()) return;
-    const mon = await currentMonitor();
-    if (!mon?.workArea) return;
-    const dpr = await win.scaleFactor();
-    const pos = await win.outerPosition();
-    const size = await win.outerSize();
-    const area = mon.workArea;
-    const pad = Math.round(SCREEN_PADDING * dpr);
-    const snap = SNAP_DIST * dpr;
+    const at = await miniPlace(win);
+    // A live resize or a way may have begun while the window was read.
+    if (!at || !mini.on || miniSwitch || stashWay || liveResize) return;
+    const { pos, size, area } = at;
+    const was = mini.stashed;
+    const side = stashSide(at.picture, at.screen, windowOpenEdges(), was);
+    if (was && backAfterRestore) return void (await unstashMini());
+    if (side) {
+      if (await stashMini(win, side, at)) return;
+    } else if (was) return void (await unstashMini());
+    if (!mini.on || miniSwitch || !windowPrefs.snapMini) return;
 
+    const pad = Math.round(SCREEN_PADDING * at.dpr);
+    const snap = SNAP_DIST * at.dpr;
     const rest = {
-      left: area.position.x + pad,
-      right: area.position.x + area.size.width - size.width - pad,
-      top: area.position.y + pad,
-      bottom: area.position.y + area.size.height - size.height - pad,
+      left: area.x + pad,
+      right: area.x + area.w - size.width - pad,
+      top: area.y + pad,
+      bottom: area.y + area.h - size.height - pad,
     };
-    let x = pos.x;
-    let y = pos.y;
+    let { x, y } = pos;
     if (Math.abs(x - rest.left) < snap) x = rest.left;
     else if (Math.abs(x - rest.right) < snap) x = rest.right;
     if (Math.abs(y - rest.top) < snap) y = rest.top;
@@ -699,17 +761,158 @@ async function snapMiniToEdges() {
     // Fully inside the work area, with no margin of its own: the margin is
     // where snapping puts it, and forcing one here would make every position
     // within a screen edge's reach unreachable.
-    const maxX = area.position.x + area.size.width - size.width;
-    const maxY = area.position.y + area.size.height - size.height;
-    x = Math.min(Math.max(x, area.position.x), Math.max(area.position.x, maxX));
-    y = Math.min(Math.max(y, area.position.y), Math.max(area.position.y, maxY));
+    ({ x, y } = insideArea({ x, y, w: size.width, h: size.height }, area));
 
     // Each step of the glide schedules another pass; the last one finds nothing
     // to do and stops there. Not if a live resize began while the window was read.
-    if ((x !== pos.x || y !== pos.y) && !liveResize) await glideTo(win, pos.x, pos.y, x, y);
+    if ((x !== pos.x || y !== pos.y) && !liveResize) await glideTo((to) => win.setPosition(to), pos.x, pos.y, x, y);
   } catch (e) {
     console.warn('mini snap failed:', e);
   }
+}
+
+// ---- Put away past an edge ----
+
+/// The mini player being put away or on its way back; null at rest. One at a time, and the ways in and out wait for it.
+let stashWay: Promise<void> | null = null;
+/// The size it had, CSS px, for the way back.
+let stashedFrom: Size | null = null;
+/// The size the window took as the tab, physical px, the frame's.
+let tabSize: { width: number; height: number } | null = null;
+let tabMissed = false;
+/// mpv's `keepaspect` from before the tab; null while there is none.
+let aspectBefore: string | null = null;
+/// How long the way to the tab and back takes.
+const STASH_MS = 200;
+/// How often a tab at rest looks whether its edge is still there: a screen connected beside it, or a smaller
+/// resolution, moves no window and tells the page nothing.
+const STASH_WATCH_MS = 2000;
+let stashWatch: ReturnType<typeof setInterval> | undefined;
+/// Asked back while minimized, where it has no place to come back from (Windows): `settleMini` does it on the restore.
+let backAfterRestore = false;
+
+type MiniPlace = NonNullable<Awaited<ReturnType<typeof miniPlace>>>;
+
+/** The whole frame over the tab's window, for the tab to show the colours of all of it (`MiniTab.svelte`), and back. */
+async function pictureFills(on: boolean) {
+  if (on === (aspectBefore !== null)) return;
+  const set = on ? 'no' : aspectBefore!;
+  aspectBefore = on ? (await getProperty('keepaspect', 'string').catch(() => null)) || 'yes' : null;
+  await command('set', ['keepaspect', set]).catch(() => {});
+}
+
+function stashRun(work: () => Promise<void>): Promise<void> {
+  const way = work()
+    .catch((e) => console.warn('mini stash failed:', e))
+    .finally(() => {
+      stashWay = null;
+      if (mini.on) miniUi.settled();
+      clearInterval(stashWatch);
+      if (mini.stashed) stashWatch = setInterval(scheduleMiniSnap, STASH_WATCH_MS);
+      // The minimum and the shape's hold belong to the mini player at its own size (`holdShape`).
+      else if (mini.on) scheduleShape();
+    });
+  stashWay = way;
+  return way;
+}
+
+/**
+ * Put away past `side`: the window shrinks into the tab there as one change of its frame (`windowMorph`, which alone
+ * may end past the screen's edge), or the tab, moved along the edge, goes back to it. False where the host cannot:
+ * the mini player is then kept on the screen, as ever.
+ */
+async function stashMini(win: MainWindow, side: Side, at: MiniPlace): Promise<boolean> {
+  const to = at.frameOf(tabFrame(at.picture.y + at.picture.h / 2, at.screen, side));
+  const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  // At the size the window took as the tab, whatever was asked: one the system keeps wider would shrink again at every look.
+  if (mini.stashed && tabSize && near(at.size.width, tabSize.width) && near(at.size.height, tabSize.height)) {
+    mini.stashed = side;
+    if (near(at.pos.x, to.x) && near(at.pos.y, to.y)) return true;
+    await stashRun(() => glideTo(async (p) => windowPlace(p), at.pos.x, at.pos.y, to.x, to.y));
+    return true;
+  }
+  let done = false;
+  // A miss counts against this tab's next try, not another's.
+  if (!mini.stashed) tabMissed = false;
+  await stashRun(async () => {
+    miniUi.entering();
+    // Anything the shape still had under way would hold the tab to the picture's shape.
+    shapeRuns.begin();
+    holding = '';
+    await windowShapeLock({ width: 0, height: 0 });
+    shapeLocked = false;
+    await win.setMinSize(new LogicalSize(TAB_BOX.w, TAB_BOX.h));
+    const from = { w: at.picture.w, h: at.picture.h };
+    windowRole('tab');
+    // Before the way: over a window of the film's own shape it changes nothing, and after it the bars of a tab were seen.
+    // Drawn so by the time the way holds the picture.
+    await pictureFills(true);
+    await swapLanded();
+    const morphed = await windowMorph({
+      x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 1 : STASH_MS, ease: 'past',
+      started: () => {
+        if (!mini.stashed) stashedFrom = from;
+        mini.stashed = side;
+      },
+    }).catch(() => null);
+    if (!morphed) {
+      windowRole('mini');
+      return void (await pictureFills(false));
+    }
+    done = true;
+    await frameLanded(win, { w: morphed.width, h: morphed.height }, at.border);
+    const landed = await win.outerSize();
+    const hit = near(landed.width, morphed.width) && near(landed.height, morphed.height);
+    // Missed once, the way may have been cut short by something else, and the next look takes it again; twice, it is
+    // the size the system lets it have.
+    tabSize = hit || tabMissed ? landed : null;
+    tabMissed = !hit;
+  });
+  return done;
+}
+
+/**
+ * The mini player back from past the edge, beside it or where its tab was pulled to: the tab clicked or pulled off,
+ * its edge gone, or something to show in it.
+ */
+export async function unstashMini() {
+  // Being put away just now: once it is.
+  if (stashWay) await stashWay;
+  const side = mini.stashed;
+  if (!side || !mini.on || miniSwitch || stashWay) return;
+  backAfterRestore = await mainWindow.isMinimized().catch(() => false);
+  if (backAfterRestore || mini.stashed !== side || miniSwitch || stashWay) return;
+  await stashRun(async () => {
+    // Back with its controls away, as at every change of the window's mode: the click on the tab, or the drag that
+    // pulled it off, had raised them, and they were up with the first frame and gone again.
+    miniUi.entering();
+    const win = mainWindow;
+    const at = await miniPlace(win);
+    if (!at) return;
+    let size = stashedFrom ?? { w: at.picture.w, h: at.picture.h };
+    // The film may have changed its shape meanwhile.
+    const shape = windowPrefs.fitToVideo ? currentShape() : null;
+    if (shape && Math.abs(shape.w / shape.h / (size.w / size.h) - 1) > 0.015) size = miniSize(size, shape.w / shape.h, at.screen);
+    // Its place by the whole frame, the invisible border of Windows included, as the edge snap has it: by the picture it
+    // landed 11 px off its resting place and the snap then took it there.
+    const px = at.frameOf({ x: 0, y: 0, ...size });
+    const outer = toLogical({ x: at.pos.x, y: at.pos.y, w: at.size.width, h: at.size.height }, at.dpr);
+    const spot = toPhysical(backFrom(outer, { w: px.w / at.dpr, h: px.h / at.dpr }, at.screen, side, SCREEN_PADDING), at.dpr);
+    const to = { x: spot.x, y: spot.y, w: px.w, h: px.h };
+    const started = () => {
+      mini.stashed = null;
+    };
+    const morphed = await windowMorph({ x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 1 : STASH_MS, ease: 'back', grow: true, started }).catch(() => null);
+    if (!morphed) {
+      started();
+      await windowFrameGlide({ x: to.x, y: to.y, width: to.w, height: to.h, ms: 0 }).catch(() => false);
+    }
+    await frameLanded(win, to, at.border);
+    await finishWay(win, to);
+    await swapLanded();
+    await pictureFills(false);
+    windowRole('mini');
+  });
 }
 
 /// Until the window is its own again after a way out of fullscreen (the host's transition over, the
@@ -721,10 +924,12 @@ async function windowOwnAgain(win: MainWindow) {
   }
 }
 
-/// Leave mini if it is on — used when the player goes back to the start screen,
+/// Leave mini if it is on — used when the player goes back to the start screen (not between two files of a queue),
 /// where a corner-sized window with nothing playing is a trap: the button that
 /// leaves it is drawn over the video.
 export async function exitMini() {
+  // One on its way in is not on yet.
+  if (miniSwitch) await miniSwitch;
   if (mini.on) await toggleMini();
 }
 
@@ -1160,7 +1365,8 @@ export function initWindowShape(page: ShapeHooks) {
       fullscreen: page.fullscreen?.() ?? page.sizeOwned(),
       resting: page.resting(),
       mini: mini.on,
-      covered: page.covered?.() ?? false,
+      // Put away past an edge it has no size to change: the gesture would bring it back onto the screen.
+      covered: (page.covered?.() ?? false) || mini.stashed !== null,
     });
     // The mini player grows no larger by a pinch than it opens at (`miniSize`): half the screen each way;
     // and one at an edge keeps it both ways, so a corner player stays in its corner (and the snap has
@@ -1389,6 +1595,12 @@ async function setHeight(win: MainWindow, to: Rect, inner: number) {
  * shape, 240×427, it would stretch a 420×236 corner window on the spot.
  */
 async function holdShape(shape: Size | null, run: Attempt) {
+  // The tab of one put away is no picture: held again on its way back (`stashRun`).
+  if (mini.on && (mini.stashed || stashWay)) return;
+  if (mini.on && snapAhead) {
+    shapeAfterSnap = true;
+    return;
+  }
   const win = mainWindow;
   let held = shape;
   let floor: Size = mini.on ? { w: MINI_MIN_W, h: MINI_MIN_H } : { w: MIN_WINDOW_W, h: MIN_WINDOW_H };
@@ -1819,7 +2031,7 @@ export function toggleWindowPref(key: WindowSwitch) {
   if (key === 'snapMini') {
     // Turned on with the window already near an edge — take it there now,
     // rather than leaving the setting to prove itself on the next drag.
-    if (windowPrefs.snapMini) void snapMiniToEdges();
+    if (windowPrefs.snapMini) void settleMini();
     showOsd(t(windowPrefs.snapMini ? 'osd.snap_on' : 'osd.snap_off'));
   } else if (key === 'alwaysOnTop') {
     void applyAlwaysOnTop();

@@ -803,6 +803,7 @@ export const ru = {
   'ctx.fullscreen': 'Полноэкранный режим',
   'ctx.mini': 'Мини-плеер',
   'ctx.bar_home': 'Вернуть панель на место',
+  'mini.show': 'Показать мини-плеер',
   'ctx.mini_exit': 'Выйти из мини-плеера',
   'ctx.geometry': 'Геометрия',
   'ctx.picture': 'Изображение',
