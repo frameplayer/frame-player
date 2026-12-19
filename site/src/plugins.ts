@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { z } from 'astro/zod'
 import { DEFAULT_LOCALE, type Locale } from './i18n/locales.ts'
 import { GITHUB } from './components/v2/links.ts'
-import { RESERVED_IDS } from '../../plugins/tools/index-file.mjs'
+import { isReserved } from '../../plugins/tools/index-file.mjs'
 
 /*
   The plugin catalog, from `plugins/<id>.json` at the root of the repository: one reviewed release
@@ -85,7 +85,7 @@ async function read(): Promise<Plugin[]> {
       const id = file.slice(0, -'.json'.length)
       // A link's target can change in a commit the catalog's check does not look at: only the file itself is reviewed.
       if (!(await lstat(resolve(dir, file))).isFile()) throw new Error(`plugins/${file} is not a regular file`)
-      if (RESERVED_IDS.includes(id)) throw new Error(`plugins/${file}: ${id} is a name the site publishes in /plugins/ itself`)
+      if (isReserved(id)) throw new Error(`plugins/${file}: ${id} is a name the site publishes in /plugins/ itself`)
       const parsed = ENTRY.safeParse(JSON.parse(await readFile(resolve(dir, file), 'utf8')))
       if (!parsed.success) throw new Error(`plugins/${file}: ${parsed.error.message}`)
       if (parsed.data.id !== id) throw new Error(`plugins/${file} says its id is ${parsed.data.id}`)

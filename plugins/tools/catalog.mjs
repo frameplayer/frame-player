@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
 import { MIN_CONTRAST, SHEET, accentOf, contrast, iconOf } from './icon.mjs';
-import { RESERVED_IDS } from './index-file.mjs';
+import { isReserved } from './index-file.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SCHEMA = JSON.parse(readFileSync(join(here, '..', 'schema', 'entry.schema.json'), 'utf8'));
@@ -80,7 +80,7 @@ export function entryProblems(entry, fileName) {
   // An id the schema refused is said by the schema: a value that is not a string is never made into one.
   const id = typeof entry?.id === 'string' ? entry.id : null;
   if (id !== null && fileName !== undefined && fileName !== `${id}.json`) out.push(`the file of ${id} is ${id}.json, not ${fileName}`);
-  if (id !== null && RESERVED_IDS.includes(id)) out.push(`the id ${id} is a name the site publishes in /plugins/ itself`);
+  if (id !== null && isReserved(id)) out.push(`the id ${id} is a name the site publishes in /plugins/ itself`);
   if (typeof entry?.package === 'string' && typeof entry?.repository === 'string' && !entry.package.startsWith(`${entry.repository}/releases/download/`)) {
     out.push('the package is not an asset of a release of the repository');
   }

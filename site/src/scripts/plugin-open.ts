@@ -9,12 +9,12 @@ export function initPluginOpen(): void {
   const button = document.querySelector<HTMLAnchorElement>('[data-open-player]')
   if (!button) return
   const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
-  const arrival = { type: entry?.type ?? 'navigate', referrer: document.referrer, here: location.href, userAgent: navigator.userAgent }
-  if (!opensItself(arrival)) return
+  const arrival = { type: entry?.type ?? 'navigate', referrer: document.referrer, here: location.href, userAgent: navigator.userAgent, touch: navigator.maxTouchPoints }
+  if (button.dataset.pressed !== undefined || !opensItself(arrival)) return
   const open = () => {
     if (document.visibilityState !== 'visible') return
     document.removeEventListener('visibilitychange', open)
-    location.href = button.href
+    if (button.dataset.pressed === undefined) location.href = button.href
   }
   document.addEventListener('visibilitychange', open)
   open()

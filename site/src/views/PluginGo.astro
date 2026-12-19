@@ -47,7 +47,8 @@ const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
         <span class="pc-tile" style={tileStyle(p.accent)}><CategoryGlyph of={p.category} own={p.glyph} icon={iconPath(p)} /></span>
         <h1>{title}</h1>
         <p class="pg-text">{s.one.go.text}</p>
-        <a class="btn btn-primary btn-lg" href={installLink(p.id)} style={installStyle(p.accent)} data-open-player>{s.one.go.open}</a>
+        {/* Pressed before the script came: it then asks nothing more. */}
+        <a class="btn btn-primary btn-lg" href={installLink(p.id)} style={installStyle(p.accent)} data-open-player onclick="this.dataset.pressed = ''">{s.one.go.open}</a>
         <p class="pg-fine">{s.one.go.none} <a href={`${href('/v2')}#download`}>{s.one.needsLink}</a></p>
         <p class="pg-fine"><a href={href(`/plugins/${p.id}`)}>{s.one.go.page}</a></p>
       </div>
