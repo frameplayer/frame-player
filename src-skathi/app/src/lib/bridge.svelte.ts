@@ -232,7 +232,7 @@ function onPlayerProperty(name: ObservedName, data: unknown) {
       // the `property` hook rather than an $effect for the usual reason: both
       // must run on a position report, not whenever one of the values they
       // read happens to change.
-      noteLocalPosition();
+      noteLocalPosition(seek.dragging || seek.scrubbing || seek.settling);
       if (performance.now() - lastTaskbarUpdate > 1000) updateTaskbarProgress();
       break;
     case 'duration':

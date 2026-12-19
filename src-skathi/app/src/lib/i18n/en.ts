@@ -1334,7 +1334,7 @@ export const en = {
   'set.autoadvance_hint':
     'At the end of a file the next one starts by itself after a few seconds, and it can be canceled. Credits found in an episode are skipped sooner, as set under “Credits”.',
   'set.skip_intro': 'Intro and recap',
-  'set.skip_intro_hint': 'When the player skips them for you. “Watch intro” or Esc lets one play.',
+  'set.skip_intro_hint': 'When the player skips them for you. While it counts down, “Watch intro” or Esc lets one play.',
   'set.skip_credits': 'Credits',
   'set.skip_credits_hint': 'When the player skips them for you: to a scene after them, if there is one, or to the next episode.',
   'set.skip_credits_off': 'Manual only while “Auto-play the next file” is off.',
@@ -1348,7 +1348,7 @@ export const en = {
     'While an episode from a plugin plays, a few minutes of its start and end, and of the next episode, are downloaded to find the opening and the credits by their music. Not on a metered connection.',
   'set.skip_databases': 'Use intro and credits times marked by other viewers',
   'set.skip_databases_hint':
-    'When nothing is found in the file itself, the “Skip” button uses the open IntroDB and AniSkip databases. They are downloaded whole and searched on this computer, so they never learn what you watch. Files need “Look up covers”; for an episode from a plugin, the plugin says which one it is. Times from AniSkip can skip an intro by themselves, if set to; the rest only show the button.',
+    'When nothing is found in the file itself, the “Skip” button uses the open IntroDB and AniSkip databases. They are downloaded whole and searched on this computer, so they never learn what you watch. Files need “Look up covers”; for an episode from a plugin, the plugin says which one it is. Times from AniSkip can skip an intro or a recap by themselves, if set to; the rest only show the button.',
   'set.history': 'Watch history',
   'set.history_hint': 'Playback position, the “Continue watching” list and thumbnails on disk.',
   'set.home_layout': 'Layout',

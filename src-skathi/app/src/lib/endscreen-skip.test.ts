@@ -16,6 +16,7 @@ import { clearHistory, history } from './history.svelte';
 import { player } from './player.svelte';
 import { playlist } from './playlist.svelte';
 import { SKIP_DEFAULTS } from './skip-rules';
+import { found } from './skip-detect.svelte';
 import { skipNotice } from './skip-notice.svelte';
 
 let clock = 0;
@@ -31,6 +32,7 @@ function open(path: string) {
     { time: 40, title: 'Opening' },
     { time: 130, title: 'Part A' },
   ].map((c, index) => ({ ...c, index })) as typeof player.chapters;
+  player.chaptersOf = path;
   resetSkipGuard();
   went.seeks = [];
 }
@@ -88,6 +90,42 @@ describe('at once', () => {
     play(0, 60);
     expect(went.seeks).toEqual([40]);
   });
+});
+
+describe('what is not playback into an opening', () => {
+  beforeEach(() => (playlist.skipIntro = 0));
+
+  it('is a drag over it, and the place the drag is let go at', () => {
+    open(episode(2));
+    play(50, 50);
+    went.seeks = [];
+    open(episode(2));
+    for (const pos of [39, 41, 42]) {
+      player.timePos = pos;
+      noteLocalPosition(true);
+    }
+    expect(went.seeks).toEqual([]);
+    play(41, 60);
+    expect(went.seeks).toEqual([]);
+  });
+
+  it("is the last file's chapters, still there when the next one begins", () => {
+    open(episode(2));
+    player.chaptersOf = episode(1);
+    play(0, 5);
+    expect(went.seeks).toEqual([]);
+    player.chaptersOf = episode(2);
+    play(5, 5.5);
+    expect(went.seeks).toEqual([]);
+  });
+});
+
+it("leaves the opening to the file's chapters where a service marked only the credits", () => {
+  open(episode(2));
+  found.credits = { path: episode(2), start: 1300, end: 1400, service: true };
+  play(38, 42);
+  expect(endOfFile.hint).toMatchObject({ kind: 'intro', start: 40, end: 130 });
+  found.credits = null;
 });
 
 describe('always in this series', () => {

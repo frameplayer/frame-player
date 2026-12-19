@@ -206,7 +206,9 @@ export async function imdbOf(path: string, dur: number): Promise<string | null> 
   if (!entry?.id || !entry.kind || entry.state !== 'match') return null;
   if (entry.imdb !== undefined) return entry.imdb;
   const t = ticket();
-  if (!speakable(s) || (await torrentFolderExcluded(s)) || !(await ensureCatalogConfig()) || stale(s.scope, t)) return null;
+  // "Don't look up", said on a card of another season too, holds for this request as for a lookup.
+  const refused = () => stale(s.scope, t) || readCovers()[s.scope]?.state === 'off' || formerOff(s) || seriesOff(s.scope, s.former);
+  if (!speakable(s) || refused() || (await torrentFolderExcluded(s)) || !(await ensureCatalogConfig()) || refused()) return null;
   const { kind, id } = entry;
   const imdb = await details(s, kind, id, null).then((d) => d.imdb ?? null, () => undefined);
   if (imdb === undefined) return null;

@@ -105,7 +105,7 @@ describe('autoStep', () => {
 describe('the length of the countdown', () => {
   it('takes an offer of no seconds on the report that meets it', () => {
     const atOnce = { ...offer, seconds: 0 };
-    expect(autoStep(null, atOnce, 100.2, played(100.2))).toEqual({ auto: null, fire: true });
+    expect(autoStep(null, atOnce, 100.2, played(100.2))).toEqual({ auto: null, fire: true, atOnce: true });
     expect(autoStep(null, atOnce, 99.9, played(99.9)).fire).toBe(false);
     // A viewer who went into it to watch keeps the button all the same.
     expect(autoStep(null, atOnce, 130, sought(130))).toEqual({ auto: null, fire: false, why: 'sought' });
@@ -120,7 +120,22 @@ describe('the length of the countdown', () => {
 
   it("is not carried from the file's own offer to a listed one in its place", () => {
     const own = autoStep(null, offer, 100, played(100)).auto;
-    expect(autoStep(own, { ...offer, listed: true }, 104, played(104)).auto).toEqual({ from: 3, start: 104, last: 104, seconds, listed: true });
+    expect(autoStep(own, { ...offer, listed: true }, 104, played(104)).auto).toEqual({ from: 3, start: 104, last: 104, seconds, listed: { start: 100, end: 190 } });
+  });
+
+  it('starts again for a listed mark that a newer copy moved', () => {
+    const was = autoStep(null, { from: -2, start: 0, end: 90, seconds: 3, listed: true }, 0.3, played(0.3)).auto;
+    const moved = { from: -2, start: 3, end: 112, seconds: 3, listed: true };
+    expect(autoStep(was, moved, 3.3, played(3.3))).toMatchObject({ fire: false, auto: { start: 3.3 } });
+    expect(autoStep(was, { ...moved, start: 0.2, end: 90.1 }, 3.3, played(3.3)).fire).toBe(true);
+  });
+
+  it('at once is not for a viewer who landed on the offer, unless a skip put playback there', () => {
+    const atOnce = { ...offer, seconds: 0 };
+    expect(autoStep(null, atOnce, 101, sought(101)).why).toBe('sought');
+    expect(autoStep(null, atOnce, 101, { ...sought(100), carried: true }).fire).toBe(true);
+    // A file that opens on its opening was not brought there by anybody.
+    expect(autoStep(null, { ...atOnce, start: 0 }, 0.5, sought(0.5)).fire).toBe(true);
   });
 });
 

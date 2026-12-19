@@ -22,6 +22,14 @@ describe('askedOf', () => {
     expect(tv('[Group] Mob Psycho 2 - 03.mkv', 'Mob Psycho 2')).toEqual({ season: null, episode: 3 });
   });
 
+  it('takes the season from the release, and not a first one guessed for a bare number', () => {
+    const bare = (folder: string, season: number | null) => askedOf({ kind: 'tv', title: 'Some Show', season, parsed: parseName('03.mkv', [folder]) });
+    expect(bare('Some Show', null)).toEqual({ season: 1, episode: 3 });
+    expect(bare('Some Show', 2)).toEqual({ season: 2, episode: 3 });
+    expect(bare('Some Show Part 2', null)).toBeNull();
+    expect(bare('Some Show S02', null)).toEqual({ season: 2, episode: 3 });
+  });
+
   it('asks about a film by the film alone, and about nothing it cannot read', () => {
     expect(askedOf({ kind: 'movie', title: 'Dune', season: null, parsed: null })).toEqual({ season: null, episode: null });
     expect(askedOf({ kind: 'tv', title: 'Show', season: 1, parsed: null })).toBeNull();

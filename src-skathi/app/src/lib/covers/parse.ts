@@ -17,6 +17,8 @@ export interface ParsedName {
   title: string;
   year: number | null;
   season: number | null;
+  /// The season is not in any name: the first was taken for want of one.
+  guessed?: true;
   episode: number | null;
   /// An episode numbered through the whole series (`[Group] Show - 137`), as anime releases are:
   /// the series can be found, the season cannot.
@@ -286,8 +288,9 @@ export function parseName(
   const tv = own.tv || folderSeason !== null;
   // An episode number with no season, in a series' folder: the first season's (a single-season show
   // keeps its files loose), unless it is numbered through the series.
-  if (tv && own.episode !== null && season === null) season = 1;
-  return { title, year, season, episode: own.episode, absolute: own.absolute, tv };
+  const guessed = tv && own.episode !== null && season === null;
+  if (guessed) season = 1;
+  return { title, year, season, ...(guessed && { guessed }), episode: own.episode, absolute: own.absolute, tv };
 }
 
 export type SkipReason = 'link' | 'audio' | 'private' | 'marker' | 'camera' | 'short' | 'thin';
