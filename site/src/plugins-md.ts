@@ -48,7 +48,7 @@ export function installMarkdown(plugin: Plugin, lang: Locale, site: URL): Respon
   return reply([
     `# ${fill(s.go.title, { name: nameOf(p, lang).text })}`,
     aboutOf(p, lang).text,
-    `${s.go.open}: \`${installLink(p.id)}\`\n\n${s.go.none} ${s.needsLink}: ${at('/v2')}#download`,
+    `${s.go.open}: \`${installLink(p.id)}\`\n\n${s.go.none} ${s.needsLink}: ${at('/v2')}`,
     s.note,
     `[${s.go.page}](${at(`/plugins/${p.id}`)}.md)`,
   ])
@@ -84,7 +84,7 @@ export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Respons
       `${s.one.package}: ${p.package}`,
       `${s.one.hash}: ${p.hash}`,
     ]),
-    `${s.one.install}: \`${installLink(p.id)}\`\n\n${s.one.needs} ${s.one.needsLink}: ${at('/v2')}#download`,
+    `${s.one.install}: \`${installLink(p.id)}\`\n\n${s.one.needs} ${s.one.needsLink}: ${at('/v2')}`,
     ...(plugin.shots.length > 0
       ? [`## ${s.one.shots.title}`, plugin.shots.map((shot) => `![${(shot.alt[lang] ?? shot.alt.en!).replace(/[\\[\]()<>*_`~!&#|]/g, '\\$&')}](${new URL(`/plugins/screenshots/${p.id}/${shot.name}-${shot.width}.webp`, site).href})`).join('\n\n')]
       : []),

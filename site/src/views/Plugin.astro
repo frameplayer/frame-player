@@ -40,7 +40,7 @@ const about = aboutOf(p, lang)
 const groups = consentOf(p)
 const kb = Math.max(1, Math.round(p.size / 1024))
 const english = lang === 'en' ? undefined : 'en'
-const download = `${href('/v2')}#download`
+const download = href('/v2')
 
 const mail = html(`<a href="mailto:${COMPLAINTS}?subject=${encodeURIComponent(p.id)}">${COMPLAINTS}</a>`)
 const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
