@@ -73,7 +73,8 @@ What a plugin can count on, and what it is held to. Every limit here is the play
 - **A drawing in colour**, such as the mark of a rating service, is a `glyph` of filled shapes: path data in a 24 by 24 box
   and a colour each, the first at the back, up to 16 of them. A shape without a `fill` takes the colour of the text. It
   works wherever a `glyph` does: a mark, a fact, a button, an action. An SVG file is not taken as it is: bring its paths to the
-  24 by 24 box and copy their `d` and `fill`, each colour as `#rrggbb` (`red` and `#f00` are not taken). Gradients, outlines and the even-odd rule are not drawn.
+  24 by 24 box and copy their `d` and `fill`, each colour as `#rrggbb` (`red` and `#f00` are not taken). Put a `d` on one line, with
+  spaces for its tabs and line breaks. Gradients, outlines and the even-odd rule are not drawn.
 
   ```ts
   const ripe = [
