@@ -171,8 +171,9 @@ function search(none: string): void {
     else if (e.key === 'Escape') ((input.value = ''), draw(), input.blur())
   })
   document.addEventListener('keydown', (e) => {
-    const target = e.target as HTMLElement
-    if (e.key !== '/' || e.metaKey || e.ctrlKey || target.closest('input, textarea, [contenteditable]')) return
+    // The first of the path, not the target: a "/" typed in the Ask box (docs-ask.ts) is typed inside its shadow root.
+    const target = e.composedPath()[0] as HTMLElement
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || target.closest?.('input, textarea, [contenteditable]')) return
     e.preventDefault()
     input.focus()
   })
