@@ -4818,6 +4818,8 @@ height at rest and not in a scroll, and leaves out the changes inside a list dra
 **Measured** (macOS, M3 Max, 120 Hz, 3000 cards, six a line; 16 fed trackpad swipes, 7568 px in 6 s; `plugin:frames`,
 one to four runs each): frames over 12 ms in a grid with posters 63-74, now 10-18; with the play button 84-88, now
 17-36; with no pictures 39, now 6. `fp-list` (1-4) and the settings (1) were even before.
+The runs after the change are of the build before two last ones: `ScrollFade` following the page's content when it is
+replaced (one run of a grid with it: 18), and a list away from the view asking for no page (not timed).
 
 **Tried and left out.** Giving a card that comes in the elements of one that left: no better than the above. The play
 button without its `backdrop-filter`: the same.
