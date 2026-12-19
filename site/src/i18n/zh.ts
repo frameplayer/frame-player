@@ -589,7 +589,7 @@ export const zh: Translation = {
       size: '{kb} KB',
       hash: '校验和',
       install: '安装',
-      off: '安装后处于关闭状态。准备好后在列表中开启。',
+      off: '你可以在安装时直接开启它，也可以稍后在插件列表中开启。',
     },
     category: {
       'own-server': '媒体服务器',

@@ -497,9 +497,9 @@ declare module 'native:plugins' {
   /** The package at `path` (a `.fpplugin` file or a folder), looked at and not installed. */
   export function inspect(path: string): Promise<{ plugin: Info; installed: Info | null; incumbent: string }>;
   /** Installs the package at `path` if it is still the one inspected (`hash`) over the record the
-   *  inspection showed (`incumbent`: refused as `changed` if it is another now); off when new. `give` and
+   *  inspection showed (`incumbent`: refused as `changed` if it is another now); a new one is off unless `on`. `give` and
    *  `refuse`: the consent sheet's switches of optional permissions, saved with the approval. */
-  export function install(path: string, hash: string, incumbent: string, give: Permission[], refuse: Permission[]): Promise<Info>;
+  export function install(path: string, hash: string, incumbent: string, give: Permission[], refuse: Permission[], on: boolean): Promise<Info>;
   /** After the viewer's press on a link's question: the package at `url` (HTTPS, public addresses, at most 16 MiB), refused unless its files have `hash` (`sha256:<hex>`). Started: the `Fetched` comes as `done` for `job`. */
   export function fetchLink(job: number, url: string, hash: string): void;
   /** The same for an entry of the signed catalog index, still the release the card showed (`hash`, `package`), or `catalogChanged` before anything is downloaded. */
@@ -508,9 +508,9 @@ declare module 'native:plugins' {
   export function catalogCard(job: number, id: string): void;
   /** The answer to a started call (`fetchLink`, `fetchCatalog`, `catalogCard`, `privateAddresses`). */
   export function on(event: 'done', handler: (answer: { id: number; ok: boolean; value?: unknown; error?: string }) => void): () => void;
-  /** Installs a download whose sheet the viewer confirmed (`hash`); off when new. `give` and `refuse`: the
+  /** Installs a download whose sheet the viewer confirmed (`hash`); a new one is off unless `on`. `give` and `refuse`: the
    *  sheet's switches of optional permissions, saved with the approval. */
-  export function installFetched(ticket: string, hash: string, give: Permission[], refuse: Permission[]): Promise<Info>;
+  export function installFetched(ticket: string, hash: string, give: Permission[], refuse: Permission[], on: boolean): Promise<Info>;
   /** The viewer said no: the download is deleted. */
   export function forgetFetched(ticket: string): Promise<void>;
   /** `known`: the record runs this plugin from this folder switched `on`, `off`, or `no` (it does not). */

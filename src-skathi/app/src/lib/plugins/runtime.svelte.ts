@@ -271,13 +271,19 @@ export async function refreshPlugins(): Promise<void> {
 
 // ---- Questions ----
 
-let answerAsk: ((choice: Choice | null) => void) | null = null;
+/** A yes: the sheet's switches, and whether a new plugin is to be switched on once it is installed. */
+interface Consent {
+  choice: Choice;
+  on: boolean;
+}
+
+let answerAsk: ((consent: Consent | null) => void) | null = null;
 
 /**
  * Puts a question and waits for the answer: null for "no", else where the sheet's switches of optional
- * permissions stood. One already up answers the new one "no".
+ * permissions stood and what else the yes said. One already up answers the new one "no".
  */
-function askConsent(ask: PluginAsk): Promise<Choice | null> {
+function askConsent(ask: PluginAsk): Promise<Consent | null> {
   if (plugins.ask) return Promise.resolve(null);
   plugins.ask = ask;
   return new Promise((resolve) => (answerAsk = resolve));
@@ -327,12 +333,12 @@ export const askAboutDevFolder = (id: string, path: string): Promise<boolean> =>
 /** What became of a link, in one sentence and one button. */
 export const tellAboutLink = (message: string): Promise<boolean> => askViewer({ kind: 'notice', message });
 
-/** The viewer's answer (the dialog's buttons; Escape is "no"), with the switches of the sheet. */
-export function answerPluginAsk(yes: boolean, choice: Choice = {}): void {
+/** The viewer's answer (the dialog's buttons; Escape is "no"), with the switches of the sheet; `on`: "Install and switch on". */
+export function answerPluginAsk(yes: boolean, choice: Choice = {}, on = false): void {
   const answer = answerAsk;
   answerAsk = null;
   plugins.ask = null;
-  answer?.(yes ? choice : null);
+  answer?.(yes ? { choice, on } : null);
 }
 
 /** When the viewer last pressed something of a plugin's. Over a new start of it too: it is the same viewer. */
@@ -411,7 +417,7 @@ interface Offered {
   inspection: PluginInspection;
   downloaded?: Downloaded;
   /** By the hash shown, with the sheet's switches (`choice`) saved in the same change as the approval. */
-  install(hash: string, choice: Choice): Promise<unknown>;
+  install(hash: string, choice: Choice, on: boolean): Promise<unknown>;
   /** The viewer said no. */
   drop?(): Promise<void>;
 }
@@ -421,7 +427,7 @@ export function installPlugin(path: string): Promise<Installed> {
   return installOffered(async (host) => {
     const inspection = readInspection(await host.inspect(path));
     // Over the record the sheet shows: another player on the same data folder may change it meanwhile.
-    return { inspection, install: (hash, choice) => host.install(path, hash, choice, inspection.incumbent ?? '') };
+    return { inspection, install: (hash, choice, on) => host.install(path, hash, choice, inspection.incumbent ?? '', on) };
   });
 }
 
@@ -476,7 +482,7 @@ export async function installFromLink(link: PluginLink, card: PluginCard | null 
           ? { from: { category: card.category, avatar: card.avatar } }
           : {}),
       },
-      install: (hash, choice) => host.installFetched(fetched.ticket, hash, choice),
+      install: (hash, choice, on) => host.installFetched(fetched.ticket, hash, choice, on),
       drop: () => host.forgetFetched(fetched.ticket),
     };
   });
@@ -502,15 +508,16 @@ async function installOffered(offer: (host: PluginHost) => Promise<Offered>): Pr
     let handed = false;
     try {
       const { inspection, downloaded } = offered;
-      const choice = await askConsent({ kind: 'install', inspection, ...(downloaded ? { downloaded } : {}) });
-      if (!choice) {
+      const consent = await askConsent({ kind: 'install', inspection, ...(downloaded ? { downloaded } : {}) });
+      if (!consent) {
         ended = 'declined';
         return;
       }
+      const { choice, on } = consent;
       const id = inspection.manifest.id;
       // The record the sheet showed as replaced, from the host's reading the installation is held to
       // (`incumbent`) — never the list's copy, which another player may have changed since: none is a
-      // new plugin, which stays off.
+      // new plugin, which stays off unless the answer was to switch it on too (the host's, in the installation's own change).
       const was = inspection.installed;
       const held = manager.held(id);
       // The files that ran until now are not the ones that will: the old code is gone before they change.
@@ -522,7 +529,7 @@ async function installOffered(offer: (host: PluginHost) => Promise<Offered>): Pr
         handed = true;
         // The sheet's switches are saved with the approval, in the same change, whichever way the package
         // came: the new files never hold what the sheet withheld.
-        let installed = readRecord(await settled(offered.install(inspection.hash, choice)));
+        let installed = readRecord(await settled(offered.install(inspection.hash, choice, on && !was)));
         // The switch is kept by the host, but for a file in the place of a developer's folder that was on,
         // which the sheet said it replaces: no other disagreement is a yes to switching anything on.
         if (was?.on && was.dev && !downloaded && !installed.on) {
@@ -614,7 +621,7 @@ export function setPluginEnabled(record: PluginRecord, on: boolean): Promise<voi
       if (!record.approved) {
         const answer = await askConsent({ kind: 'enable', plugin: record });
         if (!answer) return;
-        choice = answer;
+        choice = answer.choice;
       }
     } else {
       // Off here before anything is awaited: from this line nothing of it starts, and nothing of it is answered.

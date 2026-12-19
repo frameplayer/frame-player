@@ -204,7 +204,7 @@ export const SCHEMA = {
     "type": "number",
     "min": 0,
     "max": 1,
-    "doc": "How far what it goes on with was watched, from 0 to 1: a thin line along its bottom edge (a button that resumes)."
+    "doc": "How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0, or on a button of an icon alone."
    }
   },
   "events": {

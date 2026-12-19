@@ -52,8 +52,9 @@
   /// A backdrop that failed to load leaves the shade alone, over the sheet.
   let backdropFailed = $state<string | null>(null);
 
-  /// The line at a button's foot. On a round one it runs between the corners, 18px at each end.
-  const watchedWidth = (part: number) => (round ? `calc(${100 * part}% - ${36 * part}px)` : `${100 * part}%`);
+  /// The least of a button its watched part takes, in per cent: about the round end of a resume button. A share and
+  /// not `max(18px, …)`, whose per cent Skathi does not count in a background's size (0.13): it filled the button whole.
+  const LEAST_WATCHED = 10;
 
   function press() {
     surface.fire(node, 'press');
@@ -113,7 +114,8 @@
     class:pbutton={words !== ''}
     class:round={round && words !== ''}
     class:leads={words !== '' && (p.busy || icon !== null || !!p.glyph)}
-    class:pwatched={words !== '' && p.progress !== undefined}
+    class:pwatched={words !== '' && !!p.progress}
+    style={words && p.progress ? `--watched: ${Math.max(LEAST_WATCHED, 100 * p.progress)}%` : undefined}
     disabled={p.disabled || p.busy}
     aria-busy={p.busy}
     aria-label={p.label || undefined}
@@ -122,7 +124,6 @@
   >
     {#if p.busy}{@render ring(words ? 12 : 16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
     {#if words}<span class="pbutton-text">{words}</span>{/if}
-    {#if words && p.progress}<span class="pbutton-watched" style="width: {watchedWidth(Math.max(0.02, p.progress))}"></span>{/if}
   </button>
 {:else if node.tag === 'fp-input'}
   <Field {node} {surface} />
@@ -205,7 +206,7 @@
           {@const text = paragraphs(p.text)}
           {@const cut = longText(text) && !whole}
           <div class="pdetail-text">
-            <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+            <p class="ptext pdescribed" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
             {#if longText(text)}
               <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
                 {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
@@ -232,7 +233,7 @@
         {#if p.text}
           {@const text = paragraphs(p.text)}
           {@const cut = longText(text) && !whole}
-          <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+          <p class="ptext pdescribed" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
           {#if longText(text)}
             <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
               {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
@@ -498,7 +499,8 @@
     margin: 3px 0;
   }
 
-  .pdetail-words .ptext {
+  /* The title's own description, not the text of a row under it, which is centred on its buttons. */
+  .ptext.pdescribed {
     margin-top: 6px;
   }
 
@@ -607,24 +609,42 @@
     gap: 6px;
   }
 
-  .pwatched {
-    position: relative;
-    overflow: hidden;
+  /* A button that goes on with something fills with how much of it was watched: the whole in a dimmer tone,
+     the watched part over it, cut by the button's own shape. A background and not an element, which would have
+     to stand under the words. A little still shows (`LEAST_WATCHED`). Three classes and more,
+     to outweigh each kind's own rest, hover and press. */
+  .pbutton.pwatched.pwatched.pwatched {
+    --dim: var(--watched-rest);
+    --seen: var(--watched-seen);
+    background-color: var(--dim);
+    background-image: linear-gradient(var(--seen), var(--seen));
+    background-position: left center;
+    background-repeat: no-repeat;
+    background-size: var(--watched) 100%;
   }
 
-  .pbutton-watched {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 3px;
-    background: rgba(255, 255, 255, 0.85);
-    pointer-events: none;
+  /* Their words are the fainter ones. */
+  .pbutton.pwatched.pwatched.pwatched:global(.btn-quiet),
+  .pbutton.pwatched.pwatched.pwatched:global(.btn-danger) {
+    --dim: var(--watched-rest-quiet);
+    --seen: var(--watched-seen-quiet);
   }
 
-  .round > .pbutton-watched {
-    bottom: 3px;
-    left: 18px;
-    border-radius: 1.5px;
+  /* Off or busy, it is the plain pair: its words are the faint ones then, unreadable on an accent. */
+  .pbutton.pwatched.pwatched.pwatched:global(.primary):not(:disabled) {
+    --dim: var(--accent-dim);
+    --seen: var(--accent-seen);
+  }
+
+  /* The veil every control takes under the pointer (10 %, 16 % pressed), over both parts, as a shadow that
+     fills the button: a background image from a custom property that `:hover` sets is drawn at rest too
+     (KNOWN-ISSUES 67). */
+  .pbutton.pwatched:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 40px var(--hover);
+  }
+
+  .pbutton.pwatched:active:not(:disabled) {
+    box-shadow: inset 0 0 0 40px var(--press);
   }
 
   .pform-error {

@@ -46,7 +46,8 @@
 
 /* The accent and what stands on it. Every component takes it from here, so that the colour is one
    decision: `--accent` fills what is primary (a primary button rests at `--accent-rest`, a step darker
-   so that its press keeps 4.5:1, and lightens to `--accent-hover` and `--accent-press`),
+   so that its press keeps 4.5:1, and lightens to `--accent-hover` and `--accent-press`; one that fills
+   with how much was watched is `--accent-dim` under `--accent-seen`),
    `--accent-hi` a line or a glyph (focus, the chosen card, progress; never the app's mark, which is the icon's own, `AppMark`),
    `--accent-text` accent-coloured text, `--accent-bar` a glyph that is on, on the control bar, and `--on-accent` text and glyphs ON an accent fill. The
    `-rgb` pair is for a translucent one.
@@ -63,6 +64,12 @@
      on every row (measured, KNOWN-ISSUES 67). */
   --hover: rgba(255, 255, 255, 0.1);
   --press: rgba(255, 255, 255, 0.16);
+  /* A button that fills with how much was watched: the whole, and the watched part over it; fainter where
+     its words are. On a primary one it is the accent's pair, below. */
+  --watched-rest: rgba(255, 255, 255, 0.07);
+  --watched-seen: rgba(255, 255, 255, 0.17);
+  --watched-rest-quiet: rgba(255, 255, 255, 0.04);
+  --watched-seen-quiet: rgba(255, 255, 255, 0.1);
   --fill-hover: rgba(255, 255, 255, 0.181);
   --fill-press: rgba(255, 255, 255, 0.236);
   /* A round button over a picture (a plugin's title's page): the window's dark, all but opaque. */
@@ -81,6 +88,8 @@
   --accent-rest: #4d4ad7;
   --accent-hover: #5f5cdb;
   --accent-press: #6967dd;
+  --accent-dim: #302f6b;
+  --accent-seen: #4d4ad7;
   --accent-hi: #818cf8;
   --accent-text: #a5b4fc;
   --accent-bar: #b9c6ff;

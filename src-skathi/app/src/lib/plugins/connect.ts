@@ -36,9 +36,9 @@ export function connect(): void {
         // A package that is not installed has no source of its own yet: it is the file being looked at.
         return { manifest, locales, hash, from: path.split(/[/\\]/).at(-1), installed: installed && recordOf(installed), incumbent };
       },
-      install: async (path, hash, choice, incumbent) => {
+      install: async (path, hash, choice, incumbent, on) => {
         const { give, refuse } = choiceLists(choice);
-        return recordOf(await installPlugin(path, hash, incumbent, give, refuse));
+        return recordOf(await installPlugin(path, hash, incumbent, give, refuse, on));
       },
       setEnabled: async (id, on, hash, choice) => {
         const { give, refuse } = choiceLists(choice);
@@ -63,9 +63,9 @@ export function connect(): void {
       fetchLink: async (url, hash) => fetchedOf(await fetchPluginLink(url, hash)),
       fetchCatalog: async (id, shown) => fetchedOf(await fetchCatalogPlugin(id, shown.hash, shown.package)),
       catalogCard,
-      installFetched: async (ticket, hash, choice) => {
+      installFetched: async (ticket, hash, choice, on) => {
         const { give, refuse } = choiceLists(choice);
-        return recordOf(await installFetchedPlugin(ticket, hash, give, refuse));
+        return recordOf(await installFetchedPlugin(ticket, hash, give, refuse, on));
       },
       forgetFetched: forgetFetchedPlugin,
     },

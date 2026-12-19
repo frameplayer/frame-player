@@ -720,7 +720,7 @@ mod tests {
         let source = Source::Link { url: "https://plugins.example.com/choice.fpplugin".into() };
         let incumbent = store.incumbent_now(&file);
         *waiting() = Some(Waiting { ticket: "t2".into(), file, source, incumbent });
-        let refuse = Choice { give: vec![], refuse: vec![super::super::Permission::Secrets] };
+        let refuse = Choice { give: vec![], refuse: vec![super::super::Permission::Secrets], on: false };
         let info = install(&store, "t2", &hash, &refuse).unwrap();
         let secrets = |info: &Info| info.permissions.iter().find(|p| p.ask.name == super::super::Permission::Secrets).map(|p| p.granted);
         assert!(info.approved && !info.enabled);

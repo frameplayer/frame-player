@@ -175,6 +175,9 @@ A link with an address and a hash (`?url=…&hash=sha256:…`) shows only the ho
 that nobody reviewed it: what a link says of itself is anybody's to write. Its card comes from the
 package, after the press, the download and the hash check.
 
+The sheet after the download has two answers for a new plugin, "Install", which leaves it switched off, and "Install
+and switch on". Neither stands out. An update keeps the switch the plugin had.
+
 ## The index
 
 On a merge to the site's branch the site builds `/plugins/index.json` from these files and signs it:

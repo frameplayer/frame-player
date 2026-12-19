@@ -27,7 +27,8 @@
     /// A link's own two questions are `PluginLinkDialog`'s.
     ask: Exclude<PluginAsk, { kind: 'link' | 'notice' | 'dev' }>;
     /// `choice`: where the switches of optional permissions stood, with a yes to an installation or a switch-on.
-    onAnswer: (yes: boolean, choice?: Choice) => void;
+    /// `on`: a new plugin is to be switched on once it is installed.
+    onAnswer: (yes: boolean, choice?: Choice, on?: boolean) => void;
   }
 
   let { ask, onAnswer }: Props = $props();
@@ -69,6 +70,8 @@
   $effect.pre(() => {
     choice = ask.kind === 'install' ? sheetChoice(manifest, was) : ask.kind === 'enable' ? sheetChoice(manifest, ask.plugin) : {};
   });
+  /// A new plugin: it may be installed and left off, or installed and switched on with one answer.
+  const fresh = $derived(ask.kind === 'install' && !ask.inspection.installed);
   const yes = $derived(
     t(ask.kind === 'origin' ? 'plugin.ask_allow' : ask.kind === 'certificate' ? 'plugin.ask_trust' : ask.kind === 'enable' ? 'plugin.ask_enable' : was ? 'plugin.ask_update' : 'plugin.ask_install'),
   );
@@ -125,7 +128,7 @@
         {#if sameOpen}<ConsentLines of={pack} lines={change.same} flat {switches} bind:choice />{/if}
       </div>
     {/if}
-    {#if ask.kind === 'install' && !ask.inspection.installed}
+    {#if fresh}
       <div class="ask-body ask-last">{t('plugin.ask_installed_off')}</div>
     {/if}
   {/if}
@@ -133,6 +136,7 @@
     <button class="btn-fill" onclick={() => onAnswer(false)}>{t('plugin.cancel')}</button>
     <span class="dlg-space"></span>
     <button class="btn-outline" onclick={() => onAnswer(true, choice)}>{yes}</button>
+    {#if fresh}<button class="btn-outline" onclick={() => onAnswer(true, choice, true)}>{t('plugin.ask_install_on')}</button>{/if}
   {/snippet}
 </Dialog>
 
