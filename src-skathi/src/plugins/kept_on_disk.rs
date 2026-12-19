@@ -12,13 +12,19 @@
 //! guess of an address against a file's name offline. That is accepted; the pictures themselves lie here as they are.
 //!
 //! Kept only while the history keeps anything about the address (`thumbs::is_private`), and written through the
-//! thumbnails' gate with the purge count taken before the picture was fetched (`commit_cache_write`): "Clear
-//! history" empties the folder ([`Place::clear`]), and a write under way then does not land. A removed
-//! installation's folder goes with the rest of its removal ([`Place::drop_vault`]), and one that no installation
-//! has goes in a run's clean-up ([`Place::sweep`]).
+//! thumbnails' gate with the purge count taken before the picture was fetched (`commit_cache_write`), its temporary
+//! file made under that gate as well: "Clear history" empties the folder ([`Place::clear`]), and a write under way
+//! then neither lands nor makes anything after it. A removed installation's folder goes with the rest of its removal
+//! ([`Place::drop_vault`]), and one that no installation has goes in a run's clean-up ([`Place::sweep`]).
 //!
-//! All of it stays under [`KEPT_BYTES`]: counted once a run, then by what is written and deleted. Past that, or after
-//! a write that failed, the least lately used go: a file's modification time is when it was last used.
+//! Each picture kept has a version ([`Header::version`]), new when its server gives it and the same when its server
+//! confirms it: what a request does to the file because of its server's answer, it does to the version it asked
+//! about, never to one another request kept meanwhile ([`Place::renew`], [`Place::delete`]).
+//!
+//! All of it stays under [`KEPT_BYTES`]: counted once a run, then by what is written and deleted, every change of
+//! the files made in one turn ([`Place::turn`]) so that a count of the folder is never overtaken by a change it did
+//! not see. Past that, or after a write that failed, the least lately used go: a file's modification time is when it
+//! was last used.
 
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -61,6 +67,8 @@ pub(crate) struct Header {
     pub cookies: Option<String>,
     /// The picture's length, against a file cut short.
     pub length: u64,
+    /// Which picture this is: drawn when its server gives it ([`fresh_version`]), kept when its server confirms it.
+    pub version: u64,
 }
 
 /// A picture read back.
@@ -92,7 +100,8 @@ pub(crate) const PLAYER: Rules = Rules {
 pub(crate) struct Place {
     root: PathBuf,
     rules: Rules,
-    /// The bytes of every picture in it; none until a run's clean-up counted them.
+    /// The bytes of every picture in it; none until a run's clean-up counted them. Held for every change of the
+    /// folder's files ([`Self::turn`]).
     count: Mutex<Option<u64>>,
 }
 
@@ -102,7 +111,7 @@ pub(crate) fn player() -> &'static Place {
     PLACE.get_or_init(|| Place::at(crate::commands::cache_dir().join("plugin-pictures"), PLAYER))
 }
 
-/// Once a run, at the first picture: the clean-up, on a thread of its own. `vaults` names every installation the
+/// Once a run, at the first picture: the clean-up, on a thread of its own. `vaults` reads every installation the
 /// state has; when it cannot be read, no folder is taken for one of nobody's.
 pub(crate) fn start_once(vaults: fn() -> Option<Vec<u64>>) {
     static STARTED: OnceLock<()> = OnceLock::new();
@@ -111,7 +120,7 @@ pub(crate) fn start_once(vaults: fn() -> Option<Vec<u64>>) {
         return;
     }
     STARTED.get_or_init(|| {
-        std::thread::spawn(move || player().sweep(vaults().as_deref()));
+        std::thread::spawn(move || player().sweep(vaults));
     });
 }
 
@@ -162,6 +171,11 @@ fn random() -> u64 {
     u64::from_le_bytes(b)
 }
 
+/// The version of a picture its server has just given.
+pub(crate) fn fresh_version() -> u64 {
+    random()
+}
+
 /// The size of a real file, never one a link leads to.
 fn real_file(path: &Path) -> Option<fs::Metadata> {
     fs::symlink_metadata(path).ok().filter(fs::Metadata::is_file)
@@ -182,7 +196,10 @@ impl Place {
         (self.rules.epoch)()
     }
 
-    fn count(&self) -> MutexGuard<'_, Option<u64>> {
+    /// The turn every change of the folder's files is made in (a file moved into place or deleted, a folder made or
+    /// removed, a clean-up from its count to its last deletion), with the count it keeps. Taken after the purges'
+    /// gate and after the plugins' state, never before either: nothing is waited for while it is held.
+    fn turn(&self) -> MutexGuard<'_, Option<u64>> {
         self.count.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -233,6 +250,14 @@ impl Place {
         Some((header, all.get(8 + length..)?))
     }
 
+    /// The header of the file kept there, read without its picture.
+    fn header_at(file: &Path) -> Option<Header> {
+        real_file(file)?;
+        let mut head = Vec::new();
+        fs::File::open(file).and_then(|f| f.take((8 + HEADER_MAX) as u64).read_to_end(&mut head)).ok()?;
+        Self::split(&head).map(|(header, _)| header)
+    }
+
     /// A picture read and found to be the one its way leads to now: used now, for the clean-up's order.
     pub(crate) fn used(&self, vault: u64, address: &str) {
         let file = self.file_of(vault, address);
@@ -244,12 +269,25 @@ impl Place {
         }
     }
 
-    /// Keeps a picture, in a temporary file of this writer's own that is moved into place: the last whole file wins.
-    /// Asked of the history before anything is written, and committed through its gate with `epoch`, the purge
-    /// count taken before the picture was fetched. `still` is asked under that gate just before the move: whether the
-    /// installation in the state is still the one the picture was fetched for. Whether it landed.
+    /// Keeps a picture its server has just given, over whatever is kept for the address, in a temporary file of this
+    /// writer's own that is moved into place: the last whole file wins. Asked of the history, and committed through
+    /// its gate with `epoch`, the purge count taken before the picture was fetched; the temporary file is made under
+    /// that gate too. `still` is asked under that gate just before the move: whether the installation in the state is
+    /// still the one the picture was fetched for. Whether it landed.
     pub(crate) fn write(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool) -> bool {
-        if vault == 0 || !self.keeps(address) || !(self.rules.commit)(address, epoch, &mut || true) {
+        self.put(vault, address, epoch, header, bytes, still, false)
+    }
+
+    /// Keeps a picture its server confirmed (a `304`) with its header renewed, as [`Self::write`] does, but only over
+    /// the very picture it confirms (`header.version`): one another request deleted or replaced meanwhile, on an
+    /// answer of its own, is neither brought back nor overwritten by this one.
+    pub(crate) fn renew(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool) -> bool {
+        self.put(vault, address, epoch, header, bytes, still, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn put(&self, vault: u64, address: &str, epoch: u64, header: &Header, bytes: &[u8], still: &dyn Fn() -> bool, renewal: bool) -> bool {
+        if vault == 0 || !self.keeps(address) {
             return false;
         }
         let Ok(header_bytes) = serde_json::to_vec(header) else { return false };
@@ -260,8 +298,19 @@ impl Place {
         let Some(folder) = dest.parent() else { return false };
         let stem = digest(vault, address);
         let temp = folder.join(format!("{stem}.{:016x}.tmp", random()));
-        let written = fs::create_dir_all(folder).and_then(|()| {
-            let mut out = fs::File::create(&temp)?;
+        // Made under the purges' gate: a clear that came first leaves nothing made, and one that comes after takes
+        // the file with its folder, so nothing of a picture whose history was cleared is written where a name leads.
+        let mut made = None;
+        (self.rules.commit)(address, epoch, &mut || {
+            let _turn = self.turn();
+            let file = fs::create_dir_all(folder).and_then(|()| fs::File::create(&temp));
+            let ok = file.is_ok();
+            made = Some(file);
+            ok
+        });
+        // Not let through: nothing is kept about the address now, or the caches were cleared since it was asked for.
+        let Some(made) = made else { return false };
+        let written = made.and_then(|mut out| {
             out.write_all(MAGIC)?;
             out.write_all(&(header_bytes.len() as u32).to_le_bytes())?;
             out.write_all(&header_bytes)?;
@@ -269,53 +318,86 @@ impl Place {
             out.sync_all()
         });
         if written.is_err() {
-            let _ = fs::remove_file(&temp);
+            self.discard(&temp);
             // A full disk, most likely: room is made for the next.
             self.trim(None);
             return false;
         }
         let size = (8 + header_bytes.len() + bytes.len()) as u64;
-        let mut replaced = 0;
         let mut landed = false;
         (self.rules.commit)(address, epoch, &mut || {
+            // Asked before the turn is taken: it reads the plugins' state, whose lock a removal holds while it
+            // waits for the turn to delete the installation's folder.
             if !still() {
                 return false;
             }
-            replaced = real_file(&dest).map_or(0, |m| m.len());
+            let mut count = self.turn();
+            if renewal && Self::header_at(&dest).is_none_or(|kept| kept.version != header.version) {
+                return false;
+            }
+            let replaced = real_file(&dest).map_or(0, |m| m.len());
             landed = fs::rename(&temp, &dest).is_ok();
+            if let Some(n) = count.as_mut().filter(|_| landed) {
+                *n = n.saturating_sub(replaced) + size;
+            }
             landed
         });
         if !landed {
-            let _ = fs::remove_file(&temp);
-            // Its folder, when nothing else is in it: a removal may have taken it while this was written.
-            let _ = fs::remove_dir(folder);
+            self.discard(&temp);
             return false;
         }
-        let over = {
-            let mut count = self.count();
-            if let Some(n) = count.as_mut() {
-                *n = n.saturating_sub(replaced) + size;
-            }
-            count.is_some_and(|n| n > KEPT_BYTES)
-        };
+        let over = self.turn().is_some_and(|n| n > KEPT_BYTES);
         if over {
             self.trim(None);
         }
         true
     }
 
-    /// A picture that is no longer to be shown: its server took it back, or its file is not whole.
-    pub(crate) fn delete(&self, vault: u64, address: &str) {
-        self.remove(&self.file_of(vault, address));
+    /// A temporary file that is not to land, and its folder when nothing else is in it: a removal may have taken it
+    /// while the file was written, and a write that made it for nothing leaves no empty folder behind.
+    fn discard(&self, temp: &Path) {
+        let _turn = self.turn();
+        let _ = fs::remove_file(temp);
+        if let Some(folder) = temp.parent() {
+            let _ = fs::remove_dir(folder);
+        }
     }
 
+    /// The picture a request asked its server about again, which its server no longer gives, or gives only by a
+    /// redirect: deleted while it is still the one kept (`version`), and never a later one another request kept
+    /// meanwhile on an answer of its own.
+    pub(crate) fn delete(&self, vault: u64, address: &str, version: u64) {
+        let file = self.file_of(vault, address);
+        let mut count = self.turn();
+        if Self::header_at(&file).is_some_and(|kept| kept.version == version) {
+            Self::unlink(&mut count, &file);
+        }
+    }
+
+    /// A file that is not whole.
     fn remove(&self, file: &Path) {
+        let mut count = self.turn();
+        Self::unlink(&mut count, file);
+    }
+
+    fn unlink(count: &mut Option<u64>, file: &Path) {
         let Some(meta) = real_file(file) else { return };
         if fs::remove_file(file).is_ok() {
-            if let Some(n) = self.count().as_mut() {
+            if let Some(n) = count.as_mut() {
                 *n = n.saturating_sub(meta.len());
             }
         }
+    }
+
+    /// A folder of ours removed in the turn: the count loses what went, and only that when not all of it could.
+    fn remove_folder(count: &mut Option<u64>, folder: &Path) -> std::io::Result<()> {
+        let before = Self::size_of(folder);
+        let removed = fs::remove_dir_all(folder);
+        let left = if removed.is_ok() { 0 } else { Self::size_of(folder) };
+        if let Some(n) = count.as_mut() {
+            *n = n.saturating_sub(before.saturating_sub(left));
+        }
+        removed
     }
 
     /// A removed installation's folder, in its removal's clean-up: an error leaves the removal to be cleaned again.
@@ -324,35 +406,49 @@ impl Place {
             return Ok(());
         }
         let folder = self.folder(vault);
-        let Ok(meta) = fs::symlink_metadata(&folder) else { return Ok(()) };
+        let mut count = self.turn();
+        let meta = match fs::symlink_metadata(&folder) {
+            Ok(meta) => meta,
+            // Not there, nor anything it could be in: nothing was kept. Any other error is no proof of that.
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => return Ok(()),
+            Err(e) => return Err(e),
+        };
         // A link put in its place is taken away, not followed.
         if !meta.is_dir() {
             return fs::remove_file(&folder);
         }
-        let size = Self::size_of(&folder);
-        fs::remove_dir_all(&folder)?;
-        if let Some(n) = self.count().as_mut() {
-            *n = n.saturating_sub(size);
-        }
-        Ok(())
+        Self::remove_folder(&mut count, &folder)
     }
 
     /// "Clear history": every picture of every plugin. Called under the purges' gate, which a write under way then
-    /// finds closed to it.
-    pub(crate) fn clear(&self) {
+    /// finds closed to it. A folder that could not be removed stays counted, and the first error is the answer.
+    pub(crate) fn clear(&self) -> std::io::Result<()> {
+        let mut count = self.turn();
+        let (mut left, mut failed) = (0, None);
         for (_, folder) in self.folders() {
-            let _ = fs::remove_dir_all(folder);
+            if let Err(e) = fs::remove_dir_all(&folder) {
+                left += Self::size_of(&folder);
+                failed.get_or_insert(e);
+            }
         }
-        *self.count() = Some(0);
+        *count = Some(left);
+        failed.map_or(Ok(()), Err)
     }
 
-    /// A run's clean-up: the folders of installations no longer there (`vaults`, when the state could be read), the
+    /// A run's clean-up: the folders of installations no longer there (`vaults`, when the state can be read), the
     /// temporary files of writes that never finished, then what is past its time or over the size, counting it all.
-    pub(crate) fn sweep(&self, vaults: Option<&[u64]>) {
-        if let Some(vaults) = vaults {
-            for (vault, folder) in self.folders() {
+    ///
+    /// The folders are listed before the state is read. A folder is made only for an installation the state named
+    /// when its picture was asked for, and a vault is never another installation's, so one listed that the state
+    /// read after does not name is a removed installation's; read the other way round, a plugin installed between
+    /// the two would lose the folder its first pictures were just kept in.
+    pub(crate) fn sweep(&self, vaults: impl FnOnce() -> Option<Vec<u64>>) {
+        let folders = self.folders();
+        if let Some(vaults) = vaults() {
+            let mut count = self.turn();
+            for (vault, folder) in folders {
                 if !vaults.contains(&vault) {
-                    let _ = fs::remove_dir_all(folder);
+                    let _ = Self::remove_folder(&mut count, &folder);
                 }
             }
         }
@@ -372,14 +468,18 @@ impl Place {
         out
     }
 
+    /// The bytes of the pictures in a folder, as the count has them.
     fn size_of(folder: &Path) -> u64 {
-        fs::read_dir(folder).into_iter().flatten().flatten().filter_map(|e| real_file(&e.path())).map(|m| m.len()).sum()
+        let pictures = fs::read_dir(folder).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(picture_name));
+        pictures.filter_map(|e| real_file(&e.path())).map(|m| m.len()).sum()
     }
 
     /// What is past its time goes (a temporary file, a picture not used in [`UNUSED_FOR`]), then, when all of it is
-    /// over [`KEPT_BYTES`], the least lately used down to [`TRIMMED_TO`]; the count is what is left. `limit` is a
-    /// test's own.
+    /// over [`KEPT_BYTES`], the least lately used down to [`TRIMMED_TO`]; the count is what is left. All of it in one
+    /// turn: a picture that landed while the folders were read would otherwise be counted by its write and then lost
+    /// to the total written over it, and one deleted meanwhile counted again. `limit` is a test's own.
     fn trim(&self, limit: Option<u64>) {
+        let mut count = self.turn();
         let now = SystemTime::now();
         let age = |m: &fs::Metadata| m.modified().ok().and_then(|at| now.duration_since(at).ok()).unwrap_or_default();
         let mut pictures: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
@@ -409,7 +509,7 @@ impl Place {
                 total = total.saturating_sub(size);
             }
         }
-        *self.count() = Some(total);
+        *count = Some(total);
     }
 
     /// A test's: the file's confirmation moved into the past, as if it had been kept that long.
@@ -426,8 +526,7 @@ impl Place {
 
     #[cfg(test)]
     pub(crate) fn header_of(&self, vault: u64, address: &str) -> Option<Header> {
-        let all = fs::read(self.file_of(vault, address)).ok()?;
-        Self::split(&all).map(|(h, _)| h)
+        Self::header_at(&self.file_of(vault, address))
     }
 
     /// A test's: every folder (with no bytes) and every file in them, by name.
@@ -447,7 +546,7 @@ impl Place {
     #[cfg(test)]
     pub(crate) fn keep_any(&self, vault: u64, address: &str) -> PathBuf {
         let open = Place::at(self.root.clone(), Rules { keeps: |_| true, epoch: || 0, commit: |_, _, commit| commit() });
-        let header = Header { kind: "image/png".into(), fetched: seconds(SystemTime::now()), etag: None, modified: None, pins: None, cookies: None, length: 3 };
+        let header = Header { kind: "image/png".into(), fetched: seconds(SystemTime::now()), etag: None, modified: None, pins: None, cookies: None, length: 3, version: 1 };
         assert!(open.write(vault, address, 0, &header, b"PIC", &|| true));
         self.file_of(vault, address)
     }
@@ -479,6 +578,7 @@ mod tests {
             pins: None,
             cookies: cookies_digest(7, Some("session=wombat")),
             length: bytes.len() as u64,
+            version: 1,
         }
     }
     const YES: &dyn Fn() -> bool = &|| true;
@@ -582,7 +682,7 @@ mod tests {
         let gate = Place::at(place.root.clone(), Rules { epoch: || CLEARED.load(Ordering::SeqCst), commit: |_, epoch, commit| CLEARED.load(Ordering::SeqCst) <= epoch && commit(), ..OPEN });
         let epoch = gate.epoch();
         CLEARED.fetch_add(1, Ordering::SeqCst);
-        place.clear();
+        assert!(place.clear().is_ok());
         assert!(!gate.write(7, address, epoch, &header(b"PIC"), b"PIC", YES));
         assert!(place.files().is_empty(), "nothing landed, and no temporary file stayed");
         let _ = fs::remove_dir_all(&place.root);
@@ -608,7 +708,7 @@ mod tests {
         fs::write(elsewhere.join(format!("{}.pic", "c".repeat(64))), b"not ours").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&elsewhere, place.root.join(format!("{:016x}", 11u64))).unwrap();
-        place.sweep(Some(&[7]));
+        place.sweep(|| Some(vec![7]));
         assert!(place.read(7, address, valid).is_some());
         assert!(!place.folder(9).exists(), "an installation the state does not have");
         assert!(!old.exists() && fresh.exists());
@@ -633,10 +733,172 @@ mod tests {
         let (new, _) = at(3, 100);
         place.trim(Some(size * 2));
         assert!(!old.exists() && middle.exists() && new.exists());
-        assert_eq!(*place.count(), Some(size * 2));
+        assert_eq!(*place.turn(), Some(size * 2));
         let (stale, _) = at(4, UNUSED_FOR.as_secs() + 60);
         place.trim(None);
         assert!(!stale.exists() && middle.exists());
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn an_answer_about_one_picture_neither_deletes_nor_renews_another() {
+        let place = place("versions");
+        let address = "https://media.example.test/p.png";
+        let version = |version: u64, bytes: &[u8]| Header { version, ..header(bytes) };
+        assert!(place.write(7, address, 0, &version(1, b"PIC1"), b"PIC1", YES));
+        // Another request kept a newer picture before this one's answer about the first came back.
+        assert!(place.write(7, address, 0, &version(2, b"PIC2"), b"PIC2", YES));
+        place.delete(7, address, 1);
+        assert_eq!(place.read(7, address, valid).expect("the newer one stays").bytes, b"PIC2");
+        assert!(!place.renew(7, address, 0, &version(1, b"PIC1"), b"PIC1", YES), "a confirmation of the first does not bring it back");
+        assert_eq!(place.read(7, address, valid).unwrap().bytes, b"PIC2");
+        // A confirmation of the one kept renews it, and a deletion of that one, however late, takes it renewed.
+        let renewed = Header { fetched: header(b"PIC2").fetched + 60, ..version(2, b"PIC2") };
+        assert!(place.renew(7, address, 0, &renewed, b"PIC2", YES));
+        assert_eq!(place.header_of(7, address), Some(renewed));
+        place.delete(7, address, 2);
+        assert!(place.header_of(7, address).is_none());
+        assert!(!place.renew(7, address, 0, &version(2, b"PIC2"), b"PIC2", YES), "nor one deleted meanwhile");
+        assert!(place.files().iter().all(|(name, _)| !name.ends_with(".tmp")));
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn a_write_makes_nothing_after_a_clear_that_came_once_it_was_let_through() {
+        static CLEARS: AtomicU64 = AtomicU64::new(0);
+        static ROOT: OnceLock<PathBuf> = OnceLock::new();
+        static SEEN: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
+        fn names() -> Vec<String> {
+            let folders = fs::read_dir(ROOT.get().unwrap()).into_iter().flatten().flatten();
+            let files = folders.flat_map(|folder| fs::read_dir(folder.path()).into_iter().flatten().flatten());
+            files.map(|file| file.file_name().to_string_lossy().into_owned()).collect()
+        }
+        // The purges' gate, with a clear each time it has let a writer through: what is on disk is noted then.
+        let rules = Rules {
+            epoch: || CLEARS.load(Ordering::SeqCst),
+            commit: |_, epoch, commit| {
+                let through = CLEARS.load(Ordering::SeqCst) <= epoch && commit();
+                SEEN.lock().unwrap().push(names());
+                CLEARS.fetch_add(1, Ordering::SeqCst);
+                through
+            },
+            ..OPEN
+        };
+        let place = Place { rules, ..place("between") };
+        ROOT.set(place.root.clone()).unwrap();
+        let epoch = place.epoch();
+        assert!(!place.write(7, "https://media.example.test/p.png", epoch, &header(b"PIC"), b"PIC", YES));
+        let seen = SEEN.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2, "let through once, refused once");
+        // The clear after the first pass would have taken what was on disk then; nothing may be made after it.
+        assert!(seen[1].iter().all(|name| seen[0].contains(name)), "made after the clear: {:?}", seen[1]);
+        assert!(place.files().is_empty(), "and nothing is left");
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn the_clean_up_reads_the_state_after_it_listed_the_folders() {
+        let place = place("listed");
+        let address = "https://media.example.test/p.png";
+        assert!(place.write(9, address, 0, &header(b"PIC"), b"PIC", YES));
+        place.sweep(|| {
+            let state = Some(vec![7]);
+            // A plugin installed right after the state was read, keeping its first picture.
+            assert!(place.write(8, address, 0, &header(b"PIC"), b"PIC", YES));
+            state
+        });
+        assert!(!place.folder(9).exists(), "an installation the state does not have");
+        assert!(place.read(8, address, valid).is_some(), "one installed after the folders were listed");
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn what_is_counted_is_what_the_folder_holds_while_pictures_land_and_clean_ups_run() {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::Arc;
+        let place = Arc::new(place("counted"));
+        place.trim(None);
+        let writers: Vec<_> = (0..4u8)
+            .map(|n| {
+                let place = place.clone();
+                std::thread::spawn(move || {
+                    for k in 0..25 {
+                        let bytes = [b"PIC".as_slice(), &vec![n; 100 + k]].concat();
+                        assert!(place.write(7, &format!("https://media.example.test/{n}/{k}.png"), 0, &header(&bytes), &bytes, YES));
+                    }
+                })
+            })
+            .collect();
+        let done = Arc::new(AtomicBool::new(false));
+        let trimmer = {
+            let (place, done) = (place.clone(), done.clone());
+            std::thread::spawn(move || {
+                while !done.load(Ordering::SeqCst) {
+                    place.trim(None);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            })
+        };
+        // Looked at in the turn, between two changes.
+        while !writers.iter().all(std::thread::JoinHandle::is_finished) {
+            {
+                let count = place.turn();
+                assert_eq!(*count, Some(Place::size_of(&place.folder(7))));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        done.store(true, Ordering::SeqCst);
+        writers.into_iter().chain([trimmer]).for_each(|thread| thread.join().unwrap());
+        assert_eq!(*place.turn(), Some(Place::size_of(&place.folder(7))));
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_removal_that_cannot_look_at_its_folder_is_not_taken_for_done() {
+        use std::os::unix::fs::PermissionsExt;
+        let place = place("unseen");
+        assert!(place.write(7, "https://media.example.test/p.png", 0, &header(b"PIC"), b"PIC", YES));
+        fs::set_permissions(&place.root, fs::Permissions::from_mode(0o600)).unwrap();
+        // Run as the administrator, nothing is refused and there is nothing to show.
+        let refused = fs::symlink_metadata(place.folder(7)).is_err();
+        let dropped = place.drop_vault(7);
+        fs::set_permissions(&place.root, fs::Permissions::from_mode(0o755)).unwrap();
+        if refused {
+            assert!(dropped.is_err(), "an error that is not a missing folder");
+            assert!(place.folder(7).exists(), "left for the removal's next clean-up");
+        }
+        assert!(place.drop_vault(7).is_ok() && !place.folder(7).exists());
+        assert!(place.drop_vault(7).is_ok(), "gone already");
+        let _ = fs::remove_dir_all(&place.root);
+        // Where no folder can be: a file in place of the root.
+        fs::write(&place.root, b"not a folder").unwrap();
+        assert!(place.drop_vault(7).is_ok());
+        let _ = fs::remove_file(&place.root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_clear_that_cannot_remove_a_folder_says_so_and_keeps_what_is_left_counted() {
+        use std::os::unix::fs::PermissionsExt;
+        let place = place("stuck");
+        let address = "https://media.example.test/p.png";
+        for vault in [7, 9] {
+            assert!(place.write(vault, address, 0, &header(b"PIC"), b"PIC", YES));
+        }
+        place.trim(None);
+        // A folder whose files cannot be deleted.
+        fs::set_permissions(place.folder(7), fs::Permissions::from_mode(0o500)).unwrap();
+        let cleared = place.clear();
+        let _ = fs::set_permissions(place.folder(7), fs::Permissions::from_mode(0o755));
+        // Run as the administrator, nothing is refused and there is nothing to show.
+        if place.folder(7).exists() {
+            assert!(cleared.is_err(), "not all cleared, and said so");
+            assert!(!place.folder(9).exists(), "the others go all the same");
+            let left = Place::size_of(&place.folder(7));
+            assert!(left > 0);
+            assert_eq!(*place.turn(), Some(left), "what is left, counted");
+        }
         let _ = fs::remove_dir_all(&place.root);
     }
 }

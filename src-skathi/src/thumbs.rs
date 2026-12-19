@@ -1394,7 +1394,9 @@ pub fn clear_thumb_cache() {
     gate.forgotten = None;
     crate::intro::disk::clear();
     // The pictures of plugins' pages: under the gate, so a write of one under way finds the caches cleared.
-    crate::plugins::kept_on_disk::player().clear();
+    if let Err(e) = crate::plugins::kept_on_disk::player().clear() {
+        eprintln!("[plugins] the pictures kept for plugins' pages are not all deleted: {e}");
+    }
     if let Some(posters) = posters_dir() {
         if let Ok(entries) = std::fs::read_dir(posters) {
             for e in entries.flatten() {
