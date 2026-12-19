@@ -1358,11 +1358,11 @@ mod tests {
         let (store, dir) = store("switched");
         let id = "org.example.switched";
         let on = Choice { on: true, ..Choice::default() };
-        let v1 = package_file(&dir, "v1.fpplugin", &manifest(id, "[]", false, ALL), "1");
+        let v1 = package_file(&dir, "v1.fpplugin", &manifest(id, "[]", false, r#"[{"name":"storage"}]"#), "1");
         let seen = store.inspect(&v1).unwrap().plugin.hash;
         // Left off, and an update's yes does not switch it on, whatever came with it.
         assert!(!store.install_now(&v1, &seen, &Choice::default()).unwrap().enabled);
-        let v2 = package_file(&dir, "v2.fpplugin", &manifest(id, "[]", false, ALL), "2");
+        let v2 = package_file(&dir, "v2.fpplugin", &manifest(id, "[]", false, r#"[{"name":"storage"}]"#), "2");
         let newer = store.inspect(&v2).unwrap().plugin.hash;
         assert!(!store.install_now(&v2, &newer, &on).unwrap().enabled);
         store.remove(id).unwrap();
