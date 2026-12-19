@@ -75,7 +75,7 @@
   }
 </script>
 
-{#if mini.on}
+{#if mini.on && !mini.stashed}
   <!-- The way back goes too while the seekbar is held: in the smallest mini player (240x135) the drag's
        hint reaches it. -->
   <button

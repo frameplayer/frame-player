@@ -173,14 +173,18 @@ fn monitors() -> Vec<RECT> {
     all
 }
 
+/// How far past the edge the tab reaches, its border and shadow with it, physical px at any scale.
+const BEYOND: i32 = 200;
+
 /// The sides of `monitor` with nothing beyond them, (left, right): its work area reaches the edge (no taskbar) and
-/// none of `all` stands beside any part of it, on which a window past the edge would show instead.
+/// none of `all` reaches the strip beyond any part of it (`BEYOND`), on which a window past the edge would show instead.
 fn open_sides(monitor: RECT, work: RECT, all: &[RECT]) -> (bool, bool) {
     let (mut left, mut right) = (work.left <= monitor.left, work.right >= monitor.right);
     for o in all.iter().filter(|o| **o != monitor && o.bottom > monitor.top && o.top < monitor.bottom) {
-        if o.left < monitor.left {
+        if o.left < monitor.left && o.right > monitor.left - BEYOND {
             left = false;
-        } else {
+        }
+        if o.right > monitor.right && o.left < monitor.right + BEYOND {
             right = false;
         }
     }
@@ -261,9 +265,9 @@ fn refresh_period() -> Duration {
 
 /// The window's frame to `x, y, w, h` (CSS px of the virtual screen, the outer frame, as `host/window.ts` divides
 /// physical px by the scale), or to the bottom right corner of the work area of the monitor the window is on,
-/// `pad` CSS px in (`corner`), over `ms`, kept inside that work area. `grow`: the chain is made at the end size from
-/// the start (the way out: the picture is sharp at the end), else it keeps its size until the end. The answer is
-/// the frame it goes to, in the same CSS px, or null where the host does not do it (the page takes the old path).
+/// `pad` CSS px in (`corner`), over `ms`, kept inside that work area unless the ease is `past`. `grow`:
+/// the chain is made at the end size from the start (the way out: the picture is sharp at the end), else it keeps its
+/// size until the end. The answer is the frame it goes to, in the same CSS px, or null where the host does not do it (the page takes the old path).
 #[allow(clippy::too_many_arguments)]
 pub fn start(sk: &Arc<Mutex<SkVisual>>, hwnd: isize, x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, grow: bool, ease: Ease) -> Value {
     let past = NEXT_PAST.swap(false, Ordering::Relaxed);
@@ -416,6 +420,8 @@ mod tests {
         assert_eq!(open_sides(main, work, &[main, r(1920, 700, 3840, 1780)]), (true, false));
         assert_eq!(open_sides(main, work, &[main, r(-400, -1080, 1520, 0)]), (true, true));
         assert_eq!(open_sides(main, work, &[r(-1280, 0, 0, 1024), main]), (false, true));
+        // One beyond a gap, bridged by a third above.
+        assert_eq!(open_sides(main, work, &[main, r(2320, 0, 4240, 1080), r(0, -1440, 5120, 0)]), (true, true));
         // A taskbar on the left.
         assert_eq!(open_sides(main, r(62, 0, 1920, 1080), &[main]), (false, true));
     }

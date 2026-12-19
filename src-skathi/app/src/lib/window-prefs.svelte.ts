@@ -211,6 +211,8 @@ class MiniState {
   end() {
     this.on = false;
     this.stashed = null;
+    clearInterval(stashWatch);
+    backAfterRestore = snapAhead = shapeAfterSnap = false;
   }
 }
 export const mini = new MiniState();
@@ -597,6 +599,10 @@ const SNAP_POLL_MS = 60;
 const GLIDE_MS = 190;
 
 let snapTimer: ReturnType<typeof setTimeout> | undefined;
+/// From a move of the mini player to the look at where it was let go. The next film's shape waits for that look
+/// (`holdShape`): its way clamps into the work area, and one begun in between took the place of the drop past the edge.
+let snapAhead = false;
+let shapeAfterSnap = false;
 /// Bumped by anything that takes over the window's position, so a glide in
 /// flight gives up instead of fighting it.
 let glideSeq = 0;
@@ -650,6 +656,7 @@ export function miniLiveResize(on: boolean) {
 /// Called for every move event; the work happens once the window has been let go.
 export function scheduleMiniSnap() {
   if (!mini.on || miniSwitch || liveResize) return;
+  snapAhead = true;
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => void snapOnRelease(), SNAP_POLL_MS);
 }
@@ -663,6 +670,11 @@ async function snapOnRelease() {
     return;
   }
   await settleMini();
+  snapAhead = false;
+  if (shapeAfterSnap) {
+    shapeAfterSnap = false;
+    scheduleShape();
+  }
 }
 
 /// The mini player, its screen and its resting places, in physical pixels; `border` is the invisible one Windows
@@ -715,6 +727,7 @@ async function settleMini() {
     const { pos, size, area } = at;
     const was = mini.stashed;
     const side = stashSide(at.picture, at.screen, windowOpenEdges(), was);
+    if (was && backAfterRestore) return void (await unstashMini());
     if (side) {
       if (await stashMini(win, side, at)) return;
     } else if (was) return void (await unstashMini());
@@ -761,6 +774,8 @@ const STASH_MS = 200;
 /// resolution, moves no window and tells the page nothing.
 const STASH_WATCH_MS = 2000;
 let stashWatch: ReturnType<typeof setInterval> | undefined;
+/// Asked back while minimized, where it has no place to come back from (Windows): `settleMini` does it on the restore.
+let backAfterRestore = false;
 
 type MiniPlace = NonNullable<Awaited<ReturnType<typeof miniPlace>>>;
 
@@ -834,6 +849,8 @@ export async function unstashMini() {
   if (stashWay) await stashWay;
   const side = mini.stashed;
   if (!side || !mini.on || miniSwitch || stashWay) return;
+  backAfterRestore = await mainWindow.isMinimized().catch(() => false);
+  if (backAfterRestore || mini.stashed !== side || miniSwitch || stashWay) return;
   await stashRun(async () => {
     const win = mainWindow;
     const at = await miniPlace(win);
@@ -1536,6 +1553,10 @@ async function setHeight(win: MainWindow, to: Rect, inner: number) {
 async function holdShape(shape: Size | null, run: Attempt) {
   // The tab of one put away is no picture: held again on its way back (`stashRun`).
   if (mini.on && (mini.stashed || stashWay)) return;
+  if (mini.on && snapAhead) {
+    shapeAfterSnap = true;
+    return;
+  }
   const win = mainWindow;
   let held = shape;
   let floor: Size = mini.on ? { w: MINI_MIN_W, h: MINI_MIN_H } : { w: MIN_WINDOW_W, h: MIN_WINDOW_H };

@@ -106,8 +106,9 @@ export type Side = 'left' | 'right';
 
 /** How much of the put away mini player stays on the screen: the tab that brings it back. */
 export const TAB_W = 30;
-/** Its window while it is put away: the tab, and as much again past the edge (the window's far corners). */
-export const TAB_BOX = { w: 64, h: 92 };
+/** Its window while it is put away: the tab, and the far corners past the edge. Less than half of it there: the hosts
+ *  name the screen most of a window is on, and a screen connected beside the edge must not become the tab's. */
+export const TAB_BOX = { w: 56, h: 92 };
 /** The share of its width past the edge, when let go of, that puts it away. */
 export const STASH_SHARE = 0.4;
 /** How far the tab has to be pulled off the edge to bring the mini player back; less is a move along the edge. */

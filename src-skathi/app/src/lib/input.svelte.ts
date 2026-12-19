@@ -577,6 +577,8 @@ function onDemoWheel(e: WheelEvent) {
 
 export function onWheel(e: WheelEvent) {
   if (onboarding.active) return onDemoWheel(e);
+  // Over the mini player's tab past the edge (the window is all tab): nothing would show what it changed.
+  if (mini.stashed) return e.preventDefault();
   // A swipe that begins over a menu, or as the speed, never reaches `feed`, and its momentum must
   // not be taken for the rest of the one before it.
   if (scrollSource() === 'began') wheel.reset();

@@ -337,8 +337,8 @@ void fpui_window_place(void *win, double x, double y) {
 
 // Which sides of the window's screen the mini player may be put away past (`out`: left, right): the visible frame
 // reaches the screen's edge there (no Dock, nor the few points an auto-hidden one keeps) and no other screen stands
-// beside it, on which the window would show instead. A screen beside any part of that edge counts: the window
-// can be moved along it. 0 with no window.
+// beside it, on which the window would show instead. A screen reaching the strip beyond any part of that edge counts
+// (100 pt of it: the tab's far side and its shadow): the window can be moved along it. 0 with no window.
 int fpui_screen_edges(void *win, int *out) {
     NSWindow *window = (__bridge NSWindow *)win;
     if (!window) return 0;
@@ -349,8 +349,8 @@ int fpui_screen_edges(void *win, int *out) {
     for (NSScreen *s in NSScreen.screens) {
         NSRect o = s.frame;
         if (NSEqualRects(o, f) || NSMaxY(o) <= NSMinY(f) || NSMinY(o) >= NSMaxY(f)) continue;
-        if (NSMidX(o) < NSMidX(f)) out[0] = 0;
-        else out[1] = 0;
+        if (NSMinX(o) < NSMinX(f) && NSMaxX(o) > NSMinX(f) - 100) out[0] = 0;
+        if (NSMaxX(o) > NSMaxX(f) && NSMinX(o) < NSMaxX(f) + 100) out[1] = 0;
     }
     return 1;
 }

@@ -73,6 +73,7 @@ vi.mock('$host/fullscreen', async (orig) => ({
 let openEdges = { left: true, right: true };
 /// Whether the host animates the frame, which is also its only way past the screen's edge.
 let canMorph = false;
+let minimized = false;
 /// The order the frame and the panel's swap were asked for in (the mini player's way in and out).
 const order: string[] = [];
 /// How long ago a menu's window closed (`popupClosedAgo`).
@@ -109,10 +110,12 @@ vi.mock('$host/window', async (orig) => {
     }),
     windowOpenEdges: () => openEdges,
     windowPlace: (to: { x: number; y: number }) => Object.assign(win, { x: to.x, y: to.y }),
-    windowMorph: vi.fn(async (to: { x: number; y: number; width: number; height: number; started?: () => void }) => {
+    windowMorph: vi.fn(async (to: { x: number; y: number; width: number; height: number; ease?: string; started?: () => void }) => {
       if (!canMorph) return null;
       to.started?.();
-      Object.assign(win, { x: to.x, y: to.y, w: Math.max(to.width - win.border.w, win.min.w), h: Math.max(to.height - win.border.h, win.min.h) });
+      // The host keeps every way but the one past the edge inside the work area.
+      const x = to.ease === 'past' ? to.x : Math.min(Math.max(to.x, 0), win.work.w - to.width);
+      Object.assign(win, { x, y: to.y, w: Math.max(to.width - win.border.w, win.min.w), h: Math.max(to.height - win.border.h, win.min.h) });
       return { x: to.x, y: to.y, width: to.width, height: to.height };
     }),
     windowPinchMode: vi.fn(async () => undefined),
@@ -120,7 +123,7 @@ vi.mock('$host/window', async (orig) => {
     mainWindow: {
       isFullscreen: async () => win.fullscreen,
       isMaximized: async () => win.maximized,
-      isMinimized: async () => false,
+      isMinimized: async () => minimized,
       scaleFactor: async () => win.dpr,
       outerSize: async () => ({ width: win.w + win.border.w, height: win.h + win.border.h }),
       innerSize: async () => ({ width: win.w, height: win.h }),
@@ -1117,11 +1120,11 @@ describe('the mini player put away past an edge', () => {
   it('becomes a tab over the whole frame, moves along the edge and comes back by a click', async () => {
     await drop(1528, 400);
     expect(mini.stashed).toBe('right');
-    expect(frame()).toEqual({ x: 1698, y: 472, w: 64, h: 92 });
+    expect(frame()).toEqual({ x: 1698, y: 472, w: 56, h: 92 });
     expect(aspects()).toEqual(['no']);
     await drop(1690, 572);
     expect(mini.stashed).toBe('right');
-    expect(frame()).toEqual({ x: 1698, y: 572, w: 64, h: 92 });
+    expect(frame()).toEqual({ x: 1698, y: 572, w: 56, h: 92 });
     void unstashMini();
     await vi.advanceTimersByTimeAsync(600);
     expect(mini.stashed).toBeNull();
@@ -1136,7 +1139,7 @@ describe('the mini player put away past an edge', () => {
   it('comes out when pulled off the edge', async () => {
     await drop(-300, 400);
     expect(mini.stashed).toBe('left');
-    expect(win.x).toBe(30 - 64);
+    expect(win.x).toBe(30 - 56);
     await drop(30, 472);
     expect(mini.stashed).toBeNull();
     expect(frame()).toEqual({ x: 24, y: 400, w: 420, h: 236 });
@@ -1176,15 +1179,37 @@ describe('the mini player put away past an edge', () => {
       Object.assign(win, { dpr: 1.5, w: 1650, h: 990, x: 300, y: 200, border: { w: 22, h: 12 }, min: { w: 720, h: 480 }, work: { w: 3840, h: 2088 } });
       await toggle();
       await drop(3840 - 200, 600);
-      expect({ x: win.x, w: win.w, h: win.h }).toEqual({ x: 3840 - 45 - 11, w: 96, h: 138 });
+      expect({ x: win.x, w: win.w, h: win.h }).toEqual({ x: 3840 - 45 - 11, w: 84, h: 138 });
       void unstashMini();
       await vi.advanceTimersByTimeAsync(600);
       await drop(-400, 600);
-      expect(win.x).toBe(45 - 96 - 11);
+      expect(win.x).toBe(45 - 84 - 11);
     } finally {
       if (mini.on) await toggle();
       Object.assign(win, was);
     }
+  });
+
+  it('asked back while minimized, comes back beside its edge with the restore', async () => {
+    await drop(1600, 400);
+    minimized = true;
+    Object.assign(win, { x: -32000, y: -32000 });
+    void unstashMini();
+    await vi.advanceTimersByTimeAsync(600);
+    expect({ stashed: mini.stashed, x: win.x }).toEqual({ stashed: 'right', x: -32000 });
+    minimized = false;
+    await drop(1698, 472);
+    expect({ stashed: mini.stashed, ...frame() }).toEqual({ stashed: null, x: 1284, y: 400, w: 420, h: 236 });
+  });
+
+  it('is put away by a drop that the next film came in the middle of', async () => {
+    windowPrefs.fitToVideo = true;
+    await settle();
+    Object.assign(win, { x: 1600, y: 400 });
+    scheduleMiniSnap();
+    show('/b.mkv', 1440, 1080);
+    await settle(700);
+    expect({ stashed: mini.stashed, x: win.x, w: win.w }).toEqual({ stashed: 'right', x: 1698, w: 56 });
   });
 
   it('goes back to its window from there, and opens at its own size the next time', async () => {
@@ -1204,7 +1229,7 @@ describe('the mini player put away past an edge', () => {
     expect(locked).toBeNull();
     show('/b.mkv', 1440, 1080);
     await settle(600);
-    expect({ stashed: mini.stashed, w: win.w, h: win.h, locked }).toEqual({ stashed: 'right', w: 64, h: 92, locked: null });
+    expect({ stashed: mini.stashed, w: win.w, h: win.h, locked }).toEqual({ stashed: 'right', w: 56, h: 92, locked: null });
     void unstashMini();
     await vi.advanceTimersByTimeAsync(600);
     expect(win.w / win.h).toBeCloseTo(4 / 3, 1);
