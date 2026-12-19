@@ -3,6 +3,13 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.7 (2026-12-19)
+
+### Improvements and fixes
+
+- **A plugin’s resume button fills with how much was watched.** The button that goes on with a film shows how far you got as its own colour, in place of a short line under its words. A text beside buttons on a plugin’s page also stands level with them now.
+- **Screenshots of a listed plugin.** `fp-plugin catalog check` knows the `screenshots` of a catalog entry: up to five pictures in `plugins/screenshots/<id>/`, shown on the plugin’s page on frameplayer.app.
+
 ## 0.1.0-beta.6 (2026-12-18)
 
 ### New
