@@ -273,6 +273,27 @@ export function primaryStates(a: Accent): { rest: string; hover: string; press: 
   return { rest, hover: veiled(rest, VEIL_HOVER), press: veiled(rest, VEIL_PRESS) };
 }
 
+/// Between what was watched and what was not, on a button that shows it as its fill.
+const WATCHED_APART = 1.4;
+
+/**
+ * A primary button that fills with how much was watched: `dim` is the whole of it, `seen` the watched
+ * part over that. Dim is the rest mixed into the sheet, as far as what stands on the button still reads:
+ * a white text allows the whole way, a dark one stops early, and there the watched part is lightened
+ * until the two are told apart.
+ */
+export function watchedStates(a: Accent): { dim: string; seen: string } {
+  const { rest } = primaryStates(a);
+  const sheet = rgb(SHEET);
+  const mixed = (k: number) => hex(rgb(rest).map((v, i) => v * (1 - k) + sheet[i] * k));
+  let k = 0;
+  while (k < 0.6 && contrast(mixed(k + 0.01), a.on) >= 4.5) k += 0.01;
+  const dim = mixed(k);
+  let light = 0;
+  while (contrast(veiled(rest, light), dim) < WATCHED_APART && light < 0.4) light += 0.01;
+  return { dim, seen: veiled(rest, light) };
+}
+
 // ---- The tokens ------------------------------------------------------------
 
 const triple = (color: string) => rgb(color).map((v) => Math.round(v * 255)).join(', ');
@@ -285,6 +306,8 @@ export function tokens(a: Accent): Record<string, string> {
     '--accent-rest': primaryStates(a).rest,
     '--accent-hover': primaryStates(a).hover,
     '--accent-press': primaryStates(a).press,
+    '--accent-dim': watchedStates(a).dim,
+    '--accent-seen': watchedStates(a).seen,
     '--accent-hi': a.line,
     '--accent-text': a.text,
     '--accent-bar': barGlyph(a),

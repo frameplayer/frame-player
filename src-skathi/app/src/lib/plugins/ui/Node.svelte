@@ -52,9 +52,6 @@
   /// A backdrop that failed to load leaves the shade alone, over the sheet.
   let backdropFailed = $state<string | null>(null);
 
-  /// The line at a button's foot. On a round one it runs between the corners, 18px at each end.
-  const watchedWidth = (part: number) => (round ? `calc(${100 * part}% - ${36 * part}px)` : `${100 * part}%`);
-
   function press() {
     surface.fire(node, 'press');
     if (node.props.submit === true) surface.submit(node);
@@ -113,7 +110,8 @@
     class:pbutton={words !== ''}
     class:round={round && words !== ''}
     class:leads={words !== '' && (p.busy || icon !== null || !!p.glyph)}
-    class:pwatched={words !== '' && p.progress !== undefined}
+    class:pwatched={words !== '' && !!p.progress}
+    style={words && p.progress ? `--watched: ${100 * p.progress}%` : undefined}
     disabled={p.disabled || p.busy}
     aria-busy={p.busy}
     aria-label={p.label || undefined}
@@ -122,7 +120,6 @@
   >
     {#if p.busy}{@render ring(words ? 12 : 16)}{:else if icon || p.glyph}<Glyph name={icon ?? 'grid'} size={16} path={p.glyph} />{/if}
     {#if words}<span class="pbutton-text">{words}</span>{/if}
-    {#if words && p.progress}<span class="pbutton-watched" style="width: {watchedWidth(Math.max(0.02, p.progress))}"></span>{/if}
   </button>
 {:else if node.tag === 'fp-input'}
   <Field {node} {surface} />
@@ -205,7 +202,7 @@
           {@const text = paragraphs(p.text)}
           {@const cut = longText(text) && !whole}
           <div class="pdetail-text">
-            <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+            <p class="ptext pdescribed" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
             {#if longText(text)}
               <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
                 {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
@@ -232,7 +229,7 @@
         {#if p.text}
           {@const text = paragraphs(p.text)}
           {@const cut = longText(text) && !whole}
-          <p class="ptext" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
+          <p class="ptext pdescribed" class:cut style={cut ? `-webkit-line-clamp: ${DETAIL_LINES}` : undefined}>{text}</p>
           {#if longText(text)}
             <button class="btn-quiet pmore" aria-expanded={whole} onclick={() => (whole = !whole)}>
               {t(whole ? 'plugin.text_less' : 'plugin.text_more')}
@@ -498,7 +495,8 @@
     margin: 3px 0;
   }
 
-  .pdetail-words .ptext {
+  /* The title's own description, not the text of a row under it, which is centred on its buttons. */
+  .ptext.pdescribed {
     margin-top: 6px;
   }
 
@@ -607,24 +605,35 @@
     gap: 6px;
   }
 
-  .pwatched {
-    position: relative;
-    overflow: hidden;
+  /* A button that goes on with something fills with how much of it was watched: the whole in a dimmer tone,
+     the watched part over it, cut by the button's own shape. Backgrounds and not an element, which would have
+     to stand under the words. A little still shows: never narrower than the round end. The veil is the one
+     every control takes under the pointer, over both parts. Three classes and more, to outweigh each kind's
+     own rest, hover and press. */
+  .pbutton.pwatched.pwatched.pwatched {
+    --dim: rgba(255, 255, 255, 0.07);
+    --seen: rgba(255, 255, 255, 0.17);
+    --veil: rgba(255, 255, 255, 0);
+    background-color: var(--dim);
+    background-image: linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--seen), var(--seen));
+    background-position: left center;
+    background-repeat: no-repeat;
+    background-size:
+      100% 100%,
+      max(18px, var(--watched)) 100%;
   }
 
-  .pbutton-watched {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 3px;
-    background: rgba(255, 255, 255, 0.85);
-    pointer-events: none;
+  .pbutton.pwatched.pwatched.pwatched:global(.primary) {
+    --dim: var(--accent-dim);
+    --seen: var(--accent-seen);
   }
 
-  .round > .pbutton-watched {
-    bottom: 3px;
-    left: 18px;
-    border-radius: 1.5px;
+  .pbutton.pwatched.pwatched.pwatched:hover:not(:disabled) {
+    --veil: rgba(255, 255, 255, 0.1);
+  }
+
+  .pbutton.pwatched.pwatched.pwatched:active:not(:disabled) {
+    --veil: rgba(255, 255, 255, 0.16);
   }
 
   .pform-error {

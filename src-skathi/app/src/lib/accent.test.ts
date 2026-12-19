@@ -22,6 +22,7 @@ import {
   oklch,
   parsePick,
   primaryStates,
+  watchedStates,
   veiled,
   statesFor,
   systemColor,
@@ -146,6 +147,20 @@ describe.each([['the set', SET], ['every hue at every level', OWN]] as const)('t
       expect(p.press).toBe(veiled(p.rest, 0.16));
       expect(oklch(p.press)[0]).toBeGreaterThanOrEqual(oklch(p.hover)[0]);
       expect(oklch(p.hover)[0]).toBeGreaterThanOrEqual(oklch(p.rest)[0]);
+    }
+  });
+});
+
+describe('a primary button that fills with what was watched', () => {
+  const all = [...Object.values(ACCENTS), ...Array.from({ length: 72 }, (_, i) => [accentOfHue(i * 5, 1), accentOfHue(i * 5, 0)]).flat()];
+  it('reads on both parts', () => {
+    for (const a of all) for (const part of Object.values(watchedStates(a))) expect(contrast(part, a.on), part).toBeGreaterThanOrEqual(4.45);
+  });
+  it('has two parts that are told apart, the watched one the stronger', () => {
+    for (const a of all) {
+      const { dim, seen } = watchedStates(a);
+      expect(contrast(dim, seen), a.fill).toBeGreaterThanOrEqual(1.35);
+      expect(contrast(seen, '#000000')).toBeGreaterThan(contrast(dim, '#000000'));
     }
   });
 });

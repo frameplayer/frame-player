@@ -575,6 +575,42 @@ describe('installing', () => {
     inspect.mockRestore();
   });
 
+  it('switches a new plugin on only when the answer said so, and never an update', async () => {
+    const set = vi.spyOn(host, 'setEnabled');
+    disk = [];
+    await refreshPlugins();
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true, {}, true);
+    await work;
+    expect(set).toHaveBeenCalledWith(ID, true, 'h2', {});
+    expect(pluginById(ID)).toMatchObject({ on: true, approved: true, hash: 'h2' });
+    set.mockClear();
+    // The sheet of an update has no such answer; one that came all the same changes no switch.
+    disk = [record({ on: false })];
+    await refreshPlugins();
+    const again = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true, {}, true);
+    await again;
+    expect(set).not.toHaveBeenCalled();
+    expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
+    set.mockRestore();
+  });
+
+  it('says a new plugin is installed and off when it could not be switched on', async () => {
+    disk = [];
+    await refreshPlugins();
+    const set = vi.spyOn(host, 'setEnabled').mockRejectedValueOnce(new Error('plugin-failure:{"kind":"locked"}'));
+    const work = installPluginFromFile();
+    await settle();
+    answerPluginAsk(true, {}, true);
+    await work;
+    expect(plugins.error).toBe(t('plugin.installed_not_on'));
+    expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
+    set.mockRestore();
+  });
+
   it('gives what the sheet’s switches gave with the approval itself, before anything of it runs', async () => {
     const asks = [{ name: 'net' }, { name: 'toast', optional: true }, { name: 'catalog.open', optional: true }] as Manifest['permissions'];
     disk = [];

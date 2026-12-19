@@ -18,8 +18,8 @@ A viewer installs a package three ways:
   places where people write, keep only `http(s)` links.
 
 Every way refuses a version lower than the one installed (the viewer removes the plugin to go back), a link refuses to
-replace a plugin running from a developer's folder, and every new plugin starts switched off (an update keeps the
-switch it had).
+replace a plugin running from a developer's folder, and a new plugin is switched on only when the viewer says so: the
+sheet has "Install" and "Install and switch on", neither of them the default (an update keeps the switch it had).
 
 ## Names
 

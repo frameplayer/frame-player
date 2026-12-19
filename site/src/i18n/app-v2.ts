@@ -141,7 +141,6 @@ const APP: Record<string, Words> = {
   'plugin.perm_browser': { en: 'Opens web pages in your browser when you press its buttons', ru: 'Открывает страницы в браузере, когда вы нажимаете его кнопки', zh: '在你按下它的按钮时，在浏览器中打开网页' },
   'plugin.author': { en: 'By {author}', ru: 'Автор: {author}', zh: '作者：{author}' },
   'plugin.ask_install': { en: 'Install', ru: 'Установить', zh: '安装' },
-  'plugin.ask_installed_off': { en: 'It is installed switched off. Switch it on in the list when you are ready.', ru: 'Плагин устанавливается выключенным. Включите его в списке, когда будете готовы.', zh: '安装后处于关闭状态。准备好后在列表中开启。' },
   'plugin.optional': { en: 'Optional', ru: 'По желанию', zh: '可选' },
 }
 
@@ -270,7 +269,6 @@ const PAGES: Record<string, string> = {
   'perm.browser': 'plugin.perm_browser',
   'by': 'plugin.author',
   'one.install': 'plugin.ask_install',
-  'one.off': 'plugin.ask_installed_off',
 }
 
 const at = (obj: unknown, path: string): unknown =>

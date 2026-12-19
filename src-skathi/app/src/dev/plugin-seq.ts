@@ -84,7 +84,7 @@ export async function pluginStep(step: string, at: string): Promise<void> {
       case 'install': await installPlugin(value); break;
       case 'dev': await loadDevPlugin(value); break;
       case 'devmode': setPluginDevMode(value === 'on'); break;
-      case 'yes': case 'no': say(`asked ${JSON.stringify(plugins.ask?.kind ?? null)}`); answerPluginAsk(what === 'yes'); return;
+      case 'yes': case 'no': case 'yes-on': say(`asked ${JSON.stringify(plugins.ask?.kind ?? null)}`); answerPluginAsk(what !== 'no', {}, what === 'yes-on'); return;
       case 'on': case 'off': await setPluginEnabled(record(), what === 'on'); break;
       case 'remove': await removePlugin(record()); break;
       case 'level': await setPluginLevel(record(value.split('/')[0]), value.endsWith('/process') ? 'process' : 'vm'); break;

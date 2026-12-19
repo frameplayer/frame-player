@@ -642,7 +642,7 @@ export const en = {
       size: '{kb} KB',
       hash: 'Checksum',
       install: 'Install',
-      off: 'It is installed switched off. Switch it on in the list when you are ready.',
+      off: 'You can switch it on as you install it, or later in the list of plugins.',
     },
     category: {
       'own-server': 'Media server',

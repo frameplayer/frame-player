@@ -66,7 +66,7 @@ A button. Its text is what stands inside it. Inside it: text.
 | `disabled` | `boolean` | Cannot be pressed. |
 | `busy` | `boolean` | What it started is running: a spinner, and no second press. |
 | `submit` | `boolean` | Sends the form it stands in. |
-| `progress` | `number` | How far what it goes on with was watched, from 0 to 1: a thin line along its bottom edge (a button that resumes). 0 to 1. |
+| `progress` | `number` | How far what it goes on with was watched, from 0 to 1: the button fills with it from the left, the rest of it dimmer (a button that resumes). Nothing at 0. 0 to 1. |
 
 - `onpress`: It was pressed, by the pointer or the keyboard.
 
