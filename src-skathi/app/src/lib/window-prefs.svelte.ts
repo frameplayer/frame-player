@@ -821,6 +821,8 @@ async function stashMini(win: MainWindow, side: Side, at: MiniPlace): Promise<bo
     return true;
   }
   let done = false;
+  // A miss counts against this tab's next try, not another's.
+  if (!mini.stashed) tabMissed = false;
   await stashRun(async () => {
     miniUi.entering();
     // Anything the shape still had under way would hold the tab to the picture's shape.
