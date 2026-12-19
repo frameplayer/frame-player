@@ -39,6 +39,7 @@ import { noteGone, parsePluginRef, pluginsCameLate, refOf, setActivePlugins } fr
 import { PERMISSIONS, type Level, type Locales, type Manifest, type Permission, type PluginInspection, type PluginRecord } from './types';
 import { LIMITS } from './ui/schema';
 import { stringsOf } from './words';
+import { pluginName } from './words';
 
 /**
  * Where a package being installed was downloaded from, for the sheet's badge: the catalog only when the
@@ -541,7 +542,7 @@ async function installOffered(offer: (host: PluginHost) => Promise<Offered>): Pr
             // The installation stands, off: the switch's own failure ("nothing was changed") would say
             // otherwise. The list was read again by `settled`.
             ended = 'installed';
-            throw new Error(back ? t('plugin.installed_left_off', { id }) : t('plugin.installed_not_on'));
+            throw new Error(back ? t('plugin.installed_left_off', { id }) : t('plugin.installed_not_on', { name: pluginName(installed, locale()) }));
           }
         }
         put(installed);

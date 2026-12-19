@@ -606,7 +606,7 @@ describe('installing', () => {
     await settle();
     answerPluginAsk(true, {}, true);
     await work;
-    expect(plugins.error).toBe(t('plugin.installed_not_on'));
+    expect(plugins.error).toBe(t('plugin.installed_not_on', { name: next.manifest.name }));
     expect(pluginById(ID)).toMatchObject({ on: false, hash: 'h2' });
     set.mockRestore();
   });

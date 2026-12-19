@@ -1776,7 +1776,7 @@ export const zh = {
   'plugin.fail_locked': '另一个正在运行的 {app} 正在更改插件。未做任何更改：请稍后重试。',
   'plugin.fail_unwritable': '{app} 无法写入其插件文件夹，因此未做任何更改。在该文件夹可写入之前，重试也无济于事；原因请见日志。',
   'plugin.installed_left_off': '{id} 已安装并替换了开发者文件夹，但未能重新开启，因此处于关闭状态。请在列表中开启。',
-  'plugin.installed_not_on': '插件已安装，但未能开启。请在插件列表中开启它。',
+  'plugin.installed_not_on': '“{name}”已安装，但未能开启。请在插件列表中开启它。',
   'plugin.fail_gone': '下载已不存在。请重新打开链接。',
   'plugin.fail_other': '无法下载插件。',
   'plugin.in_catalog': '已收录于 {app} 插件库：此版本经过人工审核。',

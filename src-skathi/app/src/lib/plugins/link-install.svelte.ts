@@ -13,7 +13,7 @@
  * A `.fpplugin` from the system (`setAsidePackages`) skips the first question: opening a file is the
  * viewer's own act. Its sheet is the one Settings shows for "Choose a file…".
  *
- * Installed switched off, by the hash the viewer was shown. Refused: a link while a question is up, one
+ * Installed by the hash the viewer was shown, switched on only if they said so. Refused: a link while a question is up, one
  * soon after a no and more than a few a minute (`LinkLimit`); in a window that runs no plugins; and by the
  * host, an older version than the one installed and a plugin in developer mode.
  */
@@ -134,7 +134,7 @@ export function takePluginLink(): void {
   void offerPluginLink(link);
 }
 
-/** Installed switched off: the list is where it is switched on. */
+/** The list shows it there, and is where one installed switched off is switched on. */
 function afterwards(ended: Installed): void {
   if (ended === 'installed') openSettingsAt('plugins');
 }

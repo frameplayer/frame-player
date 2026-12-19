@@ -606,34 +606,34 @@
   }
 
   /* A button that goes on with something fills with how much of it was watched: the whole in a dimmer tone,
-     the watched part over it, cut by the button's own shape. Backgrounds and not an element, which would have
-     to stand under the words. A little still shows: never narrower than the round end. The veil is the one
-     every control takes under the pointer, over both parts. Three classes and more, to outweigh each kind's
-     own rest, hover and press. */
+     the watched part over it, cut by the button's own shape. A background and not an element, which would have
+     to stand under the words. A little still shows: never narrower than the round end. Three classes and more,
+     to outweigh each kind's own rest, hover and press. */
   .pbutton.pwatched.pwatched.pwatched {
     --dim: rgba(255, 255, 255, 0.07);
     --seen: rgba(255, 255, 255, 0.17);
-    --veil: rgba(255, 255, 255, 0);
     background-color: var(--dim);
-    background-image: linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--seen), var(--seen));
+    background-image: linear-gradient(var(--seen), var(--seen));
     background-position: left center;
     background-repeat: no-repeat;
-    background-size:
-      100% 100%,
-      max(18px, var(--watched)) 100%;
+    background-size: max(18px, var(--watched)) 100%;
   }
 
-  .pbutton.pwatched.pwatched.pwatched:global(.primary) {
+  /* Off or busy, it is the plain pair: its words are the faint ones then, unreadable on an accent. */
+  .pbutton.pwatched.pwatched.pwatched:global(.primary):not(:disabled) {
     --dim: var(--accent-dim);
     --seen: var(--accent-seen);
   }
 
-  .pbutton.pwatched.pwatched.pwatched:hover:not(:disabled) {
-    --veil: rgba(255, 255, 255, 0.1);
+  /* The veil every control takes under the pointer (10 %, 16 % pressed), over both parts, as a shadow that
+     fills the button: a background image from a custom property that `:hover` sets is drawn at rest too
+     (KNOWN-ISSUES 67). */
+  .pbutton.pwatched:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.1);
   }
 
-  .pbutton.pwatched.pwatched.pwatched:active:not(:disabled) {
-    --veil: rgba(255, 255, 255, 0.16);
+  .pbutton.pwatched:active:not(:disabled) {
+    box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.16);
   }
 
   .pform-error {
