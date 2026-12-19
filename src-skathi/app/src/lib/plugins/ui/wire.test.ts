@@ -137,6 +137,24 @@ describe('a hostile stream', () => {
     });
   }
 
+  it('the path data of a drawing in shapes counts as text, as far in as it stands', () => {
+    const glyph = [{ d: 'M0 0h9', fill: '#fa320a' }, { d: 'M1 1h9' }];
+    const s = tree();
+    for (const [i, [tag, prop, value, units]] of ([
+      ['fp-button', 'glyph', glyph, 19],
+      ['fp-card', 'marks', [{ text: '95%', glyph }], 22],
+      ['fp-detail', 'facts', ['1963', { text: '95%', glyph }], 26],
+      ['fp-detail', 'actions', [{ id: 'a', label: 'b', glyph }], 21],
+    ] as const).entries()) {
+      const id = 2 + i;
+      s.element(id, tag, ROOT_ID, 0);
+      s.prop(id, prop, value);
+      expect(s.node(id)!.units).toBe(units);
+      s.unprop(id, prop);
+      expect(s.node(id)!.units).toBe(0);
+    }
+  });
+
   it('more text than a surface may hold stops it, wherever it stands, and what goes makes room', () => {
     const long = 'x'.repeat(LIMITS.stringUnits);
     const full = LIMITS.textUnits / LIMITS.stringUnits;
