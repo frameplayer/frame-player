@@ -4,9 +4,9 @@
 //! Filed by installation. Each installation of a plugin has a random number of its own (`Record::vault`); its
 //! pictures are in a folder named by that number, each in a file named by a digest of the number and the picture's
 //! address. Nothing of an address is written down, nor the cookies that went with it: a file holds the picture, and a
-//! header with its kind and length, when its server last gave or confirmed it, the validators to ask it again by, the
-//! certificates it was held to, and a digest of the number and the cookies. An installation from before there were
-//! vaults (0) keeps its pictures in memory only.
+//! header with its kind and length, when its server last gave or confirmed it, the validators to ask it again by
+//! (unless one names the address, [`names_the_address`]), the certificates it was held to, and a digest of the number
+//! and the cookies. An installation from before there were vaults (0) keeps its pictures in memory only.
 //!
 //! The number lies in the player's state, which whoever can read this folder can read as well: they can test a
 //! guess of an address against a file's name offline. That is accepted; the pictures themselves lie here as they are.
@@ -71,12 +71,22 @@ pub(crate) struct Header {
     pub version: u64,
 }
 
+impl Header {
+    /// When its server last gave or confirmed it, as a time: none for a number no clock holds, which no file of ours
+    /// was written with.
+    fn fetched_at(&self) -> Option<SystemTime> {
+        UNIX_EPOCH.checked_add(Duration::from_secs(self.fetched))
+    }
+}
+
 /// A picture read back.
 pub(crate) struct Stored {
     pub header: Header,
     /// The header's kind, as the bytes themselves say it.
     pub kind: &'static str,
     pub bytes: Vec<u8>,
+    /// The header's `fetched`, as a time.
+    pub fetched: SystemTime,
 }
 
 /// The history's rules the folder keeps to: the player's own ([`PLAYER`]), or a test's.
@@ -165,6 +175,48 @@ fn temp_name(name: &str) -> bool {
     name.strip_suffix(".tmp").and_then(|rest| rest.split_once('.')).is_some_and(|(stem, tail)| hex_of(stem, 64) && hex_of(tail, 16))
 }
 
+/// Whether a server's validator names the address of the picture it was given for. An `ETag` is the server's own text,
+/// and a server may write the address into it, as it was asked or decoded: such a one is not written down. Looked
+/// for, in either form and in any case: the address, its host, its path and its query, which together say where the
+/// picture is. A single part of the path or value of the query is not looked for on its own: servers echo the version
+/// an address carries as their `ETag` (Jellyfin answers with its image's `tag`, a CDN with the content hash in the
+/// file's name), which names no place, and taking it for the address would cost every such picture its validator. A
+/// validator left out costs at most the picture fetched whole again past its hour; one kept that named the address
+/// would name it to whoever can read the folder.
+pub(crate) fn names_the_address(validator: &str, address: &str) -> bool {
+    let mut parts = vec![address.to_string()];
+    if let Ok(url) = reqwest::Url::parse(address) {
+        parts.push(url.as_str().to_string());
+        parts.extend(url.host_str().map(str::to_string));
+        // A path of `/` and an empty query name nothing.
+        parts.extend([url.path(), url.query().unwrap_or_default()].into_iter().filter(|part| part.len() > 1).map(str::to_string));
+    }
+    let forms = |text: &str| [text.to_ascii_lowercase(), percent_decoded(text).to_ascii_lowercase()];
+    let validator = forms(validator);
+    parts.iter().flat_map(|part| forms(part)).filter(|part| !part.is_empty()).any(|part| validator.iter().any(|v| v.contains(&part)))
+}
+
+/// `%xx` undone wherever it is one, the rest left as it is.
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let pair = bytes.get(at + 1..at + 3).filter(|pair| byte == b'%' && pair.iter().all(u8::is_ascii_hexdigit));
+        match pair.and_then(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()) {
+            Some(decoded) => {
+                out.push(decoded);
+                at += 3;
+            }
+            None => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn random() -> u64 {
     let mut b = [0u8; 8];
     let _ = ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b);
@@ -179,6 +231,37 @@ pub(crate) fn fresh_version() -> u64 {
 /// The size of a real file, never one a link leads to.
 fn real_file(path: &Path) -> Option<fs::Metadata> {
     fs::symlink_metadata(path).ok().filter(fs::Metadata::is_file)
+}
+
+/// An error that says there is nothing there, nor anything it could be in.
+fn not_there(e: &std::io::Error) -> bool {
+    matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
+}
+
+/// What tells a file from another moved over its name since: its place on the disk, where the system gives it, its
+/// length and its times. A file moved into place is a new one, written by another request.
+#[derive(PartialEq)]
+struct Identity {
+    #[cfg(unix)]
+    inode: (u64, u64),
+    length: u64,
+    modified: Option<SystemTime>,
+    created: Option<SystemTime>,
+}
+
+impl Identity {
+    fn of(meta: &fs::Metadata) -> Identity {
+        Identity {
+            #[cfg(unix)]
+            inode: {
+                use std::os::unix::fs::MetadataExt as _;
+                (meta.dev(), meta.ino())
+            },
+            length: meta.len(),
+            modified: meta.modified().ok(),
+            created: meta.created().ok(),
+        }
+    }
 }
 
 impl Place {
@@ -211,9 +294,10 @@ impl Place {
         self.folder(vault).join(format!("{}.pic", digest(vault, address)))
     }
 
-    /// The picture kept for this address, checked whole: its header read, its length the header's, its bytes a
-    /// picture of the header's kind by `valid` (the gate's own measure and limits). Anything wrong with it is no
-    /// picture, and its file goes. Not marked used: that is the caller's once the way to it is checked ([`Self::used`]).
+    /// The picture kept for this address, checked whole: its header read, its time one a clock holds, its length the
+    /// header's, its bytes a picture of the header's kind by `valid` (the gate's own measure and limits). Anything
+    /// wrong with it is no picture, and its file goes. Not marked used: that is the caller's once the way to it is
+    /// checked ([`Self::used`]).
     pub(crate) fn read(&self, vault: u64, address: &str, valid: impl Fn(&[u8]) -> Option<&'static str>) -> Option<Stored> {
         if vault == 0 || !self.keeps(address) {
             return None;
@@ -221,18 +305,22 @@ impl Place {
         let file = self.file_of(vault, address);
         real_file(&file)?;
         let mut all = Vec::new();
-        let read = fs::File::open(&file).and_then(|f| f.take((8 + HEADER_MAX + MAX_PICTURE + 1) as u64).read_to_end(&mut all));
-        if read.is_err() {
-            return None;
-        }
+        // Which file was read: another request may move a whole picture over its name before this one is judged.
+        let read = fs::File::open(&file).and_then(|f| {
+            let identity = Identity::of(&f.metadata()?);
+            f.take((8 + HEADER_MAX + MAX_PICTURE + 1) as u64).read_to_end(&mut all)?;
+            Ok(identity)
+        });
+        let Ok(identity) = read else { return None };
         let whole = Self::split(&all).and_then(|(header, bytes)| {
+            let fetched = header.fetched_at()?;
             let kind = valid(bytes).filter(|kind| *kind == header.kind && header.length == bytes.len() as u64)?;
-            Some(Stored { bytes: bytes.to_vec(), header, kind })
+            Some(Stored { bytes: bytes.to_vec(), header, kind, fetched })
         });
         match whole {
             Some(stored) => Some(stored),
             None => {
-                self.remove(&file);
+                self.remove(&file, &identity);
                 None
             }
         }
@@ -290,7 +378,14 @@ impl Place {
         if vault == 0 || !self.keeps(address) {
             return false;
         }
-        let Ok(header_bytes) = serde_json::to_vec(header) else { return false };
+        // Its validators are its server's text: one that names the address is left out, and the picture is then
+        // asked for again by the other, or whole.
+        let header = Header {
+            etag: header.etag.clone().filter(|etag| !names_the_address(etag, address)),
+            modified: header.modified.clone().filter(|modified| !names_the_address(modified, address)),
+            ..header.clone()
+        };
+        let Ok(header_bytes) = serde_json::to_vec(&header) else { return false };
         if header_bytes.len() > HEADER_MAX || header.length != bytes.len() as u64 {
             return false;
         }
@@ -374,10 +469,13 @@ impl Place {
         }
     }
 
-    /// A file that is not whole.
-    fn remove(&self, file: &Path) {
+    /// A file found not whole, deleted only while it is still the one read (`read`): a picture another request moved
+    /// over its name meanwhile is whole, and stays.
+    fn remove(&self, file: &Path, read: &Identity) {
         let mut count = self.turn();
-        Self::unlink(&mut count, file);
+        if real_file(file).is_some_and(|now| Identity::of(&now) == *read) {
+            Self::unlink(&mut count, file);
+        }
     }
 
     fn unlink(count: &mut Option<u64>, file: &Path) {
@@ -389,13 +487,19 @@ impl Place {
         }
     }
 
-    /// A folder of ours removed in the turn: the count loses what went, and only that when not all of it could.
+    /// A folder of ours removed in the turn: the count loses what went, and only that when not all of it could. When
+    /// what went is not known, a folder that could not be listed, neither is the count: the next clean-up counts.
     fn remove_folder(count: &mut Option<u64>, folder: &Path) -> std::io::Result<()> {
         let before = Self::size_of(folder);
         let removed = fs::remove_dir_all(folder);
-        let left = if removed.is_ok() { 0 } else { Self::size_of(folder) };
-        if let Some(n) = count.as_mut() {
-            *n = n.saturating_sub(before.saturating_sub(left));
+        let left = if removed.is_ok() { Ok(0) } else { Self::size_of(folder) };
+        match (before, left) {
+            (Ok(before), Ok(left)) => {
+                if let Some(n) = count.as_mut() {
+                    *n = n.saturating_sub(before.saturating_sub(left));
+                }
+            }
+            _ => *count = None,
         }
         removed
     }
@@ -410,7 +514,7 @@ impl Place {
         let meta = match fs::symlink_metadata(&folder) {
             Ok(meta) => meta,
             // Not there, nor anything it could be in: nothing was kept. Any other error is no proof of that.
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => return Ok(()),
+            Err(e) if not_there(&e) => return Ok(()),
             Err(e) => return Err(e),
         };
         // A link put in its place is taken away, not followed.
@@ -421,17 +525,20 @@ impl Place {
     }
 
     /// "Clear history": every picture of every plugin. Called under the purges' gate, which a write under way then
-    /// finds closed to it. A folder that could not be removed stays counted, and the first error is the answer.
+    /// finds closed to it. A folder that could not be removed stays counted, and the first error is the answer. A
+    /// folder that could not be listed, the root among them, is no proof that nothing is left: it is an error, and
+    /// the count is not known until the next clean-up counts it. A root that is not there holds nothing.
     pub(crate) fn clear(&self) -> std::io::Result<()> {
         let mut count = self.turn();
-        let (mut left, mut failed) = (0, None);
-        for (_, folder) in self.folders() {
+        let (folders, listed) = self.folders();
+        let (mut left, mut failed) = (listed.is_ok().then_some(0), listed.err());
+        for (_, folder) in folders {
             if let Err(e) = fs::remove_dir_all(&folder) {
-                left += Self::size_of(&folder);
+                left = left.zip(Self::size_of(&folder).ok()).map(|(left, more)| left + more);
                 failed.get_or_insert(e);
             }
         }
-        *count = Some(left);
+        *count = left;
         failed.map_or(Ok(()), Err)
     }
 
@@ -443,7 +550,8 @@ impl Place {
     /// read after does not name is a removed installation's; read the other way round, a plugin installed between
     /// the two would lose the folder its first pictures were just kept in.
     pub(crate) fn sweep(&self, vaults: impl FnOnce() -> Option<Vec<u64>>) {
-        let folders = self.folders();
+        // One that could not be listed waits for the next run; the count below says it is not known.
+        let (folders, _) = self.folders();
         if let Some(vaults) = vaults() {
             let mut count = self.turn();
             for (vault, folder) in folders {
@@ -455,36 +563,82 @@ impl Place {
         self.trim(None);
     }
 
-    /// The real folders of ours, never one a link leads to.
-    fn folders(&self) -> Vec<(u64, PathBuf)> {
+    /// The real folders of ours, never one a link leads to, and whether the root was listed whole: a root that is not
+    /// there holds none, and any other error leaves what it holds unknown.
+    fn folders(&self) -> (Vec<(u64, PathBuf)>, std::io::Result<()>) {
         let mut out = Vec::new();
-        for entry in fs::read_dir(&self.root).into_iter().flatten().flatten() {
+        let entries = match fs::read_dir(&self.root) {
+            Ok(entries) => entries,
+            Err(e) if not_there(&e) => return (out, Ok(())),
+            Err(e) => return (out, Err(e)),
+        };
+        let mut listed = Ok(());
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    listed = listed.and(Err(e));
+                    continue;
+                }
+            };
             let name = entry.file_name();
             let Some(vault) = name.to_str().and_then(folder_name) else { continue };
-            if fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_dir()) {
-                out.push((vault, entry.path()));
+            match fs::symlink_metadata(entry.path()) {
+                Ok(meta) if meta.is_dir() => out.push((vault, entry.path())),
+                Ok(_) => {}
+                Err(e) if not_there(&e) => {}
+                Err(e) => listed = listed.and(Err(e)),
             }
         }
-        out
+        (out, listed)
     }
 
-    /// The bytes of the pictures in a folder, as the count has them.
-    fn size_of(folder: &Path) -> u64 {
-        let pictures = fs::read_dir(folder).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(picture_name));
-        pictures.filter_map(|e| real_file(&e.path())).map(|m| m.len()).sum()
+    /// The bytes of the pictures in a folder, as the count has them; an error when it cannot be listed.
+    fn size_of(folder: &Path) -> std::io::Result<u64> {
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) if not_there(&e) => return Ok(0),
+            Err(e) => return Err(e),
+        };
+        let mut size = 0;
+        for entry in entries {
+            let entry = entry?;
+            if entry.file_name().to_str().is_some_and(picture_name) {
+                size += real_file(&entry.path()).map_or(0, |m| m.len());
+            }
+        }
+        Ok(size)
     }
 
     /// What is past its time goes (a temporary file, a picture not used in [`UNUSED_FOR`]), then, when all of it is
     /// over [`KEPT_BYTES`], the least lately used down to [`TRIMMED_TO`]; the count is what is left. All of it in one
     /// turn: a picture that landed while the folders were read would otherwise be counted by its write and then lost
-    /// to the total written over it, and one deleted meanwhile counted again. `limit` is a test's own.
+    /// to the total written over it, and one deleted meanwhile counted again. A folder that could not be listed, the
+    /// root among them, leaves the count unknown rather than short. `limit` is a test's own.
     fn trim(&self, limit: Option<u64>) {
         let mut count = self.turn();
         let now = SystemTime::now();
         let age = |m: &fs::Metadata| m.modified().ok().and_then(|at| now.duration_since(at).ok()).unwrap_or_default();
         let mut pictures: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
-        for (_, folder) in self.folders() {
-            for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+        let (folders, mut listed) = self.folders();
+        for (_, folder) in folders {
+            let entries = match fs::read_dir(&folder) {
+                Ok(entries) => entries,
+                Err(e) => {
+                    if !not_there(&e) {
+                        listed = listed.and(Err(e));
+                    }
+                    continue;
+                }
+            };
+            for entry in entries {
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    Err(e) => {
+                        listed = listed.and(Err(e));
+                        continue;
+                    }
+                };
                 let path = entry.path();
                 let Some(name) = entry.file_name().to_str().map(str::to_string) else { continue };
                 let Some(meta) = real_file(&path) else { continue };
@@ -509,7 +663,7 @@ impl Place {
                 total = total.saturating_sub(size);
             }
         }
-        *count = Some(total);
+        *count = listed.is_ok().then_some(total);
     }
 
     /// A test's: the file's confirmation moved into the past, as if it had been kept that long.
@@ -608,7 +762,7 @@ mod tests {
         assert!(place.read(8, address, valid).is_none(), "a later installation of the same plugin");
         assert!(!place.write(0, address, 0, &header(b"PIC"), b"PIC", YES));
         assert!(place.read(0, address, valid).is_none());
-        assert_eq!(place.folders().len(), 1);
+        assert_eq!(place.folders().0.len(), 1);
         let _ = fs::remove_dir_all(&place.root);
     }
 
@@ -665,6 +819,91 @@ mod tests {
         assert!(place.read(7, address, valid).is_none());
         assert!(!file.exists(), "no header");
         let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn a_damaged_file_goes_only_while_it_is_the_one_read() {
+        let place = place("replaced");
+        let address = "https://media.example.test/p.png";
+        assert!(place.write(7, address, 0, &header(b"NOT A PICTURE"), b"NOT A PICTURE", YES));
+        // A whole picture moved over its name after it was read, before it was found to be none.
+        let judged = |bytes: &[u8]| {
+            assert!(place.write(7, address, 0, &header(b"PIC2"), b"PIC2", YES));
+            valid(bytes)
+        };
+        assert!(place.read(7, address, judged).is_none(), "what was read is no picture");
+        assert_eq!(place.read(7, address, valid).expect("the whole one stays").bytes, b"PIC2");
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[test]
+    fn a_validator_that_names_the_address_is_found_in_any_of_its_forms() {
+        let address = "https://Media.Example.test:8920/Items/0123456789abcdef/Images/Primary%20Art?tag=feedface99&api_key=SECRETKEY&w=300";
+        let named = [
+            address.to_string(),
+            format!("\"{}\"", address.to_ascii_lowercase()),
+            "W/\"/Items/0123456789abcdef/Images/Primary%20Art\"".into(),
+            "\"/items/0123456789abcdef/images/primary art\"".into(),
+            "\"tag=feedface99&api_key=SECRETKEY&w=300\"".into(),
+            "\"media.example.test\"".into(),
+            "\"https://media.example.test:8920/items/0123456789abcdef/images/primary art?tag=feedface99\"".into(),
+        ];
+        for validator in &named {
+            assert!(names_the_address(validator, address), "{validator}");
+        }
+        // The version the address carries, echoed (Jellyfin's image `tag` is its `ETag`), names no place, and neither
+        // does a part of the path on its own.
+        for validator in ["\"feedface99\"", "\"v1\"", "W/\"5f3c-1a2b\"", "Tue, 01 Dec 2026 10:00:00 GMT", "\"300\"", "\"Primary\""] {
+            assert!(!names_the_address(validator, address), "{validator}");
+        }
+    }
+
+    #[test]
+    fn a_header_holds_no_validator_that_names_the_address() {
+        let place = place("validator");
+        let address = "https://media.example.test/Items/zebra/Primary?api_key=SECRET";
+        let named = Header { etag: Some("\"/Items/zebra/Primary?api_key=SECRET\"".into()), modified: Some("media.example.test".into()), ..header(b"PIC") };
+        assert!(place.write(7, address, 0, &named, b"PIC", YES));
+        let kept = place.header_of(7, address).expect("kept without them");
+        assert_eq!((kept.etag, kept.modified), (None, None));
+        let unnamed = Header { modified: Some("Tue, 01 Dec 2026 10:00:00 GMT".into()), ..header(b"PIC") };
+        assert!(place.renew(7, address, 0, &unnamed, b"PIC", YES));
+        assert_eq!(place.header_of(7, address), Some(unnamed), "the others are kept");
+        let _ = fs::remove_dir_all(&place.root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_clear_that_cannot_list_the_folder_says_so_and_takes_nothing_for_empty() {
+        use std::os::unix::fs::PermissionsExt;
+        let place = place("unlisted");
+        let address = "https://media.example.test/p.png";
+        assert!(place.write(7, address, 0, &header(b"PIC"), b"PIC", YES));
+        place.trim(None);
+        assert!(place.turn().is_some_and(|n| n > 0));
+        // Searched, not listed: a picture in it is read all the same, by its name.
+        fs::set_permissions(&place.root, fs::Permissions::from_mode(0o100)).unwrap();
+        let refused = fs::read_dir(&place.root).is_err();
+        let readable = place.read(7, address, valid).is_some();
+        let cleared = place.clear();
+        let counted = *place.turn();
+        place.trim(None);
+        let recounted = *place.turn();
+        fs::set_permissions(&place.root, fs::Permissions::from_mode(0o755)).unwrap();
+        // Run as the administrator, nothing is refused and there is nothing to show.
+        if refused {
+            assert!(readable);
+            assert!(cleared.is_err(), "not cleared, and said so");
+            assert_eq!(counted, None, "not counted as empty");
+            assert_eq!(recounted, None, "nor by the clean-up");
+            assert!(place.file_of(7, address).exists());
+        }
+        assert!(place.clear().is_ok() && !place.file_of(7, address).exists());
+        assert_eq!(*place.turn(), Some(0));
+        let _ = fs::remove_dir_all(&place.root);
+        // A root that is not there holds nothing.
+        assert!(place.clear().is_ok());
+        assert_eq!(*place.turn(), Some(0));
     }
 
     static CLEARED: AtomicU64 = AtomicU64::new(0);
@@ -843,13 +1082,13 @@ mod tests {
         while !writers.iter().all(std::thread::JoinHandle::is_finished) {
             {
                 let count = place.turn();
-                assert_eq!(*count, Some(Place::size_of(&place.folder(7))));
+                assert_eq!(*count, Some(Place::size_of(&place.folder(7)).unwrap()));
             }
             std::thread::sleep(Duration::from_millis(1));
         }
         done.store(true, Ordering::SeqCst);
         writers.into_iter().chain([trimmer]).for_each(|thread| thread.join().unwrap());
-        assert_eq!(*place.turn(), Some(Place::size_of(&place.folder(7))));
+        assert_eq!(*place.turn(), Some(Place::size_of(&place.folder(7)).unwrap()));
         let _ = fs::remove_dir_all(&place.root);
     }
 
@@ -895,7 +1134,7 @@ mod tests {
         if place.folder(7).exists() {
             assert!(cleared.is_err(), "not all cleared, and said so");
             assert!(!place.folder(9).exists(), "the others go all the same");
-            let left = Place::size_of(&place.folder(7));
+            let left = Place::size_of(&place.folder(7)).unwrap();
             assert!(left > 0);
             assert_eq!(*place.turn(), Some(left), "what is left, counted");
         }
