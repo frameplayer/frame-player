@@ -706,7 +706,7 @@ test("an entry's screenshots are the files beside it, all of them and nothing el
   const picture = shots.webp(1600, 1000);
   assert.deepEqual(schemaProblems(shown('home.webp')), []);
   assert.equal(SCHEMA.properties.screenshots.maxItems, MAX_SCREENSHOTS);
-  for (const bad of [[], [{ file: 'home.webp' }], [{ file: 'home.webp', alt: { ru: 'Без английского' } }], [{ file: '../home.webp', alt: { en: 'x' } }], [{ file: 'home.svg', alt: { en: 'x' } }], [{ file: 'home.webp', alt: { en: 'x\n\n# y' } }], [{ file: 'home.webp', alt: { en: ' ' } }]]) {
+  for (const bad of [[], [{ file: 'home.webp' }], [{ file: 'home.webp', alt: { ru: 'Без английского' } }], [{ file: '../home.webp', alt: { en: 'x' } }], [{ file: 'home.svg', alt: { en: 'x' } }], [{ file: 'home.webp', alt: { en: 'x\n\n# y' } }], [{ file: 'home.webp', alt: { en: ' ' } }], [{ file: 'home.webp', alt: { en: '\0' } }]]) {
     assert.ok(schemaProblems({ ...entry(), screenshots: bad }).length > 0, JSON.stringify(bad));
   }
   assert.deepEqual(screenshotProblems(shown('home.webp'), { 'home.webp': picture }), []);

@@ -27,7 +27,7 @@ const chars = (min: number, max: number) =>
 export const CATEGORIES = ['own-server', 'official-api', 'public-domain', 'open-licence', 'tool'] as const
 
 /** One line that says what a picture shows, as the catalog's schema has it. */
-const CAPTION = chars(1, 160).refine((v) => /^\S[^\p{Cc}\p{Zl}\p{Zp}]*$/u.test(v), { message: 'one line of text' })
+const CAPTION = chars(1, 160).refine((v) => /^(?!\s)[^\p{Cc}\p{Zl}\p{Zp}]+$/u.test(v), { message: 'one line of text' })
 
 const ENTRY = z
   .object({

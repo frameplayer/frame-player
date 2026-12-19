@@ -22,6 +22,7 @@ export function initPluginShots(): void {
       large.width = small.width
       large.height = small.height
       large.alt = small.alt
+      large.lang = small.lang || document.documentElement.lang
       const full = new Image()
       full.onload = () => {
         if (links[at] === link) large.src = full.src

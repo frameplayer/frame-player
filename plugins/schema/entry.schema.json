@@ -111,7 +111,7 @@
             "required": ["en"],
             "maxProperties": 33,
             "propertyNames": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$" },
-            "additionalProperties": { "type": "string", "pattern": "^\\S[^\\p{Cc}\\p{Zl}\\p{Zp}]*$", "maxLength": 160 }
+            "additionalProperties": { "type": "string", "pattern": "^(?!\\s)[^\\p{Cc}\\p{Zl}\\p{Zp}]+$", "maxLength": 160 }
           }
         }
       }
