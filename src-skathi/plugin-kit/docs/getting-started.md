@@ -88,6 +88,12 @@ mode**, once: the player then picks up every `bun run dev` on this computer, ask
 its folder, and loads each new build by itself. A section that is open is drawn again by the new code in the same
 place; what the plugin keeps (its stores, its secrets) stays. A plugin you switch off stays off until you switch it on.
 
+What `bun run dev` builds is a copy of its own: its id is yours with `.dev` after it, and its name and its sections'
+titles end in "(Dev)". So it runs beside the released plugin you have installed, and each has its own settings, sign-in
+and permissions. `bun run build` and `fp-plugin pack` keep your id and name. `bun run dev --same-id` does too, to see a
+build with what the released plugin has stored; the player runs one plugin under an id, so remove the installed one
+first, which also removes what it stored.
+
 Without developer mode, Settings → Plugins → "Choose a folder…" and `dist/plugin` do the same once: that folder is
 read again when the plugin is next switched on or the player starts. Every command: [The command](command.md).
 

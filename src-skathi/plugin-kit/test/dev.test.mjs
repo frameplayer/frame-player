@@ -1,11 +1,14 @@
 // `fp-plugin dev`: what is made or replaced while it runs is built too.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { build } from '../lib/build.mjs';
+import { devCopy, devId } from '../lib/dev-copy.mjs';
+import { checkManifest } from '../lib/manifest.mjs';
 import { devLinkDir, removeDevLink, writeDevLink } from '../lib/dev-link.mjs';
 import { png } from './png.mjs';
 import { folder } from './run.mjs';
@@ -145,7 +148,7 @@ test('dev hears an imported file mended when no build has ended well yet', async
 test('dev offers each build to the player, and takes the offer back when it ends', async () => {
   const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>' });
   const links = mkdtempSync(join(tmpdir(), 'fp-dev-links-'));
-  const { id } = JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'));
+  const id = `${JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8')).id}.dev`;
   const entry = join(links, `${id}.json`);
   const read = () => (existsSync(entry) ? JSON.parse(readFileSync(entry, 'utf8')) : null);
   const dev = running.in(links, dir);
@@ -155,6 +158,7 @@ test('dev offers each build to the player, and takes the offer back when it ends
     const first = read();
     assert.equal(first.id, id);
     assert.equal(first.path, join(dir, 'dist', 'plugin'));
+    assert.equal(JSON.parse(readFileSync(join(first.path, 'plugin.json'), 'utf8')).id, id, 'the folder holds the plugin it is offered as');
     writeFileSync(join(dir, 'src', 'Section.svelte'), '<fp-text>there</fp-text>');
     await until(() => read()?.build !== first.build);
   } finally {
@@ -170,7 +174,7 @@ test('dev with --no-link offers nothing', async () => {
   const dev = running.in(links, dir, '--no-link');
   try {
     await watching(dev);
-    assert.ok(!existsSync(join(links, `${JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8')).id}.json`)));
+    assert.deepEqual(readdirSync(links), []);
   } finally {
     dev.kill();
   }
@@ -191,4 +195,54 @@ test("a run takes back only its own offer", () => {
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).path, '/b', "the second checkout's offer stays");
   removeDevLink(file, 'second');
   assert.ok(!existsSync(file));
+});
+
+test('dev with --same-id builds and offers the plugin under its own id and name', async () => {
+  const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>' });
+  const links = mkdtempSync(join(tmpdir(), 'fp-dev-links-'));
+  const own = JSON.parse(readFileSync(join(dir, 'plugin.json'), 'utf8'));
+  const dev = running.in(links, dir, '--same-id');
+  try {
+    await watching(dev);
+    const made = JSON.parse(readFileSync(join(dir, 'dist', 'plugin', 'plugin.json'), 'utf8'));
+    assert.deepEqual([made.id, made.name], [own.id, own.name]);
+    assert.deepEqual(readdirSync(links), [`${own.id}.json`]);
+  } finally {
+    dev.kill();
+  }
+});
+
+test('only the copy is marked, and it runs the same code', async () => {
+  const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>', 'locales/en.json': '{"a":"one"}' });
+  const [released, copy] = [await build(dir), await build(dir, { copy: true })];
+  assert.equal(released.manifest.name, 'Test');
+  assert.equal(copy.manifest.id, `${released.manifest.id}.dev`);
+  assert.equal(JSON.parse(copy.files['plugin.json']).name, 'Test (Dev)');
+  assert.deepEqual(copy.files['main.js'], released.files['main.js']);
+});
+
+test("the copy's id and names are within what the player takes", () => {
+  const sections = [{ id: 'main', title: 'т'.repeat(40) }];
+  for (const id of ['abc', 'a'.repeat(64), `${'a'.repeat(59)}.bcde`, `${'a'.repeat(58)}-b.cde`]) {
+    const { manifest } = devCopy({ id, name: '🎬'.repeat(60), version: '1.0.0', api: 1, permissions: [], sections }, {});
+    assert.deepEqual(checkManifest(manifest, {}).errors, []);
+    assert.ok(manifest.id.endsWith('.dev') && manifest.name.endsWith('(Dev)') && manifest.sections[0].title.endsWith('(Dev)'));
+  }
+  assert.equal(devId('org.example.shelf'), 'org.example.shelf.dev');
+  assert.equal(devId(`${'a'.repeat(59)}.bcde`), `${'a'.repeat(59)}.dev`);
+});
+
+test('the copy is marked in every language, and the words the code shows are left alone', () => {
+  const given = { en: { title: 'Shelf', 'section.main': 'Films' }, ru: { title: 'Полка' }, zh: { 'manifest.name': '书架' } };
+  const before = structuredClone(given);
+  const { manifest, locales } = devCopy({ id: 'org.example.shelf', name: 'title', sections: [{ id: 'main', title: 'Main' }] }, given);
+  assert.deepEqual(given, before);
+  assert.equal(locales.en['manifest.name'], 'Shelf (Dev)');
+  assert.equal(locales.ru['manifest.name'], 'Полка (Dev)');
+  assert.equal(locales.zh['manifest.name'], '书架 (Dev)');
+  assert.equal(locales.en.title, 'Shelf');
+  assert.equal(locales.en['section.main'], 'Films (Dev)');
+  assert.equal(locales.ru['section.main'], undefined);
+  assert.equal(manifest.name, 'Shelf (Dev)');
+  assert.equal(manifest.sections[0].title, 'Main (Dev)');
 });

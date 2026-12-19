@@ -28,6 +28,8 @@ const USAGE = `fp-plugin <command> [folder]
   --out <path>   where to write instead: a folder, or for pack the folder the file goes to
   --minify       a smaller main.js that nobody can read
   --dev          allow localhost and http:// hosts (build and validate; dev has it by itself)
+  --same-id      dev only: build under the plugin's own id and name. Without it dev builds <id>.dev, named
+                 "… (Dev)", which the player runs beside the installed plugin
   --no-link      dev only: do not offer the build to the player's developer mode
 
 \`fp-plugin <command> --help\` for create and catalog.
@@ -85,7 +87,7 @@ if (Object.hasOwn(OTHER, first)) {
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: 'string' }, minify: { type: 'boolean' }, dev: { type: 'boolean' }, 'no-link': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+  options: { out: { type: 'string' }, minify: { type: 'boolean' }, dev: { type: 'boolean' }, 'no-link': { type: 'boolean' }, 'same-id': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
 });
 const [command, folder = '.'] = positionals;
 if (values.help || !['build', 'dev', 'validate', 'pack', 'trace'].includes(command)) {
@@ -102,7 +104,7 @@ function problems(error) {
 }
 
 async function once(dev) {
-  const built = await build(dir, { dev, minify: values.minify });
+  const built = await build(dir, { dev, minify: values.minify, copy: command === 'dev' && !values['same-id'] });
   for (const warning of built.warnings) console.error(`warning: ${warning}`);
   return built;
 }

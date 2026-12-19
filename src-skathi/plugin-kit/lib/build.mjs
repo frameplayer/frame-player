@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import remapping from '@jridgewell/remapping';
 import * as esbuild from 'esbuild';
 import { compile, compileModule, parse } from 'svelte/compiler';
+import { devCopy } from './dev-copy.mjs';
 import { accentOf, iconPath, readIcon } from './icon.mjs';
 import { checkManifest, readLocales } from './manifest.mjs';
 import { checkSvelte, EXPLAINED, textKeys } from './check-svelte.mjs';
@@ -225,15 +226,17 @@ function readManifest(dir, dev) {
  * Builds the plugin in `dir`: `{ manifest, files, map, warnings, inputs }`, `files` being the package's, in
  * memory, and `inputs` the author's own that are in the script.
  * Throws a `BuildError` with everything that is wrong. `dev`: hosts that only a folder may name (`localhost`).
+ * `copy`: under an id and a name of its own (`dev-copy.mjs`).
  */
-export async function build(dir, { dev = false, minify = false } = {}) {
+export async function build(dir, { dev = false, minify = false, copy = false } = {}) {
   const asked = resolve(dir);
   // As esbuild names what it reads, whatever link the folder was reached through: `notices` looks beside those
   // names. The caller hears of its files by the way it came.
   dir = existsSync(asked) ? realpathSync(asked) : asked;
   const named = (file) => (file.startsWith(dir + sep) ? asked + file.slice(dir.length) : file);
-  const { manifest, locales, errors, warnings } = readManifest(dir, dev);
+  const { errors, warnings, ...read } = readManifest(dir, dev);
   if (errors.length) throw new BuildError(errors);
+  const { manifest, locales } = copy ? devCopy(read.manifest, read.locales) : read;
   const entry = entryOf(dir, manifest);
   if (entry.problems.length) throw new BuildError(entry.problems);
   const seen = { sources: [] };

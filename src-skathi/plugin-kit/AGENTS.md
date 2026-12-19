@@ -26,7 +26,8 @@ author is writing for that service under its terms; use `example.com` and its ki
 - **Seeing it in the player.** While you build or change a plugin, keep `bun run dev` running and suggest that the
   author switch on Settings → Plugins → Developer mode in Frame Player 2, once, if they have not: the player then
   asks once to run the plugin from its folder and loads each build by itself, so every change you make is on their
-  screen a moment later. Ask them to look at what you changed there; you cannot see the player yourself. When something
+  screen a moment later. What it runs is a copy beside the released plugin: `<id>.dev`, named "… (Dev)", with its own
+  settings and sign-in. Ask them to look at what you changed there; you cannot see the player yourself. When something
   fails in the player, ask for the plugin's log (Settings → Plugins → the plugin → Log) and read an error's place with
   `fp-plugin trace`.
 - The plugin reaches only what its `plugin.json` names. Add a host or a permission only when the code needs it, and give
