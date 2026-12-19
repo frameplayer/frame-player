@@ -10,13 +10,13 @@
     "risenxxx"
   ],
   "listing": 367,
-  "tag": "v0.1.0",
-  "commit": "b9fd3aa0e6b2727f3e0904ba03f75ed78068cfa9",
-  "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.1.0/frameplayer.jellyfin-0.1.0.fpplugin",
-  "version": "0.1.0",
+  "tag": "v0.2.0",
+  "commit": "2f9a8c4fcd9c9ae0f2568d100d17856b07eff64b",
+  "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.2.0/frameplayer.jellyfin-0.2.0.fpplugin",
+  "version": "0.2.0",
   "api": 1,
-  "size": 471899,
-  "hash": "sha256:b1e31ab1039f63afd14b9131a7bccf692d5c71897c018fe7f30cbb9de6f626de",
+  "size": 480637,
+  "hash": "sha256:a9f9fa226d62b956acc7f89795c6b7cec013fff2dc00eff458448ef330eff479",
   "hosts": [],
   "userHosts": true,
   "permissions": [
@@ -27,7 +27,7 @@
     "playback",
     "toast"
   ],
-  "kit": "3d13aae6756a5169c6080ae34a323dbefda8236a",
+  "kit": "1dabb1712a1663c0cf2039bf0001b7768c6753b3",
   "name": "Jellyfin Client",
   "names": {
     "en": "Jellyfin Client",
