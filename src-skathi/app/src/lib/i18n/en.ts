@@ -1883,6 +1883,7 @@ export const en = {
   'plugin.fail_bad_address': 'The link does not contain a valid address.',
   'plugin.fail_no_hash': 'The link carries no checksum of the plugin, so it cannot be checked.',
   'plugin.fail_mismatch': 'The downloaded file is not the one that was promised, so it was not installed.',
+  'plugin.fail_bad_package': 'The file in the latest release is not a plugin this player can read, so it was not installed.',
   'plugin.fail_no_release': 'The GitHub repository {repository} has no release with a plugin in it, or it is not there.',
   'plugin.fail_many_packages': 'The latest release of {repository} has several plugins, and the link does not say which one to install.',
   'plugin.fail_busy': 'Another plugin is being downloaded. Try again when it is done.',

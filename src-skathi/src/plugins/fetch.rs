@@ -390,12 +390,13 @@ async fn fetch_now(store: &Store, ask: Ask) -> Result<Fetched, String> {
         }
     }
     let package = Package::read_zip(&bytes).map_err(|e| match &promise {
-        // A release's own file, whole: what is wrong with it is said as for a file the viewer picked.
-        Promise::File(_) => e,
+        // A release's own file, whole. Why it is refused is its author's to read, in the log: a manifest's
+        // words are not put before a viewer a link brought here.
+        Promise::File(_) => Failure::new(Kind::BadPackage, format!("the release's file is not a plugin package this player reads: {e}")),
         // Bytes that are not a package (a web page answered in its place) cannot be the files promised.
         Promise::Package(_) => {
             let kind = if catalog_id.is_some() { Kind::CatalogMismatch } else { Kind::Mismatch };
-            Failure::new(kind, format!("the file is not the one promised: it is not a plugin package ({e})")).into()
+            Failure::new(kind, format!("the file is not the one promised: it is not a plugin package ({e})"))
         }
     })?;
     let hash = package.hash();
@@ -483,7 +484,11 @@ async fn download(ask: &Ask) -> Result<Download, Failure> {
         }
     };
     let address = Url::parse(&url).map_err(|e| Failure::new(Kind::BadAddress, format!("not an address: {e}")))?;
-    let bytes = get(&address, size.unwrap_or(MAX_PACKAGE).min(MAX_PACKAGE)).await.map_err(|f| beyond_listed(f, size.filter(|_| catalog_id.is_some())))?;
+    let cap = size.unwrap_or(MAX_PACKAGE).min(MAX_PACKAGE);
+    let bytes = match &promise {
+        Promise::File(_) => get_within(&address, cap, github::on_github).await.map_err(|f| beyond_listed(f, size, Kind::Mismatch))?,
+        Promise::Package(_) => get(&address, cap).await.map_err(|f| beyond_listed(f, size, Kind::CatalogMismatch))?,
+    };
     Ok(Download { url, promise, size, catalog_id, bytes })
 }
 
@@ -492,11 +497,11 @@ fn same_release(entry: &index::Entry, shown: &Shown) -> bool {
     entry.hash == shown.hash && entry.package == shown.package
 }
 
-/// A download cut off at the size the signed index lists, below the most a package may be, is a file
+/// A download cut off at the size the signed index or the release lists, below the most a package may be, is a file
 /// other than the listed one, not one too large for a plugin.
-fn beyond_listed(failure: Failure, listed: Option<u64>) -> Failure {
+fn beyond_listed(failure: Failure, listed: Option<u64>, other: Kind) -> Failure {
     if matches!(failure.kind, Kind::TooLarge { .. }) && listed.is_some_and(|size| size < MAX_PACKAGE) {
-        failure.with_kind(Kind::CatalogMismatch)
+        failure.with_kind(other)
     } else {
         failure
     }
@@ -792,6 +797,7 @@ mod tests {
     #[test]
     fn a_file_longer_than_the_index_lists_is_not_the_listed_one() {
         let large = || Failure::new(Kind::TooLarge { host: "plugins.example.com".into(), mib: 1 }, "x");
+        let beyond_listed = |f, listed| beyond_listed(f, listed, Kind::CatalogMismatch);
         assert_eq!(beyond_listed(large(), Some(4096)).kind, Kind::CatalogMismatch);
         assert_eq!(beyond_listed(large(), Some(MAX_PACKAGE)).kind, large().kind, "at the most a package may be, it is too large");
         assert_eq!(beyond_listed(large(), None).kind, large().kind, "a link names no size");

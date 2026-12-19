@@ -1773,6 +1773,7 @@ export const zh = {
   'plugin.fail_bad_address': '该链接不包含有效的地址。',
   'plugin.fail_no_hash': '该链接未包含插件的校验值，因此无法验证。',
   'plugin.fail_mismatch': '下载的文件与承诺的不一致，因此未安装。',
+  'plugin.fail_bad_package': '最新发行版中的文件不是此播放器能读取的插件，因此未安装。',
   'plugin.fail_no_release': 'GitHub 仓库 {repository} 没有包含插件的发行版，或者该仓库不存在。',
   'plugin.fail_many_packages': '{repository} 的最新发行版包含多个插件，链接没有说明要安装哪一个。',
   'plugin.fail_busy': '正在下载另一个插件。请在完成后重试。',

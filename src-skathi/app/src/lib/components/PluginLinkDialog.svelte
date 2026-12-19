@@ -73,6 +73,8 @@
     color: var(--fg2);
     font-size: 13.5px;
     line-height: 1.45;
+    /* A repository's name may be a hundred letters without a place to break: its end tells two apart. */
+    overflow-wrap: anywhere;
   }
 
   .ask-body.ask-last {
