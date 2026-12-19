@@ -91,7 +91,7 @@ try {
     let now = 0
     performance.now = () => now
     let failed = false
-    await new Promise((done) => {
+    await new Promise((done, late) => {
       mountSun(canvas, {
         center: [cx / W, 1 - cy / H], radius: r / H,
         detail: 1.8, spin: 0, halo, turn, pace: 1, scale: 1, maxPixels: 4 * W * H,
@@ -99,7 +99,8 @@ try {
         /* Born at 0; every frame after the first is drawn at `at`. */
         onReady: () => { now = at * 1000; setTimeout(done, 700) },
       })
-      setTimeout(done, 30_000)
+      /* `data-kind` is set before the shaders are ready, so it proves nothing here. */
+      setTimeout(() => late(new Error('the star was not ready in 30 s')), 30_000)
     })
     const c = document.querySelector('canvas')
     return failed ? 'none' : `${c.dataset.kind}/${c.dataset.backend}/${c.dataset.level}`
