@@ -181,6 +181,9 @@
   /* 34px at a 960px window. */
   .castscreen-title {
     max-width: min(680px, calc(var(--win-w) - 80px));
+    /* Room for the letters that reach out of a line this tight, as `.audio-title` has (AudioScreen.svelte). */
+    padding: 0.1em 0;
+    margin: -0.1em 0;
     font-size: 34px;
     line-height: 1.15;
     font-weight: 600;
