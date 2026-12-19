@@ -569,6 +569,14 @@ export const ru: Translation = {
       needs: 'Нужен Frame Player\u00a02.',
       needsLink: 'Скачать',
       note: 'Плеер сначала покажет, что\u00a0плагину можно, и\u00a0установит его, только если вы\u00a0согласитесь.',
+      /* /plugins/<id>/install: the page that opens the player by itself. */
+      go: {
+        title: 'Установить «{name}»',
+        text: 'Браузер спросит, открыть ли Frame Player\u00a02. Потом плеер покажет, что\u00a0плагину можно, и\u00a0установит его, только если вы\u00a0согласитесь.',
+        open: 'Открыть Frame Player\u00a02',
+        none: 'Ещё нет Frame Player\u00a02?',
+        page: 'Подробнее о\u00a0плагине',
+      },
       stuck: {
         title: 'Ничего не\u00a0открылось?',
         text: 'Эта кнопка открывает Frame Player\u00a02. Если его\u00a0ещё нет на\u00a0этом компьютере, скачайте его\u00a0и\u00a0нажмите кнопку снова.',

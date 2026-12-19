@@ -1,0 +1,68 @@
+---
+/*
+  `/plugins/<id>/install`: the address of a listed plugin for a place that keeps
+  only `http(s)` links, a README on GitHub or a chat. It presses the button of
+  the plugin's page for the reader: on load it opens
+  `frameplayer2://plugin/install?catalog=<id>` (scripts/plugin-open.ts).
+
+  A page and not a redirect by the server: a browser cannot say whether the
+  player is installed, and a redirect to its scheme leaves nothing on screen
+  when it is not. So it stays, with the same link as a button, the download and
+  the way to the plugin's own page. Out of the index: that page is in it.
+*/
+import Page from '../layouts/Page.astro'
+import Icons from '../components/Icons.astro'
+import LangHint from '../components/LangHint.astro'
+import Mark from '../components/v2/Mark.astro'
+import Nav2 from '../components/v2/Nav2.astro'
+import Foot2 from '../components/v2/Foot2.astro'
+import CategoryGlyph from '../components/plugins/CategoryGlyph.astro'
+import { fill, useLocale } from '../i18n/index.ts'
+import { aboutOf, iconPath, installLink, nameOf, type Plugin } from '../plugins.ts'
+import { installStyle, tileStyle } from '../plugin-accent.ts'
+import '../styles/v2-frame.css'
+import '../styles/v2.css'
+import '../styles/plugins.css'
+
+interface Props {
+  plugin: Plugin
+}
+
+const p = Astro.props.plugin.data
+const { lang, s: site, href } = useLocale(Astro)
+const s = site.plugins
+const title = fill(s.one.go.title, { name: nameOf(p, lang).text })
+const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
+---
+
+<Page title={`${title} — ${s.title}`} description={aboutOf(p, lang).text} image={card} imageAlt={site.v2.meta.imageAlt} markdown={`${href(`/plugins/${p.id}/install`)}.md`} dark="#040407" icon="/v2/favicon.svg" noindex>
+  <Icons />
+  <Mark />
+  <div class="v2-night v2-page pc-page">
+    <Nav2 page="plugins" />
+    <LangHint />
+
+    <main id="top">
+      <div class="wrap pg">
+        <span class="pc-tile" style={tileStyle(p.accent)}><CategoryGlyph of={p.category} own={p.glyph} icon={iconPath(p)} /></span>
+        <h1>{title}</h1>
+        <p class="pg-text">{s.one.go.text}</p>
+        {/* Pressed before the script came: it then asks nothing more. */}
+        <a class="btn btn-primary btn-lg" href={installLink(p.id)} style={installStyle(p.accent)} data-open-player onclick="this.dataset.pressed = ''">{s.one.go.open}</a>
+        <p class="pg-fine">{s.one.go.none} <a href={`${href('/v2')}#download`}>{s.one.needsLink}</a></p>
+        <p class="pg-fine"><a href={href(`/plugins/${p.id}`)}>{s.one.go.page}</a></p>
+      </div>
+    </main>
+
+    <Foot2 page="plugins" />
+  </div>
+
+  <script>
+    import { initV2 } from '../scripts/v2/stage.ts'
+    import { initLang } from '../scripts/lang.ts'
+    import { initPluginOpen } from '../scripts/plugin-open.ts'
+    initLang()
+    initV2()
+    initPluginOpen()
+  </script>
+</Page>

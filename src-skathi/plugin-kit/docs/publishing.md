@@ -14,6 +14,8 @@ A viewer installs a package three ways:
   The link only asks: the player downloads nothing until the viewer agrees, then only over HTTPS, at most 16 MiB, from
   public addresses, and installs nothing whose files do not have that hash. The sheet says the plugin was not reviewed.
 - **The catalog**, at frameplayer.app/plugins, whose button is `frameplayer2://plugin/install?catalog=<id>`.
+  In your README link `https://frameplayer.app/plugins/<id>/install`, which opens the player by itself: GitHub, and most
+  places where people write, keep only `http(s)` links.
 
 Every way refuses a version lower than the one installed (the viewer removes the plugin to go back), a link refuses to
 replace a plugin running from a developer's folder, and every new plugin starts switched off (an update keeps the

@@ -10,6 +10,12 @@
 export const RESERVED_IDS = ['index', 'index.json', 'index.json.sig', 'avatars', 'icons', 'docs', 'docs.md'];
 
 /**
+ * Whether an id cannot have a page: one of those names, or one that ends as the page of another id does. The page
+ * of `shelf` is the file `shelf.html` with its twin `shelf.md`, and its install page stands in the folder `shelf/`.
+ */
+export const isReserved = (id) => RESERVED_IDS.includes(id) || /\.(html|md)$/.test(id);
+
+/**
  * The most bytes of index the player reads (`MAX_INDEX`, src-skathi/src/plugins/index.rs). A longer file is
  * refused whole, every entry with it, so the site does not build one; the tests hold the two to each other.
  */

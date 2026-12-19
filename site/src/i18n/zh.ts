@@ -563,6 +563,14 @@ export const zh: Translation = {
       needs: '需要 Frame Player 2。',
       needsLink: '下载',
       note: '播放器会先显示插件可以做什么，只有在你同意后才会安装。',
+      /* /plugins/<id>/install: the page that opens the player by itself. */
+      go: {
+        title: '安装 {name}',
+        text: '浏览器会询问是否打开 Frame Player 2。随后播放器会显示插件可以做什么，只有在你同意后才会安装。',
+        open: '打开 Frame Player 2',
+        none: '还没有 Frame Player 2？',
+        page: '插件详情',
+      },
       stuck: {
         title: '什么都没有打开？',
         text: '这个按钮会打开 Frame Player 2。如果这台电脑上还没有安装，请先下载，然后再按一次按钮。',

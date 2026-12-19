@@ -16,7 +16,7 @@ import { PICTURES, png } from '../../src-skathi/plugin-kit/test/png.mjs';
 import { SEQUENCE_FLOOR, cardOf, commentFor, entryChange, entryProblems, indexOf, manifestProblems, pictureProblems, readPackage, revisionsOf, schemaProblems, sequenceOf } from './catalog.mjs';
 import { afterEdit } from './approval.mjs';
 import * as icons from './icon.mjs';
-import { MAX_INDEX_BYTES } from './index-file.mjs';
+import { isReserved, MAX_INDEX_BYTES } from './index-file.mjs';
 import { approvalOfText, changedIn, compareVersions, hasDependencies, issueFields, issueNames, listingOf, run, writePicture } from './check.mjs';
 
 const manifest = { id: 'org.example.shelf', name: 'Shelf', version: '1.2.0', api: 1, author: 'Example Author', description: 'Films from a server at home.', hosts: ['api.example.com'], permissions: [{ name: 'net' }, { name: 'storage' }] };
@@ -634,4 +634,9 @@ test("the index's sequence is its revision's place on the branch, not its time a
   assert.equal(revisionsOf(() => { throw new Error('no git'); }), null);
   assert.equal(sequenceOf(null, { ci: false, now }), now / 1000);
   for (const told of [null, '', '0', 'fatal: not a git repository']) assert.throws(() => sequenceOf(told, { ci: true, now }), /place on its branch/);
+});
+
+test('an id that the site could not give a page to is reserved', () => {
+  for (const id of ['index', 'docs', 'docs.md', 'org.example.html', 'org.example.md']) assert.equal(isReserved(id), true, id);
+  for (const id of ['org.example.shelf', 'html', 'md.example', 'org.example-md']) assert.equal(isReserved(id), false, id);
 });

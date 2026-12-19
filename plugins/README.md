@@ -160,7 +160,9 @@ document, and it will never be used for a dispute about content.
 
 ## What a catalog link shows
 
-**Install in Frame Player** opens `frameplayer2://plugin/install?catalog=<id>`. The player's first
+**Install in Frame Player** opens `frameplayer2://plugin/install?catalog=<id>`. For a README, a forum or
+a chat, which keep only `http(s)` links, `https://frameplayer.app/plugins/<id>/install` is a page that
+opens the same link by itself. The player's first
 question already shows the plugin's card — its name, description, author with a picture, icon or glyph,
 accent, category, version, the servers it reaches and those the player may load from — and all of it comes from the signed index: the words
 are the package's own (the check holds the entry to them), and the author's picture is the repository

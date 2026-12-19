@@ -40,6 +40,20 @@ export async function catalogMarkdown(lang: Locale, site: URL): Promise<Response
   ])
 }
 
+/** The twin of `/plugins/<id>/install`. */
+export function installMarkdown(plugin: Plugin, lang: Locale, site: URL): Response {
+  const s = strings(lang).plugins.one
+  const p = plugin.data
+  const at = (path: string) => new URL(linkFor(lang, path), site).href
+  return reply([
+    `# ${fill(s.go.title, { name: nameOf(p, lang).text })}`,
+    aboutOf(p, lang).text,
+    `${s.go.open}: \`${installLink(p.id)}\`\n\n${s.go.none} ${s.needsLink}: ${at('/v2')}#download`,
+    s.note,
+    `[${s.go.page}](${at(`/plugins/${p.id}`)}.md)`,
+  ])
+}
+
 export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Response {
   const s = strings(lang).plugins
   const p = plugin.data

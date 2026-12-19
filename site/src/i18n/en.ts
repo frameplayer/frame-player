@@ -616,6 +616,14 @@ export const en = {
       needs: 'Needs Frame Player 2.',
       needsLink: 'Download',
       note: 'The player first shows what the plugin may do, and installs it only when you agree.',
+      /* /plugins/<id>/install: the page that opens the player by itself. */
+      go: {
+        title: 'Install {name}',
+        text: 'Your browser asks whether to open Frame Player 2. The player then shows what the plugin may do, and installs it only when you agree.',
+        open: 'Open Frame Player 2',
+        none: 'Do not have Frame Player 2 yet?',
+        page: 'More about the plugin',
+      },
       stuck: {
         title: 'Nothing opened?',
         text: 'This button opens Frame Player 2. If it is not on this computer yet, download it and press the button again.',
