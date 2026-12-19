@@ -44,6 +44,7 @@ import { FORGOTTEN_KEY, noteCleared, noteForgotten, parseForgotten, unnoteForgot
 import { forgetInPending } from './import-v1/pending';
 import { neighbours, type RecentItem } from './recents';
 import { creditsOf } from './skip-detect.svelte';
+import type { SeriesSkip } from './skip-rules';
 import { closingCreditsStart } from './closing-credits';
 import { isLocalFile, parseTorrentUrl, sourceId, torrentFolderKey } from './source';
 import { storedMode, type UpscaleMode, type UpscaleRecords, type UpscaleScope } from './upscale-plan';
@@ -148,6 +149,9 @@ type TrackEntry = {
   /// In the folder store only: the crop mode chosen anywhere in this playlist
   /// ('none' included, so turning it off on one episode turns it off for all).
   cropMode?: string;
+  /// In the folder store only: openings skipped by hand, and whether to always skip them, by the title of the
+  /// series (`skip-notice.svelte.ts`): a folder may hold more than one.
+  openings?: Record<string, SeriesSkip>;
   /// Brightness, contrast, saturation, gamma and hue (picture-adjust.svelte.ts). In
   /// the file store when it applies to one file, in the folder store when it
   /// applies to the playlist.
@@ -644,6 +648,24 @@ export function cropModeFor(path: string): string | null {
   if (refuses(path)) return null;
   const key = folderScopeKey(path);
   return key ? (entriesLoad(FOLDER_TRACKS_KEY)[key]?.cropMode ?? null) : null;
+}
+
+/// What is kept about a series' openings in this source's folder, torrent or plugin's group.
+export function seriesSkip(path: string, title: string): SeriesSkip | null {
+  if (refuses(path)) return null;
+  const key = folderScopeKey(path);
+  const kept = key && entriesLoad(FOLDER_TRACKS_KEY)[key]?.openings;
+  return (kept && Object.hasOwn(kept, title) && kept[title]) || null;
+}
+
+/// True when it was written: not for a source with no such scope, nor one nothing may be kept about.
+export function rememberSeriesSkip(path: string, title: string, value: SeriesSkip): boolean {
+  if (refuses(path)) return false;
+  const key = folderScopeKey(path);
+  if (!key) return false;
+  const map = entriesLoad(FOLDER_TRACKS_KEY);
+  map[key] = { ...map[key], openings: { ...map[key]?.openings, [title]: value }, ts: Date.now() };
+  return entriesSave(FOLDER_TRACKS_KEY, map, 200);
 }
 
 // ---- Picture adjustments ---------------------------------------------------

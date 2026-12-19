@@ -1,5 +1,6 @@
 <script lang="ts">
-  /// "Skip intro" / "skip credits" / "next episode".
+  /// "Skip intro" / "skip credits" / "next episode", and in the same place what is asked after a skip
+  /// (`skip-notice.svelte.ts`): whether to always do it in this series.
   ///
   /// Deliberately outside `.osc`: it has to stay up while the UI is idle, which
   /// is the entire point of it — and idle is precisely when it is wanted. That
@@ -14,6 +15,7 @@
   /// opening and a paused film freezes the countdown with nobody arranging it.
   import { t } from '$lib/i18n.svelte';
   import type { PlaylistEntry } from '$lib/playlist.svelte';
+  import type { SkipNotice } from '$lib/skip-notice.svelte';
 
   /// Which announcement chapter this is. The labels live here because nothing
   /// else names them; a `SkipKind` added without an entry is a type error at the
@@ -28,7 +30,7 @@
   } as const;
 
   /// The way out of a countdown, named after what it lets play. Only the kinds
-  /// that take themselves (`takesItself` in endscreen.svelte.ts) have one.
+  /// that take themselves (`waitFor` in skip-rules.ts) have one.
   const WATCH_LABEL: Partial<Record<keyof typeof SKIP_LABEL, 'skip.watch_intro' | 'skip.watch_recap' | 'skip.watch_credits'>> = {
     intro: 'skip.watch_intro',
     recap: 'skip.watch_recap',
@@ -44,7 +46,9 @@
       fade: number;
       /// Set on the last chapter, where the button leaves the file entirely.
       entry: PlaylistEntry | null;
-    };
+    } | null;
+    /// Shown while nothing is offered; `always` stands beside the offer it is about.
+    notice: SkipNotice | null;
     mini: boolean;
     /// A countdown that takes the offer by itself: whole seconds for the label,
     /// and the share left, which the fill grows against. Null without one.
@@ -52,29 +56,41 @@
     onskip: () => void;
     /// Stop the countdown and let it play.
     onwatch: () => void;
+    /// Always skip openings in this series, or no longer.
+    onalways: (on: boolean) => void;
   }
 
-  let { hint, mini, auto, onskip, onwatch }: Props = $props();
+  let { hint, notice, mini, auto, onskip, onwatch, onalways }: Props = $props();
+
+  const SKIPPED_LABEL = { intro: 'skip.done_intro', recap: 'skip.done_recap' } as const;
 
   /// On the last chapter the button leaves the file entirely, and saying
   /// "skip credits" for something that starts the next episode would be a lie
   /// about where the click leads.
-  const label = $derived(t(hint.entry ? 'skip.next_episode' : SKIP_LABEL[hint.kind]));
-  const watch = $derived(WATCH_LABEL[hint.kind]);
+  const label = $derived(hint ? t(hint.entry ? 'skip.next_episode' : SKIP_LABEL[hint.kind]) : '');
+  const watch = $derived(hint ? WATCH_LABEL[hint.kind] : undefined);
 </script>
 
+<!-- The second button of the row: the way out of what the player does by itself. -->
+{#snippet answer(text: string, act: () => void)}
+  <button
+    class="skipwatch"
+    onclick={(e) => {
+      e.stopPropagation();
+      act();
+    }}
+    ondblclick={(e) => e.stopPropagation()}
+  >
+    {text}
+  </button>
+{/snippet}
+
+{#if hint}
 <div class="skiprow afloat" class:mini style="opacity: {hint.fade}">
   {#if auto && watch}
-    <button
-      class="skipwatch"
-      onclick={(e) => {
-        e.stopPropagation();
-        onwatch();
-      }}
-      ondblclick={(e) => e.stopPropagation()}
-    >
-      {t(watch)}
-    </button>
+    {@render answer(t(watch), onwatch)}
+  {:else if notice?.says === 'always'}
+    {@render answer(t('skip.never_here'), () => onalways(false))}
   {/if}
   <!-- While it counts down the wash fills towards the moment it is taken,
        instead of draining with the time the offer stays up: the same bar,
@@ -100,6 +116,12 @@
   </svg>
   </button>
 </div>
+{:else if notice?.says === 'offer'}
+<div class="skiprow afloat" class:mini>
+  <span class="skipdone">{t(SKIPPED_LABEL[notice.kind])}</span>
+  {@render answer(t('skip.always_here'), () => onalways(true))}
+</div>
+{/if}
 
 <style>
   /* Sits where the track menus do (same right edge, just above the bar), and is
@@ -135,7 +157,8 @@
   }
 
   .skipbtn,
-  .skipwatch {
+  .skipwatch,
+  .skipdone {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -177,9 +200,21 @@
 
   /* The way out: the same plate without a fill, and quieter text, so the eye
      goes to what will happen and the hand finds how to stop it. */
-  .skipwatch {
+  .skipwatch,
+  .skipdone {
     background-image: none;
     color: var(--fg2);
+  }
+
+  /* What is said, not what can be pressed; beside its answer, which is. */
+  .skipdone {
+    cursor: default;
+    white-space: nowrap;
+  }
+
+  .skipdone + .skipwatch {
+    color: var(--fg);
+    white-space: nowrap;
   }
 
   .skipwatch:hover {
@@ -221,7 +256,8 @@
   }
 
   .mini .skipbtn,
-  .mini .skipwatch {
+  .mini .skipwatch,
+  .mini .skipdone {
     gap: 8px;
     padding: 9px 16px;
     font-size: 13px;

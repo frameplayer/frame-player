@@ -223,6 +223,18 @@ impl CatalogModule {
         job(id, async move { Ok(tokio::task::spawn_blocking(move || crate::covers::read_nfo(&path)).await.ok().flatten()) });
     }
 
+    /// The open databases of openings and credits, checked when that is due (`skip_times.rs`): whether a
+    /// copy here changed. Names no film to anybody. The page calls it only while the setting is on.
+    pub fn skip_times_refresh(&self, id: f64) {
+        job(id, crate::skip_times::refresh());
+    }
+
+    /// The opening, recap and credits of an episode or a film out of the copies on this machine:
+    /// `{kind, tmdb, imdb, season, episode, duration}` (`skip_times::Asked`). Sends nothing.
+    pub fn skip_times_find(&self, id: f64, asked: Value) {
+        job(id, async move { crate::skip_times::find(parse("asked", asked)?).await });
+    }
+
     /// The title of a web video from its site's own oEmbed endpoint (`oembed.rs`), for the watch
     /// history: a string, or null for a site not listed or no answer.
     pub fn oembed_title(&self, id: f64, url: String) {

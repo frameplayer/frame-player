@@ -98,6 +98,9 @@ export const en = {
   // Verbatim from the TMDB terms — see the note beside the Russian entry.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
+  // The attribution the databases' licence asks for, beside TMDB's.
+  'skip.databases_notice':
+    'Contains skip times from IntroDB (introdb.app) and AniSkip (aniskip.com), available under the ODbL 1.0.',
   'catalog.setting': 'Film and series catalog',
   'catalog.setting_hint':
     'The «Catalog» button on the start screen: descriptions and posters come from TMDB, releases from your own search server, if you set one below. Both learn what you are looking for — turn this off if that is unwelcome.',
@@ -238,6 +241,10 @@ export const en = {
   'skip.watch_intro': 'Watch intro',
   'skip.watch_recap': 'Watch recap',
   'skip.watch_credits': 'Watch credits',
+  'skip.done_intro': 'Intro skipped',
+  'skip.done_recap': 'Recap skipped',
+  'skip.always_here': 'Always in this series',
+  'skip.never_here': 'Don’t skip in this series',
 
   'end.next': 'Up next',
   'end.prev': 'Previous',
@@ -924,6 +931,7 @@ export const en = {
   'sec.preview': 'Preview',
   'sec.hotkeys': 'Keyboard shortcuts',
   'sec.queue': 'Queue',
+  'sec.skip': 'Skipping intros and credits',
   'sec.picture': 'Picture',
   'sec.decode': 'Decoding',
   'sec.online': 'Online video',
@@ -1324,13 +1332,23 @@ export const en = {
     'Opening one file queues the other videos in its folder, in name order.',
   'set.autoadvance': 'Auto-play the next file',
   'set.autoadvance_hint':
-    'At the end of a file the next one starts by itself after a few seconds. Credits found in an episode count down on their button and go on to the next one; it can be canceled.',
-  'set.autoskip_intro': 'Skip intros automatically',
-  'set.autoskip_intro_hint':
-    'The "Skip intro" button counts down a few seconds and skips the opening (and a recap) automatically. "Watch intro" or Esc lets it play.',
+    'At the end of a file the next one starts by itself after a few seconds, and it can be canceled. Credits found in an episode are skipped sooner, as set under “Credits”.',
+  'set.skip_intro': 'Intro and recap',
+  'set.skip_intro_hint': 'When the player skips them for you. While it counts down, “Watch intro” or Esc lets one play.',
+  'set.skip_credits': 'Credits',
+  'set.skip_credits_hint': 'When the player skips them for you: to a scene after them, if there is one, or to the next episode.',
+  'set.skip_credits_off': 'Manual only while “Auto-play the next file” is off.',
+  'set.skip_at_once': 'At once',
+  'set.skip_after': 'In {s} s',
+  'set.skip_button_only': 'Manual only',
+  'set.keep_first_intro': 'Keep the intro in the first episode',
+  'set.keep_first_intro_hint': 'The first episode of a season only gets the button.',
   'set.skip_over_network': 'Find openings and credits of plugin episodes over the network',
   'set.skip_over_network_hint':
     'While an episode from a plugin plays, a few minutes of its start and end, and of the next episode, are downloaded to find the opening and the credits by their music. Not on a metered connection.',
+  'set.skip_databases': 'Use intro and credits times marked by other viewers',
+  'set.skip_databases_hint':
+    'When nothing is found in the file itself, the “Skip” button uses the open IntroDB and AniSkip databases. They are downloaded whole and searched on this computer, so they never learn what you watch. Files need “Look up covers”; for an episode from a plugin, the plugin says which one it is. Times from AniSkip can skip an intro or a recap by themselves, if set to; the rest only show the button.',
   'set.history': 'Watch history',
   'set.history_hint': 'Playback position, the “Continue watching” list and thumbnails on disk.',
   'set.home_layout': 'Layout',

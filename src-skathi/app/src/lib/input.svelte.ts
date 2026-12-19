@@ -488,7 +488,7 @@ const WHEEL_AXIS_RESET_MS = 400;
 /// everywhere else — scrolling the queue was changing the volume. One list
 /// here rather than a stopPropagation on each surface, because that is a
 /// list nobody sees until the one surface missing from it is found by hand.
-const WHEEL_SURFACES = '.ctxmenu, .popmenu, .menu, .settings, .settings-backdrop, .roompanel, .overlay, .choose-pop, .pn';
+const WHEEL_SURFACES = '.skiprow, .ctxmenu, .popmenu, .menu, .settings, .settings-backdrop, .roompanel, .overlay, .choose-pop, .pn';
 
 /**
  * Fingers lifted off the trackpad, which macOS reports and Windows does not.

@@ -264,7 +264,8 @@ test("the icon's rule is the kit's, case by case", () => {
   for (const colour of ['#22B8C9', '#000000', '#1d1d23', '#ffffff', '#22b', 7]) assert.equal(icons.accentOf(colour), kitIcon.accentOf(colour));
   for (const colour of ['#22b8c9', '#000000', '#7a3cc8']) assert.equal(icons.contrast(colour, icons.SHEET), kitIcon.contrast(colour, kitIcon.SHEET));
   // In a manifest it is a PNG's data URL in standard, padded base64, and nothing near it.
-  const url = asData(png());
+  // A picture of 32768 bytes, whatever the runtime's deflate makes of the rest: not a multiple of three.
+  const url = asData(PICTURES.find(([what]) => what === '32 KiB to the byte')[1]);
   assert.ok(url.endsWith('='), 'the case below needs padding');
   for (const bad of ['icon.png', url.replace('png', 'svg+xml'), url.replace(/=+$/, ''), `${url}\n`, `${url.slice(0, 40)} ${url.slice(40)}`, 'data:image/png;base64,', null, 7]) assert.ok(icons.iconOf(bad).problem, String(bad).slice(0, 40));
 });

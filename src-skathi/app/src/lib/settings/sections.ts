@@ -156,8 +156,13 @@ export const ROWS: readonly RowDef[] = [
   ...card('playback', 'sec.queue', [
     ['set.queue', ['set.queue_hint']],
     ['set.autoadvance', ['set.autoadvance_hint']],
-    ['set.autoskip_intro', ['set.autoskip_intro_hint']],
+  ]),
+  ...card('playback', 'sec.skip', [
+    ['set.skip_intro', ['set.skip_intro_hint', 'set.skip_at_once', 'set.skip_button_only']],
+    ['set.keep_first_intro', ['set.keep_first_intro_hint']],
+    ['set.skip_credits', ['set.skip_credits_hint']],
     ['set.skip_over_network', ['set.skip_over_network_hint']],
+    ['set.skip_databases', ['set.skip_databases_hint']],
   ]),
 
   ...card('video', 'sec.picture', [

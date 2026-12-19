@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AUTO_SKIP_SECONDS, autoLeft, autoStep, travelStep, type Travel } from './auto-skip';
 
-const offer = { from: 3, start: 100, end: 190 };
+const seconds = AUTO_SKIP_SECONDS;
+const offer = { from: 3, start: 100, end: 190, seconds };
 
 /// Playback that began at the start of the file and has played to `pos`.
 const played = (pos: number): Travel => ({ landed: 0, last: pos });
@@ -37,7 +38,7 @@ describe('travelStep', () => {
 describe('autoStep', () => {
   it('starts when the film plays into the offer, and takes it after the countdown', () => {
     let s = autoStep(null, offer, 100.3, played(100.3));
-    expect(s).toEqual({ auto: { from: 3, start: 100.3, last: 100.3 }, fire: false });
+    expect(s).toEqual({ auto: { from: 3, start: 100.3, last: 100.3, seconds }, fire: false });
     for (let p = 101; p < 105; p += 0.5) {
       s = autoStep(s.auto, offer, p, played(p));
       expect(s.fire).toBe(false);
@@ -49,12 +50,12 @@ describe('autoStep', () => {
   it('starts whenever the offer appears, if the film played into it', () => {
     // Found by its sound twelve seconds in, a menu closed over it, a next
     // episode that arrived: the button comes late and still counts down.
-    expect(autoStep(null, offer, 112, played(112)).auto).toEqual({ from: 3, start: 112, last: 112 });
+    expect(autoStep(null, offer, 112, played(112)).auto).toEqual({ from: 3, start: 112, last: 112, seconds });
   });
 
   it('starts for a file that opens on its opening', () => {
-    const atStart = { from: 3, start: 0, end: 90 };
-    expect(autoStep(null, atStart, 6, { landed: 0.04, last: 6 }).auto).toEqual({ from: 3, start: 6, last: 6 });
+    const atStart = { from: 3, start: 0, end: 90, seconds };
+    expect(autoStep(null, atStart, 6, { landed: 0.04, last: 6 }).auto).toEqual({ from: 3, start: 6, last: 6, seconds });
   });
 
   it('does not start for a seek into the middle of the offer', () => {
@@ -75,36 +76,73 @@ describe('autoStep', () => {
   });
 
   it('stops when the offer goes away or is no longer to be taken', () => {
-    expect(autoStep({ from: 3, start: 100, last: 101.8 }, null, 102, played(102))).toEqual({ auto: null, fire: false });
+    expect(autoStep({ from: 3, start: 100, last: 101.8, seconds }, null, 102, played(102))).toEqual({ auto: null, fire: false });
   });
 
   it('restarts from a step back inside the offer', () => {
-    expect(autoStep({ from: 3, start: 104, last: 104.5 }, offer, 101, sought(101)).auto).toEqual({ from: 3, start: 101, last: 101 });
+    expect(autoStep({ from: 3, start: 104, last: 104.5, seconds }, offer, 101, sought(101)).auto).toEqual({ from: 3, start: 101, last: 101, seconds });
   });
 
   it('stops for a seek forward inside the offer instead of counting it', () => {
-    expect(autoStep({ from: 3, start: 100, last: 101 }, offer, 110, sought(110))).toEqual({ auto: null, fire: false, stopped: true, why: 'seek' });
+    expect(autoStep({ from: 3, start: 100, last: 101, seconds }, offer, 110, sought(110))).toEqual({ auto: null, fire: false, stopped: true, why: 'seek' });
   });
 
   it('counts a late report as playback, and takes the offer on it', () => {
     // Three seconds without a report, then one past the countdown's end.
-    expect(autoStep({ from: 3, start: 100, last: 102 }, offer, 105.4, played(105.4))).toEqual({ auto: null, fire: true });
+    expect(autoStep({ from: 3, start: 100, last: 102, seconds }, offer, 105.4, played(105.4))).toEqual({ auto: null, fire: true });
   });
 
   it('goes on through a restart of playback in place', () => {
     // A track switch refreshes the picture where it is: a landing, not a seek.
-    expect(autoStep({ from: 3, start: 100, last: 102 }, offer, 102.1, sought(102.1)).auto).toEqual({ from: 3, start: 100, last: 102.1 });
+    expect(autoStep({ from: 3, start: 100, last: 102, seconds }, offer, 102.1, sought(102.1)).auto).toEqual({ from: 3, start: 100, last: 102.1, seconds });
   });
 
   it('belongs to one offer: another one starts its own', () => {
-    expect(autoStep({ from: 2, start: 50, last: 50 }, offer, 100.5, played(100.5)).auto).toEqual({ from: 3, start: 100.5, last: 100.5 });
+    expect(autoStep({ from: 2, start: 50, last: 50, seconds }, offer, 100.5, played(100.5)).auto).toEqual({ from: 3, start: 100.5, last: 100.5, seconds });
+  });
+});
+
+describe('the length of the countdown', () => {
+  it('takes an offer of no seconds on the report that meets it', () => {
+    const atOnce = { ...offer, seconds: 0 };
+    expect(autoStep(null, atOnce, 100.2, played(100.2))).toEqual({ auto: null, fire: true, atOnce: true });
+    expect(autoStep(null, atOnce, 99.9, played(99.9)).fire).toBe(false);
+    // A viewer who went into it to watch keeps the button all the same.
+    expect(autoStep(null, atOnce, 130, sought(130))).toEqual({ auto: null, fire: false, why: 'sought' });
+  });
+
+  it('is the one the countdown began with', () => {
+    const began = autoStep(null, { ...offer, seconds: 15 }, 100, played(100)).auto;
+    expect(autoStep(began, offer, 106, played(106)).fire).toBe(false);
+    expect(autoStep(began, offer, 115, played(115)).fire).toBe(true);
+    expect(autoLeft(began!, 107.5)).toEqual({ share: 0.5, seconds: 8 });
+  });
+
+  it("is not carried from the file's own offer to a listed one in its place", () => {
+    const own = autoStep(null, offer, 100, played(100)).auto;
+    expect(autoStep(own, { ...offer, listed: true }, 104, played(104)).auto).toEqual({ from: 3, start: 104, last: 104, seconds, listed: { start: 100, end: 190 } });
+  });
+
+  it('starts again for a listed mark that a newer copy moved', () => {
+    const was = autoStep(null, { from: -2, start: 0, end: 90, seconds: 3, listed: true }, 0.3, played(0.3)).auto;
+    const moved = { from: -2, start: 3, end: 112, seconds: 3, listed: true };
+    expect(autoStep(was, moved, 3.3, played(3.3))).toMatchObject({ fire: false, auto: { start: 3.3 } });
+    expect(autoStep(was, { ...moved, start: 0.2, end: 90.1 }, 3.3, played(3.3)).fire).toBe(true);
+  });
+
+  it('at once is not for a viewer who landed on the offer, unless a skip put playback there', () => {
+    const atOnce = { ...offer, seconds: 0 };
+    expect(autoStep(null, atOnce, 101, sought(101)).why).toBe('sought');
+    expect(autoStep(null, atOnce, 101, { ...sought(100), carried: true }).fire).toBe(true);
+    // A file that opens on its opening was not brought there by anybody.
+    expect(autoStep(null, { ...atOnce, start: 0 }, 0.5, sought(0.5)).fire).toBe(true);
   });
 });
 
 describe('autoLeft', () => {
   it('counts down in shares and whole seconds, never below one second', () => {
-    expect(autoLeft({ from: 3, start: 100, last: 100 }, 100)).toEqual({ share: 1, seconds: 5 });
-    expect(autoLeft({ from: 3, start: 100, last: 100 }, 102.5)).toEqual({ share: 0.5, seconds: 3 });
-    expect(autoLeft({ from: 3, start: 100, last: 100 }, 104.9).seconds).toBe(1);
+    expect(autoLeft({ from: 3, start: 100, last: 100, seconds }, 100)).toEqual({ share: 1, seconds: 5 });
+    expect(autoLeft({ from: 3, start: 100, last: 100, seconds }, 102.5)).toEqual({ share: 0.5, seconds: 3 });
+    expect(autoLeft({ from: 3, start: 100, last: 100, seconds }, 104.9).seconds).toBe(1);
   });
 });

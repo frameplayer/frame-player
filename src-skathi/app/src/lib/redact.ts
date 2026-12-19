@@ -54,6 +54,7 @@ const KNOWN_HOSTS = [
   'themoviedb.org',
   'tmdb.org',
   'gstatic.com',
+  'introdb.app',
 ];
 /// …and of those, the ones whose paths are ours too (a release, an endpoint).
 const KNOWN_PATHS = ['frameplayer.app', 'github.com'];

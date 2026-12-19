@@ -112,6 +112,8 @@ export interface CoverDetails extends CoverItem {
   episode_runtime: number | null;
   season: number | null;
   episodes: CoverEpisode[] | null;
+  /** The title's id at IMDb; null when TMDB knows none. */
+  imdb?: string | null;
 }
 
 /** The gate, as the page combines it: the switch on, the catalog on and not suppressed. */
@@ -134,6 +136,36 @@ export function coverDetails(arg: {
 /** The TMDB id a `.nfo` beside a local file names; null for none (and on a host without the module). */
 export function coverNfo(arg: { path: string }): Promise<{ kind: 'movie' | 'tv'; id: number } | null> {
   return job('catalog.coverNfo', (m, n) => m.coverNfo(n, arg.path));
+}
+
+// ---- Openings and credits marked by other people (skip_times.rs) -------------
+
+/** One stretch, in seconds of the file, and the database that marked it. */
+interface SkipMark {
+  start: number;
+  end: number;
+  by: 'introdb' | 'aniskip';
+}
+
+/** Check the open databases when that is due (the host counts the hours): whether a copy here changed. */
+export function skipTimesRefresh(): Promise<boolean> {
+  return job('skipTimes.refresh', (m, n) => m.skipTimesRefresh(n), false);
+}
+/** What they mark for an episode or a film, out of the copies on this machine: nothing is sent. */
+export function skipTimesFind(arg: {
+  kind: 'movie' | 'tv';
+  /** With an anime's entry named, `episode` is counted in that entry and the rest is not read. */
+  mal?: number;
+  anilist?: number;
+  anidb?: number;
+  tmdb?: number;
+  imdb?: string | null;
+  /** Null for an episode numbered through its series. */
+  season: number | null;
+  episode: number | null;
+  duration: number;
+}): Promise<{ intro: SkipMark | null; recap: SkipMark | null; credits: SkipMark | null } | null> {
+  return job('skipTimes.find', (m, n) => m.skipTimesFind(n, arg));
 }
 
 /** What the release search is asked. */

@@ -36,6 +36,8 @@ export interface CoverEntry {
   year?: number | null;
   poster?: string | null;
   backdrop?: string | null;
+  /// The title's IMDb id, null when it has none; absent in an entry kept before it was asked for.
+  imdb?: string | null;
   /// The series of an episode numbered through it: its poster, no season.
   posterOnly?: boolean;
   /// Certain: an id the release, a `.nfo` or a subtitle hash named, or the viewer's own choice.
@@ -149,7 +151,7 @@ export function dropOldContent(now = Date.now()): void {
     if (e.title === undefined || now - e.ts < KEPT_MAX) continue;
     writeCover(scope, (old) => {
       if (!old) return null;
-      const { title: _t, year: _y, poster: _p, backdrop: _b, seasons: _s, ...kept } = old;
+      const { title: _t, year: _y, poster: _p, backdrop: _b, seasons: _s, imdb: _i, ...kept } = old;
       return kept;
     });
   }

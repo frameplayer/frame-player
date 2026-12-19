@@ -466,3 +466,44 @@ describe('what the viewer says', () => {
     expect(readCovers()[scope]?.id).toBe(80);
   });
 });
+
+describe('the IMDb id of a title', () => {
+  const item = film(90);
+  const path = item.path;
+  const kept = (extra: object) => {
+    const scope = covers.subjectOfItem(item).scope;
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [scope]: { ts: Date.now(), state: 'match', kind: 'movie', id: 90, title: 'Dune', ...extra } }));
+    return scope;
+  };
+
+  it('is asked for once by the title\'s id, and kept with the cover', async () => {
+    const scope = kept({});
+    details.mockResolvedValue({ ...detailed(90), imdb: 'tt90' });
+    const first = covers.imdbOf(path, item.dur);
+    await settle();
+    expect(await first).toBe('tt90');
+    expect(readCovers()[scope].imdb).toBe('tt90');
+    expect(await covers.imdbOf(path, item.dur)).toBe('tt90');
+    expect(details).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not asked for a private file, nor for a title only offered as a question', async () => {
+    kept({ state: 'ask' });
+    expect(await covers.imdbOf(path, item.dur)).toBeNull();
+    expect(covers.titleOfFile(path, item.dur)).toBeNull();
+    kept({});
+    h.isPrivate = () => true;
+    expect(await covers.imdbOf(path, item.dur)).toBeNull();
+    expect(covers.titleOfFile(path, item.dur)).toBeNull();
+    expect(details).not.toHaveBeenCalled();
+  });
+
+  it('is not kept when there was no answer', async () => {
+    const scope = kept({});
+    details.mockRejectedValue(new Error('offline'));
+    const asked = covers.imdbOf(path, item.dur);
+    await settle();
+    expect(await asked).toBeNull();
+    expect('imdb' in readCovers()[scope]).toBe(false);
+  });
+});

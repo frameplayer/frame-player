@@ -150,10 +150,12 @@ pub struct CoverDetails {
     /// The season asked for, and its episodes; None when none was asked or TMDB has no such season.
     pub season: Option<i32>,
     pub episodes: Option<Vec<CoverEpisode>>,
+    /// The title's id at IMDb, which the open databases of openings are filed by (`skip_times.rs`).
+    pub imdb: Option<String>,
 }
 
-/// A title's details: a film's runtime, or a series' episode length and one season's episodes —
-/// in the same request (`append_to_response=season/N`, which the proxy passes on).
+/// A title's details: a film's runtime, or a series' episode length, one season's episodes and its IMDb
+/// id — in the same request (`append_to_response`, which the proxy passes on).
 pub async fn details(proxy: String, source: String, kind: String, id: i64, season: Option<i32>, locale: String) -> Result<CoverDetails, String> {
     if let Some(why) = refusal(&source) {
         return Err(why.into());
@@ -161,8 +163,9 @@ pub async fn details(proxy: String, source: String, kind: String, id: i64, seaso
     let kind = checked_kind(&kind)?;
     let season = season.filter(|n| kind == "tv" && *n >= 0);
     let mut params = vec![("language", tmdb_lang(&locale).to_string())];
-    if let Some(n) = season {
-        params.push(("append_to_response", format!("season/{n}")));
+    // A film's own answer carries its IMDb id; a series' has to be asked for.
+    if kind == "tv" {
+        params.push(("append_to_response", season.map_or("external_ids".into(), |n| format!("season/{n},external_ids"))));
     }
     let body = tmdb_get(&proxy, &format!("/{kind}/{id}"), &params).await?;
     read_details(&body, kind, season)
@@ -189,6 +192,12 @@ fn read_details(body: &serde_json::Value, kind: &str, season: Option<i32>) -> Re
         episode_runtime: minutes(body.get("episode_run_time").and_then(|r| r.as_array()).and_then(|r| r.first())),
         season: episodes.as_ref().and(season),
         episodes,
+        imdb: body
+            .get("imdb_id")
+            .or_else(|| body.get("external_ids").and_then(|x| x.get("imdb_id")))
+            .and_then(|v| v.as_str())
+            .filter(|id| id.starts_with("tt"))
+            .map(str::to_string),
     })
 }
 
@@ -367,7 +376,11 @@ mod tests {
         let d = read_details(&film, "movie", None).unwrap();
         assert_eq!(d.runtime, Some(169));
         assert!(d.episodes.is_none());
+        assert_eq!(d.imdb, None);
+        let film = serde_json::json!({ "id": 157336, "title": "Interstellar", "imdb_id": "tt0816692" });
+        assert_eq!(read_details(&film, "movie", None).unwrap().imdb.as_deref(), Some("tt0816692"));
         let show = serde_json::json!({
+            "external_ids": { "imdb_id": "tt0000001" },
             "id": 1, "name": "Show", "original_name": "Show", "first_air_date": "2019-01-01", "episode_run_time": [44],
             "season/2": { "episodes": [
                 { "episode_number": 1, "name": "One", "air_date": "2020-01-01", "runtime": 45 },
@@ -377,6 +390,7 @@ mod tests {
         let d = read_details(&show, "tv", Some(2)).unwrap();
         assert_eq!(d.episode_runtime, Some(44));
         assert_eq!(d.season, Some(2));
+        assert_eq!(d.imdb.as_deref(), Some("tt0000001"));
         let eps = d.episodes.unwrap();
         assert_eq!(eps.len(), 2);
         assert_eq!(eps[1], CoverEpisode { number: 2, name: "Two".into(), air_date: None, runtime: None });

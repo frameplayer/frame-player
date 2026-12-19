@@ -522,12 +522,13 @@ async function dressed(id: string, request: OpenRequest, still: () => void): Pro
 }
 
 /** The parts of a film's record that its plugin's answer says as they are. */
-const saidOf = (request: OpenRequest): Pick<PluginSource, 'title' | 'audio' | 'subtitle' | 'chapters' | 'skip'> => ({
+const saidOf = (request: OpenRequest): Pick<PluginSource, 'title' | 'audio' | 'subtitle' | 'chapters' | 'skip' | 'ids'> => ({
   title: request.title,
   audio: request.audio,
   subtitle: request.subtitle,
   ...(request.chapters.length ? { chapters: request.chapters } : {}),
   ...(request.skip.intro || request.skip.credits ? { skip: request.skip } : {}),
+  ...(request.ids ? { ids: request.ids } : {}),
 });
 
 /**

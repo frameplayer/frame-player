@@ -220,18 +220,29 @@ the episode playing. Only an episode already complete on the disk is compared.
 Open: Chromaprint inside the bundled FFmpeg or a library of our own, and its
 licence against what the notices already carry.
 
-### 47. Skip times from TheIntroDB and AniSkip
+### 47. Skip times from open databases (done in version 2, 2026-12-19)
 
-Community databases of intro, recap, credits and preview times: TheIntroDB for
-series and films by TMDB id (what Infuse reads), AniSkip for anime openings and
-endings. Nearly free to run, and the only way to cover a film's credits without
-analysis. The cost is privacy: the request tells an outside service what is being
-watched, at the moment it is watched. So it is a setting, off by default, asked
-only for a file the catalog (item 33) already identified, never for one under a
-private root, and through the same proxy discipline as the catalog. A new kind of
-request leaving the machine, so it is a new enforcement point in
-[rules/sources-and-privacy](rules/sources-and-privacy.md) before it is code.
-Behind item 46: local detection first, the database where it has nothing.
+Community databases of intro, recap and credits times, behind item 46: the
+player's own search first, a database where it has nothing (a lone episode, an
+ending heard once, a recap). Version 2 uses **IntroDB** (series and films by
+IMDb id) and **AniSkip** (anime, by MyAnimeList id), both ODbL and both
+published whole. That settled the cost this item was held back for: the player
+downloads the databases and searches its own copies, so neither of them is
+told what is being watched. Checked at launch and when a file opens, at most every four
+hours (half an hour after a failed check); IntroDB publishes daily and AniSkip weekly, so asking more often finds
+nothing newer. A button; only an opening of AniSkip's may count down, where the viewer set openings to be skipped. The rules are in
+[rules/mpv-playback](rules/mpv-playback.md) and
+[rules/sources-and-privacy](rules/sources-and-privacy.md).
+
+**TheIntroDB**, which this item first named, is not used: its terms (of
+2026-09-20) offer no download, forbid keeping the answers beyond a session and
+putting a proxy between, and allow only non-commercial use. What is left is a
+request per episode from the viewer's own address. It had the most marks of the
+three for recent series, so it is worth asking its authors for permission.
+
+A plugin says which title its film is (`Film.ids`, MyAnimeList's number for most
+anime services), since the player never sends a plugin's film anywhere to ask.
+
 ### 48. A slow torrent member is not sent where they have nothing
 
 In a room, a member whose torrent downloads slower than the room plays is
