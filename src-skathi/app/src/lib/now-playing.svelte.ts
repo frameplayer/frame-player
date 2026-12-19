@@ -42,6 +42,9 @@ import { isNetworkSource, player } from './player.svelte';
 /// it is reported again. Wide enough that the clock drift of a long film never
 /// trips it; a seek of any size does.
 const DRIFT_S = 1.5;
+/// The same on pause, where nothing is extrapolated and no clock drifts: the last small steps of a
+/// slow drag are the place the film stays at.
+const PAUSED_DRIFT_S = 0.1;
 
 /// The last report, with the clock it was made on, for the extrapolation.
 let sent: (NowPlaying & { at: number }) | null = null;
@@ -155,7 +158,7 @@ export function initNowPlaying() {
         last.artist === info.artist &&
         last.album === info.album &&
         last.artwork === info.artwork;
-      if (same && Math.abs(info.position - expected) < DRIFT_S) return;
+      if (same && Math.abs(info.position - expected) < (paused ? PAUSED_DRIFT_S : DRIFT_S)) return;
     }
     report(info);
   });
