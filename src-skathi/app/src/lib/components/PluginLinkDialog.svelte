@@ -77,6 +77,10 @@
     overflow-wrap: anywhere;
   }
 
+  .note {
+    margin-bottom: 12px;
+  }
+
   .ask-body.ask-last {
     margin-bottom: 0;
     color: var(--fg3);
