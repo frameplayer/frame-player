@@ -1,7 +1,7 @@
 ---
-"frameplayer": minor
+"frameplayer": patch
 ---
 
-Media keys and the system's media controls on Windows
+Windows' media controls follow the player, not only its video engine
 
-Play/pause, next and previous from the keyboard or a headset now work, also while the player is in the background, and the player appears in Windows' own media controls with the title and the position. For music they show the artist, the album and the cover too. While a film plays on a television, the keys act on the television.
+The media keys, a headset's buttons and the media controls in Windows now do what the player's own buttons do: while a film plays on a television they act on the television, and next and previous are offered only where the playlist has somewhere to go. The controls show the title the player shows, and for music the artist, the album and the cover. A file from a folder excluded from the history is not named there while it is cast.

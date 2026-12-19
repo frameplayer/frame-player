@@ -38,10 +38,21 @@ export interface ListingParts {
   emit: (command: RemoteCommand) => void;
   /** A file's cover, empty for none. */
   readCover: (path: string) => Promise<ArrayBuffer>;
-  /** Runs `then` in a turn of its own. */
-  later: (then: () => void) => void;
+  /** Runs `then` in a turn of its own, `ms` from now at the soonest; what it returns takes that back. */
+  later: (then: () => void, ms: number) => () => void;
   /** Milliseconds. */
   now: () => number;
+}
+
+/**
+ * How far apart two writes are when only the position moved. A drag along the seekbar reports every step
+ * of it, and Skathi sends the whole listing again each time, the cover with it.
+ */
+const POSITION_MS = 500;
+
+/** Two reports that differ in nothing but where playback is. */
+function onlyMoved(a: NowPlaying, b: NowPlaying): boolean {
+  return (Object.keys(b) as (keyof NowPlaying)[]).every((k) => k === 'position' || a[k] === b[k]);
 }
 
 export class MediaListing {
@@ -51,7 +62,10 @@ export class MediaListing {
   #at = 0;
   /** The listing is up, or about to be: nothing is asked of the system before there is something to list. */
   #listed = false;
-  #queued = false;
+  /** The write on its way: when it is due, and how to take it back. */
+  #queued: { due: number; cancel: () => void } | null = null;
+  /** When the system was last written to. */
+  #wrote = -Infinity;
   /** The cover of `path`: an object URL, or null while it is read and for none. */
   #cover: { path: string; url: string | null } | null = null;
 
@@ -61,11 +75,12 @@ export class MediaListing {
 
   report(info: NowPlaying): void {
     if (!info.playing && !this.#listed) return;
+    const moved = this.#info !== null && onlyMoved(this.#info, info);
     this.#listed = info.playing;
     this.#info = info;
     this.#at = this.#parts.now();
     this.#takeCover(info.playing ? info.artwork : null);
-    this.#write();
+    this.#write(moved ? this.#wrote + POSITION_MS : this.#at);
   }
 
   #takeCover(path: string | null): void {
@@ -82,19 +97,22 @@ export class MediaListing {
         // Another file is reported by now, or none.
         if (this.#cover !== cover || !bytes.byteLength) return;
         cover.url = URL.createObjectURL(new Blob([bytes]));
-        this.#write();
+        this.#write(this.#parts.now());
       },
       () => {},
     );
   }
 
-  #write(): void {
-    if (this.#queued) return;
-    this.#queued = true;
-    this.#parts.later(() => {
-      this.#queued = false;
+  /** The last report goes out at `due`, or with a write that is due sooner. */
+  #write(due: number): void {
+    if (this.#queued && this.#queued.due <= due) return;
+    this.#queued?.cancel();
+    const cancel = this.#parts.later(() => {
+      this.#queued = null;
+      this.#wrote = this.#parts.now();
       if (this.#info) this.#apply(this.#info);
-    });
+    }, Math.max(0, due - this.#parts.now()));
+    this.#queued = { due, cancel };
   }
 
   #apply(info: NowPlaying): void {

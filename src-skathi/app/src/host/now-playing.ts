@@ -23,7 +23,10 @@ const listing =
     session,
     emit: (command) => remoteCommands.emit(command),
     readCover: (path) => coverArt({ path }),
-    later: (then) => void setTimeout(then, 0),
+    later: (then, ms) => {
+      const timer = setTimeout(then, ms);
+      return () => clearTimeout(timer);
+    },
     now: () => performance.now(),
   });
 

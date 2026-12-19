@@ -27,12 +27,17 @@ const nothing: NowPlaying = { ...film, playing: false, title: '', duration: 0, p
 
 let session: Session;
 let heard: RemoteCommand[];
-let turns: (() => void)[];
+let turns: { then: () => void; at: number }[];
 let clock: number;
 let covers: { path: string; answer: (bytes: ArrayBuffer) => void }[];
 let listing: MediaListing;
 
-const turn = () => turns.splice(0).forEach((t) => t());
+/// Everything due by now runs.
+const turn = () => {
+  const due = turns.filter((t) => t.at <= clock);
+  turns = turns.filter((t) => t.at > clock);
+  for (const t of due) t.then();
+};
 const settle = () => new Promise((done) => setTimeout(done, 0));
 
 beforeEach(() => {
@@ -50,7 +55,11 @@ beforeEach(() => {
     session: session as unknown as MediaSession,
     emit: (c) => heard.push(c),
     readCover: (path) => new Promise((answer) => covers.push({ path, answer })),
-    later: (then) => turns.push(then),
+    later: (then, ms) => {
+      const t = { then, at: clock + ms };
+      turns.push(t);
+      return () => void (turns = turns.filter((o) => o !== t));
+    },
     now: () => clock,
   });
 });
@@ -131,6 +140,44 @@ describe('the listing in the system media controls', () => {
     await settle();
     turn();
     expect(session.metadata).toMatchObject({ title: 'Frame Player', artist: '', album: '', artwork: [] });
+  });
+
+  it('writes a drag along the seekbar twice a second, and its end', () => {
+    const written: (number | undefined)[] = [];
+    const set = session.setPositionState.bind(session);
+    session.setPositionState = (state) => {
+      set(state);
+      written.push(state?.position);
+    };
+    const paused = { ...film, paused: true, rate: 0 };
+    listing.report(paused);
+    turn();
+    // The first step after a rest goes out at once.
+    clock = 1000;
+    for (let step = 0; step <= 30; step++) {
+      listing.report({ ...paused, position: 20 + step });
+      turn();
+      clock += 33;
+    }
+    clock += 500;
+    turn();
+    expect(written).toHaveLength(4);
+    expect(written[1]).toBe(20);
+    expect(written.at(-1)).toBe(50);
+  });
+
+  it('does not hold back a pause for a position that waits', () => {
+    listing.report(film);
+    turn();
+    clock = 100;
+    listing.report({ ...film, position: 50 });
+    turn();
+    expect(session.position?.position).toBe(10);
+    listing.report({ ...film, position: 50, paused: true, rate: 0 });
+    turn();
+    expect(session.playbackState).toBe('paused');
+    expect(session.position?.position).toBe(50);
+    expect(turns).toHaveLength(0);
   });
 
   it('is taken down with the file', () => {
