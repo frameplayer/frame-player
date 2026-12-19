@@ -34,7 +34,7 @@ mod icon;
 pub mod index;
 pub mod remote;
 mod disk;
-mod kept_on_disk;
+pub(crate) mod kept_on_disk;
 pub mod manifest;
 pub mod package;
 mod pin;
@@ -392,6 +392,8 @@ impl Store {
             std::fs::remove_dir_all(aside).map_err(|e| failed(e.to_string()))?;
         }
         disk::sweep(&self.data);
+        // The pictures kept for its pages, by the removed installation's vault: a later one under the id has another.
+        kept_on_disk::player().drop_vault(leaving.vault).map_err(|e| failed(e.to_string()))?;
         Ok(Some(Cleaning { leaving, partition }))
     }
 
@@ -1820,10 +1822,15 @@ mod tests {
         let vault = store.state().unwrap().plugins[id].vault;
         assert!(store.secret_set(id, "Bad Key", "x").is_err());
         assert!(store.secret_set(id, "long", &"x".repeat(MAX_SECRET + 1)).is_err());
+        let picture = kept_on_disk::player().keep_any(vault, "https://media.example.org/poster.png");
+        let another = kept_on_disk::player().keep_any(vault ^ 1, "https://media.example.org/poster.png");
 
         store.remove(id).unwrap();
         assert!(store.list().unwrap().is_empty());
         assert!(!store.data.join(id).exists());
+        assert!(!picture.parent().unwrap().exists(), "the pictures kept for its pages");
+        assert!(another.exists(), "another installation's");
+        let _ = std::fs::remove_dir_all(another.parent().unwrap());
         assert_eq!(crate::credentials::get(&secret_store(id, vault), "token").unwrap(), None);
         assert!(store.state().unwrap().plugins.is_empty());
         assert!(store.store_set(id, false, "a", "1".into()).is_err() && !store.data.join(id).exists());
