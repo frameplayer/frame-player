@@ -83,12 +83,18 @@ A film played this way stands in the viewer's history, and is played again from 
 bun run dev
 ```
 
-(`fp-plugin dev`) builds into `dist/plugin` at every change. In the player, switch on Settings → Plugins → **Developer
+(`fp-plugin dev`) builds into `dist/dev` at every change. In the player, switch on Settings → Plugins → **Developer
 mode**, once: the player then picks up every `bun run dev` on this computer, asks once whether to run the plugin from
 its folder, and loads each new build by itself. A section that is open is drawn again by the new code in the same
 place; what the plugin keeps (its stores, its secrets) stays. A plugin you switch off stays off until you switch it on.
 
-Without developer mode, Settings → Plugins → "Choose a folder…" and `dist/plugin` do the same once: that folder is
+What `bun run dev` builds is a copy of its own: its id is yours with `.dev` after it, and its name and its sections'
+titles end in "(Dev)". So it runs beside the released plugin you have installed, and each has its own settings, sign-in
+and permissions. `bun run build` and `fp-plugin pack` keep your id and name. `bun run dev --same-id` does too, and builds
+into `dist/plugin`: for a plugin the player already runs from that folder. The player refuses it while the released one is
+installed.
+
+Without developer mode, Settings → Plugins → "Choose a folder…" and `dist/dev` do the same once: that folder is
 read again when the plugin is next switched on or the player starts. Every command: [The command](command.md).
 
 Types, with `tsconfig.json` being `{ "extends": "@frameplayer/plugin/tsconfig.plugin.json", "include": ["src"] }`

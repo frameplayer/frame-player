@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import remapping from '@jridgewell/remapping';
 import * as esbuild from 'esbuild';
 import { compile, compileModule, parse } from 'svelte/compiler';
+import { devCopy } from './dev-copy.mjs';
 import { accentOf, iconPath, readIcon } from './icon.mjs';
 import { checkManifest, readLocales } from './manifest.mjs';
 import { checkSvelte, EXPLAINED, textKeys } from './check-svelte.mjs';
@@ -225,15 +226,17 @@ function readManifest(dir, dev) {
  * Builds the plugin in `dir`: `{ manifest, files, map, warnings, inputs }`, `files` being the package's, in
  * memory, and `inputs` the author's own that are in the script.
  * Throws a `BuildError` with everything that is wrong. `dev`: hosts that only a folder may name (`localhost`).
+ * `copy`: under an id and a name of its own (`dev-copy.mjs`).
  */
-export async function build(dir, { dev = false, minify = false } = {}) {
+export async function build(dir, { dev = false, minify = false, copy = false } = {}) {
   const asked = resolve(dir);
   // As esbuild names what it reads, whatever link the folder was reached through: `notices` looks beside those
   // names. The caller hears of its files by the way it came.
   dir = existsSync(asked) ? realpathSync(asked) : asked;
   const named = (file) => (file.startsWith(dir + sep) ? asked + file.slice(dir.length) : file);
-  const { manifest, locales, errors, warnings } = readManifest(dir, dev);
+  const { errors, warnings, ...read } = readManifest(dir, dev);
   if (errors.length) throw new BuildError(errors);
+  const { manifest, locales } = copy ? devCopy(read.manifest, read.locales) : read;
   const entry = entryOf(dir, manifest);
   if (entry.problems.length) throw new BuildError(entry.problems);
   const seen = { sources: [] };
@@ -277,7 +280,7 @@ export async function build(dir, { dev = false, minify = false } = {}) {
 
   const used = new Set(seen.sources.flatMap((s) => [...textKeys(s)]));
   for (const key of used) {
-    if (Object.keys(locales).length && !Object.hasOwn(locales.en ?? {}, key)) throw new BuildError([`t('${key}') is in the code and not in locales/en.json`]);
+    if (Object.keys(read.locales).length && !Object.hasOwn(read.locales.en ?? {}, key)) throw new BuildError([`t('${key}') is in the code and not in locales/en.json`]);
   }
   for (const [name, call] of [['storage', /\bstorage\s*\.\s*(get|set|remove|all)\b/], ['secrets', /\bsecrets\s*\.\s*(get|set|remove)\b/], ['player.open', /\bplayer\s*\.\s*(open|capabilities)\b/], ['toast', /\btoast\s*\(/], ['net', /\bfetch\s*\(/]]) {
     if (seen.sources.some((s) => call.test(s)) && !manifest.permissions.some((p) => p.name === name)) warnings.push(`the code seems to use "${name}", which plugin.json does not ask for`);
