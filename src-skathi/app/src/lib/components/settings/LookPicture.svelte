@@ -1,8 +1,8 @@
 <script lang="ts">
   /// The player in small, over the rows of Settings → Appearance: the one picture of the look, with every
-  /// choice of it in force. It shows the bar's material, width, density and transport, the seek preview, a
-  /// menu in the theme's material, the accent on a glyph that is on, the glyphs' style and the seekbar's
-  /// thickness. The choices under it are plain rows: a picture on each card was the same star a dozen times.
+  /// choice of it in force. It shows the bar's material, width, density and transport, the seek preview, the
+  /// accent on a glyph that is on, the glyphs' style and the seekbar's thickness; the theme is the sheet
+  /// around it, and the bar that follows it. The choices under it are plain rows: a picture on each card was the same star a dozen times.
   ///
   /// Where everything stands is `look-picture.ts`; here it is drawn at the width there is, and a change of
   /// look moves each part to its new place.
@@ -48,12 +48,6 @@
 <div class="lp" class:classic={look.bar === 'minimal'} style="height: {width ? px(PICTURE_H) : 'auto'}; font-size: {px(10.5)}; line-height: {px(14)}" bind:clientWidth={width} aria-hidden="true">
   {#if width}
     <img class="lp-film" src={LOOK_STILL} alt="" />
-
-    <div class="lp-menu" style="top: {px(12)}; right: {px(12)}; width: {px(128)}; padding: {px(5)}">
-      {#each [70, 60, 46, 54] as w, i (i)}
-        <div class="lp-item" class:on={i === 0} style="height: {px(19)}; padding: 0 {px(8)}"><span style="width: {w}%; height: {px(4)}"></span></div>
-      {/each}
-    </div>
 
     <div class="lp-shade" style="height: {px(96)}"></div>
     <div class="lp-panel" data-bar={material} style="{boxed(pic.panel)}; border-radius: {px(12)}"></div>
@@ -240,34 +234,6 @@
     opacity: 0.85;
   }
 
-  /* A menu, in the theme's own material. */
-  .lp-menu {
-    position: absolute;
-    border: 1px solid var(--plate-line);
-    border-radius: var(--r1);
-    background-color: var(--plate);
-    transition:
-      background-color 0.35s ease,
-      border-color 0.35s ease,
-      border-radius 0.35s ease;
-  }
-
-  .lp-item {
-    display: flex;
-    align-items: center;
-    border-radius: calc(var(--r1) - 4px);
-  }
-
-  .lp-item.on {
-    background: var(--fill-hi);
-  }
-
-  .lp-item span {
-    display: block;
-    border-radius: 99px;
-    background: rgba(255, 255, 255, 0.75);
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .lp .lp-panel,
     .lp .lp-part,
@@ -276,8 +242,7 @@
     .lp .lp-frame,
     .lp .lp-text,
     .lp-shade,
-    .lp-words,
-    .lp-menu {
+    .lp-words {
       transition: none;
     }
   }
