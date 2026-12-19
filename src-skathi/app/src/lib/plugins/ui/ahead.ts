@@ -3,8 +3,10 @@
  * every plugin, so that what is fetched for a page nobody may open never stands in the way of what is on screen.
  *
  * - A card wants its pictures while it is in sight (`want`), and no more when it leaves it, leaves the page or its
- *   list changes (the function `want` returns): what it wanted that was not begun is dropped, and what was begun
- *   in it stops with the element that fetches it.
+ *   list changes (the function `want` returns): what it wanted that was not begun is dropped.
+ * - What was begun goes on to its end in one place for all cards (`AheadPictures.svelte`), whatever became of the
+ *   card: the gate would finish a request whose element went anyway, holding one of its permits, so stopping it
+ *   here would only let more than `AT_ONCE` run at once. What it brings the gate keeps.
  * - `AT_ONCE` at a time, and only while no picture on screen is waited for (`busy`) and has not been for `QUIET` ms.
  * - Nothing is remembered once a picture has loaded or failed (`done`): the picture gate answers for what it keeps,
  *   and forgets it when it must.
@@ -21,8 +23,8 @@ export class Ahead {
   readonly #wants = new Map<object, readonly string[]>();
   /** Wanted and not begun, in the order they were first wanted. */
   #waiting: string[] = [];
-  /** Under way, and the card whose element fetches it. */
-  readonly running = new Map<string, object>();
+  /** Under way, in `AheadPictures.svelte`, until each has loaded or failed. */
+  readonly running = new Set<string>();
   /** Pictures on screen still loading. */
   #busy = 0;
   /** `QUIET` has passed since the last of them loaded. */
@@ -66,9 +68,18 @@ export class Ahead {
     } else this.#arm();
   }
 
-  /** A picture fetched ahead loaded or failed: its element goes, and nothing is kept of it here. */
+  /** A picture fetched ahead loaded or failed: its element goes, and nothing is kept of it here. Said once for each:
+   *  its element is the only one of that address. */
   done(address: string): void {
     if (!this.running.delete(address)) return;
+    this.changed();
+    this.#pump();
+  }
+
+  /** What was under way went with the page that drew it: nothing is waited for from it. */
+  stop(): void {
+    if (!this.running.size) return;
+    this.running.clear();
     this.changed();
     this.#pump();
   }
@@ -80,26 +91,16 @@ export class Ahead {
 
   #leave(card: object): void {
     if (!this.#wants.delete(card)) return;
-    let stopped = false;
-    for (const [address, by] of this.running) {
-      if (by !== card) continue;
-      this.running.delete(address);
-      stopped = true;
-      // Another card in sight still wants it: it waits again, first.
-      if (this.#owner(address)) this.#waiting.unshift(address);
-    }
     this.#forgetUnwanted();
-    if (stopped) this.changed();
-    this.#pump();
   }
 
-  #owner(address: string): object | undefined {
-    for (const [card, list] of this.#wants) if (list.includes(address)) return card;
-    return undefined;
+  #wanted(address: string): boolean {
+    for (const list of this.#wants.values()) if (list.includes(address)) return true;
+    return false;
   }
 
   #forgetUnwanted(): void {
-    this.#waiting = this.#waiting.filter((address) => this.#owner(address));
+    this.#waiting = this.#waiting.filter((address) => this.#wanted(address));
   }
 
   #arm(): void {
@@ -115,10 +116,7 @@ export class Ahead {
     if (!this.#quiet || this.#busy > 0) return;
     let begun = false;
     while (this.running.size < AT_ONCE && this.#waiting.length) {
-      const address = this.#waiting.shift() as string;
-      const card = this.#owner(address);
-      if (!card) continue;
-      this.running.set(address, card);
+      this.running.add(this.#waiting.shift() as string);
       begun = true;
     }
     if (begun) this.changed();

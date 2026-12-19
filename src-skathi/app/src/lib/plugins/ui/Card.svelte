@@ -2,7 +2,7 @@
   /// One `fp-card`: in a shelf or a grid a picture over two lines, in a list a row. It is given its size
   /// and says it to its caption in px (KNOWN-ISSUES 60).
   import { t } from '$lib/i18n.svelte';
-  import { ahead, fetchedIn } from './ahead.svelte';
+  import { ahead } from './ahead.svelte';
   import type { Cells } from './cards';
   import { Glyph } from './glyph';
   import MarkFace from './MarkFace.svelte';
@@ -53,7 +53,6 @@
   $effect(() => {
     if (sight && aheadOf) return ahead.want(me, aheadOf.split('\n'));
   });
-  const fetching = $derived(fetchedIn(me));
 </script>
 
 {#snippet bar()}
@@ -111,24 +110,9 @@
       onclick={() => surface.fire(node, 'play')}><Glyph name="play" size={21} /></button
     >
   {/if}
-  <!-- A picture of another page, fetched ahead: never drawn, and gone once it has loaded or failed. -->
-  {#each fetching as src (src)}
-    <img class="pcard-ahead" {src} alt="" aria-hidden="true" draggable="false" referrerpolicy="no-referrer" onload={() => ahead.done(src)} onerror={() => ahead.done(src)} />
-  {/each}
 </div>
 
 <style>
-  /* A picture fetched for another page: not drawn here. */
-  .pcard-ahead {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 1px;
-    height: 1px;
-    opacity: 0;
-    pointer-events: none;
-  }
-
   .pcard {
     position: absolute;
   }
