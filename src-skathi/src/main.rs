@@ -151,6 +151,9 @@ mod app;
 #[path = "windows/backdrop.rs"]
 mod backdrop;
 #[cfg(windows)]
+#[path = "windows/delta.rs"]
+mod delta;
+#[cfg(windows)]
 #[path = "windows/glass.rs"]
 mod glass;
 #[cfg(windows)]

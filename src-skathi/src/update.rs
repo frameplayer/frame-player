@@ -412,13 +412,28 @@ pub fn usable_plan(info: UpdateInfo, feed: &[VelopackAsset], installed: &str) ->
 
 /// An update manager for `feed`: verified over http(s), as it is from a local folder.
 pub fn manager(feed: &str) -> Result<UpdateManager, String> {
-    if feed.contains("://") {
-        let keys = trusted_keys()?;
-        UpdateManager::new(SignedHttpSource::new(feed, keys), None, None)
-    } else {
-        UpdateManager::new(FileSource::new(feed), None, None)
+    UpdateManager::new_boxed(source(feed)?, None, None).map_err(|e| e.to_string())
+}
+
+fn source(feed: &str) -> Result<Box<dyn UpdateSource>, String> {
+    Ok(if feed.contains("://") { Box::new(SignedHttpSource::new(feed, trusted_keys()?)) } else { Box::new(FileSource::new(feed)) })
+}
+
+/// The release of `info` into the packages folder: its deltas, or the full package when there are
+/// none or they fail.
+fn fetch_release(log: &dyn Fn(&str), feed: &str, info: &UpdateInfo, progress: Option<Sender<i16>>) -> Result<(), String> {
+    let um = manager(feed)?;
+    // Velopack starts its patcher in a way that turns the viewer's cursor busy (windows/delta.rs).
+    #[cfg(windows)]
+    if info.BaseRelease.is_some() && !info.DeltasToTarget.is_empty() {
+        let Err(e) = crate::delta::download(log, &*source(feed)?, info, progress.as_ref()) else { return Ok(()) };
+        log(&format!("the deltas failed: {e}; the full package instead"));
+        let full = UpdateInfo { BaseRelease: None, DeltasToTarget: Vec::new(), ..info.clone() };
+        return um.download_updates(&full, progress).map_err(|e| e.to_string());
     }
-    .map_err(|e| e.to_string())
+    #[cfg(not(windows))]
+    let _ = log;
+    um.download_updates(info, progress).map_err(|e| e.to_string())
 }
 
 /// This copy's feed (`FPUI_UPDATE_FEED`, else the built-in one when installed).
@@ -726,11 +741,10 @@ fn run_download(log: &dyn Fn(&str), info: UpdateInfo) -> Value {
     };
     let t = std::time::Instant::now();
     let result = (|| -> Result<(), String> {
-        let um = manager(&feed)?;
         if feed.contains("://") {
             // Progress comes from the source itself (SignedHttpSource); Velopack's own is in steps of
             // 5 %, says nothing while deltas download, and then jumps to 70.
-            return um.download_updates(&info, None).map_err(|e| e.to_string());
+            return fetch_release(log, &feed, &info, None);
         }
         // A folder feed (a test copy): FileSource reports only through Velopack's sender. Its
         // percent goes into the state as it comes, never backwards; the sender is dropped when the
@@ -745,7 +759,7 @@ fn run_download(log: &dyn Fn(&str), info: UpdateInfo) -> Value {
                 }
             }
         });
-        let r = um.download_updates(&info, Some(tx)).map_err(|e| e.to_string());
+        let r = fetch_release(log, &feed, &info, Some(tx));
         let _ = relay.join();
         r
     })();
