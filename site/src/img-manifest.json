@@ -709,6 +709,32 @@
       }
     }
   },
+  "v2-sun-phone": {
+    "w": 960,
+    "h": 540,
+    "widths": [
+      400,
+      640,
+      960
+    ],
+    "formats": {
+      "avif": {
+        "400": "/gen/v2-sun-phone-400.3d222e26.avif",
+        "640": "/gen/v2-sun-phone-640.710f4dcf.avif",
+        "960": "/gen/v2-sun-phone-960.9628d252.avif"
+      },
+      "webp": {
+        "400": "/gen/v2-sun-phone-400.7651d773.webp",
+        "640": "/gen/v2-sun-phone-640.d5939fee.webp",
+        "960": "/gen/v2-sun-phone-960.96e00cbc.webp"
+      },
+      "jpg": {
+        "400": "/gen/v2-sun-phone-400.079526d7.jpg",
+        "640": "/gen/v2-sun-phone-640.13bd369b.jpg",
+        "960": "/gen/v2-sun-phone-960.9f90513b.jpg"
+      }
+    }
+  },
   "v2-sun": {
     "w": 1265,
     "h": 712,

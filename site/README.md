@@ -478,6 +478,45 @@ one, and the start screen shows four **different** films.
 — the prompts, which slot wants what, and the finding about `--sref random`
 that decides whether the frames come back as photographs or as illustrations.
 
+## The sun on a phone
+
+A phone (`PHONE` in [`src/phone.ts`](src/phone.ts); a tablet keeps the star)
+does not run the shaders below: building them held a phone's browser for
+seconds on a first visit. [`film.ts`](src/scripts/v2/film.ts) draws pictures of
+the same star into the same canvases, so the lens and the seek preview work as
+they do over the star.
+
+- **The set-up demo and the footer** are one frame each
+  (`src/assets/sun/setup.avif`, `footer.avif`), placed by the star's own
+  framing: on a screen narrower than the frame its sides are cut and nothing
+  is scaled.
+- **The hero** is a frame (`v2-sun-phone`, the `phone` picture of its `<Frame>`)
+  and a film that starts on that frame (`film-av1.mp4` where the phone decodes
+  AV1 in hardware, else `film-h264.mp4`; about 160 KB each).
+
+**The page never waits for the film.** The opening runs on the frame, and on a
+plain gradient if the frame itself is late. The film is asked for once the page
+has loaded and the hero is within half a screen, is fetched whole at low
+priority, and fades in when it is ready and the opening is over. The frame
+stays if the film takes over ten seconds, the network is 2G, data saving or
+reduced motion is on, or the browser refuses to play a muted film (Low Power
+Mode).
+
+**The loop.** The star's motion repeats exactly every 4 seconds; the file is
+4.6 s long and its last 18 frames are its first 18 over again. Starting it
+again would show as a tick, since an encoded film's first frame is crisper
+than its last: 5 times the usual change between neighbouring frames. Two
+copies therefore take turns, one fading in over the other on the same
+movement, which brings it to 1.2.
+
+**Making it again.** The film is `star.slang` at quality step 0 in the hero's
+framing from second 25, with the eruptions off, no rotation, and every moving
+noise drawn as two copies one period apart, one handing over to the other.
+Rendered at 1920x1080, scaled to 768x432, 30 frames a second, one key frame:
+SVT-AV1 preset 2, crf 40, 10-bit, and x264 veryslow, crf 30. Both are tagged
+with the sRGB transfer, as with BT.709 Apple's decoder shows them lighter than
+the frame. The frames are the star's own still (second 25).
+
 ## The star on the version 2 page
 
 The hero, set-up demo and footer share a live sun. Its source is

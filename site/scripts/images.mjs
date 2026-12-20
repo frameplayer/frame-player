@@ -159,6 +159,8 @@ async function usage() {
       const name = tag.match(/\bname="([^"]+)"/)?.[1]
       const slot = tag.match(/\bslot="([^"]+)"/)?.[1]
       if (name && slot) add(name, slot)
+      const phone = tag.match(/\bphone="([^"]+)"/)?.[1]
+      if (phone && slot) add(phone, slot)
     }
   }
   return { used, SIZES }

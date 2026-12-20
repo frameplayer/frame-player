@@ -289,9 +289,9 @@ export function mountLiveLens(gp: HTMLElement, level?: () => number) {
   let ready = false
   const lens = createLens(canvas, () => { ready = true })
   if (!lens) return null
-  let amount = gp.dataset.mode === 'glass' ? 1 : 0, last = 0
+  let amount = gp.dataset.mode === 'glass' ? 1 : 0, last = 0, drawn = ''
   return {
-    frame(source: HTMLCanvasElement) {
+    frame(source: HTMLCanvasElement, fresh = true) {
       if (!ready) return
       const now = performance.now(), dt = last ? (now - last) / 1000 : 0
       last = now
@@ -302,6 +302,10 @@ export function mountLiveLens(gp: HTMLElement, level?: () => number) {
       if (amount <= 0 || !source.width) return
       const m = measure(canvas, plate && 'moving' in osc.dataset ? plate : osc, source)
       if (!m.src.width || !lens.place(m.box, Math.min(1.5, devicePixelRatio || 1))) return
+      /* The same picture under the same bar: what the canvas holds is right already. */
+      const key = [m.at.x, m.at.y, m.box.w, m.box.h, m.r, m.src.width, amount].join()
+      if (!fresh && key === drawn) return
+      drawn = key
       lens.draw(source, { at: m.at, size: { w: m.box.w, h: m.box.h, r: m.r }, k: [source.width / m.src.width, source.height / m.src.height], amount })
     },
   }

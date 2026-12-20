@@ -354,6 +354,11 @@
   opacity: clamp(0.05, var(--lit), 1);
   filter: brightness(calc(1 + var(--burst, 0)));
 }
+/* A phone on a slow network: the opening does not wait for the picture, and
+   lights this in its place (stage.ts). The same media as PHONE, phone.ts. */
+@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px) {
+  .v2-hero .v2-poster img { background: radial-gradient(circle at 50% 48%, #d8641f 0 31%, #a83d10 35.5%, rgba(143, 42, 16, 0.32) 37%, transparent 60%) #000; }
+}
 .v2-hero canvas[data-sun] { opacity: 0; transition: opacity 0.8s ease; }
 .v2-hero.is-live canvas[data-sun] { opacity: 1; }
 /* Once the live sun covers it, the still stops following the light. */

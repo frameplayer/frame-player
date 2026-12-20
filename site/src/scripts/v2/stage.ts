@@ -4,9 +4,30 @@
 */
 import { barMotion } from './bar-motion.ts'
 import { mountSun } from './star-mount.ts'
+import { mountPicture } from './film.ts'
+import { PHONE } from '../../phone.ts'
+import footerSun from '../../assets/sun/footer.avif?url'
+import setupSun from '../../assets/sun/setup.avif?url'
 import { mountLens, mountLiveLens } from './lens.ts'
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/* The sun of a place: the live star, or on a phone a picture of it in the same
+   framing (film.ts). `phone` is the picture's address, or the hero's own still,
+   which the film follows. Once, at the start: a phone stays one. */
+const onPhone = matchMedia(PHONE).matches
+function sunIn(canvas: HTMLCanvasElement, phone: string | HTMLImageElement | null, opts: Parameters<typeof mountSun>[1]) {
+  if (!onPhone || !phone) return mountSun(canvas, opts)
+  const film = typeof phone !== 'string'
+  const image = film ? phone : new Image()
+  if (!film) {
+    image.src = phone
+    /* The hero's comes in by the opening; the others from their backgrounds. */
+    const { onReady } = opts
+    opts = { ...opts, onReady() { if (!reduce) canvas.animate([{ opacity: 0 }, { opacity: 1 }], 600); onReady?.() } }
+  }
+  return mountPicture(canvas, { ...opts, image, film, scale: 2, maxPixels: 1_600_000 })
+}
 
 /* ── the hero: dark until the sun on the screen catches ─────────────────── */
 
@@ -92,10 +113,13 @@ function initHero() {
     /* `decode()` settles once the picture can be painted without a hitch; a
        picture that failed to load leaves the opening to the live sun. */
     const loaded = poster.complete ? Promise.resolve() : new Promise((ok) => poster.addEventListener('load', ok, { once: true }))
-    loaded.then(() => poster.decode()).then(() => setTimeout(kindle, reduce ? 0 : WAKE), () => {})
+    /* A phone on a slow network does not wait for it either: a plain sun of
+       gradients is under it (v2.css) and the opening lights that one. */
+    const late = onPhone ? new Promise<void>((ok) => setTimeout(ok, 1200)) : new Promise<void>(() => {})
+    Promise.race([loaded.then(() => poster.decode()), late]).then(() => setTimeout(kindle, reduce ? 0 : WAKE), () => {})
   }
 
-  mountSun(canvas, {
+  sunIn(canvas, poster, {
     center: [0.5, 0.52],
     radius: 0.37,
     spin: 0.014,
@@ -115,10 +139,10 @@ function initHero() {
       begin()
       requestAnimationFrame(still)
     },
-    onFrame: (t, source) => {
+    onFrame: (t, source, fresh) => {
       drawing = true
       light(t)
-      lens?.frame(source)
+      lens?.frame(source, fresh)
     },
   })
 
@@ -143,7 +167,7 @@ function initFooter() {
      are brought to the canvas's. */
   const tall = 1 + 0.32
   whenNear(canvas, () => {
-    mountSun(canvas, {
+    sunIn(canvas, footerSun, {
       onUnavailable: source => source.closest('.v2-foot')?.classList.add('no-gl'),
       center: [0.5, (narrow() ? -0.8 : -0.78) / tall],
       radius: (narrow() ? 0.9 : 1.2) / tall,
@@ -294,11 +318,11 @@ function initSetupSun() {
     thumb.append(c)
     pv = c.getContext('2d')
   }
-  const copy = (t: number, source: HTMLCanvasElement) => {
+  const copy = (t: number, source: HTMLCanvasElement, fresh = true) => {
     /* Either way round: the earlier sun, when it takes over, starts its clock again. */
     if (!pv || !thumb || Math.abs(t - copied) < 0.12) return
     const w = Math.round(thumb.clientWidth * devicePixelRatio), h = Math.round(thumb.clientHeight * devicePixelRatio)
-    if (!w || !h) return
+    if (!w || !h || (!fresh && copied >= 0 && pv.canvas.width === w && pv.canvas.height === h)) return
     if (pv.canvas.width !== w || pv.canvas.height !== h) { pv.canvas.width = w; pv.canvas.height = h }
     /* The film's frame, not the window: the canvas is 16:10, the thumbnail
        16:9, so a sliver goes off the top and bottom. */
@@ -309,7 +333,7 @@ function initSetupSun() {
   }
   whenNear(gp, () => {
     const lens = mountLiveLens(gp)
-    mountSun(canvas, {
+    sunIn(canvas, setupSun, {
       center: [0.05, -0.58], radius: 1.2, detail: 2.2, spin: 0.004, scale: 0.8, maxPixels: 800_000,
       /* Half a turn round: as the star starts, a white-hot active region lies
          right under the left of the glass bar, and the time and the volume
@@ -321,7 +345,7 @@ function initSetupSun() {
       turn: Math.PI,
       pace: 0.5,
       onUnavailable: () => gp.classList.add('no-gl'),
-      onFrame: (t, source) => { lens?.frame(source); copy(t, source) },
+      onFrame: (t, source, fresh) => { lens?.frame(source, fresh); copy(t, source, fresh) },
     })
   })
 }
