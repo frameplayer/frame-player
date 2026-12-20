@@ -26,7 +26,7 @@ import { ownRecordOf } from '$lib/history.svelte';
 import { locale, t } from '$lib/i18n.svelte';
 import { opening } from '$lib/open.svelte';
 import { showOsd } from '$lib/osd.svelte';
-import { latest, type Attempt } from '$lib/latest';
+import { latest, widest, type Attempt } from '$lib/latest';
 import { beginOpen, loadFiles, player, watchOpens } from '$lib/player.svelte';
 import { playlist, queuePluginFilms } from '$lib/playlist.svelte';
 import { carryPlace } from '$lib/resume.svelte';
@@ -462,7 +462,7 @@ function queueSeason(source: PluginSource, season: FilmQueue, run: Attempt): voi
 }
 
 /** The films asked for again from their cards, by reference: the plugin may open one itself before it answers. */
-const asked = new Map<string, Attempt>();
+const asked = new Map<string, { run: Attempt; room: boolean }>();
 
 /** Hands a film to mpv, with the season it plays in. False never comes back: what overtook it is thrown. */
 async function load(source: PluginSource, run: Attempt, takeOver: (() => Promise<void>) | undefined, season: { films: FilmQueue['films'] } | null, mayStop = true): Promise<void> {
@@ -522,13 +522,14 @@ async function dressed(id: string, request: OpenRequest, still: () => void): Pro
 }
 
 /** The parts of a film's record that its plugin's answer says as they are. */
-const saidOf = (request: OpenRequest): Pick<PluginSource, 'title' | 'audio' | 'subtitle' | 'chapters' | 'skip' | 'ids'> => ({
+const saidOf = (request: OpenRequest): Pick<PluginSource, 'title' | 'audio' | 'subtitle' | 'chapters' | 'skip' | 'ids' | 'shareable'> => ({
   title: request.title,
   audio: request.audio,
   subtitle: request.subtitle,
   ...(request.chapters.length ? { chapters: request.chapters } : {}),
   ...(request.skip.intro || request.skip.credits ? { skip: request.skip } : {}),
   ...(request.ids ? { ids: request.ids } : {}),
+  ...(request.shareable ? { shareable: true } : {}),
 });
 
 /**
@@ -541,7 +542,10 @@ async function open(plugin: PluginRecord, args: unknown): Promise<{ session: num
   const request = readOpen(args, accessOf(plugin), pluginName(plugin, locale()));
   const film = { plugin: id, source: request.source, key: request.key };
   // The film asked for by a card or the queue, while it is asked: opened on that account, press or no press.
-  const begun = asked.get(pluginRef(film));
+  const account = asked.get(pluginRef(film));
+  // A key from somebody else in a room plays only where the plugin says its keys are for that, whichever way it opens the film.
+  if (account?.room && !request.shareable) throw new Error('player.open: the film was asked for by a room, and is not marked as shareable');
+  const begun = account?.run;
   if (!begun && !allowed(id)) throw new Error('player.open: a film is opened by the viewer’s press, not by the plugin itself');
   const run = begun ?? ownOpen(id);
   const still = () => {
@@ -555,6 +559,7 @@ async function open(plugin: PluginRecord, args: unknown): Promise<{ session: num
       ...film,
       ...saidOf(request),
       ...forMpv,
+      by: pluginName(plugin, locale()),
       group: request.group,
       session: ++opened,
       start: decideStart(request, ownRecordOf(pluginRef(film)), Date.now()),
@@ -570,7 +575,7 @@ async function open(plugin: PluginRecord, args: unknown): Promise<{ session: num
     return { session: source.session };
   } catch (e) {
     // The busy state is this open's to take down, unless a newer one has it.
-    if (!run.stale) opening.busy = false;
+    if (!widest(run).stale) opening.busy = false;
     throw e;
   }
 }
@@ -619,6 +624,7 @@ async function handOver(from: PluginSource, request: OpenRequest, chosen: string
     key: from.key,
     ...saidOf(request),
     ...forMpv,
+    ...(from.by ? { by: from.by } : {}),
     group: request.group || from.group,
     session: ++opened,
     start: { ...from.start, resumed: false },
@@ -746,7 +752,7 @@ export async function chooseVariant(variant: string): Promise<void> {
  * The press on the card is the viewer's gesture. A plugin that is off is not started for it: the card
  * says to switch it on.
  */
-async function openFilm(ref: string, begun?: Attempt, press = true): Promise<RefOpened> {
+async function openFilm(ref: string, begun?: Attempt, press = true, room = false): Promise<RefOpened> {
   const film = parsePluginRef(ref);
   const plugin = film ? pluginById(film.plugin) : undefined;
   if (!film || !plugin) {
@@ -762,7 +768,8 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
   if (begun?.stale) return 'overtaken';
   const run = begun ?? beginOpen();
   if (press) noteGesture(film.plugin);
-  asked.set(ref, run);
+  const account = { run, room };
+  asked.set(ref, account);
   // Said before it starts: the plugin asks its server before anything reaches mpv.
   opening.busy = true;
   const before = opened;
@@ -777,6 +784,7 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
         key: film.key,
         ...(film.source ? { source: film.source } : {}),
         resume: own ? { position: own.done ? 0 : own.pos, updatedAt: own.ts, finished: own.done === true } : null,
+        ...(room ? { room: true } : {}),
       },
     ]);
     const answer = asObject(answered);
@@ -784,7 +792,7 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
     if (run.stale) return 'overtaken';
     // Opened by the plugin itself, under this card's press (`asked`).
     if (opened !== before) return 'opened';
-    if (refusedBy(pluginById(film.plugin) ?? plugin, answer, () => void openFilm(ref))) return 'failed';
+    if (refusedBy(pluginById(film.plugin) ?? plugin, answer, () => void openFilm(ref, undefined, true, room))) return 'failed';
     if (!answer.url) throw new Error('the plugin opened nothing');
     // The card is of this film, whatever the plugin calls the one it answers with.
     await open(pluginById(film.plugin) ?? plugin, { ...answer, key: film.key, source: film.source });
@@ -795,9 +803,10 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
     showOsd(t('plugin.card_failed', { name }));
     return 'failed';
   } finally {
-    if (asked.get(ref) === run) asked.delete(ref);
-    // Nothing reached mpv (the plugin refused, or failed): the busy state is this open's to take down.
-    if (opened === before && !run.stale) opening.busy = false;
+    if (asked.get(ref) === account) asked.delete(ref);
+    // Nothing reached mpv (the plugin refused, or failed, or the room it was asked for went on): the busy
+    // state is this open's to take down, unless a newer open has it.
+    if (opened === before && !widest(run).stale) opening.busy = false;
   }
 }
 

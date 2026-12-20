@@ -13,6 +13,7 @@
 import { isGuestWindow } from '$host/new-window';
 import { isDemoSource } from './demo.svelte';
 import { groupOf, isPluginRef, isPluginSource, noteGone, parsePluginRef, pluginIsOn, pluginsKnown, refIsGone, refOf, refPrefixOf } from './plugins/sources';
+import { setRoomAnswer } from './plugins/room-share.svelte';
 import type { OwnRecord } from './plugins/resume-decision';
 import { isAnnouncementSource } from './announce/played';
 
@@ -2480,6 +2481,8 @@ export function purgePluginHistory(plugin: string): boolean {
   const mine = (id: string) => id.startsWith(prefix);
   // One may be playing: its next position would write the record straight back.
   noteGone(plugin);
+  // Whether a room may be told of its films: asked again should it be installed again.
+  setRoomAnswer(plugin, null);
   if (lastKnownPos && mine(refOf(lastKnownPos.path) ?? '')) lastKnownPos = null;
   // A removal of one's card that could still be undone, which would put it back.
   if (removed?.paths.some((path) => mine(sourceId(path)))) forgetUndo();

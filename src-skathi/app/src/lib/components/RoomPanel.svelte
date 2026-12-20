@@ -21,7 +21,7 @@
   import { endOfFile } from '$lib/endscreen.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
   import { formatTime } from '$lib/format';
-  import { joinList, t } from '$lib/i18n.svelte';
+  import { joinList, locale, t } from '$lib/i18n.svelte';
   import { roomSpin } from '$lib/loop';
   import { onboarding } from '$lib/onboarding.svelte';
   import { openFileDialog } from '$lib/open.svelte';
@@ -29,8 +29,11 @@
   import { overlays } from '$lib/overlays.svelte';
   import { parts, plainLine } from '$lib/parts';
   import { player } from '$lib/player.svelte';
+  import { pluginName } from '$lib/plugins/words';
+  import { mayRun, pluginById } from '$lib/plugins/runtime.svelte';
+  import { setRoomAnswer } from '$lib/plugins/room-share.svelte';
   import { roomFit } from '$lib/room-fit';
-  import { backToRoom, keepOwnToSelf, retryOpen, showOwnToRoom, sync } from '$lib/sync/apply.svelte';
+  import { backToRoom, keepOwnToSelf, openRoomFilm, retryOpen, showOwnToRoom, sync } from '$lib/sync/apply.svelte';
   import {
     appVersion,
     awaited,
@@ -47,6 +50,7 @@
     type MemberTag,
   } from '$lib/sync/panel';
   import { formatCode, type Member, type RoomRules } from '$lib/sync/protocol';
+  import { roomFilmOf } from '$lib/sync/room-film';
   import { parseLink, type LinkWord } from '$lib/sync/quality';
   import { keepWaiting, leaveRoom, makeHost, relayUrl, setRoomRules, wire } from '$lib/sync/wire.svelte';
   import { fmtSize } from '$lib/units';
@@ -120,18 +124,32 @@
 
   // ---- what it is watching ----
 
+  /// What the room was told of a plugin's film: null for anything else.
+  const film = $derived(roomFilmOf(wire.timeline.content));
+  /// This viewer's own copy of that plugin, by the name it has here, when it can be asked for the film.
+  const through = $derived.by(() => {
+    const own = film?.open ? pluginById(film.open.plugin) : undefined;
+    return own && mayRun(own) ? pluginName(own, locale()) : '';
+  });
+  /// The film here is a plugin's and the room is not told what it is: asked, or said with a way to change it.
+  const unshown = $derived(wire.mayDrive && sync.shownPlugin?.answer !== true ? sync.shownPlugin : null);
+
   /// Deliberately not the raw title for a hidden file: that is the whole point
   /// of hiding it.
   const watching = $derived.by(() => {
     const content = wire.timeline.content;
     if (!content) return null;
-    if (content.kind === 'hidden') return { title: t('sync.hidden'), note: t('sync.hidden_note') };
+    if (content.kind === 'hidden') {
+      if (!film?.title) return { title: t('sync.hidden'), note: sync.shownPlugin ? '' : t('sync.hidden_note') };
+      return { title: film.title, note: film.by ? t('sync.from_plugin', { plugin: film.by }) : '' };
+    }
     return { title: content.title, note: '' };
   });
 
   /// Its length and size: the parts of a line (`Parts`), none when the length is not known.
   const fileMeta = $derived.by((): string[] => {
     const c = wire.timeline.content;
+    if (film?.duration) return [formatTime(film.duration)];
     if (c?.kind !== 'file' || !c.duration) return [];
     return parts(formatTime(c.duration), c.size ? fmtSize(c.size) : null);
   });
@@ -184,8 +202,9 @@
   });
 
   const twoLengths = $derived(lengths(wire.timeline.content, player.duration));
-  /// The room is on a file that cannot be sent, and there is nothing open here.
-  const noCopy = $derived(sync.unopenable?.kind === 'file' && !player.hasFile);
+  /// The room is on a film that cannot be sent, and there is nothing open here; or what is open is the film
+  /// before it, and this viewer's plugin has the new one (the old one may be of the same length).
+  const noCopy = $derived(sync.unopenable !== null && (!player.hasFile || (!!through && sync.match !== 'exact' && !sync.copyOpen)));
 
   // ---- who it waits for ----
 
@@ -415,6 +434,29 @@
                 <div class="note-acts"><button class="btn-fill room-sm" onclick={retryOpen}>{t('sync.retry')}</button></div>
               </div>
             </div>
+          {:else if sync.heldForSetup}
+            <div class="note" role="status">
+              <Glyph name="film" size={18} />
+              <div class="note-text"><b>{t('sync.after_setup')}</b></div>
+            </div>
+          {:else if unshown}
+            <div class="note wait" role="status">
+              <Glyph name="film" size={18} />
+              <div class="note-text">
+                {#if unshown.answer === null}
+                  <b>{t('sync.plugin_ask', { plugin: unshown.name })}</b>
+                  <span>{t('sync.plugin_ask_hint')}</span>
+                {:else}
+                  <span>{t('sync.plugin_hidden', { plugin: unshown.name })}</span>
+                {/if}
+                <div class="note-acts">
+                  <button class={unshown.answer === null ? 'btn-fill room-sm' : 'btn-quiet room-sm'} onclick={() => setRoomAnswer(unshown.plugin, true)}>{t('sync.plugin_show')}</button>
+                  {#if unshown.answer === null}
+                    <button class="btn-quiet room-sm" onclick={() => setRoomAnswer(unshown.plugin, false)}>{t('sync.plugin_hide')}</button>
+                  {/if}
+                </div>
+              </div>
+            </div>
           {:else if sync.opening}
             <div class="note" role="status">
               <span class="spin" aria-hidden="true" {@attach roomSpin}></span>
@@ -424,10 +466,19 @@
             <div class="note wait" role="status">
               <Glyph name="film" size={18} />
               <div class="note-text">
-                <b>{t('sync.local_note')}</b>
+                {#if through}
+                  <b>{t('sync.plugin_open_hint')}</b>
+                {:else if film?.by && film.open}
+                  <b>{t('sync.plugin_missing', { plugin: film.by })}</b>
+                {:else}
+                  <b>{t(sync.unopenable?.kind === 'hidden' ? 'sync.hidden_open' : 'sync.local_note')}</b>
+                {/if}
                 {#if fileMeta.length}<Parts line={fileMeta} wrap />{/if}
                 <div class="note-acts">
-                  <button class="btn-fill room-sm" onclick={() => void openFileDialog()}>{t('start.open')}</button>
+                  {#if through}
+                    <button class="btn-fill room-sm" onclick={openRoomFilm}>{t('sync.plugin_open', { plugin: through })}</button>
+                  {/if}
+                  <button class={through ? 'btn-quiet room-sm' : 'btn-fill room-sm'} onclick={() => void openFileDialog()}>{t('start.open')}</button>
                 </div>
               </div>
             </div>
@@ -442,7 +493,9 @@
                     : t('sync.match_mismatch')}
                 </span>
                 <div class="note-acts">
-                  {#if wire.timeline.content?.kind === 'file'}
+                  {#if through}
+                    <button class="btn-fill room-sm" onclick={openRoomFilm}>{t('sync.plugin_open', { plugin: through })}</button>
+                  {:else if wire.timeline.content?.kind === 'file'}
                     <button class="btn-fill room-sm" onclick={() => void openFileDialog()}>{t('sync.pick_other')}</button>
                   {/if}
                   <button class="btn-quiet room-sm" onclick={() => (sync.keptFor = contentKey(wire.timeline.content))}>

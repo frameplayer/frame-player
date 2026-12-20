@@ -17,6 +17,7 @@
     canIsolate, endOfRun, logRefusals, manager, mayRun, noteGesture, plugins, removePlugin, revokePluginOrigin,
     setPluginLevel, setPluginPermission, spacedFingerprint,
   } from '$lib/plugins/runtime.svelte';
+  import { roomAnswer, setRoomAnswer } from '$lib/plugins/room-share.svelte';
   import type { Permission, PluginRecord } from '$lib/plugins/types';
 
   let { plugin }: { plugin: PluginRecord } = $props();
@@ -128,6 +129,19 @@
             <div class="plug-note">{t('plugin.reaches_ask')}</div>
           {/each}
         </div>
+      </div>
+    {/if}
+
+    {#if plugin.manifest.permissions.some((p) => p.name === 'player.open')}
+      {@const shown = roomAnswer(id) === true}
+      <div class="plug-row middle">
+        <div class="plug-value">
+          <div>{t('plugin.rooms')}</div>
+          <div class="plug-hint">{t('plugin.rooms_hint')}</div>
+        </div>
+        <button class="switch" class:on={shown} role="switch" aria-checked={shown} aria-label={t('plugin.rooms')} onclick={() => setRoomAnswer(id, !shown)}>
+          <span class="switch-knob"></span>
+        </button>
       </div>
     {/if}
 

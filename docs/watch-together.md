@@ -594,6 +594,24 @@ no name, no size, no hash, not even to the relay. The timeline still
 synchronises, so a room can watch something one member keeps private, and the
 panel says so out loud rather than leaving it to be discovered.
 
+**A plugin's film (version 2) is hidden in the same way until its viewer says
+otherwise**, once per plugin (`plugins/room-share.svelte.ts`): its address is
+often a server of their own, with a key in it. A yes adds `film` to the same
+`hidden` reference: the title, the length and the plugin's name. A kind of its own
+would have been opened as a torrent by every player released before it; those go on
+reading "a hidden file". The film's key travels only when the plugin marked the
+film `shareable`, and a member's player then asks **their** copy of the plugin for
+it, with their account: at a press the first time in a room, since a key somebody
+else sent is no reason to run a plugin, and by itself for that plugin's next films.
+The plugin is told the key is from a room, and a film it does not mark in its turn is
+not played. Everything received is read through `roomFilmOf`.
+
+Two more things a room is never told or obeyed on: the set-up's backdrop, which mpv
+plays as a file and nobody watches (`isDemoSource`; a room's film waits for the
+set-up to end), and a link that is not an address on the network
+(`isStreamAddress`), because mpv also takes ones that run a filter graph or read a
+local file.
+
 The check lives in `contentOf()`, which is deliberately the **only** place a
 content reference is ever built — a privacy check with two entry points is a
 privacy check with one of them missing. The release hash carries a second gate

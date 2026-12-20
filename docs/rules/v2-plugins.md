@@ -31,6 +31,21 @@ carries each rule here in one paragraph (and [`CLAUDE.md`](../../CLAUDE.md) the 
 
 - **A question about a plugin is asked in the player's words, with no default button.** `consentLines` (`permissions.ts`) makes the lines from the manifest, what costs most first; the plugin gives its name, its author, its hosts and one reason per permission, shown as the author's, with the characters that draw nothing or turn a line round taken out. An update shows what it adds against what was agreed (`consentChange`): a host an agreed wildcard covers is not new, a wildcard over agreed hosts is, and so is a permission that was withheld and is now required. Installing is by the hash the viewer was shown. The strip that names the plugin stands over every page of its section, outside what scrolls (the second line of the sheet's head, `sub` of `Dialog`, with the search field beside it as `tools`), because a page in the player's own look that asks for a password must not pass for the player.
 
+- **A room is told of a plugin's film only what its viewer agreed to, and never the address.** `contentOf`
+  (`sync/content.ts`) gives `{kind: 'hidden'}` until there is a yes for the plugin (`plugins/room-share.svelte.ts`,
+  `frameplayer.pluginRooms`; asked in the room's panel, changed on the plugin's page, forgotten with the plugin in
+  `purgePluginHistory`). After it `hidden` carries `film`: title, length, the plugin's name, and `open` (plugin, source,
+  key) only for a film marked `Film.shareable`. Not a kind of its own: a released player opens an unknown kind as a
+  torrent. What another member sent is read through `roomFilmOf` alone, which checks every field. Their key is asked of
+  this viewer's plugin (`openPluginRef(…, room)`, `open` with `room: true`) at a press, and after one by itself for the
+  rest of the stay in the room (`openedThrough`); an answer that is not `shareable` too is refused, so a plugin that
+  never heard of rooms is not opened with a stranger's key: checked in `player.open` itself (`asked`), which the plugin
+  may call instead of answering. The claim it opens under ends with the room's own (`forRoom`): a room left or gone on
+  while the plugin answers loads nothing. Going back after a failed file of the viewer's own is no press
+  (`backToRoom(false)`). What the room is told is built at the moment it is said (`showOwnToRoom`). Whether the film here is the room's is asked of the reference
+  (`compareLocal`), never of what this viewer lets be shown; another key of the same source is another film,
+  however alike the lengths.
+
 - **Of a plugin's film the player keeps a record under a reference, never its address.** The reference is `plugin://<id>/<source or _>/<key>`, each part encoded (`pluginRef`, `sources.ts`); `isPrivatePath` answers yes for the address, which keeps it out of every store, room and television's title at once. Its place, its title, its frame, its tracks (by the reference and by its `group`) and the record that it was finished (`frameplayer.finished`) are filed under the reference; the upscaler the viewer chose for everything from the plugin (`frameplayer.upscale.plugin`) is filed under what all its references begin with; removing a plugin deletes them and writes no "forgotten" mark, since installing it again is not the viewer asking to forget; the posters and a pending undo go too. A removal closes the plugin's film first, and its mark goes only when the stores read back empty (`finishRemovals`): until then nothing is installed under the id. A list that was never read in this run says of no plugin that it is gone (`everRead`). A card is opened by asking the plugin for the film (`openFilm`). Headers and cookies go to mpv as options of the one file and are taken out of a report by value (`carriedSecrets`). `film-history.test.ts` reads every store back as text.
 
 - **Where a film begins is one pure function** (`decideStart`, `resume-decision.ts`): `startAt` is followed as it is; otherwise the newer of the player's record and the service's `resume`, a service without a time winning; a time in the future counts as now.
