@@ -16,6 +16,14 @@ export function getVersion(): Promise<string> {
 }
 
 /**
+ * Whether a mouse wheel's notch glides (Skathi's `app.smoothWheel`, 120 ms easing out) or moves the
+ * page at once. Set from every window as it starts: the engine keeps it for the thread that draws.
+ */
+export function setSmoothWheel(on: boolean): void {
+  app.smoothWheel = on;
+}
+
+/**
  * The version of what draws the page, for the settings' "about" line: Skathi's own
  * (`runtime.version`). The name is version 1's, whose page is drawn by a web view.
  */

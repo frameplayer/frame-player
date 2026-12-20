@@ -1,3 +1,5 @@
+import { IS_MAC } from '$lib/platform';
+
 /**
  * A mouse wheel's step paid to a box by the page, at the engine's own pace.
  *
@@ -6,6 +8,13 @@
  * log), the engine does nothing, and a notch written whole jumped beside a page that glides.
  */
 const GLIDE_MS = 120;
+
+/**
+ * Whether a notch glides at all: on Windows. On macOS the glide made a mouse's wheel worse to scroll with (the
+ * system's own acceleration already spaces its notches), so there a notch is paid at once, here and in the engine
+ * (`setSmoothWheel`, set from the same constant in `routes/+layout.ts`).
+ */
+export const GLIDES = !IS_MAC;
 
 /**
  * Whether a vertical wheel event is a notch. macOS says (`scrollSource`). Windows does not: there a notch is whole
@@ -19,7 +28,7 @@ export function isNotch(source: string | null, deltaX: number, deltaY: number): 
 
 type Box = Pick<HTMLElement, 'scrollTop' | 'scrollHeight' | 'clientHeight'>;
 
-const calm = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+const calm = () => !GLIDES || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 export class StepGlide<T extends Box = HTMLElement> {
   /// The box on its way, null when none is.

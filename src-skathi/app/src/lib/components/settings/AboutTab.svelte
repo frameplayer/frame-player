@@ -11,7 +11,7 @@
   import { checkNow, installUpdate, offered, setAutoDownload, updater } from '$lib/updater.svelte';
   import { isGuestWindow } from '$lib/new-window.svelte';
   import { announce, setNewsEnabled } from '$lib/announce.svelte';
-  import { activity, loadLastReport, noteDone } from '$lib/activity.svelte';
+  import { activity, loadLastReport, setActivity } from '$lib/activity.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 
@@ -136,7 +136,7 @@
   <!-- How many people use the player (activity.svelte.ts), with the last report whole, as it was sent.
        Not in a window another player opened: that one reports nothing. -->
   {#if !isGuestWindow}
-    <SwitchRow id="set.activity" hint={t('set.activity_hint')} on={activity.on} onclick={() => noteDone(!activity.on)}>
+    <SwitchRow id="set.activity" hint={t('set.activity_hint')} on={activity.on} onclick={() => setActivity(!activity.on)}>
       {#snippet more()}
         <div class="last-report" data-selectable>
           {activity.last ? t('set.activity_last', { report: JSON.stringify(activity.last) }) : t('set.activity_none')}
