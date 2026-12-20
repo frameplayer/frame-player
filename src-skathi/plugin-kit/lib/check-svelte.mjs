@@ -71,7 +71,7 @@ function valueProblem(spec, v) {
       return typeof v === 'boolean' ? null : 'is true or false: write the name alone, or {…}';
     case 'string':
       if (v === true) return 'needs a text';
-      if (typeof v === 'string' && spec.line && /[\t\n\r]/.test(v)) return 'is one line: it has a line break or a tab';
+      if (typeof v === 'string' && spec.line && /[\t\n\v\f\r\u0085\u2028\u2029]/.test(v)) return 'is one line: it has a line break or a tab';
       return typeof v === 'string' && v.length > spec.max ? `is longer than ${spec.max} characters` : null;
     case 'choices':
     case 'images':

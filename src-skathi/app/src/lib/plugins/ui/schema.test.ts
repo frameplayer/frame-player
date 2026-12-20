@@ -21,7 +21,7 @@ describe('the props added for plugins of media servers and film lists', () => {
     const value = prop('fp-copy', 'value');
     const link = `https://films.example/watch?token=${'x'.repeat(4000)}`;
     expect(coerce(value, link, any)).toBe(link);
-    expect(coerce(value, 'https://films.example/a\nb', any)).toBeUndefined();
+    for (const end of ['\n', '\r', '\t', '\v', '\f', '\u0085', '\u2028', '\u2029']) expect(coerce(value, `https://films.example/a${end}b`, any)).toBeUndefined();
     expect(coerce(value, 'x'.repeat(9000), any)).toHaveLength(8192);
   });
 

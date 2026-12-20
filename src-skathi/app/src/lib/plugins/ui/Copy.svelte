@@ -62,6 +62,7 @@
     font-size: 14px;
     line-height: 20px;
     overflow-wrap: anywhere;
+    white-space: pre-wrap; /* two spaces are copied as two, so they are shown as two */
     user-select: text;
   }
 </style>
