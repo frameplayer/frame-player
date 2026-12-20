@@ -160,6 +160,10 @@ new version:
    words does not leave the old ones in the entry;
 3. open a pull request from one of the entry's `maintainers`. No new issue is needed.
 
+Once it is merged, players see the new version within a day and offer it to the viewers who have the plugin. A
+viewer who lets the player update plugins by itself gets it without a question only when it asks for nothing new:
+another host or permission, an optional one too, waits for their answer.
+
 Nothing does this for you. The plugin template has no workflow that opens these pull requests, and the
 kit's agent instructions let an agent suggest the step but not run it unasked. Until the update is
 merged, viewers who install from the catalog get the version listed now; a viewer who has a later

@@ -66,6 +66,8 @@ export interface PluginHost {
   fetchCatalog(id: string, shown: { package: string; hash: string }): Promise<FetchedPackage>;
   /** What the signed index says of a plugin, before anything is downloaded (`card.ts` reads it). */
   catalogCard(id: string): Promise<unknown>;
+  /** The installed plugins the signed index lists a later release of (`updates.svelte.ts` reads it). */
+  catalogUpdates(): Promise<unknown>;
   /** A download whose sheet the viewer confirmed, with that sheet's switches (`choice`) saved with the approval. */
   installFetched(ticket: string, hash: string, choice: Choice, on: boolean): Promise<unknown>;
   forgetFetched(ticket: string): Promise<void>;

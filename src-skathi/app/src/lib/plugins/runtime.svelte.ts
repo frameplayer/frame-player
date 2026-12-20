@@ -33,6 +33,7 @@ import { logLine } from './log';
 import { PluginManager, type State } from './manager';
 import { PLUGIN_API, readManifest } from './manifest';
 import { originOf, scriptFetches } from './origin';
+import { consentChange, sameFile } from './permissions';
 import { seam, type FetchedPackage, type HostFunctions, type NetworkEvent, type PluginHost } from './seam';
 import type { Launch, Session } from './session';
 import { noteGone, parsePluginRef, pluginsCameLate, refOf, setActivePlugins } from './sources';
@@ -77,6 +78,8 @@ class Plugins {
   states = $state<Record<string, State>>({});
   ask = $state<PluginAsk | null>(null);
   busy = $state(false);
+  /** An automatic update is being put in place, with nothing on screen about it: a link waits for it, not refused. */
+  updating = $state(false);
   /** From the system's picker for "Install from a file…" or a developer's folder to the end of what was
    *  picked: a link or a package file from the system waits, or its question would take the slot the
    *  picked file's sheet needs, and the file would be taken for declined with nothing said. */
@@ -135,6 +138,7 @@ function readRecord(raw: unknown): PluginRecord {
     ...(refused.length ? { refused } : {}),
     ...(problem ? { problem } : {}),
     ...(typeof r?.from === 'string' && r.from ? { from: r.from } : {}),
+    ...(r?.catalog === true ? { catalog: true } : {}),
     ...(r?.dev === true ? { dev: true } : {}),
   };
 }
@@ -459,6 +463,8 @@ const releaseIs = (listed: string, files: string): boolean => listed.trim().toLo
 export async function installFromLink(link: PluginLink, card: PluginCard | null = null): Promise<LinkInstalled> {
   let relisted = false;
   const ended = await installOffered(async (host) => {
+    // The host has one download at a time: the viewer's waits for an automatic update's, not refused for it.
+    await quiet;
     let fetched: FetchedPackage;
     if (link.kind === 'catalog') {
       // The press was on the card's release; without one there is nothing it agreed to download.
@@ -494,6 +500,65 @@ export async function installFromLink(link: PluginLink, card: PluginCard | null 
     };
   });
   return relisted && ended === 'failed' ? 'relisted' : ended;
+}
+
+/** What an automatic update came to; `asks`: it needs the viewer's answer, so it is theirs to start; `later`: not now. */
+export type QuietUpdate = 'installed' | 'asks' | 'later';
+
+/** The automatic update under way, if there is one. Never rejects. */
+let quiet: Promise<unknown> | null = null;
+
+/**
+ * Installs the catalog's listed release over a plugin installed from the catalog, with no question, when it
+ * asks for nothing the viewer has not agreed to (`consentChange`, the sheet's own comparison). Never under the
+ * viewer's hands: not while its page is open or its film plays, nor over any question or installation.
+ * The host holds it to the signed index, to the release named here and to the record compared against, so
+ * one changed meanwhile is refused. `still`: whether the viewer's switch and the connection allow it yet, asked
+ * again once it is downloaded. Throws what the download or the host failed with; says nothing itself.
+ */
+export function updateQuietly(id: string, release: { package: string; hash: string }, still: () => boolean = () => true): Promise<QuietUpdate> {
+  if (quiet) return Promise.resolve('later');
+  const work = quietUpdate(id, release, still);
+  quiet = work.catch(() => {}).finally(() => (quiet = null));
+  return work;
+}
+
+async function quietUpdate(id: string, release: { package: string; hash: string }, still: () => boolean): Promise<QuietUpdate> {
+  const host = seam.host;
+  // Any film on its way counts: a plugin asked for one from a card holds nothing until mpv has it.
+  const undisturbed = () => still() && !opening.busy && !plugins.ask && !plugins.busy && !plugins.picking && !installing && !manager.held(id) && !playsFilmOf(id);
+  if (!host || !undisturbed()) return 'later';
+  const fetched = await host.fetchCatalog(id, release);
+  let handed = false;
+  try {
+    const inspection = readInspection(fetched.inspection);
+    const was = inspection.installed;
+    if (!fetched.catalog || inspection.manifest.id !== id || !was?.catalog || !was.approved || was.problem) return 'asks';
+    if (consentChange(was.manifest, inspection.manifest, was.refused).added.length) return 'asks';
+    // From another place than before, which the sheet warns of.
+    if (was.from && !sameFile([was.from, was.manifest.version], [fetched.url, inspection.manifest.version])) return 'asks';
+    // Opened, or asked about something, while it downloaded.
+    if (!undisturbed()) return 'later';
+    plugins.busy = true;
+    plugins.updating = true;
+    try {
+      await stopPlugin(id);
+      if (manager.stuck(id)) return 'later';
+      handed = true;
+      put(readRecord(await settled(host.installFetched(fetched.ticket, inspection.hash, {}, false))));
+      // Opened while it was replaced: what started then may be of the old files.
+      if (runs(id) && running.get(id) !== inspection.hash) await again(id);
+      logLine(id, 'info', `updated ${was.manifest.version} -> ${inspection.manifest.version}`);
+      return 'installed';
+    } finally {
+      plugins.busy = false;
+      plugins.updating = false;
+      const now = pluginById(id);
+      if (now && mayRun(now)) void resume(id);
+    }
+  } finally {
+    if (!handed) await host.forgetFetched(fetched.ticket).catch(() => {});
+  }
 }
 
 async function installOffered(offer: (host: PluginHost) => Promise<Offered>): Promise<Installed> {

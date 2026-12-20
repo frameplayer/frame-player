@@ -130,7 +130,8 @@ export function takePluginLink(): void {
   const link = invite.plugin;
   // Kept while the viewer picks a file for "Install from a file…" and while it is installed: this effect
   // runs again when that ends, and the picked file's sheet comes first.
-  if (!link || plugins.picking) return;
+  // And while an automatic update is put in place, which the viewer does not see.
+  if (!link || plugins.picking || plugins.updating) return;
   invite.plugin = null;
   void offerPluginLink(link);
 }

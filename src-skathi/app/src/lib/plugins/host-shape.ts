@@ -91,6 +91,7 @@ export function recordOf(info: HostInfo): PluginRecord {
     ...(refused.length ? { refused } : {}),
     ...(info.error ? { problem: info.error } : {}),
     ...(info.source ? { from: fromOf(info.source) } : {}),
+    ...(info.source?.kind === 'catalog' ? { catalog: true } : {}),
     ...(info.source?.kind === 'dev' ? { dev: true } : {}),
   };
 }

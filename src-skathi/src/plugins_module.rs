@@ -258,6 +258,14 @@ impl PluginsModule {
         Ok(())
     }
 
+    /// The installed plugins the signed index lists a later release of: `[{id, version, installed, package,
+    /// hash}]`. Asks the site for the whole index and names no plugin (`plugins::index::updates`).
+    pub fn catalog_updates(&self, caller: skathi::Caller, job_id: f64) -> Result<(), String> {
+        let store = page_only(&caller)?;
+        job(job_id, async move { plugins::index::updates(&store).await.map(value) });
+        Ok(())
+    }
+
     /// Installs a download whose sheet the viewer confirmed (`hash`), switched off when new, with the
     /// sheet's switches of optional permissions: those it `give`s and those it `refuse`s. `on`: a new plugin is installed switched on.
     #[task]

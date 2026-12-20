@@ -6,7 +6,7 @@
 // Every call is a task, a moment of the disk, but those that wait on a server (a link's download, the
 // catalog's card): each of those is started, and answered by the module's `done` event, as in
 // `host/catalog.ts`, so that no worker of Skathi's waits on the network. A failure is the host's message.
-import type { DevLink, Fetched as NativeFetched, Info as NativeInfo, Labels, Level, Permission, RemoteFilm } from 'native:plugins';
+import type { CatalogUpdate, DevLink, Fetched as NativeFetched, Info as NativeInfo, Labels, Level, Permission, RemoteFilm } from 'native:plugins';
 
 import { call } from './calls';
 import { plugins } from './native';
@@ -14,6 +14,7 @@ import { plugins } from './native';
 export type PluginInfo = NativeInfo;
 export type PluginFetched = NativeFetched;
 export type PluginDevLink = DevLink;
+export type PluginCatalogUpdate = CatalogUpdate;
 export type PluginLabels = Labels;
 export type PluginLevel = Level;
 export type PluginPermission = Permission;
@@ -97,6 +98,8 @@ export const fetchCatalogPlugin = (id: string, hash: string, package_: string): 
   started('fetchCatalog', (h, job) => h.fetchCatalog(job, id, hash, package_));
 /** What the signed catalog index says of a plugin, for a catalog link's first question; nothing is downloaded but from the site. */
 export const catalogCard = (id: string): Promise<unknown> => started('catalogCard', (h, job) => h.catalogCard(job, id));
+/** The installed plugins the signed catalog index lists a later release of; the site is not told which are installed. */
+export const pluginCatalogUpdates = (): Promise<PluginCatalogUpdate[]> => started('catalogUpdates', (h, job) => h.catalogUpdates(job));
 /** Installs the download whose sheet the viewer confirmed (`hash`), with what its switches `give` and `refuse`. A new one is off unless `on`. */
 export const installFetchedPlugin = (ticket: string, hash: string, give: PluginPermission[], refuse: PluginPermission[], on: boolean): Promise<PluginInfo> =>
   ask('installFetched', (h) => h.installFetched(ticket, hash, give, refuse, on));
