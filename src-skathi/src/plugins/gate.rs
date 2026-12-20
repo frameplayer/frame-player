@@ -777,6 +777,9 @@ async fn fetch_picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Re
 
 // ---- A film read in parts, outside mpv ----
 
+/// In the reason when a server that answers no range has more than the limit.
+pub(crate) const NO_PARTS: &str = "does not give a part of a file";
+
 /// What one request of a film's bytes brought: the bytes, and what the server said of the whole.
 #[derive(Debug)]
 pub(crate) struct Part {
@@ -865,7 +868,7 @@ pub(crate) async fn fetch_part(
         };
         let limit = if ranged { usize::try_from(len).unwrap_or(usize::MAX) } else { whole_limit };
         if !ranged && total.is_some_and(|t| t > whole_limit as u64) {
-            return Err(format!("{} does not give a part of a file of {} MiB", host(&url), total.unwrap_or(0) >> 20));
+            return Err(format!("{} {NO_PARTS} of {} MiB", host(&url), total.unwrap_or(0) >> 20));
         }
         let mut bytes = Vec::new();
         while let Some(chunk) = answer.chunk().await.map_err(|e| format!("{}: {}", host(&url), cause(&e)))? {
@@ -874,7 +877,7 @@ pub(crate) async fn fetch_part(
                     bytes.extend_from_slice(&chunk[..limit - bytes.len()]);
                     break;
                 }
-                return Err(format!("{} does not give a part of a file over {} MiB", host(&url), whole_limit >> 20));
+                return Err(format!("{} {NO_PARTS} over {} MiB", host(&url), whole_limit >> 20));
             }
             bytes.extend_from_slice(&chunk);
         }

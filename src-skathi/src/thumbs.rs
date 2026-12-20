@@ -2332,7 +2332,10 @@ pub(crate) fn link_grid(path: &str, duration: f64, opening: u64) -> Option<(f64,
     let interval = interval_for(duration);
     if inner.path != path || inner.link != opening {
         state().generation.fetch_add(1, Ordering::SeqCst);
-        ensure_path(&mut inner, "");
+        // Only for the same address: another path's storyboard is saved on its way out.
+        if inner.path == path {
+            ensure_path(&mut inner, "");
+        }
         ensure_path(&mut inner, path);
         hdr_forget(path);
         inner.link = opening;

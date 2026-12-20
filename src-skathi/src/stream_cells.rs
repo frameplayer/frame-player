@@ -32,6 +32,8 @@ const STRETCH_S: f64 = 30.0;
 const STRETCH_BYTES: f64 = 24.0 * 1024.0 * 1024.0;
 /// What is read of a stretch that turned out heavier than its film's average: the rest is let go.
 const MOST_BYTES: usize = 96 * 1024 * 1024;
+/// The longest a stretch may take to arrive: it is written from memory, in milliseconds.
+const READ_WITHIN: Duration = Duration::from_secs(5);
 /// How far short of the cache's end a stretch stops, s: a container interleaves sound and picture within a
 /// second or so of each other, and a stretch is placed in the film by where its sound ends.
 const TAIL_S: f64 = 3.0;
@@ -291,22 +293,31 @@ fn next_connection(listener: &TcpListener, over: &AtomicBool) -> Result<Option<T
 /// own, so a single one is mpv's, and with a second nothing is taken.
 fn receive(listener: &TcpListener, over: &AtomicBool) -> Result<Vec<u8>, String> {
     let stream = next_connection(listener, over)?.ok_or("mpv wrote nothing")?;
-    let bytes = read_all(stream)?;
+    let bytes = read_all(stream, listener)?;
     if next_connection(listener, over)?.is_some() {
         return Err("somebody else connected".into());
     }
     Ok(bytes)
 }
 
-/// Everything the connection sends. Read to its end even past `MOST_BYTES`: mpv's demuxer waits for us.
-fn read_all(mut stream: TcpStream) -> Result<Vec<u8>, String> {
+/// Everything the connection sends. Read to its end even past `MOST_BYTES`: mpv's demuxer waits for us. For the
+/// same reason a second connection ends it at once, and so does `READ_WITHIN`: the one waited for may be mpv's,
+/// and letting the listener go fails its writing, where it would wait for good.
+fn read_all(mut stream: TcpStream, listener: &TcpListener) -> Result<Vec<u8>, String> {
+    let until = Instant::now() + READ_WITHIN;
     // Windows hands the listener's mode on to what it accepts.
     stream.set_nonblocking(false).map_err(|e| format!("read: {e}"))?;
-    stream.set_read_timeout(Some(Duration::from_secs(5))).map_err(|e| format!("read: {e}"))?;
+    stream.set_read_timeout(Some(Duration::from_millis(50))).map_err(|e| format!("read: {e}"))?;
     let mut bytes = Vec::new();
     let mut chunk = vec![0u8; 256 * 1024];
     let mut heavy = false;
     loop {
+        if listener.accept().is_ok() {
+            return Err("somebody else connected".into());
+        }
+        if Instant::now() >= until {
+            return Err("the stretch took too long".into());
+        }
         match stream.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) if !heavy && bytes.len() + n <= MOST_BYTES => bytes.extend_from_slice(&chunk[..n]),
@@ -314,7 +325,8 @@ fn read_all(mut stream: TcpStream) -> Result<Vec<u8>, String> {
                 heavy = true;
                 bytes = Vec::new();
             }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            // A quiet moment is `TimedOut` on Windows and `WouldBlock` elsewhere.
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
             Err(e) => return Err(format!("read: {e}")),
         }
     }
@@ -394,5 +406,17 @@ mod tests {
         let mpv = TcpStream::connect(at).unwrap();
         assert!(receive(&listener, &AtomicBool::new(true)).is_err());
         drop(mpv);
+    }
+
+    #[test]
+    fn a_connection_that_stays_open_does_not_hold_the_one_after_it() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let at = listener.local_addr().unwrap();
+        let _other = TcpStream::connect(at).unwrap();
+        let _mpv = TcpStream::connect(at).unwrap();
+        let began = Instant::now();
+        assert!(receive(&listener, &AtomicBool::new(false)).is_err());
+        assert!(began.elapsed() < READ_WITHIN);
     }
 }

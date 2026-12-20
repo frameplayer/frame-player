@@ -475,7 +475,12 @@ function pumpGridThumb(pos: number, hoverTime: () => number | null) {
 function fireExactThumb() {
   const t = hoverAt?.() ?? null;
   // Asked again for where the cursor is now: one that waited for another place may have come to a cell.
-  if (t === null || !exactWanted(t)) return;
+  if (t === null) return;
+  if (!exactWanted(t)) {
+    // That cell may have been made while the cursor was already here, which asked for none.
+    if (thumbs.stream && thumbs.src === null && thumbs.cell === null) void issueThumb(t, false);
+    return;
+  }
   // Already showing this exact frame: re-resting on the same spot must not
   // re-decode a GOP. It has to be the frame ON SCREEN, not merely one fetched
   // for this position before — hover positions are pixel-quantised, so leaving
@@ -531,6 +536,7 @@ async function issueExact(pos: number) {
     return fallback();
   }
   const seq = ++reqSeq;
+  const asked = opening;
   // A link has no grid frame on screen while its first frame comes over the
   // network, so it says it is working, as a grid request does.
   if (thumbs.stream) {
@@ -542,7 +548,8 @@ async function issueExact(pos: number) {
   try {
     await askPreview(path, pos, seq);
   } catch (e) {
-    if (thumbPath !== path) return;
+    // Nor for the same address opened again: that one has not failed.
+    if (thumbPath !== path || (thumbs.stream && opening !== asked)) return;
     if (seq === reqSeq) loaderOff();
     if (thumbs.stream) {
       if (!isTransient(e)) liveRefused = path;

@@ -132,7 +132,11 @@ impl Reading {
         let fetch = gate::fetch_part(&self.grants, &self.plugin, gate::Given { film: &self.film, headers: &self.headers }, address, (from, len), whole, self.jar);
         let part = crate::net_runtime::block_on(async { tokio::time::timeout(left, fetch).await })
             .map_err(|_| self.fail(OUT_OF_TIME.into()))?
-            .map_err(|e| self.fail(e))?;
+            .map_err(|e| {
+                // A segment this reading would have taken with more of its budget left: the budget ended it.
+                let short = whole < WHOLE_LIMIT && e.contains(gate::NO_PARTS);
+                self.fail(if short { OVER_BUDGET.into() } else { e })
+            })?;
         let spent = self.spent.fetch_add(part.bytes.len() as u64, Ordering::Relaxed) + part.bytes.len() as u64;
         if spent > self.limits.bytes {
             return Err(self.fail(OVER_BUDGET.into()));
@@ -561,6 +565,17 @@ mod tests {
         assert!(!reading.ran_out(), "spent to the last byte, and nothing refused");
         r.seek(CHUNK).unwrap();
         assert!(r.read(&mut [0; 16]).is_err());
+        assert!(reading.ran_out());
+    }
+
+    #[test]
+    fn a_whole_segment_larger_than_what_is_left_ran_out_of_the_budget() {
+        let (origin, _) = server(Vec::new(), |head| {
+            (head.split(' ').nth(1)? == "/segment").then(|| [b"HTTP/1.1 200 OK\r\nContent-Length: 600\r\nConnection: close\r\n\r\n".to_vec(), vec![7; 600]].concat())
+        });
+        let (reading, _) = reading(&[&origin], 1000);
+        assert!(Reader::open(reading.clone(), &format!("{origin}/segment")).is_ok());
+        assert!(Reader::open(reading.clone(), &format!("{origin}/segment")).is_err());
         assert!(reading.ran_out());
     }
 

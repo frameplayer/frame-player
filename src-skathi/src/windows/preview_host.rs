@@ -523,6 +523,11 @@ impl Host {
         s.measure = None;
         s.baseline = Baseline::default();
         s.looked = None;
+        // A link opened again may answer: what failed was its server at that time.
+        s.link_failed = None;
+        if s.failed.as_deref().is_some_and(crate::preview_link::is_link) {
+            s.failed = None;
+        }
         let open = s.open.take().map(|o| self.releases.hold(o));
         let opening = s.opening.take();
         // Under playback's lock: an opener that reads or sets playback's decoder under it and finds `cancel`

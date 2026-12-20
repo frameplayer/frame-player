@@ -177,6 +177,35 @@ describe('a link', () => {
     expect(asked).toEqual([80]);
   });
 
+  it('shows a cell made while the cursor was already over its place', async () => {
+    thumbs.mode = 'off';
+    let land: () => void = () => undefined;
+    previewAnswer = () => new Promise((done) => (land = () => done(0)));
+    await hover(80);
+    await hover(90);
+    cells = [0, 1, 2, 3, 9];
+    player.cacheTime = 95;
+    await vi.advanceTimersByTimeAsync(2000);
+    land();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(asked).toEqual([80]);
+    expect(gets).toEqual([90]);
+    player.cacheTime = null;
+  });
+
+  it('does not hold a failure of the last opening against the same address', async () => {
+    let fail: () => void = () => undefined;
+    previewAnswer = () => new Promise((_, no) => (fail = () => no(new Error('no such stream'))));
+    await hover(80);
+    thumbsFileLoaded();
+    fail();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(thumbs.available).toBe(true);
+    previewAnswer = () => Promise.resolve(0);
+    await hover(90);
+    expect(thumbs.live).toBe(90);
+  });
+
   it("does not file the last film's cell under the next one's", async () => {
     let land: () => void = () => undefined;
     thumbAnswer = (buf) => new Promise((done) => (land = () => done(buf)));
