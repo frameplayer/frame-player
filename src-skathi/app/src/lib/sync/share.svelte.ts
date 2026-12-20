@@ -55,6 +55,8 @@ class Share {
   role = $state<'sender' | 'guest' | null>(null);
   /// The share this player is in, by the id it was offered under.
   id = $state('');
+  /// Whom this viewer said yes to take it from, by their id in the room.
+  from = $state('');
   film = $state.raw<SharedFile | null>(null);
   status = $state.raw<ShareStatus | null>(null);
   /// The other members, by their id in the room.
@@ -83,8 +85,10 @@ class Share {
   }
 
   /// Whoever sends the film stopped, or left the room: no more of it comes, and what came is here.
+  /// Somebody who offers the same share in their place may be them, back under another id, and may be
+  /// anybody who was offered it: that is a question again, as an answer holds this player's addresses.
   get senderGone(): boolean {
-    return this.role === 'guest' && wire.on && (!this.offered?.from || this.offered.id !== this.id);
+    return this.role === 'guest' && wire.on && (!this.offered?.from || this.offered.id !== this.id || this.offered.from !== this.from);
   }
 
   /// The film stopped coming part of the way, and is offered anew: a share of its own, with a question of its own.
@@ -116,6 +120,8 @@ let id = '';
 let size = 0;
 /// The guests' offers, to hand to the next one, and this player's own as last said.
 const offers = new Map<string, ShareOffer>();
+/// The yes being seen to for each guest; taken away with their leaving, whatever the host is at.
+const joins = new Map<string, ShareOffer>();
 let said = '';
 let told: { at: number; text: string; mark: string } = { at: 0, text: '', mark: '' };
 /// Members the film was already offered to.
@@ -220,22 +226,27 @@ function announce() {
 }
 
 async function joined(who: string, offer: ShareOffer) {
+  const mine = id;
+  joins.set(who, offer);
+  const holds = () => share.role === 'sender' && id === mine && joins.get(who) === offer;
   try {
     await shareMember({ who, offer });
   } catch (e) {
-    if (String(e) !== 'full') return;
+    if (String(e) !== 'full' || !holds()) return;
     patch(who, { answer: 'full' });
     say(who, { t: 'full', id });
     return;
   }
-  // Stopped, or they left, meanwhile.
-  if (share.role !== 'sender' || !wire.members.some((m) => m.id === who)) return;
+  // Stopped, or the yes was taken back, while the host was asked: nobody's address goes by it then.
+  if (!holds()) {
+    if (share.role === 'sender' && !joins.has(who)) void shareForget({ who }).catch(() => {});
+    return;
+  }
   offers.set(who, offer);
   if (share.members[who]?.answer !== 'joined') patch(who, { answer: 'joined' });
-  const mine = share.status?.offer ?? (await shareStatus().catch(() => null))?.offer;
-  // The yes may have been taken back while the host was asked: nobody's address goes by it then.
-  if (share.role !== 'sender' || offers.get(who) !== offer) return;
-  if (mine) say(who, { t: 'peer', id, who: wire.me, offer: mine });
+  const own = share.status?.offer ?? (await shareStatus().catch(() => null))?.offer;
+  if (!holds()) return;
+  if (own) say(who, { t: 'peer', id, who: wire.me, offer: own });
   for (const [other, theirs] of offers) {
     if (other === who) continue;
     say(who, { t: 'peer', id, who: other, offer: theirs });
@@ -250,6 +261,13 @@ export async function confirmTake(): Promise<boolean> {
   share.dialog = null;
   const o = share.offered;
   if (!o || !share.onOffer || proxied() || share.role === 'sender') return false;
+  // The share this player is in, offered by somebody under another id: only whom the addresses go to is new.
+  if (share.role && o.id === id && share.status) {
+    share.from = o.from;
+    refused.delete(o.id);
+    say(o.from, { t: 'join', id, offer: share.status.offer });
+    return false;
+  }
   const mine = ++run;
   share.starting = true;
   share.failure = '';
@@ -264,6 +282,7 @@ export async function confirmTake(): Promise<boolean> {
     id = o.id;
     refused.delete(o.id);
     begin('guest', o.film, o.size);
+    share.from = o.from;
     said = JSON.stringify(offer);
     say(share.offered.from, { t: 'join', id, offer });
     return true;
@@ -328,6 +347,7 @@ function begin(role: 'sender' | 'guest', film: SharedFile, bytes: number) {
   share.status = null;
   share.members = {};
   offers.clear();
+  joins.clear();
   announced.clear();
   said = '';
   told = { at: 0, text: '', mark: '' };
@@ -350,6 +370,7 @@ export function endShare() {
   share.status = null;
   share.members = {};
   offers.clear();
+  joins.clear();
   announced.clear();
 }
 
@@ -381,7 +402,7 @@ export function onShareWord(from: string, data: string) {
       break;
     case 'peer':
       // Only the sender introduces anybody: they alone know who said yes.
-      if (mine && theirs && share.role === 'guest') void shareMember({ who: word.who, offer: word.offer }).catch(() => {});
+      if (mine && theirs && share.role === 'guest' && !share.senderGone) void shareMember({ who: word.who, offer: word.offer }).catch(() => {});
       break;
     case 'leave':
       dropMember(from);
@@ -423,7 +444,7 @@ function offeredBy(from: string, word: Extract<ShareWord, { t: 'share' }>) {
     if (share.role === null) share.members = {};
     share.failure = '';
   }
-  if (share.role === 'guest' && word.id === id) {
+  if (share.role === 'guest' && word.id === id && from === share.from) {
     // The sender is back, or this player is: they may not have kept who was in the share.
     const offer = share.status?.offer;
     if (offer) say(from, { t: 'join', id, offer });
@@ -437,6 +458,7 @@ function offeredBy(from: string, word: Extract<ShareWord, { t: 'share' }>) {
 }
 
 function dropMember(who: string) {
+  joins.delete(who);
   offers.delete(who);
   if (share.role) void shareForget({ who }).catch(() => {});
   if (!(who in share.members)) return;
@@ -486,7 +508,7 @@ async function look() {
   if (wire.on && mineNow !== said) {
     // This player is reached elsewhere now: the sender tells the guests, a guest tells the sender.
     if (share.role === 'sender') for (const who of offers.keys()) say(who, { t: 'peer', id, who: wire.me, offer: s.offer });
-    else if (share.sender) say(share.sender, { t: 'join', id, offer: s.offer });
+    else if (!share.senderGone) say(share.from, { t: 'join', id, offer: s.offer });
     said = mineNow;
   }
   tell();

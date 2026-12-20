@@ -81,6 +81,8 @@ enum Fault {
 }
 
 struct Running {
+    /// When it was asked for (`TURN`): a stop asked for before that is not about it.
+    turn: u64,
     share: Arc<Share>,
     net: Arc<Net>,
     /// The page's name for each member (their id in the room), and the share's own.
@@ -114,7 +116,7 @@ async fn servers() -> Vec<std::net::SocketAddr> {
 }
 
 impl Running {
-    async fn start(keys: Keys, role: Role, route: &crate::net_route::Route, source: Option<&Path>, size: u64) -> anyhow::Result<Arc<Self>> {
+    async fn start(turn: u64, keys: Keys, role: Role, route: &crate::net_route::Route, source: Option<&Path>, size: u64) -> anyhow::Result<Arc<Self>> {
         // The torrents' route setting holds for a share too: past the VPN, or by one interface only.
         let device = crate::net_route::resolve(route).map_err(anyhow::Error::msg)?;
         let folder = Folder::new(&shares_dir())?;
@@ -125,6 +127,7 @@ impl Running {
         eprintln!("[share] this network: {:?}", outside.mapping);
         let share = Share::new(net.clone(), &folder.path.join("state"), role).await?;
         let it = Arc::new(Self {
+            turn,
             share,
             net,
             who: Mutex::default(),
@@ -348,9 +351,9 @@ pub fn sweep_left() {
 
 /// The share before it runs until the new one is here, so a start that fails takes nothing from a guest
 /// who is watching what came so far.
-async fn install(it: Arc<Running>, mine: u64) -> anyhow::Result<()> {
+async fn install(it: Arc<Running>) -> anyhow::Result<()> {
     let mut slot = RUNNING.lock().await;
-    let overtaken = TURN.load(SeqCst) != mine;
+    let overtaken = TURN.load(SeqCst) != it.turn;
     let old = if overtaken { Some(it) } else { slot.replace(it) };
     drop(slot);
     if let Some(old) = old {
@@ -362,8 +365,9 @@ async fn install(it: Arc<Running>, mine: u64) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn stop_running() {
-    let it = RUNNING.lock().await.take();
+/// Asked for at `at`: what was started since stays.
+async fn stop_running(at: u64) {
+    let it = RUNNING.lock().await.take_if(|it| it.turn <= at);
     if let Some(it) = it {
         it.stop().await;
     }
@@ -407,11 +411,11 @@ async fn send(mine: u64, path: PathBuf, route: crate::net_route::Route) -> anyho
     let size = path.metadata().context("the file cannot be read")?.len();
     let keys = Keys::new();
     let key = keys.to_text();
-    let it = Running::start(keys, Role::Sender, &route, Some(&path), size).await?;
+    let it = Running::start(mine, keys, Role::Sender, &route, Some(&path), size).await?;
     let mark: SenderMark = it.net.print[..16].try_into().expect("a print is longer");
     work(&it, it.clone().hash(), |_| Fault::FileUnreadable);
     let answer = json!({ "key": key, "mark": mark, "size": size });
-    install(it, mine).await?;
+    install(it).await?;
     Ok(answer)
 }
 
@@ -421,13 +425,13 @@ async fn take(mine: u64, key: String, mark: SenderMark, size: u64, route: crate:
     if crate::cast::convert::free_bytes(&dir).is_some_and(|free| free < size.saturating_add(SPARE)) {
         bail!("no-space");
     }
-    let it = Running::start(Keys::from_text(&key)?, Role::Guest(mark), &route, None, size).await?;
+    let it = Running::start(mine, Keys::from_text(&key)?, Role::Guest(mark), &route, None, size).await?;
     work(&it, it.clone().take(), |me| match me.write_fault() {
         Fault::NoSpace => Fault::NoSpace,
         _ => Fault::Refused,
     });
     let answer = json!({ "offer": it.offer() });
-    install(it, mine).await?;
+    install(it).await?;
     Ok(answer)
 }
 
@@ -503,9 +507,9 @@ impl ShareModule {
     }
 
     pub fn share_stop(&self, id: f64) {
-        turn();
+        let at = turn();
         job(id, async move {
-            stop_running().await;
+            stop_running(at).await;
             Ok(())
         });
     }
@@ -561,8 +565,11 @@ mod tests {
             assert_eq!(it.status().fault, Some(Fault::FileChanged));
             std::fs::remove_file(&path).unwrap();
             assert_eq!(it.status().fault, Some(Fault::FileGone));
+            let before = it.turn - 1;
             drop(it);
-            crate::net_runtime::spawn(stop_running()).await.unwrap();
+            crate::net_runtime::spawn(stop_running(before)).await.unwrap();
+            assert!(running().await.is_ok());
+            crate::net_runtime::spawn(stop_running(turn())).await.unwrap();
             assert!(running().await.is_err());
 
             // Stopped while it was starting: it does not come back.

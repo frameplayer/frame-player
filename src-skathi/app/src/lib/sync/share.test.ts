@@ -24,7 +24,7 @@ vi.mock('$host/share', () => ({
   shareStop: vi.fn(async () => void calls.push(['stop', null])),
 }));
 
-import { shareStatus, type ShareStatus } from '$host/share';
+import { shareMember, shareStatus, type ShareStatus } from '$host/share';
 
 import { history } from '../history.svelte';
 import { player } from '../player.svelte';
@@ -95,6 +95,19 @@ describe('the sender', () => {
     answer({ offer: MINE } as unknown as ShareStatus);
     await settle();
     expect(said('peer')).toEqual([]);
+  });
+
+  it('gives no address to a guest who takes the yes back while the host adds them', async () => {
+    await confirmSend(true);
+    let added!: () => void;
+    vi.mocked(shareMember).mockImplementationOnce(() => new Promise((done) => (added = done)));
+    onShareWord('anna', JSON.stringify({ t: 'join', id: share.id, offer: { id: [1] } }));
+    onShareWord('anna', JSON.stringify({ t: 'leave', id: share.id }));
+    calls.length = 0;
+    added();
+    await settle();
+    expect(said('peer')).toEqual([]);
+    expect(calls).toEqual([['forget', { who: 'anna' }]]);
   });
 
   it('stopped while it starts is stopped in the host too', async () => {
@@ -187,6 +200,19 @@ describe('a guest', () => {
     expect(said('join').map((s) => s.word.id)).toEqual(['s1', 's2']);
   });
 
+  it('is asked again when another member offers the share they are in', async () => {
+    onShareWord('anna', offers());
+    await confirmTake();
+    share.status = await shareStatus();
+    wire.members = wire.members.filter((m) => m.id !== 'anna');
+    shareRoomChanged(false);
+    onShareWord('boris', offers());
+    expect([said('join').length, share.senderGone, share.dialog]).toEqual([1, true, 'take']);
+    expect(await confirmTake()).toBe(false);
+    expect(said('join').map((s) => s.to)).toEqual(['anna', 'boris']);
+    expect([share.senderGone, calls.filter(([c]) => c === 'take').length]).toEqual([false, 1]);
+  });
+
   it('hears of the others from the sender alone', async () => {
     onShareWord('anna', offers());
     await confirmTake();
@@ -197,7 +223,7 @@ describe('a guest', () => {
     expect(calls).toEqual([['member', { who: 'boris', offer: { id: [3] } }]]);
   });
 
-  it('keeps the first sender while they are in the room, and knows them again when they come back', async () => {
+  it('keeps the first sender while they are in the room, and asks about them when they come back under another id', async () => {
     onShareWord('anna', offers());
     await confirmTake();
     onShareWord('boris', offers('s2'));
@@ -209,7 +235,10 @@ describe('a guest', () => {
     wire.members = [member('me'), member('boris'), member('anna2')];
     onShareWord('anna2', offers('s1', { key: 'other' }));
     expect(share.senderGone).toBe(true);
+    share.status = await shareStatus();
     onShareWord('anna2', offers('s1'));
+    expect([share.senderGone, share.dialog]).toEqual([true, 'take']);
+    await confirmTake();
     expect(share.senderGone).toBe(false);
   });
 });

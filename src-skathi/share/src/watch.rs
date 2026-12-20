@@ -106,7 +106,12 @@ pub async fn serve(film: Film, name: &str) -> Result<(String, tokio::task::JoinH
     let door = tokio::spawn(async move {
         // Aborted with this task: a reader waiting for a piece that will not come would hold the film for good.
         let mut readers = tokio::task::JoinSet::new();
-        while let Ok((tcp, _)) = listener.accept().await {
+        loop {
+            // Out of descriptors, say: the readers there are go on, and the next may be let in.
+            let Ok((tcp, _)) = listener.accept().await else {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            };
             while readers.try_join_next().is_some() {}
             let (film, way) = (film.clone(), way.clone());
             readers.spawn(async move {
