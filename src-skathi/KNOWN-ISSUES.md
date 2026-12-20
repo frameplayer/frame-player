@@ -4846,4 +4846,25 @@ default, that puts the whole process at `ABOVE_NORMAL_PRIORITY_CLASS` while some
 (`app/src/lib/play-priority.svelte.ts`). Not affinity: it keeps a thread off the other cores without keeping the
 other programs off its own.
 
+**Measured** (a release build, 32 busy threads on 16 logical processors, 4K files, 30 s a run, the player in view
+with another program active; frames dropped, the median and the range):
+
+| File | Runs | No load | `FPUI_MMCSS=0` | Now | Now, with the switch |
+|---|---|---|---|---|---|
+| 24 fps, hardware | 3, 6, 6, 6 | 0 | 20.5 (8-237) | 0 (0-8) | 0 |
+| 60 fps, hardware | 3 each | 0 | 72 (64-83) | 2 (0-4) | 0 (0-3) |
+| 60 fps, software | 3, 6, 6, 6 | 9 (0-15) | 284 (179-418) | 9 (2-650) | 1.5 (0-4) |
+| 60 fps, hardware, a real `cargo build` | 2 each | | 21, 44 | 0, 16 | 0, 4 |
+
+In three runs something else on the machine took part of the processor, and they hold the 237, the 8 and the 650;
+without them the same cells end at 23, 0 and 11. The switch alone, with `FPUI_MMCSS=0`, does as well in software
+(1.5, 0-15). Base priorities: the render thread 18, the VO thread 15, both 8 before. The interface's frames under load
+are no later than before.
+
+**With the player as the active window nothing was dropped, before or now** (14 runs of the same load): the gain is
+for a film beside the program one works in.
+
 **Left.** A disk both the film and the build read, memory running out and a busy GPU are not a matter of priority.
+
+**Not checked.** When a frame reached the screen (the counts are mpv's and the presents'); fullscreen, HDR output,
+another machine.
