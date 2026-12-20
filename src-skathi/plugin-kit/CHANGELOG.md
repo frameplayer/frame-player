@@ -3,6 +3,12 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.12 (2026-12-20)
+
+### New
+
+- **A box for a link or a key to copy.** `<fp-copy label="Address" value={url} />` shows a link, an access key or another value of up to 8192 characters with the player's Copy button. `<fp-code>` stays for short codes that are typed by hand. A player from before this tag draws nothing in its place.
+
 ## 0.1.0-beta.11 (2026-12-19)
 
 ### New
