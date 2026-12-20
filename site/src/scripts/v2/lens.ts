@@ -279,15 +279,18 @@ export function mountLens(gp: HTMLElement) {
 
   `level`, when given, sets the lens's strength outright instead: the hero's
   bar comes in frame by frame with the picture, and the lens comes with it.
+
+  `onReady` is called once the lens can draw: a sun that stands still (reduced
+  motion) may have drawn its only frame before that, and has to draw it again.
 */
-export function mountLiveLens(gp: HTMLElement, level?: () => number) {
+export function mountLiveLens(gp: HTMLElement, onReady: () => void, level?: () => number) {
   const canvas = gp.querySelector<HTMLCanvasElement>('canvas[data-lens-canvas]')
   const osc = gp.querySelector<HTMLElement>('.gp-osc')
   if (!canvas || !osc || !canvas.parentElement) return null
   /* What has the bar's material while it changes its layout (bar-motion.ts). */
   const plate = osc.querySelector<HTMLElement>('.gp-plate')
   let ready = false
-  const lens = createLens(canvas, () => { ready = true })
+  const lens = createLens(canvas, () => { ready = true; onReady() })
   if (!lens) return null
   let amount = gp.dataset.mode === 'glass' ? 1 : 0, last = 0, drawn = ''
   return {
