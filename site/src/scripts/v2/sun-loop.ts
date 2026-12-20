@@ -5,6 +5,8 @@ interface Animation {
   frame: (width: number, height: number, still: boolean) => boolean
   scale: () => number
   onSlow: () => void
+  /** The frames of a window came on time. */
+  onSteady?: () => void
   destroy: () => void
 }
 
@@ -43,6 +45,7 @@ export function animateSun(canvas: HTMLCanvasElement, opts: SunOptions, animatio
         if (now - last > interval * 1.5) late++
         if (++frames === 15) {
           if (late >= 8) animation.onSlow()
+          else animation.onSteady?.()
           late = frames = 0
         }
       }

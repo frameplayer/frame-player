@@ -57,8 +57,7 @@ function sunIn(canvas: HTMLCanvasElement, picture: string | HTMLImageElement, fi
       standIn: () => load().decode(),
       onUnavailable(canvas) {
         if (!still) opts.onUnavailable(canvas)
-        if (hasGPU()) sun = show(canvas, film)
-        else sun = still ? show(canvas) : null
+        sun = still || hasGPU() ? show(canvas, film) : null
       },
     })
   }

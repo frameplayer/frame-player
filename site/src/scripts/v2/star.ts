@@ -351,6 +351,9 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
       if (level < LADDER.length - 1) setLevel(level + 1)
       else { lastDown = performance.now(); miss() }
     },
+    // With GPU timings it is they that say so (`record`): frames can come on
+    // time from a GPU that is over its budget.
+    onSteady() { if (!renderer.canTime) misses = 0 },
     frame(w, h, still) {
       const real = (performance.now() - born) / 1000
       const t = still ? undefined : real * pace + seed

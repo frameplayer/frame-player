@@ -29,6 +29,7 @@ import setupH264 from '../../assets/sun/setup-film-h264.mp4?url'
 import setupWide from '../../assets/sun/setup-film-wide.mp4?url'
 import type { Sun, SunOptions } from './sun.ts'
 import { animateSun } from './sun-loop.ts'
+import { hasGPU } from './software.ts'
 
 export interface Film { h264: string; width: number; height: number; period: number; av1?: { url: string; codec: string; bitrate: number } }
 /** The hero's, for a phone's screen and for the others: as many pixels as the live star draws there. */
@@ -51,6 +52,8 @@ interface Connection { saveData?: boolean; effectiveType?: string }
 async function fetchFilm(film: Film, signal: AbortSignal) {
   const net = (navigator as Navigator & { connection?: Connection }).connection
   if (net?.saveData || net?.effectiveType?.includes('2g')) return null
+  /* Here, after the page has loaded: the answer takes a WebGL context. */
+  if (!hasGPU()) return null
   /* AV1 only where it is decoded in hardware: the other is as large and a
      little softer. */
   const { av1 } = film
