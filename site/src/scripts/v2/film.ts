@@ -65,7 +65,7 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
   /* ── the film: two copies of it, `a` showing and `b` next ── */
   let a: HTMLVideoElement | undefined, b: HTMLVideoElement | undefined
   let url = ''
-  let arrived = 0, swapping = 0, steady = 0
+  let arrived = 0, swapping = 0, steady = 0, stuck = 0
   /* How long a copy takes to start, as last seen. */
   let lead = 0.06
   let idle = 0
@@ -75,7 +75,7 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
     if (url) URL.revokeObjectURL(url)
     a = b = undefined
     url = ''
-    arrived = swapping = 0
+    arrived = swapping = stuck = 0
     painted = ''
   }
   async function ask() {
@@ -97,7 +97,7 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
       return v
     }
     ;[a, b] = [copy(), copy()]
-    a.addEventListener('error', drop, { once: true })
+    for (const v of [a, b]) v.addEventListener('error', drop, { once: true })
   }
   /* Asked for a little before the sun is in view (on many phones the hero's
      screen is below the first one), and not before the page has what it needs
@@ -106,10 +106,7 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
     if (!entries.some(e => e.isIntersecting)) return
     near.disconnect()
     if (document.readyState === 'complete') void ask()
-    else {
-      const loaded = new Promise(ok => addEventListener('load', ok, { once: true }))
-      void Promise.race([loaded, new Promise(ok => setTimeout(ok, 3000))]).then(ask)
-    }
+    else addEventListener('load', () => void ask(), { once: true })
   }, { rootMargin: '50% 0px' })
   if (opts.film && !matchMedia('(prefers-reduced-motion: reduce)').matches) near.observe(canvas)
   function run(v: HTMLVideoElement) {
@@ -126,7 +123,14 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
     if (!arrived && a.currentTime > 0 && a.readyState >= 2) arrived = now
     if (a.currentTime < PERIOD - lead) return 0
     run(b)
-    if (!b || !(b.currentTime > 0) || b.readyState < 2) return 0
+    if (!b) return 0
+    if (!(b.currentTime > 0) || b.readyState < 2) {
+      /* The first has run out and the second will not start: back to the picture. */
+      if (!a.ended) stuck = 0
+      else if (now - (stuck ||= now) > 1000) drop()
+      return 0
+    }
+    stuck = 0
     if (!swapping) {
       swapping = now
       lead = Math.min(0.3, Math.max(0, lead + 0.7 * (a.currentTime - PERIOD - b.currentTime)))
@@ -169,7 +173,14 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
     }
   }
 
-  const failed = () => { if (!shown && !dead) opts.onUnavailable(canvas) }
+  const failed = () => {
+    if (shown || dead) return
+    /* Without the picture nothing is drawn here, the film included. */
+    near.disconnect()
+    quit.abort()
+    drop()
+    opts.onUnavailable(canvas)
+  }
   if (image.complete && image.currentSrc && !image.naturalWidth) queueMicrotask(failed)
   else image.addEventListener('error', failed, { once: true })
   return animateSun(canvas, opts, {

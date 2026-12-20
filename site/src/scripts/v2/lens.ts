@@ -305,8 +305,9 @@ export function mountLiveLens(gp: HTMLElement, onReady: () => void, level?: () =
       if (amount <= 0 || !source.width) return
       const m = measure(canvas, plate && 'moving' in osc.dataset ? plate : osc, source)
       if (!m.src.width || !lens.place(m.box, Math.min(1.5, devicePixelRatio || 1))) return
-      /* The same picture under the same bar: what the canvas holds is right already. */
-      const key = [m.at.x, m.at.y, m.box.w, m.box.h, m.r, m.src.width, amount].join()
+      /* The same picture under the same bar: what the canvas holds is right
+         already, unless a new pixel density has resized it, which empties it. */
+      const key = [canvas.width, canvas.height, m.at.x, m.at.y, m.box.w, m.box.h, m.r, m.src.width, amount].join()
       if (!fresh && key === drawn) return
       drawn = key
       lens.draw(source, { at: m.at, size: { w: m.box.w, h: m.box.h, r: m.r }, k: [source.width / m.src.width, source.height / m.src.height], amount })
