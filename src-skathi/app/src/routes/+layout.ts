@@ -1,6 +1,9 @@
 import { installConsoleLog } from '$lib/console-log';
 import { familiesFor } from '$lib/face';
 import { typeface } from '$lib/face.svelte';
+import { IS_MAC } from '$lib/platform';
+import { GLIDES } from '$lib/step-glide';
+import { setSmoothWheel } from '$host/app';
 
 // Tauri doesn't have a Node.js server to do proper SSR
 // so we use adapter-static with a fallback to index.html to put the site in SPA mode
@@ -11,6 +14,10 @@ export const ssr = false;
 // Before anything else logs: the issue report keeps the console's last lines,
 // and the ones from starting up are the ones a report about not starting needs.
 installConsoleLog();
+
+// A mouse's notch glides on Windows only: on macOS the glide made the wheel worse to scroll with, so
+// there a notch moves the page at once, in the engine's boxes and in the page's own (`StepGlide`).
+setSmoothWheel(GLIDES);
 
 /// Long enough for a file read from the bundle, short enough that a font that
 /// never comes costs a beat rather than a blank window.

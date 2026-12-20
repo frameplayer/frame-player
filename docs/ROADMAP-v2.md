@@ -2200,8 +2200,9 @@ running the player, and most never send one.
 **Done: how many people use the player in a day, a week and a month.** At most one report in a UTC day of use, without
 an identifier: the player says itself whether it is its first of the week and of the month, and the intake adds
 (`src-skathi/src/activity.rs`, `site/activity/`, the rule in `docs/rules/sources-and-privacy.md`). Read with
-`bun run activity` in `site/`. On by default, told on the home screen before the first report, switched in Settings →
-About, which shows the last report as it was sent (the owner, 2026-12-20). It is also version 2's installation count:
+`bun run activity` in `site/`. On by default, switched in Settings → About, which shows the last report as it was sent (the
+owner, 2026-12-20). A note on the home screen told of it before the first report until the owner took it away for room
+(2026-12-21). It is also version 2's installation count:
 `first` is a new installation's first report. Version 1 gets none of this.
 
 **Planned, below: what is used and how well it works**, which stays off until the viewer says yes.

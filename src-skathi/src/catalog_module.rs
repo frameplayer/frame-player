@@ -260,7 +260,7 @@ impl CatalogModule {
     }
 
     /// The player is in use today: the daily activity report, if today was not reported (`activity.rs`).
-    /// The page calls it only while the report is on and the viewer was told of it. Answers the last
+    /// The page calls it only while the report is on. Answers the last
     /// report as it was sent, or null.
     pub fn activity_seen(&self, id: f64, version: String) {
         job(id, crate::activity::seen(version));
