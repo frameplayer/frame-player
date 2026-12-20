@@ -204,7 +204,7 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
   let level = opts.startLight && renderer.canTime ? 3 : handheld ? 2 : 1
   let quality = LADDER[level]
   let size: Size | undefined
-  let frames = 0, drawn = 0, lastDown = -Infinity, dead = false
+  let frames = 0, firstFrame = 0, drawn = 0, lastDown = -Infinity, dead = false
   let samples: number[] = []
   canvas.dataset.level = String(level)
 
@@ -310,8 +310,11 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
     u[offsets.liveEvents] = Math.max(1, seen.events.length); u[offsets.eventMap] = em
     drawn++
     frames++
-    // A still costs one frame. Without a GPU timer, half a second on time is the evidence.
-    if (still || (!renderer.canTime && frames === 16 && drawn === 16)) renderer.onSpare?.()
+    firstFrame ||= performance.now()
+    // A still costs one frame. Without a GPU timer the evidence is fifteen frames
+    // delivered in their half a second, a fifth over at most.
+    const onTime = !renderer.canTime && frames === 16 && drawn === 16 && performance.now() - firstFrame < 600
+    if (still || onTime) renderer.onSpare?.()
     const warmingUp = drawn >= 3 && drawn <= 12 && samples.length < 3
     const measure = renderer.canTime && !still && (warmingUp || drawn % 30 === 0)
     const current = samples

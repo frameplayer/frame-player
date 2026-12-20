@@ -39,7 +39,7 @@ function initHero() {
   let lens: ReturnType<typeof mountLiveLens> = null
   /* After the first paint: its WebGL context is the page's first, and the
      browser answers for it on the spot. The bar is not in view yet. */
-  if (gp) requestAnimationFrame(() => setTimeout(() => { lens = mountLiveLens(gp, () => (rise - 0.5) / 0.28) }))
+  if (gp) requestAnimationFrame(() => setTimeout(() => { lens = mountLiveLens(gp, () => { if (reduce) sun.draw() }, () => (rise - 0.5) / 0.28) }))
 
   /* Each write restyles everything in the hero that reads the property, so a
      value is written only when its text changes: `--lit` to two places (the
@@ -95,7 +95,7 @@ function initHero() {
     loaded.then(() => poster.decode()).then(() => setTimeout(kindle, reduce ? 0 : WAKE), () => {})
   }
 
-  mountSun(canvas, {
+  const sun = mountSun(canvas, {
     center: [0.5, 0.52],
     radius: 0.37,
     spin: 0.014,
@@ -308,8 +308,8 @@ function initSetupSun() {
     thumb.classList.add('is-live')
   }
   whenNear(gp, () => {
-    const lens = mountLiveLens(gp)
-    mountSun(canvas, {
+    const lens = mountLiveLens(gp, () => { if (reduce) sun.draw() })
+    const sun = mountSun(canvas, {
       center: [0.05, -0.58], radius: 1.2, detail: 2.2, spin: 0.004, scale: 0.8, maxPixels: 800_000,
       /* Half a turn round: as the star starts, a white-hot active region lies
          right under the left of the glass bar, and the time and the volume
