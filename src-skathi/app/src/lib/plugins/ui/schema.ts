@@ -324,10 +324,19 @@ export const SCHEMA = {
   },
   'fp-divider': { doc: 'A line between two parts.', props: {}, events: {}, children: 'none' },
   'fp-code': {
-    doc: 'A short code shown large, to be typed elsewhere: a sign-in or pairing code. The player draws a Copy button beside it, which copies exactly the code when the viewer presses it; the plugin itself never reaches the clipboard.',
+    doc: 'A short code shown large, to be typed elsewhere: a sign-in or pairing code (a link or a key is an `fp-copy`). The player draws a Copy button beside it, which copies exactly the code when the viewer presses it; the plugin itself never reaches the clipboard.',
     props: {
       value: { type: 'string', max: 64, line: true, required: true, doc: 'The code. One line: a value with a line break or a tab is not drawn.' },
       label: { ...label, required: true, doc: 'What the code is for, over it and for a screen reader.' },
+    },
+    events: {},
+    children: 'none',
+  },
+  'fp-copy': {
+    doc: 'A link, a key or another long value to be copied, in a box like a field’s. It wraps, and a long one scrolls. The player draws a Copy button beside it, which copies exactly the value when the viewer presses it; the plugin itself never reaches the clipboard. A player from before this tag draws nothing in its place.',
+    props: {
+      value: { type: 'string', max: 8192, line: true, required: true, doc: 'What is copied. A value with a line break or a tab is not drawn, and a longer one is cut.' },
+      label: { ...label, required: true, doc: 'What the value is, over it and for a screen reader.' },
     },
     events: {},
     children: 'none',
@@ -582,7 +591,7 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
   switch (spec.type) {
     case 'string':
       if (typeof value === 'number' && Number.isFinite(value)) return cleanText(String(value), spec.max);
-      if (typeof value !== 'string' || (spec.line && /[\t\n\r]/.test(value))) return undefined;
+      if (typeof value !== 'string' || (spec.line && /[\t\n\v\f\r\u0085\u2028\u2029]/.test(value))) return undefined;
       return cleanText(value, spec.max);
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;

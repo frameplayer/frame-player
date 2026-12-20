@@ -220,11 +220,18 @@ export interface FpElements {
   /** A line between two parts. Inside it: nothing. */
   'fp-divider': {
   };
-  /** A short code shown large, to be typed elsewhere: a sign-in or pairing code. The player draws a Copy button beside it, which copies exactly the code when the viewer presses it; the plugin itself never reaches the clipboard. Inside it: nothing. */
+  /** A short code shown large, to be typed elsewhere: a sign-in or pairing code (a link or a key is an `fp-copy`). The player draws a Copy button beside it, which copies exactly the code when the viewer presses it; the plugin itself never reaches the clipboard. Inside it: nothing. */
   'fp-code': {
     /** The code. One line: a value with a line break or a tab is not drawn. (One line, up to 64 characters.) */
     value: string;
     /** What the code is for, over it and for a screen reader. (Up to 200 characters.) */
+    label: string;
+  };
+  /** A link, a key or another long value to be copied, in a box like a field’s. It wraps, and a long one scrolls. The player draws a Copy button beside it, which copies exactly the value when the viewer presses it; the plugin itself never reaches the clipboard. A player from before this tag draws nothing in its place. Inside it: nothing. */
+  'fp-copy': {
+    /** What is copied. A value with a line break or a tab is not drawn, and a longer one is cut. (One line, up to 8192 characters.) */
+    value: string;
+    /** What the value is, over it and for a screen reader. (Up to 200 characters.) */
     label: string;
   };
   /** A row of tabs. The plugin draws what belongs to the chosen one, inside the tag or under it. Inside it: any tag but `fp-card`. */
