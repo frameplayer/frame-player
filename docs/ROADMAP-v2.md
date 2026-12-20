@@ -1589,7 +1589,7 @@ Windows PC and imagined lines and routers:
   its fragment, or its guests have to be told that the relay is trusted. **Decided by the owner, 2026-12-20:** the first
   version goes by the room's code alone and trusts the relay. So the key is made from the code, and the film is
   encrypted against everybody but the relay: where this item says that the relay cannot read the keys or is not given
-  the secret, that is V2-39's. The dialogs and the privacy text say so in plain words: whoever runs the relay could see
+  the secret, that is V2-40's. The dialogs and the privacy text say so in plain words: whoever runs the relay could see
   the members' addresses and, by putting itself between them, the film.
 
 **Next, in this order.** The hotspot connected, so asking the router for a port (UPnP, NAT-PMP, PCP) does not have to
@@ -1597,7 +1597,7 @@ come before the interface; it stays for the pairs that fail, which more homes wi
 its own in `shared/sync-protocol.txt` on both relays (the prototype borrows the room's content, which a room watching
 something needs for itself), then the host's module and the two dialogs, then the panel's rows.
 
-### V2-39. An invitation with a secret the relay never sees (considered, 2026-12-20)
+### V2-40. An invitation with a secret the relay never sees (considered, 2026-12-20)
 
 **Size: small to medium, after V2-37.** Put here by the owner in place of making it part of the first version.
 
