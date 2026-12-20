@@ -99,7 +99,7 @@ const NAMES = {
      600 px window, where the app's 520 px bar still fits with its margins. */
   @media (max-width: 600px) {
     #float-player { aspect-ratio: 4 / 5; font-size: 3.3cqw; }
-    #float-player .gp-top { height: 7%; }
+    #float-player .gp-top { height: max(7%, 3.3em); }
     #float-player .gp-brand { display: none; }
     #float-player .gp-pic img { object-position: 52% 40%; }
     #float-player .gp-osc { font-size: calc(100cqw * 13 / 600); }

@@ -1013,6 +1013,8 @@ export const zh: Translation = {
         rtxOn: 'RTX ON',
         rtxOff: 'RTX OFF',
         rtxNote: '由 NVIDIA 驱动完成；强度在 NVIDIA App 中设置',
+        apple: 'Apple',
+        appleNote: '由 macOS（VideoToolbox）完成',
       },
       settings: {
         title: '设置',

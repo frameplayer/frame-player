@@ -1125,6 +1125,8 @@ export const en = {
         rtxOn: 'RTX ON',
         rtxOff: 'RTX OFF',
         rtxNote: 'Done by the NVIDIA driver; its strength is set in the NVIDIA app',
+        apple: 'Apple',
+        appleNote: 'Done by macOS (VideoToolbox)',
       },
       settings: {
         title: 'Settings',

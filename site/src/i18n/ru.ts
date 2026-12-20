@@ -1049,6 +1049,8 @@ export const ru: Translation = {
         rtxOn: 'RTX ON',
         rtxOff: 'RTX OFF',
         rtxNote: 'Выполняет драйвер NVIDIA; сила задаётся в приложении NVIDIA',
+        apple: 'Apple',
+        appleNote: 'Выполняет macOS (VideoToolbox)',
       },
       settings: {
         title: 'Параметры',

@@ -408,14 +408,18 @@
 }
 .gp-pic, .gp-pic canvas, .gp-pic img, .gp-pic-in { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
 
+/* The title bar keeps the app's proportion to its own type (48 px of bar and
+   18 px of inset around 14 px lights), with the window's share as the floor:
+   where a phone raises the type, the bar and the inset grow with it, so the
+   lights stand as far from the side as from the top in every mock. */
 .gp-top {
   position: absolute;
   inset: 0 0 auto;
-  height: 11%;
+  height: max(11%, 3.3em);
   display: flex;
   align-items: center;
   gap: 1.2em;
-  padding: 0 2.2%;
+  padding: 0 max(2.2%, 1.22em);
   background: linear-gradient(rgba(0, 0, 0, 0.5), transparent);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
