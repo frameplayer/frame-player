@@ -93,6 +93,8 @@ test('the archive: a film of the history is opened by its key', async () => {
   const film = await plugin.fpOpen({ key: 'f3', resume: null });
   assert.equal(film.key, 'f3');
   assert.equal(film.url, `${ARCHIVE}/stream/f3.mp4`);
+  // The others of a room may ask their own copy of the plugin for it.
+  assert.equal(film.shareable, true);
   assert.ok(film.title);
 });
 

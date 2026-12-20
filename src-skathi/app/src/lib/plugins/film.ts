@@ -39,6 +39,8 @@ export interface OpenRequest {
   variants: FilmVariant[];
   /** Which of them this stream is. */
   variant: string | null;
+  /** The key and the source may be given to the others of a room, who have the plugin too. */
+  shareable: boolean;
 }
 
 /** One film of a plugin's queue: its key, never its address, which is asked for just before it plays. */
@@ -288,6 +290,7 @@ export function readOpen(args: unknown, access: Access, fallbackTitle: string): 
     queue: queueOf(a, key, title),
     variants: variantList(a.variants),
     variant: name(a.variant, 'the variant') || null,
+    shareable: a.shareable === true,
   };
 }
 

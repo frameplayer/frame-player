@@ -1825,6 +1825,48 @@ describe('a film of a plugin’s', () => {
     opening.busy = false;
   });
 
+  it('is opened for a room only when it is marked for that, by whichever way its plugin opens it', async () => {
+    let film: Record<string, unknown> = { url: FILM };
+    let itself = false;
+    isolator.plugin = () => {
+      const p = guest();
+      p.fpOpen = (async ({ key, source, room }: { key: string; source: string; room?: true }) => {
+        expect(room).toBe(true);
+        if (!itself) return film;
+        await playerOf(now()).open({ key, source, ...film });
+      }) as never;
+      return p;
+    };
+    await start();
+    opened.length = 0;
+    for (itself of [false, true]) {
+      film = { url: FILM };
+      expect(await openPluginRef(`plugin://${ID}/s/1`, undefined, true, true)).toBe('failed');
+      expect(opened).toEqual([]);
+      expect(opening.busy).toBe(false);
+      film = { url: FILM, shareable: true };
+      expect(await openPluginRef(`plugin://${ID}/s/1`, undefined, true, true)).toBe('opened');
+      expect(opened.splice(0)).toEqual([FILM]);
+      opening.busy = false;
+    }
+  });
+
+  it('asked for a room that went on meanwhile does not reach mpv, and leaves nothing waiting', async () => {
+    let answer: (film: unknown) => void = () => {};
+    isolator.plugin = () => guest({ fpOpen: () => new Promise((resolve) => (answer = resolve)) });
+    let left = false;
+    const claim = beginOpen();
+    const run = { of: claim, get stale() { return claim.stale || left; } };
+    const asking = openPluginRef(`plugin://${ID}/s/1`, run, true, true);
+    await settle();
+    expect(opening.busy).toBe(true);
+    left = true;
+    answer({ url: FILM, shareable: true });
+    expect(await asking).toBe('overtaken');
+    expect(opened).toEqual([]);
+    expect(opening.busy).toBe(false);
+  });
+
   it('gives way to what the viewer opened while its own address was made ready', async () => {
     await manager.ensure(ID);
     noteGesture(ID);

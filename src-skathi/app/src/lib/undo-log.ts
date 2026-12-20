@@ -137,6 +137,12 @@ export function notTheViewers(run: Attempt) {
   notViewers.add(run);
 }
 
+/// The room's open, or one narrower made of it (a plugin's film, gated on the room and on its plugin).
+function roomsOwn(run: Attempt): boolean {
+  for (let r: Attempt | undefined = run; r; r = r.of) if (notViewers.has(r)) return true;
+  return false;
+}
+
 export function restoresFilm(run: Attempt, dir: UndoDir, entry: FilmEntry<Film>) {
   restoring.set(run, { dir, entry });
 }
@@ -218,7 +224,7 @@ export function noteFilmOpened(videos: string[], run: Attempt) {
     announcement: isAnnouncementSource(path),
   };
   if (was?.film?.id === to.id) return;
-  if (notViewers.has(run)) undoStack.clear();
+  if (roomsOwn(run)) undoStack.clear();
   else if (was?.film) undoStack.film(was.film, to);
   // The film handed over before this one never came up: the one to go back to is still the one before it.
   else if (missed) undoStack.retarget(to);

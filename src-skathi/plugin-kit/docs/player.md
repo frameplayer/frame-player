@@ -134,6 +134,13 @@ What a plugin can count on, and what it is held to. Every limit here is the play
     };
   },
   ```
+- **Watching together.** A room is told nothing of your film until its viewer agrees to it, once for the plugin; then it
+  sees the title, the length and the plugin's name, and never the address. Set `shareable: true` on a film whose `key` and
+  `source` mean the same for every viewer and hold nothing private (a server's address, a token and an account's number
+  are private): the others are then offered to open it with their own copy of the plugin, through their own account.
+  Their `open` is asked with `room: true`: that key came from somebody else, so check it as any input, and answer with a
+  film that is `shareable` as well, or with a refusal. A `source` that stands for one viewer's server must be named the
+  same for everybody who has it, or the others' plugins will not know it.
 - **The address of a film is never kept.** The history has `key` and `source`; when the viewer chooses the film there, `open`
   is called and the film it *returns* is played. It may return nothing, and the player says the film could not be opened.
 - **Say why it cannot be played.** `open` may return a refusal instead of a film: `{ refused: 'sign-in' }`, `no-access`,
