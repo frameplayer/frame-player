@@ -516,6 +516,12 @@ additional display pipeline on demand. The canvas uses it only if
 The shader uses scene luminance to lift highlights above SDR white, with
 up to 4× gain in linear light. The canvas stays in sRGB. Moving the window
 between displays can switch the final pass without restarting the animation.
+An HDR canvas makes the browser compose the whole page in HDR, which the
+star's own timing does not see. Every sun therefore starts in SDR. A median
+of at most half the GPU budget, at full resolution within a sun's first
+90 frames, moves all of them to HDR; a still (reduced motion) does so at
+once. When any sun later has to step down to a reduced resolution (step 3 or
+4 below), all of them return to SDR until the page is loaded again.
 WebGL and browsers without extended output keep the SDR transform.
 
 If WebGPU is unavailable, shader creation fails or the device is lost, the
@@ -524,6 +530,16 @@ A canvas already bound to WebGPU is replaced so WebGL can get a fresh context.
 The lens and seek preview take their source from each frame. If WebGL 2 or
 float targets are unavailable, the simpler [sun](src/scripts/v2/sun.ts) can
 still run on WebGL 1 or 2. Without either API the page uses its CSS fallback.
+
+**Not holding the page.** On a first visit the shaders are built while the
+page is already being read, so nothing may wait for them in one go. WebGPU
+builds its pipelines asynchronously. WebGL 2 links in the background where
+`KHR_parallel_shader_compile` allows, and then gives each of the nine programs
+its first draw alone, one per frame, since the driver finishes a shader only
+there. The lens asks for its program's status only once it is built, and the
+bar stays frosted until then. Where the browser renders on the processor
+(a fallback adapter, WARP, SwiftShader; [`software.ts`](src/scripts/v2/software.ts))
+neither the star nor the lens starts, and the stills stand in.
 
 **Frame cost and quality.** Each canvas adapts independently. The animated
 footer starts at step 3 when GPU timing is available, while only the faint

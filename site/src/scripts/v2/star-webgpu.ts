@@ -84,16 +84,24 @@ export async function prepareWebGPU(device: GPUDevice, format: GPUTextureFormat)
   const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' })
   const range = matchMedia('(dynamic-range: high)')
   let hdr: Promise<GPURenderPipeline | null> | undefined
+  /* An HDR canvas makes the browser compose the whole page in HDR, outside
+     the star's own timings: an integrated GPU gave it two thirds of its frame
+     rate. So every sun starts in SDR, and they go to HDR once the first
+     frames show a GPU with time to spare. If one later has to lower its
+     resolution they all return to SDR, and stay there until the page is
+     loaded again rather than change back and forth in front of the reader. */
+  let spare = false, strained = false
+  const suns = new Set<() => Promise<void>>()
   return (canvas: HTMLCanvasElement, context: GPUCanvasContext, opts: StarOptions) => {
     const active = { ...pipelines }
     let requested = pipelines.display
     async function selectDisplay() {
-      if (range.matches && typeof context.getConfiguration === 'function') {
+      if (range.matches && spare && !strained && typeof context.getConfiguration === 'function') {
         const pipeline = await (hdr ??= createHDR().catch(error => {
           console.warn('star HDR unavailable, keeping SDR', error)
           return null
         }))
-        if (!pipeline || !range.matches) return
+        if (!pipeline || !range.matches || strained) return
         requested = pipeline
       } else {
         requested = pipelines.display
@@ -187,7 +195,18 @@ export async function prepareWebGPU(device: GPUDevice, format: GPUTextureFormat)
         const done = sample && timed ? sample.collect(timed) : device.queue.onSubmittedWorkDone()
         void done.then(complete, complete)
       },
+      onSpare() {
+        if (spare || strained) return
+        spare = true
+        for (const select of suns) void select()
+      },
+      onStrained() {
+        if (strained) return
+        strained = true
+        for (const select of suns) void select()
+      },
       destroy() {
+        suns.delete(selectDisplay)
         range.removeEventListener('change', selectDisplay)
         delete canvas.dataset.range
         delete canvas.dataset.precision
@@ -198,6 +217,7 @@ export async function prepareWebGPU(device: GPUDevice, format: GPUTextureFormat)
       },
     }, opts)
     range.addEventListener('change', selectDisplay)
+    suns.add(selectDisplay)
     void selectDisplay()
     return sun
   }

@@ -3,6 +3,7 @@
   shader chunks are independent, and only the selected backend is fetched.
 */
 import { requiredFeatures, uniformBytes } from './generated/star-layout.ts'
+import { isSoftware } from './software.ts'
 import { mountSun as mountPlainSun, type Sun, type SunOptions } from './sun.ts'
 
 export type { Sun, SunOptions }
@@ -13,7 +14,8 @@ async function requestGPU() {
   const gpu = navigator.gpu
   if (!globalThis.isSecureContext || !gpu) return null
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' })
-  if (!adapter || !requiredFeatures.every(f => adapter.features.has(f))) return null
+  // A fallback adapter is the processor: webgl() decides what stands in.
+  if (!adapter || adapter.info?.isFallbackAdapter || !requiredFeatures.every(f => adapter.features.has(f))) return null
   if (adapter.limits.maxUniformBufferBindingSize < uniformBytes) return null
   // Both extensions are optional. The baseline uses core rgba16float.
   const features = new Set(requiredFeatures)
@@ -99,6 +101,7 @@ export function mountSun(canvas: HTMLCanvasElement, opts: Options): Sun {
          lenses ask the same. */
       failIfMajorPerformanceCaveat: true,
     })
+    if (gl && isSoftware(gl)) { opts.onUnavailable(canvas); return }
     if (!gl?.getExtension('EXT_color_buffer_float')) { plain(); return }
     const context = gl
     function onError(error: unknown) {

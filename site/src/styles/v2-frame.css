@@ -57,7 +57,9 @@ html, body { background: #040407; }
   --sun-deep: 143, 42, 16;
 }
 
-/* The page's own separator: a small ember, not a typographic dot. */
+/* The page's own separator: a small ember, not a typographic dot. Its shading
+   (a radial gradient from --sun-high to --sun-red, lit from the upper left) is
+   a 20 px picture: see "Painting cheaply" in v2.css. */
 .v2-sep {
   display: inline-block;
   width: 5px;
@@ -65,8 +67,13 @@ html, body { background: #040407; }
   margin: 0 0.9em;
   border-radius: 50%;
   vertical-align: 0.15em;
-  background: radial-gradient(circle at 40% 35%, rgb(var(--sun-high)), rgb(var(--sun-orange)) 55%, rgb(var(--sun-red)));
   box-shadow: 0 0 6px 1px rgba(var(--sun-red), 0.45);
+}
+.v2-sep::before {
+  content: "";
+  display: block;
+  height: 5px;
+  background: url("data:image/webp;base64,UklGRooBAABXRUJQVlA4WAoAAAAQAAAAEwAAEwAAQUxQSGMAAAARL6CQjSQ4tx67FN/xXEQE3jzBUSRJqlUPBPCdBeCdBcAf/2bedHwJEf1X27YNI0/p5Qxg+F05AJuZWQFU9lEIz5eexJyC1RPfnvL1LD/PZX9JGSpFNVIXqSvF5eob8kPiawAAVlA4IAABAADQCACdASoUABQAPjEUiEKiISEUBqggAwS2AE6ZapgbwD8APyk6APT7ur+oGWG1AO0xhf+mAbwB+1XqAf3oBskyO948leB8kShG25wvjqAAAP79PuXVs6kdPbB1T6TNRz7yIQxZ5ry4AykUTP/rSB6rVZLmNBCI56yz/85OrWdrvdsh+J4upJqEUZOto0T8sQDzbv+kVzsWDOhe3/+B83+xau6Ozfusf4Eh63Rf/iu/sQebzLH9GwjwLCma3H2LFDl8l+qnzPSrkbhXxAncBS/4XO/SoulKenq//hHU7EOgv6eC5e+uunvP/htynq+7TiCy7kPTHOPtE+DLBO9AHiAA") 0 0 / 100% 100%;
 }
 
 /* ── the floating nav ───────────────────────────────────────────────────── */
@@ -192,11 +199,13 @@ html, body { background: #040407; }
 /* Keeps the links readable over the top of the glow, without putting it out:
    the footer is lit from below, dimmer towards its top. */
 /* The footer's own stops (0.5 at its top, 0.45 at 30 %, none from 60 %), in
-   the taller sky's shares; above the footer it comes in from nothing. */
+   the taller sky's shares; above the footer it comes in from nothing. The box
+   ends where the shade does (69.7% of the sky), which keeps it to four stops. */
 .v2-foot-shade {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.5) 24.2%, rgba(0, 0, 0, 0.45) 47%, rgba(0, 0, 0, 0) 69.7%);
+  inset: 0 0 auto;
+  height: 69.7%;
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.5) 34.72%, rgba(0, 0, 0, 0.45) 67.43%, rgba(0, 0, 0, 0));
 }
 
 .v2-foot-in { position: relative; padding-block: 72px 0; }

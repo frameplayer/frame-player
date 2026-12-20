@@ -178,6 +178,10 @@ export interface Renderer {
   restore?: () => void
   resize: (size: Size) => void
   render: (frame: Frame, timed?: (ms: number) => void) => void
+  /** The first frames left the GPU well under its budget: it can afford more. */
+  onSpare?: () => void
+  /** Quality has just fallen to the reduced resolutions: drop what else costs. */
+  onStrained?: () => void
   destroy: () => void
 }
 
@@ -200,13 +204,16 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
   let level = opts.startLight && renderer.canTime ? 3 : handheld ? 2 : 1
   let quality = LADDER[level]
   let size: Size | undefined
-  let drawn = 0, lastDown = -Infinity, dead = false
+  let frames = 0, firstFrame = 0, drawn = 0, lastDown = -Infinity, dead = false
   let samples: number[] = []
   canvas.dataset.level = String(level)
 
   function setLevel(n: number) {
     if (level === n) return
-    if (n > level) lastDown = performance.now()
+    if (n > level) {
+      lastDown = performance.now()
+      if (LADDER[n].scale < 1) renderer.onStrained?.()
+    }
     level = n
     quality = LADDER[n]
     canvas.dataset.level = String(n)
@@ -223,6 +230,9 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
     if (samples.length > 3) samples.shift()
     const median = [...samples].sort((a, b) => a - b)[1]
     canvas.dataset.probe = median.toFixed(1)
+    // Only in the first three seconds, while the sun is still coming up: a
+    // change of brightness later would be seen.
+    if (median <= budget / 2 && quality.scale === 1 && frames <= 90) renderer.onSpare?.()
     if (median > budget) {
       setLevel(Math.min(LADDER.length - 1, level + (median > 3 * budget ? 2 : 1)))
     } else if (median < budget * 0.3 && level > 0 && performance.now() - lastDown > 15_000) {
@@ -299,6 +309,12 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
     u[offsets.liveRegions] = Math.max(1, seen.regions.length); u[offsets.mapLo] = lo; u[offsets.mapHi] = hi
     u[offsets.liveEvents] = Math.max(1, seen.events.length); u[offsets.eventMap] = em
     drawn++
+    frames++
+    firstFrame ||= performance.now()
+    // A still costs one frame. Without a GPU timer the evidence is fifteen frames
+    // delivered in their half a second, a fifth over at most.
+    const onTime = !renderer.canTime && frames === 16 && drawn === 16 && performance.now() - firstFrame < 600
+    if (still || onTime) renderer.onSpare?.()
     const warmingUp = drawn >= 3 && drawn <= 12 && samples.length < 3
     const measure = renderer.canTime && !still && (warmingUp || drawn % 30 === 0)
     const current = samples
