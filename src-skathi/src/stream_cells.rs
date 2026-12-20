@@ -62,6 +62,8 @@ struct Fill {
     failures: u32,
     /// The container this file's stretches go into (`CONTAINERS`).
     container: usize,
+    /// The grid's step the cells below are counted in.
+    step: f64,
     /// Cells that were tried and gave no frame: not tried again.
     tried: HashSet<u32>,
 }
@@ -92,6 +94,11 @@ pub fn fill(core: &Arc<Core>, path: &str, duration: f64, opening: u64) -> Vec<f6
         if fill.opening != opening {
             // A pass over the last link ends by itself at its next stretch; this one starts after it.
             *fill = Fill { opening, busy: fill.busy, ..Fill::default() };
+        }
+        // The length was corrected: the same number is another place now.
+        if fill.step != step {
+            fill.step = step;
+            fill.tried.clear();
         }
         let able = fill.failures < GIVE_UP;
         let start = !fill.busy && able;

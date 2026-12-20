@@ -193,6 +193,19 @@ describe('a link', () => {
     player.cacheTime = null;
   });
 
+  it('replaces the missed mark under a resting cursor once its cell is made', async () => {
+    previewAnswer = () => Promise.reject(new Error(TRANSIENT));
+    await hover(80);
+    expect(thumbs.missed).toBe(true);
+    cells = [0, 1, 2, 3, 8];
+    player.cacheTime = 85;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(thumbs.missed).toBe(false);
+    expect(gets).toEqual([80]);
+    expect(thumbs.src).not.toBeNull();
+    player.cacheTime = null;
+  });
+
   it('does not hold a failure of the last opening against the same address', async () => {
     let fail: () => void = () => undefined;
     previewAnswer = () => new Promise((_, no) => (fail = () => no(new Error('no such stream'))));

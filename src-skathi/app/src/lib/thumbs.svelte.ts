@@ -381,6 +381,12 @@ function streamTick() {
   // A link the preview core refused still has these.
   if (streamHave.size > 0) thumbs.available = true;
   streamIdle = streamHave.size === had && !got.more ? streamIdle + 1 : 0;
+  // The cursor rests where no frame came, and there is one now.
+  const pos = thumbs.missed ? (hoverAt?.() ?? null) : null;
+  if (pos !== null && streamCovered(pos)) {
+    thumbs.missed = false;
+    void issueThumb(pos, false);
+  }
 }
 
 /// Whether the grid cell of `pos` is there, for a link: the host's own rounding (thumbs.rs `bucket_for`).
