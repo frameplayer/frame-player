@@ -22,7 +22,9 @@ const perm = s.plugins.perm
 const posters = s.mock.catalog.posters
 const ranked = ['poster-the-crossing', 'comet-sea', 'poster-night-shift', 'earth-aurora']
 
-const WARN = 'M12 4L2.8 19.5h18.4zM12 10v4.5M12 17.2v.1'
+/* The player's own (`warn` in src-skathi/app/src/lib/glyphs.ts). */
+const WARN_DOT = 'M10.75 16.7a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0z'
+const WARN = 'M10 4.9a2.3 2.3 0 0 1 4 0l6.7 11.7a2.3 2.3 0 0 1-2 3.4H5.3a2.3 2.3 0 0 1-2-3.4zM12 9.6v3.6'
 const ARROW = 'M5 12h14M13 6l6 6-6 6'
 /* In the order of the dictionary's `kit.items`. */
 const KIT_GLYPHS = [
@@ -82,9 +84,9 @@ const KIT_GLYPHS = [
         <h3>{t.ask.title}</h3>
         <p>{t.ask.text}</p>
         <div class="pg-lines" aria-hidden="true">
-          <div><svg viewBox="0 0 24 24"><path d={WARN} /></svg><span>{perm.userHosts}</span></div>
-          <div><svg viewBox="0 0 24 24"><path d={WARN} /></svg><span>{perm.secrets}</span></div>
-          <div><svg viewBox="0 0 24 24"><path d={WARN} /></svg><span>{perm.playback} <em>{m.app.optional}</em></span><i class="pg-switch"></i></div>
+          <div><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d={WARN_DOT} /><path d={WARN} /></svg><span>{perm.userHosts}</span></div>
+          <div><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d={WARN_DOT} /><path d={WARN} /></svg><span>{perm.secrets}</span></div>
+          <div><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d={WARN_DOT} /><path d={WARN} /></svg><span>{perm.playback} <em>{m.app.optional}</em></span><i class="pg-switch"></i></div>
         </div>
       </article>
 
