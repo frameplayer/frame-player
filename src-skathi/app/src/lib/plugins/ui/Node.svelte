@@ -377,9 +377,12 @@
     white-space: pre-line;
   }
 
+  /* The ellipsis is what makes the clamp count lines over the whole text: without it Skathi counts the wraps alone,
+     so the first paragraph used them all up and each one after it was drawn as one line, cut at the edge. */
   .ptext.cut {
     display: -webkit-box;
     overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .ptext.strong {

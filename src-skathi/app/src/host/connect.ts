@@ -1,6 +1,6 @@
 // The host's own events into the subscriptions the page and the shell hold. Called once, at start
 // (`shell/start.ts`), in two parts that keep the order the registrations have always had.
-import { isMagnetArg, linksArrived, menuActions } from './app';
+import { isMagnetArg, linksArrived, menuActions, quitAsked } from './app';
 import { signal } from './events';
 import { fileArrived, fileLaunched } from './files';
 import { mpvEvents, renderBusy, type MpvEvent } from './mpv';
@@ -32,6 +32,8 @@ export function connectHostEvents(): void {
   mpv.on('fullscreen', () => menuActions.emit('fullscreen'));
   // macOS: an item of the menu bar by its id (app_menu.rs), "Settings…" and its Cmd+comma among them.
   mpv.on('menu', (p) => menuActions.emit(String(p?.id ?? '')));
+  // macOS: a quit that asks no window to close (quit.rs): the host waits for `quitReady`.
+  mpv.on('quit', () => quitAsked.emit());
   mpv.on('topbar', (payload) => titleBarAtTop.emit(!!payload?.on));
   // macOS: a live resize by the pointer (live_resize.rs), which hides the bars for its length.
   mpv.on('resizing', (p) => windowResizing.emit(!!p?.on));

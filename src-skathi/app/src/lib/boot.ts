@@ -15,7 +15,7 @@ import { beforeQuit } from './before-quit';
 import { stopAllPlugins } from './plugins/runtime.svelte';
 import { onboardingHeight } from './onboarding-size';
 import { onboardingDue, startOnboarding } from './onboarding.svelte';
-import { onMenuAction } from '$host/app';
+import { onMenuAction, onQuitAsked } from '$host/app';
 import { onOpenFile, openFileReady, pictureShape, takeFullscreenRequest, takePendingFiles } from '$host/files';
 import { onYtdlpProgress, setMenuLocale } from '$host/system';
 import { join, resourceDir } from '$host/paths';
@@ -474,6 +474,9 @@ export async function boot() {
       // And what must be said first is said (before-quit.ts): the window closes when this ends.
       return beforeQuit();
     }),
+    // Cmd+Q and the rest of macOS's ways to quit ask no window to close. Only what cannot be said in `beforeunload`
+    // waits here: the position and an additional window's changes are written there, for these quits too.
+    onQuitAsked(beforeQuit),
   );
 
   pokeUi();

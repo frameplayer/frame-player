@@ -2215,6 +2215,11 @@ impl Core {
     }
 
     pub fn set_property(&self, name: &str, value: &Value) -> Result<(), String> {
+        // Quitting, with the page still there for its last words (quit.rs): a room that plays on must not start
+        // the film of a player nobody sees.
+        if name == "pause" && self.halting.lock().unwrap().is_some() {
+            return Ok(());
+        }
         let (api, handle) = self.handle()?;
         let v = text(value).unwrap_or_default();
         // The page's SDR curve: kept for SDR files, held back while an HDR file plays (PQ or linear).

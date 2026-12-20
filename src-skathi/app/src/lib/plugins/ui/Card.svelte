@@ -385,6 +385,8 @@
     max-height: 34px;
     margin-top: 1px;
     overflow: hidden;
+    /* Without it each paragraph after the first is one line, cut at the edge (`.ptext.cut`, Node.svelte). */
+    text-overflow: ellipsis;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     color: var(--fg2);

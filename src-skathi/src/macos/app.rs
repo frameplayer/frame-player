@@ -36,7 +36,7 @@ struct MpvModule {
 /// Windows' (never sent here), `band`, `resizing`, `fullscreen`, `topbar`, `open` and `link` are macOS'.
 /// `render-busy` is both systems' (render_watch.rs), and the page subscribes to it at start: an
 /// event the page subscribes to and the module lacks stops the app there.
-#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, "audio-output" = Value, menu = Value, "scroll-phase" = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value))]
+#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, "audio-output" = Value, menu = Value, quit = Value, "scroll-phase" = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value))]
 impl MpvModule {
     /// The plugin's `init`: options in order, then `[name, format]` pairs to observe.
     pub fn init(&self, options: Vec<(String, Value)>, observed: Vec<(String, String)>) -> Result<(), String> {
@@ -168,6 +168,16 @@ impl MpvModule {
         }
         velo::close_for_update();
         Ok(())
+    }
+
+    /// Whether the page answers the `quit` event, so that a quit may wait for it (quit.rs).
+    pub fn quit_listen(&self, on: bool) {
+        quit::listening(on);
+    }
+
+    /// The page has said what it had to before the quit, which goes on.
+    pub fn quit_ready(&self) {
+        quit::ready();
     }
 
     /// Whether this process is a window another player opened (guest.rs): its settings are a copy,
@@ -1151,15 +1161,19 @@ pub fn main() {
             }));
             // Quitting stops the picture and the sound before Skathi's quit runs (quit.rs).
             let stop = core.clone();
-            quit::install(Box::new(move || {
-                // FPUI_QUIT_HALT=0: as before, for measuring against.
-                if std::env::var("FPUI_QUIT_HALT").is_ok_and(|v| v == "0") {
-                    mpv::quit_log("quit (no halt)");
-                    return;
-                }
-                child::hide();
-                stop.halt();
-            }));
+            let ui = core.clone();
+            quit::install(
+                Box::new(move || {
+                    // FPUI_QUIT_HALT=0: as before, for measuring against.
+                    if std::env::var("FPUI_QUIT_HALT").is_ok_and(|v| v == "0") {
+                        mpv::quit_log("quit (no halt)");
+                        return;
+                    }
+                    child::hide();
+                    stop.halt();
+                }),
+                Box::new(move || ui.ui.get().is_some_and(|ui| ui.emit_to("mpv", "quit", &serde_json::json!({})).is_ok())),
+            );
             let _ = core.surface.set(host.surface("video"));
             let _ = core.overlay.set(host.surface("overlay"));
             Ok(())

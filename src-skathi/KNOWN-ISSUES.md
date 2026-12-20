@@ -926,6 +926,9 @@ the reply the host now posts its own wake-up event every 100 ms until the proces
 Cmd+Q, the menu and closing 3 of 3 each, all +0.24–0.27 s (measured). In the clean runs the process was gone before the
 first wake-up, so which change made the difference is not settled.
 
+**Since Skathi 0.13** gpui answers a user's quit with TerminateCancel and ends the loop itself, so the reply and the
+wake-up events above no longer run; they stay for a gpui that waits again. A quit held for the page's last words: 119.
+
 ## 27. The picture stretches through fullscreen (Windows)
 
 **Reported (beta.6).** Entering fullscreen is instant and the window no longer jumps to the top-left corner. But
@@ -4868,3 +4871,59 @@ for a film beside the program one works in.
 
 **Not checked.** When a frame reached the screen (the counts are mpv's and the presents'); fullscreen, HDR output,
 another machine.
+
+## 119. Cmd+Q skips what the page has to say before it goes (macOS)
+
+**Reported** (issue #395): a plugin's film is playing, the player is quit with Cmd+Q, and the plugin never hears
+`stopped`. Its service keeps the last `progress`, up to 10 s old, and can write it over a later position when its idle
+check ends the session. Closing the window was right.
+
+**Cause** (from source, measured). `beforeQuit()` is awaited by the two ways that close the window. Cmd+Q, the menu's
+and the Dock's Quit and an update's restart go through `applicationShouldTerminate:`, which asks no window: Skathi
+takes the page down at once, and of the page only `beforeunload` and `pagehide` run, which can wait for nothing.
+
+**Fixed** (`src/macos/quit.{m,rs}`, `onQuitAsked` of `host/app.ts`). A quit the viewer asks for is held: the window goes
+and mpv is paused at the first moment, as before (26), the page gets a `quit` event, gpui is not told yet, and
+`terminate:` is called again when the page calls `quitReady`.
+- The page bounds its own wait (1.5 s, the close button's). The host waits 2 s for a page that does not answer, and
+  ends the process where it stands 8 s later if the page still holds the main thread.
+- Not held: a page that does not listen (still loading, gone) and the system's own quits (logging out, restarting,
+  shutting down), also when one arrives during a wait.
+- A second Cmd+Q during the wait changes nothing. Every window of the player is hidden for its length, and a room
+  cannot start the paused film again (`Core::set_property`).
+
+**Measured** (a release build; the process gone after the quit was asked for):
+
+| | Before | Now |
+|---|---|---|
+| No plugin film, 6 runs each | 7-13 ms | 13-20 ms |
+| A plugin's film, its server answers at once | 241 ms, no `stopped` | 279 ms, `stopped` at the server at +5 ms |
+| A plugin that does not answer | the same, no `stopped` | 1.58 s, as the close button |
+| A page that never answers | | 2.02 s |
+| A page that loops for good | | 10.0 s |
+
+With the player closed by its button: `stopped` at +1 ms. A quit event with the system's "logging out" reason gets the
+same answer as before and is not delayed, in a wait too.
+
+**Windows** has no such way out: Alt+F4, the taskbar, the Quit hotkey and an update's restart (`WM_CLOSE`) all close the
+window. A session that ends asks nobody, on either system (from source).
+
+**Not checked.** A real logout (the event alone), a real Cmd+Q (driven in process), an update from a packaged copy
+(its restart without one).
+
+## 120. Each paragraph after the first is one clipped line in a text cut to a few lines (both systems' page)
+
+**Reported** (issue #389): a title's page whose description is long and has several paragraphs. The first one wraps, every
+later one is a single line cut at the edge, with no ellipsis, and the text is taller than its five lines.
+
+**Cause** (from source, reproduced). A clamp is counted in two ways. Where the text has `text-overflow: ellipsis`, Skathi
+cuts the text itself to that many lines, line breaks included. Without it only the soft wraps are counted: the first
+paragraph uses them up, and each one after it is laid out with none left, as one line. A missing
+`-webkit-box-orient`, which browsers need, is not it: Skathi ignores the property.
+
+**Fixed** (`.ptext.cut`, also `lines` of `fp-text`; `.pcard-more`): the ellipsis.
+`lib/clamped-paragraphs.test.ts` fails on a clamped text that keeps its line breaks and has none. Minimal case for
+upstream: `<p style="width: 200px; white-space: pre-line; overflow: hidden; -webkit-line-clamp: 2">` with two
+paragraphs of three lines each. **Checked** on a Mac in pictures: several paragraphs, a short first one, one paragraph,
+seven short lines, two short paragraphs, each with "More" and "Less" where they are. A list row's two lines, which broke off
+at the edge, end in an ellipsis. Windows not looked at.

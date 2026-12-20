@@ -7,13 +7,15 @@
 #import <objc/runtime.h>
 
 static void (*g_halt)(void);
+static int (*g_may_go)(int system);
 static IMP g_should_terminate;
 
-// A quit the system asks for as it logs out, restarts or shuts down (the quit event's reason).
+// A quit the system asks for as it logs out, restarts or shuts down (the quit event's reason, where gpui
+// looks for it too).
 static BOOL fp_system_quit(void) {
     NSAppleEventDescriptor *ev = [[NSAppleEventManager sharedAppleEventManager] currentAppleEvent];
     if (!ev || ev.eventClass != kCoreEventClass || ev.eventID != kAEQuitApplication) return NO;
-    NSAppleEventDescriptor *why = [ev attributeDescriptorForKeyword:kAEQuitReason];
+    NSAppleEventDescriptor *why = [ev attributeDescriptorForKeyword:kAEQuitReason] ?: [ev paramDescriptorForKeyword:kAEQuitReason];
     if (getenv("FPUI_QUIT_LOG")) NSLog(@"[fpui quit] quit event, reason %@", why);
     return why != nil;
 }
@@ -40,16 +42,40 @@ static void fp_reply(void) {
     });
 }
 
+// Every window of the player's out of sight, the settings' own among them: `halt` hides the player's alone,
+// and Skathi the rest only once its quit runs.
+static void fp_hide_windows(void) {
+    int hidden = 0, left = 0;
+    for (NSWindow *w in NSApp.windows) {
+        NSString *name = NSStringFromClass([w class]);
+        if (!w.visible || !([name hasSuffix:@"GPUIWindow"] || [name hasSuffix:@"GPUIPanel"])) continue;
+        [w orderOut:nil];
+        w.visible ? left++ : hidden++;
+    }
+    if (getenv("FPUI_QUIT_LOG")) NSLog(@"[fpui quit] held: %d more window(s) hidden, %d left", hidden, left);
+}
+
 static NSApplicationTerminateReply fp_should_terminate(id self, SEL cmd, NSApplication *app) {
+    BOOL system = fp_system_quit();
+    // Before `halt`: its pause is an event of mpv's, and the page is to hear of the quit first.
+    BOOL held = g_may_go && !g_may_go(system);
     if (g_halt) g_halt();
+    // The page has something to say first (quit.rs). gpui has not heard of this quit: `terminate:` is called
+    // again when the page answers or its time is up. A NO to a system that logs out would refuse it, so that
+    // one is never held.
+    if (held) {
+        fp_hide_windows();
+        return NSTerminateCancel;
+    }
     NSApplicationTerminateReply reply = ((NSApplicationTerminateReply(*)(id, SEL, NSApplication *))g_should_terminate)(self, cmd, app);
     // gpui answers TerminateLater and never replies: AppKit then waits inside `terminate:` and the app
     // loop gpui stopped cannot return, so the process ended only at Skathi's 4 s deadline, mpv still
     // playing (sampled, REPORT s39). gpui's quit is queued on the main queue; this reply comes after it
     // and ends AppKit's wait: NO, because the embedder ends the process (app.rs), not AppKit.
     // A logout/restart/shutdown keeps gpui's answer: a NO there would read as refusing it.
+    // Since Skathi 0.13 gpui answers TerminateCancel to a user's quit itself, so this is for a gpui that does not.
     const char *off = getenv("FPUI_QUIT_HALT"); // "0": as before, for measuring against (app.rs)
-    if (reply == NSTerminateLater && !fp_system_quit() && !(off && strcmp(off, "0") == 0)) fp_reply();
+    if (reply == NSTerminateLater && !system && !(off && strcmp(off, "0") == 0)) fp_reply();
     return reply;
 }
 
@@ -66,12 +92,13 @@ static NSWindow *fp_player_window(void) {
 }
 
 // 1 when installed, 0 when the delegate has no such method yet (the caller tries again).
-int fpui_quit_install(void (*halt)(void)) {
+int fpui_quit_install(void (*halt)(void), int (*may_go)(int system)) {
     id delegate = NSApp.delegate;
     if (!delegate) return 0;
     Method m = class_getInstanceMethod([delegate class], @selector(applicationShouldTerminate:));
     if (!m) return 0;
     g_halt = halt;
+    g_may_go = may_go;
     g_should_terminate = method_setImplementation(m, (IMP)fp_should_terminate);
     [[NSNotificationCenter defaultCenter]
         addObserverForName:NSWindowWillCloseNotification
@@ -153,6 +180,18 @@ static void fp_quit_way(int way) {
 void fpui_quit_now(void) {
     CFRunLoopRef main = CFRunLoopGetMain();
     CFRunLoopPerformBlock(main, kCFRunLoopDefaultMode, ^{ [NSApp terminate:nil]; });
+    CFRunLoopWakeUp(main);
+}
+
+// A quit that was held goes on (quit.rs). From any thread; not inside the page's call that gets here: the run
+// loop takes the block after it, in the modes gpui defers its own quit in, so an open dialog or menu does not
+// keep it waiting.
+void fpui_quit_go(void) {
+    CFRunLoopRef main = CFRunLoopGetMain();
+    const void *modes[] = {kCFRunLoopCommonModes, (__bridge CFStringRef)NSModalPanelRunLoopMode};
+    CFArrayRef both = CFArrayCreate(NULL, modes, 2, &kCFTypeArrayCallBacks);
+    CFRunLoopPerformBlock(main, both, ^{ [NSApp terminate:nil]; });
+    CFRelease(both);
     CFRunLoopWakeUp(main);
 }
 

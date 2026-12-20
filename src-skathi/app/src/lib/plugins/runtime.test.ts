@@ -1667,6 +1667,23 @@ describe('a film of a plugin’s', () => {
     expect(events().at(-1)).toBe('stopped 12');
   });
 
+  it('still on its way when the player closes is not loaded during the wait', async () => {
+    isolator.plugin = () => guest({ fpPlayback: (e: { type: string }) => (e.type === 'stopped' ? new Promise(() => {}) : undefined) });
+    await start();
+    playing(latest(), 12, 100);
+    const proxy = host.filmProxy;
+    host.filmProxy = () => new Promise((resolve) => setTimeout(() => resolve('http://127.0.0.1:9'), 50));
+    try {
+      noteGesture(ID);
+      const second = expect(playerOf(now()).open({ key: '2', source: 's', group: 'g', url: FILM, title: 'B' })).rejects.toThrow('something else');
+      void beforeQuit();
+      await vi.advanceTimersByTimeAsync(1600);
+      await second;
+    } finally {
+      host.filmProxy = proxy;
+    }
+  });
+
   it('that never begins is said to the viewer and to the plugin, and one that moves is not', async () => {
     await start();
     playing(latest(), 0, 0);
