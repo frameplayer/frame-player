@@ -485,13 +485,13 @@ else [`film.ts`](src/scripts/v2/film.ts) draws pictures of the same star into
 the same canvases, so the lens and the seek preview work as they do over the
 star. [`stage.ts`](src/scripts/v2/stage.ts) chooses (`sunIn`):
 
-| Where | The hero | The set-up demo and the footer |
-|---|---|---|
-| A phone (`PHONE` in [`src/phone.ts`](src/phone.ts)), a tablet | film | pictures |
-| No WebGPU, or it failed | film | pictures |
-| The star leaves full resolution (step 3 or 4) in the hero | the star | pictures |
-| The star is over its budget at the last step for five checks in a row | film | pictures |
-| The processor draws the page ([`software.ts`](src/scripts/v2/software.ts)) | the still | pictures |
+| Where | The hero | The set-up demo | The footer |
+|---|---|---|---|
+| A phone (`PHONE` in [`src/phone.ts`](src/phone.ts)), a tablet | film | film | picture |
+| No WebGPU, or it failed | film | film | picture |
+| The star leaves full resolution (step 3 or 4) in the hero | the star | film | picture |
+| The star is over its budget at the last step for five checks in a row | film | film | picture |
+| The processor draws the page ([`software.ts`](src/scripts/v2/software.ts)) | the still | picture | picture |
 
 A browser does not tell how fast its GPU is, only its maker and family, and an
 integrated one can share both with a fast card. So nothing is guessed from a
@@ -500,26 +500,31 @@ browser without WebGPU gets it.
 
 - **The pictures** (`src/assets/sun/`) are `setup.avif` and `footer.avif` for an
   upright place, `setup-wide.avif` and
-  `footer-wide.avif` for the rest: 45 to 106 KB. They are placed by the star's
+  `footer-wide.avif` for the rest: 43 to 106 KB. They are placed by the star's
   own framing: on a screen narrower than the frame its sides are cut. They are
   drawn at the screen's full density and encoded finely enough to keep the
   granules of the surface.
-- **The film** starts on a frame the hero shows before it. On a phone that is
+- **The hero's film** starts on a frame the hero shows before it. On a phone that is
   its own still (`v2-sun-phone`, the `phone` picture of its `<Frame>`) and
   `film-av1.mp4` where AV1 is decoded in hardware, else `film-h264.mp4`: about
   160 KB each. Elsewhere it is the star's still and `film-wide-*.mp4`, about
   505 KB each, in as many pixels as the live star draws at most.
+- **The set-up demo's film** starts on the demo's picture, at half the star's
+  pace as the live one there: `setup-film-*.mp4` for an upright window (399 KB
+  in AV1, 439 in H.264), `setup-film-wide-*.mp4` for a wide one (344 and 433).
+- **The footer has no film.** It is the largest of the three and the calmest,
+  and a film of a bearable size is softer than its picture.
 
 **The page never waits for the film.** The opening runs on the frame, and on a
 plain gradient if the frame itself is late. The film is asked for once the page
-has loaded and the hero is within half a screen, is fetched whole at low
+has loaded and its sun is within half a screen, is fetched whole at low
 priority, and fades in when it is ready and the opening is over. The frame
 stays if the film takes over ten seconds, the network is 2G, data saving or
 reduced motion is on, or the browser refuses to play a muted film (Low Power
 Mode).
 
-**The loop.** The star's motion repeats exactly every 4 seconds (6 in the wide
-film); the file is 0.6 s longer and its last 18 frames are its first 18 over again. Starting it
+**The loop.** The star's motion repeats exactly every 4 seconds (6 in all but
+a phone's hero); the file is 0.6 s longer and its last 18 frames are its first 18 over again. Starting it
 again would show as a tick, since an encoded film's first frame is crisper
 than its last: 5 times the usual change between neighbouring frames. Two
 copies therefore take turns, one fading in over the other on the same
@@ -530,7 +535,10 @@ framing from second 25, with the eruptions off, no rotation, and every moving
 noise drawn as two copies one period apart, one handing over to the other.
 Rendered at 1920x1080, scaled to 768x432, 30 frames a second, one key frame:
 SVT-AV1 preset 2, crf 40, 10-bit, and x264 veryslow, crf 30. The wide film is
-rendered at 2560x1440 and scaled to 1280x720: preset 4, crf 42, and crf 31. All are tagged
+rendered at 2560x1440 and scaled to 1280x720: preset 4, crf 42, and crf 31. The
+set-up demo's are rendered at 1080x1952 and 1920x1080 in its own framing, half
+a turn round, and scaled to 540x976 and 1280x720: preset 5, crf 42, and crf 32.
+Its pictures are their first frames, larger. All are tagged
 with the sRGB transfer, as with BT.709 Apple's decoder shows them lighter than
 the frame. The pictures are the star's own stills (second 25) at step 0.
 

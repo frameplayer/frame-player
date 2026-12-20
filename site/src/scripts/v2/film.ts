@@ -1,6 +1,6 @@
 /*
   The sun where the live star does not run: a frame of the same star, and in
-  the hero a film of it. A phone, whose browser the star's shaders keep busy for
+  the hero and the set-up demo a film of it. A phone, whose browser the star's shaders keep busy for
   seconds on a first visit; a browser without WebGPU; a GPU too slow for the
   star (stage.ts decides).
 
@@ -24,13 +24,20 @@ import phoneAV1 from '../../assets/sun/film-av1.mp4?url'
 import phoneH264 from '../../assets/sun/film-h264.mp4?url'
 import wideAV1 from '../../assets/sun/film-wide-av1.mp4?url'
 import wideH264 from '../../assets/sun/film-wide-h264.mp4?url'
+import setupAV1 from '../../assets/sun/setup-film-av1.mp4?url'
+import setupH264 from '../../assets/sun/setup-film-h264.mp4?url'
+import setupWideAV1 from '../../assets/sun/setup-film-wide-av1.mp4?url'
+import setupWideH264 from '../../assets/sun/setup-film-wide-h264.mp4?url'
 import type { Sun, SunOptions } from './sun.ts'
 import { animateSun } from './sun-loop.ts'
 
-interface Film { av1: string; h264: string; width: number; height: number; period: number; codec: string; bitrate: number }
-/** For a phone's screen, and for the others: as many pixels as the live star draws there. */
+export interface Film { av1: string; h264: string; width: number; height: number; period: number; codec: string; bitrate: number }
+/** The hero's, for a phone's screen and for the others: as many pixels as the live star draws there. */
 export const PHONE_FILM: Film = { av1: phoneAV1, h264: phoneH264, width: 768, height: 432, period: 4, codec: 'av01.0.04M.10', bitrate: 280_000 }
 export const WIDE_FILM: Film = { av1: wideAV1, h264: wideH264, width: 1280, height: 720, period: 6, codec: 'av01.0.05M.10', bitrate: 620_000 }
+/** The set-up demo's, for an upright window and for a wide one. */
+export const SETUP_FILM: Film = { av1: setupAV1, h264: setupH264, width: 540, height: 976, period: 6, codec: 'av01.0.04M.10', bitrate: 490_000 }
+export const SETUP_WIDE_FILM: Film = { av1: setupWideAV1, h264: setupWideH264, width: 1280, height: 720, period: 6, codec: 'av01.0.05M.10', bitrate: 420_000 }
 
 /** Seconds: the film over the picture, and one copy over the other. The file's tail is 0.6 s. */
 const ARRIVE = 0.8, SWAP = 0.45
@@ -203,8 +210,12 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
       }
       const next = steady && now - steady > 400 ? advance(now) : 0
       const film = arrived ? Math.min(1, (now - arrived) / 1000 / ARRIVE) : 0
-      // A film is drawn at its own size: more pixels would hold nothing more.
-      if (opts.film) { w = opts.film.width; h = opts.film.height }
+      // The picture has every pixel of the screen; the film over it has no more than its own.
+      if (opts.film && film === 1) {
+        const over = Math.max(1, w / opts.film.width, h / opts.film.height)
+        w = Math.round(w / over)
+        h = Math.round(h / over)
+      }
       const key = `${w} ${h} ${light.toFixed(2)} ${film.toFixed(2)} ${next.toFixed(2)} ${a?.currentTime ?? 0}`
       const fresh = key !== painted
       if (fresh) {
