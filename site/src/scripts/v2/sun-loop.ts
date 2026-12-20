@@ -76,7 +76,8 @@ export function animateSun(canvas: HTMLCanvasElement, opts: SunOptions, animatio
   document.addEventListener('visibilitychange', restart)
   motion.addEventListener('change', restart)
   return {
-    draw,
+    // A renderer that is not ready for a frame now gets it on a later tick.
+    draw() { if (!draw()) start() },
     // Wake a still image without drawing hidden or off-screen canvases.
     requestFrame: start,
     destroy() {
