@@ -332,8 +332,9 @@ only: a relative link goes to the page it names or to the file on GitHub (resolv
 there, so `../../issues/new` still opens an issue), the `# title` gives way to the layout's, and a table scrolls in
 its own box. `layouts/Docs.astro` is the page: a sidebar with a search over every page's titles and headings
 (`/` to reach it), "Ask the docs" under it (Cmd+K or Ctrl+K: Tolkly's box, which answers from these pages and is
-loaded only when it is opened, `src/scripts/docs-ask.ts`), the headings of the page on the right, "Previous" and "Next", a copy button on every block of
-code, "Copy page" (the Markdown twin) and a menu to read it as Markdown or open it in an assistant. It is in
+fetched in the background once the page is idle, `src/scripts/docs-ask.ts`), the headings of the page on the right,
+"Previous" and "Next", a copy button on every block of code, "Copy page" (the Markdown twin) and a menu to read it as
+Markdown or open it in an assistant. It is in
 English only, as the kit is, so its chrome is in `plugin-docs.ts` rather than in the dictionaries.
 
 It wears version 2's frame (`styles/v2-frame.css`: the dark tokens, the floating nav, the footer) and none of
