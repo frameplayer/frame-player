@@ -15,20 +15,29 @@ const PROJECT = 'frameplayer-t3pe'
 
 type Box = HTMLElement & { open(question?: string): void }
 
+/** Longer than the script's own tries, three addresses at 2.5 s each; it gives up without an error. */
+const GIVE_UP_MS = 10_000
+
 let loading: Promise<Box> | undefined
+let attempts = 0
 
 async function load(): Promise<Box> {
   const script = document.createElement('script')
   script.type = 'module'
-  script.src = `${ENDPOINT}/widget.js`
+  // A module that has run does not run again from the same address, so another try needs another one.
+  script.src = `${ENDPOINT}/widget.js${attempts ? `?try=${attempts}` : ''}`
+  attempts++
+  let timer: ReturnType<typeof setTimeout> | undefined
   const failed = new Promise<never>((_, reject) => {
-    script.addEventListener('error', () => {
+    const fail = () => {
       script.remove()
       reject(new Error('ask: the box did not load'))
-    })
+    }
+    script.addEventListener('error', fail)
+    timer = setTimeout(fail, GIVE_UP_MS)
   })
   document.head.append(script)
-  await Promise.race([customElements.whenDefined('tolkly-search'), failed])
+  await Promise.race([customElements.whenDefined('tolkly-search'), failed]).finally(() => clearTimeout(timer))
   const box = document.createElement('tolkly-search') as Box
   box.setAttribute('endpoint', ENDPOINT)
   box.setAttribute('project', PROJECT)
