@@ -24,6 +24,9 @@ vi.mock('$host/share', () => ({
   shareStop: vi.fn(async () => void calls.push(['stop', null])),
 }));
 
+import { shareStatus, type ShareStatus } from '$host/share';
+
+import { history } from '../history.svelte';
 import { player } from '../player.svelte';
 import { torrentPrefs } from '../torrent/prefs.svelte';
 import { emptyTimeline } from './protocol';
@@ -72,9 +75,39 @@ describe('the sender', () => {
     expect(maySend(true)).toBe(false);
   });
 
+  it('does not send another file opened under the question, nor one whose folder was excluded since', async () => {
+    await confirmSend(false);
+    const before = history.prefs;
+    history.prefs = { ...before, excluded: ['/films'] };
+    expect(maySend(true)).toBe(false);
+    await confirmSend(true);
+    history.prefs = before;
+    expect([calls, sent]).toEqual([[], []]);
+  });
+
+  it('gives no address to a guest who takes the yes back while the host is asked', async () => {
+    await confirmSend(true);
+    let answer!: (s: ShareStatus) => void;
+    vi.mocked(shareStatus).mockImplementationOnce(() => new Promise((done) => (answer = done)));
+    onShareWord('anna', JSON.stringify({ t: 'join', id: share.id, offer: { id: [1] } }));
+    await settle();
+    onShareWord('anna', JSON.stringify({ t: 'leave', id: share.id }));
+    answer({ offer: MINE } as unknown as ShareStatus);
+    await settle();
+    expect(said('peer')).toEqual([]);
+  });
+
+  it('stopped while it starts is stopped in the host too', async () => {
+    const started = confirmSend(true);
+    endShare();
+    await started;
+    expect(calls.map(([c]) => c)).toEqual(['send', 'stop']);
+    expect([share.role, share.starting]).toEqual([null, false]);
+  });
+
   it('offers the film to everybody without an address, and gives its own only to who said yes', async () => {
     wire.members = [...wire.members, member('old', ['file'])];
-    await confirmSend();
+    await confirmSend(true);
     expect(said('share').map((s) => s.to)).toEqual(['anna', 'boris']);
     expect(JSON.stringify(sent)).not.toContain('203.0.113.9');
     expect(share.members.old.answer).toBe('old');
@@ -95,7 +128,7 @@ describe('the sender', () => {
   });
 
   it('offers it to who joins later, and cuts off who left', async () => {
-    await confirmSend();
+    await confirmSend(true);
     const id = said('share')[0].word.id;
     onShareWord('anna', JSON.stringify({ t: 'join', id, offer: { id: [1] } }));
     await settle();
@@ -108,7 +141,7 @@ describe('the sender', () => {
 
   it('reads nothing and says nothing with a proxy set', async () => {
     torrentPrefs.proxy = 'socks5://localhost:1080';
-    await confirmSend();
+    await confirmSend(true);
     expect([calls, sent]).toEqual([[], []]);
   });
 });

@@ -19,6 +19,7 @@ import { untrack } from 'svelte';
 import { canShare, shareForget, shareMember, shareSend, shareStatus, shareStop, shareTake, type ShareOffer, type ShareStatus } from '$host/share';
 
 import { demo } from '../demo.svelte';
+import { isPrivatePath } from '../history.svelte';
 import { t } from '../i18n.svelte';
 import { player } from '../player.svelte';
 import { isLocalFile } from '../source';
@@ -149,7 +150,9 @@ export function maySend(exact: boolean): boolean {
   const c = wire.timeline.content;
   return (
     canShare() && wire.can('signal') && wire.members.length > 1 && share.role === null && !share.onOffer && !share.starting &&
-    exact && !wire.elsewhere && c?.kind === 'file' && !!player.filePath && isLocalFile(player.filePath)
+    exact && !wire.elsewhere && c?.kind === 'file' && !!player.filePath && isLocalFile(player.filePath) &&
+    // Asked anew: the folder may have been excluded after the room was told of the film.
+    !isPrivatePath(player.filePath)
   );
 }
 
@@ -158,12 +161,12 @@ export const audience = () => wire.members.filter((m) => m.id !== wire.me && (!A
 
 // ---- the sender --------------------------------------------------------------
 
-/** The sender's yes. */
-export async function confirmSend() {
+/** The sender's yes. `exact` as for `maySend`: another file may have been opened under the question. */
+export async function confirmSend(exact: boolean) {
   share.dialog = null;
   const film = wire.timeline.content;
   const path = player.filePath;
-  if (!maySend(true) || film?.kind !== 'file' || !path || proxied()) return;
+  if (!maySend(exact) || film?.kind !== 'file' || !path || proxied()) return;
   const mine = ++run;
   share.starting = true;
   share.failure = '';
@@ -171,7 +174,7 @@ export async function confirmSend() {
     const made = await shareSend({ path, route: effectiveRoute() });
     if (mine !== run) return;
     if (!wire.on || !restated(film, wire.timeline.content)) {
-      void shareStop();
+      endShare();
       return;
     }
     // Over the room's own words for the size: the file may have been replaced since they were said.
@@ -230,6 +233,8 @@ async function joined(who: string, offer: ShareOffer) {
   offers.set(who, offer);
   if (share.members[who]?.answer !== 'joined') patch(who, { answer: 'joined' });
   const mine = share.status?.offer ?? (await shareStatus().catch(() => null))?.offer;
+  // The yes may have been taken back while the host was asked: nobody's address goes by it then.
+  if (share.role !== 'sender' || offers.get(who) !== offer) return;
   if (mine) say(who, { t: 'peer', id, who: wire.me, offer: mine });
   for (const [other, theirs] of offers) {
     if (other === who) continue;
@@ -251,8 +256,9 @@ export async function confirmTake(): Promise<boolean> {
   try {
     const { offer } = await shareTake({ key: o.key, mark: o.mark, size: o.size, route: effectiveRoute() });
     if (mine !== run) return false;
-    if (!share.onOffer || share.offered?.id !== o.id) {
-      void shareStop();
+    // Another member in the sender's place is not whom the question named.
+    if (!share.onOffer || share.offered?.id !== o.id || share.offered.from !== o.from) {
+      endShare();
       return false;
     }
     id = o.id;
@@ -333,8 +339,10 @@ function begin(role: 'sender' | 'guest', film: SharedFile, bytes: number) {
 /** Stop sending, or stop taking: the viewer's own press, and what ends with the room. */
 export function endShare() {
   run += 1;
-  share.starting = false;
   const role = share.role;
+  // One that is still starting has no role yet, and the host is told to drop it all the same.
+  if (role || share.starting) void shareStop().catch(() => {});
+  share.starting = false;
   if (!role) return;
   if (wire.on) say('', role === 'sender' ? { t: 'stop', id } : { t: 'leave', id });
   share.role = null;
@@ -343,7 +351,6 @@ export function endShare() {
   share.members = {};
   offers.clear();
   announced.clear();
-  void shareStop().catch(() => {});
 }
 
 function failureText(e: unknown): string {

@@ -104,9 +104,12 @@ pub async fn serve(film: Film, name: &str) -> Result<(String, tokio::task::JoinH
     let name: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
     let url = format!("http://{}{way}{name}", listener.local_addr()?);
     let door = tokio::spawn(async move {
+        // Aborted with this task: a reader waiting for a piece that will not come would hold the film for good.
+        let mut readers = tokio::task::JoinSet::new();
         while let Ok((tcp, _)) = listener.accept().await {
+            while readers.try_join_next().is_some() {}
             let (film, way) = (film.clone(), way.clone());
-            tokio::spawn(async move {
+            readers.spawn(async move {
                 if let Err(e) = request(tcp, film, &way).await {
                     tracing::debug!("a reader left: {e:#}");
                 }

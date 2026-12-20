@@ -12,7 +12,8 @@
   import { formatTime } from '$lib/format';
   import { joinList, t } from '$lib/i18n.svelte';
   import { parts } from '$lib/parts';
-  import { takeShared } from '$lib/sync/apply.svelte';
+  import { sync, takeShared } from '$lib/sync/apply.svelte';
+  import { restated } from '$lib/sync/content';
   import { needOf } from '$lib/sync/share-rows';
   import { shownTitle } from '$lib/sync/share-words';
   import { audience, confirmSend, proxied, refuseTake, share } from '$lib/sync/share.svelte';
@@ -34,6 +35,11 @@
 
   /// Never on by itself.
   let mayShare = $state(false);
+  // Said of one film: another one the room moves to meanwhile is another question.
+  const asked = untrack(() => film);
+  $effect(() => {
+    if (sending && !restated(asked, film)) share.dialog = null;
+  });
 
   function close() {
     if (sending) share.dialog = null;
@@ -80,7 +86,7 @@
       <button class="btn-fill" onclick={close}>{t(sending ? 'share.cancel' : 'share.take_no')}</button>
       <span class="dlg-space"></span>
       {#if sending}
-        <button class="btn-outline" disabled={!mayShare || blocked || !people.length} onclick={() => void confirmSend()}>
+        <button class="btn-outline" disabled={!mayShare || blocked || !people.length} onclick={() => void confirmSend(sync.match === 'exact')}>
           {t('share.send_yes', { count: people.length })}
         </button>
       {:else}

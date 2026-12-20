@@ -1603,7 +1603,10 @@ plays in step while it arrives; the sender stopping part of the way and sharing 
 - The sender is told what each person needs, and for everyone at once, but not what their upload can carry: nothing
   measures it beforehand. "Download first" is not there; a guest who is short is said to be, and the room waits.
 
-**Left.** The same between two homes through the player itself, on Windows too; asking the router for a port (UPnP,
+A Mac sending to a Windows PC in one home: the same film at about 149 Mbit/s; a Windows PC sending to itself plays in step
+within two frames.
+
+**Left.** The same between two homes through the player itself; asking the router for a port (UPnP,
 NAT-PMP, PCP) for the pairs that fail; a lawyer's reading of the dialogs (above).
 
 ### V2-40. An invitation with a secret the relay never sees (considered, 2026-12-20)

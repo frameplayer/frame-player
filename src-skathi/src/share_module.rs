@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -100,6 +100,18 @@ struct Running {
 
 /// The share this player is in. One at a time: a room watches one film.
 static RUNNING: tokio::sync::Mutex<Option<Arc<Running>>> = tokio::sync::Mutex::const_new(None);
+/// Counted by every start and every stop as the page asks for it. A start takes seconds, and one that
+/// was overtaken meanwhile is dropped rather than left running with nobody to stop it.
+static TURN: AtomicU64 = AtomicU64::new(0);
+
+fn turn() -> u64 {
+    TURN.fetch_add(1, SeqCst) + 1
+}
+
+/// Whom to ask how this player is reached. A test asks nobody.
+async fn servers() -> Vec<std::net::SocketAddr> {
+    if cfg!(test) { Vec::new() } else { stun::servers().await }
+}
 
 impl Running {
     async fn start(keys: Keys, role: Role, route: &crate::net_route::Route, source: Option<&Path>, size: u64) -> anyhow::Result<Arc<Self>> {
@@ -109,7 +121,7 @@ impl Running {
         // Two players on one computer, for trying it out.
         let loopback = std::env::var_os("FPUI_SHARE_LOOPBACK").is_some();
         let net = Arc::new(Net::bind(Arc::new(keys), loopback, device.as_deref())?);
-        let outside = net.outside(&stun::servers().await).await;
+        let outside = net.outside(&servers().await).await;
         eprintln!("[share] this network: {:?}", outside.mapping);
         let share = Share::new(net.clone(), &folder.path.join("state"), role).await?;
         let it = Arc::new(Self {
@@ -133,7 +145,7 @@ impl Running {
                 tokio::time::sleep(ASK_AGAIN).await;
                 let Some(me) = me.upgrade() else { return };
                 let before = me.outside.lock().unwrap().clone();
-                let now = me.net.outside(&stun::servers().await).await.or_before(&before);
+                let now = me.net.outside(&servers().await).await.or_before(&before);
                 *me.outside.lock().unwrap() = now;
             }
         });
@@ -159,6 +171,11 @@ impl Running {
         let threads = std::thread::available_parallelism().map_or(2, usize::from) / 2;
         let made = tokio::task::spawn_blocking(move || metainfo::make(&file, threads, &done, &stop)).await??;
         *stamp.lock().unwrap() = Some(made.stamp);
+        if made.stamp.size != self.size {
+            // Written to since its size was told to the room: no guest would take it.
+            *self.fault.lock().unwrap() = Some(Fault::FileChanged);
+            return Ok(());
+        }
         let film = self.share.offer_file(path, made).await?;
         *self.film.lock().unwrap() = Some((film, None));
         Ok(())
@@ -272,11 +289,21 @@ impl Folder {
     fn new(dir: &Path) -> anyhow::Result<Self> {
         let name: [u8; 8] = random();
         let path = dir.join(format!("{:016x}", u64::from_ne_bytes(name)));
-        std::fs::create_dir_all(&path)?;
+        std::fs::create_dir_all(dir)?;
+        let _gate = gate(dir)?;
+        std::fs::create_dir(&path)?;
         let lock = File::create(path.join(LOCK))?;
         lock.try_lock().context("the share's folder")?;
         Ok(Self { path, _lock: lock })
     }
+}
+
+/// Held while a folder is made and while the left ones are swept, so that another copy of the player
+/// does not sweep one that has not got its own lock yet.
+fn gate(dir: &Path) -> std::io::Result<File> {
+    let gate = File::create(dir.join("gate"))?;
+    gate.lock()?;
+    Ok(gate)
 }
 
 impl Drop for Folder {
@@ -300,6 +327,8 @@ fn shares_dir() -> PathBuf {
 
 /// Delete what a player that was killed left behind. What another copy of it is using stays.
 fn sweep(dir: &Path) {
+    // No folder for shares: nothing was ever received here.
+    let Ok(_gate) = gate(dir) else { return };
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
         if !entry.file_type().is_ok_and(|t| t.is_dir()) {
@@ -317,16 +346,33 @@ pub fn sweep_left() {
     std::thread::spawn(|| sweep(&shares_dir()));
 }
 
-async fn replace(with: Option<Arc<Running>>) {
-    let before = std::mem::replace(&mut *RUNNING.lock().await, with);
-    if let Some(r) = before {
-        r.stop().await;
+/// The share before it runs until the new one is here, so a start that fails takes nothing from a guest
+/// who is watching what came so far.
+async fn install(it: Arc<Running>, mine: u64) -> anyhow::Result<()> {
+    let mut slot = RUNNING.lock().await;
+    let overtaken = TURN.load(SeqCst) != mine;
+    let old = if overtaken { Some(it) } else { slot.replace(it) };
+    drop(slot);
+    if let Some(old) = old {
+        old.stop().await;
+    }
+    if overtaken {
+        bail!("stopped");
+    }
+    Ok(())
+}
+
+async fn stop_running() {
+    let it = RUNNING.lock().await.take();
+    if let Some(it) = it {
+        it.stop().await;
     }
 }
 
 /// The player is quitting (both platforms' quit paths): the others are let go of, and a received film does
 /// not stay on the disk until the next start. What cannot be deleted in that moment is swept then.
 pub fn shutdown() {
+    turn();
     let left = crate::net_runtime::block_on(async {
         let it = RUNNING.lock().await.take()?;
         let _ = tokio::time::timeout(Duration::from_secs(1), it.stop()).await;
@@ -357,33 +403,31 @@ fn work(it: &Arc<Running>, start: impl Future<Output = anyhow::Result<()>> + Sen
     });
 }
 
-async fn send(path: PathBuf, route: crate::net_route::Route) -> anyhow::Result<Value> {
+async fn send(mine: u64, path: PathBuf, route: crate::net_route::Route) -> anyhow::Result<Value> {
     let size = path.metadata().context("the file cannot be read")?.len();
     let keys = Keys::new();
     let key = keys.to_text();
-    replace(None).await;
     let it = Running::start(keys, Role::Sender, &route, Some(&path), size).await?;
     let mark: SenderMark = it.net.print[..16].try_into().expect("a print is longer");
     work(&it, it.clone().hash(), |_| Fault::FileUnreadable);
     let answer = json!({ "key": key, "mark": mark, "size": size });
-    replace(Some(it)).await;
+    install(it, mine).await?;
     Ok(answer)
 }
 
-async fn take(key: String, mark: SenderMark, size: u64, route: crate::net_route::Route) -> anyhow::Result<Value> {
+async fn take(mine: u64, key: String, mark: SenderMark, size: u64, route: crate::net_route::Route) -> anyhow::Result<Value> {
     let dir = shares_dir();
     std::fs::create_dir_all(&dir)?;
     if crate::cast::convert::free_bytes(&dir).is_some_and(|free| free < size.saturating_add(SPARE)) {
         bail!("no-space");
     }
-    replace(None).await;
     let it = Running::start(Keys::from_text(&key)?, Role::Guest(mark), &route, None, size).await?;
     work(&it, it.clone().take(), |me| match me.write_fault() {
         Fault::NoSpace => Fault::NoSpace,
         _ => Fault::Refused,
     });
     let answer = json!({ "offer": it.offer() });
-    replace(Some(it)).await;
+    install(it, mine).await?;
     Ok(answer)
 }
 
@@ -414,16 +458,18 @@ pub struct ShareModule;
 impl ShareModule {
     /// The sender said yes: hash `path` and wait for the guests. Answers `{key, mark, size}`.
     pub fn share_send(&self, id: f64, path: String, route: Value) {
-        job(id, async move { send(path.into(), serde_json::from_value(route)?).await });
+        let mine = turn();
+        job(id, async move { send(mine, path.into(), serde_json::from_value(route)?).await });
     }
 
     /// A guest said yes: answers `{offer}`, or refuses with `no-space`.
     pub fn share_take(&self, id: f64, key: String, mark: Value, size: f64, route: Value) {
+        let mine = turn();
         job(id, async move {
             if !(1.0..9e15).contains(&size) {
                 bail!("a film of no size");
             }
-            take(key, serde_json::from_value(mark)?, size as u64, serde_json::from_value(route)?).await
+            take(mine, key, serde_json::from_value(mark)?, size as u64, serde_json::from_value(route)?).await
         });
     }
 
@@ -457,8 +503,9 @@ impl ShareModule {
     }
 
     pub fn share_stop(&self, id: f64) {
+        turn();
         job(id, async move {
-            replace(None).await;
+            stop_running().await;
             Ok(())
         });
     }
@@ -498,7 +545,7 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             let path = dir.join("film.mkv");
             std::fs::write(&path, vec![7u8; 3 << 20]).unwrap();
-            let said = crate::net_runtime::spawn(send(path.clone(), Default::default())).await.unwrap().unwrap();
+            let said = crate::net_runtime::spawn(send(turn(), path.clone(), Default::default())).await.unwrap().unwrap();
             assert_eq!(said["size"], 3 << 20);
             let it = running().await.unwrap();
             for _ in 0..100 {
@@ -515,8 +562,15 @@ mod tests {
             std::fs::remove_file(&path).unwrap();
             assert_eq!(it.status().fault, Some(Fault::FileGone));
             drop(it);
-            crate::net_runtime::spawn(replace(None)).await.unwrap();
+            crate::net_runtime::spawn(stop_running()).await.unwrap();
             assert!(running().await.is_err());
+
+            // Stopped while it was starting: it does not come back.
+            std::fs::write(&path, vec![7u8; 1 << 20]).unwrap();
+            let mine = turn();
+            turn();
+            let late = crate::net_runtime::spawn(send(mine, path, Default::default())).await.unwrap();
+            assert!(late.is_err() && running().await.is_err());
             let _ = std::fs::remove_dir_all(&dir);
         });
     }
