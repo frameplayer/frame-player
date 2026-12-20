@@ -42,8 +42,8 @@ export interface PluginUpdate {
   installed: string;
   package: string;
   hash: string;
-  /** It asks for something new: never installed without the viewer's answer, nor downloaded again to find out. */
-  asks?: boolean;
+  /** It needs the viewer's answer: not downloaded again to find that out while the permissions they withhold are these (`withheld`). */
+  asks?: string;
 }
 
 /** What the host, or the store, says was found; anything that is not an update is left out. */
@@ -52,10 +52,15 @@ export function readUpdates(raw: unknown): PluginUpdate[] {
   const text = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length < 4096;
   return raw.flatMap((u: Partial<PluginUpdate> | null) =>
     u && text(u.id) && text(u.version) && text(u.installed) && text(u.package) && text(u.hash)
-      ? [{ id: u.id, version: u.version.slice(0, 40), installed: u.installed, package: u.package, hash: u.hash, ...(u.asks === true ? { asks: true } : {}) }]
+      ? [{ id: u.id, version: u.version.slice(0, 40), installed: u.installed, package: u.package, hash: u.hash, ...(typeof u.asks === 'string' ? { asks: u.asks } : {}) }]
       : [],
   );
 }
+
+const withheld = (plugin: PluginRecord): string => (plugin.refused ?? []).join(' ');
+
+/** How long ago; a clock set back leaves a time in the future, which says nothing. */
+const since = (then: number): number => (then > Date.now() ? Infinity : Date.now() - then);
 
 function stored(): { at: number; found: PluginUpdate[] } {
   try {
@@ -117,9 +122,14 @@ function check(): Promise<boolean> {
       if (!host) return false;
       const found = readUpdates(await host.catalogUpdates());
       const before = pluginUpdates.found;
-      pluginUpdates.found = found.map((u) => (before.some((b) => b.asks && b.hash === u.hash && b.installed === u.installed) ? { ...u, asks: true } : u));
+      pluginUpdates.found = found.map((u) => {
+        const asks = before.find((b) => b.hash === u.hash && b.installed === u.installed)?.asks;
+        return asks === undefined ? u : { ...u, asks };
+      });
       at = Date.now();
       failedAt = 0;
+      // A press that failed is answered by now.
+      if (pluginUpdates.checked === 'failed') pluginUpdates.checked = 'done';
       keep();
       return true;
     } catch (e) {
@@ -155,6 +165,7 @@ export function setPluginAutoUpdate(on: boolean): void {
 }
 
 let updating = false;
+const allowed = (): boolean => pluginUpdates.auto && !costlyConnection();
 
 /** Every update that may be made without the viewer, one after another. One that cannot be now waits for the next tick. */
 async function updateAll(): Promise<void> {
@@ -164,13 +175,13 @@ async function updateAll(): Promise<void> {
     for (const update of pluginUpdates.found) {
       // Asked again before each: the switch, the connection and the list may have changed meanwhile.
       const plugin = pluginById(update.id);
-      if (!pluginUpdates.auto || costlyConnection()) return;
-      if (!plugin?.catalog || !plugin.approved || update.asks || updateOf(plugin) !== update) continue;
-      if (Date.now() - (failed.get(update.hash) ?? -RETRY_MS) < RETRY_MS) continue;
+      if (!allowed()) return;
+      if (!plugin?.catalog || !plugin.approved || update.asks === withheld(plugin) || updateOf(plugin) !== update) continue;
+      if (since(failed.get(update.hash) ?? 0) < RETRY_MS) continue;
       try {
-        const ended = await updateQuietly(update.id, { package: update.package, hash: update.hash });
+        const ended = await updateQuietly(update.id, { package: update.package, hash: update.hash }, allowed);
         if (ended === 'asks') {
-          pluginUpdates.found = pluginUpdates.found.map((u) => (u.hash === update.hash && u.id === update.id ? { ...u, asks: true } : u));
+          pluginUpdates.found = pluginUpdates.found.map((u) => (u.hash === update.hash && u.id === update.id ? { ...u, asks: withheld(plugin) } : u));
           keep();
         }
       } catch (e) {
@@ -225,10 +236,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 async function tick(): Promise<void> {
   try {
-    const now = Date.now();
-    // A clock set back leaves a check in the future, which is no check.
-    const due = at > now || now - at >= DAY_MS;
-    if (checkable() && due && now - failedAt >= RETRY_MS) await check();
+    if (checkable() && since(at) >= DAY_MS && since(failedAt) >= RETRY_MS) await check();
     await updateAll();
   } finally {
     timer = setTimeout(() => void tick(), TICK_MS);

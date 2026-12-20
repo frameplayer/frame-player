@@ -317,7 +317,7 @@ describe('updates from the catalog', () => {
     expect(plugins.ask).toBeNull();
     expect(forgotten).toEqual(['t-catalog']);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(offer()).toMatchObject({ version: '2.0.0', asks: true });
+    expect(offer()).toMatchObject({ version: '2.0.0', asks: '' });
     fetch.mockRestore();
   });
 
@@ -364,6 +364,75 @@ describe('updates from the catalog', () => {
     expect(forgotten).toEqual(['t-catalog']);
     expect(pluginById(ID)?.hash).toBe('h1');
     fetch.mockRestore();
+  });
+
+  /** The automatic update, with `meanwhile` happening as its package downloads. */
+  const updatedWhile = async (meanwhile: () => void) => {
+    const real = host.fetchCatalog;
+    const fetch = vi.spyOn(host, 'fetchCatalog').mockImplementationOnce(async (id, shown) => {
+      meanwhile();
+      return real(id, shown);
+    });
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    fetch.mockRestore();
+  };
+
+  it('stop when they are switched off while the package downloads', async () => {
+    await updatedWhile(() => setPluginAutoUpdate(false));
+    expect(pluginById(ID)?.hash).toBe('h1');
+    expect(forgotten).toEqual(['t-catalog']);
+  });
+
+  it('wait for a film on its way', async () => {
+    await updatedWhile(() => (opening.busy = true));
+    opening.busy = false;
+    expect(pluginById(ID)?.hash).toBe('h1');
+  });
+
+  it('ask about a package that comes from another place', async () => {
+    await fromCatalog({ from: 'https://elsewhere.example.net/shelf-1.0.0.fpplugin' });
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    expect(pluginById(ID)?.hash).toBe('h1');
+    expect(offer()?.asks).toBe('');
+  });
+
+  it('are tried again once the viewer gives what the new version needs', async () => {
+    const asks = [...manifest().permissions, { name: 'secrets' as const }];
+    await fromCatalog({ manifest: manifest({ permissions: [...manifest().permissions, { name: 'secrets', optional: true }] }), refused: ['secrets'] });
+    next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0', permissions: asks }) });
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    expect(offer()?.asks).toBe('secrets');
+    await setPluginPermission(pluginById(ID) as PluginRecord, 'secrets', true);
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    expect(pluginById(ID)?.hash).toBe('h2');
+  });
+
+  it('leave the new code running where the plugin was opened as it was replaced', async () => {
+    const real = host.installFetched;
+    const install = vi.spyOn(host, 'installFetched').mockImplementationOnce(async (...args) => {
+      openPluginSection(ID, 'home');
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 10));
+      return real(...args);
+    });
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS + 20);
+    expect(pluginById(ID)?.hash).toBe('h2');
+    expect(isolator.alive).toHaveLength(1);
+    expect(now().options.name).toContain('h2');
+    install.mockRestore();
+  });
+
+  it('take back a failed answer once a later check is answered', async () => {
+    const read = vi.spyOn(host, 'catalogUpdates').mockRejectedValueOnce(new Error('x'));
+    await checkPluginUpdates();
+    expect(pluginUpdates.checked).toBe('failed');
+    await vi.advanceTimersByTimeAsync(FIRST_MS + 60 * 60_000 + TICK_MS);
+    expect(pluginUpdates.checked).toBe('done');
+    read.mockRestore();
   });
 
   it('that fail say nothing and are tried again in an hour', async () => {

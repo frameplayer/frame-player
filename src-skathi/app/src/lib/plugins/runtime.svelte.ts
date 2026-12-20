@@ -33,7 +33,7 @@ import { logLine } from './log';
 import { PluginManager, type State } from './manager';
 import { PLUGIN_API, readManifest } from './manifest';
 import { originOf, scriptFetches } from './origin';
-import { consentChange } from './permissions';
+import { consentChange, sameFile } from './permissions';
 import { seam, type FetchedPackage, type HostFunctions, type NetworkEvent, type PluginHost } from './seam';
 import type { Launch, Session } from './session';
 import { noteGone, parsePluginRef, pluginsCameLate, refOf, setActivePlugins } from './sources';
@@ -78,6 +78,8 @@ class Plugins {
   states = $state<Record<string, State>>({});
   ask = $state<PluginAsk | null>(null);
   busy = $state(false);
+  /** An automatic update is being put in place, with nothing on screen about it: a link waits for it, not refused. */
+  updating = $state(false);
   /** From the system's picker for "Install from a file…" or a developer's folder to the end of what was
    *  picked: a link or a package file from the system waits, or its question would take the slot the
    *  picked file's sheet needs, and the file would be taken for declined with nothing said. */
@@ -511,18 +513,20 @@ let quiet: Promise<unknown> | null = null;
  * asks for nothing the viewer has not agreed to (`consentChange`, the sheet's own comparison). Never under the
  * viewer's hands: not while its page is open or its film plays, nor over any question or installation.
  * The host holds it to the signed index, to the release named here and to the record compared against, so
- * one changed meanwhile is refused. Throws what the download or the host failed with; says nothing itself.
+ * one changed meanwhile is refused. `still`: whether the viewer's switch and the connection allow it yet, asked
+ * again once it is downloaded. Throws what the download or the host failed with; says nothing itself.
  */
-export function updateQuietly(id: string, release: { package: string; hash: string }): Promise<QuietUpdate> {
+export function updateQuietly(id: string, release: { package: string; hash: string }, still: () => boolean = () => true): Promise<QuietUpdate> {
   if (quiet) return Promise.resolve('later');
-  const work = quietUpdate(id, release);
+  const work = quietUpdate(id, release, still);
   quiet = work.catch(() => {}).finally(() => (quiet = null));
   return work;
 }
 
-async function quietUpdate(id: string, release: { package: string; hash: string }): Promise<QuietUpdate> {
+async function quietUpdate(id: string, release: { package: string; hash: string }, still: () => boolean): Promise<QuietUpdate> {
   const host = seam.host;
-  const undisturbed = () => !plugins.ask && !plugins.busy && !plugins.picking && !installing && !manager.held(id) && !playsFilmOf(id);
+  // Any film on its way counts: a plugin asked for one from a card holds nothing until mpv has it.
+  const undisturbed = () => still() && !opening.busy && !plugins.ask && !plugins.busy && !plugins.picking && !installing && !manager.held(id) && !playsFilmOf(id);
   if (!host || !undisturbed()) return 'later';
   const fetched = await host.fetchCatalog(id, release);
   let handed = false;
@@ -531,18 +535,24 @@ async function quietUpdate(id: string, release: { package: string; hash: string 
     const was = inspection.installed;
     if (!fetched.catalog || inspection.manifest.id !== id || !was?.catalog || !was.approved || was.problem) return 'asks';
     if (consentChange(was.manifest, inspection.manifest, was.refused).added.length) return 'asks';
+    // From another place than before, which the sheet warns of.
+    if (was.from && !sameFile([was.from, was.manifest.version], [fetched.url, inspection.manifest.version])) return 'asks';
     // Opened, or asked about something, while it downloaded.
     if (!undisturbed()) return 'later';
     plugins.busy = true;
+    plugins.updating = true;
     try {
       await stopPlugin(id);
       if (manager.stuck(id)) return 'later';
       handed = true;
       put(readRecord(await settled(host.installFetched(fetched.ticket, inspection.hash, {}, false))));
+      // Opened while it was replaced: what started then may be of the old files.
+      if (runs(id) && running.get(id) !== inspection.hash) await again(id);
       logLine(id, 'info', `updated ${was.manifest.version} -> ${inspection.manifest.version}`);
       return 'installed';
     } finally {
       plugins.busy = false;
+      plugins.updating = false;
       const now = pluginById(id);
       if (now && mayRun(now)) void resume(id);
     }
