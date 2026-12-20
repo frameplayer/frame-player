@@ -4927,3 +4927,23 @@ upstream: `<p style="width: 200px; white-space: pre-line; overflow: hidden; -web
 paragraphs of three lines each. **Checked** on a Mac in pictures: several paragraphs, a short first one, one paragraph,
 seven short lines, two short paragraphs, each with "More" and "Less" where they are. A list row's two lines, which broke off
 at the edge, end in an ellipsis. Windows not looked at.
+
+## 121. The wheel over the home's rails jumps beside a page that glides (both systems' page)
+
+**Seen** taking Skathi 0.14.1, which glides a mouse wheel's notch over 120 ms; no beta had it.
+
+**Measured** on a Mac with six notches 50 ms apart fed in process (`hptr:notch`, `hptr:notchup`) and the page's
+`scrollTop` at every frame (`ylog`): beside the rails and in the settings every frame moves and the end is exact. Over a
+rail the page went 180, 140 for 6 frames, 100 for 7, and glided only once the rail had left the pointer. The rail cancels
+the wheel and moves the page itself (69), so the engine has nothing to glide; left to the engine, the notch would move
+the rail sideways.
+
+**Fixed** (`lib/step-glide.ts`, tested): a notch the page pays glides as the engine's do, and one that lands beside the
+rails meanwhile joins it. The report's dialog, which pays a wheel the same way (`WheelLatch`), uses it too, for every
+notch over its log: the engine's glide does not say where it is going, so a notch past the log's end went on to the body
+(from source; after: the log to its end, the body still). After: 180 to 0
+with every frame moving. A trackpad's deltas are written whole, as before. Going the other way, from the engine's
+glide to a rail that came under the pointer, what was left of the last notch is dropped.
+
+**Not checked.** A real mouse, Windows (a notch is told there by its size, whole lines of 100/3 px; a high-resolution
+wheel's part of a line is paid at once).

@@ -490,7 +490,7 @@ export function installSeq(): void {
             console.log(`[glass] ptr ${type} ${where} at ${Math.round(x)},${Math.round(y)} target ${target?.className || target?.tagName} cursor ${top ? getComputedStyle(top).cursor : '-'} hover ${sk.seek.hoverTime === null ? '-' : sk.seek.hoverTime.toFixed(1)} tip ${tr ? `${Math.round(tr.left)},${Math.round(tr.top)} ${Math.round(tr.width)}x${Math.round(tr.height)}` : '-'} img ${img ? `${img.naturalWidth}x${img.naturalHeight} shown ${Math.round(img.getBoundingClientRect().width)}` : '-'} text [${txt}] paused ${pl.player.paused} pos ${pl.player.timePos.toFixed(1)} seekvalue ${sk.seek.value.toFixed(1)} dragging ${sk.seek.dragging} vol ${pl.player.volume} mute ${pl.player.muted} fs ${ch.chrome.fullscreen} menus ${ov.overlays.ctxAt ? 'ctx' : ''}${document.querySelector('.menu') ? 'menu' : ''}- drags ${calls['window.startDragging'] ?? 0} prevented ${ev.defaultPrevented}`);
           })();
           // hptr:<move|down|up|drag|exit|read|rdown|rup>:<where>: that pointer event through the HOST's own event path
-          // (`swipe`, `swipe2`, `swipeback`, `swipe0`, `swipe0up`, `swipetail`, `swipeup`: a trackpad's sideways swipe there, ptrtest.m `fp_wheel_feed`)
+          // (`swipe`, `swipe2`, `swipeback`, `swipe0`, `swipe0up`, `swipetail`, `swipeup`: a trackpad's sideways swipe there, ptrtest.m `fp_wheel_feed`; `notch`, `notchup`: six clicks of a mouse's wheel, `fp_notch_feed`)
           // (FPUI_PTR_TEST=1, ptrtest.m), so the engine's hit test, hover and cursor all see it; the cursor
           // the window takes is the host's `[ptr]` line. <where> as for `ptr:`. The line here is what the
           // page says of the same point, for comparing.
@@ -526,7 +526,7 @@ export function installSeq(): void {
             // `read` sends nothing: the cursor the window would take now, for a pointer that has not moved while
             // the page changed under it. The Windows host's only (the macOS feed knows the first five).
             if (type === 'read' && !IS_WINDOWS) return;
-            (mpv as unknown as { testPointer?: (k: number, x: number, y: number, tag: string) => void }).testPointer?.(['move', 'down', 'up', 'drag', 'exit', 'read', 'dragup', 'swipe', 'swipe2', 'swipeback', 'swipe0', 'swipe0up', 'swipetail', 'swipeup', 'rdown', 'rup', 'pdown', 'pup', 'prdown', 'prup', 'rects', 'edge'].indexOf(type), x, y, popup ? `popup:${where}` : where);
+            (mpv as unknown as { testPointer?: (k: number, x: number, y: number, tag: string) => void }).testPointer?.(['move', 'down', 'up', 'drag', 'exit', 'read', 'dragup', 'swipe', 'swipe2', 'swipeback', 'swipe0', 'swipe0up', 'swipetail', 'swipeup', 'rdown', 'rup', 'pdown', 'pup', 'prdown', 'prup', 'rects', 'edge', 'notch', 'notchup'].indexOf(type), x, y, popup ? `popup:${where}` : where);
           }
           // hsweep[:hover]: the host's pointer (as `hptr`) over the picture, the seekbar, the time readout
           // and every control of the bar in turn: a move, and unless `hover` a press and a release, 380 ms

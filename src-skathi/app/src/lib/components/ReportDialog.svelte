@@ -17,6 +17,7 @@
   /// Opening the dialog *is* collecting, so the second visit has the detail.
   import { openUrl, revealItemInDir } from '$host/app';
   import { saveText } from '$host/dialogs';
+  import { scrollSource } from '$host/input';
 
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
@@ -35,6 +36,7 @@
   } from '$lib/report.svelte';
   import { reportDraft } from '$lib/report-draft.svelte';
   import { textBlocks, type FeedbackKind } from '$lib/report-text';
+  import { isNotch, StepGlide } from '$lib/step-glide';
   import { WheelLatch } from '$lib/wheel';
 
   interface Props {
@@ -161,6 +163,7 @@
     if (!body || !log) return;
     const latch = new WheelLatch<HTMLElement>();
     const owed = new Map<HTMLElement, number>();
+    const steps = new StepGlide();
     let paying = 0;
     /// This gesture began over the log already at its end: it scrolls the body.
     let chained = false;
@@ -176,14 +179,20 @@
       if (owner === log) {
         // The log at its end in the swipe's direction: the engine would hand the rest to the body
         // (it chains at a boundary), which a browser does only for a gesture that began there.
-        const atEnd = e.deltaY > 0 ? log.scrollTop + log.clientHeight >= log.scrollHeight - 1 : log.scrollTop <= 0;
+        // By where its notches are taking it, not by where it is on the way there.
+        const top = steps.heading(log);
+        const atEnd = e.deltaY > 0 ? top + log.clientHeight >= log.scrollHeight - 1 : top <= 0;
         if (latch.started) chained = atEnd;
         if (chained) owner = body;
         else if (atEnd) return e.preventDefault();
       }
-      if (owner === over) return;
+      const notch = isNotch(scrollSource(), e.deltaX, e.deltaY);
+      // The log's notches are all paid here: in the engine's glide its end would not be known, and a notch past it
+      // went on to the body. The body's are the engine's (the field in it scrolls too) unless ours are under way.
+      if (owner === over && !(notch && (owner === log || steps.box === owner))) return;
       e.preventDefault();
       const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? owner.clientHeight : 1;
+      if (notch) return steps.by(owner, e.deltaY * k);
       owed.set(owner, (owed.get(owner) ?? 0) + e.deltaY * k);
       if (!paying) paying = requestAnimationFrame(pay);
     };
@@ -191,6 +200,7 @@
     return () => {
       body.removeEventListener('wheel', onwheel);
       if (paying) cancelAnimationFrame(paying);
+      steps.stop();
     };
   });
 

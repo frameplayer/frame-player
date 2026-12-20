@@ -80,7 +80,7 @@
   }
 </script>
 
-<div class="set-panel"><PluginHead {plugin} page /></div>
+<div class="set-panel plug-top"><PluginHead {plugin} page /></div>
 
 <!-- What the host refused: a switch, a permission, an address; a removal says it beside its own buttons. -->
 {#if plugins.error && !removing}<div class="set-panel plug-card plug-problem" {@attach intoView}><ErrorLine text={plugins.error} /></div>{/if}
@@ -203,6 +203,11 @@
 </div>
 
 <style>
+  /* The mark as far from the panel's top and bottom as from its left. */
+  .plug-top {
+    padding: 6px;
+  }
+
   .plug-card {
     display: flex;
     flex-direction: column;
