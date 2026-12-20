@@ -41,7 +41,7 @@ pub fn piece_length(size: u64) -> Result<u32> {
 /// not this one any more is not given out at all.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stamp {
-    size: u64,
+    pub size: u64,
     modified: SystemTime,
 }
 

@@ -37,6 +37,7 @@ import { choosePlace } from './settings-place';
 import { canWindow, forcedPlace, requested, settingsAt, settingsHaveKey } from './settings-place.svelte';
 import { subs } from './subs.svelte';
 import { answerVpnAsk, net } from './torrent.svelte';
+import { refuseTake, share } from './sync/share.svelte';
 import { mini, unstashMini } from './window-prefs.svelte';
 
 /// `more` is the overflow panel: the right-hand cluster folded into one
@@ -113,6 +114,7 @@ class Overlays {
       pluginSection.open !== null ||
       (plugins.ask !== null && !this.settingsApart) ||
       net.ask !== null ||
+      share.dialog !== null ||
       cast.offer !== null,
   );
 
@@ -159,6 +161,7 @@ export function initOverlays() {
       pluginSection.open !== null ||
       (plugins.ask !== null && !overlays.settingsApart) ||
       net.ask !== null ||
+      share.dialog !== null ||
       cast.offer !== null;
   });
 }
@@ -305,19 +308,27 @@ export function closeTopmost() {
     void answerVpnAsk('vpn', false);
     return;
   }
+  // What is painted over the settings and over what they raised, and so goes before it.
+  const overSettings = overlays.settings && (cast.offer !== null || share.dialog !== null);
   // A question about a plugin waits on its answer the same way; Escape is "no". With the settings
   // in a window of their own it is that window's (above). Asked from the settings in this window it
-  // is painted with them, under the conversion offer, which goes first then (`Dialogs.svelte`).
-  if (plugins.ask && !apart && !(overlays.settings && cast.offer)) {
+  // is painted with them, under the conversion offer and the room's film, which go first then (`Dialogs.svelte`).
+  if (plugins.ask && !apart && !overSettings) {
     answerPluginAsk(false);
     return;
   }
-  // The download sheet holds Escape while it is the top layer; a conversion offer raised over the settings
+  // The download sheet holds Escape while it is the top layer; what is raised over the settings
   // is painted above it (`Dialogs.svelte`) and is answered first.
-  if (fetching && !(overlays.settings && cast.offer)) return;
+  if (fetching && !overSettings) return;
   // "Convert for the TV?" waits on its answer as the VPN question does; Escape is "no".
   if (cast.offer) {
     declineConversion();
+    return;
+  }
+  // Sharing the room's film, asked of the sender or of a guest; Escape is "no".
+  if (share.dialog) {
+    if (share.dialog === 'take') refuseTake();
+    else share.dialog = null;
     return;
   }
   if (opening.linkOpen) {

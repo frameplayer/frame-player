@@ -9,10 +9,11 @@
 
 export const PROTOCOL_VERSION = 1
 
-export const RELAY_CAPS = ['ready-progress', 'wait', 'host', 'member-app', 'resume', 'recreate']
+export const RELAY_CAPS = ['ready-progress', 'wait', 'host', 'member-app', 'resume', 'recreate', 'signal']
 
 export const MAX_FRAME_BYTES = 8 << 10
 const MAX_CONTENT = 4 << 10
+const MAX_SIGNAL = 3 << 10
 const MAX_NAME = 32
 const MAX_APP = 32
 const MAX_CAPS = 8
@@ -77,6 +78,7 @@ export type ServerMsg =
       shareSubs: boolean
       waiting: string[]
     }
+  | { t: 'signal'; from: string; data: string }
   | { t: 'pong'; c: number; s: number }
   | { t: 'error'; code: string; message: string }
 
@@ -97,6 +99,7 @@ export interface ClientMsg {
   progress: number
   id: string
   to: string
+  data: string
   hostOnly: boolean | null
   shareAudio: boolean | null
   shareSubs: boolean | null
@@ -170,6 +173,7 @@ export function parseClient(text: string): ClientMsg {
     progress: num(raw, 'progress'),
     id: str(raw, 'id'),
     to: str(raw, 'to'),
+    data: str(raw, 'data'),
     hostOnly: flag(raw, 'hostOnly'),
     shareAudio: flag(raw, 'shareAudio'),
     shareSubs: flag(raw, 'shareSubs'),
@@ -227,6 +231,10 @@ function validate(m: ClientMsg) {
       return
     case 'host':
       if (!plausibleId(m.to)) throw bad()
+      return
+    case 'signal':
+      if (m.to !== '' && !plausibleId(m.to)) throw bad()
+      if (m.data === '' || bytes(m.data) > MAX_SIGNAL) throw bad()
       return
     case 'mode':
       if (m.hostOnly === null && m.shareAudio === null && m.shareSubs === null) throw bad()

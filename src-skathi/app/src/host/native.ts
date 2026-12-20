@@ -1,7 +1,7 @@
 // The host's own modules, and the one file that imports them. `native:mpv`, `native:cast`,
-// `native:torrents`, `native:catalog`, `native:subtitles`, `native:ytdlp`, `native:plugins` and `native:importv1` are defined in Rust
+// `native:torrents`, `native:catalog`, `native:subtitles`, `native:ytdlp`, `native:plugins`, `native:share` and `native:importv1` are defined in Rust
 // (`src-skathi/src/{macos,windows}/app.rs`, `cast_module.rs`, `torrent_module.rs`, `catalog_module.rs`,
-// `subtitles_module.rs`, `ytdlp.rs`, `plugins_module.rs`, `import_v1.rs`) and typed in
+// `subtitles_module.rs`, `share_module.rs`, `ytdlp.rs`, `plugins_module.rs`, `import_v1.rs`) and typed in
 // `native-modules.d.ts`; the window and dropped files come from Skathi's own `skathi:app` (the same
 // objects under `@skathi-native/runtime` are its deprecated spelling). Everything else under
 // `host/` goes through what this file exports, and the page goes through those typed modules:
@@ -11,6 +11,7 @@ import * as nativeCatalog from 'native:catalog';
 import * as nativeImportV1 from 'native:importv1';
 import * as nativeMpv from 'native:mpv';
 import * as nativePlugins from 'native:plugins';
+import * as nativeShare from 'native:share';
 import * as nativeSubtitles from 'native:subtitles';
 import * as nativeTorrents from 'native:torrents';
 import * as nativeYtdlp from 'native:ytdlp';
@@ -28,6 +29,7 @@ export const mpv = (embedded ? nativeMpv : fake) as typeof nativeMpv;
 export const cast: typeof nativeCast | null = embedded ? nativeCast : null;
 export const torrents: typeof nativeTorrents | null = embedded ? nativeTorrents : null;
 export const catalog: typeof nativeCatalog | null = embedded ? nativeCatalog : null;
+export const share: typeof nativeShare | null = embedded ? nativeShare : null;
 export const subtitles: typeof nativeSubtitles | null = embedded ? nativeSubtitles : null;
 export const plugins: typeof nativePlugins | null = embedded ? nativePlugins : null;
 export const ytdlp: typeof nativeYtdlp | null = embedded ? nativeYtdlp : null;

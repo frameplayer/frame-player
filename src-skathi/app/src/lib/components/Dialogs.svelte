@@ -25,6 +25,7 @@
   import RoomPanel from '$lib/components/RoomPanel.svelte';
   import SettingsHost from '$lib/components/SettingsHost.svelte';
   import SettingsDialog from '$lib/components/SettingsDialog.svelte';
+  import ShareDialog from '$lib/components/ShareDialog.svelte';
   import SubsDialog from '$lib/components/SubsDialog.svelte';
   import TorrentPickDialog from '$lib/components/TorrentPickDialog.svelte';
   import TorrentUpdateDialog from '$lib/components/TorrentUpdateDialog.svelte';
@@ -69,6 +70,7 @@
   import { cycleAbLoop, cycleLoop, player, setPicture } from '$lib/player.svelte';
   import { stepChapter } from '$lib/playback.svelte';
   import { backToStart } from '$lib/start-screen.svelte';
+  import { share } from '$lib/sync/share.svelte';
   import { subs } from '$lib/subs.svelte';
   import { answerVpnAsk, net, torrentPositions, watchedFiles } from '$lib/torrent.svelte';
   import { openInNewWindow } from '$lib/new-window.svelte';
@@ -284,6 +286,11 @@
 <!-- What the settings raise, in the player's window: over the sheet, and under the two questions
      below, which wait on an answer and which Escape (`closeTopmost`) takes before them. -->
 {#if !overlays.settingsApart}{@render settingsLayers()}{/if}
+
+<!-- The room's film sent from player to player: the sender's question, or a guest's. -->
+{#if share.dialog}
+  <ShareDialog side={share.dialog} />
+{/if}
 
 <!-- "Convert for the TV?": raised by a cast that could not play the picture, answered before
      anything else is done with the player. -->

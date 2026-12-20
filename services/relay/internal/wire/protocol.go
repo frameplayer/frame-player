@@ -52,7 +52,11 @@ const ProtocolVersion = 1
 //   - "recreate": `hello.recreate` with a code re-creates a room that no longer
 //     exists under that code (a relay restart forgets every room), instead of
 //     answering `no_room`.
-var RelayCaps = []string{"ready-progress", "wait", "host", "member-app", "resume", "recreate"}
+//   - "signal": `{t:"signal", to, data}` is handed on to one member, or to
+//     everybody else when `to` is empty, as `{t:"signal", from, data}`. The relay
+//     neither reads nor keeps it: it is how two players agree on a connection of
+//     their own, and somebody who arrives later is told by the players.
+var RelayCaps = []string{"ready-progress", "wait", "host", "member-app", "resume", "recreate", "signal"}
 
 // Bounds. Every one of these is a refusal rather than a truncation: a message
 // that does not fit is a bug or an attack, and silently keeping half of it is
@@ -62,7 +66,9 @@ const (
 	// below at a quarter of this, so the rest is fixed overhead.
 	MaxFrameBytes = 8 << 10
 	MaxContent    = 4 << 10
-	MaxNameRunes  = 32
+	// What one `signal` may carry, so that its text, escaped, still fits a frame.
+	MaxSignal    = 3 << 10
+	MaxNameRunes = 32
 	// What a member says about their own build (`app`, `caps`): shown to the
 	// others and read by their players, never by this relay. Bounded so the
 	// member list stays a few hundred bytes however many people are in it.
@@ -210,7 +216,11 @@ type ClientMsg struct {
 	// wait — the member the host keeps waiting for.
 	ID string `json:"id,omitempty"`
 	// host — the member the host hands the role to.
+	// signal — who it is for, or empty for everybody else.
 	To string `json:"to,omitempty"`
+
+	// signal — the players' own words, opaque here.
+	Data string `json:"data,omitempty"`
 
 	// mode — the room's own rules, each present only when it is being changed.
 	HostOnly   *bool `json:"hostOnly,omitempty"`
@@ -276,6 +286,13 @@ func (m *ClientMsg) Validate() error {
 		}
 	case "host":
 		if !plausibleID(m.To) {
+			return ErrBadMessage
+		}
+	case "signal":
+		if m.To != "" && !plausibleID(m.To) {
+			return ErrBadMessage
+		}
+		if m.Data == "" || len(m.Data) > MaxSignal {
 			return ErrBadMessage
 		}
 	case "mode":
@@ -413,6 +430,14 @@ type MembersMsg struct {
 	// frontend can render them in its own way, and so a rename cannot desync
 	// the two lists.
 	Waiting []string `json:"waiting"`
+}
+
+// SignalMsg is one player's `signal`, handed on. `From` is the relay's word for
+// who sent it, so a member cannot speak as another.
+type SignalMsg struct {
+	T    string `json:"t"`
+	From string `json:"from"`
+	Data string `json:"data"`
 }
 
 type Pong struct {

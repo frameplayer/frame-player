@@ -25,6 +25,7 @@ on:
     branches: [main]
     paths: &paths
       - 'src-skathi/src/**'
+      - 'src-skathi/share/**'
       - 'src-skathi/build.rs'
       - 'src-skathi/Cargo.*'
       - 'src-skathi/.cargo/**'

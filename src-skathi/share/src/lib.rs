@@ -11,6 +11,7 @@ pub mod engine;
 pub mod keys;
 pub mod metainfo;
 pub mod net;
+#[cfg(feature = "lab")]
 pub mod room;
 pub mod share;
 pub mod stun;

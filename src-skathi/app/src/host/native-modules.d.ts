@@ -618,3 +618,19 @@ declare module 'native:ytdlp' {
 
 /** Build-time switch (vite.config.ts `define`): `always` opens onboarding at every start without a file. */
 declare const __FP_ONBOARDING__: string;
+
+declare module 'native:share' {
+  /** Every call takes a `job` number and returns at once; its answer is the `done` event (share_module.rs). */
+  type Job = number;
+  /** `route`: the torrents' way out (`net_route.rs`). Answers `{key, mark, size}`. */
+  export function shareSend(job: Job, path: string, route: unknown): void;
+  /** Answers `{offer}`, or fails with `no-space`. */
+  export function shareTake(job: Job, key: string, mark: unknown, size: number, route: unknown): void;
+  export function shareMember(job: Job, who: string, offer: unknown): void;
+  export function shareForget(job: Job, who: string): void;
+  /** Answers `ShareStatus` (host/share.ts), null without a share. */
+  export function shareStatus(job: Job): void;
+  export function shareStop(job: Job): void;
+
+  export function on(event: 'done', handler: (answer: { id: number; ok: boolean; value?: unknown; error?: string }) => void): () => void;
+}

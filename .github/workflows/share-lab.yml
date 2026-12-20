@@ -1,4 +1,4 @@
-# The prototype of V2-37 (src-skathi/share): clippy and the tests on both platforms, and the program as
+# A film sent to the room (src-skathi/share): clippy and the tests on both platforms, and the program as
 # an artifact, so that it can be tried between two homes without a toolchain in either.
 name: Share lab
 

@@ -269,6 +269,8 @@ func (c *client) readLoop(ctx context.Context, conn *websocket.Conn, room *room)
 			if err := room.transferHost(c.id, msg.To, now, c); err != nil {
 				c.sendError(err.Error(), nil)
 			}
+		case "signal":
+			room.signal(c.id, msg.To, msg.Data, c)
 		case "mode":
 			if err := room.setMode(c.id, &msg, now, c); err != nil {
 				c.sendError(err.Error(), nil)

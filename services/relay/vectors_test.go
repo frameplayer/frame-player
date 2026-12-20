@@ -90,19 +90,13 @@ func TestVectors(t *testing.T) {
 	}
 	for seed := int64(0); len(out.Rooms) < 1500; seed++ {
 		steps := playEvening(t, seed)
-		// Two members expiring in one sweep go in map order, which is not an
-		// order: an evening that comes out differently proves nothing.
+		// Nothing a room says may hang on a map's order: the other relay could not
+		// say the same.
 		first, _ := json.Marshal(steps)
-		stable := true
-		for range 24 {
-			again, _ := json.Marshal(playEvening(t, seed))
-			if stable = bytes.Equal(first, again); !stable {
-				break
-			}
+		if again, _ := json.Marshal(playEvening(t, seed)); !bytes.Equal(first, again) {
+			t.Fatalf("evening %d came out differently the second time", seed)
 		}
-		if stable {
-			out.Rooms = append(out.Rooms, steps)
-		}
+		out.Rooms = append(out.Rooms, steps)
 	}
 	out.Frames = frameVectors()
 	out.Pages = pageVectors(t)
@@ -238,6 +232,11 @@ func playEvening(t *testing.T, seed int64) []vecStep {
 				step.Op, step.Msg = "mode", m
 				m.HostOnly, m.ShareAudio, m.ShareSubs = flag(), flag(), flag()
 				err = r.setMode(c.id, m, now, c)
+			case op < 96:
+				step.Op, step.Msg = "signal", m
+				m.To = pick("", other)
+				m.Data = "said"
+				r.signal(c.id, m.To, m.Data, c)
 			default:
 				step.Op = "tick"
 				r.tick(now)
@@ -298,6 +297,9 @@ func frameVectors() []vecFrame {
 		`{"t":"ready","ready":false,"progress":"5"}`,
 		`{"t":"wait"}`, `{"t":"wait","id":"m1"}`, `{"t":"wait","id":"12345678901234567890"}`, `{"t":"wait","id":"123456789012345678901"}`,
 		`{"t":"host"}`, `{"t":"host","to":"m1"}`, `{"t":"host","to":7}`,
+		`{"t":"signal"}`, `{"t":"signal","data":""}`, `{"t":"signal","data":"x"}`, `{"t":"signal","to":"m1","data":"x"}`,
+		`{"t":"signal","to":7,"data":"x"}`, `{"t":"signal","data":{"a":1}}`, `{"t":"signal","to":"123456789012345678901","data":"x"}`,
+		`{"t":"signal","data":"` + string(bytes.Repeat([]byte("я"), 1536)) + `"}`, `{"t":"signal","data":"` + string(bytes.Repeat([]byte("я"), 1537)) + `"}`,
 		`{"t":"mode"}`, `{"t":"mode","hostOnly":null}`, `{"t":"mode","hostOnly":false}`, `{"t":"mode","shareSubs":true}`, `{"t":"mode","shareAudio":"yes"}`,
 	}
 	var out []vecFrame

@@ -14,6 +14,9 @@
  * - `file`: a local file, by opening one's own copy. Said for version 1's
  *   sake, which lists it; nothing here is warned about on it.
  *
+ * - `share`: a file sent by another member (`share.svelte.ts`). Asked about by
+ *   the sender's panel, not by `capFor`: without it a viewer opens their own copy.
+ *
  * Version 1 lists `ready-progress` and `host-transfer` too; they are not read.
  * `resume` is the one word the relay does read — it holds a dropped member's
  * seat only for a player that lists it — and the wire adds it to this list.
@@ -21,15 +24,15 @@
 import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from '../media-extensions';
 import type { ContentRef } from './protocol';
 
-export type ClientCap = 'torrent' | 'url' | 'file';
+export type ClientCap = 'torrent' | 'url' | 'file' | 'share';
 
 /**
  * What this build can open right now. A web page's video needs yt-dlp, which
  * is not part of the player (the viewer installs it from the link box) — so it
  * is on the list only when one was found.
  */
-export function clientCaps(ytdlp: boolean): ClientCap[] {
-  return ytdlp ? ['torrent', 'url', 'file'] : ['torrent', 'file'];
+export function clientCaps(ytdlp: boolean, shares = false): ClientCap[] {
+  return ['torrent', ...(ytdlp ? (['url'] as const) : []), 'file', ...(shares ? (['share'] as const) : [])];
 }
 
 /// A link straight to a media file or a stream's playlist: mpv opens it with

@@ -376,6 +376,18 @@ export class Room {
     this.broadcastMembers(now)
   }
 
+  /** One member's words to another, or to everybody else: handed on, never kept. */
+  signal(conn: string, to: string, data: string) {
+    const { s } = this
+    const from = this.memberOf(conn)
+    if (!from) return
+    const msg: ServerMsg = { t: 'signal', from, data }
+    for (const id of s.order) {
+      if (id === from || (to !== '' && id !== to) || id in s.away) continue
+      this.outbox.push({ conn: s.members[id].conn, msg })
+    }
+  }
+
   setMode(conn: string, m: Pick<ClientMsg, 'hostOnly' | 'shareAudio' | 'shareSubs'>, at: number) {
     const { s } = this
     const now = this.clock(at)
@@ -414,8 +426,9 @@ export class Room {
     const now = this.clock(at)
     const before = s.rev
     let gone = false
-    for (const id of Object.keys(s.away)) {
-      if (now - s.away[id] > RESUME_WINDOW) {
+    // In join order, as the Go relay does it; a removal makes a new array.
+    for (const id of s.order) {
+      if (id in s.away && now - s.away[id] > RESUME_WINDOW) {
         this.remove(id, now)
         gone = true
       }

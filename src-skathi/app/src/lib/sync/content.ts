@@ -44,6 +44,7 @@ import { isNetworkSource } from '../player.svelte';
 import { magnetFor, parseTorrentUrl, shareableMagnet, sourceId } from '../source';
 import { rememberedTorrent, type TorrentInfo } from '../torrent.svelte';
 import type { ContentRef } from './protocol';
+import { isShareSource, sharedFilm } from './share-source';
 import { roomFilmOf } from './room-film';
 
 /**
@@ -159,6 +160,9 @@ export function compareLocal(ref: ContentRef | null, local: LocalFile | null): M
     const here = contentIdOf(ref);
     return here && here === sourceId(local.src) ? 'exact' : 'mismatch';
   }
+  // Sent by somebody in the room: the very file, or another film of theirs, whatever its length.
+  const sent = sharedFilm(local.src);
+  if (sent) return sameContent(sent, ref) || restated(sent, ref) ? 'exact' : 'mismatch';
   if (local.hash && ref.hash) return local.hash === ref.hash ? 'exact' : durationVerdict(ref, local);
   return durationVerdict(ref, local);
 }
@@ -279,6 +283,9 @@ export async function contentOf(
       },
     };
   }
+
+  // A film this room sent is named as the room named it. Its address is this machine's and nobody else's.
+  if (isShareSource(src)) return sharedFilm(src) ?? { kind: 'hidden' };
 
   const torrent = parseTorrentUrl(src);
   if (torrent) {

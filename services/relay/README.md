@@ -216,6 +216,11 @@ member it had let go) and `host` (hand the role to another member). Both are
 announced in `welcome.caps` (beside `resume` and `recreate`, which are fields), which is how a player knows it may send them — an
 older relay answers an unknown message type with `bad_message`.
 
+And one it passes on without reading: `signal`, a short text from one member to
+another, or to everybody. The second version's players use it to agree on sending
+a film straight from one to the other; the film never comes here. The text holds
+the players' addresses, so it is neither stored nor logged.
+
 ## Protocol
 
 `internal/wire` is the whole of it, and `../shared/sync-protocol.txt` is the

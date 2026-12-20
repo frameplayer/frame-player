@@ -148,6 +148,24 @@
     "platforms": "macOS"
   },
   {
+    "name": "asn1-rs",
+    "version": "0.7.2",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rusticata/asn1-rs.git"
+  },
+  {
+    "name": "asn1-rs-derive",
+    "version": "0.6.0",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rusticata/asn1-rs.git"
+  },
+  {
+    "name": "asn1-rs-impl",
+    "version": "0.2.0",
+    "license": "MIT/Apache-2.0",
+    "repository": "https://github.com/rusticata/asn1-rs.git"
+  },
+  {
     "name": "assert_cfg",
     "version": "0.1.0",
     "license": "Zlib",
@@ -296,6 +314,12 @@
     "version": "0.10.4",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/phil-opp/rust-bit-field"
+  },
+  {
+    "name": "bit-vec",
+    "version": "0.9.1",
+    "license": "Apache-2.0 OR MIT",
+    "repository": "https://github.com/contain-rs/bit-vec"
   },
   {
     "name": "bitflags",
@@ -738,6 +762,12 @@
     "version": "0.8.3",
     "license": "Apache-2.0 OR MIT",
     "repository": "https://github.com/RustCrypto/formats"
+  },
+  {
+    "name": "der-parser",
+    "version": "10.0.0",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rusticata/der-parser.git"
   },
   {
     "name": "deranged",
@@ -2238,6 +2268,12 @@
     "platforms": "macOS"
   },
   {
+    "name": "oid-registry",
+    "version": "0.8.1",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rusticata/oid-registry.git"
+  },
+  {
     "name": "once_cell",
     "version": "1.21.4",
     "license": "MIT OR Apache-2.0",
@@ -2685,6 +2721,12 @@
     "repository": "https://github.com/RustCrypto/stream-ciphers"
   },
   {
+    "name": "rcgen",
+    "version": "0.14.12",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rustls/rcgen"
+  },
+  {
     "name": "read-fonts",
     "version": "0.41.0",
     "license": "MIT OR Apache-2.0",
@@ -2809,6 +2851,12 @@
     "version": "6.4.1",
     "license": "MIT OR Apache-2.0",
     "repository": "https://github.com/ejmahler/RustFFT"
+  },
+  {
+    "name": "rusticata-macros",
+    "version": "4.1.0",
+    "license": "MIT/Apache-2.0",
+    "repository": "https://github.com/rusticata/rusticata-macros.git"
   },
   {
     "name": "rustix",
@@ -3420,6 +3468,12 @@
     "version": "1.0.2",
     "license": "Apache-2.0",
     "repository": "https://github.com/Actyx/sync_wrapper"
+  },
+  {
+    "name": "synstructure",
+    "version": "0.13.2",
+    "license": "MIT",
+    "repository": "https://github.com/mystor/synstructure"
   },
   {
     "name": "synstructure",
@@ -4137,6 +4191,12 @@
     "repository": "https://github.com/myrrlyn/wyz"
   },
   {
+    "name": "x509-parser",
+    "version": "0.18.1",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rusticata/x509-parser.git"
+  },
+  {
     "name": "xml",
     "version": "1.4.0",
     "license": "MIT",
@@ -4153,6 +4213,12 @@
     "version": "0.8.0",
     "license": "MIT",
     "repository": "https://github.com/image-rs/y4m.git"
+  },
+  {
+    "name": "yasna",
+    "version": "0.6.0",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/qnighy/yasna.rs"
   },
   {
     "name": "yoke",

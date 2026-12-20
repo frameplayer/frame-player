@@ -124,6 +124,7 @@ func TestWireFieldsMatchSharedContract(t *testing.T) {
 		{"client:mode", ClientMsg{T: "mode", HostOnly: &yes, ShareAudio: &yes, ShareSubs: &yes}},
 		{"client:wait", ClientMsg{T: "wait", ID: "m1"}},
 		{"client:host", ClientMsg{T: "host", To: "m1"}},
+		{"client:signal", ClientMsg{T: "signal", To: "m1", Data: "x"}},
 		{"client:ping", ClientMsg{T: "ping", C: 99}},
 		{"client:bye", ClientMsg{T: "bye"}},
 
@@ -131,6 +132,7 @@ func TestWireFieldsMatchSharedContract(t *testing.T) {
 			ShareAudio: true, Members: []Member{}, Timeline: tl, Waiting: []string{}, Caps: RelayCaps, Resume: "tok", Now: 1}},
 		{"server:timeline", NewTimelineMsg(tl)},
 		{"server:members", MembersMsg{T: "members", Members: []Member{}, Host: "m1", ShareAudio: true, Waiting: []string{}}},
+		{"server:signal", SignalMsg{T: "signal", From: "m1", Data: "x"}},
 		{"server:pong", Pong{T: "pong", C: 1, S: 2}},
 		{"server:error", ErrorMsg{T: "error", Code: "no_room", Message: "x"}},
 	}
@@ -164,6 +166,9 @@ func TestValidateRejectsWhatARoomMustNeverSee(t *testing.T) {
 		{"mode with nothing to change", ClientMsg{T: "mode"}},
 		{"wait for nobody", ClientMsg{T: "wait"}},
 		{"host to nobody", ClientMsg{T: "host"}},
+		{"signal with nothing to say", ClientMsg{T: "signal", To: "m1"}},
+		{"signal to an absurd id", ClientMsg{T: "signal", To: strings.Repeat("m", 64), Data: "x"}},
+		{"signal too long", ClientMsg{T: "signal", Data: strings.Repeat("x", MaxSignal+1)}},
 		{"host to an absurd id", ClientMsg{T: "host", To: strings.Repeat("m", 64)}},
 		{"NaN position", ClientMsg{T: "timeline", Timeline: &Timeline{Position: math.NaN(), Speed: 1}}},
 		{"infinite position", ClientMsg{T: "timeline", Timeline: &Timeline{Position: math.Inf(1), Speed: 1}}},

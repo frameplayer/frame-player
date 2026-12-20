@@ -77,8 +77,11 @@ impl Engine {
     }
 
     /// Receive another member's film into `folder`.
-    pub async fn receive(&self, metainfo: Vec<u8>, folder: &Path) -> Result<(Film, Shared)> {
+    pub async fn receive(&self, metainfo: Vec<u8>, folder: &Path, size: Option<u64>) -> Result<(Film, Shared)> {
         let shared = metainfo::read(&metainfo)?;
+        if size.is_some_and(|s| s != shared.size) {
+            bail!("this is not the film that was offered");
+        }
         std::fs::create_dir_all(folder)?;
         // The name is the sender's choice, so it must not be the name of something that is here: the
         // engine cuts a file it finds to the film's length before a single piece has come.

@@ -5,6 +5,21 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 const COOKIE: u32 = 0x2112_A442;
 pub type Tx = [u8; 12];
 
+/// Who is asked: two, because two different answers are what tells a router that picks a port per
+/// destination.
+const SERVERS: [&str; 2] = ["stun.cloudflare.com:3478", "stun.l.google.com:19302"];
+
+pub async fn servers() -> Vec<SocketAddr> {
+    let found = SERVERS.iter().map(tokio::net::lookup_host);
+    let mut servers = vec![];
+    for found in futures_util::future::join_all(found).await {
+        let found: Vec<SocketAddr> = found.map(Iterator::collect).unwrap_or_default();
+        servers.extend(found.iter().find(|a| a.is_ipv4()));
+        servers.extend(found.iter().find(|a| a.is_ipv6()));
+    }
+    servers
+}
+
 pub fn request(tx: &Tx) -> Vec<u8> {
     let mut b = vec![0x00, 0x01, 0x00, 0x00];
     b.extend(COOKIE.to_be_bytes());

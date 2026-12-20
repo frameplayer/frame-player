@@ -661,7 +661,7 @@ pub(crate) fn redact(line: &str, known: &[&str]) -> String {
 }
 
 /// Bytes free for this process on the disk `dir` is on, or `None` where it cannot be asked.
-fn free_bytes(dir: &Path) -> Option<u64> {
+pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
         use std::os::unix::ffi::OsStrExt as _;

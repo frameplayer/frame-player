@@ -52,6 +52,7 @@ mod picture_shape;
 mod players;
 mod plugins;
 mod plugins_module;
+mod share_module;
 mod subtitle_fonts;
 mod subtitles_module;
 mod thumbs;
