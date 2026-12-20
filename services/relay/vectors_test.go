@@ -90,19 +90,13 @@ func TestVectors(t *testing.T) {
 	}
 	for seed := int64(0); len(out.Rooms) < 1500; seed++ {
 		steps := playEvening(t, seed)
-		// Two members expiring in one sweep go in map order, which is not an
-		// order: an evening that comes out differently proves nothing.
+		// Nothing a room says may hang on a map's order: the other relay could not
+		// say the same.
 		first, _ := json.Marshal(steps)
-		stable := true
-		for range 24 {
-			again, _ := json.Marshal(playEvening(t, seed))
-			if stable = bytes.Equal(first, again); !stable {
-				break
-			}
+		if again, _ := json.Marshal(playEvening(t, seed)); !bytes.Equal(first, again) {
+			t.Fatalf("evening %d came out differently the second time", seed)
 		}
-		if stable {
-			out.Rooms = append(out.Rooms, steps)
-		}
+		out.Rooms = append(out.Rooms, steps)
 	}
 	out.Frames = frameVectors()
 	out.Pages = pageVectors(t)

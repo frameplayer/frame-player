@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -878,8 +879,10 @@ func (r *room) tick(now time.Time) {
 	now = r.clockLocked(now)
 	before := r.rev
 	gone := false
-	for id, since := range r.away {
-		if now.Sub(since) > ResumeWindow {
+	// In join order, not the map's: what the others hear when two go in one sweep
+	// is then one thing, the same in both relays. A copy, as each removal edits it.
+	for _, id := range slices.Clone(r.order) {
+		if since, away := r.away[id]; away && now.Sub(since) > ResumeWindow {
 			r.removeLocked(id, now)
 			gone = true
 		}

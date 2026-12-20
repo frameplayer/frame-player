@@ -13,7 +13,7 @@
   import { joinList, t } from '$lib/i18n.svelte';
   import { parts } from '$lib/parts';
   import { sync, takeShared } from '$lib/sync/apply.svelte';
-  import { restated } from '$lib/sync/content';
+  import { restated, sameContent } from '$lib/sync/content';
   import { needOf } from '$lib/sync/share-rows';
   import { shownTitle } from '$lib/sync/share-words';
   import { audience, confirmSend, proxied, refuseTake, share } from '$lib/sync/share.svelte';
@@ -38,7 +38,7 @@
   // Said of one film: another one the room moves to meanwhile is another question.
   const asked = untrack(() => film);
   $effect(() => {
-    if (sending && !restated(asked, film)) share.dialog = null;
+    if (sending && !sameContent(asked, film) && !restated(asked, film)) share.dialog = null;
   });
 
   function close() {
