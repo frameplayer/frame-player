@@ -12,6 +12,7 @@
   positioned or sized at `100%`, and a wrapper in the box tree would break both.
 */
 import manifest from '../img-manifest.json'
+import { PHONE } from '../phone.ts'
 
 const SIZES = {
   /* The hero window: 356px on a phone up to its 1120px cap. */
@@ -38,6 +39,8 @@ const SIZES = {
 
 interface Props {
   name: string
+  /** Another picture for a phone, of the same shape. */
+  phone?: string
   alt: string
   slot: keyof typeof SIZES
   class?: string
@@ -45,21 +48,29 @@ interface Props {
   fetchpriority?: 'high' | 'low' | 'auto'
 }
 
-const { name, alt, slot, class: cls, loading = 'lazy', fetchpriority } = Astro.props
-const m = (manifest as Record<string, { w: number; h: number; widths: number[]; formats: Record<string, Record<string, string>> }>)[name]
-if (!m) throw new Error(`Frame: no image called "${name}" — add it to assets/img and rerun scripts/images.mjs`)
+const { name, phone, alt, slot, class: cls, loading = 'lazy', fetchpriority } = Astro.props
+type Picture = { w: number; h: number; widths: number[]; formats: Record<string, Record<string, string>> }
+const find = (name: string) => {
+  const found = (manifest as Record<string, Picture>)[name]
+  if (!found) throw new Error(`Frame: no image called "${name}" — add it to assets/img and rerun scripts/images.mjs`)
+  return found
+}
+const m = find(name)
 
 const sizes = SIZES[slot]
-const srcset = (format: string) => m.widths.map((w) => `${m.formats[format][w]} ${w}w`).join(', ')
+const srcset = (format: string, m: Picture) => m.widths.map((w) => `${m.formats[format][w]} ${w}w`).join(', ')
 const fallback = m.formats.jpg[m.widths[m.widths.length - 1]]
 ---
 
 <picture>
-  <source type="image/avif" srcset={srcset('avif')} sizes={sizes} />
-  <source type="image/webp" srcset={srcset('webp')} sizes={sizes} />
+  {phone && ['avif', 'webp', 'jpg'].map((f) => (
+    <source media={PHONE} type={f === 'jpg' ? 'image/jpeg' : `image/${f}`} srcset={srcset(f, find(phone))} sizes={sizes} />
+  ))}
+  <source type="image/avif" srcset={srcset('avif', m)} sizes={sizes} />
+  <source type="image/webp" srcset={srcset('webp', m)} sizes={sizes} />
   <img
     src={fallback}
-    srcset={srcset('jpg')}
+    srcset={srcset('jpg', m)}
     sizes={sizes}
     alt={alt}
     class={cls}

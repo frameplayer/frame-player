@@ -119,8 +119,8 @@ export function mountSun(canvas: HTMLCanvasElement, opts: Options): Sun {
   }
 
   async function start() {
-    /* A phone or a tablet draws with WebGL 2. Its WebGPU is the newest path
-       in its browser, and the star's pipelines are heavy: on an iPhone the
+    /* A tablet draws with WebGL 2 (a phone has a picture, film.ts). Its WebGPU is the newest path
+       in a mobile browser, and the star's pipelines are heavy: on an iPhone the
        first compile kept the hero dark for seconds, and with two suns on
        the page it stalled the page's own painting until the browser was
        restarted. WebGL 2 draws the same star from the same source. */

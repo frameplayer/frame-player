@@ -233,7 +233,7 @@ const CELL_ICONS = ['#i-rss', '#i-cast', '#v2-pointer', '#v2-preview', '#i-moon'
               <div class="imac-screen">
                 <GlassPlayer id="hero-player" title={s.files.corona} mode="glass" time={['18:42', '52:10']} pos={36} buf={70}>
                   {/* The live sun's stand-in until its shaders are ready (stage.ts, initHero). */}
-                  <div class="gp-pic-in v2-poster"><Frame name="v2-sun" slot="hero" alt="" loading="eager" fetchpriority="high" /></div>
+                  <div class="gp-pic-in v2-poster"><Frame name="v2-sun" phone="v2-sun-phone" slot="hero" alt="" loading="eager" fetchpriority="high" /></div>
                   <canvas data-sun="screen"></canvas>
                   <canvas data-lens-canvas></canvas>
                 </GlassPlayer>

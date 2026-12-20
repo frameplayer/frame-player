@@ -200,8 +200,9 @@ export interface SunOptions {
   halo?: number
   /** Read every frame: 0 is a dark disc, 1 a fully lit sun. */
   ignite?: () => number
-  /** The time in seconds and the canvas containing this frame. */
-  onFrame?: (t: number, source: HTMLCanvasElement) => void
+  /** The time in seconds and the canvas containing this frame; `fresh` is false
+      when it still holds the last one (a picture, film.ts). */
+  onFrame?: (t: number, source: HTMLCanvasElement, fresh?: boolean) => void
   /** Called once, when there is something to draw with: at once for this sun, after its
       shaders are built for the star (star-mount.ts, which is what calls it). */
   onReady?: () => void
