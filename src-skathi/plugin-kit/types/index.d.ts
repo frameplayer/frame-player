@@ -76,6 +76,13 @@ export interface Film {
   variants?: FilmVariant[];
   /** Which of `variants` this stream is, by its id: the one ticked in the menu. */
   variant?: string;
+  /**
+   * `true` when `key` and `source` name this film for any viewer of your plugin and hold nothing private: no address
+   * of their server, no token, no account. When somebody watches together and agreed to show the room your films, the
+   * others are then offered to open it with their own copy of the plugin: their `open` is asked for this key and
+   * source, with `room: true`. Without it the room is told the title alone. The film's address never goes to a room.
+   */
+  shareable?: boolean;
   /** The one before and the one after, when there is no list: used only when `episodes` does not hold this film. */
   previous?: QueuedFilm;
   next?: QueuedFilm;
@@ -185,6 +192,11 @@ export interface Plugin {
      * plays goes on.
      */
     variant?: string;
+    /**
+     * `true` when the key and the source came from another viewer, in a room where you watch together, and not from this
+     * player's history: check them as you would any input. The film returned plays only if it is `shareable` too.
+     */
+    room?: true;
   }): Film | Refusal | void | Promise<Film | Refusal | void>;
   /**
    * A film of this plugin is being watched (the permission `playback`). What it returns is waited for as any call

@@ -23,6 +23,10 @@
  *   is meaningless.
  * - **A file under a privacy root** publishes `hidden`. The timeline still
  *   works; the name does not leave the machine.
+ * - **A plugin's film** publishes `hidden` too, and with its title once the viewer
+ *   agreed to that for the plugin. Its address never travels: it is often a server
+ *   of the viewer's own, with a key in it. Where the plugin marked the film
+ *   shareable its key does, and each member's own copy of the plugin opens it.
  *
  * That last one is why this module is the only place a `ContentRef` is ever
  * built: a privacy check with two entry points is a privacy check with one of
@@ -31,13 +35,16 @@
 
 import { releaseHash } from '$host/files';
 
+import { isDemoSource } from '../demo.svelte';
 import { displayName } from '../format';
 import { isPrivatePath } from '../history.svelte';
-import { isPluginSource } from '../plugins/sources';
+import { roomAnswer } from '../plugins/room-share.svelte';
+import { isPluginSource, parsePluginRef, pluginRef, pluginSourceOf, refOf } from '../plugins/sources';
 import { isNetworkSource } from '../player.svelte';
 import { magnetFor, parseTorrentUrl, shareableMagnet, sourceId } from '../source';
 import { rememberedTorrent, type TorrentInfo } from '../torrent.svelte';
 import type { ContentRef } from './protocol';
+import { roomFilmOf } from './room-film';
 
 /**
  * How far two durations may differ and still be the same film.
@@ -88,11 +95,17 @@ export function sameContent(a: ContentRef | null, b: ContentRef | null): boolean
       if (a.hash && other.hash) return a.hash === other.hash;
       return false;
     }
-    case 'hidden':
+    case 'hidden': {
       // Two hidden files are indistinguishable by construction, which is the
       // point. Treating them as the same one keeps the timeline from restarting
       // every time the publisher re-states it.
-      return true;
+      const one = roomFilmOf(a);
+      const two = roomFilmOf(b);
+      if (!one || !two) return one === two;
+      // A shown one is told apart as far as it says what it is.
+      if (one.open && two.open) return pluginRef(one.open) === pluginRef(two.open);
+      return one.title === two.title && (!one.duration || !two.duration || Math.abs(one.duration - two.duration) <= DURATION_TOLERANCE);
+    }
   }
 }
 
@@ -129,7 +142,14 @@ export type MatchVerdict =
  * they are making one the player should mention.
  */
 export function compareLocal(ref: ContentRef | null, local: LocalFile | null): MatchVerdict {
-  if (!ref || !local || ref.kind === 'hidden') return 'unknown';
+  if (!ref || !local) return 'unknown';
+  if (ref.kind === 'hidden') {
+    const film = roomFilmOf(ref);
+    if (!film) return 'unknown';
+    // The same film of the same plugin, each opened through their own copy of it.
+    if (film.open && refOf(local.src) === pluginRef(film.open)) return 'exact';
+    return durationVerdict(film, local);
+  }
   if (ref.kind === 'torrent' || ref.kind === 'url') {
     // These identify the file itself, so being on it is the whole check.
     const here = contentIdOf(ref);
@@ -139,7 +159,7 @@ export function compareLocal(ref: ContentRef | null, local: LocalFile | null): M
   return durationVerdict(ref, local);
 }
 
-function durationVerdict(ref: ContentRef & { duration: number }, local: LocalFile): MatchVerdict {
+function durationVerdict(ref: { duration: number }, local: LocalFile): MatchVerdict {
   if (!ref.duration || !local.duration) return 'unknown';
   return Math.abs(ref.duration - local.duration) <= DURATION_TOLERANCE ? 'rip' : 'mismatch';
 }
@@ -173,7 +193,10 @@ export function localOpen(
   if (room.kind !== 'file' && room.kind !== 'hidden') return 'change';
   if (opened.kind !== 'file' && opened.kind !== 'hidden') return 'change';
   if (s.had === 'exact') return 'change';
-  if (s.had === 'rip') return room.kind === 'file' && durationVerdict(room, { src: '', duration }) === 'mismatch' ? 'change' : 'copy';
+  if (s.had === 'rip') {
+    const known = room.kind === 'file' ? room : roomFilmOf(room);
+    return known && durationVerdict(known, { src: '', duration }) === 'mismatch' ? 'change' : 'copy';
+  }
   return 'copy';
 }
 
@@ -196,10 +219,20 @@ export function contentIdOf(ref: ContentRef): string {
   }
 }
 
-/** What to show for a reference. Empty for `hidden`, which the UI names itself. */
+/** What to show for a reference. Empty for a hidden one nothing is said of, which the UI names itself. */
 export function contentTitle(ref: ContentRef | null): string {
-  if (!ref || ref.kind === 'hidden') return '';
+  if (!ref) return '';
+  if (ref.kind === 'hidden') return roomFilmOf(ref)?.title ?? '';
   return ref.title;
+}
+
+/**
+ * Whether a room's link is one this player opens for it: an address on the network. mpv also takes
+ * addresses that run a filter graph or read this machine's files (`av://`, `file://`, a bare path),
+ * and a link here is whatever another member's player sent.
+ */
+export function isStreamAddress(url: string): boolean {
+  return isNetworkSource(url) && !/^\s*magnet:/i.test(url);
 }
 
 // ---- building one -----------------------------------------------------------
@@ -222,11 +255,26 @@ export async function contentOf(
   src: string | null,
   info: { title: string | null; duration: number; torrent: TorrentInfo | null },
 ): Promise<ContentRef | null> {
-  if (!src) return null;
+  // The set-up's backdrop is something mpv plays, and nothing anybody watches.
+  if (!src || isDemoSource(src)) return null;
 
   // Asked first: what is private is so however it is reached. A plugin's film has an address, often of
   // the viewer's own server and with a key in it, that a room must never be handed.
-  if (isPluginSource(src)) return { kind: 'hidden' };
+  if (isPluginSource(src)) {
+    const film = parsePluginRef(refOf(src) ?? '');
+    // Not without the viewer's yes for this plugin.
+    if (!film || roomAnswer(film.plugin) !== true) return { kind: 'hidden' };
+    const source = pluginSourceOf(src);
+    return {
+      kind: 'hidden',
+      film: {
+        title: source?.title || info.title || '',
+        duration: info.duration,
+        by: source?.by ?? '',
+        ...(source?.shareable ? { open: film } : {}),
+      },
+    };
+  }
 
   const torrent = parseTorrentUrl(src);
   if (torrent) {

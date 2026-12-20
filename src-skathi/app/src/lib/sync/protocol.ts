@@ -40,8 +40,9 @@ export const PROTOCOL_VERSION = 1;
  *   scheme already implemented in `opensubtitles.rs`), the duration and the size.
  *   A viewer opens their own copy and the player says whether it is the same
  *   release, a different rip, or something else entirely.
- * - `hidden` — the file is under a privacy root, so the room is told only that
- *   something is playing. The timeline still works; the name does not travel.
+ * - `hidden` — the file is under a privacy root or a plugin's, so the room is told
+ *   only that something is playing. The timeline still works; the name does not
+ *   travel, unless the viewer agreed to show that plugin's films (`film`).
  */
 export type ContentRef =
   | {
@@ -65,7 +66,25 @@ export type ContentRef =
       /** The OpenSubtitles release hash, or '' when it could not be read. */
       hash: string;
     }
-  | { kind: 'hidden' };
+  | {
+      kind: 'hidden';
+      /**
+       * A plugin's film its viewer agreed to show (`plugins/room-share.svelte.ts`). Inside `hidden`, and not
+       * a kind of its own, because a player from before it opens an unknown kind as a torrent; that one
+       * reads a hidden file here, as it always did. Read through `roomFilmOf`, never as it came.
+       */
+      film?: RoomFilm;
+    };
+
+/** What a room is told of a plugin's film. Never its address. */
+export interface RoomFilm {
+  title: string;
+  duration: number;
+  /** The plugin's name as its viewer has it. */
+  by: string;
+  /** How the others ask their own copy of the plugin for it; only when the plugin marked the film shareable. */
+  open?: { plugin: string; source: string; key: string };
+}
 
 // ---- the timeline -----------------------------------------------------------
 

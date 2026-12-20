@@ -10,8 +10,10 @@ describe('a film a plugin opens', () => {
     const r = open({ source: 'home', group: 'season-1', startAt: 12.5, audio: 2, subtitle: false, options: 'script=x', vo: 'null' });
     expect(r).toEqual({
       key: 'k', source: 'home', group: 'season-1', url: 'https://media.example.com/a.mkv', title: 'A film', headers: {},
-      startAt: 12.5, resume: null, audio: 2, subtitle: false, subtitles: [], chapters: [], skip: {}, ids: null, queue: null, variants: [], variant: null,
+      startAt: 12.5, resume: null, audio: 2, subtitle: false, subtitles: [], chapters: [], skip: {}, ids: null, queue: null, variants: [], variant: null, shareable: false,
     });
+    // Only the word itself: a plugin's `1` or `'yes'` gives nobody's key to a room.
+    expect([open({ shareable: true }).shareable, open({ shareable: 'yes' }).shareable]).toEqual([true, false]);
     expect(open({ title: ' \n ' }).title).toBe('Plugin');
   });
 

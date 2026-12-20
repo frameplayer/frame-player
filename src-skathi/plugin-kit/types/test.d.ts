@@ -123,7 +123,7 @@ export interface TestPlugin {
   /** Draws a section (by its id, or the first of the manifest), the settings or the search. */
   mount(target?: string | ({ kind: ViewProps['kind'] } & Omit<ViewProps, 'kind' | 'section'> & { id?: string })): Promise<TestSurface>;
   /** Asks `open` for a film by its key, as the history and the queue do. */
-  open(request: { key: string; source?: string; prepare?: true; variant?: string; resume?: { position: number; updatedAt: number; finished: boolean } | null }): Promise<(Film & { refused?: undefined }) | (Refusal & { [K in keyof Film]?: undefined }) | undefined>;
+  open(request: { key: string; source?: string; prepare?: true; variant?: string; room?: true; resume?: { position: number; updatedAt: number; finished: boolean } | null }): Promise<(Film & { refused?: undefined }) | (Refusal & { [K in keyof Film]?: undefined }) | undefined>;
   /** Tells `playback` of its film; `session`, `position`, `duration` and `paused` have defaults. */
   playback(event: Partial<PlaybackEvent> & Pick<PlaybackEvent, 'type' | 'key'>): Promise<void>;
   /** The viewer changed the player's language. */

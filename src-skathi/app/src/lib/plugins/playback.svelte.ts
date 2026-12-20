@@ -522,13 +522,14 @@ async function dressed(id: string, request: OpenRequest, still: () => void): Pro
 }
 
 /** The parts of a film's record that its plugin's answer says as they are. */
-const saidOf = (request: OpenRequest): Pick<PluginSource, 'title' | 'audio' | 'subtitle' | 'chapters' | 'skip' | 'ids'> => ({
+const saidOf = (request: OpenRequest): Pick<PluginSource, 'title' | 'audio' | 'subtitle' | 'chapters' | 'skip' | 'ids' | 'shareable'> => ({
   title: request.title,
   audio: request.audio,
   subtitle: request.subtitle,
   ...(request.chapters.length ? { chapters: request.chapters } : {}),
   ...(request.skip.intro || request.skip.credits ? { skip: request.skip } : {}),
   ...(request.ids ? { ids: request.ids } : {}),
+  ...(request.shareable ? { shareable: true } : {}),
 });
 
 /**
@@ -555,6 +556,7 @@ async function open(plugin: PluginRecord, args: unknown): Promise<{ session: num
       ...film,
       ...saidOf(request),
       ...forMpv,
+      by: pluginName(plugin, locale()),
       group: request.group,
       session: ++opened,
       start: decideStart(request, ownRecordOf(pluginRef(film)), Date.now()),
@@ -619,6 +621,7 @@ async function handOver(from: PluginSource, request: OpenRequest, chosen: string
     key: from.key,
     ...saidOf(request),
     ...forMpv,
+    ...(from.by ? { by: from.by } : {}),
     group: request.group || from.group,
     session: ++opened,
     start: { ...from.start, resumed: false },
@@ -746,7 +749,7 @@ export async function chooseVariant(variant: string): Promise<void> {
  * The press on the card is the viewer's gesture. A plugin that is off is not started for it: the card
  * says to switch it on.
  */
-async function openFilm(ref: string, begun?: Attempt, press = true): Promise<RefOpened> {
+async function openFilm(ref: string, begun?: Attempt, press = true, room = false): Promise<RefOpened> {
   const film = parsePluginRef(ref);
   const plugin = film ? pluginById(film.plugin) : undefined;
   if (!film || !plugin) {
@@ -777,6 +780,7 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
         key: film.key,
         ...(film.source ? { source: film.source } : {}),
         resume: own ? { position: own.done ? 0 : own.pos, updatedAt: own.ts, finished: own.done === true } : null,
+        ...(room ? { room: true } : {}),
       },
     ]);
     const answer = asObject(answered);
@@ -784,8 +788,10 @@ async function openFilm(ref: string, begun?: Attempt, press = true): Promise<Ref
     if (run.stale) return 'overtaken';
     // Opened by the plugin itself, under this card's press (`asked`).
     if (opened !== before) return 'opened';
-    if (refusedBy(pluginById(film.plugin) ?? plugin, answer, () => void openFilm(ref))) return 'failed';
+    if (refusedBy(pluginById(film.plugin) ?? plugin, answer, () => void openFilm(ref, undefined, true, room))) return 'failed';
     if (!answer.url) throw new Error('the plugin opened nothing');
+    // A key from somebody else in a room plays only where the plugin says its keys are for that.
+    if (room && answer.shareable !== true) throw new Error('the plugin did not mark the film as shareable');
     // The card is of this film, whatever the plugin calls the one it answers with.
     await open(pluginById(film.plugin) ?? plugin, { ...answer, key: film.key, source: film.source });
     return run.stale ? 'overtaken' : 'opened';

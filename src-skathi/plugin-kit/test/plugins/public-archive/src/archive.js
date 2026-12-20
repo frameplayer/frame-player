@@ -11,4 +11,5 @@ export async function ask(path, method = 'GET') {
   return answer.json();
 }
 
-export const play = ({ id, title }) => ({ key: id, title, url: `${ARCHIVE}/stream/${id}.mp4` });
+// The archive has no accounts, and a film has one number in it for everybody: the others of a room may ask for it.
+export const play = ({ id, title }) => ({ key: id, title, url: `${ARCHIVE}/stream/${id}.mp4`, shareable: true });

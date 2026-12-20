@@ -7,9 +7,11 @@
  * member's copy matches is their own knowledge, and there is no field for it.
  */
 
+import { pluginRef } from '../plugins/sources';
 import { capFor } from './caps';
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode, type ContentRef, type Member } from './protocol';
 import { levelOf, type LinkWord, type QualityLevel } from './quality';
+import { roomFilmOf } from './room-film';
 
 // ---- which face -------------------------------------------------------------
 
@@ -216,8 +218,10 @@ export function contentKey(ref: ContentRef | null): string {
       return `url:${ref.url}`;
     case 'file':
       return `file:${ref.hash || ref.title}/${Math.round(ref.duration)}`;
-    case 'hidden':
-      return 'hidden';
+    case 'hidden': {
+      const film = roomFilmOf(ref);
+      return film ? `hidden:${film.open ? pluginRef(film.open) : film.title}/${Math.round(film.duration)}` : 'hidden';
+    }
   }
 }
 
@@ -226,7 +230,7 @@ export function lengths(
   ref: ContentRef | null,
   mine: number,
 ): { room: number; mine: number } | null {
-  if (!ref || ref.kind === 'hidden') return null;
-  if (!ref.duration || !mine || Math.abs(ref.duration - mine) < 1) return null;
-  return { room: ref.duration, mine };
+  const room = ref?.kind === 'hidden' ? roomFilmOf(ref)?.duration : ref?.duration;
+  if (!room || !mine || Math.abs(room - mine) < 1) return null;
+  return { room, mine };
 }

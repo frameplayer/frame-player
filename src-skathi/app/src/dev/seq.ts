@@ -417,12 +417,24 @@ export function installSeq(): void {
             else m.closeSettings();
           });
           // room:<open|close|create|leave|join=<code>|name=<text>|type=<text>>: the panel and the room, as its buttons have
-          // them (the relay is the one in storage); room:state: what the wire has and where the panel stands.
+          // them (the relay is the one in storage, or relay=<address>); press=<text>, told; room:state: what the wire has and where the panel stands.
           else if (act.startsWith('room:')) void Promise.all([import('$lib/overlays.svelte'), import('$lib/sync/wire.svelte'), import('$lib/sync/apply.svelte')]).then(([o, w, y]) => {
             const what = act.slice(5);
             if (what === 'open' || what === 'close') o.overlays.room = what === 'open';
             else if (what === 'create') w.joinRoom(null);
             else if (what === 'leave') w.leaveRoom();
+            else if (what.startsWith('relay=')) w.setRelayUrl(what.slice(6));
+            // The panel's button that says this, pressed.
+            else if (what.startsWith('press=')) {
+              const button = [...document.querySelectorAll<HTMLButtonElement>('.roompanel button')].find((b) => b.textContent?.includes(what.slice(6)));
+              button?.click();
+              if (!button) console.log(`[glass] room-press ${what.slice(6)}: not there`);
+            }
+            // What the room is told, word for word, and what the panel says of it.
+            else if (what === 'told') {
+              const words = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.replace(/\s+/g, ' ').trim()).join(' | ') || '-';
+              console.log(`[glass] room-told ${w.wire.room} t=${Math.round(Number(at))} ${JSON.stringify(w.wire.timeline.content)} at ${w.wire.timeline.position.toFixed(1)} now ${words('.room-now')} notes ${words('.roompanel .note')} ready ${w.wire.members.map((m) => `${m.name}:${m.ready ? 1 : 0}${m.reason}`).join('|')}`);
+            }
             else if (what.startsWith('join=')) w.joinRoom(what.slice(5));
             else if (what.startsWith('name=')) w.setDisplayName(what.slice(5));
             else if (what.startsWith('type=')) {
