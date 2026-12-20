@@ -178,6 +178,8 @@ export interface Renderer {
   restore?: () => void
   resize: (size: Size) => void
   render: (frame: Frame, timed?: (ms: number) => void) => void
+  /** The first frames left the GPU well under its budget: it can afford more. */
+  onSpare?: () => void
   /** Quality has just fallen to the reduced resolutions: drop what else costs. */
   onStrained?: () => void
   destroy: () => void
@@ -202,7 +204,7 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
   let level = opts.startLight && renderer.canTime ? 3 : handheld ? 2 : 1
   let quality = LADDER[level]
   let size: Size | undefined
-  let drawn = 0, lastDown = -Infinity, dead = false
+  let frames = 0, drawn = 0, lastDown = -Infinity, dead = false
   let samples: number[] = []
   canvas.dataset.level = String(level)
 
@@ -228,6 +230,9 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
     if (samples.length > 3) samples.shift()
     const median = [...samples].sort((a, b) => a - b)[1]
     canvas.dataset.probe = median.toFixed(1)
+    // Only in the first three seconds, while the sun is still coming up: a
+    // change of brightness later would be seen.
+    if (median <= budget / 2 && quality.scale === 1 && frames <= 90) renderer.onSpare?.()
     if (median > budget) {
       setLevel(Math.min(LADDER.length - 1, level + (median > 3 * budget ? 2 : 1)))
     } else if (median < budget * 0.3 && level > 0 && performance.now() - lastDown > 15_000) {
@@ -304,6 +309,9 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
     u[offsets.liveRegions] = Math.max(1, seen.regions.length); u[offsets.mapLo] = lo; u[offsets.mapHi] = hi
     u[offsets.liveEvents] = Math.max(1, seen.events.length); u[offsets.eventMap] = em
     drawn++
+    frames++
+    // A still costs one frame. Without a GPU timer, half a second on time is the evidence.
+    if (still || (!renderer.canTime && frames === 16 && drawn === 16)) renderer.onSpare?.()
     const warmingUp = drawn >= 3 && drawn <= 12 && samples.length < 3
     const measure = renderer.canTime && !still && (warmingUp || drawn % 30 === 0)
     const current = samples

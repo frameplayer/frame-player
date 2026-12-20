@@ -86,16 +86,17 @@ export async function prepareWebGPU(device: GPUDevice, format: GPUTextureFormat)
   let hdr: Promise<GPURenderPipeline | null> | undefined
   /* An HDR canvas makes the browser compose the whole page in HDR, outside
      the star's own timings: an integrated GPU gave it two thirds of its frame
-     rate. Once one sun has to lower its resolution they all go to SDR, and
-     stay there until the page is loaded again rather than change back and
-     forth in front of the reader. */
-  let strained = false
+     rate. So every sun starts in SDR, and they go to HDR once the first
+     frames show a GPU with time to spare. If one later has to lower its
+     resolution they all return to SDR, and stay there until the page is
+     loaded again rather than change back and forth in front of the reader. */
+  let spare = false, strained = false
   const suns = new Set<() => Promise<void>>()
   return (canvas: HTMLCanvasElement, context: GPUCanvasContext, opts: StarOptions) => {
     const active = { ...pipelines }
     let requested = pipelines.display
     async function selectDisplay() {
-      if (range.matches && !strained && typeof context.getConfiguration === 'function') {
+      if (range.matches && spare && !strained && typeof context.getConfiguration === 'function') {
         const pipeline = await (hdr ??= createHDR().catch(error => {
           console.warn('star HDR unavailable, keeping SDR', error)
           return null
@@ -193,6 +194,11 @@ export async function prepareWebGPU(device: GPUDevice, format: GPUTextureFormat)
         pending++
         const done = sample && timed ? sample.collect(timed) : device.queue.onSubmittedWorkDone()
         void done.then(complete, complete)
+      },
+      onSpare() {
+        if (spare || strained) return
+        spare = true
+        for (const select of suns) void select()
       },
       onStrained() {
         if (strained) return
