@@ -605,6 +605,69 @@ fn restored_torrents_start_paused() {
     });
 }
 
+/// What the engine holds of the first file once it has finished checking it.
+async fn checked(service: &TorrentService, hash: &str) -> u64 {
+    for _ in 0..200 {
+        let status = service.status(hash, 0).await;
+        if status.state == "paused" {
+            return status.file_done;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the check did not end");
+}
+
+/// **Resume data is believed only while the file still matches it.** The first piece held of every
+/// file is hashed on the next open, so a file changed between two runs is checked whole and its bad
+/// piece fetched again. The vendored crate asked only whether the piece could be *read*
+/// (`vendor/README.md`), and played the damage.
+#[test]
+fn damaged_data_is_not_taken_for_held() {
+    let _session = one_session_at_a_time();
+    crate::net_runtime::block_on(async {
+        let base = std::env::temp_dir().join("frameplayer-damaged-test");
+        let _ = std::fs::remove_dir_all(&base);
+        let stage = base.join("stage");
+        std::fs::create_dir_all(&stage).unwrap();
+        let mut payload: Vec<u8> = (0..2_000_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(stage.join("clip.mkv"), &payload).unwrap();
+        let created = librqbit::create_torrent(
+            &stage,
+            librqbit::CreateTorrentOptions {
+                name: Some("damaged"),
+                piece_length: Some(65536),
+                trackers: Vec::new(),
+            },
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let hash = created.info_hash().as_string();
+        std::fs::rename(&stage, base.join(&hash)).unwrap();
+        let meta = meta_path(&base, &hash);
+        std::fs::create_dir_all(meta.parent().unwrap()).unwrap();
+        std::fs::write(&meta, created.as_bytes().unwrap()).unwrap();
+        let magnet = format!("magnet:?xt=urn:btih:{hash}");
+
+        let first = Arc::new(TorrentService::default());
+        let info = first.add(&Dirs::single(base.clone()), magnet.clone(), &SessionPrefs::default()).await.unwrap();
+        assert_eq!(checked(&first, &info.info_hash).await, payload.len() as u64);
+        first.shutdown_session().await;
+
+        // One byte, and the length stays.
+        payload[100] ^= 0xff;
+        let folder = find_folder(std::slice::from_ref(&base), &hash).unwrap();
+        std::fs::write(folder.join("clip.mkv"), &payload).unwrap();
+
+        let second = Arc::new(TorrentService::default());
+        second.add(&Dirs::single(base.clone()), magnet, &SessionPrefs::default()).await.unwrap();
+        assert_eq!(checked(&second, &info.info_hash).await, payload.len() as u64 - 65536);
+        second.shutdown_session().await;
+
+        let _ = std::fs::remove_dir_all(&base);
+    });
+}
+
 /// A deleted torrent must not come back — and it did, once per restart.
 ///
 /// The whole failure in one test, offline: seed the store by adding a

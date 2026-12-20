@@ -1,7 +1,7 @@
 # Vendored librqbit crates
 
 Copies of three crates from crates.io, carrying changes upstream does not have in
-any release — seven of them, since librqbit carries six. Wired in via `[patch.crates-io]` in **both** versions' manifests —
+any release — eight of them, since librqbit carries seven. Wired in via `[patch.crates-io]` in **both** versions' manifests —
 `../src-tauri/Cargo.toml` (version 1) and `../src-skathi/Cargo.toml` (version 2) — so
 Cargo uses these directories instead of the registry copies — same versions,
 different source. They sit at the repository root, beside `shared/` and `licenses/`,
@@ -91,6 +91,14 @@ means re-adding four lines, and an upstream release that makes `options` public
 from trackers, the DHT, local discovery, and `initial_peers` when it is added; a share in a room
 (`src-skathi/share`) has none of the first three, and its members arrive while the torrent is already
 running. Like the accessors above it is not a fix, so a bump means adding the word again.
+
+## librqbit 9.0.1 — resume data that does not match the file is thrown away
+
+`src/torrent_state/initializing.rs`, one condition. `validate_fastresume` reads a few of the pieces the resume data
+claims and is meant to drop that data when one of them is bad. `check_piece` answers a wrong hash with `Ok(false)`, and
+upstream asked only `is_err()`, so nothing but a file that could not be read was caught: a file changed or damaged
+between two runs kept its "held" pieces, and was played and given out as it was. Both players have a test for it
+(`damaged_data_is_not_taken_for_held`). Still so in upstream's `main` on 2026-12-20; a bump that has the fix drops this.
 
 ## librqbit 9.0.1 — several peers on the piece a stream is waiting for
 

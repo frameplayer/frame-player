@@ -62,9 +62,8 @@ impl Engine {
     pub async fn offer(&self, path: &Path, made: Made) -> Result<Film> {
         let shared = metainfo::read(&made.metainfo)?;
         // All pieces held: they were hashed a moment ago, and the engine would read the whole film
-        // again to learn it. It does not notice on its own that they are other pieces by now (its
-        // check of a few of them passes whatever their hashes say), so the file's stamp is what is
-        // trusted, here and at every read.
+        // again to learn it. It checks only a few of them, so the file's stamp is what is trusted, here
+        // and at every read.
         let mut held = vec![0xffu8; shared.pieces.div_ceil(8)];
         if shared.pieces % 8 != 0 {
             *held.last_mut().expect("a film has a piece") = 0xffu8 << (8 - shared.pieces % 8);

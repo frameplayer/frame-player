@@ -154,7 +154,9 @@ impl TorrentStateInitializing {
                     })
                     .enumerate()
                 {
-                    if fo.check_piece(piece_id).is_err() {
+                    // Frame Player: a wrong hash is `Ok(false)`, not an error. Upstream asks
+                    // `is_err()` and so takes a damaged piece for a held one.
+                    if !matches!(fo.check_piece(piece_id), Ok(true)) {
                         return true;
                     }
 
