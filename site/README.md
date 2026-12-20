@@ -511,7 +511,9 @@ browser without WebGPU gets it.
   505 KB each, in as many pixels as the live star draws at most.
 - **The set-up demo's film** starts on the demo's picture, at half the star's
   pace as the live one there: `setup-film-*.mp4` for an upright window (399 KB
-  in AV1, 439 in H.264), `setup-film-wide-*.mp4` for a wide one (344 and 433).
+  in AV1, 439 in H.264), `setup-film-wide.mp4` for a wide one (1.8 MB). The
+  disc is so large there that a smaller file visibly loses the fine net of
+  its surface, which is the first thing an encoder drops.
 - **The footer has no film.** It is the largest of the three and the calmest,
   and a film of a bearable size is softer than its picture.
 
@@ -536,8 +538,10 @@ noise drawn as two copies one period apart, one handing over to the other.
 Rendered at 1920x1080, scaled to 768x432, 30 frames a second, one key frame:
 SVT-AV1 preset 2, crf 40, 10-bit, and x264 veryslow, crf 30. The wide film is
 rendered at 2560x1440 and scaled to 1280x720: preset 4, crf 42, and crf 31. The
-set-up demo's are rendered at 1080x1952 and 1920x1080 in its own framing, half
-a turn round, and scaled to 540x976 and 1280x720: preset 5, crf 42, and crf 32.
+set-up demo's are in its own framing, half a turn round: the upright one at
+1080x1952, scaled to 540x976, preset 5, crf 42, and crf 32; the wide one at
+1280x720 unscaled, as scaling thins the net's lines, x264 crf 26 with
+`aq-mode=3:aq-strength=1.2:psy-rd=1.2,0.3:deadzone-inter=6:deadzone-intra=6`.
 Its pictures are their first frames, larger. All are tagged
 with the sRGB transfer, as with BT.709 Apple's decoder shows them lighter than
 the frame. The pictures are the star's own stills (second 25) at step 0.

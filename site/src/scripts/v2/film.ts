@@ -26,18 +26,19 @@ import wideAV1 from '../../assets/sun/film-wide-av1.mp4?url'
 import wideH264 from '../../assets/sun/film-wide-h264.mp4?url'
 import setupAV1 from '../../assets/sun/setup-film-av1.mp4?url'
 import setupH264 from '../../assets/sun/setup-film-h264.mp4?url'
-import setupWideAV1 from '../../assets/sun/setup-film-wide-av1.mp4?url'
-import setupWideH264 from '../../assets/sun/setup-film-wide-h264.mp4?url'
+import setupWide from '../../assets/sun/setup-film-wide.mp4?url'
 import type { Sun, SunOptions } from './sun.ts'
 import { animateSun } from './sun-loop.ts'
 
-export interface Film { av1: string; h264: string; width: number; height: number; period: number; codec: string; bitrate: number }
+export interface Film { h264: string; width: number; height: number; period: number; av1?: { url: string; codec: string; bitrate: number } }
 /** The hero's, for a phone's screen and for the others: as many pixels as the live star draws there. */
-export const PHONE_FILM: Film = { av1: phoneAV1, h264: phoneH264, width: 768, height: 432, period: 4, codec: 'av01.0.04M.10', bitrate: 280_000 }
-export const WIDE_FILM: Film = { av1: wideAV1, h264: wideH264, width: 1280, height: 720, period: 6, codec: 'av01.0.05M.10', bitrate: 620_000 }
-/** The set-up demo's, for an upright window and for a wide one. */
-export const SETUP_FILM: Film = { av1: setupAV1, h264: setupH264, width: 540, height: 976, period: 6, codec: 'av01.0.04M.10', bitrate: 490_000 }
-export const SETUP_WIDE_FILM: Film = { av1: setupWideAV1, h264: setupWideH264, width: 1280, height: 720, period: 6, codec: 'av01.0.05M.10', bitrate: 420_000 }
+export const PHONE_FILM: Film = { h264: phoneH264, width: 768, height: 432, period: 4, av1: { url: phoneAV1, codec: 'av01.0.04M.10', bitrate: 280_000 } }
+export const WIDE_FILM: Film = { h264: wideH264, width: 1280, height: 720, period: 6, av1: { url: wideAV1, codec: 'av01.0.05M.10', bitrate: 620_000 } }
+/** The set-up demo's, for an upright window and for a wide one. The wide one is
+    H.264 for everybody: at a size that keeps the fine net of the surface, AV1
+    came out larger. */
+export const SETUP_FILM: Film = { h264: setupH264, width: 540, height: 976, period: 6, av1: { url: setupAV1, codec: 'av01.0.04M.10', bitrate: 490_000 } }
+export const SETUP_WIDE_FILM: Film = { h264: setupWide, width: 1280, height: 720, period: 6 }
 
 /** Seconds: the film over the picture, and one copy over the other. The file's tail is 0.6 s. */
 const ARRIVE = 0.8, SWAP = 0.45
@@ -52,11 +53,12 @@ async function fetchFilm(film: Film, signal: AbortSignal) {
   if (net?.saveData || net?.effectiveType?.includes('2g')) return null
   /* AV1 only where it is decoded in hardware: the other is as large and a
      little softer. */
-  const info = await navigator.mediaCapabilities?.decodingInfo({
+  const { av1 } = film
+  const info = av1 && await navigator.mediaCapabilities?.decodingInfo({
     type: 'file',
-    video: { contentType: `video/mp4; codecs="${film.codec}"`, width: film.width, height: film.height, bitrate: film.bitrate, framerate: 30 },
+    video: { contentType: `video/mp4; codecs="${av1.codec}"`, width: film.width, height: film.height, bitrate: av1.bitrate, framerate: 30 },
   }).catch(() => null)
-  const response = await fetch(info?.supported && info.powerEfficient ? film.av1 : film.h264, { signal, priority: 'low' })
+  const response = await fetch(av1 && info?.supported && info.powerEfficient ? av1.url : film.h264, { signal, priority: 'low' })
   if (!response.ok) return null
   return new Blob([await response.arrayBuffer()], { type: 'video/mp4' })
 }
