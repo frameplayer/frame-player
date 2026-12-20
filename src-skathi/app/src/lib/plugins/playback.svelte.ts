@@ -842,6 +842,8 @@ export function initPluginPlayback(): void {
   onPluginTrackPicked(trackPicked);
   // The player is closing: the film's last position reaches its plugin before the window goes.
   onBeforeQuit(async () => {
+    // An opening still on its way is overtaken: loaded during the wait below, it would end with no `stopped`.
+    beginOpen();
     leave(true);
     const unloaded = awaiting;
     awaiting = null;

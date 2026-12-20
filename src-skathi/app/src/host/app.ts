@@ -66,13 +66,16 @@ export function onQuitAsked(handler: () => void | Promise<void>): () => void {
       try {
         await handler();
       } finally {
+        count('app.quitReady');
         optional.quitReady?.();
       }
     })();
   });
+  count('app.quitListen');
   optional.quitListen?.(true);
   return () => {
     off();
+    count('app.quitListen');
     optional.quitListen?.(false);
   };
 }

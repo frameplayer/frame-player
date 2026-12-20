@@ -90,13 +90,13 @@ extern "C" fn may_go(system: c_int) -> c_int {
         quit_log("asked the page");
         std::thread::spawn(|| {
             std::thread::sleep(ANSWER);
-            if release("the page did not answer") {
-                std::thread::sleep(STUCK);
-                if !TAKEN.load(Ordering::Relaxed) {
-                    eprintln!("[fpui quit] the page holds the main thread; ending the process");
-                    // Not `exit`: its destructors would run beside a page that is still running.
-                    unsafe { libc::_exit(0) }
-                }
+            release("the page did not answer");
+            // Whoever let the quit go: the main thread may be held after the page's answer too.
+            std::thread::sleep(STUCK);
+            if !TAKEN.load(Ordering::Relaxed) {
+                eprintln!("[fpui quit] the main thread is held; ending the process");
+                // Not `exit`: its destructors would run beside a page that is still running.
+                unsafe { libc::_exit(0) }
             }
         });
     }
