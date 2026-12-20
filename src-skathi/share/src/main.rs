@@ -27,7 +27,7 @@ use frameplayer_share::{
     metainfo,
     net::Net,
     room::{Room, RELAY},
-    share::{Share, Speed, State},
+    share::{Role, Share, Speed, State},
     watch,
 };
 use serde_json::json;
@@ -98,19 +98,19 @@ async fn stun_servers() -> Vec<SocketAddr> {
 }
 
 /// Join the room, keep saying where this member is, and hand over everybody who speaks.
-async fn join(args: &Args, invitation: Option<&str>, sender: bool) -> Result<(Arc<Share>, String, tempdir::Dir)> {
+async fn join(args: &Args, invitation: Option<&str>) -> Result<(Arc<Share>, String, tempdir::Dir)> {
     let mut room = Room::join(args.flag("--relay").unwrap_or(RELAY), invitation).await?;
     let net = Arc::new(Net::bind(room.keys.clone(), args.flag("--loopback").is_some())?);
     let state = tempdir::Dir::new()?;
-    let share = Share::new(net.clone(), &state.0, sender).await?;
-    let invitation = room.invitation();
+    let share = Share::new(net.clone(), &state.0, room.sender.map_or(Role::Sender, Role::Guest)).await?;
+    let invitation = room.invitation(&net.print);
 
     let servers = stun_servers().await;
-    let first = net.outside(&servers).await;
-    eprintln!("this network: {}", json!({ "udp": first.mapping }));
+    let mut seen = net.outside(&servers).await;
+    eprintln!("this network: {}", json!({ "udp": seen.mapping }));
     let me = share.clone();
     tokio::spawn(async move {
-        let mut said = net.offer(&first, sender);
+        let mut said = net.offer(&seen);
         room.say.send_replace(Some(said.clone()));
         // Often enough that the router keeps the port while nobody has come yet.
         let mut again = tokio::time::interval(Duration::from_secs(20));
@@ -124,9 +124,9 @@ async fn join(args: &Args, invitation: Option<&str>, sender: bool) -> Result<(Ar
                     }
                 },
                 _ = again.tick() => {
-                    let now = net.offer(&net.outside(&servers).await, sender);
-                    // A failed question is not a changed address.
-                    if now != said && now.addrs.len() >= said.addrs.len() {
+                    seen = net.outside(&servers).await.or_before(&seen);
+                    let now = net.offer(&seen);
+                    if now != said {
                         said = now;
                         room.say.send_replace(Some(said.clone()));
                     }
@@ -149,7 +149,7 @@ async fn send(args: &Args, path: PathBuf) -> Result<()> {
             metainfo::make(&path, threads, &done, &stop).map(|made| (made, size as f64 / 1e6 / started.elapsed().as_secs_f64()))
         })
     };
-    let (share, invitation, _state) = join(args, None, true).await?;
+    let (share, invitation, _state) = join(args, None).await.inspect_err(|_| stop.store(true, Relaxed))?;
     println!("invitation: {invitation}");
     while !hashing.is_finished() {
         eprintln!("hashing: {:.0} %", done.load(Relaxed) as f64 / size as f64 * 100.0);
@@ -169,9 +169,13 @@ async fn send(args: &Args, path: PathBuf) -> Result<()> {
 }
 
 async fn get(args: &Args, invitation: &str) -> Result<()> {
+    let mbit: f64 = args.flag("--mbit").unwrap_or("10").parse()?;
+    if !mbit.is_finite() || mbit <= 0.0 {
+        bail!("--mbit is the film's bitrate");
+    }
     let folder = PathBuf::from(args.flag("--to").unwrap_or("share-lab-received"));
     let started = Instant::now();
-    let (share, _, _state) = join(args, Some(invitation), false).await?;
+    let (share, _, _state) = join(args, Some(invitation)).await?;
     let receiving = share.receive(&folder);
     tokio::pin!(receiving);
     let (film, shared) = loop {
@@ -191,7 +195,6 @@ async fn get(args: &Args, invitation: &str) -> Result<()> {
         share.stop().await;
         return Ok(());
     }
-    let mbit: f64 = args.flag("--mbit").unwrap_or("10").parse()?;
     let rate = mbit * 1e6 / 8.0;
     // The start, a long jump ahead, and a jump back to between the two: none of it has arrived.
     let mut views = vec![];

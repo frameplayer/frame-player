@@ -2,8 +2,8 @@
 //!
 //! The engine knows peers by address and speaks TCP to them, so each member gets a local port that
 //! stands for them. What the engine sends to that port leaves over the member's QUIC connection and
-//! enters their engine the same way. The port outlives the connection: when a link is lost and found
-//! again, the engine's own redialling picks it up.
+//! enters their engine the same way. A link found again after a loss gets a new port: to the engine that
+//! is a new peer, dialled at once, where the old one would wait out a pause that grows to an hour.
 
 use std::net::{Ipv4Addr, SocketAddr};
 
@@ -23,41 +23,35 @@ const METAINFO: u8 = b'm';
 
 pub struct Bridge {
     pub addr: SocketAddr,
-    link: watch::Sender<Option<Connection>>,
+    conn: Connection,
+    door: tokio::task::JoinHandle<()>,
 }
 
 impl Bridge {
-    pub async fn open() -> Result<Self> {
+    pub async fn open(conn: Connection) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let addr = listener.local_addr()?;
-        let (link, current) = watch::channel::<Option<Connection>>(None);
-        tokio::spawn(async move {
-            let mut gone = current.clone();
-            loop {
-                tokio::select! {
-                    Ok((tcp, _)) = listener.accept() => {
-                        let Some(conn) = current.borrow().clone() else { continue };
-                        tokio::spawn(async move {
-                            let (mut tx, rx) = conn.open_bi().await?;
-                            tx.write_u8(PEER).await?;
-                            join(tcp, tx, rx).await
-                        });
-                    }
-                    r = gone.changed() => if r.is_err() { return },
-                }
+        let out = conn.clone();
+        let door = tokio::spawn(async move {
+            while let Ok((tcp, _)) = listener.accept().await {
+                let conn = out.clone();
+                tokio::spawn(async move {
+                    let (mut tx, rx) = conn.open_bi().await?;
+                    tx.write_u8(PEER).await?;
+                    join(tcp, tx, rx).await
+                });
             }
         });
-        Ok(Self { addr, link })
+        Ok(Self { addr, conn, door })
     }
 
     /// Carry this member's traffic until their connection ends. `metainfo` is what they get when
     /// they ask which film it is.
-    pub async fn serve(&self, conn: Connection, engine: u16, metainfo: watch::Receiver<Option<Vec<u8>>>) -> quinn::ConnectionError {
-        self.link.send_replace(Some(conn.clone()));
-        let why = loop {
-            let (tx, rx) = match conn.accept_bi().await {
+    pub async fn serve(&self, engine: u16, metainfo: watch::Receiver<Option<Vec<u8>>>) -> quinn::ConnectionError {
+        loop {
+            let (tx, rx) = match self.conn.accept_bi().await {
                 Ok(s) => s,
-                Err(e) => break e,
+                Err(e) => return e,
             };
             let metainfo = metainfo.clone();
             tokio::spawn(async move {
@@ -65,9 +59,13 @@ impl Bridge {
                     tracing::debug!("a member's stream ended: {e:#}");
                 }
             });
-        };
-        self.link.send_replace(None);
-        why
+        }
+    }
+}
+
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        self.door.abort();
     }
 }
 

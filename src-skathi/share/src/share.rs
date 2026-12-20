@@ -36,21 +36,32 @@ struct Member {
     task: tokio::task::JoinHandle<()>,
 }
 
+/// Enough of the sender's certificate to know them by: it travels in the invitation.
+pub type SenderMark = [u8; 16];
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Role {
+    Sender,
+    /// Whose film this member takes. Anybody with the invitation may join and pass pieces on, and
+    /// only the one who wrote it says which film it is.
+    Guest(SenderMark),
+}
+
 pub struct Share {
     net: Arc<Net>,
     pub engine: Engine,
-    sender: bool,
+    role: Role,
     metainfo: watch::Sender<Option<Vec<u8>>>,
     film: watch::Sender<Option<Film>>,
     members: Mutex<HashMap<Id, Member>>,
 }
 
 impl Share {
-    pub async fn new(net: Arc<Net>, state: &Path, sender: bool) -> Result<Arc<Self>> {
+    pub async fn new(net: Arc<Net>, state: &Path, role: Role) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             net,
             engine: Engine::start(state).await?,
-            sender,
+            role,
             metainfo: watch::channel(None).0,
             film: watch::channel(None).0,
             members: Mutex::default(),
@@ -74,11 +85,11 @@ impl Share {
     }
 
     /// Somebody's offer, new or changed.
-    pub fn member(self: &Arc<Self>, offer: Offer) {
-        // One sender to a share, and nobody becomes it by saying so to another who sends.
-        if offer.id == self.net.id || (self.sender && offer.sender) {
+    pub fn member(self: &Arc<Self>, mut offer: Offer) {
+        if offer.id == self.net.id {
             return;
         }
+        offer.sender = matches!(self.role, Role::Guest(mark) if offer.cert.starts_with(&mark));
         let mut members = self.members.lock().unwrap();
         if let Some(m) = members.get(&offer.id) {
             m.offer.send_replace(offer);
@@ -101,7 +112,6 @@ impl Share {
     }
 
     async fn keep(&self, offer: watch::Receiver<Offer>, state: watch::Sender<State>) -> Result<()> {
-        let bridge = Bridge::open().await?;
         let mut tries = 0;
         loop {
             let them = offer.borrow().clone();
@@ -122,8 +132,9 @@ impl Share {
                 took_ms: link.took.as_millis() as u64,
                 rtt_ms: link.conn.rtt().as_millis() as u64,
             });
+            let bridge = Bridge::open(link.conn.clone()).await?;
             let ask = async {
-                if !self.sender && them.sender && self.metainfo.borrow().is_none() {
+                if them.sender && self.metainfo.borrow().is_none() {
                     let bytes = ask_metainfo(&link.conn).await?;
                     self.metainfo.send_replace(Some(bytes));
                 }
@@ -131,13 +142,13 @@ impl Share {
             };
             // One connection per pair: a guest dials the sender, and of two guests the smaller id.
             let dial = async {
-                if !self.sender && (them.sender || self.net.id < them.id) {
+                if self.role != Role::Sender && (them.sender || self.net.id < them.id) {
                     let film = self.film.subscribe().wait_for(Option::is_some).await?.clone().expect("waited for");
                     add_peer(&film, bridge.addr)?;
                 }
                 anyhow::Ok(())
             };
-            let serve = bridge.serve(link.conn.clone(), self.engine.port, self.metainfo.subscribe());
+            let serve = bridge.serve(self.engine.port, self.metainfo.subscribe());
             tokio::pin!(serve);
             let why = tokio::select! {
                 why = &mut serve => why,

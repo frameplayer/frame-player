@@ -18,7 +18,7 @@ use frameplayer_share::{
     keys::{random, Keys},
     metainfo,
     net::{Mapping, Net, Offer, Outside},
-    share::Share,
+    share::{Role, Share},
     watch,
 };
 use tokio::{
@@ -84,8 +84,8 @@ fn nets() -> Result<(Arc<Net>, Arc<Net>)> {
     Ok((Arc::new(Net::bind(keys.clone(), true)?), Arc::new(Net::bind(keys, true)?)))
 }
 
-fn local(net: &Net, sender: bool) -> Offer {
-    let mut o = net.offer(&Outside { addrs: vec![], mapping: Mapping::Unsure }, sender);
+fn local(net: &Net) -> Offer {
+    let mut o = net.offer(&Outside { addrs: vec![], mapping: Mapping::Unsure });
     o.addrs.retain(|a| a.ip().is_loopback());
     o
 }
@@ -93,7 +93,7 @@ fn local(net: &Net, sender: bool) -> Offer {
 /// The sender is reachable only through the line; the guest is not told of at all, as the sender
 /// learns their address from the first check.
 async fn offers(line: Line, sender: &Net, guest: &Net) -> Result<(Offer, Offer)> {
-    let (mut s, mut g) = (local(sender, true), local(guest, false));
+    let (mut s, mut g) = (local(sender), local(guest));
     s.addrs = vec![through(line, s.addrs[0]).await?];
     g.addrs = vec![];
     Ok((s, g))
@@ -147,7 +147,8 @@ async fn share(line: Line, film_mbit: f64) -> Result<String> {
     std::fs::write(&path, vec![3; (rate * 600.0) as usize])?;
     let (a, b) = nets()?;
     let (to_a, to_b) = offers(line, &a, &b).await?;
-    let (send, get) = (Share::new(a, &dir.join("a"), true).await?, Share::new(b, &dir.join("b"), false).await?);
+    let guest = Role::Guest(a.print[..16].try_into()?);
+    let (send, get) = (Share::new(a, &dir.join("a"), Role::Sender).await?, Share::new(b, &dir.join("b"), guest).await?);
     let made = metainfo::make(&path, 4, &AtomicU64::new(0), &AtomicBool::new(false))?;
     send.offer_file(&path, made).await?;
     send.member(to_b);

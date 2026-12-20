@@ -81,6 +81,9 @@ impl Engine {
     pub async fn receive(&self, metainfo: Vec<u8>, folder: &Path) -> Result<(Film, Shared)> {
         let shared = metainfo::read(&metainfo)?;
         std::fs::create_dir_all(folder)?;
+        // The name is the sender's choice, so it must not be the name of something that is here: the
+        // engine cuts a file it finds to the film's length before a single piece has come.
+        File::create_new(folder.join(&shared.name)).with_context(|| format!("{} is already in that folder", shared.name))?;
         let film = self.add(metainfo, folder, librqbit::storage::filesystem::FilesystemStorageFactory::default().boxed()).await?;
         Ok((film, shared))
     }

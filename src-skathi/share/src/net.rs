@@ -38,6 +38,8 @@ const SETTLE: Duration = Duration::from_millis(250);
 const DIAL: Duration = Duration::from_secs(5);
 /// Addresses tried for one member. An offer is somebody else's list of targets for our packets.
 const MAX_PATHS: usize = 16;
+/// Of them, those an offer names. The rest is for addresses learned from the checks themselves.
+const MAX_OFFERED: usize = 12;
 
 pub type Id = [u8; 8];
 type Print = [u8; 32];
@@ -49,7 +51,9 @@ pub struct Offer {
     /// SHA-256 of the member's certificate.
     pub cert: Print,
     pub addrs: Vec<SocketAddr>,
-    /// This member has the film.
+    /// This member has the film. Not said in the offer: the receiving side knows it from the
+    /// invitation (`share::Role`).
+    #[serde(skip)]
     pub sender: bool,
 }
 
@@ -100,6 +104,19 @@ pub enum NoPath {
     OneWay,
     /// Paths answered, and the connection over them did not come up.
     Dialling,
+}
+
+impl Outside {
+    /// What was known before, for the kind of address nobody answered about this time: a question
+    /// that failed is not an address that changed.
+    pub fn or_before(mut self, before: &Self) -> Self {
+        for a in &before.addrs {
+            if !self.addrs.iter().any(|b| b.is_ipv6() == a.is_ipv6()) {
+                self.addrs.push(*a);
+            }
+        }
+        self
+    }
 }
 
 impl std::fmt::Display for NoPath {
@@ -153,7 +170,7 @@ impl Net {
             .map(|ip| (ip, port).into())
             .collect();
         // Beside the address the outside sees, a handful is all a home ever has.
-        local.truncate(MAX_PATHS - 2);
+        local.truncate(MAX_OFFERED - 2);
         Self::on(quinn::TokioRuntime.wrap_udp_socket(socket)?, local, keys)
     }
 
@@ -203,14 +220,14 @@ impl Net {
         Ok(net)
     }
 
-    pub fn offer(&self, outside: &Outside, sender: bool) -> Offer {
+    pub fn offer(&self, outside: &Outside) -> Offer {
         let mut addrs = self.local.clone();
         for a in &outside.addrs {
             if !addrs.contains(a) {
                 addrs.push(*a);
             }
         }
-        Offer { id: self.id, cert: self.print, addrs, sender }
+        Offer { id: self.id, cert: self.print, addrs, sender: false }
     }
 
     /// Ask each server where it sees this socket. More than one, because two different answers are
@@ -279,7 +296,7 @@ impl Net {
         let started = Instant::now();
         let dialler = self.id < peer.id;
         let mut paths: Vec<SocketAddr> = Vec::new();
-        for a in &peer.addrs {
+        for a in peer.addrs.iter().take(MAX_OFFERED) {
             add_path(&mut paths, *a);
         }
         let mut sent: HashMap<[u8; 8], (SocketAddr, Instant)> = HashMap::new();

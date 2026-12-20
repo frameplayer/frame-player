@@ -11,10 +11,11 @@ use std::{
 };
 
 use frameplayer_share::{
+    engine::Engine,
     keys::{random, Keys},
     metainfo,
     net::{Mapping, Net, Offer, Outside, Route},
-    share::{Share, State},
+    share::{Role, Share, State},
     watch,
 };
 
@@ -28,8 +29,12 @@ fn film(dir: &Path) -> (std::path::PathBuf, Vec<u8>) {
     (path, bytes)
 }
 
-fn offer(net: &Net, sender: bool) -> Offer {
-    let mut offer = net.offer(&Outside { addrs: vec![], mapping: Mapping::Unsure }, sender);
+fn guest_of(sender: &Net) -> Role {
+    Role::Guest(sender.print[..16].try_into().unwrap())
+}
+
+fn offer(net: &Net) -> Offer {
+    let mut offer = net.offer(&Outside { addrs: vec![], mapping: Mapping::Unsure });
     // This machine only, whatever else it is connected to.
     offer.addrs.retain(|a| a.ip().is_loopback());
     offer
@@ -47,10 +52,11 @@ async fn a_film_reaches_two_guests_and_the_original_is_untouched() {
 
     let keys = Arc::new(Keys::new());
     let nets: Vec<Arc<Net>> = (0..3).map(|_| Arc::new(Net::bind(keys.clone(), true).unwrap())).collect();
-    let offers: Vec<Offer> = nets.iter().enumerate().map(|(i, n)| offer(n, i == 0)).collect();
+    let offers: Vec<Offer> = nets.iter().map(|n| offer(n)).collect();
     let mut shares = vec![];
     for (i, net) in nets.iter().enumerate() {
-        let share = Share::new(net.clone(), &dir.path().join(format!("state{i}")), i == 0).await.unwrap();
+        let role = if i == 0 { Role::Sender } else { guest_of(&nets[0]) };
+        let share = Share::new(net.clone(), &dir.path().join(format!("state{i}")), role).await.unwrap();
         for o in &offers {
             share.member(o.clone());
         }
@@ -84,13 +90,15 @@ async fn a_lost_link_is_found_again() {
     let (path, bytes) = film(dir.path());
     let keys = Arc::new(Keys::new());
     let (a, b) = (Arc::new(Net::bind(keys.clone(), true).unwrap()), Arc::new(Net::bind(keys, true).unwrap()));
-    let (mut to_a, mut to_b) = (offer(&a, true), offer(&b, false));
-    let open = Arc::new(AtomicBool::new(true));
-    to_a.addrs = vec![through(to_a.addrs[0], open.clone()).await];
+    let (mut to_a, mut to_b) = (offer(&a), offer(&b));
+    let guest = guest_of(&a);
+    // Slow, so that the film is still on its way when the line is cut.
+    let line = Arc::new(AtomicU64::new(SLOW));
+    to_a.addrs = vec![through(to_a.addrs[0], line.clone()).await];
     to_b.addrs = vec![];
     let (send, get) = (
-        Share::new(a, &dir.path().join("a"), true).await.unwrap(),
-        Share::new(b, &dir.path().join("b"), false).await.unwrap(),
+        Share::new(a, &dir.path().join("a"), Role::Sender).await.unwrap(),
+        Share::new(b, &dir.path().join("b"), guest).await.unwrap(),
     );
     send.member(to_b);
     get.member(to_a);
@@ -103,21 +111,44 @@ async fn a_lost_link_is_found_again() {
             }
         })
     };
-    until(true).await.expect("linked");
-    open.store(false, Relaxed);
-    until(false).await.expect("noticed");
-    open.store(true, Relaxed);
-
     let made = metainfo::make(&path, 4, &AtomicU64::new(0), &AtomicBool::new(false)).unwrap();
     send.offer_file(&path, made).await.unwrap();
     let folder = dir.path().join("got");
     let (film, _) = tokio::time::timeout(Duration::from_secs(20), get.receive(&folder)).await.unwrap().unwrap();
-    tokio::time::timeout(Duration::from_secs(30), film.wait_until_completed()).await.unwrap().unwrap();
+    until(true).await.expect("linked");
+    while film.stats().progress_bytes == 0 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    line.store(CUT, Relaxed);
+    assert!(!film.stats().finished, "the film was through before the line was cut");
+    until(false).await.expect("noticed");
+    line.store(FAST, Relaxed);
+    until(true).await.expect("linked again");
+    // At once, and not when the engine's pause for a lost peer is over.
+    tokio::time::timeout(Duration::from_secs(8), film.wait_until_completed()).await.unwrap().unwrap();
     assert!(std::fs::read(folder.join("film.mkv")).unwrap() == bytes, "the copy differs");
 }
 
-/// A port that stands for `target`, and lets packets through while `open`.
-async fn through(target: SocketAddr, open: Arc<AtomicBool>) -> SocketAddr {
+/// The name is the sender's choice, and a file the guest already has is not theirs to write over.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guests_own_file_is_not_written_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, _) = film(dir.path());
+    let made = metainfo::make(&path, 4, &AtomicU64::new(0), &AtomicBool::new(false)).unwrap();
+    let engine = Engine::start(&dir.path().join("state")).await.unwrap();
+    let folder = dir.path().join("got");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("film.mkv"), b"mine").unwrap();
+    assert!(engine.receive(made.metainfo, &folder).await.is_err());
+    assert_eq!(std::fs::read(folder.join("film.mkv")).unwrap(), b"mine");
+}
+
+const CUT: u64 = 0;
+const SLOW: u64 = 1;
+const FAST: u64 = 2;
+
+/// A port that stands for `target`, over a line that can be slowed and cut.
+async fn through(target: SocketAddr, line: Arc<AtomicU64>) -> SocketAddr {
     let near = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let far = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let addr = near.local_addr().unwrap();
@@ -127,10 +158,11 @@ async fn through(target: SocketAddr, open: Arc<AtomicBool>) -> SocketAddr {
             tokio::select! {
                 Ok((n, from)) = near.recv_from(&mut x) => {
                     who = from;
-                    if open.load(Relaxed) { let _ = far.send_to(&x[..n], target).await; }
+                    if line.load(Relaxed) != CUT { let _ = far.send_to(&x[..n], target).await; }
                 }
                 Ok((n, _)) = far.recv_from(&mut y) => {
-                    if open.load(Relaxed) { let _ = near.send_to(&y[..n], who).await; }
+                    if line.load(Relaxed) != CUT { let _ = near.send_to(&y[..n], who).await; }
+                    if line.load(Relaxed) == SLOW { tokio::time::sleep(Duration::from_micros(50)).await; }
                 }
             }
         }
@@ -147,6 +179,6 @@ async fn a_file_changed_after_hashing_is_not_shared() {
     let made = metainfo::make(&path, 4, &AtomicU64::new(0), &AtomicBool::new(false)).unwrap();
     std::fs::write(&path, vec![0; SIZE]).unwrap();
     let net = Arc::new(Net::bind(Arc::new(Keys::new()), true).unwrap());
-    let share = Share::new(net, &dir.path().join("state"), true).await.unwrap();
+    let share = Share::new(net, &dir.path().join("state"), Role::Sender).await.unwrap();
     assert!(share.offer_file(&path, made).await.is_err());
 }

@@ -31,6 +31,7 @@ pub struct Viewing {
 /// What the picture does with the data as it comes.
 #[derive(Default)]
 struct Playhead {
+    until: f64,
     read: f64,
     started: bool,
     running: bool,
@@ -45,17 +46,17 @@ impl Playhead {
             }
             return;
         }
-        let shown = secs.min(self.read - self.seen.played_s);
+        let shown = secs.min(self.read.min(self.until) - self.seen.played_s);
         self.seen.played_s += shown;
-        if shown < secs {
+        if shown < secs && self.seen.played_s < self.until {
             self.running = false;
             self.seen.stalls += 1;
             self.seen.stalled_s += secs - shown;
         }
     }
-    fn got(&mut self, secs: f64, since: Duration) {
+    fn got(&mut self, secs: f64, since: Duration, last: bool) {
         self.read += secs;
-        if !self.running && self.read - self.seen.played_s >= READY {
+        if !self.running && (last || self.read - self.seen.played_s >= READY) {
             self.running = true;
             if !self.started {
                 self.started = true;
@@ -73,8 +74,8 @@ pub async fn view(film: &Film, from: f64, secs: f64, rate: f64) -> Result<Viewin
     let mut left = len - (len as f64 * from) as u64;
     stream.seek(std::io::SeekFrom::Start(len - left)).await?;
     let mut buf = vec![0; ((rate * STEP) as usize).max(1)];
-    let (mut head, mut last) = (Playhead::default(), Instant::now());
-    while head.seen.played_s < secs && left > 0 {
+    let (mut head, mut last) = (Playhead { until: secs, ..Default::default() }, Instant::now());
+    while head.read < secs && left > 0 {
         while head.running && head.read - head.seen.played_s > AHEAD {
             tokio::time::sleep(Duration::from_millis(50)).await;
             head.pass(last.elapsed().as_secs_f64());
@@ -85,10 +86,10 @@ pub async fn view(film: &Film, from: f64, secs: f64, rate: f64) -> Result<Viewin
         left -= n as u64;
         head.pass(last.elapsed().as_secs_f64());
         last = Instant::now();
-        head.got(n as f64 / rate, start.elapsed());
+        head.got(n as f64 / rate, start.elapsed(), left == 0 || head.read + n as f64 / rate >= secs);
     }
-    // The film's end: what is left to show is all here.
-    head.seen.played_s = head.read.min(secs.max(head.seen.played_s));
+    // All of it is here and running: the rest plays by itself.
+    head.seen.played_s = head.read.min(secs);
     Ok(head.seen)
 }
 
@@ -157,21 +158,24 @@ mod tests {
 
     #[test]
     fn a_gap_in_the_data_is_one_stall_of_its_length() {
-        let mut h = Playhead::default();
+        let mut h = Playhead { until: 3.0, ..Default::default() };
         for i in 0..8 {
             assert!(!h.running);
             h.pass(0.1);
-            h.got(0.25, Duration::from_millis(100 * (i + 1)));
+            h.got(0.25, Duration::from_millis(100 * (i + 1)), false);
         }
         assert!(h.running);
         h.pass(3.0);
         assert_eq!(h.seen, Viewing { start_ms: 800, played_s: 2.0, stalls: 1, stalled_s: 1.0 });
-        h.got(0.25, Duration::ZERO);
+        h.got(0.25, Duration::ZERO, false);
         h.pass(1.0);
         assert_eq!((h.seen.stalls, h.seen.stalled_s), (1, 2.0));
-        h.got(2.0, Duration::ZERO);
-        h.pass(1.0);
-        assert_eq!(h.seen.played_s, 3.0);
+        h.got(0.5, Duration::ZERO, true);
+        // Ten seconds go by, and the three asked for end in the first.
+        h.pass(0.75);
+        h.got(1.0, Duration::ZERO, true);
+        h.pass(10.0);
+        assert_eq!((h.seen.played_s, h.seen.stalls, h.seen.stalled_s), (3.0, 1, 2.0));
     }
 
     #[test]

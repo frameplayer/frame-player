@@ -8,36 +8,43 @@
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{bail, Context, Result};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::{keys::Keys, net::Offer};
+use crate::{keys::Keys, net::Offer, share::SenderMark};
 
 pub const RELAY: &str = "wss://relay.frameplayer.app";
 
 pub struct Room {
     pub code: String,
     pub keys: Arc<Keys>,
+    /// Whose film it is, in somebody else's invitation.
+    pub sender: Option<SenderMark>,
     /// What this member says about itself; said again whenever it changes or somebody new speaks.
     pub say: watch::Sender<Option<Offer>>,
     pub heard: mpsc::Receiver<Offer>,
 }
 
 impl Room {
-    pub fn invitation(&self) -> String {
-        format!("{}-{}", self.code, self.keys.to_text())
+    /// The room, its secret, and whose film it is.
+    pub fn invitation(&self, sender: &[u8; 32]) -> String {
+        let mark = URL_SAFE_NO_PAD.encode(&sender[..16]);
+        format!("{}.{}.{mark}", self.code, self.keys.to_text())
     }
 
     /// Join the invitation's room, or make one.
     pub async fn join(relay: &str, invitation: Option<&str>) -> Result<Self> {
-        let (code, keys) = match invitation {
+        let (code, keys, sender) = match invitation {
             Some(i) => {
-                let (code, secret) = i.trim().split_once('-').context("an invitation is CODE-SECRET")?;
-                (code.to_owned(), Keys::from_text(secret)?)
+                let parts: Vec<&str> = i.trim().split('.').collect();
+                let [code, secret, mark] = parts[..] else { bail!("an invitation is CODE.SECRET.SENDER") };
+                let mark = URL_SAFE_NO_PAD.decode(mark).ok().and_then(|m| SenderMark::try_from(m).ok());
+                (code.to_owned(), Keys::from_text(secret)?, Some(mark.context("the invitation is cut short")?))
             }
-            None => (String::new(), Keys::new()),
+            None => (String::new(), Keys::new(), None),
         };
         let keys = Arc::new(keys);
         let url = format!("{}/ws?room={}", relay.trim_end_matches('/'), if code.is_empty() { "new" } else { &code });
@@ -97,8 +104,9 @@ impl Room {
                         }
                     }
                 }
-                let offer = saying.borrow_and_update().clone();
-                if let (true, Some(offer)) = (speak, offer) {
+                // Read only to be said: reading marks it as seen, and an unsaid offer must not be.
+                let offer = if speak { saying.borrow_and_update().clone() } else { None };
+                if let Some(offer) = offer {
                     let sealed = k.seal(&serde_json::to_vec(&offer).expect("an offer is plain data"));
                     let content = json!({ "kind": "share-lab", "box": sealed });
                     let timeline = json!({ "content": content, "tracks": null, "paused": true, "position": 0, "speed": 1 });
@@ -108,7 +116,7 @@ impl Room {
                 }
             }
         });
-        Ok(Self { code, keys, say, heard })
+        Ok(Self { code, keys, sender, say, heard })
     }
 }
 

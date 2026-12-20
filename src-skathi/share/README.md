@@ -6,7 +6,8 @@ nobody before it sends, and does not limit the number of guests.
 
 ## Two homes
 
-Build it on each side (`cargo build --release`), or take it from the artifacts of the "Share lab" workflow.
+Build it on each side (`cargo build --release`), or take it from the artifacts of the "Share lab" workflow (the
+Mac's is a tar, which keeps it runnable).
 
 ```bash
 share-lab net                          # on each side: what this network does to UDP
@@ -15,7 +16,7 @@ share-lab get INVITATION --mbit 12     # watches three places with a stopwatch, 
 share-lab get INVITATION --play        # an address to open in a player instead
 ```
 
-Both print a last line of JSON. It has no address, name or file in it and can be pasted anywhere.
+`send`, and `get` with its stopwatch, print a last line of JSON. It has no address, name or file in it and can be pasted anywhere.
 
 | It says | It means |
 |---|---|
@@ -25,7 +26,8 @@ Both print a last line of JSON. It has no address, name or file in it and can be
 | `"why":"silence"` | nothing of the other side's arrived |
 | `"why":"one-way"` | theirs arrives, ours is not answered |
 
-Turn Tailscale or another VPN off on both sides, or write down that it was on: a system-wide VPN is the network then.
+Tailscale may stay on: its addresses are never offered. A VPN that carries all traffic (an exit node too) is the
+network then, so write down that it was on. `get` refuses to write over a file that is already in the folder.
 
 What the other side learns: your IP address, as with any direct connection. The two STUN servers asked (Cloudflare's
 and Google's) see it too. The relay passes the offers on and cannot read them: the invitation's second half is the key.

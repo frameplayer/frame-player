@@ -162,7 +162,7 @@ async fn pair(a: Nat, b: Nat) -> Result<Route, NoPath> {
     let (a, seen_a) = home(&world, 1, a, &keys).await;
     let (b, seen_b) = home(&world, 2, b, &keys).await;
     let within = Duration::from_secs(4);
-    let (offer_a, offer_b) = (a.offer(&seen_a, true), b.offer(&seen_b, false));
+    let (offer_a, offer_b) = (a.offer(&seen_a), b.offer(&seen_b));
     let (x, y) = tokio::join!(a.link(&offer_b, within), b.link(&offer_a, within));
     match (x, y) {
         (Ok(x), Ok(y)) => {
@@ -221,7 +221,7 @@ async fn a_stranger_is_not_answered() {
     let (a, seen_a) = home(&world, 1, Nat::None, &Arc::new(Keys::new())).await;
     let (b, seen_b) = home(&world, 2, Nat::None, &Arc::new(Keys::new())).await;
     let within = Duration::from_secs(1);
-    let (offer_a, offer_b) = (a.offer(&seen_a, true), b.offer(&seen_b, false));
+    let (offer_a, offer_b) = (a.offer(&seen_a), b.offer(&seen_b));
     let (x, y) = tokio::join!(a.link(&offer_b, within), b.link(&offer_a, within));
     assert_eq!(x.err().unwrap().downcast::<NoPath>().unwrap(), NoPath::Silence);
     assert!(y.is_err());
@@ -243,7 +243,7 @@ async fn one_wrong_certificate() {
     let (a, seen_a) = home(&world, 1, Nat::None, &keys).await;
     let (b, seen_b) = home(&world, 2, Nat::None, &keys).await;
     let within = Duration::from_secs(2);
-    let (offer_a, mut offer_b) = (a.offer(&seen_a, true), b.offer(&seen_b, false));
+    let (offer_a, mut offer_b) = (a.offer(&seen_a), b.offer(&seen_b));
     offer_b.cert = [9; 32];
     let (x, y) = tokio::join!(a.link(&offer_b, within), b.link(&offer_a, within));
     assert!(x.is_err() && y.is_err());

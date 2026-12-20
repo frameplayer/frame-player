@@ -23,7 +23,12 @@ pub const MAX_BYTES: usize = 4 << 20;
 /// Small pieces start sooner and seek sooner (nothing is played before its piece is whole), large
 /// ones keep the list of hashes short.
 pub fn piece_length(size: u64) -> u32 {
-    (size / 4096).next_power_of_two().clamp(256 << 10, 4 << 20) as u32
+    let mut piece = (size / 4096).next_power_of_two().clamp(256 << 10, 4 << 20);
+    // The list has to fit into what a guest reads, with room to spare.
+    while size.div_ceil(piece) * 20 > MAX_BYTES as u64 * 3 / 4 {
+        piece *= 2;
+    }
+    piece as u32
 }
 
 /// The file as it was when it was hashed. Pieces are given out under those hashes, so a file that is
@@ -215,5 +220,6 @@ mod tests {
         assert_eq!(piece_length(1), 256 << 10);
         assert_eq!(piece_length(8 << 30), 2 << 20);
         assert_eq!(piece_length(100 << 30), 4 << 20);
+        assert_eq!(piece_length(1 << 40), 8 << 20);
     }
 }

@@ -42,8 +42,11 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
+      # An artifact loses the executable bit, a tar inside it does not.
+      - if: startsWith(matrix.os, 'macos')
+        run: tar -czf target/release/share-lab.tar.gz -C target/release share-lab
       - uses: actions/upload-artifact@v7
         with:
           name: share-lab-${{ matrix.os }}
-          path: src-skathi/share/target/release/share-lab${{ startsWith(matrix.os, 'windows') && '.exe' || '' }}
+          path: src-skathi/share/target/release/share-lab${{ startsWith(matrix.os, 'windows') && '.exe' || '.tar.gz' }}
           retention-days: 30

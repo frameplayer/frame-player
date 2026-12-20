@@ -1548,7 +1548,8 @@ of networks connect (a home router, a phone's hotspot, a VPN, a provider's share
 sender's upload, whether seeking stays usable, and whether the engine can stay. The rest is sized after it.
 
 **The prototype (2026-12-20): `src-skathi/share`**, a crate of its own with a program, `share-lab` (its README says how
-to run it at two homes). What it has settled, on one Mac and on imagined lines and routers:
+to run it at two homes). What it has settled, on a Mac, a
+Windows PC and imagined lines and routers:
 
 - **The engine stays, behind loopback.** Each member is a port on 127.0.0.1 to it, and what it sends there leaves over
   that member's QUIC connection. So the share's session has no socket the outside can reach, no DHT, no tracker and no
@@ -1571,6 +1572,10 @@ to run it at two homes). What it has settled, on one Mac and on imagined lines a
 - **Which routers connect**, imagined (`tests/nat.rs`, every pair): all of them, except one that picks a port for every
   destination (a provider's shared address, some hotspots) against another such or against an ordinary home router, and
   except closed UDP. How common those pairs are is what only real homes can say.
+- **A Mac and a Windows PC in one home** (a Wi-Fi Mac, a wired PC), a 1 GB file each way through the public relay:
+  linked in about half a second, both copies the same as the originals. To the Mac 355 to 424 Mbit/s, to the PC 92 to
+  205. A film of 40 Mbit/s started 0.3 to 0.8 s after a seek and never stalled. They met inside the home, so this says nothing
+  about the routers.
 - **Hashing is not the wait it was feared to be** on an SSD: a 1 GB file still in memory hashed at about 4 GB/s, so there the disk sets the
   speed. A hard disk is still to be measured. The engine's own second hashing is avoided.
 - **The relay cannot read the offers or stand in the middle** if the invitation carries a secret the relay is not told.
