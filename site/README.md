@@ -389,7 +389,8 @@ worker's address.
 
 Clicks are counted as events, through `data-rybbit-event` attributes:
 `download` (with the `platform` of the installer and the `place` of the button),
-`download_v2` (the same for the beta page) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
+`download_v2` (the same for the beta page), `open_v2` (the home page's ways to
+that page: `hero`, `banner`, `footer`) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
 so a new download button carries the same attributes, and renaming one means
 changing them there too — `src/analytics.ts` says why they exist.
 

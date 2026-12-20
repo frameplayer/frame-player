@@ -1,0 +1,48 @@
+---
+/*
+  The version 2 beta, before the last download buttons: what it is in two
+  lines, and the way to its page (/v2). Dark in both themes, as that page is,
+  with the still of its own hero behind the words; the headline is that page's
+  too, so the two never say different things.
+*/
+import Frame from './Frame.astro'
+import T from '../i18n/T.astro'
+import { useLocale } from '../i18n/index.ts'
+
+const { s, href } = useLocale(Astro)
+const { headline, headlineGap } = s.v2.hero
+const said = headline.split('|').map((line) => line.split(' ').join(headlineGap)).join(headlineGap)
+---
+
+<section class="beta">
+  <div class="wrap">
+    <div class="beta-in" data-reveal>
+      <div class="beta-sun" aria-hidden="true"><Frame name="v2-sun" slot="banner" alt="" /></div>
+      <div class="beta-say">
+        <h2><span>{s.v2.meta.title}</span> <span>{said}</span></h2>
+        <p><T s={s.beta.text} /></p>
+        <a class="btn btn-lg" href={href('/v2')} data-rybbit-event="open_v2" data-rybbit-prop-place="banner"><T s={s.beta.open} /></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style is:global>
+  .beta { padding-block: 24px 0; }
+  .beta-in { position: relative; overflow: hidden; border: 1px solid rgba(255, 140, 60, 0.2); border-radius: 22px; background: #070405; color: #f3f3f6; }
+  .beta-say { position: relative; max-width: 620px; padding: 52px; }
+  .beta h2 { font-size: clamp(26px, 2.9vw, 36px); line-height: 1.14; letter-spacing: -0.03em; }
+  .beta h2 span { display: block; }
+  .beta h2 span:first-child { color: #ffb46a; }
+  .beta p { max-width: 26em; margin: 14px 0 26px; color: #b9b9c3; }
+  .beta .btn { background: #f3f3f6; color: #0b0b0f; }
+  .beta .btn:hover { background: #fff; }
+  .beta-sun img { position: absolute; top: 50%; right: calc(-190px - max(0px, 1200px - 100vw) * 0.55); width: auto; height: 180%; max-width: none; aspect-ratio: 16 / 9; translate: 0 -50%; }
+  /* The words keep a dark ground whatever the sun's corona does. */
+  .beta-sun::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #070405 34%, transparent 62%); }
+  @media (max-width: 900px) {
+    .beta-say { padding: 32px 26px 220px; }
+    .beta-sun img { top: auto; bottom: -110px; right: 50%; height: 340px; translate: 50% 0; }
+    .beta-sun::after { background: linear-gradient(180deg, #070405 45%, transparent 72%); }
+  }
+</style>

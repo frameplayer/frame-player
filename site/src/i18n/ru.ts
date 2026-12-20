@@ -237,6 +237,11 @@ export const ru: Translation = {
     unsigned: 'Windows-сборки без подписи: SmartScreen спросит один раз',
   },
 
+  beta: {
+    text: 'Пересобран без\u00a0браузерного движка внутри. Beta ставится рядом с\u00a0первой версией и\u00a0не\u00a0мешает ей.',
+    open: 'Посмотреть версию\u00a02',
+  },
+
   footer: {
     elsewhere: 'Ссылки',
     source: 'Исходный код',

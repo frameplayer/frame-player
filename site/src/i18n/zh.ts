@@ -233,6 +233,11 @@ export const zh: Translation = {
     unsigned: 'Windows 版未签名，SmartScreen 会拦截一次',
   },
 
+  beta: {
+    text: '内部不再有浏览器引擎。测试版可与第\u00a01\u00a0版并存安装，互不影响。',
+    open: '了解第\u00a02\u00a0版',
+  },
+
   footer: {
     elsewhere: '相关链接',
     source: '源代码',

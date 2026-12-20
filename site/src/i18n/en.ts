@@ -257,6 +257,12 @@ export const en = {
     unsigned: 'Windows builds are unsigned and stop once at SmartScreen',
   },
 
+  /* The way to the version 2 beta (components/Beta.astro); its name and headline are `v2`'s own. */
+  beta: {
+    text: 'Rebuilt without the browser engine inside. The beta installs beside version 1 and leaves it as it is.',
+    open: 'See version 2',
+  },
+
   footer: {
     elsewhere: 'Elsewhere',
     source: 'Source',
