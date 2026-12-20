@@ -101,9 +101,15 @@ fn age(installed: Option<i64>, today: i64) -> &'static str {
 
 /// Today's report, or nothing when today has one.
 fn due(state: &State, today: i64, version: &str) -> Option<Report> {
-    // A day back as well: the last report was made by a clock that was fast, and the intake takes a day
-    // either side of its own. From further ahead it took nothing, so such a day holds nothing up.
-    if state.last.is_some_and(|last| (0..=1).contains(&(last - today))) {
+    // Tried today already (a refusal is not asked again the same day).
+    if state.last == Some(today) {
+        return None;
+    }
+    // A clock set back: a day that was counted by a fast one may stand up to two days ahead of today
+    // (the intake takes a day either side of its own, and this clock may now be a day behind it), so any
+    // day up to two ahead may already be in the sums. A counted day further ahead cannot be, and holds
+    // nothing up.
+    if state.counted.is_some_and(|counted| (0..=2).contains(&(counted - today))) {
         return None;
     }
     let (y, m, d) = civil(today);
@@ -319,6 +325,12 @@ mod tests {
     #[test]
     fn a_clock_set_back_reports_no_day_twice() {
         assert_eq!(due(&reported(None, SUNDAY + 1), SUNDAY, "2.0.0"), None);
+        // Reported D, then D+2 by a clock a day fast on the intake's D+1, then back to D: not again.
+        assert_eq!(due(&reported(None, SUNDAY + 2), SUNDAY, "2.0.0"), None);
+        assert!(due(&reported(None, SUNDAY + 2), SUNDAY + 3, "2.0.0").is_some());
+        // Refused from a day ahead: nothing was counted then, so today is reported.
+        let refused = State { last: Some(SUNDAY + 1), counted: Some(SUNDAY - 1), ..State::default() };
+        assert!(due(&refused, SUNDAY, "2.0.0").is_some());
         // A clock that was years ahead was refused, and does not silence the player until then.
         let far = State { last: Some(SUNDAY + 900), ..State::default() };
         assert!(due(&far, SUNDAY, "2.0.0").is_some());
