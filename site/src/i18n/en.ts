@@ -232,7 +232,7 @@ export const en = {
       },
       {
         q: 'Does Frame Player collect data?',
-        a: 'No tracking and no account. Besides the update check and the services you use yourself, such as subtitle search, Frame Player sends one anonymous report on its first launch that names only the platform.',
+        a: 'No tracking and no account. Besides the update check and the services you use yourself, such as subtitle search, Frame Player sends one anonymous report on its first launch that names only the platform. Frame Player 2 instead reports at most once on a day you use it: its version, the system and roughly how long ago it was installed, with no identifier and nothing about what you watch. You are told before the first report and can turn it off.',
       },
       {
         q: 'Does Frame Player run on Linux or Intel Macs?',
@@ -363,7 +363,7 @@ export const en = {
     ],
     version: 'Version {version}{released}. Licence: GPL-3.0-or-later.',
     released: ', released {date}',
-    platforms: 'Windows 10 and 11 (x64 and ARM64), macOS on Apple Silicon. No account, no tracking; one anonymous report of the first launch.',
+    platforms: 'Windows 10 and 11 (x64 and ARM64), macOS on Apple Silicon. No account, no tracking; one anonymous report of the first launch, and in Frame Player 2 an anonymous daily one that can be turned off.',
     start: 'Start here',
     home: '[Home]({url}): what the player is, with every feature in short.',
     updates: '[Updates]({url}): what every release changed, newest first.',

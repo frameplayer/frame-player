@@ -326,9 +326,8 @@ folder; that copy is not a product feature.
 - **It touches version 1's folders only through onboarding.** That means reading,
   plus renaming the torrent folders the viewer selected (see "Torrents"). No
   shared cache, no shared torrent root.
-- **The install count** reports a version 2 installation as its own event, with
-  the platform and the major version only [inferred from
-  src: src-tauri/src/install_count.rs:23-40].
+- **The install count** is the daily activity report's: a new installation's
+  first report says it is one (`src-skathi/src/activity.rs`, ROADMAP-v2 V2-25).
 
 ### The Windows portable copy
 

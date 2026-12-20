@@ -67,7 +67,7 @@ export type Batch = {
 /**
  * What a window keeps to itself: where it stands, what it was about to restore, and what happens
  * once per player and is the first player's to record (onboarding, the import, the default app,
- * the version last seen, the announcements read).
+ * the version last seen, the announcements read, the activity report).
  */
 const OWN = new Set([
   'frameplayer.window',
@@ -79,6 +79,7 @@ const OWN = new Set([
   'frameplayer.handler',
   'frameplayer.last-seen-version',
   'frameplayer.announce',
+  'frameplayer.activity',
   'fp.newWindow',
   // The torrents' folder this player last learned, and its mark of a purge to run at start: each
   // is about this player's own host and storage (privacy.ts, history.svelte.ts).

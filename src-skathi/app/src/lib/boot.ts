@@ -93,6 +93,7 @@ import {
 } from './window-prefs.svelte';
 import { markZoomLuaLoaded, reclampPan } from './zoom.svelte';
 import { loadAnnouncements } from './announce.svelte';
+import { loadActivity, watchActivity } from './activity.svelte';
 
 /// Everything that has to be torn down with the page.
 const unlisteners: Array<() => void> = [];
@@ -319,6 +320,9 @@ export async function boot() {
   // do but be ready.
   // The announcement's badge belongs to that first frame too: the verified copy on disk, no request
   // (the request waits for `initAnnounce`'s schedule).
+  // And the note about the daily activity report. Read before anything of this start is stored that
+  // says the player was used before (`initWhatsNew` below).
+  loadActivity();
   await loadAnnouncements(onboard);
   if (startScreen.showEmpty) await Promise.all([loadRecent(), refreshTorrents()]);
   loadWindowPrefs();
@@ -401,6 +405,7 @@ export async function boot() {
 
   // update check: shortly after start and every 6 hours. Not in a window another player opened:
   // the update is that player's, and the host refuses it here anyway.
+  unlisteners.push(watchActivity());
   const check = () => void (isGuestWindow || checkForUpdate());
   setTimeout(check, 3000);
   const updTimer = setInterval(check, 6 * 3600 * 1000);

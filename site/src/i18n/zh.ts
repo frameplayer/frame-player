@@ -208,7 +208,7 @@ export const zh: Translation = {
       },
       {
         q: 'Frame Player 会收集数据吗？',
-        a: '没有跟踪，也没有账号。除了检查更新和你自己使用的服务（例如搜索字幕），Frame Player 只会在首次启动时发送一次匿名报告，其中只包含平台信息。',
+        a: '没有跟踪，也没有账号。除了检查更新和你自己使用的服务（例如搜索字幕），Frame Player 只会在首次启动时发送一次匿名报告，其中只包含平台信息。Frame Player 2 则在你使用它的日子里每天最多报告一次：版本、操作系统和大致的安装时长，不含标识符，也不包含观看内容。首次报告前会告知你，并且可以关闭。',
       },
       {
         q: 'Frame Player 能在 Linux 或 Intel Mac 上运行吗？',
@@ -322,7 +322,7 @@ export const zh: Translation = {
     ],
     version: '版本 {version}{released}。许可证：GPL-3.0-or-later。',
     released: '，发布于 {date}',
-    platforms: 'Windows 10 和 11（x64 和 ARM64），Apple Silicon 上的 macOS。无需账号，没有跟踪；首次启动时发送一次匿名报告。',
+    platforms: 'Windows 10 和 11（x64 和 ARM64），Apple Silicon 上的 macOS。无需账号，没有跟踪；首次启动时发送一次匿名报告；Frame Player 2 每天发送一次匿名报告，可以关闭。',
     start: '从这里开始',
     home: '[首页]({url})：这款播放器是什么，以及所有功能的简介。',
     updates: '[更新记录]({url})：每个版本的变化，从最新开始（英文）。',

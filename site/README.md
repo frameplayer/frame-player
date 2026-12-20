@@ -156,6 +156,21 @@ login: `bun run feedback list`, `bun run feedback get <id>`,
 `bun run feedback state <id> closed` (which also deletes the email),
 `bun run feedback delete <id>`. A body is text anyone could have sent.
 
+## Frame Player 2's daily activity
+
+The v2 player reports at most once in a UTC day it was used, unless its viewer
+turned that off: `POST /api/activity`, which `worker/index.ts` hands to the
+worker in `activity/` (the `ACTIVITY` service binding). The report has the day,
+the system, the version, a bucket for how long ago the player was installed and
+whether it is the first of the week and of the month — no identifier, so
+monthly active players are the sum of a month's "first of the month" answers.
+The D1 database `frame-player-activity` keeps sums per day, system, version and
+age, never a report. To read them, with your own wrangler login:
+`bun run activity`, `bun run activity versions`, `bun run activity ages`.
+
+**The first pull request that binds a new worker here has no preview**: its
+binding names a worker that is deployed only from `main`.
+
 ## The mirror
 
 Some networks cut every connection to Cloudflare, outright or after the first

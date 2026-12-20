@@ -19,6 +19,7 @@
 // of anything linked from here, and rustc turns each into a warning of this crate.
 #![cfg_attr(target_os = "macos", allow(linker_messages))]
 
+mod activity;
 mod airplay;
 mod airplay_hls;
 mod announce;

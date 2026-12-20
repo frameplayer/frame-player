@@ -63,6 +63,7 @@
   import TorrentCard from './start/TorrentCard.svelte';
   import { catalogArt, lookUpCatalogArt } from '$lib/torrent/card-art.svelte';
   import { recentFilm, torrentWords } from '$lib/torrent-title';
+  import { activityNoteDue, noteDone, notePassed, watchNote } from '$lib/activity.svelte';
   import { backdropUrl, canLookUpArt, catalog, coversOn, posterUrl, setCoverLookup } from '$lib/catalog.svelte';
   import {
     backfillCovers,
@@ -266,10 +267,18 @@
   /// The one question about covers, on the home screen, until it is answered: asked only where it
   /// can mean something (the catalog on, the history kept, something on the screen to cover).
   const askCovers = $derived(
-    catalog.enabled && !catalog.suppressed && catalog.coverLookup === null && history.prefs.enabled && (groups.length > 0 || torrentRows.length > 0),
+    !activityNoteDue() && catalog.enabled && !catalog.suppressed && catalog.coverLookup === null && history.prefs.enabled && (groups.length > 0 || torrentRows.length > 0),
   );
 
   onDestroy(resetHome);
+
+  /// The note about the daily activity report, until it is answered or this screen is left for a film
+  /// (activity.svelte.ts). Counted here, not where it is drawn: a change of layout draws it anew.
+  const unwatchNote = watchNote();
+  onDestroy(() => {
+    unwatchNote();
+    notePassed();
+  });
 
   // ---- The search ----
 
@@ -486,6 +495,21 @@
         <div class="off-hint">{t('start.off_text')}</div>
       </div>
       <button class="btn-outline btn-sm" onclick={onHistorySettings}>{t('start.off_button')}</button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet activityNote()}
+  {#if activityNoteDue()}
+    <div class="home-off" role="group" aria-label={t('activity.note_title')}>
+      <div class="off-text">
+        <div class="off-title">{t('activity.note_title')}</div>
+        <div class="off-hint">{t('activity.note_text', { settings: t('set.title'), tab: t('set.tab_about') })}</div>
+      </div>
+      <div class="ask-buttons">
+        <button class="btn-outline btn-sm" onclick={() => noteDone(false)}>{t('activity.note_off')}</button>
+        <button class="btn-fill btn-sm" onclick={() => noteDone(true)}>{t('activity.note_ok')}</button>
+      </div>
     </div>
   {/if}
 {/snippet}
@@ -759,6 +783,7 @@
     <div class="home-page alone {size.size}" class:low={size.low}>
       {@render nameBlock(false)}
       {@render offNote()}
+      {@render activityNote()}
       {@render coverAsk()}
     </div>
   {:else if size.layout === 'center'}
@@ -766,6 +791,7 @@
       <div class="center-top">
         {@render nameBlock(false)}
         {@render offNote()}
+        {@render activityNote()}
         {@render coverAsk()}
       </div>
       {@render panel()}
@@ -775,6 +801,7 @@
       <div class="home-aside" style="width: {size.aside}px">
         {@render nameBlock(true)}
         {@render offNote()}
+        {@render activityNote()}
         {@render coverAsk()}
       </div>
       <div class="main" style="width: {size.body + size.railPad.right}px; padding-right: {size.railPad.right}px">
@@ -786,6 +813,7 @@
     <div class="home-page classic {size.size}" class:low={size.low}>
       {@render nameBlock(false)}
       {@render offNote()}
+      {@render activityNote()}
       {@render coverAsk()}
       <div class="column" style="width: {size.body}px">
         {#if has.recent || has.seen}{@render recents(true)}{/if}

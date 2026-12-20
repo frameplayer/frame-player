@@ -2141,8 +2141,8 @@ setup again.
 Three items asked for by the owner on 2026-12-07, one design: what goes wrong (V2-24), how the player is used
 (V2-25), and what viewers say (V2-26). Each is a new path by which something leaves this machine, so each is another
 privacy enforcement point (`docs/rules/sources-and-privacy.md` counts nine), each is stated in the welcome screen's
-step 5 (V2-9) before anything is sent, and each is switched in Settings → Privacy. Built: V2-26's sending and its
-intake; nothing else here.
+step 5 (V2-9) before anything is sent, and each is switched in Settings. Built: V2-26's sending and its
+intake, and V2-25's daily activity report.
 
 What they share:
 
@@ -2178,8 +2178,9 @@ running the player, and most never send one.
   the uploaded symbols. The dump file is deleted after it was read, sent or not. The handler is also told to write
   as little as it can (thread stacks only, no heap), so a dump that outlives a failed read holds less.
 - **What goes with it:** version, OS and its version, GPU model and driver, the Skathi pin, the mpv/FFmpeg set's hash,
-  the last ~100 lines of the interface and native logs as breadcrumbs — redacted, no file names, no titles, no
-  addresses. `send_default_pii` off; the project set to drop IP addresses.
+  and no log lines at first: the redaction needs the names only the crashed process knew (the file, the
+  televisions), and they are gone with it. For the same reason a panic's message is sent only when it is a literal of
+  the code, and otherwise its file and line alone. The project is set to drop IP addresses.
 - **Symbols:** the release workflow (`release-v2.yml`) uploads the PDBs and dSYMs with `sentry-cli`, so a stack from
   a viewer's machine has names. The libmpv set's symbols are uploaded when the set is built.
 - **Through our Worker, and the player holds no DSN.** A DSN is a write key, and Sentry's `tunnel` option alone
@@ -2187,14 +2188,24 @@ running the player, and most never send one.
   of the kinds above, the fields above, size caps), rate-limits by the day's salted address, and forwards to Sentry
   with the DSN it keeps as a secret. Anyone can still post to the Worker, but only events of our shape and at our
   rate. A blocked `sentry.io` does not lose crashes either.
-- **Which Sentry:** sentry.io (the EU region; the free plan's 5,000 errors a month is enough for a beta, and its MCP
-  server lets an agent read issues) or a self-hosted Sentry-compatible GlitchTip (no quota, ours to run). Recommended:
-  sentry.io until the volume says otherwise.
-- **The switch:** on by default for betas, asked in the welcome screen for releases (to decide, below).
+- **Which Sentry (decided 2026-12-20):** sentry.io, the EU region. The free plan's 5,000 errors a month is enough for
+  a beta, and its MCP server lets an agent read issues. A self-hosted GlitchTip (Sentry-compatible, no quota) stays
+  the way out if the volume says otherwise.
+- **The switch:** on by default, in betas and in releases, told before anything is sent (the owner, 2026-12-20).
 - **To measure:** a forced panic, a forced native crash (a null write in a test build's mpv callback) and a page error
   each arrive with symbols, and nothing in them names a file — checked with a file whose name is a marker string.
 
-### V2-25. Usage telemetry, beyond the install count (planned, 2026-12-07)
+### V2-25. Usage telemetry, beyond the install count (the daily activity report done, 2026-12-20; the rest planned)
+
+**Done: how many people use the player in a day, a week and a month.** At most one report in a UTC day of use, without
+an identifier: the player says itself whether it is its first of the week and of the month, and the intake adds
+(`src-skathi/src/activity.rs`, `site/activity/`, the rule in `docs/rules/sources-and-privacy.md`). Read with
+`bun run activity` in `site/`. On by default, told on the home screen before the first report, switched in Settings →
+About, which shows the last report as it was sent (the owner, 2026-12-20). It is also version 2's installation count:
+`first` is a new installation's first report. Version 1 gets none of this.
+
+**Planned, below: what is used and how well it works**, which stays off until the viewer says yes.
+
 
 The install count says how many; nothing says what works. Questions the roadmap already asks and cannot answer
 without it: how slowly the interface appears on Windows across machines, which GPUs and drivers V2-12's Auto turns
@@ -2211,7 +2222,7 @@ how many viewers use the mini player, glass, presets.
   read-only; free tier; 90 days), or Rybbit's custom events, which the site already uses. Recommended: Analytics
   Engine, since it lives next to the intake and its SQL is the agents' interface.
 - **What the viewer sees:** Settings → Privacy shows the last payload as sent, readable, and the switch.
-- **The switch:** off until the viewer says yes in the welcome screen or Settings (to decide, below).
+- **The switch:** off until the viewer says yes in the welcome screen or Settings.
 
 ### V2-26. Bug reports and feature requests from the player (sending and the intake done, 2026-12-07; reading with agents planned)
 
@@ -2276,9 +2287,6 @@ report's logs carry names chosen by whoever named a file, a torrent or a televis
 agent session that can be pointed at "the reports about casting since 2.0.0-beta.90".
 
 **To decide (the owner):**
-- crash reports on by default in betas and asked in releases, or asked everywhere;
-- telemetry opt-in (recommended) or opt-out;
-- sentry.io or self-hosted for crashes;
 - whether feature requests also go to GitHub Discussions, public, with the viewer's consent;
 - how long reports are kept (recommended: a year, emails deleted when the report is closed).
 

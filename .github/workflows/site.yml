@@ -11,9 +11,9 @@ on:
     # entries too: the site renders them and serves their signed index. And the plugin kit's documentation,
     # which the site renders at /plugins/docs from the files themselves. And the
     # Skathi shader notice, which the generated sun shaders carry.
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   workflow_dispatch:
 
 concurrency:
@@ -148,6 +148,27 @@ jobs:
           workingDirectory: site
           packageManager: bun
           command: deploy -c feedback/wrangler.jsonc
+
+      # And the v2 player's daily activity report (activity/), in the same order.
+      - name: Migrate the activity database
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          packageManager: bun
+          command: d1 migrations apply frame-player-activity --remote -c activity/wrangler.jsonc
+
+      - name: Deploy the activity worker
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          packageManager: bun
+          command: deploy -c activity/wrangler.jsonc
 
       - name: Deploy
         if: github.event_name != 'pull_request'
