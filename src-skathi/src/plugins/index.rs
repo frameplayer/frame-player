@@ -23,11 +23,13 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use reqwest::Url;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::failure::{Failure, Kind};
 use super::manifest::valid_accent;
+use super::state::Source;
+use super::{Info, Store};
 use crate::update::parse_keys;
 
 /// Where the player reads the index. `FPUI_PLUGIN_INDEX_URL` replaces it (a test of a signed index of
@@ -68,6 +70,9 @@ pub struct Entry {
     pub size: u64,
     /// `sha256:<hex>`: the player's hash of its files.
     pub hash: String,
+    /// The plugin API the package is written for; 0 where the index does not say.
+    #[serde(default)]
+    pub api: u32,
     #[serde(default)]
     pub name: String,
     /// The name in the package's languages, by language; `name` where one has none.
@@ -364,6 +369,49 @@ pub async fn entry(id: &str) -> Result<Option<Entry>, Failure> {
     Ok(current().await?.plugins.into_iter().find(|e| e.id == id))
 }
 
+/// A listed release later than the one installed, for the settings' list. Only the page's: the press, or the
+/// automatic update, goes on as a catalog download bound to `hash` and `package` (`fetch::Ask::Catalog`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Update {
+    pub id: String,
+    pub version: String,
+    /// The version it would replace: the page drops the offer when another is installed.
+    pub installed: String,
+    pub package: String,
+    pub hash: String,
+}
+
+/// The installed plugins the index lists a later release of. The whole signed index is read, the same
+/// request from everybody, and compared here: the site is never told which plugins a viewer has.
+pub async fn updates(store: &Store) -> Result<Vec<Update>, String> {
+    let index = current().await?;
+    let store = store.clone();
+    tokio::task::spawn_blocking(move || Ok(later(&index.plugins, &store.list()?))).await.map_err(|e| format!("internal error: {e}"))?
+}
+
+/// Not a developer's folder, which no download replaces; not a folder that cannot run, whose version is not
+/// known; and not a release for a later player. A listed version no later than the installed one is nothing new,
+/// whatever its files.
+fn later(listed: &[Entry], installed: &[Info]) -> Vec<Update> {
+    let newer = |have: &Info, entry: &Entry| match (semver::Version::parse(&have.version), semver::Version::parse(&entry.version)) {
+        (Ok(have), Ok(new)) => new.cmp_precedence(&have).is_gt(),
+        _ => false,
+    };
+    installed
+        .iter()
+        .filter(|have| have.error.is_none() && !matches!(have.source, Some(Source::Dev { .. })))
+        .filter_map(|have| Some((have, listed.iter().find(|e| e.id == have.id)?)))
+        .filter(|(have, entry)| entry.api <= super::manifest::API && newer(have, entry))
+        .map(|(have, entry)| Update {
+            id: entry.id.clone(),
+            version: entry.version.clone(),
+            installed: have.version.clone(),
+            package: entry.package.clone(),
+            hash: entry.hash.clone(),
+        })
+        .collect()
+}
+
 /// The first question of a `?catalog=<id>` link: what the signed index says of the plugin, and its
 /// icon and its author's picture from beside the index when they have the index's hashes. Nothing is asked of the
 /// plugin's author or of anybody but the site before the viewer presses.
@@ -561,6 +609,25 @@ mod tests {
         let old = r#"{"id":"org.example.a","version":"1.0.0","package":"https://github.com/e/a/releases/download/v1/a.fpplugin","size":1,"hash":"sha256:00"}"#;
         let entry: Entry = serde_json::from_str(old).unwrap();
         assert!(entry.names.is_empty() && entry.avatar.is_none() && entry.icon.is_none() && entry.accent.is_none() && !entry.user_hosts);
+    }
+
+    #[test]
+    fn an_update_is_a_later_listed_release_this_player_runs() {
+        let entry = |id: &str, version: &str, api: u32| -> Entry {
+            serde_json::from_value(json!({ "id": id, "version": version, "api": api, "package": "https://plugins.example.com/a.fpplugin", "size": 1, "hash": "sha256:aa" })).unwrap()
+        };
+        let have = |id: &str, version: &str| Info { id: id.into(), version: version.into(), ..Info::default() };
+        let found = |listed: Entry, installed: Info| later(&[listed], &[installed]).into_iter().map(|u| (u.installed, u.version)).collect::<Vec<_>>();
+        assert_eq!(found(entry("org.example.a", "1.10.0", 1), have("org.example.a", "1.9.0")), [("1.9.0".to_string(), "1.10.0".to_string())]);
+        assert!(found(entry("org.example.a", "1.9.0", 1), have("org.example.a", "1.9.0")).is_empty());
+        assert!(found(entry("org.example.a", "1.9.0+b", 1), have("org.example.a", "1.9.0+a")).is_empty(), "build metadata is not a later version");
+        assert!(found(entry("org.example.a", "1.8.0", 1), have("org.example.a", "1.9.0")).is_empty());
+        assert!(found(entry("org.example.b", "2.0.0", 1), have("org.example.a", "1.9.0")).is_empty(), "another plugin");
+        assert!(found(entry("org.example.a", "2.0.0", super::super::manifest::API + 1), have("org.example.a", "1.9.0")).is_empty(), "for a later player");
+        let dev = Info { source: Some(Source::Dev { path: "/plugins/a".into() }), ..have("org.example.a", "1.9.0") };
+        assert!(found(entry("org.example.a", "2.0.0", 1), dev).is_empty(), "a developer's folder");
+        let broken = Info { error: Some("x".into()), ..have("org.example.a", "1.9.0") };
+        assert!(found(entry("org.example.a", "2.0.0", 1), broken).is_empty());
     }
 
     #[test]

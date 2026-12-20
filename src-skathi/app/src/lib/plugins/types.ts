@@ -79,6 +79,8 @@ export interface PluginRecord {
   problem?: string;
   /** Where it was installed from; `dev` for a developer's folder. */
   from?: string;
+  /** Installed from the catalog, by the host's word. */
+  catalog?: boolean;
   dev?: boolean;
 }
 

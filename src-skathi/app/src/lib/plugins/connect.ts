@@ -2,7 +2,7 @@
 import { createIsolate, pluginLevelSupport } from '$host/isolator';
 import {
   blankPluginLog, catalogCard, devPluginFolder, devPluginLink, pluginDevLinks, fetchCatalogPlugin, fetchGithubPlugin, fetchPluginLink, forgetFetchedPlugin, grantPluginOrigin, inspectPlugin, installFetchedPlugin,
-  installPlugin, listPlugins, pinPluginOrigin, pluginCode, pluginFilmCookies, pluginFilmProxy, pluginPictures, pluginRefusals, privateAddresses, removePlugin,
+  installPlugin, listPlugins, pinPluginOrigin, pluginCatalogUpdates, pluginCode, pluginFilmCookies, pluginFilmProxy, pluginPictures, pluginRefusals, privateAddresses, removePlugin,
   revokePluginOrigin, setPluginEnabled, setPluginLevel, setPluginPermission, type PluginFetched,
 } from '$host/plugins';
 
@@ -64,6 +64,7 @@ export function connect(): void {
       fetchGithub: async (repository) => fetchedOf(await fetchGithubPlugin(repository)),
       fetchCatalog: async (id, shown) => fetchedOf(await fetchCatalogPlugin(id, shown.hash, shown.package)),
       catalogCard,
+      catalogUpdates: pluginCatalogUpdates,
       installFetched: async (ticket, hash, choice, on) => {
         const { give, refuse } = choiceLists(choice);
         return recordOf(await installFetchedPlugin(ticket, hash, give, refuse, on));

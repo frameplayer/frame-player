@@ -10,6 +10,7 @@
   import { tintOf } from '$lib/plugins/look';
   import { endOfRun, mayRun, plugins, setPluginEnabled } from '$lib/plugins/runtime.svelte';
   import type { PluginRecord } from '$lib/plugins/types';
+  import { updateOf, updatePlugin } from '$lib/plugins/updates.svelte';
   import { pluginDescription, pluginName } from '$lib/plugins/words';
 
   interface Props {
@@ -25,6 +26,7 @@
   const description = $derived(pluginDescription(plugin, locale()));
   const on = $derived(mayRun(plugin));
   const failed = $derived(endOfRun(plugin));
+  const update = $derived(plugins.available ? updateOf(plugin) : null);
 </script>
 
 <div class="plug" class:off={!on} class:page>
@@ -56,7 +58,16 @@
       {:else if failed}
         <div class="plug-state bad">{t(endWords(failed.reason))}</div>
       {/if}
+      {#if update}<div class="plug-state new">{t('plugin.update_found', { version: update.version })}</div>{/if}
     </div>
+    {#if update}
+      <button
+        class="btn-outline btn-sm plug-update"
+        aria-label={t('plugin.update_to', { name, version: update.version })}
+        disabled={plugins.busy}
+        onclick={() => void updatePlugin(plugin.manifest.id)}
+      >{t('plugin.ask_update')}</button>
+    {/if}
     <button
       class="switch"
       class:on
@@ -109,7 +120,8 @@
     pointer-events: auto;
   }
 
-  .plug-front > .switch {
+  .plug-front > .switch,
+  .plug-update {
     pointer-events: auto;
   }
 
@@ -173,6 +185,14 @@
 
   .plug-state.bad {
     color: var(--error);
+  }
+
+  .plug-state.new {
+    color: var(--accent-text);
+  }
+
+  .plug-update {
+    flex: none;
   }
 
   .plug-go {

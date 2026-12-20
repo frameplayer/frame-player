@@ -69,6 +69,7 @@ import { initPluginSurfaces } from './surfaces.svelte';
 import type { Choice } from './grants';
 import { linkInstall, offerPluginLink } from './link-install.svelte';
 import type { Manifest, Permission, PluginRecord } from './types';
+import { checkPluginUpdates, FIRST_MS, initPluginUpdates, pluginUpdates, setPluginAutoUpdate, TICK_MS, updateOf, updatePlugin } from './updates.svelte';
 
 const ID = 'org.example.shelf';
 const FILM = 'https://media.example.org/films/1.mkv?key=s3cret';
@@ -135,6 +136,12 @@ const host: PluginHost = {
     id, version: listed.version, package: listed.package, hash: listed.hash, name: 'Shelf', names: { ru: 'Полка' }, description: { en: 'Films from home.' }, author: 'Example Author', glyph: 'M4 4h16v16H4z',
     category: 'own-server', hosts: ['media.example.org'], userHosts: true, avatar: { mime: 'image/webp', data: 'UklGRg==' },
   }),
+  // As the host's: what is listed later than the files on disk.
+  catalogUpdates: async () => {
+    indexReads += 1;
+    const have = find(ID);
+    return have && have.manifest.version !== listed.version ? [{ id: ID, installed: have.manifest.version, ...listed }] : [];
+  },
   // As the host's: a ticket is taken by the installation whatever comes of it, and installs once.
   installFetched: async (ticket, hash, choice, on) => {
     if (ticket !== issued) throw new Error('plugin-failure:{"kind":"gone"}');
@@ -149,6 +156,7 @@ const host: PluginHost = {
   pinOrigin: async (id, origin, fingerprint) => void (find(id).pins = { ...find(id).pins, [origin]: [fingerprint] }),
 };
 const forgotten: string[] = [];
+let indexReads = 0;
 /** The release the signed index lists now. */
 let listed = { version: '2.0.0', package: 'https://plugins.example.com/shelf-2.0.0.fpplugin', hash: 'sha256:h2' };
 /** The download the host keeps for its sheet, by its ticket. */
@@ -219,6 +227,155 @@ afterEach(async () => {
   await manager.stopAll();
   forgetGestures();
   vi.useRealTimers();
+});
+
+describe('updates from the catalog', () => {
+  const DAY = 24 * 60 * 60_000;
+  const offer = () => updateOf(pluginById(ID) as PluginRecord);
+  /** Installed from the catalog; the inspection of a download says what it replaces, as the host's does. */
+  const fromCatalog = async (over: Partial<PluginRecord> = {}) => {
+    disk = [record({ catalog: true, ...over })];
+    await refreshPlugins();
+  };
+  beforeEach(async () => {
+    indexReads = 0;
+    forgotten.length = 0;
+    issued = null;
+    setPluginAutoUpdate(false);
+    pluginUpdates.checked = null;
+    await fromCatalog();
+    initPluginUpdates();
+  });
+
+  it('are looked for soon after the start and once a day, and offered, not installed', async () => {
+    const fetch = vi.spyOn(host, 'fetchCatalog');
+    await vi.advanceTimersByTimeAsync(FIRST_MS - 1);
+    expect(indexReads).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(indexReads).toBe(1);
+    expect(offer()).toMatchObject({ version: '2.0.0' });
+    // The next start the same day: the offer stands, and the site is not asked again.
+    pluginUpdates.found = [];
+    initPluginUpdates();
+    expect(offer()).toMatchObject({ version: '2.0.0' });
+    await vi.advanceTimersByTimeAsync(DAY / 2);
+    expect(indexReads).toBe(1);
+    await vi.advanceTimersByTimeAsync(DAY / 2 + TICK_MS);
+    expect(indexReads).toBe(2);
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockRestore();
+  });
+
+  it('are not asked for with no plugin the catalog could update', async () => {
+    await fromCatalog({ dev: true });
+    await vi.advanceTimersByTimeAsync(DAY);
+    expect(indexReads).toBe(0);
+  });
+
+  it('that could not be looked for are tried again in an hour, and a press says so', async () => {
+    const read = vi.spyOn(host, 'catalogUpdates').mockRejectedValue(new Error('plugin-failure:{"kind":"catalogUnavailable"}'));
+    await checkPluginUpdates();
+    expect(pluginUpdates.checked).toBe('failed');
+    await vi.advanceTimersByTimeAsync(FIRST_MS + TICK_MS);
+    expect(read).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockRestore();
+  });
+
+  it('at a press go straight to the sheet, and the offer goes with the installation', async () => {
+    await checkPluginUpdates();
+    const work = updatePlugin(ID);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'install', downloaded: { catalog: true, from: { category: 'own-server' } } });
+    answerPluginAsk(true);
+    await work;
+    expect(pluginById(ID)).toMatchObject({ hash: 'h2', on: true });
+    expect(offer()).toBeNull();
+    expect(linkInstall.linking).toBe(false);
+  });
+
+  it('install themselves when allowed and nothing new is asked for', async () => {
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    expect(plugins.ask).toBeNull();
+    expect(pluginById(ID)).toMatchObject({ hash: 'h2', on: true });
+    expect(offer()).toBeNull();
+    expect(plugins.busy).toBe(false);
+  });
+
+  it.each<[string, Partial<Manifest>]>([
+    ['a host', { hosts: ['media.example.org', 'other.example.org'] }],
+    ['a permission', { permissions: [...manifest().permissions, { name: 'secrets' }] }],
+    ['an optional permission', { permissions: [...manifest().permissions, { name: 'browser', optional: true }] }],
+  ])('never install themselves with %s more, and the download is not repeated', async (_, more) => {
+    next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0', ...more }) });
+    const fetch = vi.spyOn(host, 'fetchCatalog');
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS + DAY + TICK_MS);
+    expect(pluginById(ID)?.hash).toBe('h1');
+    expect(plugins.ask).toBeNull();
+    expect(forgotten).toEqual(['t-catalog']);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(offer()).toMatchObject({ version: '2.0.0', asks: true });
+    fetch.mockRestore();
+  });
+
+  it('ask about a permission the viewer withholds that the new version cannot do without', async () => {
+    await fromCatalog({ manifest: manifest({ permissions: [...manifest().permissions, { name: 'secrets', optional: true }] }), refused: ['secrets'] });
+    next = record({ hash: 'h2', manifest: manifest({ version: '2.0.0', permissions: [...manifest().permissions, { name: 'secrets' }] }) });
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    expect(pluginById(ID)?.hash).toBe('h1');
+  });
+
+  it.each<[string, Partial<PluginRecord>]>([
+    ['came from elsewhere', { catalog: undefined }],
+    ['was changed since it was agreed to', { approved: false }],
+  ])('never install themselves over a plugin that %s', async (_, over) => {
+    await fromCatalog(over);
+    const fetch = vi.spyOn(host, 'fetchCatalog');
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    expect(offer()).not.toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockRestore();
+  });
+
+  it('wait while the plugin is on screen', async () => {
+    openPluginSection(ID, 'home');
+    await settle();
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    expect(pluginById(ID)?.hash).toBe('h1');
+    closePluginSection();
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    expect(pluginById(ID)?.hash).toBe('h2');
+  });
+
+  it('let the download go when the plugin was opened meanwhile', async () => {
+    const real = host.fetchCatalog;
+    const fetch = vi.spyOn(host, 'fetchCatalog').mockImplementationOnce(async (id, shown) => {
+      openPluginSection(ID, 'home');
+      return real(id, shown);
+    });
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS);
+    expect(forgotten).toEqual(['t-catalog']);
+    expect(pluginById(ID)?.hash).toBe('h1');
+    fetch.mockRestore();
+  });
+
+  it('that fail say nothing and are tried again in an hour', async () => {
+    const fetch = vi.spyOn(host, 'fetchCatalog').mockRejectedValue(new Error('plugin-failure:{"kind":"slow","host":""}'));
+    setPluginAutoUpdate(true);
+    await vi.advanceTimersByTimeAsync(FIRST_MS + TICK_MS);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(plugins.error).toBe('');
+    fetch.mockRestore();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(pluginById(ID)?.hash).toBe('h2');
+  });
 });
 
 /** The film as mpv has it: opened, with its place and its length. */

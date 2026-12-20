@@ -6,9 +6,11 @@
   import PluginPage from '$lib/components/settings/PluginPage.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
+  import { APP_NAME } from '$lib/app-name';
   import { t } from '$lib/i18n.svelte';
   import { devMode, setPluginDevMode } from '$lib/plugins/dev-mode.svelte';
   import { installPluginFromFile, loadDevFolder, plugins, refreshPlugins } from '$lib/plugins/runtime.svelte';
+  import { checkable, checkPluginUpdates, pluginUpdates, setPluginAutoUpdate, updateOf } from '$lib/plugins/updates.svelte';
 
   interface Props {
     /// The plugin whose page is open. The dialog's: its head has the way back.
@@ -24,6 +26,16 @@
   $effect(() => {
     if (shown && plugins.loaded && !plugin) shown = null;
   });
+
+  const waiting = $derived(plugins.list.filter((p) => updateOf(p)).length);
+  /// Under the row's name: the check under way, what it found, or what is looked at and when.
+  const updateLine = $derived(
+    pluginUpdates.checking ? t('set.update_checking')
+    : pluginUpdates.checked === 'failed' ? t('set.update_check_failed')
+    : waiting ? t('set.plugins_update_found', { n: waiting })
+    : pluginUpdates.checked ? t('set.plugins_update_none')
+    : t('set.plugins_update_check_hint', { app: APP_NAME }),
+  );
 
   // A folder put into the plugins folder while the player runs shows up when the page is opened.
   void refreshPlugins();
@@ -56,6 +68,22 @@
   {:else}
     <div class="plug-none">{t('set.plugins_none')}</div>
   {/each}
+</div>
+
+<div class="set-group">{t('sec.plugins_updates')}</div>
+<div class="set-panel">
+  <SettingRow id="set.plugins_update_check" hint={updateLine}>
+    <button class="btn-outline btn-sm" disabled={pluginUpdates.checking || !checkable()} onclick={() => void checkPluginUpdates()}>
+      {t('set.update_check_btn')}
+    </button>
+  </SettingRow>
+  <SwitchRow
+    id="set.plugins_update_auto"
+    hint={t('set.plugins_update_auto_hint')}
+    on={pluginUpdates.auto}
+    disabled={!plugins.available}
+    onclick={() => setPluginAutoUpdate(!pluginUpdates.auto)}
+  />
 </div>
 
 <div class="set-group">{t('sec.plugins_dev')}</div>

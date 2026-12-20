@@ -515,7 +515,11 @@ declare module 'native:plugins' {
   export function fetchCatalog(job: number, id: string, hash: string, package_: string): void;
   /** What the signed catalog index says of `id`, and its icon and its author's picture from beside the index (`{mime, data}`, base64, each): the first question of a catalog link. Nothing but the site is asked. Started: the `CatalogCard` comes as `done` for `job`. */
   export function catalogCard(job: number, id: string): void;
-  /** The answer to a started call (`fetchLink`, `fetchGithub`, `fetchCatalog`, `catalogCard`, `privateAddresses`). */
+  /** An installed plugin's later release in the signed catalog index; `installed` is the version it would replace. */
+  export interface CatalogUpdate { id: string; version: string; installed: string; package: string; hash: string }
+  /** The installed plugins the signed catalog index lists a later release of; the site is asked for the whole index and told of none. Started: `CatalogUpdate[]` comes as `done` for `job`. */
+  export function catalogUpdates(job: number): void;
+  /** The answer to a started call (`fetchLink`, `fetchGithub`, `fetchCatalog`, `catalogCard`, `catalogUpdates`, `privateAddresses`). */
   export function on(event: 'done', handler: (answer: { id: number; ok: boolean; value?: unknown; error?: string }) => void): () => void;
   /** Installs a download whose sheet the viewer confirmed (`hash`); a new one is off unless `on`. `give` and `refuse`: the
    *  sheet's switches of optional permissions, saved with the approval. */
