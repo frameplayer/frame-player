@@ -140,6 +140,8 @@ declare module 'native:mpv' {
   export function on(event: 'fullscreen', handler: (payload: unknown) => void): () => void;
   /** macOS: an item of the app's menu the host added (`settings`). */
   export function on(event: 'menu', handler: (payload: { id?: string }) => void): () => void;
+  /** macOS: a quit that asks no window to close waits for `quitReady` (quit.rs). */
+  export function on(event: 'quit', handler: (payload: unknown) => void): () => void;
   /** macOS, fullscreen without a Space: the title bar came to the top edge (`on`) or went. */
   export function on(event: 'topbar', handler: (payload: { on?: boolean }) => void): () => void;
   /** macOS: a live resize by the pointer began (`on`) or ended. */

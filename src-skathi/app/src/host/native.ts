@@ -198,6 +198,10 @@ export interface OptionalCalls {
   updateState(): unknown;
   /** The downloaded release applied: the window closes and the new version starts. */
   updateApply(): void;
+  /** macOS: whether the page answers the `quit` event, so that a quit the viewer asks for may wait for it (quit.rs). */
+  quitListen(on: boolean): void;
+  /** macOS: what had to be said before the quit is said, and it goes on. */
+  quitReady(): void;
   /** The player quits and starts again (relaunch.rs). */
   restart(): void;
   /** Whether this process is a window another player opened: its settings are a copy that ends with it (guest.rs). */

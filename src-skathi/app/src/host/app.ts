@@ -52,6 +52,31 @@ export function restartApp(): Promise<void> {
   });
 }
 
+/** macOS: a quit that asks no window to close (Cmd+Q, the menu's Quit, the Dock's, an update's restart); `connect.ts` feeds it. */
+export const quitAsked = signal<void>();
+/**
+ * What is done before such a quit goes on. The host has hidden the player and paused mpv by then, and waits for
+ * the handler's promise, two seconds at most (`quit.rs`). It asks once, and only while somebody listens here:
+ * a page that is still loading does not hold a quit. The system's own quits (logging out, restarting, shutting
+ * down) are not held either. Windows has no such way out: there every quit closes the window (`onCloseRequested`).
+ */
+export function onQuitAsked(handler: () => void | Promise<void>): () => void {
+  const off = quitAsked.on(() => {
+    void (async () => {
+      try {
+        await handler();
+      } finally {
+        optional.quitReady?.();
+      }
+    })();
+  });
+  optional.quitListen?.(true);
+  return () => {
+    off();
+    optional.quitListen?.(false);
+  };
+}
+
 /** The scheme of a link to the player itself; version 1's `frameplayer://` is never declared by this one. */
 const LINK_SCHEME = 'frameplayer2';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { getVersion, openUrl, revealItemInDir } from './app';
+import { getVersion, onQuitAsked, openUrl, quitAsked, revealItemInDir } from './app';
 import { call, calls } from './calls';
 import { defaultAppState, defaultAppsSettingsUrl, restoreDefaultApp, setDefaultApp } from './default-apps';
 import { onOpenFile, takePendingFiles } from './files';
@@ -127,6 +127,31 @@ describe('join', () => {
     expect(await join('/res', 'lua', 'zoompan.lua')).toBe('/res/lua/zoompan.lua');
     expect(await join('/res/', '', 'shaders')).toBe('/res/shaders');
     expect(await join('//server/share', 'a')).toBe('//server/share/a');
+  });
+});
+
+describe('a quit that asks no window', () => {
+  it('goes on once the page has had its say, and only a page that listens is waited for', async () => {
+    const o = optional as Record<string, unknown>;
+    const told: string[] = [];
+    o.quitListen = (on: boolean) => told.push(`listen ${on}`);
+    o.quitReady = () => told.push('ready');
+    try {
+      let said: () => void = () => {};
+      const off = onQuitAsked(() => new Promise<void>((resolve) => (said = resolve)));
+      quitAsked.emit();
+      await new Promise((r) => setTimeout(r));
+      expect(told).toEqual(['listen true']);
+      said();
+      await vi.waitFor(() => expect(told).toEqual(['listen true', 'ready']));
+      off();
+      quitAsked.emit();
+      await new Promise((r) => setTimeout(r));
+      expect(told).toEqual(['listen true', 'ready', 'listen false']);
+    } finally {
+      delete o.quitListen;
+      delete o.quitReady;
+    }
   });
 });
 
