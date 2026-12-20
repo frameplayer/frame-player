@@ -11,7 +11,7 @@ bun install
 bun run dev        # http://localhost:4321
 bun run build      # → dist/
 bun run typecheck  # astro check
-bun run shaders    # rebuild the v2 sun for WebGPU and WebGL 2
+bun run shaders    # rebuild the v2 sun's shaders
 bun run og         # re-render public/og.png and the touch icon (needs Chrome)
 ```
 
@@ -478,33 +478,55 @@ one, and the start screen shows four **different** films.
 — the prompts, which slot wants what, and the finding about `--sref random`
 that decides whether the frames come back as photographs or as illustrations.
 
-## The sun on a phone
+## The sun as a film
 
-A phone (`PHONE` in [`src/phone.ts`](src/phone.ts); a tablet keeps the star)
-does not run the shaders below: building them held a phone's browser for
-seconds on a first visit. [`film.ts`](src/scripts/v2/film.ts) draws pictures of
-the same star into the same canvases, so the lens and the seek preview work as
-they do over the star.
+The live star below needs WebGPU and a GPU that keeps up with it. Everywhere
+else [`film.ts`](src/scripts/v2/film.ts) draws pictures of the same star into
+the same canvases, so the lens and the seek preview work as they do over the
+star. [`stage.ts`](src/scripts/v2/stage.ts) chooses (`sunIn`):
 
-- **The set-up demo and the footer** are one frame each
-  (`src/assets/sun/setup.avif`, `footer.avif`), placed by the star's own
-  framing: on a screen narrower than the frame its sides are cut. They are
+| Where | The hero | The set-up demo | The footer |
+|---|---|---|---|
+| A phone (`PHONE` in [`src/phone.ts`](src/phone.ts)), a tablet | film | film | picture |
+| No WebGPU, or it failed | film | film | picture |
+| The star leaves full resolution (step 3 or 4) in the hero | the star | film | picture |
+| The star is over its budget at the last step for five checks in a row | film | film | picture |
+| The processor draws the page ([`software.ts`](src/scripts/v2/software.ts)) | the still | picture | picture |
+
+A browser does not tell how fast its GPU is, only its maker and family, and an
+integrated one can share both with a fast card. So nothing is guessed from a
+name: the star's own frame times decide. `/v2?sun=film` shows the page as a
+browser without WebGPU gets it.
+
+- **The pictures** (`src/assets/sun/`) are `setup.avif` and `footer.avif` for an
+  upright place, `setup-wide.avif` and
+  `footer-wide.avif` for the rest: 43 to 106 KB. They are placed by the star's
+  own framing: on a screen narrower than the frame its sides are cut. They are
   drawn at the screen's full density and encoded finely enough to keep the
-  granules of the surface (AVIF quality 74 for the footer, 86 KB).
-- **The hero** is a frame (`v2-sun-phone`, the `phone` picture of its `<Frame>`)
-  and a film that starts on that frame (`film-av1.mp4` where the phone decodes
-  AV1 in hardware, else `film-h264.mp4`; about 160 KB each).
+  granules of the surface.
+- **The hero's film** starts on a frame the hero shows before it. On a phone that is
+  its own still (`v2-sun-phone`, the `phone` picture of its `<Frame>`) and
+  `film-av1.mp4` where AV1 is decoded in hardware, else `film-h264.mp4`: about
+  160 KB each. Elsewhere it is the star's still and `film-wide-*.mp4`, about
+  505 KB each, in as many pixels as the live star draws at most.
+- **The set-up demo's film** starts on the demo's picture, at half the star's
+  pace as the live one there: `setup-film-*.mp4` for an upright window (399 KB
+  in AV1, 439 in H.264), `setup-film-wide.mp4` for a wide one (1.8 MB). The
+  disc is so large there that a smaller file visibly loses the fine net of
+  its surface, which is the first thing an encoder drops.
+- **The footer has no film.** It is the largest of the three and the calmest,
+  and a film of a bearable size is softer than its picture.
 
 **The page never waits for the film.** The opening runs on the frame, and on a
 plain gradient if the frame itself is late. The film is asked for once the page
-has loaded and the hero is within half a screen, is fetched whole at low
+has loaded and its sun is within half a screen, is fetched whole at low
 priority, and fades in when it is ready and the opening is over. The frame
 stays if the film takes over ten seconds, the network is 2G, data saving or
 reduced motion is on, or the browser refuses to play a muted film (Low Power
 Mode).
 
-**The loop.** The star's motion repeats exactly every 4 seconds; the file is
-4.6 s long and its last 18 frames are its first 18 over again. Starting it
+**The loop.** The star's motion repeats exactly every 4 seconds (6 in all but
+a phone's hero); the file is 0.6 s longer and its last 18 frames are its first 18 over again. Starting it
 again would show as a tick, since an encoded film's first frame is crisper
 than its last: 5 times the usual change between neighbouring frames. Two
 copies therefore take turns, one fading in over the other on the same
@@ -514,9 +536,15 @@ movement, which brings it to 1.2.
 framing from second 25, with the eruptions off, no rotation, and every moving
 noise drawn as two copies one period apart, one handing over to the other.
 Rendered at 1920x1080, scaled to 768x432, 30 frames a second, one key frame:
-SVT-AV1 preset 2, crf 40, 10-bit, and x264 veryslow, crf 30. Both are tagged
+SVT-AV1 preset 2, crf 40, 10-bit, and x264 veryslow, crf 30. The wide film is
+rendered at 2560x1440 and scaled to 1280x720: preset 4, crf 42, and crf 31. The
+set-up demo's are in its own framing, half a turn round: the upright one at
+1080x1952, scaled to 540x976, preset 5, crf 42, and crf 32; the wide one at
+1280x720 unscaled, as scaling thins the net's lines, x264 crf 26 with
+`aq-mode=3:aq-strength=1.2:psy-rd=1.2,0.3:deadzone-inter=6:deadzone-intra=6`.
+Its pictures are their first frames, larger. All are tagged
 with the sRGB transfer, as with BT.709 Apple's decoder shows them lighter than
-the frame. The frames are the star's own still (second 25).
+the frame. The pictures are the star's own stills (second 25) at step 0.
 
 ## The star on the version 2 page
 
@@ -538,9 +566,7 @@ the same Slang source and checks that their entry points, bindings and
 uniform layouts agree. The mixed-precision variant uses `half` for the
 weights of simplex noise and some color products. Positions, time, field
 derivatives and ray integration retain full precision.
-The tool also compiles each entry point separately for `naga-wasm`,
-which writes GLSL ES 3.00 with combined samplers for WebGL 2. The generated
-modules in `src/scripts/v2/generated/` are ignored by Git.
+The generated modules in `src/scripts/v2/generated/` are ignored by Git.
 
 **Selecting a renderer.** [`star-mount.ts`](src/scripts/v2/star-mount.ts)
 checks for a secure context, an adapter with the required features, a device
@@ -562,24 +588,20 @@ of at most half the GPU budget, at full resolution within a sun's first
 90 frames, moves all of them to HDR; a still (reduced motion) does so at
 once. When any sun later has to step down to a reduced resolution (step 3 or
 4 below), all of them return to SDR until the page is loaded again.
-WebGL and browsers without extended output keep the SDR transform.
+Browsers without extended output keep the SDR transform.
 
 If WebGPU is unavailable, shader creation fails or the device is lost, the
-page loads the GLSL shaders for WebGL 2 with `EXT_color_buffer_float`.
-A canvas already bound to WebGPU is replaced so WebGL can get a fresh context.
-The lens and seek preview take their source from each frame. If WebGL 2 or
-float targets are unavailable, the simpler [sun](src/scripts/v2/sun.ts) can
-still run on WebGL 1 or 2. Without either API the page uses its CSS fallback.
+page shows the film and the pictures (above). A canvas already bound to WebGPU
+is replaced, so that they can be drawn into it. There was a WebGL 2 version of
+the star until December 2026: building its shaders held the page for up to half
+a second at a time, and it came a second or more after the WebGPU one.
 
 **Not holding the page.** On a first visit the shaders are built while the
 page is already being read, so nothing may wait for them in one go. WebGPU
-builds its pipelines asynchronously. WebGL 2 links in the background where
-`KHR_parallel_shader_compile` allows, and then gives each of the nine programs
-its first draw alone, one per frame, since the driver finishes a shader only
-there. The lens asks for its program's status only once it is built, and the
+builds its pipelines asynchronously. The lens asks for its program's status only once it is built, and the
 bar stays frosted until then. Where the browser renders on the processor
 (a fallback adapter, WARP, SwiftShader; [`software.ts`](src/scripts/v2/software.ts))
-neither the star nor the lens starts, and the stills stand in.
+neither the star, the film nor the lens starts, and the stills stand in.
 
 **Frame cost and quality.** Each canvas adapts independently. The animated
 footer starts at step 3 when GPU timing is available, while only the faint
@@ -597,35 +619,25 @@ three megapixels. The percentages below apply after that cap.
 | 4 | 72% | 32 | 6 |
 
 The CPU computes the axes and strength of the twelve active regions once
-per frame for both shader backends. The two samples nearest the tangent
+per frame. The two samples nearest the tangent
 point define the fine magnetic loops. The disc pass evaluates those at
 the full drawing-buffer resolution. The remaining samples contribute
 to the diffuse corona at a lower resolution. All layers update each frame.
 
-WebGPU measures a displayed frame with `timestamp-query` and WebGL 2 uses
-`EXT_disjoint_timer_query_webgl2` when available. Both read results
-asynchronously. The GPU budget is 10 ms per frame.
+A displayed frame is measured with `timestamp-query` where there is one, and
+read asynchronously. The GPU budget is 10 ms per frame.
 A median over budget across three samples lowers quality. A median under
 30% of the budget allows an increase, with a 15-second cooldown after a
 decrease. WebGPU keeps at most two frames in flight per canvas.
 
 [`sun-loop.ts`](src/scripts/v2/sun-loop.ts) also watches for repeated late
-frames, including on devices without timers and on the simpler sun. Slow
-frames only affect quality. The renderer changes only if an API or shader
-is unavailable or fails.
+frames, including on devices without timers. Five checks in a row over the
+budget at step 4 take the star away for the film or the picture.
 
 On the canvas, `data-level` shows the step and `data-probe` shows the last
-GPU median in milliseconds when available. `data-kind` identifies the shader
-(`star` or `plain`), and `data-backend` identifies the API (`webgpu`, `webgl2`
-or `webgl`). On WebGPU, `data-precision` identifies the loaded variant
+GPU median in milliseconds when available. `data-kind` says what is drawn
+(`star`, `film` or `picture`). On the star, `data-precision` identifies the loaded variant
 (`f16` or `f32`) and `data-range` shows the configured output (`hdr` or `sdr`).
-
-**Earlier WebGL 2 measurements.** In Chrome and Safari on an Apple M3 Max
-at 2×, frames drawn back to back took 2.5–3.2 ms in the hero at step 1
-(4.2–5.3 at step 0), 2.0–3.5 in the set-up demo and 3.4–4.6 in the footer.
-On a GeForce RTX 5080 under Edge (D3D11) the hero took 0.4–0.7 ms at step 1.
-The initial shader build took 30–50 ms on the Mac and about two seconds
-under D3D11. The hero's kindling waits for the first frame.
 
 Each place sets its star's speed and where it starts (`SunOptions` in
 `sun.ts`): `pace` is the star's clock against the wall's (two thirds in the

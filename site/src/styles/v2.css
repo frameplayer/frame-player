@@ -382,7 +382,7 @@
 /* Once the live sun covers it, the still stops following the light. */
 .v2-hero.is-live .v2-poster { transition: visibility 0s 0.8s; visibility: hidden; }
 
-/* Without WebGL: a still sun, drawn by the browser. */
+/* Not even a picture of the sun: one of gradients. */
 .gp-fallback { display: none; }
 .no-gl .gp-fallback {
   display: block;
@@ -1314,7 +1314,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .gp, .v2-escape-stage, .v2-dock-stage { -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto; }
 
 /* A window's edge against the page. An outline on the window itself is
-   painted under the film's composited layers (the WebGL sun, the lens), and
+   painted under the film's composited layers (the sun, the lens), and
    so are its rounded corners: the clip path rounds them for every layer, and
    the hairline is a layer of its own above them all. */
 .v2-window, .v2-glass-shot, #float .fl-stage { position: relative; outline: none; clip-path: inset(0 round 14px); }

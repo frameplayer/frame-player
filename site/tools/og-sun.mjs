@@ -8,8 +8,8 @@
 
   It needs the site's dev server, which is what turns the shader's TypeScript
   into something a browser runs, and a real GPU, which headless Chrome only
-  has with the flags below. It refuses the simpler sun.ts fallback: a card
-  drawn by it is the low-detail disc this script exists to replace.
+  has with the flags below. Without one there is no star
+  and it fails.
 
   Usage: bun run dev            (in another terminal)
          node tools/og-sun.mjs  [http://localhost:4321]
@@ -58,7 +58,7 @@ const kind = await page.evaluate(async ([cx, cy, r, turn, at, rot]) => {
   await new Promise((done) => {
     mountSun(canvas, {
       center: [(cx + m) / w, 1 - (cy + m) / h], radius: r / h,
-      detail: 1.8, spin: 0.012, halo: 0.42, turn, pace: 1,
+      spin: 0.012, halo: 0.42, turn, pace: 1,
       scale: 1, maxPixels: 4 * w * h,
       onUnavailable: () => { failed = true; done() },
       onReady: () => setTimeout(done, at * 1000),
@@ -66,7 +66,7 @@ const kind = await page.evaluate(async ([cx, cy, r, turn, at, rot]) => {
     setTimeout(done, 60_000)
   })
   const c = document.querySelector('canvas[data-kind]') ?? canvas
-  return failed ? 'none' : `${c.dataset.kind}/${c.dataset.backend}/${c.dataset.level} ${Math.round(performance.now() - t0)}ms`
+  return failed ? 'none' : `${c.dataset.kind}/${c.dataset.level} ${Math.round(performance.now() - t0)}ms`
 }, [cx, cy, r, turn, at, rot])
 if (!kind.startsWith('star/')) throw new Error(`the star was not drawn (${kind})`)
 await page.screenshot({ path: OUT, type: 'jpeg', quality: 92 })
