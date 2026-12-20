@@ -108,13 +108,12 @@ fn due(state: &State, today: i64, version: &str) -> Option<Report> {
     })
 }
 
-/// The state on disk. None when there is none yet; a file that cannot be read as one is an
-/// installation of unknown age that has reported today, so that damage never adds a count.
-fn load(path: &Path, today: i64) -> std::io::Result<Option<State>> {
+/// The state on disk. None when there is none yet, or when the file is not one: that is an
+/// installation of unknown age taken as having reported today (`report_to`), so that damage never
+/// adds a count.
+fn load(path: &Path) -> std::io::Result<Option<State>> {
     match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(
-            serde_json::from_slice(&bytes).unwrap_or(State { last: Some(today), ..State::default() }),
-        )),
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
@@ -192,8 +191,13 @@ static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn report_to(path: &Path, roads: &[String], today: i64, version: &str, fresh: bool) -> Result<Option<Report>, String> {
     let _one = ONE.lock().await;
-    let mut state = match load(path, today).map_err(|e| e.to_string())? {
+    let mut state = match load(path).map_err(|e| e.to_string())? {
         Some(state) => state,
+        // Kept as what it was read as, or tomorrow would find it damaged and reported again.
+        None if path.exists() => {
+            let state = State { last: Some(today), ..State::default() };
+            return save(path, &state).map(|()| None).map_err(|e| e.to_string());
+        }
         None => State { installed: fresh.then_some(today), ..State::default() },
     };
     let Some(report) = due(&state, today, version) else { return Ok(state.report) };
@@ -220,7 +224,7 @@ pub async fn seen(version: String, fresh: bool) -> Result<Option<Report>, String
 
 /// The last report as it was sent, for the settings. No request.
 pub async fn last() -> Result<Option<Report>, String> {
-    Ok(load(&path(), today()).ok().flatten().and_then(|s| s.report))
+    Ok(load(&path()).ok().flatten().and_then(|s| s.report))
 }
 
 #[cfg(test)]
@@ -338,11 +342,14 @@ mod tests {
         let (url, held) = server("429 Too Many Requests");
         assert!(!ask(&[url], SUNDAY + 3, false).unwrap().first);
         held.join().unwrap();
-        assert_eq!(load(&path, 0).unwrap().unwrap().last, Some(SUNDAY + 3));
-        // A damaged file adds no count.
+        assert_eq!(load(&path).unwrap().unwrap().last, Some(SUNDAY + 3));
+        // A damaged file adds no count that day, and the next day reports again.
         std::fs::write(&path, "{").unwrap();
         assert_eq!(ask(&[nowhere()], SUNDAY + 4, true), None);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{");
+        let (url, held) = server("204 No Content");
+        let after = ask(&[url], SUNDAY + 5, true).unwrap();
+        assert!(!after.first && after.age == "unknown");
+        held.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
