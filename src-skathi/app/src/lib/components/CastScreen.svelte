@@ -17,6 +17,7 @@
   import { seek } from '$lib/seek.svelte';
   import { mini } from '$lib/window-prefs.svelte';
   import CastIcon from './CastIcon.svelte';
+  import Glyph from './start/Glyph.svelte';
   import Parts from './Parts.svelte';
 
   interface Props {
@@ -47,14 +48,6 @@
   }
   const stop = (e: Event) => e.stopPropagation();
 </script>
-
-{#snippet hereIcon()}
-  <!-- A screen with an arrow coming down into it: the picture comes back here. -->
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <rect x="3.2" y="4.6" width="17.6" height="12.6" rx="3.2" fill="none" stroke="currentColor" stroke-width="2.1" />
-    <path d="M8.6 20.6h6.8M12 8.5v5.5m0 0-2.2-2.2M12 14l2.2-2.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-  </svg>
-{/snippet}
 
 <!-- The status card covers the video area, so without a handler of its own
      the gesture the player is built around — click to pause — simply stops
@@ -98,7 +91,7 @@
       onclick={endCast}
       ondblclick={stop}
     >
-      {@render hereIcon()}
+      <Glyph name="here" size={18} />
     </button>
   {:else}
     <!-- The window (F1, «Тихий центр»): one centred column between the bars. -->
@@ -119,7 +112,7 @@
         onclick={endCast}
         ondblclick={stop}
       >
-        {@render hereIcon()}
+        <Glyph name="here" />
         {t('cast.continue_here')}
       </button>
       {#if cast.volumeFixed}<span class="castscreen-note">{t('cast.volume_fixed')}</span>{/if}
@@ -229,12 +222,6 @@
     padding-left: 13px;
   }
 
-  button.castscreen-off svg {
-    flex: none;
-    width: 18px;
-    height: 18px;
-  }
-
   .castscreen-note {
     max-width: min(440px, calc(var(--win-w) * 0.8));
     color: var(--fg2);
@@ -266,7 +253,7 @@
       font-size: 13px;
     }
 
-    button.castscreen-off svg {
+    button.castscreen-off :global(.glyph) {
       width: 16px;
       height: 16px;
     }
@@ -416,11 +403,6 @@
   button.cs-mini-end:hover {
     background: rgba(48, 48, 58, 0.8);
     color: #fff;
-  }
-
-  button.cs-mini-end svg {
-    width: 16px;
-    height: 16px;
   }
 
   :global(.player.mini.idle-ui) button.cs-mini-end {

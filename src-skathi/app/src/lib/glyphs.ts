@@ -94,6 +94,14 @@ const DRAWINGS = {
   // From the start once more (the end screen).
   again: { line: 'M4.5 12.5a7.5 7.5 0 1 0 2.3-5.4L4.6 9.1M4.5 4.7v4.5h4.5' },
   dots: { fill: 'M3.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0zM10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0zM17.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0z' },
+  // A screen with an arrow coming down into it: the picture comes back from the television.
+  here: {
+    line: 'M6.4 4.6h11.2a3.2 3.2 0 0 1 3.2 3.2v6.2a3.2 3.2 0 0 1-3.2 3.2H6.4a3.2 3.2 0 0 1-3.2-3.2V7.8a3.2 3.2 0 0 1 3.2-3.2zM8.6 20.6h6.8M12 8.2v5.4M9.8 11.6l2.2 2.2 2.2-2.2',
+  },
+  // A television's own settings, in its row of the cast menu.
+  sliders: {
+    line: 'M4 8h8.4M17.6 8H20M4 16h4.4M13.6 16H20M12.4 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0zM8.4 16a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0z',
+  },
   // Filled when on (Glyph.svelte, `solid`).
   star: { line: 'M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1-5.4-3-5.4 3 1.1-6.1-4.5-4.3 6.1-.8z' },
   heart: { line: 'M12 20.3s-7.2-4.4-8.9-9.1C2 8 4 4.8 7.3 4.8c1.9 0 3.5 1 4.7 2.8 1.2-1.8 2.8-2.8 4.7-2.8 3.3 0 5.3 3.2 4.2 6.4-1.7 4.7-8.9 9.1-8.9 9.1z' },
