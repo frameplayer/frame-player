@@ -444,7 +444,10 @@ impl Host {
         // Not this place's frame: the connection broke, and mpv took it for the film's end.
         let astray = link && shot.as_ref().is_ok_and(|s| crate::preview_link::is_astray(pos, s.pts));
         let shot = if astray { Err("the link gave the frame of another place".to_string()) } else { shot };
-        preview.dump(&format!("hover-{pos:.3}.png"));
+        // A link's picture is written nowhere, for a diagnosis neither.
+        if !link {
+            preview.dump(&format!("hover-{pos:.3}.png"));
+        }
         {
             let mut s = self.state.lock().unwrap();
             if let Ok(shot) = &shot {
@@ -666,6 +669,7 @@ fn open(
             play: None,
             tune: decoder.is_none() && target.is_none(),
             carried: carried.clone(),
+            link: target.is_some(),
         };
         let preview = Preview::open_or(api.clone(), target.unwrap_or(path), settings, cancel)?;
         if preview.wait_loaded_or(OPEN_WITHIN, cancel).is_none() {

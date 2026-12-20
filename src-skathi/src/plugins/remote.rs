@@ -52,6 +52,10 @@ pub struct Film {
     pub headers: Vec<(String, String)>,
 }
 
+/// `Reading::failure` when the reading itself ended it.
+const OUT_OF_TIME: &str = "out of time";
+const OVER_BUDGET: &str = "over its budget";
+
 /// How much one reading may fetch, and until when.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Limits {
@@ -87,6 +91,12 @@ impl Reading {
         })
     }
 
+    /// Ended by its deadline or its budget, whichever read was the first to be refused for it. A reading that came
+    /// to its end with the budget spent to the last byte did not.
+    pub(crate) fn ran_out(&self) -> bool {
+        self.over() || self.failure.lock().unwrap_or_else(|e| e.into_inner()).as_deref().is_some_and(|why| why == OUT_OF_TIME || why == OVER_BUDGET)
+    }
+
     /// Past its deadline or its budget: FFmpeg's interrupt asks this.
     pub(crate) fn over(&self) -> bool {
         Instant::now() >= self.limits.deadline || self.spent.load(Ordering::Relaxed) > self.limits.bytes
@@ -109,23 +119,23 @@ impl Reading {
             return Err(why);
         }
         if self.over() {
-            return Err(self.fail(if Instant::now() >= self.limits.deadline { "out of time".into() } else { "over its budget".into() }));
+            return Err(self.fail(if Instant::now() >= self.limits.deadline { OUT_OF_TIME.into() } else { OVER_BUDGET.into() }));
         }
         // No request asks for more than the budget has left: a part, or the whole of a server without ranges.
         let budget = self.limits.bytes.saturating_sub(self.spent.load(Ordering::Relaxed));
         if budget == 0 {
-            return Err(self.fail("over its budget".into()));
+            return Err(self.fail(OVER_BUDGET.into()));
         }
         let len = if len == 0 { 0 } else { len.min(budget) };
         let whole = WHOLE_LIMIT.min(usize::try_from(budget).unwrap_or(usize::MAX));
         let left = self.limits.deadline.saturating_duration_since(Instant::now());
         let fetch = gate::fetch_part(&self.grants, &self.plugin, gate::Given { film: &self.film, headers: &self.headers }, address, (from, len), whole, self.jar);
         let part = crate::net_runtime::block_on(async { tokio::time::timeout(left, fetch).await })
-            .map_err(|_| self.fail("out of time".into()))?
+            .map_err(|_| self.fail(OUT_OF_TIME.into()))?
             .map_err(|e| self.fail(e))?;
         let spent = self.spent.fetch_add(part.bytes.len() as u64, Ordering::Relaxed) + part.bytes.len() as u64;
         if spent > self.limits.bytes {
-            return Err(self.fail("over its budget".into()));
+            return Err(self.fail(OVER_BUDGET.into()));
         }
         Ok(part)
     }
@@ -541,6 +551,17 @@ mod tests {
         // And once allowed there, it goes.
         let (both, _) = self::reading(&[&origin, &elsewhere], u64::MAX);
         assert!(Reader::open(both, &format!("{origin}/away")).is_ok());
+    }
+
+    #[test]
+    fn a_reading_refused_for_its_budget_ran_out_and_one_that_ended_on_it_did_not() {
+        let (origin, _) = server(vec![7; CHUNK as usize * 2], |_| None);
+        let (reading, _) = reading(&[&origin], CHUNK);
+        let mut r = Reader::open(reading.clone(), &format!("{origin}/film")).unwrap();
+        assert!(!reading.ran_out(), "spent to the last byte, and nothing refused");
+        r.seek(CHUNK).unwrap();
+        assert!(r.read(&mut [0; 16]).is_err());
+        assert!(reading.ran_out());
     }
 
     /// A playlist of one segment at `segment`, served at `/list.m3u8` by a server of its own.

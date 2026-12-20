@@ -253,6 +253,8 @@ pub struct Settings {
     pub tune: bool,
     /// A link's options, carried from playback (preview_link.rs); empty for a file.
     pub carried: Vec<Arc<Carried>>,
+    /// A link: a frame of another place (`preview_link::is_astray`) is answered, and shown to nobody.
+    pub link: bool,
 }
 
 /// One of playback's options, read as a node and set on the core as it is: a link's headers, cookies,
@@ -1230,7 +1232,8 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
                                 // The answer's picture to whoever shows it, before the answer itself.
                                 let texture = shared.textures.lock().unwrap().get(r.slot).cloned();
                                 let gpu = shared.gpu.lock().unwrap().clone();
-                                if let (Some(f), Some(texture), Some(gpu)) = (shared.on_frame.lock().unwrap().as_mut(), texture, gpu) {
+                                let astray = settings.link && crate::preview_link::is_astray(shot.pos, shot.pts);
+                                if let (Some(f), Some(texture), Some(gpu)) = (shared.on_frame.lock().unwrap().as_mut().filter(|_| !astray), texture, gpu) {
                                     f(&Frame { texture: &texture, gpu: &gpu, size: r.size, hdr: r.hdr });
                                 }
                                 answered = Some((shot.pos, now));
@@ -1487,6 +1490,7 @@ pub fn selftest(dll: &str, args: &[String]) -> i32 {
             play: None,
             tune: false,
             carried: Vec::new(),
+            link: false,
         };
         // Playback's stand-in: plays the file at 3840x2160, hardware decoding as the player asks for it.
         let stand_in = if playback {

@@ -820,6 +820,8 @@ struct ThumbInner {
     /// then revokes saving this storyboard (`commit_cache_write`).
     epoch: u64,
     dirty: bool,
+    /// Which opening of a link the cells are of (`link_grid`); 0 for a file.
+    link: u64,
 }
 
 impl Default for ThumbInner {
@@ -834,6 +836,7 @@ impl Default for ThumbInner {
             cache_file: None,
             epoch: 0,
             dirty: false,
+            link: 0,
         }
     }
 }
@@ -2100,6 +2103,7 @@ fn ensure_path(inner: &mut ThumbInner, path: &str) {
         inner.pq.clear();
         inner.cache_file = None;
         inner.dirty = false;
+        inner.link = 0;
     }
 }
 
@@ -2314,11 +2318,11 @@ pub fn thumb_stop() {
     state().generation.fetch_add(1, Ordering::SeqCst);
 }
 
-/// The grid a link's cells go into (stream_cells.rs), made for this link if it is another file's: its step, and
-/// the cells it has.
+/// The grid a link's cells go into (stream_cells.rs), made anew for another file and for another opening of the
+/// same address, which may hold another film by then: its step, and the cells it has.
 /// Nothing of it is saved. `None` while the service is busy with a frame: asked on the page's thread, which
 /// does not wait for a decoder.
-pub(crate) fn link_grid(path: &str, duration: f64) -> Option<(f64, Vec<u32>)> {
+pub(crate) fn link_grid(path: &str, duration: f64, opening: u64) -> Option<(f64, Vec<u32>)> {
     let arc = &state().inner;
     let mut inner = match arc.try_lock() {
         Ok(inner) => inner,
@@ -2326,9 +2330,12 @@ pub(crate) fn link_grid(path: &str, duration: f64) -> Option<(f64, Vec<u32>)> {
         Err(std::sync::TryLockError::WouldBlock) => return None,
     };
     let interval = interval_for(duration);
-    if inner.path != path {
+    if inner.path != path || inner.link != opening {
         state().generation.fetch_add(1, Ordering::SeqCst);
+        ensure_path(&mut inner, "");
         ensure_path(&mut inner, path);
+        hdr_forget(path);
+        inner.link = opening;
     }
     if (inner.interval - interval).abs() > 1e-9 {
         inner.thumbs.clear();
@@ -2339,10 +2346,19 @@ pub(crate) fn link_grid(path: &str, duration: f64) -> Option<(f64, Vec<u32>)> {
     Some((interval, inner.thumbs.keys().copied().collect()))
 }
 
-/// `link_grid`'s grid as it is, with how many cells it is to have: `None` once it is another file's.
-pub(crate) fn link_cells(path: &str) -> Option<(f64, u32, Vec<u32>)> {
+/// The cells of that opening go, if they are still the ones here. Waits for a frame being decoded.
+pub(crate) fn link_forget(opening: u64) {
+    let mut inner = lock(&state().inner);
+    if inner.link == opening && opening != 0 {
+        hdr_forget(&inner.path);
+        ensure_path(&mut inner, "");
+    }
+}
+
+/// `link_grid`'s grid as it is, with how many cells it is to have: `None` once it is another opening's.
+pub(crate) fn link_cells(opening: u64) -> Option<(f64, u32, Vec<u32>)> {
     let inner = lock(&state().inner);
-    (inner.path == path && inner.duration > 0.0)
+    (inner.link == opening && inner.duration > 0.0)
         .then(|| (inner.interval, bucket_count(inner.duration, inner.interval) as u32, inner.thumbs.keys().copied().collect()))
 }
 
@@ -2375,7 +2391,8 @@ impl Stretch {
         // Read once to its end, which also builds the index a seek needs: a file written to a socket has none.
         let mut last = None::<f64>;
         for read in ictx.packets() {
-            let Ok((stream, packet)) = read else { break };
+            // Not the end: a stretch cut short would be placed by the wrong packet.
+            let (stream, packet) = read.map_err(|e| format!("the stretch broke off: {e}"))?;
             if let (true, Some((_, unit)), Some(pts)) = (by_byte && packet.is_key(), picture.filter(|(i, _)| *i == stream.index()), packet.pts()) {
                 let byte = packet.position();
                 if byte >= 0 {
@@ -2401,18 +2418,18 @@ impl Stretch {
         self.base
     }
 
-    /// The cell of the film's time `target`, filed for `path`; `false` when the grid is another file's now.
-    pub(crate) fn file(&mut self, path: &str, bucket: u32, interval: f64) -> Result<bool, String> {
+    /// The cell `bucket`, filed for that opening of a link; `false` when the grid is another's now.
+    pub(crate) fn file(&mut self, opening: u64, bucket: u32, interval: f64) -> Result<bool, String> {
         let target = bucket as f64 * interval;
         // A session counts from its picture's first frame, the stretch from its first packet of any stream.
         let at = (target - self.base - self.session.start_offset).max(0.0);
         let (pts, jpeg) = self.session.frame_at(at, interval)?;
         let pq = self.session.pq.take();
         let mut inner = lock(&state().inner);
-        if inner.path != path || (inner.interval - interval).abs() > 1e-9 {
+        if inner.link != opening || (inner.interval - interval).abs() > 1e-9 {
             return Ok(false);
         }
-        hdr_source(path, self.session.hdr.is_some());
+        hdr_source(&inner.path, self.session.hdr.is_some());
         if let Some(pq) = pq {
             inner.pq.insert(bucket, pq);
         }
@@ -3265,6 +3282,12 @@ fn hdr_source(path: &str, hdr: bool) {
     *HDR_SOURCE.lock().unwrap_or_else(|p| p.into_inner()) = Some((path.to_string(), hdr));
 }
 
+/// What `path` was is no longer known: another film may be at the same address.
+fn hdr_forget(path: &str) {
+    let mut source = HDR_SOURCE.lock().unwrap_or_else(|p| p.into_inner());
+    source.take_if(|(p, _)| p == path);
+}
+
 /// Whether `path`'s storyboard has PQ cells (it is an HDR file): the page then shows its cells on the
 /// preview layer, where the host shows HDR. `false` while that is not known yet.
 pub fn has_pq_cells(path: &str) -> bool {
@@ -3296,8 +3319,11 @@ pub fn thumb_get_pq(path: &str, pos: f64, exact: bool) -> Result<(f64, Vec<u8>),
 }
 
 /// `FPUI_PREVIEW_DUMP=<dir>`: a PQ picture the layer was given, as its JPEG there (the preview core's
-/// frames go there as PNGs, preview.rs `dump`), to set the two side by side.
-pub fn dump_pq_cell(jpeg: &[u8], name: &str) {
+/// frames go there as PNGs, preview.rs `dump`), to set the two side by side. Never a link's.
+pub fn dump_pq_cell(path: &str, jpeg: &[u8], name: &str) {
+    if crate::preview_link::is_link(path) {
+        return;
+    }
     if let Some(dir) = std::env::var_os("FPUI_PREVIEW_DUMP") {
         let _ = std::fs::write(Path::new(&dir).join(name), jpeg);
     }

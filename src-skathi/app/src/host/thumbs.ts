@@ -110,12 +110,19 @@ export function thumbStop(): Promise<void> {
 /**
  * The storyboard of a link so far: its step in seconds and the numbers of the cells there are, made of what
  * playback has loaded and nothing else. Asking is what has the host make the next ones, behind the answer.
- * Null while the host cannot say (its decoder is busy), and for a file that is not a link.
+ * `more` is false once there is nothing left to make of what is loaded now. Null while the host cannot say (its
+ * decoder is busy), and for a file that is not a link. `opening` tells one opening of an address from the next.
  */
-export function streamCells(arg: { path: string; duration: number }): { step: number; cells: number[] } | null {
+export function streamCells(arg: { path: string; duration: number; opening: number }): { step: number; more: boolean; cells: number[] } | null {
   count('thumbs.streamCells');
-  const [step, ...cells] = mpv.streamCells(String(arg.path ?? ''), Number(arg.duration) || 0);
-  return step > 0 ? { step, cells } : null;
+  const [step, more, ...cells] = mpv.streamCells(String(arg.path ?? ''), Number(arg.duration) || 0, arg.opening);
+  return step > 0 ? { step, more: more > 0, cells } : null;
+}
+
+/** That opening of a link is over: the host lets its cells go. */
+export function streamCellsEnd(opening: number): void {
+  count('thumbs.streamCellsEnd');
+  mpv.streamCellsEnd(opening);
 }
 
 /** One preview: `[f64 key, little endian][JPEG]`, the key being the time of the frame that was decoded. */

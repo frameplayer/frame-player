@@ -69,6 +69,8 @@ pub struct Settings {
     pub tune: bool,
     /// A link's options, carried from playback (preview_link.rs); empty for a file.
     pub carried: Vec<Arc<Carried>>,
+    /// A link: a frame of another place (`preview_link::is_astray`) is answered, and shown to nobody.
+    pub link: bool,
 }
 
 /// One of playback's options, read as a node and set on the core as it is: a link's headers, cookies,
@@ -1064,7 +1066,8 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
                                     flight = held;
                                     continue;
                                 }
-                                if let Some(f) = shared.on_frame.lock().unwrap().as_mut() {
+                                let astray = settings.link && crate::preview_link::is_astray(shot.pos, shot.pts);
+                                if let Some(f) = shared.on_frame.lock().unwrap().as_mut().filter(|_| !astray) {
                                     f(&Frame { surface: r.surface as *mut c_void, size: r.size, hdr: r.hdr });
                                 }
                                 drop(surfaces);
@@ -1281,7 +1284,7 @@ pub fn selftest(lib_dir: &str, args: &[String]) -> i32 {
             None
         };
         let m0 = probe::memory();
-        let base = Settings { hwdec: "auto-safe".into(), render: Vec::new(), width, hdr: false, env: env.clone(), play: None, tune: false, carried: Vec::new() };
+        let base = Settings { hwdec: "auto-safe".into(), render: Vec::new(), width, hdr: false, env: env.clone(), play: None, tune: false, carried: Vec::new(), link: false };
         // Playback's stand-in: plays the file at 3840x2160, hardware decoding as the player asks for it.
         let stand_in = if playback {
             match Preview::open(api.clone(), &path, Settings { play: Some((3840, 2160)), ..base.clone() }) {

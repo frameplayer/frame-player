@@ -68,7 +68,7 @@ pub mod upscalers;
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -3915,13 +3915,31 @@ pub struct Core {
     pub display: Arc<Mutex<Option<skathi::SurfaceDisplay>>>,
     pub stats: Arc<Stats>,
     live: Mutex<Option<Live>>,
+    /// Held for reading over a worker's call of mpv (`lend`), for writing before the handle goes.
+    lent: RwLock<()>,
     /// The second core, for the frame under a resting cursor (preview_host.rs).
     preview: preview_host::Host,
 }
 
+/// Waits for the calls still made with the handle (`Core::lend`), before it goes. `quit` ends the one that waits
+/// for the network, which mpv would otherwise finish first.
+fn wait_for_lent(lent: &RwLock<()>, api: &Api, mpv: Raw) {
+    if matches!(lent.try_write(), Err(std::sync::TryLockError::WouldBlock)) {
+        let quit = [c"quit".as_ptr(), std::ptr::null()];
+        unsafe { (api.command_async)(mpv.0, 0, quit.as_ptr()) };
+        drop(lent.write());
+    }
+}
+
 impl Core {
     pub fn new(dll: String, mute: bool, route: Route) -> Self {
-        Self { dll, mute, route, ui: OnceLock::new(), surface: OnceLock::new(), overlay: OnceLock::new(), window: std::sync::atomic::AtomicIsize::new(0), sk_visual: Arc::default(), display: Arc::default(), stats: Arc::new(Stats::default()), live: Mutex::new(None), preview: preview_host::Host::default() }
+        Self { dll, mute, route, ui: OnceLock::new(), surface: OnceLock::new(), overlay: OnceLock::new(), window: std::sync::atomic::AtomicIsize::new(0), sk_visual: Arc::default(), display: Arc::default(), stats: Arc::new(Stats::default()), live: Mutex::new(None), lent: RwLock::new(()), preview: preview_host::Host::default() }
+    }
+
+    /// A worker of ours that calls mpv for long (stream_cells.rs) holds this over each call: the handle it was
+    /// given is not destroyed under it. A call made after `live` was emptied finds no handle.
+    pub fn lend(&self) -> std::sync::RwLockReadGuard<'_, ()> {
+        self.lent.read().unwrap_or_else(|p| p.into_inner())
     }
 
     fn handle(&self) -> Result<(Arc<Api>, Raw), String> {
@@ -4455,6 +4473,7 @@ impl Core {
         for t in live.threads.drain(..) {
             let _ = t.join();
         }
+        wait_for_lent(&self.lent, &live.api, live.handle);
         unsafe { (live.api.terminate_destroy)(live.handle.0) };
         crate::logs::mpv_log_closed();
     }

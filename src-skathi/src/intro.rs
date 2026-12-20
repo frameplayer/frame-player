@@ -37,7 +37,7 @@
 //! as its storyboard does, and the store goes with the thumbnail cache: cleared
 //! with it, forgotten per file and per excluded folder with it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use ffmpeg::format::sample::Type as SampleType;
@@ -245,6 +245,7 @@ pub(crate) fn forget_references(prefix: &str) {
     if let Ok(mut cache) = cache().lock() {
         cache.retain(|key, _| !key.0.starts_with(prefix));
     }
+    too_heavy().retain(|(reference, _), _| !reference.starts_with(prefix));
     disk::forget_where(|source| source.starts_with(prefix));
 }
 
@@ -362,35 +363,55 @@ fn kept_or_made(stamp: disk::Stamp, private: bool, epoch: u64, part: Part, since
     Ok(Some(made))
 }
 
-/// The windows of plugins' films that did not fit the budget or the deadline in this run (`fingerprint_film`), by
-/// a hash: no film is named here.
-static TOO_HEAVY: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+/// The windows of plugins' films that did not fit the budget or the deadline (`fingerprint_film`), by the film's
+/// reference, and until when they are left alone. In memory only.
+static TOO_HEAVY: Mutex<BTreeMap<(String, u8), std::time::Instant>> = Mutex::new(BTreeMap::new());
+
+/// How long a film that did not fit is not read again: half a season may be watched meanwhile, and a server that
+/// was slow, or a film put up anew in its place, is tried again in the same evening.
+const TIRED_FOR: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+fn too_heavy() -> std::sync::MutexGuard<'static, BTreeMap<(String, u8), std::time::Instant>> {
+    TOO_HEAVY.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// A plugin's film: kept under its reference (`plugin://…`, never its address) with what its server says tells
 /// this content from another (the length, `ETag` or `Last-Modified`), and read only in the window `part` needs,
 /// within `FILM_BUDGET_BYTES` and `FILM_DEADLINE`. One film is read at a time, whoever asks.
+///
+/// A film heavier than the budget, or a server slower than the deadline, is read in vain: half a gigabyte of it
+/// beside the playback it competes with, and the search asks again with each neighbour. So it is left alone for
+/// `TIRED_FOR`, before anything is asked of its server.
 fn fingerprint_film(film: &crate::plugins::remote::Film, config: &Configuration, epoch: u64, part: Part) -> Result<Option<Arc<Fingerprint>>, String> {
     use crate::plugins::{gate, remote};
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let tired = (film.reference.clone(), part as u8);
+    if too_heavy().get(&tired).is_some_and(|until| std::time::Instant::now() < *until) {
+        return Ok(None);
+    }
     let since = retired().lock().unwrap_or_else(|e| e.into_inner()).count;
     let store = crate::plugins::Store::of_app();
     let limits = remote::Limits { bytes: FILM_BUDGET_BYTES, deadline: std::time::Instant::now() + FILM_DEADLINE };
     let reading = remote::Reading::new(gate::film_grants(&store, &film.plugin), gate::OWN_JAR, film, limits);
-    let (mut input, reader) = remote::open(film, reading.clone())?;
+    let made = read_film(film, &reading, config, epoch, part, since);
+    // However it ended: at the first answer, while FFmpeg probed it, or in the middle of the sound.
+    if made.as_ref().map_or(true, Option::is_none) && reading.ran_out() {
+        // Not for a plugin removed meanwhile: installed again, it starts afresh (`forget_references`).
+        let retired = retired().lock().unwrap_or_else(|e| e.into_inner());
+        if !retired.covers(since, &film.reference) {
+            too_heavy().insert(tired, std::time::Instant::now() + TIRED_FOR);
+        }
+    }
+    made
+}
+
+fn read_film(film: &crate::plugins::remote::Film, reading: &Arc<crate::plugins::remote::Reading>, config: &Configuration, epoch: u64, part: Part, since: u64) -> Result<Option<Arc<Fingerprint>>, String> {
+    let (mut input, reader) = crate::plugins::remote::open(film, reading.clone())?;
     let stamp = disk::Stamp::of_film(&film.reference, reader.ranged.then_some(reader.total).flatten(), &reader.stamp);
     let private = crate::thumbs::is_private(&film.reference);
-    // A film heavier than the budget (or a server slower than the deadline) is read in vain, half a gigabyte of
-    // it beside the playback it competes with, and the search asks again with each neighbour: once a run is enough.
-    let tired = disk::name_for(&film.reference, part);
-    if TOO_HEAVY.lock().unwrap_or_else(|e| e.into_inner()).contains(&tired) {
-        return Ok(None);
-    }
     let made = kept_or_made(stamp, private, epoch, part, Some(since), || {
         let made = decode_input(input.get(), config, part, &|| reading.over(), true)?;
-        if reading.over() {
-            TOO_HEAVY.lock().unwrap_or_else(|e| e.into_inner()).insert(tired.clone());
-        }
         // A reading that failed or ran out is part of a window: not a fingerprint of it.
         let failed = reading.failure.lock().map(|f| f.is_some()).unwrap_or(true);
         Ok(made.filter(|_| !failed && !reading.over()))

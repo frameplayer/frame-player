@@ -356,14 +356,15 @@
     const measure = () => {
       const r = el.getBoundingClientRect();
       const edge = 2;
-      thumbs.liveBox = {
+      const b = {
         x: r.left + edge,
         y: r.top + edge,
         w: Math.max(0, r.width - 2 * edge),
         h: Math.max(0, r.height - 2 * edge),
         r: Math.max(0, Math.min(10, seek.frameW / 18) - edge),
       };
-      const b = thumbs.liveBox;
+      // Written, never read back here: read, it would run this effect again for what it wrote itself.
+      thumbs.liveBox = b;
       // Not while a held bar folds the frame away: the plate closes over it.
       if (place !== 'near' || frameAway || !plateEl || b.w <= 0 || b.h <= 0) {
         plateCut = '';

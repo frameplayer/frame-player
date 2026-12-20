@@ -16,7 +16,7 @@
 
 use std::collections::HashSet;
 use std::io::Read;
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -50,8 +50,13 @@ const CONTAINERS: [&str; 2] = ["mkv", "ts"];
 
 #[derive(Default)]
 struct Fill {
-    path: String,
+    /// Which opening of a link this is, as the page counts them: the same address opened again may be another
+    /// film, and a link that failed may have come back. 0 for none.
+    opening: u64,
+    /// A pass runs, of this opening or still of the last one.
     busy: bool,
+    /// The last pass found nothing to make in what is loaded.
+    done: bool,
     failures: u32,
     /// The container this file's stretches go into (`CONTAINERS`).
     container: usize,
@@ -71,31 +76,31 @@ fn log(line: &str) {
     }
 }
 
-/// The cells there are of the link `path`, as `[step, cell, ...]`, and a pass over what playback has loaded
-/// since started behind the answer, when none is running. Empty while the storyboard's decoder is busy, and
-/// for anything but a link.
-pub fn fill(core: &Arc<Core>, path: &str, duration: f64) -> Vec<f64> {
-    if !preview_link::is_link(path) || !duration.is_finite() || duration <= 0.0 {
+/// The cells there are of the link `path`, as `[step, more, cell, ...]`, and a pass over what playback has loaded
+/// since started behind the answer, when none is running. `more` is 1 while there may be cells to come of what
+/// is loaded now. Empty while the storyboard's decoder is busy, and for anything but a link.
+pub fn fill(core: &Arc<Core>, path: &str, duration: f64, opening: u64) -> Vec<f64> {
+    if opening == 0 || !preview_link::is_link(path) || !duration.is_finite() || duration <= 0.0 {
         return Vec::new();
     }
-    let Some((step, have)) = thumbs::link_grid(path, duration) else { return Vec::new() };
-    let start = {
+    let Some((step, have)) = thumbs::link_grid(path, duration, opening) else { return Vec::new() };
+    let (start, more) = {
         let mut state = state();
         let fill = state.get_or_insert_with(Fill::default);
-        if fill.path != path {
+        if fill.opening != opening {
             // A pass over the last link ends by itself at its next stretch; this one starts after it.
-            let busy = fill.busy;
-            *fill = Fill { path: path.to_string(), busy, ..Fill::default() };
+            *fill = Fill { opening, busy: fill.busy, ..Fill::default() };
         }
-        let start = !fill.busy && fill.failures < GIVE_UP;
+        let able = fill.failures < GIVE_UP;
+        let start = !fill.busy && able;
         fill.busy |= start;
-        start
+        (start, able && !fill.done)
     };
     if start {
         let (core, path) = (core.clone(), path.to_string());
         let spawned = std::thread::Builder::new().name("stream-cells".into()).spawn(move || {
             thumbs::background_qos();
-            pass(&core, &path, duration);
+            pass(&core, &path, duration, opening);
             if let Some(fill) = state().as_mut() {
                 fill.busy = false;
             }
@@ -106,28 +111,45 @@ pub fn fill(core: &Arc<Core>, path: &str, duration: f64) -> Vec<f64> {
             }
         }
     }
-    let mut out = vec![step];
+    let mut out = vec![step, f64::from(u8::from(more))];
     out.extend(have.into_iter().map(f64::from));
     out
 }
 
+/// That opening of a link is over: its cells go, and the pass over it ends at its next stretch. Answers at once;
+/// the decoder may be busy with one of them, so it is waited for on a thread of its own.
+pub fn end(opening: u64) {
+    if let Some(fill) = state().as_mut().filter(|f| f.opening == opening) {
+        *fill = Fill { busy: fill.busy, ..Fill::default() };
+    }
+    let _ = std::thread::Builder::new().name("stream-cells-end".into()).spawn(move || thumbs::link_forget(opening));
+}
+
+/// Whether there is nothing to make in what is loaded: what the page stops asking by.
+fn settle(opening: u64, done: bool) {
+    if let Some(fill) = state().as_mut().filter(|f| f.opening == opening) {
+        fill.done = done;
+    }
+}
+
 /// Stretch after stretch, from the playhead to the end of what is loaded, while there are cells to make.
-fn pass(core: &Core, path: &str, duration: f64) {
+fn pass(core: &Core, path: &str, duration: f64, opening: u64) {
     loop {
-        let Some((step, count, have)) = thumbs::link_cells(path) else { return };
-        let Some((from, to)) = loaded(core, path) else { return };
+        let Some((step, count, have)) = thumbs::link_cells(opening) else { return };
+        let Some((from, to)) = loaded(core, path) else { return settle(opening, true) };
         let (skip, container) = {
             let state = state();
-            let Some(fill) = state.as_ref().filter(|f| f.path == path && f.failures < GIVE_UP) else { return };
+            let Some(fill) = state.as_ref().filter(|f| f.opening == opening && f.failures < GIVE_UP) else { return };
             (have.iter().chain(fill.tried.iter()).copied().collect::<HashSet<u32>>(), fill.container)
         };
-        let Some((start, end, cells)) = next_stretch(from, to, step, count, &skip, stretch_length(core, duration)) else { return };
+        let Some((start, end, cells)) = next_stretch(from, to, step, count, &skip, stretch_length(core, duration)) else { return settle(opening, true) };
+        settle(opening, false);
         let began = Instant::now();
-        let made = take(core, path, (start, end), &cells, step, CONTAINERS[container]);
+        let made = take(core, (path, opening), (start, end), &cells, step, CONTAINERS[container]);
         let spent = began.elapsed();
         {
             let mut state = state();
-            let Some(fill) = state.as_mut().filter(|f| f.path == path) else { return };
+            let Some(fill) = state.as_mut().filter(|f| f.opening == opening) else { return };
             match &made {
                 Ok(None) => return,
                 Ok(Some(made)) => {
@@ -179,11 +201,13 @@ fn next_stretch(from: f64, to: f64, step: f64, count: u32, skip: &HashSet<u32>, 
 }
 
 fn number(core: &Core, name: &str) -> Option<f64> {
+    let _lent = core.lend();
     core.get_property(name, "double").ok()?.as_f64().filter(|v| v.is_finite())
 }
 
 /// Whether playback is still at `path`.
 fn playing(core: &Core, path: &str) -> bool {
+    let _lent = core.lend();
     core.get_property("path", "string").is_ok_and(|p| p.as_str() == Some(path))
 }
 
@@ -201,7 +225,7 @@ fn loaded(core: &Core, path: &str) -> Option<(f64, f64)> {
 }
 
 /// The cells of one stretch: which of them were made, or `None` when playback has gone to another file.
-fn take(core: &Core, path: &str, (start, end): (f64, f64), cells: &[u32], step: f64, container: &str) -> Result<Option<Vec<u32>>, String> {
+fn take(core: &Core, (path, opening): (&str, u64), (start, end): (f64, f64), cells: &[u32], step: f64, container: &str) -> Result<Option<Vec<u32>>, String> {
     let bytes = dump(core, start, end, container)?;
     // The file may have changed while mpv wrote: what it wrote is then the next one's.
     if !playing(core, path) {
@@ -215,7 +239,7 @@ fn take(core: &Core, path: &str, (start, end): (f64, f64), cells: &[u32], step: 
     }
     let mut made = Vec::new();
     for cell in cells {
-        match stretch.file(path, *cell, step) {
+        match stretch.file(opening, *cell, step) {
             Ok(true) => made.push(*cell),
             Ok(false) => return Ok(None),
             Err(e) => log(&format!("cell {cell}: {e}")),
@@ -238,28 +262,44 @@ fn dump(core: &Core, start: f64, end: f64, container: &str) -> Result<Vec<u8>, S
         .map_err(|e| format!("reader: {e}"))?;
     // `no-osd`: the command otherwise says on the picture that it has begun and ended.
     let args: Vec<Value> = vec![json!("dump-cache"), json!(format!("{start:.3}")), json!(format!("{end:.3}")), json!(format!("tcp://127.0.0.1:{port}/stretch.{container}"))];
-    let asked = core.command("no-osd", &args);
+    let asked = {
+        let _lent = core.lend();
+        core.command("no-osd", &args)
+    };
     over.store(true, Ordering::SeqCst);
     let bytes = reader.join().map_err(|_| "the reader of the stretch panicked".to_string())?;
     asked?;
     bytes
 }
 
-/// Everything the one connection sends. Read to its end even past `MOST_BYTES`: mpv's demuxer waits for us.
-fn receive(listener: &TcpListener, over: &AtomicBool) -> Result<Vec<u8>, String> {
-    let mut stream = loop {
+/// The next connection, or `None` when the command has ended and nobody else came.
+fn next_connection(listener: &TcpListener, over: &AtomicBool) -> Result<Option<TcpStream>, String> {
+    loop {
+        // Asked before the look, so a connection made while the command ran is seen after it has ended.
+        let ended = over.load(Ordering::SeqCst);
         match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                // The command has ended and nobody came: it wrote nothing.
-                if over.load(Ordering::SeqCst) {
-                    return Err("mpv wrote nothing".into());
-                }
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            Ok((stream, _)) => return Ok(Some(stream)),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && ended => return Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(1)),
             Err(e) => return Err(format!("accept: {e}")),
         }
-    };
+    }
+}
+
+/// What mpv writes. **Only of the one connection there was**: any program of this machine may connect to the
+/// port, and bytes of its would be decoded as the film. mpv's command succeeds only over a connection of its
+/// own, so a single one is mpv's, and with a second nothing is taken.
+fn receive(listener: &TcpListener, over: &AtomicBool) -> Result<Vec<u8>, String> {
+    let stream = next_connection(listener, over)?.ok_or("mpv wrote nothing")?;
+    let bytes = read_all(stream)?;
+    if next_connection(listener, over)?.is_some() {
+        return Err("somebody else connected".into());
+    }
+    Ok(bytes)
+}
+
+/// Everything the connection sends. Read to its end even past `MOST_BYTES`: mpv's demuxer waits for us.
+fn read_all(mut stream: TcpStream) -> Result<Vec<u8>, String> {
     // Windows hands the listener's mode on to what it accepts.
     stream.set_nonblocking(false).map_err(|e| format!("read: {e}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).map_err(|e| format!("read: {e}"))?;
@@ -330,11 +370,29 @@ mod tests {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         listener.set_nonblocking(true).unwrap();
         let at = listener.local_addr().unwrap();
+        let over = Arc::new(AtomicBool::new(false));
+        let ended = over.clone();
         let writer = std::thread::spawn(move || {
-            let mut s = std::net::TcpStream::connect(at).unwrap();
+            let mut s = TcpStream::connect(at).unwrap();
             s.write_all(&vec![7u8; 700_000]).unwrap();
+            drop(s);
+            ended.store(true, Ordering::SeqCst);
         });
-        assert_eq!(receive(&listener, &AtomicBool::new(false)).unwrap().len(), 700_000);
+        assert_eq!(receive(&listener, &over).unwrap().len(), 700_000);
         writer.join().unwrap();
+    }
+
+    #[test]
+    fn nothing_is_taken_when_somebody_else_connected_too() {
+        use std::io::Write;
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let at = listener.local_addr().unwrap();
+        let mut other = TcpStream::connect(at).unwrap();
+        other.write_all(b"not the film").unwrap();
+        drop(other);
+        let mpv = TcpStream::connect(at).unwrap();
+        assert!(receive(&listener, &AtomicBool::new(true)).is_err());
+        drop(mpv);
     }
 }

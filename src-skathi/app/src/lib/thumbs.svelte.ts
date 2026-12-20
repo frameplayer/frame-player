@@ -12,7 +12,7 @@
  * `scheduleDragSettle()` makes with the video itself.
  */
 
-import { hasPreviewCore, previewAsked, previewFrame, streamCells, thumbGet, thumbLayered, thumbShow, thumbStart, thumbStop } from '$host/thumbs';
+import { hasPreviewCore, previewAsked, previewFrame, streamCells, streamCellsEnd, thumbGet, thumbLayered, thumbShow, thumbStart, thumbStop } from '$host/thumbs';
 import { torrentLocalPath } from '$host/torrents';
 
 import { crop } from './crop.svelte';
@@ -170,6 +170,8 @@ const EXACT_CACHE_MAX = 48;
 let trailing: ReturnType<typeof setTimeout> | undefined;
 let throttledAt = 0;
 let reqSeq = 0;
+/// The newest request for a grid frame.
+let gridSeq = 0;
 let startedFor: string | null = null;
 /// How long the cursor must sit still before the exact frame is fetched.
 ///
@@ -231,6 +233,11 @@ export function suspendThumbs(on: boolean) {
 
 export function maybeStartThumbs() {
   const src = player.filePath;
+  // A link is closed: what was made of it goes with it (a file's storyboard stays for its next opening).
+  if (!src && thumbs.stream) {
+    resetThumbCache();
+    startedFor = null;
+  }
   if (suspended || !src || player.duration <= 0 || startedFor === src) return;
   // Onboarding's demo has no frames to decode; its preview is dressed by hand.
   if (isDemoSource(src)) return;
@@ -263,6 +270,13 @@ export function maybeStartThumbs() {
     // retryable: a torrent's file completes some way *into* playback, and the
     // status poll calls back here when it does. The in-flight guard is what
     // keeps a once-a-second poll from stacking lookups.
+    // Nothing of the file before it is left over the torrent while its own is looked for: a link's cells would
+    // be taken for the torrent's, and its exact frames refused as a link's.
+    if (startedFor !== null || torrentFor !== src) {
+      resetThumbCache();
+      startedFor = null;
+      torrentFor = src;
+    }
     if (lookingUp === src) return;
     lookingUp = src;
     void (async () => {
@@ -306,6 +320,8 @@ export function maybeStartThumbs() {
 /// What the thumbnail service is working on, which is **not** `player.filePath`
 /// for a torrent: there it is the file on disk behind the loopback URL.
 let thumbPath: string | null = null;
+/// The torrent the previews were last cleared for.
+let torrentFor: string | null = null;
 /// A `torrent_local_path` round trip is in flight for this source.
 let lookingUp: string | null = null;
 /// The on-disk file of a torrent that is still downloading. Single frames may
@@ -319,6 +335,8 @@ function startStream(src: string) {
   if (!hasPreviewCore()) return;
   startedFor = src;
   resetThumbCache();
+  // By the clock: the page may be loaded again beside the same host.
+  opening = Math.max(opening + 1, Date.now());
   thumbPath = src;
   thumbs.available = true;
   thumbs.stream = true;
@@ -326,12 +344,20 @@ function startStream(src: string) {
   streamTimer = setInterval(streamTick, STREAM_TICK_MS);
 }
 
+/// mpv has loaded a file. The open link once more, if that is what it was: its address may hold another film by
+/// now, and mpv says nothing of a path that has not changed.
+export function thumbsFileLoaded() {
+  if (thumbs.stream && startedFor !== null && startedFor === player.filePath) startStream(startedFor);
+}
+
+/// Which opening of a link this is, for the host.
+let opening = 0;
 /// The cells there are of the open link (`streamCells`), and the step between them.
 let streamHave = new Set<number>();
 let streamStep = 0;
 let streamTimer: ReturnType<typeof setInterval> | undefined;
-/// Where the host was last asked, and how many times in a row that brought nothing: a paused film whose cells
-/// are all made stops asking.
+/// Where the host was last asked, and how many times in a row that brought nothing with nothing more to come: a
+/// paused film whose cells are all made stops asking.
 let streamAsked = '';
 let streamIdle = 0;
 /// More than one: a pass ends behind the answer that began it.
@@ -348,13 +374,13 @@ function streamTick() {
   else if (streamIdle >= STREAM_IDLE_MOST) return;
   streamAsked = over;
   const had = streamHave.size;
-  const got = streamCells({ path, duration: player.duration });
+  const got = streamCells({ path, duration: player.duration, opening });
   if (!got) return;
   streamStep = got.step;
   streamHave = new Set(got.cells);
   // A link the preview core refused still has these.
   if (streamHave.size > 0) thumbs.available = true;
-  streamIdle = streamHave.size === had ? streamIdle + 1 : 0;
+  streamIdle = streamHave.size === had && !got.more ? streamIdle + 1 : 0;
 }
 
 /// Whether the grid cell of `pos` is there, for a link: the host's own rounding (thumbs.rs `bucket_for`).
@@ -420,7 +446,8 @@ export function requestThumb(pos: number, hoverTime: () => number | null) {
 /// and one still on its way is not either.
 function leaveCells() {
   clearTimeout(trailing);
-  if (thumbs.src === null && thumbs.cell === null) return;
+  // Not an exact frame on its way, which is dropped by its own place if the cursor has left it.
+  if (thumbs.src === null && thumbs.cell === null && reqSeq !== gridSeq) return;
   reqSeq++;
   loaderOff();
   thumbs.src = null;
@@ -447,7 +474,8 @@ function pumpGridThumb(pos: number, hoverTime: () => number | null) {
 /// The cursor stopped — fetch the frame at exactly where it rests.
 function fireExactThumb() {
   const t = hoverAt?.() ?? null;
-  if (t === null) return;
+  // Asked again for where the cursor is now: one that waited for another place may have come to a cell.
+  if (t === null || !exactWanted(t)) return;
   // Already showing this exact frame: re-resting on the same spot must not
   // re-decode a GOP. It has to be the frame ON SCREEN, not merely one fetched
   // for this position before — hover positions are pixel-quantised, so leaving
@@ -612,6 +640,7 @@ function cropFraction(): [number, number, number, number] {
 async function issueCell(path: string, pos: number, exact: boolean) {
   const seq = ++reqSeq;
   if (!exact) {
+    gridSeq = seq;
     clearTimeout(loaderTimer);
     loaderTimer = setTimeout(() => {
       if (seq === reqSeq) thumbs.loading = true;
@@ -634,19 +663,21 @@ async function issueCell(path: string, pos: number, exact: boolean) {
 }
 
 async function issueJpeg(pos: number, exact: boolean) {
-  if (!thumbPath) return;
+  const path = thumbPath;
+  if (!path) return;
   const seq = ++reqSeq;
   // Only the grid request may raise the spinner. An exact request always has a
   // grid frame already on screen, and flashing a spinner over it every time the
   // cursor stops is noise, not feedback.
   if (!exact) {
+    gridSeq = seq;
     clearTimeout(loaderTimer);
     loaderTimer = setTimeout(() => {
       if (seq === reqSeq) thumbs.loading = true;
     }, LOADER_DELAY_MS);
   }
   try {
-    const buf = await thumbGet({ path: thumbPath, pos, exact });
+    const buf = await thumbGet({ path, pos, exact });
     // Past this guard the request is the newest one, so nothing else is coming
     // to lower the spinner — every exit below has to lower it itself, whether
     // or not this particular request was the one that raised it.
@@ -797,13 +828,15 @@ export function unstageThumbs() {
 
 function cutThumbService() {
   resetThumbCache();
-  reqSeq++;
   startedFor = null;
   lookingUp = null;
   hoverAt = null;
 }
 
 export function resetThumbCache() {
+  // An answer still on its way is of the file that is gone: its frame would be filed under the next one's cells.
+  reqSeq++;
+  if (thumbs.stream) streamCellsEnd(opening);
   // A new file has no storyboard until one is started for it. Left set, the
   // popup would reserve its 180px frame over a torrent whose data has not
   // arrived — the "preview that broke rather than one that was never coming"
