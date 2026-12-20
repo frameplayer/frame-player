@@ -1,0 +1,183 @@
+//! Watching what is still arriving: a viewer with a stopwatch, and the film over HTTP for a real one.
+
+use std::{
+    net::{Ipv4Addr, SocketAddr},
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result};
+use serde::Serialize;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufReader},
+    net::{TcpListener, TcpStream},
+};
+
+use crate::engine::Film;
+
+/// Seconds of film read at once, read ahead at most, and needed before the picture (re)starts.
+const STEP: f64 = 0.25;
+const AHEAD: f64 = 10.0;
+const READY: f64 = 2.0;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Viewing {
+    /// From the press to the picture.
+    pub start_ms: u64,
+    pub played_s: f64,
+    pub stalls: u32,
+    pub stalled_s: f64,
+}
+
+/// What the picture does with the data as it comes.
+#[derive(Default)]
+struct Playhead {
+    read: f64,
+    started: bool,
+    running: bool,
+    seen: Viewing,
+}
+
+impl Playhead {
+    fn pass(&mut self, secs: f64) {
+        if !self.running {
+            if self.started {
+                self.seen.stalled_s += secs;
+            }
+            return;
+        }
+        let shown = secs.min(self.read - self.seen.played_s);
+        self.seen.played_s += shown;
+        if shown < secs {
+            self.running = false;
+            self.seen.stalls += 1;
+            self.seen.stalled_s += secs - shown;
+        }
+    }
+    fn got(&mut self, secs: f64, since: Duration) {
+        self.read += secs;
+        if !self.running && self.read - self.seen.played_s >= READY {
+            self.running = true;
+            if !self.started {
+                self.started = true;
+                self.seen.start_ms = since.as_millis() as u64;
+            }
+        }
+    }
+}
+
+/// Watch `secs` seconds from this share of the film (0 to 1) on, at `rate` bytes a second.
+pub async fn view(film: &Film, from: f64, secs: f64, rate: f64) -> Result<Viewing> {
+    let start = Instant::now();
+    let mut stream = film.clone().stream(0).await?;
+    let len = stream.len();
+    let mut left = len - (len as f64 * from) as u64;
+    stream.seek(std::io::SeekFrom::Start(len - left)).await?;
+    let mut buf = vec![0; ((rate * STEP) as usize).max(1)];
+    let (mut head, mut last) = (Playhead::default(), Instant::now());
+    while head.seen.played_s < secs && left > 0 {
+        while head.running && head.read - head.seen.played_s > AHEAD {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            head.pass(last.elapsed().as_secs_f64());
+            last = Instant::now();
+        }
+        let n = (buf.len() as u64).min(left) as usize;
+        stream.read_exact(&mut buf[..n]).await?;
+        left -= n as u64;
+        head.pass(last.elapsed().as_secs_f64());
+        last = Instant::now();
+        head.got(n as f64 / rate, start.elapsed());
+    }
+    // The film's end: what is left to show is all here.
+    head.seen.played_s = head.read.min(secs.max(head.seen.played_s));
+    Ok(head.seen)
+}
+
+/// The film at an address any player opens, on this machine only. Requests for a range are what
+/// steers the engine: it fetches where the reader is.
+pub async fn serve(film: Film) -> Result<SocketAddr> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+    let addr = listener.local_addr()?;
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let film = film.clone();
+            tokio::spawn(async move {
+                if let Err(e) = request(tcp, film).await {
+                    tracing::debug!("a reader left: {e:#}");
+                }
+            });
+        }
+    });
+    Ok(addr)
+}
+
+async fn request(tcp: TcpStream, film: Film) -> Result<()> {
+    let mut tcp = BufReader::new(tcp);
+    let (mut line, mut head, mut range) = (String::new(), false, None);
+    loop {
+        line.clear();
+        if tcp.read_line(&mut line).await? == 0 || line.trim().is_empty() {
+            break;
+        }
+        head |= line.starts_with("HEAD ");
+        if let Some((name, value)) = line.split_once(':') {
+            if name.eq_ignore_ascii_case("range") {
+                range = parse_range(value);
+            }
+        }
+    }
+    let mut stream = film.stream(0).await?;
+    let len = stream.len();
+    let (from, to) = match range {
+        Some((from, to)) => (from, to.unwrap_or(u64::MAX).min(len - 1)),
+        None => (0, len - 1),
+    };
+    if from > to {
+        tcp.write_all(b"HTTP/1.1 416 Range Not Satisfiable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").await?;
+        return Ok(());
+    }
+    let status = if range.is_some() { format!("206 Partial Content\r\nContent-Range: bytes {from}-{to}/{len}") } else { "200 OK".into() };
+    let size = to - from + 1;
+    tcp.write_all(format!("HTTP/1.1 {status}\r\nAccept-Ranges: bytes\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n").as_bytes()).await?;
+    if !head {
+        stream.seek(std::io::SeekFrom::Start(from)).await?;
+        tokio::io::copy(&mut stream.take(size), &mut tcp).await.context("sending")?;
+    }
+    Ok(())
+}
+
+/// `bytes=from-` and `bytes=from-to`, which is what players ask.
+fn parse_range(v: &str) -> Option<(u64, Option<u64>)> {
+    let (from, to) = v.trim().strip_prefix("bytes=")?.split_once('-')?;
+    Some((from.parse().ok()?, to.parse().ok()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gap_in_the_data_is_one_stall_of_its_length() {
+        let mut h = Playhead::default();
+        for i in 0..8 {
+            assert!(!h.running);
+            h.pass(0.1);
+            h.got(0.25, Duration::from_millis(100 * (i + 1)));
+        }
+        assert!(h.running);
+        h.pass(3.0);
+        assert_eq!(h.seen, Viewing { start_ms: 800, played_s: 2.0, stalls: 1, stalled_s: 1.0 });
+        h.got(0.25, Duration::ZERO);
+        h.pass(1.0);
+        assert_eq!((h.seen.stalls, h.seen.stalled_s), (1, 2.0));
+        h.got(2.0, Duration::ZERO);
+        h.pass(1.0);
+        assert_eq!(h.seen.played_s, 3.0);
+    }
+
+    #[test]
+    fn ranges() {
+        assert_eq!(parse_range(" bytes=5-\r\n"), Some((5, None)));
+        assert_eq!(parse_range("bytes=5-9"), Some((5, Some(9))));
+        assert_eq!(parse_range("bytes=-9"), None);
+    }
+}

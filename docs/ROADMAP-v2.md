@@ -1458,7 +1458,7 @@ is small, or a button ("Catch up with the room") that the member presses. And wh
 steered toward the room's position meanwhile (librqbit's piece priority follows the playhead today), which helps
 the catch-up and costs the member's own playback.
 
-### V2-37. Watching a local file together: the player sends it to the room (planned, 2026-12-15; a prototype first)
+### V2-37. Watching a local file together: the player sends it to the room (planned, 2026-12-15; the prototype is built, 2026-12-20)
 
 **Asked for by the owner, 2026-12-15. Size: large.**
 
@@ -1546,6 +1546,41 @@ of the dialog's wording, and of what the project itself answers for, before this
 **First: a prototype, no interface.** Two players in two homes, one file, both routes above. It answers how many pairs
 of networks connect (a home router, a phone's hotspot, a VPN, a provider's shared address), the speed against the
 sender's upload, whether seeking stays usable, and whether the engine can stay. The rest is sized after it.
+
+**The prototype (2026-12-20): `src-skathi/share`**, a crate of its own with a program, `share-lab` (its README says how
+to run it at two homes). What it has settled, on one Mac and on imagined lines and routers:
+
+- **The engine stays, behind loopback.** Each member is a port on 127.0.0.1 to it, and what it sends there leaves over
+  that member's QUIC connection. So the share's session has no socket the outside can reach, no DHT, no tracker and no
+  local discovery, and the vendored crate changed by one word (`vendor/README.md`). It is a second session beside the
+  player's: every switch is the other way round, uploading first of all.
+- **The second route: QUIC.** Hole punching is the same for both, as both are UDP from one port, so they differ in what
+  comes after. Speeds over an imagined line with a 150 ms queue (`cargo run --release --example line`), Mbit/s:
+
+  | Line | QUIC, BBR | QUIC, Cubic | the engine's uTP |
+  |---|---|---|---|
+  | 20 Mbit/s, 30 ms | 18.6 | 19.4 | 14.0 |
+  | 20 Mbit/s, 30 ms, 1 % lost | 17.9 | 5.6 | 4.9 |
+  | 50 Mbit/s, 100 ms | 42.3 | 46.2 | 40.5 |
+  | 50 Mbit/s, 100 ms, 0.3 % lost | 41.4 | 5.3 | 4.1 |
+  | 20 Mbit/s, 200 ms, 1 % lost | 16.3 | 1.8 | 0.6 |
+
+  uTP would also need a patched socket for STUN and an encryption of our own on top. QUIC brings TLS 1.3.
+- **Seeking is usable.** Where the line carries the film (8 Mbit/s over 10, 20 and 50; 15 over 20), the picture starts
+  0.6 to 3.9 s after a seek into what has not arrived, and did not stall in the 5 s watched after each.
+- **Which routers connect**, imagined (`tests/nat.rs`, every pair): all of them, except one that picks a port for every
+  destination (a provider's shared address, some hotspots) against another such or against an ordinary home router, and
+  except closed UDP. How common those pairs are is what only real homes can say.
+- **Hashing is not the wait it was feared to be** on an SSD: a 1 GB file still in memory hashed at about 4 GB/s, so there the disk sets the
+  speed. A hard disk is still to be measured. The engine's own second hashing is avoided.
+- **The relay cannot read the offers or stand in the middle** if the invitation carries a secret the relay is not told.
+  A room's code alone cannot do that, as the relay knows it. So a share needs an invitation *link* with the secret in
+  its fragment, or its guests have to be told that the relay is trusted. To be decided with the interface.
+
+**Next, in this order.** Two real homes with `share-lab`, and a phone's hotspot: how many pairs connect, and how fast.
+If hotspots fail often, the router asked for a port (UPnP, NAT-PMP, PCP) comes before the interface. Then a message of
+its own in `shared/sync-protocol.txt` on both relays (the prototype borrows the room's content, which a room watching
+something needs for itself), then the host's module and the two dialogs, then the panel's rows.
 
 ### V2-38. Blu-ray menus and disc images (.iso) (planned, 2026-12-15; a pull request of its own)
 
