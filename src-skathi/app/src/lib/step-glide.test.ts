@@ -63,6 +63,18 @@ it('lets go of a box something else moved, and goes on from where that left it',
   expect(b.scrollTop).toBe(200);
 });
 
+it('counts a notch from the end of a box that has become shorter, and says where it is heading', () => {
+  const b = box(300);
+  const g = new StepGlide<ReturnType<typeof box>>();
+  g.by(b, 300);
+  expect(g.heading(b)).toBe(600);
+  b.scrollHeight = 850;
+  g.by(b, -100);
+  expect(g.heading(b)).toBe(350);
+  b.scrollTop = 10;
+  expect(g.heading(b)).toBe(10);
+});
+
 it('moves at once where motion is reduced', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   const b = box();

@@ -37,12 +37,17 @@ export class StepGlide<T extends Box = HTMLElement> {
     const at = box.scrollTop;
     const going = this.box === box && Math.abs(at - this.wrote) <= 1;
     const end = Math.max(0, box.scrollHeight - box.clientHeight);
-    this.to = Math.min(end, Math.max(0, (going ? this.to : at) + dy));
+    this.to = Math.min(end, Math.max(0, (going ? Math.min(this.to, end) : at) + dy));
     this.from = this.wrote = at;
     this.start = going ? this.sampled : now;
     if (!going) this.sampled = now;
     this.box = box;
     if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+  }
+
+  /// Where the box will stand once its notches are paid: asked by what decides on a box being at its end.
+  heading(box: T): number {
+    return this.box === box && Math.abs(box.scrollTop - this.wrote) <= 1 ? this.to : box.scrollTop;
   }
 
   stop(): void {

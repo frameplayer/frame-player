@@ -4939,8 +4939,11 @@ the wheel and moves the page itself (69), so the engine has nothing to glide; le
 the rail sideways.
 
 **Fixed** (`lib/step-glide.ts`, tested): a notch the page pays glides as the engine's do, and one that lands beside the
-rails meanwhile joins it. The report's dialog, which pays a wheel the same way (`WheelLatch`), uses it too. After: 180 to 0
+rails meanwhile joins it. The report's dialog, which pays a wheel the same way (`WheelLatch`), uses it too, for every
+notch over its log: the engine's glide does not say where it is going, so a notch past the log's end went on to the body
+(from source; after: the log to its end, the body still). After: 180 to 0
 with every frame moving. A trackpad's deltas are written whole, as before. Going the other way, from the engine's
 glide to a rail that came under the pointer, what was left of the last notch is dropped.
 
-**Not checked.** A real mouse, Windows (a notch is told there by its size, whole lines of 100/3 px), the report's dialog.
+**Not checked.** A real mouse, Windows (a notch is told there by its size, whole lines of 100/3 px; a high-resolution
+wheel's part of a line is paid at once).
