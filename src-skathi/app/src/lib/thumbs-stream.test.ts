@@ -1,0 +1,124 @@
+/**
+ * A link's previews: cells where playback has loaded it, the preview core's frame elsewhere, and a word
+ * instead of an empty frame where neither came.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { TRANSIENT } from './exact-mode';
+
+const gets: number[] = [];
+const asked: number[] = [];
+let cells: number[] = [];
+let ticks = 0;
+let previewAnswer: () => Promise<number> = () => Promise.resolve(0);
+
+vi.mock('$host/thumbs', async (orig) => ({
+  ...(await orig<typeof import('$host/thumbs')>()),
+  hasPreviewCore: () => true,
+  thumbLayered: () => false,
+  previewAsked: () => undefined,
+  streamCells: () => (ticks++, { step: 10, cells }),
+  thumbGet: vi.fn((arg: { pos: number; exact: boolean }) => {
+    expect(arg.exact).toBe(false);
+    gets.push(arg.pos);
+    const buf = new ArrayBuffer(16);
+    new DataView(buf).setFloat64(0, Math.floor(arg.pos / 10 + 0.5), true);
+    return Promise.resolve(buf);
+  }),
+  previewFrame: vi.fn((arg: { pos: number }) => {
+    asked.push(arg.pos);
+    return previewAnswer();
+  }),
+}));
+
+import { player } from './player.svelte';
+import { maybeStartThumbs, requestThumb, resetThumbCache, thumbs } from './thumbs.svelte';
+
+let n = 0;
+
+async function hover(pos: number) {
+  requestThumb(pos, () => pos);
+  await vi.advanceTimersByTimeAsync(300);
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  vi.stubGlobal('window', { devicePixelRatio: 2 });
+  gets.length = asked.length = 0;
+  ticks = 0;
+  cells = [0, 1, 2, 3];
+  previewAnswer = () => Promise.resolve(0);
+  thumbs.mode = 'auto';
+  player.filePath = `https://example.com/f${++n}.mp4`;
+  player.duration = 100;
+  resetThumbCache();
+  maybeStartThumbs();
+  // The first answer of what is loaded, and past the moving cursor's throttle.
+  await vi.advanceTimersByTimeAsync(2000 * n);
+});
+
+afterEach(() => {
+  resetThumbCache();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('a link', () => {
+  it('shows a cell where playback has loaded it, and asks its server for nothing', async () => {
+    await hover(21);
+    expect(gets).toEqual([21]);
+    expect(asked).toEqual([]);
+    expect(thumbs.src).not.toBeNull();
+  });
+
+  it('asks the exact frame there too when that is always wanted', async () => {
+    thumbs.mode = 'always';
+    await hover(21);
+    expect(asked).toEqual([21]);
+    expect(thumbs.live).toBe(21);
+  });
+
+  it("asks the preview core elsewhere, and takes the last cell's picture away", async () => {
+    await hover(21);
+    await hover(80);
+    expect(gets).toEqual([21]);
+    expect(thumbs.src).toBeNull();
+    expect(asked).toEqual([80]);
+    expect(thumbs.live).toBe(80);
+  });
+
+  it('asks a second time, then says that nothing came', async () => {
+    previewAnswer = () => Promise.reject(new Error(TRANSIENT));
+    await hover(80);
+    expect(asked).toEqual([80, 80]);
+    expect(thumbs.missed).toBe(true);
+    expect(thumbs.loading).toBe(false);
+    previewAnswer = () => Promise.resolve(0);
+    await hover(90);
+    expect(thumbs.missed).toBe(false);
+    expect(thumbs.live).toBe(90);
+  });
+
+  it('keeps its cells when the preview core cannot open it', async () => {
+    previewAnswer = () => Promise.reject(new Error('no such stream'));
+    await hover(80);
+    expect(thumbs.missed).toBe(true);
+    expect(thumbs.available).toBe(true);
+    await hover(21);
+    expect(thumbs.src).not.toBeNull();
+  });
+
+  it('stops asking the host while nothing changes', async () => {
+    await vi.advanceTimersByTimeAsync(20_000);
+    const at = ticks;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ticks).toBe(at);
+    player.cacheTime = 50;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(ticks).toBe(at + 1);
+    player.cacheTime = null;
+  });
+});

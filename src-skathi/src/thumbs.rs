@@ -304,6 +304,13 @@ struct ThumbSession {
     /// The last error a packet read ended on, other than the end of the file: the poster tells a disk
     /// that failed to read from a file that is not what it says (`poster_read_error`).
     read_error: Option<ffmpeg::Error>,
+    /// What `ictx` reads through when that is not a file of its own (`Stretch`): declared after it, so
+    /// dropped after it.
+    _keep: Option<crate::torrent::present::Keep>,
+    /// The picture's keyframes, time and byte, where they are known (`Stretch`) and the container cannot be
+    /// sought by time to one: FFmpeg's seek in a transport stream lands on any packet, and what is decoded from
+    /// there is the next keyframe, or in a short stretch nothing.
+    keys: Vec<(f64, i64)>,
 }
 
 // SAFETY: the FFmpeg contexts inside hold raw pointers, which is all that
@@ -404,6 +411,8 @@ impl ThumbSession {
             pq_rgb: None,
             guard: Arc::clone(guard),
             read_error: None,
+            _keep: None,
+            keys: Vec::new(),
         })
     }
 
@@ -457,7 +466,19 @@ impl ThumbSession {
     }
 
     fn seek_to_keyframe(&mut self, pos: f64) -> Result<(), String> {
-        let ts = ((pos + self.start_offset).max(0.0) * ffmpeg::ffi::AV_TIME_BASE as f64) as i64;
+        let at = pos + self.start_offset;
+        if let Some((_, byte)) = self.keys.iter().rev().find(|(t, _)| *t <= at + PTS_EPS).or(self.keys.first()) {
+            // SAFETY: the open context of this session; the seek drops what it had read ahead.
+            let done = unsafe { ffmpeg::ffi::av_seek_frame(self.ictx.as_mut_ptr(), -1, *byte, ffmpeg::ffi::AVSEEK_FLAG_BYTE as std::ffi::c_int) };
+            if done < 0 {
+                return Err(format!("seek: {}", ffmpeg::Error::from(done)));
+            }
+            self.decoder.flush();
+            self.eof_sent = false;
+            self.cur_pts = None;
+            return Ok(());
+        }
+        let ts = (at.max(0.0) * ffmpeg::ffi::AV_TIME_BASE as f64) as i64;
         // ..=ts (inclusive!): with an exclusive bound max_ts = ts-1 < ts, and
         // avformat_seek_file rejects the call with EPERM.
         // A seek that fails reads too: its error is kept as a packet read's is, so a disk that failed
@@ -2293,6 +2314,113 @@ pub fn thumb_stop() {
     state().generation.fetch_add(1, Ordering::SeqCst);
 }
 
+/// The grid a link's cells go into (stream_cells.rs), made for this link if it is another file's: its step, and
+/// the cells it has.
+/// Nothing of it is saved. `None` while the service is busy with a frame: asked on the page's thread, which
+/// does not wait for a decoder.
+pub(crate) fn link_grid(path: &str, duration: f64) -> Option<(f64, Vec<u32>)> {
+    let arc = &state().inner;
+    let mut inner = match arc.try_lock() {
+        Ok(inner) => inner,
+        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return None,
+    };
+    let interval = interval_for(duration);
+    if inner.path != path {
+        state().generation.fetch_add(1, Ordering::SeqCst);
+        ensure_path(&mut inner, path);
+    }
+    if (inner.interval - interval).abs() > 1e-9 {
+        inner.thumbs.clear();
+        inner.pq.clear();
+    }
+    inner.interval = interval;
+    inner.duration = duration;
+    Some((interval, inner.thumbs.keys().copied().collect()))
+}
+
+/// `link_grid`'s grid as it is, with how many cells it is to have: `None` once it is another file's.
+pub(crate) fn link_cells(path: &str) -> Option<(f64, u32, Vec<u32>)> {
+    let inner = lock(&state().inner);
+    (inner.path == path && inner.duration > 0.0)
+        .then(|| (inner.interval, bucket_count(inner.duration, inner.interval) as u32, inner.thumbs.keys().copied().collect()))
+}
+
+/// A stretch of a film held in memory as a file of its own, whose frames become a link's cells.
+pub(crate) struct Stretch {
+    session: ThumbSession,
+    /// The film's time at the stretch's timestamp zero (a transport stream's timestamps begin later than that).
+    base: f64,
+}
+
+impl Stretch {
+    /// `end` is where the film's time the stretch was cut at: mpv writes each stream until its first keyframe
+    /// at or past it, which for sound is the next packet, so the end of the last one is that moment, and the
+    /// only point of the stretch whose time in the film is known (it starts at whatever keyframe came before
+    /// the one asked for, and the file's own time starts anew). Hence no cells without sound.
+    pub(crate) fn open(bytes: Vec<u8>, container: &str, end: f64) -> Result<Self, String> {
+        init();
+        let (keep, mut ictx) = crate::torrent::present::open_bytes(bytes, &format!("stretch.{container}"))?.split();
+        let sound = ictx.streams().best(media::Type::Audio).map(|s| {
+            let tb = s.time_base();
+            (s.index(), tb.numerator() as f64 / tb.denominator().max(1) as f64)
+        });
+        let (index, unit) = sound.ok_or("the stretch has no sound to place it by")?;
+        let picture = ictx.streams().best(media::Type::Video).map(|s| {
+            let tb = s.time_base();
+            (s.index(), tb.numerator() as f64 / tb.denominator().max(1) as f64)
+        });
+        let by_byte = container == "ts";
+        let mut keys = Vec::new();
+        // Read once to its end, which also builds the index a seek needs: a file written to a socket has none.
+        let mut last = None::<f64>;
+        for read in ictx.packets() {
+            let Ok((stream, packet)) = read else { break };
+            if let (true, Some((_, unit)), Some(pts)) = (by_byte && packet.is_key(), picture.filter(|(i, _)| *i == stream.index()), packet.pts()) {
+                let byte = packet.position();
+                if byte >= 0 {
+                    keys.push((pts as f64 * unit, byte as i64));
+                }
+            }
+            if stream.index() == index {
+                if let Some(pts) = packet.pts() {
+                    let to = (pts + packet.duration().max(0)) as f64 * unit;
+                    last = Some(last.map_or(to, |l| l.max(to)));
+                }
+            }
+        }
+        let base = end - last.ok_or("the stretch has no sound to place it by")?;
+        let guard = ReadGuard::new(STALL_BYTES, None);
+        let mut session = ThumbSession::from_input(ictx, THUMB_WIDTH, u32::MAX, &guard)?.with_cells();
+        session._keep = Some(keep);
+        session.keys = keys;
+        Ok(Stretch { session, base })
+    }
+
+    pub(crate) fn base(&self) -> f64 {
+        self.base
+    }
+
+    /// The cell of the film's time `target`, filed for `path`; `false` when the grid is another file's now.
+    pub(crate) fn file(&mut self, path: &str, bucket: u32, interval: f64) -> Result<bool, String> {
+        let target = bucket as f64 * interval;
+        // A session counts from its picture's first frame, the stretch from its first packet of any stream.
+        let at = (target - self.base - self.session.start_offset).max(0.0);
+        let (pts, jpeg) = self.session.frame_at(at, interval)?;
+        let pq = self.session.pq.take();
+        let mut inner = lock(&state().inner);
+        if inner.path != path || (inner.interval - interval).abs() > 1e-9 {
+            return Ok(false);
+        }
+        hdr_source(path, self.session.hdr.is_some());
+        if let Some(pq) = pq {
+            inner.pq.insert(bucket, pq);
+        }
+        inner.thumbs.insert(bucket, (pts + self.base + self.session.start_offset, jpeg));
+        Ok(true)
+    }
+}
+
 /// Starts background storyboard generation for a file.
 pub fn thumb_start(path: String, duration: f64) {
     init();
@@ -3110,6 +3238,11 @@ pub fn thumb_get(path: String, pos: f64, exact: bool) -> Result<Vec<u8>, String>
 /// The storyboard's and the hover's session for the file of `inner`, opened on first use; whether the
 /// file is HDR is known from here on (`hdr_source`).
 fn open_session(inner: &mut ThumbInner) -> Result<(), String> {
+    // A link's cells come from what playback has loaded (stream_cells.rs) and from nowhere else: opened here it
+    // would be pulled a second time.
+    if crate::preview_link::is_link(&inner.path) {
+        return Err("a link is not opened for a frame".into());
+    }
     // A session whose reads ran out of budget has an input that refuses every read from then on: the
     // next request opens the file again (a hover elsewhere in a download may well land on data).
     if inner.session.as_ref().is_some_and(|s| s.guard.tripped() != Trip::No) {

@@ -66,6 +66,7 @@ export const fake = {
   fsAnimExit: (_ms: number) => false,
   thumbStart: (_p: string, _d: number) => Promise.resolve(),
   thumbStop: () => undefined,
+  streamCells: (_p: string, _d: number) => [] as number[],
   thumbGet: fail('thumb_get') as (p: string, pos: number, exact: boolean) => Promise<Uint8Array>,
   setPrivatePaths(_p: string[], _all: boolean, _allowed: string[], _links: boolean, _torrentRoot: string) {},
   forgetThumbs: (_p: string) => Promise.resolve(),

@@ -905,6 +905,8 @@ against +22 with the storyboard alone.
   Measured on the M3 Max, a release build: the close waited 59 to 131 ms on a 1080p H.264 file and 108 to 380 ms
   on a 4K HEVC HDR10 one (the first run of the set), the poster the frame on screen within the half second the
   close took (64.0 s where the position was written at 63.4).
+- **A link has storyboard cells over what playback has loaded** (2026-12-20, `stream_cells.rs`; docs/rules/thumbnails.md):
+  made of mpv's own cache, with no request to the server. What follows is the rest of its length.
 - **A link's frame under a resting cursor** (`thumbs.stream`): no storyboard and no frame service, whatever the
   exact-frame setting says (the owner, 2026-12-10: Off would leave a link with no preview at all); a moving cursor
   shows the time. The core opens what playback opened (`stream-open-filename`, so yt-dlp is not run again) with

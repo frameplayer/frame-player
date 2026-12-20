@@ -95,6 +95,8 @@ declare module 'native:mpv' {
   /** thumb_service.rs (src/thumbs.rs). The bytes are [f64 key LE][JPEG], as the player's raw Response. */
   export function thumbStart(path: string, duration: number): Promise<void>;
   export function thumbStop(): void;
+  /** The storyboard of a link so far, `[step, cell, cell, ...]`, from what playback has loaded (src/stream_cells.rs); empty when unknown. */
+  export function streamCells(path: string, duration: number): number[];
   export function thumbGet(path: string, pos: number, exact: boolean): Promise<Uint8Array>;
   export function setPrivatePaths(paths: string[], all: boolean, allowed: string[], links: boolean, torrentRoot: string): void;
   export function forgetThumbs(path: string): Promise<void>;

@@ -362,6 +362,10 @@ fn kept_or_made(stamp: disk::Stamp, private: bool, epoch: u64, part: Part, since
     Ok(Some(made))
 }
 
+/// The windows of plugins' films that did not fit the budget or the deadline in this run (`fingerprint_film`), by
+/// a hash: no film is named here.
+static TOO_HEAVY: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+
 /// A plugin's film: kept under its reference (`plugin://…`, never its address) with what its server says tells
 /// this content from another (the length, `ETag` or `Last-Modified`), and read only in the window `part` needs,
 /// within `FILM_BUDGET_BYTES` and `FILM_DEADLINE`. One film is read at a time, whoever asks.
@@ -376,8 +380,17 @@ fn fingerprint_film(film: &crate::plugins::remote::Film, config: &Configuration,
     let (mut input, reader) = remote::open(film, reading.clone())?;
     let stamp = disk::Stamp::of_film(&film.reference, reader.ranged.then_some(reader.total).flatten(), &reader.stamp);
     let private = crate::thumbs::is_private(&film.reference);
+    // A film heavier than the budget (or a server slower than the deadline) is read in vain, half a gigabyte of
+    // it beside the playback it competes with, and the search asks again with each neighbour: once a run is enough.
+    let tired = disk::name_for(&film.reference, part);
+    if TOO_HEAVY.lock().unwrap_or_else(|e| e.into_inner()).contains(&tired) {
+        return Ok(None);
+    }
     let made = kept_or_made(stamp, private, epoch, part, Some(since), || {
         let made = decode_input(input.get(), config, part, &|| reading.over(), true)?;
+        if reading.over() {
+            TOO_HEAVY.lock().unwrap_or_else(|e| e.into_inner()).insert(tired.clone());
+        }
         // A reading that failed or ran out is part of a window: not a fingerprint of it.
         let failed = reading.failure.lock().map(|f| f.is_some()).unwrap_or(true);
         Ok(made.filter(|_| !failed && !reading.over()))

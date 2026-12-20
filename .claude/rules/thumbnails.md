@@ -7,6 +7,7 @@ paths:
   - "src-tauri/src/crop.rs"
   - "src-skathi/app/src/lib/thumbs.svelte.ts"
   - "src-skathi/src/thumbs.rs"
+  - "src-skathi/src/stream_cells.rs"
   - "src-skathi/src/color.rs"
   - "src-skathi/src/crop.rs"
 ---
@@ -44,6 +45,8 @@ A rule of version 2's page (`src-skathi/app/src/lib/thumbs.svelte.ts`) and of Sk
 - **Every frame of the preview is an element of its own, and the picture behind the popup must never show through one.** An `<img>` paints nothing until its source decodes, `load` comes before that, and Skathi hands a source back the moment no element shows it — so the last painted frame stays under the newest (`thumbs.base`), shown frames stay as hidden elements until the popup closes (`thumbs.kept`), and the popup stays in the document between hovers. → [thumbnails](../../docs/rules/thumbnails.md)
 - **Background reading is lowered on both systems, and what it makes is kept on disk under the thumbnail cache's rules.** `background_qos` is UTILITY on macOS and the thread's background mode on Windows (disk and memory priority too); a job on a Skathi worker takes `background_qos_scoped`, which puts the thread back. The storyboard's `.ktb` is saved at 15 s, 30 s, then every minute while it is made, and on moving to another file; the opening's fingerprints (`intro.rs` `disk`) are kept in `<cache>/intro`, never for a private file, cleared, forgotten and purged with the thumbnails. → [thumbnails](../../docs/rules/thumbnails.md)
 - **Every read outside playback has a budget, and the start screen keeps what it decoded.** Each session is opened with an interrupt callback (`ReadGuard`) that stops reads once `STALL_BYTES` (a poster: `POSTER_STALL_BYTES`) go by without a packet — a hole of an incomplete download made Matroska resync through 10.7 GiB of zeros for 22 s — and a poster also has `POSTER_DEADLINE`; the start screen files what it decodes as the entry's `.fpp` and remembers a file that gives none (`.fpx`, by size and mtime), under the posters' purge rules. → [thumbnails](../../docs/rules/thumbnails.md)
+- **A link's storyboard is made of what playback has loaded, and of nothing else.** `stream_cells.rs` has mpv write a stretch of its cache (`dump-cache`) to a socket on the loopback and decodes the grid's cells from memory: no request to the server, nothing on disk. `open_session` refuses a link outright. Past the loaded stretch the preview core answers a resting cursor, as before. → [thumbnails](../../docs/rules/thumbnails.md)
+- **Whatever the page paints over the preview's native layer hides it.** `<sk-layer name="preview">` lies under the whole page: a plate, a tint or a blur in the popup has to be cut where the layer is (`cutOut`), or the popup shows an empty frame. → [thumbnails](../../docs/rules/thumbnails.md)
 
 ## Commands
 

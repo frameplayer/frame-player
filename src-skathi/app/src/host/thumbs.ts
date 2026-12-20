@@ -107,6 +107,17 @@ export function thumbStop(): Promise<void> {
   return call('thumbs.stop', () => mpv.thumbStop());
 }
 
+/**
+ * The storyboard of a link so far: its step in seconds and the numbers of the cells there are, made of what
+ * playback has loaded and nothing else. Asking is what has the host make the next ones, behind the answer.
+ * Null while the host cannot say (its decoder is busy), and for a file that is not a link.
+ */
+export function streamCells(arg: { path: string; duration: number }): { step: number; cells: number[] } | null {
+  count('thumbs.streamCells');
+  const [step, ...cells] = mpv.streamCells(String(arg.path ?? ''), Number(arg.duration) || 0);
+  return step > 0 ? { step, cells } : null;
+}
+
 /** One preview: `[f64 key, little endian][JPEG]`, the key being the time of the frame that was decoded. */
 export function thumbGet(arg: { path: string; pos: number; exact: boolean }): Promise<ArrayBuffer> {
   return call('thumbs.get', () => mpv.thumbGet(String(arg.path ?? ''), Number(arg.pos) || 0, !!arg.exact).then(arrayBuffer));

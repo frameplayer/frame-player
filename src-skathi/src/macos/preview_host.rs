@@ -441,6 +441,9 @@ impl Host {
         };
         wait_as_if_slow();
         let shot = preview.frame(pos, ANSWER_WITHIN);
+        // Not this place's frame: the connection broke, and mpv took it for the film's end.
+        let astray = link && shot.as_ref().is_ok_and(|s| crate::preview_link::is_astray(pos, s.pts));
+        let shot = if astray { Err("the link gave the frame of another place".to_string()) } else { shot };
         preview.dump(&format!("hover-{pos:.3}.png"));
         {
             let mut s = self.state.lock().unwrap();
@@ -458,7 +461,7 @@ impl Host {
         }
         // A link whose core failed (the stream broke off, the server stopped answering it) is not asked
         // again: the next rest opens a fresh core. One that only timed out or was superseded stays open.
-        let dead = (link && shot.is_err() && preview.failed())
+        let dead = (link && shot.is_err() && (astray || preview.failed()))
             .then(|| {
                 let mut s = self.state.lock().unwrap();
                 let ours = s.open.as_ref().is_some_and(|o| Arc::ptr_eq(&o.preview, &preview));

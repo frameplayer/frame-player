@@ -785,6 +785,12 @@ impl MpvModule {
         thumbs::thumb_stop()
     }
 
+    /// The storyboard of a link, from what playback has loaded of it: `[step, cell, cell, ...]`, the cells there
+    /// are now, with more being made behind the call (stream_cells.rs). Answers at once.
+    pub fn stream_cells(&self, path: String, duration: f64) -> Vec<f64> {
+        crate::stream_cells::fill(&self.core, &path, duration)
+    }
+
     #[task]
     pub fn thumb_get(&self, path: String, pos: f64, exact: bool) -> Result<Vec<u8>, String> {
         thumbs::thumb_get(path, pos, exact)
