@@ -52,6 +52,13 @@ export function isOrNarrows(run: Attempt | undefined, attempt: Attempt): boolean
   return false;
 }
 
+/** The attempt `run` narrows in the end: itself, when it narrows none. */
+export function widest(run: Attempt): Attempt {
+  let r = run;
+  while (r.of) r = r.of;
+  return r;
+}
+
 /** A family of attempts at one job. Usually a module-level constant. */
 export interface Latest {
   begin(): Attempt;

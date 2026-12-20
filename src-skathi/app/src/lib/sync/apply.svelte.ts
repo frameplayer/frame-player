@@ -39,7 +39,7 @@ import { demo, isDemoSource } from '../demo.svelte';
 import { endOfFile } from '../endscreen.svelte';
 import { formatTime } from '../format';
 import { t } from '../i18n.svelte';
-import { latest } from '../latest';
+import { latest, type Attempt } from '../latest';
 import { showOsd } from '../osd.svelte';
 import { overlays } from '../overlays.svelte';
 import { beginOpen, ensureYtdlpPath, hasYtdlp, isNetworkSource, loadFiles, player, positionNow, startPlayer } from '../player.svelte';
@@ -252,6 +252,8 @@ let toldNotShared = false;
 /// film of the same plugin opens by itself, as a torrent's next file does. Never
 /// before a press: a key somebody sent is not a reason to run a plugin.
 const openedThrough = new Set<string>();
+/// The film held back for the set-up (`sync.heldForSetup`) was asked for by a press, which stands for that film alone.
+let heldPress = false;
 /// The plugins the panel has already been opened to ask about in this run.
 const askedAbout = new Set<string>();
 /// The file of the room's film last open here, so "back to the room's film"
@@ -404,10 +406,11 @@ export function initSync() {
   // The set-up was left: the room's film it held back opens now. Not over a
   // file that ended the set-up, which is the viewer's own (`identify` asks).
   $effect(() => {
-    if (demo.on || !sync.heldForSetup) return;
+    // Not while the connection is down: the room coming back states the same film, which opens nothing.
+    if (demo.on || !sync.heldForSetup || !wire.on) return;
     untrack(() => {
       sync.heldForSetup = false;
-      if (wire.on && !wire.elsewhere && !fileHere()) void openContent(wire.timeline.content);
+      if (!wire.elsewhere && !fileHere()) void openContent(wire.timeline.content, heldPress);
     });
   });
 
@@ -612,6 +615,8 @@ function onTimeline(next: Timeline, fromSelf: boolean) {
     void openContent(next.content);
   }
   if (fromSelf) return;
+  // The verdict is an effect's, which has not run yet: the film before this one must not be taken to its place.
+  sync.match = compareLocal(next.content, currentLocal());
   // Everything else goes through the ordinary path, so there is one place that
   // decides whether this player may be touched at all.
   reconcile();
@@ -645,6 +650,9 @@ function onRoom(welcome: boolean) {
     endElsewhere();
     toldNotShared = false;
     sync.heldForSetup = false;
+    heldPress = false;
+    // An open still under way was for the room that was left.
+    opens.begin();
     openedThrough.clear();
     roomCopy = null;
     openedFor = null;
@@ -704,9 +712,10 @@ function restateAlone() {
  *
  * A plugin's film opens through this viewer's own copy of the plugin, when its
  * key came with it: the first time at a press in the panel (`openRoomFilm`),
- * and by itself from then on in this room (`openedThrough`). `press`: this is it.
+ * and by itself from then on in this room (`openedThrough`). `press`: this
+ * is it. `known`: this very film was open here already.
  */
-async function openContent(ref: ContentRef | null, press = false) {
+async function openContent(ref: ContentRef | null, press = false, known = false) {
   const run = opens.begin();
   roomOpens += 1;
   openedFor = ref;
@@ -718,6 +727,7 @@ async function openContent(ref: ContentRef | null, press = false) {
   sync.failedReason = '';
   sync.ownFailed = false;
   sync.heldForSetup = false;
+  heldPress = false;
 
   // A different film has different tracks, so whatever was followed for the
   // last one must not suppress the first choice made for this one.
@@ -737,19 +747,18 @@ async function openContent(ref: ContentRef | null, press = false) {
     if (ref.kind === 'file' || ref.kind === 'hidden') {
       if (isOurOwn(ref)) return;
       const film = roomFilmOf(ref)?.open;
-      const plays = film && pluginIsOn(film.plugin) && (press || openedThrough.has(film.plugin));
+      const plays = film && pluginIsOn(film.plugin) && (press || known || openedThrough.has(film.plugin));
       if (!plays) {
         sync.unopenable = ref;
         return;
       }
       if (demo.on) {
         sync.heldForSetup = true;
+        heldPress = press;
         return;
       }
       sync.opening = true;
-      const claim = beginOpen();
-      notTheViewers(claim);
-      const how = await openPluginRef(pluginRef(film), claim, press, true);
+      const how = await openPluginRef(pluginRef(film), forRoom(run), press, true);
       if (run.stale || how === 'overtaken') return;
       // The plugin has said why on screen; their own copy is still a way.
       if (how === 'failed') {
@@ -843,6 +852,19 @@ async function openContent(ref: ContentRef | null, press = false) {
   } finally {
     if (!run.stale) sync.opening = false;
   }
+}
+
+/// A claim on the player for the room's film that is over as soon as the room's open `run` is: the room moved
+/// on, or was left, while a plugin was asked. Nothing of it then reaches mpv.
+function forRoom(run: Attempt): Attempt {
+  const claim = beginOpen();
+  notTheViewers(claim);
+  return {
+    of: claim,
+    get stale() {
+      return claim.stale || run.stale;
+    },
+  };
 }
 
 function isOurOwn(ref: ContentRef): boolean {
@@ -942,6 +964,10 @@ function reconcile() {
   // to a position that means nothing in it.
   if (sync.unopenable && sync.match === 'unknown') return;
   if (sync.match === 'mismatch') return;
+  // The room's film waits for a press ("Open with …"), and what is open here is not it: a length in common
+  // with the film before it says nothing.
+  const offered = sync.unopenable && sync.match !== 'exact' && !sync.copyOpen ? roomFilmOf(tl.content)?.open : null;
+  if (offered && pluginIsOn(offered.plugin)) return;
   // At the end of the file, with the room at the end or past it: nothing to
   // play forward into. See `END_MARGIN_S`. Not for a paused room whose frame is
   // behind the one shown here — a shared step back from the end, within the
@@ -1148,7 +1174,7 @@ function ownLoadFailed(room: ContentRef, path: string): (() => void) | null {
     if (fileLoadedAt > at || player.hasFile || !wire.on || wire.elsewhere || sync.opening) return;
     if (!sameContent(wire.timeline.content, room) && !restated(wire.timeline.content, room)) return;
     sync.ownFailed = true;
-    void backToRoom();
+    void backToRoom(false);
   };
 }
 
@@ -1410,7 +1436,10 @@ async function restateOwn() {
   openedFor = ref;
   published = { ref, src };
   roomCopy = { content: ref, src };
-  publish({ ...wire.timeline, content: ref, paused: player.paused, position: positionNow() });
+  // The relay's own pause, for somebody still loading, is not this viewer's: said as theirs, it would stay
+  // after everybody is ready. Said as playing, the relay freezes it again for as long as it waits.
+  const frozen = room && wire.timeline.paused && wire.timeline.by === '' && wire.waiting.length > 0;
+  publish({ ...wire.timeline, content: ref, paused: player.paused && !frozen, position: positionNow() });
 }
 
 function endElsewhere() {
@@ -1425,23 +1454,26 @@ function endElsewhere() {
  * where they are in it. Only for somebody who may drive, and only while that
  * film is still the one open.
  */
-export function showOwnToRoom() {
+export async function showOwnToRoom() {
+  const src = sync.own?.src ?? null;
+  // Said as it may be said now: what the viewer lets a room be told may have changed since the film was opened.
+  const ref = await contentOf(src, { title: player.mediaTitle, duration: player.duration, torrent: torrent.info });
   const own = sync.own;
-  if (!own || !wire.mayDrive || player.filePath !== own.src) {
+  if (!own || !ref || own.src !== src || !wire.mayDrive || player.filePath !== src) {
     sync.asking = false;
     return;
   }
   // From the standing line rather than the question: somebody may have joined
   // since who cannot open it, and they are named before it is shown — also when
   // the question is already up, naming somebody else.
-  const blocked = cannotOpen(own.ref, wire.members, wire.me).map((m) => m.name || t('sync.anon'));
+  const blocked = cannotOpen(ref, wire.members, wire.me).map((m) => m.name || t('sync.anon'));
   const unnamed = blocked.some((name) => !sync.asking || !sync.cannotOpen.includes(name));
   if (unnamed) {
     sync.cannotOpen = blocked;
     sync.asking = true;
     return;
   }
-  shareOwn(own.ref, own.src);
+  shareOwn(ref, own.src);
 }
 
 /// "Just me": their film stays theirs; the chip and the panel keep saying so.
@@ -1453,8 +1485,11 @@ export function keepOwnToSelf() {
  * "Back to the room's film". A torrent or a stream is opened as on joining; a
  * local file is the copy last open here when there was one, and the open
  * dialog otherwise — the room cannot send it.
+ *
+ * `press`: the viewer asked for it. Without one (`ownLoadFailed`), a plugin is asked only for what it may be
+ * asked for by itself: the film that was open here already, or any once the viewer opened one through it.
  */
-export async function backToRoom(): Promise<boolean> {
+export async function backToRoom(press = true): Promise<boolean> {
   if (!wire.on) return false;
   const room = wire.timeline.content;
   if (!room) {
@@ -1471,14 +1506,14 @@ export async function backToRoom(): Promise<boolean> {
   const film = roomFilmOf(room)?.open ?? (roomCopy && restated(roomCopy.content, room) ? parsePluginRef(refOf(roomCopy.src) ?? '') : null);
   if (film && pluginIsOn(film.plugin)) {
     if (roomFilmOf(room)?.open) {
-      await openContent(room, true);
+      const wasHere = !!roomCopy && restated(roomCopy.content, room) && refOf(roomCopy.src) === pluginRef(film);
+      await openContent(room, press, wasHere);
       return true;
     }
     endElsewhere();
     openedFor = room;
-    const claim = beginOpen();
-    notTheViewers(claim);
-    await openPluginRef(pluginRef(film), claim);
+    sync.opening = false;
+    await openPluginRef(pluginRef(film), forRoom(opens.begin()), press);
     return true;
   }
   if (roomCopy && restated(roomCopy.content, room)) {

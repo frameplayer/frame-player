@@ -147,7 +147,11 @@ export function compareLocal(ref: ContentRef | null, local: LocalFile | null): M
     const film = roomFilmOf(ref);
     if (!film) return 'unknown';
     // The same film of the same plugin, each opened through their own copy of it.
-    if (film.open && refOf(local.src) === pluginRef(film.open)) return 'exact';
+    const here = film.open ? parsePluginRef(refOf(local.src) ?? '') : null;
+    if (film.open && here && here.plugin === film.open.plugin && here.source === film.open.source) {
+      // Another key of the same source is another film, however alike their lengths: episodes mostly are.
+      return here.key === film.open.key ? 'exact' : 'mismatch';
+    }
     return durationVerdict(film, local);
   }
   if (ref.kind === 'torrent' || ref.kind === 'url') {
