@@ -1586,12 +1586,30 @@ Windows PC and imagined lines and routers:
   speed. A hard disk is still to be measured. The engine's own second hashing is avoided.
 - **The relay cannot read the offers or stand in the middle** if the invitation carries a secret the relay is not told.
   A room's code alone cannot do that, as the relay knows it. So a share needs an invitation *link* with the secret in
-  its fragment, or its guests have to be told that the relay is trusted. To be decided with the interface.
+  its fragment, or its guests have to be told that the relay is trusted. **Decided by the owner, 2026-12-20:** the first
+  version goes by the room's code alone and trusts the relay. So the key is made from the code, and the film is
+  encrypted against everybody but the relay: where this item says that the relay cannot read the keys or is not given
+  the secret, that is V2-39's. The dialogs and the privacy text say so in plain words: whoever runs the relay could see
+  the members' addresses and, by putting itself between them, the film.
 
 **Next, in this order.** The hotspot connected, so asking the router for a port (UPnP, NAT-PMP, PCP) does not have to
 come before the interface; it stays for the pairs that fail, which more homes with `share-lab` will show. First a message of
 its own in `shared/sync-protocol.txt` on both relays (the prototype borrows the room's content, which a room watching
 something needs for itself), then the host's module and the two dialogs, then the panel's rows.
+
+### V2-39. An invitation with a secret the relay never sees (considered, 2026-12-20)
+
+**Size: small to medium, after V2-37.** Put here by the owner in place of making it part of the first version.
+
+"Invite" copies a link whose fragment carries a random secret (`…/CODE#SECRET`); a browser does not send a fragment, so
+neither the site nor the relay is told it. The members' addresses and certificates are sealed with it, and the relay
+passes them on without being able to read or replace them. `share-lab` already works this way (`src-skathi/share/src/keys.rs`).
+
+- The room's code goes on working as now for everything but the file: whoever joined by the code alone watches along, and
+  is asked to open the link when they want to receive the film.
+- The price is that a link cannot be read out over the phone as six characters can.
+- To settle then: the link's way into the player (the room links there are, on both systems and through the site's page),
+  what a room says when some came by the code and some by the link, and that the secret is in no log, history or report.
 
 ### V2-38. Blu-ray menus and disc images (.iso) (planned, 2026-12-15; a pull request of its own)
 
