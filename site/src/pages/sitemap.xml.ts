@@ -44,6 +44,7 @@ export const GET: APIRoute = async ({ site }) => {
 ${[
   url('/'),
   url('/updates', () => (latest ? lastmod(latest.data.date) : '')),
+  url('/v2'),
   url('/plugins'),
   ...(await listedPlugins()).map((p) => url(`/plugins/${p.id}`)),
   url('/support'),

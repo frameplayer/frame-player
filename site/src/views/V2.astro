@@ -1,8 +1,8 @@
 ---
 /*
-  The version 2 beta's landing page, at /v2, /ru/v2 and /zh/v2 — out of the
-  index (`noindex`), and drawn in whichever language its address names, like
-  the home page. Its words are the dictionaries' `v2` branch (i18n/en.ts); the
+  The version 2 beta's landing page, at /v2, /ru/v2 and /zh/v2, drawn in
+  whichever language its address names, like the home page. Its joke edition
+  (i18n/v2-alt.ts) is the same view and stays out of the index. Its words are the dictionaries' `v2` branch (i18n/en.ts); the
   mocks' labels there are version 2's own, held to it by i18n/app-v2.ts.
 
   Dark only. The whole page sits in `.v2-night`, which pins the dark tokens
@@ -54,9 +54,10 @@ const { num } = v2Format(lang, s.fmt)
 
 /* The link card: the page's language's, and the joke edition's own where
    `bun run og v2` has drawn one (`og-alt-ru.png`, tools/og.mjs). */
+const alt = basePath(Astro.url.pathname) === V2_ALT_PATH
 const altCard = `/v2/og-alt-${lang}.png`
 const card =
-  basePath(Astro.url.pathname) === V2_ALT_PATH && existsSync(resolve(process.cwd(), 'public', altCard.slice(1)))
+  alt && existsSync(resolve(process.cwd(), 'public', altCard.slice(1)))
     ? altCard
     : lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
 
@@ -167,7 +168,7 @@ const peerMax = (sys: System) => Math.max(...sys.peers.map((p) => p.cpu))
 const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon', '#m-refresh', '#i-shield', '#m-queue']
 ---
 
-<Page title={s.meta.title} description={s.meta.description} image={card} imageAlt={s.meta.imageAlt} dark="#040407" icon="/v2/favicon.svg" noindex>
+<Page title={s.meta.title} description={s.meta.description} image={card} imageAlt={s.meta.imageAlt} dark="#040407" icon="/v2/favicon.svg" noindex={alt}>
   <Icons />
   <Mark />
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">

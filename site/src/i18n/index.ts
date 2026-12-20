@@ -147,8 +147,8 @@ export function fill(text: string, values: Record<string, string | number> = {})
 
 /**
  * The pages every language carries, by their English address. The guides join
- * page by page as they are translated. `/v2` is the version 2 beta's page: in
- * every language, and still out of the index and the sitemap.
+ * page by page as they are translated. `/v2` is the version 2 beta's page,
+ * and beside it its joke edition, which alone is out of the index and the sitemap.
  */
 const EVERY_LANGUAGE = new Set(['/', '/updates', '/support', '/v2', V2_ALT_PATH, '/plugins'])
 /** A listed plugin's page and its `/install` are among them too: the catalog is the same in every language. The plugin documentation
