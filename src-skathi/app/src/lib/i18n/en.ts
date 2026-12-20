@@ -1167,7 +1167,7 @@ export const en = {
   'set.hdr_on_win': 'Windows HDR is on — HDR video plays as HDR',
   'set.play_priority': 'Raise priority during playback',
   'set.play_priority_hint':
-    'While a film plays, Windows gives the player the processor ahead of other programs. Helps when video stutters during a build, a render or other heavy work, which may itself run a little slower.',
+    'During playback, Windows gives the player a higher processor priority. May help when video stutters during a build, a render or other heavy work, which may itself run a little slower.',
   'set.hwdec_foot': 'Decoding for the current file: {value}',
   'set.hwdec_sw':
     'software (hardware decoding is unavailable for this codec — exact seeking will be slower)',

@@ -7,13 +7,18 @@
  * waiting for.
  *
  * Sound alone counts, and so does a minimized window: either can stutter. Not on pause, at the end of a
- * file, on the start screen or for a film a television plays.
+ * file, while a stream waits for data, on the start screen or for a film a television plays. Not at all
+ * where the viewer's mpv.conf has a `priority` of its own: mpv has set that one.
  */
 import { canRaisePriority, raisePriority } from '$host/priority';
 
 import { cast } from './cast.svelte';
 import { demo } from './demo.svelte';
-import { player } from './player.svelte';
+import { IS_WINDOWS } from './platform';
+import { isUserConfKey, player } from './player.svelte';
+
+/// Whether the switch is in the settings: where the host can do it.
+export const playPriorityOffered = IS_WINDOWS && canRaisePriority;
 
 const KEY = 'fp.playPriority';
 
@@ -44,8 +49,9 @@ export function setPlayPriority(on: boolean): void {
 
 /// Started from the page's shell, as the other standing effects are.
 export function initPlayPriority() {
-  if (!canRaisePriority) return;
-  const wanted = $derived(playPriority.raised && player.hasFile && !player.paused && !player.eofReached && !cast.remote && !demo.on);
+  if (!playPriorityOffered) return;
+  const wanted = $derived(playPriority.raised && player.hasFile && !player.paused && !player.eofReached && !player.stalled && !cast.remote && !demo.on
+      && !isUserConfKey('priority'));
   $effect(() => raisePriority(wanted));
   $effect(() => () => raisePriority(false));
 }

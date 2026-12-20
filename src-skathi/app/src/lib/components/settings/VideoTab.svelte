@@ -2,7 +2,7 @@
   /// Settings → Video: the picture (mpv's HDR rows, the SDR colour, the global
   /// picture adjustments), decoding and online quality.
   import { filmBehind } from '$lib/start-screen.svelte';
-  import { IS_MAC, IS_WINDOWS } from '$lib/platform';
+  import { IS_MAC } from '$lib/platform';
   import { t } from '$lib/i18n.svelte';
   import { applySdrColor, player } from '$lib/player.svelte';
   import {
@@ -18,7 +18,7 @@
   } from '$lib/picture-adjust.svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { holdSlider } from '$lib/dom';
-  import { playPriority, setPlayPriority } from '$lib/play-priority.svelte';
+  import { playPriority, playPriorityOffered, setPlayPriority } from '$lib/play-priority.svelte';
   import type { MpvSettings } from '$lib/settings/mpv-settings.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
@@ -133,7 +133,7 @@
     </div>
   {/if}
   <!-- Windows only: there the process has a priority to raise (play-priority.svelte.ts). -->
-  {#if IS_WINDOWS}
+  {#if playPriorityOffered}
     <SwitchRow
       id="set.play_priority"
       hint={t('set.play_priority_hint')}
