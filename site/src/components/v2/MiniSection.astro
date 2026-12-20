@@ -548,10 +548,11 @@ const NAV: [string, Tab[]][] = [
     height: calc(30px * var(--q));
     margin: calc(-15px * var(--q)) 0 0 calc(-15px * var(--q));
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16) 70%);
     box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35);
     opacity: 0;
   }
+  /* Round by its last stop, in a square box ("Painting cheaply", v2.css): hidden as it is, the browser paints it ahead. */
+  #mini .mn2-finger::before { content: ""; position: absolute; inset: 0; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.16) 97%, transparent); }
   #mini .mn2-ptr { left: 0; top: 0; width: calc(17px * var(--q)); height: calc(27px * var(--q)); margin: calc(-2px * var(--q)) 0 0 calc(-2px * var(--q)); opacity: 0; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.4)); }
   #mini .mn2-ptr svg { width: 100%; height: 100%; display: block; transform-origin: 2px 2px; transition: transform 0.08s ease; }
   #mini .mn2-ptr.down svg { transform: scale(0.86); }

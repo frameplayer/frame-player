@@ -10,6 +10,16 @@
   One variable drives the hero: `--lit`, 0 in a dark room and about 1 once
   the sun on the screen is fully up. stage.ts writes it as the sun draws,
   with a slow flicker, so the room breathes with the picture.
+
+  Painting cheaply. On a first visit Chrome and Edge compile a shader for every
+  new combination of shape, paint and clip, and no frame reaches the screen
+  while one is compiled. The dear ones, about 0.1 s each, are gradients: each
+  kind of them, with up to four stops or more than four (an end that is not at
+  0% or 100% counts as one more), again inside a rounded box or a box off the
+  pixel grid, again under a rounded clip. So a gradient here has at most four
+  stops, sits in a square box on whole pixels, and a rounded corner over one is
+  drawn on top in the colour around it; the few that cannot be are small
+  pictures of themselves.
 */
 
 /* ── hero ───────────────────────────────────────────────────────────────── */
@@ -194,11 +204,12 @@
   aspect-ratio: 1;
   translate: -50% -50%;
   pointer-events: none;
-  background: repeating-conic-gradient(from 0deg, rgba(var(--sun-orange), 0) 0deg 7deg, rgba(var(--sun-orange), 0.07) 10deg, rgba(var(--sun-orange), 0) 13deg 21deg);
-  -webkit-mask: radial-gradient(closest-side, transparent 22%, #000 30%, rgba(0, 0, 0, 0.4) 60%, transparent 92%);
-  mask: radial-gradient(closest-side, transparent 22%, #000 30%, rgba(0, 0, 0, 0.4) 60%, transparent 92%);
-  opacity: calc(var(--burst, 0) * 1.6 + var(--lit) * 0.12);
-  filter: blur(6px);
+  /* A picture of repeating-conic-gradient(from 0deg, rgba(var(--sun-orange), 0) 0deg 7deg, rgba(var(--sun-orange), 0.7) 10deg,
+     rgba(var(--sun-orange), 0) 13deg 21deg) under the mask radial-gradient(closest-side, transparent 22%, #000 30%,
+     rgba(0, 0, 0, 0.4) 60%, transparent 92%) and blur(6px), 1530 px across. Its alpha is ten times what shows, for eight
+     bits to hold it; the opacity takes the ten back. */
+  background: url("data:image/avif;base64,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") 0 0 / 100% 100%;
+  opacity: calc((var(--burst, 0) * 1.6 + var(--lit) * 0.12) * 0.1);
 }
 @media (prefers-reduced-motion: no-preference) {
   .v2-rays { animation: v2-spin 120s linear infinite; }
@@ -217,14 +228,15 @@
 .v2-hero.is-wake .imac-backlight { opacity: calc(1 - var(--lit) * 1.4); }
 .v2-hero.is-wake .imac-body { --wake: 1; }
 
+/* Centred by its margin, half its height, and not by a translate, which would
+   put it between pixels. */
 .v2-wall {
   position: absolute;
-  left: 50%;
+  left: -45%;
   top: 30%;
   width: 190%;
+  margin-top: -47.5%;
   aspect-ratio: 2 / 1;
-  translate: -50% -50%;
-  border-radius: 50%;
   background: radial-gradient(closest-side, rgba(var(--sun-red), 0.42), rgba(var(--sun-red), 0.12) 45%, transparent 75%);
   opacity: var(--lit);
   pointer-events: none;
@@ -235,13 +247,11 @@
    the stand meets the dark, centred on the foot so it has no edge anywhere. */
 .v2-floor {
   position: absolute;
-  left: 50%;
-  bottom: 40px;
+  left: 15%;
+  bottom: -50px;
   width: 70%;
   height: 180px;
-  translate: -50% 50%;
   pointer-events: none;
-  border-radius: 50%;
   background: radial-gradient(closest-side, rgba(var(--sun-orange), 0.2), rgba(var(--sun-red), 0.07) 50%, rgba(var(--sun-red), 0) 100%);
   filter: blur(12px);
   opacity: var(--lit);
@@ -261,12 +271,22 @@
   z-index: 1;
 }
 
+/* Not a clip: the player inside clips itself, square, and the corners are the
+   bezel's colour drawn over it, so nothing in it is painted through a rounded
+   shape. */
 .imac-screen {
   position: relative;
   border-radius: 0.6% / 1%;
-  overflow: hidden;
   background: #000;
   box-shadow: 0 0 0 1px #000;
+}
+.imac-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px #000, 0 0 0 4px #07080b;
+  pointer-events: none;
 }
 
 /* The glass in front of the panel: a faint diagonal sheen, there in any light. */
@@ -506,10 +526,12 @@
 .gp-track { container-type: inline-size; }
 .gp-seg { position: absolute; top: 50%; height: 100%; translate: 0 -50%; border-radius: 99px; overflow: hidden; }
 .gp-seg[data-hot] { height: 166.7%; }
-.gp-seg > i {
-  position: absolute; inset: 0 auto; left: var(--from); width: 100cqw;
-  background: linear-gradient(90deg, #fff var(--pos), rgba(255, 255, 255, 0.392) var(--pos) var(--buf), rgba(255, 255, 255, 0.24) var(--buf));
-}
+/* Played, loaded and the rest: three plain boxes side by side. */
+.gp-seg > i { position: absolute; inset: 0 auto; left: var(--from); width: 100cqw; }
+.gp-seg > i::before, .gp-seg > i::after, .gp-seg::after { content: ""; position: absolute; inset: 0 auto 0 0; }
+.gp-seg > i::before { width: var(--pos); background: #fff; }
+.gp-seg > i::after { left: var(--pos); width: calc(var(--buf) - var(--pos)); background: rgba(255, 255, 255, 0.392); }
+.gp-seg::after { left: var(--from); width: 100cqw; translate: var(--buf) 0; background: rgba(255, 255, 255, 0.24); }
 .gp-knob { position: absolute; left: var(--pos); top: 50%; width: 0.8em; height: 0.8em; border-radius: 50%; background: #fff; translate: -50% -50%; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
 
 .gp-c, .gp-v, .gp-end { display: flex; align-items: center; gap: 1.25em; margin-top: 0.85em; }
@@ -623,9 +645,9 @@
   width: 11em;
   aspect-ratio: 16 / 9;
   border-radius: 0.5em;
-  background:
-    radial-gradient(circle at 5% 175%, #f59a3e 0 58%, #e8572a 66%, rgba(232, 87, 42, 0.45) 68%, rgba(143, 42, 16, 0.25) 74%, transparent 84%),
-    #050304;
+  /* A picture of radial-gradient(circle at 5% 175%, #f59a3e 0 58%, #e8572a 66%, rgba(232, 87, 42, 0.45) 68%,
+     rgba(143, 42, 16, 0.25) 74%, transparent 84%) on #050304. */
+  background: #050304 url("data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAA4oAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAAXAAAADPAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAOSbWRhdBIACgk4Ie35zaAhoNIy+gZGhTCYySCCCCPKAAwBnQAAPQGhYY4XJStqtPfSAZdl54epzU8yKLYW281tQFs2RNDiI3I9Axz63pNDnY4jNtoB+DhbTr+nBjYKv4rpYxfvGRsOAMrN8OwcMOQDQxNzHRRu7AfVVUBkPPBlPytO5bjxC+5hq71Fp6BEg5KjLm+wLyTE6bf9VtM5g4PO3Yv8E0lObYuQYCAcTSBFLYBV21eQD7BuBD9nz9GMpCc2X+IRIA4cK6I6D82pgG37nkcwxkTzg3dhGV6xVKxU8GZkM7Cy4KpSm1sFYM89jIDlbvRmHWITJwmHhomBUfpjo9r21KvqXipUbNZdEUJyUWKBJcmiZcwDd+kMhbs/sACuZ4DUTNsWXyoMg9PCvKx55AlvGIUdCN9QPaDul669zi7LmGvJ6TBAFV4FdKq29JNF5+vw5e0bCwHklsxeSnicD6iIbqAKAc/R6OmR+Q1AVPZIHeWQYPs/AaBYOYZBabyerMH7qSYJK8I36/CUlTyPcoqeq4SOMye1UEujoYjqDVecaeR9QKcozpmqohjcU824d9xT5CiCDCtCW3bCNnU27bUyzPc0cKWcbYa4HsBBVG0oBQLm1EkV4jeVWAzEkK1Ez1x+uWnDmVTovGFxkRV047Ha4ymdH0ic1FyxV3GlCpheyOgHZuICYMZpqOf/yP5meZ5WqrseB6EVCxA2LwBJRpAuvaqUFvwTKxfETVjJNDqI7gtgt4JbkpLBUXr5UWVBlnq2jlXA5cZGyHJfpS34vJkMRQqjO20AlncuBgBKnWZYs0MCh49JptnxqPzbVR3rgBMAFY8Um7zkqrkwcB+gYDbpJpeFC0HP0d2IuKbaIOS/dYld0Uc9cNkrY3If6eznjEzntbPtXko5ZF8bGLt6J4QUdM90BHpDPQOvA0QCQAjs7XY1SaO+/nrqbx2M1V0bXbSsceozea6+KRvkpfTgiG2dxjS8IXE93BBXQAwqz9vDdlyZRa2x7L9r79sY9iqecKPWUSzZKMRVcu6OoxZ0EEjHh3Z+VQci5RRYXlQyWyr/BbgD9PnP1aXA5yr2KtGakVFyDv+jOU3zr9OnBezLIyLgNQjW4khamnI+59yWXB9MShX0CjWKww6Xloem5YOkan26+1tb0uvUKzTIJU4eYriLI+qsTB2M2KQUMZ5wVDNYKgpoDtO/OQAWsgNo5Q==") 0 0 / 100% 100%;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 10px 30px -8px rgba(0, 0, 0, 0.7);
 }
 .pv-txt { display: flex; gap: 0.6em; align-items: baseline; white-space: nowrap; font-size: 0.92em; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
@@ -667,7 +689,9 @@
 #glass-player :is(.gp-top, .gp-osc, .gp-sheet) { font-size: calc(100cqw * 13 / var(--win)); }
 
 #glass-player .gp-top { height: calc(48em / 13); padding: 0 calc(18em / 13); background: none; }
-#glass-player .gp-top::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(84em / 13); z-index: -1; background: linear-gradient(rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.63) 25%, rgba(0, 0, 0, 0.38) 50%, rgba(0, 0, 0, 0.08) 75%, transparent); }
+#glass-player .gp-top::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(84em / 13); z-index: -1; background:
+  linear-gradient(rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.63) 50%, rgba(0, 0, 0, 0.38)) 0 0 / 100% 50% no-repeat,
+  linear-gradient(rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0.08) 50%, transparent) 0 100% / 100% 50% no-repeat; }
 #glass-player .gp-lights { gap: calc(9em / 13); }
 #glass-player .gp-lights i { width: calc(14em / 13); height: calc(14em / 13); }
 #glass-player .gp-title { opacity: 1; color: #e8e8ec; }
@@ -842,7 +866,8 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .accent-swatch[aria-pressed="true"] { border-color: #f4f4f8 !important; }
 .accent-swatch i { display: block; width: 100%; height: 100%; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
 .accent-swatch i.sys { background: linear-gradient(135deg, #1f6feb 50%, #8b8b96 50%); }
-.accent-swatch i.own { background: conic-gradient(#ff422f, #feca00, #00d060, #00c8e8, #3d50ff, #f338eb, #ff422f); }
+/* A picture of conic-gradient(#ff422f, #feca00, #00d060, #00c8e8, #3d50ff, #f338eb, #ff422f). */
+.accent-swatch i.own { background: url("data:image/webp;base64,UklGRi4CAABXRUJQVlA4ICICAABwDwCdASpAAEAAPiUOhUIhhr67mQYAkS1AE6ZVTgbyr8Y/3A/2HyRUp+e/fj9y8qL518g/ra/NnovzIB0sQR+THMQWk5rSMtx7yJz8q51T760rD1Qs68OQTiOyq8JAZe/eGAW3cPW8osh7TcWpLOV8KJNsNmBpB1d+EIH8p3vs794rhLgA7QVlJFf/vpMs/G8RPUWTv/9DrBwq1kt9CB8AdoCgeQanN0RsD2GnZdQTsIvrMVhM362DqUR4+8Oytljc7LHnUizr2TD9OYb5hBB4WzHiObtFzbCdB/HI2h2u8XXS+EErxUFcOzYWpC9FbZyVg+PAnvgADaFO76nLuCNZc2e0n/Kbp7c7mbG9gow1j/cZB38t4OUZQDdxnaD/2G490jOGwQSXTl+EBD/H/FFb+b7RC6oN+MybUg/pH+ffYFxUF5E4hF8tiyha6QC1FLzw1ub4WBQZLQ7fAJA7rqitfZoM/6925kU/IeaxFZKV89xEVtnCZYDcE8M20jV6A//vE8BG0P54RySf8kuFIJncn8N6r7ypxYoBWr//n9bt7DEbSL/8w4OCZtnSFSCCsiYPFMYAkP8XPw1/5f1qiKDHfPk7gj1mdElW6VrTLdkF4D5y9g/Aym/AynNCFPrWpq1uM1+HZFL/L3ZIWPzusxWLT0I4hEWwXO0Pd6CbtqzTUSLMNVMFya5OpvNJS5ZAUMEgY4BKZ9nbotro5VIcYpKQAAA=") 0 0 / 100% 100%; }
 
 .onb-foot { display: flex; align-items: center; padding: 0.62em 1.31em 1.08em; }
 .onb-side { flex: 1 1 0; display: flex; }
@@ -968,8 +993,6 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 @media (max-width: 900px) { .v2-lighter { grid-template-columns: 1fr; } }
 .v2-big {
   position: relative;
-  overflow: hidden;
-  border-radius: 18px;
   padding: 32px;
   display: flex;
   flex-direction: column;
@@ -979,7 +1002,15 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
     radial-gradient(90% 70% at 100% 0%, rgba(var(--sun-orange), 0.28), transparent 60%),
     radial-gradient(70% 60% at 0% 100%, rgba(var(--sun-red), 0.18), transparent 70%),
     var(--s1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--line);
+}
+/* Its edge, and its corners cut by the page's colour over the two glows. */
+.v2-big::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--line), 0 0 0 8px var(--bg);
+  pointer-events: none;
 }
 .v2-big .n {
   font-size: clamp(96px, 12vw, 168px);
