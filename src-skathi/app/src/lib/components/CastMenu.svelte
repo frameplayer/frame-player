@@ -36,6 +36,7 @@
   import Parts from './Parts.svelte';
   import { IS_MAC } from '$lib/platform';
   import CastIcon from './CastIcon.svelte';
+  import Glyph from './start/Glyph.svelte';
   import MenuBack from './MenuBack.svelte';
   import MenuBody from './MenuBody.svelte';
 
@@ -80,23 +81,6 @@
     return airplaySummary();
   }
 </script>
-
-{#snippet gearGlyph()}
-  <svg
-    viewBox="0 0 24 24"
-    width="15"
-    height="15"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.7"
-    stroke-linecap="round"
-    aria-hidden="true"
-  >
-    <path d="M4 8h8.4M17.6 8H20M4 16h4.4M13.6 16H20" />
-    <circle cx="15" cy="8" r="2.6" />
-    <circle cx="11" cy="16" r="2.6" />
-  </svg>
-{/snippet}
 
 <div class="menu castmenu">
   <MenuBody>
@@ -158,7 +142,7 @@
               onclick={() =>
                 (tvSettingsFor = tvSettingsFor === device.key ? null : device.key)}
             >
-              {@render gearGlyph()}
+              <Glyph name="sliders" size={15} />
             </button>
           {/if}
         </div>
@@ -262,7 +246,7 @@
             data-tip={t('cast.airplay_settings')}
             onclick={() => (tvSettingsFor = tvSettingsFor === 'airplay' ? null : 'airplay')}
           >
-            {@render gearGlyph()}
+            <Glyph name="sliders" size={15} />
           </button>
         </div>
         {#if tvSettingsFor === 'airplay'}

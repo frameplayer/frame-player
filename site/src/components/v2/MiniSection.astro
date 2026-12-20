@@ -50,23 +50,23 @@ const PLAYED = 0.2722
 const edges = [0, ...CHAPTERS, 1]
 
 /* The settings window's sections, as the app groups them (settings/sections.ts),
-   with the app's own icons (SettingsDialog.svelte on the v2 branch). */
-const GEAR = 'M10.08 4.85L10.5 2.52A9.6 9.6 0 0 1 13.5 2.52L13.92 4.85A7.4 7.4 0 0 1 15.7 5.59L17.64 4.23A9.6 9.6 0 0 1 19.77 6.36L18.41 8.3A7.4 7.4 0 0 1 19.15 10.08L21.48 10.5A9.6 9.6 0 0 1 21.48 13.5L19.15 13.92A7.4 7.4 0 0 1 18.41 15.7L19.77 17.64A9.6 9.6 0 0 1 17.64 19.77L15.7 18.41A7.4 7.4 0 0 1 13.92 19.15L13.5 21.48A9.6 9.6 0 0 1 10.5 21.48L10.08 19.15A7.4 7.4 0 0 1 8.3 18.41L6.36 19.77A9.6 9.6 0 0 1 4.23 17.64L5.59 15.7A7.4 7.4 0 0 1 4.85 13.92L2.52 13.5A9.6 9.6 0 0 1 2.52 10.5L4.85 10.08A7.4 7.4 0 0 1 5.59 8.3L4.23 6.36A9.6 9.6 0 0 1 6.36 4.23L8.3 5.59A7.4 7.4 0 0 1 10.08 4.85zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0'
+   with the app's own icons (src-skathi/app/src/lib/glyphs.ts). */
 const ICON = {
-  general: GEAR,
-  appearance: 'M3.5 5h17v14h-17zM6.5 15.5h11M6.9 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0',
-  playback: 'M7 4.5v15l12-7.5z',
-  video: 'M3.5 4.5h17v15h-17zM8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5',
-  audio: 'M4 9.5v5h3.5l5 4.5V5l-5 4.5zM16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
-  subtitles: 'M3 5h18v14H3zM6.5 14.5h6M15 14.5h2.5M6.5 11h2.5M11.5 11h6',
-  torrents: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
-  tv: 'M3 5h18v12H3zM8 20.5h8',
-  plugins: 'M9 3.5v4M15 3.5v4M6.5 7.5h11v4.5a5.5 5.5 0 0 1-11 0zM12 17.5v3',
-  keys: 'M3 6.5h18v11H3zM6.5 10h.1M10 10h.1M13.5 10h.1M17 10h.1M8 14h8',
-  history: 'M4 4l16 16M9.5 5.8c.8-.2 1.6-.3 2.5-.3 6 0 9.5 6.5 9.5 6.5s-1.2 2.2-3.3 4M6.3 7.7C3.8 9.4 2.5 12 2.5 12S6 18.5 12 18.5c1.3 0 2.5-.3 3.6-.8',
-  about: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 11v5M12 8v.2',
-} as const
+  general: { line: 'M8.1 5.2A2.43 2.43 0 0 0 9.21 3.81L9.29 3.53A1.63 1.63 0 0 1 10.85 2.38L13.15 2.38A1.63 1.63 0 0 1 14.71 3.53L14.79 3.81A2.43 2.43 0 0 0 15.9 5.2L15.94 5.22A2.43 2.43 0 0 0 17.69 5.49L17.98 5.42A1.63 1.63 0 0 1 19.75 6.19L20.9 8.19A1.63 1.63 0 0 1 20.69 10.11L20.49 10.33A2.43 2.43 0 0 0 19.84 11.98L19.84 12.02A2.43 2.43 0 0 0 20.49 13.67L20.69 13.89A1.63 1.63 0 0 1 20.9 15.81L19.75 17.81A1.63 1.63 0 0 1 17.98 18.58L17.69 18.51A2.43 2.43 0 0 0 15.94 18.78L15.9 18.8A2.43 2.43 0 0 0 14.79 20.19L14.71 20.47A1.63 1.63 0 0 1 13.15 21.62L10.85 21.62A1.63 1.63 0 0 1 9.29 20.47L9.21 20.19A2.43 2.43 0 0 0 8.1 18.8L8.06 18.78A2.43 2.43 0 0 0 6.31 18.51L6.02 18.58A1.63 1.63 0 0 1 4.25 17.81L3.1 15.81A1.63 1.63 0 0 1 3.31 13.89L3.51 13.67A2.43 2.43 0 0 0 4.16 12.02L4.16 11.98A2.43 2.43 0 0 0 3.51 10.33L3.31 10.11A1.63 1.63 0 0 1 3.1 8.19L4.25 6.19A1.63 1.63 0 0 1 6.02 5.42L6.31 5.49A2.43 2.43 0 0 0 8.06 5.22zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z' },
+  appearance: { fill: 'M6.15 12.2a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0zM8.25 8.2a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0zM12.85 7.8a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0z', line: 'M12 3.4a8.6 8.6 0 1 0 0 17.2c1.4 0 2.2-.9 2.2-2 0-1.4-1.1-1.7-1.1-2.9 0-1 .8-1.7 1.9-1.7h2.2a3.4 3.4 0 0 0 3.4-3.4c0-4-3.8-7.2-8.6-7.2z' },
+  playback: { fill: 'M6 5.2A1.9 1.9 0 0 1 8.9 3.6L19.4 10.4A1.9 1.9 0 0 1 19.4 13.6L8.9 20.4A1.9 1.9 0 0 1 6 18.8z' },
+  video: { line: 'M6.4 4.4h11.2a3.2 3.2 0 0 1 3.2 3.2v8.8a3.2 3.2 0 0 1-3.2 3.2h-11.2a3.2 3.2 0 0 1-3.2-3.2v-8.8a3.2 3.2 0 0 1 3.2-3.2zM8 4.6v14.8M16 4.6v14.8M3.6 12H8M16 12h4.4' },
+  audio: { fill: 'M3 9.8A1.2 1.2 0 0 1 4.2 8.6L6.38 8.6A0.6 0.6 0 0 0 6.77 8.46L10.23 5.55A1.2 1.2 0 0 1 12.2 6.47L12.2 17.53A1.2 1.2 0 0 1 10.23 18.45L6.77 15.54A0.6 0.6 0 0 0 6.38 15.4L4.2 15.4A1.2 1.2 0 0 1 3 14.2z', line: 'M15.6 9a4.3 4.3 0 0 1 0 6M18.3 5.9a8.6 8.6 0 0 1 0 12.2' },
+  subtitles: { line: 'M6.4 5h11.2a3.2 3.2 0 0 1 3.2 3.2v7.6a3.2 3.2 0 0 1-3.2 3.2h-11.2a3.2 3.2 0 0 1-3.2-3.2v-7.6a3.2 3.2 0 0 1 3.2-3.2zM7 10.3h2.2M12.2 10.3H17M7 14.2h5M15.2 14.2H17' },
+  torrents: { line: 'M12 3.8v10.8M7.4 10.2l4.6 4.6 4.6-4.6M4.8 19.8h14.4' },
+  tv: { fill: 'M2.2 16a4 4 0 0 1 4 4h-3a1 1 0 0 1-1-1z', line: 'M3.2 8.2V7a3 3 0 0 1 3-3h11.6a3 3 0 0 1 3 3v8.95a3 3 0 0 1-3 3h-3.6M3.2 12.4a7.7 7.7 0 0 1 6.55 6.55' },
+  plugins: { line: 'M9 3.4v3.8M15 3.4v3.8M7 7.6h10a1 1 0 0 1 1 1v3a5.2 5.2 0 0 1-5.2 5.2h-1.6A5.2 5.2 0 0 1 6 11.6v-3a1 1 0 0 1 1-1zM12 17.2v3.4' },
+  keys: { fill: 'M6.05 10.2a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0zM10.85 10.2a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0zM15.65 10.2a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0z', line: 'M5.8 5.8h12.4a3.2 3.2 0 0 1 3.2 3.2v6a3.2 3.2 0 0 1-3.2 3.2h-12.4a3.2 3.2 0 0 1-3.2-3.2v-6a3.2 3.2 0 0 1 3.2-3.2zM8.6 14.4h6.8' },
+  history: { line: 'M4 4l16 16M9.5 5.8c.8-.2 1.6-.3 2.5-.3 6 0 9.5 6.5 9.5 6.5s-1.2 2.2-3.3 4M6.3 7.7C3.8 9.4 2.5 12 2.5 12S6 18.5 12 18.5c1.3 0 2.5-.3 3.6-.8' },
+  about: { fill: 'M10.75 7.9a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0z', line: 'M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0-17.2 0zM12 11.6v4.6' },
+} satisfies Record<string, { fill?: string; line?: string }>
 type Tab = keyof typeof ICON
+const icon = (tab: Tab): { fill?: string; line?: string } => ICON[tab]
 const NAV: [string, Tab[]][] = [
   [set.player, ['general', 'appearance', 'keys', 'playback']],
   [set.media, ['video', 'audio', 'subtitles']],
@@ -109,7 +109,7 @@ const NAV: [string, Tab[]][] = [
                 <>
                   <span class="h">{group}</span>
                   {tabs.map((tab) => (
-                    <span class:list={['tab', { sel: tab === 'general' }]}><svg viewBox="0 0 24 24" class:list={{ solid: tab === 'playback' }}><path d={ICON[tab]}/></svg><em>{set[tab]}</em></span>
+                    <span class:list={['tab', { sel: tab === 'general' }]}><svg viewBox="0 0 24 24">{icon(tab).fill && <path class="solid" d={icon(tab).fill}/>}{icon(tab).line && <path d={icon(tab).line}/>}</svg><em>{set[tab]}</em></span>
                   ))}
                 </>
               ))}
@@ -496,8 +496,8 @@ const NAV: [string, Tab[]][] = [
   #mini .mn2-nav { display: flex; flex-direction: column; gap: calc(1.5px * var(--q)); padding: calc(14px * var(--q)) calc(10px * var(--q)); border-right: 1px solid rgba(255, 255, 255, 0.07); overflow: hidden; }
   #mini .mn2-nav > span { display: flex; align-items: center; gap: calc(11px * var(--q)); height: calc(27px * var(--q)); padding: 0 calc(10px * var(--q)); border-radius: calc(7px * var(--q)); color: #b4b4bc; font-weight: 500; font-size: calc(13.5px * var(--q)); white-space: nowrap; }
   #mini .mn2-nav em { font-style: normal; }
-  #mini .mn2-nav svg { flex: none; width: calc(15px * var(--q)); height: calc(15px * var(--q)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  #mini .mn2-nav svg.solid { fill: currentColor; stroke: none; }
+  #mini .mn2-nav svg { flex: none; width: calc(15px * var(--q)); height: calc(15px * var(--q)); fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+  #mini .mn2-nav svg .solid { fill: currentColor; stroke: none; }
   #mini .mn2-nav .h { height: calc(24px * var(--q)); margin-top: calc(6px * var(--q)); font-size: calc(12.5px * var(--q)); color: #8e8e96; }
   #mini .mn2-nav .sel { background: rgba(255, 255, 255, 0.1); color: #fff; }
   #mini .mn2-nav .mn2-search { height: calc(32px * var(--q)); margin-bottom: calc(2px * var(--q)); border-radius: calc(8px * var(--q)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.04); color: #8e8e96; font-size: calc(14px * var(--q)); font-weight: 400; }
