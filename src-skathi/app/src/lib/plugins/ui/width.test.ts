@@ -23,7 +23,7 @@ it('a spinner, or nothing, is no page yet; words are one of their own kind', () 
   expect(shapeOf(n(null, said(' '), n('fp-spinner')))).toBe('empty');
   expect(shapeOf(n(null, said('Loading'), n('fp-spinner')))).toBe('words');
   expect(shapeOf(n(null, n('fp-progress')))).toBe('words');
-  for (const tag of ['fp-button', 'fp-form', 'fp-input', 'fp-message', 'fp-code', 'fp-image']) {
+  for (const tag of ['fp-button', 'fp-form', 'fp-input', 'fp-message', 'fp-code', 'fp-copy', 'fp-image']) {
     expect(shapeOf(n(null, said('Sign in'), n('fp-stack', n(tag)), said('Or')))).toBe('form');
   }
   // A title's page with nothing but a spinner in it is that title's page.

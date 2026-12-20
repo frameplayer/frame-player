@@ -1,10 +1,8 @@
 <script lang="ts">
   /// `fp-code`: a short code to be typed elsewhere (a sign-in, a pairing), large, with the player's own
-  /// Copy button. The button copies the text drawn, at the viewer's press and at nothing else: the plugin
-  /// is not told of it and has no way to the clipboard of its own. The decoder held the value to one line
-  /// of 64 characters without a control character (`schema.ts`), so what is copied is what is seen.
-  import { t } from '$lib/i18n.svelte';
-  import { Glyph } from './glyph';
+  /// Copy button. The decoder held the value to one line of 64 characters without a control character
+  /// (`schema.ts`), so what is copied is what is seen. A link or a key is `fp-copy`'s.
+  import CopyButton from './CopyButton.svelte';
   import type { TagProps } from './schema';
   import type { UiNode } from './tree.svelte';
 
@@ -12,25 +10,7 @@
 
   const p = $derived(node.props as TagProps<'fp-code'>);
   const code = $derived(p.value ?? '');
-  /// The code the "Copied" is about: another code is not copied yet.
-  let copied = $state<string | null>(null);
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const id = $derived(`pcode-${node.id}`);
-
-  async function copy() {
-    // The value at the press, for the write and for what "Copied" is about: the plugin may change it meanwhile.
-    const value = code;
-    try {
-      await navigator.clipboard.writeText(value);
-      copied = value;
-      clearTimeout(timer);
-      timer = setTimeout(() => (copied = null), 1600);
-    } catch (e) {
-      console.warn('clipboard write failed:', e);
-    }
-  }
-
-  $effect(() => () => clearTimeout(timer));
 </script>
 
 {#if code}
@@ -38,10 +18,7 @@
     {#if p.label}<div class="pcode-label">{p.label}</div>{/if}
     <div class="pcode-line">
       <span class="pcode-value" {id} data-selectable>{code}</span>
-      <button class="btn-outline btn-sm pcode-copy" aria-describedby={id} onclick={() => void copy()}>
-        <Glyph name={copied === code ? 'check' : 'copy'} size={14} />
-        <span aria-live="polite">{t(copied === code ? 'plugins.ui_copied' : 'plugins.ui_copy')}</span>
-      </button>
+      <CopyButton value={code} describedby={id} />
     </div>
   </div>
 {/if}
@@ -85,9 +62,5 @@
     font-weight: 500;
     letter-spacing: 0.08em;
     overflow-wrap: anywhere;
-  }
-
-  .pcode-copy {
-    flex: none;
   }
 </style>

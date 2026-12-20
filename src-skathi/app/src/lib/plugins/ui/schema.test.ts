@@ -17,6 +17,14 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(coerce(value, 1234, any)).toBe('1234');
   });
 
+  it('take a link or a key whole, on one line', () => {
+    const value = prop('fp-copy', 'value');
+    const link = `https://films.example/watch?token=${'x'.repeat(4000)}`;
+    expect(coerce(value, link, any)).toBe(link);
+    expect(coerce(value, 'https://films.example/a\nb', any)).toBeUndefined();
+    expect(coerce(value, 'x'.repeat(9000), any)).toHaveLength(8192);
+  });
+
   it('take a drawing of filled shapes in colours of its own, whole or not at all', () => {
     const glyph = prop('fp-button', 'glyph');
     const red = { d: 'M4 14a8 7 0 1 0 16 0z', fill: '#fa320a' };

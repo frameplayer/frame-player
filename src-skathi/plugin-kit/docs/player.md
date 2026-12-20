@@ -54,6 +54,7 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   never the computer's graphics or screen), and it is asked without a press.
 - **A code to type elsewhere** (`<fp-code>`): a sign-in or pairing code, shown large with the player's own Copy button.
   The player copies it when the viewer presses that button; a plugin never reaches the clipboard itself.
+- **A link or a key to copy** (`<fp-copy>`): up to 8192 characters in a box like a field's, with the same button.
 - **A rating on a card** goes in one place: `corner` over the picture, where it is compared across a grid or a list.
   `marks` then carry what the corner and the tick do not say (a genre, "new", the quality), and a film seen to the end
   is `watched`, not a mark as well:

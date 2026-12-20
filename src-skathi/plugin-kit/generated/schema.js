@@ -513,7 +513,7 @@ export const SCHEMA = {
   "children": "none"
  },
  "fp-code": {
-  "doc": "A short code shown large, to be typed elsewhere: a sign-in or pairing code. The player draws a Copy button beside it, which copies exactly the code when the viewer presses it; the plugin itself never reaches the clipboard.",
+  "doc": "A short code shown large, to be typed elsewhere: a sign-in or pairing code (a link or a key is an `fp-copy`). The player draws a Copy button beside it, which copies exactly the code when the viewer presses it; the plugin itself never reaches the clipboard.",
   "props": {
    "value": {
     "type": "string",
@@ -527,6 +527,26 @@ export const SCHEMA = {
     "max": 200,
     "required": true,
     "doc": "What the code is for, over it and for a screen reader."
+   }
+  },
+  "events": {},
+  "children": "none"
+ },
+ "fp-copy": {
+  "doc": "A link, a key or another long value to be copied, in a box like a field’s. It wraps, and a long one scrolls. The player draws a Copy button beside it, which copies exactly the value when the viewer presses it; the plugin itself never reaches the clipboard. A player from before this tag draws nothing in its place.",
+  "props": {
+   "value": {
+    "type": "string",
+    "max": 8192,
+    "line": true,
+    "required": true,
+    "doc": "What is copied. A value with a line break or a tab is not drawn, and a longer one is cut."
+   },
+   "label": {
+    "type": "string",
+    "max": 200,
+    "required": true,
+    "doc": "What the value is, over it and for a screen reader."
    }
   },
   "events": {},

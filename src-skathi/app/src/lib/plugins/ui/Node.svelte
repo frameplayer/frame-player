@@ -6,6 +6,7 @@
   import Cards from './Cards.svelte';
   import Choose from './Choose.svelte';
   import Code from './Code.svelte';
+  import Copy from './Copy.svelte';
   import Facts from './Facts.svelte';
   import Field from './Field.svelte';
   import { Glyph, iconOf } from './glyph';
@@ -173,6 +174,8 @@
   <div class="pdivider" role="separator"></div>
 {:else if node.tag === 'fp-code'}
   <Code {node} />
+{:else if node.tag === 'fp-copy'}
+  <Copy {node} />
 {:else if node.tag === 'fp-shelf'}
   <Shelf {node} {surface} />
 {:else if node.tag === 'fp-grid' || node.tag === 'fp-list'}
