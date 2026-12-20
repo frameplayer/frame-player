@@ -3,32 +3,65 @@
   footer's sunrise, the setup panel of the player demo and its sun.
 */
 import { barMotion } from './bar-motion.ts'
-import { mountSun } from './star-mount.ts'
-import { mountPicture } from './film.ts'
+import { isModest, mountSun, type LiveOptions, type Sun } from './star-mount.ts'
+import { mountPicture, PHONE_FILM, WIDE_FILM } from './film.ts'
+import { hasGPU } from './software.ts'
 import { PHONE } from '../../phone.ts'
 import footerSun from '../../assets/sun/footer.avif?url'
+import footerWide from '../../assets/sun/footer-wide.avif?url'
 import setupSun from '../../assets/sun/setup.avif?url'
+import setupWide from '../../assets/sun/setup-wide.avif?url'
 import { mountLens, mountLiveLens } from './lens.ts'
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/* The sun of a place: the live star, or on a phone a picture of it in the same
-   framing (film.ts). `phone` is the picture's address, or the hero's own still,
-   which the film follows. Once, at the start: a phone stays one. */
+/* The sun of a place is one of three things:
+
+   - the live star, where there is WebGPU on a real GPU;
+   - a film of it in the hero, and a picture elsewhere, where there is not, or
+     where the star draws but too slowly. A phone and a tablet get them at once:
+     building the star's shaders holds their browsers for seconds;
+   - a picture only, where the processor draws the page.
+
+   How fast a GPU is cannot be asked, only measured, and the hero's star is
+   measured anyway: once it has had to leave full resolution, the bigger suns
+   below are pictures from the start (`isModest`).
+
+   `?sun=film` shows the page as a browser without WebGPU gets it. */
 const onPhone = matchMedia(PHONE).matches
-function sunIn(canvas: HTMLCanvasElement, phone: string | HTMLImageElement | null, opts: Parameters<typeof mountSun>[1]) {
-  if (!onPhone || !phone) return mountSun(canvas, opts)
-  const film = typeof phone !== 'string'
-  const image = film ? phone : new Image()
-  if (!film) {
-    image.src = phone
-    /* The hero's comes in by the opening; the others from their backgrounds. */
-    const { onReady } = opts
-    opts = { ...opts, onReady() { if (!reduce) canvas.animate([{ opacity: 0 }, { opacity: 1 }], 600); onReady?.() } }
+const noStar = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('sun') === 'film'
+/** `picture` is its address, or the hero's own still, which the film follows. */
+function sunIn(canvas: HTMLCanvasElement, picture: string | HTMLImageElement, opts: LiveOptions): Sun {
+  const still = typeof picture === 'string'
+  let image: HTMLImageElement | undefined
+  const load = () => {
+    if (!still) return picture
+    if (!image) { image = new Image(); image.src = picture }
+    return image
   }
-  /* A picture costs its size once, so it gets every pixel of the screen; the
-     live star's own limit is two to a point (sun-loop.ts). */
-  return mountPicture(canvas, { ...opts, image, film, scale: Math.max(1, devicePixelRatio / 2), maxPixels: 3_600_000 })
+  const show = (canvas: HTMLCanvasElement) => {
+    /* The hero's comes in by the opening; the others from their backgrounds. */
+    const onReady = () => { if (still && !reduce) canvas.animate([{ opacity: 0 }, { opacity: 1 }], 600); opts.onReady?.() }
+    return mountPicture(canvas, {
+      ...opts, onReady, image: load(), film: still ? undefined : onPhone ? PHONE_FILM : WIDE_FILM,
+      /* A picture costs its size once, so it gets every pixel of the screen; the
+         live star's own limit is two to a point (sun-loop.ts). */
+      scale: Math.max(1, devicePixelRatio / 2), maxPixels: 3_600_000,
+    })
+  }
+  let sun: Sun | null
+  if (noStar || (still && isModest())) sun = show(canvas)
+  else {
+    sun = mountSun(canvas, {
+      ...opts,
+      standIn: () => load().decode(),
+      onUnavailable(canvas) {
+        if (!still) opts.onUnavailable(canvas)
+        sun = still || hasGPU() ? show(canvas) : null
+      },
+    })
+  }
+  return { draw: () => sun?.draw(), destroy: () => sun?.destroy() }
 }
 
 /* ── the hero: dark until the sun on the screen catches ─────────────────── */
@@ -36,7 +69,8 @@ function sunIn(canvas: HTMLCanvasElement, phone: string | HTMLImageElement | nul
 function initHero() {
   const hero = document.querySelector<HTMLElement>('.v2-hero')
   const canvas = hero?.querySelector<HTMLCanvasElement>('canvas[data-sun="screen"]')
-  if (!hero || !canvas) return
+  const poster = hero?.querySelector<HTMLImageElement>('.v2-poster img')
+  if (!hero || !canvas || !poster) return
 
   /* The timeline of the opening, from this script's start (see v2.css): over
      in two seconds, before a reader has scrolled past it. */
@@ -97,7 +131,7 @@ function initHero() {
 
   /* The kindling does not wait for the star's shaders: they take a browser
      from a few dozen milliseconds to several seconds on a first visit (a
-     phone's GPU, or a first visit under Windows), and a dark screen that
+     first visit under Windows), and a dark screen that
      long reads as a broken page. A still of the same sun (`.v2-poster`,
      the hero's own framing, V2.astro) is lit instead, on the same timeline,
      as soon as it has loaded; the live sun fades in over it once it draws
@@ -109,8 +143,7 @@ function initHero() {
     const x = light(performance.now() / 1000)
     if (x < 1) requestAnimationFrame(still)
   }
-  const poster = hero.querySelector<HTMLImageElement>('.v2-poster img')
-  if (poster) {
+  {
     const kindle = () => { if (drawing) return; begin(); requestAnimationFrame(still) }
     /* `decode()` settles once the picture can be painted without a hitch; a
        picture that failed to load leaves the opening to the live sun. */
@@ -133,8 +166,9 @@ function initHero() {
     pace: 1 / 1.5,
     ignite,
     onReady() { begin(); hero.classList.add('is-live') },
-    /* No WebGL, or it gave out after drawing: the still comes back, lit by
-       the same opening from wherever it is. */
+    /* No star, or it gave out after drawing: the still comes back, lit by the
+       same opening from wherever it is, and the film follows where there is
+       one. */
     onUnavailable() {
       drawing = false
       hero.classList.remove('is-live')
@@ -162,19 +196,20 @@ function initFooter() {
      view, about a third of the footer tall on a wide screen. Below 900 px
      the links stack under the description and run most of the footer's
      height, so the arc stays low, in the room v2.css leaves under the last
-     line at the same width, and no link is read over the disc. A phone's is
-     the frame in footer.avif, rendered with these numbers. */
+     line at the same width, and no link is read over the disc. The pictures,
+     footer.avif below 900 px and footer-wide.avif, are rendered with these
+     numbers (a phone's disc is a little higher than the star's). */
   const narrow = () => matchMedia('(max-width: 900px)').matches
   /* The canvas is taller than the footer by this share of it (`--rise`,
      v2.css), upwards; the disc is placed in footer heights, so both numbers
      are brought to the canvas's. */
   const tall = 1 + 0.32
   whenNear(canvas, () => {
-    sunIn(canvas, footerSun, {
+    const low = narrow(), picture = noStar && low
+    sunIn(canvas, low ? footerSun : footerWide, {
       onUnavailable: source => source.closest('.v2-foot')?.classList.add('no-gl'),
-      center: [0.5, (onPhone ? -0.7 : narrow() ? -0.8 : -0.78) / tall],
-      radius: (onPhone || narrow() ? 0.9 : 1.2) / tall,
-      detail: narrow() ? 1.4 : 2.1,
+      center: [0.5, (picture ? -0.7 : low ? -0.8 : -0.78) / tall],
+      radius: (low ? 0.9 : 1.2) / tall,
       spin: 0.008,
       halo: 0.42,
       pace: 0.5,
@@ -336,8 +371,8 @@ function initSetupSun() {
   }
   whenNear(gp, () => {
     const lens = mountLiveLens(gp, () => { if (reduce) sun?.draw() })
-    const sun = sunIn(canvas, setupSun, {
-      center: [0.05, -0.58], radius: 1.2, detail: 2.2, spin: 0.004, scale: 0.8, maxPixels: 800_000,
+    const sun = sunIn(canvas, gp.clientHeight > gp.clientWidth ? setupSun : setupWide, {
+      center: [0.05, -0.58], radius: 1.2, spin: 0.004, scale: 0.8, maxPixels: 800_000,
       /* Half a turn round: as the star starts, a white-hot active region lies
          right under the left of the glass bar, and the time and the volume
          cannot be read over it. Measured over the first three minutes, the

@@ -4,9 +4,7 @@ interface Animation {
   /** Return false while pipelines or a previous frame are still in flight. */
   frame: (width: number, height: number, still: boolean) => boolean
   scale: () => number
-  fps?: () => number
   onSlow: () => void
-  restore?: () => void
   destroy: () => void
 }
 
@@ -14,12 +12,12 @@ interface Animation {
     even on browsers without GPU timers. Never draw extra frames to time them. */
 export function animateSun(canvas: HTMLCanvasElement, opts: SunOptions, animation: Animation): Sun & { requestFrame(): void } {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  let visible = false, lost = false, dead = false
+  let visible = false, dead = false
   let width = 0, height = 0
   let raf = 0, next = 0, last = 0, frames = 0, late = 0
 
   function draw() {
-    if (dead || lost) return false
+    if (dead) return false
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const w = width || canvas.clientWidth, h = height || canvas.clientHeight
     const scale = animation.scale() * Math.min(dpr * (opts.scale ?? 0.8),
@@ -28,7 +26,7 @@ export function animateSun(canvas: HTMLCanvasElement, opts: SunOptions, animatio
   }
 
   function start() {
-    if (!raf && visible && !document.hidden && !lost && !dead) raf = requestAnimationFrame(loop)
+    if (!raf && visible && !document.hidden && !dead) raf = requestAnimationFrame(loop)
   }
   function restart() {
     cancelAnimationFrame(raf)
@@ -37,10 +35,10 @@ export function animateSun(canvas: HTMLCanvasElement, opts: SunOptions, animatio
   }
   function loop(now: number) {
     raf = 0
-    if (!visible || document.hidden || lost || dead) return
+    if (!visible || document.hidden || dead) return
     if (now >= next - 1 && draw()) {
       if (motion.matches) return
-      const interval = 1000 / (animation.fps?.() ?? 30)
+      const interval = 1000 / 30
       if (last) {
         if (now - last > interval * 1.5) late++
         if (++frames === 15) {
@@ -67,12 +65,6 @@ export function animateSun(canvas: HTMLCanvasElement, opts: SunOptions, animatio
     start()
   })
   ro.observe(canvas)
-  const onLost = (e: Event) => { e.preventDefault(); lost = true; restart() }
-  const onRestored = () => { lost = false; animation.restore?.(); restart() }
-  if (animation.restore) {
-    canvas.addEventListener('webglcontextlost', onLost)
-    canvas.addEventListener('webglcontextrestored', onRestored)
-  }
   document.addEventListener('visibilitychange', restart)
   motion.addEventListener('change', restart)
   return {
@@ -87,8 +79,6 @@ export function animateSun(canvas: HTMLCanvasElement, opts: SunOptions, animatio
       ro.disconnect()
       document.removeEventListener('visibilitychange', restart)
       motion.removeEventListener('change', restart)
-      canvas.removeEventListener('webglcontextlost', onLost)
-      canvas.removeEventListener('webglcontextrestored', onRestored)
       animation.destroy()
       delete canvas.dataset.level
       delete canvas.dataset.probe

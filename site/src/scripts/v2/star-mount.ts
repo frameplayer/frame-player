@@ -1,10 +1,14 @@
 /*
-  Select a renderer before committing the canvas to a context type. The
-  shader chunks are independent, and only the selected backend is fetched.
+  The live star. It needs WebGPU on a real GPU; without one, or when that
+  fails or turns out too slow, `onUnavailable` is called and the page shows a
+  film or a picture of it instead (stage.ts, film.ts).
+
+  There is no WebGL version on purpose. It was the slowest way to a sun: the
+  driver builds its shaders in the page's own drawing, up to half a second for
+  one of them, and it came seconds after the film would.
 */
 import { requiredFeatures, uniformBytes } from './generated/star-layout.ts'
-import { isSoftware } from './software.ts'
-import { mountSun as mountPlainSun, type Sun, type SunOptions } from './sun.ts'
+import type { Sun, SunOptions } from './sun.ts'
 
 export type { Sun, SunOptions }
 
@@ -14,7 +18,7 @@ async function requestGPU() {
   const gpu = navigator.gpu
   if (!globalThis.isSecureContext || !gpu) return null
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' })
-  // A fallback adapter is the processor: webgl() decides what stands in.
+  // A fallback adapter is the processor.
   if (!adapter || adapter.info?.isFallbackAdapter || !requiredFeatures.every(f => adapter.features.has(f))) return null
   if (adapter.limits.maxUniformBufferBindingSize < uniformBytes) return null
   // Both extensions are optional. The baseline uses core rgba16float.
@@ -48,112 +52,70 @@ async function requestGPU() {
 }
 
 let shared: ReturnType<typeof requestGPU> | undefined
+let modest = false
 
-type Options = SunOptions & { onUnavailable: (canvas: HTMLCanvasElement) => void }
+/** Whether a sun has already had to leave full resolution. The hero's is the
+    smallest and draws first; the footer's costs four times as much. */
+export const isModest = () => modest
 
-export function mountSun(canvas: HTMLCanvasElement, opts: Options): Sun {
+export interface LiveOptions extends SunOptions {
+  /** There is no star, or no more. The canvas is free to be drawn into: a new
+      one, in the old one's place, if that had been the star's. */
+  onUnavailable: (canvas: HTMLCanvasElement) => void
+  /** Waited for before a star that draws, but too slowly, is taken away. */
+  standIn?: () => Promise<unknown>
+}
+
+export function mountSun(canvas: HTMLCanvasElement, opts: LiveOptions): Sun {
   let inner: Sun | null = null
-  let dead = false, drawRequested = false, ready = false
-  let gl: WebGL2RenderingContext | null = null
-  let gpu: AbortSignal | undefined
-  function onReady() {
-    if (ready) return
-    ready = true
-    opts.onReady?.()
-  }
+  let gone = false, drawRequested = false
+  let taken = false, signal: AbortSignal | undefined
+
   function stop() {
+    gone = true
+    signal?.removeEventListener('abort', giveUp)
     inner?.destroy()
     inner = null
-    if (!gpu) return
-    gpu.removeEventListener('abort', webgl)
-    gpu = undefined
-    if (dead) return
-    // A canvas keeps its first context type even after unconfigure().
-    // Frame consumers get the new canvas with the very next onFrame.
-    const next = canvas.cloneNode(false) as HTMLCanvasElement
-    delete next.dataset.kind
-    delete next.dataset.backend
-    canvas.replaceWith(next)
-    canvas = next
   }
-
-  function plain() {
-    if (dead) return
+  function giveUp() {
+    if (gone) return
     stop()
-    // Force the plain sun to set its viewport on the existing context.
-    canvas.width = 1
-    inner = mountPlainSun(canvas, gl ? { ...opts, gl } : opts)
-    if (!inner) { opts.onUnavailable(canvas); return }
-    canvas.dataset.kind = 'plain'
-    canvas.dataset.backend = gl ? 'webgl2' : 'webgl'
-    onReady()
-    if (drawRequested) inner.draw()
-  }
-
-  function webgl() {
-    if (dead) return
-    stop()
-    gl = canvas.getContext('webgl2', {
-      antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance',
-      /* No context where WebGL would run on the processor (no GPU, or a
-         blocked driver): the star takes seconds of the main thread there,
-         and the page's stills and gradients stand in. The plain sun and the
-         lenses ask the same. */
-      failIfMajorPerformanceCaveat: true,
-    })
-    if (gl && isSoftware(gl)) { opts.onUnavailable(canvas); return }
-    if (!gl?.getExtension('EXT_color_buffer_float')) { plain(); return }
-    const context = gl
-    function onError(error: unknown) {
-      if (dead) return
-      console.warn('star WebGL:', error)
-      plain()
+    if (taken) {
+      // A canvas keeps its first context type even after unconfigure().
+      const next = canvas.cloneNode(false) as HTMLCanvasElement
+      delete next.dataset.kind
+      canvas.replaceWith(next)
+      canvas = next
     }
-    import('./star-webgl.ts').then(({ mountWebGL }) => {
-      if (dead) return
-      inner = mountWebGL(canvas, context, { ...opts, onReady, onError })
-      canvas.dataset.kind = 'star'
-      canvas.dataset.backend = 'webgl2'
-      if (drawRequested) inner.draw()
-    }).catch(onError)
+    opts.onUnavailable(canvas)
+  }
+  function onError(error: unknown) {
+    if (gone) return
+    console.warn('star:', error)
+    giveUp()
   }
 
   async function start() {
-    /* A tablet draws with WebGL 2 (a phone has a picture, film.ts). Its WebGPU is the newest path
-       in a mobile browser, and the star's pipelines are heavy: on an iPhone the
-       first compile kept the hero dark for seconds, and with two suns on
-       the page it stalled the page's own painting until the browser was
-       restarted. WebGL 2 draws the same star from the same source. */
-    if (matchMedia('(pointer: coarse)').matches) { webgl(); return }
-    const state = await (shared ??= requestGPU().catch(error => {
-      console.warn('star WebGPU unavailable:', error)
-      return null
-    }))
-    if (dead) return
-    if (!state || state.signal.aborted) { webgl(); return }
-    let context: GPUCanvasContext | null
-    try { context = canvas.getContext('webgpu') }
-    catch { webgl(); return }
-    if (!context) { webgl(); return }
-    gpu = state.signal
-    gpu.addEventListener('abort', webgl, { once: true })
-    function onError(error: unknown) {
-      if (dead || !gpu) return
-      console.warn('star WebGPU:', error)
-      webgl()
-    }
-    try {
-      const mount = await state.prepare()
-      if (dead || !gpu) return
-      inner = mount(canvas, context, { ...opts, onReady, onError })
-      canvas.dataset.kind = 'star'
-      canvas.dataset.backend = 'webgpu'
-      if (drawRequested) inner.draw()
-    } catch (error) { onError(error) }
+    const state = await (shared ??= requestGPU())
+    if (gone) return
+    const context = state && !state.signal.aborted ? canvas.getContext('webgpu') : null
+    if (!state || !context) { giveUp(); return }
+    taken = true
+    signal = state.signal
+    signal.addEventListener('abort', giveUp, { once: true })
+    const mount = await state.prepare()
+    if (gone) return
+    inner = mount(canvas, context, {
+      ...opts, onError,
+      onModest() { modest = true },
+      onTooSlow() { void (opts.standIn?.() ?? Promise.resolve()).then(giveUp, () => {}) },
+    })
+    canvas.dataset.kind = 'star'
+    if (drawRequested) inner.draw()
   }
-  void start()
+  start().catch(onError)
   return {
     draw() { if (inner) inner.draw(); else drawRequested = true },
-    destroy() { dead = true; stop() },
+    destroy: stop,
   }
 }

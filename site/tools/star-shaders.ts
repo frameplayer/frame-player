@@ -1,24 +1,20 @@
 /*
   bun run shaders. Skathi supplies the Slang library and downloads its pinned
-  redslangc once. WebGL 2 needs GLSL ES 3.00 with combined samplers, so use
-  Naga for that last step. Only the generated strings go to the browser.
+  redslangc once. Only the generated strings go to the browser.
 */
 import { deepStrictEqual } from 'node:assert'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { translate, type ShaderStage } from 'naga-wasm'
 
 // The CLI ships its Bun sources, including the host builder and optional Vue
 // compiler. Load them in Bun and keep the site's types to the shader data.
 const cli = (module: string) => import(`@skathi-native/cli/effects/${module}.ts`)
 const { resolveCompiler } = await cli('redslangc')
 const { compileGpuShader } = await cli('gpu-shader')
-const { libraryModules } = await cli('gpu/library')
-const { redslangc } = await cli('gpu/reflection')
 
 interface Reflection {
   features?: string[]
-  entryPoints: { name: string, stage: ShaderStage }[]
+  entryPoints: { name: string, stage: string }[]
   structs: { Star: { size: number, fields: [name: string, type: unknown, bytes: number][] } }
   groups: { entries: { binding: number, visibility: number, layout: object }[] }[]
 }
@@ -45,26 +41,6 @@ deepStrictEqual(half.reflection.entryPoints, reflection.entryPoints)
 deepStrictEqual(half.reflection.features, [...(reflection.features ?? []), 'shader-f16'].sort())
 
 const slim = (s: string) => s.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('//')).join('\n')
-// A WebGL canvas uses the SDR display pass. Give Naga just one entry point
-// at a time to keep unrelated stages out of each GLSL shader.
-const webgl = reflection.entryPoints.filter(({ name }) => name !== 'displayHDR')
-const stages = await Promise.all(webgl.map(async ({ name, stage }) => {
-  const result = await redslangc(compiler.path, {
-    module: 'star', source, import: libraryModules(), 'matrix-layout': 'column-major',
-    target: ['wgsl'], entry: [name],
-  })
-  if (!result.ok || !result.wgsl) throw new Error(`${name}: ${result.diagnostics}`)
-  const glsl = (adjustCoordinateSpace: boolean) => slim(translate({
-    from: 'wgsl', to: 'glsl', source: result.wgsl,
-    writeOptions: { version: '300 es', stage, entryPoint: name, flags: { adjustCoordinateSpace } },
-  }).code)
-  // Offscreen passes use WebGPU's Y convention. Only the last pass
-  // draws to a GL canvas and needs the unflipped fullscreen triangle.
-  return { [name]: glsl(true), ...(name === 'screen' && { screenUp: glsl(false) }) }
-}))
-const glsl = Object.assign({}, ...stages)
-// All GLSL stages ship in one module. Append once, keeping #version first.
-glsl.display += notice
 
 // Keep the requirements separate so checking a device never fetches WGSL.
 const block = reflection.structs.Star
@@ -84,5 +60,4 @@ for (const [name, code] of [['star-wgsl', wgsl], ['star-wgsl-f16', half.wgsl]]) 
 export const WGSL: string = ${JSON.stringify(slim(code) + notice)}
 `)
 }
-emit('star-glsl.ts', `export const GLSL: Record<string, string> = ${JSON.stringify(glsl)}\n`)
-console.log(`redslangc ${compiler.version} (${compiler.source}): WGSL (f32 and mixed f16) and ${Object.keys(glsl).length} GLSL ES 3.00 shaders`)
+console.log(`redslangc ${compiler.version} (${compiler.source}): WGSL (f32 and mixed f16)`)

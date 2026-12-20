@@ -48,8 +48,7 @@ html, body { background: #040407; }
 
 /* The sun's light, as the page uses it: the "warm amber" palette, an
    analogous run of hues 14–38° — red-orange, amber, a pale gold highlight and
-   a deep ember. As RGB triples, for rgba(). The shader in sun.ts carries the
-   same four colours as its own ramp. */
+   a deep ember. As RGB triples, for rgba(). */
 .v2-page {
   --sun-red: 232, 87, 42;
   --sun-orange: 245, 154, 62;

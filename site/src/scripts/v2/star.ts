@@ -1,6 +1,6 @@
 /*
-  Shared animation, quality settings and passes for WebGPU and WebGL 2.
-  Both backends draw the same star from src/shaders/star.slang.
+  The star's animation, quality settings and passes; star-webgpu.ts submits
+  them. The shaders are src/shaders/star.slang.
 
     corona and eruption fronts   into a quarter-size target
     loops and ejections          instanced strips, added into their own target
@@ -9,7 +9,7 @@
     display                      exposure, film curve, the palette, the kindling
 
   It is loaded on its own (star-mount.ts imports it lazily) and keeps the
-  manners of the sun it replaced (sun.ts): below the CSS size and under a pixel
+  manners of every sun here (sun-loop.ts): below the CSS size and under a pixel
   cap, 30 frames a second, nothing while off screen or in a hidden tab, one
   frame under `prefers-reduced-motion`.
 
@@ -164,6 +164,11 @@ export function buildPasses<T, B>(
 
 export interface StarOptions extends SunOptions {
   onError: (error: unknown) => void
+  /** The GPU has just had to leave full resolution: it has nothing to spare for
+      the bigger suns further down. */
+  onModest?: () => void
+  /** Still over the budget, seconds after the last thing there was to give up. */
+  onTooSlow?: () => void
 }
 
 interface Frame {
@@ -175,7 +180,6 @@ interface Frame {
 export interface Renderer {
   canTime: boolean
   ready?: () => boolean
-  restore?: () => void
   resize: (size: Size) => void
   render: (frame: Frame, timed?: (ms: number) => void) => void
   /** The first frames left the GPU well under its budget: it can afford more. */
@@ -198,13 +202,11 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
   const atmosphere = uniforms(), surface = uniforms()
   const budget = 10
   /* A browser that cannot time the GPU learns only from late frames, fifteen
-     at a time; on a phone (a coarse pointer) it starts a step lower, so a
-     slow GPU is not saturated while it finds out. */
-  const handheld = matchMedia('(pointer: coarse)').matches
-  let level = opts.startLight && renderer.canTime ? 3 : handheld ? 2 : 1
+     at a time. */
+  let level = opts.startLight && renderer.canTime ? 3 : 1
   let quality = LADDER[level]
   let size: Size | undefined
-  let frames = 0, firstFrame = 0, drawn = 0, lastDown = -Infinity, dead = false
+  let frames = 0, firstFrame = 0, drawn = 0, misses = 0, lastDown = -Infinity, dead = false
   let samples: number[] = []
   canvas.dataset.level = String(level)
 
@@ -212,14 +214,18 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
     if (level === n) return
     if (n > level) {
       lastDown = performance.now()
-      if (LADDER[n].scale < 1) renderer.onStrained?.()
+      if (LADDER[n].scale < 1) { renderer.onStrained?.(); opts.onModest?.() }
     }
     level = n
     quality = LADDER[n]
     canvas.dataset.level = String(n)
     samples = []
     drawn = 0
+    misses = 0
   }
+  /* At the bottom of the ladder, about once a second: a few of them may be the
+     page's own start. */
+  function miss() { if (++misses === 5) opts.onTooSlow?.() }
 
   // Three GPU samples after warm-up, then one per second. Leave headroom for
   // compositing and require sustained spare capacity before stepping up.
@@ -233,6 +239,8 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
     // Only in the first three seconds, while the sun is still coming up: a
     // change of brightness later would be seen.
     if (median <= budget / 2 && quality.scale === 1 && frames <= 90) renderer.onSpare?.()
+    if (median > budget && level === LADDER.length - 1) miss()
+    else if (median <= budget && renderer.canTime) misses = 0
     if (median > budget) {
       setLevel(Math.min(LADDER.length - 1, level + (median > 3 * budget ? 2 : 1)))
     } else if (median < budget * 0.3 && level > 0 && performance.now() - lastDown > 15_000) {
@@ -341,7 +349,7 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
       // Late frames hold quality down even at the bottom of the ladder: a fast
       // GPU median alone must not step back up while delivery is still slow.
       if (level < LADDER.length - 1) setLevel(level + 1)
-      else lastDown = performance.now()
+      else { lastDown = performance.now(); miss() }
     },
     frame(w, h, still) {
       const real = (performance.now() - born) / 1000
@@ -360,10 +368,6 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
       opts.onFrame?.(still ? 25 : real + seed, canvas)
       return true
     },
-    restore: renderer.restore && (() => {
-      size = undefined
-      try { renderer.restore?.() } catch (error) { opts.onError(error) }
-    }),
     destroy() {
       dead = true
       renderer.destroy()

@@ -29,7 +29,6 @@
     "@types/node": "^22.15.0",
     "@webgpu/types": "0.1.74",
     "axe-core": "^4.13.0",
-    "naga-wasm": "31.1.0",
     "puppeteer-core": "^24.43.1",
     "sharp": "^0.35.4",
     "typescript": "^5.9.2",

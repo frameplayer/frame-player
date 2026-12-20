@@ -12,8 +12,8 @@
   is 440 tall: a system whose title bar is thinner than the 32 pt window_rect
   counts with shows a little more than 400.
 
-  Like tools/og-sun.mjs it needs the site's dev server and a real GPU, and it
-  refuses the simpler sun.ts. Unlike it, it does not wait for the star's clock:
+  Like tools/og-sun.mjs it needs the site's dev server and a real GPU.
+  Unlike it, it does not wait for the star's clock:
   the page's clock is set to the second the still is taken at.
 
   Usage: bun run dev                   (in another terminal)
@@ -94,7 +94,7 @@ try {
     await new Promise((done, late) => {
       mountSun(canvas, {
         center: [cx / W, 1 - cy / H], radius: r / H,
-        detail: 1.8, spin: 0, halo, turn, pace: 1, scale: 1, maxPixels: 4 * W * H,
+        spin: 0, halo, turn, pace: 1, scale: 1, maxPixels: 4 * W * H,
         onUnavailable: () => { failed = true; done() },
         /* Born at 0; every frame after the first is drawn at `at`. */
         onReady: () => { now = at * 1000; setTimeout(done, 700) },
@@ -103,7 +103,7 @@ try {
       setTimeout(() => late(new Error('the star was not ready in 30 s')), 30_000)
     })
     const c = document.querySelector('canvas')
-    return failed ? 'none' : `${c.dataset.kind}/${c.dataset.backend}/${c.dataset.level}`
+    return failed ? 'none' : `${c.dataset.kind}/${c.dataset.level}`
   }, W, H, SUN)
   if (!kind.startsWith('star/')) throw new Error(`the star was not drawn (${kind})`)
   const tmp = mkdtempSync(join(tmpdir(), 'fp-dmg-'))
