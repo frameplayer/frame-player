@@ -377,6 +377,10 @@ declare module 'native:catalog' {
   export function announceCached(job: Job, version: string): void;
   /** The announcement feed read from the host, verified and kept: the same answer. */
   export function announceFetch(job: Job, version: string): void;
+  /** The daily activity report, if today has none yet (activity.rs): the last report as it was sent, or null. */
+  export function activitySeen(job: Job, version: string, fresh: boolean): void;
+  /** The last activity report as it was sent, or null. No request. */
+  export function activityLast(job: Job): void;
   /** An announcement's image, poster or subtitle file, allowed hosts only, checked against `sha256`: base64 of the bytes. */
   export function announceMedia(job: Job, url: string, sha256: string): void;
 

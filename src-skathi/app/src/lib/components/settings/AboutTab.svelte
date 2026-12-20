@@ -11,6 +11,7 @@
   import { checkNow, installUpdate, offered, setAutoDownload, updater } from '$lib/updater.svelte';
   import { isGuestWindow } from '$lib/new-window.svelte';
   import { announce, setNewsEnabled } from '$lib/announce.svelte';
+  import { activity, loadLastReport, noteDone } from '$lib/activity.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 
@@ -37,6 +38,8 @@
     e.preventDefault();
     void openUrl(url).catch(() => {});
   }
+
+  if (!isGuestWindow) void loadLastReport();
 
   /// What the update row says under its name: the check under way, its answer, or the release found
   /// (by it, by the check at launch or by the title bar's).
@@ -130,6 +133,17 @@
   <!-- The announcement feed, beside the updates it is news of: off, the player makes no request for it
        at all (announce.svelte.ts). -->
   <SwitchRow id="set.news" hint={t('set.news_hint')} on={announce.enabled} onclick={() => setNewsEnabled(!announce.enabled)} />
+  <!-- How many people use the player (activity.svelte.ts), with the last report whole, as it was sent.
+       Not in a window another player opened: that one reports nothing. -->
+  {#if !isGuestWindow}
+    <SwitchRow id="set.activity" hint={t('set.activity_hint')} on={activity.on} onclick={() => noteDone(!activity.on)}>
+      {#snippet more()}
+        <div class="last-report" data-selectable>
+          {activity.last ? t('set.activity_last', { report: JSON.stringify(activity.last) }) : t('set.activity_none')}
+        </div>
+      {/snippet}
+    </SwitchRow>
+  {/if}
   <SettingRow id="lic.title" hint={t('set.licenses_foot')}>
     <button class="btn-outline btn-sm" onclick={onLicenses}>{t('set.licenses_open')}</button>
   </SettingRow>
@@ -155,6 +169,15 @@
 </div>
 
 <style>
+  .last-report {
+    margin-top: 6px;
+    color: var(--fg3);
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
   .about-tmdb {
     padding: 0 10px 12px;
   }

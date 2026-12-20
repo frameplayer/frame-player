@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "frame-player-activity",
+  "compatibility_date": "2026-09-01",
+  /*
+    Frame Player 2's daily activity report (index.ts). As the feedback worker:
+    no route and no workers.dev address, the site's worker is the only way in
+    (its `ACTIVITY` service binding), and site.yml migrates and deploys it
+    before the site.
+  */
+  "main": "index.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "frame-player-activity",
+      "database_id": "3fb33006-0e76-47e6-bdb4-bcb127bdbb71",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

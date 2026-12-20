@@ -241,6 +241,21 @@ export async function announceMedia(arg: { url: string; sha256: string }): Promi
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
+/** A daily activity report as it was sent (`activity.rs`): the settings show it whole. */
+export type ActivityReport = Record<string, string | number | boolean>;
+/**
+ * The player is in use: the host reports the day if it has not (`activity.rs`), and answers the last
+ * report as it was sent. Called only while the report is on and the viewer was told of it. `fresh`:
+ * this installation was set up by a version that counts.
+ */
+export function activitySeen(arg: { version: string; fresh: boolean }): Promise<ActivityReport | null> {
+  return job('activity.seen', (m, n) => m.activitySeen(n, arg.version, arg.fresh));
+}
+/** The last activity report as it was sent, without a request. */
+export function activityLast(): Promise<ActivityReport | null> {
+  return job('activity.last', (m, n) => m.activityLast(n));
+}
+
 /**
  * A problem report or a feature request, sent to the player's own intake (`feedback.rs`, in
  * `native:catalog` because that is the module whose calls are requests to a server). `body` is the

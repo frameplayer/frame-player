@@ -259,6 +259,18 @@ impl CatalogModule {
         job(id, crate::announce::media(url, sha256));
     }
 
+    /// The player is in use today: the daily activity report, if today was not reported (`activity.rs`).
+    /// The page calls it only while the report is on and the viewer was told of it. Answers the last
+    /// report as it was sent, or null.
+    pub fn activity_seen(&self, id: f64, version: String, fresh: bool) {
+        job(id, crate::activity::seen(version, fresh));
+    }
+
+    /// The last activity report as it was sent, without a request, or null.
+    pub fn activity_last(&self, id: f64) {
+        job(id, crate::activity::last());
+    }
+
     /// A problem report or a feature request, sent to the player's own intake (`feedback.rs`):
     /// `body` is the JSON the page built from what the viewer read and pressed Send on. Here for
     /// the same reason as the rest: a request to a server, answered by `done` with `{id}`.

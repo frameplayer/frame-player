@@ -27,11 +27,13 @@
   /*
     Reports and requests from the player, a worker of its own (feedback/) with
     the database and the bucket they are kept in; `/api/feedback` is forwarded
-    to it.
+    to it. `/api/activity` the same way: the v2 player's daily report that it
+    was used (activity/), summed in a database of its own.
   */
   "services": [
     { "binding": "INSTALLS", "service": "frame-player-installs" },
-    { "binding": "FEEDBACK", "service": "frame-player-feedback" }
+    { "binding": "FEEDBACK", "service": "frame-player-feedback" },
+    { "binding": "ACTIVITY", "service": "frame-player-activity" }
   ],
   "workers_dev": false,
   "preview_urls": true
