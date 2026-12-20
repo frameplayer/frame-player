@@ -236,12 +236,8 @@ html, body { background: #040407; }
 }
 @media (max-width: 900px) {
   .v2-foot-top { grid-template-columns: 1fr; }
-  /* The stacked links run most of the footer's height: the sun stays low
-     (stage.ts) and the footer keeps room under the last line for its arc,
-     so no line is read over the disc. */
-  .v2-foot-in { padding-bottom: 130px; }
 }
-/* For a finger, rows 44 px tall and the GitHub mark a 44 px target; the
+/* For a finger, rows 44 px tall (38 where they are lines, below) and the GitHub mark a 44 px target; the
    negative margin keeps the mark where it was drawn. */
 @media (max-width: 900px), (pointer: coarse) {
   .v2-cols a { padding-block: 11px; }
@@ -249,8 +245,19 @@ html, body { background: #040407; }
   .v2-foot-social > a { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px; }
   .v2-brand.big { padding-block: 6px; }
 }
-@media (max-width: 520px) {
-  .v2-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* The prominences rise higher over a phone's narrower arc. */
-  .v2-foot-in { padding-bottom: 160px; }
+@media (max-width: 900px) {
+  /* Each group is a line of links beside its name, as many lines as it takes:
+     in columns, at a finger's height each, they made the footer a screen and a
+     half tall. */
+  .v2-cols { grid-template-columns: 1fr; gap: 8px; }
+  .v2-cols > div { display: grid; grid-template-columns: 5.6em 1fr; font-size: 14px; }
+  .v2-cols h3 { margin: 0; padding-block: 9px; font-size: 14px; line-height: 20px; grid-row: 1 / span 9; }
+  .v2-cols .links { display: flex; flex-wrap: wrap; column-gap: 18px; }
+  .v2-cols a { padding-block: 9px; line-height: 20px; }
+  .v2-foot { min-height: 0; }
+  .v2-foot-top { gap: 24px; }
+  .v2-foot-bottom { margin-top: 24px; gap: 6px 16px; }
+  /* The sun stays low (stage.ts) and the footer keeps room under the last
+     line for its arc and prominences, so no line is read over the disc. */
+  .v2-foot-in { padding-block: 48px 170px; }
 }

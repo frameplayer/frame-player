@@ -26,7 +26,9 @@ function sunIn(canvas: HTMLCanvasElement, phone: string | HTMLImageElement | nul
     const { onReady } = opts
     opts = { ...opts, onReady() { if (!reduce) canvas.animate([{ opacity: 0 }, { opacity: 1 }], 600); onReady?.() } }
   }
-  return mountPicture(canvas, { ...opts, image, film, scale: 2, maxPixels: 1_600_000 })
+  /* A picture costs its size once, so it gets every pixel of the screen; the
+     live star's own limit is two to a point (sun-loop.ts). */
+  return mountPicture(canvas, { ...opts, image, film, scale: Math.max(1, devicePixelRatio / 2), maxPixels: 3_600_000 })
 }
 
 /* ── the hero: dark until the sun on the screen catches ─────────────────── */
@@ -160,7 +162,8 @@ function initFooter() {
      view, about a third of the footer tall on a wide screen. Below 900 px
      the links stack under the description and run most of the footer's
      height, so the arc stays low, in the room v2.css leaves under the last
-     line at the same width, and no link is read over the disc. */
+     line at the same width, and no link is read over the disc. A phone's is
+     the frame in footer.avif, rendered with these numbers. */
   const narrow = () => matchMedia('(max-width: 900px)').matches
   /* The canvas is taller than the footer by this share of it (`--rise`,
      v2.css), upwards; the disc is placed in footer heights, so both numbers
@@ -169,8 +172,8 @@ function initFooter() {
   whenNear(canvas, () => {
     sunIn(canvas, footerSun, {
       onUnavailable: source => source.closest('.v2-foot')?.classList.add('no-gl'),
-      center: [0.5, (narrow() ? -0.8 : -0.78) / tall],
-      radius: (narrow() ? 0.9 : 1.2) / tall,
+      center: [0.5, (onPhone ? -0.7 : narrow() ? -0.8 : -0.78) / tall],
+      radius: (onPhone || narrow() ? 0.9 : 1.2) / tall,
       detail: narrow() ? 1.4 : 2.1,
       spin: 0.008,
       halo: 0.42,

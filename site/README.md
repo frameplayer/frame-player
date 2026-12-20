@@ -488,8 +488,9 @@ they do over the star.
 
 - **The set-up demo and the footer** are one frame each
   (`src/assets/sun/setup.avif`, `footer.avif`), placed by the star's own
-  framing: on a screen narrower than the frame its sides are cut and nothing
-  is scaled.
+  framing: on a screen narrower than the frame its sides are cut. They are
+  drawn at the screen's full density and encoded finely enough to keep the
+  granules of the surface (AVIF quality 74 for the footer, 86 KB).
 - **The hero** is a frame (`v2-sun-phone`, the `phone` picture of its `<Frame>`)
   and a film that starts on that frame (`film-av1.mp4` where the phone decodes
   AV1 in hardware, else `film-h264.mp4`; about 160 KB each).

@@ -146,7 +146,9 @@ export function mountPicture(canvas: HTMLCanvasElement, opts: PictureOptions): S
     const { width: w, height: h } = canvas
     const k = Math.max(h / ih, w / iw), dw = iw * k, dh = ih * k
     ctx!.globalAlpha = alpha
-    ctx!.drawImage(source, opts.center[0] * (w - dw), opts.center[1] < 0 ? h - dh : (h - dh) / 2, dw, dh)
+    /* Of a star below the frame, the edge is what keeps its height. */
+    const hold = opts.center[1] < 0 ? 1 - opts.center[1] - (opts.radius ?? 0) : 0.5
+    ctx!.drawImage(source, opts.center[0] * (w - dw), (h - dh) * hold, dw, dh)
   }
 
   function paint(light: number, film: number, next: number) {
