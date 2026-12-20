@@ -11,8 +11,12 @@
   second full-size layer drawn over it. The shader works in the source's
   pixels; the lens canvas is only a window onto them.
 
-  Without WebGL the player keeps its ordinary frosted bar (v2.css).
+  Without WebGL the player keeps its ordinary frosted bar (v2.css), and so it
+  does until the lens's shader is built: that is left to the browser's own
+  threads, as asking for the result at once held the page for a quarter of a
+  second on a first visit.
 */
+import { isSoftware } from './software.ts'
 
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'
 /* All in the source's pixels, y up: O is where the lens canvas's corner
@@ -85,34 +89,45 @@ interface Pass {
 }
 
 /* One WebGL canvas that sits over the bar and draws a source (an image, a
-   canvas) through the bar's lens. Null without WebGL. */
-function createLens(canvas: HTMLCanvasElement) {
+   canvas) through the bar's lens. Null without WebGL; `onReady` once it can
+   draw, always after this returns, and never if the shader fails. */
+function createLens(canvas: HTMLCanvasElement, onReady: () => void) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
-  if (!gl) return null
+  if (!gl || isSoftware(gl)) return null
   const shader = (type: number, src: string) => {
     const s = gl.createShader(type)!
     gl.shaderSource(s, src)
     gl.compileShader(s)
-    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null
+    return s
   }
   const vs = shader(gl.VERTEX_SHADER, VS), fs = shader(gl.FRAGMENT_SHADER, FS)
-  if (!vs || !fs) return null
   const pr = gl.createProgram()!
   gl.attachShader(pr, vs)
   gl.attachShader(pr, fs)
+  gl.bindAttribLocation(pr, 0, 'a')
   gl.linkProgram(pr)
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null
-  gl.useProgram(pr)
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  const a = gl.getAttribLocation(pr, 'a')
-  gl.enableVertexAttribArray(a)
-  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v)
-  const U = (n: string) => gl.getUniformLocation(pr, n)
-  const u = { R: U('R'), O: U('O'), K: U('K'), B: U('B'), F: U('F'), RAD: U('RAD'), DPR: U('DPR'), AMT: U('AMT'), DK: U('DK') }
+  const locate = () => {
+    const U = (n: string) => gl.getUniformLocation(pr, n)
+    return { R: U('R'), O: U('O'), K: U('K'), B: U('B'), F: U('F'), RAD: U('RAD'), DPR: U('DPR'), AMT: U('AMT'), DK: U('DK') }
+  }
+  let u: ReturnType<typeof locate>
+  const poll = () => {
+    if (gl.isContextLost()) return
+    if (parallel && !gl.getProgramParameter(pr, parallel.COMPLETION_STATUS_KHR)) { setTimeout(poll, 30); return }
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.warn('lens shader:', gl.getProgramInfoLog(pr)); return }
+    gl.useProgram(pr)
+    u = locate()
+    onReady()
+  }
+  setTimeout(poll, 30)
   let placed = ''
 
   return {
@@ -188,7 +203,16 @@ export function mountLens(gp: HTMLElement) {
   const sub = gp.querySelector<HTMLElement>('.v2-burn')
   const pic = canvas?.parentElement
   if (!canvas || !osc || !scope || !pic) return
-  const lens = createLens(canvas)
+  const lens = createLens(canvas, () => {
+    /* Every picture that may be shown: a redraw once each has loaded. */
+    scope.querySelectorAll('img').forEach((im) => {
+      if (!im.complete) im.addEventListener('load', draw, { once: true })
+    })
+    draw()
+    gp.addEventListener('lens:redraw', draw)
+    gp.addEventListener('lens:move', move)
+    new ResizeObserver(draw).observe(gp)
+  })
   if (!lens) return
   const current = () => scope.querySelector<HTMLImageElement>('.on img') ?? scope.querySelector<HTMLImageElement>('img')
 
@@ -244,15 +268,6 @@ export function mountLens(gp: HTMLElement) {
     if (!lens.place(m.box, sent.dpr)) return
     lens.draw(frame, { at: m.at, size: { w: m.box.w, h: m.box.h, r: m.r }, k: sent.k, rows: sent.rows, dark }, false)
   }
-
-  /* Every picture that may be shown: a redraw once each has loaded. */
-  scope.querySelectorAll('img').forEach((im) => {
-    if (!im.complete) im.addEventListener('load', draw, { once: true })
-  })
-  draw()
-  gp.addEventListener('lens:redraw', draw)
-  gp.addEventListener('lens:move', move)
-  new ResizeObserver(draw).observe(gp)
 }
 
 /*
@@ -271,11 +286,13 @@ export function mountLiveLens(gp: HTMLElement, level?: () => number) {
   if (!canvas || !osc || !canvas.parentElement) return null
   /* What has the bar's material while it changes its layout (bar-motion.ts). */
   const plate = osc.querySelector<HTMLElement>('.gp-plate')
-  const lens = createLens(canvas)
+  let ready = false
+  const lens = createLens(canvas, () => { ready = true })
   if (!lens) return null
   let amount = gp.dataset.mode === 'glass' ? 1 : 0, last = 0
   return {
     frame(source: HTMLCanvasElement) {
+      if (!ready) return
       const now = performance.now(), dt = last ? (now - last) / 1000 : 0
       last = now
       const target = gp.dataset.mode === 'glass' ? 1 : 0

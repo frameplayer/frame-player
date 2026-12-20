@@ -525,6 +525,16 @@ The lens and seek preview take their source from each frame. If WebGL 2 or
 float targets are unavailable, the simpler [sun](src/scripts/v2/sun.ts) can
 still run on WebGL 1 or 2. Without either API the page uses its CSS fallback.
 
+**Not holding the page.** On a first visit the shaders are built while the
+page is already being read, so nothing may wait for them in one go. WebGPU
+builds its pipelines asynchronously. WebGL 2 links in the background where
+`KHR_parallel_shader_compile` allows, and then gives each of the nine programs
+its first draw alone, one per frame, since the driver finishes a shader only
+there. The lens asks for its program's status only once it is built, and the
+bar stays frosted until then. Where the browser renders on the processor
+(a fallback adapter, WARP, SwiftShader; [`software.ts`](src/scripts/v2/software.ts))
+neither the star nor the lens starts, and the stills stand in.
+
 **Frame cost and quality.** Each canvas adapts independently. The animated
 footer starts at step 3 when GPU timing is available, while only the faint
 upper sky is visible. Other canvases start at step 1. The steps in

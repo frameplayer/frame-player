@@ -36,7 +36,10 @@ function initHero() {
      the same progress as its CSS in v2.css, `(rise - 0.5) / 0.28`. */
   const gp = canvas.closest<HTMLElement>('.gp')
   let rise = 0
-  const lens = gp && mountLiveLens(gp, () => (rise - 0.5) / 0.28)
+  let lens: ReturnType<typeof mountLiveLens> = null
+  /* After the first paint: its WebGL context is the page's first, and the
+     browser answers for it on the spot. The bar is not in view yet. */
+  if (gp) requestAnimationFrame(() => setTimeout(() => { lens = mountLiveLens(gp, () => (rise - 0.5) / 0.28) }))
 
   /* Each write restyles everything in the hero that reads the property, so a
      value is written only when its text changes: `--lit` to two places (the
