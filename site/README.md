@@ -516,6 +516,10 @@ additional display pipeline on demand. The canvas uses it only if
 The shader uses scene luminance to lift highlights above SDR white, with
 up to 4× gain in linear light. The canvas stays in sRGB. Moving the window
 between displays can switch the final pass without restarting the animation.
+An HDR canvas makes the browser compose the whole page in HDR, which the
+star's own timing does not see. When any sun has to step down to a reduced
+resolution (step 3 or 4 below), all of them return to SDR until the page is
+loaded again.
 WebGL and browsers without extended output keep the SDR transform.
 
 If WebGPU is unavailable, shader creation fails or the device is lost, the

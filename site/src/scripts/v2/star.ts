@@ -178,6 +178,8 @@ export interface Renderer {
   restore?: () => void
   resize: (size: Size) => void
   render: (frame: Frame, timed?: (ms: number) => void) => void
+  /** Quality has just fallen to the reduced resolutions: drop what else costs. */
+  onStrained?: () => void
   destroy: () => void
 }
 
@@ -206,7 +208,10 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
 
   function setLevel(n: number) {
     if (level === n) return
-    if (n > level) lastDown = performance.now()
+    if (n > level) {
+      lastDown = performance.now()
+      if (LADDER[n].scale < 1) renderer.onStrained?.()
+    }
     level = n
     quality = LADDER[n]
     canvas.dataset.level = String(n)
