@@ -1577,6 +1577,45 @@ viewer by itself here:
 
 Not started: this item records the plan, and it lands as its own pull request after the library sets move.
 
+### V2-39. Watching a plugin's film together: the stream passed on to the room as it plays (planned, 2026-12-20)
+
+**Asked for by the owner, 2026-12-20. Size: large. After V2-37, whose connections and dialogs it uses.**
+
+A film a plugin opened (a media server of the viewer's own, say) reaches a guest today only where the guest's own copy
+of the plugin can open the same key: the same server, an account there, and the film marked `Film.shareable`
+([v2-plugins.md](rules/v2-plugins.md)). A key means nothing on another server, even one that holds the same file. With
+this item the viewer who has the film passes it on: their player fetches the stream as it does now and sends it to the
+guests at the same time. They do not wait for a download, and neither does the sender.
+
+**The plugin stays the first way.** A guest whose plugin opens the film uses it: it costs the sender no upload, and
+nobody's address is shown to anybody. Passing the stream on is offered to the guests it does not open for.
+
+**What V2-37 gives, and what it does not.** The direct QUIC connections, the encryption, the consent on both sides and
+the panel's rows are the same. The torrent engine is not: it needs the hash of every piece before the first one is
+sent, and here there is no whole file to hash. So the bytes need a way of their own over those connections:
+
+- The guest's player asks for ranges of the film, and the sender answers from what it has already fetched, or fetches
+  it. mpv at the guest's reads a loopback address, as it does for a torrent.
+- The sender hashes each piece as it arrives and names the hash to the room, so that guests can pass pieces on to each
+  other and check them. Without that every guest costs the sender the whole bitrate.
+- What was fetched is kept on the sender's disk within a limit, so that guests a few seconds apart, or one who joins
+  late, do not each make the server send it again. Saving a network video (V2-31) wants the same store.
+- A seek is the room's, so everybody asks for the same new place at once: one request to the server, not one each.
+- A source that is one file with ranges comes first. HLS and DASH are passed on by segment, with the playlist written
+  anew; a server that converts as it plays may give no ranges and no length, and what a seek is then has to be measured.
+
+**What must never leave the sender's machine**: the stream's address, the headers and cookies it is fetched with, and
+the server's name, in an error as well. The guest gets bytes, the title and the length.
+
+**Who agrees.** The sender and each guest, as in V2-37, with one line more for the sender: the film is fetched from
+their server, or their account at a service, and sent on from there. And the plugin's author: some services forbid it,
+so a film is passed on only where its plugin says it may be. A word of its own and not `shareable`, which says that a
+key may be handed over; left out, it is no.
+
+**To be answered first, with a prototype beside `share-lab`:** whether the sender's line carries the film in both
+directions at once (down from the server, up to the guests), how long a seek takes when the server is the slow part,
+and whether subtitles and fonts the plugin gives as files of their own travel the same way.
+
 ### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (planned, 2026-12-13)
 
 **Size: small to medium.** From a measured report, #201.
