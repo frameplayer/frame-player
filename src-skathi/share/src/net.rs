@@ -47,6 +47,7 @@ type Print = [u8; 32];
 /// What a member tells the others about how to reach them. Sealed before it goes to the relay.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Offer {
+    /// The beginning of `cert`, so nobody can speak for another member's id (`Offer::own_id`).
     pub id: Id,
     /// SHA-256 of the member's certificate.
     pub cert: Print,
@@ -55,6 +56,12 @@ pub struct Offer {
     /// invitation (`share::Role`).
     #[serde(skip)]
     pub sender: bool,
+}
+
+impl Offer {
+    pub fn own_id(&self) -> bool {
+        self.id == id_of(&self.cert)
+    }
 }
 
 /// What the outside sees of this machine.
@@ -188,7 +195,7 @@ impl Net {
         config.grease_quic_bit(false);
         let endpoint = Endpoint::new_with_abstract_socket(config, Some(server), tap.clone(), Arc::new(quinn::TokioRuntime))?;
 
-        let net = Self { id: random(), print, keys, tap, endpoint, client, local, known, inner: Arc::default() };
+        let net = Self { id: id_of(&print), print, keys, tap, endpoint, client, local, known, inner: Arc::default() };
         let (inner, keys, id) = (net.inner.clone(), net.keys.clone(), net.id);
         tokio::spawn(async move {
             while let Some((from, packet)) = ours.recv().await {
@@ -296,7 +303,9 @@ impl Net {
         let started = Instant::now();
         let dialler = self.id < peer.id;
         let mut paths: Vec<SocketAddr> = Vec::new();
-        for a in peer.addrs.iter().take(MAX_OFFERED) {
+        // Held to what this side would offer itself: anybody with the invitation can write an offer.
+        let loopback = self.local.iter().any(|a| a.ip().is_loopback());
+        for a in peer.addrs.iter().take(MAX_OFFERED).filter(|a| worth_offering(&tap::plain(**a).ip(), loopback)) {
             add_path(&mut paths, *a);
         }
         let mut sent: HashMap<[u8; 8], (SocketAddr, Instant)> = HashMap::new();
@@ -459,6 +468,10 @@ fn dual_stack() -> std::io::Result<std::net::UdpSocket> {
 
 fn print_of(cert: &CertificateDer) -> Print {
     ring::digest::digest(&ring::digest::SHA256, cert).as_ref().try_into().expect("SHA-256 is 32 bytes")
+}
+
+fn id_of(print: &Print) -> Id {
+    print[..8].try_into().expect("a print is longer")
 }
 
 fn peer_print(conn: &Connection) -> Option<Print> {

@@ -20,15 +20,21 @@ use crate::keys::random;
 /// A guest reads no more than this from another member before it knows what it is.
 pub const MAX_BYTES: usize = 4 << 20;
 
+/// 64 MiB, which is enough for a film of 9 TB. Every hashing thread holds a piece in memory.
+const MAX_PIECE: u64 = 64 << 20;
+
 /// Small pieces start sooner and seek sooner (nothing is played before its piece is whole), large
 /// ones keep the list of hashes short.
-pub fn piece_length(size: u64) -> u32 {
+pub fn piece_length(size: u64) -> Result<u32> {
     let mut piece = (size / 4096).next_power_of_two().clamp(256 << 10, 4 << 20);
     // The list has to fit into what a guest reads, with room to spare.
     while size.div_ceil(piece) * 20 > MAX_BYTES as u64 * 3 / 4 {
         piece *= 2;
+        if piece > MAX_PIECE {
+            bail!("the file is too large to share");
+        }
     }
-    piece as u32
+    Ok(piece as u32)
 }
 
 /// The file as it was when it was hashed. Pieces are given out under those hashes, so a file that is
@@ -59,7 +65,7 @@ pub fn make(path: &Path, threads: usize, done: &AtomicU64, stop: &AtomicBool) ->
     if size == 0 {
         bail!("the file is empty");
     }
-    let piece = piece_length(size);
+    let piece = piece_length(size)?;
     let count = size.div_ceil(piece as u64) as usize;
     let (next, hashes) = (AtomicUsize::new(0), Mutex::new(vec![0u8; count * 20]));
     std::thread::scope(|s| {
@@ -217,9 +223,11 @@ mod tests {
 
     #[test]
     fn pieces_grow_with_the_film() {
-        assert_eq!(piece_length(1), 256 << 10);
-        assert_eq!(piece_length(8 << 30), 2 << 20);
-        assert_eq!(piece_length(100 << 30), 4 << 20);
-        assert_eq!(piece_length(1 << 40), 8 << 20);
+        for (size, piece) in [(1, 256 << 10), (8 << 30, 2 << 20), (100 << 30, 4 << 20), (1 << 40, 8 << 20)] {
+            assert_eq!(piece_length(size).unwrap(), piece);
+        }
+        for size in [1 << 49, u64::MAX] {
+            assert!(piece_length(size).is_err());
+        }
     }
 }

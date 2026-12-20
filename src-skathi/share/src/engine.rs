@@ -83,9 +83,14 @@ impl Engine {
         std::fs::create_dir_all(folder)?;
         // The name is the sender's choice, so it must not be the name of something that is here: the
         // engine cuts a file it finds to the film's length before a single piece has come.
-        File::create_new(folder.join(&shared.name)).with_context(|| format!("{} is already in that folder", shared.name))?;
-        let film = self.add(metainfo, folder, librqbit::storage::filesystem::FilesystemStorageFactory::default().boxed()).await?;
-        Ok((film, shared))
+        let file = folder.join(&shared.name);
+        File::create_new(&file).with_context(|| format!("{} is already in that folder", shared.name))?;
+        let added = self.add(metainfo, folder, librqbit::storage::filesystem::FilesystemStorageFactory::default().boxed()).await;
+        // A name taken for nothing would refuse the next try. Anything the engine wrote stays.
+        if added.is_err() && file.metadata().is_ok_and(|m| m.len() == 0) {
+            let _ = std::fs::remove_file(&file);
+        }
+        Ok((added?, shared))
     }
 
     async fn add(&self, metainfo: Vec<u8>, folder: &Path, storage: BoxStorageFactory) -> Result<Film> {

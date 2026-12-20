@@ -86,7 +86,7 @@ impl Share {
 
     /// Somebody's offer, new or changed.
     pub fn member(self: &Arc<Self>, mut offer: Offer) {
-        if offer.id == self.net.id {
+        if offer.id == self.net.id || !offer.own_id() {
             return;
         }
         offer.sender = matches!(self.role, Role::Guest(mark) if offer.cert.starts_with(&mark));
@@ -100,9 +100,7 @@ impl Share {
         let (state_tx, state) = watch::channel(State::Connecting);
         let me = self.clone();
         let task = tokio::spawn(async move {
-            if let Err(e) = me.keep(offer_rx, state_tx).await {
-                tracing::warn!("a member's task ended: {e:#}");
-            }
+            me.keep(offer_rx, state_tx).await;
         });
         members.insert(id, Member { offer: offer_tx, state, task });
     }
@@ -111,16 +109,27 @@ impl Share {
         self.members.lock().unwrap().values().map(|m| m.state.borrow().clone()).collect()
     }
 
-    async fn keep(&self, offer: watch::Receiver<Offer>, state: watch::Sender<State>) -> Result<()> {
+    /// Until the share stops: whatever goes wrong, the member's next offer may put it right, and
+    /// nothing else would start this again.
+    async fn keep(&self, offer: watch::Receiver<Offer>, state: watch::Sender<State>) {
         let mut tries = 0;
         loop {
             let them = offer.borrow().clone();
-            let link = match self.net.link(&them, SEARCH).await {
+            let linked = async {
+                let link = self.net.link(&them, SEARCH).await?;
+                let bridge = Bridge::open(link.conn.clone()).await?;
+                anyhow::Ok((link, bridge))
+            };
+            let (link, bridge) = match linked.await {
                 Ok(l) => l,
                 Err(e) => {
                     tries += 1;
-                    let why = e.downcast::<NoPath>()?;
-                    state.send_replace(State::NoPath { why, tries });
+                    match e.downcast::<NoPath>() {
+                        Ok(why) => {
+                            state.send_replace(State::NoPath { why, tries });
+                        }
+                        Err(e) => tracing::warn!("a member's link: {e:#}"),
+                    }
                     tokio::time::sleep(Duration::from_secs(1)).await;
                     continue;
                 }
@@ -132,7 +141,6 @@ impl Share {
                 took_ms: link.took.as_millis() as u64,
                 rtt_ms: link.conn.rtt().as_millis() as u64,
             });
-            let bridge = Bridge::open(link.conn.clone()).await?;
             let ask = async {
                 if them.sender && self.metainfo.borrow().is_none() {
                     let bytes = ask_metainfo(&link.conn).await?;

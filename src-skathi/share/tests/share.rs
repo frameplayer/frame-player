@@ -143,6 +143,38 @@ async fn a_guests_own_file_is_not_written_over() {
     assert_eq!(std::fs::read(folder.join("film.mkv")).unwrap(), b"mine");
 }
 
+/// A try that came to nothing leaves the name free for the next one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_start_leaves_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, _) = film(dir.path());
+    let made = metainfo::make(&path, 4, &AtomicU64::new(0), &AtomicBool::new(false)).unwrap();
+    let state = dir.path().join("state");
+    let engine = Engine::start(&state).await.unwrap();
+    // The engine has nowhere to write its record.
+    std::fs::remove_dir_all(&state).unwrap();
+    let folder = dir.path().join("got");
+    assert!(engine.receive(made.metainfo, &folder).await.is_err());
+    assert!(!folder.join("film.mkv").exists());
+}
+
+/// Anybody with the invitation can write an offer, and must not be able to write one for another.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_offer_in_anothers_name_is_not_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = Arc::new(Keys::new());
+    let net = |_| Arc::new(Net::bind(keys.clone(), true).unwrap());
+    let (a, b, stranger) = (net(0), net(1), net(2));
+    let share = Share::new(a.clone(), &dir.path().join("state"), Role::Sender).await.unwrap();
+    for cert in [stranger.print, a.print] {
+        share.member(Offer { cert, ..offer(&b) });
+    }
+    assert!(share.states().is_empty());
+    share.member(offer(&b));
+    assert_eq!(share.states().len(), 1);
+    share.stop().await;
+}
+
 const CUT: u64 = 0;
 const SLOW: u64 = 1;
 const FAST: u64 = 2;
