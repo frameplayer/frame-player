@@ -245,7 +245,7 @@ export async function announceMedia(arg: { url: string; sha256: string }): Promi
 export type ActivityReport = Record<string, string | number | boolean>;
 /**
  * The player is in use: the host reports the day if it has not (`activity.rs`), and answers the last
- * report as it was sent. Called only while the report is on and the viewer was told of it.
+ * report as it was sent. Called only while the report is on.
  */
 export function activitySeen(arg: { version: string }): Promise<ActivityReport | null> {
   return job('activity.seen', (m, n) => m.activitySeen(n, arg.version));

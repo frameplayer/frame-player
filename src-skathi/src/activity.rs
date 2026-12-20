@@ -9,9 +9,9 @@
 //! a file, a title or what was watched, no country, no model, no language.
 //!
 //! **The page decides when, this side whether.** The page asks when the window is in front of the
-//! viewer, and only once the viewer has been told (`app/src/lib/activity.svelte.ts`) and while the
-//! switch is on. Refused here whatever the page says: a development build, a run on a data folder of
-//! its own (`FPUI_DATA_DIR`, a test), and a window opened by another player, which is the same
+//! viewer, and only while the switch in Settings → About is on (`app/src/lib/activity.svelte.ts`).
+//! Refused here whatever the page says: a development build, a run on a data folder of its own
+//! (`FPUI_DATA_DIR`, a test), and a window opened by another player, which is the same
 //! installation.
 //!
 //! The switch is the host's to enforce as well ([`allow`]): turned off while a report waits its turn or
@@ -213,7 +213,7 @@ async fn send(roads: &[String], report: &Report, allowed: impl Fn() -> bool) -> 
     Sent::Not
 }
 
-/// Reports are on and the viewer was told of them. Off until the page has said so.
+/// The page's switch is on. Off until the page has said so.
 static ALLOWED: AtomicBool = AtomicBool::new(false);
 
 /// The page's word, at the start and at every change of the switch. `fresh`: this installation was

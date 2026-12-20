@@ -20,6 +20,7 @@ export function getVersion(): Promise<string> {
  * page at once. Set from every window as it starts: the engine keeps it for the thread that draws.
  */
 export function setSmoothWheel(on: boolean): void {
+  count('app.setSmoothWheel');
   app.smoothWheel = on;
 }
 
