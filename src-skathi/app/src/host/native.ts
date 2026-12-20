@@ -42,6 +42,8 @@ export interface OptionalCalls {
   audioOutputDefault(): { id: string; name: string } | null;
   /** macOS: the links to the player (`frameplayer2://`) the system opened it with since the last ask, once. */
   takePendingLinks(): string[];
+  /** Windows: the process's priority above other programs', or back (priority.rs). */
+  raisePriority(on: boolean): void;
   /** Windows: how many frames of the picture the host has presented since the file began to load. */
   picturePresents(): number;
   /** Whether the process was started with a file to open. */

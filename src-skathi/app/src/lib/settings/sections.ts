@@ -178,7 +178,10 @@ export const ROWS: readonly RowDef[] = [
     ['adj.gamma'],
     ['adj.hue'],
   ]),
-  ...card('video', 'sec.decode', [['vset.hwdec', ['vset.hwdec_auto', 'vset.hwdec_sw']]]),
+  ...card('video', 'sec.decode', [
+    ['vset.hwdec', ['vset.hwdec_auto', 'vset.hwdec_sw']],
+    ['set.play_priority', ['set.play_priority_hint'], 'win'],
+  ]),
   ...card('video', 'sec.online', [['vset.quality', ['vset.quality_hint']]]),
 
   ...card('audio', 'sec.audio_out', [

@@ -516,6 +516,12 @@ impl MpvModule {
         self.core.ui.get().and_then(|ui| ui.display()).is_some_and(|d| d.output_hdr)
     }
 
+    /// The player's process above other programs, or back among them (priority.rs `raise`): the page's
+    /// switch, while something plays.
+    pub fn raise_priority(&self, on: bool) {
+        crate::priority::raise(on);
+    }
+
     /// The picture's presents since its file's playback began (mpv.rs `picture_presents`): 0 until the first
     /// frame of the file now loading is on its way to the screen.
     pub fn picture_presents(&self) -> u32 {

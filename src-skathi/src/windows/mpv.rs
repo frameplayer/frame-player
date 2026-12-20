@@ -909,6 +909,9 @@ pub fn kick_sk() {
 }
 
 extern "C" fn on_update(ctx: *mut c_void) {
+    // mpv calls this from its VO thread (vo_libmpv.c: `draw_frame`, `control`), the one that waits for a
+    // frame's time. Not a call into mpv, which a callback may not make.
+    crate::priority::playback_thread("mpv's VO");
     let wake = unsafe { &*(ctx as *const Wake) };
     wake.kick(false);
 }
@@ -3220,6 +3223,7 @@ fn render_thread(
         *state.error.lock().unwrap() = e;
         state.phase.store(2, Ordering::Release);
     };
+    crate::priority::playback_thread("render");
     let ring_n: usize = std::env::var("FPUI_RING").ok().and_then(|v| v.parse().ok()).unwrap_or(RING).max(1);
     let skip_repeats = resample();
     unsafe {

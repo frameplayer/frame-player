@@ -1090,6 +1090,9 @@ export const zh = {
   'set.hdr_sdr_win': '已选择 SDR：即使 Windows HDR 已开启，HDR 视频也通过色调映射以 SDR 显示',
   'set.hdr_on_mac': '当前有 EDR 亮度余量，HDR 视频以 HDR 显示',
   'set.hdr_on_win': 'Windows HDR 已开启，HDR 视频以 HDR 显示',
+  'set.play_priority': '播放时提高优先级',
+  'set.play_priority_hint':
+    '播放期间，Windows 会优先为播放器分配处理器。如果在编译、渲染等高负载任务期间视频卡顿，可以开启；这些任务本身可能会稍慢一些。',
   'set.hwdec_foot': '当前文件的解码方式：{value}',
   'set.hwdec_sw': '软件解码（此编解码格式无法使用硬件解码，精确跳转会较慢）',
   'set.hwdec_hw': '硬件解码（{name}）',
