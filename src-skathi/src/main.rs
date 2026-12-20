@@ -172,6 +172,9 @@ mod sys;
 #[path = "windows/pace.rs"]
 mod pace;
 #[cfg(windows)]
+#[path = "windows/priority.rs"]
+mod priority;
+#[cfg(windows)]
 #[path = "windows/rz.rs"]
 mod rz;
 #[cfg(windows)]

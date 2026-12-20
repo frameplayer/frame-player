@@ -4827,3 +4827,23 @@ button without its `backdrop-filter`: the same.
 **Left.** About 6 ms of each frame is Skathi building and drawing the window, so a slower machine still drops some.
 
 **Not checked.** Windows; `fp-shelf`, which has the same change, was not timed.
+
+## 118. The picture stutters while other programs take every core (Windows)
+
+**Reported** by a viewer: with a heavy build in the background a film hitches, while the interface answers as usual.
+
+**Cause** (likely; from source). mpv registers the thread it draws from with Windows' multimedia scheduler (MMCSS, the
+`Playback` task), but in `vo_w32_init`, which runs only for a window of mpv's own. Here mpv draws through its render
+API, so nothing registered either of the two threads that work is split between: the host's render thread, and mpv's
+VO thread, which waits for each frame's time and hands the frame over. Both competed with a compiler's threads at an
+ordinary priority. The sound did not: mpv's WASAPI output registers its own thread (`Pro Audio`).
+
+**Changed** (`src/windows/priority.rs`). The render thread joins `Playback`. The VO thread cannot be joined from
+outside, and the render context's update callback, which runs on it, may not change it (client.h): the callback
+notes its id and the render thread gives it `THREAD_PRIORITY_TIME_CRITICAL`. `FPUI_MMCSS=0` leaves out both. FFmpeg's
+threads are not reached, so a film decoded in software can still fall behind: Settings → Video has a switch, off by
+default, that puts the whole process at `ABOVE_NORMAL_PRIORITY_CLASS` while something plays
+(`app/src/lib/play-priority.svelte.ts`). Not affinity: it keeps a thread off the other cores without keeping the
+other programs off its own.
+
+**Left.** A disk both the film and the build read, memory running out and a busy GPU are not a matter of priority.

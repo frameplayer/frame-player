@@ -147,6 +147,7 @@
   import { osdPlate } from '$lib/osd.svelte';
   import { initNowPlaying } from '$lib/now-playing.svelte';
   import { initKeepAwake } from '$lib/keep-awake.svelte';
+  import { initPlayPriority } from '$lib/play-priority.svelte';
   import { audioScreen, initAudioScreen } from '$lib/audio-screen.svelte';
   import { initAudioOutput } from '$lib/audio-output.svelte';
   import { IS_MAC } from '$lib/platform';
@@ -241,6 +242,8 @@
   initNowPlaying();
   // The display stays on while a film plays.
   initKeepAwake();
+  // The process above other programs while something plays, where the viewer asked for it (Windows).
+  initPlayPriority();
   // Which device plays the sound, for its own offset (Bluetooth lag).
   initAudioOutput();
   // Keeps the window in the picture's shape while "match video aspect ratio"

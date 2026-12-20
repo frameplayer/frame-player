@@ -18,8 +18,10 @@
   } from '$lib/picture-adjust.svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { holdSlider } from '$lib/dom';
+  import { playPriority, playPriorityOffered, setPlayPriority } from '$lib/play-priority.svelte';
   import type { MpvSettings } from '$lib/settings/mpv-settings.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import MpvRows from '$lib/components/settings/MpvRows.svelte';
 
   interface Props {
@@ -129,6 +131,15 @@
           hwdecCurrent === 'no' ? t('set.hwdec_sw') : t('set.hwdec_hw', { name: hwdecCurrent }),
       })}
     </div>
+  {/if}
+  <!-- Windows only: there the process has a priority to raise (play-priority.svelte.ts). -->
+  {#if playPriorityOffered}
+    <SwitchRow
+      id="set.play_priority"
+      hint={t('set.play_priority_hint')}
+      on={playPriority.raised}
+      onclick={() => setPlayPriority(!playPriority.raised)}
+    />
   {/if}
 </div>
 

@@ -19,6 +19,7 @@
   /// only ever shown here, so the timer now runs only while the dialog is open.
   import { canSetDefault } from '$lib/default-app.svelte';
   import { isGuestWindow, newWindowOffered } from '$lib/new-window.svelte';
+  import { playPriorityOffered } from '$lib/play-priority.svelte';
   import { tick, untrack } from 'svelte';
   import { webviewVersion as webviewVersionHost } from '$host/app';
   import { userMpvConf } from '$host/mpv';
@@ -245,6 +246,8 @@
         return catalog.enabled;
       case 'defaultApp':
         return canSetDefault();
+      case 'playPriority':
+        return playPriorityOffered;
       case 'newWindow':
         return newWindowOffered();
       // A window another player opened neither registers nor updates (guest.rs), and on Windows

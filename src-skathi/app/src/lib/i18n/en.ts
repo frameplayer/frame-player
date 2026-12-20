@@ -1165,6 +1165,9 @@ export const en = {
   'set.hdr_sdr_win': 'SDR is chosen — HDR video is tone-mapped to SDR, also while Windows HDR is on',
   'set.hdr_on_mac': 'EDR headroom is available — HDR video plays as HDR',
   'set.hdr_on_win': 'Windows HDR is on — HDR video plays as HDR',
+  'set.play_priority': 'Raise priority during playback',
+  'set.play_priority_hint':
+    'During playback, Windows gives the player a higher processor priority. May help when video stutters during a build, a render or other heavy work, which may itself run a little slower.',
   'set.hwdec_foot': 'Decoding for the current file: {value}',
   'set.hwdec_sw':
     'software (hardware decoding is unavailable for this codec — exact seeking will be slower)',

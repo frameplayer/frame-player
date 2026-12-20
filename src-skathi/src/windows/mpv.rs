@@ -909,6 +909,8 @@ pub fn kick_sk() {
 }
 
 extern "C" fn on_update(ctx: *mut c_void) {
+    // mpv announces a frame from its VO thread (vo_libmpv.c `draw_frame`), the one that waited for its time.
+    crate::priority::vo_calls();
     let wake = unsafe { &*(ctx as *const Wake) };
     wake.kick(false);
 }
@@ -3220,6 +3222,8 @@ fn render_thread(
         *state.error.lock().unwrap() = e;
         state.phase.store(2, Ordering::Release);
     };
+    let _playback = crate::priority::playback_thread();
+    let mut vo_thread = crate::priority::VoThread::default();
     let ring_n: usize = std::env::var("FPUI_RING").ok().and_then(|v| v.parse().ok()).unwrap_or(RING).max(1);
     let skip_repeats = resample();
     unsafe {
@@ -3342,6 +3346,7 @@ fn render_thread(
                 }
                 *pending = false;
             }
+            vo_thread.raise();
             let info = surface.info();
             let shown = info.visible && info.width > 0 && info.height > 0;
             let elem = (info.width, info.height);
