@@ -2,10 +2,12 @@
 //! `download_and_apply_delta_updates` does it (1.2.161, manager.rs), with one difference: the patcher,
 //! `Update.exe patch`, is started with `STARTF_FORCEOFFFEEDBACK`.
 //!
-//! Windows shows the busy cursor (the arrow with a ring) for a few seconds after any GUI program
-//! starts, until that program first waits for input. `Update.exe` is one, it opens no window here, and
-//! Velopack starts it with no flag and no way to ask for one: the viewer's cursor turned busy in the
-//! middle of a film for a download they may not have known about. The flag has no other effect.
+//! Windows shows the busy cursor (the arrow with a ring) for a few seconds after one GUI program starts
+//! another, until the new one first waits for input. `Update.exe` opens no window here, and Velopack
+//! starts it with no flag and no way to ask for one: the viewer's cursor turned busy in the middle of a
+//! film for a download they may not have known about. Measured on a real update: busy for the whole
+//! patch, 4.4–4.9 s, and not at all with the flag. A console program that starts `Update.exe` sees no
+//! busy cursor either way, so a test of this has to be a GUI program. The flag has no other effect.
 //!
 //! Everything else is Velopack's: the lock on the packages folder, the source, the checks, the patcher
 //! and its arguments, the new `Update.exe` taken out of the package, and what is deleted at the end.
@@ -61,7 +63,7 @@ pub fn download(log: &dyn Fn(&str), source: &dyn UpdateSource, info: &UpdateInfo
     let updater = locator.get_update_path();
     let code = run_quietly(&updater, &args).map_err(|e| format!("{}: {e}", updater.display()))?;
     if code != 0 {
-        return Err(format!("the patcher ended with {code}"));
+        return Err(format!("the patcher ended with {code} (the reason is in Velopack's own log)"));
     }
     fs::rename(&partial, &target).map_err(|e| format!("{}: {e}", target.display()))?;
 
@@ -80,6 +82,7 @@ pub fn download(log: &dyn Fn(&str), source: &dyn UpdateSource, info: &UpdateInfo
     for old in leftovers(&packages, &target) {
         let _ = fs::remove_file(old);
     }
+    log(&format!("{} made from {} delta(s)", info.TargetFullRelease.FileName, info.DeltasToTarget.len()));
     report(100);
     Ok(())
 }
