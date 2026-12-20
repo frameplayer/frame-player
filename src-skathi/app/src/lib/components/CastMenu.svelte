@@ -88,7 +88,7 @@
     height="15"
     fill="none"
     stroke="currentColor"
-    stroke-width="1.7"
+    stroke-width="2"
     stroke-linecap="round"
     aria-hidden="true"
   >

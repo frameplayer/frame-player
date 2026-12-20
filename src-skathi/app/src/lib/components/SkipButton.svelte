@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Glyph from '$lib/components/start/Glyph.svelte';
   /// "Skip intro" / "skip credits" / "next episode", and in the same place what is asked after a skip
   /// (`skip-notice.svelte.ts`): whether to always do it in this series.
   ///
@@ -107,13 +108,10 @@
   <span class="skip-label">
     {auto ? t('skip.auto_in', { action: label, seconds: auto.seconds }) : label}
   </span>
-  <!-- Filled, like every other glyph in this player. The stroked chevrons
-       that were here read as a web-page affordance among a set of solid
-       Material-shaped icons. Not the OSC's next-file glyph (▶|) either:
-       that one already means "next entry in the playlist". -->
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path fill="currentColor" d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z" />
-  </svg>
+  <!-- Filled, as the transport is; stroked chevrons read as a web page's.
+       Not the bar's next-file glyph (▶|), which already means "next entry in
+       the playlist". -->
+  <Glyph name="ahead" size={mini ? 15 : 17} />
   </button>
 </div>
 {:else if notice?.says === 'offer'}
@@ -235,13 +233,11 @@
     white-space: nowrap;
   }
 
-  .skipbtn svg {
-    width: 17px;
-    height: 17px;
+  .skipbtn :global(.glyph) {
     opacity: 0.75;
   }
 
-  .skipbtn:hover svg {
+  .skipbtn:hover :global(.glyph) {
     opacity: 1;
   }
 
@@ -263,10 +259,6 @@
     font-size: 13px;
   }
 
-  .mini .skipbtn svg {
-    width: 15px;
-    height: 15px;
-  }
   @keyframes skip-in {
     from {
       opacity: 0;

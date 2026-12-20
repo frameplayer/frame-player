@@ -1188,7 +1188,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .m-i { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; white-space: nowrap; }
 .m-i.on { background: rgba(var(--sun-orange), 0.22); box-shadow: inset 0 0 0 1px rgba(var(--sun-orange), 0.35); }
 /* A group's glyph, as the app's menu draws it: 16px, the text's colour, 11px to the word. */
-.m-ic { flex: none; width: 16px; height: 16px; margin-right: 3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.m-ic { flex: none; width: 16px; height: 16px; margin-right: 3px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .m-arr { margin-left: auto; width: 6px; height: 6px; border: solid rgba(255, 255, 255, 0.6); border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
 /* The speed: a small heading over a row of choices, as the app's Playback
    level ends. */

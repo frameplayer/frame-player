@@ -51,8 +51,8 @@
 {#snippet hereIcon()}
   <!-- A screen with an arrow coming down into it: the picture comes back here. -->
   <svg viewBox="0 0 24 24" aria-hidden="true">
-    <rect x="3" y="5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
-    <path d="M9 21h6M12 8.5v5.5m0 0-2.2-2.2M12 14l2.2-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="3.2" y="4.6" width="17.6" height="12.6" rx="3.2" fill="none" stroke="currentColor" stroke-width="2.1" />
+    <path d="M8.6 20.6h6.8M12 8.5v5.5m0 0-2.2-2.2M12 14l2.2-2.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
   </svg>
 {/snippet}
 

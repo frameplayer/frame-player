@@ -12,6 +12,7 @@
   /// from the room there (`endSize`), so a low window, the mini player among
   /// them, gets smaller frames, then no names, then glyphs, and never a button
   /// under the bar. No grid and no px track: KNOWN-ISSUES 54.
+  import { GLYPHS } from '$lib/bar-icons';
   import { bars } from '$lib/bars.svelte';
   import { chrome } from '$lib/chrome.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
@@ -84,7 +85,7 @@
           aria-label={t('osc.replay')}
           onclick={onreplay}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>
+          <Glyph name="again" size={28} />
         </button>
       </div>
       <div class="endside" data-drag-surface>
@@ -156,11 +157,7 @@
       {/if}
     {:else}
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        {#if side === 'prev'}
-          <path fill="currentColor" d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
-        {:else}
-          <path fill="currentColor" d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
-        {/if}
+        <path fill="currentColor" d={GLYPHS.outline[side].fill} />
       </svg>
     {/if}
   </button>
@@ -243,7 +240,7 @@
     cursor: pointer;
   }
 
-  .replay svg {
+  .replay :global(.glyph) {
     width: calc(var(--replay) * 0.46);
     height: calc(var(--replay) * 0.46);
   }

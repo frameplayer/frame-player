@@ -17,6 +17,7 @@
     whitelistOn,
   } from '$lib/history.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
+  import Glyph from '$lib/components/start/Glyph.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 </script>
 
@@ -25,15 +26,7 @@
   <div class="folders">
     {#each dirs as dir (dir)}
       <div class="folder-row">
-        <svg class="folder-ico" viewBox="0 0 16 16" aria-hidden="true">
-          <path
-            d="M1.75 3.5h3.9l1.2 1.6h7.4v7.4H1.75z"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.3"
-            stroke-linejoin="round"
-          />
-        </svg>
+        <span class="folder-ico"><Glyph name="folder" size={15} /></span>
         <!-- bdi isolates the text direction: the container is rtl (so
              the ellipsis lands on the left, since the meaningful part
              of a path is its tail), and without isolation the slashes,
@@ -158,8 +151,6 @@
 
   .folder-ico {
     flex: none;
-    width: 15px;
-    height: 15px;
     color: var(--fg3);
   }
 

@@ -40,7 +40,7 @@
   import HistoryTab from '$lib/components/settings/HistoryTab.svelte';
   import AboutTab from '$lib/components/settings/AboutTab.svelte';
   import ScrollFade from '$lib/components/ScrollFade.svelte';
-  import { GEAR } from '$lib/components/start/Glyph.svelte';
+  import Glyph, { type GlyphName } from '$lib/components/start/Glyph.svelte';
   import ConfFoot from '$lib/components/settings/ConfFoot.svelte';
   import { MpvSettings } from '$lib/settings/mpv-settings.svelte';
   import { mark, markRow } from '$lib/settings/mark.svelte';
@@ -130,6 +130,12 @@
   /// mpv.conf) but it is a poor map for someone looking for "subtitle size".
   /// What the boundary still owns is the footer, which names mpv's settings.
   // Read once, on the way in: the section is the viewer's from then on.
+  /// A section's icon in the menu and beside a search's finds: the glyph the rest of the page uses for the thing.
+  const SECTION_ICON: Record<SectionId, GlyphName> = {
+    general: 'gear', look: 'look', playback: 'play', video: 'film', audio: 'audio', subs: 'subs',
+    torrents: 'download', tv: 'cast', plugins: 'plug', keys: 'keys', history: 'hidden', about: 'info',
+  };
+
   let section = $state<SectionId>(SECTIONS.find((id) => id === initialTab) ?? 'general');
 
   $effect(() => {
@@ -452,40 +458,12 @@
 <svelte:window onresize={readWindowWidth} />
 
 {#snippet icon(id: SectionId)}
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    {#if id === 'general'}
-      <path d={GEAR} />
-    {:else if id === 'look'}
-      <path d="M3.5 5h17v14h-17zM6.5 15.5h11" /><circle cx="8.5" cy="10" r="1.6" />
-    {:else if id === 'playback'}
-      <path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none" />
-    {:else if id === 'video'}
-      <path d="M3.5 4.5h17v15h-17zM8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5" />
-    {:else if id === 'audio'}
-      <path d="M4 9.5v5h3.5l5 4.5V5l-5 4.5zM16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
-    {:else if id === 'subs'}
-      <path d="M3 5h18v14H3zM6.5 14.5h6M15 14.5h2.5M6.5 11h2.5M11.5 11h6" />
-    {:else if id === 'torrents'}
-      <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />
-    {:else if id === 'tv'}
-      <path d="M3 5h18v12H3zM8 20.5h8" />
-    {:else if id === 'plugins'}
-      <path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v4.5a5.5 5.5 0 0 1-11 0zM12 17.5v3" />
-    {:else if id === 'keys'}
-      <path d="M3 6.5h18v11H3zM6.5 10h.1M10 10h.1M13.5 10h.1M17 10h.1M8 14h8" />
-    {:else if id === 'history'}
-      <path d="M4 4l16 16M9.5 5.8c.8-.2 1.6-.3 2.5-.3 6 0 9.5 6.5 9.5 6.5s-1.2 2.2-3.3 4M6.3 7.7C3.8 9.4 2.5 12 2.5 12S6 18.5 12 18.5c1.3 0 2.5-.3 3.6-.8" />
-    {:else}
-      <circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8v.2" />
-    {/if}
-  </svg>
+  <Glyph name={SECTION_ICON[id]} />
 {/snippet}
 
 {#snippet search()}
   <div class="set-search">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-      <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
-    </svg>
+    <Glyph name="search" />
     <input
       type="text"
       spellcheck="false"
@@ -687,12 +665,6 @@
     border-color: var(--accent-hi);
   }
 
-  .set-search > svg {
-    flex: none;
-    width: 16px;
-    height: 16px;
-  }
-
   .set-search input {
     flex: 1;
     min-width: 0;
@@ -781,12 +753,6 @@
 
   .set-tab:focus-visible {
     outline-offset: -2px;
-  }
-
-  .set-tab svg {
-    flex: none;
-    width: 16px;
-    height: 16px;
   }
 
   .set-tab-name {
@@ -961,12 +927,6 @@
   .hit-icon {
     flex: none;
     color: var(--fg3);
-  }
-
-  .hit-icon svg {
-    display: block;
-    width: 16px;
-    height: 16px;
   }
 
   .hit-text {

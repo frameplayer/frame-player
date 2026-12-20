@@ -58,6 +58,7 @@
   /// **It is one panel**, with the look and the accent on it. A step is a branch of the `{#if}` below
   /// and an entry in `ALL_STEPS` (onboarding-steps.ts); the frame around it (the title, the language,
   /// skip, done, and with a second step the dots, back and next) is this component's.
+  import { GLYPHS } from '../bar-icons';
   import { barMoving } from '../bar-motion';
   import { windowPointerRefresh } from '$host/window';
   import { mainWindow } from '$host/window';
@@ -116,6 +117,9 @@
 
   /// The shortcuts the last step names, as they are bound.
   const FIRST_KEYS: readonly ActionId[] = ['pause', 'fullscreen', 'open_file'];
+
+  /// The picture's sound button, drawn as the bar's.
+  const sound = $derived(GLYPHS.outline[playback.muted ? 'muted' : 'volume']);
 
   /// The context menu's first rows, as ContextMenu.svelte has them.
   const MENU_ROWS: readonly [GlyphName, 'ctx.file' | 'ctx.frame' | 'ctx.playback' | 'ctx.picture'][] = [
@@ -570,11 +574,10 @@
             data-tip={t('osc.sound')}
             onclick={toggleMute}
           >
-            {#if playback.muted}
-              <svg viewBox="0 0 24 24"><path fill="currentColor" d="M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5v-.7zM19 12a7 7 0 0 1-1.2 3.9l1.5 1.5A9 9 0 0 0 21 12a9 9 0 0 0-7-8.8v2.1A7 7 0 0 1 19 12zM4.3 3L3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.2a6.9 6.9 0 0 1-2.3 1.2v2.1a9 9 0 0 0 3.7-1.8L20 21.7 21.3 20 4.3 3zM12 4L9.9 6.1 12 8.2V4z"/></svg>
-            {:else}
-              <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
-            {/if}
+            <svg viewBox="0 0 24 24">
+              <path fill="currentColor" d={sound.fill} />
+              <path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d={sound.line} />
+            </svg>
           </button>
         {/if}
         <!-- The way out of a later step. On the first one it is the footer's

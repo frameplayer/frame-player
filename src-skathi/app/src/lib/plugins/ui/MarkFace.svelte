@@ -19,7 +19,7 @@
   role={mark.label ? 'img' : undefined}
   aria-label={mark.label ? `${mark.label} ${mark.text}` : undefined}
   >{#if mark.glyph}<svg class="pmark-glyph" class:wide={mark.wide} viewBox="0 0 {mark.wide ? 36 : 24} 24" aria-hidden="true"
-      >{#if typeof mark.glyph === 'string'}<path d={mark.glyph} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />{:else}{#each mark.glyph as shape, i (i)}<path
+      >{#if typeof mark.glyph === 'string'}<path d={mark.glyph} fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />{:else}{#each mark.glyph as shape, i (i)}<path
             d={shape.d}
             fill={shape.fill ?? 'currentColor'}
           />{/each}{/if}</svg

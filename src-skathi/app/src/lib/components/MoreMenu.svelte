@@ -87,11 +87,11 @@
     {#if showQueue || showChapters || showAudio || showSubs || showCast}
       <div class="menu-sep"></div>
     {/if}
-    {#if showQueue}{@render tool('queue', 'list', t('osc.queue'))}{/if}
-    {#if showChapters}{@render tool('chapter', 'film', t('osc.chapters'))}{/if}
-    {#if showAudio}{@render tool('audio', 'audio', t('osc.audio'), audioTag)}{/if}
+    {#if showQueue}{@render tool('queue', 'queue', t('osc.queue'))}{/if}
+    {#if showChapters}{@render tool('chapter', 'list', t('osc.chapters'))}{/if}
+    {#if showAudio}{@render tool('audio', 'headphones', t('osc.audio'), audioTag)}{/if}
     {#if showSubs}{@render tool('sub', 'subs', t('osc.subs'), subTag)}{/if}
-    {#if showCast}{@render tool('cast', 'tv', t('cast.tip'))}{/if}
+    {#if showCast}{@render tool('cast', 'cast', t('cast.tip'))}{/if}
   </MenuBody>
 </div>
 
