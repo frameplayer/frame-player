@@ -37,6 +37,7 @@ import { choosePlace } from './settings-place';
 import { canWindow, forcedPlace, requested, settingsAt, settingsHaveKey } from './settings-place.svelte';
 import { subs } from './subs.svelte';
 import { answerVpnAsk, net } from './torrent.svelte';
+import { refuseTake, share } from './sync/share.svelte';
 import { mini, unstashMini } from './window-prefs.svelte';
 
 /// `more` is the overflow panel: the right-hand cluster folded into one
@@ -113,6 +114,7 @@ class Overlays {
       pluginSection.open !== null ||
       (plugins.ask !== null && !this.settingsApart) ||
       net.ask !== null ||
+      share.dialog !== null ||
       cast.offer !== null,
   );
 
@@ -159,6 +161,7 @@ export function initOverlays() {
       pluginSection.open !== null ||
       (plugins.ask !== null && !overlays.settingsApart) ||
       net.ask !== null ||
+      share.dialog !== null ||
       cast.offer !== null;
   });
 }
@@ -318,6 +321,12 @@ export function closeTopmost() {
   // "Convert for the TV?" waits on its answer as the VPN question does; Escape is "no".
   if (cast.offer) {
     declineConversion();
+    return;
+  }
+  // Sharing the room's film, asked of the sender or of a guest; Escape is "no".
+  if (share.dialog) {
+    if (share.dialog === 'take') refuseTake();
+    else share.dialog = null;
     return;
   }
   if (opening.linkOpen) {

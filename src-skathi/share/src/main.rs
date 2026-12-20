@@ -1,4 +1,4 @@
-//! The prototype of V2-37, for two computers in two homes. Nothing here is the player's: no
+//! A share without the player, for two computers in two homes. Nothing here is the player's: no
 //! questions asked before a file is sent, no limit on guests. It measures, and prints what it found
 //! as one line of JSON with no address, name or file in it.
 //!
@@ -28,11 +28,9 @@ use frameplayer_share::{
     net::Net,
     room::{Room, RELAY},
     share::{Role, Share, Speed, State},
-    watch,
+    stun, watch,
 };
 use serde_json::json;
-
-const STUN: [&str; 2] = ["stun.cloudflare.com:3478", "stun.l.google.com:19302"];
 
 struct Args {
     words: Vec<String>,
@@ -74,8 +72,8 @@ async fn main() -> Result<()> {
     let words: Vec<&str> = args.words.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["net"] => {
-            let net = Net::bind(Arc::new(Keys::new()), false)?;
-            let seen = net.outside(&stun_servers().await).await;
+            let net = Net::bind(Arc::new(Keys::new()), false, None)?;
+            let seen = net.outside(&stun::servers().await).await;
             let v6 = seen.addrs.iter().any(SocketAddr::is_ipv6);
             println!("{}", json!({ "udp": seen.mapping, "ipv6": v6 }));
             Ok(())
@@ -86,26 +84,15 @@ async fn main() -> Result<()> {
     }
 }
 
-async fn stun_servers() -> Vec<SocketAddr> {
-    let found = STUN.iter().map(tokio::net::lookup_host);
-    let mut servers = vec![];
-    for found in futures_util::future::join_all(found).await {
-        let found: Vec<SocketAddr> = found.map(Iterator::collect).unwrap_or_default();
-        servers.extend(found.iter().find(|a| a.is_ipv4()));
-        servers.extend(found.iter().find(|a| a.is_ipv6()));
-    }
-    servers
-}
-
 /// Join the room, keep saying where this member is, and hand over everybody who speaks.
 async fn join(args: &Args, invitation: Option<&str>) -> Result<(Arc<Share>, String, tempdir::Dir)> {
     let mut room = Room::join(args.flag("--relay").unwrap_or(RELAY), invitation).await?;
-    let net = Arc::new(Net::bind(room.keys.clone(), args.flag("--loopback").is_some())?);
+    let net = Arc::new(Net::bind(room.keys.clone(), args.flag("--loopback").is_some(), None)?);
     let state = tempdir::Dir::new()?;
     let share = Share::new(net.clone(), &state.0, room.sender.map_or(Role::Sender, Role::Guest)).await?;
     let invitation = room.invitation(&net.print);
 
-    let servers = stun_servers().await;
+    let servers = stun::servers().await;
     let mut seen = net.outside(&servers).await;
     eprintln!("this network: {}", json!({ "udp": seen.mapping }));
     let me = share.clone();
@@ -163,7 +150,7 @@ async fn send(args: &Args, path: PathBuf) -> Result<()> {
         () = report(&share, &film) => {}
         _ = tokio::signal::ctrl_c() => {}
     }
-    println!("{}", json!({ "hash_mb_s": hashed.round(), "sent_bytes": film.stats().uploaded_bytes, "members": share.states() }));
+    println!("{}", json!({ "hash_mb_s": hashed.round(), "sent_bytes": film.stats().uploaded_bytes, "members": standing(&share) }));
     share.stop().await;
     Ok(())
 }
@@ -176,12 +163,12 @@ async fn get(args: &Args, invitation: &str) -> Result<()> {
     let folder = PathBuf::from(args.flag("--to").unwrap_or("share-lab-received"));
     let started = Instant::now();
     let (share, _, _state) = join(args, Some(invitation)).await?;
-    let receiving = share.receive(&folder);
+    let receiving = share.receive(&folder, None);
     tokio::pin!(receiving);
     let (film, shared) = loop {
         tokio::select! {
             r = &mut receiving => break r?,
-            () = tokio::time::sleep(Duration::from_secs(2)) => eprintln!("{}", json!(share.states())),
+            () = tokio::time::sleep(Duration::from_secs(2)) => eprintln!("{}", json!(standing(&share))),
         }
     };
     let known = started.elapsed();
@@ -189,7 +176,7 @@ async fn get(args: &Args, invitation: &str) -> Result<()> {
     let reporting = { let (share, film) = (share.clone(), film.clone()); tokio::spawn(async move { report(&share, &film).await }) };
 
     if args.flag("--play").is_some() {
-        println!("open in a player: http://{}/film", watch::serve(film.clone()).await?);
+        println!("open in a player: {}", watch::serve(film.clone(), &shared.name).await?.0);
         tokio::signal::ctrl_c().await?;
         reporting.abort();
         share.stop().await;
@@ -215,10 +202,14 @@ async fn get(args: &Args, invitation: &str) -> Result<()> {
     }
     reporting.abort();
     println!("{}", json!({
-        "joined_to_known_ms": known.as_millis() as u64, "watched_at_mbit": mbit, "views": views, "rest": whole, "members": share.states(),
+        "joined_to_known_ms": known.as_millis() as u64, "watched_at_mbit": mbit, "views": views, "rest": whole, "members": standing(&share),
     }));
     share.stop().await;
     Ok(())
+}
+
+fn standing(share: &Share) -> Vec<State> {
+    share.states().into_values().collect()
 }
 
 async fn report(share: &Share, film: &Film) {
@@ -226,7 +217,7 @@ async fn report(share: &Share, film: &Film) {
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
         let s = film.stats();
-        let linked = share.states().iter().filter(|s| matches!(s, State::Linked { .. })).count();
+        let linked = share.states().values().filter(|s| matches!(s, State::Linked { .. })).count();
         eprintln!(
             "{:5.1} %  down {:6.1}  up {:6.1} Mbit/s  members {linked}/{}",
             s.progress_bytes as f64 / s.total_bytes.max(1) as f64 * 100.0,

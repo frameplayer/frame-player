@@ -30,6 +30,16 @@ pub enum State {
     Lost,
 }
 
+/// The connection ends with whoever keeps it, also when that is stopped half way: its streams hold
+/// handles of their own.
+struct Ended(quinn::Connection);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        self.0.close(0u32.into(), b"left");
+    }
+}
+
 struct Member {
     offer: watch::Sender<Offer>,
     state: watch::Receiver<State>,
@@ -77,9 +87,10 @@ impl Share {
     }
 
     /// Wait for the sender to say which film it is, and start receiving it.
-    pub async fn receive(&self, folder: &Path) -> Result<(Film, Shared)> {
+    /// `size`: what this viewer agreed to. Another film than that is not taken.
+    pub async fn receive(&self, folder: &Path, size: Option<u64>) -> Result<(Film, Shared)> {
         let bytes = self.metainfo.subscribe().wait_for(Option::is_some).await?.clone().expect("waited for");
-        let (film, shared) = self.engine.receive(bytes, folder).await?;
+        let (film, shared) = self.engine.receive(bytes, folder, size).await?;
         self.film.send_replace(Some(film.clone()));
         Ok((film, shared))
     }
@@ -105,8 +116,15 @@ impl Share {
         members.insert(id, Member { offer: offer_tx, state, task });
     }
 
-    pub fn states(&self) -> Vec<State> {
-        self.members.lock().unwrap().values().map(|m| m.state.borrow().clone()).collect()
+    /// A member who is in the share no more: their connection is closed and no other is made.
+    pub fn forget(&self, id: &Id) {
+        if let Some(m) = self.members.lock().unwrap().remove(id) {
+            m.task.abort();
+        }
+    }
+
+    pub fn states(&self) -> HashMap<Id, State> {
+        self.members.lock().unwrap().iter().map(|(id, m)| (*id, m.state.borrow().clone())).collect()
     }
 
     /// Until the share stops: whatever goes wrong, the member's next offer may put it right, and
@@ -134,6 +152,7 @@ impl Share {
                     continue;
                 }
             };
+            let _ended = Ended(link.conn.clone());
             tries = 0;
             state.send_replace(State::Linked {
                 sender: them.sender,
@@ -171,7 +190,7 @@ impl Share {
     }
 
     pub async fn stop(&self) {
-        for m in self.members.lock().unwrap().values() {
+        for (_, m) in self.members.lock().unwrap().drain() {
             m.task.abort();
         }
         self.net.close();

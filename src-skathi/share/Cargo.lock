@@ -788,6 +788,7 @@ dependencies = [
  "futures-util",
  "if-addrs",
  "librqbit",
+ "librqbit-dualstack-sockets",
  "librqbit-utp",
  "quinn",
  "rand 0.9.5",

@@ -1,7 +1,8 @@
 //! Watching what is still arriving: a viewer with a stopwatch, and the film over HTTP for a real one.
 
 use std::{
-    net::{Ipv4Addr, SocketAddr},
+    net::Ipv4Addr,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -12,7 +13,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
-use crate::engine::Film;
+use crate::{engine::Film, keys::random};
 
 /// Seconds of film read at once, read ahead at most, and needed before the picture (re)starts.
 const STEP: f64 = 0.25;
@@ -94,38 +95,50 @@ pub async fn view(film: &Film, from: f64, secs: f64, rate: f64) -> Result<Viewin
 }
 
 /// The film at an address any player opens, on this machine only. Requests for a range are what
-/// steers the engine: it fetches where the reader is.
-pub async fn serve(film: Film) -> Result<SocketAddr> {
+/// steers the engine: it fetches where the reader is. The address has a secret in it, since any page
+/// open in a browser on this machine can ask a port; it is served while the task lives.
+pub async fn serve(film: Film, name: &str) -> Result<(String, tokio::task::JoinHandle<()>)> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-    let addr = listener.local_addr()?;
-    tokio::spawn(async move {
+    let secret: String = random::<16>().iter().map(|b| format!("{b:02x}")).collect();
+    let way: Arc<str> = format!("/s/{secret}/").into();
+    let name: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect();
+    let url = format!("http://{}{way}{name}", listener.local_addr()?);
+    let door = tokio::spawn(async move {
         while let Ok((tcp, _)) = listener.accept().await {
-            let film = film.clone();
+            let (film, way) = (film.clone(), way.clone());
             tokio::spawn(async move {
-                if let Err(e) = request(tcp, film).await {
+                if let Err(e) = request(tcp, film, &way).await {
                     tracing::debug!("a reader left: {e:#}");
                 }
             });
         }
     });
-    Ok(addr)
+    Ok((url, door))
 }
 
-async fn request(tcp: TcpStream, film: Film) -> Result<()> {
+async fn request(tcp: TcpStream, film: Film, way: &str) -> Result<()> {
     let mut tcp = BufReader::new(tcp);
-    let (mut line, mut head, mut range) = (String::new(), false, None);
+    let (mut line, mut first, mut range) = (String::new(), String::new(), None);
     loop {
         line.clear();
         if tcp.read_line(&mut line).await? == 0 || line.trim().is_empty() {
             break;
         }
-        head |= line.starts_with("HEAD ");
+        if first.is_empty() {
+            first = line.clone();
+        }
         if let Some((name, value)) = line.split_once(':') {
             if name.eq_ignore_ascii_case("range") {
                 range = parse_range(value);
             }
         }
     }
+    let (method, path) = first.split_once(' ').unwrap_or_default();
+    if !path.starts_with(way) {
+        tcp.write_all(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").await?;
+        return Ok(());
+    }
+    let head = method == "HEAD";
     let mut stream = film.stream(0).await?;
     let len = stream.len();
     let (from, to) = match range {

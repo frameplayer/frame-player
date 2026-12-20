@@ -55,6 +55,12 @@ client:ready	t,ready,reason,link,progress
 client:mode	t,hostOnly,shareAudio,shareSubs
 client:wait	t,id
 client:host	t,to
+#
+# `signal` carries a word from one player to another (or, with `to` empty, to
+# everybody else in the room) past the shared timeline: what two players need to
+# say to connect to each other. `data` is text the relay neither reads nor
+# keeps. Sent only when `welcome.caps` lists "signal".
+client:signal	t,to,data
 client:ping	t,c
 client:bye	t
 
@@ -66,5 +72,6 @@ client:bye	t
 server:welcome	t,ver,room,me,host,hostOnly,shareAudio,shareSubs,members,timeline,waiting,caps,resume,now
 server:timeline	t,content,tracks,paused,position,speed,at,rev,by
 server:members	t,members,host,hostOnly,shareAudio,shareSubs,waiting
+server:signal	t,from,data
 server:pong	t,c,s
 server:error	t,code,message

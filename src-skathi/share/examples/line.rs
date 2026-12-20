@@ -81,7 +81,7 @@ async fn one_way(
 
 fn nets() -> Result<(Arc<Net>, Arc<Net>)> {
     let keys = Arc::new(Keys::new());
-    Ok((Arc::new(Net::bind(keys.clone(), true)?), Arc::new(Net::bind(keys, true)?)))
+    Ok((Arc::new(Net::bind(keys.clone(), true, None)?), Arc::new(Net::bind(keys, true, None)?)))
 }
 
 fn local(net: &Net) -> Offer {
@@ -153,7 +153,7 @@ async fn share(line: Line, film_mbit: f64) -> Result<String> {
     send.offer_file(&path, made).await?;
     send.member(to_b);
     get.member(to_a);
-    let (film, _) = get.receive(&dir.join("got")).await?;
+    let (film, _) = get.receive(&dir.join("got"), None).await?;
     let mut said = String::new();
     for (name, from) in [("start", 0.0), ("ahead", 0.6), ("back", 0.3)] {
         let v = watch::view(&film, from, 5.0, rate).await?;

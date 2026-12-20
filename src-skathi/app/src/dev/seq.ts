@@ -417,7 +417,7 @@ export function installSeq(): void {
             else m.closeSettings();
           });
           // room:<open|close|create|leave|join=<code>|name=<text>|type=<text>>: the panel and the room, as its buttons have
-          // them (the relay is the one in storage, or relay=<address>); press=<text>, told; room:state: what the wire has and where the panel stands.
+          // them (the relay is the one in storage, or relay=<address>); press=<text>, told, share; room:state: what the wire has and where the panel stands.
           else if (act.startsWith('room:')) void Promise.all([import('$lib/overlays.svelte'), import('$lib/sync/wire.svelte'), import('$lib/sync/apply.svelte')]).then(([o, w, y]) => {
             const what = act.slice(5);
             if (what === 'open' || what === 'close') o.overlays.room = what === 'open';
@@ -426,7 +426,7 @@ export function installSeq(): void {
             else if (what.startsWith('relay=')) w.setRelayUrl(what.slice(6));
             // The panel's button that says this, pressed.
             else if (what.startsWith('press=')) {
-              const button = [...document.querySelectorAll<HTMLButtonElement>('.roompanel button')].find((b) => b.textContent?.includes(what.slice(6)));
+              const button = [...document.querySelectorAll<HTMLButtonElement>('.roompanel button, .link-dialog button')].find((b) => `${b.textContent} ${b.getAttribute('aria-label') ?? ''}`.includes(what.slice(6)) && !b.disabled);
               button?.click();
               if (!button) console.log(`[glass] room-press ${what.slice(6)}: not there`);
             }
@@ -435,6 +435,11 @@ export function installSeq(): void {
               const words = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.textContent?.replace(/\s+/g, ' ').trim()).join(' | ') || '-';
               console.log(`[glass] room-told ${w.wire.room} t=${Math.round(Number(at))} ${JSON.stringify(w.wire.timeline.content)} at ${w.wire.timeline.position.toFixed(1)} now ${words('.room-now')} notes ${words('.roompanel .note')} ready ${w.wire.members.map((m) => `${m.name}:${m.ready ? 1 : 0}${m.reason}`).join('|')}`);
             }
+            // The film sent from player to player: each member's line, and what plays here.
+            else if (what === 'share') void import('$lib/sync/share.svelte').then(({ share, lineOf }) => {
+              const st = share.status;
+              console.log(`[glass] room-share t=${Math.round(Number(at))} role ${share.role ?? '-'} dialog ${share.dialog ?? '-'} have ${st?.have ?? 0} url ${st?.url ? 1 : 0} udp ${st?.udp ?? '-'} links ${share.own?.links ?? 0} fault ${st?.fault ?? '-'} failure ${share.failure || '-'} lines ${w.wire.members.map((m) => `${m.name}=${JSON.stringify(lineOf(m.id)?.key ?? null)}${JSON.stringify(lineOf(m.id)?.params ?? {})}`).join(' ')} match ${y.sync.match} opening ${y.sync.opening ? 1 : 0} failed ${y.sync.failed ? y.sync.failedReason || 1 : 0} room-pos ${w.wire.timeline.position.toFixed(1)}`);
+            });
             else if (what.startsWith('join=')) w.joinRoom(what.slice(5));
             else if (what.startsWith('name=')) w.setDisplayName(what.slice(5));
             else if (what.startsWith('type=')) {

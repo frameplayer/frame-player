@@ -1458,7 +1458,7 @@ is small, or a button ("Catch up with the room") that the member presses. And wh
 steered toward the room's position meanwhile (librqbit's piece priority follows the playhead today), which helps
 the catch-up and costs the member's own playback.
 
-### V2-37. Watching a local file together: the player sends it to the room (planned, 2026-12-15; the prototype is built, 2026-12-20)
+### V2-37. Watching a local file together: the player sends it to the room (planned, 2026-12-15; built, 2026-12-20)
 
 **Asked for by the owner, 2026-12-15. Size: large.**
 
@@ -1592,10 +1592,19 @@ Windows PC and imagined lines and routers:
   the secret, that is V2-40's. The dialogs and the privacy text say so in plain words: whoever runs the relay could see
   the members' addresses and, by putting itself between them, the film.
 
-**Next, in this order.** The hotspot connected, so asking the router for a port (UPnP, NAT-PMP, PCP) does not have to
-come before the interface; it stays for the pairs that fail, which more homes with `share-lab` will show. First a message of
-its own in `shared/sync-protocol.txt` on both relays (the prototype borrows the room's content, which a room watching
-something needs for itself), then the host's module and the two dialogs, then the panel's rows.
+**Built (2026-12-20): in the player.** The button and both dialogs, the rows, the host's module, `signal` on both relays
+(they have to be deployed before anybody sees the button). Between two players on one Mac a film of 344 MB and 24 Mbit/s
+plays in step while it arrives; the sender stopping part of the way and sharing again works. What differs from the plan:
+
+- What a guest receives is temporary: it goes when the share ends or the player quits, rather than staying until it is
+  cleared. Keeping it ("save the film") would be a button of its own.
+- A file from a folder excluded from the history is not offered at all: the room is not told its name, so there is
+  nothing the question could name.
+- The sender is told what each person needs, and for everyone at once, but not what their upload can carry: nothing
+  measures it beforehand. "Download first" is not there; a guest who is short is said to be, and the room waits.
+
+**Left.** The same between two homes through the player itself, on Windows too; asking the router for a port (UPnP,
+NAT-PMP, PCP) for the pairs that fail; a lawyer's reading of the dialogs (above).
 
 ### V2-40. An invitation with a secret the relay never sees (considered, 2026-12-20)
 

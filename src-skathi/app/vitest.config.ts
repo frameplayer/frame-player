@@ -25,6 +25,7 @@ export default defineConfig({
       'native:catalog': here('src/host/native-absent.ts'),
       'native:subtitles': here('src/host/native-absent.ts'),
       'native:ytdlp': here('src/host/native-absent.ts'),
+      'native:share': here('src/host/native-absent.ts'),
       'native:plugins': here('src/host/native-absent.ts'),
       'native:importv1': here('src/host/native-absent.ts'),
       '@skathi-native/runtime': here('src/host/native-absent.ts'),

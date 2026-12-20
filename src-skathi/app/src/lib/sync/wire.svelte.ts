@@ -375,10 +375,12 @@ type RoomHandler = (welcome: boolean) => void;
 
 let onTimelineCb: TimelineHandler = () => {};
 let onRoomCb: RoomHandler = () => {};
+let onSignalCb: (from: string, data: string) => void = () => {};
 
-export function initWire(handlers: { timeline?: TimelineHandler; room?: RoomHandler }) {
+export function initWire(handlers: { timeline?: TimelineHandler; room?: RoomHandler; signal?: (from: string, data: string) => void }) {
   if (handlers.timeline) onTimelineCb = handlers.timeline;
   if (handlers.room) onRoomCb = handlers.room;
+  if (handlers.signal) onSignalCb = handlers.signal;
 }
 
 // ---- the connection ---------------------------------------------------------
@@ -1089,6 +1091,9 @@ function handle(msg: ServerMsg) {
       if (wire.members.length < 2) endRestoreWait();
       onRoomCb(false);
       break;
+    case 'signal':
+      onSignalCb(msg.from, msg.data);
+      break;
     case 'pong': {
       const ping = pings.find((p) => p.c === msg.c);
       if (ping) ping.answered = true;
@@ -1374,6 +1379,17 @@ export function keepWaiting(id: string) {
 export function makeHost(id: string) {
   if (!wire.isHost || !wire.can('host') || id === wire.me) return;
   send({ t: 'host', to: id });
+}
+
+/**
+ * Say something to one member, or to everybody else when `to` is empty, past the
+ * timeline. False when it did not go: the relay does not carry it, or the
+ * connection is down.
+ */
+export function sendSignal(to: string, data: string): boolean {
+  if (!wire.can('signal') || socket?.readyState !== WebSocket.OPEN) return false;
+  send({ t: 'signal', to, data });
+  return true;
 }
 
 /**

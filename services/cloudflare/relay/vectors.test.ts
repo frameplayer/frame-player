@@ -13,7 +13,7 @@ import { parseClient, Refusal, type ClientMsg, type ServerMsg } from './protocol
 import { newRoom, Room } from './room.ts'
 
 interface Step {
-  op: 'join' | 'leave' | 'drop' | 'timeline' | 'ready' | 'wait' | 'host' | 'mode' | 'tick'
+  op: 'join' | 'leave' | 'drop' | 'timeline' | 'ready' | 'wait' | 'host' | 'mode' | 'signal' | 'tick'
   conn: number
   at: number
   caps?: string[]
@@ -60,7 +60,7 @@ test('a room says what the Go room says', { skip }, () => {
 
 function play(room: Room, step: Step) {
   const conn = String(step.conn)
-  const m = { ready: null, reason: '', link: '', progress: 0, id: '', to: '', hostOnly: null, shareAudio: null, shareSubs: null, ...step.msg }
+  const m = { ready: null, reason: '', link: '', progress: 0, id: '', to: '', data: '', hostOnly: null, shareAudio: null, shareSubs: null, ...step.msg }
   const said: { conn: number; msg: unknown }[] = []
   let err: string | undefined
   try {
@@ -93,6 +93,9 @@ function play(room: Room, step: Step) {
         break
       case 'host':
         room.transferHost(conn, m.to, step.at)
+        break
+      case 'signal':
+        room.signal(conn, m.to, m.data)
         break
       case 'mode':
         room.setMode(conn, m, step.at)

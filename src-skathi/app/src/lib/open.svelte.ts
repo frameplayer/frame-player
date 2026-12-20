@@ -62,6 +62,7 @@ import {
 } from './player.svelte';
 import { queueChosen, queueTorrent } from './playlist.svelte';
 import { isLocalFile, isMagnet, isTorrentLink, magnetFor, parseTorrentUrl, torrentId } from './source';
+import { isShareSource } from './sync/share-source';
 import { isStandInTitle } from './stand-in-title';
 import {
   findFeedUpdate,
@@ -713,7 +714,7 @@ function overtaken(run: Attempt, got: { info_hash: string } | null | undefined):
 export function resolveTitleIfMissing() {
   opening.resolvedTitle = null;
   const src = player.filePath;
-  if (!src || !isNetworkSource(src) || isDemoSource(src)) return;
+  if (!src || !isNetworkSource(src) || isDemoSource(src) || isShareSource(src)) return;
   // A clear or a forget during the delay is a removal the question would come after.
   const removals = historyRemovals();
   setTimeout(() => {

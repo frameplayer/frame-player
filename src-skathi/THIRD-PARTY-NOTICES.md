@@ -71,7 +71,7 @@ from somebody else's shader: skathi-shader-collections, below.
 
 - [Native components](#native-components) (49)
 - [Windows](#windows)
-- [Rust crates](#rust-crates) (696)
+- [Rust crates](#rust-crates) (707)
 - [JavaScript packages](#javascript-packages) (2)
 - [Source of the MPL-2.0 components](#source-of-the-mpl-20-components)
 - [License texts](#license-texts)
@@ -223,6 +223,9 @@ lists every change and why it was made.
 | arrayvec | 0.7.8 | MIT OR Apache-2.0 |
 | as-slice | 0.2.1 | MIT OR Apache-2.0 |
 | ash (macOS only) | 0.38.0+1.3.281 | MIT OR Apache-2.0 |
+| asn1-rs | 0.7.2 | MIT OR Apache-2.0 |
+| asn1-rs-derive | 0.6.0 | MIT OR Apache-2.0 |
+| asn1-rs-impl | 0.2.0 | MIT/Apache-2.0 |
 | assert_cfg | 0.1.0 | Zlib |
 | async-channel | 2.5.0 | Apache-2.0 OR MIT |
 | async-compression | 0.4.54 | MIT OR Apache-2.0 |
@@ -248,6 +251,7 @@ lists every change and why it was made.
 | base64ct | 1.8.3 | Apache-2.0 OR MIT |
 | bindgen | 0.72.1 | BSD-3-Clause |
 | bit_field | 0.10.4 | MIT OR Apache-2.0 |
+| bit-vec | 0.9.1 | Apache-2.0 OR MIT |
 | bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | bitstream-io | 4.10.0 | MIT/Apache-2.0 |
 | bitvec | 1.1.1 | MIT |
@@ -320,6 +324,7 @@ lists every change and why it was made.
 | data-encoding | 2.11.1 | MIT |
 | data-url | 0.3.2 | MIT OR Apache-2.0 |
 | der | 0.8.3 | Apache-2.0 OR MIT |
+| der-parser | 10.0.0 | MIT OR Apache-2.0 |
 | deranged | 0.5.9 | MIT OR Apache-2.0 |
 | derivative | 2.2.0 | MIT/Apache-2.0 |
 | digest | 0.10.7 | MIT OR Apache-2.0 |
@@ -561,6 +566,7 @@ lists every change and why it was made.
 | objc2-user-notifications (macOS only) | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | object | 0.39.1 | Apache-2.0 OR MIT |
 | object (macOS only) | 0.40.0 | Apache-2.0 OR MIT |
+| oid-registry | 0.8.1 | MIT OR Apache-2.0 |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
 | option-ext | 0.2.0 | MPL-2.0 |
 | parcel_selectors | 0.28.3 | MPL-2.0 |
@@ -635,6 +641,7 @@ lists every change and why it was made.
 | rayon | 1.12.0 | MIT OR Apache-2.0 |
 | rayon-core | 1.13.0 | MIT OR Apache-2.0 |
 | rc4 | 0.2.0 | MIT OR Apache-2.0 |
+| rcgen | 0.14.12 | MIT OR Apache-2.0 |
 | read-fonts | 0.41.0 | MIT OR Apache-2.0 |
 | realfft | 3.5.1 | MIT |
 | redjs | 0.14.0 | MIT OR Apache-2.0 |
@@ -656,6 +663,7 @@ lists every change and why it was made.
 | rustc-demangle | 0.1.28 | MIT/Apache-2.0 |
 | rustc-hash | 2.1.3 | Apache-2.0 OR MIT |
 | rustfft | 6.4.1 | MIT OR Apache-2.0 |
+| rusticata-macros | 4.1.0 | MIT/Apache-2.0 |
 | rustix (macOS only) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | rustls | 0.23.46 | Apache-2.0 OR ISC OR MIT |
 | rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 |
@@ -756,6 +764,7 @@ lists every change and why it was made.
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.10 | MIT OR Apache-2.0 |
 | sync_wrapper | 1.0.2 | Apache-2.0 |
+| synstructure | 0.13.2 | MIT |
 | synstructure | 0.14.0 | MIT |
 | tap | 1.0.1 | MIT |
 | tar | 0.4.46 | MIT OR Apache-2.0 |
@@ -869,9 +878,11 @@ lists every change and why it was made.
 | writeable | 0.6.4 | Unicode-3.0 |
 | wuff (macOS only) | 0.2.10 | MIT |
 | wyz | 0.5.1 | MIT |
+| x509-parser | 0.18.1 | MIT OR Apache-2.0 |
 | xml | 1.4.0 | MIT |
 | xmlwriter | 0.1.0 | MIT |
 | y4m | 0.8.0 | MIT |
+| yasna | 0.6.0 | MIT OR Apache-2.0 |
 | yoke | 0.8.4 | Unicode-3.0 |
 | yoke-derive | 0.8.4 | Unicode-3.0 |
 | zed-font-kit (macOS only) | 0.14.1-zed | MIT OR Apache-2.0 |

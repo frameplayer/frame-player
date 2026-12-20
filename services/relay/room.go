@@ -779,6 +779,27 @@ func (r *room) transferHost(from, to string, now time.Time, conn ...*client) err
 	return nil
 }
 
+// signal hands one member's words to another, or to everybody else.
+//
+// Nothing is stored and nothing is answered: a member who is away, or gone, is
+// skipped in silence, and the players say again what still matters when somebody
+// arrives. Anybody in the room may send one — it is between the players, and the
+// host's rules are about the film.
+func (r *room) signal(from, to, data string, conn ...*client) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.members[from]; !ok || r.replacedLocked(from, conn) {
+		return
+	}
+	msg := wire.SignalMsg{T: "signal", From: from, Data: data}
+	for _, id := range r.order {
+		if id == from || (to != "" && id != to) || r.isAway(id) {
+			continue
+		}
+		r.sendLocked(id, msg)
+	}
+}
+
 // setMode changes whichever of the room's rules the message names.
 //
 // One entry point for all three, because they are one kind of thing — what this

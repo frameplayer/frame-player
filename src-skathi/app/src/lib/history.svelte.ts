@@ -48,6 +48,7 @@ import { creditsOf } from './skip-detect.svelte';
 import type { SeriesSkip } from './skip-rules';
 import { closingCreditsStart } from './closing-credits';
 import { isLocalFile, parseTorrentUrl, sourceId, torrentFolderKey } from './source';
+import { isShareSource } from './sync/share-source';
 import { storedMode, type UpscaleMode, type UpscaleRecords, type UpscaleScope } from './upscale-plan';
 import {
   type PrivacyRules,
@@ -1093,9 +1094,10 @@ export function torrentRootExcluded(): boolean {
 /// it is a server of the viewer's own, often with a key in it. Answering here is what keeps it out of
 /// every store keyed by or derived from a path, every room and every television's title at once. The
 /// one thing kept of such a film is its card, which `persistPosition` files under the film's
-/// reference instead of its address.
+/// reference instead of its address. So is the address of a film sent in a room (`sync/share-source.ts`):
+/// it is somebody else's file, on this machine only while the share lasts.
 export function isPrivatePath(path: string): boolean {
-  if (isPluginSource(path)) return true;
+  if (isPluginSource(path) || isShareSource(path)) return true;
   return isPrivateUnder(path, privacyRules());
 }
 

@@ -849,3 +849,36 @@ func TestAHandedRoleReturnsWhenTheNewHostLeaves(t *testing.T) {
 		t.Fatalf("host = %s, want %s (who handed it over)", r.host, b.id)
 	}
 }
+
+// A signal goes to whom it is for and to nobody else, under the sender's own
+// id, and a member who is away is skipped.
+func TestSignalIsHandedOn(t *testing.T) {
+	now := time.UnixMilli(1_000_000)
+	r, a, b := roomWithTwo(t, now)
+	c := testClient(a.hub, "c")
+	if _, err := r.join(c, 16, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []*client{a, b, c} {
+		drainOf(t, x, "")
+	}
+
+	r.signal(a.id, b.id, "for b", a)
+	if got := drainOf(t, b, "signal"); len(got) != 1 || got[0]["from"] != a.id || got[0]["data"] != "for b" {
+		t.Fatalf("b heard %v", got)
+	}
+	r.signal(a.id, "", "for all", a)
+	if got := drainOf(t, a, "signal"); len(got) != 0 {
+		t.Fatalf("the sender heard itself: %v", got)
+	}
+	if got := drainOf(t, c, "signal"); len(got) != 1 || got[0]["data"] != "for all" {
+		t.Fatalf("c heard %v", got)
+	}
+	drainOf(t, b, "")
+
+	r.drop(b, now)
+	r.signal(a.id, b.id, "nobody", a)
+	if got := drainOf(t, b, "signal"); len(got) != 0 {
+		t.Fatalf("a member who is away heard %v", got)
+	}
+}

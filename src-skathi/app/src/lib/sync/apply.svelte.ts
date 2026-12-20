@@ -34,6 +34,7 @@
 import { untrack } from 'svelte';
 import { getVersion } from '$host/app';
 import { getProperty, setProperty } from '$host/mpv';
+import { canShare } from '$host/share';
 
 import { demo, isDemoSource } from '../demo.svelte';
 import { endOfFile } from '../endscreen.svelte';
@@ -57,6 +58,8 @@ import { compareLocal, contentOf, isStreamAddress, localOpen, restated, sameCont
 import { cannotOpen } from './panel';
 import { correctionFor, deadbandFor, speedChanged } from './drift';
 import { progressOf, readinessOf, type Swarm } from './ready';
+import { confirmTake, initShare, onShareWord, share, sharedAddress, shareRoomChanged, shareSwarm } from './share.svelte';
+import { isShareSource } from './share-source';
 import { UNSETTLED, combine, netLevel, playLevel, pruneDisruptions, settle } from './quality';
 import type { ContentRef, Timeline, TrackKind } from './protocol';
 import { roomFilmOf } from './room-film';
@@ -199,7 +202,7 @@ class Sync {
   get startingRoomFilm(): boolean {
     if (!wire.on || wire.elsewhere || this.opening || !player.hasFile) return false;
     const c = wire.timeline.content;
-    if (!c || (c.kind !== 'torrent' && c.kind !== 'url')) return false;
+    if (!c || (c.kind !== 'torrent' && c.kind !== 'url' && !isShareSource(player.filePath))) return false;
     return this.match === 'exact' && startedSrc !== player.filePath;
   }
 }
@@ -246,6 +249,8 @@ let startedSrc = $state<string | null>(null);
 /// The wall clock, written once a second while a resolve of the room's magnet
 /// runs, for the readiness effect's `progressOf`. Nothing else reads it.
 let second = $state(0);
+/// When the wait for a film somebody in the room is sending began (`openSent`), the same clock; 0 outside one.
+let sentSince = $state(0);
 /// Told once per room that the others do not see what this guest opened.
 let toldNotShared = false;
 /// The plugins the viewer opened the room's film through in this room: the next
@@ -325,11 +330,12 @@ const AFTER_LOAD_MS = 10_000;
  * check-runes` is the gate that says so.
  */
 export function initSync() {
-  initWire({ timeline: onTimeline, room: onRoom });
+  initWire({ timeline: onTimeline, room: onRoom, signal: onShareWord });
+  initShare();
   // Which build this is and what it opens, for the others' rows and their
   // publish warning. What it opens is known now; the version arrives later
   // than the first join could, and only `app` waits for it.
-  const caps = () => clientCaps(hasYtdlp());
+  const caps = () => clientCaps(hasYtdlp(), canShare());
   setClientInfo(null, caps);
   void getVersion()
     .catch(() => '')
@@ -344,10 +350,14 @@ export function initSync() {
   // every mistake is invisible from outside, so it is pinned by tests rather
   // than by reading an effect.
   $effect(() => {
-    const swarm = roomSwarm();
+    const sent = shareSwarm(wire.timeline.speed || 1);
+    // What came whole is a file on this disk: nothing is waited for from anybody.
+    const swarm = sent ? (sent.have < sent.size ? sent : null) : roomSwarm();
     // A magnet of the room's being resolved: counted by its clock (`progressOf`),
     // which is why the second's tick is read here and only here.
     const resolving = sync.opening && torrent.resolving;
+    // Waiting for the room's sender, which ends by itself too (`sharedAddress`).
+    const asking = sync.opening && sentSince > 0;
     const { ready, reason } = readinessOf({
       hasFile: fileHere(),
       // See `startedSrc`: "a file is open" is not "playback began".
@@ -367,12 +377,12 @@ export function initSync() {
       ready,
       reason,
       progressOf({
-        resolvingMs: resolving ? Math.max(0, second - torrent.resolvingSince) : null,
-        bytes: swarm && s ? s.total_done : null,
+        resolvingMs: resolving ? Math.max(0, second - torrent.resolvingSince) : asking ? Math.max(0, second - sentSince) : null,
+        bytes: sent ? sent.have : swarm && s ? s.total_done : null,
         cachePct: player.cacheBuffering,
       }),
       // What the counter counts, so one of another thing starts afresh.
-      resolving ? 'resolve' : swarm && s ? `bytes:${player.filePath}` : `cache:${player.filePath ?? ''}`,
+      resolving ? 'resolve' : asking ? 'share' : sent ? 'sent' : swarm && s ? `bytes:${player.filePath}` : `cache:${player.filePath ?? ''}`,
     );
   });
 
@@ -431,7 +441,7 @@ export function initSync() {
       lastTick = now;
       reconcile();
       assessLink();
-      if (sync.opening && torrent.resolving) second = Date.now();
+      if (sync.opening && (torrent.resolving || sentSince > 0)) second = Date.now();
     }, TICK_MS);
     return () => clearInterval(timer);
   });
@@ -636,6 +646,7 @@ function onRoom(welcome: boolean) {
   // is what this player should be opening, not overwriting.
   // Once a recreated room's wait for its restore ends with nothing restored,
   // the film held out of it meanwhile is identified again — and may be shared.
+  shareRoomChanged(welcome);
   if (wire.on && !wire.timeline.content && player.hasFile && !wire.elsewhere) void shareWhatIsPlaying();
   if (welcome) restateAlone();
   if (!wire.on) {
@@ -748,6 +759,20 @@ async function openContent(ref: ContentRef | null, press = false, known = false)
       if (isOurOwn(ref)) return;
       const film = roomFilmOf(ref)?.open;
       const plays = film && pluginIsOn(film.plugin) && (press || known || openedThrough.has(film.plugin));
+      // Open here already, and the room said it again (a connection that came back).
+      // Not when it is what is left of an earlier sharing, and the film was just taken anew.
+      if (isShareSource(player.filePath) && !(share.taking && share.status?.url !== player.filePath) && compareLocal(ref, currentLocal()) === 'exact') {
+        roomCopy = { content: ref, src: player.filePath! };
+        return;
+      }
+      if (!plays && share.taking) {
+        if (demo.on) {
+          sync.heldForSetup = true;
+          return;
+        }
+        await openSent(run);
+        return;
+      }
       if (!plays) {
         sync.unopenable = ref;
         return;
@@ -852,6 +877,40 @@ async function openContent(ref: ContentRef | null, press = false, known = false)
   } finally {
     if (!run.stale) sync.opening = false;
   }
+}
+
+/**
+ * Open the room's film as another member sends it: from its first pieces, while the rest arrives. The
+ * wait for them is this player opening the room's film like any other; what it is waiting for is said
+ * by the panel (`share.svelte.ts`).
+ */
+async function openSent(run: Attempt) {
+  const claim = forRoom(run);
+  sync.opening = true;
+  sentSince = second = Date.now();
+  let url: string;
+  try {
+    url = await sharedAddress(() => claim.stale);
+  } catch (why) {
+    if (claim.stale || why === null) {
+      // The viewer opened something else, or stopped the share: the room's film is as it was before.
+      if (!run.stale && !player.hasFile) sync.unopenable = wire.timeline.content;
+      return;
+    }
+    reportOpenFailure(String(why));
+    return;
+  } finally {
+    if (!run.stale) sentSince = 0;
+  }
+  await startPlayer();
+  if (claim.stale) return;
+  await loadFiles([url], claim);
+  if (!run.stale) loadedAt = performance.now();
+}
+
+/// The yes of the guest's dialog.
+export async function takeShared() {
+  if (await confirmTake()) void openContent(wire.timeline.content);
 }
 
 /// A claim on the player for the room's film that is over as soon as the room's open `run` is: the room moved
@@ -1148,7 +1207,9 @@ export function syncNoteLoadFailed(path: string): (() => void) | null {
         ? capFor(now) === 'url' && !hasYtdlp()
           ? t('sync.needs_ytdlp')
           : ''
-        : t('torrent.stream_failed'),
+        : now.kind === 'torrent'
+          ? t('torrent.stream_failed')
+          : '',
     );
   }, LOAD_FAIL_GRACE_MS);
   return null;
@@ -1184,7 +1245,7 @@ function isRoomSource(c: ContentRef, path: string): boolean {
   // By the same identity the room compares links by (`sameContent`): the copy
   // opened here may be the room's link said another way.
   if (c.kind === 'url') return sourceId(c.url) === sourceId(path);
-  if (c.kind === 'hidden') return compareLocal(c, { src: path, duration: 0 }) === 'exact';
+  if (c.kind === 'hidden' || isShareSource(path)) return compareLocal(c, { src: path, duration: 0 }) === 'exact';
   if (c.kind !== 'torrent') return false;
   const open = parseTorrentUrl(path);
   // The file too: a failure of one file must not be charged to its neighbour
@@ -1293,7 +1354,8 @@ async function identify(openAt: number, mark: number, restore = false): Promise<
   }
   // The room's film, opened through this viewer's own copy of its plugin. Asked
   // beside `sameContent`: what this viewer lets be shown has no part in it.
-  if (src && room?.kind === 'hidden' && compareLocal(room, { src, duration: player.duration }) === 'exact') {
+  // So is the film as another member sent it, which is named by the room itself.
+  if (src && room && (room.kind === 'hidden' || isShareSource(src)) && compareLocal(room, { src, duration: player.duration }) === 'exact') {
     openedFor = room;
     had = 'exact';
     // Found by the viewer in the plugin itself, which is as good as the press on "Open with …".
@@ -1516,7 +1578,12 @@ export async function backToRoom(press = true): Promise<boolean> {
     await openPluginRef(pluginRef(film), forRoom(opens.begin()), press);
     return true;
   }
-  if (roomCopy && restated(roomCopy.content, room)) {
+  // As another member sends it; the address of an earlier sharing leads nowhere.
+  if (share.taking) {
+    await openContent(room);
+    return true;
+  }
+  if (roomCopy && !isShareSource(roomCopy.src) && restated(roomCopy.content, room)) {
     endElsewhere();
     openedFor = room;
     const claim = beginOpen();

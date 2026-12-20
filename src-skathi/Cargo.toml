@@ -75,6 +75,8 @@ rand = "0.9"
 # librqbit and reqwest.
 librqbit = { version = "9.0.1", default-features = false, features = ["rust-tls", "disable-upload"] }
 anyhow = "1"
+# A local file sent to the room (src/share_module.rs): the library of `share/`, without its program.
+frameplayer-share = { path = "share", default-features = false }
 # A plugin's package (src/plugins/package.rs): a zip of the two methods every archiver writes, stored
 # and deflated. The version librqbit's tree already locks.
 zip = { version = "8.6", default-features = false, features = ["deflate"] }

@@ -51,6 +51,7 @@
     initSync,
     sync,
   } from '$lib/sync/apply.svelte';
+  import { shareWait } from '$lib/sync/share.svelte';
   import { invite } from '$lib/sync/link.svelte';
   import {
     togglePlayback,
@@ -318,6 +319,8 @@
   // from here like every other module's standing effects, and for the same
   // reason — a `$effect` at a module's top level throws `effect_orphan`.
   initSync();
+  /// The room's film is awaited from another member: the plate says so.
+  const sent = $derived(sync.opening ? shareWait() : null);
   // An invitation is *offered*, never obeyed: a custom scheme is a surface any
   // page on the internet can aim at, and a link that silently pulled a viewer
   // out of their film and into a stranger's room would be a far worse bargain
@@ -467,8 +470,8 @@
        nowhere on it. -->
   {#if opening.busy || (sync.opening && !player.hasFile) || sync.startingRoomFilm}
     <LoadingOverlay
-      label={sync.startingRoomFilm && !opening.busy ? t('sync.starting') : opening.label}
-      sub={opening.swarmAdvice ?? opening.torrentLabel ?? (sync.opening ? t('sync.opening') : null)}
+      label={sync.startingRoomFilm && !opening.busy ? t('sync.starting') : (sent?.label ?? opening.label)}
+      sub={sent ? sent.sub : opening.swarmAdvice ?? opening.torrentLabel ?? (sync.opening ? t('sync.opening') : null)}
       since={opening.since}
       progress={opening.progress}
       action={opening.portFix ? { label: t('torrent.port_turn_on'), run: () => void turnOnPortForwarding() } : null}

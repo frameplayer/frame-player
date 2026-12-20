@@ -232,7 +232,7 @@ export interface Member {
  * `wait` and `host` are sent only to a relay that listed them. An older relay
  * sends no `caps` at all, which reads as none of them.
  */
-export type RelayCap = 'ready-progress' | 'wait' | 'host' | 'member-app' | 'resume' | 'recreate';
+export type RelayCap = 'ready-progress' | 'wait' | 'host' | 'member-app' | 'resume' | 'recreate' | 'signal';
 
 /**
  * Where the timeline says playback is at `nowMs` on the *relay's* clock.
@@ -316,6 +316,11 @@ export type ClientMsg =
   | { t: 'wait'; id: string }
   /** The host hands the role to another member. */
   | { t: 'host'; to: string }
+  /**
+   * Words for one member, or for everybody else when `to` is empty, past the
+   * timeline. The relay neither reads nor keeps `data`.
+   */
+  | { t: 'signal'; to: string; data: string }
   | { t: 'ping'; c: number }
   | { t: 'bye' };
 
@@ -374,6 +379,13 @@ export interface MembersMsg {
   waiting: string[];
 }
 
+/** Another member's `signal`. `from` is the relay's word, not the sender's. */
+export interface SignalMsg {
+  t: 'signal';
+  from: string;
+  data: string;
+}
+
 export interface PongMsg {
   t: 'pong';
   /** Our own reading, echoed untouched — the round trip is measured against it. */
@@ -387,7 +399,7 @@ export interface ErrorMsg {
   message: string;
 }
 
-export type ServerMsg = Welcome | TimelineMsg | MembersMsg | PongMsg | ErrorMsg;
+export type ServerMsg = Welcome | TimelineMsg | MembersMsg | SignalMsg | PongMsg | ErrorMsg;
 
 /**
  * Every refusal the relay can send, as a union rather than a string.
@@ -437,6 +449,7 @@ const READY_FIELDS = ['t', 'ready', 'reason', 'link', 'progress'] as const;
 const MODE_FIELDS = ['t', 'hostOnly', 'shareAudio', 'shareSubs'] as const;
 const WAIT_FIELDS = ['t', 'id'] as const;
 const HOST_FIELDS = ['t', 'to'] as const;
+const CLIENT_SIGNAL_FIELDS = ['t', 'to', 'data'] as const;
 const PING_FIELDS = ['t', 'c'] as const;
 const BYE_FIELDS = ['t'] as const;
 const WELCOME_FIELDS = [
@@ -467,6 +480,7 @@ const SERVER_TIMELINE_FIELDS = [
   'by',
 ] as const;
 const MEMBERS_FIELDS = ['t', 'members', 'host', 'hostOnly', 'shareAudio', 'shareSubs', 'waiting'] as const;
+const SERVER_SIGNAL_FIELDS = ['t', 'from', 'data'] as const;
 const PONG_FIELDS = ['t', 'c', 's'] as const;
 const ERROR_FIELDS = ['t', 'code', 'message'] as const;
 
@@ -481,11 +495,13 @@ const _ready: Complete<ClientOf<'ready'>, typeof READY_FIELDS> = true;
 const _mode: Complete<ClientOf<'mode'>, typeof MODE_FIELDS> = true;
 const _wait: Complete<ClientOf<'wait'>, typeof WAIT_FIELDS> = true;
 const _host: Complete<ClientOf<'host'>, typeof HOST_FIELDS> = true;
+const _clientSignal: Complete<ClientOf<'signal'>, typeof CLIENT_SIGNAL_FIELDS> = true;
 const _ping: Complete<ClientOf<'ping'>, typeof PING_FIELDS> = true;
 const _bye: Complete<ClientOf<'bye'>, typeof BYE_FIELDS> = true;
 const _welcome: Complete<Welcome, typeof WELCOME_FIELDS> = true;
 const _serverTimeline: Complete<TimelineMsg, typeof SERVER_TIMELINE_FIELDS> = true;
 const _members: Complete<MembersMsg, typeof MEMBERS_FIELDS> = true;
+const _serverSignal: Complete<SignalMsg, typeof SERVER_SIGNAL_FIELDS> = true;
 const _pong: Complete<PongMsg, typeof PONG_FIELDS> = true;
 const _error: Complete<ErrorMsg, typeof ERROR_FIELDS> = true;
 
@@ -505,11 +521,13 @@ export const PROTOCOL_FIELDS: Readonly<Record<string, readonly string[]>> = {
   'client:mode': MODE_FIELDS,
   'client:wait': WAIT_FIELDS,
   'client:host': HOST_FIELDS,
+  'client:signal': CLIENT_SIGNAL_FIELDS,
   'client:ping': PING_FIELDS,
   'client:bye': BYE_FIELDS,
   'server:welcome': WELCOME_FIELDS,
   'server:timeline': SERVER_TIMELINE_FIELDS,
   'server:members': MEMBERS_FIELDS,
+  'server:signal': SERVER_SIGNAL_FIELDS,
   'server:pong': PONG_FIELDS,
   'server:error': ERROR_FIELDS,
 };
@@ -526,11 +544,13 @@ export const FIELD_CHECKS = [
   _mode,
   _wait,
   _host,
+  _clientSignal,
   _ping,
   _bye,
   _welcome,
   _serverTimeline,
   _members,
+  _serverSignal,
   _pong,
   _error,
 ] as const;

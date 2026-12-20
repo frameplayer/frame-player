@@ -1,8 +1,9 @@
 # A film sent to the room, from player to player
 
-The prototype of V2-37 ([the plan and what it found](../../docs/ROADMAP-v2.md)). A library the player is meant to
-take later, and `share-lab`, a program that measures it between two homes. Not part of the player yet: it asks
-nobody before it sends, and does not limit the number of guests.
+V2-37 ([the plan and what it found](../../docs/ROADMAP-v2.md)): a library the player sends a room's film with
+(`../src/share_module.rs`), and `share-lab`, a program that measures it between two homes. The library asks nobody and
+does not count the guests: both are the player's. `share-lab` and its relay road are behind the feature `lab` (on by default), which
+the player does not take.
 
 ## Two homes
 
@@ -42,7 +43,7 @@ and Google's) see it too. The relay passes the offers on and cannot read them: t
 | `src/metainfo.rs` | hashing the file; reading another member's metainfo, which is not trusted |
 | `src/engine.rs` | the torrent session, on loopback only; the sender's file behind a storage that cannot write |
 | `src/bridge.rs`, `src/share.rs` | a member as a local port; a task per member that keeps the link |
-| `src/room.rs` | offers through the relay as it is today (the prototype's road, not the feature's) |
+| `src/room.rs` | offers through the relay, sealed with the invitation's secret (`share-lab`'s road, not the player's) |
 | `src/watch.rs`, `examples/line.rs` | a viewer with a stopwatch; the same over an imagined line |
 
 `cargo test` takes about 20 s. `cargo run --release --example line` takes about a minute and prints the plan's table.

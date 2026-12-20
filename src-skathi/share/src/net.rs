@@ -8,13 +8,14 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
 use anyhow::{anyhow, bail, Context, Result};
 use futures_util::future::BoxFuture;
+use librqbit_dualstack_sockets::BindDevice;
 use quinn::{crypto::rustls::{QuicClientConfig, QuicServerConfig}, AsyncUdpSocket, Connection, Endpoint, Runtime};
 use rustls::{
     client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
@@ -152,7 +153,7 @@ pub struct Net {
     tap: Arc<Tap>,
     endpoint: Endpoint,
     client: quinn::ClientConfig,
-    local: Vec<SocketAddr>,
+    local: Local,
     known: Arc<Known>,
     inner: Arc<Inner>,
 }
@@ -164,25 +165,55 @@ struct Inner {
     arrivals: Mutex<HashMap<Print, mpsc::Sender<Connection>>>,
 }
 
+/// Where this machine is reached from inside its own networks.
+enum Local {
+    Given(Vec<SocketAddr>),
+    /// Asked of the system each time: a laptop changes networks with a share running.
+    Asked { port: u16, v6: bool, loopback: bool, only: Option<Ipv4Addr> },
+}
+
+impl Local {
+    fn now(&self) -> Vec<SocketAddr> {
+        match self {
+            Self::Given(a) => a.clone(),
+            Self::Asked { port, only: Some(ip), .. } => vec![(*ip, *port).into()],
+            Self::Asked { port, v6, loopback, only: None } => if_addrs::get_if_addrs()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|i| i.ip())
+                .filter(|ip| worth_offering(ip, *loopback) && (*v6 || ip.is_ipv4()))
+                .map(|ip| (ip, *port).into())
+                // Beside the address the outside sees, a handful is all a home ever has.
+                .take(MAX_OFFERED - 2)
+                .collect(),
+        }
+    }
+}
+
 impl Net {
-    /// On a real socket. `loopback` offers 127.0.0.1 too, for two players on one machine.
-    pub fn bind(keys: Arc<Keys>, loopback: bool) -> Result<Self> {
-        let socket = dual_stack().or_else(|_| std::net::UdpSocket::bind("0.0.0.0:0"))?;
-        let port = socket.local_addr()?.port();
-        let v6 = socket.local_addr()?.is_ipv6();
-        let mut local: Vec<SocketAddr> = if_addrs::get_if_addrs()?
-            .into_iter()
-            .map(|i| i.ip())
-            .filter(|ip| worth_offering(ip, loopback) && (v6 || ip.is_ipv4()))
-            .map(|ip| (ip, port).into())
-            .collect();
-        // Beside the address the outside sees, a handful is all a home ever has.
-        local.truncate(MAX_OFFERED - 2);
-        Self::on(quinn::TokioRuntime.wrap_udp_socket(socket)?, local, keys)
+    /// On a real socket. `loopback` offers 127.0.0.1 too, for two players on one machine. `device`:
+    /// every packet leaves by this interface and by no other (the torrents' route setting), over
+    /// IPv4, which is what such an interface is known by here.
+    pub fn bind(keys: Arc<Keys>, loopback: bool, device: Option<&str>) -> Result<Self> {
+        let (socket, only) = match device {
+            Some(name) => {
+                let device = BindDevice::new_from_name(name)?;
+                let ip = device.ipv4_addr().with_context(|| format!("{name} has no IPv4 address"))?;
+                (one_device(&device)?, Some(ip))
+            }
+            None => (dual_stack().or_else(|_| std::net::UdpSocket::bind("0.0.0.0:0"))?, None),
+        };
+        let at = socket.local_addr()?;
+        let local = Local::Asked { port: at.port(), v6: at.is_ipv6(), loopback, only };
+        Self::with(quinn::TokioRuntime.wrap_udp_socket(socket)?, local, keys)
     }
 
     /// On any socket: the tests bring one that lives behind an imagined router.
     pub fn on(io: Arc<dyn AsyncUdpSocket>, local: Vec<SocketAddr>, keys: Arc<Keys>) -> Result<Self> {
+        Self::with(io, Local::Given(local), keys)
+    }
+
+    fn with(io: Arc<dyn AsyncUdpSocket>, local: Local, keys: Arc<Keys>) -> Result<Self> {
         let (tap, mut ours) = Tap::new(io)?;
         let cert = rcgen::generate_simple_self_signed(vec!["share".into()])?;
         let key = PrivateKeyDer::Pkcs8(cert.signing_key.serialize_der().into());
@@ -228,7 +259,7 @@ impl Net {
     }
 
     pub fn offer(&self, outside: &Outside) -> Offer {
-        let mut addrs = self.local.clone();
+        let mut addrs = self.local.now();
         for a in &outside.addrs {
             if !addrs.contains(a) {
                 addrs.push(*a);
@@ -242,10 +273,11 @@ impl Net {
     pub async fn outside(&self, servers: &[SocketAddr]) -> Outside {
         let asked = servers.iter().map(|s| self.ask(*s));
         let answers: Vec<SocketAddr> = futures_util::future::join_all(asked).await.into_iter().flatten().collect();
+        let local = self.local.now();
         let v4: Vec<&SocketAddr> = answers.iter().filter(|a| a.is_ipv4()).collect();
         let mapping = match v4.as_slice() {
             [] if answers.is_empty() => Mapping::Blocked,
-            [first, ..] if self.local.contains(first) => Mapping::Open,
+            [first, ..] if local.contains(first) => Mapping::Open,
             [first, rest @ ..] if !rest.is_empty() => {
                 if rest.iter().all(|a| a == first) { Mapping::Stable } else { Mapping::PerDestination }
             }
@@ -304,7 +336,7 @@ impl Net {
         let dialler = self.id < peer.id;
         let mut paths: Vec<SocketAddr> = Vec::new();
         // Held to what this side would offer itself: anybody with the invitation can write an offer.
-        let loopback = self.local.iter().any(|a| a.ip().is_loopback());
+        let loopback = self.local.now().iter().any(|a| a.ip().is_loopback());
         for a in peer.addrs.iter().take(MAX_OFFERED).filter(|a| worth_offering(&tap::plain(**a).ip(), loopback)) {
             add_path(&mut paths, *a);
         }
@@ -463,6 +495,14 @@ fn dual_stack() -> std::io::Result<std::net::UdpSocket> {
     let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
     s.set_only_v6(false)?;
     s.bind(&"[::]:0".parse::<SocketAddr>().expect("a constant").into())?;
+    Ok(s.into())
+}
+
+fn one_device(device: &BindDevice) -> Result<std::net::UdpSocket> {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    device.bind_sref(&s, false)?;
+    s.bind(&SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)).into())?;
     Ok(s.into())
 }
 

@@ -52,6 +52,7 @@
   import { formatCode, type Member, type RoomRules } from '$lib/sync/protocol';
   import { roomFilmOf } from '$lib/sync/room-film';
   import { parseLink, type LinkWord } from '$lib/sync/quality';
+  import { endShare, lineOf as shareLineOf, maySend, share, shareAdvice, shareWait } from '$lib/sync/share.svelte';
   import { keepWaiting, leaveRoom, makeHost, relayUrl, setRoomRules, wire } from '$lib/sync/wire.svelte';
   import { fmtSize } from '$lib/units';
 
@@ -205,6 +206,14 @@
   /// The room is on a film that cannot be sent, and there is nothing open here; or what is open is the film
   /// before it, and this viewer's plugin has the new one (the old one may be of the same length).
   const noCopy = $derived(sync.unopenable !== null && (!player.hasFile || (!!through && sync.match !== 'exact' && !sync.copyOpen)));
+
+  // ---- the film sent from player to player ----
+
+  const senderName = $derived(wire.members.find((m) => m.id === share.sender)?.name || t('sync.anon'));
+  /// Somebody sends the room's film, and this viewer has no copy of it open.
+  const onOffer = $derived(share.onOffer && share.role === null && !share.starting && sync.match !== 'exact');
+  const advice = $derived(shareAdvice());
+  const got = $derived(Math.floor((share.own?.got ?? 0) * 100));
 
   // ---- who it waits for ----
 
@@ -460,7 +469,14 @@
           {:else if sync.opening}
             <div class="note" role="status">
               <span class="spin" aria-hidden="true" {@attach roomSpin}></span>
-              <div class="note-text"><b>{t('sync.opening')}</b></div>
+              <div class="note-text">
+                <b>{shareWait()?.label ?? t('sync.opening')}</b>
+                {#if advice}<span>{t(advice)}</span>{/if}
+                <!-- Only before the film plays: after that, stopping would take it from under the player. -->
+                {#if share.taking && !share.status?.url}
+                  <div class="note-acts"><button class="btn-fill room-sm" onclick={endShare}>{t('share.cancel')}</button></div>
+                {/if}
+              </div>
             </div>
           {:else if noCopy}
             <div class="note wait" role="status">
@@ -470,6 +486,8 @@
                   <b>{t('sync.plugin_open_hint')}</b>
                 {:else if film?.by && film.open}
                   <b>{t('sync.plugin_missing', { plugin: film.by })}</b>
+                {:else if onOffer}
+                  <b>{t('share.offer', { name: senderName })}</b>
                 {:else}
                   <b>{t(sync.unopenable?.kind === 'hidden' ? 'sync.hidden_open' : 'sync.local_note')}</b>
                 {/if}
@@ -478,7 +496,10 @@
                   {#if through}
                     <button class="btn-fill room-sm" onclick={openRoomFilm}>{t('sync.plugin_open', { plugin: through })}</button>
                   {/if}
-                  <button class={through ? 'btn-quiet room-sm' : 'btn-fill room-sm'} onclick={() => void openFileDialog()}>{t('start.open')}</button>
+                  {#if onOffer}
+                    <button class="btn-fill room-sm" onclick={() => (share.dialog = 'take')}>{t('share.offer_take')}</button>
+                  {/if}
+                  <button class={through || onOffer ? 'btn-quiet room-sm' : 'btn-fill room-sm'} onclick={() => void openFileDialog()}>{t('start.open')}</button>
                 </div>
               </div>
             </div>
@@ -495,6 +516,8 @@
                 <div class="note-acts">
                   {#if through}
                     <button class="btn-fill room-sm" onclick={openRoomFilm}>{t('sync.plugin_open', { plugin: through })}</button>
+                  {:else if onOffer}
+                    <button class="btn-fill room-sm" onclick={() => (share.dialog = 'take')}>{t('share.offer_take')}</button>
                   {:else if wire.timeline.content?.kind === 'file'}
                     <button class="btn-fill room-sm" onclick={() => void openFileDialog()}>{t('sync.pick_other')}</button>
                   {/if}
@@ -558,6 +581,39 @@
           </div>
         </div>
 
+        <!-- The film itself, from player to player: offered by whoever has the file, and what it comes to
+             for this viewer. Member by member it is in the rows below. -->
+        {#if face === 'room'}
+          {#if share.role === 'sender'}
+            <div class="room-share">
+              <span>{t('share.sending')}</span>
+              <button class="btn-fill room-sm" onclick={endShare}>{t('share.stop')}</button>
+            </div>
+          {:else if share.taking && share.status?.url}
+            <div class="room-share">
+              <span>
+                {#if got >= 100}{t('share.took')}
+                {:else if share.senderGone}{t('share.stopped_part', { pct: got })}
+                {:else}{t('share.taking', { name: senderName })}{/if}
+                {#if advice}<span class="room-sub">{t(advice)}</span>{/if}
+              </span>
+              {#if share.again && !share.starting}
+                <button class="btn-fill room-sm" onclick={() => (share.dialog = 'take')}>{t('share.offer_take')}</button>
+              {/if}
+            </div>
+          {:else if share.starting}
+            <div class="room-share" role="status"><span>{t('share.starting')}</span></div>
+          {:else if maySend(sync.match === 'exact')}
+            <div class="room-share">
+              <span class="room-sub">{t('share.button_hint')}</span>
+              <button class="btn-fill room-sm" onclick={() => (share.dialog = 'send')}>{t('share.button')}</button>
+            </div>
+          {/if}
+          {#if share.failure && !share.starting && (!share.role || share.senderGone) && !sync.failed}
+            <div class="note bad" role="status"><Glyph name="warn" size={18} /><div class="note-text"><span>{share.failure}</span></div></div>
+          {/if}
+        {/if}
+
         <div class="room-people" class:stale={face === 'lost'}>
           <div class="room-h quiet"><span>{t('sync.people')}</span><span class="room-count">{wire.members.length || ''}</span></div>
           <ul>
@@ -571,6 +627,7 @@
               {@const line = lineOf(member, word)}
               {@const tip = tipOf(member, line)}
               {@const actions = actionsOf(member)}
+              {@const sent = face === 'room' ? shareLineOf(member.id) : null}
               <!-- The right edge is the status, then the "⋯" of what the host may do about this member
                    (the owner's variant B): never hidden, only quiet until the row is pointed at. -->
               <li class="room-person" data-tip={tip || undefined}>
@@ -585,6 +642,7 @@
                     {#if member.id === wire.me}<span class="tag">{t('sync.you')}</span>{/if}
                   </span>
                   {#if line.length}<span class="room-sub"><Parts {line} wrap /></span>{/if}
+                  {#if sent}<span class="room-sub sent {sent.tone}">{t(sent.key, sent.params)}</span>{/if}
                 </span>
                 {#if state.late}
                   <span class="tag bad" data-tip={t('sync.late_hint')}>{t('sync.badge_late')}</span>
@@ -977,6 +1035,31 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow-wrap: anywhere;
+  }
+
+  .room-share {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .room-share > button {
+    flex: none;
+  }
+
+  .room-sub.sent.ok {
+    color: var(--ok);
+  }
+
+  .room-sub.sent.wait {
+    color: var(--warn);
+  }
+
+  .room-sub.sent.bad {
+    color: var(--error);
   }
 
   .room-verdict {

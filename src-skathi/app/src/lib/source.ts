@@ -18,6 +18,7 @@
  * `/a/b.mkv`, so there is nothing to migrate.
  */
 
+import { isShareSource } from './sync/share-source';
 import { isPluginRef, refOf } from './plugins/sources';
 import { isNetworkSource } from './player.svelte';
 
@@ -230,7 +231,8 @@ export function parseTorrentUrl(src: string): { infoHash: string; index: number 
  * bytes that a torrent already has on disk, so seeking back over them costs a
  * local read. Only a stream that really comes from elsewhere — a link, a page
  * yt-dlp resolves — is worth the memory, since seeking back there downloads
- * again. Everything else gets mpv's own default.
+ * again. Everything else gets mpv's own default, a film a room member is sending
+ * included (`sync/share-source.ts`): what has come of it is on disk.
  *
  * Applied on every `path` change rather than once per verb, because mpv takes
  * a new value **live**, against the demuxer already running (measured: 278 →
@@ -238,7 +240,7 @@ export function parseTorrentUrl(src: string): { infoHash: string; index: number 
  * advancing by itself is covered by the same line.
  */
 export function backBufferFor(path: string | null): string {
-  return isNetworkSource(path) && !parseTorrentUrl(path ?? '') ? '512MiB' : '50MiB';
+  return isNetworkSource(path) && !parseTorrentUrl(path ?? '') && !isShareSource(path) ? '512MiB' : '50MiB';
 }
 
 /** `torrent:<infohash>/<index>` — see `parseTorrentUrl`. */

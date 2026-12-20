@@ -937,6 +937,7 @@ pub fn main() {
     velo::startup();
     // Before anything can spend a descriptor against launchd's 256 (torrent_module.rs `raise_fd_limit`).
     crate::torrent_module::raise_fd_limit();
+    crate::share_module::sweep_left();
     crate::commands::move_old_caches();
     // The folders of windows that outlived the player that opened them (guest.rs).
     crate::guest::claim();
@@ -1036,6 +1037,7 @@ pub fn main() {
         .module("importv1", crate::import_v1::ImportModule)
         .module("plugins", crate::plugins_module::PluginsModule)
         .module("pluginapi", crate::plugins_module::PluginApiModule)
+        .module("share", crate::share_module::ShareModule)
         .module("torrents", crate::torrent_module::TorrentModule);
     #[cfg(feature = "devtools")]
     let builder = builder.inspector_exe(std::env::current_exe().expect("the executable's own path"));
@@ -1098,6 +1100,7 @@ pub fn main() {
             crate::subtitles_module::attach(host.handle());
             crate::ytdlp::attach(host.handle());
             crate::torrent_module::attach(host.handle());
+            crate::share_module::attach(host.handle());
             crate::plugins_module::attach(host.handle());
             // The green button and AppKit's menu item take the page's way in (fullscreen.rs).
             let ui2 = core.clone();
@@ -1166,6 +1169,7 @@ pub fn main() {
     if let Err(e) = builder.run_on_main_thread(move |exit| {
         // A television that is playing is told to stop, and the LAN server goes (cast_module.rs).
         crate::cast_module::shutdown();
+        crate::share_module::shutdown();
         // A downloaded update the viewer did not restart for is applied as the player goes.
         crate::update::apply_on_quit(&|e| velo::log(e), velo::not_updatable());
         done.destroy();

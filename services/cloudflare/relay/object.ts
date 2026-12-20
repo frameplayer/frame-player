@@ -240,6 +240,9 @@ export class RoomObject extends DurableObject<RelayEnv> {
         case 'host':
           room.transferHost(a.conn, msg.to, now)
           break
+        case 'signal':
+          room.signal(a.conn, msg.to, msg.data)
+          break
         case 'mode':
           room.setMode(a.conn, msg, now)
           break

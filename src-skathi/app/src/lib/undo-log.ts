@@ -19,6 +19,7 @@ import { player, positionNow } from './player.svelte';
 import { playlist, queueFrom } from './playlist.svelte';
 import { isPluginSource, refOf } from './plugins/sources';
 import { isLocalFile, magnetFor, parseTorrentUrl, sourceId } from './source';
+import { isShareSource } from './sync/share-source';
 import { torrent } from './torrent.svelte';
 import { SAME_PLACE_S, UndoStack, type FilmEntry, type Origin, type SeekRun, type UndoDir } from './undo-stack';
 
@@ -149,9 +150,11 @@ export function restoresFilm(run: Attempt, dir: UndoDir, entry: FilmEntry<Film>)
 
 /**
  * What undo keeps of an address: a plugin's film by its reference, the way the history keeps it. Null for
- * a plugin's address whose reference is not known: there is nothing to open it again with.
+ * a plugin's address whose reference is not known: there is nothing to open it again with. Nor is there
+ * with a film a room member sent, whose address is good while the sharing lasts.
  */
 function kept(path: string): string | null {
+  if (isShareSource(path)) return null;
   return isPluginSource(path) ? refOf(path) : path;
 }
 
