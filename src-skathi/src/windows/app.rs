@@ -785,6 +785,18 @@ impl MpvModule {
         thumbs::thumb_stop()
     }
 
+    /// The storyboard of a link, from what playback has loaded of it: `[step, more, cell, cell, ...]`, the cells
+    /// there are now, with more being made behind the call while `more` is 1 (stream_cells.rs). `opening`: which
+    /// opening of the link this is, above 0. Answers at once.
+    pub fn stream_cells(&self, path: String, duration: f64, opening: f64) -> Vec<f64> {
+        crate::stream_cells::fill(&self.core, &path, duration, opening.max(0.0) as u64)
+    }
+
+    /// That opening of the link is over: its cells go, and no more are made.
+    pub fn stream_cells_end(&self, opening: f64) {
+        crate::stream_cells::end(opening.max(0.0) as u64)
+    }
+
     #[task]
     pub fn thumb_get(&self, path: String, pos: f64, exact: bool) -> Result<Vec<u8>, String> {
         thumbs::thumb_get(path, pos, exact)
@@ -844,11 +856,11 @@ impl MpvModule {
         // R10G10B10A2: red in the low ten bits.
         let (mut words, w, h) = thumbs::pq_cell_words(&jpeg, crop, false)?;
         let name = format!("{}-{pos:.3}", if exact { "thumbs-exact" } else { "cell" });
-        thumbs::dump_pq_cell(&jpeg, &format!("{name}.jpg"));
+        thumbs::dump_pq_cell(&path, &jpeg, &format!("{name}.jpg"));
         // Tone-mapped as mpv maps this file's picture, when it does (tonemap.rs).
         let tone = mpv::tonemap::for_path(&path);
         mpv::preview_layer::show_cell(&mut words, (w, h), seq.max(0.0) as u64, exact, tone.as_deref())?;
-        if tone.is_some() {
+        if tone.is_some() && !crate::preview_link::is_link(&path) {
             mpv::tonemap::dump_words(&words, (w, h), &format!("{name}-mapped.png"));
         }
         Ok(key)

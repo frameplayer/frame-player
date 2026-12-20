@@ -46,9 +46,6 @@ export function skipWaitsFrom(saved: Record<string, unknown>): SkipWaits {
   };
 }
 
-/// Marks made on somebody else's copy are never taken at once: the viewer gets the time to stop a wrong one.
-export const LISTED_LEAST_SECONDS = 3;
-
 /// Who marked an offer that the file itself did not give.
 export type ListedBy = 'introdb' | 'aniskip';
 
@@ -57,7 +54,9 @@ export type ListedBy = 'introdb' | 'aniskip';
  *
  * Of the marks other viewers made, only AniSkip's openings and recaps, which were made on a file of this
  * length (`skip_times.rs`), and only where the viewer asked for openings to be skipped: their default is the
- * button. Credits take themselves by default, so a listed ending would cut a last scene for somebody who
+ * button. They then wait as long as the slider says, "at once" included (they waited three seconds at least, and
+ * a viewer who had chosen "at once" saw a button counting down); a wrong one is answered by going back, after
+ * which the offer is a plain button. Credits take themselves by default, so a listed ending would cut a last scene for somebody who
  * chose nothing.
  */
 export function waitFor(
@@ -75,7 +74,7 @@ export function waitFor(
   if (now.keepFirstIntro && now.first) return button('the first episode keeps its opening');
   const wait = now.skipIntro ?? (now.always ? AUTO_SKIP_SECONDS : null);
   if (wait === null) return button('openings are set to the button alone');
-  return { wait: offer.by ? Math.max(LISTED_LEAST_SECONDS, wait) : wait };
+  return { wait };
 }
 
 /**

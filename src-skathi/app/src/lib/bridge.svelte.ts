@@ -65,7 +65,7 @@ import { fileArrived, fileOpenFailed, fileOpening, quietUi } from './chrome.svel
 import { cancelStep, schedulePrewarm, step, USE_STEP_ENGINE } from './step-engine.svelte';
 import { syncNoteFileLoaded, syncNoteLoadFailed, syncNoteLoadStarting, syncNotePlaybackRestart } from './sync/apply.svelte';
 import { noteFileOpened, notePlaying } from './skip-detect.svelte';
-import { maybeStartThumbs } from './thumbs.svelte';
+import { maybeStartThumbs, thumbsFileLoaded } from './thumbs.svelte';
 import { WASH_W, washOver } from './wash';
 import { playlistReordered, slideTitle, title } from './title.svelte';
 import { noteFilmFailed, noteFilmLeaving, noteFilmOpened, noteFilmUp, noteSeekLanded } from './undo-log';
@@ -346,6 +346,7 @@ function onFileLoaded() {
   player.fileLoads++;
   noteFileOpened();
   pluginFileLoaded();
+  thumbsFileLoaded();
   upNextFileLoaded();
   // The demo's own load, landing while a file of the viewer's is being opened, is not that file's
   // arrival: the attempt stands, or its failure would have no name, and so does the position mpv was

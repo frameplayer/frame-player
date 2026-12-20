@@ -441,7 +441,13 @@ impl Host {
         };
         wait_as_if_slow();
         let shot = preview.frame(pos, ANSWER_WITHIN);
-        preview.dump(&format!("hover-{pos:.3}.png"));
+        // Not this place's frame: the connection broke, and mpv took it for the film's end.
+        let astray = link && shot.as_ref().is_ok_and(|s| crate::preview_link::is_astray(pos, s.pts));
+        let shot = if astray { Err("the link gave the frame of another place".to_string()) } else { shot };
+        // A link's picture is written nowhere, for a diagnosis neither.
+        if !link {
+            preview.dump(&format!("hover-{pos:.3}.png"));
+        }
         {
             let mut s = self.state.lock().unwrap();
             if let Ok(shot) = &shot {
@@ -458,7 +464,7 @@ impl Host {
         }
         // A link whose core failed (the stream broke off, the server stopped answering it) is not asked
         // again: the next rest opens a fresh core. One that only timed out or was superseded stays open.
-        let dead = (link && shot.is_err() && preview.failed())
+        let dead = (link && shot.is_err() && (astray || preview.failed()))
             .then(|| {
                 let mut s = self.state.lock().unwrap();
                 let ours = s.open.as_ref().is_some_and(|o| Arc::ptr_eq(&o.preview, &preview));
@@ -504,6 +510,11 @@ impl Host {
         s.measure = None;
         s.baseline = Baseline::default();
         s.looked = None;
+        // A link opened again may answer: what failed was its server at that time.
+        s.link_failed = None;
+        if s.failed.as_deref().is_some_and(crate::preview_link::is_link) {
+            s.failed = None;
+        }
         let open = s.open.take().map(|o| self.releases.hold(o));
         let opening = s.opening.take();
         // Under playback's lock: an opener that reads or sets playback's decoder under it and finds `cancel`
@@ -663,6 +674,7 @@ fn open(
             play: None,
             tune: decoder.is_none() && target.is_none(),
             carried: carried.clone(),
+            link: target.is_some(),
         };
         let preview = Preview::open_or(api.clone(), target.unwrap_or(path), settings, cancel)?;
         if preview.wait_loaded_or(OPEN_WITHIN, cancel).is_none() {

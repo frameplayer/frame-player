@@ -8,6 +8,7 @@
   /// is that the knob reads `seek.value`, never `player.timePos`: while a
   /// gesture owns the position those two disagree on purpose.
   import { deferWhileResizing, forgetDeferred } from '$lib/chrome.svelte';
+  import { cutOut } from '$lib/cut-out';
   import { observedSize } from '$lib/dom';
   import { formatTime, timeEm } from '$lib/format';
   import { t } from '$lib/i18n.svelte';
@@ -338,24 +339,39 @@
   /// after whatever moved the popup, because the popup is placed by a
   /// transform and a native layer follows layout alone.
   let liveEl = $state<HTMLElement | null>(null);
+  /// `near`'s plate paints where that layer is, and the layer is under the page: uncut, the plate was all
+  /// there was to see, its blur and its tint inside the frame's outline. So it has the layer's box as a
+  /// hole while the popup shows the layer.
+  let plateEl = $state<HTMLElement | null>(null);
+  let plateCut = $state('');
   $effect(() => {
     // `hoverChapter`: a title appearing under a resting pointer moves the stacked frame up.
-    void [seek.hoverX, seek.thumbW, seek.frameW, thumbs.layered, textRow, place, hoverChapter];
+    void [seek.hoverX, seek.thumbW, seek.frameW, thumbs.layered, textRow, place, hoverChapter, previewOpen];
     if (!liveEl) {
       thumbs.liveBox = null;
+      plateCut = '';
       return;
     }
     const el = liveEl;
     const measure = () => {
       const r = el.getBoundingClientRect();
       const edge = 2;
-      thumbs.liveBox = {
+      const b = {
         x: r.left + edge,
         y: r.top + edge,
         w: Math.max(0, r.width - 2 * edge),
         h: Math.max(0, r.height - 2 * edge),
         r: Math.max(0, Math.min(10, seek.frameW / 18) - edge),
       };
+      // Written, never read back here: read, it would run this effect again for what it wrote itself.
+      thumbs.liveBox = b;
+      // Not while a held bar folds the frame away: the plate closes over it.
+      if (place !== 'near' || frameAway || !plateEl || b.w <= 0 || b.h <= 0) {
+        plateCut = '';
+        return;
+      }
+      const p = plateEl.getBoundingClientRect();
+      plateCut = cutOut(b.x - p.left, b.y - p.top, b.w, b.h, b.r, p.width, p.height);
     };
     measure();
     // `near`'s plate opens its frame from nothing over 0.2 s (Overrides.svelte, `.thumbwrap`), so the
@@ -431,6 +447,9 @@
         bind:this={tipEl}
         style="{place === 'mini' ? `transform: translateX(${seek.hoverX - trackW / 2}px)` : `left: ${seek.hoverX}px`}; --thumb-w: {seek.frameW}px"
       >
+        <!-- `near`'s plate (Overrides.svelte), under the popup's content: an element of its own so that the
+             hole in it (`plateCut`) is not a hole in the content. -->
+        <div class="tipplate" bind:this={plateEl} style:clip-path={plateCut || null}></div>
         {#if hasThumbs && (!frameAway || frameKept)}
         <!-- The box keeps the VIDEO's aspect, not a hardcoded 16:9. mpv
              reports `dwidth`/`dheight` — the size with the aspect already
@@ -443,9 +462,10 @@
              decoded at all (see `positionBuffered`). An empty outlined box
              there reads as a preview that BROKE rather than one that was
              never coming — the mistake the end-of-file cards already learned
-             not to make — so it says which it is. -->
+             not to make — so it says which it is. A link's position whose
+             frame did not come (`missed`) says the same. -->
         {@const previewable =
-          !thumbs.partial || positionBuffered((seek.hoverTime ?? 0) / Math.max(1e-9, player.duration))}
+          !thumbs.missed && (!thumbs.partial || positionBuffered((seek.hoverTime ?? 0) / Math.max(1e-9, player.duration)))}
         <!-- `fresh`: a file's first frame has no painted frame to lie over, so
              the box waits, unseen, for its picture. -->
         <div
@@ -454,7 +474,6 @@
           class:fresh={previewable && !!thumbs.src && !thumbs.base}
           class:away={frameAway}
           class:live={previewable && thumbs.layered}
-          class:storyboard-hdr={previewable && thumbs.cell !== null}
           style:width={frameKept && !frameAway ? `${seek.frameW}px` : null}
           style:height={frameKept && !frameAway ? `${frameH}px` : null}
         >
@@ -816,6 +835,12 @@
     display: none;
   }
 
+  .tipplate {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+
   /* The time and the chapter's title: the popup's own column, kept as one box
      so a placement can move the text apart from the frame. */
   .tiptext {
@@ -1028,18 +1053,11 @@
     animation: thumb-out 0.14s ease both;
   }
 
-  /* No storyboard frame yet (a long 4K file's first seconds): the box that stands in for one is
-     dark, and over the layer it would be a dark glass on the frame. */
+  /* No storyboard frame yet (a link, a long 4K file's first seconds, an HDR file's first cell, which the
+     host draws): the box that stood in for one is dark, so it goes, as the page's frames do, rather than
+     lie as a dark glass on the frame. Faded rather than taken away: the layer's first placement is a frame
+     or two after the answer, and would show as a hole in the popup. */
   .hovertip .thumbwrap.live .thumb.placeholder {
-    background: none;
-  }
-
-  /* The storyboard drawn by the host too (an HDR file shown as HDR): the box
-     that stood in for the first cell fades out over the layer as the page's
-     frames do, so the layer's first placement, a frame or two after the
-     answer, never shows as a hole in the popup. */
-  .hovertip .thumbwrap.storyboard-hdr .thumb.placeholder {
-    background: rgba(16, 16, 22, 0.8);
     animation: thumb-out 0.14s ease both;
   }
 

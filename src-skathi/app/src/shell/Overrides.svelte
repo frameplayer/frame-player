@@ -165,6 +165,9 @@
        `near` comes or goes on the way. The colour its border fades from is none, not the text's white.
        A preview that opens has been undisplayed, so nothing of this runs at a hover. */
     border-color: transparent;
+  }
+  :global(html[data-glass][data-bar^='v1'] .osc .hovertip .tipplate) {
+    border-color: transparent;
     transition:
       background-color 0.42s ease,
       border-color 0.42s ease,
@@ -185,12 +188,18 @@
     bottom: 29px;
     padding: 5px;
     gap: 0;
+    border: 1px solid transparent;
+    text-shadow: none;
+  }
+  /* The plate is an element of its own under the content, on the popup's border box: the exact frame is a
+     native layer under the page, and the plate is cut where it is (SeekBar.svelte `plateCut`). */
+  :global(html[data-glass][data-bar^='v1'] .osc .hovertip[data-place='near'] .tipplate) {
+    inset: -1px;
     border-radius: 13px;
     background: rgba(20, 20, 26, 0.72);
     backdrop-filter: blur(16px);
     border: 1px solid rgba(255, 255, 255, 0.16);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-    text-shadow: none;
   }
   /* The text on the plate stands at one distance from its edges, as the eye measures it (the digits'
      tops, the last baseline, the glyphs' sides: 9px at 2x, as `above`'s plate, SeekBar.svelte; it was
@@ -1000,7 +1009,7 @@
     --plate: rgba(20, 20, 26, 0.967);
     --sheet: rgba(19, 19, 25, 0.967);
   }
-  :global(html[data-hdr-window][data-glass][data-bar^='v1'] .osc .hovertip[data-place='near']),
+  :global(html[data-hdr-window][data-glass][data-bar^='v1'] .osc .hovertip[data-place='near'] .tipplate),
   :global(html[data-hdr-window][data-theme='glass'] .volplate),
   :global(html[data-hdr-window][data-theme='glass'] .speedplate),
   :global(html[data-hdr-window][data-bar-style='matte'] .osc),

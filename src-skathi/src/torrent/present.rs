@@ -33,8 +33,12 @@ impl Refused {
     }
 }
 
+/// What a [`Reader`] reads: the file on disk, or bytes held in memory ([`open_bytes`]).
+trait Bytes: Read + Seek + Send {}
+impl<T: Read + Seek + Send> Bytes for T {}
+
 struct Reader {
-    file: File,
+    file: Box<dyn Bytes>,
     spans: Vec<(u64, u64)>,
     len: u64,
     pos: u64,
@@ -78,6 +82,25 @@ impl Input {
     }
 }
 
+impl Input {
+    /// What the context reads through, and the context, which is to be dropped first: in this order, as two
+    /// locals declared together are dropped last to first.
+    pub(crate) fn split(mut self) -> (Keep, ffmpeg::format::context::Input) {
+        let input = self.input.take().expect("open until dropped");
+        (Keep(std::mem::replace(&mut self.pb, ptr::null_mut())), input)
+    }
+}
+
+/// What a context taken by [`Input::split`] reads through.
+pub(crate) struct Keep(*mut ffi::AVIOContext);
+
+impl Drop for Keep {
+    fn drop(&mut self) {
+        // SAFETY: made by `open_reader`; its holder drops the context that reads it first.
+        unsafe { close(self.0) }
+    }
+}
+
 impl Drop for Input {
     fn drop(&mut self) {
         // FFmpeg first; the context it read is ours (`AVFMT_FLAG_CUSTOM_IO`) and is closed after it.
@@ -92,9 +115,20 @@ impl Drop for Input {
 pub(crate) fn open(present: &Present, over: impl Fn() -> bool + Send + 'static) -> Result<(Input, Arc<Refused>), String> {
     let file = File::open(&present.path).map_err(|e| format!("open: {e}"))?;
     let refused = Arc::new(Refused::default());
-    let reader = Reader { file, spans: present.spans.clone(), len: present.len, pos: 0, refused: refused.clone(), over: Box::new(over) };
+    let reader = Reader { file: Box::new(file), spans: present.spans.clone(), len: present.len, pos: 0, refused: refused.clone(), over: Box::new(over) };
+    Ok((open_reader(reader, &present.path)?, refused))
+}
+
+/// A whole file held in memory, opened by FFmpeg. `name` is for its probe by the extension, never opened.
+pub(crate) fn open_bytes(bytes: Vec<u8>, name: &str) -> Result<Input, String> {
+    let len = bytes.len() as u64;
+    let file = Box::new(std::io::Cursor::new(bytes));
+    open_reader(Reader { file, spans: vec![(0, len)], len, pos: 0, refused: Arc::default(), over: Box::new(|| false) }, name)
+}
+
+fn open_reader(reader: Reader, name: &str) -> Result<Input, String> {
     // The name, for FFmpeg to probe by its extension; never opened.
-    let url = CString::new(present.path.as_str()).map_err(|_| "a path with a zero byte".to_string())?;
+    let url = CString::new(name).map_err(|_| "a path with a zero byte".to_string())?;
     // SAFETY: the contexts are FFmpeg's, made and freed here and in `Input::drop`; the reader is owned by the AVIO
     // context, which outlives every callback given it.
     unsafe {
@@ -129,7 +163,7 @@ pub(crate) fn open(present: &Present, over: impl Fn() -> bool + Send + 'static) 
         if found < 0 {
             return Err(format!("probe: {}", ffmpeg::Error::from(found)));
         }
-        Ok((input, refused))
+        Ok(input)
     }
 }
 
@@ -193,7 +227,7 @@ mod tests {
     fn reader(bytes: &[u8], spans: Vec<(u64, u64)>) -> (Reader, Arc<Refused>, tempfile_path::Path) {
         let path = tempfile_path::Path::new(bytes);
         let refused = Arc::new(Refused::default());
-        let r = Reader { file: File::open(&path.0).unwrap(), spans, len: bytes.len() as u64, pos: 0, refused: refused.clone(), over: Box::new(|| false) };
+        let r = Reader { file: Box::new(File::open(&path.0).unwrap()), spans, len: bytes.len() as u64, pos: 0, refused: refused.clone(), over: Box::new(|| false) };
         (r, refused, path)
     }
 

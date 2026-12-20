@@ -689,6 +689,18 @@ impl MpvModule {
         thumbs::thumb_stop()
     }
 
+    /// The storyboard of a link, from what playback has loaded of it: `[step, more, cell, cell, ...]`, the cells
+    /// there are now, with more being made behind the call while `more` is 1 (stream_cells.rs). `opening`: which
+    /// opening of the link this is, above 0. Answers at once.
+    pub fn stream_cells(&self, path: String, duration: f64, opening: f64) -> Vec<f64> {
+        crate::stream_cells::fill(&self.core, &path, duration, opening.max(0.0) as u64)
+    }
+
+    /// That opening of the link is over: its cells go, and no more are made.
+    pub fn stream_cells_end(&self, opening: f64) {
+        crate::stream_cells::end(opening.max(0.0) as u64)
+    }
+
     #[task]
     pub fn thumb_get(&self, path: String, pos: f64, exact: bool) -> Result<Vec<u8>, String> {
         thumbs::thumb_get(path, pos, exact)
@@ -749,7 +761,7 @@ impl MpvModule {
         let (key, jpeg) = thumbs::thumb_get_pq(&path, pos, exact)?;
         let crop = [0, 1, 2, 3].map(|i| crop.get(i).copied().unwrap_or(if i < 2 { 0.0 } else { 1.0 }));
         let (words, w, h) = thumbs::pq_cell_words(&jpeg, crop, true)?;
-        thumbs::dump_pq_cell(&jpeg, &format!("{}-{pos:.3}.jpg", if exact { "thumbs-exact" } else { "cell" }));
+        thumbs::dump_pq_cell(&path, &jpeg, &format!("{}-{pos:.3}.jpg", if exact { "thumbs-exact" } else { "cell" }));
         // An error when the picture did not go up: the page then shows its own JPEG.
         crate::preview_layer::show_cell(words, (w, h), seq.max(0.0) as u64, exact)?;
         if std::env::var_os("FPUI_PREVIEW_LOG").is_some() {

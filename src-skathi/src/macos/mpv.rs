@@ -24,7 +24,7 @@
 use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -1644,6 +1644,18 @@ struct Live {
     geo: Arc<VideoGeo>,
     /// Every option as it was right after `mpv_initialize` (carry.rs).
     options: HashMap<String, String>,
+    /// The core's own (`Core::lend`).
+    lent: Arc<RwLock<()>>,
+}
+
+/// Waits for the calls still made with the handle (`Core::lend`), before it goes. `quit` ends the one that waits
+/// for the network, which mpv would otherwise finish first.
+fn wait_for_lent(lent: &RwLock<()>, api: &Api, mpv: Raw) {
+    if matches!(lent.try_write(), Err(std::sync::TryLockError::WouldBlock)) {
+        let quit = [c"quit".as_ptr(), std::ptr::null()];
+        unsafe { (api.command_async)(mpv.0, 0, quit.as_ptr()) };
+        drop(lent.write());
+    }
 }
 
 impl Live {
@@ -1664,6 +1676,7 @@ impl Live {
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
+        wait_for_lent(&self.lent, &self.api, self.handle);
         quit_log("destroy");
         unsafe { (self.api.terminate_destroy)(self.handle.0) };
         quit_log("destroyed");
@@ -1707,6 +1720,8 @@ pub struct Core {
     pub surface: OnceLock<SurfaceHandle>,
     pub overlay: OnceLock<SurfaceHandle>,
     live: Mutex<Option<Live>>,
+    /// Held for reading over a worker's call of mpv (`lend`), for writing before the handle goes.
+    lent: Arc<RwLock<()>>,
     /// `halt`'s pause, joined before the handle goes.
     halting: Mutex<Option<JoinHandle<()>>>,
     /// The second core, for the frame under a resting cursor (preview_host.rs).
@@ -1722,7 +1737,7 @@ pub struct Core {
 
 impl Core {
     pub fn new(lib_dir: String, mute: bool, route: Route) -> Self {
-        Self { lib_dir, mute, route, ui: OnceLock::new(), surface: OnceLock::new(), overlay: OnceLock::new(), live: Mutex::new(None), halting: Mutex::new(None), preview: Arc::default(), api: OnceLock::new(), unloading: Mutex::new(None), carried: Arc::default() }
+        Self { lib_dir, mute, route, ui: OnceLock::new(), surface: OnceLock::new(), overlay: OnceLock::new(), live: Mutex::new(None), lent: Arc::default(), halting: Mutex::new(None), preview: Arc::default(), api: OnceLock::new(), unloading: Mutex::new(None), carried: Arc::default() }
     }
 
     /// VideoToolbox's super resolution (ROADMAP-v2 V2-28): the largest source it takes, when the loaded
@@ -1738,6 +1753,12 @@ impl Core {
     /// mpv has been initialized (the library is loaded).
     pub fn is_up(&self) -> bool {
         self.live.lock().unwrap().is_some()
+    }
+
+    /// A worker of ours that calls mpv for long (stream_cells.rs) holds this over each call: the handle it was
+    /// given is not destroyed under it. A call made after `live` was emptied finds no handle.
+    pub fn lend(&self) -> std::sync::RwLockReadGuard<'_, ()> {
+        self.lent.read().unwrap_or_else(|p| p.into_inner())
     }
 
     fn handle(&self) -> Result<(Arc<Api>, Raw), String> {
@@ -2016,7 +2037,7 @@ impl Core {
             threads.push(bench::start(api.clone(), handle, stop.clone()));
         }
         threads.extend(crate::render_watch::spawn(self.ui.get().cloned(), stop.clone()));
-        *live = Some(Live { api, handle, stop, threads, render: Some(render), geo: shape, options });
+        *live = Some(Live { api, handle, stop, threads, render: Some(render), geo: shape, options, lent: self.lent.clone() });
         *self.carried.lock().unwrap() = Default::default();
         eprintln!(
             "[fpui mpv] t={:.1}ms up in {:.1} ms: initialized {loaded_ms:.1}, options read and {} carried {options_ms:.1}, render context {render_ms:.1}",

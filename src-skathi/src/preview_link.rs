@@ -41,6 +41,13 @@ pub fn is_link(path: &str) -> bool {
     SCHEMES.iter().any(|k| scheme.eq_ignore_ascii_case(k)) && !is_torrent_loopback(rest)
 }
 
+/// Whether the frame at `pts` is no answer to a rest at `pos`. An exact seek lands on the frame asked for or on
+/// one shown just before it; a frame well after it is mpv's last one, as on a link whose server went away in
+/// the middle of the seek (a rest at 6:00 was answered with a picture of 1:04 "at 6:40").
+pub fn is_astray(pos: f64, pts: f64) -> bool {
+    pts > pos + 2.0
+}
+
 /// `127.0.0.1:<port>/t/<info hash>/<index>`: the torrent stream server (source.ts `parseTorrentUrl`).
 fn is_torrent_loopback(rest: &str) -> bool {
     let Some((host, path)) = rest.split_once('/') else { return false };
@@ -57,6 +64,14 @@ fn is_torrent_loopback(rest: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_frame_of_another_place_is_no_answer() {
+        assert!(!is_astray(360.0, 360.02));
+        // A still picture held on screen, or a rest past the last frame.
+        assert!(!is_astray(360.0, 352.0));
+        assert!(is_astray(360.022, 400.025));
+    }
 
     #[test]
     fn links_are_told_from_files_and_torrents() {

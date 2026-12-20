@@ -57,7 +57,7 @@ describe('waitFor', () => {
 
   it('trusts other viewers with a countdown over an opening at most, and only when asked to', () => {
     expect(wait({ kind: 'intro', by: 'aniskip' })).toBeNull();
-    expect(wait({ kind: 'intro', by: 'aniskip' }, { skipIntro: 0 })).toBe(3);
+    expect(wait({ kind: 'intro', by: 'aniskip' }, { skipIntro: 0 })).toBe(0);
     expect(wait({ kind: 'intro', by: 'aniskip' }, { skipIntro: 7 })).toBe(7);
     expect(wait({ kind: 'credits', by: 'aniskip' })).toBeNull();
     expect(wait({ kind: 'intro', by: 'introdb' }, { skipIntro: 0, always: true })).toBeNull();
