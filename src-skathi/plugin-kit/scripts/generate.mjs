@@ -44,6 +44,8 @@ function tsType(p) {
       return 'readonly Fact[]';
     case 'actions':
       return 'readonly Action[]';
+    case 'menu':
+      return 'readonly MenuItem[]';
     case 'marks':
       return 'readonly Mark[]';
     case 'glyph':
@@ -63,6 +65,7 @@ function limits(p) {
     case 'actions':
       return `up to ${p.max}, ${p.each} characters each`;
     case 'marks':
+    case 'menu':
       return `up to ${p.max}, ${p.each} characters each, one line`;
     case 'glyph':
       return `path data, up to ${GLYPH.max} characters; or up to ${SHAPES_OF_GLYPH.count} shapes, ${SHAPES_OF_GLYPH.max} characters of path data together`;
@@ -138,6 +141,17 @@ function elements() {
     '  glyph?: Drawing;',
     '  icon?: Icon;',
     '} & ({ icon: Icon } | { glyph: string });',
+    '/** A row of a card\'s own menu, which a right click opens: `{ id: \'site\', label: \'Open on the site\', icon: \'external\' }`. */',
+    'export interface MenuItem {',
+    '  /** Your own name for it, which `onmenu` is given. Up to 200 characters, no two the same. */',
+    '  id: string;',
+    '  /** What the viewer reads: one line. */',
+    '  label: string;',
+    '  /** An icon of the player before the label. */',
+    '  icon?: Icon;',
+    '  /** Your own drawing in the place of `icon`, as a button\'s `glyph`. */',
+    '  glyph?: Drawing;',
+    '}',
     '/** What a handler is given: the event’s own fields, and nothing of a browser’s event. */',
     'export type FpEvent<F = {}> = { readonly type: string } & Readonly<F>;',
     'type Handler<F = {}> = (event: FpEvent<F>) => unknown;',

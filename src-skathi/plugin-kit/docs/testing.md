@@ -96,6 +96,7 @@ the network may take longer: wait for its result with `until`.
 | `type(node, text)` | Typed into an `fp-input`. |
 | `choose(node, value)` | Chose in an `fp-select` or `fp-tabs`; a value that is not among the choices throws. |
 | `action(node, id)` | Pressed one of the `actions` of an `fp-detail`; one that is not there, disabled or busy throws. |
+| `menu(node, id)` | Chose an item of an `fp-card`'s `menu` in the menu a right click opens. One that is not there throws, and so does a disabled card or one without `onmenu`, where the player opens no menu. |
 | `toggle(node, checked)` | Turned an `fp-switch` on or off. |
 | `submit(node)` | Sent a form, or pressed Enter in a field. |
 | `fire(node, event, fields)` | Anything else: `fire('grid', 'end')` for the next page, `fire('detail', 'back')`. |

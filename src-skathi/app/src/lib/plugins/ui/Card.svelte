@@ -1,10 +1,14 @@
 <script lang="ts">
   /// One `fp-card`: in a shelf or a grid a picture over two lines, in a list a row. It is given its size
   /// and says it to its caption in px (KNOWN-ISSUES 60).
+  import { tick } from 'svelte';
+  import CardMenu, { type CardMenuState } from '$lib/components/start/CardMenu.svelte';
   import { t } from '$lib/i18n.svelte';
+  import { IS_MAC } from '$lib/platform';
   import { ahead } from './ahead-pictures';
+  import { menuAsked, menuOf, menuPoint } from './card-menu';
   import type { Cells } from './cards';
-  import { Glyph } from './glyph';
+  import { Glyph, iconOf } from './glyph';
   import MarkFace from './MarkFace.svelte';
   import { inkOf } from './marks';
   import Picture from './Picture.svelte';
@@ -53,6 +57,47 @@
   $effect(() => {
     if (sight && aheadOf) return ahead.want(me, aheadOf.split('\n'));
   });
+
+  /// The plugin's own items (`menu`), in the start screen's card menu, lifted over the sheet. A right click, a
+  /// Control-click, the menu key or Shift+F10 opens it (`menuAsked`); on a card that offers none they do what they did.
+  const items = $derived(menuOf(node));
+  let menu = $state.raw<CardMenuState | null>(null);
+  let box = $state<HTMLElement | undefined>();
+  let opens = $state<HTMLButtonElement | undefined>();
+
+  function askMenu(e: MouseEvent | KeyboardEvent) {
+    const how = items.length ? menuAsked(e) : null;
+    if (!how || !box) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // The menu key's own `keydown`, then the `contextmenu` an engine makes of it: one menu.
+    if (how.by === 'keyboard' && menu?.keyboard) return;
+    const keyboard = how.by === 'keyboard';
+    const focused = document.activeElement as HTMLElement | null;
+    const next: CardMenuState = {
+      label: p.title,
+      rows: items.map((item) => ({ key: item.id, name: item.label, glyph: iconOf(item.icon) ?? undefined, path: item.glyph, act: () => chooseItem(item.id) })),
+      point: how.by === 'pointer' ? { x: how.x, y: how.y } : menuPoint(box.getBoundingClientRect()),
+      // Escape gives the keyboard back to the card: to the button that had it, or to the card's own.
+      opener: (keyboard && focused && box.contains(focused) ? focused : opens) ?? undefined,
+      keyboard,
+    };
+    if (!menu) menu = next;
+    else {
+      // One that was open goes first, with its own way back.
+      menu = null;
+      void tick().then(() => (menu = next));
+    }
+  }
+
+  function chooseItem(id: string) {
+    menu = null;
+    surface.menu(node, id);
+  }
+
+  /// On a Mac a Control-click is the secondary click: on a card with a menu it opens the menu (`contextmenu`), and is
+  /// not its press as well.
+  const secondary = (e: MouseEvent): boolean => IS_MAC && e.ctrlKey && items.length > 0;
 </script>
 
 {#snippet bar()}
@@ -62,6 +107,8 @@
 {/snippet}
 {#snippet facts()}{#each marks as mark, i (i)}<MarkFace {mark} plain="var(--fg2)" />{/each}{/snippet}
 
+<!-- The menu is asked for on the card, from either of its buttons. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="pcard"
   class:row
@@ -69,6 +116,9 @@
   role="listitem"
   data-card
   style="--w: {cells.width}px; width: {cells.width}px; height: {cells.height}px; left: {x}px; top: {y}px"
+  bind:this={box}
+  oncontextmenu={askMenu}
+  onkeydown={askMenu}
 >
   <button
     class="pcard-open card-open"
@@ -76,7 +126,8 @@
     tabindex={tab ? 0 : -1}
     disabled={p.disabled}
     aria-label={[digits ? String(index + 1) : '', p.title, p.subtitle, ...marks.map((m) => (m.label ? `${m.label} ${m.text}` : m.text)), p.badge, p.corner].filter(Boolean).join(', ')}
-    onclick={(e) => surface.open(node, index, standsAt(e.currentTarget, y))}
+    bind:this={opens}
+    onclick={(e) => secondary(e) || surface.open(node, index, standsAt(e.currentTarget, y))}
   >
     {#if digits}<span class="pcard-place" style="min-width: {Math.max(2, digits)}ch" aria-hidden="true">{index + 1}</span>{/if}
     <span class="pcard-pic" style="width: {cells.picture.width}px; height: {cells.picture.height}px">
@@ -107,9 +158,10 @@
       tabindex={tab ? 0 : -1}
       aria-label={t('plugin.card_play', { title: p.title ?? '' })}
       style="left: {cells.picture.width / 2}px; top: {cells.picture.height / 2}px"
-      onclick={() => surface.fire(node, 'play')}><Glyph name="play" size={21} /></button
+      onclick={(e) => secondary(e) || surface.fire(node, 'play')}><Glyph name="play" size={21} /></button
     >
   {/if}
+  {#if menu}<CardMenu {menu} lifted onclose={() => (menu = null)} />{/if}
 </div>
 
 <style>

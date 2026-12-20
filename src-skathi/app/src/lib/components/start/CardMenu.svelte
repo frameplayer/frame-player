@@ -2,8 +2,13 @@
   import type { GlyphName } from './Glyph.svelte';
 
   export interface MenuRow {
-    glyph: GlyphName;
+    /// The player's glyph, or `path`, somebody else's drawing in its place (a plugin's item). A row may have
+    /// neither: its name then stands where the others' do.
+    glyph?: GlyphName;
+    path?: string | readonly { d: string; fill?: string }[];
     name: string;
+    /// What tells it from the other rows, where two may have one name (a plugin's items); the name otherwise.
+    key?: string;
     act: () => void;
     /// Coloured under the pointer alone.
     danger?: boolean;
@@ -15,10 +20,14 @@
 
   export interface CardMenuState {
     title?: string;
+    /// What a screen reader calls it, where no title is shown.
+    label?: string;
     rows: MenuRow[];
     /// Where: a point (a right click), or the button it hangs from.
     point?: { x: number; y: number };
     anchor?: HTMLElement;
+    /// What has the keyboard after it: the button it hangs from, or else what had it when it opened.
+    opener?: HTMLElement;
     /// Opened by a key: the first row has it.
     keyboard: boolean;
   }
@@ -26,21 +35,25 @@
 
 <script lang="ts">
   import { menuEnds } from '$lib/menu-ends';
-  /// A card's menu, in the page: what the "…" and a right click on a card open.
+  /// A card's menu, in the page: what the "…" and a right click on a card open, a plugin's card's too.
   ///
   /// Drawn outside `.overlay`, which scrolls, in the window's coordinates, and gone as soon as
-  /// anything moves under it.
+  /// anything moves under it. `lifted`: at the document's root, for a card inside a sheet, where a fixed
+  /// box is placed against the sheet and cut by the box that scrolls it (as `Choose`'s list).
   import { onMount, tick } from 'svelte';
   import { blockContextMenu, keepFocusInView } from '$lib/dom';
   import { pointAxis, shiftAxis } from '$lib/floating';
+  import { givesBack, menuKey } from '$lib/menu-keys';
   import Glyph from './Glyph.svelte';
 
-  let { menu, onclose }: { menu: CardMenuState; onclose: () => void } = $props();
+  let { menu, onclose, lifted = false }: { menu: CardMenuState; onclose: () => void; lifted?: boolean } = $props();
 
   let el = $state<HTMLDivElement | undefined>();
   /// Rendered hidden, measured, shown.
   let place = $state<{ x: number; y: number; max: number } | null>(null);
   let opener: HTMLElement | null = null;
+  /// Rows without a drawing keep the room of one where another row has it, so the names stand in a line.
+  const drawn = $derived(menu.rows.some((row) => row.glyph || row.path));
 
   const rowsOf = () => [...(el?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
 
@@ -63,7 +76,7 @@
 
   onMount(() => {
     const box = el;
-    opener = menu.anchor ?? (document.activeElement as HTMLElement | null);
+    opener = menu.opener ?? menu.anchor ?? (document.activeElement as HTMLElement | null);
     const away = (e: Event) => {
       const at = e.target as Element | null;
       // The button it hangs from closes it by itself.
@@ -71,16 +84,13 @@
       onclose();
     };
     const onkey = (e: KeyboardEvent) => {
-      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       const rows = rowsOf();
-      const now = rows.indexOf(document.activeElement as HTMLElement);
-      if (e.key === 'Escape' || e.key === 'Tab') onclose();
-      else if (step) rows[now < 0 ? (step > 0 ? 0 : rows.length - 1) : (now + step + rows.length) % rows.length]?.focus();
-      else if (e.key === 'Home') rows[0]?.focus();
-      else if (e.key === 'End') rows[rows.length - 1]?.focus();
+      const does = menuKey(e.key, rows.length, rows.indexOf(document.activeElement as HTMLElement));
       // A row is pressed by its own key; the player's hotkeys are not for now.
-      else if (e.key !== 'Enter' && e.key !== ' ') return e.stopPropagation();
-      else return;
+      if (does === 'row') return;
+      if (does === 'hold') return e.stopPropagation();
+      if (does === 'close') onclose();
+      else rows[does.focus]?.focus();
       e.preventDefault();
       e.stopPropagation();
     };
@@ -96,26 +106,31 @@
       window.removeEventListener('resize', onclose);
       window.removeEventListener('blur', onclose);
       window.removeEventListener('scroll', away, true);
-      const at = document.activeElement;
       // Left with the keyboard nowhere, or on a row that has gone.
-      if (opener?.isConnected && (!at || at === document.body || at === document.documentElement || box?.contains(at))) {
-        opener.focus({ preventScroll: true });
-      }
+      if (givesBack(opener, document.activeElement, document, box)) opener?.focus({ preventScroll: true });
     };
   });
 
   /// The page's own key handler is on the window too and runs the player's actions: a key pressed on a
   /// row is the row's.
   const hold = (e: Event) => e.stopPropagation();
+
+  /// Moves the menu to the document's root while it stands (`lifted`).
+  function toRoot(node: HTMLElement) {
+    (node.ownerDocument.body ?? node.ownerDocument.documentElement).append(node);
+    return () => node.remove();
+  }
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class="cardmenu scrollable"
+  class:lifted
   use:menuEnds
+  {@attach lifted && toRoot}
   role="menu"
   tabindex="-1"
-  aria-label={menu.title}
+  aria-label={menu.title ?? menu.label}
   bind:this={el}
   style="left: {place?.x ?? 0}px; top: {place?.y ?? 0}px; max-height: {place ? `${place.max}px` : 'none'}; visibility: {place ? 'visible' : 'hidden'}"
   onclick={hold}
@@ -125,10 +140,11 @@
   oncontextmenu={blockContextMenu}
 >
   {#if menu.title}<div class="menu-title">{menu.title}</div>{/if}
-  {#each menu.rows as row (row.name)}
+  {#each menu.rows as row (row.key ?? row.name)}
     {#if row.parted}<div class="menu-sep"></div>{/if}
     <button class="menu-item choice" class:danger={row.danger} role="menuitem" disabled={!!row.why} data-tip={row.why} onclick={row.act}>
-      <Glyph name={row.glyph} />
+      <!-- With a path the name is not drawn: any will do. -->
+      {#if row.glyph || row.path}<Glyph name={row.glyph ?? 'dots'} path={row.path ?? null} />{:else if drawn}<span class="menu-blank"></span>{/if}
       <span class="choice-name">{row.name}</span>
     </button>
   {/each}
@@ -150,8 +166,25 @@
     box-shadow: var(--shade);
   }
 
+  /* Over the sheet and everything else, at the document's root; outside the page's root, so its face is said
+     again (`Choose`). */
+  .cardmenu.lifted {
+    z-index: 90;
+    color: var(--fg);
+    font-family:
+      var(--face-digits), var(--face), 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI',
+      'Microsoft YaHei', system-ui, sans-serif;
+  }
+
   .cardmenu:focus-visible {
     outline: none;
+  }
+
+  /* As wide as a glyph (Glyph.svelte, 16 unless said). */
+  .menu-blank {
+    flex: none;
+    width: 16px;
+    height: 16px;
   }
 
   /* The glyph follows the row's colour: app.css holds it at --fg2 otherwise. */

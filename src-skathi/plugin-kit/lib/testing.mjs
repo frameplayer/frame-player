@@ -29,6 +29,7 @@ function folder() {
 }
 
 const { actions: ACTIONS } = SCHEMA['fp-detail'].props;
+const { menu: MENU } = SCHEMA['fp-card'].props;
 const ICONS = SCHEMA['fp-select'].props.icon.of;
 const GLYPH_RE = new RegExp(GLYPH.pattern);
 const FILL_RE = new RegExp(SHAPES_OF_GLYPH.fill);
@@ -49,6 +50,16 @@ function drawnActions(node) {
     if (named && (drawable(a.glyph) || ICONS.includes(a.icon)) && !drawn.has(a.id)) drawn.set(a.id, a);
   }
   return [...drawn.values()];
+}
+
+/** The items of a card's menu the player offers: the first few, each with an `id` of its own and a `label`; a drawing is theirs to have or not. */
+function offeredMenu(node) {
+  const offered = new Map();
+  for (const item of Array.isArray(node.props.menu) ? node.props.menu.slice(0, MENU.max) : []) {
+    const named = typeof item?.id === 'string' && item.id && item.id.length <= 200 && typeof item.label === 'string' && item.label.trim();
+    if (named && !offered.has(item.id)) offered.set(item.id, item);
+  }
+  return [...offered.values()];
 }
 
 /** Waits for the next turn of the event loop, after what is due now. */
@@ -486,6 +497,16 @@ export async function startPlugin(options = {}) {
         if (!action) throw new Error(`<${node.tag}> "${node.props.title ?? ''}" has no action ${JSON.stringify(id)}: ${actions.map((a) => JSON.stringify(a.id)).join(', ')}`);
         if (action.disabled === true || action.busy === true) throw new Error(`the action ${JSON.stringify(id)} is ${action.busy === true ? 'busy' : 'disabled'}`);
         await surface.fire(node, 'action', { id });
+      },
+      async menu(of, id, match) {
+        const node = surface.node(of, match);
+        const name = `<${node.tag}> "${node.props.title ?? node.props.label ?? ''}"`;
+        if (node.tag !== 'fp-card') throw new Error(`${name} has no menu: only a card has one`);
+        if (node.props.disabled === true) throw new Error(`${name} is disabled: the player opens no menu on it`);
+        if (!node.listens.has('menu')) throw new Error(`${name} has no \`onmenu\`: the player opens no menu on it`);
+        const items = offeredMenu(node);
+        if (!items.some((item) => item.id === id)) throw new Error(`${name} has no menu item ${JSON.stringify(id)}: ${items.map((item) => JSON.stringify(item.id)).join(', ')}`);
+        await surface.fire(node, 'menu', { id });
       },
       async toggle(of, checked, match) {
         const node = typeof of === 'string' ? surface.find(of, match) : of;

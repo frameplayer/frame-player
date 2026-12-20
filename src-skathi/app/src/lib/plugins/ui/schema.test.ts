@@ -141,6 +141,32 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(coerce(actions, {}, any)).toBeUndefined();
   });
 
+  it('take a card’s menu by its ids: each once, named on one line, a few of them, with a drawing or without', () => {
+    const menu = prop('fp-card', 'menu');
+    const own = 'M4 4h16v16H4z';
+    expect(
+      coerce(menu, [{ id: 'site', label: ' Open on\nthe\tsite\u202e', icon: 'external', more: 1 }, { id: 'list', label: 'Add to a list', glyph: own, icon: 'plus' }, { id: 'bare', label: 'Bare' }], any),
+    ).toEqual([
+      { id: 'site', label: 'Open on the site', icon: 'external' },
+      { id: 'list', label: 'Add to a list', glyph: own },
+      { id: 'bare', label: 'Bare' },
+    ]);
+    // A drawing this player does not have leaves the row without one; the row stays.
+    expect(coerce(menu, [{ id: 'a', label: 'A', icon: 'moon' }, { id: 'b', label: 'B', glyph: '<svg onload=x>' }], any)).toEqual([
+      { id: 'a', label: 'A' },
+      { id: 'b', label: 'B' },
+    ]);
+    // Nothing to call it by, or nothing to say of it: left out. Of two with one id, the first.
+    const good = { id: 'a', label: 'Open' };
+    expect(coerce(menu, [good, { ...good, label: 'Again' }, { ...good, id: '' }, { ...good, id: 7 }, { ...good, id: 'x'.repeat(201) }, { id: 'b', label: ' \n ' }, { id: 'c', label: '\u0007' }, { id: 'd' }, null, 'e'], any)).toEqual([good]);
+    expect(coerce(menu, [{ id: 'x'.repeat(200), label: 'L'.repeat(100) }], any)).toEqual([{ id: 'x'.repeat(200), label: 'L'.repeat(80) }]);
+    // The first eight are looked at, those left out among them too.
+    expect(coerce(menu, Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, label: `${i}` })), any)).toHaveLength(8);
+    expect(coerce(menu, [null, ...Array.from({ length: 12 }, (_, i) => ({ id: `${i}`, label: `${i}` }))], any)).toHaveLength(7);
+    expect(coerce(menu, { id: 'a', label: 'A' }, any)).toBeUndefined();
+    expect(SCHEMA['fp-card'].events.menu.fields).toEqual({ id: 'string' });
+  });
+
   it('let the corner be one line, its tone one of the tones', () => {
     expect(coerce(prop('fp-card', 'corner'), '7.4', any)).toBe('7.4');
     expect(coerce(prop('fp-card', 'corner'), '7\n4', any)).toBeUndefined();

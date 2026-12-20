@@ -52,6 +52,17 @@ export type Action = {
   glyph?: Drawing;
   icon?: Icon;
 } & ({ icon: Icon } | { glyph: string });
+/** A row of a card's own menu, which a right click opens: `{ id: 'site', label: 'Open on the site', icon: 'external' }`. */
+export interface MenuItem {
+  /** Your own name for it, which `onmenu` is given. Up to 200 characters, no two the same. */
+  id: string;
+  /** What the viewer reads: one line. */
+  label: string;
+  /** An icon of the player before the label. */
+  icon?: Icon;
+  /** Your own drawing in the place of `icon`, as a button's `glyph`. */
+  glyph?: Drawing;
+}
 /** What a handler is given: the event’s own fields, and nothing of a browser’s event. */
 export type FpEvent<F = {}> = { readonly type: string } & Readonly<F>;
 type Handler<F = {}> = (event: FpEvent<F>) => unknown;
@@ -324,10 +335,14 @@ export interface FpElements {
     disabled?: boolean | null;
     /** Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise. (Up to 3 addresses on hosts of the manifest.) */
     prefetch?: readonly string[] | null;
+    /** What else can be done with the film, as rows of the player’s own menu: open it on your service’s site, add it to a list. A right click on the card opens it, a Control-click on a Mac, and the menu key or Shift+F10 while the card has the keyboard; Escape closes it. `{ id, label, icon, glyph }` each: `id` your own name for it (up to 200 characters, no two the same), which `onmenu` is given; `label` what the viewer reads, required; `icon`, or `glyph` as a button’s in its place, before the label if you give one. A card without `onmenu`, or a `disabled` one, has no menu, and a right click on it does nothing. A player from before this opens no menu. (Up to 8, 80 characters each, one line.) */
+    menu?: readonly MenuItem[] | null;
     /** It was pressed, by the pointer or the keyboard. */
     onpress?: Handler | null;
     /** Its play button was pressed. Listening for it puts a round see-through button in the middle of the picture (in a shelf or a grid, not in a list); a press anywhere else is still `press`, so the card can open a page and the button play. */
     onplay?: Handler | null;
+    /** An item of `menu` was chosen. It is the viewer’s press as any other: `app.openExternal` and `player.open` may follow it. */
+    onmenu?: Handler<{ id: string }> | null;
   };
   /** The page of one title: the poster, the name, what is known of it. Its children stand under them. Inside it: any tag but `fp-card`. */
   'fp-detail': {

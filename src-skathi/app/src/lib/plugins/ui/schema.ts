@@ -127,6 +127,14 @@ export interface Action {
   disabled?: boolean;
 }
 
+/** What else can be done with a card's film, a row of the menu a right click opens on it: open it on the service's site. */
+export interface MenuItem {
+  id: string;
+  label: string;
+  icon?: Icon;
+  glyph?: Drawing;
+}
+
 /** The type of a prop. `doc` is what the author reads. */
 export type PropSpec = (
   /** `line`: one line, and a value with a line break or a tab is refused rather than changed. */
@@ -145,6 +153,8 @@ export type PropSpec = (
   | { type: 'facts'; max: number; each: number }
   /** `{ id, label, icon | glyph, on?, busy?, disabled? }` each, `label` up to `each` characters, no `id` twice. */
   | { type: 'actions'; max: number; each: number }
+  /** `{ id, label, icon?, glyph? }` each, `label` one line of up to `each` characters, no `id` twice; a drawing is the item's to have or not. */
+  | { type: 'menu'; max: number; each: number }
   /** A drawing of the plugin's own: path data of a line icon (`GLYPH`), or filled shapes (`SHAPES_OF_GLYPH`). */
   | { type: 'glyph' }
 ) & {
@@ -408,12 +418,22 @@ export const SCHEMA = {
       watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
       disabled: { type: 'bool', doc: 'Cannot be opened.' },
       prefetch: { type: 'images', max: 3, doc: 'Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise.' },
+      menu: {
+        type: 'menu',
+        max: 8,
+        each: 80,
+        doc: 'What else can be done with the film, as rows of the player’s own menu: open it on your service’s site, add it to a list. A right click on the card opens it, a Control-click on a Mac, and the menu key or Shift+F10 while the card has the keyboard; Escape closes it. `{ id, label, icon, glyph }` each: `id` your own name for it (up to 200 characters, no two the same), which `onmenu` is given; `label` what the viewer reads, required; `icon`, or `glyph` as a button’s in its place, before the label if you give one. A card without `onmenu`, or a `disabled` one, has no menu, and a right click on it does nothing. A player from before this opens no menu.',
+      },
     },
     events: {
       press: PRESS,
       play: {
         doc: 'Its play button was pressed. Listening for it puts a round see-through button in the middle of the picture (in a shelf or a grid, not in a list); a press anywhere else is still `press`, so the card can open a page and the button play.',
         fields: {},
+      },
+      menu: {
+        doc: 'An item of `menu` was chosen. It is the viewer’s press as any other: `app.openExternal` and `player.open` may follow it.',
+        fields: { id: 'string' },
       },
     },
     children: 'none',
@@ -494,14 +514,16 @@ type Value<P> = P extends { type: 'string' | 'image' }
                   ? readonly Mark[]
                   : P extends { type: 'actions' }
                     ? readonly Action[]
-                    : never;
+                    : P extends { type: 'menu' }
+                      ? readonly MenuItem[]
+                      : never;
 
 /** A tag's props as the page reads them: any may be missing, `required` is the build's word, not the wire's. */
 export type TagProps<T extends Tag> = { readonly [K in keyof (typeof SCHEMA)[T]['props']]?: Value<(typeof SCHEMA)[T]['props'][K]> };
 export type TagEvents<T extends Tag> = keyof (typeof SCHEMA)[T]['events'];
 
 /** A prop's value after the decoder: one of the types above. */
-export type PropValue = string | number | boolean | readonly string[] | readonly Choice[] | readonly Fact[] | readonly Action[] | readonly GlyphShape[];
+export type PropValue = string | number | boolean | readonly string[] | readonly Choice[] | readonly Fact[] | readonly Action[] | readonly MenuItem[] | readonly GlyphShape[];
 
 const TAGS: ReadonlyMap<string, TagSpec> = new Map(Object.entries(SCHEMA));
 
@@ -560,6 +582,9 @@ function markOf(entry: unknown, each: number): Mark | null {
   };
 }
 
+/** The plugin's own name for an action or an item of a menu, which comes back to it with the press: never shown. */
+const ownName = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200;
+
 /** One action, or `null`: nothing to call it by, nothing to say of it, or nothing this player can draw. */
 function actionOf(entry: unknown, each: number): Action | null {
   if (typeof entry !== 'object' || entry === null) return null;
@@ -567,7 +592,7 @@ function actionOf(entry: unknown, each: number): Action | null {
   const { id } = raw;
   const label = oneLine(raw.label, each);
   const drawing = drawingOf(raw);
-  if (typeof id !== 'string' || !id || id.length > 200 || !label || !drawing) return null;
+  if (!ownName(id) || !label || !drawing) return null;
   return {
     id,
     label,
@@ -576,6 +601,26 @@ function actionOf(entry: unknown, each: number): Action | null {
     ...(raw.busy === true ? { busy: true } : {}),
     ...(raw.disabled === true ? { disabled: true } : {}),
   };
+}
+
+/** One item of a card's menu, or `null`: nothing to call it by, or nothing to say of it. A row reads without a drawing. */
+function menuItemOf(entry: unknown, each: number): MenuItem | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const raw = entry as Record<string, unknown>;
+  const { id } = raw;
+  const label = oneLine(raw.label, each);
+  if (!ownName(id) || !label) return null;
+  return { id, label, ...drawingOf(raw) };
+}
+
+/** The first `max` entries that `read` keeps, each `id` once: the first of two. */
+function byId<T extends { id: string }>(value: readonly unknown[], max: number, read: (entry: unknown) => T | null): T[] {
+  const out = new Map<string, T>();
+  for (const entry of value.slice(0, max)) {
+    const kept = read(entry);
+    if (kept && !out.has(kept.id)) out.set(kept.id, kept);
+  }
+  return [...out.values()];
 }
 
 /** An address of a picture the player may load. One with a broken surrogate cannot be encoded for the gate (`pictureAt`). */
@@ -633,15 +678,10 @@ export function coerce(spec: PropSpec, value: unknown, allowedImage: (url: strin
         .slice(0, spec.max)
         .map((entry): Fact | null => (typeof entry === 'string' ? cleanText(entry, spec.each) || null : markOf(entry, spec.each)))
         .filter((f) => f !== null);
-    case 'actions': {
-      if (!Array.isArray(value)) return undefined;
-      const out = new Map<string, Action>();
-      for (const entry of value.slice(0, spec.max)) {
-        const action = actionOf(entry, spec.each);
-        if (action && !out.has(action.id)) out.set(action.id, action);
-      }
-      return [...out.values()];
-    }
+    case 'actions':
+      return Array.isArray(value) ? byId(value, spec.max, (entry) => actionOf(entry, spec.each)) : undefined;
+    case 'menu':
+      return Array.isArray(value) ? byId(value, spec.max, (entry) => menuItemOf(entry, spec.each)) : undefined;
     case 'glyph':
       return readDrawing(value) ?? undefined;
   }

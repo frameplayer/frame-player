@@ -550,6 +550,21 @@ describe('a plugin’s section', () => {
     expect(opened).toEqual([FILM]);
   });
 
+  it('takes a choice in a card’s menu for the viewer’s press, which a page in the browser may follow', async () => {
+    // A plugin of its own: the pages a minute are counted by plugin, and another test opens them all.
+    const id = 'org.example.menu';
+    disk = [record({ manifest: manifest({ id, permissions: [...manifest().permissions, { name: 'browser' }] }) })];
+    await refreshPlugins();
+    openPluginSection(id, 'home');
+    await settle();
+    forgetGestures();
+    const { openExternal } = playerOf(now());
+    await expect(openExternal('https://example.org/film/123')).rejects.toThrow('press');
+    views[0].options.post({ t: 'ev', s: 1, n: 2, e: 'menu', v: { id: 'site' } });
+    await openExternal('https://example.org/film/123');
+    expect(browsed).toEqual(['https://example.org/film/123']);
+  });
+
   it('tells the plugin at its start which permissions it has, the withheld left out', async () => {
     disk = [record({ refused: ['playback'] })];
     await refreshPlugins();

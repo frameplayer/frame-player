@@ -249,9 +249,11 @@ A film, a series, an episode. In a shelf or a grid it is a picture over two line
 | `watched` | `boolean` | A tick over the picture: seen to the end. |
 | `disabled` | `boolean` | Cannot be opened. |
 | `prefetch` | `readonly string[]` | Pictures of the page the card opens (its poster, its backdrop), by the addresses that page uses. While the card is in sight and nothing on screen is loading, the player fetches them in the background, a few at a time for all cards; a help that may be there when the page opens, not a promise. Up to 3 addresses on hosts of the manifest. |
+| `menu` | `readonly MenuItem[]` | What else can be done with the film, as rows of the player’s own menu: open it on your service’s site, add it to a list. A right click on the card opens it, a Control-click on a Mac, and the menu key or Shift+F10 while the card has the keyboard; Escape closes it. `{ id, label, icon, glyph }` each: `id` your own name for it (up to 200 characters, no two the same), which `onmenu` is given; `label` what the viewer reads, required; `icon`, or `glyph` as a button’s in its place, before the label if you give one. A card without `onmenu`, or a `disabled` one, has no menu, and a right click on it does nothing. A player from before this opens no menu. Up to 8, 80 characters each, one line. |
 
 - `onpress`: It was pressed, by the pointer or the keyboard.
 - `onplay`: Its play button was pressed. Listening for it puts a round see-through button in the middle of the picture (in a shelf or a grid, not in a list); a press anywhere else is still `press`, so the card can open a page and the button play.
+- `onmenu` (`{ id: string }`): An item of `menu` was chosen. It is the viewer’s press as any other: `app.openExternal` and `player.open` may follow it.
 
 ## `<fp-detail>`
 
