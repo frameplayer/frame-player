@@ -1576,14 +1576,20 @@ Windows PC and imagined lines and routers:
   linked in about half a second, both copies the same as the originals. To the Mac 355 to 424 Mbit/s, to the PC 92 to
   205. A film of 40 Mbit/s started 0.3 to 0.8 s after a seek and never stalled. They met inside the home, so this says nothing
   about the routers.
+- **A phone's hotspot and a home** (the Mac on mobile data, the Windows PC on its wired router): ten links of ten, none
+  refused, seven with the Mac sending and three with the PC, though the mobile network picks a port for every
+  destination. So this home router is less strict than the imagined one, and others may not be. Linked in 0.5 to
+  1.2 s, 41 to 91 ms there and back. A 100 MB file arrived whole: a film of 12 Mbit/s started 1 s after it was asked
+  for, 1.3 and 1.6 s after a seek, without a stall, and the rest came at 19 Mbit/s with dips to 10. One mobile
+  provider and one router, back to back; the PC had no firewall rule for the program.
 - **Hashing is not the wait it was feared to be** on an SSD: a 1 GB file still in memory hashed at about 4 GB/s, so there the disk sets the
   speed. A hard disk is still to be measured. The engine's own second hashing is avoided.
 - **The relay cannot read the offers or stand in the middle** if the invitation carries a secret the relay is not told.
   A room's code alone cannot do that, as the relay knows it. So a share needs an invitation *link* with the secret in
   its fragment, or its guests have to be told that the relay is trusted. To be decided with the interface.
 
-**Next, in this order.** Two real homes with `share-lab`, and a phone's hotspot: how many pairs connect, and how fast.
-If hotspots fail often, the router asked for a port (UPnP, NAT-PMP, PCP) comes before the interface. Then a message of
+**Next, in this order.** The hotspot connected, so asking the router for a port (UPnP, NAT-PMP, PCP) does not have to
+come before the interface; it stays for the pairs that fail, which more homes with `share-lab` will show. First a message of
 its own in `shared/sync-protocol.txt` on both relays (the prototype borrows the room's content, which a room watching
 something needs for itself), then the host's module and the two dialogs, then the panel's rows.
 
