@@ -1,5 +1,7 @@
 <script lang="ts" module>
   import { scrollSource } from '$host/input';
+  import { scrollerOf } from '$lib/plugins/ui/scroller';
+  import { isNotch, StepGlide } from '$lib/step-glide';
   import { RailWheel } from '$lib/wheel';
 
   /// A rail as the gesture that moves it across sees it.
@@ -10,6 +12,19 @@
   /// The one gesture under way, whichever rails it passes (`RailWheel`).
   const wheel = new RailWheel<Across>();
 
+  /// A mouse's notches up and down over a rail, paid to the page as the engine glides them elsewhere on it.
+  const steps = new StepGlide();
+  /// A notch that lands beside the rails while such a step is under way joins it (the page has brought something
+  /// else under the pointer): the engine would begin its own from where the page is, and the rest of ours be lost.
+  function join(e: WheelEvent) {
+    const over = e.target as HTMLElement | null;
+    const box = steps.box;
+    if (!box || e.ctrlKey || e.shiftKey || !over || !box.contains(over) || over.closest('.rail')) return;
+    if (!isNotch(scrollSource(), e.deltaX, e.deltaY) || (over !== box && scrollerOf(over) !== box)) return;
+    e.preventDefault();
+    steps.by(box, e.deltaY);
+  }
+
   /// What the wheel does outside the rails, so that a gesture under way on the page is known for the page's when
   /// it brings a rail under the pointer. One listener for all of them, there while any rail is; it comes before
   /// a rail's own handler, and what is over a rail is left to that.
@@ -19,9 +34,15 @@
     wheel.elsewhere(performance.now(), scrollSource() === 'began');
   }
   function listen(): () => void {
-    if (mounted++ === 0) window.addEventListener('wheel', outside, { capture: true, passive: true });
+    if (mounted++ === 0) {
+      window.addEventListener('wheel', outside, { capture: true, passive: true });
+      window.addEventListener('wheel', join, { capture: true, passive: false });
+    }
     return () => {
-      if (--mounted === 0) window.removeEventListener('wheel', outside, { capture: true });
+      if (--mounted) return;
+      window.removeEventListener('wheel', outside, { capture: true });
+      window.removeEventListener('wheel', join, { capture: true });
+      steps.stop();
     };
   }
 </script>
@@ -35,7 +56,6 @@
   import type { Snippet } from 'svelte';
   import { t } from '$lib/i18n.svelte';
   import { railStep } from '$lib/home-layout';
-  import { scrollerOf } from '$lib/plugins/ui/scroller';
   import Glyph from './Glyph.svelte';
 
   interface Props {
@@ -98,7 +118,7 @@
   /// `fp-shelf`) the nearest box that scrolls up and down. Asking for the start screen alone left a shelf's
   /// wheel to the engine, which held the plugin's page under the pointer as soon as a shelf came under it.
   const pageOf = (rail: HTMLElement): HTMLElement => rail.closest<HTMLElement>('.start') ?? scrollerOf(rail);
-  /// Up and down is paid whole in the next frame, as it always was: the page is the engine's to scroll as soon
+  /// Up and down, a mouse's notch goes the engine's way (`StepGlide`); a trackpad's is paid whole in the next frame: the page is the engine's to scroll as soon
   /// as the pointer leaves the rail, and a rail easing it towards where its own gesture began held it back there
   /// (the page stuck short of its end once eased). Across is the rail's alone, and eased: where the gesture asked
   /// the rail to be is reached over the next frames rather than written whole in the frame the events came in,
@@ -177,7 +197,10 @@
     const { way, by, rail } = wheel.route(self, e.deltaX * k, e.deltaY * k, performance.now(), scrollSource() === 'began');
     if (way === 'across') rail.across(by);
     else if (way === 'down') {
-      if (!e.shiftKey && screen.scrollHeight > screen.clientHeight + 1) owedPage += by;
+      if (!e.shiftKey && screen.scrollHeight > screen.clientHeight + 1) {
+        if (isNotch(scrollSource(), e.deltaX, e.deltaY)) steps.by(screen, by);
+        else owedPage += by;
+      }
       else owedRail += by;
     }
     payLater();

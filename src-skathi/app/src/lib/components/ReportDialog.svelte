@@ -17,6 +17,7 @@
   /// Opening the dialog *is* collecting, so the second visit has the detail.
   import { openUrl, revealItemInDir } from '$host/app';
   import { saveText } from '$host/dialogs';
+  import { scrollSource } from '$host/input';
 
   import Dialog from '$lib/components/Dialog.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
@@ -35,6 +36,7 @@
   } from '$lib/report.svelte';
   import { reportDraft } from '$lib/report-draft.svelte';
   import { textBlocks, type FeedbackKind } from '$lib/report-text';
+  import { isNotch, StepGlide } from '$lib/step-glide';
   import { WheelLatch } from '$lib/wheel';
 
   interface Props {
@@ -161,6 +163,7 @@
     if (!body || !log) return;
     const latch = new WheelLatch<HTMLElement>();
     const owed = new Map<HTMLElement, number>();
+    const steps = new StepGlide();
     let paying = 0;
     /// This gesture began over the log already at its end: it scrolls the body.
     let chained = false;
@@ -184,6 +187,7 @@
       if (owner === over) return;
       e.preventDefault();
       const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? owner.clientHeight : 1;
+      if (isNotch(scrollSource(), e.deltaX, e.deltaY)) return steps.by(owner, e.deltaY * k);
       owed.set(owner, (owed.get(owner) ?? 0) + e.deltaY * k);
       if (!paying) paying = requestAnimationFrame(pay);
     };
@@ -191,6 +195,7 @@
     return () => {
       body.removeEventListener('wheel', onwheel);
       if (paying) cancelAnimationFrame(paying);
+      steps.stop();
     };
   });
 
