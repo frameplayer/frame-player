@@ -245,11 +245,17 @@ export async function announceMedia(arg: { url: string; sha256: string }): Promi
 export type ActivityReport = Record<string, string | number | boolean>;
 /**
  * The player is in use: the host reports the day if it has not (`activity.rs`), and answers the last
- * report as it was sent. Called only while the report is on and the viewer was told of it. `fresh`:
- * this installation was set up by a version that counts.
+ * report as it was sent. Called only while the report is on and the viewer was told of it.
  */
-export function activitySeen(arg: { version: string; fresh: boolean }): Promise<ActivityReport | null> {
-  return job('activity.seen', (m, n) => m.activitySeen(n, arg.version, arg.fresh));
+export function activitySeen(arg: { version: string }): Promise<ActivityReport | null> {
+  return job('activity.seen', (m, n) => m.activitySeen(n, arg.version));
+}
+/**
+ * Whether the daily report may be made, told at the start and at every change: the host holds back a
+ * report it was already handed. `fresh`: this installation was first started by a version that counts.
+ */
+export function activityAllow(arg: { on: boolean; fresh: boolean }): Promise<void> {
+  return call('activity.allow', () => catalog?.activityAllow(arg.on, arg.fresh));
 }
 /** The last activity report as it was sent, without a request. */
 export function activityLast(): Promise<ActivityReport | null> {

@@ -10,13 +10,13 @@
  * - **In use means in front of somebody.** The window has the focus, at the start, when it gets it,
  *   or at the hourly look that a window left open over midnight needs. A player in the background or
  *   the tray is not being used, whatever it downloads.
- * - **Off means no request**, from the moment of the press.
+ * - **Off means no request**, from the moment of the press: the host is told as well (`activityAllow`).
  *
  * A window another player opened is the same installation: it neither asks nor reports.
  */
 
 import { getVersion } from '$host/app';
-import { activityLast, activitySeen, type ActivityReport } from '$host/catalog';
+import { activityAllow, activityLast, activitySeen, type ActivityReport } from '$host/catalog';
 import { isGuestWindow } from '$host/new-window';
 import { mainWindow } from '$host/window';
 
@@ -93,7 +93,15 @@ export function loadActivity() {
   activity.on = stored.on;
   activity.told = stored.told;
   fresh = stored.fresh;
-  if (!isGuestWindow) save();
+  if (isGuestWindow) return;
+  save();
+  tellHost();
+}
+
+/// The host's copy of the rules: it holds back a report it was already handed, and writes down the day
+/// of a new installation at its first start.
+function tellHost() {
+  if (!isGuestWindow) void activityAllow({ on: activity.on && activity.told === 'yes', fresh }).catch(() => {});
 }
 
 /** The home screen's note is due: once, and never in a window another player opened. */
@@ -131,6 +139,7 @@ export function noteDone(on = activity.on) {
   activity.told = 'yes';
   activity.on = on;
   save();
+  tellHost();
   void report();
 }
 
@@ -144,7 +153,7 @@ async function report() {
   const version = focused ? await getVersion().catch(() => '') : '';
   // Asked again after the waits: the switch may have been pressed meanwhile.
   if (!version || !activity.on) return;
-  const last = await activitySeen({ version, fresh }).catch(() => null);
+  const last = await activitySeen({ version }).catch(() => null);
   if (last) activity.last = last;
 }
 

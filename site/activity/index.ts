@@ -58,11 +58,30 @@ async function saltOf(env: Env, today: string): Promise<string | null> {
   return (await read())?.salt ?? null
 }
 
+/** The body's text, or null past the cap: counted as it arrives, so a large one is never held whole. */
+async function readBody(request: Request): Promise<string | null> {
+  if (!request.body) return ''
+  const reader = request.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    size += value.byteLength
+    if (size > MAX_BODY) {
+      await reader.cancel().catch(() => {})
+      return null
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+}
+
 async function report(request: Request, env: Env): Promise<Response> {
   const address = request.headers.get('x-client-ip')
   if (!address) return new Response('no address', { status: 400 })
-  const text = await request.text()
-  if (text.length > MAX_BODY) return new Response('too large', { status: 413 })
+  const text = await readBody(request)
+  if (text === null) return new Response('too large', { status: 413 })
   let body: unknown
   try {
     body = JSON.parse(text)
@@ -76,12 +95,15 @@ async function report(request: Request, env: Env): Promise<Response> {
   const today = new Date(now).toISOString().slice(0, 10)
   const salt = await saltOf(env, today)
   if (!salt) return new Response('not counted', { status: 503 })
+  // Only while the day's salt is there: a request that crossed midnight must not write a hash back after
+  // the next day's first one has deleted the day.
   const counted = await env.DB.prepare(
-    'INSERT INTO seen (day, hash, n) VALUES (?, ?, 1) ON CONFLICT (day, hash) DO UPDATE SET n = n + 1 RETURNING n',
+    'INSERT INTO seen (day, hash, n) SELECT ?1, ?2, 1 WHERE EXISTS (SELECT 1 FROM salts WHERE day = ?1) ON CONFLICT (day, hash) DO UPDATE SET n = n + 1 RETURNING n',
   )
     .bind(today, await hash(salt, address))
     .first<{ n: number }>()
-  if ((counted?.n ?? DAILY_LIMIT + 1) > DAILY_LIMIT) return new Response('too many today', { status: 429 })
+  if (!counted) return new Response('not counted', { status: 503 })
+  if (counted.n > DAILY_LIMIT) return new Response('too many today', { status: 429 })
 
   const [first, week, month] = [r.first, r.newWeek, r.newMonth].map(Number)
   await env.DB.prepare(

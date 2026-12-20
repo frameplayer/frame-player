@@ -262,8 +262,14 @@ impl CatalogModule {
     /// The player is in use today: the daily activity report, if today was not reported (`activity.rs`).
     /// The page calls it only while the report is on and the viewer was told of it. Answers the last
     /// report as it was sent, or null.
-    pub fn activity_seen(&self, id: f64, version: String, fresh: bool) {
-        job(id, crate::activity::seen(version, fresh));
+    pub fn activity_seen(&self, id: f64, version: String) {
+        job(id, crate::activity::seen(version));
+    }
+
+    /// Whether the daily report may be made, at the start and at every change; `fresh`: first started by
+    /// a version that counts. Answers nothing.
+    pub fn activity_allow(&self, on: bool, fresh: bool) {
+        crate::activity::allow(on, fresh);
     }
 
     /// The last activity report as it was sent, without a request, or null.

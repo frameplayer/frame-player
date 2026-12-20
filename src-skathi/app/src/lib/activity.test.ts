@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const host = vi.hoisted(() => ({ guest: false, focused: true, seen: vi.fn(), focus: [] as ((f: boolean) => void)[] }));
+const host = vi.hoisted(() => ({ guest: false, focused: true, seen: vi.fn(), allow: vi.fn(), focus: [] as ((f: boolean) => void)[] }));
 vi.mock('$host/app', () => ({ getVersion: async () => '2.0.0-beta.116' }));
 vi.mock('$host/new-window', () => ({
   get isGuestWindow() {
     return host.guest;
   },
 }));
-vi.mock('$host/catalog', () => ({ activitySeen: host.seen, activityLast: async () => null }));
+vi.mock('$host/catalog', () => ({ activitySeen: host.seen, activityAllow: async (arg: unknown) => host.allow(arg), activityLast: async () => null }));
 vi.mock('$host/window', () => ({
   mainWindow: {
     isFocused: async () => host.focused,
@@ -45,6 +45,7 @@ beforeEach(() => {
   host.guest = false;
   host.focused = true;
   host.focus.length = 0;
+  host.allow.mockReset();
   host.seen.mockReset().mockResolvedValue({ v: 1 });
 });
 
@@ -67,13 +68,14 @@ describe('the report', () => {
     loadActivity();
     const off = watchActivity();
     expect(activityNoteDue()).toBe(true);
+    expect(host.allow).toHaveBeenLastCalledWith({ on: false, fresh: true });
     const leave = await home();
     host.focus[0](true);
     await settle();
     expect(host.seen).not.toHaveBeenCalled();
     leave();
     await settle();
-    expect(host.seen).toHaveBeenCalledExactlyOnceWith({ version: '2.0.0-beta.116', fresh: true });
+    expect(host.seen).toHaveBeenCalledExactlyOnceWith({ version: '2.0.0-beta.116' });
     expect(activity.last).toEqual({ v: 1 });
     off();
   });
@@ -120,7 +122,9 @@ describe('the report', () => {
   it('turned off while the window is asked about its focus is not made', async () => {
     loadActivity();
     noteDone(true);
+    expect(host.allow).toHaveBeenLastCalledWith({ on: true, fresh: true });
     noteDone(false);
+    expect(host.allow).toHaveBeenLastCalledWith({ on: false, fresh: true });
     await settle();
     expect(host.seen).not.toHaveBeenCalled();
   });
@@ -147,5 +151,6 @@ describe('the report', () => {
     await settle();
     expect(activityNoteDue()).toBe(false);
     expect(host.seen).not.toHaveBeenCalled();
+    expect(host.allow).not.toHaveBeenCalled();
   });
 });

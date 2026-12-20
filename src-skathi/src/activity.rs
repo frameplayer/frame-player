@@ -14,12 +14,19 @@
 //! its own (`FPUI_DATA_DIR`, a test), and a window opened by another player, which is the same
 //! installation.
 //!
-//! The state is `activity.json` in the data folder: the day of the installation (absent for one made
-//! before this existed, whose age is then `unknown` and which is never a first), the last day
-//! reported, and that report, which the settings show. A request that never connected by either name
-//! of the site is tried again at the next ask; anything after a connection may have been counted with
-//! only its answer lost, so it is the day's report, and a day is rather missed than counted twice.
+//! The switch is the host's to enforce as well ([`allow`]): turned off while a report waits its turn or
+//! its first name does not answer, no further request is begun.
+//!
+//! The state is `activity.json` in the data folder: the day of the installation, written at the first
+//! start whether or not reports are on (absent for an installation made before this existed, whose age
+//! is then `unknown` and which is never a first), the last day a report was tried, the last one that was
+//! counted, and the last report, which the settings show. The day is taken before the request and given
+//! back only when neither name of the site was connected to, so a player that ends in between does not
+//! report it twice: after a connection it may have been counted with only its answer lost, and a day is
+//! rather missed than counted twice. A report the intake refused was not counted, so the next day's still
+//! says that it is the first of its week and month.
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -50,8 +57,10 @@ pub struct Report {
 struct State {
     /// Days since 1970, UTC; absent for an installation older than this file.
     installed: Option<i64>,
-    /// The last day reported.
+    /// The last day a report was tried.
     last: Option<i64>,
+    /// The last day a report was counted, or may have been: what the next one is the first after.
+    counted: Option<i64>,
     /// The last report, as it was sent.
     report: Option<Report>,
 }
@@ -92,7 +101,9 @@ fn age(installed: Option<i64>, today: i64) -> &'static str {
 
 /// Today's report, or nothing when today has one.
 fn due(state: &State, today: i64, version: &str) -> Option<Report> {
-    if state.last == Some(today) {
+    // A day back as well: the last report was made by a clock that was fast, and the intake takes a day
+    // either side of its own. From further ahead it took nothing, so such a day holds nothing up.
+    if state.last.is_some_and(|last| (0..=1).contains(&(last - today))) {
         return None;
     }
     let (y, m, d) = civil(today);
@@ -101,9 +112,9 @@ fn due(state: &State, today: i64, version: &str) -> Option<Report> {
         day: format!("{y:04}-{m:02}-{d:02}"),
         platform: if cfg!(target_os = "macos") { "macos" } else { "windows" }.into(),
         version: version.into(),
-        first: state.last.is_none() && state.installed.is_some(),
-        new_week: state.last.map(week) != Some(week(today)),
-        new_month: state.last.map(month) != Some(month(today)),
+        first: state.counted.is_none() && state.installed.is_some(),
+        new_week: state.counted.map(week) != Some(week(today)),
+        new_month: state.counted.map(month) != Some(month(today)),
         age: age(state.installed, today).into(),
     })
 }
@@ -161,65 +172,103 @@ fn roads() -> Vec<String> {
     }
 }
 
-/// Whether the report reached one of `roads`, or may have: false only when no connection was made.
-async fn send(roads: &[String], report: &Report) -> bool {
+#[derive(Debug, PartialEq)]
+enum Sent {
+    /// Counted, or connected with no answer, after which it may have been.
+    Counted,
+    Refused,
+    /// No connection was made by any name, or the switch went off before one.
+    Not,
+}
+
+async fn send(roads: &[String], report: &Report, allowed: impl Fn() -> bool) -> Sent {
     let client = reqwest::Client::builder()
         .user_agent(format!("FramePlayer/{}", env!("CARGO_PKG_VERSION")))
         .timeout(TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
         .build();
-    let Ok(client) = client else { return false };
+    let Ok(client) = client else { return Sent::Not };
     for url in roads {
+        if !allowed() {
+            return Sent::Not;
+        }
         match client.post(url).json(report).send().await {
+            Ok(res) if res.status().is_success() => return Sent::Counted,
             Ok(res) => {
-                if !res.status().is_success() {
-                    eprintln!("[activity] refused: {}", res.status().as_u16());
-                }
-                return true;
+                eprintln!("[activity] refused: {}", res.status().as_u16());
+                return Sent::Refused;
             }
             Err(e) if e.is_connect() => {}
-            Err(_) => return true,
+            Err(_) => return Sent::Counted,
         }
     }
     eprintln!("[activity] no connection, tried again later");
-    false
+    Sent::Not
+}
+
+/// Reports are on and the viewer was told of them. Off until the page has said so.
+static ALLOWED: AtomicBool = AtomicBool::new(false);
+
+/// The page's word, at the start and at every change of the switch. `fresh`: this installation was
+/// first started by a version that counts; its day is written down here, at that first start, since a
+/// report may come much later or never.
+pub fn allow(on: bool, fresh: bool) {
+    ALLOWED.store(on, Ordering::SeqCst);
+    if !roads().is_empty() {
+        begin(&path(), today(), fresh);
+    }
+}
+
+fn begin(path: &Path, today: i64, fresh: bool) {
+    if path.exists() {
+        return;
+    }
+    let state = State { installed: fresh.then_some(today), ..State::default() };
+    if let Err(e) = save(path, &state) {
+        eprintln!("[activity] the installation's day was not kept: {e}");
+    }
 }
 
 /// One at a time: two asks in the same moment (the window's focus and the timer) are one report.
 static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn report_to(path: &Path, roads: &[String], today: i64, version: &str, fresh: bool) -> Result<Option<Report>, String> {
+async fn report_to(path: &Path, roads: &[String], today: i64, version: &str, allowed: impl Fn() -> bool) -> Result<Option<Report>, String> {
     let _one = ONE.lock().await;
-    let mut state = match load(path).map_err(|e| e.to_string())? {
+    if !allowed() {
+        return Ok(None);
+    }
+    let state = match load(path).map_err(|e| e.to_string())? {
         Some(state) => state,
         // Kept as what it was read as, or tomorrow would find it damaged and reported again.
         None if path.exists() => {
-            let state = State { last: Some(today), ..State::default() };
+            let state = State { last: Some(today), counted: Some(today), ..State::default() };
             return save(path, &state).map(|()| None).map_err(|e| e.to_string());
         }
-        None => State { installed: fresh.then_some(today), ..State::default() },
+        None => State::default(),
     };
     let Some(report) = due(&state, today, version) else { return Ok(state.report) };
-    // Written before anything is sent: without a place to remember the day, every ask would count.
-    save(path, &state).map_err(|e| e.to_string())?;
-    if send(roads, &report).await {
-        state.last = Some(today);
-        state.report = Some(report);
-        save(path, &state).map_err(|e| e.to_string())?;
-    }
-    Ok(state.report)
+    // The day is taken before anything is sent: a player that ends before the answer has reported it, and
+    // one that cannot write it down sends nothing.
+    let taken = State { last: Some(today), counted: Some(today), ..state.clone() };
+    save(path, &taken).map_err(|e| e.to_string())?;
+    let after = match send(roads, &report, allowed).await {
+        Sent::Counted => State { report: Some(report), ..taken },
+        Sent::Refused => State { report: Some(report), counted: state.counted, ..taken },
+        Sent::Not => state,
+    };
+    save(path, &after).map_err(|e| e.to_string())?;
+    Ok(after.report)
 }
 
-/// The player is in use today: reported, if today was not yet. `fresh`: set-up was seen through in
-/// this player by a version that counts, so it is a new installation; asked only while there is no
-/// state. Answers the last report as it was sent, or nothing.
-pub async fn seen(version: String, fresh: bool) -> Result<Option<Report>, String> {
+/// The player is in use today: reported, if today was not yet. Answers the last report as it was sent,
+/// or nothing.
+pub async fn seen(version: String) -> Result<Option<Report>, String> {
     let roads = roads();
     if roads.is_empty() {
         return Ok(None);
     }
-    report_to(&path(), &roads, today(), &version, fresh).await
+    report_to(&path(), &roads, today(), &version, || ALLOWED.load(Ordering::SeqCst)).await
 }
 
 /// The last report as it was sent, for the settings. No request.
@@ -236,7 +285,7 @@ mod tests {
     const SUNDAY: i64 = 20_807;
 
     fn reported(installed: Option<i64>, last: i64) -> State {
-        State { installed, last: Some(last), report: None }
+        State { installed, last: Some(last), counted: Some(last), report: None }
     }
 
     #[test]
@@ -265,6 +314,14 @@ mod tests {
         assert!(!new_year.new_week && new_year.new_month);
         // The same month of another year.
         assert!(due(&reported(None, SUNDAY - 365), SUNDAY, "2.0.0").unwrap().new_month);
+    }
+
+    #[test]
+    fn a_clock_set_back_reports_no_day_twice() {
+        assert_eq!(due(&reported(None, SUNDAY + 1), SUNDAY, "2.0.0"), None);
+        // A clock that was years ahead was refused, and does not silence the player until then.
+        let far = State { last: Some(SUNDAY + 900), ..State::default() };
+        assert!(due(&far, SUNDAY, "2.0.0").is_some());
     }
 
     #[test]
@@ -326,30 +383,51 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join(STATE_FILE);
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        let ask = |roads: &[String], day: i64, fresh: bool| rt.block_on(report_to(&path, roads, day, "2.0.0", fresh)).unwrap();
+        let ask = |roads: &[String], day: i64| rt.block_on(report_to(&path, roads, day, "2.0.0", || true)).unwrap();
 
-        assert_eq!(ask(&[nowhere(), nowhere()], SUNDAY, true), None);
-        // Still the installation's first, two days later, by the second name.
+        begin(&path, SUNDAY, true);
+        begin(&path, SUNDAY + 90, false);
+        assert_eq!(load(&path).unwrap().unwrap().installed, Some(SUNDAY), "the first start's day stays");
+        assert_eq!(ask(&[nowhere(), nowhere()], SUNDAY), None);
+        // Refused: not counted, so the next is still the installation's first and the month's.
+        let (url, held) = server("429 Too Many Requests");
+        assert!(ask(&[url], SUNDAY + 1).unwrap().first);
+        held.join().unwrap();
+        // By the second name, when the first does not connect.
         let (url, held) = server("204 No Content");
-        let sent = ask(&[nowhere(), url], SUNDAY + 2, false).unwrap();
-        assert!(sent.first);
+        let sent = ask(&[nowhere(), url], SUNDAY + 2).unwrap();
+        assert!(sent.first && sent.new_month);
         assert_eq!(sent.age, "d1_6");
         let body = held.join().unwrap();
         assert!(body.ends_with(&serde_json::to_string(&sent).unwrap()), "{body}");
-        // Today is done: an address nobody answers is not asked, and the last report is still shown.
-        assert_eq!(ask(&[nowhere()], SUNDAY + 2, false), Some(sent));
-        // A refusal is an answer.
-        let (url, held) = server("429 Too Many Requests");
-        assert!(!ask(&[url], SUNDAY + 3, false).unwrap().first);
-        held.join().unwrap();
-        assert_eq!(load(&path).unwrap().unwrap().last, Some(SUNDAY + 3));
+        // Today is done: nobody is asked, and the last report is still shown.
+        assert_eq!(ask(&[nowhere()], SUNDAY + 2), Some(sent));
         // A damaged file adds no count that day, and the next day reports again.
         std::fs::write(&path, "{").unwrap();
-        assert_eq!(ask(&[nowhere()], SUNDAY + 4, true), None);
+        assert_eq!(ask(&[nowhere()], SUNDAY + 4), None);
         let (url, held) = server("204 No Content");
-        let after = ask(&[url], SUNDAY + 5, true).unwrap();
+        let after = ask(&[url], SUNDAY + 5).unwrap();
         assert!(!after.first && after.age == "unknown");
         held.join().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn turned_off_between_the_two_names_the_second_is_not_asked() {
+        let dir = std::env::temp_dir().join(format!("fp-activity-off-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(STATE_FILE);
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let second = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        second.set_nonblocking(true).unwrap();
+        let url = format!("http://{}/", second.local_addr().unwrap());
+        // On for the lock and the first name, off from then.
+        let asked = std::cell::Cell::new(0);
+        let allowed = || asked.replace(asked.get() + 1) < 2;
+        assert_eq!(rt.block_on(report_to(&path, &[nowhere(), url], SUNDAY, "2.0.0", allowed)).unwrap(), None);
+        assert!(second.accept().is_err(), "nobody came");
+        assert_eq!(load(&path).unwrap().unwrap().last, None, "the day is given back");
+        assert_eq!(rt.block_on(report_to(&path, &[nowhere()], SUNDAY, "2.0.0", || false)).unwrap(), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
