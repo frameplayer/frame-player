@@ -1,7 +1,7 @@
 # Vendored librqbit crates
 
 Copies of three crates from crates.io, carrying changes upstream does not have in
-any release — six of them, since librqbit carries five. Wired in via `[patch.crates-io]` in **both** versions' manifests —
+any release — seven of them, since librqbit carries six. Wired in via `[patch.crates-io]` in **both** versions' manifests —
 `../src-tauri/Cargo.toml` (version 1) and `../src-skathi/Cargo.toml` (version 2) — so
 Cargo uses these directories instead of the registry copies — same versions,
 different source. They sit at the repository root, beside `shared/` and `licenses/`,
@@ -84,6 +84,13 @@ beside librqbit's, which is precisely what `folder_for` exists to avoid.
 Unlike the other two entries this is not a fix, so it does not expire: a bump
 means re-adding four lines, and an upstream release that makes `options` public
 (or adds accessors of its own) ends it.
+
+## librqbit 9.0.1 — a peer added to a running torrent
+
+`src/torrent_state/live/mod.rs`, one word: `add_peer_if_not_seen` is `pub`. A torrent takes its peers
+from trackers, the DHT, local discovery, and `initial_peers` when it is added; a share in a room
+(`src-skathi/share`) has none of the first three, and its members arrive while the torrent is already
+running. Like the accessors above it is not a fix, so a bump means adding the word again.
 
 ## librqbit 9.0.1 — several peers on the piece a stream is waiting for
 

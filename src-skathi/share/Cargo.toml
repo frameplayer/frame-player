@@ -1,0 +1,51 @@
+[package]
+name = "frameplayer-share"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Frame Player 2: a local file sent to the room, from player to player (docs/ROADMAP-v2.md, V2-37)"
+license = "GPL-3.0-or-later"
+
+# A workspace of its own: the prototype builds without the player (no Skathi, no libmpv), so it can be
+# carried to a second computer as one program.
+[workspace]
+
+[lib]
+name = "frameplayer_share"
+
+[[bin]]
+name = "share-lab"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+if-addrs = "0.13"
+librqbit = { version = "9.0.1", default-features = false, features = ["rust-tls", "disable-upload"] }
+rand = "0.9"
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = "0.6"
+tokio = { version = "1", features = ["net", "rt-multi-thread", "io-util", "macros", "sync", "time", "fs", "signal"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[patch.crates-io]
+# As ../Cargo.toml: the repository's librqbit, with its fixes.
+librqbit = { path = "../../vendor/librqbit" }
+librqbit-dht = { path = "../../vendor/librqbit-dht" }
+librqbit-dualstack-sockets = { path = "../../vendor/librqbit-dualstack-sockets" }
+
+[profile.release]
+debug = false
+strip = "symbols"
+
+[dev-dependencies]
+librqbit-utp = "0.7"
+tempfile = "3.27.0"
