@@ -10,13 +10,13 @@
     "risenxxx"
   ],
   "listing": 367,
-  "tag": "v0.3.0",
-  "commit": "e821544227f8d59984d7a66d4e2364c1846bb782",
-  "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.3.0/frameplayer.jellyfin-0.3.0.fpplugin",
-  "version": "0.3.0",
+  "tag": "v0.3.1",
+  "commit": "779b9f487cc574f82731922c9a3365ddf1471746",
+  "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.3.1/frameplayer.jellyfin-0.3.1.fpplugin",
+  "version": "0.3.1",
   "api": 1,
-  "size": 482783,
-  "hash": "sha256:52cfdff32e8de3fc73618a86d5c7cde7b688557b594efb5a74bb83cdfb69e3eb",
+  "size": 508999,
+  "hash": "sha256:29d986a0eed2b0e59cdcf3a9ea5af0369cf96bbd810b308619536744fbdf593e",
   "hosts": [],
   "userHosts": true,
   "permissions": [
@@ -28,20 +28,15 @@
     "toast"
   ],
   "kit": "713e0891a6c16666d3010818e358dac25854ed91",
-  "name": "Jellyfin Client",
-  "names": {
-    "en": "Jellyfin Client",
-    "ru": "Клиент Jellyfin",
-    "zh": "Jellyfin 客户端"
-  },
+  "name": "Jellyfin",
   "description": {
     "en": "Browse and play your own Jellyfin server, with what you watch kept in step. Not affiliated with the Jellyfin project.",
     "ru": "Библиотека вашего сервера Jellyfin в плеере, с общим прогрессом просмотра. Не связан с проектом Jellyfin.",
     "zh": "在播放器中浏览并播放你自己的 Jellyfin 服务器，观看进度保持同步。与 Jellyfin 项目无关联。"
   },
   "author": "Frame Player",
-  "glyph": "M3.5 10 12 2.8l8.5 7.2v8.2a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5zM10.3 9.8v5.6l4.8-2.8z",
-  "icon": "sha256:d0c8033ecba432708edbe90617b3e7fe9ef255165f47c32c423dc1a9e897b404",
+  "glyph": "M2.89 19.57C1.69 17.16 9.56 2.9 12 2.9C14.45 2.9 22.3 17.19 21.12 19.57C19.93 21.95 4.09 21.98 2.89 19.57zM8.35 15.92C7.86 14.96 11.02 9.24 12 9.24C12.98 9.24 16.13 14.97 15.65 15.92C15.18 16.88 8.83 16.89 8.35 15.92z",
+  "icon": "sha256:281d2fa51266229ce584509a07d2787d5a643440978810fa832d8a3056415d82",
   "accent": "#aa5cc3",
   "screenshots": [
     {
