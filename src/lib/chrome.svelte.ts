@@ -402,11 +402,27 @@ async function presentVeil() {
   await new Promise<void>((r) => setTimeout(r, 30));
 }
 
+/// The shutter's page is loaded: it says so (`veil-ready`, boot.ts) once it
+/// listens and again for every colour, whichever of the two pages is up first.
+let shutterReady = false;
+export function markShutterReady() {
+  shutterReady = true;
+}
+
+/// The colour the shutter's page paints, which has to match the veil's.
+export async function sendVeilColor() {
+  await emitTo('veil', 'veil-color', chrome.startScreen ? '#101016' : '#000').catch(() => {});
+}
+
 // Monitor-sized shutter window: the last 1-2 DWM composition frames (the old
 // window buffer blended with new content) cannot be hidden from inside the
 // window at all — so a separate black always-on-top window covers them for
 // the duration of the resize.
 async function showShutter() {
+  // A page still loading (a slow start straight into fullscreen) has nothing
+  // painted, and the web view fills the monitor with a grey of its own.
+  // The veil in this window is already up, so do without the shutter.
+  if (!shutterReady) return;
   try {
     const shutter = await WebviewWindow.getByLabel('veil');
     if (!shutter) return;
@@ -459,7 +475,7 @@ async function maskFullscreenTransition() {
   if (!windowPrefs.fsMask) return;
   // The shutter color must match the veil (the release relies on an
   // invisible seam between them) — announce it before show().
-  await emitTo('veil', 'veil-color', chrome.startScreen ? '#101016' : '#000').catch(() => {});
+  await sendVeilColor();
   await presentVeil();
   await showShutter();
 }

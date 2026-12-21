@@ -1272,6 +1272,8 @@ static void fp_failed(NSWindow *self, SEL cmd, NSWindow *window) {
     if (!NSIsEmptyRect(g_windowed)) [window setFrame:g_windowed display:YES];
 }
 
+void fpui_window_corners_again(void); // corners.m
+
 void fpui_fs_install(void *nswindow, void (*request)(void), void (*step)(void), int custom) {
     NSWindow *window = (__bridge NSWindow *)nswindow;
     Class cls = [window class]; // the class itself, not the KVO subclass object_getClass would give
@@ -1280,6 +1282,7 @@ void fpui_fs_install(void *nswindow, void (*request)(void), void (*step)(void), 
     g_custom = custom;
     g_window = window;
     g_want = fp_is_full();
+    fpui_window_corners_again();
     fp_keys_watch();
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
     // FPUI_FS_LOG: the transition's notifications on the native clock (child.rs `ms`), to line frame

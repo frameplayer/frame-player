@@ -92,6 +92,10 @@ export interface OptionalCalls {
    * and answered later with the `preview` event under `id` (`host/thumbs.ts` `previewFrame`).
    */
   previewFrame(id: number, path: string, source: string, pos: number, width: number, always: boolean, limitMs: number): void;
+  /** macOS, the scrub engine (`host/scrub.ts`): whether it takes the film, answered with the `scrub` event under `id`. */
+  scrubOpen(id: number, path: string): void;
+  scrubGo(pos: number): void;
+  scrubEnd(sent: boolean): void;
   /**
    * Whether a hover over `path` shows its storyboard frame as an HDR picture on
    * `<sk-layer name="preview">` (`thumbShow`) rather than as the page's JPEG: the file is HDR and plays

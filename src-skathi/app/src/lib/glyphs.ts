@@ -91,8 +91,9 @@ const DRAWINGS = {
   start: { fill: 'M5.6 5.45h.3a1.1 1.1 0 0 1 1.1 1.1v10.9a1.1 1.1 0 0 1-1.1 1.1h-.3a1.1 1.1 0 0 1-1.1-1.1V6.55a1.1 1.1 0 0 1 1.1-1.1zM17.2 5.7A1.4 1.4 0 0 1 19.4 6.85V17.15A1.4 1.4 0 0 1 17.2 18.3L9.5 13.15A1.4 1.4 0 0 1 9.5 10.85z' },
   // Past a stretch of the film (the skip button): not `next`, which is the next file's.
   ahead: { fill: 'M3.6 7.3A1.3 1.3 0 0 1 5.6 6.2L11.9 10.9A1.3 1.3 0 0 1 11.9 13.1L5.6 17.8A1.3 1.3 0 0 1 3.6 16.7zM12.8 7.3A1.3 1.3 0 0 1 14.8 6.2L21.1 10.9A1.3 1.3 0 0 1 21.1 13.1L14.8 17.8A1.3 1.3 0 0 1 12.8 16.7z' },
-  // From the start once more (the end screen).
-  again: { line: 'M4.5 12.5a7.5 7.5 0 1 0 2.3-5.4L4.6 9.1M4.5 4.7v4.5h4.5' },
+  // From the start once more (the end screen). Filled, as `play` is, and the drawing plugins put on a
+  // title's button that starts it over.
+  again: { fill: 'M12 4.4A8.4 8.4 0 1 1 3.6 12.8A1.1 1.1 0 0 1 5.8 12.8A6.2 6.2 0 1 0 12 6.6zM12.6 2.6V8.4A1.1 1.1 0 0 1 10.9 9.3L7.4 6.4A1.1 1.1 0 0 1 7.4 4.6L10.9 1.7A1.1 1.1 0 0 1 12.6 2.6z' },
   dots: { fill: 'M3.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0zM10.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0zM17.2 12a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0z' },
   // A screen with an arrow coming down into it: the picture comes back from the television.
   here: {

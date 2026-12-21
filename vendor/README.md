@@ -206,13 +206,20 @@ last piece, then from the piece the stream is at to the end, and the part before
 pieces, and they are the container's header and (MP4's `moov`, MKV's cues) usually its index, which
 mpv reads to open a file and every reopen — a resume, a preview decoder — reads again. Several
 streams on one file: the earliest decides, so only what lies behind every reader waits for the end.
-A file nobody streams, and a stream at the start of its file, get upstream's order exactly, and the
+
+**Streamed files come first.** Upstream walks the selected files by name, and the player never
+deselects a file it opened (`select`), so with an earlier episode left half watched, everything
+behind the playing episode's 32 MiB window went to that earlier one until it was whole.
+`iter_queued_pieces` now takes the files that have a stream before the others, each group in
+upstream's order.
+
+With no stream at all, and for a stream at the start of the only file, the order is upstream's, and the
 cost is one short list of positions per request.
 
 **Checked.** `file_info.rs` tests the order (upstream's from the start, the rotation, every piece
 once for every position); `piece_tracker.rs` tests what peers are handed: upstream's order without a
-stream, the window then the rest from the stream after a seek, two streams, and a stream that moves
-only its own file.
+stream, the window then the rest from the stream after a seek, two streams on one file, and a streamed
+second file handed out before an unfinished first one.
 
 **Measured** with `stream_bench` (its `seek_ahead_mib` / `seek_behind_mib`: the checked pieces the
 minute after the seek added to the file past the seek point and before it, read from the buffer map
@@ -232,6 +239,11 @@ Where the bytes went is the result: the swarm's rate varied between runs by a fa
 5.0 GB fetched over both minutes, the two fastest runs both with the patch), and the time figures
 move with it, so they are reported and not claimed. The ~140 MiB still checked before the seek point
 with the patch was not traced further.
+
+**A larger window brings one stream nothing measurable any more.** It only moves the file's first and
+last pieces, which come right behind it. 32 against 128 MiB, four alternated runs each
+on the same torrent: 1812–2606 against 2182–2629 MiB checked past the seek point in the minute after
+it, resumes of 3.4–10.5 against 3.0–11.2 s. So `PER_STREAM_BUF_DEFAULT` stays as upstream has it.
 
 **Expiry.** Upstream has no equivalent at the time of writing. It ends when upstream itself orders
 the queue from a stream's position, or when the player is changed to drive an upstream mechanism

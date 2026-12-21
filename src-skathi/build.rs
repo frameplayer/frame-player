@@ -14,7 +14,7 @@ fn main() {
 }
 
 fn macos() {
-    for fw in ["OpenGL", "IOSurface", "Metal", "AppKit", "QuartzCore", "CoreGraphics", "CoreFoundation"] {
+    for fw in ["OpenGL", "IOSurface", "Metal", "AppKit", "QuartzCore", "CoreGraphics", "CoreFoundation", "CoreVideo"] {
         println!("cargo:rustc-link-lib=framework={fw}");
     }
     // A development build finds the thumbnail decoder's FFmpeg (version 1's dylibs, through
@@ -86,6 +86,9 @@ fn macos() {
         .flag("-fobjc-arc")
         .flag("-fmodules")
         .compile("fp_unpremul");
+    // The scrub engine's picture (scrub.rs).
+    println!("cargo:rerun-if-changed=src/macos/scrub.m");
+    cc::Build::new().file("src/macos/scrub.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_scrub");
     // The host's own Metal kernels, compiled here rather than at start, for the oldest macOS the app runs on:
     // a library built for a newer one is refused there.
     println!("cargo:rerun-if-changed=src/macos/metal_library.m");

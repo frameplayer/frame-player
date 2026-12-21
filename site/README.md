@@ -139,6 +139,16 @@ when the counter does not answer within 2.5 seconds. `site.yml` deploys the
 counter before the site; locally both run in one session with
 `wrangler dev -c wrangler.jsonc -c installs/wrangler.jsonc`.
 
+## The GitHub stars
+
+Both headers, the home page's last screen and version 2's sky show the
+repository's star count. The build asks GitHub (`starsAtBuild`, with the
+workflow's token), and `src/scripts/stars.ts` replaces that number with
+`GET /api/stars`, which the worker asks GitHub for at most once an hour; when it
+has no answer the build's number stays. The sky (`v2/SkySection.astro`) draws one
+spark per star. After the first click on an installer a line asks for a star,
+once per browser (`StarAsk.astro`, brought by either header).
+
 ## Reports from the player
 
 Version 2's "Report a problem" sends what the viewer read in its dialog —
@@ -419,7 +429,8 @@ worker's address.
 Clicks are counted as events, through `data-rybbit-event` attributes:
 `download` (with the `platform` of the installer and the `place` of the button),
 `download_v2` (the same for the beta page), `open_v2` (the home page's ways to
-that page: `hero`, `banner`, `footer`) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
+that page: `hero`, `banner`, `footer`), `open_github` (the star count and the requests
+for a star: `nav`, `final`, `sky`, `download`) and `brew_copy`. The goals and funnels in Rybbit match these names and values,
 so a new download button carries the same attributes, and renaming one means
 changing them there too — `src/analytics.ts` says why they exist.
 

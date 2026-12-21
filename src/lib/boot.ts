@@ -18,7 +18,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { command, destroy } from 'tauri-plugin-libmpv-api';
 import { runMenuAction } from './app-menu';
 import { playerHooks } from './bridge.svelte';
-import { chrome, enterFullscreen, pokeUi, scheduleVeilRelease } from './chrome.svelte';
+import { chrome, enterFullscreen, markShutterReady, pokeUi, scheduleVeilRelease, sendVeilColor } from './chrome.svelte';
 import { flushPosition, loadHistoryPrefs, loadRecent, maybeRecordPosition } from './history.svelte';
 import { locale } from './i18n.svelte';
 import { refreshLeveling } from './leveling.svelte';
@@ -324,6 +324,11 @@ export async function boot() {
       void drainPendingFiles();
     }),
   );
+  // The shutter window's page is up (Windows). Asked once, since it may have
+  // said so before this listens. Nothing below waits on its success: without
+  // the signal the shutter is simply never shown.
+  unlisteners.push(await listen('veil-ready', markShutterReady).catch(() => () => {}));
+  void sendVeilColor();
   // A second, independent trigger: opening a file from Finder or Explorer
   // always activates the app, and activation gives the webview focus. If the
   // signal failed to arrive for any reason, the file is still picked up here

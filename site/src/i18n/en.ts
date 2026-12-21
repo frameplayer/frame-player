@@ -248,6 +248,14 @@ export const en = {
     all: 'Every release',
   },
 
+  /* The GitHub stars: the count's label for a screen reader, the button, and the one request after a download. */
+  stars: {
+    label: 'GitHub stars:',
+    give: 'Star on GitHub',
+    started: 'Download started',
+    ask: 'If you like the player, give it a star on GitHub.',
+  },
+
   final: {
     title: ['Open something.', 'It will remember where you stopped.'],
     copy: 'Copy',
@@ -255,6 +263,7 @@ export const en = {
     copyWhat: 'the install command',
     notarized: 'macOS builds are notarized',
     unsigned: 'Windows builds are unsigned and stop once at SmartScreen',
+    star: 'Like Frame Player? GitHub stars help others find it.',
   },
 
   /* The way to the version 2 beta (components/Beta.astro); its name and headline are `v2`'s own. */
@@ -1023,6 +1032,10 @@ export const en = {
       ],
     },
 
+    sky: {
+      title: 'Light one more star',
+      lede: 'Every spark here is a star the project has on GitHub. They help new people find Frame Player.',
+    },
     final: {
       title: 'Get the beta. It doesn’t bite.',
     },

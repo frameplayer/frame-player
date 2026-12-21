@@ -89,10 +89,13 @@
     if (m.back.length) out.push(t('look.moved_back', { list: names(m.back) }));
     return out.join(' ');
   });
+
+  /// Whether that sentence stands in this choice's row.
+  const noted = (key: AppearanceKey) => moved !== '' && appearance.moved?.by === key;
 </script>
 
 {#snippet note(key: AppearanceKey)}
-  {#if moved && appearance.moved?.by === key}
+  {#if noted(key)}
     <div class="look-note" role="status">
       <span>{moved}</span>
       <button class="look-reset" onclick={undoMoved}>{t('look.undo')}</button>
@@ -237,7 +240,7 @@
   <div class="look-picture"><LookPicture /></div>
   <!-- The theme, the accent, the corners, then the bar whole, the top, and the seek preview. -->
   <div>
-    <SettingRow id="look.theme">
+    <SettingRow id="look.theme" noted={noted('theme')}>
       {@render pills('theme', THEMES)}
       {#snippet more()}{@render note('theme')}{/snippet}
     </SettingRow>
@@ -251,12 +254,12 @@
         <Rounding />
       </SettingRow>
     {/if}
-    <SettingRow id="look.bar">
+    <SettingRow id="look.bar" noted={noted('bar')}>
       {#snippet aside()}{@render follow('bar')}{/snippet}
       {@render pills('bar', BAR_STYLES)}
       {#snippet more()}{@render note('bar')}{/snippet}
     </SettingRow>
-    <SettingRow id="look.width">
+    <SettingRow id="look.width" noted={noted('width')}>
       {#snippet aside()}{@render follow('width')}{/snippet}
       {@render pills('width', WIDTHS)}
       {#snippet more()}{@render note('width')}{/snippet}
@@ -264,6 +267,7 @@
     <!-- On or off, so a switch; it follows like the rest until it is switched by hand. -->
     <SwitchRow
       id="look.compact"
+      noted={noted('density')}
       on={look.density === 'compact'}
       disabled={!offered('density', 'compact', appearance.caps)}
       onclick={() => choose('density', look.density === 'compact' ? 'regular' : 'compact')}
@@ -275,7 +279,7 @@
       {#snippet aside()}{@render follow('transport')}{/snippet}
       {@render pills('transport', TRANSPORTS)}
     </SettingRow>
-    <SettingRow id="look.title">
+    <SettingRow id="look.title" noted={noted('title')}>
       {#snippet aside()}{@render follow('title')}{/snippet}
       {@render pills('title', TITLES)}
       {#snippet more()}{@render note('title')}{/snippet}
@@ -285,7 +289,7 @@
         {@render plain(t('look.winbuttons'), WINDOW_BUTTONS, windowLook.buttons, (v) => t(`look.winbuttons_${v}`), setWindowButtons)}
       </SettingRow>
     {/if}
-    <SettingRow id="look.preview">
+    <SettingRow id="look.preview" noted={noted('preview')}>
       {#snippet aside()}{@render follow('preview')}{/snippet}
       {@render pills('preview', PREVIEW_PLACES)}
       {#snippet more()}{@render note('preview')}{/snippet}
@@ -546,13 +550,17 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-top: 6px;
     padding: 7px 10px;
     border-radius: var(--r1);
     background: var(--card);
     color: var(--fg2);
     font-size: 12.5px;
     line-height: 17px;
+  }
+
+  /* In the panel; a settings row keeps its own distance. */
+  .look-row .look-note {
+    margin-top: 6px;
   }
 
   .look-note span {

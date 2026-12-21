@@ -12,13 +12,15 @@
     muted?: boolean;
     aside?: Snippet;
     more?: Snippet;
+    /// As in `SettingRow`: `more` stands beside the switch.
+    noted?: boolean;
     onclick: () => void;
   }
 
-  let { id, hint, on, disabled = false, muted = false, aside, more, onclick }: Props = $props();
+  let { id, hint, on, disabled = false, muted = false, aside, more, noted, onclick }: Props = $props();
 </script>
 
-<SettingRow {id} {hint} {muted} {aside} {more}>
+<SettingRow {id} {hint} {muted} {aside} {more} {noted}>
   <button class="switch" class:on role="switch" aria-checked={on} aria-label={t(id)} {disabled} {onclick}>
     <span class="switch-knob"></span>
   </button>

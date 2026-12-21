@@ -1437,6 +1437,99 @@ lines along edges, where RIFE blurs softly.
 **Open.** 2D animation, where a drawing is held for two or three frames: no anime clip was measured on Windows, and
 one drawn short on macOS. HDR through each filter. Power, on battery above all. Weaker cards than an RTX 5080.
 
+### V2-41. A drag that shows the film on any file (done in the page, 2026-12-21; Windows not measured)
+
+**The fault.** Whether an exact seek is dear on a file was timed to the return of mpv's command, and mpv returns it at
+once (0.1 to 0.6 ms, the frame 2.3 to 2.8 s later on 2160p HEVC with a keyframe every 12 s). So every file counted as
+quick, and on such a file a drag asked for exact frames that never came in time: in the player, a drag of 1.5 s and one
+of 3 s showed **no new picture at all**.
+
+**Done.** The seek is timed to its frame (`seek-cost.ts`), for files on this disk; and a drag that runs fast through
+the film shows keyframes on every file, exact frames again as it calms, and the exact one at rest and on release.
+Measured in the player on macOS (M3 Max, `kdrag`, 0.2 to 0.6 of the film, pictures in the drag before and after):
+
+| clip | 1.5 s | 3 s | back, 1.5 s |
+|---|--:|--:|--:|
+| 1080p H.264, a keyframe every 3 s | 16 → 44 | 33 → 74 | 17 → 43 |
+| 2160p HEVC, a keyframe every 12 s | 0 → 14 | 0 → 41 | 0 → 22 |
+
+Left: the same on Windows, and the wheel's scrub, which keeps exact frames on a quick file.
+
+### V2-42. A scrub engine of our own on macOS (in the player, 2026-12-21)
+
+**The aim: the picture follows the pointer.** mpv answers a seek with one frame and shows nothing of what it decoded on
+the way. An engine that reads the file itself, keeps the system's decoder busy with several packets at once, and shows
+every picture nearer to the pointer than the one on screen can change the picture at every refresh of the display.
+mpv stays the player: the engine works while a gesture runs, and the frame that stays is mpv's.
+
+**Built** (`src-skathi/scrub/`, a crate of its own): the file as a window of packets in decode
+order through FFmpeg's demuxers, VideoToolbox asynchronously, one thread that follows the playhead. H.264 and HEVC in
+MP4 and MKV. `scrub-lab FILE` measures it without a window.
+
+| M3 Max, 120 Hz clock | aim | 1080p H.264 | 2160p HEVC | 2160p HEVC, keyframe every 12 s |
+|---|--:|--:|--:|--:|
+| Jump: some picture | 10 ms | 6 to 7 ms | 6 to 8 ms | 6 to 8 ms |
+| Jump: the exact one | 30 to 50 ms; 200 for a 12 s group | 26 ms | 52 ms | 209 to 214 ms |
+| Drag forward, pictures a second | every refresh | 120 | 117 to 120 | 119 to 120 |
+| Drag forward, longest freeze | 35 ms | 11 to 16 ms | 10 to 41 ms | 10 to 20 ms |
+| Drag back, pictures a second | 60 | 76 | 66 to 69 | 35 (freeze 217 ms) |
+| Memory while dragging | 100 MB | 77 MB | 104 MB | 192 MB |
+
+The times of a jump are medians: the slowest exact one on the last clip took 377 ms.
+The memory is mostly the system allocator's cache of large blocks: with `MallocLargeCache=0` the last column is 58 MB, and
+6 MB at rest.
+
+For comparison mpv, hardware decoding, one seek at a time: a jump 145, 103 and 1400 ms, 8 to 10 exact pictures a second
+or 27 to 29 keyframes. The exact picture was the right one at 48 of 48 places held against `ffprobe`.
+
+**In the player** (`src/macos/scrub.rs`, `scrub_look.rs`, `scrub.m`; the page's `scrub-engine.ts`): the seekbar's drag and
+click and the wheel's scrub over a local file. The pictures go into the drawable mpv's frames go into, through our own
+Metal pass, so the glass and a resize need nothing of their own. mpv is sent one exact seek, where the gesture rests or
+ends, and has the layer back with the first frame it decoded after it.
+
+*The colours* are held against mpv's own frames by `--scrub-selftest`, as the mean difference in levels of 255: 0.2 to 0.6 for
+BT.709 (8 and 10 bits, 4:2:2, full range, rotated, cropped, 2160p, with the system's curve, with the viewer's picture
+settings), 0.3 for BT.601 material inside BT.709's gamut, 0.05 to 0.9 for HDR10. The fully saturated BT.601 colour
+bars, which lie outside that gamut, differ by 5 to 8: mpv maps them back perceptually, the pass clips.
+
+*In the window*, every presented frame's number read back (M3 Max, 120 Hz, a drag of 1.5 s forward and of 3 s back):
+
+| | Different pictures a second, by mpv | by the engine | Longest time on one picture, by mpv | by the engine |
+|---|--:|--:|--:|--:|
+| 1080p60 H.264, forward | 9 | 119 | 144 ms | 10 ms |
+| 1080p60 H.264, back | 4 | 63 | 346 ms | 74 ms |
+| 2160p24 HEVC, keyframe every 12 s, forward | 3 | 120 | 393 ms | 9 ms |
+| 2160p24 HEVC, keyframe every 12 s, back | 1 | 47 | 1001 ms | 238 ms |
+
+The same 2160p film in HDR10: 121 forward, 10 ms. mpv's column is with V2-41's keyframes. At none of the releases, clicks and
+turns of the wheel recorded did a frame from before the gesture come back.
+
+**Left to mpv, as before**: HLG (mpv turns it into PQ by a curve of its own for the target's peak), HDR drawn as SDR, Dolby
+Vision, a video filter, an ICC profile, a tagged gamma other than BT.1886; links, torrents, casting; codecs and
+containers the engine does not take. mpv's own subtitles and OSD are away while the engine's pictures are up.
+
+**Next, in this order.**
+1. *The arrows and the digits*, and a file of a torrent that is complete on disk.
+2. *A group walked backwards*: the pictures already decoded on the way kept for a moment, within the memory's bound.
+3. HLG by mpv's curve; VP9 and AV1 where the system decodes them; transport streams.
+4. *Windows*, a decision after macOS: the same reader over the system's decoder there. V2-41 serves it until then.
+
+### V2-43. The page does not repaint for every video frame (planned, 2026-12-21)
+
+On macOS the page presents once for each frame of the film, because the position reaches the seekbar with
+every one, its bar hidden or not. Measured on 2026-12-12 at 24 fps: about 7 ms of the main thread a frame, 16 % of a
+core, and some 10 points more in the compositor. The position should move page state only while something that shows it is on
+screen, and then only as often as the change can be seen. To be measured again first: Skathi has changed since. Beyond
+it, playback costs a player that hands its frames to the system's own layers 8 % of a core and 120 to 230 MB, against
+our 30 % and about 1 GB at 2160p ([benchmarks.md](benchmarks.md)); that is mpv's drawing, and giving it up would cost
+the shaders, the upscalers and ASS, so it is not planned.
+
+### V2-44. An equalizer (planned, 2026-12-21)
+
+Ten bands with presets and the viewer's own, for every file and link, remembered as the volume is. An `af` filter
+under a label of its own beside levelling's `@fpnorm`, which it must leave alone. To find out: which filter changes a band
+without a break in the sound, and that a boosted band does not clip.
+
 ### V2-27. A slow torrent member is not seeked into what they have not downloaded (planned, 2026-12-07)
 
 **Priority: medium (the owner). Size: medium.**
@@ -1692,7 +1785,17 @@ key may be handed over; left out, it is no.
 directions at once (down from the server, up to the guests), how long a seek takes when the server is the slow part,
 and whether subtitles and fonts the plugin gives as files of their own travel the same way.
 
-### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (planned, 2026-12-13)
+### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (not needed, measured 2026-12-21)
+
+**Closed: PR #213 took its reason away.** The numbers below are from before that change, when the peers beyond the
+window went back to the file's start. Now the queue behind the window goes on from the stream's position, so for one
+stream on one file the window's size only moves the file's first and last pieces, which are asked for right behind it;
+the rest come in the same order. Measured on the same Ubuntu
+ISO with `stream_bench`, 32 against 128 MiB, four alternated runs each: checked past the seek point in the minute
+after it 1812, 2078, 2587, 2606 MiB against 2182, 2451, 2598, 2629; resumed after 3.4, 5.3, 6.1, 10.5 s against 3.0,
+3.1, 6.3, 11.2 s. No difference beyond the swarm's own spread. What the window's size did still decide was a season:
+past it, peers went to an earlier episode left half watched. That was the order of the files, and it is fixed there
+(a streamed file comes first, `vendor/README.md`). What follows is the plan as it stood.
 
 **Size: small to medium.** From a measured report, #201.
 
@@ -2587,6 +2690,15 @@ cards render it as a line of its own. Changesets themselves stay free of names.
 
 ## Considered
 
+- **Light around the picture** (2026-12-21): outside fullscreen the screen around the player goes dark and glows with the
+  colours at the picture's edges. A window of the host's own under the player's, fed a few times a second from a tiny copy of
+  the frame; nothing is needed of Skathi. Off by default. The cost of the extra compositing is to be measured first.
+- **"Open in Frame Player" in the browser** (2026-12-21): an extension that hands the page's address and the place in the
+  video to the player through `frameplayer2://`, which already exists, and yt-dlp, which already opens such addresses.
+  Three stores to publish in and keep up with. The address goes to the player only.
+- **Quick Look on macOS** (2026-12-21): Space in the Finder on a file the system cannot preview. An extension inside the
+  bundle, sandboxed, with a decoder of its own; V2-42's reader and decoder could serve it. To find out: what it adds to signing
+  and whether Velopack's update carries it.
 - **Themes written by viewers**: a token file in a versioned format, import and
   export. It needs V2-4's token names to be stable first, because they become
   a public format.

@@ -28,6 +28,9 @@
     aside?: Snippet;
     /// More lines under the hint: a readout, a warning.
     more?: Snippet;
+    /// `more` is a card of its own just now: the label takes the first line, and the card and the
+    /// control share the second, on one middle.
+    noted?: boolean;
     /// Across the card, under the label and the control.
     below?: Snippet;
     children?: Snippet;
@@ -38,10 +41,10 @@
   /// under it.
   const LONG = 170;
 
-  let { id, label, hint, tip, muted = false, live = false, top = false, aside, more, below, children }: Props = $props();
+  let { id, label, hint, tip, muted = false, live = false, top = false, aside, more, noted = false, below, children }: Props = $props();
 </script>
 
-<div class="srow" class:muted class:live class:top class:set-marked={mark.id === id} data-set={id}>
+<div class="srow" class:muted class:live class:top class:noted class:set-marked={mark.id === id} data-set={id}>
   <div class="srow-text" class:long={(hint?.length ?? 0) > LONG}>
     {#if aside}
       <div class="srow-named"><div class="srow-label" data-tip={tip}>{label ?? t(id)}</div>{@render aside()}</div>
@@ -49,8 +52,9 @@
       <div class="srow-label" data-tip={tip}>{label ?? t(id)}</div>
     {/if}
     {#if hint}<div class="srow-hint">{hint}</div>{/if}
-    {@render more?.()}
+    {#if !noted}{@render more?.()}{/if}
   </div>
+  {#if noted}<div class="srow-note">{@render more?.()}</div>{/if}
   {#if children}<div class="srow-ctl">{@render children()}</div>{/if}
   {#if below}<div class="srow-below">{@render below()}</div>{/if}
 </div>
@@ -102,6 +106,17 @@
     flex-basis: 330px;
   }
 
+  /* The label's line is whole, so the card and the control are the next one's two items, and the
+     row's own centring puts them on one middle. Too narrow for both, the control wraps under. */
+  .srow.noted .srow-text {
+    flex: 1 0 100%;
+  }
+
+  .srow-note {
+    flex: 1 1 210px;
+    min-width: 0;
+  }
+
   .srow-label {
     color: var(--fg);
     font-size: 14px;
@@ -138,6 +153,7 @@
   }
 
   .srow.muted .srow-text,
+  .srow.muted .srow-note,
   .srow.muted .srow-ctl,
   .srow.muted .srow-below {
     opacity: 0.45;
