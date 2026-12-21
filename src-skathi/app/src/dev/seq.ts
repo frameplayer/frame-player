@@ -49,6 +49,8 @@ export function installSeq(): void {
           else if (act === 'hide') { document.documentElement.removeAttribute('data-glass-shown'); c.chrome.tuning = true; }
           else if (act === 'pause') void import('$host/mpv').then((p) => p.command('set', ['pause', 'yes']));
           else if (act === 'play') void import('$host/mpv').then((p) => p.command('set', ['pause', 'no']));
+          // resizing:<on|off>: the page as during a live resize by the pointer, without one.
+          else if (act.startsWith('resizing:')) c.setResizing(act.slice(9) === 'on');
           else if (act.startsWith('size:')) {
             const [w, h] = act.slice(5).split('x').map(Number);
             appWindow.setBounds({ ...appWindow.getBounds(), width: w, height: h });
