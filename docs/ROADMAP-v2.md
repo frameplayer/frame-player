@@ -1475,6 +1475,7 @@ MP4 and MKV. `scrub-lab FILE` measures it without a window.
 | Drag back, pictures a second | 60 | 76 | 66 to 69 | 35 (freeze 217 ms) |
 | Memory while dragging | 100 MB | 77 MB | 104 MB | 192 MB |
 
+The times of a jump are medians: the slowest exact one on the last clip took 377 ms.
 The memory is mostly the system allocator's cache of large blocks: with `MallocLargeCache=0` the last column is 58 MB, and
 6 MB at rest.
 
