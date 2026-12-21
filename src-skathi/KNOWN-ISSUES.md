@@ -4996,3 +4996,23 @@ the hold came 2-4 ms after the end and none of 42 snapped. The height drops at o
 where it stands would need the host.
 
 **Not checked.** The picture on screen (the frames were read, not the pixels), a network source, other scales.
+
+## 124. The settings scroll at half the display's rate over the home screen's cards (both systems' page)
+
+**Reported** (macOS, beta.119): the trackpad's scroll, smooth in a test build, did not feel so in the release. The test
+build had a data folder of its own, with no history in it.
+
+**Measured** (M3 Max, 120 Hz, beta.119, a window of 1100x700, the same swipe fed to the settings' "Controls" with
+`hptr:coast` and read with `ylog`): 177-178 frames for the swipe with an empty home screen, 91-92 with a rail of cards
+longer than the window behind the sheet. Neither the theme, nor the sheet's blur, nor the cards' pictures, shadows and
+corners made a difference, and `visibility: hidden` on the home screen did not either; `mask-image: none` on the rail
+gave 178.
+
+**Cause.** The rail's ends faded by a `mask-image` on the box that scrolls. Skathi draws a masked box as a group of its
+own in every frame of the window, whatever in the window has changed and although a sheet covers it.
+
+**Fixed** (`start/Rail.svelte`, `ground`): on the home screen, which is one opaque colour, the ends fade under a
+gradient of that colour laid over the cards. After, the same swipe: 155-177 frames in seven runs. A plugin's shelf keeps the mask: its
+sheet is see-through, and paint on it shows as a band.
+
+**Not checked.** Windows; a real trackpad; how much a plugin's shelves cost their page this way.

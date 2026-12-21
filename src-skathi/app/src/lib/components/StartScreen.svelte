@@ -524,6 +524,7 @@
     view={size.view}
     length={railLength(seen.length, size.card, GAP, size.railPad)}
     pad={size.railPad}
+    ground="var(--base-rgb)"
     gap={GAP}
     arrow={(size.rail - CAPTION) / 2}
     {centered}
@@ -589,6 +590,7 @@
     length={railLength(cards.length, size.card, GAP, size.railPad) +
       (withTorrents && rows.length ? rows.length * (TORRENT_W + GAP) + (cards.length ? 0 : size.railPad.left + size.railPad.right - GAP) : 0)}
     pad={size.railPad}
+    ground="var(--base-rgb)"
     gap={GAP}
     arrow={(size.rail - CAPTION) / 2}
     {centered}
@@ -679,6 +681,7 @@
           view={size.view}
           length={railLength(Math.ceil(rows.length / size.torrentRows), TORRENT_W, TORRENT_GAP, size.railPad)}
           pad={size.railPad}
+          ground="var(--base-rgb)"
           rows={size.torrentRows}
           gap={TORRENT_GAP}
           rowGap={TORRENT_GAP}

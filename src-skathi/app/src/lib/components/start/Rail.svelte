@@ -74,11 +74,15 @@
     arrow: number;
     /// The middle of the rail when everything fits.
     centered?: boolean;
+    /// The one opaque colour the rail stands on, as `r, g, b`: its ends then fade under paint of it. Without
+    /// it (a see-through sheet, where paint would show as a band) they fade by a mask, which costs a layer
+    /// in every frame of the window, whatever moves in it and even with the rail covered (KNOWN-ISSUES 124).
+    ground?: string;
     x?: number;
     children: Snippet;
   }
 
-  let { label, height, view, length, pad, rows = 1, gap, rowGap = 0, arrow, centered = false, x = $bindable(0), children }: Props = $props();
+  let { label, height, view, length, pad, rows = 1, gap, rowGap = 0, arrow, centered = false, ground, x = $bindable(0), children }: Props = $props();
 
   let el = $state<HTMLDivElement | undefined>();
 
@@ -245,7 +249,7 @@
     class="rail-view"
     style:margin-left="{-outL}px"
     style:margin-right="{-outR}px"
-    class:faded={before || after}
+    class:faded={!ground && (before || after)}
     style:--fade-a={before ? '36px' : '0px'}
     style:--fade-b={after ? '36px' : '0px'}
     bind:this={el}
@@ -264,6 +268,9 @@
       {@render children()}
     </div>
   </div>
+  <!-- Over the box that scrolls, its room for the rings included, and under the arrows. -->
+  {#if ground && before}<span class="rail-fade prev" style="left: {-outL}px; --ground: {ground}"></span>{/if}
+  {#if ground && after}<span class="rail-fade" style="right: {-outR}px; --ground: {ground}"></span>{/if}
   {#if before}
     <button class="rail-arrow prev" style="top: {arrow - 17}px; left: {pad.left > 0 ? 10 : -16}px" tabindex="-1" aria-label={t('start.rail_prev')} onclick={() => page(-1)}>
       <Glyph name="back" size={16} />
@@ -304,6 +311,21 @@
   .rail-view.faded {
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-a), #000 calc(100% - var(--fade-b)), transparent 100%);
     mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-a), #000 calc(100% - var(--fade-b)), transparent 100%);
+  }
+
+  /* 18px is what the mask's 36 come to on a 2x display: Skathi reads a mask's px stops in device
+     pixels (KNOWN-ISSUES 68). */
+  .rail-fade {
+    position: absolute;
+    top: -5px;
+    bottom: -5px;
+    width: 18px;
+    background: linear-gradient(to left, rgb(var(--ground)), rgba(var(--ground), 0));
+    pointer-events: none;
+  }
+
+  .rail-fade.prev {
+    background: linear-gradient(to right, rgb(var(--ground)), rgba(var(--ground), 0));
   }
 
   .rail-row {
