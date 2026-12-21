@@ -14,9 +14,10 @@ import { command } from '$host/mpv';
 import { beforeClose } from './before-close';
 import { liftCurtain } from './curtain.svelte';
 import { demo } from './demo.svelte';
-import { flushPosition, loadRecent } from './history.svelte';
+import { flushPosition, loadRecent, PLUGINS_WAIT_MS } from './history.svelte';
 import { abandonOpening, refreshTorrents } from './open.svelte';
 import { player } from './player.svelte';
+import { pluginsKnown } from './plugins/sources';
 import { title } from './title.svelte';
 import { releaseTorrent, torrent } from './torrent.svelte';
 import { undoStartsOver } from './undo-log';
@@ -34,9 +35,35 @@ class StartScreen {
   /// UI. Separate from showEmpty: launching with a file has to hide the start
   /// screen but not the background, or the transparent window shows the desktop.
   videoReady = $state(false);
+
+  /// The lists the start screen is laid out from have been read (`readLists`). Its parts are drawn from
+  /// then on, over the screen's own ground until then: with no list it is another layout (the name in the
+  /// middle of the window), and on Windows the window is on screen from the page's first frame, whatever
+  /// `boot` waits for before `show()`. Never false again: later reads change a screen that is there.
+  listed = $state(false);
 }
 
 export const startScreen = new StartScreen();
+
+/// The longest the start screen stays its bare ground for its lists. They answer in a few milliseconds; a
+/// file on a drive that is asleep or a share that is gone can take seconds, and the buttons are not to wait.
+const LISTS_WAIT_MS = 1000;
+
+/// Read what the start screen shows. The first time its parts wait for it, so that the first frame of them
+/// is laid out as it stays; the plugins' list too, since each of their sections is a button. A list that
+/// could not be read is an empty one here, not a screen that never comes. The first read ends with the wait
+/// (`boot` shows the window after it), and what comes later fills in by itself.
+export async function readLists(): Promise<void> {
+  const first = !startScreen.listed;
+  const read = Promise.allSettled([loadRecent(), refreshTorrents(), first ? pluginsKnown(PLUGINS_WAIT_MS) : undefined]).then((all) => {
+    for (const r of all) if (r.status === 'rejected') console.warn('start screen list:', r.reason);
+  });
+  if (!first) return read;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([read, new Promise<void>((done) => (timer = setTimeout(done, LISTS_WAIT_MS)))]);
+  clearTimeout(timer);
+  startScreen.listed = true;
+}
 
 /// A film is on screen behind the interface: the one case in which a picture slider's drag makes the
 /// sheet or the menu see-through ("peek"). Over the start screen there is nothing to judge, and
@@ -92,8 +119,7 @@ export function enterStartScreen() {
   void exitMini();
   // Nothing is coming that it could be waiting for.
   liftCurtain(0);
-  void loadRecent();
-  void refreshTorrents();
+  void readLists();
   title.barTitleText = '';
   title.titleSlide = '';
 }

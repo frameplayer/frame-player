@@ -26,7 +26,7 @@ import { playerHooks } from './bridge.svelte';
 import { beforeWindowCloses, chrome, enterFullscreen, fullscreenPending, pokeUi, scheduleVeilRelease, setResizing } from './chrome.svelte';
 import { holdBarsForStart } from './curtain.svelte';
 import { home } from './home.svelte';
-import { flushPosition, loadHistoryPrefs, loadRecent, maybeRecordPosition, rememberedShape } from './history.svelte';
+import { flushPosition, loadHistoryPrefs, maybeRecordPosition, rememberedShape } from './history.svelte';
 import { isLocalFile } from './source';
 import { initFramePosters, tickFramePoster } from './frame-poster';
 // Registers itself with the history: a file entering it is looked up for its cover (when the viewer allowed it).
@@ -45,7 +45,7 @@ import {
   onKeydown,
   resetWheelGesture,
 } from './input.svelte';
-import { opening, openResumeSnapshot, refreshTorrents } from './open.svelte';
+import { opening, openResumeSnapshot } from './open.svelte';
 import { menuLog, menuLogOn, noteMenuCause } from './menu-log';
 import { dismissMenus, dismissOnOutsideClick, overlays } from './overlays.svelte';
 import { IS_MAC } from './platform';
@@ -60,7 +60,7 @@ import { syncDebugLog } from './report.svelte';
 import { primeResumeKnob, setPendingResume } from './resume.svelte';
 import { loadSeekSteps } from './seek-steps.svelte';
 import { initSeek, scheduleScrubEnd, seek } from './seek.svelte';
-import { startScreen } from './start-screen.svelte';
+import { readLists, startScreen } from './start-screen.svelte';
 import {
   cancelStep,
   flushStepThenCancel,
@@ -285,7 +285,7 @@ export async function boot() {
         return;
       }
       startScreen.showEmpty = true;
-      void loadRecent();
+      void readLists();
     };
     setTimeout(safetyNet, 5000);
   }
@@ -324,7 +324,9 @@ export async function boot() {
   // says the player was used before (`initWhatsNew` below).
   loadActivity();
   await loadAnnouncements(onboard);
-  if (startScreen.showEmpty) await Promise.all([loadRecent(), refreshTorrents()]);
+  // On Windows the window is on screen already (shell/stored-frame.ts), and `startScreen.listed` is
+  // what keeps the start screen's parts back until then.
+  if (startScreen.showEmpty) await readLists();
   loadWindowPrefs();
   await restoreGeometry();
   // After the history's rules are read (`loadHistoryPrefs`): what is remembered about a private source
@@ -557,7 +559,7 @@ export async function boot() {
       // Not up because a file was opened meanwhile: the start screen is not for over a film.
       if (up || player.hasFile) return;
       startScreen.showEmpty = true;
-      void loadRecent();
+      void readLists();
     });
   }
   if (initial.length) {
@@ -568,10 +570,10 @@ export async function boot() {
       setPendingResume(r.pos, r.paused);
       // A rejection is mpv failing to start (it is created by this open).
       void openResumeSnapshot(r.path).catch(() => false).then((opened) => {
-        if (!opened) {
-          startScreen.showEmpty = true;
-          void loadRecent();
-        }
+        // Not opened because another file was meanwhile: the start screen is not for over a film.
+        if (opened || player.hasFile) return;
+        startScreen.showEmpty = true;
+        void readLists();
       });
     } catch {
       // corrupt entry — ignore

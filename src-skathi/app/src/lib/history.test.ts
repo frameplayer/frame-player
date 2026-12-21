@@ -1061,6 +1061,25 @@ describe('the start screen', () => {
     expect(card('/f/b.mkv').missing).toBe(false);
   });
 
+  it('ends a read that a newer one overtook with the list published', async () => {
+    persistPosition('/f/a.mkv', 600, 3600);
+    history.recent = [];
+    let first = () => {};
+    let second = () => {};
+    const answer = (paths: string[], take: (done: () => void) => void) => new Promise<boolean[]>((r) => take(() => r(paths.map(() => true))));
+    existing.mockImplementationOnce((a: { paths: string[] }) => answer(a.paths, (done) => (first = done)));
+    existing.mockImplementationOnce((a: { paths: string[] }) => answer(a.paths, (done) => (second = done)));
+    let ended = false;
+    const old = loadRecent().then(() => (ended = true));
+    void loadRecent();
+    first();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ended).toBe(false);
+    second();
+    await old;
+    expect(names()).toHaveLength(1);
+  });
+
   it('keeps what is pinned after it was finished, in a key of its own', async () => {
     persistPosition('/f/a.mkv', 600, 1000, 'A');
     await loadRecent();

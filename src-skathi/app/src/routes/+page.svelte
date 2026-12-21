@@ -414,29 +414,32 @@
       </div>
     </div>
   {:else if startScreen.showEmpty}
-    <StartScreen
-      torrentRows={opening.rows}
-      torrentTotal={opening.total}
-      torrentBusy={opening.rowBusy}
-      torrentOpening={opening.rowOpening}
-      feedUpdates={torrent.feedUpdates}
-      feedChecking={opening.feedChecking}
-      {torrentResume}
-      onOpenFile={openFileDialog}
-      onOpenLink={openLinkDialog}
-      onOpenCatalog={catalog.enabled ? () => void openCatalog() : null}
-      onOpenRecent={(item) => void openRecent(item)}
-      onOpenRoom={() => (overlays.room = true)}
-      onOpenSettings={() => openSettings()}
-      onHistorySettings={() => openSettingsAt('history')}
-      onOpenTorrent={(row) => void openRememberedTorrent(row)}
-      onUpdateTorrent={(known) =>
-        void (torrent.feedUpdates[known.infoHash] || known.feed
-          ? checkFeedUpdate(known)
-          : checkTorrentUpdate(known))}
-      onDeleteTorrent={(row) => void deleteTorrent(row)}
-      onDeleteWatched={(row) => void deleteWatchedFiles(row)}
-    />
+    <!-- Its ground alone (`.no-video`) until its lists are read: without them it is another layout. -->
+    {#if startScreen.listed}
+      <StartScreen
+        torrentRows={opening.rows}
+        torrentTotal={opening.total}
+        torrentBusy={opening.rowBusy}
+        torrentOpening={opening.rowOpening}
+        feedUpdates={torrent.feedUpdates}
+        feedChecking={opening.feedChecking}
+        {torrentResume}
+        onOpenFile={openFileDialog}
+        onOpenLink={openLinkDialog}
+        onOpenCatalog={catalog.enabled ? () => void openCatalog() : null}
+        onOpenRecent={(item) => void openRecent(item)}
+        onOpenRoom={() => (overlays.room = true)}
+        onOpenSettings={() => openSettings()}
+        onHistorySettings={() => openSettingsAt('history')}
+        onOpenTorrent={(row) => void openRememberedTorrent(row)}
+        onUpdateTorrent={(known) =>
+          void (torrent.feedUpdates[known.infoHash] || known.feed
+            ? checkFeedUpdate(known)
+            : checkTorrentUpdate(known))}
+        onDeleteTorrent={(row) => void deleteTorrent(row)}
+        onDeleteWatched={(row) => void deleteWatchedFiles(row)}
+      />
+    {/if}
   {:else if audioScreen.on}
     <!-- An audio file's end is its screen with the play button: the cards
          would offer a poster decoded from a file that has no picture. -->

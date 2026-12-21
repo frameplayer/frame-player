@@ -1175,8 +1175,14 @@ export async function openResumeSnapshot(path: string): Promise<boolean> {
 
 // ---- The torrent list on the start screen ---------------------------------
 
+const torrentReads = latest();
+
 export async function refreshTorrents() {
-  opening.rows = await listTorrents();
+  const run = torrentReads.begin();
+  const rows = await listTorrents();
+  // A newer read has the screen: this one may still hold a torrent deleted since.
+  if (run.stale) return;
+  opening.rows = rows;
   // Behind the list rather than before it: the rows are the screen, and an
   // update line arriving a moment later is the lesser fault.
   void checkFeedUpdates(opening.rows);
