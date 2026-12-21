@@ -609,7 +609,7 @@
   middle of the window, lighter than the one across it (Overrides.svelte on
   the v2 branch). Its measures are the app's in px of a 1280 px window: the
   bar's own type is 13 of them, so `N em / 13` is N px of the app at the
-  mock's scale whatever the mock's width. 520 wide, about 72 high: 12 over
+  mock's scale whatever the mock's width. 560 wide, 520 when compact, about 72 high: 12 over
   the seekbar's line, the seekbar's band, a row of 32 px buttons with 2 px
   between them (glyphs 20, play 28) and 5 under it; home is
   16 px over the window's bottom. scripts/v2/float.ts moves it by `--dx` and
@@ -620,7 +620,7 @@
   left: 50%;
   right: auto;
   bottom: calc(16em / 13);
-  width: min(calc(520em / 13), calc(100cqw - 32em / 13));
+  width: min(calc(560em / 13), calc(100cqw - 32em / 13));
   translate: calc(-50% + var(--dx, 0px)) var(--dy, 0px);
   padding: calc(12em / 13) calc(16em / 13) calc(5em / 13);
   border-radius: calc(16em / 13);
@@ -628,6 +628,7 @@
   /* A dragged bar does not slide after the pointer, and nothing else moves it. */
   transition: background-color 0.5s, box-shadow 0.5s, backdrop-filter 0.5s, -webkit-backdrop-filter 0.5s;
 }
+.gp[data-width="floating"][data-compact] .gp-osc { width: min(calc(520em / 13), calc(100cqw - 32em / 13)); }
 .gp[data-width="floating"] :is(.gp-t0, .gp-t1) { font-size: calc(12em / 13); }
 .gp[data-width="floating"] .gp-track { height: calc(6em / 13); margin: calc(8em / 13) calc(54em / 13); }
 .gp[data-width="floating"] .gp-knob { width: calc(12em / 13); height: calc(12em / 13); }

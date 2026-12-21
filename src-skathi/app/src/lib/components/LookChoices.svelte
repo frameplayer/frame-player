@@ -8,6 +8,7 @@
   /// A choice that nobody picked follows (`appearance.ts`) and says so with an "auto" mark; one that was
   /// picked carries a way back. Every value can be pressed: what stands in its way steps aside, and the
   /// row says what it will come back to (the owner, 2026-12-21; such a value was disabled until then).
+  import Glyph from '$lib/components/start/Glyph.svelte';
   import {
     BAR_STYLES,
     DENSITIES,
@@ -105,6 +106,8 @@
     <span class="look-auto">{t('look.auto')}</span>
   {:else if key in appearance.waiting}
     <span class="look-auto">{t('look.waits', { value: valueName(key, appearance.picks[key]!) })}</span>
+    <!-- A cross and not the words: with them the row is wider than the live panel. -->
+    <button class="look-drop" aria-label={t('look.reset')} data-tip={t('look.reset')} onclick={() => reset(key)}><Glyph name="cross" size={10} /></button>
   {:else}
     <button class="look-reset" onclick={() => reset(key)}>{t('look.reset')}</button>
   {/if}
@@ -345,6 +348,26 @@
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
+  }
+
+  .look-drop {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0 -4px 0 2px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r1);
+    background: transparent;
+    color: var(--fg3);
+    cursor: pointer;
+  }
+
+  .look-drop:hover {
+    background: var(--hover);
+    color: var(--fg);
   }
 
   .look-reset:hover {

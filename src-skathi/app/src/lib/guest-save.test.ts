@@ -35,6 +35,16 @@ describe('what an additional window changed', () => {
     ]);
   });
 
+  it("is the whole of the look, whose order of picks is part of what was chosen", () => {
+    const was = '{"v":2,"density":"compact","preview":"overlap"}';
+    const is = '{"v":2,"preview":"overlap","density":"compact"}';
+    const changes = changesBetween(m({ 'frameplayer.appearance': was }), m({ 'frameplayer.appearance': is }));
+    expect(changes).toEqual([{ k: 'frameplayer.appearance', v: is }]);
+    const storage = storageOf({ 'frameplayer.appearance': was });
+    applyChange(storage, changes[0], all);
+    expect(storage.getItem('frameplayer.appearance')).toBe(is);
+  });
+
   it('leaves out what a window keeps to itself and what was written again the same', () => {
     const before = m({ 'frameplayer.window': '{"x":1}', prefs: '{"a":1}' });
     const now = m({ 'frameplayer.window': '{"x":40}', prefs: '{ "a": 1 }', 'frameplayer.resume': '{}' });

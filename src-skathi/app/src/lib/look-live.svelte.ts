@@ -53,8 +53,8 @@ export function restoreLook(l: LookNow) {
 export async function openLookLive() {
   if (onboarding.active || onboarding.starting || !onboardingOffered()) return;
   if (!player.hasFile || startScreen.showEmpty) {
-    await startOnboarding('look');
-    return;
+    // Refused because a film arrived while it started: the look is then set over that film.
+    if ((await startOnboarding('look')) || !player.hasFile || startScreen.showEmpty) return;
   }
   // Its bar is the small one, and nothing else of the look is in that window.
   if (mini.on) await exitMini();
@@ -81,5 +81,6 @@ export function dropSeekPreview() {
   if (previewTimer === undefined) return;
   clearTimeout(previewTimer);
   previewTimer = undefined;
-  seek.hoverTime = null;
+  // The viewer's own pointer may have taken it over meanwhile.
+  if (!seek.dragging && !seek.wrapEl?.matches(':hover')) seek.hoverTime = null;
 }

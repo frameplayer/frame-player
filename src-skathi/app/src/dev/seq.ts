@@ -422,7 +422,10 @@ export function installSeq(): void {
           // round:<all> or round:<window>/<islands>/<bar>, winbtn:<round|island>: the corners and Windows' buttons.
           else if (act.startsWith('round:')) void import('$lib/window-look.svelte').then((m) => {
             const v = act.slice(6).split('/').map(Number);
-            if (v.length === 1) m.setRoundingAll(v[0]);
+            if (v.length === 1) {
+              m.setCornersApart(false);
+              m.setRoundingAll(v[0]);
+            }
             else (['window', 'islands', 'bar'] as const).forEach((k, i) => m.setCorner(k, v[i]));
           });
           // upd:<version>, upd:<version>=<percent>: the title bar's update button, as a waiting or a downloading release shows it.

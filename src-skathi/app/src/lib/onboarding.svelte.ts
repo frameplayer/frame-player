@@ -61,7 +61,7 @@ import { canSetDefault, defaultApp, makeDefault } from './default-app.svelte';
 import { overlays } from './overlays.svelte';
 import { loadChapters, player, resyncState, startPlayer } from './player.svelte';
 import { onSeekHover, seek } from './seek.svelte';
-import { backToStart, enterStartScreen } from './start-screen.svelte';
+import { backToStart, enterStartScreen, startScreen } from './start-screen.svelte';
 import { maybeStartThumbs, stageThumbs, thumbs, unstageThumbs } from './thumbs.svelte';
 import { torrent } from './torrent.svelte';
 import { restoreUpscale, shaderFile, upscaleForget } from './upscale.svelte';
@@ -452,6 +452,8 @@ async function openOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   if (!shader) return false;
   // The clip beside the shaders, and the sun without one should it not open.
   if (sun.clip && !/^(?:\/|[a-z]:[\\/])/i.test(sun.clip)) demo.sun = { ...sun, clip: (await shaderFile(sun.clip)) ?? '' };
+  // The look alone is asked for from the start screen: a film shown by now was opened since, and stays.
+  if (only === 'look' && player.hasFile && !startScreen.showEmpty) return false;
   if (player.hasFile) {
     await backToStart();
     // mpv's word that the file is gone comes after the command's answer: waited for, or the file

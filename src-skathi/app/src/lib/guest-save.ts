@@ -23,6 +23,7 @@
 /// changed is held here beside the value this window still believes in, and put back after each
 /// of this window's own writes that left that value as it was (`reassert`). A setting changed in
 /// both windows is the later change's.
+import { APPEARANCE_KEY } from './appearance';
 import {
   noteGuestWatch,
   saveGuestChanges,
@@ -89,6 +90,12 @@ const OWN = new Set([
 
 const HISTORY_RULES = 'frameplayer.history';
 
+/**
+ * Objects that are one value: the look's picks are kept in the order they were made, and the order says
+ * which gives way (appearance.ts), so entries put into another window's object would lose the decision.
+ */
+const WHOLE = new Set([APPEARANCE_KEY]);
+
 function objectOf(raw: string | null | undefined): Record<string, unknown> | null {
   if (raw === undefined || raw === null) return {};
   try {
@@ -152,7 +159,7 @@ export function changesBetween(before: ReadonlyMap<string, string>, now: Readonl
       changes.push({ k: key, v: null });
       continue;
     }
-    const next = objectOf(is);
+    const next = WHOLE.has(key) ? null : objectOf(is);
     if (!next) {
       changes.push({ k: key, v: is });
       continue;

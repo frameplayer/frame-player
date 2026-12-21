@@ -5,6 +5,7 @@
   /// same choices over the demo, for a player with no film open.
   import type { AppearanceKey } from '$lib/appearance';
   import LookChoices from '$lib/components/LookChoices.svelte';
+  import ScrollFade from '$lib/components/ScrollFade.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { keepFocusInView } from '$lib/dom';
   import { t } from '$lib/i18n.svelte';
@@ -29,6 +30,13 @@
   }
 
   const swallow = (e: Event) => e.stopPropagation();
+
+  /// Space and Enter on a button the keyboard is on press that button and are not the player's as well.
+  /// After a mouse press they stay the player's, as over onboarding's panel (input.svelte.ts).
+  function onKey(e: KeyboardEvent) {
+    if (e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
+    if ((e.target as HTMLElement).matches('button:focus-visible')) e.stopPropagation();
+  }
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -41,6 +49,7 @@
   ondblclick={swallow}
   onpointerdown={swallow}
   onwheel={swallow}
+  onkeydown={onKey}
   oncontextmenu={(e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -52,6 +61,7 @@
   </header>
   <div class="looklive-body" onfocusin={keepFocusInView}>
     <LookChoices form="live" onTouch={touched} />
+    <ScrollFade />
   </div>
   <footer class="looklive-foot">
     <button class="looklive-btn" disabled={!changed} onclick={() => restoreLook(before)}>{t('look.as_it_was')}</button>

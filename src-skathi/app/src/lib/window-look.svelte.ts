@@ -2,8 +2,10 @@
  * The corners and the window buttons as the viewer has them: the state of window-look.ts, and the
  * custom properties the stylesheets read (`--win-r`, `--isl-r`, `--bar-r`).
  */
+import { tick } from 'svelte';
 import { windowCorners } from '$host/window';
 import { appearance } from './appearance.svelte';
+import { BAR_MOVED_EVENT } from './bar-place';
 import { chrome } from './chrome.svelte';
 import { mini } from './window-prefs.svelte';
 import {
@@ -84,6 +86,11 @@ export function initWindowLook() {
     style.setProperty('--win-r', `${c.window}px`);
     style.setProperty('--isl-r', `${c.islands}px`);
     style.setProperty('--bar-r', `${c.bar}px`);
+  });
+  // Other buttons are other islands: the glass is told where they stand (shell/glass-content.ts).
+  $effect(() => {
+    void windowLook.buttons;
+    void tick().then(() => window.dispatchEvent(new Event(BAR_MOVED_EVENT)));
   });
   // The window's own: square in fullscreen, and in the mini player as far round as its small bar
   // (Overrides.svelte: 6px in, 12px of its own) asks for. The classic bar has no islands to be concentric
