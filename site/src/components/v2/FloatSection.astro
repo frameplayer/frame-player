@@ -2,7 +2,7 @@
 /*
   The floating control bar (ROADMAP-v2 V2-33 on the v2 branch).
 
-  One version 2 player whose bar is the compact floating one: a glass panel
+  One version 2 player whose bar is the floating one: a glass panel
   of its own width in the middle of the window (GlassPlayer's
   `width="floating"`, measured in v2.css), which the visitor can drag as the
   app lets the viewer (scripts/v2/float.ts): by its background, held inside
@@ -45,7 +45,7 @@ const NAMES = {
 
     <div class="fl-stage">
       <GlassPlayer
-        id="float-player" title={v2.files.nightWalkers} mode="glass" layout="center" compact lens
+        id="float-player" title={v2.files.nightWalkers} mode="glass" layout="center" lens
         width="floating" barLabel={t.bar} time={['47:12', '1:48:20']} pos={43.6} buf={61} chapters={[]}
       >
         <div class="v2-scope"><div class="gp-pic-in"><Frame name="v2-totality" slot="hero" alt="" /></div></div>
@@ -65,8 +65,9 @@ const NAMES = {
 
 <style is:global>
   /* The window, as wide as the page's other full-width mock. */
-  #float .fl-stage { margin-top: 48px; border-radius: 14px; overflow: hidden; box-shadow: var(--sh-win); }
+  #float .fl-stage { margin-top: 48px; border-radius: var(--win-r); overflow: hidden; box-shadow: var(--sh-win); }
   #float-player .gp-pic img { object-position: 50% 42%; }
+  #float-player .gp-top { font-size: calc(100cqw * 13 / 1280); }
   #float-player .gp-osc { user-select: none; -webkit-user-select: none; }
   /* The eclipse's horizon lies behind the bar's home: a little shade under the controls, as the app's
      glass gives a bright picture, keeps white readable on the orange. */
@@ -85,7 +86,7 @@ const NAMES = {
   /* The guides: the window's middle line, from the title bar down, and the line of the bar's home
      gap across the window. Shown while the bar is held by them. */
   #float .fl-guide { position: absolute; opacity: 0; pointer-events: none; background: rgba(255, 255, 255, 0.75); box-shadow: 0 0 6px rgba(255, 255, 255, 0.45); transition: opacity 0.18s ease; }
-  #float .fl-gx { left: 50%; top: var(--top, 11%); bottom: 0; width: 1px; translate: -0.5px 0; }
+  #float .fl-gx { left: 50%; top: var(--top, 7.2%); bottom: 0; width: 1px; translate: -0.5px 0; }
   #float .fl-gy { left: 0; right: 0; bottom: var(--home, 1.25%); height: 1px; translate: 0 0.5px; }
   #float-player.snap-x .fl-gx, #float-player.snap-y .fl-gy { opacity: 1; }
 
@@ -94,10 +95,10 @@ const NAMES = {
   @media (max-width: 760px) { #float .fl-points { grid-template-columns: 1fr; } }
 
   /* A phone: the window stands taller, so the bar has room to travel up, and it is measured as in a
-     600 px window, where the app's 520 px bar still fits with its margins. */
+     600 px window, where the app's 560 px bar still fits with its margins. */
   @media (max-width: 600px) {
     #float-player { aspect-ratio: 4 / 5; font-size: 3.3cqw; }
-    #float-player .gp-top { height: max(7%, 3.3em); }
+    #float-player .gp-top { font-size: 2.6cqw; }
     #float-player .gp-brand { display: none; }
     #float-player .gp-pic img { object-position: 52% 40%; }
     #float-player .gp-osc { font-size: calc(100cqw * 13 / 600); }

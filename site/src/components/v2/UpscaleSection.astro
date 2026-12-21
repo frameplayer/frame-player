@@ -47,7 +47,7 @@ const onState = m.rtxOn.split(' ')[1]
           <GlassPlayer title={v2.files.nightShore} mode="glass" time={['23:16', '1:04:40']} pos={36} buf={58} chapters={[21, 49, 78]}>
             <div class="gp-pic-in up-pic"><Frame name="v2-array" slot="hero" alt="" /></div>
           </GlassPlayer>
-          {/* Windows' caption buttons, where the window has them. */}
+          {/* The window's buttons on Windows, where the window has them. */}
           <span class="up-caps os-win"><i class="min"></i><i class="max"></i><i class="cls"></i></span>
           {/* RtxBadge.svelte: against the right edge, under the title bar. */}
           <div class="up-badge-at os-win">
@@ -94,19 +94,20 @@ const onState = m.rtxOn.split(' ')[1]
     --k: 0.5;
     /* The title bar's height as GlassPlayer draws it (v2.css, `.gp-top`), for
        the caption buttons and the plate under them, which sit outside it:
-       `--gpf` is the window's type at each width, as v2.css sets it. */
+       `--gpf` is the window's type at each width, as v2.css sets it, and
+       `--px` one of the app's px in it. */
     container-type: inline-size;
     --gpf: clamp(6.5px, 1.2cqw, 14px);
-    --bar: max(11%, calc(3.3 * var(--gpf)));
-    /* The caption buttons keep the app's proportion (with a floor). The menu
+    --px: calc(var(--gpf) / 13);
+    --bar: calc(52 * var(--px));
+    /* The menu
        and the plate are what the section is about, so they are drawn about
        twice the app's proportion — as if the mock were a closer look at a
        smaller window — with floors that still read on a phone. */
-    --kp: max(var(--k), 0.52);
     --kr: clamp(0.84, calc(var(--k) * 2), 1.06);
     --kb: clamp(0.72, calc(var(--k) * 1.8), 1);
     position: relative;
-    border-radius: 14px;
+    border-radius: 24px;
     overflow: hidden;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), var(--sh-win);
     user-select: none;
@@ -117,14 +118,32 @@ const onState = m.rtxOn.split(' ')[1]
   @media (min-width: 901px) { .up-win { --gpf: 12px; } .up-win :global(.gp) { font-size: 12px; } }
   @media (max-width: 640px) { .up-win { --gpf: 2.6cqw; } }
 
-  /* A Windows window: caption buttons, not the traffic lights. */
-  :global(:root[data-os="windows"]) .up-win :global(:is(.gp-lights, .gp-brand)) { display: none; }
-  .up-caps { position: absolute; top: 0; right: 0; height: var(--bar); display: flex; z-index: 3; }
-  .up-caps i { position: relative; width: calc(46px * var(--kp)); display: block; }
+  @media (max-width: 900px) { .up-win { border-radius: clamp(13px, 2.4vw, 24px); } }
+  @media (max-width: 640px) { .up-win { border-radius: 19px; } }
+
+  /* A Windows window: the system's own small corner, the player's name on the
+     left and three round buttons of the same glass on the right (TopBar.svelte,
+     `.winbtns.round`). */
+  :global(:root[data-os="windows"]) .up-win { border-radius: 8px; }
+  :global(:root[data-os="windows"]) .up-win :global(.gp-lights) { display: none; }
+  :global(:root[data-os="windows"]) .up-win :global(.gp-top) { padding-left: calc(10em / 13); }
+  :global(:root[data-os="windows"]) .up-win :global(.gp-brand) { margin-left: 0; flex-direction: row-reverse; }
+  .up-caps { position: absolute; top: calc(10 * var(--px)); right: calc(10 * var(--px)); display: flex; gap: calc(6 * var(--px)); z-index: 3; }
+  .up-caps i {
+    position: relative;
+    display: block;
+    width: calc(32 * var(--px));
+    height: calc(32 * var(--px));
+    border-radius: 50%;
+    background: rgba(22, 24, 32, 0.24);
+    backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
+    -webkit-backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13), inset 1px 1px 0 rgba(255, 255, 255, 0.07);
+  }
   .up-caps i::before, .up-caps i::after { content: ""; position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
-  .up-caps .min::before { width: calc(10px * var(--kp)); height: 0; border-top: 1px solid rgba(255, 255, 255, 0.85); }
-  .up-caps .max::before { width: calc(10px * var(--kp)); height: calc(10px * var(--kp)); border: 1px solid rgba(255, 255, 255, 0.85); border-radius: 1.5px; }
-  .up-caps .cls::before, .up-caps .cls::after { width: calc(13px * var(--kp)); height: 0; border-top: 1px solid rgba(255, 255, 255, 0.85); rotate: 45deg; }
+  .up-caps .min::before { width: calc(10 * var(--px)); height: 0; border-top: 1px solid rgba(255, 255, 255, 0.9); }
+  .up-caps .max::before { box-sizing: border-box; width: calc(10 * var(--px)); height: calc(10 * var(--px)); border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 1.5px; }
+  .up-caps .cls::before, .up-caps .cls::after { width: calc(13 * var(--px)); height: 0; border-top: 1px solid rgba(255, 255, 255, 0.9); rotate: 45deg; }
   .up-caps .cls::after { rotate: -45deg; }
 
   /* The film: soft while the window enlarges it plainly, crisp once the

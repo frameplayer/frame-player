@@ -858,7 +858,7 @@ export const en = {
     float: {
       title: 'Drop the bar anywhere.',
       lede:
-        'Besides the bar across the window, version 2 has a floating one: a compact panel in the middle of the ' +
+        'Besides the bar across the window, version 2 has a floating one: a small panel in the middle of the ' +
         'window that you can drag anywhere over the picture, as in IINA or Infuse.',
       bar: 'Control bar. Drag it, or move it with the arrow keys; Home puts it back.',
       try: 'Try it: drag the bar by its background. A double click puts it back.',
@@ -893,14 +893,23 @@ export const en = {
       lede: 'On first launch a short setup opens right over the player, so you see every choice as you make it. Try it below.',
       sheet: 'Appearance of the player around this panel',
       cap: 'All of it can be changed later in Settings, under Appearance.',
+      points: [
+        '**Tune it over your film.** “{live}” in the settings opens a panel over whatever is playing, and every change ' +
+          'shows at once. Don’t like it? Put it back as it was.',
+        '**Corners that agree.** The islands at the top and the control bar are rounded around one point, and on a Mac ' +
+          'the window with them. One slider moves them all.',
+        '**The title where you want it.** At the top, in the control bar or in both places.',
+      ],
     },
 
     glass: {
       title: 'Glass that knows what’s behind it.',
       lede:
-        'The control bar is frosted glass over the film: it blurs the frame that is really behind it, and changes ' +
-        'as the picture does.',
+        'The control bar and the title are frosted glass over the film: they blur the frame that is really behind ' +
+        'them, and change as the picture does.',
       points: [
+        '**No shade across the top.** The title and the player’s name stand on small islands of glass, and the picture ' +
+          'between them stays as bright as it was shot.',
         '**Only the picture.** The black bars of a wide film never smear into the glass.',
         '**White stays white.** Subtitles under the bar keep their color.',
         '**Buttons stay readable.** A bright spot behind an icon is dimmed just enough.',
@@ -1131,6 +1140,7 @@ export const en = {
         more: 'More',
         general: 'General',
         appearance: 'Appearance',
+        live: 'Adjust over the video',
         playback: 'Playback',
         video: 'Video',
         audio: 'Audio',

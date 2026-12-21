@@ -375,6 +375,9 @@ const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon'
             </GlassPlayer>
           </div>
           <p class="v2-cap">{s.look.cap}</p>
+          <ul class="v2-points v2-points-row">
+            {s.look.points.map((p) => <li><T s={p} p={{ live: s.mock.settings.live }} /></li>)}
+          </ul>
         </div>
       </section>
 
