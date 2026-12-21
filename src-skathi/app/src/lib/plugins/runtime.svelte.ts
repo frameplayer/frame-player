@@ -896,18 +896,18 @@ setCall('requestOrigin', async (plugin, address) => {
   const origin = originOf(String(address ?? '').slice(0, 2000));
   if (!origin || originPattern(origin) === null) throw new Error('requestOrigin: not an http or https address');
   const hostname = new URL(origin).hostname;
-  const home = homeName(hostname);
-  // Not looked up without a press: the answer would tell a plugin which machines the network has.
-  if (home && !plugin.origins.includes(origin) && !pressedLately(plugin.manifest.id)) return false;
+  const newHome = homeName(hostname) && !plugin.origins.includes(origin);
+  // Looked up only when it can be asked about now: the answer tells a plugin which machines the network has.
+  if (newHome && (!pressedLately(plugin.manifest.id) || plugins.ask || installing > 0 || plugins.picking)) return false;
   // A name is asked of this network first: what it leads to here is what the viewer agrees to. An isolate and the
   // gate reach a private address by a name only when that address is granted in digits beside it (grants.ts).
   let addresses: string[];
   try {
     addresses = isDigits(hostname) ? [] : ((await seam.host?.privateAddresses(origin)) ?? []);
   } catch {
-    throw new Error(`requestOrigin: ${hostname} was not found${home ? ' on this network; give the server’s address in digits (192.168.…)' : ''}`);
+    throw new Error(`requestOrigin: ${hostname} was not found${newHome ? ' on this network; give the server’s address in digits (192.168.…)' : ''}`);
   }
-  if (home && !addresses.length) throw new Error(`requestOrigin: ${hostname} leads to no address of this network; give the server’s address in digits (192.168.…)`);
+  if (newHome && !addresses.length) throw new Error(`requestOrigin: ${hostname} leads to no address of this network; give the server’s address in digits (192.168.…)`);
   const allowed = plugin.addresses?.[origin] ?? [];
   const fresh = addresses.filter((a) => !allowed.includes(privateOrigin(origin, a)));
   // What its own requests reach, not what the player loads: a media host is asked about like any other.

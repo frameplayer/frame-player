@@ -1517,6 +1517,24 @@ describe('an address the viewer gives', () => {
     }
     expect(plugins.ask).toBeNull();
     expect(pluginById(ID)?.origins).toEqual([]);
+    // Nor while another question is open: this one could not be put.
+    addressesOf[names[0]] = ['192.168.1.20'];
+    const first = requestOrigin(names[0]);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'origin' });
+    lookups.length = 0;
+    expect(await requestOrigin(names[1])).toBe(false);
+    expect(lookups).toEqual([]);
+    answerPluginAsk(false);
+    expect(await first).toBe(false);
+  });
+
+  it('by a home network’s name granted before is not refused where it leads out of this network', async () => {
+    const NAS = 'http://media-box:8420';
+    disk = [record({ origins: [NAS] })];
+    await refreshPlugins();
+    await manager.ensure(ID);
+    expect(await playerOf(now()).requestOrigin(NAS)).toBe(true);
   });
 
   it.each(['http://nas.example.com:8420', 'http://media-box:8420', 'http://media.local:8420', 'http://media.local.:8420'])('by name (%s) is granted with the addresses of this network it leads to, and asked about again when it leads elsewhere', async (NAS) => {

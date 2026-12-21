@@ -8,8 +8,8 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   that may reach nothing has no `fetch` at all: look at `app.origins` before you call a server of the viewer's, they
   can take the address back in the settings.
 - **A server at home** is reached by its digits (`http://192.168.1.20:8420`) or by a name this computer finds. When
-  the viewer allows a name, they see the addresses of their network it leads to, and it may lead there alone: if it leads
-  to another one later, its requests fail (the log says so) until `requestOrigin` is called again from a press and the
+  the viewer allows a name, they see the addresses of their network it leads to, and of that network it may lead to those
+  alone: if it leads to another one later, its requests fail (the log says so) until `requestOrigin` is called again from a press and the
   viewer agrees to the new address. A name only the home network answers for (`.local`, `.lan`, a bare `nas`) is looked
   up only after a press, and `requestOrigin` throws when it is not found or leads to no address of this network: ask for
   the address in digits then.
