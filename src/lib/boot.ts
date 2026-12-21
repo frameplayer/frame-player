@@ -325,8 +325,9 @@ export async function boot() {
     }),
   );
   // The shutter window's page is up (Windows). Asked once, since it may have
-  // said so before this listens.
-  unlisteners.push(await listen('veil-ready', markShutterReady));
+  // said so before this listens. Nothing below waits on its success: without
+  // the signal the shutter is simply never shown.
+  unlisteners.push(await listen('veil-ready', markShutterReady).catch(() => () => {}));
   void sendVeilColor();
   // A second, independent trigger: opening a file from Finder or Explorer
   // always activates the app, and activation gives the webview focus. If the
