@@ -38,6 +38,8 @@ export interface CrashReport {
 
 const FIELDS = ['v', 'id', 'kind', 'version', 'platform', 'os', 'arch', 'message', 'file', 'line', 'frames', 'images']
 const IMAGE_FIELDS = ['name', 'debugId', 'codeId', 'addr', 'size']
+/** A file of the code: never from a root, and never up out of a folder. */
+const PLACE = /^(?!\.\.?(\/|$))[\w.+-]+(\/(?!\.\.?(\/|$))[\w.+-]+)*$/
 const ADDRESS = /^0x[0-9a-f]{1,16}$/
 
 const matches = (value: unknown, pattern: RegExp): value is string => typeof value === 'string' && pattern.test(value)
@@ -69,7 +71,7 @@ export function readCrash(body: unknown): CrashReport | string {
   if (!matches(b.os, /^\d{1,3}(\.\d{1,6}){0,3}$/)) return 'os'
   if (b.arch !== 'arm64' && b.arch !== 'x86_64') return 'arch'
   if (b.message !== null && !matches(b.message, /^\P{Cc}{0,400}$/u)) return 'message'
-  if (!matches(b.file, /^[\w/.+-]{1,200}$/)) return 'file'
+  if (!matches(b.file, PLACE) || b.file.length > 200) return 'file'
   if (!whole(b.line, 1_000_000)) return 'line'
   if (!Array.isArray(b.frames) || b.frames.length > 100 || !b.frames.every((f) => matches(f, ADDRESS))) return 'frames'
   if (!Array.isArray(b.images) || b.images.length > 100 || !b.images.every(isImage)) return 'images'

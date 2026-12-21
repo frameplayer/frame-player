@@ -945,8 +945,6 @@ impl MpvModule {
 pub fn main() {
     // Velopack's hooks run here, before anything else (velo.rs).
     velo::startup();
-    // What earlier runs left (crash.rs), before anything that may be what ended them.
-    crate::crash::send_waiting();
     // Before anything can spend a descriptor against launchd's 256 (torrent_module.rs `raise_fd_limit`).
     crate::torrent_module::raise_fd_limit();
     crate::share_module::sweep_left();
@@ -975,6 +973,8 @@ pub fn main() {
         std::env::set_var("JSC_useJIT", "false");
         std::env::set_var("JSC_useWebAssembly", "false");
     }
+    // What earlier runs left (crash.rs). After the environment's last change: its request reads it.
+    crate::crash::send_waiting();
     // FPUI_MTL_LOG=1: Metal's allocated size every 2 s; FPUI_MTL_LOG=<ms>: every <ms> ms.
     if let Ok(v) = std::env::var("FPUI_MTL_LOG") {
         let ms = if v == "1" { 2000 } else { v.parse().unwrap_or(0) };

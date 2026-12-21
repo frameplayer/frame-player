@@ -147,6 +147,8 @@ async function crash(request: Request, env: Env): Promise<Response> {
     body: envelope(r),
   }).catch(() => null)
   if (res?.ok) return new Response(null, { status: 204 })
+  // An event Sentry will not take is not one it takes tomorrow: refused, or the player would keep it for good.
+  if (res && [400, 413, 422].includes(res.status)) return new Response('refused', { status: 400 })
   // Over Sentry's own limit, or down: the player keeps the report and sends it another day.
   console.error(`sentry: ${res?.status ?? 'no answer'}`)
   return new Response('not passed on', { status: 503 })

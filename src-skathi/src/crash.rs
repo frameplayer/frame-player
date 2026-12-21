@@ -10,8 +10,9 @@
 //!
 //! **The panic's words are sent only when they are a literal of the code.** A formatted message carries
 //! whatever was put in it, a file's name among them, and by the next start nothing here knows that name
-//! to take it out. A literal is the payload's `&'static str`; anything formatted arrives as a `String`
-//! and is left out ([`literal`]).
+//! to take it out. A literal is a `&'static str` that lies in the player's own file or a library's
+//! ([`literal`]); anything formatted arrives as a `String`, and a string leaked to look static is on the
+//! heap.
 //!
 //! A panic here is not always the end of the player (Skathi and tokio catch them), and is a fault of the
 //! code either way. A crash in native code (mpv, FFmpeg, a GPU driver) does not panic and is not here.
@@ -133,12 +134,12 @@ fn note(info: &PanicHookInfo) {
         }
         seen.push((file.clone(), line));
     }
-    let message = literal(info.payload());
+    let words = info.payload().downcast_ref::<&'static str>().copied();
     let frames = stack();
     let (done, wait) = mpsc::sync_channel::<()>(1);
     let spawned = std::thread::Builder::new().name("fp-crash".into()).spawn(move || {
         WRITING.set(true);
-        let report = report(file, line, message, &frames);
+        let report = report(file, line, words.and_then(literal), &frames);
         if let Err(e) = keep(&folder(), &report) {
             eprintln!("[crash] not written down: {e}");
         }
@@ -149,9 +150,11 @@ fn note(info: &PanicHookInfo) {
     }
 }
 
-/// A panic's words, when they are a literal of the code: a formatted one is a `String`.
-fn literal(payload: &(dyn std::any::Any + Send)) -> Option<String> {
-    let words = payload.downcast_ref::<&'static str>()?;
+/// A panic's words, when they are a literal of the code: those are in the file of the player or of a
+/// library. A formatted message never gets here (it is a `String`), and one leaked to be `'static` is not
+/// in any file.
+fn literal(words: &'static str) -> Option<String> {
+    base_of(words.as_ptr() as usize)?;
     Some(words.chars().map(|c| if c.is_control() { ' ' } else { c }).take(MESSAGE).collect())
 }
 
@@ -168,8 +171,9 @@ fn source(file: &str) -> String {
     } else if file.starts_with('/') || file.contains(':') {
         file.rsplit('/').next().unwrap_or_default()
     } else {
-        file.trim_start_matches("../")
+        &file
     };
+    let short = short.split('/').filter(|part| !matches!(*part, "" | "." | "..")).collect::<Vec<_>>().join("/");
     short.chars().filter(|c| c.is_ascii_alphanumeric() || "/._+-".contains(*c)).take(200).collect()
 }
 
@@ -191,7 +195,7 @@ fn report(file: String, line: u32, message: Option<String>, frames: &[usize]) ->
         if images.iter().any(|(at, i)| (*at..*at + i.size as usize).contains(&ip)) {
             continue;
         }
-        images.extend(image_of(ip));
+        images.extend(base_of(ip).and_then(|base| Some((base, image_of(base)?))));
     }
     Report {
         v: 1,
@@ -209,97 +213,130 @@ fn report(file: String, line: u32, message: Option<String>, frames: &[usize]) ->
     }
 }
 
-/// A library's file name; the player's own is one word whatever its file was renamed to.
-fn image_name(path: &Path) -> String {
-    if std::env::current_exe().is_ok_and(|exe| exe == path) {
+/// The file name of the library loaded at `base`. The player itself is one word, whatever its file was
+/// renamed to: known by its place in memory, since a path can be a link's.
+fn image_name(base: usize, path: &Path) -> String {
+    if base_of(image_name as *const () as usize) == Some(base) {
         return "FramePlayer2".into();
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     name.chars().map(|c| if c.is_ascii_alphanumeric() || "._+-".contains(c) { c } else { '_' }).take(80).collect()
 }
 
-/// The library an address is in: where it is loaded and what its symbols are found by.
+/// `N` bytes of this process's memory, or None where there are none: a library may be unloaded while its
+/// headers are read, and a wild read would end a player the panic had not.
 #[cfg(target_os = "macos")]
-fn image_of(ip: usize) -> Option<(usize, Image)> {
-    use std::os::unix::ffi::OsStrExt;
-    unsafe {
-        let mut at: libc::Dl_info = std::mem::zeroed();
-        if libc::dladdr(ip as *const _, &mut at) == 0 || at.dli_fbase.is_null() || at.dli_fname.is_null() {
-            return None;
-        }
-        let base = at.dli_fbase as usize;
-        // `mach_header_64`: 32 bytes, the magic first and the number of load commands fifth.
-        let header = &*(base as *const [u32; 8]);
-        if header[0] != 0xfeed_facf {
-            return None;
-        }
-        const LC_UUID: u32 = 0x1b;
-        let (mut uuid, mut size) = (None, 0u64);
-        let mut command = base + 32;
-        for _ in 0..header[4] {
-            let c = &*(command as *const libc::load_command);
-            match c.cmd {
-                LC_UUID => uuid = Some(*((command + 8) as *const [u8; 16])),
-                libc::LC_SEGMENT_64 => {
-                    let segment = &*(command as *const libc::segment_command_64);
-                    // The code's segment starts with the header. The others are elsewhere for a library
-                    // of the system's shared cache, so the image is said to be this one.
-                    if segment.segname.starts_with(&[95, 95, 84, 69, 88, 84, 0]) {
-                        size = segment.vmsize;
-                    }
-                }
-                _ => {}
-            }
-            command += c.cmdsize as usize;
-        }
-        let name = std::ffi::CStr::from_ptr(at.dli_fname);
-        let name = image_name(Path::new(std::ffi::OsStr::from_bytes(name.to_bytes())));
-        let debug_id = dashed(&uuid?);
-        Some((base, Image { name, debug_id, code_id: None, addr: format!("0x{base:x}"), size }))
+fn memory<const N: usize>(at: usize) -> Option<[u8; N]> {
+    extern "C" {
+        static mach_task_self_: u32;
+        fn mach_vm_read_overwrite(task: u32, address: u64, size: u64, data: u64, read: *mut u64) -> i32;
     }
+    let (mut bytes, mut read) = ([0u8; N], 0u64);
+    let failed = unsafe { mach_vm_read_overwrite(mach_task_self_, at as u64, N as u64, bytes.as_mut_ptr() as u64, &mut read) } != 0;
+    (!failed && read == N as u64).then_some(bytes)
 }
 
 #[cfg(windows)]
-fn image_of(ip: usize) -> Option<(usize, Image)> {
-    use std::os::windows::ffi::OsStringExt;
+fn memory<const N: usize>(at: usize) -> Option<[u8; N]> {
+    use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let (mut bytes, mut read) = ([0u8; N], 0usize);
+    unsafe { ReadProcessMemory(GetCurrentProcess(), at as *const _, bytes.as_mut_ptr().cast(), N, Some(&mut read)) }.ok()?;
+    (read == N).then_some(bytes)
+}
+
+fn u32_at(at: usize) -> Option<u32> {
+    memory(at).map(u32::from_le_bytes)
+}
+
+#[cfg(target_os = "macos")]
+fn dl_info(at: usize) -> Option<libc::Dl_info> {
+    let mut info: libc::Dl_info = unsafe { std::mem::zeroed() };
+    (unsafe { libc::dladdr(at as *const _, &mut info) } != 0 && !info.dli_fbase.is_null()).then_some(info)
+}
+
+/// Where the library an address is in was loaded; None for an address in none (the heap, compiled script).
+#[cfg(target_os = "macos")]
+fn base_of(at: usize) -> Option<usize> {
+    dl_info(at).map(|info| info.dli_fbase as usize)
+}
+
+/// The library loaded at `base` and what its symbols are found by.
+#[cfg(target_os = "macos")]
+fn image_of(base: usize) -> Option<Image> {
+    use std::os::unix::ffi::OsStrExt;
+    const LC_SEGMENT_64: u32 = 0x19;
+    const LC_UUID: u32 = 0x1b;
+    // `mach_header_64`: 32 bytes, the magic first and the number of load commands fifth.
+    if u32_at(base)? != 0xfeed_facf {
+        return None;
+    }
+    let (mut uuid, mut size) = (None, 0u64);
+    let mut command = base + 32;
+    for _ in 0..u32_at(base + 16)?.min(1000) {
+        match u32_at(command)? {
+            LC_UUID => uuid = Some(memory::<16>(command + 8)?),
+            // The code's segment starts with the header. The others are elsewhere for a library of the
+            // system's shared cache, so the image is said to be this one. Its name, then its size.
+            LC_SEGMENT_64 if memory::<16>(command + 8)?.starts_with(b"__TEXT\0") => {
+                size = u64::from_le_bytes(memory(command + 32)?);
+            }
+            _ => {}
+        }
+        command += u32_at(command + 4)? as usize;
+    }
+    let mut path = Vec::new();
+    let mut at = dl_info(base)?.dli_fname as usize;
+    while let Some([c]) = memory::<1>(at).filter(|c| c[0] != 0 && path.len() < 1024) {
+        path.push(c);
+        at += 1;
+    }
+    let name = image_name(base, Path::new(std::ffi::OsStr::from_bytes(&path)));
+    Some(Image { name, debug_id: dashed(&uuid?), code_id: None, addr: format!("0x{base:x}"), size })
+}
+
+#[cfg(windows)]
+fn base_of(at: usize) -> Option<usize> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::HMODULE;
     use windows::Win32::System::LibraryLoader::{
-        GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
     };
-    unsafe {
-        let mut module = HMODULE::default();
-        let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
-        GetModuleHandleExW(flags, PCWSTR(ip as *const u16), &mut module).ok()?;
-        let mut path = [0u16; 1024];
-        let len = GetModuleFileNameW(Some(module), &mut path) as usize;
-        let name = image_name(Path::new(&std::ffi::OsString::from_wide(&path[..len])));
-        let base = module.0 as usize;
-        // The loaded image's own headers (PE32+).
-        let u32_at = |rva: usize| ((base + rva) as *const u32).read_unaligned();
-        let nt = u32_at(0x3c) as usize;
-        if u32_at(nt) != 0x4550 {
-            return None;
-        }
-        let (stamp, size) = (u32_at(nt + 8), u32_at(nt + 24 + 56));
-        // The debug directory is the seventh.
-        let (dir, bytes) = (u32_at(nt + 24 + 112 + 48) as usize, u32_at(nt + 24 + 112 + 52) as usize);
-        const CODEVIEW: u32 = 2;
-        const RSDS: u32 = 0x5344_5352;
-        let record = (0..bytes / 28)
-            .filter(|_| dir != 0)
-            .map(|i| dir + i * 28)
-            .find(|d| u32_at(d + 12) == CODEVIEW)
-            .map(|d| u32_at(d + 20) as usize)
-            .filter(|r| *r != 0 && u32_at(*r) == RSDS)?;
-        let mut guid = ((base + record + 4) as *const [u8; 16]).read_unaligned();
-        guid[..4].reverse();
-        guid[4..6].reverse();
-        guid[6..8].reverse();
-        let debug_id = format!("{}-{:x}", dashed(&guid), u32_at(record + 20));
-        let code_id = Some(format!("{stamp:08x}{size:x}"));
-        Some((base, Image { name, debug_id, code_id, addr: format!("0x{base:x}"), size: size.into() }))
+    let mut module = HMODULE::default();
+    let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+    unsafe { GetModuleHandleExW(flags, PCWSTR(at as *const u16), &mut module) }.ok()?;
+    Some(module.0 as usize)
+}
+
+/// The loaded image's own headers (PE32+).
+#[cfg(windows)]
+fn image_of(base: usize) -> Option<Image> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::Foundation::HMODULE;
+    use windows::Win32::System::LibraryLoader::GetModuleFileNameW;
+    const CODEVIEW: u32 = 2;
+    const RSDS: u32 = 0x5344_5352;
+    let nt = base + u32_at(base + 0x3c)? as usize;
+    if u32_at(nt)? != 0x4550 {
+        return None;
     }
+    let (stamp, size) = (u32_at(nt + 8)?, u32_at(nt + 24 + 56)?);
+    // The debug directory is the seventh.
+    let (dir, bytes) = (u32_at(nt + 24 + 112 + 48)? as usize, u32_at(nt + 24 + 112 + 52)? as usize);
+    let entry = (0..(bytes / 28).min(32)).filter(|_| dir != 0).map(|i| base + dir + i * 28).find(|e| u32_at(e + 12) == Some(CODEVIEW))?;
+    let record = base + u32_at(entry + 20)? as usize;
+    if u32_at(record)? != RSDS {
+        return None;
+    }
+    let mut guid = memory::<16>(record + 4)?;
+    guid[..4].reverse();
+    guid[4..6].reverse();
+    guid[6..8].reverse();
+    let debug_id = format!("{}-{:x}", dashed(&guid), u32_at(record + 20)?);
+    let mut path = [0u16; 1024];
+    let len = unsafe { GetModuleFileNameW(Some(HMODULE(base as *mut _)), &mut path) } as usize;
+    let name = image_name(base, Path::new(&std::ffi::OsString::from_wide(&path[..len])));
+    Some(Image { name, debug_id, code_id: Some(format!("{stamp:08x}{size:x}")), addr: format!("0x{base:x}"), size: size.into() })
 }
 
 fn dashed(id: &[u8; 16]) -> String {
@@ -325,13 +362,25 @@ fn os_version() -> String {
 }
 
 fn keep(folder: &Path, report: &Report) -> std::io::Result<()> {
-    if folder.join(OFF).exists() || waiting(folder).len() >= WAITING {
+    let off = folder.join(OFF);
+    if off.exists() {
         return Ok(());
     }
+    // The oldest makes room: what broke now says more than what nobody would take.
+    let mut kept = waiting(folder);
+    kept.sort_by_cached_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
+    for old in kept.iter().skip(WAITING - 1) {
+        let _ = std::fs::remove_file(old);
+    }
     std::fs::create_dir_all(folder)?;
-    let part = folder.join(format!("{}.part", report.id));
+    let (part, file) = (folder.join(format!("{}.part", report.id)), folder.join(format!("{}.json", report.id)));
     std::fs::write(&part, serde_json::to_vec(report)?)?;
-    std::fs::rename(&part, folder.join(format!("{}.json", report.id)))
+    std::fs::rename(&part, &file)?;
+    // Turned off meanwhile, by this player or another window's: its sweep may have been before the file.
+    if off.exists() {
+        std::fs::remove_file(&file)?;
+    }
+    Ok(())
 }
 
 fn waiting(folder: &Path) -> Vec<PathBuf> {
@@ -354,29 +403,45 @@ pub fn enable(on: bool) -> bool {
 }
 
 fn switch(folder: &Path, on: bool) -> std::io::Result<()> {
+    let off = folder.join(OFF);
     if on {
-        return match std::fs::remove_file(folder.join(OFF)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        };
+        if off.exists() {
+            // Whatever is here was written while it was off, and is not sent because it is on again.
+            sweep(folder)?;
+            std::fs::remove_file(off)?;
+        }
+        return Ok(());
     }
     std::fs::create_dir_all(folder)?;
-    std::fs::write(folder.join(OFF), "")?;
-    for path in waiting(folder) {
-        std::fs::remove_file(path)?;
+    std::fs::write(off, "")?;
+    sweep(folder)
+}
+
+/// Every report, the half-written ones too; one that does not go does not keep the others.
+fn sweep(folder: &Path) -> std::io::Result<()> {
+    let mut result = Ok(());
+    for path in std::fs::read_dir(folder)?.flatten().map(|e| e.path()).filter(|p| !p.ends_with(OFF)) {
+        match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => result = Err(e),
+            _ => {}
+        }
     }
-    Ok(())
+    result
 }
 
 // ---- Sending
 
 /// What waits from earlier runs, sent on a thread of its own, once a start and without the page: a
-/// player that panics as it starts has to be able to say so.
+/// player that panics as it starts has to be able to say so. After the start's last change of the
+/// environment, which a request reads.
 pub fn send_waiting() {
     if !reports() || crate::guest::is_guest() {
         return;
     }
     let folder = folder();
+    if folder.join(OFF).exists() {
+        return;
+    }
     // Listed before anything of this run can be written.
     let files = waiting(&folder);
     if !files.is_empty() {
@@ -396,9 +461,11 @@ pub fn send_waiting() {
 enum Sent {
     /// Taken, or refused for good: the file goes.
     Done,
-    /// Not reached, too many today, or a fault of the intake's: the next start tries again. A report that
-    /// did arrive is the same one the second time, by its id.
+    /// Too many today, or a fault of the intake's: the next start tries again. A report that did arrive is
+    /// the same one the second time, by its id.
     Later,
+    /// Nobody answered: nor will they for the others.
+    NoAnswer,
 }
 
 async fn send_all(folder: &Path, files: Vec<PathBuf>, roads: &[String]) {
@@ -410,23 +477,24 @@ async fn send_all(folder: &Path, files: Vec<PathBuf>, roads: &[String]) {
         .build();
     let Ok(client) = client else { return };
     for path in files {
+        let Ok(bytes) = std::fs::read(&path) else { continue };
         // A file that is not a report (damaged, or of a version that wrote another shape) is not one later.
-        let report = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Report>(&b).ok());
-        let sent = match report {
-            Some(report) => send(&client, roads, &report, || !folder.join(OFF).exists()).await,
-            None => Sent::Done,
+        let sent = match serde_json::from_slice::<Report>(&bytes) {
+            Ok(report) => send(&client, roads, &report, || !folder.join(OFF).exists()).await,
+            Err(_) => Sent::Done,
         };
-        if sent == Sent::Later {
-            return;
+        match sent {
+            Sent::Done => drop(std::fs::remove_file(&path)),
+            Sent::Later => {}
+            Sent::NoAnswer => return,
         }
-        let _ = std::fs::remove_file(&path);
     }
 }
 
 async fn send(client: &reqwest::Client, roads: &[String], report: &Report, allowed: impl Fn() -> bool) -> Sent {
     for url in roads {
         if !allowed() {
-            return Sent::Later;
+            return Sent::NoAnswer;
         }
         if let Ok(res) = client.post(url).json(report).send().await {
             let status = res.status();
@@ -437,7 +505,7 @@ async fn send(client: &reqwest::Client, roads: &[String], report: &Report, allow
         }
     }
     eprintln!("[crash] no answer, sent at the next start");
-    Sent::Later
+    Sent::NoAnswer
 }
 
 #[cfg(test)]
@@ -465,11 +533,30 @@ mod tests {
     #[test]
     fn only_a_literals_words_are_kept() {
         let film = "MARKER.mkv";
-        let said = |f: Box<dyn FnOnce() + Send + std::panic::UnwindSafe>| literal(&*std::panic::catch_unwind(f).unwrap_err());
+        let said = |f: Box<dyn FnOnce() + Send + std::panic::UnwindSafe>| {
+            std::panic::catch_unwind(f).unwrap_err().downcast_ref::<&'static str>().copied().and_then(literal)
+        };
         assert_eq!(said(Box::new(|| panic!("no head"))).as_deref(), Some("no head"));
         assert_eq!(said(Box::new(move || panic!("cannot open {film}"))), None);
         assert_eq!(said(Box::new(move || std::panic::panic_any(film.to_string()))), None);
         assert_eq!(said(Box::new(move || assert_eq!(film.parse::<u8>().unwrap(), 0))), None);
+        // Static by its type and on the heap.
+        let leaked: &'static str = Box::leak(film.to_string().into_boxed_str());
+        assert_eq!(said(Box::new(move || std::panic::panic_any(leaked))), None);
+    }
+
+    #[test]
+    fn memory_that_is_not_there_is_not_read() {
+        assert_eq!(memory::<4>(8), None);
+        assert_eq!((base_of(8), image_of(0x1000).is_none()), (None, true));
+        assert_eq!(memory(b"abcd".as_ptr() as usize), Some(*b"abcd"));
+    }
+
+    #[test]
+    fn a_renamed_player_is_not_named() {
+        let own = base_of(image_name as *const () as usize).unwrap();
+        assert_eq!(image_name(own, Path::new("/tmp/Anna.mkv")), "FramePlayer2");
+        assert_eq!(image_name(own + 1, Path::new("/tmp/libz.1.dylib")), "libz.1.dylib");
     }
 
     #[test]
@@ -483,6 +570,7 @@ mod tests {
             ("/Users/anna/player/vendor/librqbit/src/lib.rs", "librqbit/src/lib.rs"),
             ("/Users/anna/player/other.rs", "other.rs"),
             (r"D:\player\other.rs", "other.rs"),
+            ("../share/src/../src/lib.rs", "share/src/src/lib.rs"),
         ] {
             assert_eq!(source(file), short);
         }
@@ -513,7 +601,11 @@ mod tests {
         switch(&dir, false).unwrap();
         keep(&dir, &report).unwrap();
         assert!(waiting(&dir).is_empty());
+        // Written past the switch by another window, and half-written: not sent because it is on again.
+        std::fs::write(dir.join("late.json"), "{}").unwrap();
+        std::fs::write(dir.join("half.part"), "{").unwrap();
         switch(&dir, true).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         switch(&dir, true).unwrap();
         keep(&dir, &report).unwrap();
         assert_eq!(waiting(&dir).len(), 1);

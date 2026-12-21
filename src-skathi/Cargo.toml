@@ -167,7 +167,8 @@ features = [
     "Win32_System_Console",
     "Win32_System_DataExchange",
     "Win32_System_JobObjects",
-    # crash.rs: the library an address is in.
+    # crash.rs: the library an address is in, and its headers.
+    "Win32_System_Diagnostics_Debug",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Ole",
