@@ -10,9 +10,10 @@
  *
  *   - **Exactly one seek in flight**, never a timer. A fixed interval builds a
  *     queue that keeps playing out after the gesture stops.
- *   - **The mode is probed once per file**, not chosen per jump: whether an
- *     exact seek is expensive is a property of the file, and switching modes
- *     mid-gesture is visible as a jerk.
+ *   - **The mode belongs to the file**, not to the jump: whether an exact seek
+ *     is expensive is measured to the frame's arrival (`SeekCost`), never to
+ *     the command's return. A drag that runs fast through the film shows
+ *     keyframes on any file (`DragPace`) and exact frames again as it calms.
  *   - **While a gesture owns the position, `time-pos` must not write `value`** —
  *     and that block has to outlive pointer-up (`settling`) until the final
  *     seek lands, or the knob springs back and then forward again.
@@ -41,7 +42,8 @@ import { frameStepBeforeSeek } from './frame-step.svelte';
 import { forgetPendingChapter, gateChapterSeeks } from './player/chapters';
 import { t } from './i18n.svelte';
 import { osdSeq, showOsd } from './osd.svelte';
-import { player, soundOnly, waitPlaybackSettled } from './player.svelte';
+import { isNetworkSource, player, soundOnly, waitPlaybackSettled } from './player.svelte';
+import { DragPace, PROBE_LIMIT_MS, SeekCost } from './seek-cost';
 import { publishState, wire } from './sync/wire.svelte';
 import { requestThumb, thumbs } from './thumbs.svelte';
 import { began, noteSeek, whereNow } from './undo-log';
@@ -157,44 +159,32 @@ function seekFrac(e: PointerEvent): number {
 
 // ---- Seek mode selection (shared by the seekbar and the wheel scrub) -----
 // Whether an exact seek is expensive is a property of the FILE (codec, GOP
-// length, resolution), not of the jump distance. Measured over mpv IPC,
-// 30 steps of 2 s:
+// length, resolution), not of the jump distance. mpv 0.42, hardware decoding,
+// from the command to the frame:
 //
-//   HEVC 4K 25fps, GOP 2 s   exact 25 ms    keyframe 25 ms  ← no difference
-//   h264 4K 60fps, GOP 2 s   exact 36 ms    keyframe 37 ms  ← none here either
-//   VP9  4K 60fps, GOP 5 s   exact 1219 ms  keyframe 50 ms  ← 24x
+//   h264 1080p, GOP 3 s     exact 145 ms    keyframe  37 ms
+//   HEVC 2160p, GOP 3 s     exact 103 ms    keyframe  34 ms
+//   HEVC 2160p, GOP 12 s    exact 1.4 s     keyframe  60 ms  (up to 2.7 s)
 //
-// On a normal file keyframe mode buys nothing, while SWITCHING modes between
-// the previews and the final seek is plainly visible as a jerk: the preview
-// sits on a keyframe, the final frame on the exact position. So the mode is
-// chosen once per file: a fast file gets exact seeks everywhere (no jerks), a
-// slow one gets keyframes for previews and exactness only where a frame is
-// actually being asked for. IINA works the same way
-// (useExactSeekForCurrentFile, 50 ms threshold).
-const SLOW_SEEK_MS = 250;
-/// The file is deemed "slow" for exact seeks. Reset when the file changes.
-let fileSlowSeek = false;
-let fileSeekProbed = false;
+// On an ordinary file an exact seek is quick enough for everything, and
+// keyframes are only for a drag that runs too fast for exact frames to keep up
+// (`DragPace`): there the picture is of a place the pointer has already left
+// either way. On a slow one the previews are keyframes and exactness is only
+// where a frame is actually being asked for.
+const cost = new SeekCost();
+const pace = new DragPace();
 
 export function resetSeekProbe() {
-  fileSlowSeek = false;
-  fileSeekProbed = false;
+  cost.reset();
 }
 
-/// Seek with measurement: the first exact seek on a file also measures
-/// whether it is affordable here. Returns the completion promise — the
-/// follow-up actions (unpausing, unfreezing the knob) hang off it.
-/// Record what an exact seek cost on this file. The first measurement sets
-/// the verdict; after that it only tightens — one fast seek (a cache hit)
-/// must not undo a proven expense.
-function noteSeekCost(startedAt: number) {
-  const slow = performance.now() - startedAt > SLOW_SEEK_MS;
-  if (!fileSeekProbed) {
-    fileSeekProbed = true;
-    fileSlowSeek = slow;
-  } else if (slow) {
-    fileSlowSeek = true;
-  }
+/// Watch an exact seek mpv has just taken, to `target`: how long until its frame is there. Local files
+/// only: over a network the wait is the network's, and keyframes wait for it just as long. Nor at the
+/// very end, where mpv may have no frame to land on.
+function watchSeekCost(id: number, startedAt: number, target: number) {
+  if (cost.slow || soundOnly(player) || isNetworkSource(player.filePath)) return;
+  if (target > player.duration - 1) return;
+  void waitPlaybackSettled(PROBE_LIMIT_MS).then(() => cost.landed(id, performance.now() - startedAt));
 }
 
 export function issueSeek(pos: number, exact: boolean): Promise<unknown> {
@@ -212,17 +202,24 @@ export function issueSeek(pos: number, exact: boolean): Promise<unknown> {
 
 function sendSeek(pos: number, exact: boolean): Promise<unknown> {
   const startedAt = performance.now();
-  return command('seek', [pos, exact ? 'absolute+exact' : 'absolute+keyframes'])
-    .catch(() => {})
-    .finally(() => {
-      if (exact) noteSeekCost(startedAt);
-    });
+  const id = cost.sent();
+  return command('seek', [pos, exact ? 'absolute+exact' : 'absolute+keyframes']).then(
+    () => {
+      if (exact) watchSeekCost(id, startedAt, pos);
+    },
+    () => {},
+  );
 }
 
 /// Whether an exact seek is appropriate right now. On a fast file, always; on
 /// a slow one only for "show me this frame", never for a preview mid-gesture.
 export function wantExact(isPreview: boolean): boolean {
-  return !fileSlowSeek || !isPreview;
+  return !cost.slow || !isPreview;
+}
+
+/// A preview of the seekbar's drag: as above, and a keyframe while the drag runs through the film.
+function wantExactDrag(): boolean {
+  return wantExact(true) && !pace.fast;
 }
 
 /// The room has handed control to its host and this viewer is not it. Refused at
@@ -258,6 +255,8 @@ export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   seekMoved = false;
   dragShownAt = null;
   dragShownExact = false;
+  pace.reset();
+  dragResting = false;
   const frac = seekFrac(e);
   const prefs = precisePrefs[place];
   seek.preciseOn = prefs.on;
@@ -323,10 +322,14 @@ function beginDragPause() {
 // the acceptance let it, a 1.5 s drag sent 96 commands that held the page for
 // 550 ms in all (up to 54 ms at once), a frame of the knob in twenty took 31 ms
 // or more, and mpv finished one seek of the 18 it began (KNOWN-ISSUES 66). A
-// seek that never lands frees the pump after `DRAG_LAND_MS`.
+// seek that never lands frees the pump after `DRAG_LAND_MS`; an exact one is
+// given as long as it is watched for, or the next seek would hide its answer.
 const DRAG_LAND_MS = 250;
+const landWithin = (exact: boolean) => (exact ? PROBE_LIMIT_MS : DRAG_LAND_MS);
 let dragInFlight = false;
 let dragPending = false;
+/// The cursor rests: what is asked for next is the exact frame, a preview still in flight or not.
+let dragResting = false;
 /// Where the preview in flight goes.
 let dragSentTo: number | null = null;
 /// Where the displayed frame actually sits, and how exact it is.
@@ -351,24 +354,26 @@ function pumpDragSeek(exact: boolean) {
   }
   dragInFlight = true;
   dragSentTo = target;
-  void issueSeek(target, exact).then(() => waitPlaybackSettled(DRAG_LAND_MS)).finally(() => {
+  void issueSeek(target, exact).then(() => waitPlaybackSettled(landWithin(exact))).finally(() => {
     dragShownAt = target;
     dragShownExact = exact;
     dragInFlight = false;
     const again = dragPending;
     dragPending = false;
-    if (again && seek.dragging) pumpDragSeek(wantExact(true));
+    if (again && seek.dragging) pumpDragSeek(dragResting || wantExactDrag());
   });
 }
 
 /// The cursor stopped — show the EXACT frame of the position it rests on.
 /// While the cursor moves, a "slow" file cannot afford this (seconds per
-/// seek), but stopping is precisely "I am aiming here": this is the frame the
+/// seek) and a fast drag outruns it, but stopping is precisely "I am aiming here": this is the frame the
 /// user is studying and expects to see after releasing. It also removes the
 /// jump on release — there will be nothing left to settle.
 function scheduleDragSettle() {
   clearTimeout(dragSettleTimer);
+  dragResting = false;
   dragSettleTimer = setTimeout(() => {
+    dragResting = true;
     if (seek.dragging) pumpDragSeek(true);
   }, 120);
 }
@@ -381,9 +386,10 @@ export function onSeekMove(e: PointerEvent) {
   if (!seekMoved) beginDragPause();
   seekMoved = true;
   seek.value = dragFrac(e) * player.duration;
+  pace.move(seek.value, performance.now());
   // The popup follows the playhead, not the pointer, and shows no frame: the picture is the frame.
   onSeekHover(e, seek.value);
-  pumpDragSeek(wantExact(true));
+  pumpDragSeek(wantExactDrag());
   scheduleDragSettle();
 }
 
@@ -658,17 +664,18 @@ function seekRelativeNow(delta: number, exact: boolean) {
   // — only the popup, which reported the promise rather than the landing,
   // hid it. Now it follows the same probe as the seekbar and the scrub: exact
   // where that is free, keyframes where it is not.
-  const wantsExact = exact || !fileSlowSeek;
+  const wantsExact = exact || !cost.slow;
   const startedAt = performance.now();
+  const id = cost.sent();
+  const target = player.timePos + delta;
   forgetPendingChapter();
   const seek = command('seek', [delta, wantsExact ? 'relative+exact' : 'relative+keyframes'])
-    .catch(() => {})
-    .finally(() => {
-      // Arrows are often the first seek on a file, so they carry the probe
-      // too — otherwise a slow file is never diagnosed until the seekbar is
-      // touched.
-      if (wantsExact) noteSeekCost(startedAt);
-    });
+    // Arrows are often the first seek on a file, so they are watched too —
+    // otherwise a slow file is never diagnosed until the seekbar is touched.
+    .then(() => {
+      if (wantsExact) watchSeekCost(id, startedAt, target);
+    })
+    .catch(() => {});
   showSeekOsd(player.timePos + delta);
   // A keyframe seek does not land where the optimistic popup promised — fix
   // it up with the actual position once mpv reports it. If the popup changed
@@ -840,8 +847,9 @@ function pumpScrubSeek() {
   // While the gesture runs these are previews (keyframes on a slow file); the
   // last seek after it ends must be exact, since that is the frame that stays.
   // In flight until the frame is there, as the seekbar's drag (`DRAG_LAND_MS`).
-  void issueSeek(scrubTarget, wantExact(seek.scrubbing))
-    .then(() => waitPlaybackSettled(DRAG_LAND_MS))
+  const exact = wantExact(seek.scrubbing);
+  void issueSeek(scrubTarget, exact)
+    .then(() => waitPlaybackSettled(landWithin(exact)))
     .then(() => (soundOnly(player) && seek.scrubbing ? soundBit() : undefined))
     .finally(() => {
       scrubInFlight = false;

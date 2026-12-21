@@ -26,6 +26,7 @@ on:
     paths: &paths
       - 'src-skathi/src/**'
       - 'src-skathi/share/**'
+      - 'src-skathi/scrub/**'
       - 'src-skathi/build.rs'
       - 'src-skathi/Cargo.*'
       - 'src-skathi/.cargo/**'
@@ -220,4 +221,13 @@ jobs:
               -c:v mpeg4 -g 50 "$clip"
             export FP_TEST_VIDEO="$clip"
           fi
+          cargo test --locked
+
+      # The scrub engine's prototype (docs/ROADMAP-v2.md, V2-42): a crate of its own, not in the player yet.
+      - name: The scrub engine
+        working-directory: src-skathi/scrub
+        run: |
+          set -euo pipefail
+          export DYLD_FALLBACK_LIBRARY_PATH="$PWD/../lib"
+          cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked

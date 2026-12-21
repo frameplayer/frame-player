@@ -723,3 +723,16 @@ on `main` was read for it, **not checked** where it was not. Version 2's tests f
 **Version 2 only.** The picture conversion (`f2596fdb`, `8c2ce49f`, `484e9a62`, `45cd3b9e`, `9b71e87a`, `2252ad2c`, `d4440e36`, `c0626bc7`, `3dc58543`), the host layer's job numbers (`88db4ec7`), a first load overtaken by a track pick (`704c86c1`, which answers the host's `superseded`), the AirPlay picker's clock (`6088a8cd`; version 1 already uses `Instant`), tests only (`ea61b429`, `855e1338`, `747a6e12`), the changeset (`c76fd0e6`). The one-transport rule written down with the follow-ups (`aba68e94`) holds for version 1's shared server as well, and is a description, not a fix.
 
 **Check before porting.** Version 2's tests carried over, against version 1's fake receivers where it has them; then a session per transport on a real television, including a disconnect while a slow television is still starting.
+
+## 24. Seeking: what a file costs is timed to the wrong moment
+
+**What.** `noteSeekCost` in `seek.svelte.ts` stops its clock when `command('seek', …)` resolves, which is when mpv accepts
+the seek, not when the frame is there. So no file is ever found slow, and a drag over a file with rare keyframes asks for
+exact frames that do not come in time. Version 2's answer is `seek-cost.ts` (ROADMAP-v2 V2-41): the seek is timed to
+`playback-restart`, and a fast drag shows keyframes on any file.
+
+**Evidence.** Measured with mpv 0.42 and in version 2 (the table in V2-41). Version 1: the same lines (**from source**); its
+pump also frees itself on the command's return, so the numbers there will differ (**not checked**).
+
+**Check before porting.** `kdrag` is version 2's driver; version 1 needs a drag by hand over a file with a keyframe every 10 s
+or more. Arrows on such a file become keyframe jumps, as its rule has always said.
