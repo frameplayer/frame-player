@@ -1015,7 +1015,7 @@ export function endScrub() {
   // what the room is being told about.
   if (scrubTarget !== null && scrubFile === player.filePath) {
     // A held key goes on from its own first step: one entry.
-    noteSeek(began.scrub, scrubTarget, keyHeld ? 'step' : 'scrub');
+    noteSeek(began.scrub, scrubTarget, keyHeld ? 'step' : 'scrub', true);
     shareSeek(scrubTarget);
   }
   // The frame blink from architecture.md came from MIXING modes (keyframe

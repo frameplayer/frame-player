@@ -243,7 +243,8 @@ export const playback = new Playback();
  * Where no position is given — a pause, a speed change — the *extrapolated* one
  * is used rather than the mirror, for the same reason the reconciler reads it:
  * `time-pos` is an event, so the mirror is tens of milliseconds behind, and
- * publishing it tells the room the film is further back than it is.
+ * publishing it tells the room the film is further back than it is. With a seek still on its way it
+ * is the seek's place: a pause that ends a held key would send the room back to where the hold began.
  */
 function share(next: { paused?: boolean; position?: number; speed?: number }) {
   // Not while this viewer watches something else: it would move the room's
@@ -251,7 +252,7 @@ function share(next: { paused?: boolean; position?: number; speed?: number }) {
   if (!wire.shared) return;
   publishState(
     next.paused ?? playback.paused,
-    clampPosition(next.position ?? (cast.remote ? playback.position : positionNow())),
+    clampPosition(next.position ?? (cast.remote ? playback.position : (whereNow()?.pos ?? positionNow()))),
     // The room's speed, never mpv's: while this player is catching up with
     // the room its `speed` is the *bent* one, and a pause or a seek pressed in
     // that window used to publish it as what the room runs at. Every peer then

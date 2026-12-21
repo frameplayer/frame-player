@@ -9,7 +9,10 @@ const stepping = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
 vi.mock('./frame-step.svelte', async (orig) => ({ ...(await orig<typeof import('./frame-step.svelte')>()), frameStepBeforeSeek: () => stepping.gate }));
 vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
-  command: vi.fn(async (name: string, args: unknown[] = []) => void sent.push(`${name} ${args.join(' ')}`)),
+  command: vi.fn(async (name: string, args: unknown[] = []) => {
+    sent.push(`${name} ${args.join(' ')}`);
+    if (name === 'cycle' && args[0] === 'pause') props.pause = !props.pause;
+  }),
   getProperty: vi.fn(async (name: string) => props[name] ?? null),
   setProperty: vi.fn(async (name: string, value: unknown) => void (props[name] = value)),
 }));
@@ -278,10 +281,9 @@ describe('a seek key under the engine', () => {
     sent.length = 0;
     togglePause();
     expect(player.paused).toBe(false);
-    expect(props.pause).toBe(false);
     await vi.advanceTimersByTimeAsync(5000);
     expect(sent.filter((s) => s.includes('pause'))).toEqual(['cycle pause']);
-    expect(props.pause).toBe(false);
+    expect(props.pause).toBe(true);
   });
 
   it('the bar clicked during a hold: undo goes back to where the hold had come', async () => {

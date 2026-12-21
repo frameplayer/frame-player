@@ -45,8 +45,10 @@ struct State {
     wish: u64,
     /// The picture the wish is for, once the window says.
     aim: Option<i64>,
-    /// The last picture given out, or what is on the screen without one (`from`).
+    /// The last picture given out.
     shown: Option<i64>,
+    /// Until there is one, what is on the screen or on its way there from somebody else (`from`).
+    from: Option<i64>,
     /// Nothing is given out on the way: a step of a key, whose way is not to be seen (`step`).
     only: bool,
     /// Then the newest picture at or before the place, which may turn out to be the one.
@@ -86,7 +88,7 @@ impl Sink for Shared {
         s.missed |= exact && picture.is_none();
         let nearer = match (s.want, s.shown) {
             (Some(_), shown) if s.only => exact && shown != Some(pts),
-            (Some(_), None) => true,
+            (Some(want), None) => exact || s.from.is_none_or(|from| pts.abs_diff(want) < from.abs_diff(want)),
             // The aim is the picture on screen at `want`, and the one after it may be nearer in time.
             (Some(want), Some(shown)) => shown != pts && s.aim != Some(shown) && (exact || pts.abs_diff(want) < shown.abs_diff(want)),
             (None, _) => false,
@@ -148,10 +150,7 @@ impl Engine {
     /// its place. Without this the first picture is the keyframe before the place, wherever that is.
     pub fn from(&self, seconds: f64) {
         let pts = (self.to_pts)(seconds);
-        let mut s = self.shared.lock();
-        if s.shown.is_none() {
-            s.shown = Some(pts);
-        }
+        self.shared.lock().from = Some(pts);
     }
 
     fn want(&self, seconds: f64, only: bool) {
@@ -176,6 +175,7 @@ impl Engine {
         s.want = None;
         s.aim = None;
         s.shown = None;
+        s.from = None;
         s.kept = None;
         s.wish += 1;
     }

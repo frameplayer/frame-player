@@ -81,7 +81,8 @@ export function whereNow(): Origin | null {
     // "at the target": a keyframe seek lands up to a group of frames away from it.
     // An exact step does land at its target, and of two quick ones mpv lands the first while the second waits.
     const played = ((now - heading.at) / 1000) * Math.max(1, player.speed);
-    const arrived = heading.exact
+    // In an A–B loop playback leaves the place behind by itself.
+    const arrived = heading.exact && player.loopA === null && player.loopB === null
       ? now - heading.landedAt > EARLIER_MS || (pos > heading.to - 0.3 && pos < heading.to + played + 0.5)
       : now - heading.landedAt > REPORT_MS || Math.abs(pos - heading.to) < Math.abs(pos - heading.was);
     if (heading.id !== id || arrived || now - heading.at > HEADING_MS) heading = null;
