@@ -126,7 +126,11 @@ export interface OptionalCalls {
   screenEdges(): { left: boolean; right: boolean } | null;
   /** The window moved, its size kept, past the screen's edge too (`setBounds` keeps it inside on Windows). CSS px. */
   windowPlace(x: number, y: number): void;
-  /** Windows: what the window is now, for what the system does with it by itself (windows/morph.rs `set_role`). */
+  /** macOS: the mini player follows the pointer until the button is let go (mini_drag.m); false for the system's own drag. */
+  miniDrag(): boolean;
+  /** Where the pointer is on the screens, in the system's own units, whichever window it is over; or null. */
+  pointerPlace(): { x: number; y: number } | null;
+  /** What the window is now, for what the system does with it by itself (windows/morph.rs `set_role`, mini_drag.m). */
   windowRole(role: 'window' | 'mini' | 'tab'): void;
   /** A way of `miniMorph` runs. */
   miniMorphBusy(): boolean;
@@ -153,7 +157,7 @@ export interface OptionalCalls {
   ownWindow(what: 'front' | 'raise'): boolean;
   /**
    * macOS: the cursor hidden until the mouse moves, where the pointer rests over the player's key window;
-   * whether it was. `cursor: none` hides nothing there (the engine draws it as the arrow).
+   * whether it was. Beside `cursor: none`, which AppKit may undo.
    */
   cursorRest(): boolean;
   /** macOS: what the scroll event being handled came from (scroll_phase.rs), null before the first one. */

@@ -241,7 +241,9 @@ export const mainWindow = {
    */
   startDragging: () =>
     call('window.startDragging', () => {
-      if (!(globalThis as Record<string, unknown>).__fpDragDry) appWindow.startDragging();
+      if ((globalThis as Record<string, unknown>).__fpDragDry) return;
+      // The mini player is moved by the host on a Mac: past the screen's edge the system's drag would tile it.
+      if (!hostCall(() => optional.miniDrag?.() ?? false, false)) appWindow.startDragging();
     }),
   /**
    * The system's sizing loop from the page's 5 px strips inside the edge. macOS draws no strips (AppKit
@@ -361,9 +363,9 @@ export function windowPlayerKeys(what: 'begin' | 'end'): boolean {
 }
 
 /**
- * The page's idle rule has hidden the cursor (`chrome.cursorHidden`). On macOS `cursor: none` does not: Skathi
- * draws `none` as the arrow there, and only a key press hid the cursor, through the engine's own "hidden until
- * the mouse moves". So the host does the same here, and only where the pointer rests over the player's key
+ * The page's idle rule has hidden the cursor (`chrome.cursorHidden`). On macOS AppKit may put the arrow back over
+ * `cursor: none` with no move of the mouse (its cursor-rectangle passes), so the host hides it as a key press does,
+ * "hidden until the mouse moves", and only where the pointer rests over the player's key
  * window with nothing of ours or another application's above it (fullscreen.m `fpui_cursor_rest`). The next
  * mouse move brings the cursor back, as the setting wants. False where it did not hide it, or the host lacks
  * the call (Windows, where `cursor: none` is enough).
@@ -421,8 +423,9 @@ export function windowPlace(position: PhysicalPosition): void {
 }
 
 /**
- * Windows: what the window is now. The mini player is not arranged by a drag to a screen's edge (half the screen), and
- * its tab past the edge may be narrower than the system lets a window with its menu be. Nothing on a Mac.
+ * What the window is now. The mini player is not arranged by a drag to a screen's edge (half the screen) on either
+ * system. Its tab past the edge may be narrower than Windows lets a window with its menu be, and has no edges to
+ * resize by on a Mac.
  */
 export function windowRole(role: 'window' | 'mini' | 'tab'): void {
   count('window.role');

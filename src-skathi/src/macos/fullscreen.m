@@ -942,10 +942,10 @@ int fpui_own_window(int what) {
 }
 
 // ---- The cursor at rest (`fpui_cursor_rest`).
-// The page hides the cursor when the bars go idle with `cursor: none`, and on a Mac that hides nothing: Skathi
-// maps `none` to gpui's `CursorStyle::Hidden`, which gpui_macos draws as the arrow (`native_cursor`). Only a key
-// press hid it, through gpui's own `[NSCursor setHiddenUntilMouseMoves:YES]`. So the page calls this when its
-// rule says the cursor goes, and this does what the key press does: hidden until the mouse moves, which is the
+// The page hides the cursor when the bars go idle with `cursor: none`, which Skathi drew as the arrow on a Mac until
+// 0.13 and as an empty cursor since; AppKit's cursor-rectangle passes may still put the arrow back with no move of the
+// mouse. So the page also calls this when its rule says the cursor goes, and this does what a key press does through
+// gpui (`[NSCursor setHiddenUntilMouseMoves:YES]`): hidden until the mouse moves, which is the
 // way back the setting wants. Only where the viewer is looking at our picture: the application active, the
 // window the player is in now (the main window or the mini player's panel) key and on screen, and the pointer
 // over it with no other window above it there (a menu's or the settings' window, another application's).

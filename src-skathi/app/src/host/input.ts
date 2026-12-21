@@ -7,6 +7,15 @@ export function primaryButtonDown(): Promise<boolean> {
   return call('input.primaryButtonDown', () => mpv.primaryButtonDown());
 }
 
+/**
+ * Where the pointer is on the screens, in the system's own units: for telling a move of the pointer from a window that
+ * moved under it. Null where the host does not say.
+ */
+export function pointerPlace(): { x: number; y: number } | null {
+  count('input.pointerPlace');
+  return hostCall(() => optional.pointerPlace?.() ?? null, null);
+}
+
 /** The system's double-click interval, ms. */
 export function doubleClickTime(): Promise<number> {
   return call('input.doubleClickTime', () => mpv.doubleClickTime());
