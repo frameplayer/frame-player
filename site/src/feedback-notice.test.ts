@@ -28,6 +28,7 @@ test('the words are cut whole and lose what hides or reorders text', () => {
   assert.equal([...long].filter((c) => c === '😀').length, 1000)
   assert.ok(long.includes('😀…') && long.length < 4096)
   assert.ok(noticeText({ ...NOTICE, message: 'a\u202eb\u200bc\u0007\r\n\n\n\nd' }).includes('\nabc\n\nd\n'))
+  assert.ok(noticeText({ ...NOTICE, message: 'a\u2028b\u2029c' }).includes('\na\nb\nc\n'))
 })
 
 /** A database that counts, a bucket that keeps, and Telegram as `telegram` answers. */
@@ -80,7 +81,7 @@ test('the sender has an id whatever Telegram does, and a flood is told of once',
   for (const telegram of [async () => new Response('', { status: 500 }), async () => Promise.reject(new Error('down'))]) {
     assert.equal((await submit({ telegram })).status, 201)
   }
-  assert.deepEqual(await submit({ token: '' }), { status: 201, calls: [] })
+  for (const token of ['', 'off']) assert.deepEqual(await submit({ token }), { status: 201, calls: [] })
   assert.match((await submit({ sent: 49 })).calls[0].body.text, /last notice today/)
   assert.deepEqual(await submit({ sent: 50 }), { status: 201, calls: [] })
 })

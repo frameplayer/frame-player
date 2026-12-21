@@ -47,7 +47,7 @@ interface Env {
       options?: { httpMetadata?: { contentType?: string }; onlyIf?: { etagDoesNotMatch: string } },
     ): Promise<unknown | null>
   }
-  /** The bot and the owner's chat with it (secrets, set by site.yml). Unset, nobody is told. */
+  /** The bot and the owner's chat with it (secrets, set by site.yml). Unset or `off`, nobody is told. */
   TELEGRAM_BOT_TOKEN?: string
   TELEGRAM_CHAT_ID?: string
 }
@@ -194,7 +194,7 @@ async function count(env: Env, key: { day: string; hash: string }): Promise<numb
 
 /** Tells the owner. The report is stored and its sender answered by now, so nothing here fails either. */
 async function tell(env: Env, day: string, notice: Notice): Promise<void> {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID || env.TELEGRAM_BOT_TOKEN === 'off') return
   try {
     // A key of its own among the addresses' hashes, gone with the day as they are.
     const n = await count(env, { day, hash: 'telegram' })
@@ -232,12 +232,14 @@ async function submit(request: Request, env: Env, ctx: Context): Promise<Respons
   // takes the row back out, so an id the sender is given always names both.
   const received = new Date().toISOString()
   const bytes = (v: string | null) => (v ? new TextEncoder().encode(v).byteLength : 0)
+  // Once: a report may be 16 MB of text.
+  const reportBytes = bytes(s.report)
   for (let attempt = 0; attempt < 3; attempt++) {
     const id = newId()
     const rows = [
       env.DB.prepare(
         "INSERT INTO reports (id, kind, version, os, received, message_bytes, report_bytes, has_email, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
-      ).bind(id, s.kind, s.version, s.os, received, bytes(s.message), bytes(s.report), s.email ? 1 : 0),
+      ).bind(id, s.kind, s.version, s.os, received, bytes(s.message), reportBytes, s.email ? 1 : 0),
     ]
     if (s.email) rows.push(env.DB.prepare('INSERT INTO emails (id, email) VALUES (?, ?)').bind(id, s.email))
     try {
@@ -267,7 +269,7 @@ async function submit(request: Request, env: Env, ctx: Context): Promise<Respons
           // Tried again, then left `pending`.
         }
       }
-      ctx.waitUntil(tell(env, now.day, { id, kind: s.kind, version: s.version, os: s.os, message: s.message, hasEmail: s.email !== null, reportBytes: bytes(s.report) }))
+      ctx.waitUntil(tell(env, now.day, { id, kind: s.kind, version: s.version, os: s.os, message: s.message, hasEmail: s.email !== null, reportBytes }))
       return Response.json({ id }, { status: 201 })
     }
     await env.DB.batch([

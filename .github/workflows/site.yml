@@ -162,11 +162,12 @@ jobs:
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "::warning::no TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID: nobody is told of a report"
-            exit 0
+            # Written over what the worker holds, or it would go on telling the chat it had before.
+            export TELEGRAM_BOT_TOKEN=off TELEGRAM_CHAT_ID=off
           fi
-          for name in TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
-            printf '%s' "${!name}" | bun run wrangler secret put "$name" -c feedback/wrangler.jsonc
-          done
+          # Both in one change: a new bot is never left with the old chat.
+          jq -n '{TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: env.TELEGRAM_CHAT_ID}' |
+            bun run wrangler secret bulk -c feedback/wrangler.jsonc
 
       # And the v2 player's daily activity report (activity/), in the same order.
       - name: Migrate the activity database

@@ -27,7 +27,7 @@ const MAX_WORDS = 1000
 /** Line breaks stay, three in a row become two; every other control, format or unassigned character goes. */
 function plain(text: string): string {
   return text
-    .replace(/\r\n?/g, '\n')
+    .replace(/\r\n?|[\u2028\u2029]/g, '\n')
     .replace(/(?!\n)\p{C}/gu, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
