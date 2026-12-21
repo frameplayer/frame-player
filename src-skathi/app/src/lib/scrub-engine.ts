@@ -15,6 +15,8 @@ export class ScrubEngine {
   #shows = false;
   /** When the host last had to do with the film, and so has it open. */
   #used = -Infinity;
+  /** When the host was asked, or said no. */
+  #asked = -Infinity;
   /** Where the gesture begins, until its first picture is asked for. */
   #from: number | null = null;
 
@@ -24,6 +26,7 @@ export class ScrubEngine {
     if (film !== this.#film) this.#has = false;
     this.#film = film;
     if (!film) return Promise.resolve(false);
+    this.#asked = performance.now();
     return scrubOpen(film).then(
       (ok) => {
         if (this.#film !== film) return false;
@@ -38,6 +41,11 @@ export class ScrubEngine {
   /** The film is open: a picture asked for now comes, with nothing to wait for first. */
   ready(film: string): boolean {
     return this.#has && film === this.#film && performance.now() - this.#used < OPEN_MS;
+  }
+
+  /** Asked for this film a moment ago, and the answer is no or still to come: a key's repeats are not to ask again. */
+  unanswered(film: string): boolean {
+    return !this.#has && film === this.#film && performance.now() - this.#asked < OPEN_MS;
   }
 
   /** Shows the picture at `pos`: false when the engine has no such film, and mpv is to be sent there. */

@@ -149,7 +149,7 @@ impl Engine {
     pub fn from(&self, seconds: f64) {
         let pts = (self.to_pts)(seconds);
         let mut s = self.shared.lock();
-        if s.want.is_none() && s.shown.is_none() {
+        if s.shown.is_none() {
             s.shown = Some(pts);
         }
     }

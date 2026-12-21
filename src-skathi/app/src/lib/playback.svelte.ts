@@ -87,7 +87,7 @@ import {
 } from './player.svelte';
 import { neighbour, type PlaylistEntry, playEntry } from './playlist.svelte';
 import { isPluginRef } from './plugins/sources';
-import { relativeLanding, seek, holdSeek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
+import { endKeyScrub, holdSeek, relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
 import { sourceId } from './source';
 import { stepBy, togglePlayback } from './step-engine.svelte';
 import { headFor, noteSeek, whereNow } from './undo-log';
@@ -269,6 +269,8 @@ function clampPosition(pos: number): number {
 
 export function togglePause() {
   if (refusedByRoom()) return;
+  // The pause of a held seek key is not the viewer's: they are pausing a film that plays.
+  endKeyScrub();
   const paused = !playback.paused;
   if (cast.remote) castTogglePause();
   else void togglePlayback();
@@ -284,13 +286,14 @@ export function seekBy(delta: number, precise = false, held = false) {
   if (held && !cast.remote && holdSeek(delta)) return;
   const origin = whereNow();
   const landing = origin && !cast.remote ? relativeLanding(origin.pos, delta) : null;
+  let exact = false;
   if (cast.remote) castSeekBy(delta);
-  else seekRelative(delta, precise);
-  if (origin) noteSeek(origin, landing ?? origin.pos + delta, 'step');
+  else exact = seekRelative(delta, precise);
+  if (origin) noteSeek(origin, landing ?? origin.pos + delta, 'step', exact);
   // The intended landing rather than the observed one: a coarse arrow may land
   // on a keyframe up to a GOP away, and telling the room about *that* would
   // make everyone else's position depend on this machine's codec.
-  share({ position: playback.position + delta });
+  share({ position: landing ?? playback.position + delta });
 }
 
 /// A jump to a fraction of the file: the digit keys, Home and End. Local

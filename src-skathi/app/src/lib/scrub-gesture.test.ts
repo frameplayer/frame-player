@@ -5,6 +5,8 @@ const sent: string[] = [];
 const props: Record<string, unknown> = {};
 const host = vi.hoisted(() => ({ scrubOpen: vi.fn(async () => true), scrubGo: vi.fn(), scrubEnd: vi.fn() }));
 vi.mock('$host/scrub', () => host);
+const stepping = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
+vi.mock('./frame-step.svelte', async (orig) => ({ ...(await orig<typeof import('./frame-step.svelte')>()), frameStepBeforeSeek: () => stepping.gate }));
 vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
   command: vi.fn(async (name: string, args: unknown[] = []) => void sent.push(`${name} ${args.join(' ')}`)),
@@ -22,15 +24,18 @@ vi.mock('$host/settings-window', () => ({
   windowToFront: () => false,
 }));
 
-import { seekBy, seekFraction } from './playback.svelte';
+import { seekBy, seekFraction, togglePause } from './playback.svelte';
 import { player } from './player.svelte';
-import { endKeyScrub, endScrub, onSeekCancel, onSeekDown, onSeekMove, resetSeekProbe, scrubBy, seek } from './seek.svelte';
+import { sourceId } from './source';
+import { noteSeekLanded, undoStack } from './undo-log';
+import { endKeyScrub, endScrub, onSeekCancel, onSeekDown, onSeekMove, onSeekUp, resetSeekProbe, scrubBy, seek } from './seek.svelte';
 
 const bar = {
   matches: () => false,
   querySelector: () => null,
   style: { setProperty: () => {} },
   setPointerCapture: () => {},
+  releasePointerCapture: () => {},
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 10, right: 100, bottom: 10 }),
 };
 const at = (x: number) => ({ clientX: x, clientY: 5, pointerId: 1, button: 0, currentTarget: bar }) as unknown as PointerEvent;
@@ -189,7 +194,7 @@ describe('a seek key under the engine', () => {
   });
 
   it('without the engine each repeat is a seek of its own', async () => {
-    host.scrubOpen.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    host.scrubOpen.mockResolvedValueOnce(false);
     seekBy(5);
     await vi.advanceTimersByTimeAsync(0);
     seekBy(5, false, true);
@@ -226,5 +231,73 @@ describe('a seek key under the engine', () => {
     expect(steps()).toEqual([[500, false]]);
     expect(host.scrubEnd.mock.calls).toEqual([[true]]);
     expect(seeks()).toEqual(['seek 500 absolute+exact']);
+  });
+
+  it('pressed as frame stepping ends: one step from where it was, though undo has it as done already', async () => {
+    stepping.gate = Promise.resolve();
+    Object.assign(player, { loopA: 98, loopB: 104 });
+    seekBy(5);
+    await vi.advanceTimersByTimeAsync(0);
+    stepping.gate = null;
+    Object.assign(player, { loopA: null, loopB: null });
+    expect(seeks()).toEqual(['seek 99 absolute+exact']);
+  });
+
+  it('pressed a third time as mpv lands the first', async () => {
+    await answered();
+    seekBy(5);
+    await vi.advanceTimersByTimeAsync(150);
+    seekBy(5);
+    player.timePos = 105;
+    noteSeekLanded();
+    await vi.advanceTimersByTimeAsync(200);
+    seekBy(5);
+    expect(seeks().at(-1)).toBe('seek 115 absolute+exact');
+  });
+
+  it('held again before mpv is where the last hold ended: on from the presses between', async () => {
+    await answered();
+    seekBy(5, false, true);
+    seekBy(5, false, true);
+    endKeyScrub();
+    seekBy(-5);
+    seekBy(-5, false, true);
+    expect(steps().at(-1)).toEqual([100, false]);
+    endKeyScrub();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks().at(-1)).toBe('seek 100 absolute+exact');
+    expect(props.pause).toBe(false);
+  });
+
+  it('a pause pressed during a hold is a pause', async () => {
+    await answered();
+    seekBy(5, false, true);
+    await vi.advanceTimersByTimeAsync(0);
+    // mpv's own word for the pause of the gesture.
+    player.paused = true;
+    sent.length = 0;
+    togglePause();
+    expect(player.paused).toBe(false);
+    expect(props.pause).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent.filter((s) => s.includes('pause'))).toEqual(['cycle pause']);
+    expect(props.pause).toBe(false);
+  });
+
+  it('the bar clicked during a hold: undo goes back to where the hold had come', async () => {
+    await answered();
+    seekBy(50, false, true);
+    onSeekDown(at(80));
+    onSeekUp(at(80));
+    expect(undoStack.find('undo', sourceId(player.filePath!))).toMatchObject({ from: 150, to: 800 });
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+
+  it('a film the engine has refused is not asked for again by each repeat', async () => {
+    host.scrubOpen.mockResolvedValueOnce(false);
+    seekBy(5);
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 5; i++) seekBy(5, false, true);
+    expect(host.scrubOpen).toHaveBeenCalledTimes(1);
   });
 });
