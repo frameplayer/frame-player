@@ -33,6 +33,7 @@ import { untrack } from 'svelte';
 import { coverArt } from '$host/files';
 import { command, getProperty } from '$host/mpv';
 
+import { coverEdge, type CoverEdge } from './cover-edge';
 import { curtain, liftCurtain } from './curtain.svelte';
 import { playback } from './playback.svelte';
 import { lyricLine } from './music';
@@ -53,6 +54,8 @@ class AudioScreen {
   on = $state(false);
   /// An object URL of the cover, or null for none (yet).
   cover = $state<string | null>(null);
+  /// The border the cover brings with it, or null for none (cover-edge.ts).
+  coverEdge = $state.raw<CoverEdge | null>(null);
   /// The cover's blur as it was baked (`Blurred.svelte`, RGBA), or null for none: the ground's colours, for the
   /// host to draw where the page is not (bridge.svelte.ts).
   wash = $state.raw<Uint8ClampedArray | null>(null);
@@ -104,8 +107,16 @@ async function readCover(path: string) {
     ? null
     : await coverArt({ path }).catch(() => null);
   if (player.filePath !== path) return;
+  const cover = bytes && bytes.byteLength > 0 ? URL.createObjectURL(new Blob([bytes])) : null;
+  // Before the cover is shown, so that it does not move once it is.
+  const edge = cover ? await coverEdge(cover) : null;
+  if (player.filePath !== path || !audioScreen.on) {
+    if (cover) URL.revokeObjectURL(cover);
+    return;
+  }
   const old = audioScreen.cover;
-  audioScreen.cover = bytes && bytes.byteLength > 0 ? URL.createObjectURL(new Blob([bytes])) : null;
+  audioScreen.cover = cover;
+  audioScreen.coverEdge = edge;
   // The last cover's colours are not this one's; Root's ground hands over the new ones as it bakes them.
   audioScreen.wash = null;
   coverFor = path;
@@ -161,6 +172,7 @@ export function initAudioScreen() {
     if (coverFor !== null && audioScreen.cover) URL.revokeObjectURL(audioScreen.cover);
     coverFor = null;
     audioScreen.cover = null;
+    audioScreen.coverEdge = null;
     audioScreen.wash = null;
     audioScreen.tags = { artist: null, album: null, year: null };
   });
