@@ -343,8 +343,11 @@
     min-height: min(var(--held), calc(var(--win-h) - 52px - 24px));
   }
 
+  /* `visibility` saves the drawing, `opacity` hides what it leaves: Skathi draws positioned boxes (a setting's
+     row, a scroll fade) after the flow and does not ask their hidden ancestor, but keeps them in its opacity. */
   .settings.resizing-away {
     visibility: hidden;
+    opacity: 0;
   }
 
   .settings.turn-a {
