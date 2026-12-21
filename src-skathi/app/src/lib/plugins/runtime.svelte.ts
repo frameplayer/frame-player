@@ -862,8 +862,10 @@ const toldGranted = new Map<string, string>();
 const isDigits = (hostname: string): boolean => hostname.startsWith('[') || /^[0-9.]+$/.test(hostname);
 
 /**
- * A name that only a home's own router or the system answers for (`.local` is multicast DNS, which neither
- * Skathi's resolver nor the gate's asks): it would be found by one program and not by the other.
+ * A name that only a home's own network answers for: a bare one (the router, a search domain), `.local`
+ * (multicast DNS). The isolate's `fetch`, the gate and `privateAddresses` all ask the system's resolver, so it is
+ * granted as a full name is, but only while it leads to an address of this network: what a search domain or a
+ * provider's catch-all DNS answers for it is not the viewer's server.
  */
 function homeName(hostname: string): boolean {
   // `media.local.` is the same name.
@@ -894,15 +896,18 @@ setCall('requestOrigin', async (plugin, address) => {
   const origin = originOf(String(address ?? '').slice(0, 2000));
   if (!origin || originPattern(origin) === null) throw new Error('requestOrigin: not an http or https address');
   const hostname = new URL(origin).hostname;
-  if (homeName(hostname)) throw new Error('requestOrigin: a name only the home network answers for (.local, .lan, a bare name) is not found by every part of the player; give the server’s address in digits (192.168.…) or a name of a DNS server');
+  const home = homeName(hostname);
+  // Not looked up without a press: the answer would tell a plugin which machines the network has.
+  if (home && !plugin.origins.includes(origin) && !pressedLately(plugin.manifest.id)) return false;
   // A name is asked of this network first: what it leads to here is what the viewer agrees to. An isolate and the
   // gate reach a private address by a name only when that address is granted in digits beside it (grants.ts).
   let addresses: string[];
   try {
     addresses = isDigits(hostname) ? [] : ((await seam.host?.privateAddresses(origin)) ?? []);
   } catch {
-    throw new Error(`requestOrigin: ${hostname} was not found`);
+    throw new Error(`requestOrigin: ${hostname} was not found${home ? ' on this network; give the server’s address in digits (192.168.…)' : ''}`);
   }
+  if (home && !addresses.length) throw new Error(`requestOrigin: ${hostname} leads to no address of this network; give the server’s address in digits (192.168.…)`);
   const allowed = plugin.addresses?.[origin] ?? [];
   const fresh = addresses.filter((a) => !allowed.includes(privateOrigin(origin, a)));
   // What its own requests reach, not what the player loads: a media host is asked about like any other.
