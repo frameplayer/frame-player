@@ -552,6 +552,9 @@ export function commentFor({ entry, was, problems, notes }) {
   if (!shaped(entry) || (was && !shaped(was))) return lines.join('\n');
   lines.push('', `**Category:** ${code(entry.category)}  **Licence:** ${code(entry.license)}  **Maintainers:** ${list(entry.maintainers)}`);
   lines.push('', `**What the source is, as the author says:** ${code(entry.content)}`);
+  if (entry.contents && typeof entry.contents === 'object') {
+    for (const [lang, words] of Object.entries(entry.contents)) lines.push(`- in ${code(lang)}: ${code(words)}`);
+  }
   if (entry.icon !== undefined || entry.accent !== undefined) {
     const changed = (key) => (was && was[key] !== entry[key] ? ' (changed)' : '');
     const look = [];

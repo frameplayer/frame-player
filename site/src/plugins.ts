@@ -36,6 +36,7 @@ const ENTRY = z
     summary: chars(0, 160),
     category: z.enum(CATEGORIES),
     content: chars(0, 400),
+    contents: z.record(z.string(), chars(1, 400)).optional(),
     repository: z.string().regex(/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/),
     license: z.string(),
     maintainers: z.array(z.string()).min(1),
@@ -160,6 +161,8 @@ const said = (lang: Locale, words: Record<string, string> | undefined, english: 
 export const nameOf = (p: Entry, lang: Locale): Said => said(lang, p.names, p.name)
 /** What it does, in a line or two: its package's words in the reader's language, the entry's summary otherwise. */
 export const aboutOf = (p: Entry, lang: Locale): Said => said(lang, p.description, p.summary)
+/** What it shows and why the viewer may watch it: in the reader's language where the entry has it. */
+export const contentOf = (p: Entry, lang: Locale): Said => said(lang, p.contents, p.content)
 /** Who wrote it: as its package says, the repository's owner when it does not. */
 export const authorOf = (p: Entry): string => p.author ?? new URL(p.repository).pathname.split('/')[1]!
 

@@ -3,7 +3,7 @@
   language: `/plugins.md`, `/ru/plugins.md`, `/plugins/<id>.md` and so on.
 */
 import { fill, linkFor, strings, type Locale } from './i18n/index.ts'
-import { COMPLAINTS, KIT, LISTING, LIST_ISSUE, UNOFFICIAL, aboutOf, authorOf, consentOf, installLink, listedPlugins, nameOf, type Plugin } from './plugins.ts'
+import { COMPLAINTS, KIT, LISTING, LIST_ISSUE, UNOFFICIAL, aboutOf, authorOf, consentOf, contentOf, installLink, listedPlugins, nameOf, type Plugin } from './plugins.ts'
 
 const reply = (blocks: string[]): Response =>
   new Response(`${blocks.join('\n\n').replaceAll(' ', ' ')}\n`, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } })
@@ -88,7 +88,7 @@ export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Respons
     ...(plugin.shots.length > 0
       ? [`## ${s.one.shots.title}`, plugin.shots.map((shot) => `![${(shot.alt[lang] ?? shot.alt.en!).replace(/[\\[\]()<>*_`~!&#|]/g, '\\$&')}](${new URL(`/plugins/screenshots/${p.id}/${shot.name}-${shot.width}.webp`, site).href})`).join('\n\n')]
       : []),
-    ...(p.content ? [`## ${s.one.plays}`, p.content] : []),
+    ...(p.content ? [`## ${s.one.plays}`, contentOf(p, lang).text] : []),
     `## ${s.one.may}`,
     ...(may.length > 0 ? may : [s.one.mayNothing]),
     `${s.one.note} ${s.one.off}`,

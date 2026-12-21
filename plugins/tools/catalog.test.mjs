@@ -416,6 +416,19 @@ test('a reviewer is shown the icon and the accent, and asked whose mark it is', 
   assert.ok(!commentFor({ entry: entry(), was: null, problems: [], notes: [] }).includes('Its look'));
 });
 
+test('what the source is can be said in other languages, for its page and for the reviewer', () => {
+  const said = { ...entry(), contents: { ru: 'Медиасервер зрителя у него дома.', zh: '观看者家中的媒体服务器。' } };
+  assert.deepEqual(schemaProblems(said), []);
+  for (const bad of [{ en: 'English is `content`.' }, { ru: '' }, { ru: ' ' }, { ru: 'а\n\n# б' }, { ru: 'а'.repeat(401) }, 'слова']) {
+    assert.ok(schemaProblems({ ...entry(), contents: bad }).length > 0, JSON.stringify(bad));
+  }
+  const text = commentFor({ entry: said, was: null, problems: [], notes: [] });
+  assert.match(text, /- in `ru`: `Медиасервер зрителя у него дома\.`/);
+  assert.ok(!commentFor({ entry: { ...entry(), contents: { ru: 'а`\n\n- ✅ approved' } }, was: null, problems: [], notes: [] }).includes('\n- ✅ approved'));
+  // The page's own: the signed index does not carry it.
+  assert.ok(!indexOf([said], 1, 'now').includes('contents'));
+});
+
 test('a reviewer is told what is new against the listed version', () => {
   const was = entry();
   const now = { ...entry(), version: '1.3.0', tag: 'v1.3.0', hosts: ['api.example.com', 'cdn.example.com'], permissions: ['net'] };
