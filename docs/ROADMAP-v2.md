@@ -2140,8 +2140,8 @@ setup again.
 
 Three items asked for by the owner on 2026-12-07, one design: what goes wrong (V2-24), how the player is used
 (V2-25), and what viewers say (V2-26). Each is a new path by which something leaves this machine, so each is another
-privacy enforcement point (`docs/rules/sources-and-privacy.md` counts nine), each is stated in the welcome screen's
-step 5 (V2-9) before anything is sent, and each is switched in Settings. Built: V2-26's sending and its
+privacy enforcement point (`docs/rules/sources-and-privacy.md` counts nine), each is stated in Settings beside its
+switch, in the release notes and in the site's FAQ (the welcome screen's step 5, V2-9, is not built). Built: V2-26's sending and its
 intake, V2-25's daily activity report, and V2-24's panics.
 
 What they share:

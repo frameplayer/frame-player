@@ -171,9 +171,11 @@ jobs:
           command: deploy -c activity/wrangler.jsonc
 
       # Where that worker hands a crash report on to (activity/crash.ts): Sentry's write key, which
-      # is in no player. Without it the worker takes no crash and the players keep theirs.
+      # is in no player. Without it the worker takes no crash and the players keep theirs, so the
+      # site is not held back by it.
       - name: The activity worker's Sentry address
         if: github.event_name != 'pull_request'
+        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

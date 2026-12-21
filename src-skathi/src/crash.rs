@@ -467,6 +467,10 @@ pub fn send_waiting() {
     }
     let folder = folder();
     if folder.join(OFF).exists() {
+        // What the switch could not remove, or was stopped before it did.
+        if let Err(e) = sweep(&folder) {
+            eprintln!("[crash] reports left with the switch off: {e}");
+        }
         return;
     }
     // Listed before anything of this run can be written.

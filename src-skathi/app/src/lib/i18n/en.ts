@@ -526,7 +526,7 @@ export const en = {
   'set.activity_last': 'Last sent: {report}',
   'set.activity_none': 'Nothing has been sent yet.',
   'set.crash': 'Send crash reports',
-  'set.crash_hint': 'When something in the player breaks, the next start tells frameplayer.app where in its code: the version, the system and the addresses that led there. No file names, no log, nothing you watch, and no identifier of yours. Off means nothing is written or sent.',
+  'set.crash_hint': 'When something in the player breaks, the next start tells frameplayer.app where in its code: the version, the system and the addresses that led there. No names of your files, no log, nothing you watch, and no identifier of yours. Off means nothing is written or sent.',
   'ann.more': 'Learn more',
   'ann.not_now': 'Not now',
   'ann.close': 'Close',

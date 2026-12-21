@@ -478,7 +478,7 @@ export const zh = {
   'set.activity_last': '上次发送：{report}',
   'set.activity_none': '尚未发送任何内容。',
   'set.crash': '发送崩溃报告',
-  'set.crash_hint': '播放器出错后，下次启动时会向 frameplayer.app 报告出错的代码位置：播放器版本、操作系统，以及通向该处的地址。不含文件名、日志、观看内容，也不含你的标识符。关闭后不会记录或发送任何内容。',
+  'set.crash_hint': '播放器出错后，下次启动时会向 frameplayer.app 报告出错的代码位置：播放器版本、操作系统，以及通向该处的地址。不含你的文件名、日志、观看内容，也不含你的标识符。关闭后不会记录或发送任何内容。',
   'ann.more': '了解详情',
   'ann.not_now': '暂不',
   'ann.close': '关闭',
