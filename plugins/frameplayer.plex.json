@@ -14,13 +14,13 @@
     "risenxxx"
   ],
   "listing": 448,
-  "tag": "v0.1.0",
-  "commit": "0bdbf07e0e4b09dd7868c19b2cf2df24973ceb6a",
-  "package": "https://github.com/frameplayer/frameplayer-plugin-plex/releases/download/v0.1.0/frameplayer.plex-0.1.0.fpplugin",
-  "version": "0.1.0",
+  "tag": "v0.2.0",
+  "commit": "e97dbab23f0789801d0238c16b851167ee7e0126",
+  "package": "https://github.com/frameplayer/frameplayer-plugin-plex/releases/download/v0.2.0/frameplayer.plex-0.2.0.fpplugin",
+  "version": "0.2.0",
   "api": 1,
-  "size": 492689,
-  "hash": "sha256:5fb60382b4e9e4a6b28946debde695bcfe65a90d08923fb8915df5d1c477abc1",
+  "size": 497605,
+  "hash": "sha256:3c9ed3ba9d707e43fd807c7e4d66403d99b5adc52aaff75506b108c59112bacf",
   "hosts": [
     "plex.tv"
   ],
@@ -34,7 +34,7 @@
     "browser",
     "toast"
   ],
-  "kit": "38968ac0e623da02abbc5a23bc67083779fa4703",
+  "kit": "2541d9661d115fb9d0ab2aa5a9ca94d7918f7ed8",
   "name": "Frame Player for Plex",
   "description": {
     "en": "Browse and play your own Plex Media Server, with what you watch kept in step. Unofficial: not made, endorsed or supported by Plex.",
