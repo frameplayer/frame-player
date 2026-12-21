@@ -17,10 +17,10 @@
   "tag": "v0.4.0",
   "commit": "348581555c6913db6efb0848565543a30f1a7c1a",
   "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.4.0/frameplayer.jellyfin-0.4.0.fpplugin",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "api": 1,
-  "size": 508999,
-  "hash": "sha256:29d986a0eed2b0e59cdcf3a9ea5af0369cf96bbd810b308619536744fbdf593e",
+  "size": 518207,
+  "hash": "sha256:545d32782817615d81f96184aa3654a39e0dfc41c82b168b6a30c549cc6a47b7",
   "hosts": [],
   "userHosts": true,
   "permissions": [
@@ -31,7 +31,7 @@
     "playback",
     "toast"
   ],
-  "kit": "713e0891a6c16666d3010818e358dac25854ed91",
+  "kit": "2541d9661d115fb9d0ab2aa5a9ca94d7918f7ed8",
   "name": "Jellyfin",
   "description": {
     "en": "Browse and play your own Jellyfin server, with what you watch kept in step. Not affiliated with the Jellyfin project.",
