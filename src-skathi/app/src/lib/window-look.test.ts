@@ -13,10 +13,14 @@ describe('the corners', () => {
   });
 
   it('one set apart leaves the others where they were', () => {
-    const r = withCorner(withAll(ROUNDING, 22), 'bar', 30);
-    expect(corners(r)).toEqual({ window: 22, islands: 12, bar: 30 });
+    const r = withCorner(withAll(ROUNDING, 22), 'bar', 23);
+    expect(corners(r)).toEqual({ window: 22, islands: 12, bar: 23 });
     expect(corners({ ...r, own: null })).toEqual({ window: 22, islands: 12, bar: 12 });
     expect(corners(withCorner(ROUNDING, 'islands', 40)).islands).toBe(16);
+  });
+
+  it('a bar saved rounder than its limit comes back at the limit', () => {
+    expect(corners(parseRounding('{"all":26,"own":{"bar":32}}')).bar).toBe(24);
   });
 
   it('round-trips, and broken text is the default', () => {
