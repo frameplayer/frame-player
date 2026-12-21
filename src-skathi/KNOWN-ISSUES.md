@@ -4243,9 +4243,9 @@ never answers), and the page gives up after 60 s with `no_answer` (`host/catalog
 log, on both sides (`[feedback]`, `[report] send:`), with the kind and the size and never the words, the address or
 the reference. The button says "Try again" after a failure.
 
-**Upstream** (not filed): the latching — a wheel gesture over nested scroll boxes should stay on the box it started
-over until the gesture ends (macOS gives the phases; with none, a pause), and the inner box should take over only for
-a gesture that starts over it. The slow scroll — a scroll of an ancestor costs per frame as much as the text node it
+**Upstream.** The latching is Skathi's since 0.14.2 (argon-chat/skathi#319, #685), and `WheelLatch` is gone. The page keeps
+one thing: a swipe that reaches the log's end stops there instead of going on to the sheet, as in a browser, where only
+a gesture that began at the end goes on (`ReportDialog.svelte`). Not filed: the slow scroll — a scroll of an ancestor costs per frame as much as the text node it
 moves, about 13 ms for a quarter of a megabyte, as if the whole run were laid out or drawn again rather than clipped.
 
 ## 102. The mini player's controls came and went while the pointer moved in the settings' window (both systems' page; measured on the Mac)
@@ -4350,8 +4350,10 @@ back, so it held until a press elsewhere. Windows draws the page with the same e
 **Fix** (the page). The bar gives its own focus back as it starts to go (`Osc.svelte`, an `$effect.pre` on
 `chrome.idle || chrome.oscAway`: `blur()` when the focused element is the bar itself). A focused button inside the bar
 is left alone. Measured after, on the Mac: after a press, a 15 s drag paused and playing, every hide took 216-230 ms
-on screen, as before any press; during the drag the bar stayed up (`chrome.idle` false for all 15.5 s). The engine's
-part (a state rung that overrides a running transition) is Skathi's and not changed here.
+on screen, as before any press; during the drag the bar stayed up (`chrome.idle` false for all 15.5 s).
+
+**Upstream.** The engine's part (a state rung that overrode a running transition) is fixed in Skathi 0.14.2
+(argon-chat/skathi#322, #690), and the bar's `blur()` is taken out with that pin.
 
 ## 105. The cursor stayed over the picture after the bars hid on their own, until a key or a mouse move (macOS)
 
@@ -4939,7 +4941,7 @@ the wheel and moves the page itself (69), so the engine has nothing to glide; le
 the rail sideways.
 
 **Fixed** (`lib/step-glide.ts`, tested): a notch the page pays glides as the engine's do, and one that lands beside the
-rails meanwhile joins it. The report's dialog, which pays a wheel the same way (`WheelLatch`), uses it too, for every
+rails meanwhile joins it. The report's dialog, which pays its log's notches the same way, uses it too, for every
 notch over its log: the engine's glide does not say where it is going, so a notch past the log's end went on to the body
 (from source; after: the log to its end, the body still). After: 180 to 0
 with every frame moving. A trackpad's deltas are written whole, as before. Going the other way, from the engine's

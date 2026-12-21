@@ -292,6 +292,52 @@ static void fp_notch_feed(NSView *view, double x, double y, int dir, NSString *l
     }
 }
 
+// A long swipe up as macOS really sends one on a 120 Hz display: the fingers' part, then two seconds of momentum in
+// which every fourth tick sends nothing and the next one twice the distance, each event up to 3 ms late and stamped
+// with the time it was due. The events above come evenly, which no trackpad's do.
+static void fp_coast_feed(NSView *view, double x, double y, NSString *label) {
+    double cgH = NSScreen.screens.firstObject.frame.size.height;
+    CGPoint at = CGPointMake(x, cgH - (view.bounds.size.height - y));
+    __block double sent = 0;
+    double owed = 0, v = -46;
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + 5 * NSEC_PER_MSEC;
+    dispatch_time_t base = dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC);
+    for (int i = 0; i < 260; i++) {
+        BOOL momentum = i > 12, last = i == 259;
+        double d = i < 12 ? -4 * (i + 1) : i == 12 || last ? 0 : round(v);
+        if (momentum) v *= 0.975;
+        if (momentum && !last && i % 4 == 3) {
+            owed = d;
+            continue;
+        }
+        d += owed;
+        owed = 0;
+        int phase = i == 0 ? 1 : i < 12 ? 2 : i == 12 ? 4 : 0, coast = !momentum ? 0 : i == 13 ? 1 : last ? 3 : 2;
+        int64_t due = (int64_t)(i * NSEC_PER_SEC / 120), late = (i * 7919 % 31) * NSEC_PER_MSEC / 10;
+        // Not `dispatch_after`: its leeway grows with the delay, and the last events came in clumps.
+        dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
+        dispatch_source_set_timer(timer, dispatch_time(base, due + late), DISPATCH_TIME_FOREVER, 0);
+        dispatch_source_set_event_handler(timer, ^{
+          dispatch_source_cancel(timer);
+          CGEventRef e = CGEventCreateScrollWheelEvent2(NULL, kCGScrollEventUnitPixel, 1, (int)d, 0, 0);
+          CGEventSetIntegerValueField(e, kCGScrollWheelEventIsContinuous, 1);
+          CGEventSetDoubleValueField(e, kCGScrollWheelEventPointDeltaAxis1, d);
+          CGEventSetIntegerValueField(e, kCGScrollWheelEventScrollPhase, phase);
+          CGEventSetIntegerValueField(e, kCGScrollWheelEventMomentumPhase, coast);
+          CGEventSetLocation(e, at);
+          CGEventSetTimestamp(e, start + due);
+          NSEvent *ev = [NSEvent eventWithCGEvent:e];
+          CFRelease(e);
+          if (i == 20) fprintf(stderr, "[wheel] coast stamped %.1f ms ago\n", (NSProcessInfo.processInfo.systemUptime - ev.timestamp) * 1000);
+          sent += ev.scrollingDeltaY;
+          fpui_scroll_note(ev);
+          [view scrollWheel:ev];
+          if (last) fprintf(stderr, "[wheel] coast done t=%.1f %s sent %.0f\n", fp_now_ms(), label.UTF8String, sent);
+        });
+        dispatch_resume(timer);
+    }
+}
+
 // The window a posted event goes to: the player's (the one with the page), or with `popup:` at the start of
 // the tag the front one of our other visible windows (a menu's level).
 static NSWindow *fp_post_window(BOOL popup) {
@@ -389,7 +435,7 @@ static void fp_rects_dump(void) {
 // kind: 0 move, 1 left down, 2 left up, 3 a move with the button held, 4 the pointer leaves the window,
 // 6 left up as AppKit sends it after a drag (a click count of 0; Skathi takes it as a release since 06671c4e);
 // 7 to 13: a trackpad's sideways swipe there (`fp_wheel_feed`, pattern 0 to 6); 14 right down, 15 right up;
-// 22, 23: a mouse's wheel there, six notches down or up (`fp_notch_feed`).
+// 22, 23: a mouse's wheel there, six notches down or up (`fp_notch_feed`); 24: a trackpad's long swipe (`fp_coast_feed`).
 // x, y: points from the content's top left. `tag` is printed with the result.
 void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
     if (!fpui_ptr_on()) return;
@@ -403,11 +449,12 @@ void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
         return;
     }
     NSString *label = [NSString stringWithUTF8String:tag ?: ""];
-    if (kind == 22 || kind == 23) {
+    if (kind >= 22 && kind <= 24) {
         dispatch_async(dispatch_get_main_queue(), ^{
           NSWindow *window = (__bridge NSWindow *)fpui_fs_window();
           NSView *view = window ? fp_ptr_view(window.contentView) : nil;
-          if (view) fp_notch_feed(view, x, y, kind == 22 ? -1 : 1, label);
+          if (view && kind == 24) fp_coast_feed(view, x, y, label);
+          else if (view) fp_notch_feed(view, x, y, kind == 22 ? -1 : 1, label);
         });
         return;
     }

@@ -1,9 +1,9 @@
-// Menus in windows of their own: Skathi's context-menu popups (`SkContextMenu`'s machinery, taken below
-// its components so that a level's markup is the page's own). A level is an element of the page that
+// Menus in windows of their own: Skathi's menu levels (`createMenuLevel`, the layer `SkContextMenu` is
+// built on, so that a level's markup is the page's own). A level is an element of the page that
 // Skathi paints in a borderless window which belongs to the player's: it may pass the player's edges,
 // it never takes the keyboard from it, and Skathi places it (at a point, under an element, beside the
 // row that opened it), flipping and clamping to the work area of the screen it is on.
-import { contextMenuRenderer, type SkMenuAim, type SkMenuBackdrop } from '@skathi-native/runtime';
+import { bindSubmenuTrigger, createMenuLevel, type SkMenuAim, type SkMenuBackdrop, type SkMenuCloseReason } from '@skathi-native/runtime';
 
 import { count } from './calls';
 import { hostCall, optional } from './native';
@@ -23,6 +23,9 @@ export interface PopupLevel {
   /** The element Skathi paints as this level, once it is rendered (null when it leaves). */
   attach(root: HTMLElement | null): void;
 }
+
+/** Why a level closed, in Skathi's words: `close` and `reopen` are the page's doing, the rest the engine's. */
+export type PopupCloseReason = SkMenuCloseReason;
 
 let closedAt = -Infinity;
 
@@ -62,43 +65,36 @@ export function canPopupMenu(): boolean {
 }
 
 /**
- * A level. `shown` is told when the level opens and when it closes, by whoever closes it: the
- * page, a press outside every level, Escape, the player's window losing its place in front.
- * `asked` says whether the page asked for that change (`close`, or `openAt` over an open level)
- * or the engine made it of its own accord, which the verbose log tells apart (issue #140).
+ * A level. `shown` is told when the level opens (null) and when it closes, with the reason: the page, a
+ * press outside every level, Escape, the player's window losing its place in front. The verbose log
+ * says it (issue #140).
  */
 export function popupLevel(
   backdrop: () => PopupBackdrop,
-  shown: (open: boolean, asked: boolean) => void,
+  shown: (open: boolean, reason: PopupCloseReason | null) => void,
   name = 'top',
 ): PopupLevel {
-  // The page's own request, until the engine answers it.
-  let asked = false;
-  // Since Skathi fcc2a198 a level's look is an object (backdrop, corner, shadow); the corner and the
-  // shadow stay Skathi's defaults (the system's round corner, a shadow), as before the change.
-  const level = contextMenuRenderer.createContextMenu<undefined>(
-    () => ({ backdrop: backdrop() }),
-    (open) => {
-      if (!open) closedAt = performance.now();
-      popupTrace.sink?.(`${name} ${open ? 'shown' : 'gone'}`);
-      const ours = asked;
-      asked = false;
-      shown(open, ours);
+  const level = createMenuLevel({
+    // The corner and the shadow stay Skathi's defaults: the system's round corner, a shadow.
+    appearance: () => ({ backdrop: backdrop() }),
+    aim: () => popupAim.policy,
+    debugAim: () => popupAim.trace,
+    onopen() {
+      popupTrace.sink?.(`${name} shown`);
+      shown(true, null);
     },
-    () => popupAim.trace,
-    undefined,
-    () => popupAim.policy,
-  );
+    onclose(reason) {
+      closedAt = performance.now();
+      popupTrace.sink?.(`${name} gone (${reason})`);
+      shown(false, reason);
+    },
+  });
   return {
     openAt(anchor, x, y) {
       count('menu.openAt');
       // Over an open level the engine takes it down and puts it up at the new point, in this call
       // (PopupContextMenu's `moving` relies on the same).
-      asked = true;
-      // The renderer takes a right click's event: its target is what the menu hangs from, its
-      // client point where the menu's corner goes.
-      level.open({ button: 2, currentTarget: anchor, target: anchor, clientX: x, clientY: y, preventDefault() {} } as unknown as MouseEvent);
-      asked = false;
+      level.open({ x, y, owner: anchor });
     },
     openUnder(anchor) {
       count('menu.openUnder');
@@ -107,11 +103,10 @@ export function popupLevel(
     openBeside(trigger, keyboard) {
       count('menu.openBeside');
       popupTrace.sink?.(`${name} openBeside${keyboard ? ' keyboard' : ''}`);
-      level.openSubmenu(trigger, keyboard);
+      level.openSubmenu(trigger, { keyboard });
     },
     close() {
       count('menu.close');
-      asked = true;
       level.close();
     },
     attach(root) {
@@ -127,7 +122,7 @@ export function popupLevel(
  * the undoing.
  */
 export function popupSubmenuTrigger(trigger: HTMLElement, open: (keyboard: boolean) => void): () => void {
-  return contextMenuRenderer.bindSubmenu(trigger, open);
+  return bindSubmenuTrigger(trigger, ({ keyboard }) => open(keyboard));
 }
 
 /**

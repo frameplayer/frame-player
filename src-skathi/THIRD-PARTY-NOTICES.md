@@ -71,7 +71,7 @@ from somebody else's shader: skathi-shader-collections, below.
 
 - [Native components](#native-components) (49)
 - [Windows](#windows)
-- [Rust crates](#rust-crates) (707)
+- [Rust crates](#rust-crates) (708)
 - [JavaScript packages](#javascript-packages) (2)
 - [Source of the MPL-2.0 components](#source-of-the-mpl-20-components)
 - [License texts](#license-texts)
@@ -705,36 +705,36 @@ lists every change and why it was made.
 | simplecss | 0.2.2 | Apache-2.0 OR MIT |
 | siphasher | 1.0.4 | MIT OR Apache-2.0 |
 | size_format | 1.0.2 | MIT OR Apache-2.0 |
-| sk-app | 0.14.1 | MIT OR Apache-2.0 |
-| sk-clipboard | 0.14.1 | MIT OR Apache-2.0 |
-| sk-css | 0.14.1 | MIT OR Apache-2.0 |
-| sk-desktop | 0.14.1 | MIT OR Apache-2.0 |
-| sk-devtools-client | 0.14.1 | MIT OR Apache-2.0 |
-| sk-devtools-proto | 0.14.1 | MIT OR Apache-2.0 |
-| sk-devtools-ui | 0.14.1 | MIT OR Apache-2.0 |
-| sk-editor | 0.14.1 | MIT OR Apache-2.0 |
-| sk-effects | 0.14.1 | MIT OR Apache-2.0 |
-| sk-elements | 0.14.1 | MIT OR Apache-2.0 |
-| sk-ffi | 0.14.1 | MIT OR Apache-2.0 |
-| sk-intrinsics | 0.14.1 | MIT OR Apache-2.0 |
-| sk-isolate | 0.14.1 | MIT OR Apache-2.0 |
-| sk-locale | 0.14.1 | MIT OR Apache-2.0 |
-| sk-payload | 0.14.1 | MIT OR Apache-2.0 |
-| sk-permissions | 0.14.1 | MIT OR Apache-2.0 |
-| sk-render-shaders | 0.14.1 | MIT OR Apache-2.0 |
-| sk-resample | 0.14.1 | MIT OR Apache-2.0 |
-| sk-runtime | 0.14.1 | MIT OR Apache-2.0 |
-| sk-storage | 0.14.1 | MIT OR Apache-2.0 |
-| sk-tree | 0.14.1 | MIT OR Apache-2.0 |
-| sk-windows (Windows only) | 0.14.1 | MIT OR Apache-2.0 |
-| skathi | 0.14.1 | MIT OR Apache-2.0 |
-| skathi-gpui | 0.14.1 | Apache-2.0 |
-| skathi-gpui-apple (macOS only) | 0.14.1 | Apache-2.0 |
-| skathi-gpui-macos (macOS only) | 0.14.1 | Apache-2.0 |
-| skathi-gpui-macros | 0.14.1 | Apache-2.0 |
-| skathi-gpui-platform | 0.14.1 | Apache-2.0 |
-| skathi-gpui-windows (Windows only) | 0.14.1 | Apache-2.0 |
-| skathi-macros | 0.14.1 | MIT OR Apache-2.0 |
+| sk-app | 0.14.2 | MIT OR Apache-2.0 |
+| sk-clipboard | 0.14.2 | MIT OR Apache-2.0 |
+| sk-css | 0.14.2 | MIT OR Apache-2.0 |
+| sk-desktop | 0.14.2 | MIT OR Apache-2.0 |
+| sk-devtools-client | 0.14.2 | MIT OR Apache-2.0 |
+| sk-devtools-proto | 0.14.2 | MIT OR Apache-2.0 |
+| sk-devtools-ui | 0.14.2 | MIT OR Apache-2.0 |
+| sk-editor | 0.14.2 | MIT OR Apache-2.0 |
+| sk-effects | 0.14.2 | MIT OR Apache-2.0 |
+| sk-elements | 0.14.2 | MIT OR Apache-2.0 |
+| sk-ffi | 0.14.2 | MIT OR Apache-2.0 |
+| sk-intrinsics | 0.14.2 | MIT OR Apache-2.0 |
+| sk-isolate | 0.14.2 | MIT OR Apache-2.0 |
+| sk-locale | 0.14.2 | MIT OR Apache-2.0 |
+| sk-payload | 0.14.2 | MIT OR Apache-2.0 |
+| sk-permissions | 0.14.2 | MIT OR Apache-2.0 |
+| sk-render-shaders | 0.14.2 | MIT OR Apache-2.0 |
+| sk-resample | 0.14.2 | MIT OR Apache-2.0 |
+| sk-runtime | 0.14.2 | MIT OR Apache-2.0 |
+| sk-storage | 0.14.2 | MIT OR Apache-2.0 |
+| sk-tree | 0.14.2 | MIT OR Apache-2.0 |
+| sk-windows (Windows only) | 0.14.2 | MIT OR Apache-2.0 |
+| skathi | 0.14.2 | MIT OR Apache-2.0 |
+| skathi-gpui | 0.14.2 | Apache-2.0 |
+| skathi-gpui-apple (macOS only) | 0.14.2 | Apache-2.0 |
+| skathi-gpui-macos (macOS only) | 0.14.2 | Apache-2.0 |
+| skathi-gpui-macros | 0.14.2 | Apache-2.0 |
+| skathi-gpui-platform | 0.14.2 | Apache-2.0 |
+| skathi-gpui-windows (Windows only) | 0.14.2 | Apache-2.0 |
+| skathi-macros | 0.14.2 | MIT OR Apache-2.0 |
 | skathi-taffy | 0.17.0 | MIT |
 | skrifa | 0.44.0 | MIT OR Apache-2.0 |
 | slab | 0.4.12 | MIT |
@@ -873,6 +873,7 @@ lists every change and why it was made.
 | windows-targets (Windows only) | 0.52.6 | MIT OR Apache-2.0 |
 | windows-threading (Windows only) | 0.100.0 | MIT OR Apache-2.0 |
 | windows-threading (Windows only) | 0.2.1 | MIT OR Apache-2.0 |
+| windows-version (Windows only) | 0.1.7 | MIT OR Apache-2.0 |
 | winnow | 1.0.5 | MIT |
 | winreg (Windows only) | 0.56.0 | MIT |
 | writeable | 0.6.4 | Unicode-3.0 |
@@ -915,7 +916,7 @@ Bundled into the interface (`app.skpk`).
 
 | Package | Version | License |
 |---|---|---|
-| @skathi-native/runtime | 0.14.1 | MIT OR Apache-2.0 |
+| @skathi-native/runtime | 0.14.2 | MIT OR Apache-2.0 |
 | svelte | 5.59.0 | MIT |
 
 ---

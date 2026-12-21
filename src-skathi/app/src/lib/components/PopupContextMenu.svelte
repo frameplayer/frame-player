@@ -19,7 +19,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import ContextRows, { type CtxSub, type MenuActions } from '$lib/components/ContextRows.svelte';
   import Glyph, { type GlyphName } from '$lib/components/start/Glyph.svelte';
-  import { popupLevel, popupMaterialShown, popupSubmenuTrigger, popupWatch } from '$host/popup-menu';
+  import { popupLevel, popupMaterialShown, popupSubmenuTrigger, popupWatch, type PopupCloseReason } from '$host/popup-menu';
   import { firstMenuOfSession, menuLog, menuLogOn, noteMenuCause, recentCauses, rowOfTarget } from '$lib/menu-log';
   import { popupMenu } from '$lib/popup-menu.svelte';
   import Tooltip from '$lib/components/Tooltip.svelte';
@@ -65,15 +65,15 @@
   let moving = false;
   const top = popupLevel(
     () => material.backdrop,
-    (open, asked) => {
+    (open, reason) => {
       topShown = open;
-      said('top', open, asked);
+      said('top', reason);
       if (open) watch(true);
       if (!open && !moving) {
         watch(false);
         // Not asked for by the page: the engine took it down (a press outside every level, Escape, the
         // player no longer the active window). What the page saw just before is the log's clue (issue #140).
-        close(asked ? 'top level closed' : `the engine closed it (page saw: ${recentCauses()})`);
+        close(reason === 'close' ? 'top level closed' : `the engine closed it: ${reason} (page saw: ${recentCauses()})`);
       }
     },
   );
@@ -82,9 +82,9 @@
       key,
       popupLevel(
         () => material.backdrop,
-        (open, asked) => {
+        (open, reason) => {
           subShown[key] = open;
-          said(key, open, asked);
+          said(key, reason);
         },
         key,
       ),
@@ -92,9 +92,10 @@
   ) as Record<CtxSub, ReturnType<typeof popupLevel>>;
 
   /// The verbose log's lines (`menu-log.ts`, issue #140). Nothing while it is off, nothing per pointer move.
-  function said(level: string, open: boolean, asked: boolean) {
+  /// `reason`: why the level closed, null as it opens.
+  function said(level: string, reason: PopupCloseReason | null) {
     if (!menuLogOn()) return;
-    if (open) {
+    if (reason === null) {
       if (level === 'top' && firstMenuOfSession()) {
         menuLog(
           `session: menu in windows of its own (fp.popupMenu ${popupMenu.wanted ? 'on' : 'off'}), mini ${mini.on}, fullscreen ${fullscreen}, always on top ${windowPrefs.alwaysOnTop}`,
@@ -104,7 +105,13 @@
       if (level === 'top') topEver = true;
       menuLog(`level ${level} shown in its own window${again ? ' (moved to a new point)' : ''}`);
     } else {
-      menuLog(`level ${level} gone, ${asked ? 'asked by the page' : `by the engine (page saw: ${recentCauses()})`}`);
+      const who =
+        reason === 'close' || reason === 'reopen'
+          ? `asked by the page (${reason})`
+          : reason === 'parent'
+            ? 'with the level above it'
+            : `by the engine: ${reason} (page saw: ${recentCauses()})`;
+      menuLog(`level ${level} gone, ${who}`);
     }
   }
   let topEver = false;
