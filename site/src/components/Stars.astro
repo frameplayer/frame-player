@@ -1,0 +1,10 @@
+---
+/* The repository's star count: the build's number, kept current by scripts/stars.ts. */
+import { installsCount } from '../installs.ts'
+import { starsAtBuild } from '../stars.ts'
+import { useLocale } from '../i18n/index.ts'
+
+const { lang, s } = useLocale(Astro)
+---
+
+<span class="stars"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg><span class="vh">{s.stars.label} </span><span data-stars>{installsCount(await starsAtBuild(), lang)}</span></span>

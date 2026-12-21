@@ -148,17 +148,28 @@ html, body { background: #040407; }
 .v2-pill-r { display: flex; align-items: center; gap: 12px; }
 .v2-pill-r .langs { border-color: rgba(255, 255, 255, 0.12); border-radius: 19px; }
 .v2-pill-r .langs a { border-radius: 16px; }
-@media (max-width: 960px) {
+.v2-gh { display: inline-flex; align-items: center; gap: 7px; height: 38px; font-size: 14px; font-weight: 500; color: var(--fg2); }
+.v2-gh:hover { color: var(--fg); }
+.v2-gh > .ic { width: 18px; height: 18px; }
+/* The page's stars are its sparks' colour, not GitHub's. */
+.v2-night { --star: rgb(var(--sun-orange)); }
+/* Measured in Russian and English, a few px apart: the whole pill needs 1060px,
+   without the languages 938, with the gaps drawn in 850, and without the links
+   447. Each step is taken a little earlier, for a fourth digit. */
+@media (max-width: 1080px) {
   .v2-pill-r .langs { display: none; }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .v2-pill { gap: 28px; }
   .v2-links { gap: 20px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 870px) {
   .v2-links { display: none; }
   .v2-pill { gap: 14px; }
+}
+@media (max-width: 470px) {
+  .v2-gh { display: none; }
 }
 @media (max-width: 360px) {
   .v2-pill { gap: 10px; padding-left: 14px; }

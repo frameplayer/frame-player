@@ -1,5 +1,6 @@
 ---
 import { downloads } from '../release.ts'
+import StarButton from './StarButton.astro'
 import T from '../i18n/T.astro'
 import { useLocale } from '../i18n/index.ts'
 
@@ -33,5 +34,6 @@ const { s } = useLocale(Astro)
           <span class="nb"><T s={s.download.version} p={{ version }} /></span><span class="sep"></span>{windowsArm && <><span class="nb"><a class="dl-arm" href={windowsArm} data-rybbit-event="download" data-rybbit-prop-platform="windows-arm64" data-rybbit-prop-place="final"><T s={s.download.windowsArm} /></a></span><span class="sep"></span></>}<span class="nb"><T s={s.final.notarized} /></span><span class="sep"></span><span class="nb"><T s={s.final.unsigned} /></span>
         </p>
       </div>
+      <div class="star-line" data-reveal style="--dl:3"><span>{s.final.star}</span><StarButton place="final" /></div>
     </div>
   </section>
