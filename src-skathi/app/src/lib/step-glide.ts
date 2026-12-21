@@ -3,7 +3,7 @@ import { IS_MAC } from '$lib/platform';
 /**
  * A mouse wheel's step paid to a box by the page, at the engine's own pace.
  *
- * Skathi (0.14.1) glides a notch: 120 ms, easing out, a notch that comes meanwhile added to where the last one was
+ * Skathi (since 0.14.1) glides a notch: 120 ms, easing out, a notch that comes meanwhile added to where the last one was
  * going; a trackpad it moves at once. Where the page moves the box itself (a rail's vertical wheel, the report's
  * log), the engine does nothing, and a notch written whole jumped beside a page that glides.
  */
