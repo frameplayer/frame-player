@@ -23,7 +23,7 @@ export const isReserved = (id) => RESERVED_IDS.includes(id) || /\.(html|md)$/.te
 export const MAX_INDEX_BYTES = 1 << 20;
 
 /** Fields of an entry the player has no use for: the repository's own, and what only the plugin's page shows. */
-const LOCAL = new Set(['$schema', 'listing', 'screenshots']);
+const LOCAL = new Set(['$schema', 'listing', 'screenshots', 'contents']);
 
 /**
  * The index's text. `sequence` only ever grows (the player refuses one lower than the last it took);

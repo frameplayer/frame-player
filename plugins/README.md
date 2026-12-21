@@ -74,7 +74,9 @@ that is not the service's own says in its description that it is unofficial.
    author, the glyph, the icon's hash and the accent — from the release at `package`. It writes the icon
    itself as `plugins/icons/<id>.png`: commit that with the entry. If the icon is a service's mark, say in
    the description whose it is and link to the terms that allow it ("Whose logo it is" above). You write the rest: the summary, the
-   category, what the source is, the repository, the tag and the commit.
+   category, what the source is, the repository, the tag and the commit. What the source is (`content`) is
+   in English; `contents` may say the same in other languages (`"contents": { "ru": "…", "zh": "…" }`), and
+   the plugin's page on the site shows it to who reads in them.
 
 ### Screenshots
 
