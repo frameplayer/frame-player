@@ -570,10 +570,10 @@ export async function boot() {
       setPendingResume(r.pos, r.paused);
       // A rejection is mpv failing to start (it is created by this open).
       void openResumeSnapshot(r.path).catch(() => false).then((opened) => {
-        if (!opened) {
-          startScreen.showEmpty = true;
-          void readLists();
-        }
+        // Not opened because another file was meanwhile: the start screen is not for over a film.
+        if (opened || player.hasFile) return;
+        startScreen.showEmpty = true;
+        void readLists();
       });
     } catch {
       // corrupt entry — ignore

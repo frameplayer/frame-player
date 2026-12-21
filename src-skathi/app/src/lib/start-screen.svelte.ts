@@ -14,9 +14,10 @@ import { command } from '$host/mpv';
 import { beforeClose } from './before-close';
 import { liftCurtain } from './curtain.svelte';
 import { demo } from './demo.svelte';
-import { flushPosition, loadRecent } from './history.svelte';
+import { flushPosition, loadRecent, PLUGINS_WAIT_MS } from './history.svelte';
 import { abandonOpening, refreshTorrents } from './open.svelte';
 import { player } from './player.svelte';
+import { pluginsKnown } from './plugins/sources';
 import { title } from './title.svelte';
 import { releaseTorrent, torrent } from './torrent.svelte';
 import { undoStartsOver } from './undo-log';
@@ -49,12 +50,18 @@ export const startScreen = new StartScreen();
 const LISTS_WAIT_MS = 1000;
 
 /// Read what the start screen shows. The first time its parts wait for it, so that the first frame of them
-/// is laid out as it stays. A list that could not be read is an empty one here, not a screen that never comes.
+/// is laid out as it stays; the plugins' list too, since each of their sections is a button. A list that
+/// could not be read is an empty one here, not a screen that never comes. The first read ends with the wait
+/// (`boot` shows the window after it), and what comes later fills in by itself.
 export async function readLists(): Promise<void> {
-  const enough = startScreen.listed ? undefined : setTimeout(() => (startScreen.listed = true), LISTS_WAIT_MS);
-  const read = await Promise.allSettled([loadRecent(), refreshTorrents()]);
-  for (const r of read) if (r.status === 'rejected') console.warn('start screen list:', r.reason);
-  clearTimeout(enough);
+  const first = !startScreen.listed;
+  const read = Promise.allSettled([loadRecent(), refreshTorrents(), first ? pluginsKnown(PLUGINS_WAIT_MS) : undefined]).then((all) => {
+    for (const r of all) if (r.status === 'rejected') console.warn('start screen list:', r.reason);
+  });
+  if (!first) return read;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([read, new Promise<void>((done) => (timer = setTimeout(done, LISTS_WAIT_MS)))]);
+  clearTimeout(timer);
   startScreen.listed = true;
 }
 

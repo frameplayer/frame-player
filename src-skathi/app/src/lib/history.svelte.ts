@@ -1494,6 +1494,15 @@ function dropRecent(gone: (item: RecentItem) => boolean) {
   history.recent = history.recent.filter((item) => !gone(item));
 }
 
+/// How long the start screen's list waits to learn which plugins are on (`pluginsKnown`): the list
+/// is one host call, a few milliseconds; this is the ceiling for a host that does not answer.
+/// Shorter than the start screen's own wait for its lists (start-screen.svelte.ts `LISTS_WAIT_MS`).
+export const PLUGINS_WAIT_MS = 800;
+
+/// The newest read of the list. One that a newer read overtook ends when that one does, so whoever
+/// waited for it finds the list published.
+let recentRead: Promise<void> = Promise.resolve();
+
 /**
  * Builds the "continue watching" list: everything the history holds, everything
  * pinned and the next file of a queue finished — and, marked `seenOnly`, what
@@ -1503,11 +1512,16 @@ function dropRecent(gone: (item: RecentItem) => boolean) {
  * A file that is not there keeps its place, marked as missing: it can be found
  * again by hand (`relocateRecent`), and an unplugged drive comes back.
  */
-/// How long the start screen's list waits to learn which plugins are on (`pluginsKnown`): the list
-/// is one host call, a few milliseconds; this is the ceiling for a host that does not answer.
-const PLUGINS_WAIT_MS = 1500;
+export async function loadRecent(): Promise<void> {
+  recentRead = readRecent();
+  let ended: Promise<void>;
+  do {
+    ended = recentRead;
+    await ended;
+  } while (ended !== recentRead);
+}
 
-export async function loadRecent() {
+async function readRecent(): Promise<void> {
   const run = recentReads.begin();
   if (!history.prefs.enabled) {
     dropRecent(() => true);
