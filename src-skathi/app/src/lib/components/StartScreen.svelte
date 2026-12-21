@@ -214,7 +214,9 @@
     const inGrid = home.all || (!!hits && size.layout !== 'center');
     const wide = size.large && !home.all;
     const card = posterWidth(inGrid ? gridCard(size.body, size.columns) : size.card, scale);
-    const picture = posterWidth(TORRENT_PICTURE, scale);
+    // A torrent stands in the centred layout's rail as a card of the rail, and everywhere else in the grid's row card.
+    const inRail = size.layout === 'center' && !home.all;
+    const picture = posterWidth(inRail ? size.card : TORRENT_PICTURE, scale);
     const asks = new Map<string, PosterAsk>();
     const ask = (id: string, width: number) => {
       const had = asks.get(id);
