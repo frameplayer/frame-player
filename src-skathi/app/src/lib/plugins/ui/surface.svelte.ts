@@ -3,6 +3,7 @@
  * stream is not what it should be.
  */
 import { flushSync, untrack } from 'svelte';
+import { menuOf } from './card-menu';
 import { atNextHand } from './scroller';
 import { UiTree, type Dropped, type UiNode } from './tree.svelte';
 import { readBatch, WireError, type WireFault } from './wire';
@@ -217,6 +218,11 @@ export class Surface {
     this.tree.flushOwned();
     this.#way.opened(card, index, place);
     return this.fire(card, 'press');
+  }
+
+  /** An item of a card's own menu was chosen: sent while the card still offers it, as the viewer's press (`PRESSES`). */
+  menu(card: UiNode, id: string): boolean {
+    return menuOf(card).some((item) => item.id === id) && this.fire(card, 'menu', { id });
   }
 
   /**

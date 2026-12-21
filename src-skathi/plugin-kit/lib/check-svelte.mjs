@@ -78,6 +78,7 @@ function valueProblem(spec, v) {
     case 'marks':
     case 'facts':
     case 'actions':
+    case 'menu':
       return 'is a list: write {[…]}';
     case 'any':
       // A tag that is known only when it runs: a bare name may be any tag's flag, and the player checks the rest.

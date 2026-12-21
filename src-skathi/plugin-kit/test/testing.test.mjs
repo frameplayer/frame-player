@@ -190,6 +190,55 @@ test('an action of a title’s page is pressed by its id, and a player before fa
   }
 });
 
+test('an item of a card’s menu is chosen by its id, a page in the browser may follow it, and a player before menus draws the rest', async () => {
+  const dir = folder({
+    'src/Section.svelte': `<script>import { app } from '@frameplayer/plugin'; let chosen = $state('');</script>
+      <fp-grid label="All">
+        <fp-card id="f1" title="One" onmenu={(e) => { chosen = e.id; if (e.id === 'site') app.openExternal('https://example.org/film/1'); }}
+          menu={[{ id: 'site', label: 'Open on the site', icon: 'external' }, { id: 'site', label: 'Again' }, { id: 'list', label: 'Add to a list' }, { id: '', label: 'Nameless' }, { id: 'blank', label: ' '.repeat(80) + 'Past what is read' }]} />
+        <fp-card id="f2" title="Two" menu={[{ id: 'site', label: 'Open on the site' }]} />
+        <fp-card id="f3" title="Three" disabled onmenu={() => {}} menu={[{ id: 'site', label: 'Open on the site' }]} />
+      </fp-grid>
+      <fp-text>{chosen}</fp-text>`,
+  }, { permissions: [{ name: 'browser' }] });
+  const run = await startPlugin({ dir });
+  try {
+    const page = await run.mount();
+    await page.menu('card', 'list', 'One');
+    assert.equal(page.find('text').text, 'list');
+    await page.menu('card', 'site', 'One');
+    assert.deepEqual(run.external, ['https://example.org/film/1']);
+    await assert.rejects(page.menu('card', 'other', 'One'), /no menu item "other": "site", "list"/);
+    await assert.rejects(page.menu('card', 'blank', 'One'), /no menu item "blank"/);
+    await assert.rejects(page.menu('card', 'site', 'Two'), /no `onmenu`/);
+    await assert.rejects(page.menu('card', 'site', 'Three'), /disabled/);
+    await assert.rejects(page.menu('grid', 'site'), /only a card has one/);
+  } finally {
+    await run.stop();
+  }
+
+  // The same stream, read with a schema that has no menus: dropped and counted, the card stands.
+  const p = await start(dir);
+  const s = p.mount();
+  const { SCHEMA, UiTree, readBatch } = pageSide;
+  const now = SCHEMA['fp-card'];
+  const { menu: _menu, ...props } = now.props;
+  const { menu: _chosen, ...events } = now.events;
+  SCHEMA['fp-card'] = { ...now, props, events };
+  const tags = pageSide.tagSpec?.('fp-card');
+  const was = tags && { props: tags.props, events: tags.events };
+  if (tags) Object.assign(tags, { props, events });
+  try {
+    const old = new UiTree(() => true);
+    s.batches.forEach((batch, i) => (readBatch(batch, i + 1, old), old.commit()));
+    assert.deepEqual([...old.dropped.keys()].sort(), ['event fp-card.menu', 'prop fp-card.menu']);
+    assert.deepEqual(old.root.kids[0].kids.map((card) => card.props.title), ['One', 'Two', 'Three']);
+  } finally {
+    SCHEMA['fp-card'] = now;
+    if (tags) Object.assign(tags, was);
+  }
+});
+
 test('the permissions of the types are those of the manifest', () => {
   const types = readFileSync(new URL('../types/index.d.ts', import.meta.url), 'utf8');
   const named = [.../export type Permission =([^;]+);/.exec(types)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);

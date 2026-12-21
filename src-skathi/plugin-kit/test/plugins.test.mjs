@@ -281,6 +281,29 @@ test('the archive: a list that was asked for before a film was kept does not und
   assert.equal(keep().on, true);
 });
 
+test('the archive: a film is kept and let go from its card’s menu', async () => {
+  await serving(archive, ARCHIVE);
+  const p = await start(testPlugin('public-archive'), { host: { toast: async () => true } });
+  const meet = globalThis.fetch;
+  globalThis.fetch = (url, init) => meet(url, { ...init, headers: { cookie: 'visitor=three' } });
+  const s = p.mount(1, { kind: 'section', id: 'archive' });
+  await until(() => count(s) === 60);
+  const item = () => grid(s).kids[1].props.menu[0];
+  assert.equal(item().label, 'keep');
+  s.fire(grid(s).kids[1], 'menu', { id: item().id });
+  await until(() => item().label === 'let');
+  // Another film's is taken while the first one's list is still on its way.
+  s.fire(grid(s).kids[2], 'menu', { id: 'keep' });
+  await until(() => grid(s).kids[2].props.menu[0].label === 'let');
+  assert.equal(item().label, 'let');
+  // Its own alone, and the film's page was not opened by it.
+  assert.equal(grid(s).kids[0].props.menu[0].label, 'keep');
+  assert.equal(s.find('fp-detail'), null);
+  // And again at once: its list may still be on its way.
+  s.fire(grid(s).kids[1], 'menu', { id: item().id });
+  await until(() => item().label === 'keep');
+});
+
 test('a range that ends before it begins is refused, and the server goes on', async () => {
   const server = await serve(0, () => ({ file: fileURLToPath(import.meta.url) }));
   servers.push(server);
