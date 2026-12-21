@@ -61,7 +61,7 @@ import {
 } from './playback.svelte';
 import { DELAY_STEP, clearAbLoop, cycleAbLoop, cycleLoop, player } from './player.svelte';
 import { copyScreenshot, saveScreenshot } from './screenshot';
-import { scrubBy } from './seek.svelte';
+import { endKeyScrub, scrubBy } from './seek.svelte';
 import { seekSteps } from './seek-steps.svelte';
 import { ADJUST_KEY_STEP, nudgeAdjust, resetAdjust } from './picture-adjust.svelte';
 import { redo, undo } from './undo';
@@ -132,6 +132,7 @@ export function initInput(): () => void {
   const onBlur = () => {
     endHold();
     endKeyHold();
+    endKeyScrub();
   };
   window.addEventListener('focus', onFocus);
   window.addEventListener('blur', onBlur);
@@ -239,6 +240,7 @@ const MODIFIERS: Record<string, string> = { Control: 'ctrl+', Alt: 'alt+', Shift
 /// Any part of the chord coming up ends it. macOS sends no keyup for a letter while ⌘ is down, so the
 /// modifier's own has to do.
 export function onKeyup(e: KeyboardEvent) {
+  endKeyScrub();
   if (heldChord === null) return;
   const modifier = MODIFIERS[e.code.replace(/(Left|Right)$/, '')];
   if (e.code !== codeOf(heldChord) && !(modifier && heldChord.includes(modifier))) return;
@@ -677,16 +679,17 @@ const VOLUME_KEY_STEP = 5;
 /// press is visible.
 const SUB_SCALE_STEP = 0.1;
 
-export function runAction(id: ActionId) {
+/// `held`: a repeat of the key held down.
+export function runAction(id: ActionId, held = false) {
   if (refusedBySession(id)) return;
   switch (id) {
     case 'pause': togglePause(); break;
-    case 'seek_back': seekBy(-seekSteps.short); break;
-    case 'seek_fwd': seekBy(seekSteps.short); break;
-    case 'seek_back_precise': seekBy(-1, true); break;
-    case 'seek_fwd_precise': seekBy(1, true); break;
-    case 'seek_back_10': seekBy(-seekSteps.long); break;
-    case 'seek_fwd_10': seekBy(seekSteps.long); break;
+    case 'seek_back': seekBy(-seekSteps.short, false, held); break;
+    case 'seek_fwd': seekBy(seekSteps.short, false, held); break;
+    case 'seek_back_precise': seekBy(-1, true, held); break;
+    case 'seek_fwd_precise': seekBy(1, true, held); break;
+    case 'seek_back_10': seekBy(-seekSteps.long, false, held); break;
+    case 'seek_fwd_10': seekBy(seekSteps.long, false, held); break;
     case 'seek_start': seekFraction(0); break;
     case 'seek_end': seekFraction(100); break;
     case 'undo': undo(); break;
@@ -775,6 +778,8 @@ function takeOffer(e: KeyboardEvent) {
 const DEMO_SOUND_ACTIONS = new Set<ActionId>(['volume_up', 'volume_down', 'mute']);
 
 export function onKeydown(e: KeyboardEvent) {
+  // Another press begins something of its own, from where the held key has brought the film.
+  if (!e.repeat) endKeyScrub();
   // **A key stops the skip that counts down by itself** — any key but Enter,
   // which takes it. The countdown is for a viewer with no hand on the keyboard;
   // one who presses something (opens the info, a menu, pauses) is choosing.
@@ -862,7 +867,7 @@ export function onKeydown(e: KeyboardEvent) {
     // action a viewer puts on it, and Space scrolls whatever it lands on.
     e.preventDefault();
     const before = keyHold;
-    runAction(action.id);
+    runAction(action.id, e.repeat);
     if (keyHold !== before) heldChord = chordOf(e);
     // `quiet` rides on the action rather than on the key, because "already
     // has a popup of its own" is a fact about what happens, not about which

@@ -53,12 +53,14 @@ export const undoStack = new UndoStack<Film>();
  * mpv answers a seek tens of milliseconds later, on a slow file seconds later, and its mirror keeps
  * the old position meanwhile; a press in that time would be written down as having begun there.
  */
-let heading: { id: string; was: number; to: number; at: number; landedAt: number } | null = null;
+let heading: { id: string; was: number; to: number; at: number; landedAt: number; exact: boolean } | null = null;
 
 /// A seek that never reports stops being believed after this.
 const HEADING_MS = 4000;
 /// How long after mpv says a seek landed its position report is surely in.
 const REPORT_MS = 150;
+/// How long after a landing an exact step that is not at its place is given up: the landing was the press before it.
+const EARLIER_MS = 1500;
 
 function reported(): number {
   return cast.remote ? cast.time : positionNow();
@@ -77,7 +79,12 @@ export function whereNow(): Origin | null {
   if (heading) {
     // Arrived once mpv has said so, or the report is nearer to the target than to the start. Not
     // "at the target": a keyframe seek lands up to a group of frames away from it.
-    const arrived = now - heading.landedAt > REPORT_MS || Math.abs(pos - heading.to) < Math.abs(pos - heading.was);
+    // An exact step does land at its target, and of two quick ones mpv lands the first while the second waits.
+    const played = ((now - heading.at) / 1000) * Math.max(1, player.speed);
+    // In an A–B loop playback leaves the place behind by itself.
+    const arrived = heading.exact && player.loopA === null && player.loopB === null
+      ? now - heading.landedAt > EARLIER_MS || (pos > heading.to - 0.3 && pos < heading.to + played + 0.5)
+      : now - heading.landedAt > REPORT_MS || Math.abs(pos - heading.to) < Math.abs(pos - heading.was);
     if (heading.id !== id || arrived || now - heading.at > HEADING_MS) heading = null;
     else pos = heading.to;
   }
@@ -85,11 +92,11 @@ export function whereNow(): Origin | null {
 }
 
 /** The playhead was sent to `to`, by a gesture or by undo itself. */
-export function headFor(id: string, to: number) {
+export function headFor(id: string, to: number, exact = false) {
   const was = reported();
   // There already: a drag whose last preview was the place, or a television, whose position is
   // taken for granted as the command goes out.
-  heading = Math.abs(was - to) < SAME_PLACE_S ? null : { id, was, to, at: performance.now(), landedAt: Infinity };
+  heading = Math.abs(was - to) < SAME_PLACE_S ? null : { id, was, to, at: performance.now(), landedAt: Infinity, exact };
 }
 
 /** mpv finished a seek (`playback-restart`). */
@@ -99,15 +106,15 @@ export function noteSeekLanded() {
 
 /**
  * A gesture of the viewer's has sent the playhead from `origin` (`whereNow`, read before anything
- * moved) to `to`. A run's gestures in quick succession are one entry.
+ * moved) to `to`. A run's gestures in quick succession are one entry. `exact`: mpv lands on `to` itself.
  */
-export function noteSeek(origin: Origin | null, to: number, run: SeekRun | null = null) {
+export function noteSeek(origin: Origin | null, to: number, run: SeekRun | null = null, exact = false) {
   // The file changed while the gesture ran: neither position says anything about the other.
   if (!origin || !player.filePath || sourceId(player.filePath) !== origin.id) return;
   const end = cast.remote ? cast.duration : player.duration;
   const target = Math.max(0, end > 0 ? Math.min(end, to) : to);
   undoStack.seek(origin, target, performance.now(), run);
-  headFor(origin.id, target);
+  headFor(origin.id, target, exact);
 }
 
 /// Where playback was before the drag and before the wheel scrub under way (`seek.svelte.ts`): what

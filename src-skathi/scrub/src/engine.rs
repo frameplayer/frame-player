@@ -47,6 +47,12 @@ struct State {
     aim: Option<i64>,
     /// The last picture given out.
     shown: Option<i64>,
+    /// Until there is one, what is on the screen or on its way there from somebody else (`from`).
+    from: Option<i64>,
+    /// Nothing is given out on the way: a step of a key, whose way is not to be seen (`step`).
+    only: bool,
+    /// Then the newest picture at or before the place, which may turn out to be the one.
+    kept: Option<(i64, PixelBuffer)>,
     /// The decoder answered for `aim` with no picture.
     missed: bool,
     under_way: usize,
@@ -81,15 +87,21 @@ impl Sink for Shared {
         let exact = s.aim == Some(pts);
         s.missed |= exact && picture.is_none();
         let nearer = match (s.want, s.shown) {
-            (Some(_), None) => true,
+            (Some(_), shown) if s.only => exact && shown != Some(pts),
+            (Some(want), None) => exact || s.from.is_none_or(|from| pts.abs_diff(want) < from.abs_diff(want)),
             // The aim is the picture on screen at `want`, and the one after it may be nearer in time.
             (Some(want), Some(shown)) => shown != pts && s.aim != Some(shown) && (exact || pts.abs_diff(want) < shown.abs_diff(want)),
             (None, _) => false,
         };
-        if let (true, Some(pixels)) = (nearer, picture) {
-            s.shown = Some(pts);
-            // Under the lock, or two pictures could be given out in the other order.
-            (self.show)(News::Picture(Picture { at: (self.to_seconds)(pts), pixels }));
+        let keep = s.only && s.want.is_some_and(|want| pts <= want) && s.kept.as_ref().is_none_or(|(kept, _)| pts > *kept);
+        match picture {
+            Some(pixels) if nearer => {
+                s.shown = Some(pts);
+                // Under the lock, or two pictures could be given out in the other order.
+                (self.show)(News::Picture(Picture { at: (self.to_seconds)(pts), pixels }));
+            }
+            Some(pixels) if keep => s.kept = Some((pts, pixels)),
+            _ => {}
         }
         self.turn.notify_all();
     }
@@ -126,11 +138,29 @@ impl Engine {
 
     /// The playhead is at `seconds`. Returns at once.
     pub fn go(&self, seconds: f64) {
+        self.want(seconds, false);
+    }
+
+    /// As `go`, for a jump whose way is not to be seen: only the picture of the place itself is given out.
+    pub fn step(&self, seconds: f64) {
+        self.want(seconds, true);
+    }
+
+    /// What is on the screen as a gesture begins, given out by somebody else: only what is nearer to the playhead takes
+    /// its place. Without this the first picture is the keyframe before the place, wherever that is.
+    pub fn from(&self, seconds: f64) {
+        let pts = (self.to_pts)(seconds);
+        self.shared.lock().from = Some(pts);
+    }
+
+    fn want(&self, seconds: f64, only: bool) {
         let pts = (self.to_pts)(seconds);
         let mut s = self.shared.lock();
-        if s.want == Some(pts) {
+        if s.want == Some(pts) && s.only == only {
             return;
         }
+        s.only = only;
+        s.kept = None;
         s.want = Some(pts);
         s.wish += 1;
         s.aim = None;
@@ -145,6 +175,8 @@ impl Engine {
         s.want = None;
         s.aim = None;
         s.shown = None;
+        s.from = None;
+        s.kept = None;
         s.wish += 1;
     }
 }
@@ -237,6 +269,13 @@ fn follow(mut reader: Reader, shared: &Arc<Shared>) {
                 continue;
             }
             s.aim = Some(aim);
+            // It came before it was known to be the one.
+            if s.only && s.shown != Some(aim) && s.kept.as_ref().is_some_and(|(k, _)| *k == aim) {
+                if let Some((_, pixels)) = s.kept.take() {
+                    s.shown = Some(aim);
+                    (shared.show)(News::Picture(Picture { at: (shared.to_seconds)(aim), pixels }));
+                }
+            }
             if s.shown == Some(aim) {
                 drop(s);
                 done = wish;

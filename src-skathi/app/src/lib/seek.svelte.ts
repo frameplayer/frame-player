@@ -202,6 +202,7 @@ export function issueSeek(pos: number, exact: boolean): Promise<unknown> {
 }
 
 function sendSeek(pos: number, exact: boolean): Promise<unknown> {
+  seekRun++;
   const startedAt = performance.now();
   const id = cost.sent();
   return command('seek', [pos, exact ? 'absolute+exact' : 'absolute+keyframes']).then(
@@ -226,9 +227,43 @@ function wantExactDrag(): boolean {
 /// The pictures of a gesture where the scrub engine takes the film (macOS): mpv is sent one seek, at its end.
 const engine = new ScrubEngine();
 
-function armEngine() {
+/// The film, where the engine may be asked for it at all.
+function engineFilm(): string {
   const local = !cast.remote && !soundOnly(player) && !isNetworkSource(player.filePath);
-  engine.arm(local ? (player.filePath ?? '') : '');
+  return local ? (player.filePath ?? '') : '';
+}
+
+function armEngine(from: number | null = null): Promise<boolean> {
+  return engine.arm(engineFilm(), from);
+}
+
+/// Counts the seeks sent: a picture that was waited for is not of a later one's place.
+let seekRun = 0;
+
+/// A jump of a key's to `target` with the engine's picture of it, until mpv has landed there. False where the
+/// engine is not at hand, and the jump is mpv's alone. `step`: a short one, whose way there is not shown.
+function engineJump(target: number, step: boolean): boolean {
+  // At the very end mpv may have no frame to land on, and the picture would wait for one.
+  if (seek.dragging || seek.scrubbing || target > player.duration - 1) return false;
+  const film = engineFilm();
+  if (!engine.ready(film)) return false;
+  // Asked for all the same: a colour or a crop may have changed since.
+  void armEngine();
+  if (!engine.go(film, target, step)) return false;
+  engine.end(true);
+  return true;
+}
+
+/// The first jump over a film has gone to mpv, and the engine is being opened for the next one. Its picture of this one is
+/// shown if it is there first, and if mpv is on its way to the same frame (`exact`).
+function engineCatchUp(target: number, step: boolean, exact: boolean) {
+  const film = engineFilm();
+  if (!film || engine.unanswered(film) || seek.dragging || seek.scrubbing || target > player.duration - 1) return;
+  const run = seekRun;
+  void armEngine().then((ok) => {
+    if (!ok || !exact || run !== seekRun || seek.dragging || seek.scrubbing || engine.shows) return;
+    if (engine.go(film, target, step)) engine.end(false);
+  });
 }
 
 /// The room has handed control to its host and this viewer is not it. Refused at
@@ -258,6 +293,8 @@ export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   if (roomRefuses()) return;
   if (hooks.stepMode()) hooks.cancelStep();
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  // Before the origin is read: undo goes back to where the held key had brought the film.
+  endKeyScrub();
   began.drag = whereNow();
   seek.dragging = true;
   seek.held = true;
@@ -267,7 +304,7 @@ export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   dragShownExact = false;
   pace.reset();
   dragResting = false;
-  armEngine();
+  void armEngine();
   const frac = seekFrac(e);
   const prefs = precisePrefs[place];
   seek.preciseOn = prefs.on;
@@ -639,10 +676,10 @@ function scrubRange(): { min: number; max: number } {
   return { min: 0, max: player.duration };
 }
 
-/// Where `seekRelative(delta)` sent now goes, from `from` (`whereNow`). In an A–B loop it wraps from
-/// mpv's own report, as `seekRelativeNow` does; otherwise mpv adds it to the seek still on its way.
+/// Where `seekRelative(delta)` sent now goes, from `from` (`whereNow`): mpv adds it to the seek still on its
+/// way, and an A–B loop wraps it.
 export function relativeLanding(from: number, delta: number): number {
-  return wrapInAbLoop(player.timePos + delta) ?? from + delta;
+  return wrapInAbLoop(from + delta) ?? from + delta;
 }
 
 function wrapInAbLoop(target: number): number | null {
@@ -653,28 +690,42 @@ function wrapInAbLoop(target: number): number | null {
   return player.loopA + (((target - player.loopA) % span) + span) % span;
 }
 
-export function seekRelative(delta: number, exact = false) {
-  if (!player.hasFile) return;
+/// True when mpv lands on the very place, and not on a keyframe near it.
+export function seekRelative(delta: number, exact = false): boolean {
+  if (!player.hasFile) return false;
+  // As in `seekPercent`: a finished scrub's seek still waiting is of the past. Read before the gate below: by the time it opens
+  // undo has written this very step down as on its way.
+  if (!seek.scrubbing) scrubTarget = null;
+  const from = whereNow()?.pos ?? player.timePos;
   if (hooks.stepMode()) hooks.flushStepThenCancel();
   // See `issueSeek`. A relative seek after the turn is still right: mpv adds it
   // to the absolute one the turn queued.
   const settle = frameStepBeforeSeek();
   if (settle) {
-    void settle.then(() => seekRelativeNow(delta, exact), () => {});
-    return;
+    void settle.then(() => seekRelativeNow(delta, exact, from, false), () => {});
+    return false;
   }
-  seekRelativeNow(delta, exact);
+  return seekRelativeNow(delta, exact, from, true);
 }
 
-function seekRelativeNow(delta: number, exact: boolean) {
-  if (!player.hasFile) return;
-  const wrapped = wrapInAbLoop(player.timePos + delta);
+/// `from`: where the last step is taking the film, since the next one may come before mpv is there. `gated`: no frame-stepping session was in the way. The seek that ends one lands before ours, and the engine would take it for ours.
+function seekRelativeNow(delta: number, exact: boolean, from: number, gated: boolean): boolean {
+  if (!player.hasFile) return false;
+  const target = from + delta;
+  const wrapped = wrapInAbLoop(target);
+  const next = wrapped ?? Math.max(0, target);
+  // Under the engine's picture an exact landing costs the viewer nothing.
+  if (gated && engineJump(next, true)) {
+    void issueSeek(next, true);
+    showSeekOsd(next);
+    return true;
+  }
   if (wrapped !== null) {
     // An absolute seek: the point is precisely that it is no longer `delta`
     // away from here. Exact, like every other "put me on this frame".
     void issueSeek(wrapped, true);
     showSeekOsd(wrapped);
-    return;
+    return true;
   }
   // The coarse step used to be keyframes ALWAYS, which is right on a file
   // where an exact seek costs seconds and wrong everywhere else: a keyframe
@@ -686,20 +737,22 @@ function seekRelativeNow(delta: number, exact: boolean) {
   const wantsExact = exact || !cost.slow;
   const startedAt = performance.now();
   const id = cost.sent();
-  const target = player.timePos + delta;
   forgetPendingChapter();
-  const seek = command('seek', [delta, wantsExact ? 'relative+exact' : 'relative+keyframes'])
+  seekRun++;
+  const sent = command('seek', [delta, wantsExact ? 'relative+exact' : 'relative+keyframes'])
     // Arrows are often the first seek on a file, so they are watched too —
     // otherwise a slow file is never diagnosed until the seekbar is touched.
     .then(() => {
       if (wantsExact) watchSeekCost(id, startedAt, target);
     })
     .catch(() => {});
-  showSeekOsd(player.timePos + delta);
+  if (gated) engineCatchUp(next, true, wantsExact);
+  showSeekOsd(target);
   // A keyframe seek does not land where the optimistic popup promised — fix
   // it up with the actual position once mpv reports it. If the popup changed
   // meanwhile (another key press), the refinement is dropped.
-  if (!wantsExact) refineSeekOsd(seek);
+  if (!wantsExact) refineSeekOsd(sent);
+  return wantsExact;
 }
 
 /**
@@ -738,8 +791,12 @@ export function seekPercent(percent: number) {
   // As in `seekExactly`: the newer word wins over a finished scrub's seek still waiting. One still going on
   // keeps its target, which its end writes down for undo.
   if (!seek.scrubbing) scrubTarget = null;
-  const exact = wantExact(true);
-  const sent = issueSeek(target, exact);
+  const settle = frameStepBeforeSeek();
+  const shown = !settle && engineJump(target, false);
+  const exact = shown || wantExact(true);
+  forgetPendingChapter();
+  const sent = settle ? settle.then(() => sendSeek(target, exact), () => {}) : sendSeek(target, exact);
+  if (!settle && !shown) engineCatchUp(target, false, exact);
   showSeekOsd(target);
   if (!exact) refineSeekOsd(sent);
 }
@@ -791,9 +848,38 @@ let scrubEndTimer: ReturnType<typeof setTimeout> | undefined;
 export function scheduleScrubEnd() {
   clearTimeout(scrubEndTimer);
   if (seek.fingersDown) return;
+  if (keyHeld) {
+    scrubEndTimer = setTimeout(endScrub, KEY_LOST_MS);
+    return;
+  }
   // The timeout is needed after lifting the fingers too: inertial scrolling
   // follows, and cutting the seek off halfway through it would be wrong.
   scrubEndTimer = setTimeout(endScrub, 180);
+}
+
+/// A seek key is held down: the scrub is its, and its release ends it.
+let keyHeld = false;
+/// …or this long without a repeat: the release went to somebody else (macOS keeps a letter's while ⌘ is down). Longer than
+/// the slowest repeat the systems offer.
+const KEY_LOST_MS = 2500;
+
+/// A repeat of a held seek key: the film runs under it as under the wheel, and mpv is sent one seek, at the release. False where
+/// the engine is not at hand, and each repeat is a seek of its own. In an A–B loop too: a key's steps go round
+/// it, the wheel's stop at its ends.
+export function holdSeek(delta: number): boolean {
+  if (!player.hasFile || player.duration <= 0 || hooks.stepMode() || seek.dragging) return false;
+  if (!keyHeld && (seek.scrubbing || player.loopA !== null || player.loopB !== null || !engine.ready(engineFilm()))) return false;
+  keyHeld = true;
+  scrubBy(delta);
+  return true;
+}
+
+/// The key is up, or something else begins.
+export function endKeyScrub() {
+  if (!keyHeld) return;
+  endScrub();
+  // At once, whatever seek is still in flight: what is pressed next may be the pause.
+  letGo();
 }
 
 export function scrubBy(deltaSeconds: number) {
@@ -801,14 +887,15 @@ export function scrubBy(deltaSeconds: number) {
   if (roomRefuses()) return;
   if (scrubFile !== player.filePath) scrubTarget = scrubSeekedTo = null;
   scrubFile = player.filePath;
-  const base = scrubTarget ?? player.timePos;
+  // A step before it may still be on its way.
+  const base = scrubTarget ?? whereNow()?.pos ?? player.timePos;
   const range = scrubRange();
   scrubTarget = Math.min(range.max, Math.max(range.min, base + deltaSeconds));
 
   if (!seek.scrubbing) {
     began.scrub = whereNow();
     seek.scrubbing = true;
-    armEngine();
+    void armEngine(base);
     // Playback is NOT stopped. Pausing for the gesture was the cause of the
     // "slideshow": the picture froze between seek landings, and on a file
     // with sparse keyframes the gesture came down to a dozen static frames.
@@ -861,6 +948,8 @@ function letGo() {
   if (!scrubResume) return;
   scrubResume = false;
   void setProperty('pause', false);
+  // Ahead of mpv's word: a pause pressed in the same turn is read against it.
+  player.paused = false;
 }
 
 function soundBit(): Promise<void> {
@@ -875,6 +964,13 @@ function soundBit(): Promise<void> {
 
 /// Keeps exactly one seek in flight, always aimed at the freshest target.
 function pumpScrubSeek() {
+  // The engine shows the way, and mpv is sent only to the end of it. Not behind a seek in flight, which may be the last gesture's.
+  if (seek.scrubbing && scrubTarget !== null && scrubFile === player.filePath && engine.go(player.filePath ?? '', scrubTarget)) {
+    holdForEngine();
+    // The picture is not where mpv was last sent any more, and that place is to be shown if the gesture comes back to it.
+    scrubSeekedTo = null;
+    return;
+  }
   if (scrubInFlight) {
     scrubPendingSeek = true;
     return;
@@ -890,13 +986,6 @@ function pumpScrubSeek() {
     }
     return;
   }
-  // The engine shows the way, and mpv is sent only to the end of it.
-  if (seek.scrubbing && engine.go(player.filePath ?? '', scrubTarget)) {
-    holdForEngine();
-    // The picture is not where mpv was last sent any more, and that place is to be shown if the gesture comes back to it.
-    scrubSeekedTo = null;
-    return;
-  }
   if (!seek.scrubbing) engine.end(true);
   scrubInFlight = true;
   scrubSeekedTo = scrubTarget;
@@ -904,7 +993,10 @@ function pumpScrubSeek() {
   // last seek after it ends must be exact, since that is the frame that stays.
   // In flight until the frame is there, as the seekbar's drag (`DRAG_LAND_MS`).
   const exact = wantExact(seek.scrubbing);
-  void issueSeek(scrubTarget, exact)
+  const sent = issueSeek(scrubTarget, exact);
+  // Behind the seek, not once it has landed: a pause pressed meanwhile is the viewer's.
+  if (!seek.scrubbing) letGo();
+  void sent
     .then(() => waitPlaybackSettled(landWithin(exact)))
     .then(() => (soundOnly(player) && seek.scrubbing ? soundBit() : undefined))
     .finally(() => {
@@ -922,13 +1014,16 @@ export function endScrub() {
   // cleared below, and before `scrubbing` goes false — the fingers stopping is
   // what the room is being told about.
   if (scrubTarget !== null && scrubFile === player.filePath) {
-    noteSeek(began.scrub, scrubTarget, 'scrub');
+    // A held key goes on from its own first step: one entry.
+    noteSeek(began.scrub, scrubTarget, keyHeld ? 'step' : 'scrub', true);
     shareSeek(scrubTarget);
   }
   // The frame blink from architecture.md came from MIXING modes (keyframe
   // previews plus an exact tail); here the whole gesture is uniform, and
   // pumpScrubSeek does not replay a target already reached.
   seek.scrubbing = false;
+  keyHeld = false;
+  clearTimeout(scrubEndTimer);
   endSoundBit();
   const preview = scrubInFlight;
   pumpScrubSeek();

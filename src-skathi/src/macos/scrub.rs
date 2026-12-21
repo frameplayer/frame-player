@@ -142,8 +142,9 @@ pub fn open(path: &str, get: impl Fn(&str) -> String, hdr: bool) -> bool {
     open
 }
 
-/// The playhead of a gesture is at `seconds`.
-pub fn go(seconds: f64) {
+/// The playhead of a gesture is at `seconds`. `from`: where it begins, if it does. `only`: a key's step, whose way there is
+/// not shown.
+pub fn go(seconds: f64, from: Option<f64>, only: bool) {
     let engine = with(|s| {
         s.used = Instant::now();
         if s.engine.is_some() {
@@ -152,7 +153,14 @@ pub fn go(seconds: f64) {
         s.engine.clone()
     });
     if let Some(e) = engine {
-        e.go(seconds);
+        if let Some(from) = from {
+            e.from(from);
+        }
+        if only {
+            e.step(seconds);
+        } else {
+            e.go(seconds);
+        }
     }
 }
 

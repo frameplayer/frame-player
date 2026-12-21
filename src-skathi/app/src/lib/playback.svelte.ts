@@ -87,7 +87,7 @@ import {
 } from './player.svelte';
 import { neighbour, type PlaylistEntry, playEntry } from './playlist.svelte';
 import { isPluginRef } from './plugins/sources';
-import { relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
+import { endKeyScrub, holdSeek, relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
 import { sourceId } from './source';
 import { stepBy, togglePlayback } from './step-engine.svelte';
 import { headFor, noteSeek, whereNow } from './undo-log';
@@ -243,7 +243,8 @@ export const playback = new Playback();
  * Where no position is given — a pause, a speed change — the *extrapolated* one
  * is used rather than the mirror, for the same reason the reconciler reads it:
  * `time-pos` is an event, so the mirror is tens of milliseconds behind, and
- * publishing it tells the room the film is further back than it is.
+ * publishing it tells the room the film is further back than it is. With a seek still on its way it
+ * is the seek's place: a pause that ends a held key would send the room back to where the hold began.
  */
 function share(next: { paused?: boolean; position?: number; speed?: number }) {
   // Not while this viewer watches something else: it would move the room's
@@ -251,7 +252,7 @@ function share(next: { paused?: boolean; position?: number; speed?: number }) {
   if (!wire.shared) return;
   publishState(
     next.paused ?? playback.paused,
-    clampPosition(next.position ?? (cast.remote ? playback.position : positionNow())),
+    clampPosition(next.position ?? (cast.remote ? playback.position : (whereNow()?.pos ?? positionNow()))),
     // The room's speed, never mpv's: while this player is catching up with
     // the room its `speed` is the *bent* one, and a pause or a seek pressed in
     // that window used to publish it as what the room runs at. Every peer then
@@ -269,6 +270,8 @@ function clampPosition(pos: number): number {
 
 export function togglePause() {
   if (refusedByRoom()) return;
+  // The pause of a held seek key is not the viewer's: they are pausing a film that plays.
+  endKeyScrub();
   const paused = !playback.paused;
   if (cast.remote) castTogglePause();
   else void togglePlayback();
@@ -277,18 +280,21 @@ export function togglePause() {
 
 /// Relative seek. `precise` is a local concept — it asks for an exact seek
 /// where the coarse step may land on a keyframe — and the television has no
-/// such distinction, so it is simply ignored there.
-export function seekBy(delta: number, precise = false) {
+/// such distinction, so it is simply ignored there. `held`: a repeat of a key held down.
+export function seekBy(delta: number, precise = false, held = false) {
   if (refusedByRoom()) return;
+  // Undo and the room hear of a held key once, where it is let go (`endScrub`).
+  if (held && !cast.remote && holdSeek(delta)) return;
   const origin = whereNow();
   const landing = origin && !cast.remote ? relativeLanding(origin.pos, delta) : null;
+  let exact = false;
   if (cast.remote) castSeekBy(delta);
-  else seekRelative(delta, precise);
-  if (origin) noteSeek(origin, landing ?? origin.pos + delta, 'step');
+  else exact = seekRelative(delta, precise);
+  if (origin) noteSeek(origin, landing ?? origin.pos + delta, 'step', exact);
   // The intended landing rather than the observed one: a coarse arrow may land
   // on a keyframe up to a GOP away, and telling the room about *that* would
   // make everyone else's position depend on this machine's codec.
-  share({ position: playback.position + delta });
+  share({ position: landing ?? playback.position + delta });
 }
 
 /// A jump to a fraction of the file: the digit keys, Home and End. Local

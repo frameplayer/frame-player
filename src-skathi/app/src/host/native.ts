@@ -94,7 +94,7 @@ export interface OptionalCalls {
   previewFrame(id: number, path: string, source: string, pos: number, width: number, always: boolean, limitMs: number): void;
   /** macOS, the scrub engine (`host/scrub.ts`): whether it takes the film, answered with the `scrub` event under `id`. */
   scrubOpen(id: number, path: string): void;
-  scrubGo(pos: number): void;
+  scrubGo(pos: number, from: number, only: boolean): void;
   scrubEnd(sent: boolean): void;
   /**
    * Whether a hover over `path` shows its storyboard frame as an HDR picture on
