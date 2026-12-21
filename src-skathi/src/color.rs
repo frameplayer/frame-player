@@ -49,6 +49,42 @@ pub enum Primaries {
 /// HLG, whose code values mean nits.
 const DIFFUSE_WHITE: f32 = 203.0 / 10_000.0;
 
+/// How much brighter a start-screen card of an HDR film is than the SDR picture mpv makes of it. mpv
+/// (libplacebo) puts SDR white at 203 nits; a studio's SDR grade of the same film is mastered for 100, so
+/// the scene below its highlights comes out about half as bright as that grade, and beside the HDR picture
+/// it reads as a pale copy. Measured on five scenes of one episode released both as HDR10 and as SDR: the
+/// mean difference from the SDR release falls from 5-15 levels of 255 to 2-3 with this gain. The hover
+/// previews do not take it: they stand beside a picture mpv drew.
+pub const CARD_GAIN: f32 = 203.0 / 100.0;
+
+/// The black a PQ card is raised to, as light (0.05 nits): mpv lifts the shadows when it fits a film into
+/// SDR's contrast, and a card decoded here without it comes out darker than a captured one. Fitted on the
+/// same five scenes: 3 levels of 255 from the SDR release, 9 without it, 15 before the gain.
+const CARD_BLACK: f32 = 0.05 / 10_000.0;
+
+/// The linear level the shoulder of `lift_for_card` starts at; below it the gain is plain.
+const CARD_KNEE: f32 = 0.5;
+
+/// A pixel of mpv's SDR picture of an HDR frame (sRGB, 0-1), brightened for a card (`CARD_GAIN`). The gain
+/// is taken from the largest channel and applied to all three, so the hue stays; light the gain would put
+/// above the knee rolls off to white, which stays white.
+pub fn lift_for_card(rgb: [f32; 3]) -> [f32; 3] {
+    let lin = rgb.map(|v| srgb_eotf(v.clamp(0.0, 1.0)));
+    let max = lin[0].max(lin[1]).max(lin[2]);
+    if max <= 0.0 {
+        return [0.0; 3];
+    }
+    let y = max * CARD_GAIN;
+    let mapped = if y <= CARD_KNEE {
+        y
+    } else {
+        let t = (y - CARD_KNEE) / (1.0 - CARD_KNEE);
+        let top = (CARD_GAIN - CARD_KNEE) / (1.0 - CARD_KNEE);
+        CARD_KNEE + (1.0 - CARD_KNEE) * (t * (1.0 + t / (top * top)) / (1.0 + t))
+    };
+    lin.map(|v| srgb_oetf((v * mapped / max).clamp(0.0, 1.0)))
+}
+
 /// The same anchor for a Dolby Vision profile 5 base layer, which is a fitted
 /// number rather than a standard one: its levels only mean nits once the RPU
 /// has reshaped them, and a plain decoder never does that.
@@ -189,6 +225,15 @@ fn bt2020_to_bt709([r, g, b]: [f32; 3]) -> [f32; 3] {
     ]
 }
 
+/// sRGB code -> linear light, both 0-1.
+fn srgb_eotf(v: f32) -> f32 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
 /// The sRGB transfer function, which is what a JPEG thumbnail is read as.
 fn srgb_oetf(x: f32) -> f32 {
     if x <= 0.003_130_8 {
@@ -264,8 +309,9 @@ fn expose(x: f32, white: f32) -> f32 {
 /// `planes` are Y, U, V as little-endian 16-bit samples with their own strides
 /// in *samples* — for Dolby Vision that is I, P, T rather than luma and two
 /// chroma difference signals, which is what `ipt_to_lms` is about.
-/// `full_range` is the frame's own flag. The output is `w * h * 3` bytes,
-/// tight.
+/// `full_range` is the frame's own flag; `card` makes the picture of a start-screen
+/// card (`CARD_GAIN`, `CARD_BLACK`). The output is `w * h * 3` bytes, tight.
+#[allow(clippy::too_many_arguments)]
 pub fn yuv444_16_to_srgb(
     planes: [&[u16]; 3],
     strides: [usize; 3],
@@ -274,13 +320,15 @@ pub fn yuv444_16_to_srgb(
     kind: Hdr,
     primaries: Primaries,
     full_range: bool,
+    card: bool,
 ) -> Vec<u8> {
     // Dolby Vision is signalled limited-range by the container as often as not,
     // and it is neither: the RPU decides. Full range is the better guess — it
     // is what the format specifies — and being wrong costs a little contrast
     // rather than the hue.
     let full = full_range || kind == Hdr::Dolby5;
-    let white = white_point(kind);
+    let white = white_point(kind) / if card { CARD_GAIN } else { 1.0 };
+    let black = if card && kind == Hdr::Pq { pq_oetf(CARD_BLACK) } else { 0.0 };
     let wide = primaries == Primaries::Bt2020 || kind == Hdr::Dolby5;
     let mut out = vec![0u8; w * h * 3];
     for y in 0..h {
@@ -297,7 +345,8 @@ pub fn yuv444_16_to_srgb(
                 Hdr::Pq | Hdr::Hlg => {
                     let e = ycbcr_to_rgb(a, b, c, primaries == Primaries::Bt2020);
                     let f = if kind == Hdr::Pq { pq_eotf } else { hlg_eotf };
-                    [f(e[0]), f(e[1]), f(e[2])]
+                    // As it is unless a card's black is raised.
+                    e.map(|v| f(if black > 0.0 { black + v.max(0.0) * (1.0 - black) } else { v }))
                 }
             };
             let mut v = [
@@ -398,7 +447,7 @@ mod tests {
     /// is the one failure a person notices instantly.
     #[test]
     fn grey_stays_grey() {
-        for kind in [Hdr::Pq, Hdr::Dolby5] {
+        for (kind, card) in [(Hdr::Pq, false), (Hdr::Dolby5, false), (Hdr::Pq, true)] {
             let y = vec![32768u16; 4];
             let c = vec![32768u16; 4];
             let out = yuv444_16_to_srgb(
@@ -409,12 +458,27 @@ mod tests {
                 kind,
                 Primaries::Bt2020,
                 true,
+                card,
             );
             for px in out.chunks(3) {
                 let (r, g, b) = (px[0] as i32, px[1] as i32, px[2] as i32);
                 assert!((r - g).abs() <= 2 && (g - b).abs() <= 2, "{kind:?} gave {px:?}");
             }
         }
+    }
+
+    /// A card's brightening keeps black, white and the hue, is the plain gain in the shadows, and never
+    /// folds: a brighter pixel stays the brighter one.
+    #[test]
+    fn a_card_is_lifted_without_clipping_or_folding() {
+        assert_eq!(lift_for_card([0.0; 3]), [0.0; 3]);
+        assert!(lift_for_card([1.0; 3]).iter().all(|v| (v - 1.0).abs() < 1e-3));
+        let dark = lift_for_card([0.2, 0.1, 0.05]);
+        for (v, from) in dark.iter().zip([0.2, 0.1, 0.05]) {
+            assert!((srgb_eotf(*v) / srgb_eotf(from) - CARD_GAIN).abs() < 1e-2, "{dark:?}");
+        }
+        let greys: Vec<f32> = (0..=255).map(|i| lift_for_card([i as f32 / 255.0; 3])[0]).collect();
+        assert!(greys.windows(2).all(|w| w[1] > w[0] && w[1] <= 1.0 + 1e-4));
     }
 
     /// The PQ curve and its inverse meet: a cell's code values are only as right as this round trip.

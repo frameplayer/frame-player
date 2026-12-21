@@ -79,7 +79,7 @@ export const fake = {
   posterFrameWide: fail('poster_frame_wide') as (p: string, pos: number, width: number, id: string, epoch: number) => Promise<Uint8Array>,
   cacheEpoch: none(0),
   posterSaved: fail('poster_saved') as (id: string, width: number) => Promise<Uint8Array>,
-  posterFramePath(): string { throw new Error('poster_frame_path: no native module on this host'); },
+  posterFramePath(_hdr: boolean): string { throw new Error('poster_frame_path: no native module on this host'); },
   posterFromFrame: (_id: string, _source: string) => Promise.resolve(false),
   posterFrameReady: () => Promise.resolve(false),
   sweepPosterFrames: () => Promise.resolve(),

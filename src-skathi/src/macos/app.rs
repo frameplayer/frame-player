@@ -885,8 +885,9 @@ impl MpvModule {
     }
 
     /// Where mpv is to write the frame a poster is made from (emptied first).
-    pub fn poster_frame_path(&self) -> String {
-        thumbs::poster_frame_path()
+    /// `hdr`: the file is HDR; whether it is shown as HDR now is the host's to say.
+    pub fn poster_frame_path(&self, hdr: bool) -> String {
+        thumbs::poster_frame_path(hdr && mpv::shows_hdr())
     }
 
     /// Waits for mpv's frame, scales it and files it under `id`.

@@ -84,12 +84,17 @@ pub fn hdr_pq() -> bool {
     std::env::var("FPUI_HDR").map_or(true, |v| v != "linear")
 }
 
+/// Whether the file is on screen as HDR now.
+pub fn shows_hdr() -> bool {
+    HDR_NOW.load(Ordering::Relaxed)
+}
+
 /// Whether the storyboard's cells go to the preview layer as PQ pictures (ROADMAP-v2 V2-12, step 5):
 /// the file plays as HDR, written as PQ into a 10-bit layer (`hdr_pq`, child.rs `configure`), and the
 /// layer can be shown. Then the exact frame under a resting cursor is PQ too, and a cell made the
 /// same way hands over to it with no change of brightness or colour. Otherwise the page's SDR JPEGs.
 pub fn storyboard_hdr() -> bool {
-    HDR_NOW.load(Ordering::Relaxed) && hdr_pq() && std::env::var("FPUI_HDR_FMT").map_or(true, |v| v != "16") && crate::preview_layer::ready()
+    shows_hdr() && hdr_pq() && std::env::var("FPUI_HDR_FMT").map_or(true, |v| v != "16") && crate::preview_layer::ready()
 }
 
 /// The video's display size after rotation (control thread → render thread), 0 when unknown.

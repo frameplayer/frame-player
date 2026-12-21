@@ -111,7 +111,7 @@ declare module 'native:mpv' {
   /** The disk caches' purge count, read synchronously: what a poster write is held to (thumbs.rs `cache_epoch`). */
   export function cacheEpoch(): number;
   export function posterSaved(id: string, width: number): Promise<Uint8Array>;
-  export function posterFramePath(): string;
+  export function posterFramePath(hdr: boolean): string;
   export function posterFromFrame(id: string, source: string): Promise<boolean>;
   export function posterFrameReady(): Promise<boolean>;
   export function sweepPosterFrames(): Promise<void>;

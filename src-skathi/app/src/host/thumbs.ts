@@ -205,9 +205,12 @@ function devicePixels(width: number | undefined): number {
   return w > 0 ? w : 0;
 }
 
-/** Where mpv is to write the frame a poster is made from (frame-poster.ts); emptied first. */
-export function posterFramePath(): Promise<string> {
-  return call('thumbs.posterFramePath', () => mpv.posterFramePath());
+/**
+ * Where mpv is to write the frame a poster is made from (frame-poster.ts); emptied first. `hdr`: the file
+ * is HDR; the host brightens its poster when it is also shown as HDR.
+ */
+export function posterFramePath(hdr: boolean): Promise<string> {
+  return call('thumbs.posterFramePath', () => mpv.posterFramePath(hdr));
 }
 
 /** Waits for the frame mpv is writing, scales it and files it under `id`; false for a degenerate one. */

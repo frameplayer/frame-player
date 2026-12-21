@@ -295,6 +295,8 @@ struct ThumbSession {
     out_h: u32,
     /// A session of the storyboard's or of a hover's: an HDR frame is also made into a PQ cell.
     cells: bool,
+    /// The frame is for a start-screen card (`for_card`): an HDR one is brightened.
+    card: bool,
     /// The PQ cell of the last frame encoded, when `cells` and the file is HDR: taken by the caller.
     pq: Option<Vec<u8>>,
     pq_rgb: Option<Vec<u8>>,
@@ -407,6 +409,7 @@ impl ThumbSession {
             out_w,
             out_h,
             cells: false,
+            card: false,
             pq: None,
             pq_rgb: None,
             guard: Arc::clone(guard),
@@ -414,6 +417,12 @@ impl ThumbSession {
             _keep: None,
             keys: Vec::new(),
         })
+    }
+
+    /// A start-screen card's session: an HDR frame is made as bright as a captured one (`color::CARD_GAIN`).
+    fn for_card(mut self) -> Self {
+        self.card = true;
+        self
     }
 
     /// The storyboard's and the hover's session: HDR frames get their PQ cell too.
@@ -676,6 +685,7 @@ impl ThumbSession {
                 kind,
                 primaries,
                 full,
+                self.card,
             ));
         }
         let stride = out.stride(0);
@@ -1495,11 +1505,15 @@ pub fn poster_frame(path: String, pos: f64, id: String, epoch: Option<u64>) -> R
             return Err("file is gone".to_string());
         }
         if let Some(cf) = cache_path_for(&path) {
-            if let Some((_, interval, map, _)) = load_cache(&cf) {
+            if let Some((_, interval, map, pq)) = load_cache(&cf) {
                 // No duration here, and none needed: a miss simply falls
                 // through to decoding a keyframe below.
                 let bucket = bucket_for(pos, interval, 0.0);
                 if let Some((pts, jpeg)) = map.get(&bucket) {
+                    // A storyboard frame of an HDR film, on a start-screen card: as bright as the other cards.
+                    if !id.is_empty() && pq.contains_key(&bucket) {
+                        return Ok(respond(*pts, &lift_jpeg(jpeg)?));
+                    }
                     return Ok(respond(*pts, jpeg));
                 }
             }
@@ -1639,7 +1653,8 @@ fn poster_decode(id: &str, path: &str, pos: f64, card: Option<u32>, asked: Optio
         Err(e) => (Err(format!("open: {e}")), Err(open_error_is_the_file(&e))),
         Ok(ictx) => {
             let mut read_error = None;
-            let frame = ThumbSession::from_input(ictx, max_w, max_h, &guard).and_then(|mut s| {
+            let frame = ThumbSession::from_input(ictx, max_w, max_h, &guard).and_then(|s| {
+                let mut s = if remember { s.for_card() } else { s };
                 let r = s.frame_at(pos.max(0.0), MAX_INTERVAL);
                 read = s.guard.unproductive();
                 read_error = s.read_error.take();
@@ -2581,6 +2596,7 @@ mod tests {
     /// timed and with the bytes read, to measure what the budget (`POSTER_DEADLINE`,
     /// `POSTER_STALL_BYTES`) must leave room for. Run it on files the disk has not read lately for a
     /// cold figure, then again for a warm one: `cargo test --release poster_smoke -- --nocapture`.
+    /// `FP_TEST_DUMP=<folder>` keeps the pictures.
     /// `FP_TEST_POSTER_BUDGET=1` decodes under the poster's real budget instead, and says what stopped it.
     #[test]
     fn poster_smoke() {
@@ -2605,8 +2621,11 @@ mod tests {
             let opened = started.elapsed();
             let duration = ictx.duration() as f64 / f64::from(ffmpeg::ffi::AV_TIME_BASE);
             let (w, h) = poster_box(0);
-            let mut s = ThumbSession::from_input(ictx, w, h, &guard).expect("session");
+            let mut s = ThumbSession::from_input(ictx, w, h, &guard).expect("session").for_card();
             let r = s.frame_at(duration * at, MAX_INTERVAL);
+            if let (Ok(dir), Ok((_, jpeg))) = (std::env::var("FP_TEST_DUMP"), &r) {
+                std::fs::write(std::path::Path::new(&dir).join(format!("{name}-{at}.jpg")), jpeg).unwrap();
+            }
             let total = guard.bytes_read();
             drop(s);
             println!(
@@ -2804,7 +2823,7 @@ mod tests {
         let picture = image::RgbImage::from_fn(64, 36, |x, y| image::Rgb([(x * 4) as u8, (y * 7) as u8, 90]));
         let id = format!("fp-test-network-{}", std::process::id());
         let captured = |source: &str, purged: bool| {
-            let frame = poster_frame_path();
+            let frame = poster_frame_path(false);
             picture.save(&frame).unwrap();
             if purged {
                 purge_link_posters();
@@ -3596,12 +3615,13 @@ pub fn purge_posters(root: &str) {
 /// the next capture, at start, on clearing).
 ///
 /// With it, the purges counted when the capture was asked for (`cache_epoch`): the filing is held to
-/// that, however late it gets its turn.
-static INCOMING_FRAME: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
+/// that, however late it gets its turn. And whether the picture was on screen as HDR then, which by the
+/// filing may be another file's: such a frame is brightened (`lifted`).
+static INCOMING_FRAME: Mutex<Option<(PathBuf, u64, bool)>> = Mutex::new(None);
 static FRAME_SEQ: AtomicU64 = AtomicU64::new(0);
 const FRAME_PREFIX: &str = "poster-frame";
 
-fn incoming_frame() -> Option<(PathBuf, u64)> {
+fn incoming_frame() -> Option<(PathBuf, u64, bool)> {
     INCOMING_FRAME.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
@@ -3618,13 +3638,15 @@ pub fn sweep_poster_frames() {
     }
 }
 
-/// The path to hand mpv for a new capture, after sweeping what earlier ones left.
-pub fn poster_frame_path() -> String {
+/// The path to hand mpv for a new capture, after sweeping what earlier ones left. `hdr`: the picture is
+/// on screen as HDR. mpv's frame is SDR, darker than that picture and than the film's own SDR grade, so the
+/// card is brightened; a film tone-mapped on screen is left as it is, since its card already matches.
+pub fn poster_frame_path(hdr: bool) -> String {
     let _ = std::fs::create_dir_all(cache_dir());
     sweep_poster_frames();
     let n = FRAME_SEQ.fetch_add(1, Ordering::Relaxed);
     let path = cache_dir().join(format!("{FRAME_PREFIX}-{}-{n}.jpg", std::process::id()));
-    *INCOMING_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some((path.clone(), cache_epoch()));
+    *INCOMING_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some((path.clone(), cache_epoch(), hdr));
     path.to_string_lossy().into_owned()
 }
 
@@ -3633,7 +3655,7 @@ pub fn poster_frame_path() -> String {
 /// nothing is filed from a grab that happened after the file changed (the page
 /// checks the file again once this answers).
 pub fn poster_frame_ready() -> bool {
-    incoming_frame().is_some_and(|(frame, _)| wait_for_frame(&frame).is_ok())
+    incoming_frame().is_some_and(|(frame, ..)| wait_for_frame(&frame).is_ok())
 }
 
 /// The frame mpv is writing, once it is a whole JPEG. With the `async` prefix
@@ -3657,15 +3679,15 @@ fn wait_for_frame(frame: &Path) -> Result<Vec<u8>, String> {
 /// A poster from the frame mpv wrote, for a source that is not a file on this
 /// disk. The frame is deleted whatever happens.
 pub fn poster_from_frame(id: String, source: String) -> Result<bool, String> {
-    let (frame, epoch) = incoming_frame().ok_or("no frame asked for")?;
+    let (frame, epoch, hdr) = incoming_frame().ok_or("no frame asked for")?;
     // Waited for before anything else, the privacy refusal included: a delete
     // before mpv has written the file is undone by mpv.
-    let saved = wait_for_frame(&frame).and_then(|bytes| save_frame_poster(&id, &source, epoch, &bytes));
+    let saved = wait_for_frame(&frame).and_then(|bytes| save_frame_poster(&id, &source, epoch, hdr, &bytes));
     let _ = std::fs::remove_file(&frame);
     saved
 }
 
-fn save_frame_poster(id: &str, source: &str, epoch: u64, frame: &[u8]) -> Result<bool, String> {
+fn save_frame_poster(id: &str, source: &str, epoch: u64, hdr: bool, frame: &[u8]) -> Result<bool, String> {
     // History off is private wholesale, which `is_private` answers for a URL too.
     if is_private(source) {
         return Ok(false);
@@ -3683,21 +3705,40 @@ fn save_frame_poster(id: &str, source: &str, epoch: u64, frame: &[u8]) -> Result
     // cards too, so a smaller one would leave them blurred.
     let out_w = (POSTER_WIDE.min(w)).max(2) & !1;
     let out_h = ((f64::from(h) * f64::from(out_w) / f64::from(w)).round() as u32).max(2) & !1;
-    let small = image::imageops::resize(&decoded, out_w, out_h, image::imageops::FilterType::Triangle);
-    let rgb = small.as_raw();
-    if !poster_usable(rgb) {
+    let (plain, brighter) = if hdr {
+        let (plain, brighter) = lifted(&decoded, out_w, out_h);
+        (plain, Some(brighter))
+    } else {
+        (image::imageops::resize(&decoded, out_w, out_h, image::imageops::FilterType::Triangle).into_raw(), None)
+    };
+    // The frame as mpv drew it is what is judged: the limits were set on such frames.
+    if !poster_usable(&plain) {
         eprintln!("[poster] {id}: frame from mpv is degenerate");
         return Ok(false);
     }
-    let mut jpeg = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY)
-        .encode(rgb, out_w, out_h, image::ExtendedColorType::Rgb8)
-        .map_err(|e| format!("jpeg: {e}"))?;
+    let jpeg = jpeg_of(brighter.as_ref().unwrap_or(&plain), out_w, out_h)?;
     if !file_poster(&file, source, Some(id), epoch, &poster_bytes(source, &jpeg))? {
         return Ok(false);
     }
     eprintln!("[poster] {id}: saved from the frame on screen");
     Ok(true)
+}
+
+/// mpv's SDR frame of an HDR film at `w` x `h`: as it is, and brightened for a card (`color::lift_for_card`).
+/// Scaled in floating point, since the gain would turn the steps of an 8-bit dark scene into bands.
+fn lifted(frame: &image::RgbImage, w: u32, h: u32) -> (Vec<u8>, Vec<u8>) {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let fine: image::Rgb32FImage = image::ImageBuffer::from_fn(frame.width(), frame.height(), |x, y| image::Rgb(frame.get_pixel(x, y).0.map(|v| f32::from(v) / 255.0)));
+    let fine = image::imageops::resize(&fine, w, h, image::imageops::FilterType::Triangle);
+    let brighter = fine.pixels().flat_map(|p| color::lift_for_card(p.0)).map(byte).collect();
+    (fine.into_raw().into_iter().map(byte).collect(), brighter)
+}
+
+/// A storyboard frame of an HDR film, brightened for a card.
+fn lift_jpeg(jpeg: &[u8]) -> Result<Vec<u8>, String> {
+    let frame = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?.to_rgb8();
+    let (w, h) = frame.dimensions();
+    jpeg_of(&lifted(&frame, w, h).1, w, h)
 }
 
 /// Puts a poster in place at `file` the way the storyboards are (`commit_cache_write`): written
@@ -3737,7 +3778,7 @@ fn file_cache(file: &Path, source: &str, id: Option<&str>, epoch: u64, bytes: &[
 /// mpv is done with it — or gave up past the wait, and then the sweep at the
 /// next capture or at start takes what it writes late.
 pub fn discard_poster_frame() {
-    if let Some((frame, _)) = incoming_frame() {
+    if let Some((frame, ..)) = incoming_frame() {
         let _ = std::fs::remove_file(frame);
     }
 }
