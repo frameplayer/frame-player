@@ -240,7 +240,8 @@ Where the bytes went is the result: the swarm's rate varied between runs by a fa
 move with it, so they are reported and not claimed. The ~140 MiB still checked before the seek point
 with the patch was not traced further.
 
-**The window's size no longer matters for one stream.** 32 against 128 MiB, four alternated runs each
+**A larger window brings one stream nothing measurable any more.** It only moves the file's first and
+last pieces, which come right behind it. 32 against 128 MiB, four alternated runs each
 on the same torrent: 1812–2606 against 2182–2629 MiB checked past the seek point in the minute after
 it, resumes of 3.4–10.5 against 3.0–11.2 s. So `PER_STREAM_BUF_DEFAULT` stays as upstream has it.
 
