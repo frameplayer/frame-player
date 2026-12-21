@@ -49,7 +49,8 @@ unsafe impl Send for Reader {}
 impl Reader {
     /// None for a file this engine does not take: no picture, another codec, or one whose packets carry
     /// no unit lengths (a transport stream).
-    pub fn open(path: &str) -> Option<Self> {
+    /// `track`: the picture's stream in the file; without one, FFmpeg's choice.
+    pub fn open(path: &str, track: Option<i32>) -> Option<Self> {
         let path = CString::new(path).ok()?;
         // SAFETY: plain FFmpeg calls; the context and the packet are freed by `drop`, which runs on every way out
         // from here on because `reader` owns them.
@@ -76,7 +77,7 @@ impl Reader {
             if reader.packet.is_null() || ffi::avformat_find_stream_info(ctx, std::ptr::null_mut()) < 0 {
                 return None;
             }
-            reader.stream = ffi::av_find_best_stream(ctx, ffi::AVMediaType::VIDEO, -1, -1, std::ptr::null_mut(), 0);
+            reader.stream = ffi::av_find_best_stream(ctx, ffi::AVMediaType::VIDEO, track.unwrap_or(-1), -1, std::ptr::null_mut(), 0);
             if reader.stream < 0 {
                 return None;
             }

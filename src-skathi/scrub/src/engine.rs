@@ -105,8 +105,8 @@ pub struct Engine {
 impl Engine {
     /// None for a file the engine does not take (`Reader::open`) or the system has no decoder for. `show` is called on the
     /// decoder's thread and must not wait: it takes the picture and returns.
-    pub fn open(path: &str, show: impl Fn(News) + Send + Sync + 'static) -> Option<Self> {
-        let reader = Reader::open(path)?;
+    pub fn open(path: &str, track: Option<i32>, show: impl Fn(News) + Send + Sync + 'static) -> Option<Self> {
+        let reader = Reader::open(path, track)?;
         let duration = reader.duration;
         // The clock's two numbers, for the threads that have no reader.
         let (zero, second) = (reader.to_pts(0.0), reader.to_pts(1000.0));

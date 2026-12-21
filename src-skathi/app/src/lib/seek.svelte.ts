@@ -246,7 +246,8 @@ function shareSeek(position: number) {
   if (!wire.shared) return;
   // The room's speed, not mpv's, which may be bent by drift correction — see
   // `share` in playback.svelte.ts.
-  publishState(player.paused, Math.max(0, position), wire.timeline.speed || 1);
+  // A pause the gesture made for itself is not the viewer's.
+  publishState(player.paused && !dragResume && !scrubResume, Math.max(0, position), wire.timeline.speed || 1);
 }
 
 export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
@@ -490,6 +491,8 @@ export function onSeekCancel() {
   // The previews have moved playback all the same, one still on its way included.
   const went = dragInFlight ? dragSentTo : dragShownAt;
   if (went !== null) noteSeek(began.drag, went);
+  // Under the engine's pictures mpv has not moved, and no `time-pos` comes to put the knob back.
+  else if (engine.shows) seek.value = player.timePos;
   engine.end(false);
   precise = null;
   seek.precise = false;
@@ -766,6 +769,10 @@ let scrubFile: string | null = null;
 /// We muted the sound for the gesture — restore it afterwards.
 let scrubUnmute = false;
 let scrubInFlight = false;
+/// Under the engine's pictures mpv stays where the gesture began, so it is paused: playing on it would reach the end of
+/// the film under a hand still on the wheel. `scrubResume`: it was playing.
+let scrubHeld = false;
+let scrubResume = false;
 let scrubPendingSeek = false;
 /// How long a song plays between two seeks of the gesture, at least. Over a film the next seek goes out as soon
 /// as the last one landed; a song's lands in a few milliseconds, and cut that often its sound is a buzz. This
@@ -836,6 +843,26 @@ export function scrubBy(deltaSeconds: number) {
   scheduleScrubEnd();
 }
 
+function holdForEngine() {
+  if (scrubHeld) return;
+  scrubHeld = true;
+  void getProperty('pause', 'flag')
+    .then((p) => {
+      if (!p && scrubHeld) {
+        scrubResume = true;
+        void setProperty('pause', true);
+      }
+    })
+    .catch(() => {});
+}
+
+function letGo() {
+  scrubHeld = false;
+  if (!scrubResume) return;
+  scrubResume = false;
+  void setProperty('pause', false);
+}
+
 function soundBit(): Promise<void> {
   return new Promise((done) => {
     const timer = setTimeout(done, SOUND_BIT_MS);
@@ -859,11 +886,17 @@ function pumpScrubSeek() {
     if (!seek.scrubbing) {
       scrubTarget = scrubSeekedTo = null;
       engine.end(false);
+      letGo();
     }
     return;
   }
   // The engine shows the way, and mpv is sent only to the end of it.
-  if (seek.scrubbing && engine.go(player.filePath ?? '', scrubTarget)) return;
+  if (seek.scrubbing && engine.go(player.filePath ?? '', scrubTarget)) {
+    holdForEngine();
+    // The picture is not where mpv was last sent any more, and that place is to be shown if the gesture comes back to it.
+    scrubSeekedTo = null;
+    return;
+  }
   if (!seek.scrubbing) engine.end(true);
   scrubInFlight = true;
   scrubSeekedTo = scrubTarget;
@@ -897,10 +930,11 @@ export function endScrub() {
   // pumpScrubSeek does not replay a target already reached.
   seek.scrubbing = false;
   endSoundBit();
+  const preview = scrubInFlight;
   pumpScrubSeek();
-  // A film's target still on its way is sent once more, exactly. A song's is where it plays already, and again
+  // A film's target still on its way as a preview is sent once more, exactly. A song's is where it plays already, and again
   // would be heard: the pump forgets it once there is nothing left to send.
-  if (!(scrubInFlight && soundOnly(player))) scrubSeekedTo = null;
+  if (preview && !soundOnly(player)) scrubSeekedTo = null;
   if (scrubUnmute) {
     scrubUnmute = false;
     void setProperty('mute', false);

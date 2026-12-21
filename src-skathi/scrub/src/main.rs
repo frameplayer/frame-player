@@ -49,7 +49,7 @@ fn main() {
         let screen: Arc<Mutex<Screen>> = Arc::default();
         let mine = screen.clone();
         let opened = Instant::now();
-        let Some(engine) = Engine::open(&path, move |news| {
+        let Some(engine) = Engine::open(&path, None, move |news| {
             let mut s = mine.lock().unwrap();
             match news {
                 News::Picture(p) => {

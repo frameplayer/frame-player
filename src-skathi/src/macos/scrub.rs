@@ -44,6 +44,7 @@ enum Phase {
 
 struct State {
     path: String,
+    track: Option<i32>,
     engine: Option<Arc<Engine>>,
     /// Counts the films opened and closed: an open that took long finds that it is not wanted any more.
     film: u64,
@@ -66,7 +67,7 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 /// the engine's end wait for.
 fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     let mut s = STATE.lock().unwrap_or_else(|p| p.into_inner());
-    f(s.get_or_insert_with(|| State { path: String::new(), engine: None, film: 0, phase: Phase::Idle, facts: None, picture: None, fresh: false, seeking: false, landed: None, framed: true, used: Instant::now() }))
+    f(s.get_or_insert_with(|| State { path: String::new(), track: None, engine: None, film: 0, phase: Phase::Idle, facts: None, picture: None, fresh: false, seeking: false, landed: None, framed: true, used: Instant::now() }))
 }
 
 fn log_on() -> bool {
@@ -100,18 +101,20 @@ pub fn open(path: &str, get: impl Fn(&str) -> String, hdr: bool) -> bool {
         }
         return false;
     }
+    // The track mpv shows: another one of the same file is another film here.
+    let track = get("current-tracks/video/ff-index").parse::<i32>().ok();
     let (there, film) = with(|s| {
         if s.path == path {
             s.facts = facts.clone();
             s.used = Instant::now();
         }
-        (s.path == path && s.engine.is_some(), s.film)
+        (s.path == path && s.track == track && s.engine.is_some(), s.film)
     });
     if there {
         return true;
     }
     let since = Instant::now();
-    let Some(engine) = Engine::open(path, give) else {
+    let Some(engine) = Engine::open(path, track, give) else {
         if log_on() {
             eprintln!("[fpui scrub] not taken by the engine");
         }
@@ -121,10 +124,11 @@ pub fn open(path: &str, get: impl Fn(&str) -> String, hdr: bool) -> bool {
     let open = with(|s| {
         // Another gesture's open was first, or the film is gone.
         if s.film != film {
-            return s.path == path && s.engine.is_some();
+            return s.path == path && s.track == track && s.engine.is_some();
         }
         s.film += 1;
         s.path = path.into();
+        s.track = track;
         s.facts = facts;
         s.used = Instant::now();
         std::mem::swap(&mut s.engine, &mut engine);
@@ -360,7 +364,7 @@ pub fn selftest(lib_dir: &str, args: &[String]) -> i32 {
         let duration: f64 = mpv.string("duration").parse().unwrap_or(0.0);
         let latest: Arc<Mutex<(Option<PixelBuffer>, bool)>> = Arc::default();
         let mine = latest.clone();
-        let engine = Engine::open(file, move |news| {
+        let engine = Engine::open(file, mpv.string("current-tracks/video/ff-index").parse().ok(), move |news| {
             let mut s = mine.lock().unwrap();
             match news {
                 News::Picture(p) => s.0 = Some(p.pixels),

@@ -93,13 +93,18 @@ impl Facts {
         if w <= 0.0 || h <= 0.0 || window.0 <= 0.0 || window.1 <= 0.0 {
             return None;
         }
-        // `WxH+X+Y` in the film's own pixels. The decoder's parameters do not follow it.
+        // The viewer's, `WxH+X+Y` in the film's own pixels, which the decoder's parameters do not follow; without one, the
+        // file's own (Matroska's PixelCrop), which is in them.
+        let of_film = match ["w", "h", "x", "y"].map(|n| num(&format!("video-params/crop-{n}"))) {
+            [cw, ch, x, y] if cw > 0.0 && ch > 0.0 => [x / w, y / h, cw / w, ch / h],
+            _ => [0.0, 0.0, 1.0, 1.0],
+        };
         let crop = match get("video-crop") {
-            c if c.is_empty() => [0.0, 0.0, 1.0, 1.0],
+            c if c.is_empty() => of_film,
             c => {
                 let n: Vec<f64> = c.split(['x', '+']).map_while(|n| n.parse().ok()).collect();
                 let &[cw, ch, x, y] = &n[..] else { return None };
-                if cw <= 0.0 || ch <= 0.0 { [0.0, 0.0, 1.0, 1.0] } else { [x / w, y / h, cw / w, ch / h] }
+                if cw <= 0.0 || ch <= 0.0 { of_film } else { [x / w, y / h, cw / w, ch / h] }
             }
         };
         let turn = num("video-params/rotate");
@@ -256,6 +261,8 @@ mod tests {
     #[test]
     fn a_crop_is_a_share_of_the_film() {
         assert_eq!(film(&[("video-crop", "960x540+480+270")], false).unwrap().crop, [0.25, 0.25, 0.5, 0.5]);
+        let own = [("video-params/crop-w", "1920"), ("video-params/crop-h", "810"), ("video-params/crop-y", "135")];
+        assert_eq!(film(&own, false).unwrap().crop, [0.0, 0.125, 1.0, 0.75]);
         assert_eq!(film(&[("video-crop", "0x0+0+0")], false).unwrap().crop, [0.0, 0.0, 1.0, 1.0]);
     }
 
