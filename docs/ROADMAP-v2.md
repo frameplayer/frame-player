@@ -1510,7 +1510,7 @@ to mpv while the engine opens (3 to 15 ms). Measured as above, a repeat every 50
 
 | | A press to its picture, by mpv | by the engine | Held forward, different pictures a second, by mpv | by the engine |
 |---|--:|--:|--:|--:|
-| 1080p60 H.264 | 70 to 220 ms, the film's first 390 | 15 to 75 ms, the first 150 | 6 | 77 |
+| 1080p60 H.264 | 70 to 220 ms, the film's first 390 | 15 to 120 ms, the first 75 to 150 | 6 | 77 |
 | 2160p24 HEVC, keyframe every 12 s | 50 ms to a keyframe up to 11 s away | 10 to 360 ms to the exact one | none | 103 |
 
 On the second film the exact picture then stands until mpv is there, a second or so, where the keyframe played on at once.
