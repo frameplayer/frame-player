@@ -125,6 +125,10 @@ fn note(info: &PanicHookInfo) {
     if WRITING.get() {
         return;
     }
+    // Asked here as well as at the write: what broke while this was off is not sent because it is on by then.
+    if !enabled() {
+        return;
+    }
     let Some(at) = info.location() else { return };
     let (file, line) = (source(at.file()), at.line());
     {
@@ -151,10 +155,13 @@ fn note(info: &PanicHookInfo) {
 }
 
 /// A panic's words, when they are a literal of the code: those are in the file of the player or of a
-/// library. A formatted message never gets here (it is a `String`), and one leaked to be `'static` is not
-/// in any file.
+/// library, in memory nobody can write to. A formatted message never gets here (it is a `String`), one
+/// leaked to be `'static` is not in any file, and one kept in a `static` is where it could be written.
 fn literal(words: &'static str) -> Option<String> {
-    base_of(words.as_ptr() as usize)?;
+    let at = words.as_ptr() as usize;
+    if !constant(at, base_of(at)?) {
+        return None;
+    }
     Some(words.chars().map(|c| if c.is_control() { ' ' } else { c }).take(MESSAGE).collect())
 }
 
@@ -215,12 +222,14 @@ fn report(file: String, line: u32, message: Option<String>, frames: &[usize]) ->
 
 /// The file name of the library loaded at `base`. The player itself is one word, whatever its file was
 /// renamed to: known by its place in memory, since a path can be a link's.
-fn image_name(base: usize, path: &Path) -> String {
+///
+/// None when it has no name any more: unloaded since its headers were read.
+fn image_name(base: usize, path: &Path) -> Option<String> {
     if base_of(image_name as *const () as usize) == Some(base) {
-        return "FramePlayer2".into();
+        return Some("FramePlayer2".into());
     }
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    name.chars().map(|c| if c.is_ascii_alphanumeric() || "._+-".contains(c) { c } else { '_' }).take(80).collect()
+    let name = path.file_name()?.to_string_lossy();
+    Some(name.chars().map(|c| if c.is_ascii_alphanumeric() || "._+-".contains(c) { c } else { '_' }).take(80).collect())
 }
 
 /// `N` bytes of this process's memory, or None where there are none: a library may be unloaded while its
@@ -291,8 +300,22 @@ fn image_of(base: usize) -> Option<Image> {
         path.push(c);
         at += 1;
     }
-    let name = image_name(base, Path::new(std::ffi::OsStr::from_bytes(&path)));
+    let name = image_name(base, Path::new(std::ffi::OsStr::from_bytes(&path)))?;
     Some(Image { name, debug_id: dashed(&uuid?), code_id: None, addr: format!("0x{base:x}"), size })
+}
+
+/// Is this address of the library at `base` one of its constants? They are in its code's segment.
+#[cfg(target_os = "macos")]
+fn constant(at: usize, base: usize) -> bool {
+    image_of(base).is_some_and(|i| at - base < i.size as usize)
+}
+
+#[cfg(windows)]
+fn constant(at: usize, _base: usize) -> bool {
+    use windows::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READ, PAGE_READONLY};
+    let mut region = MEMORY_BASIC_INFORMATION::default();
+    let read = unsafe { VirtualQuery(Some(at as *const _), &mut region, std::mem::size_of::<MEMORY_BASIC_INFORMATION>()) };
+    read != 0 && matches!(region.Protect, PAGE_READONLY | PAGE_EXECUTE_READ)
 }
 
 #[cfg(windows)]
@@ -335,7 +358,11 @@ fn image_of(base: usize) -> Option<Image> {
     let debug_id = format!("{}-{:x}", dashed(&guid), u32_at(record + 20)?);
     let mut path = [0u16; 1024];
     let len = unsafe { GetModuleFileNameW(Some(HMODULE(base as *mut _)), &mut path) } as usize;
-    let name = image_name(base, Path::new(&std::ffi::OsString::from_wide(&path[..len])));
+    // Full: cut short, so its end is not the file's name.
+    if len == path.len() {
+        return None;
+    }
+    let name = image_name(base, Path::new(&std::ffi::OsString::from_wide(&path[..len])))?;
     Some(Image { name, debug_id, code_id: Some(format!("{stamp:08x}{size:x}")), addr: format!("0x{base:x}"), size: size.into() })
 }
 
@@ -366,19 +393,19 @@ fn keep(folder: &Path, report: &Report) -> std::io::Result<()> {
     if off.exists() {
         return Ok(());
     }
-    // The oldest makes room: what broke now says more than what nobody would take.
-    let mut kept = waiting(folder);
-    kept.sort_by_cached_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
-    for old in kept.iter().skip(WAITING - 1) {
-        let _ = std::fs::remove_file(old);
-    }
     std::fs::create_dir_all(folder)?;
     let (part, file) = (folder.join(format!("{}.part", report.id)), folder.join(format!("{}.json", report.id)));
     std::fs::write(&part, serde_json::to_vec(report)?)?;
     std::fs::rename(&part, &file)?;
     // Turned off meanwhile, by this player or another window's: its sweep may have been before the file.
     if off.exists() {
-        std::fs::remove_file(&file)?;
+        return std::fs::remove_file(&file);
+    }
+    // The oldest makes room, once this one is there: what broke now says more than what nobody would take.
+    let mut kept = waiting(folder);
+    kept.sort_by_cached_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
+    for old in kept.iter().skip(WAITING) {
+        let _ = std::fs::remove_file(old);
     }
     Ok(())
 }
@@ -543,6 +570,11 @@ mod tests {
         // Static by its type and on the heap.
         let leaked: &'static str = Box::leak(film.to_string().into_boxed_str());
         assert_eq!(said(Box::new(move || std::panic::panic_any(leaked))), None);
+        // In the player's own file, where it was written as it ran.
+        static NAME: std::sync::OnceLock<[u8; 10]> = std::sync::OnceLock::new();
+        let written = std::str::from_utf8(NAME.get_or_init(|| film.as_bytes().try_into().unwrap())).unwrap();
+        assert!(base_of(written.as_ptr() as usize).is_some());
+        assert_eq!(said(Box::new(move || std::panic::panic_any(written))), None);
     }
 
     #[test]
@@ -555,8 +587,9 @@ mod tests {
     #[test]
     fn a_renamed_player_is_not_named() {
         let own = base_of(image_name as *const () as usize).unwrap();
-        assert_eq!(image_name(own, Path::new("/tmp/Anna.mkv")), "FramePlayer2");
-        assert_eq!(image_name(own + 1, Path::new("/tmp/libz.1.dylib")), "libz.1.dylib");
+        assert_eq!(image_name(own, Path::new("/tmp/Anna.mkv")).as_deref(), Some("FramePlayer2"));
+        assert_eq!(image_name(own + 1, Path::new("/tmp/libz.1.dylib")).as_deref(), Some("libz.1.dylib"));
+        assert_eq!(image_name(own + 1, Path::new("")), None);
     }
 
     #[test]

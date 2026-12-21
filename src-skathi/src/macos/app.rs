@@ -973,8 +973,6 @@ pub fn main() {
         std::env::set_var("JSC_useJIT", "false");
         std::env::set_var("JSC_useWebAssembly", "false");
     }
-    // What earlier runs left (crash.rs). After the environment's last change: its request reads it.
-    crate::crash::send_waiting();
     // FPUI_MTL_LOG=1: Metal's allocated size every 2 s; FPUI_MTL_LOG=<ms>: every <ms> ms.
     if let Ok(v) = std::env::var("FPUI_MTL_LOG") {
         let ms = if v == "1" { 2000 } else { v.parse().unwrap_or(0) };
@@ -1012,6 +1010,8 @@ pub fn main() {
         .collect();
     // A window opened by another player is handed its files under the names they were given (guest.rs).
     let files: Vec<String> = files.into_iter().chain(crate::guest::take_files()).collect();
+    // What earlier runs left (crash.rs). After the environment's last change: its request reads it.
+    crate::crash::send_waiting();
     let core = Arc::new(mpv::Core::new(lib_dir, mute, route));
     let pending = Arc::new(Mutex::new(files));
     let links = Arc::new(Mutex::new(Vec::new()));
