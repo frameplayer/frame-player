@@ -1947,6 +1947,9 @@ export async function ungrowWindow(glide = true): Promise<boolean> {
 
 /// The sizes in the window menu: 50 %, 100 %, 200 % of the picture.
 export async function fitWindowToVideo(scale: number) {
+  // Before this takes its turn: a look at the picture that came while it waited would make it the older run,
+  // and the size asked for would be dropped.
+  await fitLanded();
   const shape = currentShape();
   if (!shape) return;
   // A size picked in the mini player is a way out of it: the mode owns the

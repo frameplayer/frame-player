@@ -4962,7 +4962,7 @@ nothing at that size, which is the largest a mini player takes.
 **Fixed** (`mini_drag.m`): the host moves the mini player itself, so no drag of it is the system's to tile. A menu's or
 a key's tiling is left as it is.
 
-## 123. The window snaps to the film's shape, goes back and only then takes it smoothly (both systems' page; seen on macOS)
+## 123. The window snaps to the film's shape, goes back and only then takes it smoothly (both systems)
 
 **Reported** (beta.118): a film opened from the start screen, of another shape than the window. It stands between its
 bars; the window's height drops at once to the film's shape, the picture at the top; the window is back as it was, and
@@ -4983,3 +4983,14 @@ landed. The last one is for a wrong guess (a folder with films of two shapes): t
 is asked for, so the window jumped to the shape of the neighbour first. It now takes that way whole, then the next.
 
 **After** (the same runs): the hold comes with the way's end in 24 of 24 openings, and the frame only goes one way.
+
+**Windows** (beta.118's files, and the same with this page; a remembered film opened after a fresh start): before, the
+hold came 12-93 ms into the way and the window snapped in 42 of 42 openings, 9 of them with the default settle; after,
+the hold came 2-4 ms after the end and none of 42 snapped. The height drops at once (1672x1001 to 1672x702); in 2 of the
+42 the way then took it back as on a Mac (1684x995), in the rest the window grew on from there in the film's shape.
+
+**Left.** A wrong guess takes the whole way to it and then the way back: on Windows 451-492 ms of movement against
+248-287 before, when the refused second way became a glide that turned the window round early. A way that turns from
+where it stands would need the host.
+
+**Not checked.** The picture on screen (the frames were read, not the pixels), a network source, other scales.

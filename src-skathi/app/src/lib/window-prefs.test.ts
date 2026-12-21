@@ -805,6 +805,21 @@ describe('a shape known before the picture', () => {
     expect(locked).toEqual({ width: 1920, height: 1080 });
   });
 
+  it('takes a size picked from the menu on the way, though a look at the picture comes after it', async () => {
+    known['/clip.mp4'] = { w: 1200, h: 800 };
+    const land = slowWay();
+    opened('/clip.mp4');
+    await settle(40);
+    show('/clip.mp4', 1200, 800);
+    const picked = fitWindowToVideo(0.5);
+    await settle(60);
+    land();
+    await settle();
+    await picked;
+    expect([win.w, win.h]).toEqual([600, 400]);
+    expect(locked).toEqual({ width: 1200, height: 800 });
+  });
+
   it('keeps the shape a picture was shown at, once', async () => {
     show('/clip.mp4', 1080, 1920);
     await settle();
