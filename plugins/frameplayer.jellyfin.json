@@ -14,9 +14,9 @@
     "risenxxx"
   ],
   "listing": 367,
-  "tag": "v0.3.1",
-  "commit": "779b9f487cc574f82731922c9a3365ddf1471746",
-  "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.3.1/frameplayer.jellyfin-0.3.1.fpplugin",
+  "tag": "v0.4.0",
+  "commit": "348581555c6913db6efb0848565543a30f1a7c1a",
+  "package": "https://github.com/frameplayer/frameplayer-plugin-jellyfin/releases/download/v0.4.0/frameplayer.jellyfin-0.4.0.fpplugin",
   "version": "0.3.1",
   "api": 1,
   "size": 508999,
