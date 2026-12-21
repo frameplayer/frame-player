@@ -1253,18 +1253,25 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .v2-beside .lede { margin-top: 20px; font-size: 17px; }
 @media (max-width: 900px) { .v2-beside { grid-template-columns: 1fr; } }
 
-/* The project's stars (SkySection.astro): the sparks keep clear of the words, in
-   the middle of a wide screen, above and below them on a phone. */
-.v2-sky { position: relative; min-height: 600px; display: grid; align-content: center; text-align: center; overflow: clip; }
-.v2-sky > svg[data-sky] { position: absolute; inset: 0; width: 100%; height: 100%; fill: rgb(var(--sun-orange)); pointer-events: none; }
-.v2-sky .wrap { position: relative; }
-.v2-sky h2 { font-size: clamp(32px, 4.4vw, 58px); line-height: 1.05; letter-spacing: -0.035em; }
+/* The project's stars (SkySection.astro): an arch over the words, close enough to
+   be read with them. The drawing shrinks with the screen, and the space the
+   words leave for it with the drawing. */
+.v2-sky { position: relative; margin-top: 72px; text-align: center; }
+.v2-arch { position: absolute; top: 0; left: 50%; max-width: 100%; height: auto; transform: translateX(-50%); overflow: visible; fill: rgb(var(--sun-orange)); pointer-events: none; }
+.v2-arch .hot { fill: rgb(var(--sun-high)); }
+.v2-arch > path { fill: none; stroke-linecap: round; }
+.v2-arch .ember { stroke: rgb(var(--sun-red)); opacity: 0.28; }
+.v2-arch .warm { stroke: rgb(var(--sun-orange)); opacity: 0.3; }
+#v2-glow-g stop { stop-color: rgb(var(--sun-orange)); }
+.v2-sky .wrap { position: relative; padding-top: min(196px, 15.8vw); }
+.v2-sky h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.06; letter-spacing: -0.035em; }
 .v2-sky .lede { margin: 20px auto 30px; max-width: 31em; font-size: 17px; text-wrap: balance; }
-.v2-sky-phone { display: none; }
-@media (max-width: 760px) {
-  .v2-sky { min-height: 640px; }
-  .v2-sky-wide { display: none; }
-  .v2-sky-phone { display: block; }
+.v2-arch-phone { display: none; }
+@media (max-width: 640px) {
+  .v2-sky { margin-top: 52px; }
+  .v2-arch-wide { display: none; }
+  .v2-arch-phone { display: block; }
+  .v2-sky .wrap { padding-top: min(190px, 48.7vw); }
 }
 
 /* The page ends the way it began: a headline, the two buttons, the facts. */

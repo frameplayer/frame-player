@@ -141,12 +141,12 @@ counter before the site; locally both run in one session with
 
 ## The GitHub stars
 
-Both headers, the home page's last screen and version 2's sky show the
+Both headers, the home page's last screen and version 2's arch of stars show the
 repository's star count. The build asks GitHub (`starsAtBuild`, with the
 workflow's token), and `src/scripts/stars.ts` replaces that number with
 `GET /api/stars`, which the worker asks GitHub for at most once an hour; when it
-has no answer the build's number stays. The sky (`v2/SkySection.astro`) draws one
-spark per star. After the first click on an installer a line asks for a star,
+has no answer the build's number stays. The arch (`v2/SkySection.astro`) draws one
+mark per star. After the first click on an installer a line asks for a star,
 once per browser (`StarAsk.astro`, brought by either header).
 
 ## Reports from the player
