@@ -30,7 +30,7 @@ export interface Target {
 }
 
 /** The viewer's own hand, unlike a list that came near its end or a letter typed. */
-const PRESSES = new Set(['press', 'play', 'submit', 'change', 'select', 'click', 'more', 'back', 'action']);
+const PRESSES = new Set(['press', 'play', 'submit', 'change', 'select', 'click', 'more', 'back', 'action', 'menu']);
 
 let last = 0;
 

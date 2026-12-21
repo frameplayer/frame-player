@@ -15,11 +15,13 @@
   /** The viewer's list, `null` until it is known. */
   let kept = $state.raw(null);
   let listFailed = $state(false);
-  let keeping = $state(false);
+  /** The films being kept or let go now. */
+  let keeping = $state.raw([]);
   /** What the server took since the list last came, by film: known even while the list is not. */
   let confirmed = $state.raw({});
 
-  const isKept = $derived(open && (Object.hasOwn(confirmed, open.id) ? confirmed[open.id] : kept?.some((f) => f.id === open.id)));
+  const inList = (film) => !!(Object.hasOwn(confirmed, film.id) ? confirmed[film.id] : kept?.some((f) => f.id === film.id));
+  const isKept = $derived(!!open && inList(open));
 
   // Each question has a number: an answer, or a failure, that is not the last one's is nobody's.
   let asked = 0;
@@ -64,26 +66,26 @@
     }
   }
 
-  // One press at a time: a second one before the answer would ask for the same again. And the film is the one
-  // that was open at the press, whatever is open by the time the answer comes.
+  // One press at a time for a film: a second one before the answer would ask for the same again. And the film is the one
+  // that was pressed, on its page or in its card's menu, whatever is open by the time the answer comes.
   // What the server took is shown at once: a list that then fails to come must not leave the old button behind.
-  async function keep() {
-    if (keeping) return;
-    const film = open;
+  async function keep(film) {
     const { id, title } = film;
-    const on = !isKept;
-    keeping = true;
+    if (keeping.includes(id)) return;
+    const on = !inList(film);
+    keeping = [...keeping, id];
     try {
       await ask(`/list/${id}`, on ? 'PUT' : 'DELETE');
       confirmed = { ...confirmed, [id]: on };
       if (kept) kept = on ? [...kept.filter((f) => f.id !== id), film] : kept.filter((f) => f.id !== id);
       void toast(t(on ? 'kept' : 'let_go', { title }));
-      await list();
+      // Not waited for: the next press on the film is taken while the list is on its way.
+      void list();
     } catch {
       // The press did nothing, and the viewer is told so: the button stays as it was.
       void toast(t('failed'));
     } finally {
-      keeping = false;
+      keeping = keeping.filter((one) => one !== id);
     }
   }
 
@@ -102,7 +104,8 @@
 
 {#snippet cards(of)}
   {#each of as film (film.id)}
-    <fp-card id={film.id} title={film.title} subtitle={String(film.year)} image={ARCHIVE + film.art} onpress={() => (open = film)} />
+    <fp-card id={film.id} title={film.title} subtitle={String(film.year)} image={ARCHIVE + film.art} onpress={() => (open = film)}
+      menu={[{ id: 'keep', icon: inList(film) ? 'check' : 'plus', label: t(inList(film) ? 'let' : 'keep') }]} onmenu={() => keep(film)} />
   {/each}
 {/snippet}
 
@@ -112,8 +115,8 @@
     facts={[String(open.year), open.genre, t('minutes', { minutes: open.minutes })]}
     text={open.about}
     image={ARCHIVE + open.art}
-    actions={[{ id: 'keep', icon: isKept ? 'check' : 'plus', label: t('my_list'), on: !!isKept, busy: keeping }]}
-    onaction={keep}
+    actions={[{ id: 'keep', icon: isKept ? 'check' : 'plus', label: t('my_list'), on: isKept, busy: keeping.includes(open.id) }]}
+    onaction={() => keep(open)}
     back={t('back')}
     onback={() => (open = null)}
   >

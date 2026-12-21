@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { flipAxis, pointAxis, previewWidth, shiftAxis } from './floating';
+import { flipAxis, pointAxis, previewWidth, shiftAxis, windowSize } from './floating';
 
 const PAD = 8;
 
@@ -143,5 +143,17 @@ describe('pointAxis', () => {
         expect(pos).toBeGreaterThanOrEqual(8);
         expect(pos + 300).toBeLessThanOrEqual(h - 8);
       }
+  });
+});
+
+describe('windowSize', () => {
+  const player = { width: 1100, height: 660 };
+  it('is the size a window of its own says on its root', () => {
+    expect(windowSize({ width: '720px', height: '540px' }, player)).toEqual({ width: 720, height: 540 });
+  });
+  it('is the player’s for the player’s own window, or a root that says no size', () => {
+    expect(windowSize(null, player)).toEqual(player);
+    expect(windowSize({ width: '', height: '' }, player)).toEqual(player);
+    expect(windowSize({ width: '0px', height: '540px' }, player)).toEqual(player);
   });
 });

@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner', 'fp-progress', 'play'];
+const NAMES = ['fp-form', 'fp-input', 'fp-switch', 'input', 'submit', 'name', 'value', 'press', 'fp-button', 'change', 'fp-card', 'fp-grid', 'fp-select', 'choices', 'fp-detail', 'title', 'back', 'id', 'label', 'end', 'action', 'actions', 'fp-spinner', 'fp-progress', 'play', 'menu', 'disabled'];
 const text = (s: string) => {
   const out = [s.length];
   for (let i = 0; i < s.length; i += 2) out.push((s.charCodeAt(i) | ((i + 1 < s.length ? s.charCodeAt(i + 1) : 0) << 16)) >>> 0);
@@ -362,5 +362,37 @@ describe('the way back', () => {
       expect(take(had)).toBe(taken);
       apply(op(OP.remove, id + 2));
     }
+  });
+});
+
+describe('a card’s own menu', () => {
+  const items = [{ id: 'site', label: 'Open on the site', icon: 'external' }, { id: 'list', label: 'Add to a list' }];
+  const json = (id: number, name: string, value: unknown) => [...op(OP.prop, id, name, VALUE.json), ...text(JSON.stringify(value))];
+  /** A grid with one card that offers `items`, and hears `menu`. */
+  function card() {
+    const s = made();
+    s.apply(el(2, 'fp-grid'), el(3, 'fp-card', 2), str(3, 'title', 'The General'), json(3, 'menu', items), op(OP.listen, 3, 'press', 1), op(OP.listen, 3, 'menu', 1));
+    return { ...s, node: s.surface.tree.node(3)! };
+  }
+
+  it('sends the item chosen, by its id, as an event of the card', () => {
+    const { surface, sent, node } = card();
+    expect(surface.menu(node, 'site')).toBe(true);
+    expect(sent).toEqual([{ t: 'ev', s: 7, n: 3, e: 'menu', v: { id: 'site' } }]);
+  });
+
+  it('sends nothing the card does not offer now: an item it took away, a card disabled, deaf to it or gone', () => {
+    const { surface, sent, node, apply } = card();
+    expect(surface.menu(node, 'elsewhere')).toBe(false);
+    apply(json(3, 'menu', items.slice(1)));
+    expect(surface.menu(node, 'site')).toBe(false);
+    expect(surface.menu(node, 'list')).toBe(true);
+    apply(op(OP.prop, 3, 'disabled', VALUE.true));
+    expect(surface.menu(node, 'list')).toBe(false);
+    apply(op(OP.unprop, 3, 'disabled'), op(OP.listen, 3, 'menu', 0));
+    expect(surface.menu(node, 'list')).toBe(false);
+    apply(op(OP.listen, 3, 'menu', 1), op(OP.remove, 3));
+    expect(surface.menu(node, 'list')).toBe(false);
+    expect(sent.map((e) => e.v)).toEqual([{ id: 'list' }]);
   });
 });

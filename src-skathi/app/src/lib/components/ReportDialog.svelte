@@ -37,7 +37,7 @@
   import { reportDraft } from '$lib/report-draft.svelte';
   import { textBlocks, type FeedbackKind } from '$lib/report-text';
   import { isNotch, StepGlide } from '$lib/step-glide';
-  import { WheelLatch } from '$lib/wheel';
+  import { RAIL_GESTURE_GAP_MS } from '$lib/wheel';
 
   interface Props {
     onclose: () => void;
@@ -149,57 +149,39 @@
     return word === 'unconfirmed' || word === 'no_answer';
   }
 
-  /// The log box scrolls inside the dialog's body, and a gesture keeps the box it started over, as in
-  /// a browser: Skathi gives each wheel event to the innermost box under the pointer, so the body
-  /// scrolled under a still pointer handed the rest of the swipe to the log as it arrived there
-  /// (beta.85). `WheelLatch` says whose gesture it is; an event that lands on the other box is
-  /// cancelled and its delta paid to the owner a frame later — Skathi puts the boxes under the
-  /// pointer back after a cancelled wheel, so a write during the event would be undone (KNOWN-ISSUES
-  /// 69, the rail's wheel). A gesture that starts over the log is the log's, to its end.
+  /// The log box scrolls inside the dialog's body. Skathi keeps a gesture on the box it started over (0.14.2),
+  /// but still hands what the log has no room for to the body, at any point of the gesture, which a browser
+  /// does only for one that began with the log at its end: the rest of a swipe that reached the end in the log
+  /// stops here.
   let logBox = $state<HTMLElement | null>(null);
   $effect(() => {
-    const body = logBox?.closest<HTMLElement>('.settings-body');
     const log = logBox;
-    if (!body || !log) return;
-    const latch = new WheelLatch<HTMLElement>();
-    const owed = new Map<HTMLElement, number>();
+    if (!log) return;
     const steps = new StepGlide();
-    let paying = 0;
+    let last = -Infinity;
     /// This gesture began over the log already at its end: it scrolls the body.
     let chained = false;
-    const pay = () => {
-      paying = 0;
-      for (const [box, dy] of owed) box.scrollTop += dy;
-      owed.clear();
-    };
     const onwheel = (e: WheelEvent) => {
       if (e.ctrlKey) return;
-      const over = log.contains(e.target as Node) ? log : body;
-      let owner = latch.route(over, performance.now());
-      if (owner === log) {
-        // The log at its end in the swipe's direction: the engine would hand the rest to the body
-        // (it chains at a boundary), which a browser does only for a gesture that began there.
-        // By where its notches are taking it, not by where it is on the way there.
-        const top = steps.heading(log);
-        const atEnd = e.deltaY > 0 ? top + log.clientHeight >= log.scrollHeight - 1 : top <= 0;
-        if (latch.started) chained = atEnd;
-        if (chained) owner = body;
-        else if (atEnd) return e.preventDefault();
+      // By where its notches are taking it, not by where it is on the way there.
+      const top = steps.heading(log);
+      const atEnd = e.deltaY > 0 ? top + log.clientHeight >= log.scrollHeight - 1 : top <= 0;
+      const now = performance.now();
+      if (now - last > RAIL_GESTURE_GAP_MS) chained = atEnd;
+      last = now;
+      if (atEnd) {
+        if (!chained) e.preventDefault();
+        return;
       }
-      const notch = isNotch(scrollSource(), e.deltaX, e.deltaY);
-      // The log's notches are all paid here: in the engine's glide its end would not be known, and a notch past it
-      // went on to the body. The body's are the engine's (the field in it scrolls too) unless ours are under way.
-      if (owner === over && !(notch && (owner === log || steps.box === owner))) return;
+      // The log's notches are paid here: in the engine's glide its end would not be known, and a notch past it
+      // went on to the body.
+      if (!isNotch(scrollSource(), e.deltaX, e.deltaY)) return;
       e.preventDefault();
-      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? owner.clientHeight : 1;
-      if (notch) return steps.by(owner, e.deltaY * k);
-      owed.set(owner, (owed.get(owner) ?? 0) + e.deltaY * k);
-      if (!paying) paying = requestAnimationFrame(pay);
+      steps.by(log, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1));
     };
-    body.addEventListener('wheel', onwheel, { passive: false });
+    log.addEventListener('wheel', onwheel, { passive: false });
     return () => {
-      body.removeEventListener('wheel', onwheel);
-      if (paying) cancelAnimationFrame(paying);
+      log.removeEventListener('wheel', onwheel);
       steps.stop();
     };
   });

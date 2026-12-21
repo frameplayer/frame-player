@@ -41,16 +41,6 @@
 
   // A drag the bar's removal cuts short is dropped, not left to place the next file's bar.
   onDestroy(barDragCancel);
-
-  // The bar gives its own focus back as it goes. A press anywhere on it focuses it (`tabindex="-1"`, so
-  // that the press takes the focus off a button), and Skathi draws a focused box with its `:focus` rung
-  // over the animated style: the rung carries the cascade's later rules as declared, `.hidden`'s
-  // `opacity: 0` among them, so a focused bar vanished in the fade's first frame and came back the same
-  // way, every time until something else took the focus (KNOWN-ISSUES 104). A focused button in the bar
-  // is left alone: only the bar's own box fades. `pre`, so the blur is in before the class is.
-  $effect.pre(() => {
-    if ((chrome.idle || chrome.oscAway) && bars.oscEl && document.activeElement === bars.oscEl) bars.oscEl.blur();
-  });
 </script>
 
 <!-- The click handler is a guard, not an affordance: it stops a click on the

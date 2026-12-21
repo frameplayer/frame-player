@@ -1,24 +1,47 @@
 ---
 /*
-  The project's GitHub stars as a night sky, a spark for each (`sky`, stars.ts),
-  before the page's last screen. The spark is the one between the two names at
-  the top of the page. No box and no picture: the page's own dark is the sky.
+  The project's GitHub stars as a Milky Way, a star for each (`arch`, stars.ts),
+  in an arch around the words that ask for one more, before the page's last
+  screen. The spark is the one between the two names at the top of the page. No
+  box and no picture: the page's own dark is the sky.
+
+  Two drawings, a wide one and a phone's; CSS shows one. What both refer to is
+  in an SVG of its own, because a gradient inside a hidden one is not drawn.
 */
 import StarButton from '../StarButton.astro'
-import { sky, starsAtBuild } from '../../stars.ts'
+import { ARCH, arch, archPath, starsAtBuild, type ArchLayout } from '../../stars.ts'
 import { useLocale } from '../../i18n/index.ts'
 
 const { s: { v2: s } } = useLocale(Astro)
 const stars = await starsAtBuild()
-const SPARK = 'M0-10C.5-4 4-.5 10 0 4 .5.5 4 0 10-.5 4-4 .5-10 0-4-.5-.5-4 0-10z'
+const LAYOUTS: ArchLayout[] = ['wide', 'phone']
+/* The glow under the stars: a red band and a warmer, shorter one over it. */
+const GLOW = [
+  { name: 'ember', share: 0.8, width: 1.7, blur: 0.9 },
+  { name: 'warm', share: 0.44, width: 0.8, blur: 0.7 },
+]
 ---
 
 <section class="v2-sky">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    {[0.32, 0.5, 0.72].map((k, i) => <g id={`v2-spark-${i}`}><path d={SPARK} transform={`scale(${k})`} opacity={[0.45, 0.7, 1][i]} /></g>)}
+    <defs>
+      <radialGradient id="v2-glow-g"><stop offset="0" stop-opacity="0.55" /><stop offset="1" stop-opacity="0" /></radialGradient>
+      <circle id="v2-dot" r="1" />
+      <circle id="v2-glow" r="1" fill="url(#v2-glow-g)" />
+      <path id="v2-spark" d="M0-1C.05-.4.4-.05 1 0 .4.05.05.4 0 1-.05.4-.4.05-1 0-.4-.05-.05-.4 0-1z" />
+      {LAYOUTS.map((l) => GLOW.map((g) => (
+        <filter id={`v2-blur-${l}-${g.name}`} filterUnits="userSpaceOnUse" x="-100" y="-100" width={ARCH[l].width + 200} height={ARCH[l].height + 200}>
+          <feGaussianBlur stdDeviation={ARCH[l].spread * g.blur} />
+        </filter>
+      )))}
+    </defs>
   </svg>
-  <svg class="v2-sky-wide" data-sky="wide" aria-hidden="true" set:html={sky(stars, 'wide')} />
-  <svg class="v2-sky-phone" data-sky="phone" aria-hidden="true" set:html={sky(stars, 'phone')} />
+  {LAYOUTS.map((l) => (
+    <svg class={`v2-arch v2-arch-${l}`} viewBox={`0 0 ${ARCH[l].width} ${ARCH[l].height}`} width={ARCH[l].width} height={ARCH[l].height} aria-hidden="true">
+      {GLOW.map((g) => <path class={g.name} d={archPath(l, g.share)} stroke-width={ARCH[l].spread * g.width} filter={`url(#v2-blur-${l}-${g.name})`} />)}
+      <g data-arch={l} data-count={stars} set:html={arch(stars, l)} />
+    </svg>
+  ))}
   <div class="wrap">
     <h2>{s.sky.title}</h2>
     <p class="lede">{s.sky.lede}</p>

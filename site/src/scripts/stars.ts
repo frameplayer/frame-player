@@ -2,11 +2,11 @@
  * The GitHub stars on the page, and the one time it asks for one.
  *
  * The number in the markup is the build's and is true, only older; the current
- * one replaces it when the worker answers, and version 2's sky with it.
+ * one replaces it when the worker answers, and version 2's arch of stars with it.
  */
 import { installsCount } from '../installs.ts'
 import { localeOf } from '../i18n/locales.ts'
-import { STARS_PATH, readStars, sky } from '../stars.ts'
+import { STARS_PATH, readStars, arch } from '../stars.ts'
 
 const KEY = 'fp-star-ask'
 /** The browser's own sign of the download comes first. */
@@ -24,8 +24,10 @@ export async function initStars(): Promise<void> {
   if (stars === null) return
   const text = installsCount(stars, localeOf(location.pathname))
   for (const el of document.querySelectorAll('[data-stars]')) el.textContent = text
-  for (const el of document.querySelectorAll<SVGElement>('[data-sky]')) {
-    el.innerHTML = sky(stars, el.dataset.sky === 'phone' ? 'phone' : 'wide')
+  for (const el of document.querySelectorAll<SVGElement>('[data-arch]')) {
+    if (el.dataset.count === String(stars)) continue
+    el.dataset.count = String(stars)
+    el.innerHTML = arch(stars, el.dataset.arch === 'phone' ? 'phone' : 'wide')
   }
 }
 

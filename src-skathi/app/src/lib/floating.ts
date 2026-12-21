@@ -122,3 +122,17 @@ export function previewWidth(opts: {
   const byHeight = Math.max(0, above - pad - below) * aspect;
   return Math.max(0, Math.floor(Math.min(max, across, byHeight)));
 }
+
+/**
+ * The size of the window a floating box stands in. A window of its own (the settings', `SettingsHost`) says its size on
+ * its root, as `--win-w` and `--win-h`, while `window` still has the player's; a value that is not a size leaves the
+ * player's.
+ */
+export function windowSize(
+  own: { width: string; height: string } | null,
+  player: { width: number; height: number },
+): { width: number; height: number } {
+  const width = own ? parseFloat(own.width) : NaN;
+  const height = own ? parseFloat(own.height) : NaN;
+  return width > 0 && height > 0 ? { width, height } : player;
+}
