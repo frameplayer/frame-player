@@ -34,6 +34,14 @@ describe("the settings' small player", () => {
     }
   });
 
+  it("keeps the seek preview off the film's title in the bar", () => {
+    for (const width of WIDTHS) {
+      const p = picture({ width, title: 'both' });
+      expect(p.title.x).toBe(p.panel.x + p.panel.w / 2);
+      expect(p.text.x - p.title.x, width).toBeGreaterThanOrEqual(80);
+    }
+  });
+
   it('fades the panel in where it stands: the classic bar has the box its panel will have', () => {
     for (const picks of all) {
       const classic = picture({ ...picks, bar: 'minimal' });

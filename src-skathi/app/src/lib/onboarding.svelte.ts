@@ -112,6 +112,9 @@ class Onboarding {
   originShown = $state(false);
   /// The last step's import is under way (the video types first, then the import): one at a time.
   finishing = $state(false);
+  /// The look step shows every choice of the look and not the four that matter most (`form="live"` of
+  /// LookChoices); the whole of it when the live editor opened the demo (look-live.svelte.ts).
+  allLook = $state(false);
   /// It ended with nothing kept (a copy failed, version 1 started): the last step shows why, and
   /// the import's switches to try again.
   importTrouble = $state(false);
@@ -428,7 +431,7 @@ export function demoLoadFailed(): boolean {
  * Open it. Whatever is playing is closed first, so that what the bar shows
  * is the demo and nothing of the file's.
  */
-export async function startOnboarding(only?: 'import'): Promise<boolean> {
+export async function startOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   if (onboarding.active) return true;
   if (!onboardingOffered()) return false;
   onboarding.starting = true;
@@ -439,7 +442,7 @@ export async function startOnboarding(only?: 'import'): Promise<boolean> {
   }
 }
 
-async function openOnboarding(only?: 'import'): Promise<boolean> {
+async function openOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   // The backdrop is something mpv plays, so mpv is created for it if nothing
   // was opened yet (`startPlayer`); its set-up also says where the shaders are.
   if (!(await startPlayer())) return false;
@@ -468,6 +471,7 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   onboarding.origin = presets.id;
   onboarding.importTrouble = false;
   onboarding.finishing = false;
+  onboarding.allLook = only === 'look';
   runs++;
   // A file opened while version 1 was looked at: the demo would replace it.
   if (player.hasFile) {
@@ -510,7 +514,8 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
 /** Leave it, by the last step or by skipping: what was picked is kept. */
 export async function finishOnboarding() {
   if (!onboarding.active) return;
-  markDone();
+  // The look alone is not the setup: whoever has not been through it is still asked.
+  if (!(onboarding.steps.length === 1 && onboarding.step === 'look')) markDone();
   unwatchPresence();
   unwatchVersion1();
   onboarding.active = false;
@@ -543,6 +548,7 @@ function goTo(index: number) {
   // An import under way ends in a restart: the step is not left for another one meanwhile.
   if (index === onboarding.index || importV1.busy || onboarding.finishing) return;
   onboarding.index = index;
+  onboarding.allLook = false;
   onboarding.importTrouble = false;
   if (onboarding.step === 'from') showOrigin();
   // Held for a choice of the step that is gone.

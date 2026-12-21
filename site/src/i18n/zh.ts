@@ -779,7 +779,7 @@ export const zh: Translation = {
         '**一步归位。** 双击控制栏的空白处，或在右键菜单中选择“{putBack}”。',
         '**字幕会让开。** 控制栏位于窗口下部时，字幕会移到它的上方。',
       ],
-      cap: '开启方法：{settings} → {appearance} → {barWidth} → {floating}；或在首次启动的初始设置中，在“{size}”一行选择“{floating}”（{sizes}）。',
+      cap: '开启方法：{settings} → {appearance} → {barWidth} → {floating}；或在首次启动的初始设置中，在“{barWidth}”一行选择“{floating}”。',
     },
 
     upscale: {
@@ -966,13 +966,6 @@ export const zh: Translation = {
         glass: '玻璃',
         matte: '磨砂',
         minimal: '极简',
-        bar: '控制栏',
-        preview: '进度条预览',
-        above: '控制栏上方',
-        near: '紧靠进度条',
-        buttons: '按钮',
-        centered: '居中',
-        left: '靠左',
         auto: '自动',
         reset: '恢复自动',
         system: '跟随系统',
@@ -994,9 +987,10 @@ export const zh: Translation = {
       float: {
         barWidth: '控制栏宽度',
         floating: '悬浮',
-        size: '尺寸',
-        regular: '标准',
-        compact: '紧凑',
+        full: '全宽',
+        compact: '紧凑控制栏',
+        compactOn: '开',
+        compactOff: '关',
         putBack: '控制栏归位',
       },
       skip: {

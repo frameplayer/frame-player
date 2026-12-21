@@ -81,6 +81,7 @@
   import { LANGUAGES, chooseLocale } from '$lib/locale-choice';
   import { playback, toggleMute } from '$lib/playback.svelte';
   import { locale, t } from '$lib/i18n.svelte';
+  import { lookNow, restoreLook, sameLook } from '$lib/look-live.svelte';
   import type { OnboardingStep } from '$lib/onboarding-steps';
   import {
     finishOnboarding,
@@ -364,6 +365,15 @@
     Math.max(0, ...onboarding.steps.map((step) => of[step] ?? 0));
   /** "Later" stands beside the import button: the footer's tight case. */
   const crowded = $derived(importReady() && !onboarding.finishing);
+  /// The look alone, for the live editor with no film open, and the look the panel was opened with.
+  const lookAlone = $derived(onboarding.steps.length === 1 && onboarding.step === 'look');
+  const before = lookNow();
+  const changed = $derived(onboarding.allLook && !sameLook(before, lookNow()));
+  /// Every choice of the look is longer than any step: it scrolls in the height the steps have, and is
+  /// no reason for a taller window.
+  function measured(px: number) {
+    if (!onboarding.allLook) heights[onboarding.step] = px;
+  }
   const BODY_PAD = 12;
   const bodyPx = $derived(most(heights) ? Math.ceil(most(heights)) + BODY_PAD : 0);
   /// **A window too low for the panel is asked to be taller.** By what the
@@ -448,9 +458,13 @@
   </span>
 {/snippet}
 
-{#snippet content(step: OnboardingStep)}
+<!-- `ghost`: laid out only to be measured, and then the look is always its short self. -->
+{#snippet content(step: OnboardingStep, ghost = false)}
   {#if step === 'look'}
-    <LookChoices tight onTouch={touched} />
+    <LookChoices form={onboarding.allLook && !ghost ? 'live' : 'short'} onTouch={touched} />
+    {#if !lookAlone}
+      <button class="onb-more" onclick={() => (onboarding.allLook = !onboarding.allLook)}>{t(onboarding.allLook && !ghost ? 'onb.look_less' : 'onb.look_all')}</button>
+    {/if}
   {:else if step === 'from'}
     <FromChoices />
   {:else if step === 'import'}
@@ -551,7 +565,7 @@
   >
     <header class="onb-head">
       <div class="onb-line">
-        <h2 class="onb-title" id="onb-title" aria-live="polite">{t(`onb.${onboarding.step}_title`)}</h2>
+        <h2 class="onb-title" id="onb-title" aria-live="polite">{t(lookAlone ? 'look.live_title' : `onb.${onboarding.step}_title`)}</h2>
         {#if onboarding.first}<div class="segmented onb-langs" role="group" aria-label={t('set.language')}>
           {#each LANGUAGES as l (l.id)}
             <button
@@ -582,7 +596,7 @@
         {/if}
         <!-- The way out of a later step. On the first one it is the footer's
              own button, where the later one has the way back. -->
-        {#if !onboarding.first}
+        {#if !onboarding.first || lookAlone}
           <button
             class="onb-tool"
             aria-label={t(onboarding.last ? 'bar.close' : 'onb.skip')}
@@ -597,7 +611,7 @@
 
     <div class="onb-body" style:flex-basis={bodyPx ? `${bodyPx}px` : 'auto'} bind:this={bodyEl} onfocusin={keepFocusInView}>
       {#key onboarding.step}
-        <div class="onb-step" {@attach borderHeight((px) => (heights[onboarding.step] = px))}>{@render content(onboarding.step)}</div>
+        <div class="onb-step" {@attach borderHeight(measured)}>{@render content(onboarding.step)}</div>
       {/key}
     </div>
 
@@ -608,7 +622,7 @@
       {#if !chrome.resizing}
         {#each onboarding.steps as step (step)}
           {#if step !== onboarding.step}
-            <div class="onb-ghost" {@attach borderHeight((px) => (heights[step] = px))}>{@render content(step)}</div>
+            <div class="onb-ghost" {@attach borderHeight((px) => (heights[step] = px))}>{@render content(step, true)}</div>
           {/if}
         {/each}
       {/if}
@@ -619,7 +633,9 @@
          button does not, so they give way there, and the quiet buttons narrow. -->
     <footer class="onb-foot" class:crowded>
       <span class="onb-side">
-        {#if onboarding.first}
+        {#if onboarding.allLook}
+          <button class="onb-btn quiet" disabled={!changed} onclick={() => restoreLook(before)}>{t('look.as_it_was')}</button>
+        {:else if onboarding.first}
           <button class="onb-btn quiet" onclick={() => void finishOnboarding()}>{t('onb.skip')}</button>
         {:else}
           <button class="onb-btn quiet" onclick={prevStep}>{t('onb.back')}</button>
@@ -642,7 +658,7 @@
           <button class="onb-btn quiet" onclick={nextStep}>{t('onb.import_later')}</button>
         {/if}
         <button class="onb-btn primary" disabled={importV1.busy || onboarding.finishing || (onboarding.step === 'import' && importV1.reading)} onclick={() => void primaryStep()}>
-          {t(importV1.busy || onboarding.finishing ? 'onb.import_busy' : importReady() ? (onboarding.step === 'import' ? 'onb.import_go' : 'onb.import_go_done') : onboarding.last ? 'onb.done' : 'onb.next')}
+          {t(importV1.busy || onboarding.finishing ? 'onb.import_busy' : importReady() ? (onboarding.step === 'import' ? 'onb.import_go' : 'onb.import_go_done') : lookAlone ? 'look.live_done' : onboarding.last ? 'onb.done' : 'onb.next')}
         </button>
       </span>
     </footer>
@@ -750,10 +766,10 @@
      too low for both the panel keeps 240px and lies over the bar's top. */
   .onb-panel {
     position: absolute;
-    top: 2px;
-    right: 16px;
+    top: 0;
+    right: 10px;
     width: 316px;
-    max-width: calc(100% - 32px);
+    max-width: calc(100% - 20px);
     max-height: max(calc(100% - var(--bar-reach, 122px) - 10px), min(240px, calc(100% - 16px)));
     box-sizing: border-box;
     display: flex;
@@ -1105,6 +1121,30 @@
   }
 
   .onb-btn:hover {
+    background: var(--fill-hover);
+  }
+
+  .onb-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* The way to every choice of the look, and back. */
+  .onb-more {
+    display: block;
+    width: 100%;
+    margin-top: 14px;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: var(--r1);
+    background: var(--card);
+    color: var(--fg);
+    font-size: 13px;
+    line-height: 18px;
+    cursor: pointer;
+  }
+
+  .onb-more:hover {
     background: var(--fill-hover);
   }
 

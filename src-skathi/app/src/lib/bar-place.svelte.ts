@@ -91,7 +91,7 @@ function settle() {
   window.dispatchEvent(new Event(BAR_MOVED_EVENT));
 }
 
-/** Home: the middle of the window, 16px over its bottom. */
+/** Home: the middle of the window, 10px over its bottom. */
 export function resetBarPlace() {
   barDragCancel();
   barPlace.pos = HOME;

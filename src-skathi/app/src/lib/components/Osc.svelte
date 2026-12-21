@@ -14,6 +14,8 @@
   import TrackMenu from '$lib/components/TrackMenu.svelte';
   import { diag, runDiagnosis } from '$lib/cast-diagnosis.svelte';
   import { barDoubleClick, barDragCancel, barPlace, barPointerDown, barPointerMove, barPointerUp } from '$lib/bar-place.svelte';
+  import { titleInBar } from '$lib/appearance';
+  import { appearance } from '$lib/appearance.svelte';
   import { bars } from '$lib/bars.svelte';
   import { chrome, toggleFullscreen } from '$lib/chrome.svelte';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
@@ -23,6 +25,7 @@
   import { resume } from '$lib/resume.svelte';
   import { seekbar } from '$lib/seekbar.svelte';
   import { addTrackFile, nudgeDelayHere, resetDelayHere, selectTrack } from '$lib/tracks.svelte';
+  import { title } from '$lib/title.svelte';
   import { mini } from '$lib/window-prefs.svelte';
 
   interface Props {
@@ -132,6 +135,7 @@
     hasThumbs={seekbar.hasThumbs}
     thumbAspect={seekbar.thumbAspect}
     mini={mini.on}
+    title={appearance.panel && titleInBar(appearance.drawn.title) ? title.barTitleText : ''}
   />
   <!-- The mini player has no row of buttons: its controls are in the picture (MiniButton.svelte). -->
   {#if !mini.on}

@@ -55,12 +55,13 @@
   import { endShare, lineOf as shareLineOf, maySend, share, shareAdvice, shareWait } from '$lib/sync/share.svelte';
   import { keepWaiting, leaveRoom, makeHost, relayUrl, setRoomRules, wire } from '$lib/sync/wire.svelte';
   import { fmtSize } from '$lib/units';
+  import { EDGE_GAP } from '$lib/window-look';
 
   let { onclose }: { onclose: () => void } = $props();
 
-  /// A panel bar across the window stands 16px in, and the room's panel keeps that edge. A floating bar
+  /// A panel bar across the window stands 10px in, and the room's panel keeps that edge. A floating bar
   /// stands much further in, which is no edge for anything else to line up with.
-  const PANEL_INSET = 16;
+  const PANEL_INSET = EDGE_GAP;
 
   /// The panel ends over what the bar takes from the bottom (`floor`: nothing for a bar dragged up the
   /// window). While the skip button shows it ends over the bar wherever the bar is, since the button

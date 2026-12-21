@@ -545,6 +545,11 @@ export function windowMorph(to: {
   });
 }
 
+/** The radius of the window's corners, in CSS px; 0 for square ones. macOS only: Windows rounds its windows itself. */
+export function windowCorners(radius: number): Promise<void> {
+  return call('window.corners', () => mpv.windowCorners?.(radius));
+}
+
 /**
  * The cursor chosen again for where the pointer rests, after the page changed what a box under it asks for
  * (Onboarding.svelte's shield). Windows only: the host repeats the pointer's last move to the window.

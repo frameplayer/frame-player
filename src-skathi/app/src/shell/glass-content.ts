@@ -151,6 +151,10 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
   const QUIET_MS = 100;
   let resizedAt = -1e9;
   let held = false;
+  // The islands of the title bar (TopBar.svelte) are glass of the bar's kind at the other end of the
+  // window, each with a rectangle of its own; the host's strip is the bottom of the picture, so while
+  // they are in the page the glass gets all of it. It is handed over only while something reads it.
+  const islands = () => [...document.querySelectorAll<HTMLElement>('.topbar.isles:not(.bare):not(.mini) .isle, .topbar.isles:not(.bare):not(.mini) .winbtns.round .isle-disc')];
   const apply = () => {
     const wait = resizedAt + QUIET_MS - performance.now();
     if (wait > 0) {
@@ -173,15 +177,27 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
       : CONTENT_ALL;
     // not mid-drag: the backstop would shrink the drag's whole picture to where the bar happens to be
     // with no bar (the start screen) the host's own strip again, not the last bar's
+    const isles = 'glass' in document.documentElement.dataset ? islands() : [];
     if (mpv.glassStrip && !document.querySelector('.osc.dragging')) {
       const floating = !!box && document.documentElement.dataset.width === 'floating';
-      const strip = stripFor(floating, box?.top ?? 0, window.innerHeight);
+      const strip = isles.length ? stripFor(true, 0, window.innerHeight) : stripFor(floating, box?.top ?? 0, window.innerHeight);
       if (strip !== lastStrip) {
         lastStrip = strip;
         mpv.glassStrip(strip);
       }
     }
-    const text = `${selector} { --shading: ${template.replace('@content', args).replace('@tint', tintArg(glassRim.tinted))}; effect-quality: ${tier}; }`;
+    const rule = (on: string, content: string) =>
+      `${on} { --shading: ${template.replace('@content', content).replace('@tint', tintArg(glassRim.tinted))}; effect-quality: ${tier}; }`;
+    const view = { width: window.innerWidth, height: window.innerHeight };
+    const text = [
+      rule(selector, args),
+      ...isles.map((el) =>
+        rule(
+          `html[data-glass='slang'] .topbar.isles:not(.bare) [data-isle='${el.dataset.isle}']`,
+          have ? contentArgs(osd as unknown as Osd, el.getBoundingClientRect(), view) : CONTENT_ALL,
+        ),
+      ),
+    ].join('\n');
     if (text === last) return;
     last = text;
     style.textContent = text;

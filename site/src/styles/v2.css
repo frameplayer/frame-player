@@ -880,12 +880,6 @@
 .pic[data-v="minimal"] .pic-pane { border-radius: 2px; background: #0c0c0e; }
 .pic[data-v="minimal"] .pic-bar { left: 0; right: 0; bottom: 0; border-radius: 0; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.85)); }
 
-/* The bar's width and density: the label and the three on one line where they
-   fit, under it where they do not (Russian), as wide as the rows above. */
-.look-size { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6em / 13) calc(10em / 13); }
-.gp-sheet .look-size .seg { flex: 1 0 auto; padding: 2px; }
-.gp-sheet .look-size .seg > * { flex: 1 0 auto; min-height: calc(20em / 12.5); padding: 0 calc(7em / 12.5); }
-
 /* The accent: a row of discs, the chosen one ringed. */
 .accent-row { display: flex; justify-content: space-between; margin: 0 -0.3em; }
 .accent-swatch { flex: none; width: 2.15em; height: 2.15em; padding: 2px !important; box-sizing: border-box; border: 2px solid transparent !important; border-radius: 50%; transition: border-color 0.15s; }

@@ -33,6 +33,9 @@ fn macos() {
     // The mini player's way in and out, animated (morph.rs).
     println!("cargo:rerun-if-changed=src/macos/morph.m");
     cc::Build::new().file("src/macos/morph.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_morph");
+    // The window's corners (corners.m).
+    println!("cargo:rerun-if-changed=src/macos/corners.m");
+    cc::Build::new().file("src/macos/corners.m").flag("-fobjc-arc").compile("fp_corners");
     // The mini player's resize cursor while another application is active (edges.m).
     println!("cargo:rerun-if-changed=src/macos/edges.m");
     cc::Build::new().file("src/macos/edges.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_edges");

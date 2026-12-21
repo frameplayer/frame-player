@@ -2,6 +2,11 @@
   /// The title bar: window buttons, the centered video title, the update button,
   /// and the torrent readout that hangs below it.
   ///
+  /// With a panel for a control bar (glass or matte) its parts are **islands**: pieces of the bar's own
+  /// material, 32 high and 10px in from the window's edges, so there is no shade over the picture
+  /// (issue 417). The classic bar keeps the shade. On the start screen the parts stand in the same
+  /// places with nothing under them.
+  ///
   /// Two of its states used to be written as `.player.mini .topbar` and
   /// `.player.no-video .topbar::before` — an ancestor on the page's own root.
   /// Svelte scopes a selector to the component that wrote it, so neither could
@@ -11,6 +16,7 @@
   import AppMark from './AppMark.svelte';
   import Parts from './Parts.svelte';
   import { APP_NAME } from '$lib/app-name';
+  import { appearance } from '$lib/appearance.svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { borderHeight } from '$lib/dom';
   import { hdrPicture } from '$lib/hdr-picture.svelte';
@@ -23,6 +29,9 @@
   import { notesTip, parseReleaseNotes } from '$lib/release-notes';
   import { player } from '$lib/player.svelte';
   import { backToStart } from '$lib/start-screen.svelte';
+  import { bars } from '$lib/bars.svelte';
+  import { EDGE_GAP } from '$lib/window-look';
+  import { windowLook } from '$lib/window-look.svelte';
   import { sync } from '$lib/sync/apply.svelte';
   import { formatCode } from '$lib/sync/protocol';
   import { wire, type RoomEvent } from '$lib/sync/wire.svelte';
@@ -136,6 +145,16 @@
     return notesTip(t('bar.update_notes', { version: updateAvail.version }), notes, (n) => t('bar.update_more', { n }));
   });
 
+  const isles = $derived(appearance.panel);
+  /// What a side takes, from the window's edge: an island stands in from it, and on macOS the system's
+  /// three buttons end at 81px.
+  const side = $derived(isles ? Math.max(barSide + EDGE_GAP, IS_MAC ? 97 : 0) : barSide);
+  /// The title at the top: unless the viewer moved it into the control bar, and while there is room for
+  /// more than a word of it between the two sides.
+  const titleUp = $derived(
+    !isles || (barTitleText !== '' && appearance.drawn.title !== 'bar' && bars.windowW - 2 * side > 120),
+  );
+
   // ---- the room indicator ----
 
   /// How long an arrival or a departure stays on the chip before it goes back
@@ -229,36 +248,7 @@
   <span class="appname">{APP_NAME}</span>
 {/snippet}
 
-<div
-  class="topbar"
-  {@attach borderHeight((px) => (chrome.topBarPx = px))}
-  class:hidden={idle}
-  class:gone={barGone.on}
-  class:mini
-  style="--bar-side: {barSide}px"
-  data-drag-region={IS_MAC || undefined}
-  role="presentation"
-  onmousedown={onTitlebarMouseDown}
-  onmouseenter={() => (onBarHover(true))}
-  onmouseleave={() => (onBarHover(false))}
-  onclick={(e) => e.stopPropagation()}
-  ondblclick={(e) => e.stopPropagation()}
->
-  {#if !noVideo}
-    <div class="topscrim" class:hdr={hdrPicture.on} aria-hidden="true"></div>
-  {/if}
-  {#if !IS_MAC}
-    <div class="brand" bind:this={brandEl}>{@render brandMark()}</div>
-  {/if}
-  <div class="titlecenter">
-    <span
-      class="title"
-      class:slide-out-next={titleSlide === 'out-next'}
-      class:slide-out-prev={titleSlide === 'out-prev'}
-      class:slide-prep-next={titleSlide === 'prep-next'}
-      class:slide-prep-prev={titleSlide === 'prep-prev'}>{barTitleText}</span>
-  </div>
-  <div class="chrome" bind:this={chromeEl}>
+{#snippet notices()}
   {#if news}
     <button
       class="newsbtn"
@@ -295,27 +285,69 @@
           : t('bar.update', { version: updateAvail.version })}
     </button>
   {/if}
+{/snippet}
+
+<div
+  class="topbar"
+  {@attach borderHeight((px) => (chrome.topBarPx = px))}
+  class:hidden={idle}
+  class:gone={barGone.on}
+  class:mini
+  class:isles
+  class:bare={noVideo}
+  style="--bar-side: {side}px"
+  data-drag-region={IS_MAC || undefined}
+  role="presentation"
+  onmousedown={onTitlebarMouseDown}
+  onmouseenter={() => (onBarHover(true))}
+  onmouseleave={() => (onBarHover(false))}
+  onclick={(e) => e.stopPropagation()}
+  ondblclick={(e) => e.stopPropagation()}
+>
+  {#if !noVideo && !isles}
+    <div class="topscrim" class:hdr={hdrPicture.on} aria-hidden="true"></div>
+  {/if}
+  {#if !IS_MAC}
+    <div class="brand isle isle-brand" data-isle="brand" class:noted={!!news || !!updateAvail} bind:this={brandEl}>
+      {@render brandMark()}
+      <!-- With the window buttons each on a glass of its own there is no island at the right to hold
+           these, and beside the mark they stand where macOS has them. -->
+      {#if isles && (news || updateAvail)}<span class="notes">{@render notices()}</span>{/if}
+    </div>
+  {/if}
+  {#if titleUp}
+  <div class="titlecenter">
+    <span class="isle isle-title" data-isle="title"><span
+      class="title"
+      class:slide-out-next={titleSlide === 'out-next'}
+      class:slide-out-prev={titleSlide === 'out-prev'}
+      class:slide-prep-next={titleSlide === 'prep-next'}
+      class:slide-prep-prev={titleSlide === 'prep-prev'}>{barTitleText}</span></span>
+  </div>
+  {/if}
+  <div class="chrome" data-isle="chrome" class:isle={IS_MAC} class:isle-brand={IS_MAC} class:noted={!!news || !!updateAvail} bind:this={chromeEl}>
+  {#if IS_MAC || !isles}{@render notices()}{/if}
   <!-- macOS: minimize/close/fullscreen are the system traffic lights on the
        left, and fullscreen is left with the OSC button (bottom right), Esc or
        F — there are no title-bar buttons of our own there at all. -->
   {#if !IS_MAC}
-    <div class="winbtns">
+    <div class="winbtns" data-isle="buttons" class:round={isles && windowLook.buttons === 'round'} class:isle={isles && windowLook.buttons === 'island'} class:isle-buttons={isles && windowLook.buttons === 'island'}>
       <!-- The minimise line on a whole pixel row (5 to 6) at 100 %: at y=5 it straddled two rows at half
            strength, 2:1 over a white picture. -->
       <button class="winbtn" data-tip={t('bar.minimize')} aria-label={t('bar.minimize')} onclick={onMinimize}>
-        <svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 5.5h10"/></svg>
+        <span class="disc isle-disc" data-isle="min"><svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 5.5h10"/></svg></span>
       </button>
       {#if fullscreen}
         <button class="winbtn fsx" data-tip={t('bar.fullscreen_exit_esc')} aria-label={t('bar.fullscreen_exit_esc')} onclick={() => onExitFullscreen()}>
-          <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.2 5.2v2a2 2 0 0 1-2 2h-2M18.8 9.2h-2a2 2 0 0 1-2-2v-2M14.8 18.8v-2a2 2 0 0 1 2-2h2M5.2 14.8h2a2 2 0 0 1 2 2v2"/></svg>
+          <span class="disc isle-disc" data-isle="fs"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.2 5.2v2a2 2 0 0 1-2 2h-2M18.8 9.2h-2a2 2 0 0 1-2-2v-2M14.8 18.8v-2a2 2 0 0 1 2-2h2M5.2 14.8h2a2 2 0 0 1 2 2v2"/></svg></span>
         </button>
       {:else}
         <button class="winbtn fsx" data-tip={withKey(t('bar.fullscreen'), 'fullscreen')} aria-label={t('bar.fullscreen')} onclick={() => onToggleFullscreen()}>
-          <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5.6 9.4V7.6a2 2 0 0 1 2-2h1.8M14.6 5.6h1.8a2 2 0 0 1 2 2v1.8M18.4 14.6v1.8a2 2 0 0 1-2 2h-1.8M9.4 18.4H7.6a2 2 0 0 1-2-2v-1.8"/></svg>
+          <span class="disc isle-disc" data-isle="fs"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5.6 9.4V7.6a2 2 0 0 1 2-2h1.8M14.6 5.6h1.8a2 2 0 0 1 2 2v1.8M18.4 14.6v1.8a2 2 0 0 1-2 2h-1.8M9.4 18.4H7.6a2 2 0 0 1-2-2v-1.8"/></svg></span>
         </button>
       {/if}
       <button class="winbtn close" data-tip={t('bar.close')} aria-label={t('bar.close')} onclick={onClose}>
-        <svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 0l10 10M10 0L0 10"/></svg>
+        <span class="disc isle-disc" data-isle="close"><svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 0l10 10M10 0L0 10"/></svg></span>
       </button>
     </div>
   {/if}
@@ -1096,6 +1128,182 @@
   }
 
   .winbtn.close:hover {
+    background: #c42b1c;
+  }
+
+  .disc {
+    display: grid;
+    place-items: center;
+  }
+
+  /* ---- The islands. Their material is in Overrides.svelte, with the control bar's. ---- */
+
+  /* The bar is as tall as an island and the gap on both its sides, so what hangs under it (`--top-reach`)
+     and the drag of the window reach past it evenly. */
+  .topbar.isles {
+    height: 52px;
+  }
+
+  /* Each island fades by itself: a parent at less than full opacity is a layer of its own, and glass in
+     it would have that layer for its backdrop and not the picture. */
+  .topbar.isles.hidden {
+    opacity: 1;
+  }
+  .topbar.isles .isle,
+  .topbar.isles .isle-disc {
+    transition: opacity var(--chrome-fade, 0.25s) ease;
+  }
+  .topbar.isles.hidden .isle,
+  .topbar.isles.hidden .isle-disc {
+    opacity: 0;
+  }
+
+  .topbar.isles .isle {
+    height: 32px;
+    border: 1px solid transparent;
+    border-radius: var(--isl-r, 16px);
+  }
+
+  /* No shadows on glass, as on the control bar. */
+  .topbar.isles:not(.bare) {
+    --ui-shadow: none;
+    --ui-shadow-drop: none;
+  }
+  .topbar.isles .titlecenter {
+    top: 10px;
+    height: 32px;
+  }
+  .topbar.isles .isle-title {
+    display: flex;
+    align-items: center;
+    padding: 0 15px;
+    /* The room between the sides (`--bar-side` has the gap to the window's edge in it). */
+    max-width: min(calc(var(--win-w) * 0.5), calc(var(--win-w) - 2 * var(--bar-side, 0px)));
+  }
+  .topbar.isles .title {
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .topbar.isles .brand:not(.brand-right) {
+    top: 10px;
+    left: 10px;
+    padding: 0 12px;
+  }
+  .topbar.isles .chrome {
+    top: 10px;
+    right: 10px;
+    height: 32px;
+  }
+  .topbar.isles .chrome.isle-brand {
+    padding: 0 12px;
+  }
+  .topbar.isles .brand.brand-right {
+    padding-right: 0;
+  }
+
+  /* A notice in the island: one gap of 5px above, below and at the island's end, and its corners
+     concentric with the island's. */
+  .topbar.isles .notes {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    pointer-events: auto;
+  }
+  .topbar.isles .brand.noted {
+    padding-right: 4px;
+  }
+  .topbar.isles .chrome.noted {
+    padding-left: 4px;
+  }
+  .topbar.isles .updbtn,
+  .topbar.isles .newsbtn {
+    height: 22px;
+    padding: 0 10px;
+    border-radius: max(4px, calc(var(--isl-r, 16px) - 5px));
+  }
+  .topbar.isles .newsbtn {
+    padding: 0 9px 0 6px;
+  }
+  .topbar.isles .newsbtn.folded {
+    padding: 0 5px;
+  }
+  .topbar.isles .chrome .updbtn,
+  .topbar.isles .chrome .newsbtn {
+    margin-right: 10px;
+  }
+  .topbar.isles .chrome .newsbtn:not(:last-child):has(+ .updbtn) {
+    margin-right: 5px;
+  }
+  .topbar.isles .notes .updbtn,
+  .topbar.isles .notes .newsbtn {
+    margin: 0 0 0 5px;
+  }
+
+  /* The window buttons. Whatever is drawn, what takes the press reaches the window's top edge, and the
+     cross its corner: in a maximised window a press at the very corner closes. */
+  .topbar.isles .winbtns {
+    height: 32px;
+  }
+  .topbar.isles .winbtn {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    overflow: visible;
+  }
+  .topbar.isles .winbtn:hover {
+    background: transparent;
+  }
+  .topbar.isles .winbtns.round .winbtn {
+    width: 38px;
+    height: 42px;
+    margin-top: -10px;
+    padding: 10px 6px 0 0;
+  }
+  .topbar.isles .winbtns.round .winbtn.close {
+    width: 42px;
+    margin-right: -10px;
+    padding-right: 10px;
+  }
+  .topbar.isles .winbtns.round .disc {
+    width: 32px;
+    height: 32px;
+    border: 1px solid transparent;
+    border-radius: var(--isl-r, 16px);
+  }
+  /* One island of three, lit as the full-height buttons of a wide title bar are: the whole third under
+     the pointer, cut by the island's corners. A box of its own and not `overflow`, which would cut the
+     press's reach to the window's edge as well. */
+  .topbar.isles .isle-buttons {
+    padding: 0;
+  }
+  .topbar.isles .isle-buttons .winbtn {
+    width: 38px;
+    height: 41px;
+    margin-top: -11px;
+    padding-top: 11px;
+  }
+  .topbar.isles .isle-buttons .winbtn.close {
+    width: 49px;
+    margin-right: -11px;
+    padding-right: 11px;
+  }
+  .topbar.isles .isle-buttons .disc {
+    width: 38px;
+    height: 30px;
+  }
+  .topbar.isles .isle-buttons .winbtn:first-child .disc {
+    border-radius: calc(var(--isl-r, 16px) - 1px) 0 0 calc(var(--isl-r, 16px) - 1px);
+  }
+  .topbar.isles .isle-buttons .winbtn.close .disc {
+    border-radius: 0 calc(var(--isl-r, 16px) - 1px) calc(var(--isl-r, 16px) - 1px) 0;
+  }
+  .topbar.isles .isle-buttons .winbtn:hover .disc,
+  .topbar.isles.bare .winbtn:hover .disc {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .topbar.isles .winbtns .winbtn.close:hover .disc {
     background: #c42b1c;
   }
 

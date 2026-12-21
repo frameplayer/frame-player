@@ -237,37 +237,36 @@ function whenNear(el: Element, fn: () => void) {
 
 /*
   The panel's cards set the player's data attributes for real, linked the
-  way the app links them (appearance.ts on the v2 branch): a choice nobody
-  picked follows the ones above it and says "auto" — the bar follows the
-  theme, the preview follows the bar — and a picked one stays through later
-  changes until it is sent back. The minimal bar has no plate for a preview
-  to sit on, so there it is always above, and the other card is disabled; nor
-  can it float, so a floating size is kept and not applied until the bar can.
-  The sizes are the app's width and density in one: a floating bar is compact.
+  way the app links them (src-skathi/app/src/lib/appearance.ts): a choice
+  nobody picked says "auto", and a picked one stays until it is sent back.
+  The minimal bar cannot float: of the two the last one picked wins. A
+  floating width under the minimal theme brings a glass bar, and the minimal
+  theme picked over a floating bar keeps the width for later.
 
   Style changes run on CSS transitions (v2.css explains the directions); a
   change of layout, which CSS cannot animate, is moved by bar-motion.ts.
 */
-type Key = 'theme' | 'mode' | 'preview' | 'layout' | 'size'
+type Key = 'theme' | 'width' | 'density'
 
 function initSheet() {
   document.querySelectorAll<HTMLElement>('.gp').forEach((gp) => {
     const sheet = gp.querySelector<HTMLElement>('.gp-sheet')
     if (!sheet) return
-    const base = { theme: gp.dataset.theme ?? 'glass', layout: gp.dataset.layout ?? 'center', size: gp.hasAttribute('data-compact') ? 'compact' : 'regular' }
+    const base = { theme: gp.dataset.theme ?? 'glass', width: gp.dataset.width ?? 'full', density: gp.hasAttribute('data-compact') ? 'compact' : 'regular' }
     const picks: Partial<Record<Key, string>> = {}
+    let last: Key | null = null
     const osc = gp.querySelector<HTMLElement>('.gp-osc'), plate = osc?.querySelector<HTMLElement>('.gp-plate')
     const move = osc && plate && !reduce ? barMotion(osc, plate) : (fn: () => void) => fn()
 
     const look = () => {
       const theme = picks.theme ?? base.theme
-      const mode = picks.mode ?? theme
-      const size = picks.size ?? base.size
+      const width = picks.width ?? base.width
+      const clash = theme === 'minimal' && width === 'floating'
       return {
-        theme, mode,
-        preview: mode === 'minimal' ? 'above' : picks.preview ?? 'above',
-        layout: picks.layout ?? base.layout,
-        size: mode === 'minimal' && size === 'floating' ? 'regular' : size,
+        theme,
+        mode: clash && last === 'width' ? 'glass' : theme,
+        width: clash && last !== 'width' ? 'full' : width,
+        density: picks.density ?? base.density,
       }
     }
 
@@ -275,15 +274,11 @@ function initSheet() {
       const l = look()
       gp.dataset.theme = l.theme
       gp.dataset.mode = l.mode
-      gp.dataset.preview = l.preview
-      gp.dataset.layout = l.layout
-      gp.toggleAttribute('data-compact', l.size !== 'regular')
-      if (l.size === 'floating') gp.dataset.width = 'floating'
+      gp.toggleAttribute('data-compact', l.density === 'compact')
+      if (l.width === 'floating') gp.dataset.width = 'floating'
       else delete gp.dataset.width
       sheet.querySelectorAll<HTMLButtonElement>('button[data-set]').forEach((x) => {
-        const k = x.dataset.set as Key
-        x.setAttribute('aria-pressed', String(l[k] === x.dataset.value))
-        x.disabled = l.mode === 'minimal' && ((k === 'preview' && x.dataset.value !== 'above') || (k === 'size' && x.dataset.value === 'floating'))
+        x.setAttribute('aria-pressed', String(l[x.dataset.set as Key] === x.dataset.value))
       })
       /* "auto" is a state, not a control, until something is picked: disabled
          then, so the keyboard and a screen reader skip a button that would do
@@ -295,12 +290,12 @@ function initSheet() {
       })
     }
 
-    /* A theme or a bar style alone is CSS's, the bar's way out to the edges
+    /* A theme alone is CSS's, the bar's way out to the edges
        included; one that takes a floating bar with it is a change of layout. */
     const change = (key: Key, fn: () => void) => {
-      const wide = look().size !== 'floating'
+      const width = look().width
       fn()
-      if ((key === 'theme' || key === 'mode') && wide === (look().size !== 'floating')) apply()
+      if (key === 'theme' && width === look().width) apply()
       else move(apply)
     }
 
@@ -328,7 +323,7 @@ function initSheet() {
         return
       }
       const key = b.dataset.set as Key | undefined, value = b.dataset.value
-      if (key && value) change(key, () => { picks[key] = value })
+      if (key && value) change(key, () => { picks[key] = value; if (key !== 'density') last = key })
     })
     apply()
   })

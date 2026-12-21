@@ -66,6 +66,7 @@
     overlays,
     toggleInfo,
   } from '$lib/overlays.svelte';
+  import { openLookLive } from '$lib/look-live.svelte';
   import { startOnboarding } from '$lib/onboarding.svelte';
   import { cycleAbLoop, cycleLoop, player, setPicture } from '$lib/player.svelte';
   import { stepChapter } from '$lib/playback.svelte';
@@ -278,6 +279,10 @@
     onOnboarding={(only) => {
       closeSettings();
       void startOnboarding(only);
+    }}
+    onLookLive={() => {
+      closeSettings();
+      void openLookLive();
     }}
   />
   </SettingsHost>

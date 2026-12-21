@@ -5,7 +5,7 @@
   step "Appearance", whose choices really restyle the window (stage.ts).
 
   The look lives on the root as data attributes, named after the app's own
-  five linked choices (src/lib/appearance.ts on the v2 branch):
+  linked choices (src-skathi/app/src/lib/appearance.ts):
     data-theme    glass / matte / minimal — the panel's (and the menus') look
     data-mode     the control bar's style, the same three; minimal is
                   version 1's bar, edge to edge under a scrim
@@ -102,20 +102,12 @@ const STYLES = [
   { id: 'minimal', name: m.setup.minimal },
 ] as const
 /* The onboarding step as the app draws it (Onboarding.svelte and LookChoices.svelte,
-   `tight`): the theme as cards with a picture each, the other choices as
-   segmented rows, the bar's width and density as one row of three beside its
-   label, and the accent last. Onboarding
-   offers the two preview places that differ most; the settings tab has all
-   three. */
+   `short`): the four choices that change the most. The theme as cards with a
+   picture each, the bar's width and its density as segmented rows, and the
+   accent last. */
 const ROWS = [
-  { key: 'mode', label: m.setup.bar, options: STYLES, initial: mode },
-  { key: 'preview', label: m.setup.preview, options: [{ id: 'above', name: m.setup.above }, { id: 'near', name: m.setup.near }], initial: 'above' },
-  { key: 'layout', label: m.setup.buttons, options: [{ id: 'center', name: m.setup.centered }, { id: 'left', name: m.setup.left }], initial: layout },
-] as const
-const SIZES = [
-  { id: 'regular', name: m.float.regular },
-  { id: 'compact', name: m.float.compact },
-  { id: 'floating', name: m.float.floating },
+  { key: 'width', label: m.float.barWidth, options: [{ id: 'full', name: m.float.full }, { id: 'floating', name: m.float.floating }], initial: width },
+  { key: 'density', label: m.float.compact, options: [{ id: 'regular', name: m.float.compactOff }, { id: 'compact', name: m.float.compactOn }], initial: compact ? 'compact' : 'regular' },
 ] as const
 /* The app's accents (accent.ts): the fill a swatch shows, the line a chosen
    card and the step dot take, the button's own resting fill, and the colour of
@@ -179,14 +171,6 @@ const accentVars = (a: Omit<(typeof ACCENTS)[number], 'id' | 'name'>) => `--acc:
             </div>
           </div>
         ))}
-        <div class="look-size" role="group" aria-label={m.float.size}>
-          <span class="look-label">{m.float.size}</span>
-          <div class="seg">
-            {SIZES.map((o) => (
-              <button type="button" class="segopt" data-set="size" data-value={o.id} aria-pressed={o.id === (width === 'floating' ? 'floating' : compact ? 'compact' : 'regular')}>{o.name}</button>
-            ))}
-          </div>
-        </div>
         <div class="look-row">
           <div class="look-head"><span class="look-label named">{m.setup.accent}</span><span class="look-named">{ACCENTS[0].name}</span></div>
           <div class="accent-row">

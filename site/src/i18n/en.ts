@@ -871,8 +871,8 @@ export const en = {
         '**Subtitles step aside.** While the bar stands low in the window, subtitles are lifted over it.',
       ],
       cap:
-        'Turn it on in {settings} → {appearance} → {barWidth} → {floating}, or with {floating} in the {size} row ' +
-        '({sizes}) of the first-launch setup.',
+        'Turn it on in {settings} → {appearance} → {barWidth} → {floating}, or with {floating} under ' +
+        '{barWidth} in the first-launch setup.',
     },
 
     upscale: {
@@ -1077,13 +1077,6 @@ export const en = {
         glass: 'Glass',
         matte: 'Matte',
         minimal: 'Minimal',
-        bar: 'Control bar',
-        preview: 'Seek preview',
-        above: 'Above the bar',
-        near: 'By the seekbar',
-        buttons: 'Buttons',
-        centered: 'Centered',
-        left: 'Left',
         auto: 'auto',
         reset: 'Back to auto',
         system: 'Same as the system',
@@ -1106,9 +1099,10 @@ export const en = {
       float: {
         barWidth: 'Bar width',
         floating: 'Floating',
-        size: 'Size',
-        regular: 'Regular',
-        compact: 'Compact',
+        full: 'Full width',
+        compact: 'Compact bar',
+        compactOn: 'On',
+        compactOff: 'Off',
         putBack: 'Put the bar back',
       },
       skip: {
