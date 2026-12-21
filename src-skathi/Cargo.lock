@@ -2122,6 +2122,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "frameplayer-scrub"
+version = "0.0.0"
+dependencies = [
+ "core-foundation",
+ "ffmpeg-the-third",
+ "libc",
+]
+
+[[package]]
 name = "frameplayer-share"
 version = "0.0.0"
 dependencies = [
@@ -2159,6 +2168,7 @@ dependencies = [
  "encoding_rs",
  "ffmpeg-the-third",
  "flate2",
+ "frameplayer-scrub",
  "frameplayer-share",
  "futures-util",
  "http-body-util",

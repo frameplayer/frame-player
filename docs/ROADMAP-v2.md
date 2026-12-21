@@ -1455,14 +1455,14 @@ Measured in the player on macOS (M3 Max, `kdrag`, 0.2 to 0.6 of the film, pictur
 
 Left: the same on Windows, and the wheel's scrub, which keeps exact frames on a quick file.
 
-### V2-42. A scrub engine of our own on macOS (prototype, 2026-12-21)
+### V2-42. A scrub engine of our own on macOS (in the player, 2026-12-21)
 
 **The aim: the picture follows the pointer.** mpv answers a seek with one frame and shows nothing of what it decoded on
 the way. An engine that reads the file itself, keeps the system's decoder busy with several packets at once, and shows
 every picture nearer to the pointer than the one on screen can change the picture at every refresh of the display.
 mpv stays the player: the engine works while a gesture runs, and the frame that stays is mpv's.
 
-**Built** (`src-skathi/scrub/`, a crate of its own, not in the player yet): the file as a window of packets in decode
+**Built** (`src-skathi/scrub/`, a crate of its own): the file as a window of packets in decode
 order through FFmpeg's demuxers, VideoToolbox asynchronously, one thread that follows the playhead. H.264 and HEVC in
 MP4 and MKV. `scrub-lab FILE` measures it without a window.
 
@@ -1482,18 +1482,37 @@ The memory is mostly the system allocator's cache of large blocks: with `MallocL
 For comparison mpv, hardware decoding, one seek at a time: a jump 145, 103 and 1400 ms, 8 to 10 exact pictures a second
 or 27 to 29 keyframes. The exact picture was the right one at 48 of 48 places held against `ffprobe`.
 
+**In the player** (`src/macos/scrub.rs`, `scrub_look.rs`, `scrub.m`; the page's `scrub-engine.ts`): the seekbar's drag and
+click and the wheel's scrub over a local file. The pictures go into the drawable mpv's frames go into, through our own
+Metal pass, so the glass and a resize need nothing of their own. mpv is sent one exact seek, where the gesture rests or
+ends, and has the layer back with the first frame it decoded after it.
+
+*The colours* are held against mpv's own frames by `--scrub-selftest`, as the mean difference in levels of 255: 0.2 to 0.6 for
+BT.709 (8 and 10 bits, 4:2:2, full range, rotated, cropped, 2160p, with the system's curve, with the viewer's picture
+settings), 0.3 for BT.601 material inside BT.709's gamut, 0.05 to 0.9 for HDR10. The fully saturated BT.601 colour
+bars, which lie outside that gamut, differ by 5 to 8: mpv maps them back perceptually, the pass clips.
+
+*In the window*, every presented frame's number read back (M3 Max, 120 Hz, a drag of 1.5 s forward and of 3 s back):
+
+| | Different pictures a second, by mpv | by the engine | Longest time on one picture, by mpv | by the engine |
+|---|--:|--:|--:|--:|
+| 1080p60 H.264, forward | 9 | 119 | 144 ms | 10 ms |
+| 1080p60 H.264, back | 4 | 63 | 346 ms | 74 ms |
+| 2160p24 HEVC, keyframe every 12 s, forward | 3 | 120 | 393 ms | 9 ms |
+| 2160p24 HEVC, keyframe every 12 s, back | 1 | 47 | 1001 ms | 238 ms |
+
+The same 2160p film in HDR10: 121 forward, 10 ms. mpv's column is with V2-41's keyframes. At none of the releases, clicks and
+turns of the wheel recorded did a frame from before the gesture come back.
+
+**Left to mpv, as before**: HLG (mpv turns it into PQ by a curve of its own for the target's peak), HDR drawn as SDR, Dolby
+Vision, a video filter, an ICC profile, a tagged gamma other than BT.1886; links, torrents, casting; codecs and
+containers the engine does not take. mpv's own subtitles and OSD are away while the engine's pictures are up.
+
 **Next, in this order.**
-1. *Drawing.* The pictures into the video's place under the page (`<sk-layer>` takes a layer of ours, so nothing
-   is needed of Skathi, from source). They must have mpv's colours, or the release flashes: SDR's curve, HDR10 and HLG,
-   the crop, the rotation, the zoom, the viewer's picture settings. Two ways to try: our own Metal pass, or the picture
-   handed to libplacebo as mpv's is. The glass reads copies of mpv's frames and has to read these.
-2. *The hand-over.* mpv's exact seek runs under the last picture, which stays until mpv has drawn the same place.
-   Subtitles are away meanwhile, as they are between two seeks now.
-3. *In the page*: the drag, the wheel's scrub, clicks and the arrows, with V2-41 as the way where the engine does not go: links,
-   torrents still arriving, codecs and containers it does not take, casting, a room.
-4. *A group walked backwards*: the pictures already decoded on the way kept for a moment, within the memory's bound.
-5. VP9 and AV1 where the system decodes them; transport streams.
-6. *Windows*, a decision after macOS: the same reader over the system's decoder there. V2-41 serves it until then.
+1. *The arrows and the digits*, and a file of a torrent that is complete on disk.
+2. *A group walked backwards*: the pictures already decoded on the way kept for a moment, within the memory's bound.
+3. HLG by mpv's curve; VP9 and AV1 where the system decodes them; transport streams.
+4. *Windows*, a decision after macOS: the same reader over the system's decoder there. V2-41 serves it until then.
 
 ### V2-43. The page does not repaint for every video frame (planned, 2026-12-21)
 

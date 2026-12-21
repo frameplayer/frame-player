@@ -223,7 +223,7 @@ jobs:
           fi
           cargo test --locked
 
-      # The scrub engine's prototype (docs/ROADMAP-v2.md, V2-42): a crate of its own, not in the player yet.
+      # The scrub engine (docs/ROADMAP-v2.md, V2-42): a crate of its own, whose tests the host's run does not reach.
       - name: The scrub engine
         working-directory: src-skathi/scrub
         run: |

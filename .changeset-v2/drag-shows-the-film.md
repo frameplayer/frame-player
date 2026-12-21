@@ -1,7 +1,7 @@
 ---
-"frameplayer": patch
+"frameplayer": minor
 ---
 
-Dragging the seekbar shows more of the film
+Dragging the seekbar shows the film under your cursor
 
-The picture now changes two to three times as often while you drag quickly along the seekbar. On films with few keyframes, such as 4K footage from drones and phones, the picture used to stand still until you let go; it now follows the drag. The exact frame still appears as soon as you pause or release.
+On a Mac, dragging along the seekbar or scrubbing with the wheel now shows the film itself, frame after frame, at your display's refresh rate, and the exact frame stays when you let go. It works with H.264 and HEVC files on your computer, HDR10 included. Everywhere else, Windows included, the picture changes two to three times as often as before during a quick drag, and films with few keyframes, such as 4K footage from drones and phones, no longer stand still until you release.

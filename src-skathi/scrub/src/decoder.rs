@@ -11,6 +11,7 @@ use core_foundation::base::{CFRelease, CFRetain, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::data::CFData;
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+use core_foundation::number::CFNumber;
 use core_foundation::string::{CFString, CFStringRef};
 
 use crate::reader::Codec;
@@ -55,6 +56,7 @@ extern "C" {
 extern "C" {
     static kCVPixelBufferIOSurfacePropertiesKey: CFStringRef;
     static kCVPixelBufferMetalCompatibilityKey: CFStringRef;
+    static kCVPixelBufferPixelFormatTypeKey: CFStringRef;
 }
 
 #[link(name = "VideoToolbox", kind = "framework")]
@@ -118,7 +120,7 @@ pub struct Decoder {
 unsafe impl Send for Decoder {}
 
 impl Decoder {
-    pub fn new(codec: Codec, size: (i32, i32), record: &[u8], sink: Arc<dyn Sink>) -> Option<Self> {
+    pub fn new(codec: Codec, size: (i32, i32), record: &[u8], layout: u32, sink: Arc<dyn Sink>) -> Option<Self> {
         let (kind, atom) = match codec {
             Codec::H264 => (*b"avc1", "avcC"),
             Codec::Hevc => (*b"hvc1", "hvcC"),
@@ -135,6 +137,7 @@ impl Decoder {
             let surface: CFDictionary<CFString, CFBoolean> = CFDictionary::from_CFType_pairs(&[]);
             let attrs = CFDictionary::from_CFType_pairs(&[
                 (key(kCVPixelBufferIOSurfacePropertiesKey), surface.as_CFType()),
+                (key(kCVPixelBufferPixelFormatTypeKey), CFNumber::from(layout as i32).as_CFType()),
                 (key(kCVPixelBufferMetalCompatibilityKey), CFBoolean::true_value().as_CFType()),
             ]);
             let context = Box::into_raw(Box::new(Context(sink)));

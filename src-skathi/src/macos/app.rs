@@ -36,7 +36,7 @@ struct MpvModule {
 /// Windows' (never sent here), `band`, `resizing`, `fullscreen`, `topbar`, `open` and `link` are macOS'.
 /// `render-busy` is both systems' (render_watch.rs), and the page subscribes to it at start: an
 /// event the page subscribes to and the module lacks stops the app there.
-#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, "audio-output" = Value, menu = Value, quit = Value, "scroll-phase" = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value))]
+#[skathi::module(events(event = Value, remote = Value, band = Value, overlay = Value, resizing = Value, fullscreen = Value, topbar = Value, accent = Value, "audio-output" = Value, menu = Value, quit = Value, "scroll-phase" = Value, open = Value, link = Value, window = Value, "render-busy" = Value, preview = Value, scrub = Value))]
 impl MpvModule {
     /// The plugin's `init`: options in order, then `[name, format]` pairs to observe.
     pub fn init(&self, options: Vec<(String, Value)>, observed: Vec<(String, String)>) -> Result<(), String> {
@@ -767,6 +767,31 @@ impl MpvModule {
         }
     }
 
+    /// V2-42: whether a gesture over `path` can show the scrub engine's pictures; answered with the `scrub` event,
+    /// `{id, ok}`, as the first open of a film takes tens of milliseconds.
+    pub fn scrub_open(&self, id: f64, path: String) {
+        let core = self.core.clone();
+        let answer = move |core: &mpv::Core, ok: bool| {
+            if let Some(ui) = core.ui.get() {
+                let _ = ui.emit_to("mpv", "scrub", &serde_json::json!({ "id": id, "ok": ok }));
+            }
+        };
+        if std::thread::Builder::new().name("scrub-open".into()).spawn(move || answer(&core, core.scrub_open(&path))).is_err() {
+            answer(&self.core, false);
+        }
+    }
+
+    /// The playhead of the gesture is at `pos`: the engine's pictures from here on, mpv's left alone.
+    pub fn scrub_go(&self, pos: f64) {
+        mpv::scrub::go(pos);
+    }
+
+    /// The gesture is over, and mpv's own frame takes the picture's place: once the seek the page sends now has landed
+    /// (`sent`), or as soon as mpv's last one has.
+    pub fn scrub_end(&self, sent: bool) {
+        mpv::scrub::end(sent);
+    }
+
     /// V2-12 step 5: whether a hover over `path` shows its storyboard cell as a PQ picture on
     /// `<sk-layer name="preview">` (`thumb_show`) rather than as the page's JPEG: an HDR file playing as
     /// HDR. Two flags, no decoding: asked at every hover.
@@ -1024,6 +1049,10 @@ pub fn main() {
     // `frameplayer --preview-selftest OUT_DIR [switches] FILE…`: the preview core on real files, no window.
     if args.get(1).map(String::as_str) == Some("--preview-selftest") {
         std::process::exit(mpv::preview::selftest(&lib_dir, &args[2..]));
+    }
+    // `frameplayer --scrub-selftest OUT_DIR [NAME=VALUE…] FILE…`: the scrub engine's pictures held against mpv's own.
+    if args.get(1).map(String::as_str) == Some("--scrub-selftest") {
+        std::process::exit(mpv::scrub::selftest(&lib_dir, &args[2..]));
     }
     let mute = std::env::var("FPUI_MUTE").is_ok_and(|v| v == "1");
     let files: Vec<String> = std::env::args()

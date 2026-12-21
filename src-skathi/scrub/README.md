@@ -1,6 +1,6 @@
 # scrub: the pictures under a moving playhead
 
-A prototype (docs/ROADMAP-v2.md, V2-42), macOS only, not part of the player yet. It reads a film by itself (H.264 and HEVC
+The player's engine for the seek gestures on macOS (docs/ROADMAP-v2.md, V2-42); what draws its pictures is `../src/macos/scrub.rs`. It reads a film by itself (H.264 and HEVC
 in MP4 and MKV), decodes with VideoToolbox and gives out every picture that is nearer to the playhead than the last one.
 How it works is at the head of each file, `src/lib.rs` first.
 

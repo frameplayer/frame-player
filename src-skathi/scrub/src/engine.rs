@@ -160,7 +160,7 @@ impl Drop for Engine {
 }
 
 fn make(reader: &Reader, shared: &Arc<Shared>) -> Option<Decoder> {
-    Decoder::new(reader.codec, reader.size, &reader.record, shared.clone())
+    Decoder::new(reader.codec, reader.size, &reader.record, reader.layout, shared.clone())
 }
 
 fn follow(mut reader: Reader, shared: &Arc<Shared>) {
