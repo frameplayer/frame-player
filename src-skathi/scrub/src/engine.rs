@@ -82,7 +82,8 @@ impl Sink for Shared {
         s.missed |= exact && picture.is_none();
         let nearer = match (s.want, s.shown) {
             (Some(_), None) => true,
-            (Some(want), Some(shown)) => shown != pts && (exact || pts.abs_diff(want) < shown.abs_diff(want)),
+            // The aim is the picture on screen at `want`, and the one after it may be nearer in time.
+            (Some(want), Some(shown)) => shown != pts && s.aim != Some(shown) && (exact || pts.abs_diff(want) < shown.abs_diff(want)),
             (None, _) => false,
         };
         if let (true, Some(pixels)) = (nearer, picture) {

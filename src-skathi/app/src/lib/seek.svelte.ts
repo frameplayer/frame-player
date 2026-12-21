@@ -256,6 +256,7 @@ export function onSeekDown(e: PointerEvent, place: PrecisePlace = 'window') {
   dragShownAt = null;
   dragShownExact = false;
   pace.reset();
+  dragResting = false;
   const frac = seekFrac(e);
   const prefs = precisePrefs[place];
   seek.preciseOn = prefs.on;
@@ -327,6 +328,8 @@ const DRAG_LAND_MS = 250;
 const landWithin = (exact: boolean) => (exact ? PROBE_LIMIT_MS : DRAG_LAND_MS);
 let dragInFlight = false;
 let dragPending = false;
+/// The cursor rests: what is asked for next is the exact frame, a preview still in flight or not.
+let dragResting = false;
 /// Where the preview in flight goes.
 let dragSentTo: number | null = null;
 /// Where the displayed frame actually sits, and how exact it is.
@@ -357,7 +360,7 @@ function pumpDragSeek(exact: boolean) {
     dragInFlight = false;
     const again = dragPending;
     dragPending = false;
-    if (again && seek.dragging) pumpDragSeek(wantExactDrag());
+    if (again && seek.dragging) pumpDragSeek(dragResting || wantExactDrag());
   });
 }
 
@@ -368,7 +371,9 @@ function pumpDragSeek(exact: boolean) {
 /// jump on release — there will be nothing left to settle.
 function scheduleDragSettle() {
   clearTimeout(dragSettleTimer);
+  dragResting = false;
   dragSettleTimer = setTimeout(() => {
+    dragResting = true;
     if (seek.dragging) pumpDragSeek(true);
   }, 120);
 }

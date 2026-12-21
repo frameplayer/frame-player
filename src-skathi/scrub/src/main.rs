@@ -114,6 +114,7 @@ fn main() {
                     off.push((at - place).abs());
                 }
             }
+            freeze = freeze.max(changed.elapsed());
             let released = Instant::now();
             let landed = loop {
                 if screen.lock().unwrap().there.is_some() {
