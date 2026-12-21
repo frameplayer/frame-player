@@ -79,7 +79,8 @@
       confirmed = { ...confirmed, [id]: on };
       if (kept) kept = on ? [...kept.filter((f) => f.id !== id), film] : kept.filter((f) => f.id !== id);
       void toast(t(on ? 'kept' : 'let_go', { title }));
-      await list();
+      // Not waited for: the next press on the film is taken while the list is on its way.
+      void list();
     } catch {
       // The press did nothing, and the viewer is told so: the button stays as it was.
       void toast(t('failed'));

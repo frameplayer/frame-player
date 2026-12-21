@@ -299,7 +299,7 @@ test('the archive: a film is kept and let go from its card’s menu', async () =
   // Its own alone, and the film's page was not opened by it.
   assert.equal(grid(s).kids[0].props.menu[0].label, 'keep');
   assert.equal(s.find('fp-detail'), null);
-  await new Promise((done) => setTimeout(done, 50));
+  // And again at once: its list may still be on its way.
   s.fire(grid(s).kids[1], 'menu', { id: item().id });
   await until(() => item().label === 'keep');
 });
