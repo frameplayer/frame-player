@@ -1,0 +1,29 @@
+[package]
+name = "frameplayer-scrub"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Frame Player 2: the pictures under a moving playhead, decoded by the system (docs/ROADMAP-v2.md, V2-42)"
+license = "GPL-3.0-or-later"
+
+# A workspace of its own: `scrub-lab` builds without the player (no Skathi, no libmpv) and opens no window.
+[workspace]
+
+[lib]
+name = "frameplayer_scrub"
+
+[[bin]]
+name = "scrub-lab"
+path = "src/main.rs"
+
+[dependencies]
+# The player's line (../Cargo.toml).
+ffmpeg-the-third = "6.0.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+libc = "0.2"
+
+[profile.release]
+debug = false
+strip = "symbols"

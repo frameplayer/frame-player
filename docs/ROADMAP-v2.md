@@ -1468,12 +1468,15 @@ MP4 and MKV. `scrub-lab FILE` measures it without a window.
 
 | M3 Max, 120 Hz clock | aim | 1080p H.264 | 2160p HEVC | 2160p HEVC, keyframe every 12 s |
 |---|--:|--:|--:|--:|
-| Jump: some picture | 10 ms | 6 ms | 6 ms | 6 ms |
-| Jump: the exact one | 30 to 50 ms; 200 for a 12 s group | 26 ms | 51 ms | 209 ms |
-| Drag forward, pictures a second | every refresh | 120 | 119 to 120 | 120 |
-| Drag forward, longest freeze | 35 ms | 11 ms | 33 ms | 10 ms |
-| Drag back, pictures a second | 60 | 76 | 69 | 35 (freeze 217 ms) |
-| Memory while dragging | 100 MB | 72 MB | 101 MB | 139 MB |
+| Jump: some picture | 10 ms | 6 to 7 ms | 6 to 8 ms | 6 to 8 ms |
+| Jump: the exact one | 30 to 50 ms; 200 for a 12 s group | 26 ms | 52 ms | 209 to 214 ms |
+| Drag forward, pictures a second | every refresh | 120 | 117 to 120 | 119 to 120 |
+| Drag forward, longest freeze | 35 ms | 11 to 16 ms | 10 to 41 ms | 10 to 20 ms |
+| Drag back, pictures a second | 60 | 76 | 66 to 69 | 35 (freeze 217 ms) |
+| Memory while dragging | 100 MB | 77 MB | 104 MB | 192 MB |
+
+The memory is mostly the system allocator's cache of large blocks: with `MallocLargeCache=0` the last column is 58 MB, and
+6 MB at rest.
 
 For comparison mpv, hardware decoding, one seek at a time: a jump 145, 103 and 1400 ms, 8 to 10 exact pictures a second
 or 27 to 29 keyframes. The exact picture was the right one at 48 of 48 places held against `ffprobe`.
