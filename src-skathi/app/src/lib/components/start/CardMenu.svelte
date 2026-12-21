@@ -140,6 +140,13 @@
   /// row is the row's.
   const hold = (e: Event) => e.stopPropagation();
 
+  /// The keyboard was taken elsewhere: a question of the player's came up under the menu, whose keys would still be
+  /// the menu's. Its own button does with it what its press says.
+  function onfocusout(e: FocusEvent) {
+    const to = e.relatedTarget as Node | null;
+    if (to && !el?.contains(to) && !menu.anchor?.contains(to)) onclose();
+  }
+
   /// Moves the menu to the root of its card's window while it stands (`lifted`): a window of its own, or the document's.
   function toRoot(node: HTMLElement) {
     (menu.root ?? node.ownerDocument.body ?? node.ownerDocument.documentElement).append(node);
@@ -162,6 +169,7 @@
   ondblclick={hold}
   onkeydown={hold}
   onfocusin={keepFocusInView}
+  {onfocusout}
   oncontextmenu={blockContextMenu}
 >
   {#if menu.title}<div class="menu-title">{menu.title}</div>{/if}

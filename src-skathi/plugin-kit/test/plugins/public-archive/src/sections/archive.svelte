@@ -15,7 +15,8 @@
   /** The viewer's list, `null` until it is known. */
   let kept = $state.raw(null);
   let listFailed = $state(false);
-  let keeping = $state(false);
+  /** The films being kept or let go now. */
+  let keeping = $state.raw([]);
   /** What the server took since the list last came, by film: known even while the list is not. */
   let confirmed = $state.raw({});
 
@@ -65,14 +66,14 @@
     }
   }
 
-  // One press at a time: a second one before the answer would ask for the same again. And the film is the one
+  // One press at a time for a film: a second one before the answer would ask for the same again. And the film is the one
   // that was pressed, on its page or in its card's menu, whatever is open by the time the answer comes.
   // What the server took is shown at once: a list that then fails to come must not leave the old button behind.
   async function keep(film) {
-    if (keeping) return;
     const { id, title } = film;
+    if (keeping.includes(id)) return;
     const on = !inList(film);
-    keeping = true;
+    keeping = [...keeping, id];
     try {
       await ask(`/list/${id}`, on ? 'PUT' : 'DELETE');
       confirmed = { ...confirmed, [id]: on };
@@ -83,7 +84,7 @@
       // The press did nothing, and the viewer is told so: the button stays as it was.
       void toast(t('failed'));
     } finally {
-      keeping = false;
+      keeping = keeping.filter((one) => one !== id);
     }
   }
 
@@ -113,7 +114,7 @@
     facts={[String(open.year), open.genre, t('minutes', { minutes: open.minutes })]}
     text={open.about}
     image={ARCHIVE + open.art}
-    actions={[{ id: 'keep', icon: isKept ? 'check' : 'plus', label: t('my_list'), on: isKept, busy: keeping }]}
+    actions={[{ id: 'keep', icon: isKept ? 'check' : 'plus', label: t('my_list'), on: isKept, busy: keeping.includes(open.id) }]}
     onaction={() => keep(open)}
     back={t('back')}
     onback={() => (open = null)}

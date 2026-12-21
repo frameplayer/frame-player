@@ -292,6 +292,10 @@ test('the archive: a film is kept and let go from its card’s menu', async () =
   assert.equal(item().label, 'keep');
   s.fire(grid(s).kids[1], 'menu', { id: item().id });
   await until(() => item().label === 'let');
+  // Another film's is taken while the first one's list is still on its way.
+  s.fire(grid(s).kids[2], 'menu', { id: 'keep' });
+  await until(() => grid(s).kids[2].props.menu[0].label === 'let');
+  assert.equal(item().label, 'let');
   // Its own alone, and the film's page was not opened by it.
   assert.equal(grid(s).kids[0].props.menu[0].label, 'keep');
   assert.equal(s.find('fp-detail'), null);
