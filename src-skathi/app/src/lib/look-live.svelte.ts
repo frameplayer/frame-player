@@ -9,6 +9,7 @@
 import { accent, restoreAccent } from './accent.svelte';
 import { appearance, restoreAppearance } from './appearance.svelte';
 import { barIcons, setBarIcons } from './bar-icons.svelte';
+import { viewerOpens } from './demo.svelte';
 import { glassRim, setGlassRimTint } from './glass-rim.svelte';
 import { onboarding, onboardingOffered, startOnboarding } from './onboarding.svelte';
 import { overlays } from './overlays.svelte';
@@ -53,8 +54,12 @@ export function restoreLook(l: LookNow) {
 export async function openLookLive() {
   if (onboarding.active || onboarding.starting || !onboardingOffered()) return;
   if (!player.hasFile || startScreen.showEmpty) {
-    // Refused because a film arrived while it started: the look is then set over that film.
-    if ((await startOnboarding('look')) || !player.hasFile || startScreen.showEmpty) return;
+    const opens = viewerOpens();
+    if (await startOnboarding('look')) return;
+    // Refused for a film opened while it started: the look is then set over that film, once it is shown.
+    const shown = () => player.hasFile && !startScreen.showEmpty;
+    for (let i = 0; i < 100 && !shown() && viewerOpens() !== opens; i++) await new Promise((done) => setTimeout(done, 30));
+    if (!shown()) return;
   }
   // Its bar is the small one, and nothing else of the look is in that window.
   if (mini.on) await exitMini();

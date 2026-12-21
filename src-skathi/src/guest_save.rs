@@ -27,7 +27,8 @@
 //! about videos, whose entries are named by the video (`IDENTIFIED_STORES` of the page). A change
 //! is one of: `{ "k": key, "v": string | null }`, a value in place of the old one (`null` removes
 //! the key); `{ "k": key, "e": { id: value }, "r": [id] }`, entries of a value that is a JSON
-//! object, the others staying as they are; `{ "k": key, "p": { "add": [dir], "del": [dir],
+//! object, the others staying as they are (with `"o": true` the entries go last, in their order);
+//! `{ "k": key, "p": { "add": [dir], "del": [dir],
 //! "set": {…} } }`, the history's rules, where two windows may each have excluded a folder.
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -228,6 +229,10 @@ fn merge(entries: &mut Vec<Value>, batch: &Value) {
             let mut map = object_of(entries, key).unwrap_or_default();
             for (id, entry) in patch {
                 if !about_videos || (rules.keeps(&identity(key, id)) && since_clear(key, entry)) {
+                    // `o`: the order of the entries says which was chosen last (guest-save.ts, `ORDERED`).
+                    if change["o"] == true {
+                        map.shift_remove(id);
+                    }
                     map.insert(id.clone(), entry.clone());
                 }
             }
@@ -363,6 +368,16 @@ mod tests {
     fn stored(dir: &Path, key: &str) -> Option<String> {
         let after: Value = serde_json::from_slice(&std::fs::read(dir.join(STORAGE)).unwrap()).unwrap();
         value_of(after["entries"].as_array().unwrap(), key).map(str::to_owned)
+    }
+
+    #[test]
+    fn entries_whose_order_counts_go_last_and_the_others_stay() {
+        let dir = scratch("ordered");
+        let look = r#"{"v":2,"density":"compact","preview":"overlap","theme":"matte"}"#;
+        let before = serde_json::json!({ "format": FORMAT, "version": 1, "entries": [["look", look]] });
+        std::fs::write(dir.join(STORAGE), before.to_string()).unwrap();
+        apply(&dir, r#"{"stores":[],"changes":[{"k":"look","e":{"density":"compact"},"r":[],"o":true}]}"#).unwrap();
+        assert_eq!(stored(&dir, "look").as_deref(), Some(r#"{"v":2,"preview":"overlap","theme":"matte","density":"compact"}"#));
     }
 
     #[test]
