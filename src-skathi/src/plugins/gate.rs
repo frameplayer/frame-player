@@ -30,15 +30,16 @@
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use base64::Engine as _;
 use reqwest::Url;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Semaphore;
+use tokio::sync::{watch, Semaphore};
 
 use super::access::{Access, Via};
+use super::kept_on_disk::{self, Header, Place};
 use super::Store;
 
 const MAX_HEAD: usize = 32 * 1024;
@@ -51,7 +52,7 @@ const ONE_ADDRESS: Duration = Duration::from_secs(4);
 const NEXT_ADDRESS: Duration = Duration::from_millis(250);
 const MAX_HOPS: usize = 8;
 
-const MAX_PICTURE: usize = 8 * 1024 * 1024;
+pub(super) const MAX_PICTURE: usize = 8 * 1024 * 1024;
 const PICTURE_TIME: Duration = Duration::from_secs(30);
 /// Pictures fetched at once, of all plugins.
 const PICTURES_AT_ONCE: usize = 12;
@@ -62,7 +63,15 @@ const MAX_PIXELS: u64 = 1 << 25;
 /// Their addresses and cookies count as well: a small picture may come by a long address.
 const KEPT_BYTES: usize = 48 * 1024 * 1024;
 const KEPT_PICTURES: usize = 4096;
+/// A picture is used as it is this long after its server gave it or last confirmed it, wherever it is kept.
 const KEPT_FOR: Duration = Duration::from_secs(60 * 60);
+/// A picture kept on disk and past its hour is asked of its server again: its request waits this long for the answer.
+const ASK_AGAIN_TIME: Duration = Duration::from_secs(2);
+/// While its server says nothing, a kept picture is shown up to this long after the server last confirmed it.
+const STALE_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// A picture whose request came to one its asker may not be given (the access changed meanwhile) is asked for again,
+/// this many times in all at most.
+const TRIES: usize = 3;
 
 /// Openings of films whose tickets still work: the player's queue may play one again.
 const FILMS: usize = 64;
@@ -566,8 +575,19 @@ fn forwarded(head: &Head, url: &Url) -> String {
 struct Picture {
     kind: &'static str,
     bytes: Arc<[u8]>,
-    /// Every address it was asked of, with the cookies that went there and the certificates it was held to.
+    /// Every address it was asked of, with a digest of the cookies that went there ([`kept_on_disk::cookies_digest`],
+    /// under `vault`) and the certificates it was held to. A picture read from disk has the one its header names.
     way: Arc<[Hop]>,
+    /// When its server gave it or last confirmed it. One read from disk keeps its own: it gets no fresh hour.
+    fetched: SystemTime,
+    /// What its server is asked again by: the `ETag`, when it is an entity-tag ([`entity_tag`]) short enough to be a
+    /// version and not a message ([`kept_on_disk::ETAG_MAX`]), and the `Last-Modified`.
+    etag: Option<String>,
+    modified: Option<String>,
+    /// The installation it was asked for: the plugin's removals in this process ([`Kept::removals_of`]) and the vault the
+    /// state named (`Record::vault`, 0 for none), both read before anything was fetched.
+    removals: u64,
+    vault: u64,
 }
 
 type Hop = (Url, Option<String>, Option<Vec<String>>);
@@ -576,13 +596,23 @@ impl Picture {
     fn size(&self) -> usize {
         self.bytes.len() + self.way.iter().map(|(url, cookies, _)| url.as_str().len() + cookies.as_ref().map_or(0, String::len)).sum::<usize>()
     }
+
+    /// Within its hour: used as it is.
+    fn fresh(&self) -> bool {
+        self.within(KEPT_FOR)
+    }
+
+    /// No older than `may_be`. A time ahead of the clock proves nothing.
+    fn within(&self, may_be: Duration) -> bool {
+        self.fetched.elapsed().is_ok_and(|age| age <= may_be)
+    }
 }
 
 #[derive(Default)]
 struct Kept {
     /// The oldest first.
-    pictures: VecDeque<(String, String, Picture, Instant)>,
-    /// How many times each plugin was removed: a picture asked for before a removal is not kept after it.
+    pictures: VecDeque<(String, String, Picture)>,
+    /// How many times each plugin was removed: a picture asked for before a removal is neither kept nor given out after it.
     removals: HashMap<String, u64>,
 }
 
@@ -590,7 +620,7 @@ impl Kept {
     fn get(&mut self, id: &str, address: &str) -> Option<Picture> {
         let at = self.pictures.iter().position(|(of, a, ..)| of == id && a == address)?;
         let entry = self.pictures.remove(at)?;
-        if entry.3.elapsed() > KEPT_FOR {
+        if !entry.2.fresh() {
             return None;
         }
         let found = entry.2.clone();
@@ -602,23 +632,25 @@ impl Kept {
         self.removals.get(id).copied().unwrap_or(0)
     }
 
-    /// Kept only while the plugin is the installation it was asked for by (`removals`, read before the fetch).
-    fn put(&mut self, id: &str, address: &str, picture: Picture, removals: u64) {
-        if self.removals_of(id) != removals {
+    /// Kept only while the plugin is the installation it was asked for by (`removals`, read before the fetch), and
+    /// only within its hour. Compared here, in the same lock as the put: [`given`] waits for the state and the jar, and
+    /// a removal may come in between.
+    fn put(&mut self, id: &str, address: &str, picture: Picture) {
+        if self.removals_of(id) != picture.removals || !picture.fresh() {
             return;
         }
-        // Two cards of one picture were fetched at once, or the one kept is no longer the plugin's to see.
-        self.pictures.retain(|(of, a, _, at)| !(of == id && a == address) && at.elapsed() <= KEPT_FOR);
-        self.pictures.push_back((id.to_string(), address.to_string(), picture, Instant::now()));
+        // The one kept before, which its request found no longer the plugin's to see, or one past its hour.
+        self.pictures.retain(|(of, a, kept)| !(of == id && a == address) && kept.fresh());
+        self.pictures.push_back((id.to_string(), address.to_string(), picture));
         let mut size = self.size();
         while size > KEPT_BYTES || self.pictures.len() > KEPT_PICTURES {
-            let Some((_, address, old, _)) = self.pictures.pop_front() else { break };
+            let Some((_, address, old)) = self.pictures.pop_front() else { break };
             size -= address.len() + old.size();
         }
     }
 
     fn size(&self) -> usize {
-        self.pictures.iter().map(|(_, address, picture, _)| address.len() + picture.size()).sum()
+        self.pictures.iter().map(|(_, address, picture)| address.len() + picture.size()).sum()
     }
 
     fn drop_of(&mut self, id: &str) {
@@ -733,46 +765,125 @@ async fn cookies_for(id: &str, url: &Url, jar: Jar) -> Option<String> {
     crate::net_runtime::spawn_blocking(move || jar(&of, &at)).await.ok().flatten()
 }
 
-/// The picture at `address`, every hop of the way asked of `grants` before it.
-async fn fetch_picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Result<Picture, String> {
-    static AT_ONCE: Semaphore = Semaphore::const_new(PICTURES_AT_ONCE);
-    let _turn = AT_ONCE.acquire().await.map_err(|e| e.to_string())?;
-    let mut url = Url::parse(address).map_err(|e| format!("not an address: {e}"))?;
-    let host = |url: &Url| url.host_str().unwrap_or_default().to_string();
-    let mut way = Vec::new();
-    for _ in 0..MAX_HOPS {
-        let access = now(grants).await?;
-        access.player_may_load(&url)?;
-        let mut request = client_for(&access, &url).await?.get(url.clone()).header("accept", "image/*");
-        let cookies = cookies_for(id, &url, jar).await;
-        if let Some(cookies) = &cookies {
-            request = request.header("cookie", cookies);
+/// Why a picture was not had.
+enum Failed {
+    /// No answer, or one that says the server cannot give one now (408, 429, a 5xx).
+    Silent(String),
+    /// The server took it back: 401, 403, 404, 410.
+    Gone(String),
+    /// Anything else: an answer that is no picture, a way the plugin may not go.
+    Refused(String),
+    /// Its server was not asked: the plugin is switched off, its state cannot be read, or the address itself is no
+    /// longer one it may load. That says nothing of the picture, so the file kept for the address stays.
+    Unasked(String),
+}
+
+impl Failed {
+    fn of(status: reqwest::StatusCode, why: String) -> Failed {
+        match status.as_u16() {
+            401 | 403 | 404 | 410 => Failed::Gone(why),
+            408 | 429 | 500..=599 => Failed::Silent(why),
+            _ => Failed::Refused(why),
         }
-        way.push((url.clone(), cookies, access.pins_of(&url).map(<[String]>::to_vec)));
-        // Without the address: reqwest's own words carry it whole.
-        let mut answer = request.send().await.map_err(|e| format!("{}: {}", host(&url), cause(&e)))?;
-        if answer.status().is_redirection() {
-            let next = answer.headers().get("location").and_then(|v| v.to_str().ok()).and_then(|v| url.join(v).ok());
-            url = next.ok_or_else(|| format!("{} leads nowhere", host(&url)))?;
-            continue;
-        }
-        if !answer.status().is_success() {
-            return Err(format!("{} answered {}", host(&url), answer.status().as_u16()));
-        }
-        let mut bytes = Vec::new();
-        while let Some(part) = answer.chunk().await.map_err(|e| format!("{}: {}", host(&url), cause(&e)))? {
-            if bytes.len() + part.len() > MAX_PICTURE {
-                return Err(format!("a picture of {} is over {} MiB", host(&url), MAX_PICTURE >> 20));
-            }
-            bytes.extend_from_slice(&part);
-        }
-        let (kind, width, height) = measure(&bytes).ok_or_else(|| format!("what {} sent is not a picture this player draws", host(&url)))?;
-        if width > MAX_SIDE || height > MAX_SIDE || u64::from(width) * u64::from(height) > MAX_PIXELS {
-            return Err(format!("a picture of {} is {width}x{height}", host(&url)));
-        }
-        return Ok(Picture { kind, bytes: bytes.into(), way: way.into() });
     }
-    Err(format!("{} leads on and on", host(&url)))
+
+    fn why(self) -> String {
+        match self {
+            Failed::Silent(why) | Failed::Gone(why) | Failed::Refused(why) | Failed::Unasked(why) => why,
+        }
+    }
+}
+
+/// An entity-tag as HTTP writes one (RFC 9110, 8.8.3): `"…"` or `W/"…"`, with nothing inside but visible characters
+/// other than `"`. Anything else is no validator: `If-None-Match: *` above all asks whether the address has any
+/// picture, not whether it still has this one, and a server says yes to it after replacing the picture.
+fn entity_tag(text: &str) -> bool {
+    let tag = text.strip_prefix("W/").unwrap_or(text);
+    let inside = tag.strip_prefix('"').and_then(|rest| rest.strip_suffix('"'));
+    inside.is_some_and(|inside| inside.bytes().all(|b| b == 0x21 || (0x23..=0x7e).contains(&b) || b >= 0x80))
+}
+
+impl Asked {
+    /// The picture at the address, every hop of the way asked of the record before it, and with `kept` the address
+    /// asked whether it still gives that picture, by its validators: `None` is its `304`. The validators go to the
+    /// address the picture came from and to no other, never along a redirect. A picture with none (none given, none
+    /// that is an entity-tag, or none written down: [`kept_on_disk::names_the_address`]) is asked for whole, and a
+    /// `304` to that is refused, as it is to a first request.
+    async fn ask(&self, kept: Option<&Picture>) -> Result<Option<Picture>, Failed> {
+        static AT_ONCE: Semaphore = Semaphore::const_new(PICTURES_AT_ONCE);
+        let Asking { grants, id, address, jar, .. } = &self.asking;
+        let _turn = AT_ONCE.acquire().await.map_err(|e| Failed::Silent(e.to_string()))?;
+        let mut url = Url::parse(address).map_err(|e| Failed::Refused(format!("not an address: {e}")))?;
+        let host = |url: &Url| url.host_str().unwrap_or_default().to_string();
+        let mut way = Vec::new();
+        for hop in 0..MAX_HOPS {
+            let access = now(grants).await.map_err(Failed::Unasked)?;
+            // The address itself refused is the plugin's doing, and its server was not asked; one it was led to is its
+            // server's answer, a picture given only by a redirect.
+            access.player_may_load(&url).map_err(if hop == 0 { Failed::Unasked } else { Failed::Refused })?;
+            let mut request = client_for(&access, &url).await.map_err(Failed::Silent)?.get(url.clone()).header("accept", "image/*");
+            let cookies = cookies_for(id, &url, *jar).await;
+            if let Some(cookies) = &cookies {
+                request = request.header("cookie", cookies);
+            }
+            let here: Hop = (url.clone(), kept_on_disk::cookies_digest(self.vault, cookies.as_deref()), access.pins_of(&url).map(<[String]>::to_vec));
+            // The validators speak for the picture as it was fetched: asked with other cookies or another accepted
+            // certificate than it came by, the answer has to be the picture itself, which is then kept by what was asked.
+            let validators = kept
+                .filter(|kept| hop == 0 && kept.way.first() == Some(&here))
+                .map(|kept| (kept.etag.as_deref().filter(|etag| entity_tag(etag)), kept.modified.as_deref()))
+                .filter(|(etag, modified)| etag.is_some() || modified.is_some());
+            if let Some((etag, modified)) = validators {
+                if let Some(etag) = etag {
+                    request = request.header("if-none-match", etag);
+                }
+                if let Some(modified) = modified {
+                    request = request.header("if-modified-since", modified);
+                }
+            }
+            way.push(here);
+            // Without the address: reqwest's own words carry it whole.
+            let mut answer = request.send().await.map_err(|e| Failed::Silent(format!("{}: {}", host(&url), cause(&e))))?;
+            // Before the redirects: 304 is one of their numbers.
+            if answer.status() == reqwest::StatusCode::NOT_MODIFIED {
+                return if validators.is_some() { Ok(None) } else { Err(Failed::Refused(format!("{} answered 304", host(&url)))) };
+            }
+            if answer.status().is_redirection() {
+                let next = answer.headers().get("location").and_then(|v| v.to_str().ok()).and_then(|v| url.join(v).ok());
+                url = next.ok_or_else(|| Failed::Refused(format!("{} leads nowhere", host(&url))))?;
+                continue;
+            }
+            if !answer.status().is_success() {
+                return Err(Failed::of(answer.status(), format!("{} answered {}", host(&url), answer.status().as_u16())));
+            }
+            let validator = |name: &str, max: usize| answer.headers().get(name).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty() && v.len() <= max).map(str::to_string);
+            let (etag, modified) = (validator("etag", kept_on_disk::ETAG_MAX).filter(|etag| entity_tag(etag)), validator("last-modified", kept_on_disk::MODIFIED_MAX));
+            let mut bytes = Vec::new();
+            while let Some(part) = answer.chunk().await.map_err(|e| Failed::Silent(format!("{}: {}", host(&url), cause(&e))))? {
+                if bytes.len() + part.len() > MAX_PICTURE {
+                    return Err(Failed::Refused(format!("a picture of {} is over {} MiB", host(&url), MAX_PICTURE >> 20)));
+                }
+                bytes.extend_from_slice(&part);
+            }
+            let (kind, width, height) = measure(&bytes).ok_or_else(|| Failed::Refused(format!("what {} sent is not a picture this player draws", host(&url))))?;
+            if !fits(width, height) {
+                return Err(Failed::Refused(format!("a picture of {} is {width}x{height}", host(&url))));
+            }
+            let (removals, vault) = (self.removals, self.vault);
+            return Ok(Some(Picture { kind, bytes: bytes.into(), way: way.into(), fetched: SystemTime::now(), etag, modified, removals, vault }));
+        }
+        Err(Failed::Refused(format!("{} leads on and on", host(&url))))
+    }
+}
+
+/// A picture within [`MAX_SIDE`] and [`MAX_PIXELS`].
+fn fits(width: u32, height: u32) -> bool {
+    width <= MAX_SIDE && height <= MAX_SIDE && u64::from(width) * u64::from(height) <= MAX_PIXELS
+}
+
+/// The kind of a picture this player draws, within the limits; `None` for anything else.
+fn drawable(bytes: &[u8]) -> Option<&'static str> {
+    measure(bytes).filter(|(_, width, height)| fits(*width, *height)).map(|(kind, ..)| kind)
 }
 
 // ---- A film read in parts, outside mpv ----
@@ -955,7 +1066,7 @@ async fn serve_picture(mut stream: TcpStream, head: &Head) {
     };
     let of = id.clone();
     let grants: Grants = Arc::new(move || Store::of_app().load_access(&of));
-    let Picture { kind, bytes, .. } = match picture(&grants, &id, &address, own_cookies).await {
+    let Picture { kind, bytes, .. } = match picture(&grants, &id, &address, own_cookies, &Disk::of_app(&id)).await {
         Ok(picture) => picture,
         Err(why) => {
             note(&id, format!("a picture was not shown: {why}"));
@@ -969,28 +1080,317 @@ async fn serve_picture(mut stream: TcpStream, head: &Head) {
     }
 }
 
-/// One kept, or fetched and kept. What is kept is given out only while the whole way to it is the one it
-/// would be fetched by now: every address still the plugin's, with the same cookies and the same accepted
-/// certificate. A sign-out, another account, an address taken back or a certificate replaced asks the server anew.
-async fn picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Result<Picture, String> {
-    let (found, removals) = {
-        let mut kept = kept();
-        (kept.get(id, address), kept.removals_of(id))
-    };
-    if let Some(found) = found {
-        let access = now(grants).await?;
-        let mut same = true;
-        for (url, cookies, pins) in found.way.iter() {
-            // A certificate accepted in place of another is a server the kept picture did not come from.
-            same = same && access.player_may_load(url).is_ok() && access.pins_of(url).map(<[String]>::to_vec) == *pins && cookies_for(id, url, jar).await == *cookies;
+/// One kept, or fetched and kept, and given out only by [`given`]. Memory first; then the request for the picture
+/// under way, or a new one ([`request`]), which looks at the disk and then the server. Whoever waited for a request
+/// checks its outcome again by their own way. One it fails (an address taken back, another account, another
+/// installation meanwhile), and an answer the request itself found no longer the plugin's ([`Outcome::Overtaken`]),
+/// is asked for again once that request is over, by a request of its own, [`TRIES`] times at most: joined again while
+/// it publishes, the same request would only give the same picture. A failure is said at once: the server's refusal,
+/// its silence, no picture, or a plugin that may not ask.
+async fn picture(grants: &Grants, id: &str, address: &str, jar: Jar, disk: &Disk) -> Result<Picture, String> {
+    let asking = Asking { grants: grants.clone(), id: id.to_string(), address: address.to_string(), jar, disk: disk.clone() };
+    for _ in 0..TRIES {
+        let found = kept().get(id, address);
+        if let Some(found) = found {
+            if given(&asking, &found, KEPT_FOR).await {
+                return Ok(found);
+            }
         }
-        if same {
-            return Ok(found);
+        let (outcome, mut told) = request(&asking).await;
+        match outcome {
+            Outcome::Picture(found, may_be) if given(&asking, &found, may_be).await => return Ok(found),
+            Outcome::Picture(..) | Outcome::Overtaken => {}
+            Outcome::Failed(why) => return Err(why),
+        }
+        // Nothing more is told: this waits for the request's end.
+        let _ = told.changed().await;
+    }
+    Err("the plugin's access changed while its picture was asked for".into())
+}
+
+/// The one check before a picture is given out, wherever it comes from: memory, the disk, its server, a `304`, or the
+/// disk while its server says nothing. The installation it was asked for is the one the state names, and the plugin was
+/// not removed here since; every address of its way is still the plugin's, with the same cookies (by their digest) and
+/// the same accepted certificate; and it is no older than `may_be`. The removals and the age are judged last, after
+/// the waits for the record, the state and the jar, during which the plugin may be removed and the thirty days run out.
+async fn given(asking: &Asking, picture: &Picture, may_be: Duration) -> bool {
+    let (grants, vault) = (asking.grants.clone(), asking.disk.vault.clone());
+    let Ok((Ok(access), installed)) = crate::net_runtime::spawn_blocking(move || (grants(), vault())).await else { return false };
+    if installed != picture.vault {
+        return false;
+    }
+    for (url, cookies, pins) in picture.way.iter() {
+        // A certificate accepted in place of another is a server the picture did not come from.
+        if access.player_may_load(url).is_err() || access.pins_of(url).map(<[String]>::to_vec) != *pins {
+            return false;
+        }
+        if kept_on_disk::cookies_digest(picture.vault, cookies_for(&asking.id, url, asking.jar).await.as_deref()) != *cookies {
+            return false;
         }
     }
-    let found = fetch_picture(grants, id, address, jar).await?;
-    kept().put(id, address, found.clone(), removals);
-    Ok(found)
+    kept().removals_of(&asking.id) == picture.removals && picture.within(may_be)
+}
+
+// ---- Pictures kept between runs ----
+
+/// Where a plugin's pictures are kept between runs ([`kept_on_disk`]), and for which installation.
+#[derive(Clone)]
+struct Disk {
+    place: &'static Place,
+    /// The installation the state names for the plugin now (`Record::vault`), 0 for none: read when a picture is
+    /// asked for, when one is given out, and just before one is kept.
+    vault: Arc<dyn Fn() -> u64 + Send + Sync>,
+}
+
+impl Disk {
+    /// The player's, for the plugin `id`. The first one of a run starts the run's clean-up.
+    fn of_app(id: &str) -> Disk {
+        kept_on_disk::start_once(|| Store::of_app().state().ok().map(|state| state.plugins.values().map(|record| record.vault).collect()));
+        let id = id.to_string();
+        let vault = move || Store::of_app().state().ok().and_then(|state| state.plugins.get(&id).map(|record| record.vault)).unwrap_or(0);
+        Disk { place: kept_on_disk::player(), vault: Arc::new(vault) }
+    }
+}
+
+/// Whom a picture is asked for, and how: the plugin and the address, its record and its jar as they are whenever they
+/// are asked, and where its pictures are kept.
+#[derive(Clone)]
+struct Asking {
+    grants: Grants,
+    id: String,
+    address: String,
+    jar: Jar,
+    disk: Disk,
+}
+
+/// A request for a picture, as things stood when it began.
+#[derive(Clone)]
+struct Asked {
+    asking: Asking,
+    /// The plugin's removals in this process ([`Kept::removals_of`]), the installation the state names (0 for none) and
+    /// the purge count, each taken before anything was fetched: a removal or a clear of the history from then on is
+    /// not undone by what comes of it.
+    removals: u64,
+    vault: u64,
+    epoch: u64,
+}
+
+/// What a request for a picture came to, for everyone who asked for it while it lasted.
+#[derive(Clone)]
+enum Outcome {
+    /// The picture, and how old it may be when it is given out: its hour, or the thirty days of one shown while its
+    /// server says nothing.
+    Picture(Picture, Duration),
+    /// What its server answered was no longer the plugin's to show when it came: the viewer signed out or the cookies
+    /// changed, an address was taken back, another certificate accepted, the plugin removed or installed again. Nothing
+    /// of it is published, and whoever waited asks again, by a request of its own: the answer is no failure of the
+    /// picture's, and the next request asks by the plugin's way as it is now.
+    Overtaken,
+    /// Why there is none: its server took it back or said nothing, what came is no picture, or the plugin may not ask.
+    Failed(String),
+}
+
+/// What a request's answer does to the file kept for its address.
+#[derive(Clone, Copy)]
+enum OnDisk {
+    /// Nothing: none was read, its server was not asked, or what came is no longer the plugin's and its server did not
+    /// take it back.
+    Nothing,
+    /// Read and given out: used now, for the clean-up's order.
+    Used,
+    /// Its server gave a picture from the address itself: kept over whatever is there.
+    Write,
+    /// Its server confirmed it (a `304`): its header gets the new time ([`Place::confirm`]).
+    Confirm,
+    /// Its server took it back, answers with something that is no picture, or gives one only by a redirect.
+    Delete,
+}
+
+/// The requests for pictures under way: one for a plugin's address at a time, a picture asked of its server again
+/// included, from the disk and the server to the publication of what came of it ([`Asked::publish`]). Whoever asks for
+/// the picture meanwhile waits for that one's outcome and does not ask the server: two answers about one picture,
+/// coming back in either order, would each decide what is kept, and the later would undo the other. An address of a
+/// plugin's is one installation's at a time, so the file a vault and an address name has one request at a time too.
+type UnderWay = HashMap<(String, String), watch::Receiver<Option<Outcome>>>;
+
+fn under_way() -> MutexGuard<'static, UnderWay> {
+    static UNDER_WAY: OnceLock<Mutex<UnderWay>> = OnceLock::new();
+    UNDER_WAY.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A request's entry in [`under_way`], with the sender of its outcome. It goes with the request's task however that
+/// ends, a panic included: the entry first, then the sender, so whoever waits for the request's end finds it no longer
+/// under way, and the list keeps no request that ended without an answer. Only its own entry is taken off, never one
+/// of a request begun after it.
+struct Entry {
+    key: (String, String),
+    own: watch::Receiver<Option<Outcome>>,
+    tell: watch::Sender<Option<Outcome>>,
+}
+
+impl Drop for Entry {
+    fn drop(&mut self) {
+        let mut all = under_way();
+        if all.get(&self.key).is_some_and(|entry| entry.same_channel(&self.own)) {
+            all.remove(&self.key);
+        }
+    }
+}
+
+/// The outcome of the request for the picture under way, or of a new one, and where it is told, whose sender goes with
+/// the request's end. A request runs on a task of its own to its end, whoever stops waiting for it; its outcome is told
+/// as soon as it is known, and the next request for the picture begins only once what came of it is published, on
+/// disk as well.
+async fn request(asking: &Asking) -> (Outcome, watch::Receiver<Option<Outcome>>) {
+    let key = (asking.id.clone(), asking.address.clone());
+    let (mut outcome, begun) = {
+        let mut all = under_way();
+        match all.get(&key) {
+            Some(told) => (told.clone(), None),
+            None => {
+                let (tell, told) = watch::channel(None);
+                all.insert(key.clone(), told.clone());
+                (told.clone(), Some(Entry { key, own: told, tell }))
+            }
+        }
+    };
+    // Spawned once the list is let go of: an entry that ends takes it again, and a task that cannot start ends at once.
+    if let Some(entry) = begun {
+        let asking = asking.clone();
+        drop(crate::net_runtime::spawn(async move {
+            let asked = Asked::begin(asking).await;
+            let (outcome, on_disk) = asked.answer().await;
+            asked.publish(outcome, on_disk, &entry.tell).await;
+            // Here at the latest, and by unwinding if anything above panics.
+            drop(entry);
+        }));
+    }
+    let told = outcome.wait_for(Option::is_some).await.map(|told| told.clone());
+    (told.ok().flatten().unwrap_or_else(|| Outcome::Failed("the request for the picture ended without an answer".into())), outcome)
+}
+
+impl Asked {
+    async fn begin(asking: Asking) -> Asked {
+        let removals = kept().removals_of(&asking.id);
+        let epoch = asking.disk.place.epoch();
+        let of = asking.disk.vault.clone();
+        let vault = crate::net_runtime::spawn_blocking(move || of()).await.unwrap_or(0);
+        Asked { asking, removals, vault, epoch }
+    }
+
+    /// What the disk and the server say of the picture, judged by [`given`] before anything of it is published (an
+    /// answer it fails is [`Outcome::Overtaken`]), and what that does to the file kept for the address.
+    ///
+    /// A picture on disk that is still the plugin's by its installation and its way is used as it is within its hour.
+    /// Past it, its server is asked again by its validators. While the kept picture could still be shown in its place
+    /// (within [`STALE_FOR`]), the server is waited for [`ASK_AGAIN_TIME`] at most and then let go of, with its permit:
+    /// a confirmation that would come later is lost, and the next request asks again. While the server says nothing,
+    /// the kept picture is shown, judged once the wait is over. Without one, the server is asked as for any picture.
+    async fn answer(&self) -> (Outcome, OnDisk) {
+        let kept = match self.read_kept().await {
+            // Its installation and its way, whatever its age.
+            Some(kept) if given(&self.asking, &kept, Duration::MAX).await => Some(kept),
+            _ => None,
+        };
+        if let Some(kept) = kept.as_ref().filter(|kept| kept.fresh()) {
+            return (Outcome::Picture(kept.clone(), KEPT_FOR), OnDisk::Used);
+        }
+        let answer = match &kept {
+            Some(kept) if kept.within(STALE_FOR) => {
+                let silent = || Failed::Silent(format!("{} has not answered yet", host_of(&kept.way[0].0)));
+                tokio::time::timeout(ASK_AGAIN_TIME, self.ask(Some(kept))).await.unwrap_or_else(|_| Err(silent()))
+            }
+            kept => self.ask(kept.as_ref()).await,
+        };
+        let (picture, on_disk) = match (answer, kept) {
+            // From the address itself it is kept over whatever is there. By a redirect it is kept in memory alone, where
+            // each address of its way is checked again, and the file asked about goes: the address no longer gives it.
+            (Ok(Some(new)), kept) => {
+                let on_disk = if new.way.len() == 1 { OnDisk::Write } else if kept.is_some() { OnDisk::Delete } else { OnDisk::Nothing };
+                (new, on_disk)
+            }
+            (Ok(None), Some(kept)) => (Picture { fetched: SystemTime::now(), ..kept }, OnDisk::Confirm),
+            (Ok(None), None) => return (Outcome::Failed("a picture was confirmed that nobody asked about".into()), OnDisk::Nothing),
+            // No answer: the kept picture stands in while it passes the check. When it does not, that is a failure
+            // and not an answer overtaken: the server said nothing to this request, and would have as little to say
+            // to the next.
+            (Err(Failed::Silent(why)), Some(kept)) => {
+                return if given(&self.asking, &kept, STALE_FOR).await { (Outcome::Picture(kept, STALE_FOR), OnDisk::Used) } else { (Outcome::Failed(why), OnDisk::Nothing) };
+            }
+            // The server was not asked, so it did not take the picture back.
+            (Err(Failed::Unasked(why)), _) => return (Outcome::Failed(why), OnDisk::Nothing),
+            (Err(failed), Some(_)) => return (Outcome::Failed(failed.why()), OnDisk::Delete),
+            (Err(failed), None) => return (Outcome::Failed(failed.why()), OnDisk::Nothing),
+        };
+        // An answer speaks for the way it was asked by, and may come after the viewer signed out, took an address back,
+        // accepted another certificate or removed the plugin: then it is neither published nor shown, and the file is
+        // not deleted either, since its server did not take it back. Nor is it a failure: the picture is asked for
+        // again, by the plugin's way as it is by then.
+        if given(&self.asking, &picture, KEPT_FOR).await {
+            (Outcome::Picture(picture, KEPT_FOR), on_disk)
+        } else {
+            (Outcome::Overtaken, OnDisk::Nothing)
+        }
+    }
+
+    /// The picture kept on disk for the address, read whole ([`Place::read`]), with the way its header names: the
+    /// address, the digest of its cookies, its certificates. Judged by the caller.
+    async fn read_kept(&self) -> Option<Picture> {
+        if self.vault == 0 {
+            return None;
+        }
+        let (place, vault, address) = (self.asking.disk.place, self.vault, self.asking.address.clone());
+        let stored = crate::net_runtime::spawn_blocking(move || place.read(vault, &address, drawable)).await.ok().flatten()?;
+        let url = Url::parse(&self.asking.address).ok()?;
+        let Header { etag, modified, pins, cookies, .. } = stored.header;
+        Some(Picture { kind: stored.kind, bytes: stored.bytes.into(), way: [(url, cookies, pins)].into(), fetched: stored.fetched, etag, modified, removals: self.removals, vault })
+    }
+
+    /// The one place what a request came to is published: the picture in memory (within its hour, and while the plugin
+    /// is the installation it was asked for: [`Kept::put`]), then the outcome told to whoever waits for it, then the
+    /// file kept for the address as its server's answer says. The last is waited for to its end, the request with it,
+    /// so the next request for the picture reads what this one left; the waiters are not.
+    async fn publish(&self, outcome: Outcome, on_disk: OnDisk, tell: &watch::Sender<Option<Outcome>>) {
+        let picture = match &outcome {
+            Outcome::Picture(picture, _) => Some(picture.clone()),
+            Outcome::Overtaken | Outcome::Failed(_) => None,
+        };
+        if let Some(picture) = &picture {
+            kept().put(&self.asking.id, &self.asking.address, picture.clone());
+        }
+        tell.send_replace(Some(outcome));
+        if self.vault == 0 || matches!(on_disk, OnDisk::Nothing) {
+            return;
+        }
+        let asked = self.clone();
+        let _ = crate::net_runtime::spawn_blocking(move || asked.to_disk(picture.as_ref(), on_disk)).await;
+    }
+
+    fn to_disk(&self, picture: Option<&Picture>, on_disk: OnDisk) {
+        let Asked { asking: Asking { address, disk: Disk { place, vault: now }, .. }, vault, epoch, .. } = self;
+        // The installation in the state, not this process's count of removals: another player may have removed it.
+        let still = || now() == *vault;
+        let header = |picture: &Picture| Header {
+            kind: picture.kind.to_string(),
+            fetched: kept_on_disk::seconds(picture.fetched),
+            etag: picture.etag.clone(),
+            modified: picture.modified.clone(),
+            pins: picture.way[0].2.clone(),
+            cookies: picture.way[0].1.clone(),
+            length: picture.bytes.len() as u64,
+        };
+        match (on_disk, picture) {
+            (OnDisk::Used, _) => place.used(*vault, address),
+            (OnDisk::Delete, _) => place.delete(*vault, address),
+            (OnDisk::Write, Some(picture)) => {
+                place.write(*vault, address, *epoch, &header(picture), &picture.bytes, &still);
+            }
+            (OnDisk::Confirm, Some(picture)) => {
+                place.confirm(*vault, address, *epoch, &header(picture), &picture.bytes, &still);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// `encodeURIComponent`, undone.
@@ -1011,7 +1411,10 @@ fn decoded(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::time::Instant;
+
+    use super::kept_on_disk::Rules;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x10\0\0\0\x18\x08\x02\0\0\0";
 
@@ -1053,6 +1456,85 @@ mod tests {
     }
 
     const NO_JAR: Jar = |_, _| None;
+
+    fn pic(bytes: Arc<[u8]>, way: Arc<[Hop]>) -> Picture {
+        Picture { kind: "image/png", bytes, way, fetched: SystemTime::now(), etag: None, modified: None, removals: 0, vault: 0 }
+    }
+
+    /// The history on, nothing purged.
+    const OPEN: Rules = Rules { keeps: |_| true, epoch: || 0, commit: |_, _, commit| commit() };
+
+    /// Pictures kept in memory alone, as for an installation from before vaults.
+    fn memory() -> Disk {
+        Disk { place: kept_on_disk::player(), vault: Arc::new(|| 0) }
+    }
+
+    /// A request begun now, for a plugin whose pictures are kept in memory alone.
+    async fn asked(grants: &Grants, id: &str, address: &str, jar: Jar) -> Asked {
+        Asked::begin(Asking { grants: grants.clone(), id: id.into(), address: address.into(), jar, disk: memory() }).await
+    }
+
+    /// The picture at `address` from its server, every hop of the way asked of `grants` before it.
+    async fn fetch_picture(grants: &Grants, id: &str, address: &str, jar: Jar) -> Result<Picture, String> {
+        match asked(grants, id, address, jar).await.ask(None).await {
+            Ok(Some(picture)) => Ok(picture),
+            Ok(None) => Err("a picture was confirmed that nobody asked about".into()),
+            Err(failed) => Err(failed.why()),
+        }
+    }
+
+    /// A picture past its hour, kept on disk with the validator `"v1"`.
+    fn kept_past_its_hour(shelf: &Shelf, address: &str, bytes: &[u8], cookies: Option<&str>) {
+        let fetched = kept_on_disk::seconds(SystemTime::now() - KEPT_FOR * 2);
+        let cookies = kept_on_disk::cookies_digest(7, cookies);
+        let header = Header { kind: "image/png".into(), fetched, etag: Some("\"v1\"".into()), modified: None, pins: None, cookies, length: bytes.len() as u64 };
+        assert!(shelf.place.write(7, address, 0, &header, bytes, &|| true));
+    }
+
+    /// A folder of the test's own, and the installation the state names (7), which the test may change.
+    struct Shelf {
+        disk: Disk,
+        place: &'static Place,
+        vault: Arc<AtomicU64>,
+    }
+
+    fn shelf(name: &str, rules: Rules) -> Shelf {
+        let root = std::env::temp_dir().join(format!("fp-gate-kept-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let place: &'static Place = Box::leak(Box::new(Place::at(root, rules)));
+        let vault = Arc::new(AtomicU64::new(7));
+        let of = vault.clone();
+        Shelf { disk: Disk { place, vault: Arc::new(move || of.load(Ordering::SeqCst)) }, place, vault }
+    }
+
+    /// What the next run finds: nothing of the plugin's in memory, its removals as they were, and on disk what its
+    /// requests left. A run ends once they have published ([`settled`]): memory emptied while one still writes its
+    /// file, the next picture asked for would join that request and be given its outcome, not what the disk holds.
+    async fn new_run(id: &str) {
+        assert!(until(|| !under_way().keys().any(|(of, _)| of == id)).await, "a request of {id} is still under way");
+        kept().pictures.retain(|(of, ..)| of != id);
+    }
+
+    /// The request for a picture over, what came of it published on disk as well.
+    async fn settled(id: &str, address: &str) {
+        let key = (id.to_string(), address.to_string());
+        assert!(until(|| !under_way().contains_key(&key)).await);
+    }
+
+    /// A write or a deletion off the request's way, done.
+    async fn until(done: impl Fn() -> bool) -> bool {
+        for _ in 0..200 {
+            if done() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        false
+    }
+
+    fn sized(side: u8) -> Vec<u8> {
+        [&PNG[..19], &[side], &PNG[20..]].concat()
+    }
 
     #[test]
     fn a_name_leads_to_a_public_address_or_nowhere() {
@@ -1173,12 +1655,12 @@ mod tests {
         let (own, asked) = server(|_| answer("200 OK", "", PNG)).await;
         let address = format!("{own}/poster.png");
         for _ in 0..3 {
-            picture(&granted(&[&own]), "org.example.kept", &address, NO_JAR).await.unwrap();
+            picture(&granted(&[&own]), "org.example.kept", &address, NO_JAR, &memory()).await.unwrap();
         }
         assert_eq!(asked.load(Ordering::SeqCst), 1);
-        assert!(picture(&granted(&[]), "org.example.kept", &address, NO_JAR).await.is_err(), "the address was taken back");
+        assert!(picture(&granted(&[]), "org.example.kept", &address, NO_JAR, &memory()).await.is_err(), "the address was taken back");
         // Another plugin's is another's.
-        picture(&granted(&[&own]), "org.example.other", &address, NO_JAR).await.unwrap();
+        picture(&granted(&[&own]), "org.example.other", &address, NO_JAR, &memory()).await.unwrap();
         assert_eq!(asked.load(Ordering::SeqCst), 2);
     }
 
@@ -1191,7 +1673,7 @@ mod tests {
         let to = second.clone();
         let (first, _) = server(move |_| answer("302 Found", &format!("Location: {to}/poster.png\r\n"), b"")).await;
         let (both, address) = (granted(&[&first, &second]), format!("{first}/poster"));
-        let get = |access: Grants| { let address = address.clone(); async move { picture(&access, "org.example.way", &address, jar).await.map(|p| p.bytes[19]) } };
+        let get = |access: Grants| { let address = address.clone(); async move { picture(&access, "org.example.way", &address, jar, &memory()).await.map(|p| p.bytes[19]) } };
         assert_eq!((get(both.clone()).await, get(both.clone()).await), (Ok(1), Ok(1)));
         assert_eq!(second_asked.load(Ordering::SeqCst), 1);
         ACCOUNT.store(2, Ordering::SeqCst);
@@ -1202,28 +1684,649 @@ mod tests {
         assert!(get(both).await.unwrap_err().contains("403"), "signed out");
     }
 
+    #[tokio::test]
+    async fn a_picture_on_disk_names_nothing_of_its_address_and_is_its_installation_s_and_account_s() {
+        static ACCOUNT: AtomicUsize = AtomicUsize::new(1);
+        let jar: Jar = |_, _| Some(format!("session=s3cr3t{}", ACCOUNT.load(Ordering::SeqCst)));
+        let (own, asked) = server(|_| answer("200 OK", "ETag: \"v1\"\r\n", PNG)).await;
+        let shelf = shelf("names", OPEN);
+        let (id, grants) = ("org.example.named", granted(&[&own]));
+        let address = format!("{own}/library/items/zebra/poster.png?quartz=yes&key=hidden");
+        picture(&grants, id, &address, jar, &shelf.disk).await.unwrap();
+        let file = shelf.place.file_of(7, &address);
+        assert!(until(|| file.exists()).await);
+        for (name, bytes) in shelf.place.files() {
+            let text = format!("{name} {}", String::from_utf8_lossy(&bytes));
+            for part in ["127.0.0.1", "http", "library", "items", "zebra", "poster", "quartz", "hidden", "session", "s3cr3t"] {
+                assert!(!text.contains(part), "{part} is in {name}");
+            }
+        }
+        new_run(id).await;
+        assert_eq!(picture(&grants, id, &address, jar, &shelf.disk).await.unwrap().bytes[..], *PNG);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "read from disk");
+        new_run(id).await;
+        ACCOUNT.store(2, Ordering::SeqCst);
+        picture(&grants, id, &address, jar, &shelf.disk).await.unwrap();
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "another account's is not this one's");
+        // Removed and installed again: the installation has another vault.
+        new_run(id).await;
+        shelf.vault.store(8, Ordering::SeqCst);
+        picture(&grants, id, &address, jar, &shelf.disk).await.unwrap();
+        assert_eq!(asked.load(Ordering::SeqCst), 3, "an earlier installation's are not the later one's");
+        new_run(id).await;
+        assert!(picture(&granted(&[]), id, &address, jar, &shelf.disk).await.is_err(), "the address was taken back");
+    }
+
+    #[tokio::test]
+    async fn past_its_hour_a_picture_on_disk_is_asked_again_and_kept_by_the_answer() {
+        static ANSWER: AtomicUsize = AtomicUsize::new(200);
+        let (own, asked) = server(|head| {
+            let validated = head.to_ascii_lowercase().contains("if-none-match: \"v1\"");
+            match ANSWER.load(Ordering::SeqCst) {
+                304 if validated => answer("304 Not Modified", "ETag: \"v1\"\r\n", b""),
+                304 => answer("200 OK", "", &sized(3)),
+                201 => answer("200 OK", "ETag: \"v2\"\r\n", &sized(2)),
+                503 => answer("503 Service Unavailable", "", b""),
+                403 => answer("403 Forbidden", "", b""),
+                _ => answer("200 OK", "ETag: \"v1\"\r\nLast-Modified: Tue, 01 Dec 2026 10:00:00 GMT\r\n", &sized(1)),
+            }
+        })
+        .await;
+        let shelf = shelf("again", OPEN);
+        let (id, grants, address) = ("org.example.again", granted(&[&own]), format!("{own}/poster.png"));
+        let get = || async { picture(&grants, id, &address, NO_JAR, &shelf.disk).await.map(|p| p.bytes[19]) };
+        let header = || shelf.place.header_of(7, &address);
+        let hour_ago = || kept_on_disk::seconds(SystemTime::now()) - 3600;
+        assert_eq!(get().await, Ok(1));
+        assert!(until(|| header().is_some()).await);
+        assert_eq!(header().unwrap().modified.as_deref(), Some("Tue, 01 Dec 2026 10:00:00 GMT"));
+        // Unchanged: the file is the one it was, confirmed now.
+        new_run(id).await;
+        shelf.place.backdate(7, &address, KEPT_FOR * 2);
+        ANSWER.store(304, Ordering::SeqCst);
+        assert_eq!(get().await, Ok(1), "by its ETag");
+        assert!(until(|| header().is_some_and(|h| h.fetched > hour_ago())).await, "a 304 renews it");
+        // Changed: the new one replaces it.
+        new_run(id).await;
+        shelf.place.backdate(7, &address, KEPT_FOR * 2);
+        ANSWER.store(201, Ordering::SeqCst);
+        assert_eq!(get().await, Ok(2));
+        assert!(until(|| header().is_some_and(|h| h.etag.as_deref() == Some("\"v2\"") && h.fetched > hour_ago())).await);
+        // The server cannot answer: the one kept, for thirty days after it was last confirmed.
+        new_run(id).await;
+        shelf.place.backdate(7, &address, KEPT_FOR * 2);
+        ANSWER.store(503, Ordering::SeqCst);
+        assert_eq!(get().await, Ok(2));
+        new_run(id).await;
+        shelf.place.backdate(7, &address, STALE_FOR);
+        assert!(get().await.unwrap_err().contains("503"));
+        // Taken back: not shown, and gone.
+        new_run(id).await;
+        ANSWER.store(403, Ordering::SeqCst);
+        assert!(get().await.unwrap_err().contains("403"));
+        assert!(until(|| header().is_none()).await);
+        assert_eq!(asked.load(Ordering::SeqCst), 6);
+    }
+
+    /// A server that takes every connection and says nothing on it: how many it was asked, and how many of them were
+    /// let go of by the player.
+    async fn silent_server() -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let own = format!("http://{}", listener.local_addr().unwrap());
+        let (asked, let_go) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let (count, gone) = (asked.clone(), let_go.clone());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                let gone = gone.clone();
+                tokio::spawn(async move {
+                    let mut sink = [0u8; 1024];
+                    while matches!(stream.read(&mut sink).await, Ok(n) if n > 0) {}
+                    gone.fetch_add(1, Ordering::SeqCst);
+                });
+            }
+        });
+        (own, asked, let_go)
+    }
+
+    #[tokio::test]
+    async fn a_server_that_says_nothing_holds_a_kept_picture_back_two_seconds_at_most_and_is_let_go_of_then() {
+        let (own, asked, let_go) = silent_server().await;
+        let shelf = shelf("silent", OPEN);
+        let (id, grants, address) = ("org.example.silent", granted(&[&own]), format!("{own}/poster.png"));
+        kept_past_its_hour(&shelf, &address, PNG, None);
+        let started = Instant::now();
+        assert_eq!(picture(&grants, id, &address, NO_JAR, &shelf.disk).await.unwrap().bytes[..], *PNG);
+        assert!(started.elapsed() < ASK_AGAIN_TIME + Duration::from_secs(1));
+        // Its request ends with the wait, its permit and its connection with it: a page that has the old picture does
+        // not leave a request behind it for the rest of the thirty seconds.
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert!(until(|| let_go.load(Ordering::SeqCst) == 1).await, "the request goes on after the wait");
+        new_run(id).await;
+        // Within its thirty days when it was read, past them by the end of the wait.
+        let fetched = kept_on_disk::seconds(SystemTime::now() - STALE_FOR + ASK_AGAIN_TIME / 4 * 3);
+        let header = Header { fetched, ..shelf.place.header_of(7, &address).unwrap() };
+        assert!(shelf.place.write(7, &address, 0, &header, PNG, &|| true));
+        assert!(picture(&grants, id, &address, NO_JAR, &shelf.disk).await.is_err(), "past its thirty days");
+        assert!(until(|| let_go.load(Ordering::SeqCst) == 2).await);
+        assert!(shelf.place.header_of(7, &address).is_some(), "not deleted: its server did not take it back");
+    }
+
+    #[tokio::test]
+    async fn a_sign_out_while_the_server_is_waited_for_keeps_the_kept_picture_back() {
+        static ACCOUNT: AtomicUsize = AtomicUsize::new(1);
+        let jar: Jar = |_, _| Some(ACCOUNT.load(Ordering::SeqCst)).filter(|a| *a > 0).map(|a| format!("session={a}"));
+        let (own, ..) = silent_server().await;
+        let shelf = shelf("signed-out", OPEN);
+        let (id, grants, address) = ("org.example.signed", granted(&[&own]), format!("{own}/poster.png"));
+        kept_past_its_hour(&shelf, &address, PNG, Some("session=1"));
+        let signed_out = async {
+            tokio::time::sleep(ASK_AGAIN_TIME / 4).await;
+            ACCOUNT.store(0, Ordering::SeqCst);
+        };
+        let (shown, ()) = tokio::join!(picture(&grants, id, &address, jar, &shelf.disk), signed_out);
+        assert!(shown.is_err(), "the account's picture, to nobody's");
+        new_run(id).await;
+        ACCOUNT.store(1, Ordering::SeqCst);
+        let removed = async {
+            tokio::time::sleep(ASK_AGAIN_TIME / 4).await;
+            shelf.vault.store(0, Ordering::SeqCst);
+        };
+        let (shown, ()) = tokio::join!(picture(&grants, id, &address, jar, &shelf.disk), removed);
+        assert!(shown.is_err(), "a removed plugin's");
+    }
+
+    #[tokio::test]
+    async fn the_age_is_judged_once_the_way_is_checked() {
+        let (own, _) = server(|_| answer("503 Service Unavailable", "", b"")).await;
+        let id = "org.example.judged";
+        let address = format!("{own}/poster.png");
+        // Within its thirty days by a second when it is checked, past them once the installation has been read.
+        let installation = || {
+            std::thread::sleep(Duration::from_millis(1500));
+            7
+        };
+        let disk = Disk { place: kept_on_disk::player(), vault: Arc::new(installation) };
+        let asking = Asking { grants: granted(&[&own]), id: id.into(), address: address.clone(), jar: NO_JAR, disk };
+        let way: Arc<[Hop]> = [(Url::parse(&address).unwrap(), None, None)].into();
+        let kept = Picture { fetched: SystemTime::now() - STALE_FOR + Duration::from_secs(1), vault: 7, removals: kept().removals_of(id), ..pic(PNG.into(), way) };
+        assert!(!given(&asking, &kept, STALE_FOR).await, "past its thirty days by then");
+        assert!(given(&asking, &kept, STALE_FOR + Duration::from_secs(60)).await, "and its way is the plugin's");
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_comes_after_a_sign_out_or_a_removal_is_neither_kept_nor_shown() {
+        static ACCOUNT: AtomicUsize = AtomicUsize::new(1);
+        // What happens while the server answers: 1 the viewer signs out, 2 the plugin is removed by another player,
+        // 3 by this one.
+        static MEANWHILE: AtomicUsize = AtomicUsize::new(0);
+        // Whether the server gives a new picture rather than confirm the one kept.
+        static NEW: AtomicUsize = AtomicUsize::new(0);
+        const ID: &str = "org.example.late";
+        let jar: Jar = |_, _| Some(ACCOUNT.load(Ordering::SeqCst)).filter(|a| *a > 0).map(|a| format!("session={a}"));
+        let shelf = shelf("confirmed-late", OPEN);
+        let installation = shelf.vault.clone();
+        let (own, _) = server(move |head| {
+            match MEANWHILE.load(Ordering::SeqCst) {
+                1 => ACCOUNT.store(0, Ordering::SeqCst),
+                2 => installation.store(0, Ordering::SeqCst),
+                3 => kept().drop_of(ID),
+                _ => {}
+            }
+            let asked = head.to_ascii_lowercase();
+            if !(asked.contains("if-none-match: \"v1\"") && asked.contains("session=1")) {
+                return answer("403 Forbidden", "", b"");
+            }
+            if NEW.load(Ordering::SeqCst) == 1 { answer("200 OK", "ETag: \"v2\"\r\n", &sized(2)) } else { answer("304 Not Modified", "", b"") }
+        })
+        .await;
+        let (grants, address) = (granted(&[&own]), format!("{own}/poster.png"));
+        for (meanwhile, new, what) in [(1, 0, "signed out, 304"), (2, 0, "removed, 304"), (3, 0, "removed here, 304"), (1, 1, "signed out, 200"), (2, 1, "removed, 200"), (3, 1, "removed here, 200")] {
+            new_run(ID).await;
+            ACCOUNT.store(1, Ordering::SeqCst);
+            shelf.vault.store(7, Ordering::SeqCst);
+            kept_past_its_hour(&shelf, &address, PNG, Some("session=1"));
+            let fetched = shelf.place.header_of(7, &address).unwrap().fetched;
+            MEANWHILE.store(meanwhile, Ordering::SeqCst);
+            NEW.store(new, Ordering::SeqCst);
+            assert!(picture(&grants, ID, &address, jar, &shelf.disk).await.is_err(), "{what}: not shown");
+            MEANWHILE.store(0, Ordering::SeqCst);
+            assert!(kept().get(ID, &address).is_none(), "{what}: not kept in memory");
+            let header = shelf.place.header_of(7, &address).map(|h| (h.fetched, h.etag));
+            assert_eq!(header, Some((fetched, Some("\"v1\"".into()))), "{what}: neither renewed, replaced nor deleted");
+        }
+    }
+
+    #[tokio::test]
+    async fn one_who_waited_for_another_installation_s_request_asks_by_a_request_of_its_own() {
+        // Every file kept slowly: the request goes on publishing a while after its outcome was told.
+        let rules = Rules {
+            commit: |_, _, commit| {
+                std::thread::sleep(Duration::from_millis(200));
+                commit()
+            },
+            ..OPEN
+        };
+        let shelf = shelf("reinstalled", rules);
+        let (own, asked) = server(|_| answer("200 OK", "", PNG)).await;
+        let (id, grants, address) = ("org.example.reinstalled", granted(&[&own]), format!("{own}/poster.png"));
+        picture(&grants, id, &address, NO_JAR, &shelf.disk).await.unwrap();
+        // Removed and installed again by another player while that request is still keeping its picture.
+        shelf.vault.store(8, Ordering::SeqCst);
+        let found = picture(&grants, id, &address, NO_JAR, &shelf.disk).await;
+        assert_eq!(found.map(|p| p.vault), Ok(8), "the later installation's own");
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        settled(id, &address).await;
+        assert!(shelf.place.read(8, &address, drawable).is_some() && shelf.place.read(7, &address, drawable).is_none());
+    }
+
+    #[tokio::test]
+    async fn an_answer_that_comes_after_the_cookies_changed_is_asked_for_again_with_the_new_ones() {
+        static ACCOUNT: AtomicUsize = AtomicUsize::new(1);
+        let jar: Jar = |_, _| Some(format!("session={}", ACCOUNT.load(Ordering::SeqCst)));
+        // The first answer comes once the viewer has signed in as another account.
+        let (own, asked) = server(|head| {
+            if head.contains("session=1") {
+                ACCOUNT.store(2, Ordering::SeqCst);
+                answer("200 OK", "", &sized(1))
+            } else {
+                answer("200 OK", "", &sized(2))
+            }
+        })
+        .await;
+        let shelf = shelf("cookies-changed", OPEN);
+        let (id, grants, address) = ("org.example.cookies-changed", granted(&[&own]), format!("{own}/poster.png"));
+        let shown = picture(&grants, id, &address, jar, &shelf.disk).await.map(|p| p.bytes[19]);
+        assert_eq!(shown, Ok(2), "the new account's picture, not a placeholder");
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "asked again with the new cookies");
+        settled(id, &address).await;
+        assert_eq!(kept().get(id, &address).map(|p| p.bytes[19]), Some(2));
+        let header = shelf.place.header_of(7, &address).map(|h| h.cookies);
+        assert_eq!(header, Some(kept_on_disk::cookies_digest(7, Some("session=2"))), "the first answer was thrown away");
+    }
+
+    #[tokio::test]
+    async fn one_who_joined_a_request_a_reinstallation_overtook_is_given_the_picture_by_a_request_of_its_own() {
+        // The first answer comes after a while, the next at once.
+        let (own, asked, most) = one_answer_then_another(answer("200 OK", "", PNG), answer("200 OK", "", PNG)).await;
+        let shelf = shelf("overtaken", OPEN);
+        let (id, grants, address) = ("org.example.overtaken", granted(&[&own]), format!("{own}/poster.png"));
+        let get = || async { picture(&grants, id, &address, NO_JAR, &shelf.disk).await.map(|p| p.vault) };
+        let joined = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(under_way().contains_key(&(id.to_string(), address.clone())), "the first request is still waiting for its answer");
+            get().await
+        };
+        // Removed and installed again by another player while the first answer is on its way.
+        let reinstalled = async {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            shelf.vault.store(8, Ordering::SeqCst);
+        };
+        let (first, joined, ()) = tokio::join!(get(), joined, reinstalled);
+        assert_eq!((first, joined), (Ok(8), Ok(8)), "the later installation's picture, not the earlier one's error");
+        assert_eq!((asked.load(Ordering::SeqCst), most.load(Ordering::SeqCst)), (2, 1), "one request after the other");
+        settled(id, &address).await;
+        assert!(shelf.place.read(8, &address, drawable).is_some() && shelf.place.read(7, &address, drawable).is_none());
+    }
+
+    /// A server whose first answer comes after a while and whose later answers come at once: how many requests it
+    /// had, and the most it had at once.
+    async fn one_answer_then_another(first: Vec<u8>, then: Vec<u8>) -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let own = format!("http://{}", listener.local_addr().unwrap());
+        let (asked, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let (count, at_once, now) = (asked.clone(), most.clone(), Arc::new(AtomicUsize::new(0)));
+        let answers: Arc<[Vec<u8>; 2]> = Arc::new([first, then]);
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let (n, answers, at_once, now) = (count.fetch_add(1, Ordering::SeqCst), answers.clone(), at_once.clone(), now.clone());
+                tokio::spawn(async move {
+                    let Some(_) = read_head(&mut stream).await else { return };
+                    at_once.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                    if n == 0 {
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                    }
+                    let _ = stream.write_all(&answers[n.min(1)]).await;
+                    let _ = stream.shutdown().await;
+                    now.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        });
+        (own, asked, most)
+    }
+
+    #[tokio::test]
+    async fn a_picture_is_asked_of_its_server_by_one_request_at_a_time_whatever_order_the_answers_come_in() {
+        let not_modified = || answer("304 Not Modified", "", b"");
+        let gone = || answer("403 Forbidden", "", b"");
+        let changed = || answer("200 OK", "ETag: \"v2\"\r\n", &sized(2));
+        let orders = [("304 then 403", not_modified(), gone()), ("403 then 304", gone(), not_modified()), ("304 then 200", not_modified(), changed()), ("200 then 304", changed(), not_modified())];
+        for (n, (order, first, then)) in orders.into_iter().enumerate() {
+            let (own, asked, most) = one_answer_then_another(first, then).await;
+            let shelf = shelf(&format!("orders-{n}"), OPEN);
+            let (id, grants, address) = (format!("org.example.orders{n}"), granted(&[&own]), format!("{own}/poster.png"));
+            let get = || async {
+                let got = picture(&grants, &id, &address, NO_JAR, &shelf.disk).await.map(|p| p.bytes[19]);
+                settled(&id, &address).await;
+                got
+            };
+            let in_memory = || kept().get(&id, &address).map(|p| p.bytes[19]);
+            let on_disk = || shelf.place.read(7, &address, drawable).map(|s| s.bytes[19]);
+            kept_past_its_hour(&shelf, &address, &sized(1), None);
+            // Two cards of one picture at once, past its hour: the second waits for the first's request.
+            let (one, two) = tokio::join!(get(), get());
+            assert_eq!((asked.load(Ordering::SeqCst), most.load(Ordering::SeqCst)), (1, 1), "{order}: asked once");
+            assert_eq!(one, two, "{order}: both given what the one request came to");
+            // The second answer is to a request that asks about what the first left, as it left it.
+            match order {
+                "304 then 403" => {
+                    assert_eq!((one, in_memory(), on_disk()), (Ok(1), Some(1), Some(1)));
+                    assert!(shelf.place.header_of(7, &address).unwrap().fetched > kept_on_disk::seconds(SystemTime::now() - KEPT_FOR), "{order}: renewed");
+                    new_run(&id).await;
+                    shelf.place.backdate(7, &address, KEPT_FOR * 2);
+                    assert!(get().await.unwrap_err().contains("403"));
+                    assert_eq!((in_memory(), on_disk()), (None, None), "{order}: gone");
+                }
+                "403 then 304" => {
+                    assert!(one.unwrap_err().contains("403"));
+                    assert_eq!((in_memory(), on_disk()), (None, None), "{order}: gone");
+                    // Nothing is kept to ask about, so nothing to confirm: a 304 to a request for the whole picture is
+                    // no picture, and the one taken back does not come back.
+                    assert!(get().await.unwrap_err().contains("304"));
+                    assert_eq!((in_memory(), on_disk()), (None, None), "{order}: not brought back");
+                }
+                "304 then 200" => {
+                    assert_eq!((one, in_memory(), on_disk()), (Ok(1), Some(1), Some(1)));
+                    new_run(&id).await;
+                    shelf.place.backdate(7, &address, KEPT_FOR * 2);
+                    assert_eq!(get().await, Ok(2));
+                    assert_eq!((in_memory(), on_disk()), (Some(2), Some(2)), "{order}: replaced");
+                }
+                _ => {
+                    assert_eq!((one, in_memory(), on_disk()), (Ok(2), Some(2), Some(2)));
+                    assert_eq!(get().await, Ok(2), "{order}: from memory");
+                    new_run(&id).await;
+                    shelf.place.backdate(7, &address, KEPT_FOR * 2);
+                    // The confirmation is of the newer picture, by its own validator.
+                    assert_eq!(get().await, Ok(2));
+                    assert_eq!((in_memory(), on_disk()), (Some(2), Some(2)), "{order}: the newer one, confirmed");
+                    assert_eq!(shelf.place.header_of(7, &address).unwrap().etag.as_deref(), Some("\"v2\""));
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_validator_that_names_the_address_is_not_written_down() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        let (own, _) = server(move |head| {
+            let asked = head.to_ascii_lowercase();
+            log.lock().unwrap().push(asked.clone());
+            if asked.contains("if-modified-since") {
+                return answer("304 Not Modified", "", b"");
+            }
+            // The address as it was asked for, then decoded, with a date beside the second.
+            if asked.contains("zebra%20one") {
+                answer("200 OK", "ETag: \"/library/zebra one/poster.png\"\r\nLast-Modified: Tue, 01 Dec 2026 10:00:00 GMT\r\n", PNG)
+            } else {
+                answer("200 OK", "ETag: \"/library/zebra/poster.png?key=hidden\"\r\n", PNG)
+            }
+        })
+        .await;
+        let shelf = shelf("validators", OPEN);
+        let (id, grants) = ("org.example.validators-named", granted(&[&own]));
+        let (asked, decoded) = (format!("{own}/library/zebra/poster.png?key=hidden"), format!("{own}/library/zebra%20one/poster.png"));
+        for address in [&asked, &decoded] {
+            picture(&grants, id, address, NO_JAR, &shelf.disk).await.unwrap();
+            assert!(until(|| shelf.place.header_of(7, address).is_some()).await);
+        }
+        assert_eq!(shelf.place.header_of(7, &asked).map(|h| (h.etag, h.modified)), Some((None, None)));
+        assert_eq!(shelf.place.header_of(7, &decoded).map(|h| (h.etag, h.modified)), Some((None, Some("Tue, 01 Dec 2026 10:00:00 GMT".into()))));
+        for (name, bytes) in shelf.place.files() {
+            let text = format!("{name} {}", String::from_utf8_lossy(&bytes));
+            for part in ["library", "zebra", "poster", "hidden"] {
+                assert!(!text.contains(part), "{part} is in {name}");
+            }
+        }
+        // Past their hour: one asked for whole, the other by its date alone.
+        new_run(id).await;
+        for address in [&asked, &decoded] {
+            shelf.place.backdate(7, address, KEPT_FOR * 2);
+            assert_eq!(picture(&grants, id, address, NO_JAR, &shelf.disk).await.unwrap().bytes[..], *PNG);
+        }
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 4);
+        assert!(seen.iter().all(|asked| !asked.contains("if-none-match")), "no validator that names the address went back");
+        assert!(!seen[2].contains("if-modified-since") && seen[3].contains("if-modified-since"));
+    }
+
+    #[tokio::test]
+    async fn a_kept_picture_from_a_time_no_clock_holds_is_taken_for_one_not_whole() {
+        let (own, asked) = server(|_| answer("200 OK", "", PNG)).await;
+        let shelf = shelf("no-clock", OPEN);
+        let (id, grants, address) = ("org.example.clock", granted(&[&own]), format!("{own}/poster.png"));
+        let header = Header { kind: "image/png".into(), fetched: u64::MAX, etag: None, modified: None, pins: None, cookies: None, length: PNG.len() as u64 };
+        assert!(shelf.place.write(7, &address, 0, &header, PNG, &|| true));
+        assert_eq!(picture(&grants, id, &address, NO_JAR, &shelf.disk).await.unwrap().bytes[..], *PNG);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "fetched again");
+        assert!(until(|| shelf.place.header_of(7, &address).is_some_and(|h| h.fetched != u64::MAX)).await, "and kept again");
+    }
+
+    #[tokio::test]
+    async fn validators_go_only_with_the_cookies_and_certificates_the_picture_came_by() {
+        static ACCOUNT: AtomicUsize = AtomicUsize::new(1);
+        let jar: Jar = |_, _| Some(format!("session={}", ACCOUNT.load(Ordering::SeqCst)));
+        let (own, _) = server(|head| {
+            let validated = head.to_ascii_lowercase().contains("if-none-match");
+            if validated { answer("304 Not Modified", "", b"") } else { answer("200 OK", "ETag: \"v2\"\r\n", &sized(2)) }
+        })
+        .await;
+        let (id, grants, address) = ("org.example.validators", granted(&[&own]), format!("{own}/poster.png"));
+        let url = Url::parse(&address).unwrap();
+        let kept = Picture { etag: Some("\"v1\"".into()), ..pic(sized(1).into(), [(url, kept_on_disk::cookies_digest(0, Some("session=1")), None)].into()) };
+        let request = asked(&grants, id, &address, jar).await;
+        assert!(matches!(request.ask(Some(&kept)).await, Ok(None)), "the same account: a 304");
+        ACCOUNT.store(2, Ordering::SeqCst);
+        let Ok(Some(fresh)) = request.ask(Some(&kept)).await else { panic!("another account is given the picture itself") };
+        assert_eq!(fresh.bytes[19], 2);
+        assert_eq!(fresh.way[0].1, kept_on_disk::cookies_digest(0, Some("session=2")), "kept by what was asked");
+    }
+
+    #[tokio::test]
+    async fn a_picture_kept_without_validators_is_asked_for_whole() {
+        let (own, _) = server(|_| answer("304 Not Modified", "", b"")).await;
+        let (id, grants, address) = ("org.example.unvalidated", granted(&[&own]), format!("{own}/poster.png"));
+        let kept = pic(PNG.into(), [(Url::parse(&address).unwrap(), None, None)].into());
+        let request = asked(&grants, id, &address, NO_JAR).await;
+        assert!(matches!(request.ask(Some(&kept)).await, Err(Failed::Refused(_))), "a 304 to a request with nothing to compare is no confirmation");
+        // Nor is one whose only validator is no entity-tag.
+        let star = Picture { etag: Some("*".into()), ..kept };
+        assert!(matches!(request.ask(Some(&star)).await, Err(Failed::Refused(_))), "If-None-Match: * asks about any picture");
+    }
+
+    #[test]
+    fn an_entity_tag_is_a_quoted_one() {
+        for tag in ["\"v1\"", "W/\"5f3c-1a2b\"", "\"\"", "\"a!#~\""] {
+            assert!(entity_tag(tag), "{tag}");
+        }
+        for tag in ["*", "v1", "W/v1", "\"a\"b\"", "\"a b\"", "\"", "W/\"", " \"v1\"", "w/\"v1\""] {
+            assert!(!entity_tag(tag), "{tag}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_etag_that_is_no_entity_tag_is_neither_kept_nor_sent() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        let (own, _) = server(move |head| {
+            let asked = head.to_ascii_lowercase();
+            log.lock().unwrap().push(asked.clone());
+            if asked.contains("if-none-match") { answer("304 Not Modified", "", b"") } else { answer("200 OK", "ETag: *\r\n", PNG) }
+        })
+        .await;
+        let shelf = shelf("star", OPEN);
+        let (id, grants, address) = ("org.example.star", granted(&[&own]), format!("{own}/poster.png"));
+        let get = || async {
+            let got = picture(&grants, id, &address, NO_JAR, &shelf.disk).await.map(|p| p.kind);
+            settled(id, &address).await;
+            got
+        };
+        assert_eq!(get().await, Ok("image/png"));
+        assert_eq!(shelf.place.header_of(7, &address).map(|h| h.etag), Some(None), "not kept");
+        // Past its hour, asked for whole: nothing went with it to compare.
+        new_run(id).await;
+        shelf.place.backdate(7, &address, KEPT_FOR * 2);
+        assert_eq!(get().await, Ok("image/png"));
+        // One that an earlier build kept is not sent either.
+        new_run(id).await;
+        let header = Header { etag: Some("*".into()), ..shelf.place.header_of(7, &address).unwrap() };
+        assert!(shelf.place.write(7, &address, 0, &header, PNG, &|| true));
+        shelf.place.backdate(7, &address, KEPT_FOR * 2);
+        assert_eq!(get().await, Ok("image/png"));
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        assert!(seen.iter().all(|asked| !asked.contains("if-none-match")), "If-None-Match: * went");
+    }
+
+    #[tokio::test]
+    async fn a_picture_by_a_redirect_stays_in_memory_and_validators_do_not_follow_one() {
+        static MOVED: AtomicUsize = AtomicUsize::new(0);
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        let (second, _) = server(move |head| {
+            log.lock().unwrap().push(head);
+            answer("200 OK", "ETag: \"v2\"\r\n", &sized(2))
+        })
+        .await;
+        let to = second.clone();
+        let (first, _) = server(move |_| match MOVED.load(Ordering::SeqCst) {
+            1 => answer("302 Found", &format!("Location: {to}/elsewhere.png\r\n"), b""),
+            _ => answer("200 OK", "ETag: \"v1\"\r\n", &sized(1)),
+        })
+        .await;
+        let shelf = shelf("moved", OPEN);
+        let (id, grants, address) = ("org.example.moved", granted(&[&first, &second]), format!("{first}/poster.png"));
+        picture(&grants, id, &address, NO_JAR, &shelf.disk).await.unwrap();
+        let file = shelf.place.file_of(7, &address);
+        assert!(until(|| file.exists()).await, "from the address itself");
+        new_run(id).await;
+        shelf.place.backdate(7, &address, KEPT_FOR * 2);
+        MOVED.store(1, Ordering::SeqCst);
+        assert_eq!(picture(&grants, id, &address, NO_JAR, &shelf.disk).await.unwrap().bytes[19], 2);
+        assert!(until(|| !file.exists()).await, "by a redirect: in memory alone");
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(!seen[0].to_ascii_lowercase().contains("if-none-match"), "the validators go to the address they came from alone");
+    }
+
+    #[tokio::test]
+    async fn a_clear_or_a_removal_while_a_picture_is_fetched_keeps_it_off_the_disk() {
+        static CLEARS: AtomicU64 = AtomicU64::new(0);
+        let rules = Rules { epoch: || CLEARS.load(Ordering::SeqCst), commit: |_, epoch, commit| CLEARS.load(Ordering::SeqCst) <= epoch && commit(), ..OPEN };
+        let shelf = shelf("cleared", rules);
+        let (own, _) = server(|_| {
+            CLEARS.fetch_add(1, Ordering::SeqCst);
+            answer("200 OK", "", PNG)
+        })
+        .await;
+        let id = "org.example.cleared";
+        assert!(picture(&granted(&[&own]), id, &format!("{own}/cleared.png"), NO_JAR, &shelf.disk).await.is_ok(), "shown all the same");
+        // A removal takes the plugin out of the state, its grants with it: the answer that comes after it is asked for
+        // again, and that request finds no plugin to ask for.
+        let installed = |origin: &str| -> Grants {
+            let (vault, access) = (shelf.vault.clone(), Access { origins: vec![origin.to_string()], ..Access::default() });
+            Arc::new(move || if vault.load(Ordering::SeqCst) == 0 { Err("the plugin is not here".into()) } else { Ok(access.clone()) })
+        };
+        let vault = shelf.vault.clone();
+        let (other, other_asked) = server(move |_| {
+            vault.store(0, Ordering::SeqCst);
+            answer("200 OK", "", PNG)
+        })
+        .await;
+        let removed = picture(&installed(&other), id, &format!("{other}/removed.png"), NO_JAR, &shelf.disk).await;
+        assert_eq!(removed.map(|p| p.vault), Err("the plugin is not here".into()), "nor shown: another player removed it");
+        // Removed here: the state first, then what the gate keeps. Neither shown nor kept in memory.
+        shelf.vault.store(7, Ordering::SeqCst);
+        let vault = shelf.vault.clone();
+        let (here, here_asked) = server(move |_| {
+            vault.store(0, Ordering::SeqCst);
+            kept().drop_of("org.example.cleared");
+            answer("200 OK", "", PNG)
+        })
+        .await;
+        let removed = picture(&installed(&here), id, &format!("{here}/removed.png"), NO_JAR, &shelf.disk).await;
+        assert_eq!(removed.map(|p| p.vault), Err("the plugin is not here".into()), "nor shown: removed here");
+        assert!(kept().get(id, &format!("{here}/removed.png")).is_none());
+        assert_eq!((other_asked.load(Ordering::SeqCst), here_asked.load(Ordering::SeqCst)), (1, 1));
+        for address in [format!("{own}/cleared.png"), format!("{other}/removed.png"), format!("{here}/removed.png")] {
+            settled(id, &address).await;
+        }
+        assert_eq!(shelf.place.files(), vec![], "nothing landed, and nothing was left behind");
+    }
+
+    #[tokio::test]
+    async fn a_plugin_that_may_not_ask_the_server_deletes_nothing_of_what_it_kept() {
+        static READS: AtomicUsize = AtomicUsize::new(0);
+        let (own, asked) = server(|_| answer("403 Forbidden", "", b"")).await;
+        let shelf = shelf("unasked", OPEN);
+        let (id, address) = ("org.example.unasked", format!("{own}/poster.png"));
+        let access = Access { origins: vec![own.clone()], ..Access::default() };
+        // The plugin as its record is read for the check of the kept picture, and as it is read a moment later, when
+        // its server would be asked.
+        for (what, then) in [("switched off", Err("the plugin is off".to_string())), ("its state unread", Err("the state cannot be read".to_string())), ("the address taken back", Ok(Access::default()))] {
+            new_run(id).await;
+            kept_past_its_hour(&shelf, &address, PNG, None);
+            let fetched = shelf.place.header_of(7, &address).unwrap().fetched;
+            READS.store(0, Ordering::SeqCst);
+            let (first, then) = (access.clone(), then.clone());
+            let grants: Grants = Arc::new(move || if READS.fetch_add(1, Ordering::SeqCst) == 0 { Ok(first.clone()) } else { then.clone() });
+            assert!(picture(&grants, id, &address, NO_JAR, &shelf.disk).await.is_err(), "{what}: not shown");
+            settled(id, &address).await;
+            assert_eq!(shelf.place.header_of(7, &address).map(|h| h.fetched), Some(fetched), "{what}: its server did not take it back");
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_request_that_panics_is_no_longer_under_way() {
+        // The purge count cannot be read: the request's task panics before anything is asked.
+        let shelf = shelf("panicked", Rules { epoch: || panic!("the purge count cannot be read"), ..OPEN });
+        let (own, asked) = server(|_| answer("200 OK", "", PNG)).await;
+        let (id, grants, address) = ("org.example.panicked", granted(&[&own]), format!("{own}/poster.png"));
+        let found = picture(&grants, id, &address, NO_JAR, &shelf.disk).await.map(|p| p.vault);
+        assert_eq!(found, Err("the request for the picture ended without an answer".into()));
+        // Its entry went with its task: nothing of it is left under way.
+        settled(id, &address).await;
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
     #[test]
     fn what_is_kept_has_an_end() {
         let mut kept = Kept::default();
         for n in 0..20 {
-            kept.put("a", &n.to_string(), Picture { kind: "image/png", bytes: vec![0; KEPT_BYTES / 8].into(), way: [].into() }, 0);
+            kept.put("a", &n.to_string(), pic(vec![0; KEPT_BYTES / 8].into(), [].into()));
         }
         assert_eq!(kept.pictures.len(), 7, "the addresses take their part");
         kept.drop_of("a");
         assert_eq!((kept.pictures.len(), kept.size()), (0, 0));
         // Asked for before the removal, fetched after it.
-        kept.put("a", "late", Picture { kind: "image/png", bytes: [0].into(), way: [].into() }, 0);
+        kept.put("a", "late", pic([0].into(), [].into()));
         assert!(kept.pictures.is_empty(), "a picture of the removed plugin is not kept");
         let removals = kept.removals_of("a");
-        // Small pictures by long addresses, and with large cookies.
-        let way = |n: usize| -> Arc<[Hop]> { [(Url::parse(&format!("https://example.org/{n}")).unwrap(), Some("c".repeat(KEPT_BYTES / 8)), None)].into() };
+        let pic = |bytes: Arc<[u8]>, way: Arc<[Hop]>| Picture { removals, ..pic(bytes, way) };
+        // Read from disk with the time it was fetched: an hour is an hour wherever it was spent.
+        kept.put("a", "read", Picture { fetched: SystemTime::now() - KEPT_FOR * 2, ..pic([0].into(), [].into()) });
+        assert!(kept.get("a", "read").is_none());
+        // Small pictures by long addresses, asked for and led to.
+        let way = |n: usize| -> Arc<[Hop]> { [(Url::parse(&format!("https://example.org/{n}/{}", "u".repeat(KEPT_BYTES / 8))).unwrap(), None, None)].into() };
         for n in 0..20 {
-            kept.put("a", &"x".repeat(KEPT_BYTES / 8 + n), Picture { kind: "image/png", bytes: [0].into(), way: way(n) }, removals);
+            kept.put("a", &"x".repeat(KEPT_BYTES / 8 + n), pic([0].into(), way(n)));
             assert!(kept.size() <= KEPT_BYTES);
         }
         assert_eq!(kept.pictures.len(), 3);
         for n in 0..KEPT_PICTURES + 10 {
-            kept.put("a", &n.to_string(), Picture { kind: "image/png", bytes: [0].into(), way: [].into() }, removals);
+            kept.put("a", &n.to_string(), pic([0].into(), [].into()));
         }
         assert_eq!(kept.pictures.len(), KEPT_PICTURES);
     }
