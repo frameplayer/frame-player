@@ -1,6 +1,6 @@
 {
   "name": "@frameplayer/plugin",
-  "version": "0.1.0-beta.13",
+  "version": "0.1.0-beta.14",
   "description": "Write a plugin for Frame Player 2 in Svelte: the components, the player's handles, and the fp-plugin command.",
   "keywords": [
     "frame-player",
