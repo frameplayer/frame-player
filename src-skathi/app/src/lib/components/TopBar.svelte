@@ -1303,8 +1303,17 @@
   .topbar.isles.bare .winbtn:hover .disc {
     background: rgba(255, 255, 255, 0.16);
   }
+  /* A round one is an island itself and its material is its background (Overrides.svelte), which a
+     background here loses to: the light is an inset shadow. Not an image: Skathi paints a `:hover`
+     rule's image at rest (KNOWN-ISSUES 67). */
+  .topbar.isles:not(.bare) .winbtns.round .winbtn:hover .disc {
+    box-shadow: inset 0 0 0 40px rgba(255, 255, 255, 0.16);
+  }
   .topbar.isles .winbtns .winbtn.close:hover .disc {
     background: #c42b1c;
+  }
+  .topbar.isles:not(.bare) .winbtns.round .winbtn.close:hover .disc {
+    box-shadow: none;
   }
 
   /* Mini: a 420px window is mostly picture, so the chrome has to earn its

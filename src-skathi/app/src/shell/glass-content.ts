@@ -252,6 +252,10 @@ export function startGlassContent(mpv: MpvLike, override: string, selector: stri
   // and nothing was resized.
   window.addEventListener(BAR_MOVED_EVENT, () => requestAnimationFrame(apply));
   window.addEventListener(GLASS_RIM_EVENT, () => requestAnimationFrame(apply));
+  // Another style of bar: the islands it brings are drawn after the new look's own event, and had no glass
+  // until the backstop below measured them, up to a second later (their text stood on the bare picture,
+  // seen on Windows 2026-12-21). The mark goes when the new look is laid out (appearance.svelte.ts).
+  new MutationObserver(() => requestAnimationFrame(apply)).observe(document.documentElement, { attributeFilter: ['data-look-switch'] });
   // Over the drag the bar outruns any strip measured for it: the glass has the whole picture until the
   // release (BAR_MOVED_EVENT, which every end of a drag sends) measures it again.
   window.addEventListener(BAR_DRAG_EVENT, () => {
