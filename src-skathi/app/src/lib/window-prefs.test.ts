@@ -759,6 +759,67 @@ describe('a shape known before the picture', () => {
     expect(ratio()).toBeCloseTo(16 / 9, 2);
   });
 
+  /// A way of the host's that takes its time: `land` puts the window where it was going.
+  function slowWay() {
+    let land = () => {};
+    vi.mocked(windowMorph).mockImplementationOnce(
+      (to) =>
+        new Promise((done) => {
+          calls.push('way');
+          land = () => {
+            calls.push('landed');
+            Object.assign(win, { x: to.x, y: to.y, w: to.width, h: to.height });
+            done({ x: to.x, y: to.y, width: to.width, height: to.height });
+          };
+        }),
+    );
+    return () => land();
+  }
+
+  it('holds the shape only once the window is there, when the picture comes on the way', async () => {
+    known['/clip.mp4'] = { w: 1920, h: 804 };
+    const land = slowWay();
+    opened('/clip.mp4');
+    await settle(40);
+    show('/clip.mp4', 1920, 804);
+    await settle(60);
+    // Told on the way, the platform fits the window to it at once, and the way's next step takes it back.
+    expect(calls.at(-1)).toBe('way');
+    expect(locked).toBeNull();
+    land();
+    await settle();
+    expect(calls.slice(calls.indexOf('landed') + 1)).toEqual(['min 765x320', 'lock 1920x804']);
+  });
+
+  it('lets a way to a wrong guess end before the next one starts', async () => {
+    known['/film.mkv'] = { w: 1080, h: 1920 };
+    const land = slowWay();
+    opened('/film.mkv');
+    await settle(40);
+    show('/film.mkv', 1920, 1080);
+    await settle(60);
+    expect(calls.at(-1)).toBe('way');
+    land();
+    await settle();
+    expect(ratio()).toBeCloseTo(16 / 9, 2);
+    expect(locked).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it('takes a size picked from the menu on the way, though a look at the picture comes after it', async () => {
+    known['/clip.mp4'] = { w: 1200, h: 800 };
+    const land = slowWay();
+    opened('/clip.mp4');
+    await settle(40);
+    show('/clip.mp4', 1200, 800);
+    const picked = fitWindowToVideo(0.5);
+    await settle(60);
+    land();
+    await settle();
+    await picked;
+    expect([win.w, win.h]).toEqual([600, 400]);
+    expect(locked).toEqual({ width: 1200, height: 800 });
+  });
+
   it('keeps the shape a picture was shown at, once', async () => {
     show('/clip.mp4', 1080, 1920);
     await settle();
