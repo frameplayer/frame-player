@@ -435,6 +435,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: calc(84em / 13);
+  pointer-events: none;
   background:
     linear-gradient(rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.63) 50%, rgba(0, 0, 0, 0.38)) 0 0 / 100% 50% no-repeat,
     linear-gradient(rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0.08) 50%, transparent) 0 100% / 100% 50% no-repeat;

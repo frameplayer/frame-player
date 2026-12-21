@@ -897,7 +897,7 @@ export const en = {
         '**Tune it over your film.** “{live}” in the settings opens a panel over whatever is playing, and every change ' +
           'shows at once. Don’t like it? Put it back as it was.',
         '**Corners that agree.** The islands at the top and the control bar are rounded around one point, and on a Mac ' +
-          'the window with them. One slider moves them all.',
+          'the window with them. One slider moves them all, or set each on its own.',
         '**The title where you want it.** At the top, in the control bar or in both places.',
       ],
     },
