@@ -1692,7 +1692,17 @@ key may be handed over; left out, it is no.
 directions at once (down from the server, up to the guests), how long a seek takes when the server is the slow part,
 and whether subtitles and fonts the plugin gives as files of their own travel the same way.
 
-### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (planned, 2026-12-13)
+### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (not needed, measured 2026-12-21)
+
+**Closed: PR #213 took its reason away.** The numbers below are from before that change, when the peers beyond the
+window went back to the file's start. Now the queue behind the window goes on from the stream's position, so for one
+stream on one file the window's size only moves the file's first and last pieces, which are asked for right behind it;
+the rest come in the same order. Measured on the same Ubuntu
+ISO with `stream_bench`, 32 against 128 MiB, four alternated runs each: checked past the seek point in the minute
+after it 1812, 2078, 2587, 2606 MiB against 2182, 2451, 2598, 2629; resumed after 3.4, 5.3, 6.1, 10.5 s against 3.0,
+3.1, 6.3, 11.2 s. No difference beyond the swarm's own spread. What the window's size did still decide was a season:
+past it, peers went to an earlier episode left half watched. That was the order of the files, and it is fixed there
+(a streamed file comes first, `vendor/README.md`). What follows is the plan as it stood.
 
 **Size: small to medium.** From a measured report, #201.
 
@@ -2140,9 +2150,9 @@ setup again.
 
 Three items asked for by the owner on 2026-12-07, one design: what goes wrong (V2-24), how the player is used
 (V2-25), and what viewers say (V2-26). Each is a new path by which something leaves this machine, so each is another
-privacy enforcement point (`docs/rules/sources-and-privacy.md` counts nine), each is stated in the welcome screen's
-step 5 (V2-9) before anything is sent, and each is switched in Settings → Privacy. Built: V2-26's sending and its
-intake; nothing else here.
+privacy enforcement point (`docs/rules/sources-and-privacy.md` counts nine), each is stated in Settings beside its
+switch, in the release notes and in the site's FAQ (the welcome screen's step 5, V2-9, is not built). Built: V2-26's sending and its
+intake, V2-25's daily activity report, and V2-24's panics.
 
 What they share:
 
@@ -2158,10 +2168,18 @@ What they share:
   file name, a torrent's name, a television's name or a subtitle line can carry instructions aimed at whatever reads
   them later. See V2-26, "Reading it with agents".
 
-### V2-24. Crash reports through Sentry (planned, 2026-12-07)
+### V2-24. Crash reports through Sentry (panics done, 2026-12-21; native crashes and page errors planned)
 
-Today a crash leaves nothing: the issue report (Settings → Report a problem) is gathered by a viewer who is still
-running the player, and most never send one.
+**Done: a panic of the player's own code.** `src-skathi/src/crash.rs` writes it to `crashes/` in the data folder as it
+happens and sends it at the next start to `/api/crash` (`site/activity/crash.ts`), which checks the shape, limits by the
+day's salted address and by 500 a day in all, and hands it to Sentry with the DSN only it has. Without the `sentry`
+crate: the report is the addresses on the stack and the libraries they are in, and the release uploads the executable's
+symbols (`release-v2.yml`, "Symbols to Sentry"). The rule is in `docs/rules/sources-and-privacy.md`. The switch is in
+Settings → About, on by default, and is the host's own, since a player that panics while starting never asks its page.
+`FP_CRASH_TEST` (README) walks the whole road.
+
+**Left, in this order:** native crashes (a prototype first), the page's errors, the library sets' symbols, the GPU and
+its driver in the report (they matter for a native crash). The whole of it, as planned:
 
 - **What is caught:** the Rust host's panics (`sentry` crate, its panic integration); native crashes in libmpv, FFmpeg,
   Skathi or the GPU driver, written as a minidump by an out-of-process handler (`crash-handler` + `minidumper`, or
@@ -2178,8 +2196,9 @@ running the player, and most never send one.
   the uploaded symbols. The dump file is deleted after it was read, sent or not. The handler is also told to write
   as little as it can (thread stacks only, no heap), so a dump that outlives a failed read holds less.
 - **What goes with it:** version, OS and its version, GPU model and driver, the Skathi pin, the mpv/FFmpeg set's hash,
-  the last ~100 lines of the interface and native logs as breadcrumbs — redacted, no file names, no titles, no
-  addresses. `send_default_pii` off; the project set to drop IP addresses.
+  and no log lines at first: the redaction needs the names only the crashed process knew (the file, the
+  televisions), and they are gone with it. For the same reason a panic's message is sent only when it is a literal of
+  the code, and otherwise its file and line alone. The project is set to drop IP addresses.
 - **Symbols:** the release workflow (`release-v2.yml`) uploads the PDBs and dSYMs with `sentry-cli`, so a stack from
   a viewer's machine has names. The libmpv set's symbols are uploaded when the set is built.
 - **Through our Worker, and the player holds no DSN.** A DSN is a write key, and Sentry's `tunnel` option alone
@@ -2187,14 +2206,26 @@ running the player, and most never send one.
   of the kinds above, the fields above, size caps), rate-limits by the day's salted address, and forwards to Sentry
   with the DSN it keeps as a secret. Anyone can still post to the Worker, but only events of our shape and at our
   rate. A blocked `sentry.io` does not lose crashes either.
-- **Which Sentry:** sentry.io (the EU region; the free plan's 5,000 errors a month is enough for a beta, and its MCP
-  server lets an agent read issues) or a self-hosted Sentry-compatible GlitchTip (no quota, ours to run). Recommended:
-  sentry.io until the volume says otherwise.
-- **The switch:** on by default for betas, asked in the welcome screen for releases (to decide, below).
+- **Which Sentry (decided 2026-12-20):** sentry.io, the EU region. The free plan's 5,000 errors a month is enough for
+  a beta, and its MCP server lets an agent read issues. A self-hosted GlitchTip (Sentry-compatible, no quota) stays
+  the way out if the volume says otherwise.
+- **The switch:** on by default, in betas and in releases (the owner, 2026-12-20). Told in Settings → About, the release
+  notes and the site's FAQ, as the activity report is since its note left the home screen (the owner, 2026-12-21).
 - **To measure:** a forced panic, a forced native crash (a null write in a test build's mpv callback) and a page error
   each arrive with symbols, and nothing in them names a file — checked with a file whose name is a marker string.
 
-### V2-25. Usage telemetry, beyond the install count (planned, 2026-12-07)
+### V2-25. Usage telemetry, beyond the install count (the daily activity report done, 2026-12-20; the rest planned)
+
+**Done: how many people use the player in a day, a week and a month.** At most one report in a UTC day of use, without
+an identifier: the player says itself whether it is its first of the week and of the month, and the intake adds
+(`src-skathi/src/activity.rs`, `site/activity/`, the rule in `docs/rules/sources-and-privacy.md`). Read with
+`bun run activity` in `site/`. On by default, switched in Settings → About, which shows the last report as it was sent (the
+owner, 2026-12-20). A note on the home screen told of it before the first report until the owner took it away for room
+(2026-12-21). It is also version 2's installation count:
+`first` is a new installation's first report. Version 1 gets none of this.
+
+**Planned, below: what is used and how well it works**, which stays off until the viewer says yes.
+
 
 The install count says how many; nothing says what works. Questions the roadmap already asks and cannot answer
 without it: how slowly the interface appears on Windows across machines, which GPUs and drivers V2-12's Auto turns
@@ -2211,7 +2242,7 @@ how many viewers use the mini player, glass, presets.
   read-only; free tier; 90 days), or Rybbit's custom events, which the site already uses. Recommended: Analytics
   Engine, since it lives next to the intake and its SQL is the agents' interface.
 - **What the viewer sees:** Settings → Privacy shows the last payload as sent, readable, and the switch.
-- **The switch:** off until the viewer says yes in the welcome screen or Settings (to decide, below).
+- **The switch:** off until the viewer says yes in the welcome screen or Settings.
 
 ### V2-26. Bug reports and feature requests from the player (sending and the intake done, 2026-12-07; reading with agents planned)
 
@@ -2228,7 +2259,7 @@ reference the viewer can quote, and nothing else to do.
 (`ReportDialog.svelte`, `feedbackBody` in `report-text.ts`, `src-skathi/src/feedback.rs`); the GitHub issue stays as a
 row below. The intake is `site/feedback/` behind the site's worker: gzip-compressed JSON, 2 MiB packed and 16 MiB
 unpacked, ten a day per address by the day's salted hash, the body in R2, the index and the email in D1, read by the
-owner with `bun run feedback` in `site/`. Not built yet: the crash id (V2-24 is not), the menu items in Help, the
+owner with `bun run feedback` in `site/`; a Telegram bot tells the owner of each (2026-12-21). Not built yet: the crash id (V2-24 is not), the menu items in Help, the
 digest and everything under "Reading it with agents".
 
 **The intake.** `frameplayer.app/api/feedback` (the Worker): sizes capped (the text a few KB, the report 2 MB),
@@ -2276,9 +2307,6 @@ report's logs carry names chosen by whoever named a file, a torrent or a televis
 agent session that can be pointed at "the reports about casting since 2.0.0-beta.90".
 
 **To decide (the owner):**
-- crash reports on by default in betas and asked in releases, or asked everywhere;
-- telemetry opt-in (recommended) or opt-out;
-- sentry.io or self-hosted for crashes;
 - whether feature requests also go to GitHub Discussions, public, with the viewer's consent;
 - how long reports are kept (recommended: a year, emails deleted when the report is closed).
 

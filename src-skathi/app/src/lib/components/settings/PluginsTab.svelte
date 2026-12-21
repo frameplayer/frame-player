@@ -57,7 +57,7 @@
 </div>
 
 <div class="set-group">{t('sec.plugins_installed')}</div>
-<div class="set-panel">
+<div class="set-panel plug-list">
   {#if plugins.unreadable}
     <div class="plug-unread"><ErrorLine text={plugins.unreadable.includes('later version') ? t('plugin.unreadable') : plugins.unreadable} /></div>
   {/if}
@@ -104,6 +104,11 @@
 {/if}
 
 <style>
+  /* A plugin's row is lit whole under the pointer, so it stands as far from the panel's top and bottom as from its sides. */
+  .plug-list {
+    padding: 6px;
+  }
+
   .plug-unread {
     padding: 10px;
   }

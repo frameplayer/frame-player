@@ -232,7 +232,7 @@ export const en = {
       },
       {
         q: 'Does Frame Player collect data?',
-        a: 'No tracking and no account. Besides the update check and the services you use yourself, such as subtitle search, Frame Player sends one anonymous report on its first launch that names only the platform.',
+        a: 'No tracking and no account. Besides the update check and the services you use yourself, such as subtitle search, Frame Player sends one anonymous report on its first launch that names only the platform. Frame Player 2 instead reports at most once on a day you use it: its version, the system and roughly how long ago it was installed, with no identifier and nothing about what you watch. If something in it breaks, it reports where in its code, with no names of your files. Both can be turned off in Settings → About, which also shows the last daily report.',
       },
       {
         q: 'Does Frame Player run on Linux or Intel Macs?',
@@ -255,6 +255,12 @@ export const en = {
     copyWhat: 'the install command',
     notarized: 'macOS builds are notarized',
     unsigned: 'Windows builds are unsigned and stop once at SmartScreen',
+  },
+
+  /* The way to the version 2 beta (components/Beta.astro); its name and headline are `v2`'s own. */
+  beta: {
+    text: 'Rebuilt without the browser engine inside. The beta installs beside version 1 and leaves it as it is.',
+    open: 'See version 2',
   },
 
   footer: {
@@ -357,7 +363,7 @@ export const en = {
     ],
     version: 'Version {version}{released}. Licence: GPL-3.0-or-later.',
     released: ', released {date}',
-    platforms: 'Windows 10 and 11 (x64 and ARM64), macOS on Apple Silicon. No account, no tracking; one anonymous report of the first launch.',
+    platforms: 'Windows 10 and 11 (x64 and ARM64), macOS on Apple Silicon. No account, no tracking; one anonymous report of the first launch, and in Frame Player 2 an anonymous daily one that can be turned off.',
     start: 'Start here',
     home: '[Home]({url}): what the player is, with every feature in short.',
     updates: '[Updates]({url}): what every release changed, newest first.',
@@ -852,7 +858,7 @@ export const en = {
     float: {
       title: 'Drop the bar anywhere.',
       lede:
-        'Besides the bar across the window, version 2 has a floating one: a compact panel in the middle of the ' +
+        'Besides the bar across the window, version 2 has a floating one: a small panel in the middle of the ' +
         'window that you can drag anywhere over the picture, as in IINA or Infuse.',
       bar: 'Control bar. Drag it, or move it with the arrow keys; Home puts it back.',
       try: 'Try it: drag the bar by its background. A double click puts it back.',
@@ -865,8 +871,8 @@ export const en = {
         '**Subtitles step aside.** While the bar stands low in the window, subtitles are lifted over it.',
       ],
       cap:
-        'Turn it on in {settings} → {appearance} → {barWidth} → {floating}, or with {floating} in the {size} row ' +
-        '({sizes}) of the first-launch setup.',
+        'Turn it on in {settings} → {appearance} → {barWidth} → {floating}, or with {floating} under ' +
+        '{barWidth} in the first-launch setup.',
     },
 
     upscale: {
@@ -887,14 +893,23 @@ export const en = {
       lede: 'On first launch a short setup opens right over the player, so you see every choice as you make it. Try it below.',
       sheet: 'Appearance of the player around this panel',
       cap: 'All of it can be changed later in Settings, under Appearance.',
+      points: [
+        '**Tune it over your film.** “{live}” in the settings opens a panel over whatever is playing, and every change ' +
+          'shows at once. Don’t like it? Put it back as it was.',
+        '**Corners that agree.** The islands at the top and the control bar are rounded around one point, and on a Mac ' +
+          'the window with them. One slider moves them all, or set each on its own.',
+        '**The title where you want it.** At the top, in the control bar or in both places.',
+      ],
     },
 
     glass: {
       title: 'Glass that knows what’s behind it.',
       lede:
-        'The control bar is frosted glass over the film: it blurs the frame that is really behind it, and changes ' +
-        'as the picture does.',
+        'The control bar and the title are frosted glass over the film: they blur the frame that is really behind ' +
+        'them, and change as the picture does.',
       points: [
+        '**No shade across the top.** The title and the player’s name stand on small islands of glass, and the picture ' +
+          'between them stays as bright as it was shot.',
         '**Only the picture.** The black bars of a wide film never smear into the glass.',
         '**White stays white.** Subtitles under the bar keep their color.',
         '**Buttons stay readable.** A bright spot behind an icon is dimmed just enough.',
@@ -1071,13 +1086,6 @@ export const en = {
         glass: 'Glass',
         matte: 'Matte',
         minimal: 'Minimal',
-        bar: 'Control bar',
-        preview: 'Seek preview',
-        above: 'Above the bar',
-        near: 'By the seekbar',
-        buttons: 'Buttons',
-        centered: 'Centered',
-        left: 'Left',
         auto: 'auto',
         reset: 'Back to auto',
         system: 'Same as the system',
@@ -1100,9 +1108,10 @@ export const en = {
       float: {
         barWidth: 'Bar width',
         floating: 'Floating',
-        size: 'Size',
-        regular: 'Regular',
-        compact: 'Compact',
+        full: 'Full width',
+        compact: 'Compact bar',
+        compactOn: 'On',
+        compactOff: 'Off',
         putBack: 'Put the bar back',
       },
       skip: {
@@ -1119,6 +1128,8 @@ export const en = {
         rtxOn: 'RTX ON',
         rtxOff: 'RTX OFF',
         rtxNote: 'Done by the NVIDIA driver; its strength is set in the NVIDIA app',
+        apple: 'Apple',
+        appleNote: 'Done by macOS (VideoToolbox)',
       },
       settings: {
         title: 'Settings',
@@ -1129,6 +1140,7 @@ export const en = {
         more: 'More',
         general: 'General',
         appearance: 'Appearance',
+        live: 'Adjust over the video',
         playback: 'Playback',
         video: 'Video',
         audio: 'Audio',

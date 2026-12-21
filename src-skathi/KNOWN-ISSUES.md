@@ -4927,3 +4927,70 @@ upstream: `<p style="width: 200px; white-space: pre-line; overflow: hidden; -web
 paragraphs of three lines each. **Checked** on a Mac in pictures: several paragraphs, a short first one, one paragraph,
 seven short lines, two short paragraphs, each with "More" and "Less" where they are. A list row's two lines, which broke off
 at the edge, end in an ellipsis. Windows not looked at.
+
+## 121. The wheel over the home's rails jumps beside a page that glides (both systems' page)
+
+**Seen** taking Skathi 0.14.1, which glides a mouse wheel's notch over 120 ms; no beta had it.
+
+**Measured** on a Mac with six notches 50 ms apart fed in process (`hptr:notch`, `hptr:notchup`) and the page's
+`scrollTop` at every frame (`ylog`): beside the rails and in the settings every frame moves and the end is exact. Over a
+rail the page went 180, 140 for 6 frames, 100 for 7, and glided only once the rail had left the pointer. The rail cancels
+the wheel and moves the page itself (69), so the engine has nothing to glide; left to the engine, the notch would move
+the rail sideways.
+
+**Fixed** (`lib/step-glide.ts`, tested): a notch the page pays glides as the engine's do, and one that lands beside the
+rails meanwhile joins it. The report's dialog, which pays a wheel the same way (`WheelLatch`), uses it too, for every
+notch over its log: the engine's glide does not say where it is going, so a notch past the log's end went on to the body
+(from source; after: the log to its end, the body still). After: 180 to 0
+with every frame moving. A trackpad's deltas are written whole, as before. Going the other way, from the engine's
+glide to a rail that came under the pointer, what was left of the last notch is dropped.
+
+**Not checked.** A real mouse, Windows (a notch is told there by its size, whole lines of 100/3 px; a high-resolution
+wheel's part of a line is paid at once).
+
+## 122. A mini player put away past the edge came back half the screen wide, once (macOS)
+
+**Seen** once by hand: after the mini player had been put away and brought back it stood at about half the screen's
+width, and a pinch no longer changed its size.
+
+**Cause, likely.** The system's window drag tiles a window held at a screen's edge. Its own calls for that
+(`_zoomLeft:`, `_zoomRight:`) made on the mini player's panel 0 and 60 ms after a release past the edge left it 864x486 on
+a 1728 pt screen, on the screen and not in the tab; 130 ms and later it recovered. A real drag was not tried (no
+synthetic input). **The dead pinch did not come back in any run**: pinching in worked after each of them. Spreading does
+nothing at that size, which is the largest a mini player takes.
+
+**Fixed** (`mini_drag.m`): the host moves the mini player itself, so no drag of it is the system's to tile. A menu's or
+a key's tiling is left as it is.
+
+## 123. The window snaps to the film's shape, goes back and only then takes it smoothly (both systems)
+
+**Reported** (beta.118): a film opened from the start screen, of another shape than the window. It stands between its
+bars; the window's height drops at once to the film's shape, the picture at the top; the window is back as it was, and
+the way to the new shape begins.
+
+**Measured** (M3 Max, beta.118, the window's frame read from outside every 3 ms, a 3840x1608 file whose shape was
+remembered, opened after a fresh start with `FPUI_GLASS_SHAPE_SETTLE=0`, which makes the case more frequent; without it
+2 of 5 openings): 1100x749, then 1100x461 at the same top left corner, then 1121x738 as the way's first step. In every
+opening where `window_shape_lock` was told 29-35 ms after `window_morph` (7 of 32), and in no other.
+
+**Cause.** The window goes to a remembered shape before the picture is known (`fitAhead`). A picture that comes on the
+way finds its shape fitted (`fittedFor` is written as the way starts), so `adoptShape` had nothing to move and told the
+hold at once, some 300 ms before the way's end. Skathi fits the window to a ratio the moment it is told one, by its width
+and from its top left corner, and the way's next step puts it back near where it was.
+
+**Fixed** (`window-prefs.svelte.ts`, `landing`): the hold, the minimum and the next fit wait until the fit under way has
+landed. The last one is for a wrong guess (a folder with films of two shapes): the host ends a way at once when another
+is asked for, so the window jumped to the shape of the neighbour first. It now takes that way whole, then the next.
+
+**After** (the same runs): the hold comes with the way's end in 24 of 24 openings, and the frame only goes one way.
+
+**Windows** (beta.118's files, and the same with this page; a remembered film opened after a fresh start): before, the
+hold came 12-93 ms into the way and the window snapped in 42 of 42 openings, 9 of them with the default settle; after,
+the hold came 2-4 ms after the end and none of 42 snapped. The height drops at once (1672x1001 to 1672x702); in 2 of the
+42 the way then took it back as on a Mac (1684x995), in the rest the window grew on from there in the film's shape.
+
+**Left.** A wrong guess takes the whole way to it and then the way back: on Windows 451-492 ms of movement against
+248-287 before, when the refused second way became a glide that turned the window round early. A way that turns from
+where it stands would need the host.
+
+**Not checked.** The picture on screen (the frames were read, not the pixels), a network source, other scales.

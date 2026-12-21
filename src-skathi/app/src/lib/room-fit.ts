@@ -3,6 +3,8 @@
  * the control bar, or across the window where there is no room beside.
  */
 
+import { EDGE_GAP } from './window-look';
+
 export interface RoomFit {
   top: number;
   bottom: number;
@@ -20,7 +22,7 @@ export interface RoomFit {
   sideLow: number;
 }
 
-/// The least inset, and the space over the control bar.
+/// The inset by a bar that is no panel (one that is gives its own), and the space over the control bar.
 export const ROOM_INSET = 12;
 /// Under the title bar.
 const UNDER_TITLE = 2;
@@ -48,7 +50,7 @@ export function roomFit(
   barInset: number,
   skip = false,
 ): RoomFit {
-  const inset = Math.max(ROOM_INSET, barInset);
+  const inset = barInset > 0 ? Math.max(EDGE_GAP, barInset) : ROOM_INSET;
   const sheet = windowW < BESIDE_FROM;
   const width = sheet ? Math.max(0, windowW - 2 * inset) : windowW >= WIDE_FROM ? WIDTH_WIDE : WIDTH;
   let top = topBar + UNDER_TITLE;

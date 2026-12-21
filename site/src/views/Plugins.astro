@@ -3,8 +3,7 @@
   The plugin catalog, at /plugins and under every language's prefix: what is
   listed (plugins.ts reads it from the repository), what may be, how to make a
   plugin and how to have it listed. Version 2's page in look and in its dark
-  only scheme (views/V2.astro says why), out of the index for as long as that
-  page is.
+  only scheme (views/V2.astro says why).
 
   The catalog opens empty: one card says so, beside the one that invites the
   reader to write a plugin, which stays at the end of the list for good.
@@ -53,7 +52,7 @@ const schema = [
 ]
 ---
 
-<Page title={s.title} description={s.description} image={card} imageAlt={site.v2.meta.imageAlt} schema={schema} markdown={`${href('/plugins')}.md`} dark="#040407" icon="/v2/favicon.svg" noindex>
+<Page title={s.title} description={s.description} image={card} imageAlt={site.v2.meta.imageAlt} schema={schema} markdown={`${href('/plugins')}.md`} dark="#040407" icon="/v2/favicon.svg">
   <Icons />
   <Mark />
   <div class="v2-night v2-page pc-page">

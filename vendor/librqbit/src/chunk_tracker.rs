@@ -235,16 +235,22 @@ impl ChunkTracker {
 
     // FramePlayer patch: `stream_from` is (file id, piece a stream is at) for every open stream;
     // a streamed file's middle is queued from its earliest stream's piece onward, then the part
-    // behind it (`FileInfo::iter_piece_priorities_from`). Empty is the upstream order.
+    // behind it (`FileInfo::iter_piece_priorities_from`). Streamed files come before the others: a
+    // file stays selected once it was opened, so an earlier episode left half watched would
+    // otherwise be finished first, ahead of the one playing. Empty is the upstream order.
     pub(crate) fn iter_queued_pieces<'a>(
         &'a self,
         file_priorities: &'a FilePriorities,
         file_infos: &'a FileInfos,
         stream_from: &'a [(usize, usize)],
     ) -> impl Iterator<Item = ValidPieceIndex> + 'a {
+        let is_streamed = move |id: &usize| stream_from.iter().any(|(file, _)| file == id);
         file_priorities
             .iter()
-            .filter_map(|p| Some((*p, file_infos.get(*p)?)))
+            .copied()
+            .filter(is_streamed)
+            .chain(file_priorities.iter().copied().filter(move |id| !is_streamed(id)))
+            .filter_map(|id| Some((id, file_infos.get(id)?)))
             .filter(|(id, f)| self.per_file_bytes[*id] != f.len)
             .flat_map(move |(id, f)| {
                 let from = stream_from

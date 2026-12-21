@@ -14,7 +14,8 @@
     "images": "node scripts/images.mjs",
     "shaders": "bun tools/star-shaders.ts",
     "audit": "node tools/audit.mjs",
-    "feedback": "bun feedback/read.ts"
+    "feedback": "bun feedback/read.ts",
+    "activity": "bun activity/read.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",
@@ -29,7 +30,6 @@
     "@types/node": "^22.15.0",
     "@webgpu/types": "0.1.74",
     "axe-core": "^4.13.0",
-    "naga-wasm": "31.1.0",
     "puppeteer-core": "^24.43.1",
     "sharp": "^0.35.4",
     "typescript": "^5.9.2",

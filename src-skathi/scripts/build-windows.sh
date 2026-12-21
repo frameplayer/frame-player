@@ -6,6 +6,8 @@
 # The payload is held to the Skathi crate's version (check-payload.mjs) before anything uses it.
 # FP_VERSION=2.0.0-beta.N is the version written into the payload, the one the settings show
 # (payload-version.mjs); unset, it is sk.config.json's. The same number then goes to `vpk pack -v`.
+# FP_SYMBOLS=1 also leaves the executable's symbols beside it (target/release/frameplayer.pdb), which the
+# release uploads for crash reports to be read with (src/crash.rs). layout-windows.sh does not take them.
 # Needs the FFmpeg SDK in `src-skathi/ffmpeg`, which the Windows library set brings
 # (`node src-skathi/scripts/libs-v2.mjs fetch windows`, with lib-win beside it), and libclang.dll in
 # `src-skathi/tools` (.cargo/config.toml points cargo at both), or FFMPEG_DIR and LIBCLANG_PATH naming
@@ -30,6 +32,10 @@ if [ "$what" != payload ]; then
     echo "  The SDK comes with the library set: node src-skathi/scripts/libs-v2.mjs fetch windows. libclang.dll" >&2
     echo "  is in an LLVM install's bin folder: LIBCLANG_PATH='C:\\Program Files\\LLVM\\bin'." >&2
     exit 1
+  fi
+  if [ "${FP_SYMBOLS:-}" = 1 ]; then
+    # SK_PDB: Skathi's build script turns the .pdb of a `release` build off without it.
+    export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only SK_PDB=1
   fi
   (cd "$here" && cargo build --release --locked)
 fi

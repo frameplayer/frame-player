@@ -1,19 +1,18 @@
 /**
- * The look of the interface as six linked choices, pure.
+ * The look of the interface as seven linked choices, pure.
  *
  * A theme, the control bar's style, how wide the bar is, where the seek
- * preview sits, where the bar's transport stands and how dense the bar is. Each is either **picked** by the viewer or
+ * preview sits, where the bar's transport stands, how dense the bar is and
+ * where the film's title is shown. Each is either **picked** by the viewer or
  * **follows**: until somebody picks a value by hand, a choice takes whichever
  * value fits the ones above it, and moves when they move. Picking the minimal
  * theme takes the bar and the preview with it; a preview picked by hand stays
  * where it was put through every later change of theme.
  *
- * The chain is one way, theme → bar → width → preview, transport and density,
- * so resolving it is one pass and cannot loop: the theme has a constant
- * default, the bar follows the theme, and the rest follow the **bar in force**
- * (not the theme), because a preview's place and a layout are properties of
- * the bar they are drawn in. The density follows the width as well: a
- * floating bar is a compact one until somebody says otherwise.
+ * What follows goes one way: the theme has a constant default and the bar
+ * follows the theme; the rest have a default of their own. The density does
+ * not follow the width: a floating bar has the times above the seekbar as the
+ * wide one has (the owner, 2026-12-21; it was compact until then).
  *
  * The transport's place and the density were one choice of three (`centered`,
  * `left`, `compact`) until they were seen to be two questions: a compact bar
@@ -23,9 +22,13 @@
  * Only picks are stored. A value that follows is not written anywhere, so a
  * later version may change what follows what without overriding anybody.
  *
- * Not every value exists under every bar: the classic bar has no edge for a
- * preview to sit across. A pick the bar in force cannot show is kept and not
- * applied; it comes back with a bar that can.
+ * Some values cannot be together (`CLASHES`): the classic bar has no edge for a
+ * preview to sit across, a compact bar has no line for the title. **The last
+ * pick wins** and the one in its way waits: it is kept, is not in force, and
+ * comes back by itself once nothing is in its way (the owner, 2026-12-21; the
+ * choice higher in the chain won until then, and the lower one's button was
+ * disabled). So the picks are kept in the order they were made, which is the
+ * order of the object's keys.
  */
 
 export const THEMES = ['glass', 'matte', 'minimal'] as const;
@@ -45,7 +48,7 @@ export const START_BASE: Record<Theme, string> = {
 export const BAR_STYLES = ['glass', 'matte', 'minimal'] as const;
 export type BarStyle = (typeof BAR_STYLES)[number];
 
-/// How wide a panel bar is. `full`: across the window, 16px in from its sides;
+/// How wide a panel bar is. `full`: across the window, 10px in from its sides;
 /// `floating`: a narrower panel of its own width, in the middle of the window
 /// until the viewer drags it elsewhere (bar-place.ts). The classic bar is
 /// always across the window.
@@ -66,6 +69,11 @@ export type Transport = (typeof TRANSPORTS)[number];
 export const DENSITIES = ['regular', 'compact'] as const;
 export type Density = (typeof DENSITIES)[number];
 
+/// Where the film's title is shown: at the top of the window, in the control
+/// bar between the two times, or in both.
+export const TITLES = ['top', 'bar', 'both'] as const;
+export type TitlePlace = (typeof TITLES)[number];
+
 export interface Appearance {
   theme: Theme;
   bar: BarStyle;
@@ -73,6 +81,7 @@ export interface Appearance {
   preview: PreviewPlace;
   transport: Transport;
   density: Density;
+  title: TitlePlace;
 }
 
 export type AppearanceKey = keyof Appearance;
@@ -83,9 +92,10 @@ export const APPEARANCE_KEYS = [
   'preview',
   'transport',
   'density',
+  'title',
 ] as const satisfies readonly AppearanceKey[];
 
-/// What the viewer picked by hand; a key that is absent follows.
+/// What the viewer picked by hand, in the order of picking; a key that is absent follows.
 export type Picks = Partial<Appearance>;
 
 export const VALUES: { [K in AppearanceKey]: readonly Appearance[K][] } = {
@@ -95,6 +105,7 @@ export const VALUES: { [K in AppearanceKey]: readonly Appearance[K][] } = {
   preview: PREVIEW_PLACES,
   transport: TRANSPORTS,
   density: DENSITIES,
+  title: TITLES,
 };
 
 /// What the host can draw. Without a panel bar (version 1's window, or a host
@@ -113,40 +124,40 @@ const BAR_FOR_THEME: Record<Theme, BarStyle> = {
   minimal: 'minimal',
 };
 
-/// Above the bar on every bar (the owner, task 14: `near` was the panels' until then). Only picks
-/// are stored, so a viewer who never picked a place follows this to `above` too.
-const PREVIEW_FOR_BAR: Record<BarStyle, PreviewPlace> = {
-  glass: 'above',
-  matte: 'above',
-  minimal: 'above',
+/// What the rest are until somebody picks: no theme or bar implies a value of its own today.
+/// The preview above the bar on every bar: the owner, task 14 (`near` was the panels' until then).
+const REST: Omit<Appearance, 'theme' | 'bar'> = {
+  width: 'full',
+  preview: 'above',
+  transport: 'centered',
+  density: 'regular',
+  title: 'top',
 };
 
-/// No bar implies a layout of its own today; the two tables are the place for one.
-const TRANSPORT_FOR_BAR: Record<BarStyle, Transport> = {
-  glass: 'centered',
-  matte: 'centered',
-  minimal: 'centered',
-};
+/// Whether the title is shown in the control bar.
+export function titleInBar(title: TitlePlace | undefined): boolean {
+  return title === 'bar' || title === 'both';
+}
 
-const DENSITY_FOR_BAR: Record<BarStyle, Density> = {
-  glass: 'regular',
-  matte: 'regular',
-  minimal: 'regular',
-};
+/// Pairs that cannot be together, each named by why (the dictionaries' `look.clash_*`).
+export type Clash = 'classic_width' | 'classic_preview' | 'classic_title' | 'compact_title' | 'compact_preview';
+const CLASHES: readonly { why: Clash; keys: readonly [AppearanceKey, AppearanceKey]; bad: (l: Picks) => boolean }[] = [
+  // The classic bar is a shade along the window's whole bottom: there is no panel to make narrower,
+  // no edge for a preview to sit on, and the title keeps the shade at the top.
+  { why: 'classic_width', keys: ['width', 'bar'], bad: (l) => l.bar === 'minimal' && l.width === 'floating' },
+  { why: 'classic_preview', keys: ['preview', 'bar'], bad: (l) => l.bar === 'minimal' && l.preview !== undefined && l.preview !== 'above' },
+  { why: 'classic_title', keys: ['title', 'bar'], bad: (l) => l.bar === 'minimal' && titleInBar(l.title) },
+  // The compact bar has the times at the seekbar's ends, and no line above it.
+  { why: 'compact_title', keys: ['title', 'density'], bad: (l) => l.density === 'compact' && titleInBar(l.title) },
+  { why: 'compact_preview', keys: ['preview', 'density'], bad: (l) => l.density === 'compact' && l.preview === 'overlap' },
+];
+const clashes = (l: Picks): boolean => CLASHES.some((c) => c.bad(l));
 
-/// Whether the bar in force can show this value.
-export function available<K extends AppearanceKey>(key: K, value: Appearance[K], bar: BarStyle, caps: Caps): boolean {
-  if (key === 'theme' || key === 'bar') return caps.panel || value === 'minimal';
-  const panel = bar !== 'minimal';
-  // The classic bar is a shade along the window's whole bottom: there is no
-  // panel to make narrower.
-  if (key === 'width') return (caps.panel && panel) || value === 'full';
-  // The classic bar has no edge: the preview is above it, whole.
-  if (key === 'preview') return panel || value === 'above';
-  // Every bar a host with looks draws has both transports and both densities,
-  // the classic one too: its rows are flex rows like the panel's. A host with
-  // one look (version 1's window) draws its bar as it always has.
-  return caps.panel || value === 'centered' || value === 'regular';
+/// Whether the host can draw this value at all. What another choice stands in the way of is still
+/// offered: picking it moves that choice aside.
+export function offered<K extends AppearanceKey>(key: K, value: Appearance[K], caps: Caps): boolean {
+  if (caps.panel) return true;
+  return key === 'theme' || key === 'bar' ? value === 'minimal' : value === REST[key as keyof typeof REST];
 }
 
 function pick<K extends AppearanceKey>(picks: Picks, key: K): Appearance[K] | undefined {
@@ -154,25 +165,47 @@ function pick<K extends AppearanceKey>(picks: Picks, key: K): Appearance[K] | un
   return v !== undefined && (VALUES[key] as readonly string[]).includes(v) ? v : undefined;
 }
 
-/** The values in force, from the picks. */
+/** The values in force, from the picks: the last one first, each that nothing already in force clashes with. */
 export function resolve(picks: Picks, caps: Caps = { panel: true }): Appearance {
-  const usable = <K extends AppearanceKey>(key: K, bar: BarStyle): Appearance[K] | undefined => {
+  if (!caps.panel) return { theme: 'minimal', bar: 'minimal', ...REST };
+  let l: Picks = {};
+  const keys = (Object.keys(picks) as AppearanceKey[]).filter((k) => pick(picks, k) !== undefined).reverse();
+  for (const key of keys) {
+    const next: Picks = { ...l, [key]: picks[key] };
+    // A theme brings its bar with it, unless the bar was picked; where that bar cannot be, the default one.
+    if (key === 'theme' && pick(picks, 'bar') === undefined) {
+      next.bar = BAR_FOR_THEME[picks.theme!];
+      if (clashes(next)) next.bar = BAR_FOR_THEME[DEFAULT_THEME];
+    }
+    if (!clashes(next)) l = next;
+  }
+  const theme = l.theme ?? DEFAULT_THEME;
+  let bar = l.bar ?? BAR_FOR_THEME[theme];
+  if (clashes({ ...l, bar })) bar = BAR_FOR_THEME[DEFAULT_THEME];
+  return { ...REST, ...l, theme, bar };
+}
+
+/** The picks that are not in force, each with what is in its way. */
+export function waiting(picks: Picks, caps: Caps = { panel: true }): Partial<Record<AppearanceKey, Clash | null>> {
+  const look = resolve(picks, caps);
+  const out: Partial<Record<AppearanceKey, Clash | null>> = {};
+  for (const key of APPEARANCE_KEYS) {
     const v = pick(picks, key);
-    return v !== undefined && available(key, v, bar, caps) ? v : undefined;
+    if (v === undefined || v === look[key]) continue;
+    const would = { ...look, [key]: v };
+    out[key] = CLASHES.find((c) => c.keys.includes(key) && c.bad(would))?.why ?? null;
+  }
+  return out;
+}
+
+/** What a pick changed besides itself: which picks began to wait, and which came back. */
+export function movedBy(before: Picks, after: Picks, caps: Caps = { panel: true }): { aside: AppearanceKey[]; back: AppearanceKey[] } {
+  const was = waiting(before, caps);
+  const now = waiting(after, caps);
+  return {
+    aside: APPEARANCE_KEYS.filter((k) => k in now && !(k in was)),
+    back: APPEARANCE_KEYS.filter((k) => k in was && !(k in now) && after[k] === before[k]),
   };
-  const theme = caps.panel ? (usable('theme', 'minimal') ?? DEFAULT_THEME) : 'minimal';
-  const bar = caps.panel ? (usable('bar', 'minimal') ?? BAR_FOR_THEME[theme]) : 'minimal';
-  const width = usable('width', bar) ?? 'full';
-  const transport = usable('transport', bar) ?? TRANSPORT_FOR_BAR[bar];
-  // A floating bar is compact (the owner, 2026-12-12): narrow and tall is a
-  // block over the picture, which is what the floating bar is not.
-  const density = usable('density', bar) ?? (width === 'floating' ? 'compact' : DENSITY_FOR_BAR[bar]);
-  let preview = usable('preview', bar) ?? PREVIEW_FOR_BAR[bar];
-  // `overlap` writes two lines of text between the bar's top edge and the
-  // seekbar, and a compact bar has no such room: the place steps back to the
-  // one the bar would give, and returns with a density that has the room.
-  if (preview === 'overlap' && density === 'compact') preview = PREVIEW_FOR_BAR[bar];
-  return { theme, bar, width, preview, transport, density };
 }
 
 /** What a choice would be if it followed: the value its reset returns it to. */
@@ -187,9 +220,9 @@ export function follows(picks: Picks, key: AppearanceKey): boolean {
   return pick(picks, key) === undefined;
 }
 
-/** The picks with one more. Picking never touches another key. */
+/** The picks with one more, the last. Picking never changes another key's value. */
 export function withPick<K extends AppearanceKey>(picks: Picks, key: K, value: Appearance[K]): Picks {
-  return { ...picks, [key]: value };
+  return { ...withoutPick(picks, key), [key]: value };
 }
 
 /** The picks with one returned to following. */
@@ -216,14 +249,32 @@ export function parsePicks(text: string | null): Picks {
     return {};
   }
   if (!raw || typeof raw !== 'object') return {};
-  const out: Picks = {};
-  for (const key of APPEARANCE_KEYS) {
-    const v = (raw as Record<string, unknown>)[key];
-    if (typeof v === 'string' && (VALUES[key] as readonly string[]).includes(v)) {
-      (out as Record<string, string>)[key] = v;
-    }
+  const out: Picks = splitLayout((raw as Record<string, unknown>).layout);
+  // In the order they were picked, which is the order they were written in.
+  for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!(APPEARANCE_KEYS as readonly string[]).includes(key)) continue;
+    if (typeof v !== 'string' || !(VALUES[key as AppearanceKey] as readonly string[]).includes(v)) continue;
+    delete out[key as AppearanceKey];
+    (out as Record<string, string>)[key] = v;
   }
-  return { ...splitLayout((raw as Record<string, unknown>).layout), ...out };
+  return (raw as Record<string, unknown>).v === ORDERED ? out : reorder(out);
+}
+
+/// Written with the picks since they are kept in the order of picking.
+const ORDERED = 2;
+/// The order that gives a profile from before that what it showed: the choice higher in the chain won.
+const OLD_ORDER: readonly AppearanceKey[] = ['preview', 'transport', 'width', 'density', 'theme', 'bar'];
+
+/**
+ * The picks of a profile from before the last pick won. What such a viewer sees must not change, so they
+ * are put in the order of the old chain, and a bar that floats keeps the density it followed the width to
+ * (the owner, 2026-12-21: the new default is for who turns it on from now on).
+ */
+function reorder(picks: Picks): Picks {
+  const out: Picks = {};
+  for (const key of OLD_ORDER) if (picks[key] !== undefined) (out as Record<string, string>)[key] = picks[key] as string;
+  if (out.density === undefined && resolve(out).width === 'floating') return withPick(out, 'density', 'compact');
+  return out;
 }
 
 /**
@@ -241,8 +292,8 @@ export function splitLayout(layout: unknown): Picks {
 }
 
 export function serializePicks(picks: Picks): string {
-  const out: Record<string, string> = {};
-  for (const key of APPEARANCE_KEYS) {
+  const out: Record<string, string | number> = { v: ORDERED };
+  for (const key of Object.keys(picks) as AppearanceKey[]) {
     const v = pick(picks, key);
     if (v !== undefined) out[key] = v;
   }
@@ -264,7 +315,7 @@ export function migrate(legacy: Partial<Record<AppearanceKey, string | null>>, c
   for (const key of APPEARANCE_KEYS) {
     const v = legacy[key];
     if (typeof v !== 'string' || !(VALUES[key] as readonly string[]).includes(v)) continue;
-    if (resolve(picks, caps)[key] !== v) picks = { ...picks, [key]: v };
+    if (offered(key, v as never, caps) && resolve(picks, caps)[key] !== v) picks = withPick(picks, key, v as never);
   }
   return picks;
 }

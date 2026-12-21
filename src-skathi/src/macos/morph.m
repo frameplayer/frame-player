@@ -15,6 +15,10 @@ typedef void (*fp_morph_fn)(void);
 // The window the picture is in now (morph.rs): Skathi's panel swap moves the page between two windows, and a
 // swap that lands while a way runs is followed to the window it moved to.
 extern void *fpui_morph_window(void);
+// The way back from the tab past the edge clears its blur by the steps (way_blur.m).
+extern void fpui_way_blur_left(double left);
+// The tab past the edge is not resized by its edges (mini_drag.m).
+extern void fpui_tab_lock(NSWindow *w, int on);
 
 @interface FPMorph : NSObject
 @property(nonatomic, weak) NSWindow *window;
@@ -23,6 +27,8 @@ extern void *fpui_morph_window(void);
 @property(nonatomic) int byTimer; // steps the timer took, for the log
 @property(nonatomic) int quiet;   // display link frames on time in a row before the first step
 @property(nonatomic) BOOL moving; // the first step was taken
+@property(nonatomic) BOOL toTab; // ends in the tab, whose size is held from then on
+@property(nonatomic) BOOL clears; // the way back from the tab: its blur goes with the steps
 @property(nonatomic) BOOL easeOut; // a fit's way: eased out, from the first frame (`fpui_morph`)
 @property(nonatomic) CFTimeInterval called, waited;
 @property(nonatomic) NSSize minBefore;
@@ -178,11 +184,13 @@ static const int FIT_SETTLE = 1;
     CFTimeInterval a = CACurrentMediaTime();
     if (!NSEqualRects(r, window.frame)) [window setFrame:r display:p >= 1.0];
     if (p >= 1.0) fp_unpin_page();
+    if (self.clears) fpui_way_blur_left(1 - e);
     if (self.step) self.step();
     if (getenv("FPUI_MORPH_LOG")) fp_morph_log([NSString stringWithFormat:@"step %.2f got %@ (%.1f ms)", p, NSStringFromRect(window.frame), (CACurrentMediaTime() - a) * 1000]);
     if (p >= 1.0) {
         // The minimum the window had before, unless something set another meanwhile (the page's own).
         if (NSEqualSizes(window.contentMinSize, NSMakeSize(1, 1))) window.contentMinSize = self.minBefore;
+        if (self.toTab) fpui_tab_lock(window, 1);
         window.animationBehavior = self.behavior;
         fp_morph_log([NSString stringWithFormat:@"end %@ (asked %@), first step after %.0f ms, held %.0f ms, %d steps by the timer", NSStringFromRect(window.frame), NSStringFromRect(to), self.waited * 1000, self.stretched * 1000, self.byTimer]);
         fp_unpin_page();
@@ -227,9 +235,10 @@ static CGFloat fp_primary_height(void) {
 // visible frame of the screen the window is on, `pad` points in. The frame is taken inside the visible frame of
 // its screen either way, unless `past`: the mini player put away past the screen's edge. `ms` 0: at once.
 // `ease_out`: eased out from the first frame (a fit), else in and out.
+// `clears`: the way back from the tab, whose blur goes with the steps.
 // `out`: the frame it goes to, in the page's coordinates. 1 when the animation started (its end calls `done`), 2
 // when the frame was set at once, 0 with no window.
-int fpui_morph(void *win, double x, double y, double w, double h, int corner, double pad, double ms, int ease_out, int past,
+int fpui_morph(void *win, double x, double y, double w, double h, int corner, double pad, double ms, int ease_out, int past, int clears,
                fp_morph_fn step, fp_morph_fn done, double *out) {
     NSWindow *window = (__bridge NSWindow *)win;
     if (!window) return 0;
@@ -255,6 +264,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
     out[1] = ph - NSMaxY(to);
     out[2] = to.size.width;
     out[3] = to.size.height;
+    fpui_tab_lock(window, 0);
     NSRect from = window.frame;
     fp_morph_log([NSString stringWithFormat:@"%@ -> %@ in %.0f ms%@", NSStringFromRect(from), NSStringFromRect(to), ms, ease_out ? @", eased out" : @""]);
     if (ms <= 0 || NSEqualRects(from, to)) {
@@ -262,6 +272,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
         window.contentMinSize = NSMakeSize(1, 1);
         [window setFrame:to display:YES];
         window.contentMinSize = min;
+        if (past) fpui_tab_lock(window, 1);
         return 2;
     }
     FPMorph *m = [FPMorph new];
@@ -270,6 +281,8 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
     m.to = to;
     m.duration = ms / 1000.0;
     m.easeOut = ease_out != 0;
+    m.clears = clears != 0;
+    m.toTab = past != 0;
     m.step = step;
     m.done = done;
     // `setFrame:` answers to the window's minimum, which may still be the other mode's: none for the way.

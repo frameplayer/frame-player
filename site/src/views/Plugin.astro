@@ -20,7 +20,7 @@ import Screenshots from '../components/plugins/Screenshots.astro'
 import T from '../i18n/T.astro'
 import { fill, html, useLocale } from '../i18n/index.ts'
 import { checkV2MockStrings } from '../i18n/app-v2.ts'
-import { COMPLAINTS, aboutOf, authorOf, consentOf, iconPath, installLink, nameOf, type Plugin } from '../plugins.ts'
+import { COMPLAINTS, aboutOf, authorOf, consentOf, contentOf, iconPath, installLink, nameOf, type Plugin } from '../plugins.ts'
 import { installStyle, tileStyle } from '../plugin-accent.ts'
 import '../styles/v2-frame.css'
 import '../styles/v2.css'
@@ -37,9 +37,9 @@ const { lang, s: site, href } = useLocale(Astro)
 const s = site.plugins
 const name = nameOf(p, lang)
 const about = aboutOf(p, lang)
+const plays = contentOf(p, lang)
 const groups = consentOf(p)
 const kb = Math.max(1, Math.round(p.size / 1024))
-const english = lang === 'en' ? undefined : 'en'
 const download = href('/v2')
 
 const mail = html(`<a href="mailto:${COMPLAINTS}?subject=${encodeURIComponent(p.id)}">${COMPLAINTS}</a>`)
@@ -56,7 +56,7 @@ const schema = [
 ]
 ---
 
-<Page title={`${name.text} — ${s.title}`} description={about.text} image={card} imageAlt={site.v2.meta.imageAlt} schema={schema} markdown={`${href(`/plugins/${p.id}`)}.md`} dark="#040407" icon="/v2/favicon.svg" noindex>
+<Page title={`${name.text} — ${s.title}`} description={about.text} image={card} imageAlt={site.v2.meta.imageAlt} schema={schema} markdown={`${href(`/plugins/${p.id}`)}.md`} dark="#040407" icon="/v2/favicon.svg">
   <Icons />
   <Mark />
   <div class="v2-night v2-page pc-page">
@@ -104,10 +104,10 @@ const schema = [
 
         <div class="pp-body">
           {shots.length > 0 && <Screenshots id={p.id} shots={shots} />}
-          {p.content && (
+          {plays.text && (
             <section aria-labelledby="pp-plays">
               <h2 id="pp-plays">{s.one.plays}</h2>
-              <p lang={english}>{p.content}</p>
+              <p lang={plays.lang}>{plays.text}</p>
             </section>
           )}
           <section aria-labelledby="pp-may">

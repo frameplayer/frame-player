@@ -3,6 +3,18 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.14 (2026-12-21)
+
+### Improvements and fixes
+
+- **Plugins reach a home server by its name.** A plugin that connects to your own server takes its name on the home network, `http://nas:8096` or `http://media.local`, and no longer only its address in digits. The player looks the name up, shows which addresses it leads to and asks before the plugin may connect. If the name is not found, or leads out of your network, the plugin is told to ask for the address in digits.
+
+## 0.1.0-beta.13 (2026-12-20)
+
+### New
+
+- **Plugin films in a room: show the title, and open them with the same plugin.** When you watch a plugin's film together, the player asks once per plugin whether the room may see what it is. If you agree, the others see the title and the length instead of "A hidden file", and where the plugin allows it they can open the film through their own copy of the plugin and their own account. The video's address is never sent. Your answer is in the plugin's settings. For plugin authors: mark a film with `shareable: true` when its `key` and `source` mean the same for every viewer and hold nothing private; a request made from a room comes to `open` with `room: true`.
+
 ## 0.1.0-beta.12 (2026-12-20)
 
 ### New

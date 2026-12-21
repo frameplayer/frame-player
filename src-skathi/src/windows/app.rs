@@ -555,6 +555,11 @@ impl MpvModule {
         crate::morph::edges(self.core.window.load(std::sync::atomic::Ordering::Relaxed))
     }
 
+    /// Where the pointer is on the virtual screen, physical px (sys.rs), or null.
+    pub fn pointer_place(&self) -> Value {
+        sys::pointer_place().map_or(Value::Null, |(x, y)| serde_json::json!({ "x": x, "y": y }))
+    }
+
     /// What the window is now, `window`, `mini` or `tab` (morph.rs `set_role`).
     pub fn window_role(&self, role: String) {
         crate::morph::set_role(self.core.window.load(std::sync::atomic::Ordering::Relaxed), &role);
@@ -1051,6 +1056,8 @@ fn slow_call(since: std::time::Instant, what: impl FnOnce() -> String) {
 pub fn main() {
     // Velopack's hooks (install, update, uninstall) run and exit here, before anything else.
     velo::startup();
+    // What earlier runs left (crash.rs), before anything that may be what ended them.
+    crate::crash::send_waiting();
     // The open-file limit raised as version 1 raises it (torrent_module.rs `raise_fd_limit`): a no-op on
     // Windows, which has no such limit for handles; kept so both hosts start the same way.
     crate::torrent_module::raise_fd_limit();

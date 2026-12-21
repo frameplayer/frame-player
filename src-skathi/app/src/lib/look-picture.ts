@@ -8,7 +8,7 @@
  * panel keeps the box it has (or would have: `panel`) on a bar without one, so it fades in where it
  * belongs: one box that was both came out of the shade as large as the shade and shrank into the panel.
  */
-import type { Appearance } from './appearance';
+import { titleInBar, type Appearance } from './appearance';
 
 export const PICTURE_W = 600;
 export const PICTURE_H = 240;
@@ -34,6 +34,8 @@ export interface LookPicture {
   plate: Box;
   frame: Box;
   text: { x: number; y: number; h: number };
+  /// The film's title in the bar, by its middle.
+  title: { x: number; y: number };
 }
 
 const INSET = 10;
@@ -48,6 +50,8 @@ export const FRAME = { w: 96, h: 54 };
 const LINE = 14;
 /// Where along the seekbar the pointer rests.
 export const HOVER = 0.52;
+/// …and with the film's title in the middle of the bar: beside it, or one would hide the other.
+export const HOVER_ASIDE = 0.78;
 
 /**
  * `look`: the one in force. `panel`: the same picks on a panel bar, for the box the panel waits in while
@@ -70,7 +74,7 @@ export function lookPicture(look: Appearance, panel: Appearance, row: boolean): 
   const transport = { x: left ? from.x : from.x + (from.w - TRANSPORT_W) / 2, y: rowY };
   const volume = { x: left ? from.x + TRANSPORT_W + 16 : from.x, y: rowY };
 
-  const x = track.x + track.w * HOVER;
+  const x = track.x + track.w * (titleInBar(look.title) ? HOVER_ASIDE : HOVER);
   const textH = row ? LINE : 2 * LINE;
   const top = classic ? from.y + 2 : from.y;
   let frameBottom: number;
@@ -97,6 +101,7 @@ export function lookPicture(look: Appearance, panel: Appearance, row: boolean): 
     plate,
     frame,
     text: { x, y: textY, h: textH },
+    title: { x: from.x + from.w / 2, y: timeY },
   };
 }
 

@@ -93,7 +93,7 @@ fn root() -> PathBuf {
 }
 
 /// The first player's data folder: what a new guest's settings are copied from.
-fn origin() -> PathBuf {
+pub fn origin() -> PathBuf {
     std::env::var_os(ORIGIN).map_or_else(crate::commands::data_dir, PathBuf::from)
 }
 

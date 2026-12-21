@@ -7,9 +7,10 @@
      - css:    backdrop-filter, Skathi's snapshot of its own frame (the matte bar);
      - slang:  --shading: liquid-plus(...) (shaders/liquid-plus.slang), the glass bar. */
   :global(html[data-glass] .osc) {
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
+    /* As far in as the islands at the top (window-look.ts `EDGE_GAP`). */
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
     padding: 6px 16px 10px;
     border-radius: 18px;
     /* Tint and rim over the glass; the env-free knobs for tuning by eye. */
@@ -70,11 +71,29 @@
   }
   :global(html[data-glass='slang'] .osc),
   :global(html[data-glass='slang'] .osc > .oscplate),
+  :global(html[data-glass='slang'] .topbar:not(.bare) .isle),
+  :global(html[data-glass='slang'] .topbar:not(.bare) .winbtns.round .isle-disc),
   :global(html[data-glass='slang'] .start-glass) {
     --shading: liquid-plus(40px, 14px, 0.08, 3px, 0.6, 2px, 0.6, 24px, 1.25, 0.25, 1, 0, 3, 1, 0.75, 1, -100000px, -100000px, 100000px, 100000px, 2, 24px, 26px, 0, 0.2);
     /* Skathi's tier for the effect's `[SkQuality]` slot: fewer taps on battery, in energy saving and
        under CPU pressure (liquid-plus.slang, `quality`), the full bar otherwise. */
     effect-quality: auto;
+  }
+  /* The islands of the title bar (TopBar.svelte) in the control bar's material, wherever there is a film
+     under them. Their `--shading` is one rule each from glass-content.ts, which knows where each stands. */
+  :global(html[data-glass] .topbar:not(.bare) .isle),
+  :global(html[data-glass] .topbar:not(.bare) .winbtns.round .isle-disc) {
+    background: var(--glass-tint, rgba(255, 255, 255, 0.04));
+    border-color: var(--glass-rim, rgba(255, 255, 255, 0.18));
+  }
+  :global(html[data-glass='css'] .topbar:not(.bare) .isle),
+  :global(html[data-glass='css'] .topbar:not(.bare) .winbtns.round .isle-disc) {
+    background: rgba(20, 20, 26, 0.72);
+    backdrop-filter: blur(24px);
+  }
+  :global(html[data-glass] .topbar .title),
+  :global(html[data-glass] .topbar .appname) {
+    color: #fff;
   }
   /* glass5: bar layouts (FPUI_GLASS_BAR_LAYOUT). `symmetric`: the top inset over the time row
      matches the bottom inset under the controls (whose 34px buttons leave ~8px under the icons).
@@ -118,7 +137,7 @@
   /* The panel's own measures, as variables: the controls' row and the corners of its two end
      buttons are counted from them (below, "one edge"). */
   :global(html[data-glass][data-bar^='v1'] .osc) {
-    --panel-r: 18px;
+    --panel-r: var(--bar-r, 16px);
     --pad-x: 22px;
     --pad-b: 7px;
   }
@@ -749,6 +768,8 @@
   }
   /* A switch of look: the bar is away while its box, corners and material change
      (appearance.svelte.ts `apply`, which waits the same 140 ms). */
+  :global(html[data-look-switch] .topbar .isle),
+  :global(html[data-look-switch] .topbar .isle-disc),
   :global(html[data-look-switch] .osc) {
     opacity: 0 !important;
     transition: opacity 0.14s ease !important;
@@ -959,6 +980,7 @@
     :global(html[data-hdr-text] .topbar .title),
     :global(html[data-hdr-text] .brand .appname),
     :global(html[data-hdr-text] .osc .seekrow .time),
+    :global(html[data-hdr-text] .osc .seekrow .bartitle),
     :global(html[data-hdr-text] .osc .controls button:not(.active):not(.cast-on):not(.sel)) {
       color: var(--hdr-text) !important;
     }
@@ -1012,6 +1034,8 @@
   :global(html[data-hdr-window][data-glass][data-bar^='v1'] .osc .hovertip[data-place='near'] .tipplate),
   :global(html[data-hdr-window][data-theme='glass'] .volplate),
   :global(html[data-hdr-window][data-theme='glass'] .speedplate),
+  :global(html[data-hdr-window][data-bar-style='matte'] .topbar:not(.bare) .isle),
+  :global(html[data-hdr-window][data-bar-style='matte'] .topbar:not(.bare) .winbtns.round .isle-disc),
   :global(html[data-hdr-window][data-bar-style='matte'] .osc),
   :global(html[data-hdr-window][data-bar-style='matte'] .osc[data-moving] > .oscplate) {
     background: rgba(20, 20, 26, 0.874);

@@ -27,6 +27,7 @@ extern "C" {
         ms: f64,
         ease_out: std::ffi::c_int,
         past: std::ffi::c_int,
+        clears: std::ffi::c_int,
         step: extern "C" fn(),
         done: extern "C" fn(),
         out: *mut f64,
@@ -35,6 +36,9 @@ extern "C" {
     fn fpui_window_frame(win: *mut std::ffi::c_void, out: *mut f64) -> std::ffi::c_int;
     fn fpui_window_place(win: *mut std::ffi::c_void, x: f64, y: f64);
     fn fpui_screen_edges(win: *mut std::ffi::c_void, out: *mut std::ffi::c_int) -> std::ffi::c_int;
+    fn fpui_mini_drag() -> std::ffi::c_int;
+    fn fpui_window_role(role: std::ffi::c_int);
+    fn fpui_pointer_place(out: *mut f64);
     fn fpui_morph_install();
     fn fpui_edges_install();
 }
@@ -59,6 +63,9 @@ static EASE_OUT: AtomicBool = AtomicBool::new(false);
 /// The next way is into the mini player's tab past the edge or back from it (`set_ease`), taken by `start`: the
 /// picture fills the window whatever its shape (child.rs `stretch`).
 static TAB: AtomicBool = AtomicBool::new(false);
+
+/// The way that runs goes into the tab.
+static TO_TAB: AtomicBool = AtomicBool::new(false);
 
 /// The next way may end past its screen's edge (`set_ease`), taken by `start`.
 static PAST: AtomicBool = AtomicBool::new(false);
@@ -85,8 +92,14 @@ extern "C" fn step() {
 }
 
 extern "C" fn done() {
+    // The way back has cleared it; the way in leaves it to the page's show, unless no hold is there to end in one.
     if HELD.swap(false, Ordering::Relaxed) {
+        if !TO_TAB.load(Ordering::Relaxed) {
+            crate::child::way_blur_end();
+        }
         crate::child::thaw();
+    } else {
+        crate::child::way_blur_end();
     }
 }
 
@@ -121,12 +134,21 @@ pub fn start(x: f64, y: f64, w: f64, h: f64, corner: bool, pad: f64, ms: f64, gr
             crate::child::freeze(target, !grow);
             if tab {
                 crate::child::stretch();
+                // `calm`: a way of one step, with nothing to soften.
+                if ms > 50.0 {
+                    crate::child::way_blur(past);
+                }
             }
         }
         let mut out = [0f64; 4];
-        let r = fpui_morph(win.cast(), x, y, w, h, i32::from(corner), pad, ms, i32::from(ease_out), i32::from(past), step, done, out.as_mut_ptr());
-        if r != 1 && HELD.swap(false, Ordering::Relaxed) {
-            crate::child::thaw();
+        // After the way before this one has ended, which `fpui_morph` sees to: `done` reads it.
+        let r = fpui_morph(win.cast(), x, y, w, h, i32::from(corner), pad, ms, i32::from(ease_out), i32::from(past), i32::from(tab && !past), step, done, out.as_mut_ptr());
+        TO_TAB.store(tab && past, Ordering::Relaxed);
+        if r != 1 {
+            crate::child::way_blur_end();
+            if HELD.swap(false, Ordering::Relaxed) {
+                crate::child::thaw();
+            }
         }
         (r != 0).then_some(out)
     })
@@ -166,6 +188,34 @@ pub fn place(x: f64, y: f64) {
             fpui_window_place(win.cast(), x, y);
         }
     });
+}
+
+/// The window follows the pointer from here until the button is let go (mini_drag.m), where it is the mini player's or
+/// its tab's: 2. 0 where it is not, and the system's own drag takes it; 1 where it is with no button held.
+pub fn drag() -> i32 {
+    main(|| unsafe { fpui_mini_drag() }).unwrap_or(0)
+}
+
+/// What the window is now, `window`, `mini` or `tab`: whose drag is ours, and which has no edges to resize by.
+pub fn set_role(role: &str) {
+    let role = match role {
+        "tab" => 2,
+        "mini" => 1,
+        _ => 0,
+    };
+    let _ = main(move || unsafe { fpui_window_role(role) });
+}
+
+/// Where the pointer is on the screens (AppKit's points), whichever window it is over.
+pub fn pointer() -> serde_json::Value {
+    match main(|| {
+        let mut out = [0f64; 2];
+        unsafe { fpui_pointer_place(out.as_mut_ptr()) };
+        out
+    }) {
+        Some([x, y]) => json!({ "x": x, "y": y }),
+        None => serde_json::Value::Null,
+    }
 }
 
 /// The sides of the window's screen with nothing beyond them, `{left, right}`: no Dock and no other screen

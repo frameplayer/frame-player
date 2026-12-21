@@ -127,8 +127,8 @@ pub fn player_keys(what: &str) -> bool {
 }
 
 /// The cursor hidden until the mouse moves, where the pointer rests over the player's key window
-/// (fullscreen.m `fpui_cursor_rest`): what a key press does, for the page's idle rule, which `cursor: none`
-/// cannot carry out on a Mac. Whether it hid the cursor.
+/// (fullscreen.m `fpui_cursor_rest`): what a key press does, for the page's idle rule, whose `cursor: none`
+/// AppKit may undo. Whether it hid the cursor.
 pub fn cursor_rest() -> bool {
     let work = || unsafe { fpui_cursor_rest() != 0 };
     if unsafe { libc::pthread_main_np() } != 0 {

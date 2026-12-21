@@ -349,7 +349,9 @@
    fades in at the ramp's middle; the glass bar follows a beat later and
    rises into place out of a blur in about a third of a second. Driven per frame, so no transition — and
    none of the bar's own (its material's) applies to these three. */
-.v2-hero .gp-top { --p: clamp(0, (var(--rise, 0) - 0.4) / 0.18, 1); opacity: var(--p); }
+/* Each part of the top fades by itself: a parent at less than full opacity is
+   what the glass in it would have behind it, and not the picture. */
+.v2-hero .gp-top > * { --p: clamp(0, (var(--rise, 0) - 0.4) / 0.18, 1); opacity: var(--p); }
 .v2-hero .gp .gp-osc {
   --p: clamp(0, (var(--rise, 0) - 0.5) / 0.28, 1);
   opacity: var(--p);
@@ -358,7 +360,8 @@
   filter: blur(calc((1 - var(--p)) * (1 - var(--p)) * 10px));
 }
 @media (prefers-reduced-motion: reduce) {
-  .v2-hero .gp-top, .v2-hero .gp .gp-osc { opacity: 1; translate: none; filter: none; }
+  .v2-hero .gp-top > *, .v2-hero .gp .gp-osc { opacity: 1; }
+  .v2-hero .gp .gp-osc { translate: none; filter: none; }
 }
 
 /* The hero's still sun (stage.ts, initHero): there from the first paint, lit
@@ -382,7 +385,7 @@
 /* Once the live sun covers it, the still stops following the light. */
 .v2-hero.is-live .v2-poster { transition: visibility 0s 0.8s; visibility: hidden; }
 
-/* Without WebGL: a still sun, drawn by the browser. */
+/* Not even a picture of the sun: one of gradients. */
 .gp-fallback { display: none; }
 .no-gl .gp-fallback {
   display: block;
@@ -408,26 +411,54 @@
 }
 .gp-pic, .gp-pic canvas, .gp-pic img, .gp-pic-in { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
 
+/*
+  The top of the window, as the app has it (TopBar.svelte): the title and the
+  player's name on islands of the bar's own material, 32 px high and 10 from
+  the window's edges, and no shade over the picture between them. The lights
+  stand as far from the side as from the top. The type here is 13 of the app's
+  px, so `N em / 13` is N px of the app at the mock's scale, and what is round
+  is round about one point: the window's corner 26, the islands' and the
+  bar's 16, the 10 between them.
+  Under the minimal style there are no islands: the words stand on version 1's
+  shade, which is a layer of its own, so the two dissolve into each other.
+*/
 .gp-top {
   position: absolute;
   inset: 0 0 auto;
-  height: 11%;
+  height: calc(52em / 13);
   display: flex;
   align-items: center;
-  gap: 1.2em;
-  padding: 0 2.2%;
-  background: linear-gradient(rgba(0, 0, 0, 0.5), transparent);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  padding: 0 calc(10em / 13) 0 calc(19em / 13);
 }
-.gp-lights { display: flex; gap: 0.55em; }
-.gp-lights i { width: 0.95em; height: 0.95em; border-radius: 50%; background: #ff5f57; display: block; }
+.gp-top::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(84em / 13);
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.63) 50%, rgba(0, 0, 0, 0.38)) 0 0 / 100% 50% no-repeat,
+    linear-gradient(rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0.08) 50%, transparent) 0 100% / 100% 50% no-repeat;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.gp[data-mode="minimal"] .gp-top::before { opacity: 1; transition: opacity 0.6s ease 0.1s; }
+.gp-lights { position: relative; display: flex; gap: calc(9em / 13); }
+.gp-lights i { width: calc(14em / 13); height: calc(14em / 13); border-radius: 50%; background: #ff5f57; display: block; }
 .gp-lights i:nth-child(2) { background: #febc2e; }
 .gp-lights i:nth-child(3) { background: #28c840; }
-/* Centred on the bar, as the app's title is (TopBar.svelte, `.titlecenter`),
-   whatever the buttons and the brand beside it take. */
-.gp-title { position: absolute; left: 50%; translate: -50% 0; max-width: 52%; text-align: center; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gp-brand { margin-left: auto; display: flex; align-items: center; gap: 0.5em; color: rgba(255, 255, 255, 0.7); white-space: nowrap; }
-.gp-brand svg { width: 1.3em; height: 1.3em; }
+.gp-top > :is(.gp-title, .gp-brand) {
+  height: calc(32em / 13);
+  line-height: calc(32em / 13);
+  border-radius: calc(16em / 13);
+  color: #fff;
+  white-space: nowrap;
+}
+/* Centred on the window, as the app's title is, whatever the lights and the
+   name beside it take. */
+.gp-title { position: absolute; left: 50%; translate: -50% 0; max-width: 52%; padding: 0 calc(15em / 13); text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.gp-brand { position: relative; margin-left: auto; padding: 0 calc(12em / 13); display: flex; align-items: center; gap: calc(8em / 13); font-weight: 500; letter-spacing: 0.02em; }
+.gp-brand svg { width: calc(18em / 13); height: calc(18em / 13); }
 
 /*
   The three styles, and the way between them.
@@ -459,7 +490,7 @@
     border-radius 0.5s var(--ease), padding 0.5s var(--ease),
     background-color 0.5s, box-shadow 0.5s, backdrop-filter 0.5s, -webkit-backdrop-filter 0.5s;
 }
-.gp[data-mode="glass"] .gp-osc {
+.gp[data-mode="glass"] :is(.gp-osc, .gp-isle) {
   background-color: rgba(22, 24, 32, 0.24);
   backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
   -webkit-backdrop-filter: blur(22px) saturate(1.8) brightness(1.04);
@@ -468,13 +499,34 @@
     inset 1px 1px 0 rgba(255, 255, 255, 0.07),
     0 20px 50px -20px rgba(0, 0, 0, 0.6);
 }
-.gp[data-mode="matte"] .gp-osc {
+.gp[data-mode="matte"] :is(.gp-osc, .gp-isle) {
   background-color: rgba(20, 21, 26, 0.74);
   backdrop-filter: blur(30px) saturate(0.9) brightness(0.9);
   -webkit-backdrop-filter: blur(30px) saturate(0.9) brightness(0.9);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.07),
     0 20px 50px -20px rgba(0, 0, 0, 0.6);
+}
+
+/* The islands take the bar's material without moving. */
+.gp-isle {
+  background-color: transparent;
+  backdrop-filter: blur(0) saturate(1) brightness(1);
+  -webkit-backdrop-filter: blur(0) saturate(1) brightness(1);
+  transition: background-color 0.4s, box-shadow 0.4s, backdrop-filter 0.4s, -webkit-backdrop-filter 0.4s;
+}
+.gp[data-mode="minimal"] .gp-isle { transition-duration: 0.2s; }
+/* Beside a bar drawn by the lens (lens.ts, which covers the bar alone) an
+   island is that glass in CSS: a light blur, the colour a little richer, the
+   rim darkened toward its edge with the light on it from the top left. */
+.gp.has-lens[data-mode="glass"] .gp-isle {
+  background-color: rgba(12, 13, 18, 0.2);
+  backdrop-filter: blur(3px) saturate(1.3) brightness(0.96);
+  -webkit-backdrop-filter: blur(3px) saturate(1.3) brightness(0.96);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 calc(9em / 13) rgba(0, 0, 0, 0.32);
 }
 
 /*
@@ -485,13 +537,12 @@
 .gp-osc {
   --up: 2.75em;
   position: absolute;
-  /* The same inset on three sides, as the app's 16 px (Overrides.svelte):
-     `cqw` is the window's width, which a percentage `bottom` is not. */
-  left: 2.6%;
-  right: 2.6%;
-  bottom: 2.6cqw;
+  /* The same inset on three sides, the islands' (window-look.ts, EDGE_GAP). */
+  left: calc(10em / 13);
+  right: calc(10em / 13);
+  bottom: calc(10em / 13);
   isolation: isolate;
-  border-radius: 1.3em;
+  border-radius: calc(16em / 13);
   padding: 1em 1.3em 0.85em;
   display: grid;
   align-items: center;
@@ -605,27 +656,31 @@
   middle of the window, lighter than the one across it (Overrides.svelte on
   the v2 branch). Its measures are the app's in px of a 1280 px window: the
   bar's own type is 13 of them, so `N em / 13` is N px of the app at the
-  mock's scale whatever the mock's width. 520 wide, about 72 high: 12 over
+  mock's scale whatever the mock's width. 560 wide with the times over the
+  seekbar; compact, 520 and about 72 high: 12 over
   the seekbar's line, the seekbar's band, a row of 32 px buttons with 2 px
   between them (glyphs 20, play 28) and 5 under it; home is
-  16 px over the window's bottom. scripts/v2/float.ts moves it by `--dx` and
+  10 px over the window's bottom. scripts/v2/float.ts moves it by `--dx` and
   `--dy` from there, so a page without scripts shows it at home.
 */
 .gp[data-width="floating"] .gp-osc {
   font-size: calc(100cqw * 13 / 1280);
   left: 50%;
   right: auto;
-  bottom: calc(16em / 13);
-  width: min(calc(520em / 13), calc(100cqw - 32em / 13));
+  bottom: calc(10em / 13);
+  width: min(calc(560em / 13), calc(100cqw - 20em / 13));
   translate: calc(-50% + var(--dx, 0px)) var(--dy, 0px);
-  padding: calc(12em / 13) calc(16em / 13) calc(5em / 13);
+  padding: calc(12em / 13) calc(16em / 13) calc(7em / 13);
   border-radius: calc(16em / 13);
   column-gap: calc(10em / 13);
   /* A dragged bar does not slide after the pointer, and nothing else moves it. */
   transition: background-color 0.5s, box-shadow 0.5s, backdrop-filter 0.5s, -webkit-backdrop-filter 0.5s;
 }
+.gp[data-width="floating"][data-compact] .gp-osc { width: min(calc(520em / 13), calc(100cqw - 20em / 13)); padding-bottom: calc(5em / 13); }
 .gp[data-width="floating"] :is(.gp-t0, .gp-t1) { font-size: calc(12em / 13); }
-.gp[data-width="floating"] .gp-track { height: calc(6em / 13); margin: calc(8em / 13) calc(54em / 13); }
+.gp[data-width="floating"]:not([data-compact]) :is(.gp-t0, .gp-t1) { line-height: calc(17 / 12); margin-bottom: calc(10em / 12); }
+.gp[data-width="floating"] .gp-track { height: calc(6em / 13); margin: 0 0 calc(8em / 13); }
+.gp[data-width="floating"][data-compact] .gp-track { margin: calc(8em / 13) calc(54em / 13); }
 .gp[data-width="floating"] .gp-knob { width: calc(12em / 13); height: calc(12em / 13); }
 .gp[data-width="floating"] :is(.gp-c, .gp-v, .gp-end) { gap: calc(12em / 13); margin-top: 0; min-height: calc(32em / 13); }
 .gp[data-width="floating"] .gp-osc svg { width: calc(20em / 13); height: calc(20em / 13); }
@@ -701,35 +756,21 @@
   Overrides.svelte and Onboarding.svelte on the v2 branch), `--win` of the
   app's px wide: each of its parts takes 13 of them for its type, so
   `N em / 13` is N px of the app at the mock's scale, as on the floating bar.
-  Its height is what the panel and the bar under it need and no more: 48 of
-  title bar, 2, the panel, 10, a bar of 106, 16. The app keeps 28 more inside
+  Its height is what the panel and the bar under it need and no more: 52 of
+  title bar, the panel, 10, a bar of 106, 10. The app keeps 28 more inside
   the panel for the sliders of a colour of one's own, which the mock does not
   have. In Russian the three sizes go under their label, as in the app, so
   the window is that line taller.
 */
-#glass-player { --win: 1227; aspect-ratio: 1227 / 694; }
-:root:lang(ru) #glass-player { aspect-ratio: 1227 / 722; }
+#glass-player { --win: 1227; aspect-ratio: 1227 / 690; }
+:root:lang(ru) #glass-player { aspect-ratio: 1227 / 718; }
 #glass-player :is(.gp-top, .gp-osc, .gp-sheet) { font-size: calc(100cqw * 13 / var(--win)); }
-
-#glass-player .gp-top { height: calc(48em / 13); padding: 0 calc(18em / 13); background: none; }
-#glass-player .gp-top::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(84em / 13); z-index: -1; background:
-  linear-gradient(rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.63) 50%, rgba(0, 0, 0, 0.38)) 0 0 / 100% 50% no-repeat,
-  linear-gradient(rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0.08) 50%, transparent) 0 100% / 100% 50% no-repeat; }
-#glass-player .gp-lights { gap: calc(9em / 13); }
-#glass-player .gp-lights i { width: calc(14em / 13); height: calc(14em / 13); }
-#glass-player .gp-title { opacity: 1; color: #e8e8ec; }
-#glass-player .gp-brand { gap: calc(8em / 13); color: #e8e8ec; font-weight: 500; letter-spacing: 0.02em; }
-#glass-player .gp-brand svg { width: calc(18em / 13); height: calc(18em / 13); }
 
 /* The bar across the window. A row of glyphs has no button boxes here, so a
    gap is the app's box to box and what each box has around its glyph. */
 #glass-player:not([data-width="floating"]) .gp-osc {
   --up: calc(43em / 13);
-  left: calc(16em / 13);
-  right: calc(16em / 13);
-  bottom: calc(16em / 13);
   padding: calc(15em / 13) calc(23em / 13) calc(8em / 13);
-  border-radius: calc(18em / 13);
 }
 #glass-player[data-mode="minimal"] .gp-osc { left: 0; right: 0; bottom: 0; padding: calc(58em / 13) calc(20em / 13) calc(10em / 13); border-radius: 0; }
 #glass-player:not([data-width="floating"]) :is(.gp-t0, .gp-t1) { font-size: calc(14em / 13); line-height: calc(17 / 14); margin-bottom: calc(12em / 14); opacity: 1; }
@@ -792,13 +833,13 @@
 */
 .gp-sheet {
   position: absolute;
-  top: calc(50em / 13);
-  right: calc(16em / 13);
+  top: calc(52em / 13);
+  right: calc(10em / 13);
   width: calc(316em / 13);
-  max-width: calc(100% - 32em / 13);
+  max-width: calc(100% - 20em / 13);
   /* Clear of the bar, which is what is being chosen; a window too low for
      the whole panel scrolls its body, as the app's does. */
-  max-height: calc(100% - 180em / 13);
+  max-height: calc(100% - 178em / 13);
   box-sizing: border-box;
   --r1: calc(9em / 13);
   --fg2: #bcbcc7;
@@ -876,12 +917,6 @@
 .pic[data-v="minimal"] .pic-pane { border-radius: 2px; background: #0c0c0e; }
 .pic[data-v="minimal"] .pic-bar { left: 0; right: 0; bottom: 0; border-radius: 0; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.85)); }
 
-/* The bar's width and density: the label and the three on one line where they
-   fit, under it where they do not (Russian), as wide as the rows above. */
-.look-size { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6em / 13) calc(10em / 13); }
-.gp-sheet .look-size .seg { flex: 1 0 auto; padding: 2px; }
-.gp-sheet .look-size .seg > * { flex: 1 0 auto; min-height: calc(20em / 12.5); padding: 0 calc(7em / 12.5); }
-
 /* The accent: a row of discs, the chosen one ringed. */
 .accent-row { display: flex; justify-content: space-between; margin: 0 -0.3em; }
 .accent-swatch { flex: none; width: 2.15em; height: 2.15em; padding: 2px !important; box-sizing: border-box; border: 2px solid transparent !important; border-radius: 50%; transition: border-color 0.15s; }
@@ -912,10 +947,9 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
   .v2-window { max-width: 480px; margin-inline: auto; }
   #glass-player { --win: 420; aspect-ratio: 420 / 760; }
   :root:lang(ru) #glass-player { aspect-ratio: 420 / 760; }
-  #glass-player .gp-sheet { left: calc(12em / 13); right: calc(12em / 13); width: auto; max-width: none; }
+  #glass-player .gp-sheet { left: calc(10em / 13); right: calc(10em / 13); width: auto; max-width: none; }
   #glass-player .gp-brand { display: none; }
   #glass-player :is(.g-chapters, .g-cast, .gp-vol, .gp-speed, .gp-pv) { display: none; }
-  #glass-player:not([data-mode="minimal"]):not([data-width="floating"]) .gp-osc { left: calc(12em / 13); right: calc(12em / 13); bottom: calc(12em / 13); }
   #glass-player[data-width="floating"] .gp-osc { width: calc(300em / 13); }
 }
 
@@ -943,7 +977,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 @media (max-width: 900px) { .v2-split { grid-template-columns: 1fr; } }
 
 
-.v2-window { margin-top: 48px; border-radius: 14px; overflow: hidden; box-shadow: var(--sh-win); outline: 1px solid var(--line2); outline-offset: -1px; }
+.v2-window { margin-top: 48px; border-radius: var(--win-r); overflow: hidden; box-shadow: var(--sh-win); outline: 1px solid var(--line2); outline-offset: -1px; }
 
 /* One footnote style for every note under a mock (.v2-note, .v2-cap, and
    the HDR figure's keys at the same size): a long measure, and `pretty` so no
@@ -962,10 +996,12 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 
 .v2-glass-copy .lede { margin-top: 20px; font-size: 17px; }
 .v2-points { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 16px; }
+.v2-points-row { margin-top: 36px; gap: 16px 40px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .v2-points-row { grid-template-columns: 1fr; } }
 .v2-points li { position: relative; padding-left: 22px; font-size: 15.5px; line-height: 1.5; color: var(--fg2); }
 .v2-points li::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(rgb(var(--sun-orange)), rgb(var(--sun-red))); box-shadow: 0 0 10px rgba(var(--sun-orange), 0.55); }
 .v2-points b { color: var(--fg); font-weight: 600; }
-.v2-glass-shot { border-radius: 14px; overflow: hidden; box-shadow: var(--sh-win); outline: 1px solid var(--line2); outline-offset: -1px; }
+.v2-glass-shot { border-radius: var(--win-r); overflow: hidden; box-shadow: var(--sh-win); outline: 1px solid var(--line2); outline-offset: -1px; }
 .v2-scope { position: absolute; inset: 0; overflow: hidden; }
 /* With the WebGL lens (lens.ts) the canvas draws the picture, the subtitle
    and the bar's glass; the panel keeps only its controls and its shadow.
@@ -1314,14 +1350,24 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .gp, .v2-escape-stage, .v2-dock-stage { -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto; }
 
 /* A window's edge against the page. An outline on the window itself is
-   painted under the film's composited layers (the WebGL sun, the lens), and
+   painted under the film's composited layers (the sun, the lens), and
    so are its rounded corners: the clip path rounds them for every layer, and
    the hairline is a layer of its own above them all. */
-.v2-window, .v2-glass-shot, #float .fl-stage { position: relative; outline: none; clip-path: inset(0 round 14px); }
+.v2-window, .v2-glass-shot, #float .fl-stage { position: relative; outline: none; clip-path: inset(0 round var(--win-r)); }
 :is(.v2-window, .v2-glass-shot, #float .fl-stage)::after {
   content: ""; position: absolute; inset: 0; z-index: 30; pointer-events: none;
-  border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  border-radius: var(--win-r); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
+/* The window's corner is the app's 26 px at the mock's scale, so it shares its
+   centre with the islands' and the bar's 16. A mock measured by its own width
+   has it in shares of its two sides; the others in their type (`--gpf`). */
+.v2-window { --win-r: calc(26 / 1227 * 100%) / calc(26 / 690 * 100%); }
+:root:lang(ru) .v2-window { --win-r: calc(26 / 1227 * 100%) / calc(26 / 718 * 100%); }
+#float .fl-stage { --win-r: calc(26 / 1280 * 100%) / calc(26 / 720 * 100%); }
+.v2-glass-shot { --win-r: calc(26 / 13 * clamp(6.5px, 1.2cqw, 14px)); }
+@media (max-width: 1000px) { .v2-window, :root:lang(ru) .v2-window { --win-r: calc(26 / 420 * 100%) / calc(26 / 760 * 100%); } }
+@media (max-width: 640px) { .v2-glass-shot { --win-r: calc(26 / 13 * 2.6cqw); } }
+@media (max-width: 600px) { #float .fl-stage { --win-r: calc(26 / 600 * 100%) / calc(26 / 750 * 100%); } }
 
 /* Any other still mock with the lens (lens.ts `mountLens`: the floating bar's player, the HDR figure):
    the canvas draws the glass, the bar keeps only its controls and its shadow. */

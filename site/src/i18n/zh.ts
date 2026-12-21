@@ -208,7 +208,7 @@ export const zh: Translation = {
       },
       {
         q: 'Frame Player 会收集数据吗？',
-        a: '没有跟踪，也没有账号。除了检查更新和你自己使用的服务（例如搜索字幕），Frame Player 只会在首次启动时发送一次匿名报告，其中只包含平台信息。',
+        a: '没有跟踪，也没有账号。除了检查更新和你自己使用的服务（例如搜索字幕），Frame Player 只会在首次启动时发送一次匿名报告，其中只包含平台信息。Frame Player 2 则在你使用它的日子里每天最多报告一次：版本、操作系统和大致的安装时长，不含标识符，也不包含观看内容。如果程序出错，它会报告出错的代码位置，不含你的文件名。两者都可以在“设置”→“关于”中关闭，那里也会显示最近一次每日报告。',
       },
       {
         q: 'Frame Player 能在 Linux 或 Intel Mac 上运行吗？',
@@ -231,6 +231,11 @@ export const zh: Translation = {
     copyWhat: '安装命令',
     notarized: 'macOS 版已通过公证',
     unsigned: 'Windows 版未签名，SmartScreen 会拦截一次',
+  },
+
+  beta: {
+    text: '内部不再有浏览器引擎。测试版可与第\u00a01\u00a0版并存安装，互不影响。',
+    open: '了解第\u00a02\u00a0版',
   },
 
   footer: {
@@ -317,7 +322,7 @@ export const zh: Translation = {
     ],
     version: '版本 {version}{released}。许可证：GPL-3.0-or-later。',
     released: '，发布于 {date}',
-    platforms: 'Windows 10 和 11（x64 和 ARM64），Apple Silicon 上的 macOS。无需账号，没有跟踪；首次启动时发送一次匿名报告。',
+    platforms: 'Windows 10 和 11（x64 和 ARM64），Apple Silicon 上的 macOS。无需账号，没有跟踪；首次启动时发送一次匿名报告；Frame Player 2 每天发送一次匿名报告，可以关闭。',
     start: '从这里开始',
     home: '[首页]({url})：这款播放器是什么，以及所有功能的简介。',
     updates: '[更新记录]({url})：每个版本的变化，从最新开始（英文）。',
@@ -764,7 +769,7 @@ export const zh: Translation = {
     float: {
       title: '控制栏，丢哪儿算哪儿。',
       lede:
-        '除了横跨窗口的控制栏，第\u00a02\u00a0版还有悬浮控制栏：一个位于窗口中间的紧凑面板，可以拖到画面上的任何位置，' +
+        '除了横跨窗口的控制栏，第\u00a02\u00a0版还有悬浮控制栏：一个位于窗口中间的小面板，可以拖到画面上的任何位置，' +
         '就像 IINA 或 Infuse 那样。',
       bar: '控制栏。可以拖动，也可以用方向键移动；按 Home 键归位。',
       try: '试试看：按住控制栏的空白处拖动。双击即可归位。',
@@ -774,7 +779,7 @@ export const zh: Translation = {
         '**一步归位。** 双击控制栏的空白处，或在右键菜单中选择“{putBack}”。',
         '**字幕会让开。** 控制栏位于窗口下部时，字幕会移到它的上方。',
       ],
-      cap: '开启方法：{settings} → {appearance} → {barWidth} → {floating}；或在首次启动的初始设置中，在“{size}”一行选择“{floating}”（{sizes}）。',
+      cap: '开启方法：{settings} → {appearance} → {barWidth} → {floating}；或在首次启动的初始设置中，在“{barWidth}”一行选择“{floating}”。',
     },
 
     upscale: {
@@ -792,12 +797,18 @@ export const zh: Translation = {
       lede: '首次启动时，播放器上会打开一个简短的初始设置，每个选择都能立即看到效果。在下面试试吧。',
       sheet: '这个面板周围播放器的外观',
       cap: '这些都可以稍后在“设置”的“外观”中更改。',
+      points: [
+        '**在电影上直接调。** 设置中的“{live}”会在正在播放的画面上打开一个面板，每次改动都立即可见。不喜欢？一键恢复原样。',
+        '**圆角彼此呼应。** 顶部的玻璃块和控制栏围绕同一个圆心取圆角，在 Mac 上窗口本身也一样。一个滑块同时调整它们，也可以分别设置。',
+        '**标题放哪儿，随你。** 顶部、控制栏中，或两处都显示。',
+      ],
     },
 
     glass: {
       title: '这块玻璃，知道身后有什么。',
-      lede: '控制栏是覆盖在电影上的磨砂玻璃：它模糊的正是后面真实的画面，并随画面变化。',
+      lede: '控制栏和标题是覆盖在电影上的磨砂玻璃：它们模糊的正是后面真实的画面，并随画面变化。',
       points: [
+        '**顶部不再压暗。** 标题和播放器名称各自待在一小块玻璃上，中间的画面保持原有的亮度。',
         '**只取画面。** 宽银幕电影的黑边永远不会糊进玻璃里。',
         '**白色依然是白色。** 控制栏下方的字幕保持原本的颜色。',
         '**按钮始终清晰。** 图标后面的亮斑只会被压暗到刚好合适。',
@@ -961,13 +972,6 @@ export const zh: Translation = {
         glass: '玻璃',
         matte: '磨砂',
         minimal: '极简',
-        bar: '控制栏',
-        preview: '进度条预览',
-        above: '控制栏上方',
-        near: '紧靠进度条',
-        buttons: '按钮',
-        centered: '居中',
-        left: '靠左',
         auto: '自动',
         reset: '恢复自动',
         system: '跟随系统',
@@ -989,9 +993,10 @@ export const zh: Translation = {
       float: {
         barWidth: '控制栏宽度',
         floating: '悬浮',
-        size: '尺寸',
-        regular: '标准',
-        compact: '紧凑',
+        full: '全宽',
+        compact: '紧凑控制栏',
+        compactOn: '开',
+        compactOff: '关',
         putBack: '控制栏归位',
       },
       skip: {
@@ -1008,6 +1013,8 @@ export const zh: Translation = {
         rtxOn: 'RTX ON',
         rtxOff: 'RTX OFF',
         rtxNote: '由 NVIDIA 驱动完成；强度在 NVIDIA App 中设置',
+        apple: 'Apple',
+        appleNote: '由 macOS（VideoToolbox）完成',
       },
       settings: {
         title: '设置',
@@ -1018,6 +1025,7 @@ export const zh: Translation = {
         more: '更多',
         general: '常规',
         appearance: '外观',
+        live: '在视频上调整',
         playback: '播放',
         video: '视频',
         audio: '音频',

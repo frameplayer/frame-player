@@ -23,6 +23,7 @@
 /// changed is held here beside the value this window still believes in, and put back after each
 /// of this window's own writes that left that value as it was (`reassert`). A setting changed in
 /// both windows is the later change's.
+import { APPEARANCE_KEY } from './appearance';
 import {
   noteGuestWatch,
   saveGuestChanges,
@@ -42,12 +43,13 @@ import {
 } from './history.svelte';
 
 /**
- * A changed key: its new value (`null`: removed), the entries changed in it and those removed, or
+ * A changed key: its new value (`null`: removed), the entries changed in it and those removed (`o`: the
+ * changed ones go last, in their order), or
  * (the history's rules) what was added to them, removed and set.
  */
 export type Change =
   | { k: string; v: string | null }
-  | { k: string; e: Record<string, unknown>; r: string[] }
+  | { k: string; e: Record<string, unknown>; r: string[]; o?: true }
   | { k: string; p: GuestHistoryRules };
 
 /**
@@ -67,7 +69,7 @@ export type Batch = {
 /**
  * What a window keeps to itself: where it stands, what it was about to restore, and what happens
  * once per player and is the first player's to record (onboarding, the import, the default app,
- * the version last seen, the announcements read).
+ * the version last seen, the announcements read, the activity report).
  */
 const OWN = new Set([
   'frameplayer.window',
@@ -79,6 +81,7 @@ const OWN = new Set([
   'frameplayer.handler',
   'frameplayer.last-seen-version',
   'frameplayer.announce',
+  'frameplayer.activity',
   'fp.newWindow',
   // The torrents' folder this player last learned, and its mark of a purge to run at start: each
   // is about this player's own host and storage (privacy.ts, history.svelte.ts).
@@ -87,6 +90,28 @@ const OWN = new Set([
 ]);
 
 const HISTORY_RULES = 'frameplayer.history';
+
+/**
+ * Objects whose order is part of what they say: the look's picks are kept in the order they were made, and
+ * the last one wins (appearance.ts). Theirs travel as the entries made or made again since, in order, and go
+ * in after what the other window has (`o`).
+ */
+const ORDERED = new Set([APPEARANCE_KEY]);
+
+/** The entries of `next` from the first one that is not where `old` had it, or is another value. */
+function madeSince(old: Record<string, unknown>, next: Record<string, unknown>): Record<string, unknown> {
+  const before = Object.keys(old);
+  const all = Object.entries(next);
+  let last = -1;
+  let from = 0;
+  for (; from < all.length; from++) {
+    const [id, entry] = all[from];
+    const at = before.indexOf(id);
+    if (at <= last || JSON.stringify(old[id]) !== JSON.stringify(entry)) break;
+    last = at;
+  }
+  return Object.fromEntries(all.slice(from));
+}
 
 function objectOf(raw: string | null | undefined): Record<string, unknown> | null {
   if (raw === undefined || raw === null) return {};
@@ -160,13 +185,14 @@ export function changesBetween(before: ReadonlyMap<string, string>, now: Readonl
     // first write) is still its entries: each is then judged by the first player's rules, which a
     // value handed over whole would go round.
     const old = objectOf(was) ?? {};
-    const e: Record<string, unknown> = {};
-    for (const [id, entry] of Object.entries(next)) {
+    const ordered = ORDERED.has(key);
+    const e: Record<string, unknown> = ordered ? madeSince(old, next) : {};
+    for (const [id, entry] of ordered ? [] : Object.entries(next)) {
       if (!(id in old) || JSON.stringify(old[id]) !== JSON.stringify(entry)) e[id] = entry;
     }
     const r = Object.keys(old).filter((id) => !(id in next));
     // Written again the same: nothing to say.
-    if (Object.keys(e).length || r.length) changes.push({ k: key, e, r });
+    if (Object.keys(e).length || r.length) changes.push(ordered ? { k: key, e, r, o: true } : { k: key, e, r });
   }
   return changes;
 }
@@ -189,6 +215,7 @@ export function applyChange(
     let touched = false;
     for (const [id, entry] of Object.entries(change.e ?? {})) {
       if (!keeps(change.k, id, entry)) continue;
+      if (change.o) delete map[id];
       map[id] = entry;
       touched = true;
     }
@@ -427,7 +454,11 @@ export function changesFromEither(
       const same = at < 0 ? undefined : changes[at];
       if (!same) changes.push(other);
       else if ('e' in same && 'e' in other) {
-        changes[at] = { k: same.k, e: { ...other.e, ...same.e }, r: [...new Set([...same.r, ...other.r])] };
+        const r = [...new Set([...same.r, ...other.r])];
+        // Each of two ordered ones is the end of the same object: the longer has the other in it.
+        changes[at] = same.o
+          ? { ...same, e: Object.keys(other.e).length > Object.keys(same.e).length ? other.e : same.e, r }
+          : { k: same.k, e: { ...other.e, ...same.e }, r };
       } else if ('p' in same && 'p' in other) {
         // A folder one of them has excluded and `now` has not is removed, whichever had it.
         const p: GuestHistoryRules = {

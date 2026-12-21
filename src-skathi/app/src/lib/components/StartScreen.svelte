@@ -271,6 +271,7 @@
 
   onDestroy(resetHome);
 
+
   // ---- The search ----
 
   let searchButton = $state<HTMLButtonElement | undefined>();

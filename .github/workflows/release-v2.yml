@@ -37,6 +37,7 @@ env:
   # has changed behaviour across versions).
   RUST_TOOLCHAIN: '1.100.0'
   VPK_VERSION: '1.2.161'
+  SENTRY_CLI_VERSION: '4.9.0'
   PACKAGE_ID: FramePlayer2
 
 jobs:
@@ -256,13 +257,36 @@ jobs:
           FP_OPENSUBTITLES_KEY: ${{ secrets.FP_OPENSUBTITLES_KEY }}
         run: |
           set -euo pipefail
-          export FP_VERSION="$VERSION"
+          export FP_VERSION="$VERSION" FP_SYMBOLS=1
           if [ "$RUNNER_OS" = Windows ]; then
             src-skathi/scripts/build-windows.sh
           else
             src-skathi/scripts/build-macos.sh
           fi
           node src-skathi/scripts/payload-version.mjs check "$VERSION"
+
+      # The names of the addresses in a crash report (src-skathi/src/crash.rs), for Sentry to read them
+      # with. Found by the executable's own id, so nothing here names the version. Allowed to fail: a
+      # release is worth more than readable stacks, and the warning says which release has none.
+      - name: Symbols to Sentry
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then
+            echo "::warning::no SENTRY_AUTH_TOKEN: crash reports of v$VERSION stay addresses"
+            exit 0
+          fi
+          symbols=src-skathi/target/release/frameplayer.dSYM
+          [ "$RUNNER_OS" = Windows ] && symbols=src-skathi/target/release/frameplayer.pdb
+          if ! { [ -e "$symbols" ] && npx --yes "@sentry/cli@$SENTRY_CLI_VERSION" debug-files upload "$symbols"; }; then
+            echo "::warning::the symbols of v$VERSION ($symbols) were not uploaded: its crash reports stay addresses"
+            exit 1
+          fi
 
       # --- the previous release, for the delta ---------------------------------------------------
       # Velopack builds a delta when the previous full package is in the output folder. The feed it

@@ -6,13 +6,13 @@ const W = 520;
 const H = 66;
 
 describe('the floating bar in a window', () => {
-  it('is 520 wide compact, 560 with the times above, and never wider than the window less 32', () => {
+  it('is 520 wide compact, 560 with the times above, and never wider than the window less 20', () => {
     expect(floatWidth('compact', 1280)).toBe(520);
     expect(floatWidth('regular', 1280)).toBe(560);
-    expect(floatWidth('compact', 480)).toBe(448);
+    expect(floatWidth('compact', 480)).toBe(460);
   });
 
-  it('stands at home in the middle, 16px over the bottom', () => {
+  it('stands at home in the middle, 10px over the bottom', () => {
     expect(place(HOME, WIN, W, H)).toEqual({ left: 380, bottom: HOME_GAP, width: W });
   });
 
@@ -60,7 +60,7 @@ describe('a drag', () => {
   });
 
   it('snaps to the home gap, so a drag back home is home', () => {
-    expect(isHome(fromDrag(383, 21, WIN, W, H).pos)).toBe(true);
+    expect(isHome(fromDrag(383, 15, WIN, W, H).pos)).toBe(true);
   });
 
   it('cannot go under the title bar or off the window', () => {
@@ -91,5 +91,9 @@ describe('storage', () => {
     expect(parsePlace('nope')).toEqual(HOME);
     expect(parsePlace('{"x":"a"}')).toEqual(HOME);
     expect(parsePlace('{"x":2,"gap":400}')).toEqual({ x: 1, gap: 48, y: 1 });
+  });
+
+  it('a bar kept at the old home gap is at home', () => {
+    expect(isHome(parsePlace('{"x":0.5,"gap":16,"y":1}'))).toBe(true);
   });
 });

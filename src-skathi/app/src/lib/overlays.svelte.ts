@@ -92,6 +92,9 @@ class Overlays {
   /// Onboarding is up (onboarding.svelte.ts writes it): the bars stay, as
   /// under a menu, and nothing dims.
   onboarding = $state(false);
+  /// The look's live editor over the film (look-live.svelte.ts): the bars stay, being what is edited, and
+  /// a press on the picture is the picture's.
+  look = $state(false);
 
   /// The two track menus share their whole body (list + delay stepper), which
   /// the chapter menu does not — and every call in there takes 'audio' | 'sub',
@@ -122,7 +125,7 @@ class Overlays {
   overOnboarding = $derived(this.over || this.room);
 
   /// Something is over the video, so the chrome must not fade out from under it.
-  any = $derived(this.onboarding || this.over || (this.room && this.roomCovers));
+  any = $derived(this.onboarding || this.look || this.over || (this.room && this.roomCovers));
 }
 
 export const overlays = new Overlays();
@@ -399,6 +402,10 @@ export function closeTopmost() {
   }
   if (overlays.menu) {
     overlays.menu = null;
+    return;
+  }
+  if (overlays.look) {
+    overlays.look = false;
     return;
   }
   // Under the dialogs and the menus, which open over it.

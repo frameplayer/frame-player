@@ -145,6 +145,14 @@ pub fn primary_button_down() -> bool {
     }
 }
 
+/// Where the pointer is on the virtual screen, physical px; `None` while the desktop is another's (a UAC prompt).
+pub fn pointer_place() -> Option<(i32, i32)> {
+    let mut p = windows::Win32::Foundation::POINT::default();
+    // SAFETY: an out parameter.
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.ok()?;
+    Some((p.x, p.y))
+}
+
 /// Whether the display the window `hwnd` is on can show HDR, and whether Windows has HDR on for it now:
 /// `(supported, enabled)`, `None` when the system does not say (no window yet, a display it cannot match).
 /// Version 1's `hdr_status_impl` as it is: the window's monitor matched to its DisplayConfig path by GDI

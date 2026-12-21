@@ -259,6 +259,34 @@ impl CatalogModule {
         job(id, crate::announce::media(url, sha256));
     }
 
+    /// The player is in use today: the daily activity report, if today was not reported (`activity.rs`).
+    /// The page calls it only while the report is on. Answers the last
+    /// report as it was sent, or null.
+    pub fn activity_seen(&self, id: f64, version: String) {
+        job(id, crate::activity::seen(version));
+    }
+
+    /// Whether the daily report may be made, at the start and at every change; `fresh`: first started by
+    /// a version that counts. Answers nothing.
+    pub fn activity_allow(&self, on: bool, fresh: bool) {
+        crate::activity::allow(on, fresh);
+    }
+
+    /// The last activity report as it was sent, without a request, or null.
+    pub fn activity_last(&self, id: f64) {
+        job(id, crate::activity::last());
+    }
+
+    /// Whether crash reports are written and sent (`crash.rs`, which keeps the switch).
+    pub fn crash_enabled(&self) -> bool {
+        crate::crash::enabled()
+    }
+
+    /// The switch pressed; answers what it is now.
+    pub fn crash_enable(&self, on: bool) -> bool {
+        crate::crash::enable(on)
+    }
+
     /// A problem report or a feature request, sent to the player's own intake (`feedback.rs`):
     /// `body` is the JSON the page built from what the viewer read and pressed Send on. Here for
     /// the same reason as the rest: a request to a server, answered by `done` with `{id}`.

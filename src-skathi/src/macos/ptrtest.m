@@ -22,6 +22,8 @@
 
 extern double fp_now_ms(void);
 extern void *fpui_fs_window(void);
+extern int fpui_mini_drag_event(void *event);
+extern void *fpui_morph_window(void);
 extern void fpui_edges_probe(void *win, double x, double y);
 
 static NSCursor *g_seen;       // what the view registered in the read in progress
@@ -65,7 +67,9 @@ static NSString *fp_ptr_read_in(NSWindow *window) {
 }
 
 static NSString *fp_ptr_read(void) {
-    return fp_ptr_read_in((__bridge NSWindow *)fpui_fs_window());
+    NSWindow *main = (__bridge NSWindow *)fpui_fs_window();
+    // The mini player's panel has the page's view while there is one.
+    return fp_ptr_read_in(main && fp_ptr_view(main.contentView) ? main : (__bridge NSWindow *)fpui_morph_window());
 }
 
 // Which window: the player's, or another of ours (a menu's panel) by its class and number.
@@ -268,6 +272,26 @@ static void fp_wheel_feed(NSView *view, double x, double y, int pattern, NSStrin
     }
 }
 
+// A mouse's wheel at a point of the view: six notches 50 ms apart, each a line event with no phase, as a wheel
+// that clicks sends them (`hasPreciseScrollingDeltas` NO), given to the view's own `scrollWheel:`. These are
+// the events Skathi glides; a trackpad's (above) it moves at once. `dir` -1 goes down the page, 1 up.
+static void fp_notch_feed(NSView *view, double x, double y, int dir, NSString *label) {
+    double cgH = NSScreen.screens.firstObject.frame.size.height;
+    CGPoint at = CGPointMake(x, cgH - (view.bounds.size.height - y));
+    fprintf(stderr, "[wheel] notches t=%.1f %s dir %d at %.1f,%.1f\n", fp_now_ms(), label.UTF8String, dir, x, y);
+    for (int i = 0; i < 6; i++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(i * 50 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+          CGEventRef e = CGEventCreateScrollWheelEvent2(NULL, kCGScrollEventUnitLine, 1, dir, 0, 0);
+          CGEventSetLocation(e, at);
+          NSEvent *ev = [NSEvent eventWithCGEvent:e];
+          CFRelease(e);
+          if (i == 0) fprintf(stderr, "[wheel] notch precise %d dy %.2f\n", ev.hasPreciseScrollingDeltas, ev.scrollingDeltaY);
+          fpui_scroll_note(ev);
+          [view scrollWheel:ev];
+        });
+    }
+}
+
 // The window a posted event goes to: the player's (the one with the page), or with `popup:` at the start of
 // the tag the front one of our other visible windows (a menu's level).
 static NSWindow *fp_post_window(BOOL popup) {
@@ -364,7 +388,8 @@ static void fp_rects_dump(void) {
 
 // kind: 0 move, 1 left down, 2 left up, 3 a move with the button held, 4 the pointer leaves the window,
 // 6 left up as AppKit sends it after a drag (a click count of 0; Skathi takes it as a release since 06671c4e);
-// 7 to 13: a trackpad's sideways swipe there (`fp_wheel_feed`, pattern 0 to 6); 14 right down, 15 right up.
+// 7 to 13: a trackpad's sideways swipe there (`fp_wheel_feed`, pattern 0 to 6); 14 right down, 15 right up;
+// 22, 23: a mouse's wheel there, six notches down or up (`fp_notch_feed`).
 // x, y: points from the content's top left. `tag` is printed with the result.
 void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
     if (!fpui_ptr_on()) return;
@@ -378,6 +403,14 @@ void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
         return;
     }
     NSString *label = [NSString stringWithUTF8String:tag ?: ""];
+    if (kind == 22 || kind == 23) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          NSWindow *window = (__bridge NSWindow *)fpui_fs_window();
+          NSView *view = window ? fp_ptr_view(window.contentView) : nil;
+          if (view) fp_notch_feed(view, x, y, kind == 22 ? -1 : 1, label);
+        });
+        return;
+    }
     if (kind == 21) {
         dispatch_async(dispatch_get_main_queue(), ^{ fpui_edges_probe((__bridge void *)fp_post_window(NO), x, y); });
         return;
@@ -430,6 +463,8 @@ void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
           [view mouseUp:ev];
       } else {
           NSEvent *ev = [NSEvent mouseEventWithType:types[kind] location:at modifierFlags:0 timestamp:t windowNumber:window.windowNumber context:nil eventNumber:++number clickCount:1 pressure:kind == 1 || kind == 3 ? 1 : 0];
+          // The feed goes past the application's monitors: the mini player's own drag is asked here (mini_drag.m).
+          if (fpui_mini_drag_event((__bridge void *)ev)) return;
           if (kind == 0) [view mouseMoved:ev];
           else if (kind == 1) [view mouseDown:ev];
           else if (kind == 2) [view mouseUp:ev];

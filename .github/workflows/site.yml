@@ -11,9 +11,9 @@ on:
     # entries too: the site renders them and serves their signed index. And the plugin kit's documentation,
     # which the site renders at /plugins/docs from the files themselves. And the
     # Skathi shader notice, which the generated sun shaders carry.
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/shared/crash-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/shared/crash-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   workflow_dispatch:
 
 concurrency:
@@ -148,6 +148,64 @@ jobs:
           workingDirectory: site
           packageManager: bun
           command: deploy -c feedback/wrangler.jsonc
+
+      # The bot that tells the owner of a report (feedback/notice.ts). Without them nobody is told, and
+      # the reports are kept all the same: a failure here does not hold the site back.
+      - name: The feedback worker's Telegram bot
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::warning::no TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID: nobody is told of a report"
+            # Written over what the worker holds, or it would go on telling the chat it had before.
+            export TELEGRAM_BOT_TOKEN=off TELEGRAM_CHAT_ID=off
+          fi
+          # Both in one change: a new bot is never left with the old chat.
+          jq -n '{TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: env.TELEGRAM_CHAT_ID}' |
+            bun run wrangler secret bulk -c feedback/wrangler.jsonc
+
+      # And the v2 player's daily activity report (activity/), in the same order.
+      - name: Migrate the activity database
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          packageManager: bun
+          command: d1 migrations apply frame-player-activity --remote -c activity/wrangler.jsonc
+
+      - name: Deploy the activity worker
+        if: github.event_name != 'pull_request'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: site
+          packageManager: bun
+          command: deploy -c activity/wrangler.jsonc
+
+      # Where that worker hands a crash report on to (activity/crash.ts): Sentry's write key, which
+      # is in no player. Without it the worker takes no crash and the players keep theirs, so the
+      # site is not held back by it.
+      - name: The activity worker's Sentry address
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          if [ -z "$SENTRY_DSN" ]; then
+            echo "::warning::no SENTRY_DSN: crash reports are not taken"
+            exit 0
+          fi
+          printf '%s' "$SENTRY_DSN" | bun run wrangler secret put SENTRY_DSN -c activity/wrangler.jsonc
 
       - name: Deploy
         if: github.event_name != 'pull_request'

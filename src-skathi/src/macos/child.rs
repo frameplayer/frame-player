@@ -155,6 +155,23 @@ pub fn stretch() {
     }
 }
 
+extern "C" {
+    fn fpui_way_blur(layer: *mut c_void, into: std::ffi::c_int);
+    fn fpui_way_blur_end();
+}
+
+/// The held picture blurred as the tab blurs it, for the way there (`into`) or back (way_blur.m). Main thread.
+pub fn way_blur(into: bool) {
+    if let Some(c) = CHILD.get() {
+        unsafe { fpui_way_blur(objc2::rc::Retained::as_ptr(&c.layer) as *mut c_void, i32::from(into)) };
+    }
+}
+
+/// No blur on the picture. Main thread.
+pub fn way_blur_end() {
+    unsafe { fpui_way_blur_end() };
+}
+
 /// The page covers the picture (`set_covered`): a television plays it, and the frame here is the one the cast
 /// started from, paused.
 static COVERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -703,6 +720,8 @@ unsafe fn show_page(c: &Child) {
         return;
     }
     set_page_hidden(sup, v, false);
+    // The tab draws its own from here.
+    way_blur_end();
     if REFIT.load(Ordering::Relaxed) {
         let black = CGColor::new_generic_gray(0.0, 1.0);
         let _: () = msg_send![&*c.layer, setBackgroundColor: &*black as *const CGColor];

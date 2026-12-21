@@ -28,6 +28,8 @@ declare module 'native:mpv' {
   export function doubleClickTime(): number;
   /** backdrop.rs: how much of the picture's bottom the glass is given, CSS px, for a floating bar dragged up the window; 0 its own strip. Absent from older hosts. */
   export const glassStrip: undefined | ((css: number) => void);
+  /** macOS (corners.m): the radius of the window's corners, points; 0 for square ones. Absent on Windows, whose corners are the system's. */
+  export const windowCorners: undefined | ((radius: number) => void);
   /** The system's accent colour, `#rrggbb`; null when the system does not say. From the first call on, `accent` reports its changes. */
   export function systemAccent(): string | null;
   /**
@@ -377,6 +379,15 @@ declare module 'native:catalog' {
   export function announceCached(job: Job, version: string): void;
   /** The announcement feed read from the host, verified and kept: the same answer. */
   export function announceFetch(job: Job, version: string): void;
+  /** The daily activity report, if today has none yet (activity.rs): the last report as it was sent, or null. */
+  export function activitySeen(job: Job, version: string): void;
+  /** Whether the daily report may be made (activity.rs), at the start and at every change; sets a flag, answers nothing. */
+  export function activityAllow(on: boolean, fresh: boolean): void;
+  /** The last activity report as it was sent, or null. No request. */
+  export function activityLast(job: Job): void;
+  /** Whether crash reports are written and sent (crash.rs, which keeps the switch), and the switch: answers what it is now. */
+  export function crashEnabled(): boolean;
+  export function crashEnable(on: boolean): boolean;
   /** An announcement's image, poster or subtitle file, allowed hosts only, checked against `sha256`: base64 of the bytes. */
   export function announceMedia(job: Job, url: string, sha256: string): void;
 

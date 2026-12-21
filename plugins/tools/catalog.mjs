@@ -578,6 +578,11 @@ export function commentFor({ entry, was, problems, notes }) {
     if (change.added.hosts.length || change.added.mediaHosts.some((h) => !was.hosts.includes(h)) || change.added.permissions.length || change.userHosts) lines.push('- ⚠️ It asks for more than the listed version: read the whole difference.');
     if (was.repository === entry.repository && typeof was.tag === 'string' && typeof entry.tag === 'string') lines.push(`- The source between the two: ${entry.repository}/compare/${encodeURIComponent(was.tag)}...${encodeURIComponent(entry.tag)}`);
   }
+  if (entry.contents && typeof entry.contents === 'object') {
+    // Last: a long comment is cut at its end, and what the plugin may do matters more.
+    lines.push('', '**What the source is, in other languages (for its page):**', '');
+    for (const [lang, words] of Object.entries(entry.contents)) lines.push(`- ${code(lang)}: ${code(words)}`);
+  }
   return lines.join('\n');
 }
 

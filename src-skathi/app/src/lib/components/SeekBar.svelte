@@ -42,6 +42,8 @@
     hasThumbs: boolean;
     thumbAspect: string;
     mini: boolean;
+    /// The film's title between the two times, when the viewer has it here; empty otherwise.
+    title?: string;
   }
 
   let {
@@ -52,6 +54,7 @@
     hasThumbs,
     thumbAspect,
     mini,
+    title = '',
   }: Props = $props();
 
   const hasFile = $derived(player.hasFile);
@@ -593,6 +596,14 @@
       <div class="seekknob" style="left: {played * 100}%"></div>
     </div>
   </div>
+  {#if title && !mini}
+    <!-- Clear of both readouts and centred on the bar, not between them: they differ in width. It goes
+         while a preview that comes down into this row is up. -->
+    <span
+      class="bartitle"
+      class:aside={previewOpen && (place === 'overlap' || place === 'near')}
+      style:--time-w="{timeWidth + 0.67}em">{title}</span>
+  {/if}
   <!-- A click switches between the length and what is left of it (in real
        time at the current speed). A button for the click, dressed as the
        readout it is. -->
@@ -615,6 +626,7 @@
   /* Timecodes above the bar (current on the left, duration on the right), the
      bar full-width below: the DOM is unchanged, flex order does the arranging. */
   .seekrow {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -629,6 +641,27 @@
   .seekrow .time:last-child {
     order: 2;
     text-align: right;
+  }
+
+  .bartitle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    padding: 0 calc(var(--time-w, 4em) + 16px);
+    color: #fff;
+    font-size: 14px;
+    line-height: 17px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+
+  .bartitle.aside {
+    opacity: 0;
   }
 
   .seekwrap {

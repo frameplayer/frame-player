@@ -1,58 +1,53 @@
 <script lang="ts">
-  /// The six linked choices of the look (the theme, the control bar's style,
-  /// its width, where the seek preview sits, where the transport stands, and
-  /// the bar's density as a switch) and the accent, which follows nothing.
-  /// Onboarding's panel has the width and the density as one row of three,
-  /// "Regular / Compact / Floating" (the owner, 2026-12-12: the panel has no
-  /// room for another row, and a floating bar is a compact one); the settings
-  /// keep them apart. One
-  /// implementation with two hosts: the Appearance tab of the settings, where
-  /// each is a settings row under one picture of them all (`LookPicture`), and
-  /// onboarding's panel (`tight`), where the player behind it is the picture,
-  /// and the theme has cards. Each card of the settings had a picture too, the
-  /// same star thirteen times, brighter than the mark of what is chosen (the
-  /// owner, 2026-12-19).
+  /// The linked choices of the look (appearance.ts) and what goes with them, in three forms:
+  /// - `settings`: the Appearance tab, each a settings row under one picture of them all (`LookPicture`);
+  /// - `short`: onboarding's step, the four that change the most: the theme, the bar's width, its
+  ///   density, the accent. The player behind the panel is the picture, and the theme has cards;
+  /// - `live`: all of them in the same panel over the player (the look's live editor, look-live.svelte.ts).
   ///
-  /// A choice that nobody picked follows the ones above it (`appearance.ts`)
-  /// and says so with an "auto" mark; one that was picked carries a way back.
-  /// A value the bar in force cannot show is there and disabled, so the row
-  /// does not change its shape as the theme changes.
+  /// A choice that nobody picked follows (`appearance.ts`) and says so with an "auto" mark; one that was
+  /// picked carries a way back. Every value can be pressed: what stands in its way steps aside, and the
+  /// row says what it will come back to (the owner, 2026-12-21; such a value was disabled until then).
+  import Glyph from '$lib/components/start/Glyph.svelte';
   import {
     BAR_STYLES,
+    DENSITIES,
     PREVIEW_PLACES,
     THEMES,
+    TITLES,
     TRANSPORTS,
     WIDTHS,
-    available,
+    offered,
     type Appearance,
     type AppearanceKey,
   } from '$lib/appearance';
-  import {
-    appearance,
-    appearanceFollowed,
-    appearanceFollows,
-    resetAppearance,
-    setAppearance,
-  } from '$lib/appearance.svelte';
+  import { appearance, appearanceFollows, resetAppearance, setAppearance, undoMoved } from '$lib/appearance.svelte';
   import { accent } from '$lib/accent.svelte';
+  import { BAR_ICON_STYLES } from '$lib/bar-icons';
+  import { barIcons, setBarIcons } from '$lib/bar-icons.svelte';
   import AccentPicker from '$lib/components/AccentPicker.svelte';
+  import Rounding from '$lib/components/Rounding.svelte';
   import LookPicture from '$lib/components/settings/LookPicture.svelte';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { DEMO_FRAME } from '$lib/demo-frame';
-  import { t } from '$lib/i18n.svelte';
-  import { PREVIEW_TEXTS, seekbarLook, setPreviewText } from '$lib/seekbar.svelte';
+  import { glassRim, setGlassRimTint } from '$lib/glass-rim.svelte';
+  import { joinList, t } from '$lib/i18n.svelte';
+  import { IS_MAC } from '$lib/platform';
+  import { PREVIEW_TEXTS, SEEKBAR_THICKNESS, seekbarLook, setPreviewText, setSeekbarThickness, timeReadout, toggleRemaining } from '$lib/seekbar.svelte';
+  import { WINDOW_BUTTONS } from '$lib/window-look';
+  import { setWindowButtons, windowLook } from '$lib/window-look.svelte';
 
   interface Props {
-    /// Onboarding's panel, which shows every choice at once.
-    tight?: boolean;
+    form?: 'settings' | 'short' | 'live';
     /// A choice was touched (picked or reset): the host may show what it is about.
     onTouch?: (key: AppearanceKey) => void;
   }
 
-  let { tight = false, onTouch }: Props = $props();
+  let { form = 'settings', onTouch }: Props = $props();
 
   const look = $derived(appearance.look);
+  const isles = $derived(look.bar !== 'minimal');
 
   function choose<K extends AppearanceKey>(key: K, value: Appearance[K]) {
     setAppearance(key, value);
@@ -64,44 +59,65 @@
     onTouch?.(key);
   }
 
-  /// The panel offers the two places most bars have; the edge is there while it is the one in force,
-  /// and in the settings always.
-  const places = $derived(PREVIEW_PLACES.filter((v) => !tight || v !== 'overlap' || look.preview === v));
+  const LABEL = {
+    theme: 'look.theme',
+    bar: 'look.bar',
+    width: 'look.width',
+    preview: 'look.preview',
+    transport: 'look.transport',
+    density: 'look.compact',
+    title: 'look.title',
+  } as const satisfies Record<AppearanceKey, string>;
 
-  /// Onboarding's one row for the width and the density.
-  const SIZES = ['regular', 'compact', 'floating'] as const;
-  type Size = (typeof SIZES)[number];
-  const size = $derived<Size>(look.width === 'floating' ? 'floating' : look.density);
-
-  /// A size as the two choices it is, each a pick only where following would not give it, so that a
-  /// viewer who goes back to the defaults follows again.
-  function chooseSize(v: Size) {
-    const width = v === 'floating' ? 'floating' : 'full';
-    if (appearanceFollowed('width') === width) resetAppearance('width');
-    else setAppearance('width', width);
-    if (v === 'floating' || appearanceFollowed('density') === v) resetAppearance('density');
-    else setAppearance('density', v);
-    onTouch?.(v === 'floating' ? 'width' : 'density');
+  function valueName(key: AppearanceKey, v: string): string {
+    if (key === 'theme' || key === 'bar') return t(`look.style_${v as Appearance['theme']}`);
+    if (key === 'width') return t(`look.width_${v as Appearance['width']}`);
+    if (key === 'preview') return t(`set.preview_place_${v as Appearance['preview']}`);
+    if (key === 'transport') return t(`look.transport_${v as Appearance['transport']}`);
+    if (key === 'density') return t(v === 'compact' ? 'look.compact_on' : 'look.compact_off');
+    return t(`look.title_${v as Appearance['title']}`);
   }
 
-  function can<K extends AppearanceKey>(key: K, value: Appearance[K]): boolean {
-    if (!available(key, value, look.bar, appearance.caps)) return false;
-    // The frame on the bar's edge needs a bar with room for two lines: picked on a compact one it
-    // would change nothing (`resolve`).
-    return value !== 'overlap' || look.density !== 'compact';
-  }
+  /// What the last pick did to the others, in a sentence or two.
+  const moved = $derived.by(() => {
+    const m = appearance.moved;
+    if (!m) return '';
+    const names = (keys: readonly AppearanceKey[]) => joinList(keys.map((k) => t('look.moved_item', { name: t(LABEL[k]), value: valueName(k, appearance.picks[k] ?? look[k]) })));
+    const out: string[] = [];
+    for (const why of new Set(m.aside.map((a) => a.why))) if (why) out.push(t(`look.clash_${why}`));
+    if (m.aside.length) out.push(t('look.moved_aside', { list: names(m.aside.map((a) => a.key)) }));
+    if (m.back.length) out.push(t('look.moved_back', { list: names(m.back) }));
+    return out.join(' ');
+  });
 </script>
 
-{#snippet head(key: AppearanceKey, label: string)}
+{#snippet note(key: AppearanceKey)}
+  {#if moved && appearance.moved?.by === key}
+    <div class="look-note" role="status">
+      <span>{moved}</span>
+      <button class="look-reset" onclick={undoMoved}>{t('look.undo')}</button>
+    </div>
+  {/if}
+{/snippet}
+
+<!-- Whether a choice follows, waits or is the viewer's own, beside its name. -->
+{#snippet follow(key: AppearanceKey)}
+  {#if appearanceFollows(key)}
+    <span class="look-auto">{t('look.auto')}</span>
+  {:else if key in appearance.waiting}
+    <span class="look-auto">{t('look.waits', { value: valueName(key, appearance.picks[key]!) })}</span>
+    <!-- A cross and not the words: with them the row is wider than the live panel. -->
+    <button class="look-drop" aria-label={t('look.reset')} data-tip={t('look.reset')} onclick={() => reset(key)}><Glyph name="cross" size={10} /></button>
+  {:else}
+    <button class="look-reset" onclick={() => reset(key)}>{t('look.reset')}</button>
+  {/if}
+{/snippet}
+
+{#snippet head(key: AppearanceKey)}
   <div class="look-head">
-    <span class="look-label">{label}</span>
-    {#if key === 'theme'}
-      <!-- Nothing stands above the theme for it to follow. -->
-    {:else if appearanceFollows(key)}
-      <span class="look-auto">{t('look.auto')}</span>
-    {:else}
-      <button class="look-reset" onclick={() => reset(key)}>{t('look.reset')}</button>
-    {/if}
+    <span class="look-label">{t(key === 'bar' ? 'look.bar_style' : LABEL[key])}</span>
+    <!-- Nothing stands above the theme for it to follow. -->
+    {#if key !== 'theme'}{@render follow(key)}{/if}
   </div>
 {/snippet}
 
@@ -121,124 +137,162 @@
   </span>
 {/snippet}
 
-<!-- Onboarding's form of a row: the player is the picture. -->
-{#snippet segments<K extends AppearanceKey>(key: K, label: string, values: readonly Appearance[K][], name: (v: Appearance[K]) => string)}
-  <div class="look-row" role="group" aria-label={label}>
-    {@render head(key, label)}
-    <div class="segmented">
-      {#each values as v (v)}
-        <button class="segopt" class:sel={look[key] === v} aria-pressed={look[key] === v} disabled={!can(key, v)} onclick={() => choose(key, v)}>{name(v)}</button>
-      {/each}
-    </div>
-  </div>
-{/snippet}
-
-<!-- The settings' form: whether a choice follows, beside its name, and its values at the right. -->
-{#snippet follow(key: AppearanceKey)}
-  {#if appearanceFollows(key)}
-    <span class="look-auto">{t('look.auto')}</span>
-  {:else}
-    <button class="look-reset" onclick={() => reset(key)}>{t('look.reset')}</button>
-  {/if}
-{/snippet}
-
-{#snippet pills<K extends AppearanceKey>(key: K, label: string, values: readonly Appearance[K][], name: (v: Appearance[K]) => string)}
-  <div class="segmented" role="group" aria-label={label}>
+{#snippet pills<K extends AppearanceKey>(key: K, values: readonly Appearance[K][])}
+  <div class="segmented" role="group" aria-label={t(LABEL[key])}>
     {#each values as v (v)}
-      <button class="segopt" class:sel={look[key] === v} aria-pressed={look[key] === v} disabled={!can(key, v)} onclick={() => choose(key, v)}>{name(v)}</button>
+      <button class="segopt" class:sel={look[key] === v} aria-pressed={look[key] === v} disabled={!offered(key, v, appearance.caps)} onclick={() => choose(key, v)}>{valueName(key, v)}</button>
     {/each}
   </div>
 {/snippet}
 
-{#if tight}
+<!-- The panel's form of a row: the player is the picture. -->
+{#snippet row<K extends AppearanceKey>(key: K, values: readonly Appearance[K][])}
+  <div class="look-row">
+    {@render head(key)}
+    {@render pills(key, values)}
+    {@render note(key)}
+  </div>
+{/snippet}
+
+<!-- A choice that is linked to nothing: the same pills. -->
+{#snippet plain<V extends string | number | boolean>(label: string, values: readonly V[], now: V, name: (v: V) => string, set: (v: V) => void)}
+  <div class="segmented" role="group" aria-label={label}>
+    {#each values as v (v)}
+      <button class="segopt" class:sel={now === v} aria-pressed={now === v} onclick={() => set(v)}>{name(v)}</button>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet plainRow<V extends string | number | boolean>(label: string, values: readonly V[], now: V, name: (v: V) => string, set: (v: V) => void)}
+  <div class="look-row">
+    <div class="look-head"><span class="look-label">{label}</span></div>
+    {@render plain(label, values, now, name, set)}
+  </div>
+{/snippet}
+
+{#snippet themeCards()}
+  <div class="look-row" role="group" aria-label={t('look.theme')}>
+    {@render head('theme')}
+    <div class="look-cards">
+      {#each THEMES as v (v)}
+        <button class="look-card" class:sel={look.theme === v} aria-pressed={look.theme === v} disabled={!offered('theme', v, appearance.caps)} onclick={() => choose('theme', v)}>
+          {@render themePic(v)}
+          <span class="look-name">{valueName('theme', v)}</span>
+        </button>
+      {/each}
+    </div>
+    {@render note('theme')}
+  </div>
+{/snippet}
+
+{#snippet accentRow()}
+  <div class="look-row">
+    <div class="look-head">
+      <span class="look-label named" id="look-accent">{t('look.accent')}</span>
+      <span class="look-auto">{t(`accent.${accent.pick.choice}`)}</span>
+    </div>
+    <AccentPicker tight labelledby="look-accent" />
+  </div>
+{/snippet}
+
+{#if form === 'short'}
   <div class="look">
-    <div class="look-row" role="group" aria-label={t('look.theme')}>
-      {@render head('theme', t('look.theme'))}
-      <div class="look-cards">
-        {#each THEMES as v (v)}
-          <button class="look-card" class:sel={look.theme === v} aria-pressed={look.theme === v} disabled={!can('theme', v)} onclick={() => choose('theme', v)}>
-            {@render themePic(v)}
-            <span class="look-name">{t(`look.style_${v}`)}</span>
-          </button>
-        {/each}
+    {@render themeCards()}
+    {@render row('width', WIDTHS)}
+    {@render row('density', DENSITIES)}
+    {@render accentRow()}
+  </div>
+{:else if form === 'live'}
+  <div class="look">
+    {@render themeCards()}
+    {@render accentRow()}
+    {#if isles}
+      <div class="look-row">
+        <div class="look-head"><span class="look-label">{t('look.rounding')}</span></div>
+        <Rounding wide />
       </div>
-    </div>
-
-    {@render segments('bar', t('look.bar'), BAR_STYLES, (v) => t(`look.style_${v}`))}
-    {@render segments('preview', t('look.preview'), places, (v) => t(`set.preview_place_${v}`))}
-    {@render segments('transport', t('look.transport'), TRANSPORTS, (v) => t(`look.transport_${v}`))}
-
-    <!-- The width and the density in one row, on one line, as tall as the switch it replaced: the panel
-         is as tall as its tallest step, and this one is it. -->
-    <div class="look-size" role="group" aria-labelledby="look-size">
-      <span class="look-label" id="look-size">{t('look.size')}</span>
-      <div class="segmented">
-        {#each SIZES as v (v)}
-          <button
-            class="segopt"
-            class:sel={size === v}
-            aria-pressed={size === v}
-            disabled={v === 'floating' && !can('width', 'floating')}
-            onclick={() => chooseSize(v)}
-          >{t(`look.size_${v}`)}</button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="look-row">
-      <div class="look-head">
-        <span class="look-label named" id="look-accent">{t('look.accent')}</span>
-        <span class="look-auto">{t(`accent.${accent.pick.choice}`)}</span>
-      </div>
-      <AccentPicker tight labelledby="look-accent" />
-    </div>
+    {/if}
+    <div class="look-part">{t('look.bar')}</div>
+    {@render row('bar', BAR_STYLES)}
+    {@render row('width', WIDTHS)}
+    {@render row('density', DENSITIES)}
+    {@render row('transport', TRANSPORTS)}
+    {@render row('title', TITLES)}
+    {#if !IS_MAC && isles}
+      {@render plainRow(t('look.winbuttons'), WINDOW_BUTTONS, windowLook.buttons, (v) => t(`look.winbuttons_${v}`), setWindowButtons)}
+    {/if}
+    {@render plainRow(t('set.bar_icons'), BAR_ICON_STYLES, barIcons.style, (v) => t(`set.bar_icons_${v}`), setBarIcons)}
+    {#if look.bar === 'glass'}
+      {@render plainRow(t('set.glass_rim'), [false, true], glassRim.tinted, (v) => t(v ? 'look.on' : 'look.off'), setGlassRimTint)}
+    {/if}
+    <div class="look-part">{t('sec.look_seekbar')}</div>
+    {@render plainRow(t('set.seekbar_thickness'), SEEKBAR_THICKNESS, seekbarLook.thickness, (v) => t(`set.seekbar_${v}`), setSeekbarThickness)}
+    {@render plainRow(t('set.time_left'), [false, true], timeReadout.remaining, (v) => t(v ? 'look.on' : 'look.off'), (v) => {
+      if (v !== timeReadout.remaining) toggleRemaining();
+    })}
+    {@render row('preview', PREVIEW_PLACES)}
+    {@render plainRow(t('look.preview_text'), PREVIEW_TEXTS, seekbarLook.previewText, (v) => t(`look.preview_text_${v}`), setPreviewText)}
   </div>
 {:else}
   <div class="look-picture"><LookPicture /></div>
-  <!-- The theme, the accent, then the bar whole, then the seek preview. -->
+  <!-- The theme, the accent, the corners, then the bar whole, the top, and the seek preview. -->
   <div>
     <SettingRow id="look.theme">
-      {@render pills('theme', t('look.theme'), THEMES, (v) => t(`look.style_${v}`))}
+      {@render pills('theme', THEMES)}
+      {#snippet more()}{@render note('theme')}{/snippet}
     </SettingRow>
     <SettingRow id="look.accent">
       {#snippet aside()}<span class="look-auto">{t(`accent.${accent.pick.choice}`)}</span>{/snippet}
       <AccentPicker label={t('look.accent')} />
     </SettingRow>
+    <!-- What it rounds is the panel's and the islands'; the classic bar has neither. -->
+    {#if isles}
+      <SettingRow id="look.rounding" hint={t(IS_MAC ? 'look.rounding_hint' : 'look.rounding_hint_win')}>
+        <Rounding />
+      </SettingRow>
+    {/if}
     <SettingRow id="look.bar">
       {#snippet aside()}{@render follow('bar')}{/snippet}
-      {@render pills('bar', t('look.bar'), BAR_STYLES, (v) => t(`look.style_${v}`))}
+      {@render pills('bar', BAR_STYLES)}
+      {#snippet more()}{@render note('bar')}{/snippet}
     </SettingRow>
     <SettingRow id="look.width">
       {#snippet aside()}{@render follow('width')}{/snippet}
-      {@render pills('width', t('look.width'), WIDTHS, (v) => t(`look.width_${v}`))}
+      {@render pills('width', WIDTHS)}
+      {#snippet more()}{@render note('width')}{/snippet}
     </SettingRow>
-    <SettingRow id="look.transport">
-      {#snippet aside()}{@render follow('transport')}{/snippet}
-      {@render pills('transport', t('look.transport'), TRANSPORTS, (v) => t(`look.transport_${v}`))}
-    </SettingRow>
-    <!-- On or off, so a switch; it follows the bar like the rest until it is switched by hand. -->
+    <!-- On or off, so a switch; it follows like the rest until it is switched by hand. -->
     <SwitchRow
       id="look.compact"
       on={look.density === 'compact'}
-      disabled={!can('density', look.density === 'compact' ? 'regular' : 'compact')}
+      disabled={!offered('density', 'compact', appearance.caps)}
       onclick={() => choose('density', look.density === 'compact' ? 'regular' : 'compact')}
     >
       {#snippet aside()}{@render follow('density')}{/snippet}
+      {#snippet more()}{@render note('density')}{/snippet}
     </SwitchRow>
+    <SettingRow id="look.transport">
+      {#snippet aside()}{@render follow('transport')}{/snippet}
+      {@render pills('transport', TRANSPORTS)}
+    </SettingRow>
+    <SettingRow id="look.title">
+      {#snippet aside()}{@render follow('title')}{/snippet}
+      {@render pills('title', TITLES)}
+      {#snippet more()}{@render note('title')}{/snippet}
+    </SettingRow>
+    {#if !IS_MAC && isles}
+      <SettingRow id="look.winbuttons">
+        {@render plain(t('look.winbuttons'), WINDOW_BUTTONS, windowLook.buttons, (v) => t(`look.winbuttons_${v}`), setWindowButtons)}
+      </SettingRow>
+    {/if}
     <SettingRow id="look.preview">
       {#snippet aside()}{@render follow('preview')}{/snippet}
-      {@render pills('preview', t('look.preview'), PREVIEW_PLACES, (v) => t(`set.preview_place_${v}`))}
+      {@render pills('preview', PREVIEW_PLACES)}
+      {#snippet more()}{@render note('preview')}{/snippet}
     </SettingRow>
-    <!-- Not one of the linked choices (it follows nothing, so no "auto"), nor in onboarding, whose
-         panel is tall enough. -->
+    <!-- Not one of the linked choices (it follows nothing, so no "auto"). -->
     <SettingRow id="look.preview_text">
-      <div class="segmented" role="group" aria-label={t('look.preview_text')}>
-        {#each PREVIEW_TEXTS as v (v)}
-          <button class="segopt" class:sel={seekbarLook.previewText === v} aria-pressed={seekbarLook.previewText === v} onclick={() => setPreviewText(v)}>
-            {t(`look.preview_text_${v}`)}
-          </button>
-        {/each}
-      </div>
+      {@render plain(t('look.preview_text'), PREVIEW_TEXTS, seekbarLook.previewText, (v) => t(`look.preview_text_${v}`), setPreviewText)}
     </SettingRow>
   </div>
 {/if}
@@ -294,6 +348,26 @@
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
+  }
+
+  .look-drop {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin: 0 -4px 0 2px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r1);
+    background: transparent;
+    color: var(--fg3);
+    cursor: pointer;
+  }
+
+  .look-drop:hover {
+    background: var(--hover);
+    color: var(--fg);
   }
 
   .look-reset:hover {
@@ -458,31 +532,35 @@
     font-size: 12.5px;
   }
 
-  /* The size's row: the label and its three on one line, 24px high, the switch's height, where they
-     fit (English, Chinese); where they do not (Russian: 246px in 223, measured) the three go under the
-     label, as wide as the rows above, into the room that language's panel has on a Mac anyway (its
-     tallest step is another; on Windows the look step is the tallest, and grows by the line). */
-  .look-size {
+  /* The live editor's groups. */
+  .look-part {
+    margin-top: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    color: var(--fg3);
+    font-size: 12px;
+  }
+
+  /* What a pick moved aside, under the row it was made in. */
+  .look-note {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    column-gap: 10px;
-    min-height: 24px;
-    row-gap: 6px;
+    gap: 12px;
+    margin-top: 6px;
+    padding: 7px 10px;
+    border-radius: var(--r1);
+    background: var(--card);
+    color: var(--fg2);
+    font-size: 12.5px;
+    line-height: 17px;
   }
 
-  /* Growing, so that under the label it is as wide as the rows above it, and beside it reaches the
-     panel's edge as they do. */
-  .look .look-size .segmented {
-    flex: 1 0 auto;
-    padding: 2px;
+  .look-note span {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
-  .look .look-size .segopt {
-    flex: 1 0 auto;
-    min-height: 20px;
-    padding: 1px 7px;
-    line-height: 18px;
+  .look-note .look-reset {
+    flex: none;
   }
-
 </style>

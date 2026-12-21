@@ -1220,10 +1220,11 @@ mod tests {
         );
     }
 
-    /// FramePlayer patch: only the streamed file's order moves; a stream on another file, or one
-    /// that names no file of this torrent, changes nothing here.
+    /// FramePlayer patch: a streamed file comes before the others — an earlier episode left half
+    /// watched is still selected — and only its own order moves. A stream that names no file of
+    /// this torrent changes nothing.
     #[test]
-    fn test_queue_order_moves_only_the_streamed_file() {
+    fn test_queue_order_puts_the_streamed_file_first() {
         let piece_length = 16384u32;
         let lengths = Lengths::new(piece_length as u64 * 12, piece_length).unwrap();
         let bf_len = lengths.piece_bitfield_bytes();
@@ -1240,11 +1241,23 @@ mod tests {
             attrs: Default::default(),
         };
         let file_infos: FileInfos = vec![file("a.mkv", 0..6), file("b.mkv", 6..12)];
-        let chunks = ChunkTracker::new(have.into_dyn(), selected, lengths, &file_infos).unwrap();
-        let mut tracker = PieceTracker::new(chunks);
+        let tracker = || {
+            let (have, selected) = (have.clone().into_dyn(), selected.clone());
+            PieceTracker::new(ChunkTracker::new(have, selected, lengths, &file_infos).unwrap())
+        };
         assert_eq!(
-            acquire_all(&mut tracker, &file_infos, &[], &[(1, 9), (7, 2)]),
-            vec![0, 5, 1, 2, 3, 4, 6, 11, 9, 10, 7, 8]
+            acquire_all(&mut tracker(), &file_infos, &[], &[(1, 9), (7, 2)]),
+            vec![6, 11, 9, 10, 7, 8, 0, 5, 1, 2, 3, 4]
+        );
+        // Both streamed: the files' own order between them.
+        assert_eq!(
+            acquire_all(&mut tracker(), &file_infos, &[], &[(1, 9), (0, 3)]),
+            vec![0, 5, 3, 4, 1, 2, 6, 11, 9, 10, 7, 8]
+        );
+        // Nothing of this torrent streamed: upstream's order.
+        assert_eq!(
+            acquire_all(&mut tracker(), &file_infos, &[], &[(7, 2)]),
+            vec![0, 5, 1, 2, 3, 4, 6, 11, 7, 8, 9, 10]
         );
     }
 

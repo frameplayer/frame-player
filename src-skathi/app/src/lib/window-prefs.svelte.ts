@@ -393,6 +393,9 @@ function backAtShape(back: MiniFrame, dpr: number, area: Rect | null): MiniFrame
 
 async function leaveMini(win: MainWindow) {
   const back = beforeMini;
+  const fromTab = mini.stashed !== null;
+  // A drag of the mini player still held ends here, or it would go on with the full window (mini_drag.m).
+  if (IS_MAC) windowRole('window');
   miniUi.leaving();
   try {
     const [dpr, now, outer] = await Promise.all([win.scaleFactor(), win.innerSize(), win.outerSize()]);
@@ -428,6 +431,8 @@ async function leaveMini(win: MainWindow) {
       // (`windowMorph`); the full layout is laid out out of sight and shown with the frame it is for.
       const morphed = await windowMorph({
         x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 0 : MINI_MORPH_MS, grow: true, started: out,
+        // From the tab the picture grows out of its narrow shape, blurred as on the way back from it.
+        ...(fromTab ? { ease: 'back' as const } : {}),
       }).catch(() => null);
       if (morphed) {
         const end = { x: morphed.x, y: morphed.y, w: morphed.width, h: morphed.height };
@@ -1229,6 +1234,16 @@ export const shapeState = new ShapeState();
 /// aims for the same area as the one it interrupts.
 let fitsInFlight = 0;
 
+/// The fit that moves the window now, until it has landed. Nothing else touches the frame, the minimum or
+/// the hold before then: the platform fits the window to a hold the moment it is told one, from its top-left
+/// corner, and the next step of the way takes it back (a file whose remembered shape was right, its picture
+/// 30 ms into the way; KNOWN-ISSUES 123); and the host ends a way at once when another is asked for.
+let landing: Promise<void> | null = null;
+
+async function fitLanded() {
+  while (landing) await landing;
+}
+
 /// How long the window takes to get from one shape to the next. A window that
 /// jumps reads as a glitch — the eye has nothing to attribute the new frame
 /// to — and one that takes longer than this is in the way of the film that
@@ -1595,6 +1610,10 @@ async function setHeight(win: MainWindow, to: Rect, inner: number) {
  * shape, 240×427, it would stretch a 420×236 corner window on the spot.
  */
 async function holdShape(shape: Size | null, run: Attempt) {
+  if (landing) {
+    await fitLanded();
+    if (run.stale) return;
+  }
   // The tab of one put away is no picture: held again on its way back (`stashRun`).
   if (mini.on && (mini.stashed || stashWay)) return;
   if (mini.on && snapAhead) {
@@ -1683,6 +1702,10 @@ async function fitToShape(
   announce = false,
   instant = false,
 ): Promise<FitOutcome> {
+  if (landing) {
+    await fitLanded();
+    if (run.stale) return 'stale';
+  }
   // Mini is a size the viewer asked for; a new video's aspect must not undo it.
   if (mini.on) return 'away';
   const win = mainWindow;
@@ -1763,6 +1786,9 @@ async function fitToShape(
     // Now, not once it has landed: whatever is waiting for the picture to have
     // its window takes its time from the way there.
     if (announce) hooks.settled?.(calm() ? 0 : MORPH_MS);
+    let landed = () => {};
+    const way = new Promise<void>((done) => (landed = done));
+    landing = way;
     try {
       if (instant) {
         // Hidden: no way to watch, and the page laid out at the new size before it is shown.
@@ -1772,6 +1798,8 @@ async function fitToShape(
     } finally {
       fitsInFlight--;
       if (fitsInFlight === 0) shapeState.gliding = false;
+      if (landing === way) landing = null;
+      landed();
     }
     if (run.stale) return 'stale';
     void captureGeometry();
@@ -1919,6 +1947,9 @@ export async function ungrowWindow(glide = true): Promise<boolean> {
 
 /// The sizes in the window menu: 50 %, 100 %, 200 % of the picture.
 export async function fitWindowToVideo(scale: number) {
+  // Before this takes its turn: a look at the picture that came while it waited would make it the older run,
+  // and the size asked for would be dropped.
+  await fitLanded();
   const shape = currentShape();
   if (!shape) return;
   // A size picked in the mini player is a way out of it: the mode owns the
