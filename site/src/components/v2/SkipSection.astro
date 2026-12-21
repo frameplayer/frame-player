@@ -189,7 +189,7 @@ const PAIRS = [
   @media (max-width: 1000px) { #skip .sk-grid { grid-template-columns: 1fr; } }
 
   /* ── the window ─────────────────────────────────────────────────────── */
-  #skip .sk-shot { position: relative; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), var(--sh-win); user-select: none; -webkit-user-select: none; container-type: inline-size; }
+  #skip .sk-shot { --gpf: 11px; position: relative; border-radius: calc(2 * var(--gpf)); overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), var(--sh-win); user-select: none; -webkit-user-select: none; container-type: inline-size; }
   #skip .sk-ep { position: absolute; inset: 0; }
   #skip .sk-ep img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   #skip .sk-e4 { background: #000; }
@@ -230,7 +230,7 @@ const PAIRS = [
   #skip .sk-shot.is-titled .sk-card { opacity: 1; }
 
   /* Credits drawn over the picture, rolling up slowly. */
-  #skip .sk-roll { position: absolute; inset: 11% 0 38%; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+  #skip .sk-roll { position: absolute; inset: 13% 0 38%; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
   #skip .sk-roll-in { text-align: center; font-family: var(--sans); color: rgba(244, 241, 234, 0.78); font-size: clamp(9px, 1.5cqw, 17px); }
   #skip .sk-roll p { margin: 0; padding-bottom: 1.6em; line-height: 1.3; }
   #skip .sk-roll small { display: block; font-size: 0.72em; font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.65; margin-bottom: 0.35em; }
@@ -244,9 +244,9 @@ const PAIRS = [
      (the window's em is about a 14px app font at this size). The plate is
      the glass theme's: 90 % fill, a 13px corner, a hairline, a soft shade. */
   #skip .sk-row {
-    --em: clamp(6.5px, 1.2cqw, 14px);
+    --em: 10px;
     position: absolute;
-    right: 2.6%;
+    right: calc(10 / 13 * var(--gpf));
     bottom: calc(var(--sk-reach, 26%) + 0.7 * var(--em));
     z-index: 2;
     display: flex;
@@ -335,15 +335,15 @@ const PAIRS = [
      skip row is what the section is about. Its em and the credits follow. */
   @media (min-width: 641px) {
     #skip .sk-shot .gp { font-size: 11px; }
-    #skip .sk-row { --em: 10px; }
     #skip .sk-roll-in { font-size: 14px; }
   }
 
   @media (max-width: 640px) {
     #skip .sk-shot :is(.g-audio, .g-cast, .gp-vol, .gp-speed) { display: none; }
-    #skip .sk-row { --em: 2cqw; }
+    #skip .sk-shot { --gpf: 9px; }
+    #skip .sk-row { --em: 2cqw; --gpf: 2.6cqw; }
     /* The bar and the skip row take half the window here: the credits end above them. */
-    #skip .sk-roll { bottom: 51%; }
+    #skip .sk-roll { top: 17%; bottom: 51%; }
     #skip .sk-link span { font-size: 11px; }
   }
 </style>

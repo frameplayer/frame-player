@@ -89,15 +89,17 @@ html, body { background: #040407; }
   pointer-events: none;
 }
 
-/* Nearly solid: at half, the page's large words and the sun were read through the header's own. */
+/* One island, a capsule as the player's own are (v2.css, `.gp-isle`), and what stands in it round
+   about the same centres. One and not three: between separate islands the page's own words went by.
+   Nearly solid: at half, the page's large words and the sun were read through the header's own. */
 .v2-pill {
   pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 56px;
   height: 52px;
-  padding: 0 7px 0 18px;
-  border-radius: 16px;
+  padding: 0 7px 0 20px;
+  border-radius: 26px;
   background: rgba(14, 15, 20, 0.9);
   backdrop-filter: blur(20px) saturate(1.6);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
@@ -132,8 +134,8 @@ html, body { background: #040407; }
   height: 38px;
   display: inline-flex;
   align-items: center;
-  padding: 0 14px;
-  border-radius: 11px;
+  padding: 0 17px;
+  border-radius: 19px;
   background: var(--btn);
   color: var(--btn-fg);
   font-size: 14px;
@@ -144,7 +146,8 @@ html, body { background: #040407; }
 /* The language switch sits by the button while the pill has room for it; on
    a narrower screen it is the footer's alone, as on the home page. */
 .v2-pill-r { display: flex; align-items: center; gap: 12px; }
-.v2-pill-r .langs { border-color: rgba(255, 255, 255, 0.12); }
+.v2-pill-r .langs { border-color: rgba(255, 255, 255, 0.12); border-radius: 19px; }
+.v2-pill-r .langs a { border-radius: 16px; }
 @media (max-width: 960px) {
   .v2-pill-r .langs { display: none; }
 }
@@ -158,10 +161,15 @@ html, body { background: #040407; }
   .v2-pill { gap: 14px; }
 }
 @media (max-width: 360px) {
-  .v2-pill { gap: 10px; padding-left: 12px; }
+  .v2-pill { gap: 10px; padding-left: 14px; }
   .v2-brand:not(.big) { gap: 6px; font-size: 14px; }
-  .v2-pill-cta { padding: 0 11px; font-size: 13px; }
+  .v2-pill-cta { padding: 0 12px; font-size: 13px; }
 }
+
+/* What the page asks for is a capsule too: half the large button's 50 px, so a label on two lines is
+   still a rounded box. The small tools of the documentation keep the common corner. */
+.v2-night .btn:not(.btn-sm) { border-radius: 25px; }
+.v2-night .btn-lg:not(.v2-send) { padding-inline: 26px; }
 
 /* ── footer: a sunrise ──────────────────────────────────────────────────── */
 

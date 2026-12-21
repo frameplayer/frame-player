@@ -8,8 +8,8 @@
   mock's scale.
     - Dragged by the background, from 4 px; a press on a button, the seekbar
       or the volume is theirs and does not drag.
-    - Held 12 px inside the window and under the title bar.
-    - Taken to the middle line and to the home gap (16 px over the bottom)
+    - Held 10 px inside the window and under the title bar.
+    - Taken to the middle line and to the home gap (10 px over the bottom)
       within 8 px; a guide shows which, standing in for the app's tick.
     - Kept as shares of the free travel, not of the window, so a bar put
       against an edge stays there when the window changes size; near the
@@ -26,8 +26,8 @@
   written, so the lens is laid over the bar's new box in the same frame.
 */
 
-const MARGIN = 12
-const HOME_GAP = 16
+const MARGIN = 10
+const HOME_GAP = 10
 const DOCK = 48
 const SNAP = 8
 /* A drag starts this many CSS px from the press, in the visitor's own pixels. */
@@ -87,8 +87,8 @@ export function initFloat() {
   /* The window and the bar in the app's px, and how many CSS px one of them is. */
   let u = 1
   let win: Win = { w: 1280, h: 720, top: 0 }
-  let bw = 520
-  let bh = 72
+  let bw = 560
+  let bh = 92
   const measure = () => {
     u = (parseFloat(getComputedStyle(osc).fontSize) || 13) / 13
     win = { w: gp.clientWidth / u, h: gp.clientHeight / u, top: top.offsetHeight / u }
