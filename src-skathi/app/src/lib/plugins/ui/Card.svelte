@@ -81,6 +81,8 @@
       // Escape gives the keyboard back to the card: to the button that had it, or to the card's own.
       opener: (keyboard && focused && box.contains(focused) ? focused : opens) ?? undefined,
       keyboard,
+      // A card in the settings' window has its menu there, not in the player's.
+      root: box.closest<HTMLElement>('.sk-window-root') ?? undefined,
     };
     if (!menu) menu = next;
     else {

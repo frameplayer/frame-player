@@ -30,6 +30,9 @@
     opener?: HTMLElement;
     /// Opened by a key: the first row has it.
     keyboard: boolean;
+    /// Where it is lifted to (`lifted`): the root of the window its card stands in. A window of its own (the settings',
+    /// `.sk-window-root`) paints only what is under its root, in its own size; the player's is the document's body.
+    root?: HTMLElement;
   }
 </script>
 
@@ -42,7 +45,7 @@
   /// box is placed against the sheet and cut by the box that scrolls it (as `Choose`'s list).
   import { onMount, tick } from 'svelte';
   import { blockContextMenu, keepFocusInView } from '$lib/dom';
-  import { pointAxis, shiftAxis } from '$lib/floating';
+  import { pointAxis, shiftAxis, windowSize } from '$lib/floating';
   import { givesBack, menuKey } from '$lib/menu-keys';
   import Glyph from './Glyph.svelte';
 
@@ -57,6 +60,14 @@
 
   const rowsOf = () => [...(el?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
 
+  /// The size of the window it stands in: a window of its own says its size on its root (`--win-w`, `--win-h`,
+  /// `SettingsHost`), where `window` still has the player's.
+  function viewport(): { width: number; height: number } {
+    const style = menu.root ? getComputedStyle(menu.root) : null;
+    const own = style ? { width: style.getPropertyValue('--win-w'), height: style.getPropertyValue('--win-h') } : null;
+    return windowSize(own, { width: window.innerWidth, height: window.innerHeight });
+  }
+
   $effect(() => {
     const { point, anchor, keyboard } = menu;
     void tick().then(() => {
@@ -64,11 +75,12 @@
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       const a = anchor?.getBoundingClientRect();
+      const view = viewport();
       const x = a ? a.right - w : (point?.x ?? 0);
-      let v = pointAxis(a ? a.bottom + 4 : (point?.y ?? 0), h, window.innerHeight);
+      let v = pointAxis(a ? a.bottom + 4 : (point?.y ?? 0), h, view.height);
       // Over its button, not on it.
-      if (a && v.pos < a.bottom) v = pointAxis(a.top - 4, h, window.innerHeight);
-      place = { x: shiftAxis(x, w, window.innerWidth), y: v.pos, max: v.room };
+      if (a && v.pos < a.bottom) v = pointAxis(a.top - 4, h, view.height);
+      place = { x: shiftAxis(x, w, view.width), y: v.pos, max: v.room };
       if (keyboard) rowsOf()[0]?.focus();
       else el.focus({ preventScroll: true });
     });
@@ -115,9 +127,9 @@
   /// row is the row's.
   const hold = (e: Event) => e.stopPropagation();
 
-  /// Moves the menu to the document's root while it stands (`lifted`).
+  /// Moves the menu to the root of its card's window while it stands (`lifted`): a window of its own, or the document's.
   function toRoot(node: HTMLElement) {
-    (node.ownerDocument.body ?? node.ownerDocument.documentElement).append(node);
+    (menu.root ?? node.ownerDocument.body ?? node.ownerDocument.documentElement).append(node);
     return () => node.remove();
   }
 </script>
