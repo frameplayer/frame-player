@@ -22,7 +22,13 @@
 <div class="audio-screen" aria-hidden="true">
   <AudioGround />
   <div class="audio-body">
-    <div class="audio-cover" class:empty={!audioScreen.cover}>
+    <div
+      class="audio-cover"
+      class:empty={!audioScreen.cover}
+      class:edged={audioScreen.coverEdge}
+      style:background-color={audioScreen.coverEdge?.color}
+      style:--line={audioScreen.coverEdge?.line}
+    >
       {#if audioScreen.cover}
         <img src={audioScreen.cover} alt="" draggable="false" />
       {:else}
@@ -71,7 +77,8 @@
 
   .audio-cover {
     flex: none;
-    width: min(56cqh, 36cqw, 400px);
+    --size: min(56cqh, 36cqw, 400px);
+    width: var(--size);
     aspect-ratio: 1;
     border-radius: var(--r2);
     overflow: hidden;
@@ -83,6 +90,15 @@
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+
+  /* A cover with a border of its own (cover-edge.ts), on that border's colour. A square clears a round corner
+     when it stands 0.293 of the radius in from the sides (1 - 1/sqrt 2), and 2px more leave a line at the
+     corner. The border's own thickness counts towards both, so a thick one stands as it is. Never more than a tenth of the card,
+     which has no size at all in the smallest mini player. */
+  .audio-cover.edged {
+    box-sizing: border-box;
+    padding: max(0px, min(var(--size) * 0.1, calc(var(--r2) * 0.3 + 2px - var(--size) * var(--line))));
   }
 
   .audio-cover.empty {
@@ -177,7 +193,7 @@
     }
 
     .audio-cover {
-      width: min(50cqh, 64cqw, 400px);
+      --size: min(50cqh, 64cqw, 400px);
     }
 
     .audio-text {
@@ -194,7 +210,7 @@
     }
 
     .audio-cover {
-      width: min(100cqh - 176px, 36cqw);
+      --size: min(100cqh - 176px, 36cqw);
     }
 
     .audio-title {
