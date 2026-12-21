@@ -272,6 +272,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
         window.contentMinSize = NSMakeSize(1, 1);
         [window setFrame:to display:YES];
         window.contentMinSize = min;
+        if (past) fpui_tab_lock(window, 1);
         return 2;
     }
     FPMorph *m = [FPMorph new];
