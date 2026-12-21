@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
-  available,
   followed,
   follows,
   migrate,
+  movedBy,
+  offered,
   parsePicks,
   resolve,
   serializePicks,
   splitLayout,
+  waiting,
   withPick,
   withoutPick,
   type Picks,
@@ -22,6 +24,7 @@ describe('following', () => {
       preview: 'above',
       transport: 'centered',
       density: 'regular',
+      title: 'top',
     });
   });
 
@@ -33,6 +36,7 @@ describe('following', () => {
       preview: 'above',
       transport: 'centered',
       density: 'regular',
+      title: 'top',
     });
   });
 
@@ -68,39 +72,73 @@ describe('a pick', () => {
   });
 
   it('equal to what it would follow to is still a pick', () => {
-    const picks = withPick({}, 'preview', 'near');
-    expect(follows(picks, 'preview')).toBe(false);
-    expect(resolve(withPick(picks, 'theme', 'minimal')).preview).toBe('above'); // not available, see below
+    expect(follows(withPick({}, 'preview', 'above'), 'preview')).toBe(false);
   });
 });
 
-describe('what a bar cannot show', () => {
-  it('the classic bar has the preview above only', () => {
-    expect(available('preview', 'near', 'minimal', { panel: true })).toBe(false);
-    expect(available('preview', 'above', 'minimal', { panel: true })).toBe(true);
-    expect(resolve({ theme: 'minimal', preview: 'near' }).preview).toBe('above');
+describe('two that cannot be together', () => {
+  it('the last pick wins, the other waits and says why, and comes back', () => {
+    const near: Picks = withPick({}, 'preview', 'near');
+    const classic = withPick(near, 'theme', 'minimal');
+    expect(resolve(classic)).toMatchObject({ bar: 'minimal', preview: 'above' });
+    expect(waiting(classic)).toEqual({ preview: 'classic_preview' });
+    expect(movedBy(near, classic)).toEqual({ aside: ['preview'], back: [] });
+    const back = withPick(classic, 'theme', 'glass');
+    expect(resolve(back).preview).toBe('near');
+    expect(movedBy(classic, back)).toEqual({ aside: [], back: ['preview'] });
   });
 
-  it('a pick it cannot show is kept and comes back with a bar that can', () => {
-    let picks: Picks = { theme: 'minimal', preview: 'overlap', density: 'compact' };
-    expect(resolve(picks)).toMatchObject({ preview: 'above', density: 'compact' });
-    picks = withPick(picks, 'theme', 'glass');
-    expect(resolve(picks)).toMatchObject({ preview: 'above', density: 'compact' });
-    expect(resolve(withPick(picks, 'density', 'regular'))).toMatchObject({ preview: 'overlap', density: 'regular' });
+  it('a compact bar and the title in it, both ways round', () => {
+    const inBar = withPick({}, 'title', 'bar');
+    const compact = withPick(inBar, 'density', 'compact');
+    expect(resolve(compact)).toMatchObject({ density: 'compact', title: 'top' });
+    expect(waiting(compact)).toEqual({ title: 'compact_title' });
+    const again = withPick(compact, 'title', 'both');
+    expect(resolve(again)).toMatchObject({ density: 'regular', title: 'both' });
+    expect(waiting(again)).toEqual({ density: 'compact_title' });
+    expect(resolve(withPick(again, 'title', 'top'))).toMatchObject({ density: 'compact', title: 'top' });
   });
 
-  it('a compact bar has no room for the preview over the edge, wherever the transport is', () => {
-    expect(resolve({ preview: 'overlap', density: 'compact' }).preview).toBe('above');
-    expect(resolve({ preview: 'overlap', density: 'compact', transport: 'left' }).preview).toBe('above');
-    expect(resolve({ preview: 'overlap', transport: 'left' }).preview).toBe('overlap');
+  it('a floating bar picked under the minimal theme brings a panel, and the theme picked again takes it back', () => {
+    const floating = withPick({ theme: 'minimal' }, 'width', 'floating');
+    expect(resolve(floating)).toMatchObject({ theme: 'minimal', bar: 'glass', width: 'floating' });
+    expect(resolve(withPick(floating, 'theme', 'minimal'))).toMatchObject({ bar: 'minimal', width: 'full' });
+    const bar = withPick(floating, 'bar', 'minimal');
+    expect(resolve(bar)).toMatchObject({ bar: 'minimal', width: 'full' });
+    expect(resolve(withPick(bar, 'width', 'floating'))).toMatchObject({ bar: 'glass', width: 'floating' });
   });
 
+  it('a pick that was displaced by two waits for both', () => {
+    let picks = withPick({}, 'preview', 'overlap');
+    picks = withPick(picks, 'density', 'compact');
+    picks = withPick(picks, 'bar', 'minimal');
+    expect(resolve(picks)).toMatchObject({ bar: 'minimal', density: 'compact', preview: 'above' });
+    picks = withPick(picks, 'bar', 'glass');
+    expect(resolve(picks).preview).toBe('above');
+    expect(resolve(withPick(picks, 'density', 'regular')).preview).toBe('overlap');
+  });
+
+  it('no two in force ever clash, whatever was picked and in whatever order', () => {
+    const steps: [keyof Picks, string][] = [
+      ['theme', 'minimal'], ['bar', 'minimal'], ['bar', 'matte'], ['width', 'floating'],
+      ['title', 'both'], ['preview', 'overlap'], ['density', 'compact'], ['theme', 'glass'],
+    ];
+    for (const a of steps) for (const b of steps) for (const c of steps) {
+      const picks = [a, b, c].reduce<Picks>((p, [k, v]) => withPick(p, k, v as never), {});
+      const l = resolve(picks);
+      expect(l[c[0]]).toBe(c[1]);
+      if (l.bar === 'minimal') expect(l).toMatchObject({ width: 'full', preview: 'above', title: 'top' });
+      if (l.density === 'compact') expect([l.title, l.preview]).not.toEqual(expect.arrayContaining(['both']));
+      if (l.density === 'compact') expect(l.preview).not.toBe('overlap');
+    }
+  });
+});
+
+describe('the bar and the rest', () => {
   it('the transport and the density are two choices: all four pairs, under every bar', () => {
     for (const bar of ['glass', 'matte', 'minimal'] as const) {
       for (const transport of ['centered', 'left'] as const) {
         for (const density of ['regular', 'compact'] as const) {
-          expect(available('transport', transport, bar, { panel: true })).toBe(true);
-          expect(available('density', density, bar, { panel: true })).toBe(true);
           expect(resolve({ bar, transport, density })).toMatchObject({ bar, transport, density });
         }
       }
@@ -114,6 +152,7 @@ describe('what a bar cannot show', () => {
     expect(resolve(withoutPick(withPick(picks, 'transport', 'left'), 'density'))).toMatchObject({
       transport: 'left',
       density: 'regular',
+      title: 'top',
     });
   });
 
@@ -126,32 +165,25 @@ describe('what a bar cannot show', () => {
       preview: 'above',
       transport: 'centered',
       density: 'regular',
+      title: 'top',
     });
     expect(
       resolve({ theme: 'glass', bar: 'matte', width: 'floating', preview: 'near', transport: 'left', density: 'compact' }, caps),
-    ).toEqual({ theme: 'minimal', bar: 'minimal', width: 'full', preview: 'above', transport: 'centered', density: 'regular' });
+    ).toEqual({ theme: 'minimal', bar: 'minimal', width: 'full', preview: 'above', transport: 'centered', density: 'regular', title: 'top' });
   });
 });
 
 describe('the floating bar', () => {
-  it('is a panel of its own: under glass and matte, not under the classic bar', () => {
-    expect(available('width', 'floating', 'glass', { panel: true })).toBe(true);
-    expect(available('width', 'floating', 'matte', { panel: true })).toBe(true);
-    expect(available('width', 'floating', 'minimal', { panel: true })).toBe(false);
-    expect(available('width', 'floating', 'glass', { panel: false })).toBe(false);
-    expect(available('width', 'full', 'minimal', { panel: true })).toBe(true);
+  it('is offered where the host draws panels', () => {
+    expect(offered('width', 'floating', { panel: true })).toBe(true);
+    expect(offered('width', 'floating', { panel: false })).toBe(false);
+    expect(offered('width', 'full', { panel: false })).toBe(true);
+    expect(offered('theme', 'glass', { panel: false })).toBe(false);
   });
 
-  it('is compact until the density is picked', () => {
-    expect(resolve({ width: 'floating' })).toMatchObject({ width: 'floating', density: 'compact' });
-    expect(resolve({ width: 'floating', density: 'regular' })).toMatchObject({ width: 'floating', density: 'regular' });
-    expect(followed({ width: 'floating', density: 'regular' }, 'density')).toBe('compact');
-  });
-
-  it('kept through the classic bar and back: the pick waits for a bar that has it', () => {
-    const picks: Picks = { width: 'floating' };
-    expect(resolve(withPick(picks, 'theme', 'minimal'))).toMatchObject({ bar: 'minimal', width: 'full', density: 'regular' });
-    expect(resolve(withPick(picks, 'theme', 'matte'))).toMatchObject({ bar: 'matte', width: 'floating', density: 'compact' });
+  it('has the times above the seekbar until the density is picked', () => {
+    expect(resolve({ width: 'floating' })).toMatchObject({ width: 'floating', density: 'regular' });
+    expect(followed({ width: 'floating', density: 'compact' }, 'density')).toBe('regular');
   });
 
   it('is stored and read back', () => {
@@ -179,8 +211,8 @@ describe('reset', () => {
 
 describe('storage', () => {
   it('only picks are written', () => {
-    expect(serializePicks({})).toBe('{}');
-    expect(JSON.parse(serializePicks({ preview: 'above' }))).toEqual({ preview: 'above' });
+    expect(JSON.parse(serializePicks({}))).toEqual({ v: 2 });
+    expect(JSON.parse(serializePicks({ preview: 'above' }))).toEqual({ v: 2, preview: 'above' });
   });
 
   it('round-trips', () => {
@@ -195,6 +227,32 @@ describe('storage', () => {
     expect(parsePicks('not json')).toEqual({});
     expect(parsePicks(null)).toEqual({});
     expect(parsePicks('[1]')).toEqual({});
+  });
+});
+
+describe('a profile from before the last pick won', () => {
+  it('shows what it showed: the choice higher in the chain is in force', () => {
+    expect(resolve(parsePicks('{"theme":"minimal","width":"floating","preview":"near"}'))).toMatchObject({
+      bar: 'minimal',
+      width: 'full',
+      preview: 'above',
+      density: 'regular',
+    });
+    expect(resolve(parsePicks('{"preview":"overlap","density":"compact"}'))).toMatchObject({ preview: 'above', density: 'compact' });
+    expect(resolve(parsePicks('{"theme":"minimal","bar":"matte","width":"floating"}'))).toMatchObject({ theme: 'minimal', bar: 'matte', width: 'floating' });
+  });
+
+  it('a floating bar whose density followed stays compact', () => {
+    const picks = parsePicks('{"width":"floating"}');
+    expect(resolve(picks)).toMatchObject({ width: 'floating', density: 'compact' });
+    expect(parsePicks(serializePicks(picks))).toEqual(picks);
+    expect(resolve(parsePicks('{"width":"floating","density":"regular"}')).density).toBe('regular');
+  });
+
+  it('the order of picking is kept in the text', () => {
+    const picks = withPick(withPick({}, 'density', 'compact'), 'title', 'bar');
+    expect(resolve(parsePicks(serializePicks(picks)))).toEqual(resolve(picks));
+    expect(resolve(picks).title).toBe('bar');
   });
 });
 
@@ -213,7 +271,7 @@ describe('the one layout choice of the first builds', () => {
   });
 
   it('is written back in the new shape, and a key of the new shape beside it wins', () => {
-    expect(JSON.parse(serializePicks(parsePicks('{"layout":"compact"}')))).toEqual({ density: 'compact' });
+    expect(JSON.parse(serializePicks(parsePicks('{"layout":"compact"}')))).toEqual({ v: 2, density: 'compact' });
     expect(parsePicks('{"layout":"compact","density":"regular"}')).toEqual({ density: 'regular' });
     expect(parsePicks('{"layout":"left","transport":"centered"}')).toEqual({ transport: 'centered' });
   });

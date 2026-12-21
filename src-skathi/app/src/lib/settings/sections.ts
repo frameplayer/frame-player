@@ -53,7 +53,7 @@ export const SECTION_GROUPS: readonly { label: MessageKey; sections: readonly Se
 export const SECTIONS: readonly SectionId[] = SECTION_GROUPS.flatMap((g) => g.sections);
 
 /** What a row may need to be on its page at all. */
-export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'playPriority' | 'defaultApp' | 'defaultAppRow' | 'updates' | 'holiday' | 'glass';
+export type Need = 'mac' | 'win' | 'space' | 'panel' | 'onboarding' | 'catalog' | 'handler' | 'newWindow' | 'playPriority' | 'defaultApp' | 'defaultAppRow' | 'updates' | 'holiday' | 'glass' | 'isles' | 'winIsles';
 
 export interface RowDef {
   id: MessageKey;
@@ -91,12 +91,16 @@ export const ROWS: readonly RowDef[] = [
   ...card('general', 'sec.import_v1', [['set.import_v1', ['set.import_v1_hint', 'set.import_v1_open'], 'onboarding']]),
 
   ...card('look', 'sec.look', [
+    ['look.live', ['look.live_hint'], 'panel'],
     ['look.theme', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
     ['look.accent', ['accent.system', 'accent.own', 'accent.violet', 'accent.orange', 'accent.blue', 'accent.cyan', 'accent.emerald', 'accent.red', 'accent.fuchsia', 'accent.white'], 'panel'],
+    ['look.rounding', ['look.rounding_hint', 'look.apart', 'look.corner_window', 'look.corner_islands', 'look.corner_bar'], 'isles'],
     ['look.bar', ['look.style_glass', 'look.style_matte', 'look.style_minimal'], 'panel'],
     ['look.width', ['look.width_full', 'look.width_floating'], 'panel'],
-    ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
     ['look.compact', [], 'panel'],
+    ['look.transport', ['look.transport_centered', 'look.transport_left'], 'panel'],
+    ['look.title', ['look.title_top', 'look.title_bar', 'look.title_both'], 'panel'],
+    ['look.winbuttons', ['look.winbuttons_round', 'look.winbuttons_island'], 'winIsles'],
     ['look.preview', ['set.preview_place_hint'], 'panel'],
     ['look.preview_text', ['look.preview_text_stacked', 'look.preview_text_row'], 'panel'],
     ['set.glass_rim', ['set.glass_rim_hint'], 'glass'],

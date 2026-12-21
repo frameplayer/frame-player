@@ -92,6 +92,8 @@
     /// Starts onboarding again: the page closes this sheet and what is playing.
     /// The setup over the player; with `import`, its import step alone.
     onOnboarding: (only?: 'import') => void;
+    /// The look's live editor over the player: the page closes this sheet for it.
+    onLookLive: () => void;
     /// The section to open on, when the viewer was sent here for one setting.
     initialTab?: string | null;
   }
@@ -107,6 +109,7 @@
     onLicenses,
     onReport,
     onOnboarding,
+    onLookLive,
     initialTab = null,
   }: Props =
     $props();
@@ -267,6 +270,10 @@
       // The holiday hat's switch is there only in season (holiday-hat.ts).
       case 'holiday':
         return holidayHat.season !== null;
+      case 'isles':
+        return appearance.caps.panel && appearance.look.bar !== 'minimal';
+      case 'winIsles':
+        return !IS_MAC && appearance.caps.panel && appearance.look.bar !== 'minimal';
       case 'glass':
         return appearance.caps.panel && appearance.look.bar === 'glass';
     }
@@ -582,7 +589,7 @@
       {:else if section === 'general'}
         <GeneralTab onImport={() => onOnboarding('import')} onOnboarding={() => onOnboarding()} />
       {:else if section === 'look'}
-        <LookTab />
+        <LookTab onLive={onLookLive} />
       {:else if section === 'torrents'}
         <TorrentsTab
           {onToggleSeeding}

@@ -39,6 +39,8 @@ import {
   demoLoaded,
   demoSeek,
   isDemoSource,
+  demoTaken,
+  viewerOpens,
   letGo,
   parkDemo,
   pauseDemo,
@@ -61,7 +63,7 @@ import { canSetDefault, defaultApp, makeDefault } from './default-app.svelte';
 import { overlays } from './overlays.svelte';
 import { loadChapters, player, resyncState, startPlayer } from './player.svelte';
 import { onSeekHover, seek } from './seek.svelte';
-import { backToStart, enterStartScreen } from './start-screen.svelte';
+import { backToStart, enterStartScreen, startScreen } from './start-screen.svelte';
 import { maybeStartThumbs, stageThumbs, thumbs, unstageThumbs } from './thumbs.svelte';
 import { torrent } from './torrent.svelte';
 import { restoreUpscale, shaderFile, upscaleForget } from './upscale.svelte';
@@ -112,6 +114,9 @@ class Onboarding {
   originShown = $state(false);
   /// The last step's import is under way (the video types first, then the import): one at a time.
   finishing = $state(false);
+  /// The look step shows every choice of the look and not the four that matter most (`form="live"` of
+  /// LookChoices); the whole of it when the live editor opened the demo (look-live.svelte.ts).
+  allLook = $state(false);
   /// It ended with nothing kept (a copy failed, version 1 started): the last step shows why, and
   /// the import's switches to try again.
   importTrouble = $state(false);
@@ -428,7 +433,7 @@ export function demoLoadFailed(): boolean {
  * Open it. Whatever is playing is closed first, so that what the bar shows
  * is the demo and nothing of the file's.
  */
-export async function startOnboarding(only?: 'import'): Promise<boolean> {
+export async function startOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   if (onboarding.active) return true;
   if (!onboardingOffered()) return false;
   onboarding.starting = true;
@@ -439,7 +444,13 @@ export async function startOnboarding(only?: 'import'): Promise<boolean> {
   }
 }
 
-async function openOnboarding(only?: 'import'): Promise<boolean> {
+/// A file of the viewer's on its way takes the demo down once it is shown, or gives up and leaves it.
+async function fileShown() {
+  for (let i = 0; i < 100 && demoTaken(); i++) await new Promise((done) => setTimeout(done, 30));
+}
+
+async function openOnboarding(only?: 'import' | 'look'): Promise<boolean> {
+  const opens = viewerOpens();
   // The backdrop is something mpv plays, so mpv is created for it if nothing
   // was opened yet (`startPlayer`); its set-up also says where the shaders are.
   if (!(await startPlayer())) return false;
@@ -449,6 +460,8 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   if (!shader) return false;
   // The clip beside the shaders, and the sun without one should it not open.
   if (sun.clip && !/^(?:\/|[a-z]:[\\/])/i.test(sun.clip)) demo.sun = { ...sun, clip: (await shaderFile(sun.clip)) ?? '' };
+  // The look alone is asked for from the start screen: a film shown by now was opened since, and stays.
+  if (only === 'look' && player.hasFile && !startScreen.showEmpty) return false;
   if (player.hasFile) {
     await backToStart();
     // mpv's word that the file is gone comes after the command's answer: waited for, or the file
@@ -468,9 +481,13 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   onboarding.origin = presets.id;
   onboarding.importTrouble = false;
   onboarding.finishing = false;
+  onboarding.allLook = only === 'look';
   runs++;
-  // A file opened while version 1 was looked at: the demo would replace it.
-  if (player.hasFile) {
+  const ambience = await shaderFile(AMBIENCE_FILE);
+  const spare = await shaderFile(SUN_DETAIL);
+  // A file opened meanwhile, or on its way: the demo would replace it. Nothing is waited for between here
+  // and the demo, which knows of a file by itself once it is on.
+  if (player.hasFile || viewerOpens() !== opens) {
     unwatchVersion1();
     return false;
   }
@@ -479,7 +496,7 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   if (onboarding.step === 'from') showOrigin();
   dressBar();
   try {
-    await startDemo(shader, `${SUN},sun_fps=${sun.fps}${sun.opts ? `,${sun.opts}` : ''}`, await shaderFile(AMBIENCE_FILE), await shaderFile(SUN_DETAIL));
+    await startDemo(shader, `${SUN},sun_fps=${sun.fps}${sun.opts ? `,${sun.opts}` : ''}`, ambience, spare);
   } catch (e) {
     console.warn('onboarding: the backdrop did not start:', e);
     unwatchVersion1();
@@ -489,6 +506,9 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
     undressBar();
     return false;
   }
+  if (only === 'look') await fileShown();
+  // Gone already, and the bar is that file's: see the answer below.
+  if (!demo.on) return only !== 'look';
   // mpv's reports from before the demo may have landed in between.
   dressBar();
   dressPreview();
@@ -496,8 +516,10 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
   // after it. Gliding, the panel and its buttons travelled with the window's edges. At a start the
   // window has it already (boot.ts).
   await growWindow(onboardingHeight(IS_MAC ? 'macos' : 'windows', locale(), window.devicePixelRatio) - window.innerHeight, false);
-  // A file that arrived meanwhile took the demo down (`yieldToFile`).
-  if (!demo.on) return true;
+  if (only === 'look') await fileShown();
+  // A file that arrived meanwhile took the demo down (`yieldToFile`). The set-up is then as good as opened
+  // (it is offered again at the next start); the look is asked for over that file (look-live.svelte.ts).
+  if (!demo.on) return only !== 'look';
   onboarding.active = true;
   // Up: the step it came back at is not for the next opening. Not before, or a backdrop that did
   // not start would leave nothing to come back to.
@@ -510,7 +532,8 @@ async function openOnboarding(only?: 'import'): Promise<boolean> {
 /** Leave it, by the last step or by skipping: what was picked is kept. */
 export async function finishOnboarding() {
   if (!onboarding.active) return;
-  markDone();
+  // The look alone is not the setup: whoever has not been through it is still asked.
+  if (!(onboarding.steps.length === 1 && onboarding.step === 'look')) markDone();
   unwatchPresence();
   unwatchVersion1();
   onboarding.active = false;
@@ -543,6 +566,7 @@ function goTo(index: number) {
   // An import under way ends in a restart: the step is not left for another one meanwhile.
   if (index === onboarding.index || importV1.busy || onboarding.finishing) return;
   onboarding.index = index;
+  onboarding.allLook = false;
   onboarding.importTrouble = false;
   if (onboarding.step === 'from') showOrigin();
   // Held for a choice of the step that is gone.

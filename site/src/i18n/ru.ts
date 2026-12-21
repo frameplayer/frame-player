@@ -802,7 +802,7 @@ export const ru: Translation = {
       ],
       cap:
         'Включается так: {settings} → {appearance} → {barWidth} → {floating}.\nИли при\u00a0первом запуске: «{floating}» ' +
-        'в\u00a0строке «{size}» ({sizes}).',
+        'в\u00a0строке «{barWidth}».',
     },
 
     upscale: {
@@ -1002,13 +1002,6 @@ export const ru: Translation = {
         glass: 'Стекло',
         matte: 'Матовая',
         minimal: 'Минимальная',
-        bar: 'Панель управления',
-        preview: 'Превью перемотки',
-        above: 'Над панелью',
-        near: 'У полосы',
-        buttons: 'Кнопки',
-        centered: 'По центру',
-        left: 'Слева',
         auto: 'авто',
         reset: 'Вернуть авто',
         system: 'Как в системе',
@@ -1030,9 +1023,10 @@ export const ru: Translation = {
       float: {
         barWidth: 'Ширина панели',
         floating: 'Плавающая',
-        size: 'Размер',
-        regular: 'Обычная',
-        compact: 'Компактная',
+        full: 'Во всю ширину',
+        compact: 'Компактная панель',
+        compactOn: 'Включена',
+        compactOff: 'Выключена',
         putBack: 'Вернуть панель на место',
       },
       skip: {

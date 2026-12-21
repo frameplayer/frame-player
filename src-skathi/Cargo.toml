@@ -21,7 +21,8 @@ path = "src/main.rs"
 # refuses a payload another version built.
 skathi = { version = "0.14", default-features = false, features = ["prod", "storages", "clipboard", "tray", "notifications", "dialogs", "share", "webauthn", "media-session", "capture", "network", "power", "battery", "badge"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# In the order they are written: the look's picks are kept in the order they were made (guest_save.rs).
+serde_json = { version = "1", features = ["preserve_order"] }
 libloading = "0.8"
 raw-window-handle = "0.6"
 # The seekbar storyboard (src/thumbs.rs): the crate version 1 builds it with (one major ahead here:

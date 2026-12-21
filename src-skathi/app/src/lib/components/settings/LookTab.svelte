@@ -37,6 +37,7 @@
     timeReadout,
     toggleRemaining,
   } from '$lib/seekbar.svelte';
+  let { onLive }: { onLive: () => void } = $props();
 </script>
 
 {#snippet windowSwitch(key: WindowSwitch, id: MessageKey, hint?: string)}
@@ -48,6 +49,9 @@
 {#if appearance.caps.panel}
   <div class="set-group">{t('sec.look')}</div>
   <div class="set-panel">
+    <SettingRow id="look.live" hint={t('look.live_hint')}>
+      <button class="btn-outline btn-sm" onclick={onLive}>{t('look.live_open')}</button>
+    </SettingRow>
     <LookChoices />
     <div class="settings-foot set-note lines">{t('look.hint')}</div>
     <div class="settings-foot set-note lines">{t('set.preview_place_hint')}</div>

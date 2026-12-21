@@ -414,6 +414,28 @@ export function installSeq(): void {
             el?.scrollIntoView({ block: 'center' });
             console.log(`[glass] reveal ${act.slice(7)} ${el ? 'found' : 'none'}`);
           }
+          // looklive: the look's live editor, as the settings' button opens it.
+          else if (act === 'looklive') void import('$lib/look-live.svelte').then(async (m) => {
+            await m.openLookLive();
+            console.log(`[glass] looklive film ${(await import('$lib/overlays.svelte')).overlays.look ? 1 : 0}`);
+          });
+          // round:<all> or round:<window>/<islands>/<bar>, winbtn:<round|island>: the corners and Windows' buttons.
+          else if (act.startsWith('round:')) void import('$lib/window-look.svelte').then((m) => {
+            const v = act.slice(6).split('/').map(Number);
+            if (v.length === 1) {
+              m.setCornersApart(false);
+              m.setRoundingAll(v[0]);
+            }
+            else (['window', 'islands', 'bar'] as const).forEach((k, i) => m.setCorner(k, v[i]));
+          });
+          // upd:<version>, upd:<version>=<percent>: the title bar's update button, as a waiting or a downloading release shows it.
+          else if (act.startsWith('upd:')) void import('$lib/updater.svelte').then((m) => {
+            const [version, pct] = act.slice(4).split('=');
+            m.updater.available = { version, body: '' };
+            m.updater.percent = pct ? Number(pct) : null;
+            m.updater.ready = !pct;
+          });
+          else if (act.startsWith('winbtn:')) void import('$lib/window-look.svelte').then((m) => m.setWindowButtons(act.slice(7) as never));
           else if (act.startsWith('settings:')) void import('$lib/overlays.svelte').then((m) => {
             if (act.slice(9)) m.openSettings(act.slice(9));
             else m.closeSettings();

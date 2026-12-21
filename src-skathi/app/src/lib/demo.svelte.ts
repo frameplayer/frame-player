@@ -173,10 +173,19 @@ let leaving = false;
 /// nothing more: any load or stop of its own could land after the file's and take its place.
 let taken = false;
 
+/// Whether the demo may still ask mpv for anything.
+const ours = () => demo.on && !taken && !leaving;
+
 /// The page is about to load a file of the viewer's (`beforeLoad`).
 export function demoGivesWay() {
+  opens++;
   if (demo.on) taken = true;
 }
+
+/// How many files of the viewer's were on their way so far: another number than before some wait is a file
+/// asked for during it, which `demo.on` cannot tell of before the demo starts.
+let opens = 0;
+export const viewerOpens = () => opens;
 
 /// Whether what mpv loads next may be the viewer's rather than the demo's.
 export function demoTaken(): boolean {
@@ -330,7 +339,6 @@ function drawSpare(): boolean {
   console.warn('demo: the clip did not open; drawing the sun instead');
   demo.sun = { ...demo.sun, width: 1280, height: 720, clip: '', ...SUN_LEVELS.detail };
   // Asked again before each: a file opened meanwhile has mpv and its shader list.
-  const ours = () => demo.on && !taken && !leaving;
   void (async () => {
     await command('change-list', ['glsl-shaders', 'clr', '']);
     if (ours()) await command('change-list', ['glsl-shaders', 'append', shader]);
@@ -361,6 +369,7 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
       opts: (await getProperty('glsl-shader-opts', 'string').catch(() => '')) ?? '',
       keepaspect: (await getProperty('keepaspect', 'string').catch(() => '')) || 'yes',
     };
+    const was = saved;
     await command('change-list', ['glsl-shaders', 'clr', '']);
     await command('change-list', ['glsl-shaders', 'append', shader]);
     await command('set', ['glsl-shader-opts', opts]);
@@ -376,6 +385,16 @@ export async function startDemo(shader: string, opts = '', audioFile: string | n
       gain = held ? 0 : 1;
       await command('af', ['remove', `@${GAIN}`]).catch(() => {});
       await command('af', ['add', `@${GAIN}:lavfi=[volume=${held ? '0.0' : '1.0'}]`]).catch(() => {});
+    }
+    // A file of the viewer's came while this was set up: the demo's load would take its place. Once it is
+    // shown (`yieldToFile`) nobody comes back for what was set after that.
+    if (!ours()) {
+      if (!demo.on) {
+        saved = was;
+        held = false;
+        await restoreShaders();
+      }
+      return;
     }
     await load(source);
     if (held) {

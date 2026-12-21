@@ -1096,7 +1096,8 @@ static void fp_test(void) {
           // `keys`: who has the keyboard (the active state, the key window, its first responder). `pkey:<code>`:
           // a key press (macOS virtual key code, down and up) posted to the application's own queue, where
           // AppKit hands it to the key window as it hands a real one; with no key window it goes nowhere,
-          // and the line says so.
+          // and the line says so. `wkey:<code>`: the same handed to the player's own window, for a run that must
+          // not take the viewer's keyboard.
           else if ([what isEqual:@"keys"]) fp_keys_note("test");
           // `panelkey`: the player's window made key without activating the application, which is what the
           // window server does with a click on the mini player's panel (nonactivating) while another
@@ -1115,15 +1116,19 @@ static void fp_test(void) {
               dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ fp_keys_note("yield"); });
           }
           else if ([what isEqual:@"panelkey"]) [fp_player_now() makeKeyWindow], fp_keys_note("panelkey");
-          else if ([what hasPrefix:@"pkey:"]) {
-              NSWindow *k = NSApp.keyWindow;
+          else if ([what hasPrefix:@"pkey:"] || [what hasPrefix:@"wkey:"]) {
+              BOOL own = [what hasPrefix:@"wkey:"];
+              NSWindow *k = own ? fp_player_now() : NSApp.keyWindow;
               unsigned short code = (unsigned short)[what substringFromIndex:5].intValue;
               fp_keys_note("pkey");
+              // Tab and Space carry their own character: the page's focus and its buttons go by it.
+              NSString *chars = code == 48 ? @"\t" : code == 49 ? @" " : @"p";
               for (int up = 0; up < 2 && k; up++) {
                   NSEvent *ev = [NSEvent keyEventWithType:up ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
                                                 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:k.windowNumber context:nil
-                                               characters:@"p" charactersIgnoringModifiers:@"p" isARepeat:NO keyCode:code];
-                  [NSApp postEvent:ev atStart:NO];
+                                               characters:chars charactersIgnoringModifiers:chars isARepeat:NO keyCode:code];
+                  if (own) [k sendEvent:ev];
+                  else [NSApp postEvent:ev atStart:NO];
               }
               if (!k) fprintf(stderr, "[fpui keys] pkey t=%.1f: no key window, the press goes nowhere\n", fp_now_ms());
           }

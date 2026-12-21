@@ -15,6 +15,7 @@ describe("the room's panel", () => {
   it('is in line with a bar that is a panel, and 12 from the edge by one that is not', () => {
     expect(at(1280, 800, 98, 0).inset).toBe(12);
     expect(at(1280, 800, 98, 16).inset).toBe(16);
+    expect(at(1280, 800, 98, 10).inset).toBe(10);
   });
 
   it('is low in a low window, and beside the film still', () => {

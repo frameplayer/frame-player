@@ -35,6 +35,27 @@ describe('what an additional window changed', () => {
     ]);
   });
 
+  it('is the picks of the look made since, put after what the other window has', () => {
+    const look = (o: object) => m({ 'frameplayer.appearance': JSON.stringify({ v: 2, ...o }) });
+    // The density picked again: no value differs, and the last pick is another one.
+    const was = { density: 'compact', preview: 'overlap' };
+    const again = changesBetween(look(was), look({ preview: 'overlap', density: 'compact' }));
+    expect(again).toEqual([{ k: 'frameplayer.appearance', e: { density: 'compact' }, r: [], o: true }]);
+    // The first player has picked a theme since: it stays, and the guest's pick is the last.
+    const storage = storageOf({ 'frameplayer.appearance': JSON.stringify({ v: 2, ...was, theme: 'matte' }) });
+    applyChange(storage, again[0], all);
+    expect(storage.getItem('frameplayer.appearance')).toBe('{"v":2,"preview":"overlap","theme":"matte","density":"compact"}');
+    // A pick changed, one dropped, the others where they were.
+    expect(changesBetween(look({ ...was, theme: 'matte' }), look({ preview: 'overlap', theme: 'glass' }))).toEqual([
+      { k: 'frameplayer.appearance', e: { theme: 'glass' }, r: ['density'], o: true },
+    ]);
+    // Between two things the first player may have, what is sent is the longer end, in order.
+    const now = look({ theme: 'matte', ...was });
+    const longer = [{ k: 'frameplayer.appearance', e: { theme: 'matte', ...was }, r: [], o: true }];
+    expect(JSON.stringify(changesFromEither(look(was), [look({ theme: 'matte' })], now))).toBe(JSON.stringify(longer));
+    expect(JSON.stringify(changesFromEither(look({ theme: 'matte' }), [look(was)], now))).toBe(JSON.stringify(longer));
+  });
+
   it('leaves out what a window keeps to itself and what was written again the same', () => {
     const before = m({ 'frameplayer.window': '{"x":1}', prefs: '{"a":1}' });
     const now = m({ 'frameplayer.window': '{"x":40}', prefs: '{ "a": 1 }', 'frameplayer.resume': '{}' });

@@ -542,6 +542,15 @@ impl MpvModule {
         crate::backdrop::set_strip_want(css);
     }
 
+    /// corners.m: the radius of the window's corners, points; 0 for square ones.
+    pub fn window_corners(&self, radius: f64) {
+        extern "C" {
+            fn fpui_window_corners(radius: f64);
+        }
+        // SAFETY: AppKit on the main thread, where the page's calls run; the window may be absent.
+        unsafe { fpui_window_corners(radius.clamp(0.0, 64.0)) }
+    }
+
     pub fn double_click_time(&self) -> u32 {
         sys::double_click_ms()
     }
