@@ -1510,11 +1510,7 @@ pub fn poster_frame(path: String, pos: f64, id: String, epoch: Option<u64>) -> R
                 // through to decoding a keyframe below.
                 let bucket = bucket_for(pos, interval, 0.0);
                 if let Some((pts, jpeg)) = map.get(&bucket) {
-                    // A storyboard frame of an HDR film, on a start-screen card: as bright as the other cards.
-                    if !id.is_empty() && pq.contains_key(&bucket) {
-                        return Ok(respond(*pts, &lift_jpeg(jpeg)?));
-                    }
-                    return Ok(respond(*pts, jpeg));
+                    return Ok(respond(*pts, &storyboard_poster(jpeg, pq.get(&bucket), !id.is_empty())?));
                 }
             }
         }
@@ -2841,6 +2837,49 @@ mod tests {
         let _ = std::fs::remove_file(poster_file(&id).unwrap());
     }
 
+    /// A frame captured while the film was on screen as HDR is filed brighter, any other as mpv drew it.
+    #[test]
+    fn only_a_frame_shown_as_hdr_is_brightened() {
+        use super::{poster_file, poster_parse, save_frame_poster};
+        let picture = image::RgbImage::from_fn(1920, 1080, |x, y| image::Rgb([(x / 16) as u8, (y / 9) as u8, 60]));
+        let mut frame = std::io::Cursor::new(Vec::new());
+        picture.write_to(&mut frame, image::ImageFormat::Jpeg).unwrap();
+        let id = format!("fp-test-hdr-{}", std::process::id());
+        let source = format!("/fp-test-{}-hdr/film.mkv", std::process::id());
+        let mean = |hdr: bool| {
+            assert!(save_frame_poster(&id, &source, super::cache_epoch(), hdr, frame.get_ref()).unwrap());
+            let bytes = std::fs::read(poster_file(&id).unwrap()).unwrap();
+            let poster = image::load_from_memory(poster_parse(&bytes).unwrap().0).unwrap().to_rgb8();
+            assert_eq!(poster.dimensions(), (960, 540));
+            poster.as_raw().iter().map(|v| f64::from(*v)).sum::<f64>() / poster.as_raw().len() as f64
+        };
+        let (plain, brighter) = (mean(false), mean(true));
+        let _ = std::fs::remove_file(poster_file(&id).unwrap());
+        assert!(brighter > plain * 1.2, "{plain} as drawn, {brighter} brightened");
+    }
+
+    /// The storyboard's picture is brightened for a card of an HDR film alone: the queue's and the stills'
+    /// (no card), and an SDR film's (no PQ cell), stay the hover's bytes.
+    #[test]
+    fn a_storyboard_frame_is_brightened_for_an_hdr_card_alone() {
+        use super::{jpeg_of, storyboard_poster};
+        let hover = jpeg_of(&[40; 16 * 16 * 3], 16, 16).unwrap();
+        let cell = jpeg_of(&[90; 16 * 16 * 3], 16, 16).unwrap();
+        assert_eq!(*storyboard_poster(&hover, Some(&cell), false).unwrap(), hover[..]);
+        assert_eq!(*storyboard_poster(&hover, None, true).unwrap(), hover[..]);
+        assert_ne!(*storyboard_poster(&hover, Some(&cell), true).unwrap(), hover[..]);
+    }
+
+    /// The averaging keeps the picture's levels, short blocks at the edges included, and stops at the size asked.
+    #[test]
+    fn averaging_keeps_the_levels() {
+        use super::averaged;
+        let grey = averaged(&image::RgbImage::from_pixel(1003, 407, image::Rgb([51; 3])), 200, 100);
+        assert_eq!(grey.dimensions(), (251, 102));
+        assert!(grey.pixels().all(|p| p.0.iter().all(|v| (v - 0.2).abs() < 1e-5)));
+        assert_eq!(averaged(&image::RgbImage::new(64, 36), 1920, 1080).dimensions(), (64, 36));
+    }
+
     /// Links made private under a whitelist take every picture kept for plugins' pages, whose files do
     /// not say their addresses; links kept, or no whitelist, take none.
     #[test]
@@ -3728,17 +3767,39 @@ fn save_frame_poster(id: &str, source: &str, epoch: u64, hdr: bool, frame: &[u8]
 /// Scaled in floating point, since the gain would turn the steps of an 8-bit dark scene into bands.
 fn lifted(frame: &image::RgbImage, w: u32, h: u32) -> (Vec<u8>, Vec<u8>) {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let fine: image::Rgb32FImage = image::ImageBuffer::from_fn(frame.width(), frame.height(), |x, y| image::Rgb(frame.get_pixel(x, y).0.map(|v| f32::from(v) / 255.0)));
-    let fine = image::imageops::resize(&fine, w, h, image::imageops::FilterType::Triangle);
+    let fine = image::imageops::resize(&averaged(frame, w * 2, h * 2), w, h, image::imageops::FilterType::Triangle);
     let brighter = fine.pixels().flat_map(|p| color::lift_for_card(p.0)).map(byte).collect();
     (fine.into_raw().into_iter().map(byte).collect(), brighter)
 }
 
-/// A storyboard frame of an HDR film, brightened for a card.
-fn lift_jpeg(jpeg: &[u8]) -> Result<Vec<u8>, String> {
-    let frame = image::load_from_memory_with_format(jpeg, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?.to_rgb8();
-    let (w, h) = frame.dimensions();
-    jpeg_of(&lifted(&frame, w, h).1, w, h)
+/// `frame` averaged over whole blocks of pixels in floating point, to no less than `w` x `h`: what is left
+/// for the resize is a small picture, where the whole frame in floats is 95 MiB at 4K and 380 at 8K.
+fn averaged(frame: &image::RgbImage, w: u32, h: u32) -> image::Rgb32FImage {
+    let (fw, fh) = frame.dimensions();
+    let n = (fw / w.max(1)).min(fh / h.max(1)).max(1);
+    // Over the block's own size, which at the far edges may be cut short.
+    image::ImageBuffer::from_fn(fw.div_ceil(n), fh.div_ceil(n), |x, y| {
+        let mut sum = [0u32; 3];
+        let mut count = 0;
+        for py in y * n..((y + 1) * n).min(fh) {
+            for px in x * n..((x + 1) * n).min(fw) {
+                for (s, v) in sum.iter_mut().zip(frame.get_pixel(px, py).0) {
+                    *s += u32::from(v);
+                }
+                count += 1;
+            }
+        }
+        image::Rgb(sum.map(|s| s as f32 / (count as f32 * 255.0)))
+    })
+}
+
+/// A storyboard's frame as a poster: for a start-screen card (`card`) of an HDR film made of its PQ cell,
+/// as bright as a decoded card (`color::pq_to_card`); for anything else the hover's own picture.
+fn storyboard_poster<'a>(jpeg: &'a [u8], pq: Option<&Vec<u8>>, card: bool) -> Result<std::borrow::Cow<'a, [u8]>, String> {
+    let Some(pq) = pq.filter(|_| card) else { return Ok(jpeg.into()) };
+    let cell = image::load_from_memory_with_format(pq, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?.to_rgb8();
+    let (w, h) = cell.dimensions();
+    Ok(jpeg_of(&color::pq_to_card(cell.as_raw()), w, h)?.into())
 }
 
 /// Puts a poster in place at `file` the way the storyboards are (`commit_cache_write`): written

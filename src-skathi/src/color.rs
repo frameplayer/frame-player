@@ -366,6 +366,19 @@ pub fn yuv444_16_to_srgb(
     out
 }
 
+/// A PQ cell (`yuv444_16_to_pq`: packed PQ codes in BT.2020) → the picture of a start-screen card, with the
+/// arithmetic of a card decoded from the file (`yuv444_16_to_srgb` with `card`), so a card made of the
+/// storyboard is not darker in the shadows than its neighbours.
+pub fn pq_to_card(rgb: &[u8]) -> Vec<u8> {
+    let black = pq_oetf(CARD_BLACK);
+    let mut out = Vec::with_capacity(rgb.len());
+    for px in rgb.as_chunks::<3>().0 {
+        let light = px.map(|v| expose(pq_eotf(black + f32::from(v) / 255.0 * (1.0 - black)), DIFFUSE_WHITE / CARD_GAIN));
+        out.extend(bt2020_to_bt709(light).map(|v| (srgb_oetf(v.clamp(0.0, 1.0)) * 255.0).round() as u8));
+    }
+    out
+}
+
 /// A whole frame of planar 16-bit YUV → packed R'G'B' bytes **in PQ and BT.2020**: the signal mpv
 /// writes for an HDR picture shown as HDR (`target-trc=pq`, `target-prim=bt.2020`, no tone mapping),
 /// so a storyboard cell made from it goes onto the same layer as the preview core's exact frame and
@@ -479,6 +492,22 @@ mod tests {
         }
         let greys: Vec<f32> = (0..=255).map(|i| lift_for_card([i as f32 / 255.0; 3])[0]).collect();
         assert!(greys.windows(2).all(|w| w[1] > w[0] && w[1] <= 1.0 + 1e-4));
+    }
+
+    /// A card made of a storyboard's PQ cell and one decoded from the file are the same picture: within a
+    /// few levels, which is the cell's eight bits and its dither.
+    #[test]
+    fn a_card_is_the_same_from_a_cell_and_from_the_file() {
+        for nits in [0.2f32, 1.0, 5.0, 50.0, 200.0] {
+            let y = vec![(pq_oetf(nits / 10_000.0) * 65535.0) as u16; 16];
+            let c = vec![32768u16; 16];
+            let planes: [&[u16]; 3] = [&y, &c, &c];
+            let direct = yuv444_16_to_srgb(planes, [4; 3], 4, 4, Hdr::Pq, Primaries::Bt2020, true, true);
+            let cell = pq_to_card(&yuv444_16_to_pq(planes, [4; 3], 4, 4, Hdr::Pq, Primaries::Bt2020, true));
+            for (a, b) in direct.iter().zip(&cell) {
+                assert!(a.abs_diff(*b) <= 4, "{nits} nits: {a} decoded, {b} from the cell");
+            }
+        }
     }
 
     /// The PQ curve and its inverse meet: a cell's code values are only as right as this round trip.
