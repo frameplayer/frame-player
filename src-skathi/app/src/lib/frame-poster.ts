@@ -18,7 +18,9 @@
  * extended linear), so a JPEG of it needs a tone mapping of our own on both
  * systems, while mpv's screenshot renders the same frame through the same
  * renderer to SDR — and the route already existed for links. Decided by the
- * owner, 2026-12-10.
+ * owner, 2026-12-10. That SDR picture is darker than the HDR one on screen and than
+ * the film's own SDR grade, so the host brightens the poster of a film shown as HDR
+ * (`color::CARD_GAIN`; the owner, 2026-12-22).
  *
  * **When.** The card should show where the film was left, and nothing says in
  * advance which frame that will be. So a frame is taken:
@@ -218,7 +220,7 @@ async function capture(path: string, pos: number, of: PosterClock, grabbed: () =
   const clearsAt = historyClears();
   capturing = { path, pos };
   try {
-    const target = await posterFramePath();
+    const target = await posterFramePath(player.sourceTransfer === 'pq' || player.sourceTransfer === 'hlg');
     // `video`: the picture without subtitles or OSD. `async` (see the head of
     // this file): the command answers before mpv grabs the frame, which it
     // does a moment later on a worker.

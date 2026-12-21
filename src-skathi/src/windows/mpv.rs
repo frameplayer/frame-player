@@ -4361,7 +4361,12 @@ impl Core {
     /// cell of an HDR file written the same way hands over to it in the same light. Otherwise the page's
     /// SDR JPEGs.
     pub fn storyboard_hdr(&self) -> bool {
-        self.route == Route::SkLayer && preview_layer::ready() && self.display.lock().unwrap().as_ref().and_then(|d| layer_display(d, crate::hdr_choice::sdr())).is_some_and(|d| d.hdr)
+        self.route == Route::SkLayer && preview_layer::ready() && self.shows_hdr()
+    }
+
+    /// Whether an HDR file is on screen as HDR: the window's display is in HDR and SDR output is not chosen.
+    pub fn shows_hdr(&self) -> bool {
+        self.display.lock().unwrap().as_ref().and_then(|d| layer_display(d, crate::hdr_choice::sdr())).is_some_and(|d| d.hdr)
     }
 
     /// The frame a click at `pos` of `path` would land on, drawn by the preview core onto the layer

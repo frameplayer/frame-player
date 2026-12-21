@@ -84,6 +84,12 @@ pub fn hdr_pq() -> bool {
     std::env::var("FPUI_HDR").map_or(true, |v| v != "linear")
 }
 
+/// Whether the file is on screen as HDR now: drawn as HDR, on a display with room above SDR white.
+/// `HDR_NOW` alone is true on an SDR display too, where macOS maps the PQ picture down.
+pub fn shows_hdr() -> bool {
+    HDR_NOW.load(Ordering::Relaxed) && crate::child::headroom() > 1.0
+}
+
 /// Whether the storyboard's cells go to the preview layer as PQ pictures (ROADMAP-v2 V2-12, step 5):
 /// the file plays as HDR, written as PQ into a 10-bit layer (`hdr_pq`, child.rs `configure`), and the
 /// layer can be shown. Then the exact frame under a resting cursor is PQ too, and a cell made the
