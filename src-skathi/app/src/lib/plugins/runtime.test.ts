@@ -87,7 +87,9 @@ let disk: PluginRecord[];
 let next: PluginRecord;
 let cookies: FilmCookies | null;
 /** What each name leads to on the network, as the host would resolve it. */
-let addressesOf: Record<string, string[]> = {};
+let addressesOf: Record<string, string[] | null> = {};
+/** The names the host was asked to look up. */
+const lookups: string[] = [];
 let isolator: FakeIsolator;
 let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean; back: () => boolean }[];
 const find = (id: string) => disk.find((r) => r.manifest.id === id) as PluginRecord;
@@ -152,7 +154,11 @@ const host: PluginHost = {
     if (ticket === issued) issued = null;
     forgotten.push(ticket);
   },
-  privateAddresses: async (origin) => addressesOf[origin] ?? [],
+  privateAddresses: async (origin) => {
+    lookups.push(origin);
+    if (addressesOf[origin] === null) throw new Error('not found');
+    return addressesOf[origin] ?? [];
+  },
   pinOrigin: async (id, origin, fingerprint) => void (find(id).pins = { ...find(id).pins, [origin]: [fingerprint] }),
 };
 const forgotten: string[] = [];
@@ -206,6 +212,7 @@ beforeEach(async () => {
   localStorage.clear();
   commands.length = opened.length = taken.length = full.length = said.length = raised.length = browsed.length = 0;
   addressesOf = {};
+  lookups.length = 0;
   views = [];
   cookies = null;
   isolator = new FakeIsolator(() => guest());
@@ -1490,15 +1497,47 @@ describe('an address the viewer gives', () => {
     const { requestOrigin } = playerOf(now());
     expect(await requestOrigin(HOME)).toBe(false);
     noteGesture(ID);
-    for (const name of ['http://media-box:8420', 'http://media.local', 'http://media.lan', 'http://nas.home.arpa', 'http://media.local.', 'http://nas.home.arpa.']) {
-      await expect(requestOrigin(name)).rejects.toThrow('digits');
-    }
     await expect(requestOrigin('ftp://media.example.org')).rejects.toThrow();
     expect(plugins.ask).toBeNull();
   });
 
-  it('by name is granted with the addresses of this network it leads to, and asked about again when it leads elsewhere', async () => {
-    const NAS = 'http://nas.example.com:8420';
+  it('by a home network’s name is refused, before anybody is asked, when it is not found or leads out of this network', async () => {
+    await manager.ensure(ID);
+    const { requestOrigin } = playerOf(now());
+    const names = ['http://media-box:8420', 'http://media.local:80', 'http://media.lan:80', 'http://nas.home.arpa:80', 'http://nas.internal:80', 'http://media.local.:80'];
+    // Without a press a plugin does not learn which names the network has.
+    for (const name of names) expect(await requestOrigin(name)).toBe(false);
+    expect(lookups).toEqual([]);
+    noteGesture(ID);
+    for (const name of names) {
+      // A public address alone: the host gives none of this network.
+      await expect(requestOrigin(name)).rejects.toThrow(/leads to no address of this network.*digits/);
+      addressesOf[name] = null;
+      await expect(requestOrigin(name)).rejects.toThrow(/not found on this network.*digits/);
+    }
+    expect(plugins.ask).toBeNull();
+    expect(pluginById(ID)?.origins).toEqual([]);
+    // Nor while another question is open: this one could not be put.
+    addressesOf[names[0]] = ['192.168.1.20'];
+    const first = requestOrigin(names[0]);
+    await settle();
+    expect(plugins.ask).toMatchObject({ kind: 'origin' });
+    lookups.length = 0;
+    expect(await requestOrigin(names[1])).toBe(false);
+    expect(lookups).toEqual([]);
+    answerPluginAsk(false);
+    expect(await first).toBe(false);
+  });
+
+  it('by a home network’s name granted before is not refused where it leads out of this network', async () => {
+    const NAS = 'http://media-box:8420';
+    disk = [record({ origins: [NAS] })];
+    await refreshPlugins();
+    await manager.ensure(ID);
+    expect(await playerOf(now()).requestOrigin(NAS)).toBe(true);
+  });
+
+  it.each(['http://nas.example.com:8420', 'http://media-box:8420', 'http://media.local:8420', 'http://media.local.:8420'])('by name (%s) is granted with the addresses of this network it leads to, and asked about again when it leads elsewhere', async (NAS) => {
     addressesOf[NAS] = ['192.168.1.20'];
     await manager.ensure(ID);
     noteGesture(ID);

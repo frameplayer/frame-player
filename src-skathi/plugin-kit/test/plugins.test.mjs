@@ -156,7 +156,7 @@ test('the media server: the page left behind a film shows where it was left', as
 });
 
 test('the media server: an address that cannot be is said at the field and not kept', async () => {
-  const p = await atHome({ requestOrigin: async () => Promise.reject(new Error('a name of a home network')) });
+  const p = await atHome({ requestOrigin: async () => Promise.reject(new Error('media.local was not found')) });
   const s = p.mount(1, { kind: 'section', id: 'library' });
   for (const address of ['http://[bad', 'http://media.local']) {
     s.fire(s.find('fp-form'), 'submit', { values: { address } });
