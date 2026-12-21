@@ -4,6 +4,10 @@
   "summary": "Browse and play your own Jellyfin server, with progress and watched marks kept in step with it.",
   "category": "own-server",
   "content": "The viewer's own Jellyfin media server: they give its address and sign in with their own account; the plugin shows that account's libraries and plays the files the server holds. It reaches nothing else.",
+  "contents": {
+    "ru": "Ваш собственный медиасервер Jellyfin: вы указываете его адрес и входите в свою учётную запись, а плагин показывает доступные ей библиотеки и воспроизводит файлы, которые хранятся на сервере. Больше он ни к чему не обращается.",
+    "zh": "你自己的 Jellyfin 媒体服务器：你填写服务器地址并用自己的账户登录，插件会显示该账户可访问的媒体库，并播放服务器上存放的文件。除此之外，它不会访问任何其他地方。"
+  },
   "repository": "https://github.com/frameplayer/frameplayer-plugin-jellyfin",
   "license": "MIT",
   "maintainers": [
