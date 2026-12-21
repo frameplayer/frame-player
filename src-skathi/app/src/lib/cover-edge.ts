@@ -11,6 +11,8 @@
 const ALONG = 64;
 /// How deep a border is measured, of the picture's side: past this no card of ours has corners it would not clear.
 const DEEP = 0.1;
+/// The most pixels a side is read at: more than any card of ours has.
+const SIZE = 1000;
 /// How far a pixel's channel may be from the border's colour: what JPEG does to a flat line.
 const NEAR = 20;
 /// How many of a line's pixels have to be that near.
@@ -52,66 +54,53 @@ export function borderOf(sides: readonly Side[], along = ALONG): { color: string
   return depth > 0 ? { color: `rgb(${mid.join(', ')})`, depth } : null;
 }
 
-/// The border of the cover at `src`, or null for none, and for a picture that cannot be read.
-export function coverEdge(src: string): Promise<CoverEdge | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onerror = () => resolve(null);
-    img.onload = () => {
-      try {
-        resolve(readEdge(img));
-      } catch {
-        resolve(null);
-      }
-    };
-    img.src = src;
-  });
+/// The border of `cover`, or null for none, and for a picture that cannot be read. An `ImageBitmap` and not an
+/// `<img>`: it is let go of at once, where an element keeps its picture decoded until it is collected.
+export async function coverEdge(cover: Blob): Promise<CoverEdge | null> {
+  let picture: ImageBitmap | null = null;
+  try {
+    picture = await createImageBitmap(cover);
+    return readEdge(picture);
+  } catch {
+    return null;
+  } finally {
+    picture?.close();
+  }
 }
 
-function readEdge(img: HTMLImageElement): CoverEdge | null {
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  const side = Math.min(w, h);
+function readEdge(img: ImageBitmap): CoverEdge | null {
+  const side = Math.min(img.width, img.height);
   if (side < 2) return null;
-  // The square the card shows (`object-fit: cover`). Its own pixels, never drawn smaller: a line is a few of
-  // them in a thousand, and would be mixed with the picture.
-  const left = Math.floor((w - side) / 2);
-  const top = Math.floor((h - side) / 2);
-  const deep = Math.max(1, Math.round(side * DEEP));
-  const lying = document.createElement('canvas');
-  lying.width = ALONG * 2;
-  lying.height = deep;
-  const standing = document.createElement('canvas');
-  standing.width = deep;
-  standing.height = ALONG * 2;
-  const a = lying.getContext('2d');
-  const b = standing.getContext('2d');
-  if (!a || !b) return null;
-  for (let i = 0; i < ALONG; i++) {
-    const at = Math.round((i * (side - 1)) / (ALONG - 1));
-    a.drawImage(img, left + at, top, 1, deep, i, 0, 1, deep);
-    a.drawImage(img, left + at, top + side - deep, 1, deep, ALONG + i, 0, 1, deep);
-    b.drawImage(img, left, top + at, deep, 1, 0, i, deep, 1);
-    b.drawImage(img, left + side - deep, top + at, deep, 1, 0, ALONG + i, deep, 1);
-  }
-  const across = a.getImageData(0, 0, ALONG * 2, deep).data;
-  const down = b.getImageData(0, 0, deep, ALONG * 2).data;
-  // Each side turned so that its rows go inwards.
-  const turned = (from: Uint8ClampedArray, index: (i: number, y: number) => number): Side => {
+  // Drawn once: every `drawImage` costs as much as the whole picture (2 ms for a cover of 1000 px, measured), and
+  // this is the page's own thread. Not smoothed: a line is a few pixels, and would be mixed with the picture.
+  const size = Math.min(side, SIZE);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  // The square the card shows (`object-fit: cover`).
+  ctx.drawImage(img, Math.floor((img.width - side) / 2), Math.floor((img.height - side) / 2), side, side, 0, 0, size, size);
+  const pixels = ctx.getImageData(0, 0, size, size).data;
+  const deep = Math.max(1, Math.round(size * DEEP));
+  const last = size - 1;
+  /// A side, its rows going inwards; `at` is the pixel `x` along it and `y` in.
+  const read = (at: (x: number, y: number) => number): Side => {
     const to = new Uint8ClampedArray(ALONG * deep * 4);
     for (let y = 0; y < deep; y++) {
       for (let i = 0; i < ALONG; i++) {
-        const at = index(i, y) * 4;
-        to.set(from.subarray(at, at + 4), (y * ALONG + i) * 4);
+        const from = at(Math.round((i * last) / (ALONG - 1)), y) * 4;
+        for (let c = 0; c < 4; c++) to[(y * ALONG + i) * 4 + c] = pixels[from + c];
       }
     }
     return to;
   };
   const border = borderOf([
-    turned(across, (i, y) => y * ALONG * 2 + i),
-    turned(across, (i, y) => (deep - 1 - y) * ALONG * 2 + ALONG + i),
-    turned(down, (i, y) => i * deep + y),
-    turned(down, (i, y) => (ALONG + i) * deep + deep - 1 - y),
+    read((x, y) => y * size + x),
+    read((x, y) => (last - y) * size + x),
+    read((x, y) => x * size + y),
+    read((x, y) => x * size + last - y),
   ]);
-  return border && { color: border.color, line: border.depth / side };
+  return border && { color: border.color, line: border.depth / size };
 }

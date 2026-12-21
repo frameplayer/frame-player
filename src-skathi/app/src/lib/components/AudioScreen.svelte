@@ -97,7 +97,7 @@
      corner. The border's own thickness counts towards both, so a thick one stands as it is. */
   .audio-cover.edged {
     box-sizing: border-box;
-    padding: max(0px, calc(var(--r2) * 0.3 - max(0px, var(--size) * var(--line) - 2px)));
+    padding: max(0px, calc(var(--r2) * 0.3 + 2px - var(--size) * var(--line)));
   }
 
   .audio-cover.empty {
