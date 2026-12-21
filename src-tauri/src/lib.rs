@@ -1073,7 +1073,7 @@ fn create_main_window(app: &tauri::App) {
 }
 
 /// Where a window's web view keeps its data: beside the executable for a
-/// portable copy, the default for an installation (`portable::webview_dir`).
+/// portable copy, the default for any other (`portable::webview_dir`).
 /// Every window is built through this. One that is not opens the profile of
 /// the installed player and writes into it, which the shutter did.
 fn in_own_profile<'a>(
