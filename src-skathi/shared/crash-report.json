@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "id": "0123456789abcdef0123456789abcdef",
+  "kind": "panic",
+  "version": "2.0.0-beta.118",
+  "platform": "windows",
+  "os": "10.0.26100",
+  "arch": "x86_64",
+  "message": "a queue without a head",
+  "file": "src/torrent/queue.rs",
+  "line": 42,
+  "frames": ["0x7ff600001234", "0x7ffa00005678", "0x20"],
+  "images": [
+    {
+      "name": "FramePlayer2",
+      "debugId": "11223344-5566-7788-99aa-bbccddeeff00-1",
+      "codeId": "6745a1b23c00000",
+      "addr": "0x7ff600000000",
+      "size": 62914560
+    },
+    {
+      "name": "KERNEL32.DLL",
+      "debugId": "aabbccdd-5566-7788-99aa-bbccddeeff00-1",
+      "codeId": null,
+      "addr": "0x7ffa00000000",
+      "size": 794624
+    }
+  ]
+}

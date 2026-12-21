@@ -2142,7 +2142,7 @@ Three items asked for by the owner on 2026-12-07, one design: what goes wrong (V
 (V2-25), and what viewers say (V2-26). Each is a new path by which something leaves this machine, so each is another
 privacy enforcement point (`docs/rules/sources-and-privacy.md` counts nine), each is stated in the welcome screen's
 step 5 (V2-9) before anything is sent, and each is switched in Settings. Built: V2-26's sending and its
-intake, and V2-25's daily activity report.
+intake, V2-25's daily activity report, and V2-24's panics.
 
 What they share:
 
@@ -2158,10 +2158,18 @@ What they share:
   file name, a torrent's name, a television's name or a subtitle line can carry instructions aimed at whatever reads
   them later. See V2-26, "Reading it with agents".
 
-### V2-24. Crash reports through Sentry (planned, 2026-12-07)
+### V2-24. Crash reports through Sentry (panics done, 2026-12-21; native crashes and page errors planned)
 
-Today a crash leaves nothing: the issue report (Settings → Report a problem) is gathered by a viewer who is still
-running the player, and most never send one.
+**Done: a panic of the player's own code.** `src-skathi/src/crash.rs` writes it to `crashes/` in the data folder as it
+happens and sends it at the next start to `/api/crash` (`site/activity/crash.ts`), which checks the shape, limits by the
+day's salted address and by 500 a day in all, and hands it to Sentry with the DSN only it has. Without the `sentry`
+crate: the report is the addresses on the stack and the libraries they are in, and the release uploads the executable's
+symbols (`release-v2.yml`, "Symbols to Sentry"). The rule is in `docs/rules/sources-and-privacy.md`. The switch is in
+Settings → About, on by default, and is the host's own, since a player that panics while starting never asks its page.
+`FP_CRASH_TEST` (README) walks the whole road.
+
+**Left, in this order:** native crashes (a prototype first), the page's errors, the library sets' symbols, the GPU and
+its driver in the report (they matter for a native crash). The whole of it, as planned:
 
 - **What is caught:** the Rust host's panics (`sentry` crate, its panic integration); native crashes in libmpv, FFmpeg,
   Skathi or the GPU driver, written as a minidump by an out-of-process handler (`crash-handler` + `minidumper`, or
@@ -2191,7 +2199,8 @@ running the player, and most never send one.
 - **Which Sentry (decided 2026-12-20):** sentry.io, the EU region. The free plan's 5,000 errors a month is enough for
   a beta, and its MCP server lets an agent read issues. A self-hosted GlitchTip (Sentry-compatible, no quota) stays
   the way out if the volume says otherwise.
-- **The switch:** on by default, in betas and in releases, told before anything is sent (the owner, 2026-12-20).
+- **The switch:** on by default, in betas and in releases (the owner, 2026-12-20). Told in Settings → About, the release
+  notes and the site's FAQ, as the activity report is since its note left the home screen (the owner, 2026-12-21).
 - **To measure:** a forced panic, a forced native crash (a null write in a test build's mpv callback) and a page error
   each arrive with symbols, and nothing in them names a file — checked with a file whose name is a marker string.
 

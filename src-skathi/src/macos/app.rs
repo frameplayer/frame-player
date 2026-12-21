@@ -945,6 +945,8 @@ impl MpvModule {
 pub fn main() {
     // Velopack's hooks run here, before anything else (velo.rs).
     velo::startup();
+    // What earlier runs left (crash.rs), before anything that may be what ended them.
+    crate::crash::send_waiting();
     // Before anything can spend a descriptor against launchd's 256 (torrent_module.rs `raise_fd_limit`).
     crate::torrent_module::raise_fd_limit();
     crate::share_module::sweep_left();

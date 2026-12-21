@@ -255,6 +255,7 @@ export const ROWS: readonly RowDef[] = [
     ['set.update_auto', ['set.update_auto_hint'], 'updates'],
     ['set.news', ['set.news_hint']],
     ['set.activity', ['set.activity_hint'], 'updates'],
+    ['set.crash', ['set.crash_hint'], 'updates'],
     ['lic.title', ['set.licenses_foot']],
   ]),
   ...card('about', 'sec.report', [

@@ -11,9 +11,9 @@ on:
     # entries too: the site renders them and serves their signed index. And the plugin kit's documentation,
     # which the site renders at /plugins/docs from the files themselves. And the
     # Skathi shader notice, which the generated sun shaders carry.
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/shared/crash-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
+    paths: ['site/**', 'changelog/**', 'src/lib/i18n/**', 'plugins/*.json', 'plugins/icons/**', 'plugins/screenshots/**', 'src-skathi/plugin-index-keys.txt', 'src-skathi/shared/activity-report.json', 'src-skathi/shared/crash-report.json', 'src-skathi/scripts/plugin-index.mjs', 'plugins/tools/index-file.mjs', 'plugins/tools/index-file.d.mts', 'plugins/README.md', 'src-skathi/plugin-kit/docs/**', 'src-skathi/plugin-kit/REFERENCE.md', 'src-skathi/plugin-kit/AGENTS.md', 'licenses/text/skathi-shader-collections.txt', '.prototools', '.github/workflows/site.yml']
   workflow_dispatch:
 
 concurrency:
@@ -169,6 +169,21 @@ jobs:
           workingDirectory: site
           packageManager: bun
           command: deploy -c activity/wrangler.jsonc
+
+      # Where that worker hands a crash report on to (activity/crash.ts): Sentry's write key, which
+      # is in no player. Without it the worker takes no crash and the players keep theirs.
+      - name: The activity worker's Sentry address
+        if: github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          if [ -z "$SENTRY_DSN" ]; then
+            echo "::warning::no SENTRY_DSN: crash reports are not taken"
+            exit 0
+          fi
+          printf '%s' "$SENTRY_DSN" | bun run wrangler secret put SENTRY_DSN -c activity/wrangler.jsonc
 
       - name: Deploy
         if: github.event_name != 'pull_request'
