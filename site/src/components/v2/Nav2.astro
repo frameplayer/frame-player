@@ -4,6 +4,9 @@
   links are that page's own sections; anywhere else they lead back to them.
 */
 import Langs from '../Langs.astro'
+import StarAsk from '../StarAsk.astro'
+import Stars from '../Stars.astro'
+import { GITHUB } from './links.ts'
 import { useLocale } from '../../i18n/index.ts'
 
 interface Props {
@@ -28,7 +31,9 @@ const at = (id: string) => (page === 'v2' ? `#${id}` : `${href('/v2')}#${id}`)
     </span>
     <span class="v2-pill-r">
       <Langs />
+      <a class="v2-gh" href={GITHUB} data-rybbit-event="open_github" data-rybbit-prop-place="nav"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg><Stars /></a>
       <a class="v2-pill-cta" href={page === 'v2' ? '#download' : href('/v2')}>{s.nav.cta}</a>
     </span>
   </nav>
 </header>
+<StarAsk />

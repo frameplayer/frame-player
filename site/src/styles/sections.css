@@ -111,6 +111,7 @@
 .final .cta { margin-top: 36px; }
 .final .brewbar { margin-top: 20px; }
 .final .fine { margin-top: 14px; }
+.star-line { margin-top: 44px; padding-top: 32px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px 24px; color: var(--fg2); }
 
 .foot { border-top: 1px solid var(--line); padding-block: 30px 34px; }
 .foot-in { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; }

@@ -82,6 +82,8 @@ jobs:
           UPDATES_ORIGIN: ${{ vars.R2_PUBLIC_URL_UPDATES }}
           # Version 2's bucket, for the beta page's links (src/release-v2.ts).
           UPDATES_V2_ORIGIN: ${{ vars.R2_PUBLIC_URL_V2 }}
+          # The star count on the pages (src/stars.ts); read-only, and never in the output.
+          GITHUB_TOKEN: ${{ github.token }}
         run: bun run build
 
       # The plugin catalog's index (dist/plugins/index.json, from plugins/*.json) is signed before

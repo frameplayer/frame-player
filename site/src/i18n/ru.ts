@@ -228,6 +228,13 @@ export const ru: Translation = {
     all: 'Все версии',
   },
 
+  stars: {
+    label: 'Звёзд на GitHub:',
+    give: 'Поставить звезду',
+    started: 'Скачивание началось',
+    ask: 'Если плеер понравится, поставьте ему звезду на GitHub.',
+  },
+
   final: {
     title: ['Откройте что-нибудь.', 'Плеер запомнит, где вы остановились.'],
     copy: 'Копировать',
@@ -235,6 +242,7 @@ export const ru: Translation = {
     copyWhat: 'команду установки',
     notarized: 'macOS-сборки нотаризованы',
     unsigned: 'Windows-сборки без подписи: SmartScreen спросит один раз',
+    star: 'Нравится Frame Player? По звёздам на GitHub его находят другие.',
   },
 
   beta: {
@@ -951,6 +959,10 @@ export const ru: Translation = {
       ],
     },
 
+    sky: {
+      title: 'Зажгите ещё одну звезду',
+      lede: 'Каждая искра здесь\u00a0— звезда проекта на\u00a0GitHub. По\u00a0ним Frame\u00a0Player находят новые люди.',
+    },
     final: {
       title: 'Скачайте Beta. Она не\u00a0кусается.',
     },

@@ -8,7 +8,7 @@
  * blocker's host list from deciding what gets counted, and costs the browser
  * no second connection — the page just arrived over this one.
  *
- * Five events are counted beside the visits, all as `data-rybbit-event`
+ * Six events are counted beside the visits, all as `data-rybbit-event`
  * attributes in the markup, which the script reads on a click, so there is no
  * code of ours to keep: `download` with the installer's `platform` (`windows`,
  * `windows-arm64`, `macos`) and the `place` of the button (`nav`, `hero`,
@@ -16,8 +16,10 @@
  * `windows`, `windows-portable`, `macos`; `place`: `hero`, `final`, `get` for
  * the phone's line of links), `brew_copy`, `donate` with the service's `method` (`github`,
  * `patreon`, `tribute`, `cloudtips`, `crypto`) and its `place` on the support
- * page (`main`, `app` for Tribute's Telegram mini app, `alt`), and `support`
- * for the links leading to that page (`place`: `hero`, `footer`). The download
+ * page (`main`, `app` for Tribute's Telegram mini app, `alt`), `support`
+ * for the links leading to that page (`place`: `hero`, `footer`), and
+ * `open_github` for the star count and the requests for a star (`place`:
+ * `nav`, `final`, `sky`, `download` for the one after a download). The download
  * links are on this domain, so the script's own outbound count never sees
  * them, and a button's captured text is a different one in every language.
  * The goals and funnels in Rybbit match these names: renaming one here empties

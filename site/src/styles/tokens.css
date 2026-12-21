@@ -38,6 +38,8 @@
   --acc-line: rgba(129, 140, 248, 0.42);
   --green: #4ade9b;
   --amber: #f5b94a;
+  /* The star of a starred repository, as GitHub draws it; the same in both themes. */
+  --star: #e3b341;
   --btn: #f2f4f8;
   --btn-fg: #0a0b0f;
   --btn-hover: #ffffff;

@@ -1,0 +1,17 @@
+---
+/* "Star on GitHub" and the count. GitHub has no link that stars at once: this opens the repository. */
+import Stars from './Stars.astro'
+import { GITHUB } from '../release.ts'
+import { useLocale } from '../i18n/index.ts'
+
+interface Props {
+  place: 'final' | 'sky' | 'download'
+}
+
+const { place } = Astro.props
+const { s } = useLocale(Astro)
+---
+
+<a class="btn btn-ghost star-btn" href={GITHUB} data-rybbit-event="open_github" data-rybbit-prop-place={place}>
+  <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg><span class="star-word">{s.stars.give}</span><Stars />
+</a>

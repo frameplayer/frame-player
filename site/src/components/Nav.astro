@@ -16,11 +16,13 @@
   In another language the same rule holds with the prefix: `/ru#torrents`, and
   the home page is `/ru`.
 */
-import { downloads } from '../release.ts'
+import { GITHUB, downloads } from '../release.ts'
 import T from '../i18n/T.astro'
 import Langs from './Langs.astro'
 import ThemeSwitch from './ThemeSwitch.astro'
 import LangHint from './LangHint.astro'
+import StarAsk from './StarAsk.astro'
+import Stars from './Stars.astro'
 import { useLocale } from '../i18n/index.ts'
 
 interface Props {
@@ -51,8 +53,8 @@ const section = (id: string) => (home ? `#${id}` : href(`/#${id}`))
     <div class="nav-r">
       <Langs />
       <ThemeSwitch />
-      <a class="btn btn-ghost btn-sm nav-ghost" href="https://github.com/frameplayer/frame-player">
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg>GitHub
+      <a class="btn btn-ghost btn-sm nav-ghost" href={GITHUB} data-rybbit-event="open_github" data-rybbit-prop-place="nav">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-github"/></svg><Stars />
       </a>
       <a class="btn btn-primary btn-sm nav-dl" href={download}><T s={s.nav.download} /></a>
       <a class="btn btn-primary btn-sm nav-dl nav-dl-windows" href={windows} data-arm={windowsArm} data-rybbit-event="download" data-rybbit-prop-platform="windows" data-rybbit-prop-place="nav"><T s={s.nav.download} /></a>
@@ -61,3 +63,4 @@ const section = (id: string) => (home ? `#${id}` : href(`/#${id}`))
   </div>
 </header>
 <LangHint />
+<StarAsk />

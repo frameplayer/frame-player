@@ -33,6 +33,7 @@ import UpscaleSection from '../components/v2/UpscaleSection.astro'
 import SkipSection from '../components/v2/SkipSection.astro'
 import MiniSection from '../components/v2/MiniSection.astro'
 import HdrSection from '../components/v2/HdrSection.astro'
+import SkySection from '../components/v2/SkySection.astro'
 import { BAR_GLYPHS, type BarGlyphPaths } from '../components/v2/bar-glyphs.ts'
 import { v2Format } from '../components/v2/format.ts'
 import { downloadsV2 } from '../release-v2.ts'
@@ -459,6 +460,9 @@ const CELL_ICONS = ['#i-rss', '#m-cast', '#v2-pointer', '#v2-preview', '#i-moon'
           </div>
         </div>
       </section>
+
+      <!-- ═══ the project's stars ═════════════════════════════════════════ -->
+      <SkySection />
 
       <!-- ═══ the last screen: the buttons again, before the sunrise ═══════ -->
       <section class="v2-final">
