@@ -449,6 +449,13 @@ async function hideShutter() {
 // transition and brings it back after — see "Masking the fullscreen transition"
 // in macos_chrome.rs. Masking here, rather than leaving it to the native
 // `toggleFullScreen:` override, saves that one deferral.
+/// The shutter's colour, told to its page: before every transition, and again
+/// when that page says it is up (`veil-ready`, boot.ts), since a transition
+/// early in a slow start may have been announced to a page still loading.
+export async function sendVeilColor() {
+  await emitTo('veil', 'veil-color', chrome.startScreen ? '#101016' : '#000').catch(() => {});
+}
+
 async function maskFullscreenTransition() {
   if (IS_MAC) {
     await invoke('window_fullscreen_mask').catch(() => {});
@@ -459,7 +466,7 @@ async function maskFullscreenTransition() {
   if (!windowPrefs.fsMask) return;
   // The shutter color must match the veil (the release relies on an
   // invisible seam between them) — announce it before show().
-  await emitTo('veil', 'veil-color', chrome.startScreen ? '#101016' : '#000').catch(() => {});
+  await sendVeilColor();
   await presentVeil();
   await showShutter();
 }
