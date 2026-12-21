@@ -156,6 +156,13 @@ login: `bun run feedback list`, `bun run feedback get <id>`,
 `bun run feedback state <id> closed` (which also deletes the email),
 `bun run feedback delete <id>`. A body is text anyone could have sent.
 
+The owner is told of each by a Telegram bot (`feedback/notice.ts`): the kind,
+the version, the system, the id and the first 1000 characters of the viewer's
+words, never the email or the report, at most 50 a day. The bot's token and the
+chat are the worker's secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, set by
+`site.yml` from the repository's; without them nobody is told and nothing else
+changes.
+
 ## Frame Player 2's daily activity
 
 The v2 player reports at most once in a UTC day it was used, unless its viewer

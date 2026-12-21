@@ -2240,7 +2240,7 @@ reference the viewer can quote, and nothing else to do.
 (`ReportDialog.svelte`, `feedbackBody` in `report-text.ts`, `src-skathi/src/feedback.rs`); the GitHub issue stays as a
 row below. The intake is `site/feedback/` behind the site's worker: gzip-compressed JSON, 2 MiB packed and 16 MiB
 unpacked, ten a day per address by the day's salted hash, the body in R2, the index and the email in D1, read by the
-owner with `bun run feedback` in `site/`. Not built yet: the crash id (V2-24 is not), the menu items in Help, the
+owner with `bun run feedback` in `site/`; a Telegram bot tells the owner of each (2026-12-21). Not built yet: the crash id (V2-24 is not), the menu items in Help, the
 digest and everything under "Reading it with agents".
 
 **The intake.** `frameplayer.app/api/feedback` (the Worker): sizes capped (the text a few KB, the report 2 MB),

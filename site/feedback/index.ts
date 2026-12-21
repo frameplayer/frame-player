@@ -22,8 +22,11 @@
  * with the day's counts the first time the next day's is made.
  *
  * Read with `bun run feedback list` / `bun run feedback get <id>`
- * (feedback/read.ts), which go through wrangler with the owner's login.
+ * (feedback/read.ts), which go through wrangler with the owner's login. The
+ * owner is told of each by a Telegram bot (notice.ts), after the sender has been
+ * answered: a report is kept whether or not that arrives.
  */
+import { noticeText, send, type Notice } from './notice.ts'
 
 interface D1Statement {
   bind(...values: unknown[]): D1Statement
@@ -44,6 +47,13 @@ interface Env {
       options?: { httpMetadata?: { contentType?: string }; onlyIf?: { etagDoesNotMatch: string } },
     ): Promise<unknown | null>
   }
+  /** The bot and the owner's chat with it (secrets, set by site.yml). Unset, nobody is told. */
+  TELEGRAM_BOT_TOKEN?: string
+  TELEGRAM_CHAT_ID?: string
+}
+
+interface Context {
+  waitUntil(work: Promise<unknown>): void
 }
 
 /** Compressed, as sent. A verbose report is a few MB of text and well under this packed. */
@@ -54,6 +64,8 @@ const MAX_MESSAGE = 10_000
 const MAX_EMAIL = 254
 /** Per address per UTC day. */
 const DAILY_LIMIT = 10
+/** Notices a day, from everybody. */
+const DAILY_NOTICES = 50
 
 const KINDS = ['problem', 'request'] as const
 type Kind = (typeof KINDS)[number]
@@ -170,17 +182,29 @@ async function underLimit(env: Env, key: { day: string; hash: string }): Promise
   return (seen?.n ?? 0) < DAILY_LIMIT
 }
 
-/** Count one more for this address; false once it is over the day's limit. */
-async function count(env: Env, key: { day: string; hash: string }): Promise<boolean> {
+/** Count one more under this key; how many that makes today. */
+async function count(env: Env, key: { day: string; hash: string }): Promise<number> {
   const counted = await env.DB.prepare(
     'INSERT INTO seen (day, hash, n) VALUES (?, ?, 1) ON CONFLICT (day, hash) DO UPDATE SET n = n + 1 RETURNING n',
   )
     .bind(key.day, key.hash)
     .first<{ n: number }>()
-  return (counted?.n ?? DAILY_LIMIT + 1) <= DAILY_LIMIT
+  return counted?.n ?? Infinity
 }
 
-async function submit(request: Request, env: Env): Promise<Response> {
+/** Tells the owner. The report is stored and its sender answered by now, so nothing here fails either. */
+async function tell(env: Env, day: string, notice: Notice): Promise<void> {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return
+  try {
+    // A key of its own among the addresses' hashes, gone with the day as they are.
+    const n = await count(env, { day, hash: 'telegram' })
+    if (n <= DAILY_NOTICES) await send(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID, noticeText(notice, n === DAILY_NOTICES))
+  } catch {
+    console.error('telegram: not counted')
+  }
+}
+
+async function submit(request: Request, env: Env, ctx: Context): Promise<Response> {
   const address = request.headers.get('x-client-ip')
   if (!address) return new Response('no address', { status: 400 })
   // The limit is asked first, so a sender over it costs a lookup, not a decompression.
@@ -199,7 +223,7 @@ async function submit(request: Request, env: Env): Promise<Response> {
   // The key again: an upload that crossed midnight counts against the day it ends in, whose
   // bucket is live, not against yesterday's, which today's first request has deleted.
   const now = await dayKey(env, address)
-  if (!now || !(await count(env, now))) return new Response('too many today', { status: 429 })
+  if (!now || (await count(env, now)) > DAILY_LIMIT) return new Response('too many today', { status: 429 })
 
   // The index row first, as `pending`, then the body, then the row as `new`: a body is never stored
   // that the index does not name (`bun run feedback` finds reports through it), and `delete` leaves
@@ -243,6 +267,7 @@ async function submit(request: Request, env: Env): Promise<Response> {
           // Tried again, then left `pending`.
         }
       }
+      ctx.waitUntil(tell(env, now.day, { id, kind: s.kind, version: s.version, os: s.os, message: s.message, hasEmail: s.email !== null, reportBytes: bytes(s.report) }))
       return Response.json({ id }, { status: 201 })
     }
     await env.DB.batch([
@@ -254,9 +279,9 @@ async function submit(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url)
-    if (url.pathname === '/submit' && request.method === 'POST') return submit(request, env)
+    if (url.pathname === '/submit' && request.method === 'POST') return submit(request, env, ctx)
     return new Response('not found', { status: 404 })
   },
 }
