@@ -1692,7 +1692,17 @@ key may be handed over; left out, it is no.
 directions at once (down from the server, up to the guests), how long a seek takes when the server is the slow part,
 and whether subtitles and fonts the plugin gives as files of their own travel the same way.
 
-### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (planned, 2026-12-13)
+### V2-34. The torrent buffer ahead sized by the film, not by a fixed 32 MiB (not needed, measured 2026-12-21)
+
+**Closed: PR #213 took its reason away.** The numbers below are from before that change, when the peers beyond the
+window went back to the file's start. Now the queue behind the window goes on from the stream's position, so for one
+stream on one file the window's size only moves the file's first and last pieces, which are asked for right behind it;
+the rest come in the same order. Measured on the same Ubuntu
+ISO with `stream_bench`, 32 against 128 MiB, four alternated runs each: checked past the seek point in the minute
+after it 1812, 2078, 2587, 2606 MiB against 2182, 2451, 2598, 2629; resumed after 3.4, 5.3, 6.1, 10.5 s against 3.0,
+3.1, 6.3, 11.2 s. No difference beyond the swarm's own spread. What the window's size did still decide was a season:
+past it, peers went to an earlier episode left half watched. That was the order of the files, and it is fixed there
+(a streamed file comes first, `vendor/README.md`). What follows is the plan as it stood.
 
 **Size: small to medium.** From a measured report, #201.
 
