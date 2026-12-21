@@ -31,11 +31,17 @@ use crate::vk::{self, Slot, VkEnv};
 /// decoded since the last one.
 #[repr(C)]
 #[derive(Default)]
-struct FrameInfo {
+pub(super) struct FrameInfo {
     flags: u64,
     target_time: i64,
 }
-const PARAM_NEXT_FRAME_INFO: c_int = 11;
+impl FrameInfo {
+    /// The render draws a frame decoded since the last one.
+    pub(super) fn decoded(&self) -> bool {
+        self.flags & INFO_PRESENT != 0 && self.flags & INFO_REDRAW == 0
+    }
+}
+pub(super) const PARAM_NEXT_FRAME_INFO: c_int = 11;
 const INFO_PRESENT: u64 = 1;
 const INFO_REDRAW: u64 = 2;
 
@@ -684,7 +690,7 @@ fn render_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, given: Option<Arc
             // just before the render takes the frame in.
             let mut info = FrameInfo::default();
             let redraw = (api.render_get_info)(ctx, RenderParam { kind: PARAM_NEXT_FRAME_INFO, data: (&mut info as *mut FrameInfo).cast() }) >= 0
-                && (info.flags & INFO_PRESENT == 0 || info.flags & INFO_REDRAW != 0);
+                && !info.decoded();
             let mut fbo = slot.fbo();
             let mut block: c_int = 0;
             let mut params = [
@@ -1148,7 +1154,7 @@ fn control_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, settings: Settin
 
 // ---- the selftest --------------------------------------------------------------------------------
 
-mod probe {
+pub mod probe {
     use std::ffi::c_void;
 
     extern "C" {

@@ -40,6 +40,9 @@ use objc2::runtime::ProtocolObject;
 pub mod preview;
 #[path = "preview_host.rs"]
 pub mod preview_host;
+/// The scrub engine's pictures in mpv's layer (ROADMAP-v2 V2-42).
+#[path = "scrub.rs"]
+pub mod scrub;
 
 const RING: usize = 3;
 /// The Vulkan routes' ring (`FPUI_RING` overrides).
@@ -1385,6 +1388,8 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
         let mut st_evicted = 0u64;
         let mut own: Option<(VkSlot, Retained<ProtocolObject<dyn objc2_metal::MTLTexture>>)> = None;
         let mut size = (0u32, 0u32);
+        // The last turns drew the scrub engine's pictures.
+        let mut scrubbed = false;
         let (mut st_rendered, mut st_presented, mut st_nodrawable, mut st_err) = (0u64, 0u64, 0u64, 0u64);
         let (mut st_rt_sum, mut st_rt_max) = (Duration::ZERO, Duration::ZERO);
         let mut st_last = Instant::now();
@@ -1408,7 +1413,10 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                     pending = wake.cond.wait_timeout(pending, Duration::from_millis(50)).unwrap().0;
                 }
                 if !*pending {
-                    continue;
+                    if !scrub::overdue() {
+                        continue;
+                    }
+                    KICKED.store(true, Ordering::Release);
                 }
                 *pending = false;
             }
@@ -1468,6 +1476,28 @@ fn render_thread_child(api: Arc<Api>, mpv: Raw, stop: Arc<AtomicBool>, state: Ar
                     st_rt_sum.as_secs_f64() * 1000.0 / n as f64, st_rt_max.as_secs_f64() * 1000.0, slots.len() + own.is_some() as usize, if copy { ", copy" } else { "" }
                 );
                 st_last = Instant::now();
+            }
+            // A seek gesture: the scrub engine's pictures in the place of mpv's.
+            let turn = scrub::turn(kicked, || {
+                let mut info = preview::FrameInfo::default();
+                flags & UPDATE_FRAME != 0
+                    && (api.render_get_info)(ctx, RenderParam { kind: preview::PARAM_NEXT_FRAME_INFO, data: (&raw mut info).cast() }) >= 0
+                    && info.decoded()
+            });
+            if !matches!(turn, scrub::Turn::Mpv) {
+                skip();
+                if matches!(turn, scrub::Turn::Draw) {
+                    objc2::rc::autoreleasepool(|_| {
+                        if let Some(drawable) = c.layer.nextDrawable() {
+                            child::present_scrub(c, &drawable, size);
+                        }
+                    });
+                }
+                scrubbed = true;
+                continue;
+            }
+            if std::mem::take(&mut scrubbed) {
+                scrub::rest();
             }
             let t_next = Instant::now();
             let drawable = objc2::rc::autoreleasepool(|_| c.layer.nextDrawable());
@@ -1916,6 +1946,13 @@ impl Core {
                         }
                         continue;
                     }
+                    match event.event_id {
+                        // START_FILE, END_FILE: another film, or none.
+                        6 | 7 => scrub::close(),
+                        // SEEK, PLAYBACK_RESTART
+                        20 | 21 => scrub::seeking(event.event_id == 20),
+                        _ => {}
+                    }
                     if let (Some(ui), Some(json)) = (&ui, unsafe { event_json(&api, event) }) {
                         if std::env::var_os("FPUI_PROP_LOG").is_some() && json["event"] == "property-change" {
                             eprintln!("[prop] event {} = {} t={:.2}", json["name"], json["data"], crate::child::ms());
@@ -2008,6 +2045,7 @@ impl Core {
                                 }
                             }
                         }
+                        scrub::tick(string, hdr);
                         // Section 17: an 8-bit sRGB picture is SDR; its peak is SDR white.
                         let sdr8 = if sdr_auto { !hdr } else { exp::pic8() };
                         let room = if route == Route::Child {
@@ -2188,6 +2226,25 @@ impl Core {
     pub fn preview_frame(&self, path: &str, source: &str, pos: f64, width: u32, always: bool, limit_ms: f64) -> Result<f64, String> {
         let (api, _) = self.handle()?;
         self.preview.frame(api, path, source, pos, width, always, limit_ms)
+    }
+
+    /// Whether the film at `path` can be scrubbed by the engine (scrub.rs `open`). Not on the page's thread.
+    pub fn scrub_open(&self, path: &str) -> bool {
+        let _lent = self.lend();
+        let Ok((api, handle)) = self.handle() else { return false };
+        let get = |name: &str| {
+            let Ok(n) = cstr(name) else { return String::new() };
+            let mut p: *mut c_char = std::ptr::null_mut();
+            let e = unsafe { (api.get_property)(handle.0, n.as_ptr(), FORMAT_STRING, (&raw mut p).cast()) };
+            if e < 0 || p.is_null() {
+                return String::new();
+            }
+            let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+            unsafe { (api.free)(p.cast()) };
+            s
+        };
+        // The page's word may be of the film before.
+        self.route == Route::Child && get("path") == path && scrub::open(path, get, HDR_NOW.load(Ordering::Relaxed))
     }
 
     pub fn command(&self, name: &str, args: &[Value]) -> Result<(), String> {

@@ -21,11 +21,26 @@ pub struct Reader {
     pub size: (i32, i32),
     /// The decoder's record (`avcC`, `hvcC`) as the container has it.
     pub record: Vec<u8>,
+    /// How the decoder is to lay its pictures out (`layout`).
+    pub layout: u32,
     length: usize,
     single_layer: bool,
     base: (i32, i32),
     start: i64,
     pub duration: f64,
+}
+
+/// The system's layout with the film's own samples in two plain planes. Left to itself the decoder keeps 10 bits in a
+/// packed one, which Metal has no public format for (read as 16-bit planes, the picture came out as noise).
+fn layout(bits: i32, smaller: (u8, u8), full: bool, parts: u8) -> Option<u32> {
+    let name = match (bits, smaller) {
+        (8, (1, 1)) => [*b"420v", *b"420f"],
+        (8, (1, 0)) => [*b"422v", *b"422f"],
+        (10, (1, 1)) => [*b"x420", *b"xf20"],
+        (10, (1, 0)) => [*b"x422", *b"xf22"],
+        _ => return None,
+    };
+    (parts == 3).then(|| u32::from_be_bytes(name[usize::from(full)]))
 }
 
 // SAFETY: the contexts are used by one thread at a time, the one that owns the reader.
@@ -34,7 +49,8 @@ unsafe impl Send for Reader {}
 impl Reader {
     /// None for a file this engine does not take: no picture, another codec, or one whose packets carry
     /// no unit lengths (a transport stream).
-    pub fn open(path: &str) -> Option<Self> {
+    /// `track`: the picture's stream in the file; without one, FFmpeg's choice.
+    pub fn open(path: &str, track: Option<i32>) -> Option<Self> {
         let path = CString::new(path).ok()?;
         // SAFETY: plain FFmpeg calls; the context and the packet are freed by `drop`, which runs on every way out
         // from here on because `reader` owns them.
@@ -51,6 +67,7 @@ impl Reader {
                 codec: Codec::H264,
                 size: (0, 0),
                 record: Vec::new(),
+                layout: 0,
                 length: 4,
                 single_layer: false,
                 base: (1, 1),
@@ -60,7 +77,7 @@ impl Reader {
             if reader.packet.is_null() || ffi::avformat_find_stream_info(ctx, std::ptr::null_mut()) < 0 {
                 return None;
             }
-            reader.stream = ffi::av_find_best_stream(ctx, ffi::AVMediaType::VIDEO, -1, -1, std::ptr::null_mut(), 0);
+            reader.stream = ffi::av_find_best_stream(ctx, ffi::AVMediaType::VIDEO, track.unwrap_or(-1), -1, std::ptr::null_mut(), 0);
             if reader.stream < 0 {
                 return None;
             }
@@ -89,6 +106,9 @@ impl Reader {
             reader.length = usize::from(byte & 3) + 1;
             reader.single_layer = byte >> 3 & 7 == 1;
             reader.size = ((*par).width, (*par).height);
+            let kind = ffi::av_pix_fmt_desc_get(std::mem::transmute::<i32, ffi::AVPixelFormat>((*par).format)).as_ref()?;
+            let full = (*par).color_range == ffi::AVColorRange::JPEG;
+            reader.layout = layout(kind.comp[0].depth, (kind.log2_chroma_w, kind.log2_chroma_h), full, kind.nb_components)?;
             reader.window.reorder = (*par).video_delay.clamp(0, 16) as usize;
             reader.base = ((*stream).time_base.num, (*stream).time_base.den);
             if reader.base.0 <= 0 || reader.base.1 <= 0 {

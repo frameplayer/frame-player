@@ -165,6 +165,8 @@ declare module 'native:mpv' {
   /** A render call has run past 300 ms (`since`, ms since the epoch), or it has returned (`done`). */
   /** The answer to `previewFrame` number `id`: the frame's time, or why there is none. */
   export function on(event: 'preview', handler: (answer: { id: number; ok: boolean; value?: number; error?: string }) => void): () => void;
+  /** The answer to `scrubOpen` number `id`. */
+  export function on(event: 'scrub', handler: (answer: { id: number; ok: boolean }) => void): () => void;
   export function on(event: 'render-busy', handler: (payload: { since?: number; done?: boolean }) => void): () => void;
 }
 

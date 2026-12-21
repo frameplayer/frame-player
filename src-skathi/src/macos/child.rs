@@ -1323,45 +1323,20 @@ pub fn present_after(c: &Child, drawable: &ProtocolObject<dyn CAMetalDrawable>, 
         }
         let Some(cb) = c.queue.commandBuffer() else { return false };
         let _: () = msg_send![&*cb, encodeWaitForEvent: event as *mut AnyObject, value: value];
-        let tex = drawable.texture();
-        refit_after(drawable as *const _ as *mut c_void, (tex.width(), tex.height()));
-        crate::glass::on_present(
-            Retained::as_ptr(&cb) as *mut c_void,
-            drawable as *const _ as *mut c_void,
-            Retained::as_ptr(&tex) as *mut c_void,
-        );
-        let hold = crate::backdrop::take_hold();
-        if vlog() {
-            eprintln!("[v] present t={:.2} d={:p} {}", ms(), drawable as *const _ as *const c_void, if hold.is_some() { "held" } else { "direct" });
-        }
-        // A new size's first drawable goes with the layer's frame for it, whatever the page holds: kept for
-        // the placement to present, or presented at once when the placement no longer waits; one of a size
-        // the layer has left is not shown (`sized_with_frame`). The page's hold would keep it for a page
-        // frame, and the page frame of this size is already out.
-        let first = first_of_size(drawable as *const _ as *mut c_void, (tex.width(), tex.height()));
-        match if first == Sized::No { hold } else { None } {
-            // Present-with-page: presented right after the page frame that took its picture
-            // (backdrop.rs).
-            Some(seq) => {
-                cb.commit();
-                crate::backdrop::hold(drawable as *const _ as *mut c_void, seq);
-            }
-            None if first == Sized::Held => sized_ready(&cb, drawable as *const _ as *mut c_void),
-            None if first == Sized::Stale => cb.commit(),
-            // Never ahead of a held drawable presented for a later time (backdrop.rs).
-            None => match crate::backdrop::not_before() {
-                t if t > 0.0 => {
-                    cb.presentDrawable_atTime(ProtocolObject::from_ref(drawable), t);
-                    cb.commit();
-                }
-                _ => {
-                    cb.presentDrawable(ProtocolObject::from_ref(drawable));
-                    cb.commit();
-                }
-            },
-        }
+        present(&cb, drawable, &drawable.texture());
         true
     }
+}
+
+/// The scrub engine's picture into `drawable`, presented as a frame of mpv's is (scrub.rs). False when it has none.
+pub fn present_scrub(c: &Child, drawable: &ProtocolObject<dyn CAMetalDrawable>, size: (u32, u32)) -> bool {
+    let Some(cb) = c.queue.commandBuffer() else { return false };
+    let texture = drawable.texture();
+    if !crate::mpv::scrub::draw(Retained::as_ptr(&cb) as *mut c_void, Retained::as_ptr(&texture) as *mut c_void, size) {
+        return false;
+    }
+    unsafe { present(&cb, drawable, &texture) };
+    true
 }
 
 /// Copy mode (`FPUI_CHILD_COPY=1`): wait for mpv, blit our slot's texture into the drawable,
@@ -1382,44 +1357,46 @@ pub fn copy_present(
         let dst = drawable.texture();
         blit.copyFromTexture_toTexture(src, &dst);
         blit.endEncoding();
-        refit_after(drawable as *const _ as *mut c_void, (dst.width(), dst.height()));
-        crate::glass::on_present(
-            Retained::as_ptr(&cb) as *mut c_void,
-            drawable as *const _ as *mut c_void,
-            Retained::as_ptr(&dst) as *mut c_void,
-        );
         let _: () = msg_send![&*cb, encodeSignalEvent: event as *mut AnyObject, value: signal];
-        let hold = crate::backdrop::take_hold();
-        if vlog() {
-            eprintln!("[v] present t={:.2} d={:p} {}", ms(), drawable as *const _ as *const c_void, if hold.is_some() { "held" } else { "direct" });
-        }
-        // A new size's first drawable goes with the layer's frame for it, whatever the page holds: kept for
-        // the placement to present, or presented at once when the placement no longer waits; one of a size
-        // the layer has left is not shown (`sized_with_frame`). The page's hold would keep it for a page
-        // frame, and the page frame of this size is already out.
-        let first = first_of_size(drawable as *const _ as *mut c_void, (dst.width(), dst.height()));
-        match if first == Sized::No { hold } else { None } {
-            // Present-with-page: presented right after the page frame that took its picture
-            // (backdrop.rs).
-            Some(seq) => {
-                cb.commit();
-                crate::backdrop::hold(drawable as *const _ as *mut c_void, seq);
-            }
-            None if first == Sized::Held => sized_ready(&cb, drawable as *const _ as *mut c_void),
-            None if first == Sized::Stale => cb.commit(),
-            // Never ahead of a held drawable presented for a later time (backdrop.rs).
-            None => match crate::backdrop::not_before() {
-                t if t > 0.0 => {
-                    cb.presentDrawable_atTime(ProtocolObject::from_ref(drawable), t);
-                    cb.commit();
-                }
-                _ => {
-                    cb.presentDrawable(ProtocolObject::from_ref(drawable));
-                    cb.commit();
-                }
-            },
-        }
+        present(&cb, drawable, &dst);
         true
+    }
+}
+
+/// The end of every way to the screen: `cb` has drawn `tex`, the drawable's texture. It is handed to the glass,
+/// presented by the rules below, and `cb` is committed.
+unsafe fn present(cb: &ProtocolObject<dyn MTLCommandBuffer>, drawable: &ProtocolObject<dyn CAMetalDrawable>, tex: &ProtocolObject<dyn MTLTexture>) {
+    refit_after(drawable as *const _ as *mut c_void, (tex.width(), tex.height()));
+    crate::glass::on_present(cb as *const _ as *mut c_void, drawable as *const _ as *mut c_void, tex as *const _ as *mut c_void);
+    let hold = crate::backdrop::take_hold();
+    if vlog() {
+        eprintln!("[v] present t={:.2} d={:p} {}", ms(), drawable as *const _ as *const c_void, if hold.is_some() { "held" } else { "direct" });
+    }
+    // A new size's first drawable goes with the layer's frame for it, whatever the page holds: kept for
+    // the placement to present, or presented at once when the placement no longer waits; one of a size
+    // the layer has left is not shown (`sized_with_frame`). The page's hold would keep it for a page
+    // frame, and the page frame of this size is already out.
+    let first = first_of_size(drawable as *const _ as *mut c_void, (tex.width(), tex.height()));
+    match if first == Sized::No { hold } else { None } {
+        // Present-with-page: presented right after the page frame that took its picture
+        // (backdrop.rs).
+        Some(seq) => {
+            cb.commit();
+            crate::backdrop::hold(drawable as *const _ as *mut c_void, seq);
+        }
+        None if first == Sized::Held => sized_ready(cb, drawable as *const _ as *mut c_void),
+        None if first == Sized::Stale => cb.commit(),
+        // Never ahead of a held drawable presented for a later time (backdrop.rs).
+        None => match crate::backdrop::not_before() {
+            t if t > 0.0 => {
+                cb.presentDrawable_atTime(ProtocolObject::from_ref(drawable), t);
+                cb.commit();
+            }
+            _ => {
+                cb.presentDrawable(ProtocolObject::from_ref(drawable));
+                cb.commit();
+            }
+        },
     }
 }
 
