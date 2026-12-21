@@ -1039,7 +1039,7 @@ async fn window_enter_fullscreen(window: tauri::WebviewWindow) -> bool {
 /// does not depend on this function reproducing it. Computing a "same" path by
 /// hand would be one typo away from losing all of it.
 fn create_main_window(app: &tauri::App) {
-    let mut builder =
+    let builder =
         tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
             .title("Frame Player")
             .inner_size(1100.0, 660.0)
@@ -1067,11 +1067,21 @@ fn create_main_window(app: &tauri::App) {
             // Shown from the frontend once it has a black background, with the
             // three-second safety net in `setup` behind it.
             .visible(false);
-    if let Some(dir) = portable::webview_dir() {
-        builder = builder.data_directory(dir);
-    }
-    if let Err(e) = builder.build() {
+    if let Err(e) = in_own_profile(builder).build() {
         eprintln!("[startup] could not create the window: {e}");
+    }
+}
+
+/// Where a window's web view keeps its data: beside the executable for a
+/// portable copy, the default for any other (`portable::webview_dir`).
+/// Every window is built through this. One that is not opens the profile of
+/// the installed player and writes into it, which the shutter did.
+fn in_own_profile<'a>(
+    builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::App>,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::App> {
+    match portable::webview_dir() {
+        Some(dir) => builder.data_directory(dir),
+        None => builder,
     }
 }
 
@@ -1086,7 +1096,7 @@ fn create_main_window(app: &tauri::App) {
 /// cost a WebKit content process of its own (14–19 MB measured) for nothing.
 #[cfg(not(target_os = "macos"))]
 fn create_veil(app: &tauri::App) {
-    let built = tauri::WebviewWindowBuilder::new(app, "veil", tauri::WebviewUrl::App("veil".into()))
+    let builder = tauri::WebviewWindowBuilder::new(app, "veil", tauri::WebviewUrl::App("veil".into()))
         .title("")
         .inner_size(320.0, 200.0)
         .visible(false)
@@ -1096,9 +1106,8 @@ fn create_veil(app: &tauri::App) {
         .skip_taskbar(true)
         .focused(false)
         .focusable(false)
-        .resizable(false)
-        .build();
-    if let Err(e) = built {
+        .resizable(false);
+    if let Err(e) = in_own_profile(builder).build() {
         eprintln!("[veil] could not create the shutter window: {e}");
     }
 }
