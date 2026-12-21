@@ -782,8 +782,9 @@ impl MpvModule {
     }
 
     /// The playhead of the gesture is at `pos`: the engine's pictures from here on, mpv's left alone.
-    pub fn scrub_go(&self, pos: f64) {
-        mpv::scrub::go(pos);
+    /// `from`: where the gesture begins, negative once it has. `only`: a key's step, whose way there is not shown.
+    pub fn scrub_go(&self, pos: f64, from: f64, only: bool) {
+        mpv::scrub::go(pos, (from >= 0.0).then_some(from), only);
     }
 
     /// The gesture is over, and mpv's own frame takes the picture's place: once the seek the page sends now has landed

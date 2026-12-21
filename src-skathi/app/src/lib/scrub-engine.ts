@@ -5,30 +5,48 @@
  */
 import { scrubEnd, scrubGo, scrubOpen } from '$host/scrub';
 
+/** The host closes a film 20 s after its last gesture; asked again before that, it answers at once. */
+const OPEN_MS = 15_000;
+
 export class ScrubEngine {
   #film = '';
   #has = false;
   /** The engine's pictures are on the screen, or on their way there. */
   #shows = false;
+  /** When the host last had to do with the film, and so has it open. */
+  #used = -Infinity;
+  /** Where the gesture begins, until its first picture is asked for. */
+  #from: number | null = null;
 
-  /** A gesture may begin over `film`; '' for one the engine is not to be asked for. */
-  arm(film: string) {
+  /** A gesture may begin over `film`, from `from`; '' for one the engine is not to be asked for. */
+  arm(film: string, from: number | null = null): Promise<boolean> {
+    this.#from = from;
     if (film !== this.#film) this.#has = false;
     this.#film = film;
-    if (!film) return;
-    void scrubOpen(film).then(
+    if (!film) return Promise.resolve(false);
+    return scrubOpen(film).then(
       (ok) => {
-        if (this.#film === film) this.#has = ok;
+        if (this.#film !== film) return false;
+        this.#has = ok;
+        this.#used = performance.now();
+        return ok;
       },
-      () => {},
+      () => false,
     );
   }
 
+  /** The film is open: a picture asked for now comes, with nothing to wait for first. */
+  ready(film: string): boolean {
+    return this.#has && film === this.#film && performance.now() - this.#used < OPEN_MS;
+  }
+
   /** Shows the picture at `pos`: false when the engine has no such film, and mpv is to be sent there. */
-  go(film: string, pos: number): boolean {
+  go(film: string, pos: number, only = false): boolean {
     if (!this.#has || film !== this.#film) return false;
     this.#shows = true;
-    scrubGo(pos);
+    this.#used = performance.now();
+    scrubGo(pos, this.#from, only);
+    this.#from = null;
     return true;
   }
 

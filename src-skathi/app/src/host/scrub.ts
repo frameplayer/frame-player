@@ -25,10 +25,13 @@ export function scrubOpen(path: string): Promise<boolean> {
   });
 }
 
-/** The playhead is at `pos`: the engine's pictures from here on. mpv is not told. */
-export function scrubGo(pos: number): void {
+/**
+ * The playhead is at `pos`: the engine's pictures from here on. mpv is not told. `from`: where the gesture begins, so that
+ * nothing farther off is shown first. `only`: a key's step, the picture of the place and none on the way.
+ */
+export function scrubGo(pos: number, from: number | null = null, only = false): void {
   count('scrub.go');
-  optional.scrubGo?.(pos);
+  optional.scrubGo?.(pos, from ?? -1, only);
 }
 
 /**

@@ -87,7 +87,7 @@ import {
 } from './player.svelte';
 import { neighbour, type PlaylistEntry, playEntry } from './playlist.svelte';
 import { isPluginRef } from './plugins/sources';
-import { relativeLanding, seek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
+import { relativeLanding, seek, holdSeek, seekExactly, seekPercent, seekRelative } from './seek.svelte';
 import { sourceId } from './source';
 import { stepBy, togglePlayback } from './step-engine.svelte';
 import { headFor, noteSeek, whereNow } from './undo-log';
@@ -277,9 +277,11 @@ export function togglePause() {
 
 /// Relative seek. `precise` is a local concept — it asks for an exact seek
 /// where the coarse step may land on a keyframe — and the television has no
-/// such distinction, so it is simply ignored there.
-export function seekBy(delta: number, precise = false) {
+/// such distinction, so it is simply ignored there. `held`: a repeat of a key held down.
+export function seekBy(delta: number, precise = false, held = false) {
   if (refusedByRoom()) return;
+  // Undo and the room hear of a held key once, where it is let go (`endScrub`).
+  if (held && !cast.remote && holdSeek(delta)) return;
   const origin = whereNow();
   const landing = origin && !cast.remote ? relativeLanding(origin.pos, delta) : null;
   if (cast.remote) castSeekBy(delta);

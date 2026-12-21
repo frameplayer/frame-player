@@ -22,8 +22,9 @@ vi.mock('$host/settings-window', () => ({
   windowToFront: () => false,
 }));
 
+import { seekBy, seekFraction } from './playback.svelte';
 import { player } from './player.svelte';
-import { endScrub, onSeekCancel, onSeekDown, onSeekMove, scrubBy, seek } from './seek.svelte';
+import { endKeyScrub, endScrub, onSeekCancel, onSeekDown, onSeekMove, resetSeekProbe, scrubBy, seek } from './seek.svelte';
 
 const bar = {
   matches: () => false,
@@ -46,6 +47,8 @@ beforeEach(async () => {
   seek.value = 100;
   sent.length = 0;
   vi.clearAllMocks();
+  // The last film's seeks never landed here, and it was found slow.
+  resetSeekProbe();
 });
 
 /** The engine has answered for this film. */
@@ -92,7 +95,7 @@ describe('under the engine', () => {
     scrubBy(3);
     scrubBy(-3);
     seek.fingersDown = false;
-    expect(host.scrubGo.mock.calls.at(-1)).toEqual([0]);
+    expect(host.scrubGo.mock.calls.at(-1)?.[0]).toBe(0);
     endScrub();
     await vi.advanceTimersByTimeAsync(5000);
   });
@@ -104,5 +107,124 @@ describe('under the engine', () => {
     expect(seek.value).toBeGreaterThan(500);
     onSeekCancel();
     expect(seek.value).toBe(100);
+  });
+});
+
+describe('a seek key under the engine', () => {
+  const steps = () => host.scrubGo.mock.calls.map(([pos, , only]) => [pos, only]);
+
+  it('pressed: the exact picture at once, one exact seek, and no pause', async () => {
+    await answered();
+    seekBy(5);
+    expect(steps()).toEqual([[105, true]]);
+    expect(host.scrubEnd.mock.calls).toEqual([[true]]);
+    expect(seeks()).toEqual(['seek 105 absolute+exact']);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(props.pause).toBe(false);
+    expect(props.mute).toBe(true);
+  });
+
+  it('pressed again before mpv is there: from where the last press is taking the film', async () => {
+    await answered();
+    seekBy(5);
+    seekBy(5);
+    seekBy(-1, true);
+    expect(seeks()).toEqual(['seek 105 absolute+exact', 'seek 110 absolute+exact', 'seek 109 absolute+exact']);
+  });
+
+  it('the first one over a film goes to mpv, and the picture comes when the engine has opened', async () => {
+    seekBy(5);
+    expect(seeks()).toEqual(['seek 5 relative+exact']);
+    expect(host.scrubGo).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(steps()).toEqual([[105, true]]);
+    expect(host.scrubEnd.mock.calls).toEqual([[false]]);
+  });
+
+  it('a picture waited for is not shown for a press that another one followed', async () => {
+    let open = (_: boolean) => {};
+    host.scrubOpen.mockImplementationOnce(() => new Promise<boolean>((r) => (open = r)));
+    seekBy(5);
+    player.duration = 0;
+    seekBy(5);
+    player.duration = 1000;
+    open(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.scrubGo).not.toHaveBeenCalled();
+  });
+
+  it('held: the film runs with mpv paused, which is sent one seek at the release', async () => {
+    await answered();
+    seekBy(5);
+    sent.length = 0;
+    seekBy(5, false, true);
+    seekBy(5, false, true);
+    // Slower than the wheel's end: a key repeats as slowly as its owner has set it.
+    await vi.advanceTimersByTimeAsync(1000);
+    seekBy(5, false, true);
+    expect(seeks()).toEqual([]);
+    expect(props.pause).toBe(true);
+    endKeyScrub();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks()).toEqual(['seek 120 absolute+exact']);
+    expect(props.pause).toBe(false);
+  });
+
+  it('held, and the release never came', async () => {
+    await answered();
+    seekBy(5, false, true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(seeks()).toEqual(['seek 105 absolute+exact']);
+    expect(props.pause).toBe(false);
+  });
+
+  it('held in an A–B loop: a seek for each repeat, round the loop', async () => {
+    await answered();
+    Object.assign(player, { loopA: 98, loopB: 108 });
+    seekBy(5, false, true);
+    seekBy(5, false, true);
+    Object.assign(player, { loopA: null, loopB: null });
+    expect(seeks()).toEqual(['seek 105 absolute+exact', 'seek 100 absolute+exact']);
+    expect(props.pause).toBe(false);
+  });
+
+  it('without the engine each repeat is a seek of its own', async () => {
+    host.scrubOpen.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    seekBy(5);
+    await vi.advanceTimersByTimeAsync(0);
+    seekBy(5, false, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seeks()).toEqual(['seek 5 relative+exact', 'seek 5 relative+exact']);
+    expect(host.scrubGo).not.toHaveBeenCalled();
+    expect(seek.scrubbing).toBe(false);
+  });
+
+  it('at the very end of the film the seek is mpv\'s alone', async () => {
+    await answered();
+    player.timePos = 997;
+    seekBy(5);
+    expect(host.scrubGo).not.toHaveBeenCalled();
+    expect(seeks()).toEqual(['seek 5 relative+exact']);
+  });
+
+  it('over a film whose exact seeks are slow the first press goes by keyframes, and the next is the engine\'s', async () => {
+    seekBy(5);
+    await vi.advanceTimersByTimeAsync(5000);
+    Object.assign(player, { filePath: `/films/${++film}.mkv`, timePos: 100 });
+    sent.length = 0;
+    vi.clearAllMocks();
+    seekBy(5);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.scrubGo).not.toHaveBeenCalled();
+    seekBy(5);
+    expect(seeks()).toEqual(['seek 5 relative+keyframes', 'seek 110 absolute+exact']);
+  });
+
+  it('a digit shows the way there too', async () => {
+    await answered();
+    seekFraction(50);
+    expect(steps()).toEqual([[500, false]]);
+    expect(host.scrubEnd.mock.calls).toEqual([[true]]);
+    expect(seeks()).toEqual(['seek 500 absolute+exact']);
   });
 });

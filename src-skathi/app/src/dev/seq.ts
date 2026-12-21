@@ -660,12 +660,12 @@ export function installSeq(): void {
             const el = document.activeElement;
             console.log(`[glass] focus t=${Math.round(Number(at))} ${el ? `${el.tagName.toLowerCase()}.${el.className} [${(el.textContent ?? '').trim().slice(0, 30)}] visible ${el.matches(':focus-visible') ? 1 : 0}` : '-'}`);
           }
-          // key:[<meta|ctrl|shift|alt>+...]<code>: a press, as the player's hotkeys get it (`key:meta+KeyZ`).
+          // key:[<meta|ctrl|shift|alt|repeat>+...]<code>: a press, as the player's hotkeys get it (`key:meta+KeyZ`); `repeat`: of a key held down.
           else if (act.startsWith('key:')) {
             const mods = act.slice(4).split('+');
             const code = mods.pop()!;
             const held = (m: string) => mods.includes(m);
-            document.body.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, metaKey: held('meta'), ctrlKey: held('ctrl'), shiftKey: held('shift'), altKey: held('alt'), bubbles: true, cancelable: true }));
+            document.body.dispatchEvent(new KeyboardEvent('keydown', { code, key: code, metaKey: held('meta'), ctrlKey: held('ctrl'), shiftKey: held('shift'), altKey: held('alt'), repeat: held('repeat'), bubbles: true, cancelable: true }));
           }
           // keyup:<code>: that key let go, for an action that ends with it (`speed_hold`).
           else if (act.startsWith('keyup:')) document.body.dispatchEvent(new KeyboardEvent('keyup', { code: act.slice(6), key: act.slice(6), bubbles: true, cancelable: true }));

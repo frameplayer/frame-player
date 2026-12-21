@@ -1483,7 +1483,7 @@ For comparison mpv, hardware decoding, one seek at a time: a jump 145, 103 and 1
 or 27 to 29 keyframes. The exact picture was the right one at 48 of 48 places held against `ffprobe`.
 
 **In the player** (`src/macos/scrub.rs`, `scrub_look.rs`, `scrub.m`; the page's `scrub-engine.ts`): the seekbar's drag and
-click and the wheel's scrub over a local file. The pictures go into the drawable mpv's frames go into, through our own
+click, the wheel's scrub and the seek keys over a local file. The pictures go into the drawable mpv's frames go into, through our own
 Metal pass, so the glass and a resize need nothing of their own. mpv is sent one exact seek, where the gesture rests or
 ends, and has the layer back with the first frame it decoded after it.
 
@@ -1504,12 +1504,23 @@ bars, which lie outside that gamut, differ by 5 to 8: mpv maps them back percept
 The same 2160p film in HDR10: 121 forward, 10 ms. mpv's column is with V2-41's keyframes. At none of the releases, clicks and
 turns of the wheel recorded did a frame from before the gesture come back.
 
+*The seek keys* (2026-12-21): a press shows the exact picture and none on the way, and playback goes on until mpv has landed; a digit is a
+click. A key held down is a scrub, paused until its release, which sends mpv one seek. The first press over a film goes
+to mpv while the engine opens (3 to 15 ms). Measured as above, a repeat every 50 ms:
+
+| | A press to its picture, by mpv | by the engine | Held forward, different pictures a second, by mpv | by the engine |
+|---|--:|--:|--:|--:|
+| 1080p60 H.264 | 70 to 220 ms, the film's first 390 | 15 to 75 ms, the first 150 | 6 | 77 |
+| 2160p24 HEVC, keyframe every 12 s | 50 ms to a keyframe up to 11 s away | 10 to 360 ms to the exact one | none | 103 |
+
+On the second film the exact picture then stands until mpv is there, a second or so, where the keyframe played on at once.
+
 **Left to mpv, as before**: HLG (mpv turns it into PQ by a curve of its own for the target's peak), HDR drawn as SDR, Dolby
 Vision, a video filter, an ICC profile, a tagged gamma other than BT.1886; links, torrents, casting; codecs and
 containers the engine does not take. mpv's own subtitles and OSD are away while the engine's pictures are up.
 
 **Next, in this order.**
-1. *The arrows and the digits*, and a file of a torrent that is complete on disk.
+1. A file of a torrent that is complete on disk.
 2. *A group walked backwards*: the pictures already decoded on the way kept for a moment, within the memory's bound.
 3. HLG by mpv's curve; VP9 and AV1 where the system decodes them; transport streams.
 4. *Windows*, a decision after macOS: the same reader over the system's decoder there. V2-41 serves it until then.

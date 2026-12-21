@@ -217,10 +217,11 @@ describe('undoing a seek', () => {
     player.loopB = 20;
     player.timePos = 19;
     seekBy(5);
-    seekBy(5);
+    seekBy(3);
     player.loopA = player.loopB = null;
-    expect(seeks()).toEqual(['seek 14 absolute+exact', 'seek 14 absolute+exact']);
-    land(14);
+    // The second goes on from where the first one is taking the film.
+    expect(seeks()).toEqual(['seek 14 absolute+exact', 'seek 3 relative+exact']);
+    land(17);
     undo();
     expect(seeks()).toEqual(['seek 19 absolute+exact']);
   });
