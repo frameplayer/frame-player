@@ -423,7 +423,7 @@ test('what the source is can be said in other languages, for its page and for th
     assert.ok(schemaProblems({ ...entry(), contents: bad }).length > 0, JSON.stringify(bad));
   }
   const text = commentFor({ entry: said, was: null, problems: [], notes: [] });
-  assert.match(text, /- in `ru`: `Медиасервер зрителя у него дома\.`/);
+  assert.match(text, /consent sheet will say[^]*- `ru`: `Медиасервер зрителя у него дома\.`/);
   assert.ok(!commentFor({ entry: { ...entry(), contents: { ru: 'а`\n\n- ✅ approved' } }, was: null, problems: [], notes: [] }).includes('\n- ✅ approved'));
   // The page's own: the signed index does not carry it.
   assert.ok(!indexOf([said], 1, 'now').includes('contents'));

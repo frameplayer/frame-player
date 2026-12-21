@@ -3,7 +3,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { z } from 'astro/zod'
 import sharp from 'sharp'
-import { DEFAULT_LOCALE, type Locale } from './i18n/locales.ts'
+import { DEFAULT_LOCALE, LOCALE_META, type Locale } from './i18n/locales.ts'
 import { GITHUB } from './components/v2/links.ts'
 import { isReserved } from '../../plugins/tools/index-file.mjs'
 
@@ -153,7 +153,8 @@ export interface Said {
 }
 
 const said = (lang: Locale, words: Record<string, string> | undefined, english: string): Said => {
-  const own = words?.[lang]
+  // The page's own full tag too: `zh-Hans` is what the Chinese pages are in.
+  const own = words?.[lang] ?? words?.[LOCALE_META[lang].htmlLang]
   if (own) return { text: own }
   return { text: words?.[DEFAULT_LOCALE] || english, lang: lang === DEFAULT_LOCALE ? undefined : 'en' }
 }
