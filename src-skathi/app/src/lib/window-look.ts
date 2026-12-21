@@ -21,11 +21,11 @@ export type Corners = Record<CornerKey, number>;
 export const ROUND_MIN = 20;
 export const ROUND_MAX = 26;
 export const ROUND_DEFAULT = 26;
-/// Each on its own. An island is a capsule at 16; the bar has the most room.
+/// Each on its own. An island is a capsule at 16; the bar goes no further than 24 (the owner, 2026-12-21).
 export const CORNER_RANGE: Record<CornerKey, readonly [number, number]> = {
   window: [16, 26],
   islands: [4, ISLAND_H / 2],
-  bar: [4, 32],
+  bar: [4, 24],
 };
 
 export interface Rounding {
