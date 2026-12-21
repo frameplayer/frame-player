@@ -9,7 +9,8 @@
 
 /// Places read along each side.
 const ALONG = 64;
-/// How deep a border is measured, of the picture's side: past this no card of ours has corners it would not clear.
+/// How deep a border is measured, of the picture's side. One that goes on past this is a frame or a plain ground,
+/// and is left alone.
 const DEEP = 0.1;
 /// The most pixels a side is read at: more than any card of ours has.
 const SIZE = 1000;
@@ -102,5 +103,5 @@ function readEdge(img: ImageBitmap): CoverEdge | null {
     read((x, y) => x * size + y),
     read((x, y) => x * size + last - y),
   ]);
-  return border && { color: border.color, line: border.depth / size };
+  return border && border.depth < deep ? { color: border.color, line: border.depth / size } : null;
 }
