@@ -1234,6 +1234,16 @@ export const shapeState = new ShapeState();
 /// aims for the same area as the one it interrupts.
 let fitsInFlight = 0;
 
+/// The fit that moves the window now, until it has landed. Nothing else touches the frame, the minimum or
+/// the hold before then: the platform fits the window to a hold the moment it is told one, from its top-left
+/// corner, and the next step of the way takes it back (a file whose remembered shape was right, its picture
+/// 30 ms into the way; KNOWN-ISSUES 123); and the host ends a way at once when another is asked for.
+let landing: Promise<void> | null = null;
+
+async function fitLanded() {
+  while (landing) await landing;
+}
+
 /// How long the window takes to get from one shape to the next. A window that
 /// jumps reads as a glitch — the eye has nothing to attribute the new frame
 /// to — and one that takes longer than this is in the way of the film that
@@ -1600,6 +1610,10 @@ async function setHeight(win: MainWindow, to: Rect, inner: number) {
  * shape, 240×427, it would stretch a 420×236 corner window on the spot.
  */
 async function holdShape(shape: Size | null, run: Attempt) {
+  if (landing) {
+    await fitLanded();
+    if (run.stale) return;
+  }
   // The tab of one put away is no picture: held again on its way back (`stashRun`).
   if (mini.on && (mini.stashed || stashWay)) return;
   if (mini.on && snapAhead) {
@@ -1688,6 +1702,10 @@ async function fitToShape(
   announce = false,
   instant = false,
 ): Promise<FitOutcome> {
+  if (landing) {
+    await fitLanded();
+    if (run.stale) return 'stale';
+  }
   // Mini is a size the viewer asked for; a new video's aspect must not undo it.
   if (mini.on) return 'away';
   const win = mainWindow;
@@ -1768,6 +1786,9 @@ async function fitToShape(
     // Now, not once it has landed: whatever is waiting for the picture to have
     // its window takes its time from the way there.
     if (announce) hooks.settled?.(calm() ? 0 : MORPH_MS);
+    let landed = () => {};
+    const way = new Promise<void>((done) => (landed = done));
+    landing = way;
     try {
       if (instant) {
         // Hidden: no way to watch, and the page laid out at the new size before it is shown.
@@ -1777,6 +1798,8 @@ async function fitToShape(
     } finally {
       fitsInFlight--;
       if (fitsInFlight === 0) shapeState.gliding = false;
+      if (landing === way) landing = null;
+      landed();
     }
     if (run.stale) return 'stale';
     void captureGeometry();

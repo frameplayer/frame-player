@@ -4961,3 +4961,25 @@ nothing at that size, which is the largest a mini player takes.
 
 **Fixed** (`mini_drag.m`): the host moves the mini player itself, so no drag of it is the system's to tile. A menu's or
 a key's tiling is left as it is.
+
+## 123. The window snaps to the film's shape, goes back and only then takes it smoothly (both systems' page; seen on macOS)
+
+**Reported** (beta.118): a film opened from the start screen, of another shape than the window. It stands between its
+bars; the window's height drops at once to the film's shape, the picture at the top; the window is back as it was, and
+the way to the new shape begins.
+
+**Measured** (M3 Max, beta.118, the window's frame read from outside every 3 ms, a 3840x1608 file whose shape was
+remembered, opened after a fresh start with `FPUI_GLASS_SHAPE_SETTLE=0`, which makes the case more frequent; without it
+2 of 5 openings): 1100x749, then 1100x461 at the same top left corner, then 1121x738 as the way's first step. In every
+opening where `window_shape_lock` was told 29-35 ms after `window_morph` (7 of 32), and in no other.
+
+**Cause.** The window goes to a remembered shape before the picture is known (`fitAhead`). A picture that comes on the
+way finds its shape fitted (`fittedFor` is written as the way starts), so `adoptShape` had nothing to move and told the
+hold at once, some 300 ms before the way's end. Skathi fits the window to a ratio the moment it is told one, by its width
+and from its top left corner, and the way's next step puts it back near where it was.
+
+**Fixed** (`window-prefs.svelte.ts`, `landing`): the hold, the minimum and the next fit wait until the fit under way has
+landed. The last one is for a wrong guess (a folder with films of two shapes): the host ends a way at once when another
+is asked for, so the window jumped to the shape of the neighbour first. It now takes that way whole, then the next.
+
+**After** (the same runs): the hold comes with the way's end in 24 of 24 openings, and the frame only goes one way.
