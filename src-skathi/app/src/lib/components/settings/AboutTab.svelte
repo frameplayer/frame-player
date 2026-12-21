@@ -12,6 +12,7 @@
   import { isGuestWindow } from '$lib/new-window.svelte';
   import { announce, setNewsEnabled } from '$lib/announce.svelte';
   import { activity, loadLastReport, setActivity } from '$lib/activity.svelte';
+  import { crashEnable, crashEnabled } from '$host/catalog';
   import SettingRow from '$lib/components/settings/SettingRow.svelte';
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
 
@@ -40,6 +41,9 @@
   }
 
   if (!isGuestWindow) void loadLastReport();
+
+  let crash = $state(true);
+  if (!isGuestWindow) void crashEnabled().then((on) => (crash = on));
 
   /// What the update row says under its name: the check under way, its answer, or the release found
   /// (by it, by the check at launch or by the title bar's).
@@ -143,6 +147,8 @@
         </div>
       {/snippet}
     </SwitchRow>
+    <!-- The host's switch (crash.rs): after a press it shows what was kept. -->
+    <SwitchRow id="set.crash" hint={t('set.crash_hint')} on={crash} onclick={() => void crashEnable(!crash).then((on) => (crash = on))} />
   {/if}
   <SettingRow id="lic.title" hint={t('set.licenses_foot')}>
     <button class="btn-outline btn-sm" onclick={onLicenses}>{t('set.licenses_open')}</button>

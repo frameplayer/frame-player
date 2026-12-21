@@ -66,6 +66,9 @@ http-body-util = "0.1"
 tokio-util = { version = "0.7", features = ["io"] }
 bytes = "1"
 rand = "0.9"
+# The addresses of a panicking thread's stack (crash.rs), nothing more: symbols are found where the report is
+# read. Already built by others here.
+backtrace = "0.3"
 # The torrent session (src/torrent/, src/torrent_storage.rs, src/upnp.rs, src/net_route.rs), as
 # version 1 builds it: librqbit 9.0.1 with the repository's vendored fixes (`[patch.crates-io]` below,
 # `../vendor/README.md`), `rust-tls` so trackers use the rustls reqwest already has, and
@@ -104,6 +107,8 @@ security-framework = "3"
 windows-numerics = "0.3"
 # The file types' registration (src/windows/shell.rs); the version Skathi already builds.
 windows-registry = "0.100"
+# The system's real version, for a crash report (src/crash.rs); already built by others here.
+windows-version = "0.1"
 # Version 1's stored values (src/import_v1.rs): WebView2 keeps the page's localStorage in a LevelDB,
 # read from a copy. Pure Rust, with Snappy; `fs` is files (without it the crate keeps a store in
 # memory). The same line under [dev-dependencies] is for the tests, which read a store Chromium wrote
@@ -162,6 +167,9 @@ features = [
     "Win32_System_Console",
     "Win32_System_DataExchange",
     "Win32_System_JobObjects",
+    # crash.rs: the library an address is in, and its headers.
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_System_Performance",
@@ -210,8 +218,8 @@ librqbit-dualstack-sockets = { path = "../vendor/librqbit-dualstack-sockets" }
 opt-level = "s"
 lto = "thin"
 codegen-units = 1
-# On Windows sk-app's build script passes /DEBUG:NONE for `release` anyway; `release-symbols` below
-# is the build with them.
+# The release's own build has its symbols beside it (FP_SYMBOLS=1, scripts/build-*.sh), uploaded for crash
+# reports to be read with. `release-symbols` below keeps them in the executable, for a debugger here.
 debug = false
 strip = "symbols"
 

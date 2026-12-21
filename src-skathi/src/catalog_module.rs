@@ -277,6 +277,16 @@ impl CatalogModule {
         job(id, crate::activity::last());
     }
 
+    /// Whether crash reports are written and sent (`crash.rs`, which keeps the switch).
+    pub fn crash_enabled(&self) -> bool {
+        crate::crash::enabled()
+    }
+
+    /// The switch pressed; answers what it is now.
+    pub fn crash_enable(&self, on: bool) -> bool {
+        crate::crash::enable(on)
+    }
+
     /// A problem report or a feature request, sent to the player's own intake (`feedback.rs`):
     /// `body` is the JSON the page built from what the viewer read and pressed Send on. Here for
     /// the same reason as the rest: a request to a server, answered by `done` with `{id}`.

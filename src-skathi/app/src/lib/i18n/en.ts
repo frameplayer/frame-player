@@ -525,6 +525,8 @@ export const en = {
   'set.activity_hint': 'At most once on a day you use the player, it says so to frameplayer.app: its version, the system and roughly how long ago it was installed. No identifier, nothing about you or what you watch. Off means no request at all.',
   'set.activity_last': 'Last sent: {report}',
   'set.activity_none': 'Nothing has been sent yet.',
+  'set.crash': 'Send crash reports',
+  'set.crash_hint': 'When something in the player breaks, the next start tells frameplayer.app where in its code: the version, the system and the addresses that led there. No names of your files, no log, nothing you watch, and no identifier of yours. Off means nothing is written or sent.',
   'ann.more': 'Learn more',
   'ann.not_now': 'Not now',
   'ann.close': 'Close',

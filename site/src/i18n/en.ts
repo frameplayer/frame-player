@@ -232,7 +232,7 @@ export const en = {
       },
       {
         q: 'Does Frame Player collect data?',
-        a: 'No tracking and no account. Besides the update check and the services you use yourself, such as subtitle search, Frame Player sends one anonymous report on its first launch that names only the platform. Frame Player 2 instead reports at most once on a day you use it: its version, the system and roughly how long ago it was installed, with no identifier and nothing about what you watch. It can be turned off in Settings → About, which also shows the last report.',
+        a: 'No tracking and no account. Besides the update check and the services you use yourself, such as subtitle search, Frame Player sends one anonymous report on its first launch that names only the platform. Frame Player 2 instead reports at most once on a day you use it: its version, the system and roughly how long ago it was installed, with no identifier and nothing about what you watch. If something in it breaks, it reports where in its code, with no names of your files. Both can be turned off in Settings → About, which also shows the last daily report.',
       },
       {
         q: 'Does Frame Player run on Linux or Intel Macs?',

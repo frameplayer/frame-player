@@ -383,6 +383,9 @@ declare module 'native:catalog' {
   export function activityAllow(on: boolean, fresh: boolean): void;
   /** The last activity report as it was sent, or null. No request. */
   export function activityLast(job: Job): void;
+  /** Whether crash reports are written and sent (crash.rs, which keeps the switch), and the switch: answers what it is now. */
+  export function crashEnabled(): boolean;
+  export function crashEnable(on: boolean): boolean;
   /** An announcement's image, poster or subtitle file, allowed hosts only, checked against `sha256`: base64 of the bytes. */
   export function announceMedia(job: Job, url: string, sha256: string): void;
 

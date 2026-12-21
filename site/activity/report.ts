@@ -29,7 +29,7 @@ const FIELDS = ['v', 'day', 'platform', 'version', 'first', 'newWeek', 'newMonth
 const DAY_MS = 86_400_000
 
 /** A release of version 2 and nothing else: a development build has no number to count under. */
-const VERSION = /^2\.\d{1,3}\.\d{1,3}(-beta\.\d{1,4})?$/
+export const VERSION = /^2\.\d{1,3}\.\d{1,3}(-beta\.\d{1,4})?$/
 
 /** The report, or the name of what is wrong with it. `now` is the server's clock. */
 export function readReport(body: unknown, now: number): ActivityReport | string {

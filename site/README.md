@@ -175,6 +175,13 @@ The D1 database `frame-player-activity` keeps sums per day, system, version and
 age, never a report. To read them, with your own wrangler login:
 `bun run activity`, `bun run activity versions`, `bun run activity ages`.
 
+The same worker takes the v2 player's crash reports: `POST /api/crash`
+(`activity/crash.ts`, `src-skathi/src/crash.rs`), at most 20 a day from an
+address and 500 from everybody. None is stored here; one of the known shape goes
+to Sentry with the DSN in the worker's secret `SENTRY_DSN`, which `site.yml` sets
+from the repository's secret of that name. Unset, the worker answers 503 and the
+players keep their reports.
+
 **The first pull request that binds a new worker here has no preview**: its
 binding names a worker that is deployed only from `main`.
 

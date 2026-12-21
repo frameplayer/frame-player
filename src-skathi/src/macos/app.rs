@@ -1010,6 +1010,8 @@ pub fn main() {
         .collect();
     // A window opened by another player is handed its files under the names they were given (guest.rs).
     let files: Vec<String> = files.into_iter().chain(crate::guest::take_files()).collect();
+    // What earlier runs left (crash.rs). After the environment's last change: its request reads it.
+    crate::crash::send_waiting();
     let core = Arc::new(mpv::Core::new(lib_dir, mute, route));
     let pending = Arc::new(Mutex::new(files));
     let links = Arc::new(Mutex::new(Vec::new()));

@@ -1051,6 +1051,8 @@ fn slow_call(since: std::time::Instant, what: impl FnOnce() -> String) {
 pub fn main() {
     // Velopack's hooks (install, update, uninstall) run and exit here, before anything else.
     velo::startup();
+    // What earlier runs left (crash.rs), before anything that may be what ended them.
+    crate::crash::send_waiting();
     // The open-file limit raised as version 1 raises it (torrent_module.rs `raise_fd_limit`): a no-op on
     // Windows, which has no such limit for handles; kept so both hosts start the same way.
     crate::torrent_module::raise_fd_limit();

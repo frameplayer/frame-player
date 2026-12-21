@@ -2149,6 +2149,7 @@ version = "2.0.0-dev"
 dependencies = [
  "anyhow",
  "ash",
+ "backtrace",
  "base64 0.22.1",
  "block2 0.6.2",
  "bytes",
@@ -2198,6 +2199,7 @@ dependencies = [
  "windows-numerics",
  "windows-registry",
  "windows-sys 0.61.2",
+ "windows-version",
  "zip 8.6.0",
 ]
 

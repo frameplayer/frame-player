@@ -263,6 +263,18 @@ export function activityLast(): Promise<ActivityReport | null> {
 }
 
 /**
+ * Whether crash reports are written and sent (`crash.rs`). The host keeps this switch, not the page: a
+ * player that panics as it starts never gets to ask.
+ */
+export function crashEnabled(): Promise<boolean> {
+  return call('crash.enabled', () => catalog?.crashEnabled() ?? true);
+}
+/** The switch pressed. Answers what it is now, which is not `on` when it could not be written down. */
+export function crashEnable(on: boolean): Promise<boolean> {
+  return call('crash.enable', () => catalog?.crashEnable(on) ?? on);
+}
+
+/**
  * A problem report or a feature request, sent to the player's own intake (`feedback.rs`, in
  * `native:catalog` because that is the module whose calls are requests to a server). `body` is the
  * JSON the dialog built from what the viewer read; the answer is the short id they can quote, and an

@@ -9,7 +9,8 @@
  * counter and `/api/installs` says the current number — see {@link installs}.
  * `/api/feedback` is a report or a request sent from the player, which goes to
  * the feedback worker — see {@link feedback}. `/api/activity` is the v2
- * player's daily report that it was used — see {@link activity}. `/download/*` redirects to the
+ * player's daily report that it was used, and `/api/crash` what broke in it —
+ * see {@link activity}. `/download/*` redirects to the
  * GitHub Release or the update bucket by the visitor's country, and
  * `/api/update-source` tells the v2 player the same choice — see
  * {@link download} and {@link updateSource}.
@@ -312,11 +313,12 @@ async function feedback(request: Request, env: Env): Promise<Response> {
 }
 
 /**
- * `POST /api/activity`: the v2 player was used today (activity/index.ts). As
- * with the installation count, the worker behind it gets the sender's address
- * in `x-client-ip` for the day's limit, and of the request only its body.
+ * `POST /api/activity`: the v2 player was used today, and `POST /api/crash`:
+ * what broke in it (activity/index.ts). As with the installation count, the
+ * worker behind them gets the sender's address in `x-client-ip` for the day's
+ * limit, and of the request only its body.
  */
-async function activity(request: Request, env: Env): Promise<Response> {
+async function activity(request: Request, env: Env, path: 'report' | 'crash', max: number): Promise<Response> {
   if (request.method !== 'POST') {
     return new Response('method not allowed', { status: 405, headers: { allow: 'POST' } })
   }
@@ -324,8 +326,8 @@ async function activity(request: Request, env: Env): Promise<Response> {
   if (address === null) return new Response('no address', { status: 400 })
   const headers: Record<string, string> = { 'content-type': 'application/json', 'x-client-ip': address }
   // Refused here when it says it is large; the worker behind measures what arrives.
-  if (Number(request.headers.get('content-length') ?? '0') > 1024) return new Response('too large', { status: 413 })
-  const res = await env.ACTIVITY.fetch('https://activity/report', { method: 'POST', headers, body: request.body })
+  if (Number(request.headers.get('content-length') ?? '0') > max) return new Response('too large', { status: 413 })
+  const res = await env.ACTIVITY.fetch(`https://activity/${path}`, { method: 'POST', headers, body: request.body })
   return new Response(res.body, { status: res.status, headers: { 'cache-control': 'no-store' } })
 }
 
@@ -336,7 +338,8 @@ export default {
     if (url.pathname === INSTALLS_PATH) return currentInstalls(request, env)
     if (url.pathname === '/api/install') return installs(request, env)
     if (url.pathname === '/api/feedback') return feedback(request, env)
-    if (url.pathname === '/api/activity') return activity(request, env)
+    if (url.pathname === '/api/activity') return activity(request, env, 'report', 1024)
+    if (url.pathname === '/api/crash') return activity(request, env, 'crash', 32 * 1024)
     if (url.pathname === '/api/update-source') return updateSource(request, env)
     if (url.pathname.startsWith('/download/') && (request.method === 'GET' || request.method === 'HEAD')) {
       const redirect = await download(request, env, url.pathname)
