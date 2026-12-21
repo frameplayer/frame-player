@@ -30,7 +30,7 @@ import { mainWindow } from '$host/window';
 
 import { ActivationGate } from './activation';
 import { audioScreen } from './audio-screen.svelte';
-import { chrome, closeWindow, exitFullscreen, pokeUi, toggleFullscreen } from './chrome.svelte';
+import { chrome, closeWindow, exitFullscreen, pointerHeld, pokeUi, toggleFullscreen } from './chrome.svelte';
 import { backToStart } from './start-screen.svelte';
 import { copiesSelection, dropStraySelection, inTextField } from './dom';
 import { endOfFile, openFromEnd, refuseAutoSkip, takeSkip } from './endscreen.svelte';
@@ -154,6 +154,9 @@ function clickActivatesWindow(): boolean {
 /// a drag longer than the timer cleared it before the click arrived, and the
 /// window toggled pause at the end of the drag.
 let suppressNextClick = false;
+/// The press became a drag or a pan. Beside the flag above, which the click clears: a drag from the second press of a
+/// double click ends in a click and then a double click, and that is no fullscreen either. Cleared with it.
+let pressDragged = false;
 
 export function armClickSuppression() {
   suppressNextClick = true;
@@ -161,6 +164,7 @@ export function armClickSuppression() {
 
 export function clearClickSuppression() {
   suppressNextClick = false;
+  pressDragged = false;
 }
 
 /// Whether the click being handled is the tail of a drag. For a surface over
@@ -298,12 +302,15 @@ export function onVideoPointerMove(e: PointerEvent) {
   const dy = e.clientY - videoDragStart.y;
   if (dx * dx + dy * dy > 25) {
     videoDragStart = null;
-    // The native drag loop swallows pointerup, but the click can still
-    // arrive. The flag is cleared by the next pointerdown rather than by a
+    // The system's drag swallows pointerup, but the click can still
+    // arrive; the host's own (the mini player on a Mac) sends both. The flag is cleared by the next pointerdown rather than by a
     // timer: a drag longer than the timer cleared it before the click
     // arrived, and the window toggled pause at the end of the drag.
     suppressNextClick = true;
-    void mainWindow.startDragging();
+    pressDragged = true;
+    void (async () => {
+      if (await mainWindow.startDragging()) pointerHeld();
+    })();
   }
 }
 
@@ -314,7 +321,7 @@ export function onVideoPointerUp(e: PointerEvent) {
     panLast = null;
     (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
     // panning must not toggle pause with a trailing click
-    if (panMoved) suppressNextClick = true;
+    if (panMoved) suppressNextClick = pressDragged = true;
   }
   videoDragStart = null;
 }
@@ -462,7 +469,7 @@ export function onContextMenu(e: MouseEvent) {
 
 export function onVideoDblClick(e: MouseEvent) {
   // The second press was somewhere else — see `pressTarget`.
-  if (!releasedWherePressed(e)) return;
+  if (pressDragged || !releasedWherePressed(e)) return;
   // Nothing on a double click (or a click that already went fullscreen): it has no meaning of its
   // own. Its two clicks have already done what clicks do, or, casting, left one pause pending —
   // which must then go through, so the cancel below is skipped as well.

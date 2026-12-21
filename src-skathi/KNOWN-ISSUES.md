@@ -4947,3 +4947,17 @@ glide to a rail that came under the pointer, what was left of the last notch is 
 
 **Not checked.** A real mouse, Windows (a notch is told there by its size, whole lines of 100/3 px; a high-resolution
 wheel's part of a line is paid at once).
+
+## 122. A mini player put away past the edge came back half the screen wide, once (macOS)
+
+**Seen** once by hand: after the mini player had been put away and brought back it stood at about half the screen's
+width, and a pinch no longer changed its size.
+
+**Cause, likely.** The system's window drag tiles a window held at a screen's edge. Its own calls for that
+(`_zoomLeft:`, `_zoomRight:`) made on the mini player's panel 0 and 60 ms after a release past the edge left it 864x486 on
+a 1728 pt screen, on the screen and not in the tab; 130 ms and later it recovered. A real drag was not tried (no
+synthetic input). **The dead pinch did not come back in any run**: pinching in worked after each of them. Spreading does
+nothing at that size, which is the largest a mini player takes.
+
+**Fixed** (`mini_drag.m`): the host moves the mini player itself, so no drag of it is the system's to tile. A menu's or
+a key's tiling is left as it is.

@@ -22,6 +22,8 @@
 
 extern double fp_now_ms(void);
 extern void *fpui_fs_window(void);
+extern int fpui_mini_drag_event(void *event);
+extern void *fpui_morph_window(void);
 extern void fpui_edges_probe(void *win, double x, double y);
 
 static NSCursor *g_seen;       // what the view registered in the read in progress
@@ -65,7 +67,9 @@ static NSString *fp_ptr_read_in(NSWindow *window) {
 }
 
 static NSString *fp_ptr_read(void) {
-    return fp_ptr_read_in((__bridge NSWindow *)fpui_fs_window());
+    NSWindow *main = (__bridge NSWindow *)fpui_fs_window();
+    // The mini player's panel has the page's view while there is one.
+    return fp_ptr_read_in(main && fp_ptr_view(main.contentView) ? main : (__bridge NSWindow *)fpui_morph_window());
 }
 
 // Which window: the player's, or another of ours (a menu's panel) by its class and number.
@@ -459,6 +463,8 @@ void fpui_ptr_feed(int kind, double x, double y, const char *tag) {
           [view mouseUp:ev];
       } else {
           NSEvent *ev = [NSEvent mouseEventWithType:types[kind] location:at modifierFlags:0 timestamp:t windowNumber:window.windowNumber context:nil eventNumber:++number clickCount:1 pressure:kind == 1 || kind == 3 ? 1 : 0];
+          // The feed goes past the application's monitors: the mini player's own drag is asked here (mini_drag.m).
+          if (fpui_mini_drag_event((__bridge void *)ev)) return;
           if (kind == 0) [view mouseMoved:ev];
           else if (kind == 1) [view mouseDown:ev];
           else if (kind == 2) [view mouseUp:ev];

@@ -27,8 +27,10 @@ import {
   windowFullscreenMask,
   windowPictureFollows,
 } from '$host/window';
+import { pointerPlace } from '$host/input';
 import { tick, untrack } from 'svelte';
 
+import { PointerMoves } from './pointer-moves';
 import { playback } from './playback.svelte';
 import { IS_MAC } from './platform';
 import { curtain } from './curtain.svelte';
@@ -101,6 +103,10 @@ class Chrome {
   /// Parked on the title bar: like `oscHover`, keeps the UI from going idle.
   pointerInTitlebar = $state(false);
   cursorHidden = $state(false);
+  /// The pointer itself moved within the hide delay (`pointerMoved`). The cursor's own word, beside the bars':
+  /// what sends the bars away at once (a fullscreen change, the mini player's ways) keeps a moving pointer's
+  /// cursor on screen, and a move brings a hidden one back even while the bars do not answer to it yet.
+  pointerMoving = $state(false);
 
   /// Something is on top of the video — a dialog, a menu, the file picker — so
   /// the chrome must not fade out from under it. Set by the page.
@@ -441,10 +447,11 @@ export function syncWindowButtons(hidden: boolean, immediate = false) {
 /// constant covers the one thing left afterwards, AppKit resetting the cursor
 /// rectangles in its own layout pass.
 ///
-/// That account is version 1's, where `cursor: none` was WebKit's and hid the arrow. In version 2 on a Mac
-/// it hides nothing (Skathi draws `none` as the arrow), so the hide itself is the host's "hidden until the
-/// mouse moves" (`windowCursorRest`), which no cursor-rectangle reset undoes; the wait is kept so the two
-/// systems' class and the host's call land at the same moment.
+/// That account is version 1's, where `cursor: none` was WebKit's. In version 2 on a Mac Skathi draws `none`
+/// as an empty cursor (since 0.13; the arrow before), and the host's "hidden until the mouse moves"
+/// (`windowCursorRest`) goes with it, which no cursor-rectangle reset undoes; the wait is kept so the two land
+/// at the same moment. The class hides the cursor whether the mouse moves or not, so it has to go with the
+/// first move: `chrome.pointerMoving`.
 const CURSOR_SETTLE_MS = 120;
 /// …and a ceiling on the causal wait. The reply comes back over IPC and through
 /// the main thread's event loop, and a cursor that never hides again because
@@ -475,7 +482,8 @@ function cursorEffect() {
           !chrome.unsteady &&
           !chrome.warming &&
           !(chrome.hushed && !chrome.mayHide);
-    if (!rested || chrome.pointerInTitlebar) {
+    // The mini player's tab past the edge is a button and nothing else: its cursor stays.
+    if (!rested || chrome.pointerMoving || mini.stashed !== null || chrome.pointerInTitlebar) {
       // Showing it again is never delayed: that half is a response to the
       // pointer moving, and any lag there is felt immediately.
       chrome.cursorHidden = false;
@@ -501,7 +509,7 @@ function cursorEffect() {
         cursorTimer = setTimeout(() => {
           if (run !== cursorRun) return;
           chrome.cursorHidden = true;
-          // `cursor: none` alone leaves the arrow on a Mac (`windowCursorRest`).
+          // `cursor: none` alone may be undone by AppKit on a Mac (`windowCursorRest`).
           windowCursorRest();
         }, CURSOR_SETTLE_MS);
       });
@@ -707,12 +715,14 @@ export function fullscreenWanted(): boolean {
 /// So the flags are reconciled against the mouse position on every move — the
 /// one signal that is never stale. One `closest` for all three, since they do
 /// not nest: the chip and the OSC are siblings of the bar, not children.
-const HOVER_SURFACES = '.osc, .topbar, .roomchip';
+///
+/// The mini player's way back (`.mini-corner`) is its title bar: the controls do not go from under it.
+const HOVER_SURFACES = '.osc, .topbar, .roomchip, .mini-corner';
 
 function reconcileHover(e: MouseEvent) {
   const el = e.target instanceof Element ? e.target.closest(HOVER_SURFACES) : null;
   const osc = el?.classList.contains('osc') ?? false;
-  const bar = el?.classList.contains('topbar') ?? false;
+  const bar = el?.matches('.topbar, .mini-corner') ?? false;
   const chip = el?.classList.contains('roomchip') ?? false;
   if (osc !== chrome.oscHover) chrome.oscHover = osc;
   if (bar !== chrome.barHover) chrome.barHover = bar;
@@ -747,16 +757,48 @@ function alongEdge(e: MouseEvent): boolean {
   return pointerAway.moved({ x: e.clientX, y: e.clientY }, pointerFrame(), free);
 }
 
-let edgeRestTimer: ReturnType<typeof setTimeout> | undefined;
+let movingTimer: ReturnType<typeof setTimeout> | undefined;
+const pointerMoves = new PointerMoves();
 
-/// On a Mac the cursor is hidden until the mouse moves (`windowCursorRest`), so a move along the edge brings
-/// it back while the bars, and `cursorEffect` with them, stay as they are: it is hidden again at its next rest.
+/// The pointer counts as moving for `ms` more.
+function movingFor(ms: number) {
+  chrome.pointerMoving = true;
+  clearTimeout(movingTimer);
+  movingTimer = setTimeout(() => (chrome.pointerMoving = false), ms);
+}
+
+/**
+ * Every report of the pointer over the player, before anything else reads it. The cursor is there from the first
+ * real move, whatever the bars are held to (`hushUntil`, `miniQuietUntil`: up to 0.9 s after a change of the
+ * window's mode, in which the cursor used to stay hidden under a moving hand), and goes only once the pointer
+ * has rested for the hide delay. A report is no move by itself (`PointerMoves`).
+ */
+function pointerMoved(e: PointerEvent) {
+  if (e.pointerType === 'touch' || inOwnWindow(e.target)) return;
+  // A move that reaches the page with no button down: the release was missed.
+  if (!(e.buttons & 1)) pointerFreed();
+  if (pointerMoves.moved(pointerPlace(), e) && !held) movingFor(Math.max(windowPrefs.hideDelay, STOP_MS));
+}
+
+/// The mini player is being dragged by the host (`startDragging`): its moves do not reach the page, and the cursor
+/// stays until the release does.
+export function pointerHeld() {
+  held = true;
+  clearTimeout(movingTimer);
+  chrome.pointerMoving = true;
+}
+let held = false;
+
+/// Let go, or the window lost the keyboard and the release may not come.
+function pointerFreed() {
+  if (!held) return;
+  held = false;
+  movingFor(Math.max(windowPrefs.hideDelay, STOP_MS));
+}
+
+/// Along the edge of the screen the pointer is out of the way: its cursor goes as soon as it stops.
 function restAtEdge() {
-  if (!IS_MAC) return;
-  clearTimeout(edgeRestTimer);
-  edgeRestTimer = setTimeout(() => {
-    if (chrome.cursorHidden) windowCursorRest();
-  }, STOP_MS);
+  if (chrome.pointerMoving && !held) movingFor(STOP_MS);
 }
 
 /**
@@ -775,6 +817,11 @@ function leaveEffect() {
       pointerAway.left({ x: e.clientX, y: e.clientY }, pointerFrame());
     };
     const enter = () => pointerAway.entered();
+    window.addEventListener('pointermove', pointerMoved, true);
+    const freed = ['pointerup', 'pointercancel'] as const;
+    for (const type of freed) window.addEventListener(type, pointerFreed, true);
+    // Not in the capture phase: an element's own blur is no word of the window's.
+    window.addEventListener('blur', pointerFreed);
     const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
     for (const type of types) window.addEventListener(type, seen, true);
     root.addEventListener('mouseleave', leave);
@@ -783,8 +830,13 @@ function leaveEffect() {
       for (const type of types) window.removeEventListener(type, seen, true);
       root.removeEventListener('mouseleave', leave);
       root.removeEventListener('mouseenter', enter);
+      window.removeEventListener('pointermove', pointerMoved, true);
+      for (const type of freed) window.removeEventListener(type, pointerFreed, true);
+      window.removeEventListener('blur', pointerFreed);
+      held = false;
       pointerAway.cancel();
-      clearTimeout(edgeRestTimer);
+      clearTimeout(movingTimer);
+      chrome.pointerMoving = false;
     };
   });
 }
@@ -933,6 +985,7 @@ let instantRun = 0;
  */
 miniUi.entering = () => {
   miniQuietUntil = Infinity;
+  clearHover();
   chrome.instant = true;
   instantRun++;
   if (windowPrefs.autoHide === 'never') return;
@@ -952,6 +1005,8 @@ miniUi.leaving = () => {
 // owner, 2026-12-03), as on the way in: the click or the key that left is not a poke, and the swap's own
 // pointer reports are swallowed by `miniQuietUntil`. Controls set never to hide come back at once.
 miniUi.left = () => {
+  // The button that left went from under the pointer, and says nothing of it.
+  clearHover();
   hideCountdown.stop();
   miniHush = false;
   if (windowPrefs.autoHide === 'never') {

@@ -33,6 +33,12 @@ fn macos() {
     // The mini player's way in and out, animated (morph.rs).
     println!("cargo:rerun-if-changed=src/macos/morph.m");
     cc::Build::new().file("src/macos/morph.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_morph");
+    // The blur of the mini player's way into its tab and back (way_blur.m).
+    println!("cargo:rerun-if-changed=src/macos/way_blur.m");
+    cc::Build::new().file("src/macos/way_blur.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_way_blur");
+    // The mini player moved by hand (mini_drag.m).
+    println!("cargo:rerun-if-changed=src/macos/mini_drag.m");
+    cc::Build::new().file("src/macos/mini_drag.m").flag("-fobjc-arc").flag("-Wno-unused-parameter").compile("fp_mini_drag");
     // The window's corners (corners.m).
     println!("cargo:rerun-if-changed=src/macos/corners.m");
     cc::Build::new().file("src/macos/corners.m").flag("-fobjc-arc").compile("fp_corners");

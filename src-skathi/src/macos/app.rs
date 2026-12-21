@@ -452,6 +452,21 @@ impl MpvModule {
         crate::morph::place(x, y);
     }
 
+    /// The mini player follows the pointer until the button is let go (morph.rs `drag`): 2; 0 for the system's drag, 1 for none.
+    pub fn mini_drag(&self) -> i32 {
+        crate::morph::drag()
+    }
+
+    /// What the window is now, `window`, `mini` or `tab` (morph.rs `set_role`).
+    pub fn window_role(&self, role: String) {
+        crate::morph::set_role(&role);
+    }
+
+    /// Where the pointer is on the screens (morph.rs `pointer`).
+    pub fn pointer_place(&self) -> Value {
+        crate::morph::pointer()
+    }
+
     /// The sides of the window's screen the mini player may be put away past (morph.rs `edges`), or null.
     pub fn screen_edges(&self) -> Value {
         crate::morph::edges()

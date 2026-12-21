@@ -393,6 +393,9 @@ function backAtShape(back: MiniFrame, dpr: number, area: Rect | null): MiniFrame
 
 async function leaveMini(win: MainWindow) {
   const back = beforeMini;
+  const fromTab = mini.stashed !== null;
+  // A drag of the mini player still held ends here, or it would go on with the full window (mini_drag.m).
+  if (IS_MAC) windowRole('window');
   miniUi.leaving();
   try {
     const [dpr, now, outer] = await Promise.all([win.scaleFactor(), win.innerSize(), win.outerSize()]);
@@ -428,6 +431,8 @@ async function leaveMini(win: MainWindow) {
       // (`windowMorph`); the full layout is laid out out of sight and shown with the frame it is for.
       const morphed = await windowMorph({
         x: to.x, y: to.y, width: to.w, height: to.h, ms: calm() ? 0 : MINI_MORPH_MS, grow: true, started: out,
+        // From the tab the picture grows out of its narrow shape, blurred as on the way back from it.
+        ...(fromTab ? { ease: 'back' as const } : {}),
       }).catch(() => null);
       if (morphed) {
         const end = { x: morphed.x, y: morphed.y, w: morphed.width, h: morphed.height };
