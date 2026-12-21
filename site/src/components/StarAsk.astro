@@ -1,0 +1,27 @@
+---
+/*
+  One request for a star, after a download has been started: the file is on its
+  way and there is nothing to do but wait. Shown once per browser. It comes with
+  either header, so every page with a download button has it, and brings the
+  script that keeps the star counts of the page current.
+*/
+import StarButton from './StarButton.astro'
+import { useLocale } from '../i18n/index.ts'
+
+const { s } = useLocale(Astro)
+---
+
+<div role="status">
+  <div class="star-ask" data-star-ask hidden>
+    <p><b>{s.stars.started}</b> {s.stars.ask}</p>
+    <StarButton place="download" />
+    <button type="button" data-star-close aria-label={s.lang.dismiss} title={s.lang.dismiss}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 7l10 10M17 7 7 17"/></svg>
+    </button>
+  </div>
+</div>
+
+<script>
+  import { initStars } from '../scripts/stars.ts'
+  void initStars()
+</script>

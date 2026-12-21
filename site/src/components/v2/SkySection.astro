@@ -1,0 +1,27 @@
+---
+/*
+  The project's GitHub stars as a night sky, a spark for each (`sky`, stars.ts),
+  before the page's last screen. The spark is the one between the two names at
+  the top of the page. No box and no picture: the page's own dark is the sky.
+*/
+import StarButton from '../StarButton.astro'
+import { sky, starsAtBuild } from '../../stars.ts'
+import { useLocale } from '../../i18n/index.ts'
+
+const { s: { v2: s } } = useLocale(Astro)
+const stars = await starsAtBuild()
+const SPARK = 'M0-10C.5-4 4-.5 10 0 4 .5.5 4 0 10-.5 4-4 .5-10 0-4-.5-.5-4 0-10z'
+---
+
+<section class="v2-sky">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    {[0.32, 0.5, 0.72].map((k, i) => <g id={`v2-spark-${i}`}><path d={SPARK} transform={`scale(${k})`} opacity={[0.45, 0.7, 1][i]} /></g>)}
+  </svg>
+  <svg class="v2-sky-wide" data-sky="wide" aria-hidden="true" set:html={sky(stars, 'wide')} />
+  <svg class="v2-sky-phone" data-sky="phone" aria-hidden="true" set:html={sky(stars, 'phone')} />
+  <div class="wrap">
+    <h2>{s.sky.title}</h2>
+    <p class="lede">{s.sky.lede}</p>
+    <StarButton place="sky" />
+  </div>
+</section>

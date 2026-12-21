@@ -1253,6 +1253,20 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .v2-beside .lede { margin-top: 20px; font-size: 17px; }
 @media (max-width: 900px) { .v2-beside { grid-template-columns: 1fr; } }
 
+/* The project's stars (SkySection.astro): the sparks keep clear of the words, in
+   the middle of a wide screen, above and below them on a phone. */
+.v2-sky { position: relative; min-height: 600px; display: grid; align-content: center; text-align: center; overflow: clip; }
+.v2-sky > svg[data-sky] { position: absolute; inset: 0; width: 100%; height: 100%; fill: rgb(var(--sun-orange)); pointer-events: none; }
+.v2-sky .wrap { position: relative; }
+.v2-sky h2 { font-size: clamp(32px, 4.4vw, 58px); line-height: 1.05; letter-spacing: -0.035em; }
+.v2-sky .lede { margin: 20px auto 30px; max-width: 31em; font-size: 17px; text-wrap: balance; }
+.v2-sky-phone { display: none; }
+@media (max-width: 760px) {
+  .v2-sky { min-height: 640px; }
+  .v2-sky-wide { display: none; }
+  .v2-sky-phone { display: block; }
+}
+
 /* The page ends the way it began: a headline, the two buttons, the facts. */
 .v2-final { position: relative; padding: 128px 0 112px; text-align: center; }
 .v2-final h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.06; letter-spacing: -0.035em; }

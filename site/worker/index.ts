@@ -7,6 +7,7 @@
  * `/s/*` is the page counter's own address (src/analytics.ts), forwarded to
  * Rybbit — see {@link counter}. `/api/install` goes to the installation
  * counter and `/api/installs` says the current number — see {@link installs}.
+ * `/api/stars` is the repository's GitHub stars — see {@link currentStars}.
  * `/api/feedback` is a report or a request sent from the player, which goes to
  * the feedback worker — see {@link feedback}. `/api/activity` is the v2
  * player's daily report that it was used, and `/api/crash` what broke in it —
@@ -17,6 +18,7 @@
  */
 import { ANALYTICS_PREFIX, RYBBIT_UPSTREAM } from '../src/analytics.ts'
 import { INSTALLS_PATH, readInstalls } from '../src/installs.ts'
+import { REPO_API, STARS_PATH, readRepoStars } from '../src/stars.ts'
 import { DOWNLOAD_TARGETS, downloadTarget, firstSource, type DownloadTargets, type UpdateSource } from '../src/update-source.ts'
 
 interface Env {
@@ -117,7 +119,7 @@ async function download(request: Request, env: Env, path: string): Promise<Respo
 /** Workers add `cf` to `fetch`; the DOM types do not know it. */
 type EdgeFetch = (
   input: string,
-  init: RequestInit & { cf?: { cacheEverything: boolean; cacheTtl: number } },
+  init: RequestInit & { cf?: { cacheEverything: boolean; cacheTtl?: number; cacheTtlByStatus?: Record<string, number> } },
 ) => Promise<Response>
 
 /** Connection headers, which by definition are never forwarded. */
@@ -260,6 +262,26 @@ async function currentInstalls(request: Request, env: Env): Promise<Response> {
 }
 
 /**
+ * `GET /api/stars`: the repository's GitHub stars (src/scripts/stars.ts).
+ *
+ * GitHub is asked at most once an hour per data centre, whoever comes, and is
+ * told nothing about them. It allows an address sixty questions an hour, and a
+ * worker shares its address with strangers: a refusal is kept for five minutes,
+ * and until the next answer the page has the number of its build.
+ */
+async function currentStars(request: Request): Promise<Response> {
+  if (request.method !== 'GET') return new Response('method not allowed', { status: 405, headers: { allow: 'GET' } })
+  const stars = await (fetch as EdgeFetch)(REPO_API, {
+    headers: { accept: 'application/vnd.github+json', 'user-agent': 'frameplayer.app' },
+    cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 3600, '300-599': 300 } },
+  })
+    .then(async (res) => (res.ok ? readRepoStars(await res.json()) : null))
+    .catch(() => null)
+  if (stars === null) return new Response('unavailable', { status: 503, headers: { 'cache-control': 'no-store' } })
+  return Response.json({ stars }, { headers: { 'cache-control': 'public, max-age=600' } })
+}
+
+/**
  * The installation count, the way in.
  *
  * `POST /api/install` is the player's one report of its first launch
@@ -336,6 +358,7 @@ export default {
     const url = new URL(request.url)
     if (url.pathname.startsWith(ANALYTICS_PREFIX)) return counter(request, env, url.pathname.slice(ANALYTICS_PREFIX.length))
     if (url.pathname === INSTALLS_PATH) return currentInstalls(request, env)
+    if (url.pathname === STARS_PATH) return currentStars(request)
     if (url.pathname === '/api/install') return installs(request, env)
     if (url.pathname === '/api/feedback') return feedback(request, env)
     if (url.pathname === '/api/activity') return activity(request, env, 'report', 1024)

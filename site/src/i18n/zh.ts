@@ -224,6 +224,13 @@ export const zh: Translation = {
     all: '所有版本',
   },
 
+  stars: {
+    label: 'GitHub 星标：',
+    give: '点个星标',
+    started: '下载已开始',
+    ask: '如果喜欢这款播放器，欢迎在 GitHub 上点个星标。',
+  },
+
   final: {
     title: ['随便打开点什么。', '下次从你停下的地方接着看。'],
     copy: '复制',
@@ -231,6 +238,7 @@ export const zh: Translation = {
     copyWhat: '安装命令',
     notarized: 'macOS 版已通过公证',
     unsigned: 'Windows 版未签名，SmartScreen 会拦截一次',
+    star: '喜欢 Frame Player？GitHub 上的星标能让更多人发现它。',
   },
 
   beta: {
@@ -912,6 +920,10 @@ export const zh: Translation = {
       ],
     },
 
+    sky: {
+      title: '再点亮一颗星',
+      lede: '这里的每一点星光，都是项目在 GitHub 上的一个星标。它们让更多人发现 Frame Player。',
+    },
     final: {
       title: '下载测试版吧，它不咬人。',
     },
