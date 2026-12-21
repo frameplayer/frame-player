@@ -141,7 +141,7 @@ function elements() {
     '  glyph?: Drawing;',
     '  icon?: Icon;',
     '} & ({ icon: Icon } | { glyph: string });',
-    '/** A row of a card\'s own menu, which a right click opens: `{ id: \'site\', label: \'Open on the site\', icon: \'external\' }`. */',
+    '/** A row of a card\'s own menu, which its “…” opens: `{ id: \'site\', label: \'Open on the site\', icon: \'external\' }`. */',
     'export interface MenuItem {',
     '  /** Your own name for it, which `onmenu` is given. Up to 200 characters, no two the same. */',
     '  id: string;',

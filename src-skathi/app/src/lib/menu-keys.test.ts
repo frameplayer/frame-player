@@ -20,6 +20,9 @@ describe('a key in a card’s menu', () => {
   it('leaves Enter and Space to the row, and keeps every other key from the player', () => {
     expect(menuKey('Enter', 3, 1)).toBe('row');
     expect(menuKey(' ', 3, 1)).toBe('row');
+    // No row has it: the press is not the card's either, which may still have the keyboard.
+    expect(menuKey('Enter', 3, -1)).toBe('drop');
+    expect(menuKey(' ', 3, -1)).toBe('drop');
     for (const key of ['k', 'F10', 'ContextMenu', 'ArrowLeft']) expect(menuKey(key, 3, 1)).toBe('hold');
   });
 });

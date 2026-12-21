@@ -3,10 +3,11 @@
   /// and says it to its caption in px (KNOWN-ISSUES 60).
   import { tick } from 'svelte';
   import CardMenu, { type CardMenuState } from '$lib/components/start/CardMenu.svelte';
+  import StartGlyph from '$lib/components/start/Glyph.svelte';
   import { t } from '$lib/i18n.svelte';
   import { IS_MAC } from '$lib/platform';
   import { ahead } from './ahead-pictures';
-  import { menuAsked, menuOf, menuPoint } from './card-menu';
+  import { menuAsked, menuOf, menuPoint, offerOf } from './card-menu';
   import type { Cells } from './cards';
   import { Glyph, iconOf } from './glyph';
   import MarkFace from './MarkFace.svelte';
@@ -58,10 +59,13 @@
     if (sight && aheadOf) return ahead.want(me, aheadOf.split('\n'));
   });
 
-  /// The plugin's own items (`menu`), in the start screen's card menu, lifted over the sheet. A right click, a
-  /// Control-click, the menu key or Shift+F10 opens it (`menuAsked`); on a card that offers none they do what they did.
+  /// The plugin's own items (`menu`), in the start screen's card menu, lifted over the sheet. Its "…" opens it, as
+  /// do a right click, a Control-click, the menu key or Shift+F10 (`menuAsked`); a card that offers none has no "…", and
+  /// they do there what they did.
   const items = $derived(menuOf(node));
   let menu = $state.raw<CardMenuState | null>(null);
+  /// The film and the items it was opened for (`offerOf`).
+  let offered = '';
   let box = $state<HTMLElement | undefined>();
   let opens = $state<HTMLButtonElement | undefined>();
 
@@ -73,24 +77,42 @@
     // The menu key's own `keydown`, then the `contextmenu` an engine makes of it: one menu.
     if (how.by === 'keyboard' && menu?.keyboard) return;
     const keyboard = how.by === 'keyboard';
+    show(how.by === 'pointer' ? { point: { x: how.x, y: how.y } } : { point: menuPoint(box.getBoundingClientRect()) }, keyboard);
+  }
+
+  /// The "…" again closes the menu that hangs from it.
+  function pressMore(e: MouseEvent & { currentTarget: HTMLElement }) {
+    if (secondary(e)) return;
+    if (menu?.anchor) menu = null;
+    else show({ anchor: e.currentTarget }, e.detail === 0);
+  }
+
+  function show(at: Pick<CardMenuState, 'point' | 'anchor'>, keyboard: boolean) {
+    if (!box) return;
     const focused = document.activeElement as HTMLElement | null;
     const next: CardMenuState = {
       label: p.title,
       rows: items.map((item) => ({ key: item.id, name: item.label, glyph: iconOf(item.icon) ?? undefined, path: item.glyph, act: () => chooseItem(item.id) })),
-      point: how.by === 'pointer' ? { x: how.x, y: how.y } : menuPoint(box.getBoundingClientRect()),
+      ...at,
       // Escape gives the keyboard back to the card: to the button that had it, or to the card's own.
-      opener: (keyboard && focused && box.contains(focused) ? focused : opens) ?? undefined,
+      opener: at.anchor ?? (keyboard && focused && box.contains(focused) ? focused : opens ?? undefined),
       keyboard,
       // A card in the settings' window has its menu there, not in the player's.
       root: box.closest<HTMLElement>('.sk-window-root') ?? undefined,
     };
-    if (!menu) menu = next;
+    const film = offerOf(node);
+    const put = () => ([offered, menu] = [film, next]);
+    if (!menu) put();
     else {
       // One that was open goes first, with its own way back.
       menu = null;
-      void tick().then(() => (menu = next));
+      void tick().then(put);
     }
   }
+
+  $effect(() => {
+    if (menu && offerOf(node) !== offered) menu = null;
+  });
 
   function chooseItem(id: string) {
     menu = null;
@@ -115,6 +137,7 @@
   class="pcard"
   class:row
   class:large
+  class:menued={items.length > 0}
   role="listitem"
   data-card
   style="--w: {cells.width}px; width: {cells.width}px; height: {cells.height}px; left: {x}px; top: {y}px"
@@ -161,6 +184,18 @@
       aria-label={t('plugin.card_play', { title: p.title ?? '' })}
       style="left: {cells.picture.width / 2}px; top: {cells.picture.height / 2}px"
       onclick={(e) => secondary(e) || surface.fire(node, 'play')}><Glyph name="play" size={21} /></button
+    >
+  {/if}
+  {#if items.length}
+    <button
+      class="card-more pcard-menu"
+      class:open={!!menu}
+      data-at={index}
+      tabindex={tab ? 0 : -1}
+      aria-label={t('start.card_more', { name: p.title ?? '' })}
+      aria-haspopup="menu"
+      aria-expanded={!!menu}
+      onclick={pressMore}><StartGlyph name="dots" /></button
     >
   {/if}
   {#if menu}<CardMenu {menu} lifted onclose={() => (menu = null)} />{/if}
@@ -257,6 +292,18 @@
     color: var(--fg3);
     font-size: 13px;
     line-height: 17px;
+  }
+
+  /* The "…" at the end of the title's line, as on the home screen's cards: the line's 20 are over the second line's 17,
+     and the button is 26 high. */
+  .pcard-menu {
+    position: absolute;
+    right: -4px;
+    bottom: 14px;
+  }
+
+  .pcard.menued:not(.row) .pcard-title {
+    width: calc(var(--w) - 26px);
   }
 
   .pcard-badge {
@@ -376,6 +423,17 @@
     gap: 14px;
     height: 100%;
     padding: 8px;
+  }
+
+  /* At a row's end, in its middle, with room of its own: the words end before it. */
+  .pcard.row .pcard-menu {
+    top: calc(50% - 13px);
+    right: 8px;
+    bottom: auto;
+  }
+
+  .pcard.row.menued .pcard-open {
+    padding-right: 44px;
   }
 
   .pcard.row .pcard-open:hover:not(:disabled) {

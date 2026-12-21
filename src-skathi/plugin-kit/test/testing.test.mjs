@@ -195,7 +195,7 @@ test('an item of a card’s menu is chosen by its id, a page in the browser may 
     'src/Section.svelte': `<script>import { app } from '@frameplayer/plugin'; let chosen = $state('');</script>
       <fp-grid label="All">
         <fp-card id="f1" title="One" onmenu={(e) => { chosen = e.id; if (e.id === 'site') app.openExternal('https://example.org/film/1'); }}
-          menu={[{ id: 'site', label: 'Open on the site', icon: 'external' }, { id: 'site', label: 'Again' }, { id: 'list', label: 'Add to a list' }, { id: '', label: 'Nameless' }]} />
+          menu={[{ id: 'site', label: 'Open on the site', icon: 'external' }, { id: 'site', label: 'Again' }, { id: 'list', label: 'Add to a list' }, { id: '', label: 'Nameless' }, { id: 'blank', label: ' '.repeat(80) + 'Past what is read' }]} />
         <fp-card id="f2" title="Two" menu={[{ id: 'site', label: 'Open on the site' }]} />
         <fp-card id="f3" title="Three" disabled onmenu={() => {}} menu={[{ id: 'site', label: 'Open on the site' }]} />
       </fp-grid>
@@ -209,6 +209,7 @@ test('an item of a card’s menu is chosen by its id, a page in the browser may 
     await page.menu('card', 'site', 'One');
     assert.deepEqual(run.external, ['https://example.org/film/1']);
     await assert.rejects(page.menu('card', 'other', 'One'), /no menu item "other": "site", "list"/);
+    await assert.rejects(page.menu('card', 'blank', 'One'), /no menu item "blank"/);
     await assert.rejects(page.menu('card', 'site', 'Two'), /no `onmenu`/);
     await assert.rejects(page.menu('card', 'site', 'Three'), /disabled/);
     await assert.rejects(page.menu('grid', 'site'), /only a card has one/);

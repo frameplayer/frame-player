@@ -4,4 +4,4 @@
 
 A plugin's films can have a menu of their own
 
-Right-click a film in a plugin's section, or press the menu key or Shift+F10 while it is selected, and the plugin can offer more than opening it there: the film's page on its service's site, for one. On a Mac a Control-click opens the menu too, and Escape closes it.
+Where a plugin offers more than opening a film, its card has a “…” button, as the home screen's cards do: the film's page on its service's site, or adding it to a list. A right click on the card opens the same menu, as do a Control-click on a Mac and the menu key or Shift+F10 from the keyboard. A menu opened from the keyboard, the home screen's too, now has its first row selected.

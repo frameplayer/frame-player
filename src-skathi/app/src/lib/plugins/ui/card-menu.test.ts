@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KEY_INSET, menuAsked, menuOf, menuPoint, type Offering } from './card-menu';
+import { KEY_INSET, menuAsked, menuOf, menuPoint, offerOf, type Offering } from './card-menu';
 
 const items = [{ id: 'site', label: 'Open on the site', icon: 'external' }];
 const card = (props: Record<string, unknown>, heard: string[] = ['press', 'menu']): Offering => ({ props, hears: (event) => heard.includes(event) });
@@ -14,6 +14,21 @@ describe('a card’s own menu', () => {
     expect(menuOf(card({ menu: [] }))).toEqual([]);
     expect(menuOf(card({ menu: items }, ['press']))).toEqual([]);
     expect(menuOf(card({ menu: items, disabled: true }))).toEqual([]);
+  });
+});
+
+describe('what a card’s menu was opened for', () => {
+  const film = { id: 'f1', title: 'The General', subtitle: '1926', menu: items };
+
+  it('is the same while the film and its items are, whatever else of the card changes', () => {
+    expect(offerOf(card({ ...film, menu: items.map((i) => ({ ...i })), progress: 0.4, watched: true }))).toBe(offerOf(card(film)));
+  });
+
+  it('is another with another film, another label under the same id, or no menu any more', () => {
+    for (const over of [{ id: 'f2' }, { title: 'Go West' }, { subtitle: '1927' }, { menu: [{ ...items[0], label: 'Remove' }] }, { menu: [] }, { disabled: true }]) {
+      expect(offerOf(card({ ...film, ...over }))).not.toBe(offerOf(card(film)));
+    }
+    expect(offerOf(card(film, ['press']))).not.toBe(offerOf(card(film)));
   });
 });
 

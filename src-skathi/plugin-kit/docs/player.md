@@ -66,8 +66,9 @@ What a plugin can count on, and what it is held to. Every limit here is the play
     marks={[{ text: film.genre, tone: 'muted' }]} watched={film.seen} />
   ```
 - **A card's own menu** (`menu`, `onmenu`): what else can be done with a film besides opening it (open it on your
-  service's site, add it to a list), as rows of the player's own menu. A right click on the card opens it, and so do a
-  Control-click on a Mac and the menu key or Shift+F10 while the card has the keyboard; Escape closes it. Up to 8 items,
+  service's site, add it to a list), as rows of the player's own menu. The card gets a “…” button, which opens it, as do
+  a right click on the card, a Control-click on a Mac, and the menu key or Shift+F10 while the card has the keyboard.
+  Escape closes it, and so does a change of the film or of its items under it. Up to 8 items,
   `{ id, label, icon, glyph }`, the drawing optional; `onmenu` is given the `id` of the one chosen. A choice is the
   viewer's press, so `app.openExternal` (permission `browser`) and `player.open` may answer it:
 
@@ -77,8 +78,8 @@ What a plugin can count on, and what it is held to. Every limit here is the play
     onmenu={({ id }) => id === 'site' && app.openExternal(`https://example.org/film/${film.id}`)} />
   ```
 
-  Without `onmenu`, or on a `disabled` card, there is no menu. A player from before this opens none, and a viewer may
-  never right-click: keep what the menu offers on the film's page as well.
+  Without `onmenu`, or on a `disabled` card, there is no button and no menu. A player from before this opens none:
+  keep what the menu offers on the film's page as well.
 - **A title's page** (`<fp-detail>`) says the same of its film: a rating among the `facts` as a mark, `progress` or `watched`
   on the poster, and what belongs to the title itself (watched, a favourite, a list) as `actions` at the end of its line.
   Emoji are drawn in one colour, so name an `icon` or give a `glyph`, which may have colours of its own (below):

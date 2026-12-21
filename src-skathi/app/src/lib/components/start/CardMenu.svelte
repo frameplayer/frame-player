@@ -34,6 +34,9 @@
     /// `.sk-window-root`) paints only what is under its root, in its own size; the player's is the document's body.
     root?: HTMLElement;
   }
+
+  /// Closes the menu that is open: there is one at a time, whichever card it is of.
+  let shut: (() => void) | null = null;
 </script>
 
 <script lang="ts">
@@ -70,7 +73,10 @@
 
   $effect(() => {
     const { point, anchor, keyboard } = menu;
-    void tick().then(() => {
+    void tick().then(async () => {
+      // In a window of its own a box just put there has no size until that window's next frame (measured: 0 wide, and
+      // the menu ran over the window's right edge). A timer beside the frame: a covered window may draw none.
+      for (let i = 0; i < 10 && el && !el.offsetWidth; i++) await new Promise((next) => (requestAnimationFrame(next), setTimeout(next, 30)));
       if (!el) return;
       const w = el.offsetWidth;
       const h = el.offsetHeight;
@@ -81,6 +87,9 @@
       // Over its button, not on it.
       if (a && v.pos < a.bottom) v = pointAxis(a.top - 4, h, view.height);
       place = { x: shiftAxis(x, w, view.width), y: v.pos, max: v.room };
+      // Shown first: nothing hidden takes the keyboard, which would stay on the card under the menu.
+      await tick();
+      if (!el) return;
       if (keyboard) rowsOf()[0]?.focus();
       else el.focus({ preventScroll: true });
     });
@@ -88,6 +97,9 @@
 
   onMount(() => {
     const box = el;
+    const close = () => onclose();
+    shut?.();
+    shut = close;
     opener = menu.opener ?? menu.anchor ?? (document.activeElement as HTMLElement | null);
     const away = (e: Event) => {
       const at = e.target as Element | null;
@@ -102,7 +114,7 @@
       if (does === 'row') return;
       if (does === 'hold') return e.stopPropagation();
       if (does === 'close') onclose();
-      else rows[does.focus]?.focus();
+      else if (does !== 'drop') rows[does.focus]?.focus();
       e.preventDefault();
       e.stopPropagation();
     };
@@ -113,6 +125,7 @@
     // A scroll does not bubble, hence the capture.
     window.addEventListener('scroll', away, true);
     return () => {
+      if (shut === close) shut = null;
       window.removeEventListener('pointerdown', away, true);
       window.removeEventListener('keydown', onkey, true);
       window.removeEventListener('resize', onclose);

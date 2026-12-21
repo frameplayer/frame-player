@@ -799,7 +799,7 @@ export const SCHEMA = {
     "type": "menu",
     "max": 8,
     "each": 80,
-    "doc": "What else can be done with the film, as rows of the player’s own menu: open it on your service’s site, add it to a list. A right click on the card opens it, a Control-click on a Mac, and the menu key or Shift+F10 while the card has the keyboard; Escape closes it. `{ id, label, icon, glyph }` each: `id` your own name for it (up to 200 characters, no two the same), which `onmenu` is given; `label` what the viewer reads, required; `icon`, or `glyph` as a button’s in its place, before the label if you give one. A card without `onmenu`, or a `disabled` one, has no menu, and a right click on it does nothing. A player from before this opens no menu."
+    "doc": "What else can be done with the film, as rows of the player’s own menu: open it on your service’s site, add it to a list. A card that offers it has a “…” button, which opens it, as do a right click on the card, a Control-click on a Mac, and the menu key or Shift+F10 while the card has the keyboard; Escape closes it, and so does a change of the film or of its items. `{ id, label, icon, glyph }` each: `id` your own name for it (up to 200 characters, no two the same), which `onmenu` is given; `label` what the viewer reads, required; `icon`, or `glyph` as a button’s in its place, before the label if you give one. A card without `onmenu`, or a `disabled` one, has no button and no menu. A player from before this opens no menu."
    }
   },
   "events": {

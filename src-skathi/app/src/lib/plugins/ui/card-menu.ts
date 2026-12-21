@@ -23,6 +23,16 @@ export function menuOf(card: Offering): readonly MenuItem[] {
   return menu as readonly MenuItem[];
 }
 
+/**
+ * What an open menu was opened for: the film and its items, as the viewer saw them. A card that says something else now
+ * (the plugin drew again, or gave the card to another film) closes its menu, so that a row read is the row chosen; a
+ * change of its progress or its marks does not.
+ */
+export function offerOf(card: Offering): string {
+  const { id, title, subtitle } = card.props;
+  return JSON.stringify([id, title, subtitle, menuOf(card)]);
+}
+
 /** An event, as far as asking for a menu goes: a `contextmenu` or a `keydown`. */
 export interface Asking {
   readonly type: string;
