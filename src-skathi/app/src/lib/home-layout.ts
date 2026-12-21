@@ -119,8 +119,6 @@ export interface HomeSize {
   body: number;
   /// The whole list: cards across.
   columns: number;
-  /// Rows of torrent cards in the centred layout's panel.
-  torrentRows: 1 | 2;
   /// The left column of the two.
   aside: number;
 }
@@ -134,7 +132,7 @@ export function homeSize(chosen: HomeLayout, w: number, h: number): HomeSize {
   const size = w >= 1000 ? 'wide' : w >= 700 ? 'mid' : 'narrow';
   const pad = { wide: 40, mid: 24, narrow: 20 }[size];
   const low = h < 400;
-  const base = { layout, size, low, pad, large: false, torrentRows: 1, aside: 0 } as const;
+  const base = { layout, size, low, pad, large: false, aside: 0 } as const;
   /// A short window that does not scroll: the rail's card made to fit under what stands above it.
   /// A low one scrolls from its top, and keeps its card.
   const fit = (full: number, at: 'center' | 'classic') => (low ? full : fitCard(full, h - ABOVE_RAIL[at][size] - BELOW_RAIL[at]));
@@ -145,15 +143,13 @@ export function homeSize(chosen: HomeLayout, w: number, h: number): HomeSize {
     return {
       ...base,
       card,
-      // Two rows of torrents are as tall as one large card, to a pixel: the panel's height is one
-      // number whichever tab is up.
-      rail: Math.max(cardHeight(card), tall ? 2 * TORRENT_H + TORRENT_GAP : TORRENT_H),
+      // A torrent's card is one of these (`TorrentCard`, `tall`): the panel's height is one number whichever tab is up.
+      rail: cardHeight(card),
       large: tall,
       view: w,
       railPad: { left: pad, right: pad },
       body: w - 2 * pad,
       columns: w >= 1500 ? 6 : { wide: 5, mid: 4, narrow: 2 }[size],
-      torrentRows: tall ? 2 : 1,
     };
   }
 

@@ -27,7 +27,7 @@
     wantPosters,
     type PosterAsk,
   } from '$lib/history.svelte';
-  import { CAPTION, GAP, TORRENT_GAP, TORRENT_H, TORRENT_PICTURE, TORRENT_W, gridCard, homeSize, inView, listIn, posterWidth, railLength, tabIn, tabsOf, torrentGrid, type HomeTab } from '$lib/home-layout';
+  import { CAPTION, GAP, TORRENT_GAP, TORRENT_PICTURE, TORRENT_W, gridCard, homeSize, inView, listIn, posterWidth, railLength, tabIn, tabsOf, torrentGrid, type HomeTab } from '$lib/home-layout';
   import { endSearch, home, resetHome, setHomeTab } from '$lib/home.svelte';
   import { locale, t } from '$lib/i18n.svelte';
   import { newWindow, openInNewWindow } from '$lib/new-window.svelte';
@@ -563,10 +563,11 @@
   </div>
 {/snippet}
 
-{#snippet torrentCard(row: TorrentRow, width: number)}
+{#snippet torrentCard(row: TorrentRow, width: number, tall: boolean)}
   <TorrentCard
     {row}
     {width}
+    {tall}
     frame={torrentFrame(history.recent, row.info_hash)?.poster ?? null}
     art={torrentArt(row)}
     title={torrentTitle(row)}
@@ -588,7 +589,7 @@
     height={size.rail}
     view={size.view}
     length={railLength(cards.length, size.card, GAP, size.railPad) +
-      (withTorrents && rows.length ? rows.length * (TORRENT_W + GAP) + (cards.length ? 0 : size.railPad.left + size.railPad.right - GAP) : 0)}
+      (withTorrents && rows.length ? rows.length * (size.card + GAP) + (cards.length ? 0 : size.railPad.left + size.railPad.right - GAP) : 0)}
     pad={size.railPad}
     ground="var(--base-rgb)"
     gap={GAP}
@@ -601,7 +602,7 @@
     {/each}
     {#if withTorrents}
       {#each rows as row (row.folder)}
-        {@render torrentCard(row, TORRENT_W)}
+        {@render torrentCard(row, size.card, true)}
       {/each}
     {/if}
   </Rail>
@@ -679,17 +680,15 @@
           label={t('start.torrents')}
           height={size.rail}
           view={size.view}
-          length={railLength(Math.ceil(rows.length / size.torrentRows), TORRENT_W, TORRENT_GAP, size.railPad)}
+          length={railLength(rows.length, size.card, GAP, size.railPad)}
           pad={size.railPad}
           ground="var(--base-rgb)"
-          rows={size.torrentRows}
-          gap={TORRENT_GAP}
-          rowGap={TORRENT_GAP}
-          arrow={(size.torrentRows * TORRENT_H + (size.torrentRows - 1) * TORRENT_GAP) / 2}
+          gap={GAP}
+          arrow={(size.rail - CAPTION) / 2}
           bind:x={torrentX}
         >
           {#each rows as row (row.folder)}
-            {@render torrentCard(row, TORRENT_W)}
+            {@render torrentCard(row, size.card, true)}
           {/each}
         </Rail>
       {:else}
@@ -736,7 +735,7 @@
 {#snippet torrentGridOf()}
   <div class="tgrid" role="list" aria-label={t('start.torrents')} style="width: {grid.columns * grid.width + (grid.columns - 1) * TORRENT_GAP}px; gap: {TORRENT_GAP}px">
     {#each torrents as row (row.folder)}
-      {@render torrentCard(row, grid.width)}
+      {@render torrentCard(row, grid.width, false)}
     {/each}
   </div>
 {/snippet}
