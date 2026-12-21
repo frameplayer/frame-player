@@ -3,6 +3,7 @@
 // to the page (`appearance.svelte.ts`).
 import { mpv } from '$host/native';
 import { startAccent } from '$lib/accent.svelte';
+import { startBlackGround } from '$lib/black-ground.svelte';
 import { startFaces } from '$lib/face.svelte';
 import { demoAudioArg } from '$lib/demo-audio';
 
@@ -20,6 +21,8 @@ export function glassMode(): string {
 export function applyLook(g: string): void {
   // The viewer's accent over the sheet's violet, so that the first frame is in it.
   startAccent();
+  // …and on the ground the viewer chose, the theme's or black.
+  startBlackGround();
   // The text's face and whose digits stand in it (Settings, Appearance), before the first frame too.
   startFaces();
   // FPUI_GLASS_SEEK_RANGES=<fill|fill-always|edge|line>: how the seekbar on a panel draws what a

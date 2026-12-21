@@ -195,6 +195,25 @@ html[data-theme='minimal'] {
   --shade: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
 
+/* The viewer's black ground (lib/black-ground.svelte.ts), over any theme: after the three, whose weight it has.
+   Only what the home screen and a song's stand on is black. Sheets, menus and plates keep the theme's own dark:
+   a shadow does not show on black, so their lightness is all that lifts them from it. */
+html[data-black-ground] {
+  --base-rgb: 0, 0, 0;
+  --base: #000000;
+}
+
+/* A card's veil is counted from what it lies on, and the theme's 4 to 5.5 % over black is all but black. The
+   home screen and its picture in the settings alone: a card in a sheet lies on the sheet. */
+html[data-black-ground] .home-page,
+html[data-black-ground] .hp {
+  --card: rgba(255, 255, 255, 0.08);
+  --card-hover: rgba(255, 255, 255, 0.172);
+  --card-press: rgba(255, 255, 255, 0.227);
+  --card-hi: rgba(255, 255, 255, 0.12);
+  --line: rgba(255, 255, 255, 0.13);
+}
+
 /* The text on a plate: the two quieter levels a step lighter, since a plate may be standing over a
    white picture. The opaque sheets of matte and minimal need less. */
 .settings,

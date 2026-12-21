@@ -1325,6 +1325,8 @@ export const zh = {
   'set.home_layout_preview': '主页将是这样',
   'set.glass_rim': '玻璃边缘着色',
   'set.glass_rim_hint': '玻璃控制栏的边缘会带上旁边画面的颜色。关闭后，边缘高光为白色。',
+  'set.black_ground': '纯黑背景',
+  'set.black_ground_hint': '主页和音乐界面使用纯黑背景，而不是深灰色。在较暗的房间里使用 OLED 屏幕时最明显。',
   'set.holiday_hat': '节日帽',
   'set.holiday_hat_hint': '戴在主页名称的“2”上，显示到 1 月 7 日。关闭后，将于 {year} 年 12 月 20 日再次出现。',
   'set.excluded': '已排除的文件夹',
