@@ -8,6 +8,7 @@
   import SwitchRow from '$lib/components/settings/SwitchRow.svelte';
   import { appearance } from '$lib/appearance.svelte';
   import { BAR_ICON_STYLES } from '$lib/bar-icons';
+  import { blackGround, setBlackGround } from '$lib/black-ground.svelte';
   import { barIcons, setBarIcons } from '$lib/bar-icons.svelte';
   import { DIGITS_CHOICES, FACES, FACE_NAME } from '$lib/face';
   import { setDigits, setFace, typeface } from '$lib/face.svelte';
@@ -188,6 +189,13 @@
   <SettingRow id="set.home_layout" hint={t('set.home_layout_hint')}>
     {#snippet below()}<HomeLayoutCards />{/snippet}
   </SettingRow>
+  <!-- Here, under the home screen's picture, which stands on it too. -->
+  <SwitchRow
+    id="set.black_ground"
+    hint={t('set.black_ground_hint')}
+    on={blackGround.on}
+    onclick={() => setBlackGround(!blackGround.on)}
+  />
   <!-- Muted with the history: with nothing written there is no "Recently watched" to size. -->
   <SettingRow id="set.seen_limit" hint={t('set.seen_limit_hint')} muted={!history.prefs.enabled}>
     <div class="segmented">

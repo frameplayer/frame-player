@@ -45,6 +45,13 @@ export const START_BASE: Record<Theme, string> = {
   minimal: '#0b0b0d',
 };
 
+/// The same on black (black-ground.svelte.ts), whatever the theme: app.css `html[data-black-ground]`.
+export const BLACK_BASE = '#000000';
+
+export function startBase(theme: Theme, black: boolean): string {
+  return black ? BLACK_BASE : START_BASE[theme];
+}
+
 export const BAR_STYLES = ['glass', 'matte', 'minimal'] as const;
 export type BarStyle = (typeof BAR_STYLES)[number];
 

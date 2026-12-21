@@ -16,8 +16,9 @@ import { demoFileLoaded, demoLoadFailed, yieldToFile } from './onboarding.svelte
 import { mainWindow, ProgressBarStatus, windowPictureCovered, windowPictureWash } from '$host/window';
 import { getProperty, setProperty } from '$host/mpv';
 import { WHITE } from './accent';
-import { START_BASE } from './appearance';
+import { startBase } from './appearance';
 import { audioGround, audioScreen } from './audio-screen.svelte';
+import { blackGround } from './black-ground.svelte';
 import { appearance } from './appearance.svelte';
 import { fsPicture } from '$host/fullscreen';
 import { accent } from './accent.svelte';
@@ -462,7 +463,7 @@ export function initCastFollow() {
     fsPicture.none = ground;
     // No `data-theme` without the panel bar: the root's base, the glass theme's.
     const theme = appearance.host.panel ? appearance.look.theme : 'glass';
-    const wash = washOver(START_BASE[theme], song ? audioScreen.wash : null);
+    const wash = washOver(startBase(theme, blackGround.on), song ? audioScreen.wash : null);
     void windowPictureWash({ width: WASH_W, pixels: wash.pixels }).catch(() => {});
     void windowPictureCovered({
       on: cast.remote || ground,

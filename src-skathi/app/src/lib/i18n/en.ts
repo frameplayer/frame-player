@@ -1414,6 +1414,8 @@ export const en = {
   'set.home_layout_preview': 'How the home screen will look',
   'set.glass_rim': 'Tinted glass edge',
   'set.glass_rim_hint': 'The edge of the glass bar takes the colour of the picture beside it. Off, its light is white.',
+  'set.black_ground': 'Black background',
+  'set.black_ground_hint': 'The home screen and the music screen on black instead of dark gray. Shows most on an OLED display in a dark room.',
   'set.holiday_hat': 'Holiday hat',
   'set.holiday_hat_hint': 'On the “2” of the name on the home screen, until 7 January. Turned off, it comes back on 20 December {year}.',
   'set.excluded': 'Excluded folders',
