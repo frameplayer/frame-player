@@ -1089,9 +1089,6 @@ fn create_veil(app: &tauri::App) {
     let built = tauri::WebviewWindowBuilder::new(app, "veil", tauri::WebviewUrl::App("veil".into()))
         .title("")
         .inner_size(320.0, 200.0)
-        // What shows until the page has painted: a slow start can put the
-        // shutter up before that, and the web view's own colour is not black.
-        .background_color(tauri::window::Color(0, 0, 0, 255))
         .visible(false)
         .decorations(false)
         .shadow(false)
