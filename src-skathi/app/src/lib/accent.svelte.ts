@@ -60,6 +60,11 @@ export function chooseAccent(choice: AccentChoice) {
   set({ ...accent.pick, choice });
 }
 
+/** The choice whole, as it was before (look-live.svelte.ts). */
+export function restoreAccent(pick: AccentPick) {
+  set(pick);
+}
+
 /** The viewer's own colour, chosen by moving either slider. */
 export function setOwnAccent(own: { hue?: number; level?: number }) {
   set({ choice: 'own', hue: own.hue ?? accent.pick.hue, level: own.level ?? accent.pick.level });

@@ -3,7 +3,7 @@
  * attributes on the root element that the stylesheets read.
  *
  * The rules are `appearance.ts` (pure, tested); this is their state. Readers
- * take `appearance.look` (the six values in force) and never the picks, so
+ * take `appearance.look` (the seven values in force) and never the picks, so
  * a choice that follows and one that was picked look the same to them.
  *
  * What draws a look is the host's stylesheet, keyed on the root element:
@@ -29,17 +29,21 @@ import {
   followed,
   follows,
   migrate,
+  movedBy,
   parsePicks,
   resolve,
   serializePicks,
+  waiting,
   withPick,
   withoutPick,
   type Appearance,
   type AppearanceKey,
   type Caps,
+  type Clash,
   type Picks,
 } from './appearance';
 import { barOnScreen, moveBar, seekHeld, stopBarMotion } from './bar-motion';
+import { BAR_MOVED_EVENT } from './bar-place';
 import { reducedMotion } from './loop';
 
 /// What the host says about itself, once, at start.
@@ -50,6 +54,15 @@ export interface AppearanceHost {
   /// the glass mode as the host was started with it (`''` is off), a bar
   /// layout and a transport place by their attribute values.
   env?: { glass?: string; bar?: string; transport?: string };
+}
+
+export interface LookMoved {
+  /// The choice that was picked.
+  by: AppearanceKey;
+  aside: { key: AppearanceKey; why: Clash | null }[];
+  back: AppearanceKey[];
+  /// The picks before it.
+  before: Picks;
 }
 
 function load(): Picks {
@@ -76,8 +89,13 @@ class AppearanceState {
   host = $state<AppearanceHost>({ panel: false });
 
   caps = $derived<Caps>({ panel: this.host.panel && this.host.env?.glass !== '' });
-  /// The six values in force.
+  /// The seven values in force.
   look = $derived<Appearance>(resolve(this.picks, this.caps));
+  /// The picks something else stands in the way of, each with what it is.
+  waiting = $derived(waiting(this.picks, this.caps));
+  /// What the last pick moved aside or brought back, said under the choices with a way to undo it;
+  /// null when it moved nothing.
+  moved = $state.raw<LookMoved | null>(null);
   /// The look the bar is drawn in: `look`, but for the moment a fade takes to reach it (`apply`). What
   /// sets the bar's own box and parts from script reads this one, or the bar would jump to its new width
   /// before it has faded.
@@ -107,14 +125,38 @@ function store() {
 
 /** The viewer picked a value: it stays until they reset it. */
 export function setAppearance<K extends AppearanceKey>(key: K, value: Appearance[K]) {
-  appearance.picks = withPick(appearance.picks, key, value);
+  const before = appearance.picks;
+  appearance.picks = withPick(before, key, value);
+  store();
+  said(key, before);
+}
+
+/// Notes what a change of `key` did to the other choices.
+function said(key: AppearanceKey, before: Picks) {
+  const { aside, back } = movedBy(before, appearance.picks, appearance.caps);
+  const others = aside.filter((k) => k !== key).map((k) => ({ key: k, why: appearance.waiting[k] ?? null }));
+  const returned = back.filter((k) => k !== key);
+  appearance.moved = others.length || returned.length ? { by: key, aside: others, back: returned, before } : null;
+}
+
+/** Takes the last pick back, with what it moved. */
+export function undoMoved() {
+  if (appearance.moved) restoreAppearance(appearance.moved.before);
+}
+
+/** The picks whole, as they were before. */
+export function restoreAppearance(picks: Picks) {
+  appearance.picks = picks;
+  appearance.moved = null;
   store();
 }
 
 /** Back to following. */
 export function resetAppearance(key: AppearanceKey) {
-  appearance.picks = withoutPick(appearance.picks, key);
+  const before = appearance.picks;
+  appearance.picks = withoutPick(before, key);
   store();
+  said(key, before);
 }
 
 export function appearanceFollows(key: AppearanceKey): boolean {
@@ -185,6 +227,8 @@ function apply() {
         if (value === null) root.removeAttribute(name);
         else if (root.getAttribute(name) !== value) root.setAttribute(name, value);
       }
+      // The glass is told where everything stands now, islands that came or went included.
+      if (!first) window.dispatchEvent(new Event(BAR_MOVED_EVENT));
     };
     // The theme alone changes nothing of the bar.
     const changed = Object.keys(next).filter((name) => name !== 'data-theme' && root.getAttribute(name) !== next[name]);

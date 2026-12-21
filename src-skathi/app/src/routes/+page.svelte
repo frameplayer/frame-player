@@ -183,7 +183,9 @@
   import { maybeStartThumbs } from '$lib/thumbs.svelte';
   import { demo } from '$lib/demo.svelte';
   import { initAppearance } from '$lib/appearance.svelte';
+  import { initWindowLook } from '$lib/window-look.svelte';
   import { onboarding } from '$lib/onboarding.svelte';
+  import LookLive from '$lib/components/LookLive.svelte';
   import Onboarding from '$lib/components/Onboarding.svelte';
 
   // Sidecar frame stepping (StepEngine) is off: stepping goes through mpv,
@@ -282,6 +284,7 @@
   // once, read by script and by CSS (`--bar-reach` and the rest).
   // Before the bars are measured: the look decides where they stand.
   initAppearance();
+  initWindowLook();
   initBars();
   // Lifts the subtitles clear of the control bar while it is up. Its own
   // effects rather than the chrome's: what it measures is the bar, but what it
@@ -594,6 +597,9 @@
        everything under the title bar while the player is its own preview. -->
   {#if onboarding.active}
     <Onboarding />
+  {/if}
+  {#if overlays.look}
+    <LookLive />
   {/if}
 </main>
 

@@ -237,13 +237,16 @@ export const mainWindow = {
   setFullscreen: (on: boolean) => call('window.setFullscreen', () => setFullscreen(!!on) ?? undefined),
   /**
    * A drag asked for by an in-process pointer event (the `ptr:` step of the test hooks) has no system
-   * event behind it for the system to follow: it is counted and not started.
+   * event behind it for the system to follow: it is counted and not started. True: the host follows the pointer
+   * itself, so the page gets the release and none of the moves before it.
    */
   startDragging: () =>
     call('window.startDragging', () => {
-      if ((globalThis as Record<string, unknown>).__fpDragDry) return;
+      if ((globalThis as Record<string, unknown>).__fpDragDry) return false;
       // The mini player is moved by the host on a Mac: past the screen's edge the system's drag would tile it.
-      if (!hostCall(() => optional.miniDrag?.() ?? false, false)) appWindow.startDragging();
+      const ours = hostCall(() => optional.miniDrag?.() ?? 0, 0);
+      if (ours === 0) appWindow.startDragging();
+      return ours === 2;
     }),
   /**
    * The system's sizing loop from the page's 5 px strips inside the edge. macOS draws no strips (AppKit
@@ -546,6 +549,11 @@ export function windowMorph(to: {
       look();
     });
   });
+}
+
+/** The radius of the window's corners, in CSS px; 0 for square ones. macOS only: Windows rounds its windows itself. */
+export function windowCorners(radius: number): Promise<void> {
+  return call('window.corners', () => mpv.windowCorners?.(radius));
 }
 
 /**

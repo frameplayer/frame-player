@@ -126,8 +126,8 @@ export interface OptionalCalls {
   screenEdges(): { left: boolean; right: boolean } | null;
   /** The window moved, its size kept, past the screen's edge too (`setBounds` keeps it inside on Windows). CSS px. */
   windowPlace(x: number, y: number): void;
-  /** macOS: the mini player follows the pointer until the button is let go (mini_drag.m); false for the system's own drag. */
-  miniDrag(): boolean;
+  /** macOS: the mini player follows the pointer until the button is let go (mini_drag.m): 2; 0 for the system's own drag, 1 for none. */
+  miniDrag(): number;
   /** Where the pointer is on the screens, in the system's own units, whichever window it is over; or null. */
   pointerPlace(): { x: number; y: number } | null;
   /** What the window is now, for what the system does with it by itself (windows/morph.rs `set_role`, mini_drag.m). */

@@ -452,8 +452,8 @@ impl MpvModule {
         crate::morph::place(x, y);
     }
 
-    /// The mini player follows the pointer until the button is let go (morph.rs `drag`); false for the system's drag.
-    pub fn mini_drag(&self) -> bool {
+    /// The mini player follows the pointer until the button is let go (morph.rs `drag`): 2; 0 for the system's drag, 1 for none.
+    pub fn mini_drag(&self) -> i32 {
         crate::morph::drag()
     }
 
@@ -555,6 +555,15 @@ impl MpvModule {
     /// dragged up the window (the strip's own height still the least of it).
     pub fn glass_strip(&self, css: u32) {
         crate::backdrop::set_strip_want(css);
+    }
+
+    /// corners.m: the radius of the window's corners, points; 0 for square ones.
+    pub fn window_corners(&self, radius: f64) {
+        extern "C" {
+            fn fpui_window_corners(radius: f64);
+        }
+        // SAFETY: AppKit on the main thread, where the page's calls run; the window may be absent.
+        unsafe { fpui_window_corners(radius.clamp(0.0, 64.0)) }
     }
 
     pub fn double_click_time(&self) -> u32 {

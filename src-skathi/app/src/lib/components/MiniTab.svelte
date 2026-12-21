@@ -9,7 +9,7 @@
   import { mini, unstashMini } from '$lib/window-prefs.svelte';
 
   let press: { x: number; y: number } | null = null;
-  /// The press became a drag: the system's loop takes the release, but the click may still arrive.
+  /// The press became a drag: the click may still arrive after it (on a Mac it does).
   let dragged = false;
 
   function down(e: PointerEvent) {

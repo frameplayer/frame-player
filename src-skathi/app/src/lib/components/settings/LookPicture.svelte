@@ -7,7 +7,8 @@
   /// Where everything stands is `look-picture.ts`; here it is drawn at the width there is, and a change of
   /// look moves each part to its new place.
   import { untrack } from 'svelte';
-  import { resolve, withPick, type BarStyle } from '$lib/appearance';
+  import { resolve, titleInBar, withPick, type BarStyle } from '$lib/appearance';
+  import { APP_NAME } from '$lib/app-name';
   import { appearance } from '$lib/appearance.svelte';
   import { GLYPHS, barIconLine, type GlyphName } from '$lib/bar-icons';
   import { barIcons } from '$lib/bar-icons.svelte';
@@ -52,6 +53,12 @@
 
     <div class="lp-shade" style="height: {px(96)}"></div>
     <div class="lp-panel" data-bar={material} style="{boxed(pic.panel)}; border-radius: {px(12)}"></div>
+
+    <!-- The top: the title and the mark, each on glass, or on the classic bar's shade. -->
+    <div class="lp-shade top" style="height: {px(44)}"></div>
+    <div class="lp-top" class:gone={look.title === 'bar'} style="top: {px(10)}; left: 0; right: 0"><span class="lp-isle" data-bar={look.bar} style="padding: 0 {px(9)}; line-height: {px(18)}; border-radius: {px(9)}">{t('look.title')}</span></div>
+    <div class="lp-top end" style="top: {px(10)}; right: {px(10)}"><span class="lp-isle" data-bar={look.bar} style="padding: 0 {px(9)}; line-height: {px(18)}; border-radius: {px(9)}">{APP_NAME}</span></div>
+    <div class="lp-part lp-bartitle" class:gone={!titleInBar(look.title)} style="{at(pic.title.x - 60, pic.title.y - 1)}; width: {px(120)}">{t('look.title')}</div>
 
     <div class="lp-part" style={at(pic.elapsed.x, pic.elapsed.y - 1)}>18:42</div>
     <div class="lp-part lp-total" style="{at(pic.total.right - TIME_W, pic.total.y - 1)}; width: {px(TIME_W)}">{timeReadout.remaining ? '−27:23' : '46:05'}</div>
@@ -121,6 +128,49 @@
     background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.35) 40%, rgba(0, 0, 0, 0.85));
     opacity: 0;
     transition: opacity 0.35s ease;
+  }
+
+  .lp-shade.top {
+    top: 0;
+    bottom: auto;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.35) 40%, rgba(0, 0, 0, 0.7));
+  }
+
+  .lp-top {
+    position: absolute;
+    display: flex;
+    justify-content: center;
+    transition: opacity 0.35s ease;
+  }
+
+  .lp-top.gone,
+  .lp-bartitle.gone {
+    opacity: 0;
+  }
+
+  .lp-isle {
+    display: block;
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    background-color: rgba(20, 17, 22, 0.42);
+    transition:
+      background-color 0.35s ease,
+      border-color 0.35s ease;
+  }
+
+  .lp-isle[data-bar='matte'] {
+    border-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(26, 26, 32, 0.97);
+  }
+
+  .lp-isle[data-bar='minimal'] {
+    border-color: rgba(255, 255, 255, 0);
+    background-color: rgba(26, 26, 32, 0);
+  }
+
+  .lp-bartitle {
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .classic .lp-shade {
@@ -243,6 +293,8 @@
     .lp .lp-frame,
     .lp .lp-text,
     .lp-shade,
+    .lp-top,
+    .lp-isle,
     .lp-words {
       transition: none;
     }

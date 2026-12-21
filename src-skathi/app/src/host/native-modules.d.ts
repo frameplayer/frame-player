@@ -28,6 +28,8 @@ declare module 'native:mpv' {
   export function doubleClickTime(): number;
   /** backdrop.rs: how much of the picture's bottom the glass is given, CSS px, for a floating bar dragged up the window; 0 its own strip. Absent from older hosts. */
   export const glassStrip: undefined | ((css: number) => void);
+  /** macOS (corners.m): the radius of the window's corners, points; 0 for square ones. Absent on Windows, whose corners are the system's. */
+  export const windowCorners: undefined | ((radius: number) => void);
   /** The system's accent colour, `#rrggbb`; null when the system does not say. From the first call on, `accent` reports its changes. */
   export function systemAccent(): string | null;
   /**

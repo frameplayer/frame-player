@@ -27,6 +27,7 @@ extern void fpui_tab_lock(NSWindow *w, int on);
 @property(nonatomic) int byTimer; // steps the timer took, for the log
 @property(nonatomic) int quiet;   // display link frames on time in a row before the first step
 @property(nonatomic) BOOL moving; // the first step was taken
+@property(nonatomic) BOOL toTab; // ends in the tab, whose size is held from then on
 @property(nonatomic) BOOL clears; // the way back from the tab: its blur goes with the steps
 @property(nonatomic) BOOL easeOut; // a fit's way: eased out, from the first frame (`fpui_morph`)
 @property(nonatomic) CFTimeInterval called, waited;
@@ -189,7 +190,7 @@ static const int FIT_SETTLE = 1;
     if (p >= 1.0) {
         // The minimum the window had before, unless something set another meanwhile (the page's own).
         if (NSEqualSizes(window.contentMinSize, NSMakeSize(1, 1))) window.contentMinSize = self.minBefore;
-        fpui_tab_lock(window, 1);
+        if (self.toTab) fpui_tab_lock(window, 1);
         window.animationBehavior = self.behavior;
         fp_morph_log([NSString stringWithFormat:@"end %@ (asked %@), first step after %.0f ms, held %.0f ms, %d steps by the timer", NSStringFromRect(window.frame), NSStringFromRect(to), self.waited * 1000, self.stretched * 1000, self.byTimer]);
         fp_unpin_page();
@@ -280,6 +281,7 @@ int fpui_morph(void *win, double x, double y, double w, double h, int corner, do
     m.duration = ms / 1000.0;
     m.easeOut = ease_out != 0;
     m.clears = clears != 0;
+    m.toTab = past != 0;
     m.step = step;
     m.done = done;
     // `setFrame:` answers to the window's minimum, which may still be the other mode's: none for the way.

@@ -775,12 +775,30 @@ function movingFor(ms: number) {
  */
 function pointerMoved(e: PointerEvent) {
   if (e.pointerType === 'touch' || inOwnWindow(e.target)) return;
-  if (pointerMoves.moved(pointerPlace(), e)) movingFor(Math.max(windowPrefs.hideDelay, STOP_MS));
+  // A move that reaches the page with no button down: the release was missed.
+  if (!(e.buttons & 1)) pointerFreed();
+  if (pointerMoves.moved(pointerPlace(), e) && !held) movingFor(Math.max(windowPrefs.hideDelay, STOP_MS));
+}
+
+/// The mini player is being dragged by the host (`startDragging`): its moves do not reach the page, and the cursor
+/// stays until the release does.
+export function pointerHeld() {
+  held = true;
+  clearTimeout(movingTimer);
+  chrome.pointerMoving = true;
+}
+let held = false;
+
+/// Let go, or the window lost the keyboard and the release may not come.
+function pointerFreed() {
+  if (!held) return;
+  held = false;
+  movingFor(Math.max(windowPrefs.hideDelay, STOP_MS));
 }
 
 /// Along the edge of the screen the pointer is out of the way: its cursor goes as soon as it stops.
 function restAtEdge() {
-  if (chrome.pointerMoving) movingFor(STOP_MS);
+  if (chrome.pointerMoving && !held) movingFor(STOP_MS);
 }
 
 /**
@@ -800,6 +818,10 @@ function leaveEffect() {
     };
     const enter = () => pointerAway.entered();
     window.addEventListener('pointermove', pointerMoved, true);
+    const freed = ['pointerup', 'pointercancel'] as const;
+    for (const type of freed) window.addEventListener(type, pointerFreed, true);
+    // Not in the capture phase: an element's own blur is no word of the window's.
+    window.addEventListener('blur', pointerFreed);
     const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const;
     for (const type of types) window.addEventListener(type, seen, true);
     root.addEventListener('mouseleave', leave);
@@ -809,6 +831,9 @@ function leaveEffect() {
       root.removeEventListener('mouseleave', leave);
       root.removeEventListener('mouseenter', enter);
       window.removeEventListener('pointermove', pointerMoved, true);
+      for (const type of freed) window.removeEventListener(type, pointerFreed, true);
+      window.removeEventListener('blur', pointerFreed);
+      held = false;
       pointerAway.cancel();
       clearTimeout(movingTimer);
       chrome.pointerMoving = false;
@@ -960,6 +985,7 @@ let instantRun = 0;
  */
 miniUi.entering = () => {
   miniQuietUntil = Infinity;
+  clearHover();
   chrome.instant = true;
   instantRun++;
   if (windowPrefs.autoHide === 'never') return;
@@ -979,6 +1005,8 @@ miniUi.leaving = () => {
 // owner, 2026-12-03), as on the way in: the click or the key that left is not a poke, and the swap's own
 // pointer reports are swallowed by `miniQuietUntil`. Controls set never to hide come back at once.
 miniUi.left = () => {
+  // The button that left went from under the pointer, and says nothing of it.
+  clearHover();
   hideCountdown.stop();
   miniHush = false;
   if (windowPrefs.autoHide === 'never') {

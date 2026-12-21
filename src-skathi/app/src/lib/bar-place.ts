@@ -2,7 +2,7 @@
  * Where the floating control bar stands, pure (the state is bar-place.svelte.ts).
  *
  * The floating bar (appearance.ts, `width: 'floating'`) is a panel of its own
- * width, in the middle of the window 16px over its bottom until the viewer
+ * width, in the middle of the window 10px over its bottom until the viewer
  * drags it. The decisions of 2026-12-12 (ROADMAP-v2 V2-33):
  *
  * - **One place for the whole app**, the window and fullscreen alike, kept
@@ -13,7 +13,7 @@
  *   width; a share of the window (IINA's way) moves it off the edge as the
  *   window grows. Upwards the same, from the title bar's margin to the bottom
  *   margin, except while the bar stands **docked** near the bottom: then the
- *   gap under it is kept in px, so a bar 16px over the bottom is 16px over it in
+ *   gap under it is kept in px, so a bar 10px over the bottom is 10px over it in
  *   a tall 4:3 window and in a flat 2.39:1 one.
  * - **Held inside the window, and the held place is not written back**: a file
  *   of another shape that makes the window smaller does not lose the place the
@@ -23,15 +23,18 @@
  */
 
 import type { Density } from './appearance';
+import { EDGE_GAP } from './window-look';
 
 /// The bar's own width, by its density: 520 compact, 560 with the times above the seekbar. Never wider
-/// than the window less 16px a side, where it is the panel across the window again.
+/// than the window less 10px a side, where it is the panel across the window again.
 export const FLOAT_W: Record<Density, number> = { compact: 520, regular: 560 };
-const SIDE = 16;
+const SIDE = EDGE_GAP;
 /// What the bar keeps clear of the window's edges (and of the title bar) wherever it is dragged.
-export const MARGIN = 12;
-/// The home place's gap under the bar: the panel across the window stands 16px in, and so does this.
-export const HOME_GAP = 16;
+export const MARGIN = EDGE_GAP;
+/// The home place's gap under the bar: the panel across the window stands as far in, and so does this.
+export const HOME_GAP = EDGE_GAP;
+/// It was 16 until 2026-12-21: a bar kept there was at home, and is.
+const OLD_HOME_GAP = 16;
 /// Under this gap the bar is docked at the bottom and its gap is kept in px.
 export const DOCK = 48;
 /// How close to the middle line, or to the home gap, a drag is taken to it.
@@ -152,7 +155,7 @@ export function parsePlace(text: string | null): BarPos {
     if (x === null || (gap === null && y === null)) return HOME;
     return {
       x: share(x),
-      gap: gap === null ? null : clamp(Math.round(gap), MARGIN, DOCK),
+      gap: gap === null ? null : gap === OLD_HOME_GAP ? HOME_GAP : clamp(Math.round(gap), MARGIN, DOCK),
       y: y === null ? 1 : share(y),
     };
   } catch {

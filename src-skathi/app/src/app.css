@@ -206,6 +206,7 @@ html[data-theme='minimal'] {
 .skipbtn,
 .loading-box,
 .onb-panel,
+.looklive,
 .tip {
   --fg2: #c6c6d0;
   --fg3: #b4b4bf;
@@ -216,7 +217,9 @@ html[data-theme='minimal'] .settings,
 html[data-theme='matte'] .roompanel,
 html[data-theme='minimal'] .roompanel,
 html[data-theme='matte'] .onb-panel,
-html[data-theme='minimal'] .onb-panel {
+html[data-theme='minimal'] .onb-panel,
+html[data-theme='matte'] .looklive,
+html[data-theme='minimal'] .looklive {
   --fg2: #bcbcc7;
   --fg3: #a3a3ae;
 }

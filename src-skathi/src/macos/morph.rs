@@ -191,9 +191,9 @@ pub fn place(x: f64, y: f64) {
 }
 
 /// The window follows the pointer from here until the button is let go (mini_drag.m), where it is the mini player's or
-/// its tab's; false where it is not, and the system's own drag takes it.
-pub fn drag() -> bool {
-    main(|| unsafe { fpui_mini_drag() != 0 }).unwrap_or(false)
+/// its tab's: 2. 0 where it is not, and the system's own drag takes it; 1 where it is with no button held.
+pub fn drag() -> i32 {
+    main(|| unsafe { fpui_mini_drag() }).unwrap_or(0)
 }
 
 /// What the window is now, `window`, `mini` or `tab`: whose drag is ours, and which has no edges to resize by.

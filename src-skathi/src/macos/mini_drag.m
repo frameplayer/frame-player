@@ -63,29 +63,41 @@ int fpui_mini_drag_event(void *event) {
     return 0;
 }
 
-// The drag begun, from a move with the button down. 0 where it is not the mini player's, or nothing is held.
+// The drag begun, from a move with the button down: 2. 0 where it is not the mini player's, 1 where it is and the button
+// is up already (a quick press whose last move came late): no drag, and none for the system.
 int fpui_mini_drag(void) {
     NSWindow *w = fp_mini_window();
-    if (!g_role || !w || (!(NSEvent.pressedMouseButtons & 1) && !fpui_ptr_on())) return 0;
+    if (!g_role || !w) return 0;
+    if (!(NSEvent.pressedMouseButtons & 1) && !fpui_ptr_on()) return 1;
     fp_mini_stop();
     fp_mini_grab(w);
     g_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDown | NSEventMaskMouseMoved
                                                       handler:^NSEvent *(NSEvent *e) { return fpui_mini_drag_event((__bridge void *)e) ? nil : e; }];
-    return 1;
+    return 2;
 }
 
-// The tab's size is its largest as it is its smallest (the page's minimum). Not by the style's resizable bit: a window
-// without it answers that it is zoomed, and the page took the mini player for a maximized window. `on`: a way that
-// ended in the tab; off for any way, and once the window is the tab no more.
+// The tab's size is its largest as it is its smallest (the page's minimum). Not by the style's resizable bit, and only
+// for the tab: a window without the bit, or at its largest size inside the screen, answers that it is zoomed, and the page
+// takes it for a maximized one, which is not dragged. `on`: a way has ended in the tab (morph.m); off for the next way.
 void fpui_tab_lock(NSWindow *w, int on) {
-    static BOOL locked;
-    if (!w || (on ? g_role != 2 : !locked)) return;
-    locked = on;
-    w.contentMaxSize = on ? [w contentRectForFrameRect:w.frame].size : NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
+    static __weak NSWindow *locked;
+    if (on) {
+        w.contentMaxSize = [w contentRectForFrameRect:w.frame].size;
+        locked = w;
+        return;
+    }
+    // Skathi carries the limit over to the window it swaps in: both are freed.
+    NSWindow *was = locked;
+    if (!was) return;
+    locked = nil;
+    was.contentMaxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
+    if (w && w != was) w.contentMaxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
 }
 
+// The page says `window` before the way out begins: a drag still held must not go on with the full window.
 void fpui_window_role(int role) {
     g_role = role;
+    if (role == 0) fp_mini_stop();
     if (role != 2) fpui_tab_lock(fp_mini_window(), 0);
 }
 
