@@ -254,6 +254,8 @@ declare module 'native:cast' {
     job: number,
     args: { path: string; audio: Track[]; subs: Track[]; hevc_tag: boolean; duration: number; cap_bytes: number; probe: boolean },
   ): void;
+  /** Answers the copy's path, or null when the file has no track in `codecs`. */
+  export function castDlnaSoundCopy(job: number, args: { path: string; codecs: string[]; duration: number; cap_bytes: number }): void;
   /** Answers the playlist's path. */
   export function castHlsPrepare(
     job: number,

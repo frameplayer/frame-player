@@ -74,7 +74,8 @@ pub(crate) use server::{
 use castv2::{run_session, Cmd, StatusInner};
 use discovery::Discovery;
 use prepare::{
-    prepare_key, prune_cast_cache, resolve_sound, run_prepare, run_sound_prepare, sound_caps, sound_key, tracks_command, tracks_key,
+    dlna_sound_args, dlna_sound_plan, prepare_key, prune_cast_cache, resolve_sound, run_prepare, run_sound_prepare, sound_caps, sound_key,
+    tracks_command, tracks_key,
 };
 use server::{cast_mime, ensure_server_for, release_registration, stop_server, Registered, Server, TorrentSource};
 use util::{dir_size, urlencode};
@@ -860,6 +861,71 @@ pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result
     let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
     let tmp = partial_path(&dir, &key);
     let cmd = tracks_command(&ffmpeg, &src, &tmp, &a.audio, &a.subs, a.hevc_tag);
+    let service = service.clone();
+    let out_result = out.clone();
+    let (duration, cap) = (a.duration, a.cap_bytes.max(0.0) as u64);
+    crate::net_runtime::spawn_blocking(move || {
+        if let Err(e) = run_ffmpeg_job(&service, cmd, duration, generation) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        std::fs::rename(&tmp, &out_result).map_err(|e| format!("{e}"))?;
+        prune_cast_cache(out_result.parent().unwrap_or(std::path::Path::new(".")), &out_result, cap);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(Some(out.to_string_lossy().into_owned()))
+}
+
+#[derive(serde::Deserialize)]
+pub struct DlnaSoundArgs {
+    pub path: String,
+    /// The sound codecs (FFmpeg's names) the renderer is not known to decode.
+    pub codecs: Vec<String>,
+    #[serde(default)]
+    pub duration: f64,
+    #[serde(default)]
+    pub cap_bytes: f64,
+}
+
+/// A DLNA renderer's copy of the film with the sound it cannot decode re-encoded (prepare.rs, "A
+/// DLNA renderer's copy"), or `None` when no track of the file needs it — the original goes then.
+/// A copy is the size of the film, so the disk is asked first (`no_space`).
+pub async fn dlna_sound_copy(service: &Arc<CastService>, a: DlnaSoundArgs) -> Result<Option<String>, String> {
+    let generation = prepare_generation(service);
+    let src = PathBuf::from(&a.path);
+    let meta = src.metadata().map_err(|e| format!("{e}"))?;
+    let probe_src = src.clone();
+    let codecs = a.codecs.clone();
+    let plan = crate::net_runtime::spawn_blocking(move || dlna_sound_plan(&probe_src, &codecs))
+        .await
+        .map_err(|e| e.to_string())??;
+    if plan.encode.is_empty() {
+        return Ok(None);
+    }
+    let dir = service.copies_dir(crate::thumbs::is_private(&a.path));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        "dlna-sound-v1".hash(&mut h);
+        prepare_key(&src, &meta, -1, false).hash(&mut h);
+        plan.encode.hash(&mut h);
+        format!("d{:015x}", h.finish() >> 4)
+    };
+    let out = dir.join(format!("{key}.mkv"));
+    service.unforget(&out);
+    if made(&out) {
+        return Ok(Some(out.to_string_lossy().into_owned()));
+    }
+    if convert::free_bytes(&dir).is_some_and(|free| free < meta.len().saturating_add(convert::DISK_SPARE)) {
+        return Err("no_space".into());
+    }
+    let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
+    let tmp = partial_path(&dir, &key);
+    let mut cmd = ffmpeg_command(&ffmpeg);
+    cmd.args(dlna_sound_args(&src.to_string_lossy(), &tmp.to_string_lossy(), &plan));
     let service = service.clone();
     let out_result = out.clone();
     let (duration, cap) = (a.duration, a.cap_bytes.max(0.0) as u64);

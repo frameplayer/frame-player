@@ -6,6 +6,7 @@
 
 import { t } from '../i18n.svelte';
 import { isNetworkSource, player, soundOnly } from '../player.svelte';
+import { dlnaSoundCodecs } from './dlna-sound';
 import { castMode } from './prefs';
 import { cast, type DeviceKind, type TvDevice, type Transport } from './state.svelte';
 
@@ -251,7 +252,10 @@ export function deviceSummary(device: TvDevice): string[] {
   }
   const transport = transportFor(device, path);
   if (transport === 'dlna') {
-    return dlnaTakesFile(device, path) ? [t('cast.sum_direct')] : [t('cast.sum_dlna_unlisted')];
+    if (!dlnaTakesFile(device, path)) return [t('cast.sum_dlna_unlisted')];
+    // Sound the set may not decode goes as a copy with it re-encoded (`castOverDlna`).
+    const tracks = player.tracksOf === player.filePath ? player.audioTracks : [];
+    return dlnaSoundCodecs(tracks, device.dlna?.mimes ?? []).length ? [t('cast.sum_prepare'), t('cast.sum_dolby_sound')] : [t('cast.sum_direct')];
   }
   const verdict = cast.plan?.verdict;
   if (verdict?.kind === 'refuse') return [verdict.convert ? t('cast.sum_convert') : t('cast.sum_refuse')];

@@ -199,7 +199,8 @@ async function dlnaSwitchSub(track: Track | null): Promise<void> {
   session.advancing++;
   try {
     const mime = await dlnaLoad({
-      path: src,
+      // The copy with the sound re-encoded, when the session plays one.
+      path: session.dlnaPath ?? src,
       position: cast.time,
       title: hidden ? null : session.castTitle,
       hidden,

@@ -61,12 +61,14 @@ import {
   dlnaSubtitle,
   dropPrepared,
   hlsVariant,
+  prepareDlnaSound,
   prepareForCast,
   prepareHls,
   prepareSound,
   recordPrepared,
   selectedAudioParams,
 } from './prepare';
+import { dlnaSoundCodecs } from './dlna-sound';
 import { noteConversion, noteMime, noteNextItem, noteRefusal, noteSession } from './record';
 import { AIRPLAY_DEVICE, cast, session, type Anchor, type CastStatusMsg, type TvDevice, type Transport } from './state.svelte';
 
@@ -525,11 +527,16 @@ async function castTorrentStream(
 /**
  * Cast over DLNA: hand the renderer the file itself.
  *
- * There is no ladder here and no prepare step — that machinery exists because
- * the Cast receiver decodes in a browser pipeline, while a DLNA renderer *is*
- * the television's own player. Measured on the real set: an untouched 4K HEVC
- * Main-10 HDR10 MKV with E-AC-3 5.1 plays, seeks (the TV reads the MKV's own
- * cues and range-requests the offset itself) and keeps its surround.
+ * There is no ladder here — that machinery exists because the Cast receiver
+ * decodes in a browser pipeline, while a DLNA renderer *is* the television's
+ * own player. Measured on the real set: an untouched 4K HEVC Main-10 HDR10 MKV
+ * with E-AC-3 5.1 plays, seeks (the TV reads the MKV's own cues and
+ * range-requests the offset itself) and keeps its surround.
+ *
+ * The one thing prepared is sound the set may have no decoder for (DTS,
+ * TrueHD; `dlna-sound.ts`): it takes the container and plays the picture in
+ * silence, which no status reports, so a film with such a track goes as a
+ * copy with that track re-encoded to AC-3 and everything else as it was.
  */
 async function castOverDlna(device: TvDevice, src: string, keep: boolean, mine: number, title: string | null): Promise<boolean> {
   const renderer = device.dlna;
@@ -574,44 +581,82 @@ async function castOverDlna(device: TvDevice, src: string, keep: boolean, mine: 
   session.castFolderUnknown = false;
   session.sessionHls = null;
 
-  await setProperty('pause', true).catch(() => {});
-  if (!live(mine)) return false;
-  session.loadStartedAt = Date.now();
   const hidden = isPrivatePath(src);
   session.castTitle = hidden ? null : title;
-  session.dlnaSubPath = dlnaSubtitle();
-  try {
-    const mime = await dlnaLoad({
-      path: src,
-      position: player.timePos,
-      title: hidden ? null : title,
-      hidden,
-      subtitle: session.dlnaSubPath,
-    });
-    if (live(mine)) noteMime(mime);
-  } catch (e) {
-    console.warn('dlna_load failed:', e);
-    if (!live(mine)) return false;
-    // A reload inside this session (a subtitle picked meanwhile) took the renderer over: the session
-    // goes on with it.
-    if (loadSuperseded(String(e))) {
-      startPoll();
-      return true;
+  session.dlnaPath = src;
+
+  // Sound the set may not decode goes as a copy (the doc comment above), made while local playback
+  // goes on, as the Cast rung's is. Decided from the tracks of the file the player has open — the
+  // one this start admitted; the host reads the file itself for which tracks those are.
+  const tracks = player.tracksOf === player.filePath ? player.audioTracks : [];
+  const codecs = dlnaSoundCodecs(tracks, renderer.mimes);
+  // The copy the queue's previous file played, when this start makes one in its place: let go once
+  // the television has the new one, or once the session ends without it.
+  let replaced: { path: string; hidden: boolean } | null = null;
+  if (codecs.length) {
+    cast.state = 'preparing';
+    let copy: string | null;
+    try {
+      copy = await prepareDlnaSound(src, codecs, () => live(mine));
+    } catch (e) {
+      console.warn('dlna sound copy failed:', e);
+      // Canceled by an endCast from elsewhere — that path already spoke.
+      if (live(mine)) await startFailed(keep, String(e).includes('no_space') ? t('cast.dlna_sound_no_space') : t('cast.prepare_failed'));
+      return false;
     }
-    // The renderer turned the file down while it was being handed over (it refused the URI, or
-    // never started): the same failure the poll sees later, and the same way out — the Cast ladder,
-    // or the end with its reason and the offer to convert.
-    const refusal = dlnaRefusal(String(e));
-    if (refusal) {
-      noteRefusal(refusal.phase, refusal.mime);
-      if (await fallbackToCast('refused')) return cast.active;
+    if (!live(mine)) {
+      // Made for a load that is gone: nothing else will forget a private copy.
+      if (copy) dropPrepared(copy, hidden);
+      return false;
     }
-    if (live(mine)) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
-    return false;
+    if (copy) {
+      session.dlnaPath = copy;
+      replaced = recordPrepared(copy, hidden, true);
+    }
+    cast.state = 'loading';
+    cast.time = player.timePos;
   }
-  if (!live(mine)) return false;
-  startPoll();
-  return true;
+
+  try {
+    await setProperty('pause', true).catch(() => {});
+    if (!live(mine)) return false;
+    session.loadStartedAt = Date.now();
+    session.dlnaSubPath = dlnaSubtitle();
+    try {
+      const mime = await dlnaLoad({
+        path: session.dlnaPath,
+        position: player.timePos,
+        title: hidden ? null : title,
+        hidden,
+        subtitle: session.dlnaSubPath,
+      });
+      if (live(mine)) noteMime(mime);
+    } catch (e) {
+      console.warn('dlna_load failed:', e);
+      if (!live(mine)) return false;
+      // A reload inside this session (a subtitle picked meanwhile) took the renderer over: the session
+      // goes on with it.
+      if (loadSuperseded(String(e))) {
+        startPoll();
+        return true;
+      }
+      // The renderer turned the file down while it was being handed over (it refused the URI, or
+      // never started): the same failure the poll sees later, and the same way out — the Cast ladder,
+      // or the end with its reason and the offer to convert.
+      const refusal = dlnaRefusal(String(e));
+      if (refusal) {
+        noteRefusal(refusal.phase, refusal.mime);
+        if (await fallbackToCast('refused')) return cast.active;
+      }
+      if (live(mine)) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
+      return false;
+    }
+    if (!live(mine)) return false;
+    startPoll();
+    return true;
+  } finally {
+    if (replaced) dropPrepared(replaced.path, replaced.hidden);
+  }
 }
 
 /**

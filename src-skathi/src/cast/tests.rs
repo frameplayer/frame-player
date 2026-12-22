@@ -1605,3 +1605,45 @@ async fn fake_televisions() {
         let _ = std::fs::write(dir.join("dlna.json"), serde_json::to_string_pretty(&*renderer.log.lock().unwrap()).unwrap());
     }
 }
+
+/// A DLNA renderer's copy re-encodes only the tracks named and keeps everything else, each track in
+/// its place; a file with nothing to re-encode makes no copy. The sound "a television lacks" is
+/// 7.1 PCM here, which every build of ffmpeg can write (DTS needs an encoder the Windows build does
+/// not carry); the plan is the same whatever the codec's name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dlna_sound_copy_reencodes_only_the_tracks_named() {
+    let dir = scratch("dlna-sound");
+    let Some(src) = made(
+        &dir,
+        "film.mkv",
+        &["testsrc2=size=64x48:rate=5:duration=3", "sine=frequency=440:duration=3", "sine=frequency=220:duration=3"],
+        &[
+            "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "mpeg4", "-c:a:0", "aac", "-c:a:1", "pcm_s16le", "-ac:a:1", "8",
+            "-metadata:s:a:1", "language=rus",
+        ],
+    ) else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let ask = |codecs: &[&str]| DlnaSoundArgs {
+        path: src.to_string_lossy().into_owned(),
+        codecs: codecs.iter().map(|c| c.to_string()).collect(),
+        duration: 3.0,
+        cap_bytes: 1e9,
+    };
+    assert_eq!(dlna_sound_copy(&service, ask(&["dts", "truehd"])).await.unwrap(), None);
+    let out = dlna_sound_copy(&service, ask(&["dts", "pcm_s16le"])).await.unwrap().unwrap();
+    assert!(out.ends_with(".mkv") && Path::new(&out).starts_with(dir.join("cache")));
+    let held = streams(Path::new(&out));
+    let audio: Vec<&str> = held.lines().filter(|l| l.contains("Audio:")).collect();
+    assert_eq!(audio.len(), 2, "{held}");
+    assert!(held.contains("Video: mpeg4"), "{held}");
+    assert!(audio[0].contains("aac"), "{held}");
+    assert!(audio[1].contains("ac3") && audio[1].contains("5.1") && audio[1].contains("rus"), "{held}");
+    // Asked again, the same copy, not made again.
+    let made_at = std::fs::metadata(&out).unwrap().modified().unwrap();
+    assert_eq!(dlna_sound_copy(&service, ask(&["pcm_s16le", "dts"])).await.unwrap().as_deref(), Some(out.as_str()));
+    assert_eq!(std::fs::metadata(&out).unwrap().modified().unwrap(), made_at);
+    let _ = std::fs::remove_dir_all(&dir);
+}

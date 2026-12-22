@@ -66,7 +66,7 @@ const STALL: Duration = Duration::from_secs(30);
 const TRIAL_LIMIT: Duration = Duration::from_secs(15);
 /// What is left free on the disk the cache is on, beyond the conversion's own estimate, before it
 /// starts — and the floor under which a running conversion ends itself.
-const DISK_SPARE: u64 = 512 * 1024 * 1024;
+pub(crate) const DISK_SPARE: u64 = 512 * 1024 * 1024;
 /// The playlist's name in a conversion's directory, and the stream's.
 pub(crate) const PLAYLIST: &str = "index.m3u8";
 pub(crate) const STREAM: &str = "stream.ts";

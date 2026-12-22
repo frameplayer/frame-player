@@ -283,6 +283,12 @@ impl CastModule {
         job(id, async move { cast::prepare_tracks(cast::service(), parse("prepare", args)?).await });
     }
 
+    /// `args`: `{path, codecs, duration, cap_bytes}`: a DLNA renderer's copy with those sound codecs
+    /// re-encoded, or null when the file has none of them.
+    pub fn cast_dlna_sound_copy(&self, id: f64, args: Value) {
+        job(id, async move { cast::dlna_sound_copy(cast::service(), parse("prepare", args)?).await });
+    }
+
     /// `args`: `{path, audio_index, transcode_audio, channels, fmp4, duration}`.
     pub fn cast_hls_prepare(&self, id: f64, args: Value) {
         job(id, async move { cast::hls_prepare(cast::service(), parse("prepare", args)?).await });

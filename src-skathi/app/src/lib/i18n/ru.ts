@@ -591,6 +591,7 @@ export const ru = {
   'cast.convert_no_encoder': 'На этом компьютере нет аппаратного кодировщика видео для конвертации',
   'cast.convert_failed': 'Не удалось конвертировать видео',
   'cast.convert_no_space': 'На диске недостаточно места, чтобы конвертировать этот фильм',
+  'cast.dlna_sound_no_space': 'На диске недостаточно места для копии фильма со звуком, который сыграет телевизор',
   'cast.convert_no_duration': 'Не удалось определить длительность видео, поэтому оно не конвертируется',
   'cast.convert_incomplete': 'Файл ещё загружается — конвертировать его можно, когда он загрузится целиком',
   'cast.convert_stale': 'Этот файл уже не открыт — конвертация не начата',
@@ -632,6 +633,7 @@ export const ru = {
   // viewer decides on — waiting, sound, whether it plays at all.
   'cast.sum_direct': 'Играет как есть',
   'cast.sum_prepare': 'Подготовка перед стартом',
+  'cast.sum_dolby_sound': 'звук в Dolby Digital',
   'cast.sum_hls': 'Поток',
   'cast.sum_hls_sound': 'звук стерео',
   'cast.sum_refuse': 'Не сможет открыть этот файл',

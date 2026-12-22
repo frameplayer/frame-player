@@ -95,6 +95,7 @@ export async function endCast(opts: {
   }
   session.preparedPath = null;
   session.preparedHidden = false;
+  session.dlnaPath = null;
   // Where the file lies is what Now Playing's veil reads for as long as a transport is being let go:
   // with another end still under way these stay, and that one clears them.
   if (cast.closing === 0) {

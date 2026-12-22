@@ -341,6 +341,9 @@ class Session {
   /// The external subtitle a DLNA renderer was handed with the file, if any —
   /// what a pick in the track menu is compared with before the file is sent again.
   dlnaSubPath: string | null = null;
+  /// What a DLNA renderer was handed for the film: the original, or its copy with the sound re-encoded
+  /// (`prepareDlnaSound`) — what a reload inside the session (another subtitle) sends again.
+  dlnaPath: string | null = null;
   /// The conversion this session plays (`castConverted`), or null for a file as it is or prepared.
   conversion: ConvertInfo | null = null;
   /// That conversion began from a remembered "don't ask again" rather than a yes in the dialog: the

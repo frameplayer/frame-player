@@ -4,7 +4,7 @@
  * is handed beside the file.
  */
 
-import { castForgetPrepared, castHlsPrepare, castPrepare, castPrepareCached, onCastPrepareProgress } from '$host/cast';
+import { castDlnaSoundCopy, castForgetPrepared, castHlsPrepare, castPrepare, castPrepareCached, onCastPrepareProgress } from '$host/cast';
 import { getProperty } from '$host/mpv';
 
 import { isTextSub } from '../airplay-choice';
@@ -28,6 +28,37 @@ import { isPrivatePath } from '../history.svelte';
 export function dlnaSubtitle(): string | null {
   const sub = player.subTracks.find((tr) => tr.selected);
   return sub?.external && sub.path && isTextSub(sub) ? sub.path : null;
+}
+
+/**
+ * A DLNA renderer's copy of `path` with the sound in `codecs` re-encoded (`dlna-sound.ts`), or null
+ * when the file has no such track after all and goes as it is. The popup waits a moment before it
+ * goes up: a copy already in the cache, or a file with nothing to change, answers at once, and
+ * "preparing 0%" over work that takes no time reads as a glitch. Once up, every exit path of the
+ * caller replaces it, as `withPrepareProgress` asks.
+ */
+export async function prepareDlnaSound(path: string, codecs: string[], alive?: () => boolean): Promise<string | null> {
+  stillWanted(alive);
+  let shown = false;
+  let done = false;
+  const wanted = () => !done && (!alive || alive());
+  const put = (frac: number) => {
+    shown = true;
+    showOsd(t('cast.preparing', { pct: Math.round(frac * 100) }), { sticky: true, progress: frac });
+  };
+  const timer = setTimeout(() => {
+    if (wanted() && !shown) put(0);
+  }, 400);
+  const unlisten = onCastPrepareProgress((fraction) => {
+    if (wanted()) put(Math.max(0, Math.min(1, fraction)));
+  });
+  try {
+    return await castDlnaSoundCopy({ path, codecs, duration: player.duration, capBytes: castCacheCapGb() * 1024 ** 3 });
+  } finally {
+    done = true;
+    clearTimeout(timer);
+    unlisten();
+  }
 }
 
 /**
