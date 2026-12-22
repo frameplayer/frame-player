@@ -852,6 +852,13 @@
     aria-haspopup="dialog"
     aria-expanded={rulesOpen}
     onclick={() => (rulesOpen = !rulesOpen)}
+    onkeydown={(e) => {
+      // Back on the gear with the rules open, Escape is still theirs, not the panel's.
+      if (e.key !== 'Escape' || !rulesOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      rulesOpen = false;
+    }}
   >
     <Glyph name="gear" size={18} />
     {#if guestLed}<span class="gear-mark" aria-hidden="true"></span>{/if}
