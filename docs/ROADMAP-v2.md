@@ -1438,8 +1438,27 @@ enlarging the generated frames too (0.83× with Balanced); TensorRT (a gigabyte,
 
 **Steps.**
 1. macOS: the network in MPSGraph, the rest in Metal, the filter, the switch. Written.
-2. Windows: the same in DirectML and HLSL.
+2. Windows: the same in DirectML and HLSL. Written, and measured in the player (below).
 3. In the player: pacing on both machines, 24 → 48 on battery, weaker cards and an M1 or M2 before it is offered there.
+
+**In the player on Windows** (2026-12-22): RTX 5080, a 4K display at 240 Hz, full screen, 24 → 120. mpv dropped no
+frame in any case. "On time" is the pictures of a steady five seconds that stood for exactly the refreshes they were
+due; most of the others are the film's own frames in fades, where nothing is drawn.
+
+| | On time | Engine, a film frame | Card |
+|---|--:|--:|--:|
+| 1080p | 474 of 500 | 5 ms | 65 W (31 W without) |
+| 1080p, AnimeJaNai Balanced | 599 of 600 | 21 ms | 165 W (135 W) |
+| 1080p, RTX Video Super Resolution | 470 of 497 | 10 ms | 98 W (60 W) |
+| 4K HDR10, no upscaler | 574 of 580 | 8 ms | 75 W (33 W) |
+| 1080p, the host drawing at 120 Hz | 478 of 503 | 5 ms | |
+| 1080p, AnimeJaNai Balanced, the same | 601 of 601 | 21 ms | |
+
+- **RTX Video HDR hands over RGB**, which the filter does not take: it says `format` and the film's frames pass.
+- **A drawn frame has to say everything the film's own beside it says**, its alpha included: mpv set its output up anew
+  at each change between the two, up to 48 times a second.
+- **Windows' counter of a process's memory on the card is no witness here.** It grew with every round of the filter,
+  where neither Direct3D's own figure (32 rounds) nor the driver's (21 rounds in the player) moved.
 
 **Open.** AMD, Intel, and everything slower than the two test machines. HDR through the network. Whether generated
 frames being a little softer than the film's shows as pulsing. RTX Video HDR in the chain. Why the AnimeJaNai engine
