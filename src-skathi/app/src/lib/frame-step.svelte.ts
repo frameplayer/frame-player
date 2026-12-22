@@ -334,6 +334,8 @@ async function stepForward() {
   // this moment finds (on a pause the filter gives no others). mpv takes a frame
   // up to 5 ms before the target for it, hence 10.
   if (motionTakeMixed() && before !== null) {
+    // `frame-step` ends on a pause, and a seek does not.
+    if (!player.paused) await setProperty('pause', true).catch(() => {});
     const settled = waitPlaybackSettled(STEP_TIMEOUT_MS);
     const sought = await command('seek', [before + 0.01, 'absolute+exact']).then(() => true, () => false);
     if (sought) await settled;

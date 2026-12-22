@@ -1,7 +1,8 @@
 //! `motion-lab`: frames between a film's own, without the player.
 //!
 //! `motion-lab WxH IN FPS HZ OUT` takes yuv420p frames and writes every frame a display of HZ is given, in yuv420p10le,
-//! an own one repeated where nothing is drawn. `motion-lab WxH IN --motion OUT` writes the motion and the mask halfway
+//! an own one repeated where nothing is drawn; where the engine draws nothing at all (the film has enough, the card is
+//! too slow) it says so and stops. `motion-lab WxH IN --motion OUT` writes the motion and the mask halfway
 //! between the first two, five planes of floats of the small copy, for a comparison with the network's own code.
 
 #[cfg(any(target_os = "macos", windows))]
@@ -15,9 +16,10 @@ fn main() {
     use std::time::{Duration, Instant};
 
     let a: Vec<String> = std::env::args().collect();
-    let size = a.get(1).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse::<usize>().ok()?, h.parse::<usize>().ok()?)));
+    let size = a.get(1).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse::<usize>().ok()?, h.parse::<usize>().ok()?)))
+        .filter(|(w, h)| *w > 0 && *h > 0 && w % 2 == 0 && h % 2 == 0);
     let (Some((w, h)), true) = (size, a.len() >= 5) else {
-        eprintln!("motion-lab WxH IN FPS HZ OUT | WxH IN --motion OUT");
+        eprintln!("motion-lab WxH IN FPS HZ OUT | WxH IN --motion OUT (an even WxH)");
         std::process::exit(2);
     };
     let look = Look { w, h, matrix: 709, full_range: false, chroma: 0 };
@@ -63,8 +65,11 @@ fn main() {
         std::thread::sleep(Duration::from_millis(5));
     }
     println!("{:?} after {:.2} s", engine.status(), t.elapsed().as_secs_f64());
+    if engine.status().state != State::Running {
+        std::process::exit(1);
+    }
     // The display's frames, an own one standing until the next.
-    let (mut shown, mut current, t) = (0u64, None, Instant::now());
+    let (mut shown, mut current, t) = (0u64, None::<std::sync::Arc<_>>, Instant::now());
     let mut film = 0u64;
     let mut take = |id: u64, film: u64| loop {
         match engine.next(id) {
@@ -74,7 +79,7 @@ fn main() {
                 let when = ((film as f64 + at) * hz / fps).round() as u64;
                 if let Some(to) = &mut to {
                     while shown < when {
-                        let c: &std::sync::Arc<_> = current.as_ref().unwrap_or(&f);
+                        let c = current.as_ref().unwrap_or(&f);
                         to.write_all(&c.yuv420p10(w, h)).expect("written");
                         shown += 1;
                     }
@@ -98,6 +103,12 @@ fn main() {
     for i in id.saturating_sub(1).max(1)..=id {
         take(i, film);
         film += 1;
+    }
+    // The last stands until the film is over.
+    if let (Some(to), Some(c)) = (&mut to, &current) {
+        for _ in shown..(film as f64 * hz / fps).round() as u64 {
+            to.write_all(&c.yuv420p10(w, h)).expect("written");
+        }
     }
     println!("{:.2} ms a frame over {id}: {:?}", t.elapsed().as_secs_f64() * 1e3 / id as f64, engine.status());
 }

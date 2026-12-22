@@ -147,7 +147,10 @@ fn a_filter_that_comes_and_goes_leaves_nothing_on_the_card() {
             (s.kind, s.format, s.handle, s.index, s.w, s.h) = (2, 1, decoder.as_raw(), (n % film.len()) as i64, 1920, 1080);
             unsafe { d.keep(&s) }.unwrap()
         };
+        let since = std::time::Instant::now();
         while engine.status().state != State::Running {
+            let s = engine.status();
+            assert!(!matches!(s.state, State::Slow | State::Failed) && since.elapsed().as_secs() < 60, "{s:?}");
             engine.submit(0, LOOK, 24.0, 0.0, || Some(frame(0)));
             std::thread::sleep(std::time::Duration::from_millis(5));
         }

@@ -114,9 +114,8 @@ export function onNeuralState(handler: (state: NeuralState | null) => void): () 
 }
 
 /** Asked once mpv is up: before that the host cannot know whether its libmpv has the filter. */
-export function motionSupported(): boolean {
-  count('motion.supported');
-  return module?.motionSupported() ?? false;
+export function motionSupported(): Promise<boolean> {
+  return call('motion.supported', () => (module ? module.motionSupported() : false));
 }
 
 /** Null while no filter is in. */

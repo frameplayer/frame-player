@@ -16,6 +16,13 @@
   const mb = $derived(neuralMb());
 </script>
 
+{#snippet whose()}
+  <div class="small">
+    {t('upscale.neural_about', { author: NEURAL_AUTHOR, licence: NEURAL_LICENCE })}
+    {#if neural.library}{t('upscale.neural_library')}{/if}
+  </div>
+{/snippet}
+
 {#if neural.installed || neural.removing}
   {#if neural.undeleted}
     <div class="note">{t('upscale.neural_undeleted')}</div>
@@ -26,6 +33,7 @@
     <div class="head">{t('upscale.neural_loading', { percent: neural.progress })}</div>
     <div>{t('upscale.neural_meanwhile')}</div>
     <div class="bar"><span style="width: {neural.progress}%"></span></div>
+    {@render whose()}
     <button {role} class="pack-link" onclick={cancelNeural}>{t('upscale.neural_cancel')}</button>
   </div>
 {:else}
@@ -36,10 +44,7 @@
       <Glyph name="download" size={15} />
       {t(neural.error ? 'upscale.neural_retry' : 'upscale.neural_download', { mb })}
     </button>
-    <div class="small">
-      {t('upscale.neural_about', { author: NEURAL_AUTHOR, licence: NEURAL_LICENCE })}
-      {#if neural.library}{t('upscale.neural_library')}{/if}
-    </div>
+    {@render whose()}
     <button {role} class="pack-link" onclick={() => void openUrl(NEURAL_PAGE).catch((e) => console.warn('open the networks page failed:', e))}>
       {t('upscale.neural_page')}
     </button>
@@ -83,7 +88,7 @@
     border: none;
     border-radius: var(--r1);
     background: var(--accent-rest);
-    color: #ffffff;
+    color: var(--on-accent);
     font-size: 13px;
     font-weight: 500;
     line-height: 18px;

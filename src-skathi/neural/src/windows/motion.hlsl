@@ -99,6 +99,8 @@ RWBuffer<float> Reads : register(u0);
 [numthreads(8, 8, 1)]
 void gather(uint3 id : SV_DispatchThreadID) {
     int2 at = id.xy, small = int2(w, h) / (8 >> block);
+    // The groups are of 8, and a row past the last is the first of the next plane.
+    if (any(at >= small)) return;
     int scale = 8 >> block, n = scale == 1 ? 1 : 2, first = scale == 1 ? 0 : scale / 2 - 1;
     float3 a = 0, b = 0;
     float4 fa = 0, fb = 0, m0 = 0, m1 = 0, flow = 0;

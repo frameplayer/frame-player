@@ -621,6 +621,14 @@ describe('leaving a session', () => {
     expect(sent).toEqual(['cmd frame-step 1 mute']);
   });
 
+  it('ends such a step on a pause, as mpv’s own does', async () => {
+    mixed = true;
+    player.paused = false;
+    props['time-pos'] = 10;
+    await frameStepBy(1);
+    expect(sent).toEqual(['set pause=true', 'cmd seek 10.01 absolute+exact']);
+  });
+
   it('turns forward before a step forward', async () => {
     await frameStepBy(-1);
     await frameStepBy(-1);

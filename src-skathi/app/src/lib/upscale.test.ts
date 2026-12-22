@@ -55,7 +55,7 @@ vi.mock('$host/neural', () => ({
   neuralSpeed: (v: number) => net.told.push(['speed', v]),
   neuralWanted: (v: boolean) => net.told.push(['wanted', v]),
   onNeuralProgress: () => () => {},
-  motionSupported: () => net.motion,
+  motionSupported: async () => net.motion,
   motionState: () => null,
   motionShow: (speed: number, still: boolean) => net.told.push(['motion', speed, still]),
   onMotionState: () => () => {},

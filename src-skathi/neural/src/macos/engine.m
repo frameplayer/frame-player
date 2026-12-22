@@ -348,13 +348,18 @@ void fpn_download(void *opaque, int w, int h, uint8_t *to) {
     CVPixelBufferRef b = opaque;
     CVPixelBufferLockBaseAddress(b, kCVPixelBufferLock_ReadOnly);
     uint16_t *out = (uint16_t *)to, *u = out + w * h, *v = u + w * h / 4;
+    // A film of eight bits stays one.
+    OSType kind = CVPixelBufferGetPixelFormatType(b);
+    bool ten = kind == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange || kind == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange;
     for (int i = 0; i < h; i++) {
         const uint16_t *s = (const uint16_t *)((uint8_t *)CVPixelBufferGetBaseAddressOfPlane(b, 0) + i * CVPixelBufferGetBytesPerRowOfPlane(b, 0));
-        for (int x = 0; x < w; x++) *out++ = s[x] >> 6;
+        const uint8_t *e = (const uint8_t *)s;
+        for (int x = 0; x < w; x++) *out++ = ten ? s[x] >> 6 : e[x] << 2;
     }
     for (int i = 0; i < h / 2; i++) {
         const uint16_t *s = (const uint16_t *)((uint8_t *)CVPixelBufferGetBaseAddressOfPlane(b, 1) + i * CVPixelBufferGetBytesPerRowOfPlane(b, 1));
-        for (int x = 0; x < w / 2; x++) *u++ = s[2 * x] >> 6, *v++ = s[2 * x + 1] >> 6;
+        const uint8_t *e = (const uint8_t *)s;
+        for (int x = 0; x < w / 2; x++) *u++ = ten ? s[2 * x] >> 6 : e[2 * x] << 2, *v++ = ten ? s[2 * x + 1] >> 6 : e[2 * x + 1] << 2;
     }
     CVPixelBufferUnlockBaseAddress(b, kCVPixelBufferLock_ReadOnly);
 }

@@ -635,7 +635,7 @@ declare module 'native:neural' {
   export function neuralSpeed(speed: number): void;
   export function neuralWanted(wanted: boolean): void;
   /** Whether this player can make frames between the film's own. */
-  export function motionSupported(): boolean;
+  export function motionSupported(): Promise<boolean>;
   /** What that filter is doing, null with none. */
   export function motionState(): import('./neural').MotionState | null;
   export function motionShow(speed: number, still: boolean, crowded: boolean): void;

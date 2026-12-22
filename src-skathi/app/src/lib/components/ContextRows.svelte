@@ -31,7 +31,7 @@
   /// (`PopupContextMenu`): they differ in how a level is placed, opened and
   /// closed, never in what it offers. A group's head is the caller's to draw
   /// (`head`): opening a submenu is exactly what the two do differently.
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import Glyph, { type GlyphName } from '$lib/components/start/Glyph.svelte';
   import { isGuestWindow, newWindow } from '$lib/new-window.svelte';
   import { canSetDefault, defaultApp, makeDefault, openDefaultAppsSettings } from '$lib/default-app.svelte';
@@ -147,7 +147,9 @@
   /// The colour sliders' fold, kept between openings; open where a slider was moved.
   const COLOR_KEY = 'frameplayer.pictureColorOpen';
   let colorChosen = $state(localStorage.getItem(COLOR_KEY));
-  const colorOpen = $derived(colorChosen === null ? adjust.changed : colorChosen === '1');
+  // As it was when the panel opened: a slider on its way through zero must not fold it.
+  const colorMoved = untrack(() => adjust.changed);
+  const colorOpen = $derived(colorChosen === null ? colorMoved : colorChosen === '1');
   function foldColor(open: boolean) {
     colorChosen = open ? '1' : '0';
     localStorage.setItem(COLOR_KEY, colorChosen);
@@ -724,7 +726,7 @@
     border: none;
     border-radius: var(--r1);
     background: var(--accent-rest);
-    color: #ffffff;
+    color: var(--on-accent);
     font-size: 12.5px;
     font-weight: 500;
     white-space: nowrap;

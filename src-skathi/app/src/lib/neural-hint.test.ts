@@ -14,6 +14,8 @@ vi.mock('./neural.svelte', () => {
 });
 // It imports the engine's own module, which only the built page has.
 vi.mock('./overlays.svelte', () => ({ overlays: { ctxAt: null } }));
+vi.mock('./endscreen.svelte', () => ({ endOfFile: { hint: null, shown: false } }));
+vi.mock('./skip-notice.svelte', () => ({ skipNotice: { on: null } }));
 vi.mock('./upscale.svelte', () => ({ upscale: { neuralChosen: true } }));
 
 import { neural } from './neural.svelte';
@@ -42,6 +44,23 @@ describe('the reminder that AnimeJaNai is not downloaded', () => {
     vi.advanceTimersByTime(10_000);
     expect(neuralHint.says).toBeNull();
     neuralHintLook(film, false);
+    expect(neuralHint.says).toBeNull();
+  });
+
+  it('waits while its place is taken, and is not used up by it', () => {
+    neuralHintLook(film, false, true);
+    expect(neuralHint.says).toBeNull();
+    neuralHintLook(film, false);
+    neuralHintLook(film, false, true);
+    expect(neuralHint.says).toBeNull();
+    neuralHintLook(film, false);
+    expect(neuralHint.says).toBe('missing');
+  });
+
+  it('does not say it is on after another choice', async () => {
+    neuralHintLook(film, false);
+    (upscale as { neuralChosen: boolean }).neuralChosen = false;
+    await neuralHintGet();
     expect(neuralHint.says).toBeNull();
   });
 

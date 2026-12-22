@@ -3412,7 +3412,7 @@ fn render_thread(
                             let now = skathi::monotonic_ns();
                             let turn = pacer.plan(now, vblank, period.as_nanos() as u64, render_time.as_nanos() as u64);
                             vsync_pace::Pacer::count(&turn);
-                            stood += turn.lost + 1;
+                            stood += turn.lost + vsync_pace::divisor();
                             std::thread::sleep(Duration::from_nanos(turn.at.saturating_sub(now)));
                             last_period = period;
                         }

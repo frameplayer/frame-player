@@ -28,7 +28,7 @@
   import SkipButton from '$lib/components/SkipButton.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
   import NeuralHint from '$lib/components/NeuralHint.svelte';
-  import { initNeuralHint, neuralHint } from '$lib/neural-hint.svelte';
+  import { initNeuralHint, neuralHint, neuralHintCovered } from '$lib/neural-hint.svelte';
   import AudioScreen from '$lib/components/AudioScreen.svelte';
   import EndScreen from '$lib/components/EndScreen.svelte';
   import QueueMenu from '$lib/components/QueueMenu.svelte';
@@ -589,7 +589,7 @@
     />
   {/if}
 
-  {#if neuralHint.says && !endOfFile.hint && !endOfFile.shown && !skipNotice.on && !chrome.overlayOpen && !mini.stashed}
+  {#if neuralHint.says && !neuralHintCovered() && !chrome.overlayOpen && !overlays.ctxAt}
     <NeuralHint says={neuralHint.says} mini={mini.on} />
   {/if}
 

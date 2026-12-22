@@ -149,7 +149,7 @@ struct Inner<F> {
     shown: Shown,
     /// Milliseconds a pair takes at a level, and one drawing; infinity where the network could not be made.
     pair: [Option<f64>; LEVELS.len()],
-    draw: f64,
+    draw: [f64; LEVELS.len()],
     ready: Option<usize>,
     jobs: VecDeque<Job<F>>,
     /// A frame is being worked on.
@@ -179,7 +179,7 @@ impl<F> Inner<F> {
     fn level(&self) -> Option<usize> {
         let (l, r) = (self.look?, self.rate()?);
         let budget = 1000.0 / (self.fps * self.shown.speed) * ROOM;
-        (0..LEVELS.len()).find(|&i| plan::small(l.w, l.h, i).is_some() && self.pair[i].is_none_or(|ms| ms + self.draw * r <= budget))
+        (0..LEVELS.len()).find(|&i| plan::small(l.w, l.h, i).is_some() && self.pair[i].is_none_or(|ms| ms + self.draw[i] * r <= budget))
     }
 
     fn state(&self) -> State {
@@ -262,7 +262,7 @@ impl<M: Mover> Engine<M> {
             refused: false,
             shown,
             pair: [None; LEVELS.len()],
-            draw: 0.0,
+            draw: [0.0; LEVELS.len()],
             ready: None,
             jobs: VecDeque::new(),
             busy: false,
@@ -291,7 +291,7 @@ impl<M: Mover> Engine<M> {
         if inner.refused || inner.look != Some(look) || (inner.fps - fps).abs() > 0.02 * fps {
             if inner.look.as_ref().map(size) != Some(size(&look)) {
                 inner.pair = [None; LEVELS.len()];
-                inner.draw = 0.0;
+                inner.draw = [0.0; LEVELS.len()];
                 inner.ready = None;
             }
             inner.look = Some(look);
@@ -387,8 +387,11 @@ impl<M: Mover> Engine<M> {
     pub fn show(&self, change: impl FnOnce(&mut Shown)) {
         let mut inner = self.shared.lock();
         change(&mut inner.shown);
+        // A pause answers for a frame that was waiting for the next, which will not come.
+        if inner.shown.still {
+            Self::end(&mut inner);
+        }
         self.shared.settle(inner);
-        // A pause answers for a frame that was waiting for the next.
         self.shared.wake();
     }
 
@@ -401,7 +404,7 @@ impl<M: Mover> Engine<M> {
             rate,
             fps: i.fps * i.shown.speed,
             lines: level.zip(i.look).and_then(|(n, l)| plan::small(l.w, l.h, n)).map(|s| s.vh),
-            ms: level.and_then(|n| i.pair[n]).map(|ms| ms + i.draw * rate.unwrap_or(0.0)),
+            ms: level.and_then(|n| i.pair[n].map(|ms| (ms, i.draw[n]))).map(|(ms, draw)| ms + draw * rate.unwrap_or(0.0)),
             drawn: i.drawn,
             held: i.held,
             apart: i.apart,
@@ -481,7 +484,7 @@ fn work<M: Mover>(shared: &Shared<M>) {
                                 net = Some((i, s, n));
                                 inner.ready = Some(i);
                                 inner.pair[i].get_or_insert(pair);
-                                inner.draw = draw;
+                                inner.draw[i] = draw;
                             }
                             Err(e) => {
                                 inner.ready = None;
@@ -572,8 +575,9 @@ fn work<M: Mover>(shared: &Shared<M>) {
         }
         if drew.0 > 0 {
             inner.drawn += drew.0;
-            let one = drew.1 / drew.0 as f64;
-            inner.draw += (one - inner.draw) / 24.0;
+            if let Some(i) = net.as_ref().map(|n| n.0) {
+                inner.draw[i] += (drew.1 / drew.0 as f64 - inner.draw[i]) / 24.0;
+            }
         }
         match verdict {
             Some(Verdict::Held) => inner.held += 1,
@@ -728,6 +732,16 @@ mod tests {
         assert_eq!(all(&e, 3), [(0.0, true, 30.0)]);
         e.show(|s| s.still = false);
         assert!(e.submit(5, LOOK, FPS, 0.0, || Some(50.0)));
+    }
+
+    #[test]
+    fn a_pause_lets_go_of_the_frame_that_waits_for_the_next() {
+        let e = engine(60.0, 0);
+        until(&e, State::Running);
+        give(&e, 1, 10.0);
+        assert!(matches!(e.next(1), Next::Wait));
+        e.show(|s| s.still = true);
+        assert_eq!(all(&e, 1), [(0.0, true, 10.0)]);
     }
 
     #[test]

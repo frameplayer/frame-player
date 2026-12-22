@@ -4,22 +4,25 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const host = { drops: 0, told: [] as boolean[], say: (_: unknown) => {} };
+const host = { drops: 0, blend: false, refuses: false, told: [] as boolean[], say: (_: unknown) => {} };
 vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
   command: vi.fn(async () => {}),
-  setProperty: vi.fn(async () => {}),
-  getProperty: vi.fn(async (name: string) => (name === 'frame-drop-count' ? host.drops : null)),
+  setProperty: vi.fn(async (_: string, v: boolean) => {
+    if (host.refuses) throw new Error('no');
+    host.blend = v;
+  }),
+  getProperty: vi.fn(async (name: string) => (name === 'frame-drop-count' ? host.drops : name === 'interpolation' ? host.blend : null)),
 }));
 vi.mock('$host/neural', () => ({
-  motionSupported: () => true,
+  motionSupported: async () => true,
   motionState: () => ({ state: 'running', fps: 24, rate: 5, lines: 720, ms: 15, error: null }),
   motionShow: (_s: number, _p: boolean, crowded: boolean) => host.told.push(crowded),
   onMotionState: (f: (s: unknown) => void) => ((host.say = f), () => {}),
 }));
 
 import { player } from './player.svelte';
-import { applyMotion, initMotion, keepMotion, motionStatus, watchMotion } from './motion.svelte';
+import { applyMotion, findMotion, initMotion, keepMotion, motionStatus, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
 
 /// One look, after so many more dropped frames.
 async function look(more: number, load = 'anime') {
@@ -31,6 +34,7 @@ beforeEach(async () => {
   player.filename = 'a.mkv';
   player.paused = false;
   initMotion();
+  await findMotion();
   keepMotion(true);
   await applyMotion(false);
   await look(0, 'off');
@@ -86,5 +90,35 @@ describe('smooth motion on a busy graphics card', () => {
     await look(75);
     await look(75);
     expect(host.told).toEqual([]);
+  });
+
+  it('nor across one that came and went between two looks', async () => {
+    await look(0);
+    await look(75);
+    player.paused = true;
+    tellMotion();
+    player.paused = false;
+    tellMotion();
+    host.told.length = 0;
+    await look(75);
+    await look(75);
+    expect(host.told).toEqual([]);
+  });
+});
+
+describe('mpv’s own blending', () => {
+  it('comes back even when mpv refused it once, or the filter had stepped aside', async () => {
+    await motionStepAside();
+    host.blend = true;
+    await applyMotion(false);
+    expect(host.blend).toBe(false);
+    await motionStepAside();
+    keepMotion(false);
+    host.refuses = true;
+    await applyMotion(false);
+    expect(host.blend).toBe(false);
+    host.refuses = false;
+    await applyMotion(false);
+    expect(host.blend).toBe(true);
   });
 });

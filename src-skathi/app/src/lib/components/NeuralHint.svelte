@@ -19,16 +19,14 @@
   );
 </script>
 
-<div class="neural-hint afloat" class:mini role="status">
+<!-- A press on it is not a press on the film: neither a pause nor fullscreen. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
+<div class="neural-hint afloat" class:mini role="status" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
   <span class="words">{text}</span>
   {#if says === 'missing' || says === 'failed'}
     <button
       class="get"
-      onclick={(e) => {
-        e.stopPropagation();
-        void neuralHintGet();
-      }}
-      ondblclick={(e) => e.stopPropagation()}
+      onclick={() => void neuralHintGet()}
     >
       <Glyph name="download" size={15} />
       {t(says === 'failed' ? 'upscale.neural_hint_again' : 'upscale.neural_hint_get')}
@@ -75,7 +73,7 @@
     border: none;
     border-radius: var(--r1);
     background: var(--accent-rest);
-    color: #ffffff;
+    color: var(--on-accent);
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;

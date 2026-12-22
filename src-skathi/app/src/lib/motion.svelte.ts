@@ -4,8 +4,9 @@
  * display's to say and the host's to work out; the page puts libmpv's
  * `fpmotion` filter in and says how the film is played.
  *
- * **The filter is the last of the chain**: what an upscaler makes of a frame is
- * what is moved, so the upscaler runs for the film's own frames only.
+ * **The filter is the last of the chain**: what AnimeJaNai or a driver's upscaler
+ * makes of a frame is what is moved, so those run for the film's own frames only.
+ * The shader upscalers are mpv's drawing, after every filter, and run for all.
  * `upscale.svelte.ts` puts the others in and calls `applyMotion` after them.
  */
 
@@ -66,12 +67,18 @@ export function initMotion() {
   blended = false;
   mixed = false;
   motion.engine = null;
-  motion.supported = motionSupported();
+  motion.supported = false;
   if (listening) return;
   listening = true;
   onMotionState((engine) => {
     motion.engine = engine;
   });
+}
+
+/// Whether this machine can: asked when mpv is up, and again when AnimeJaNai's files came or went, since a Windows
+/// without a DirectML of its own has only theirs.
+export async function findMotion() {
+  motion.supported = await motionSupported().catch(() => false);
 }
 
 /// Another file or choice: mpv is asked again.
@@ -85,6 +92,11 @@ export function motionForgetRefusal() {
 /// which the host looks at then.
 export function tellMotion() {
   if (!player.paused) mixed = true;
+  else {
+    // A bad stretch before a pause and one after it are not two in a row.
+    dropped = null;
+    bad = 0;
+  }
   if (sent) motionShow(player.speed, player.paused, crowded);
 }
 
@@ -126,8 +138,8 @@ async function holdBlending(on: boolean) {
     await setProperty('interpolation', false).catch(() => {});
     blended = true;
   } else if (blended) {
-    blended = false;
-    await setProperty('interpolation', true).catch(() => {});
+    // Kept until mpv took it: the next change tries again.
+    await setProperty('interpolation', true).then(() => (blended = false), () => {});
   }
 }
 
@@ -138,14 +150,17 @@ export function motionBlendingChosen(on: boolean) {
   if (on) void setProperty('interpolation', false).catch(() => {});
 }
 
-/// Another filter is about to be appended: ours leaves, to come back after it.
-export async function motionStepAside() {
-  if (sent === false || (sent === undefined && !motion.supported)) return;
+/// Another filter is about to be appended, or the files it runs on deleted: ours leaves, to come back after it. Whether
+/// it is out.
+export async function motionStepAside(): Promise<boolean> {
+  if (sent === false || (sent === undefined && !motion.supported)) return true;
   try {
     await command('vf', ['remove', `@${MOTION_LABEL}`]);
     sent = false;
+    return true;
   } catch {
     sent = undefined;
+    return false;
   }
 }
 
@@ -153,7 +168,7 @@ export async function motionStepAside() {
 export async function applyMotion(out: boolean) {
   const on = motion.on && motion.supported && player.hasFile && !out && !refused;
   if (on === sent) {
-    if (on) await holdBlending(true);
+    await holdBlending(on);
     return;
   }
   if (sent === undefined && !motion.supported) return;

@@ -10,9 +10,12 @@
 
 import { installNeural, neural } from './neural.svelte';
 import { chrome } from './chrome.svelte';
+import { endOfFile } from './endscreen.svelte';
 import { overlays } from './overlays.svelte';
 import { player } from './player.svelte';
+import { skipNotice } from './skip-notice.svelte';
 import { upscale } from './upscale.svelte';
+import { mini } from './window-prefs.svelte';
 
 export type NeuralSays = 'missing' | 'loading' | 'done' | 'failed';
 
@@ -35,6 +38,11 @@ function say(what: NeuralSays | null, ms?: number) {
   if (ms) timer = setTimeout(() => (neuralHint.says = null), ms);
 }
 
+/// Its place is taken, or there is none: "skip intro" and what it says stand there, the end screen covers it.
+export function neuralHintCovered(): boolean {
+  return !!endOfFile.hint || endOfFile.shown || !!skipNotice.on || !!mini.stashed;
+}
+
 /// Whether there is something to remind of now.
 export function neuralHintDue(path: string | null, menuOpen: boolean): boolean {
   return (
@@ -51,7 +59,15 @@ export function neuralHintDue(path: string | null, menuOpen: boolean): boolean {
 }
 
 /// Look again; called by the page whenever one of those changes.
-export function neuralHintLook(path: string | null, menuOpen: boolean) {
+export function neuralHintLook(path: string | null, menuOpen: boolean, covered = false) {
+  if (covered) {
+    // Not seen, so not said: it comes once the place is free.
+    if (neuralHint.says === 'missing') {
+      if (path) said.delete(path);
+      say(null);
+    }
+    return;
+  }
   if (neuralHintDue(path, menuOpen)) {
     said.add(path!);
     say('missing', STAYS_MS);
@@ -65,7 +81,8 @@ export async function neuralHintGet() {
   say('loading');
   await installNeural();
   if (neuralHint.says !== 'loading') return;
-  if (neural.installed) say('done', DONE_MS);
+  // Another choice made meanwhile: it is here, and not on.
+  if (neural.installed) say(upscale.neuralChosen ? 'done' : null, DONE_MS);
   // Cancelled in the panel is no failure.
   else if (neural.error) say('failed', STAYS_MS);
   else say(null);
@@ -74,6 +91,6 @@ export async function neuralHintGet() {
 /// Started by the page; returns the stop.
 export function initNeuralHint(): () => void {
   return $effect.root(() => {
-    $effect(() => neuralHintLook(player.filePath, chrome.overlayOpen || overlays.ctxAt !== null));
+    $effect(() => neuralHintLook(player.filePath, chrome.overlayOpen || overlays.ctxAt !== null, neuralHintCovered()));
   });
 }

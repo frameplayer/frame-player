@@ -72,6 +72,12 @@ pub unsafe fn register(set: SetFn, told: Told) -> bool {
     set(&host) == 1
 }
 
+/// What was said last, whoever asks: two threads may say something at once, and neither may bring back what the other
+/// replaced. The engine's lock is taken before the player's here, and nobody takes them the other way round.
+fn latest(s: &mut Shown) {
+    *s = player().shown;
+}
+
 /// How the film is shown: the filter in use hears of it at once, and the next one starts with it.
 pub fn show(change: impl Fn(&mut Shown)) {
     let engine = {
@@ -80,7 +86,7 @@ pub fn show(change: impl Fn(&mut Shown)) {
         p.engine.upgrade()
     };
     if let Some(e) = engine {
-        e.show(change);
+        e.show(latest);
     }
 }
 
@@ -126,10 +132,10 @@ unsafe extern "C" fn open(_: *mut c_void, device: *mut c_void, wake: WakeFn, ctx
         p.engine = Arc::downgrade(&engine);
         p.error = None;
         // Changed while the engine was being made.
-        let now = p.shown;
+        let changed = p.shown != shown;
         drop(p);
-        if now != shown {
-            engine.show(|s| *s = now);
+        if changed {
+            engine.show(latest);
         }
         Box::into_raw(Box::new(Instance { engine, mover })).cast()
     })

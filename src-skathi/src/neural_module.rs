@@ -298,7 +298,9 @@ impl NeuralModule {
         filter::set_wanted(wanted);
     }
 
-    /// Whether this player can make frames between the film's own.
+    /// Whether this player can make frames between the film's own. Another answer once the networks came or went: a
+    /// Windows without a DirectML of its own has theirs. The first asks the graphics card, which takes its time.
+    #[task]
     pub fn motion_supported(&self) -> bool {
         MOTION.load(Ordering::Acquire) && able_motion()
     }

@@ -65,7 +65,7 @@ import { currentMonitor } from '$host/window';
 
 import { upscaleScopes, writeUpscale } from './history.svelte';
 import { locale, t } from './i18n.svelte';
-import { applyMotion, initMotion, keepMotion, motion, motionForgetRefusal, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
+import { applyMotion, findMotion, initMotion, keepMotion, motion, motionForgetRefusal, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
 import { initNeural, neural, removeNeural } from './neural.svelte';
 import { showOsd } from './osd.svelte';
 import { player, userConfOptionNames } from './player.svelte';
@@ -329,6 +329,7 @@ export function initUpscale(dir: string) {
   neural.engine = null;
   upscale.userShaders = userConfOptionNames().some((n) => n.startsWith('glsl-shader'));
   initMotion();
+  void lookForMotion();
   void initNeural(neuralChanged);
   // A file that finished loading before the directory was known.
   if (player.hasFile) void apply();
@@ -339,6 +340,12 @@ export function initUpscale(dir: string) {
     // The switch left on from an earlier run: the driver's peak, for the label.
     void refreshUpscaleApplied();
   });
+}
+
+/// Smooth motion's own question, and the filter put in or out by the answer.
+async function lookForMotion() {
+  await findMotion();
+  if (player.hasFile) void apply();
 }
 
 /// Where a shader shipped with the player is, or null before the resource
@@ -445,6 +452,8 @@ async function refreshApple() {
 
 /// The state `neuralChanged` saw last.
 let neuralWas: string | null = null;
+/// Whether the networks were here then.
+let neuralHad = false;
 
 /// The networks came or went, or the engine's state is another one: the
 /// shader standing in goes in or out. On a pause the frame on screen was drawn
@@ -453,6 +462,11 @@ function neuralChanged() {
   const now = neural.engine?.state ?? null;
   const ready = now === 'running' && neuralWas !== 'running';
   neuralWas = now;
+  // Their DirectML came or went with them.
+  if (neural.known && neural.library && neural.installed !== neuralHad && !neural.removing) {
+    neuralHad = neural.installed;
+    void lookForMotion();
+  }
   if (!player.hasFile) return;
   void apply().then(() => {
     if (ready && player.paused && upscale.neuralChosen) return command('seek', ['0', 'relative+exact']);
@@ -735,8 +749,10 @@ export function setMotion(on: boolean) {
 export function deleteNeural(): Promise<void> {
   return removeNeural(async () => {
     await apply();
-    return !sentNeural;
-  });
+    // Smooth motion may be running on their DirectML; it comes back after, where it can.
+    const motionOut = !neural.library || (await motionStepAside());
+    return !sentNeural && motionOut;
+  }).then(lookForMotion);
 }
 
 /// The SDR-to-HDR switch, for every file.
