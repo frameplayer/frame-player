@@ -37,7 +37,8 @@ pub enum Permission {
     Toast,
     #[serde(rename = "image")]
     Image,
-    /// Opens an `https` page in the viewer's browser, in answer to their press (`app.openExternal`).
+    /// Opens an `https` page in the viewer's browser, or an `http` one of a server they allowed the plugin, in answer
+    /// to their press (`app.openExternal`).
     #[serde(rename = "browser")]
     Browser,
 }

@@ -21,8 +21,9 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   whether to accept that certificate. When they do, the plugin starts again and the server is held to that certificate
   alone, its films and pictures too; a different one is asked about again. A server named in `hosts` or `mediaHosts` is always held to
   the system's trust.
-- **A page in the browser** (`app.openExternal`, permission `browser`): a sign-in, a code to enter on a site. `https`
-  only, in answer to the viewer's press, at most 3 a minute; the player says which server it opened.
+- **A page in the browser** (`app.openExternal`, permission `browser`): a sign-in, a code to enter on a site. `https`,
+  or `http` at an address the viewer allowed the plugin (`app.origins`): the page of their own server. In answer to
+  the viewer's press, at most 3 a minute; the player says which server it opened.
 - **Every answer is read or let go of**: `await answer.body?.cancel()` when its status was enough. The ones left unread are
   kept and count against the plugin's memory.
 - **Pictures** are fetched by the player, from the same addresses and from `mediaHosts`, with the cookies of the

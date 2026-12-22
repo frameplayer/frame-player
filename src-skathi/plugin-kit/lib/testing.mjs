@@ -318,7 +318,12 @@ export async function startPlugin(options = {}) {
       return requestOrigin(url);
     },
     openExternal: async (url) => {
-      if (!/^https:\/\//.test(url)) throw new Error('only an https page is opened');
+      // As the player: `https`, or `http` at an address the viewer allowed (`origins`, `granted`), and never with a user name.
+      const at = URL.canParse(url) ? new URL(url) : null;
+      const own = at?.protocol === 'http:' && !!manifest.userHosts && declared.has('net') && allowed.includes(at.origin);
+      if (!at || (at.protocol !== 'https:' && !own) || at.username || at.password) {
+        throw new Error('only an https page is opened, or an http one of a server the viewer allowed, without a user name');
+      }
       run.external.push(url);
       await openExternal?.(url);
     },
@@ -358,7 +363,8 @@ export async function startPlugin(options = {}) {
   // one, so the test's `fetch` may use the real network (a server of its own on loopback) while the plugin runs.
   const before = { postMessage: globalThis.postMessage, onmessage: globalThis.onmessage };
   const cookies = new Map();
-  const allowed = [...origins, ...(granted ? [granted] : [])];
+  // In one spelling, a default port left out: `http://nas:80` and `http://nas` are one address, as in the player.
+  const allowed = [...origins, ...(granted ? [granted] : [])].map((o) => (URL.canParse(o) ? new URL(o).origin : o));
   const fetching = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (!declared.has('net') || !reachable(url, manifest, allowed)) {
