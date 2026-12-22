@@ -310,8 +310,8 @@ fn the_ranges_are_the_standards() {
 }
 
 /// What the card makes of a network for some numbers.
-fn through(gpu: &Gpu, net: &onnx::Net, w: usize, h: usize, input: &[f32]) -> Vec<f32> {
-    let graph = Graph::new(gpu, net, w, h, None).unwrap();
+fn through(card: &Arc<Card>, graph: Graph, input: &[f32]) -> Result<Vec<f32>, String> {
+    let gpu = &card.gpu;
     let (sent, to) = gpu.upload(input.len() as u64 * 2).unwrap();
     let out = unsafe { graph.output.GetDesc() }.Width;
     let back = gpu.buffer(out, D3D12_HEAP_TYPE_READBACK).unwrap();
@@ -328,12 +328,17 @@ fn through(gpu: &Gpu, net: &onnx::Net, w: usize, h: usize, input: &[f32]) -> Vec
             l.CopyBufferRegion(&back, 0, &graph.output, 0, out);
             Ok(())
         }).unwrap();
-        gpu.run(&[&before, &graph.list, &after]).unwrap();
+        if let Err(e) = gpu.run(&[&before, &graph.list, &after]) {
+            // The card may still be at it.
+            card.give_up();
+            card.release((graph, sent, back, before, after));
+            return Err(e);
+        }
         let mut p = std::ptr::null_mut();
         back.Map(0, None, Some(&mut p)).unwrap();
         let made = std::slice::from_raw_parts(p.cast::<u16>(), out as usize / 2).iter().map(|&v| motion::from_half(v)).collect();
         back.Unmap(0, None);
-        made
+        Ok(made)
     }
 }
 
@@ -385,7 +390,50 @@ fn a_halving_and_a_doubling_are_pytorchs() {
         }
     }
     let (card, _) = d.card().unwrap();
-    let got = through(&card.gpu, &onnx::Net { channels: 3, ops, output: 4, multiple: 2 }, w, h, &x);
+    let graph = Graph::new(&card.gpu, &onnx::Net { channels: 3, ops, output: 4, multiple: 2 }, w, h, None).unwrap();
+    let got = through(&card, graph, &x).unwrap();
     let off = got.iter().zip(&want).map(|(g, w)| (g - w).abs()).fold(0.0, f32::max);
     assert!(got.len() == want.len() && off < 0.01, "{off} away");
+}
+
+/// A card that is waited for in vain goes on with what it was given, after everybody else has let go of it.
+#[test]
+fn what_the_card_never_answered_for_stays_until_it_is_done() {
+    let look = Look { w: 96, h: 64, matrix: 709, full_range: false, chroma: 0 };
+    let bytes = planes(look.w, look.h, true).bytes(3);
+    for upscaled in [true, false] {
+        let Some(d) = direct() else { return };
+        let (card, _) = d.card().unwrap();
+        let mut net = d.build(&twice(), look.w, look.h).unwrap();
+        let graph = Graph::new(&card.gpu, &twice(), 32, 32, None).unwrap();
+        let used = if upscaled { net.has.graph.output.clone() } else { graph.output.clone() };
+        let (device, queue) = (card.gpu.device.clone(), card.gpu.queue.clone());
+        let fence = || unsafe { device.CreateFence::<ID3D12Fence>(0, D3D12_FENCE_FLAG_NONE) }.unwrap();
+        let (gate, done) = (fence(), fence());
+        // Closed only now: the making of a network is a piece of work of its own, waited for as well.
+        unsafe { queue.Wait(&gate, 1) }.unwrap();
+        card.gpu.patience_ms.store(20, Ordering::Relaxed);
+        if upscaled {
+            let frame = unsafe { d.keep(&source(&bytes, 3, &look)) }.unwrap();
+            assert!(d.run(&mut net, frame, &look).is_err());
+        } else {
+            assert!(through(&card, graph, &[0.5; 3 * 32 * 32]).is_err());
+        }
+        assert!(card.lost.load(Ordering::SeqCst));
+        drop((net, card, d));
+        unsafe {
+            // One reference is this test's. A software card need not fall over what is gone, so it is counted.
+            let held = used.cast::<windows::core::IUnknown>().unwrap();
+            (held.vtable().AddRef)(held.as_raw());
+            assert!((held.vtable().Release)(held.as_raw()) > 2, "let go of while the card may use it");
+            queue.Signal(&done, 1).unwrap();
+            gate.Signal(1).unwrap();
+            let since = std::time::Instant::now();
+            while done.GetCompletedValue() < 1 {
+                assert!(since.elapsed().as_secs() < 60);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            device.GetDeviceRemovedReason().unwrap();
+        }
+    }
 }

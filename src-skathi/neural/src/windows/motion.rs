@@ -349,7 +349,7 @@ impl Direct {
                 transition(l, &[(from, D3D12_RESOURCE_STATE_COPY_SOURCE, COMMON)]);
                 Ok(())
             })?;
-            gpu.run(&[list])?;
+            self.over(&net.card, gpu.run(&[list]), back.clone())?;
             let mut p = std::ptr::null_mut();
             unsafe {
                 back.Map(0, None, Some(&mut p)).map_err(said)?;

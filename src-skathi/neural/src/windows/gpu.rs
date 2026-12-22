@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 use std::mem::ManuallyDrop;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use windows::core::{s, w, Interface, HSTRING, PCSTR, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, FreeLibrary, GENERIC_ALL, HANDLE, HMODULE, WAIT_OBJECT_0};
@@ -80,8 +80,9 @@ pub fn device(adapter: &IDXGIAdapter) -> Result<ID3D12Device, String> {
 }
 
 /// How long the card is waited for. Windows takes a card that is stuck on one piece of work back after two
-/// seconds; this is for whatever that does not catch.
-const PATIENCE_MS: u32 = 5000;
+/// seconds; this is for whatever that does not catch. A build machine's card is its processor, which the other tests
+/// keep busy as well.
+const PATIENCE_MS: u32 = if cfg!(test) { 60_000 } else { 5000 };
 
 pub struct Gpu {
     // In the order they are let go of: the library is last.
@@ -92,6 +93,7 @@ pub struct Gpu {
     pub their_value: AtomicU64,
     ours: ID3D12Fence,
     our_value: AtomicU64,
+    pub patience_ms: AtomicU32,
     pub dml: Dml,
 }
 // Direct3D 12's objects and DirectML's device are free-threaded.
@@ -161,6 +163,7 @@ impl Gpu {
                 their_value: AtomicU64::new(0),
                 ours: device.CreateFence(0, D3D12_FENCE_FLAG_NONE).map_err(said)?,
                 our_value: AtomicU64::new(0),
+                patience_ms: AtomicU32::new(PATIENCE_MS),
                 queue,
                 dml,
                 device,
@@ -221,7 +224,8 @@ impl Gpu {
         }
     }
 
-    /// Runs the lists in their order and returns when the card is done with them.
+    /// Runs the lists in their order and returns when the card is done with them. After an error it may not be: what
+    /// they use is then the caller's to keep, by `Card::release`.
     pub fn run(&self, lists: &[&List]) -> Result<(), String> {
         let lists: Vec<Option<ID3D12CommandList>> = lists.iter().map(|l| l.list.cast().ok()).collect();
         unsafe { self.queue.ExecuteCommandLists(&lists) };
@@ -248,7 +252,7 @@ impl Gpu {
         }
         let event = CreateEventW(None, false, false, PCWSTR::null()).map_err(said)?;
         let asked = self.ours.SetEventOnCompletion(value, event);
-        let came = asked.is_ok() && WaitForSingleObject(event, PATIENCE_MS) == WAIT_OBJECT_0;
+        let came = asked.is_ok() && WaitForSingleObject(event, self.patience_ms.load(Ordering::Relaxed)) == WAIT_OBJECT_0;
         let _ = CloseHandle(event);
         asked.map_err(said)?;
         Ok(came)
