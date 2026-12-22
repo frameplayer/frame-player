@@ -839,6 +839,10 @@ pub struct TracksArgs {
 ///
 /// `probe` answers only from the cache: `Some` if this exact copy exists.
 pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result<Option<String>, String> {
+    // A probe only looks, and replaces nothing. Anything else is the viewer's newest pick, cached or
+    // not, and claims the prepare first, before the disk is read: an older prepare still encoding
+    // stops rather than runs on unused, and one still reading starts nothing after this.
+    let generation = (!a.probe).then(|| claim_prepare(service));
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     // Private when the film is, or any file a track comes from.
@@ -851,12 +855,9 @@ pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result
     let key = tracks_key(&src, &meta, &a.audio, &a.subs, a.hevc_tag);
     let out = dir.join(format!("{key}.mp4"));
     service.unforget(&out);
-    // A probe only looks, and replaces nothing. Anything else is the viewer's newest pick, cached or
-    // not: it claims the prepare, so an older one still encoding stops rather than runs on unused.
-    if a.probe {
+    let Some(generation) = generation else {
         return Ok(made(&out).then(|| out.to_string_lossy().into_owned()));
-    }
-    let generation = claim_prepare(service);
+    };
     if made(&out) {
         return Ok(Some(out.to_string_lossy().into_owned()));
     }

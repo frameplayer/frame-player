@@ -1082,6 +1082,34 @@ async fn a_cancel_before_ffmpeg_starts_ends_the_job() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A track pick claims the prepare before it reads the disk, so one still reading when a newer
+/// prepare claims starts nothing after it; a probe only looks and claims nothing. Two picks one
+/// after the other: the newer holds the generation, the older's ffmpeg would not start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_track_pick_claims_the_prepare_before_it_reads_the_disk() {
+    let dir = scratch("tracks-claim");
+    let service = CastService::with_cache(dir.join("cache"));
+    let pick = |probe: bool| TracksArgs {
+        path: dir.join("missing.mkv").to_string_lossy().into_owned(),
+        audio: Vec::new(),
+        subs: Vec::new(),
+        hevc_tag: false,
+        duration: 1.0,
+        cap_bytes: 1e9,
+        probe,
+    };
+    let before = prepare_generation(&service);
+    assert!(prepare_tracks(&service, pick(true)).await.is_err());
+    assert_eq!(prepare_generation(&service), before, "a probe claimed the prepare");
+    // The file cannot be read, and the claim is made all the same: it comes first.
+    assert!(prepare_tracks(&service, pick(false)).await.is_err());
+    let older = prepare_generation(&service);
+    assert_eq!(older, before + 1);
+    assert!(prepare_tracks(&service, pick(false)).await.is_err());
+    assert_eq!(prepare_generation(&service), older + 1, "the newer pick holds the prepare");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The same copy asked for twice: the later run displaces the earlier one and puts the copy in
 /// place, its partial file untouched by the earlier one's cleanup.
 #[tokio::test(flavor = "multi_thread")]
