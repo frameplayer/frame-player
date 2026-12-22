@@ -1541,6 +1541,41 @@ Ten bands with presets and the viewer's own, for every file and link, remembered
 under a label of its own beside levelling's `@fpnorm`, which it must leave alone. To find out: which filter changes a band
 without a break in the sound, and that a boosted band does not clip.
 
+### V2-45. AnimeJaNai, a network the viewer downloads (in the player, 2026-12-22)
+
+The third model of the anime mode ("Best"). ROADMAP 42 has the licence, which is why nothing of it is in the installer.
+
+**What was compared.** Ten networks on animation of our own cutting (a 4K film made smaller, so that the truth is known, and
+television episodes): ArtCNN C4F16, C4F32, R8F64; Ani4K v2 Compact and UltraCompact; AnimeSharp V4 Fast; AnimeJaNai HD V3.1
+Balanced and Performance, SD V1 beta; against Lanczos and Anime4K. By PSNR and SSIM they are within a decibel of each other and
+the numbers do not choose. By eye on television animation the two HD AnimeJaNai networks are plainly ahead: thin, clean lines
+where the others leave them soft or keep the compression's dirt. Performance is hard to tell from Balanced at half the cost.
+The SD one is for sources under 1280×720, as its author uses it.
+
+**No inference runtime.** The networks are chains of a dozen kinds of step, so `src-skathi/neural` reads the author's file
+itself and hands the system what it runs: on macOS a CoreML package written on the viewer's machine, on Windows a DirectML
+graph. ONNX Runtime was within 3 % of that graph, and is a 17 MB library to download beside another of 18.
+
+**What a frame costs**, milliseconds, 1080p to 4K, the network alone:
+
+| | Performance | Balanced |
+|---|---|---|
+| M3 Max, neural engine | 42.6 | 86.3 |
+| M3 Max, GPU | 43.8 | 90 |
+| M3 Max, both, every frame to whichever is free | 22.7 | 45.7 |
+| RTX 5080, DirectML | 7.8 | 13.4 |
+
+24 frames a second leave 41.7. So a Mac plays 1080p with both engines at work, which is why the filter is asynchronous and
+ordered; 720p fits the neural engine alone. The player times the networks on the viewer's machine when a film opens and takes
+the best one that fits, watches the time while it plays, and gives the picture back to the fast model when none does.
+
+**What was tried and left out.** Reusing the last picture for a held drawing (television animation is drawn on twos and threes):
+the frames differ by the compression's noise, and only 1 to 7 % were within one level of the frame before, so it would hardly
+ever have acted. TensorRT: a gigabyte for one maker's cards.
+
+**Open:** a filter of the viewer's own after ours (`vf` in mpv.conf) that moves timestamps or mixes frames may show, for a
+frame after a seek, the picture that stands in for the ones the seek drops; HDR; sources over 1080p; what it costs on battery, and whether the player should ask.
+
 ### V2-27. A slow torrent member is not seeked into what they have not downloaded (planned, 2026-12-07)
 
 **Priority: medium (the owner). Size: medium.**

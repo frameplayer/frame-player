@@ -9,12 +9,14 @@ is built from:
    2026-12-14; until then the PR's head, `aade20e8c` on macOS and `a98335f5` on Windows).
    It is `MPV_COMMIT` in `scripts/build-macos-libs-v2.sh` and `mpv` in `windows-libmpv.txt`;
    the two move together.
-2. One patch of ours per platform, and a second on each, applied after it:
+2. Patches of ours, applied in this order:
 
 | Patch | Platform | What it adds |
 |---|---|---|
 | `mpv-vulkan-render-api.diff` | macOS | `MPV_RENDER_API_TYPE_VULKAN` (`include/mpv/render_vk.h`, `video/out/vulkan/libmpv_vk.c`): mpv renders with gpu-next into Vulkan images the caller owns, on MoltenVK. Adds an overlay target (subtitles and OSD apart from the picture) and `picture_layout` (the element's whole layout scaled to the picture image). 9 files |
-| `mpv-vtsuperres.diff` | macOS | The `vtsuperres` video filter (`video/filter/vf_vtsuperres.m`): VideoToolbox's low-latency super resolution (macOS 26, Apple silicon), x2, for 8-bit and 10-bit SDR 4:2:0 sources up to 960×960; VideoToolbox frames out, which the renderer maps without a copy. A frame it cannot take passes through, the reason in `vf-metadata/<label>`. Exports `mpv_fp_vtsuperres_support` for the host. Tells the user filters where an hr-seek is going and where playback ends (`MP_FILTER_COMMAND_SET_START_PTS`, from `player/playloop.c`), so that the frames the player will drop are not enlarged, while the last frame before an `end`, `length` or A–B mark that a seek past it shows still is. A session starts on a queue of its own, in a reference-counted state, so removing the filter never waits for it. Built only with the macOS 26 SDK; the library loads on macOS 15, where the filter passes everything through. 9 files |
+| `mpv-filter-start-pts.diff` | both | Tells the user filters where an hr-seek is going and where playback ends (`MP_FILTER_COMMAND_SET_START_PTS`, from `player/playloop.c`), so that the frames the player will drop are not enlarged, while the last frame before an `end`, `length` or A–B mark that a seek past it shows still is. For the two filters below. 4 files |
+| `mpv-fphost.diff` | both | The `fphost` video filter (`video/filter/vf_fphost.c`): SDR 4:2:0 frames, from a hardware decoder or from memory, go to functions the host registered with `mpv_fp_host_filter_set`, several at a time, and its pictures go on in their place and order. Which network makes them is the host's business (`../neural`); a frame it refuses passes as it came, the reason in `vf-metadata/<label>/refused`. 4 files |
+| `mpv-vtsuperres.diff` | macOS | The `vtsuperres` video filter (`video/filter/vf_vtsuperres.m`): VideoToolbox's low-latency super resolution (macOS 26, Apple silicon), x2, for 8-bit and 10-bit SDR 4:2:0 sources up to 960×960; VideoToolbox frames out, which the renderer maps without a copy. A frame it cannot take passes through, the reason in `vf-metadata/<label>`. Exports `mpv_fp_vtsuperres_support` for the host. A session starts on a queue of its own, in a reference-counted state, so removing the filter never waits for it. Built only with the macOS 26 SDK; the library loads on macOS 15, where the filter passes everything through. 5 files |
 | `mpv-d3d11-overlay.diff` | Windows | `MPV_RENDER_PARAM_D3D11_OVERLAY_FBO` (`render_d3d11.h`): subtitles and OSD drawn for a size the caller names into a second texture, left out of the picture. 7 files |
 | `mpv-seek-resync.diff` | Windows | The first display-synced frame after a seek or a resume waits for its target time **before** it is drawn, not after: the frame a seek lands on stays until then instead of the next frame being held for about twice its time. 1 file: `video/out/vo.c` |
 
@@ -138,12 +140,13 @@ Drop it when FFmpeg's own wrapper follows `skip_frame` (not in its master at the
 The macOS build links libplacebo (7.398) and MoltenVK. `scripts/build-macos-libs-v2.sh`
 (`scripts/build-macos-libs-v2.sh`) builds this libmpv and its whole closure from pinned
 sources into `src-skathi/lib`, applying `mpv-vulkan-render-api.diff` to the mpv commit
-above and `mpv-vtsuperres.diff` after it, `libplacebo-import-driver-props.diff` to
+above, then `mpv-filter-start-pts.diff`, `mpv-fphost.diff` and `mpv-vtsuperres.diff`, `libplacebo-import-driver-props.diff` to
 libplacebo and `ffmpeg-libdav1d-skip-frame.diff` to FFmpeg; a development build points `MPV_LIB_DIR` at that directory.
 
 The Windows set is built by `scripts/build-windows-libs.ps1`, in CI by
 `.github/workflows/windows-libs-v2.yml`: mpv's own Windows CI recipe at that commit with
-`mpv-d3d11-overlay.diff` applied, every dependency a meson subproject, and FFmpeg built as
+`mpv-d3d11-overlay.diff`, `mpv-seek-resync.diff`, `mpv-filter-start-pts.diff` and
+`mpv-fphost.diff` applied, every dependency a meson subproject, and FFmpeg built as
 DLLs beside `libmpv-2.dll` with `ffmpeg.exe`. Its pins are `windows-libmpv.txt` and
 `windows/libs.lock`; `windows/ffnvcodec` and `windows/vpl` are the meson files laid over
 two sources that have none (NVIDIA's codec headers, Intel's libvpl dispatcher). Measurements and the

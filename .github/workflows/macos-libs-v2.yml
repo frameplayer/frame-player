@@ -1,7 +1,7 @@
 # Version 2's macOS library set (src-skathi/lib + src-skathi/ffmpeg-macos), built, checked and
 # published to the libs bucket before the change that needs it is merged — what windows-libs-v2.yml
 # does for Windows. Its name is a hash of what decides it (src-skathi/scripts/libs-v2.mjs `key
-# macos`: build-macos-libs-v2.sh without its comments, and four patches), so a change to any of them
+# macos`: build-macos-libs-v2.sh without its comments, and six patches), so a change to any of them
 # names a set nobody has published, and until somebody does every check and release builds it from
 # source again (an hour or more each).
 #
@@ -26,6 +26,8 @@ on:
     paths:
       - 'scripts/build-macos-libs-v2.sh'
       - 'src-skathi/patches/mpv-vulkan-render-api.diff'
+      - 'src-skathi/patches/mpv-filter-start-pts.diff'
+      - 'src-skathi/patches/mpv-fphost.diff'
       - 'src-skathi/patches/mpv-vtsuperres.diff'
       - 'src-skathi/patches/libplacebo-import-driver-props.diff'
       - 'src-skathi/patches/ffmpeg-libdav1d-skip-frame.diff'
@@ -126,7 +128,9 @@ jobs:
             -c:v mpeg4 -g 25 -c:a ac3 -ac 6 -shortest clip.mkv
           run -i clip.mkv -map 0 -c copy -movflags +faststart -f mp4 copy.mp4
           run -i clip.mkv -map 0:v:0 -map 0:a:0 -c:v copy -c:a eac3 -b:a 640k -movflags +faststart -f mp4 eac3.mp4
-          "$ff" -hide_banner -i eac3.mp4 2>&1 | grep -q 'Audio: eac3' || { echo "::error::no E-AC-3 in eac3.mp4"; exit 1; }
+          # With nothing to write ffmpeg exits 1 after it has listed the streams.
+          streams="$("$ff" -hide_banner -i eac3.mp4 2>&1 || true)"
+          grep -q 'Audio: eac3' <<< "$streams" || { echo "::error::no E-AC-3 in eac3.mp4"; exit 1; }
 
       - name: libmpv plays with no window and no sound
         run: |

@@ -2122,6 +2122,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "frameplayer-neural"
+version = "0.0.0"
+dependencies = [
+ "cc",
+ "sha2 0.11.3",
+ "windows",
+]
+
+[[package]]
 name = "frameplayer-scrub"
 version = "0.0.0"
 dependencies = [
@@ -2168,6 +2177,7 @@ dependencies = [
  "encoding_rs",
  "ffmpeg-the-third",
  "flate2",
+ "frameplayer-neural",
  "frameplayer-scrub",
  "frameplayer-share",
  "futures-util",

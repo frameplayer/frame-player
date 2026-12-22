@@ -38,16 +38,20 @@ export type UpscaleMode = 'off' | 'video' | 'anime' | 'rtx' | 'intel' | 'apple';
 /// filter of our own libmpv (`vtsuperres`) on macOS.
 export type SystemMode = 'rtx' | 'intel' | 'apple';
 
-/// Which network `anime` runs: the light one that reconstructs lines, or the
-/// generative one that draws detail in. One preference for the whole player,
+/// Which network `anime` runs: the light one that reconstructs lines, the
+/// generative one that draws detail in, or AnimeJaNai, which is no shader but
+/// a network the host runs, downloaded by the viewer (neural.svelte.ts). One preference for the whole player,
 /// not a record per file: it says which look the viewer likes, and the mode
 /// (which a file or a playlist does keep) says where it is wanted.
-export type AnimeModel = 'fast' | 'detail';
+export type AnimeModel = 'fast' | 'detail' | 'neural';
 
 /// A shader of ours.
 export type ShaderMode = 'video' | 'anime' | 'animeDetail';
 
-export const ANIME_MODELS: readonly AnimeModel[] = ['fast', 'detail'];
+/// The models this player offers: `neural` only where the host can run it.
+export function animeModels(neural: boolean): AnimeModel[] {
+  return ['fast', 'detail', ...(neural ? (['neural'] as const) : [])];
+}
 
 /**
  * What the driver of the adapter the picture is drawn on accepts, asked of the
@@ -225,6 +229,32 @@ export function appleFits(
   if (isHdrTransfer(transfer)) return false;
   if (plane.w <= 0 || plane.h <= 0) return null;
   return plane.w <= caps.appleMax.w && plane.h <= caps.appleMax.h;
+}
+
+/**
+ * The largest source AnimeJaNai is given, the host's own limit
+ * (`pack::for_size` in `src-skathi/neural`): what it makes is twice the size, and
+ * past 1080p no machine measured keeps up. Null while the size is not known.
+ */
+export function neuralFits(plane: { w: number; h: number }, transfer: string | null): 'ok' | 'hdr' | 'size' | null {
+  if (isHdrTransfer(transfer)) return 'hdr';
+  if (plane.w <= 0 || plane.h <= 0) return null;
+  return plane.w >= 64 && plane.h >= 64 && plane.w <= 2048 && plane.h <= 2048 && plane.w * plane.h <= 1920 * 1200 ? 'ok' : 'size';
+}
+
+/// The filter AnimeJaNai is behind, under a label of its own: the SDR-to-HDR
+/// conversion may follow it.
+export const NEURAL_LABEL = 'fpneural';
+export const NEURAL_FILTER = `@${NEURAL_LABEL}:fphost`;
+
+/**
+ * Whether the picture is drawn enough larger than it was decoded for the
+ * network to be worth its power: past 1.2, and until below 1.1, so that a
+ * window at the edge does not switch the picture's size back and forth.
+ */
+export function neuralWanted(was: boolean, ratio: { x: number; y: number } | null): boolean {
+  if (!ratio) return was;
+  return Math.min(ratio.x, ratio.y) > (was ? 1.1 : 1.2);
 }
 
 /// The label our `d3d11vpp` instance carries in mpv's filter list, so that it

@@ -48,6 +48,7 @@ mod lan_sweep;
 mod logs;
 mod net_route;
 mod net_runtime;
+mod neural_module;
 mod oembed;
 mod opensubtitles;
 mod picture_shape;

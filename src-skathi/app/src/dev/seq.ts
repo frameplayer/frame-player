@@ -865,6 +865,25 @@ export function installSeq(): void {
           });
           // animemodel:<fast|detail>: the network the anime mode runs. rtxhdr:<on|off>: the SDR-to-HDR switch.
           else if (act.startsWith('animemodel:')) void import('$lib/upscale.svelte').then((m) => m.setAnimeModel(act.slice(11) as never));
+          // neural:<install|cancel|remove>: AnimeJaNai's download and deletion, as the picture panel's buttons do them.
+          else if (act.startsWith('neural:')) void Promise.all([import('$lib/neural.svelte'), import('$lib/upscale.svelte')]).then(async ([n, u]) => {
+            const t0 = Date.now();
+            if (act === 'neural:cancel') n.cancelNeural();
+            else await (act === 'neural:remove' ? u.deleteNeural() : n.installNeural());
+            console.log(`[neural] ${act.slice(7)} installed ${n.neural.installed} error ${n.neural.error ?? '-'} ms=${Date.now() - t0}`);
+          });
+          // neurallog:<ms>: for so long, every second, what the filter and the engine say (`vf-metadata/fpneural`), what the panel
+          // says, the picture's size after the filters and the frames dropped so far.
+          else if (act.startsWith('neurallog:')) void Promise.all([import('$host/mpv'), import('$lib/upscale.svelte')]).then(([h, u]) => {
+            const end = Date.now() + Number(act.slice(10));
+            const get = (name: string) => h.getProperty(name, 'string').catch(() => null);
+            const timer = setInterval(() => void (async () => {
+              if (Date.now() > end) return clearInterval(timer);
+              const says = await Promise.all(['state', 'model', 'engines', 'ms', 'frames', 'passed', 'errors', 'skipped', 'refused', 'error'].map(async (k) => `${k}=${(await get(`vf-metadata/fpneural/${k}`)) || '-'}`));
+              const [w, height, vo, dec, delay, at] = await Promise.all(['video-out-params/w', 'video-out-params/h', 'frame-drop-count', 'decoder-frame-drop-count', 'vo-delayed-frame-count', 'time-pos'].map(get));
+              console.log(`[neural] ${says.join(' ')} out=${w}x${height} drops=${vo}/${dec} delayed=${delay} t=${at} shader=${u.upscale.given ?? '-'} panel="${u.upscaleNote() ?? ''} ${u.upscaleStatus(false)}"`);
+            })(), 1000);
+          });
           else if (act.startsWith('rtxhdr:')) void import('$lib/upscale.svelte').then((m) => {
             m.setRtxHdr(act.slice(7) === 'on');
             console.log(`[upscale] hdr ${m.upscale.hdr} active ${m.upscale.hdrActive} caps ${JSON.stringify(m.upscale.caps)} display ${JSON.stringify(m.upscale.display)}`);

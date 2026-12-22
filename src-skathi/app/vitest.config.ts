@@ -24,6 +24,7 @@ export default defineConfig({
       'native:torrents': here('src/host/native-absent.ts'),
       'native:catalog': here('src/host/native-absent.ts'),
       'native:subtitles': here('src/host/native-absent.ts'),
+      'native:neural': here('src/host/native-absent.ts'),
       'native:ytdlp': here('src/host/native-absent.ts'),
       'native:share': here('src/host/native-absent.ts'),
       'native:plugins': here('src/host/native-absent.ts'),

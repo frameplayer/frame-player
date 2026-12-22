@@ -1101,6 +1101,7 @@ pub fn main() {
         .module("catalog", crate::catalog_module::CatalogModule)
         .module("subtitles", crate::subtitles_module::SubtitlesModule)
         .module("ytdlp", crate::ytdlp::YtdlpModule)
+        .module("neural", crate::neural_module::NeuralModule)
         .module("importv1", crate::import_v1::ImportModule)
         .module("plugins", crate::plugins_module::PluginsModule)
         .module("pluginapi", crate::plugins_module::PluginApiModule)
@@ -1166,6 +1167,7 @@ pub fn main() {
             crate::plugins_module::attach(host.handle());
             crate::subtitles_module::attach(host.handle());
             crate::ytdlp::attach(host.handle());
+            crate::neural_module::attach(host.handle());
             crate::torrent_module::attach(host.handle());
             crate::share_module::attach(host.handle());
             crate::plugins_module::attach(host.handle());

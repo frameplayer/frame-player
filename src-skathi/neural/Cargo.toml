@@ -1,0 +1,45 @@
+[package]
+name = "frameplayer-neural"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Frame Player 2: enlarging a frame with a neural network the viewer downloaded (docs/ROADMAP.md, 42)"
+license = "GPL-3.0-or-later"
+
+# A workspace of its own: `neural-lab` builds without the player (no Skathi, no libmpv) and opens no window.
+[workspace]
+
+[lib]
+name = "frameplayer_neural"
+
+[[bin]]
+name = "neural-lab"
+path = "src/main.rs"
+
+# The sums the pack's files are checked against. Not `ring`, whose C does not build for Windows on a Mac.
+[dependencies]
+sha2 = "0.11"
+
+[build-dependencies]
+cc = "1"
+
+# Direct3D and DirectML (src/windows/), at the version the host locks.
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_AI_MachineLearning_DirectML",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+]
+
+[profile.release]
+debug = false
+strip = "symbols"
