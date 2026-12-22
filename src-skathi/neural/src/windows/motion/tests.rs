@@ -129,7 +129,24 @@ fn a_filter_that_comes_and_goes_leaves_nothing_on_the_card() {
     for _ in 0..8 {
         let d = unsafe { Direct::open(first.device.as_raw()) }.unwrap();
         let engine = Engine::new(d.clone(), shown, Box::new(|| {}), Box::new(|| {}));
-        let frame = |n: usize| kept(&d, &LOOK, &film[n % film.len()], false);
+        // From a decoder's surface and into mpv's own texture, as the player does it.
+        let texture = |bind: u32, slices: u32| unsafe {
+            let t = D3D11_TEXTURE2D_DESC { Width: 1920, Height: 1088, MipLevels: 1, ArraySize: slices, Format: DXGI_FORMAT_NV12, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_DEFAULT, BindFlags: bind, CPUAccessFlags: 0, MiscFlags: 0 };
+            let mut out = None;
+            first.device.CreateTexture2D(&t, None, Some(&mut out)).unwrap();
+            out.unwrap()
+        };
+        let (decoder, theirs) = (texture(D3D11_BIND_DECODER.0 as u32, 4), texture(D3D11_BIND_SHADER_RESOURCE.0 as u32, 1));
+        for (n, p) in film.iter().enumerate() {
+            let k = kept(&d, &LOOK, p, false);
+            unsafe { d.context.CopySubresourceRegion(&decoder, n as u32, 0, 0, 0, &k.0.theirs, 0, None) };
+        }
+        let frame = |n: usize| {
+            // SAFETY: a struct of numbers and pointers.
+            let mut s: Source = unsafe { std::mem::zeroed() };
+            (s.kind, s.format, s.handle, s.index, s.w, s.h) = (2, 1, decoder.as_raw(), (n % film.len()) as i64, 1920, 1080);
+            unsafe { d.keep(&s) }.unwrap()
+        };
         while engine.status().state != State::Running {
             engine.submit(0, LOOK, 24.0, 0.0, || Some(frame(0)));
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -142,7 +159,10 @@ fn a_filter_that_comes_and_goes_leaves_nothing_on_the_card() {
                 match engine.next(id - 2) {
                     Next::Wait => std::thread::sleep(std::time::Duration::from_millis(1)),
                     Next::Over => break,
-                    Next::One(o) => given.push(d.give(o.frame)),
+                    Next::One(o) => {
+                        unsafe { d.context.CopySubresourceRegion(&theirs, 0, 0, 0, 0, &o.frame.0.theirs, 0, None) };
+                        given.push(d.give(o.frame));
+                    }
                 }
             }
             for g in given.drain(..given.len().saturating_sub(3)) {
