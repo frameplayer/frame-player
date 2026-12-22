@@ -851,14 +851,15 @@ pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result
     let key = tracks_key(&src, &meta, &a.audio, &a.subs, a.hevc_tag);
     let out = dir.join(format!("{key}.mp4"));
     service.unforget(&out);
+    // A probe only looks, and replaces nothing. Anything else is the viewer's newest pick, cached or
+    // not: it claims the prepare, so an older one still encoding stops rather than runs on unused.
+    if a.probe {
+        return Ok(made(&out).then(|| out.to_string_lossy().into_owned()));
+    }
+    let generation = claim_prepare(service);
     if made(&out) {
         return Ok(Some(out.to_string_lossy().into_owned()));
     }
-    if a.probe {
-        return Ok(None);
-    }
-    // Claimed only by a copy that will be made: a look at the cache replaces nothing.
-    let generation = claim_prepare(service);
     let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
     let tmp = partial_path(&dir, &key);
     let cmd = tracks_command(&ffmpeg, &src, &tmp, &a.audio, &a.subs, a.hevc_tag);
