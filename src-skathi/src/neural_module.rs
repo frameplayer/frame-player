@@ -86,16 +86,6 @@ impl Drop for Busy {
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Whether a file of the pack is there and is what its author published. A few milliseconds for the networks,
-/// some tens for DirectML, which is code and is not loaded unasked.
-fn whole(file: &pack::Fetch, models: &Path) -> bool {
-    file.there(models) && std::fs::read(file.path(models)).is_ok_and(|b| sha256_hex(&b) == file.sha256)
-}
-
 /// Puts checked bytes in place, written beside it and renamed: a file by its own name is a whole one.
 fn put(target: &Path, bytes: &[u8]) -> Result<(), String> {
     let part = target.with_extension(format!("{}.part", std::process::id()));
@@ -129,7 +119,7 @@ async fn download(models: PathBuf) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let (all, mut had, mut last) = (pack::bytes(), 0, None);
     for file in &pack::fetches() {
-        if !whole(file, &models) {
+        if file.read(&models).is_err() {
             let mut request = client.get(&*file.url);
             if let Some((first, n)) = file.inside {
                 request = request.header("Range", format!("bytes={first}-{}", first + n - 1));
@@ -152,7 +142,7 @@ async fn download(models: PathBuf) -> Result<(), String> {
                 }
             }
             let bytes = unpacked(file, bytes)?;
-            if sha256_hex(&bytes) != file.sha256 {
+            if pack::sha256_hex(&bytes) != file.sha256 {
                 return Err("the download does not match its checksum".into());
             }
             put(&file.path(&models), &bytes)?;
@@ -222,7 +212,7 @@ impl NeuralModule {
     #[task]
     pub fn neural_info(&self) -> Value {
         let models = config().models;
-        let installed = pack::fetches().iter().all(|f| whole(f, &models));
+        let installed = pack::fetches().iter().all(|f| f.read(&models).is_ok());
         json!({ "supported": HOOKED.load(Ordering::Acquire) && able(), "installed": installed, "bytes": pack::bytes(), "library": pack::fetches().iter().any(|f| f.name == pack::DIRECTML.name) })
     }
 

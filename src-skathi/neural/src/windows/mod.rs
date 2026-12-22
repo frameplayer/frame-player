@@ -220,8 +220,8 @@ impl Card {
     fn new(device: &ID3D11Device, config: &Config) -> Result<Card, String> {
         unsafe {
             let adapter: IDXGIAdapter = device.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).map_err(said)?;
-            // Only where it is part of the pack, and so was checked with it: any other file of that name is not loaded.
-            let library = (support() == Support::Library).then(|| pack::DIRECTML.path(&config.models));
+            // Only where it is part of the pack, and only as Microsoft published it: it is code.
+            let library = (support() == Support::Library && pack::DIRECTML.read(&config.models).is_ok()).then(|| pack::DIRECTML.path(&config.models));
             let gpu = Gpu::new(&adapter, library.as_deref())?;
             let handle = gpu.shared_fence()?;
             let mut f = None;
@@ -539,7 +539,7 @@ impl Backend for Direct {
     }
 
     fn load(&self, model: Model, _: usize, w: usize, h: usize) -> Result<Net, String> {
-        let file = std::fs::read(self.config.path(model)).map_err(|e| e.to_string())?;
+        let file = self.config.read(model)?;
         self.build(&onnx::parse(&file)?, w, h)
     }
 

@@ -16,6 +16,10 @@ name = "frameplayer_neural"
 name = "neural-lab"
 path = "src/main.rs"
 
+# The sums the pack's files are checked against. Not `ring`, whose C does not build for Windows on a Mac.
+[dependencies]
+sha2 = "0.11"
+
 [build-dependencies]
 cc = "1"
 

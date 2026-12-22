@@ -102,7 +102,7 @@ impl CoreMl {
             return Ok(to);
         }
         let said = |e: std::io::Error| e.to_string();
-        let net = onnx::parse(&std::fs::read(self.config.path(model)).map_err(said)?)?;
+        let net = onnx::parse(&self.config.read(model)?)?;
         if !w.is_multiple_of(net.multiple) || !h.is_multiple_of(net.multiple) {
             return Err("an odd size".into());
         }

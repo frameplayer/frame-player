@@ -7,6 +7,8 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
+use sha2::Digest;
+
 /// Where the author publishes the files, at the commit whose files the sums are of.
 pub const FROM: &str = "https://raw.githubusercontent.com/the-database/mpv-AnimeJaNai/602438999ebde8e10ae1364881678bd4980957d4/BuildMpvUpscale2xAnimeJaNai/mpv-upscale-2x_animejanai/animejanai/onnx/";
 
@@ -32,6 +34,10 @@ pub const FILES: [File; 3] = [
     File { model: Model::Performance, name: "2x_AnimeJaNai_HD_V3.1_Performance_SPANF3_b5f48_unshuffle_fp16.onnx", bytes: 740_318, sha256: "7b804d87320f37b7269d6e27796046fbd975e95e2aa1f65d5557f52a36282716" },
     File { model: Model::Sd, name: "2x_AnimeJaNai_SD_V1beta34_Compact_1x3xHxW_dyn-HW_strong_fp16_op21_dynamo.onnx", bytes: 1_212_903, sha256: "ded46591ddfaeb22b3daaf84ad7b36838335aa3efca66acfa36177ce4ab21eb5" },
 ];
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
 
 /// A file as it is downloaded into the pack's folder.
 pub struct Fetch {
@@ -67,6 +73,18 @@ impl Fetch {
     /// Whether it is there with its size; what was downloaded was checked then.
     pub fn there(&self, folder: &Path) -> bool {
         std::fs::metadata(self.path(folder)).is_ok_and(|m| m.len() == self.bytes)
+    }
+
+    /// The file, if it is what was published. A few milliseconds for a network, some tens for DirectML.
+    pub fn read(&self, folder: &Path) -> Result<Vec<u8>, String> {
+        if !self.there(folder) {
+            return Err(format!("{} is not there, or not whole", self.name));
+        }
+        let bytes = std::fs::read(self.path(folder)).map_err(|e| e.to_string())?;
+        if sha256_hex(&bytes) != self.sha256 {
+            return Err(format!("{} is not the file that was published", self.name));
+        }
+        Ok(bytes)
     }
 }
 
@@ -222,5 +240,20 @@ mod tests {
         assert_eq!(plan(for_size(1280, 720), 2, FILM, &m), Plan::Run(Model::Performance, false));
         let none = with(&[(Model::Balanced, f64::INFINITY, 0.0), (Model::Performance, f64::INFINITY, 9.0)]);
         assert_eq!(plan(for_size(1280, 720), 2, FILM, &none), Plan::Slow);
+    }
+
+    #[test]
+    fn a_file_is_read_only_as_it_was_published() {
+        let dir = std::env::temp_dir().join(format!("fp-neural-pack-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let good = b"a network";
+        let file = Fetch { name: "a.onnx", url: "".into(), inside: None, bytes: good.len() as u64, sha256: Box::leak(sha256_hex(good).into_boxed_str()) };
+        assert!(file.read(&dir).is_err());
+        std::fs::write(dir.join(file.name), good).unwrap();
+        assert_eq!(file.read(&dir).unwrap(), good);
+        // As long as it was, and another.
+        std::fs::write(dir.join(file.name), b"b network").unwrap();
+        assert!(file.there(&dir) && file.read(&dir).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

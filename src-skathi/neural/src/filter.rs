@@ -93,8 +93,11 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn path(&self, model: Model) -> PathBuf {
-        self.models.join(model.file().name)
+    /// The network's file, checked: a filter can be put in from an mpv.conf too, with nobody having asked
+    /// whether the pack is whole, and what is compiled from the file is kept under its published sum.
+    pub fn read(&self, model: Model) -> Result<Vec<u8>, String> {
+        let file = pack::networks().find(|f| f.name == model.file().name).ok_or("no such network")?;
+        file.read(&self.models)
     }
 
     /// Whether the networks are there.

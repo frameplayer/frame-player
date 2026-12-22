@@ -986,8 +986,10 @@ describe('AnimeJaNai', () => {
     const first = deleteNeural();
     await settle();
     expect(neural.removing).toBe(true);
+    const install = vi.spyOn(net, 'install');
     await installNeural();
-    expect([neural.progress, neural.error]).toEqual([null, null]);
+    expect(install).not.toHaveBeenCalled();
+    install.mockRestore();
     net.info = { ...net.info, installed: false };
     end('access denied');
     await first;
