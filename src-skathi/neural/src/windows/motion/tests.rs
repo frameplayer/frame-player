@@ -155,13 +155,15 @@ fn a_filter_that_comes_and_goes_leaves_nothing_on_the_card() {
         let mut given = Vec::new();
         for id in 1..=8 {
             assert!(engine.submit(id, LOOK, 24.0, 1.0 / 24.0, || Some(frame(id as usize))));
-            while id > 2 {
-                match engine.next(id - 2) {
-                    Next::Wait => std::thread::sleep(std::time::Duration::from_millis(1)),
-                    Next::Over => break,
-                    Next::One(o) => {
-                        unsafe { d.context.CopySubresourceRegion(&theirs, 0, 0, 0, 0, &o.frame.0.theirs, 0, None) };
-                        given.push(d.give(o.frame));
+            if id > 2 {
+                loop {
+                    match engine.next(id - 2) {
+                        Next::Wait => std::thread::sleep(std::time::Duration::from_millis(1)),
+                        Next::Over => break,
+                        Next::One(o) => {
+                            unsafe { d.context.CopySubresourceRegion(&theirs, 0, 0, 0, 0, &o.frame.0.theirs, 0, None) };
+                            given.push(d.give(o.frame));
+                        }
                     }
                 }
             }
