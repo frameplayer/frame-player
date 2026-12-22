@@ -28,3 +28,7 @@ Measured on an M3 Max (macOS 26.5), milliseconds a frame through the whole path:
 | 1920×1080 | Balanced | 86 | 46 |
 | 1280×720 | Performance | 21 | |
 | 720×480 | SD | 51 | 21.9 |
+
+On Windows the whole path stays on the card, and an RTX 5080 has room for the better network: in the player 1920×1080 with
+Balanced takes 15.3 ms, 1280×720 with Balanced 7 to 9, 640×480 with the SD one 9.5. DirectML is the system's; where that is
+older than feature level 2.1 (Windows 10) the pack brings Microsoft's own `DirectML.dll` with it, checked like the networks.
