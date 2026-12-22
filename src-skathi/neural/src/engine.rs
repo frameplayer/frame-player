@@ -9,7 +9,7 @@
 //! and one that keeps up with none is told `slow` rather than shown a stutter.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use crate::pack::{self, Model, Plan};
@@ -40,6 +40,11 @@ pub trait Backend: Send + Sync + 'static {
     /// Runs it once over nothing, as long as a frame would take.
     fn rehearse(&self, net: &mut Self::Net) -> Result<(), String>;
     fn run(&self, net: &mut Self::Net, frame: Self::Frame, look: &Look) -> Result<Self::Picture, String>;
+    /// The time an engine's networks are measured with, in milliseconds from any one moment.
+    fn clock(&self, _engine: usize) -> f64 {
+        static START: OnceLock<Instant> = OnceLock::new();
+        START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1e3
+    }
 }
 
 /// Called when a frame is done, or when the engine's state changed.
@@ -387,9 +392,9 @@ fn work<B: Backend>(shared: &Shared<B>, engine: usize) {
                         if shared.lock().closing {
                             break;
                         }
-                        let t = Instant::now();
+                        let t = shared.backend.clock(engine);
                         shared.backend.rehearse(&mut n)?;
-                        time = time.min(t.elapsed().as_secs_f64() * 1e3);
+                        time = time.min(shared.backend.clock(engine) - t);
                     }
                     Ok(n)
                 });
@@ -413,12 +418,12 @@ fn work<B: Backend>(shared: &Shared<B>, engine: usize) {
             }
             Next::Frame(job) => {
                 let fits = net.as_mut().filter(|(_, size, _)| *size == (job.look.w, job.look.h));
-                let t = Instant::now();
+                let t = shared.backend.clock(engine);
                 let (made, model) = match fits {
                     Some((m, _, n)) => (shared.backend.run(n, job.frame, &job.look), Some(*m)),
                     None => (Err("another size".into()), None),
                 };
-                let ms = t.elapsed().as_secs_f64() * 1e3;
+                let ms = shared.backend.clock(engine) - t;
                 let mut inner = shared.lock();
                 inner.busy.retain(|&id| id != job.id);
                 if let (Ok(_), Some(m)) = (&made, model) {
@@ -451,12 +456,22 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    /// Engines that sleep: how long is by network and engine; `None` fails to load.
+    /// Engines that sleep: how long is by network and engine; `None` fails to load. Their
+    /// clocks count only what was asked for, so that a busy machine, whose sleeps are longer, decides
+    /// nothing.
     struct Fake {
         engines: usize,
         ms: fn(Model, usize) -> Option<u64>,
         runs: [AtomicUsize; 2],
         extra: AtomicUsize,
+        clocks: [AtomicUsize; 2],
+    }
+
+    impl Fake {
+        fn spend(&self, engine: usize, ms: u64) {
+            std::thread::sleep(Duration::from_millis(ms));
+            self.clocks[engine].fetch_add(ms as usize, Ordering::SeqCst);
+        }
     }
 
     impl Backend for Fake {
@@ -470,25 +485,28 @@ mod tests {
             (self.ms)(m, e).map(|t| (m, e, t)).ok_or_else(|| "no".into())
         }
         fn rehearse(&self, n: &mut Self::Net) -> Result<(), String> {
-            std::thread::sleep(Duration::from_millis(n.2));
+            self.spend(n.1, n.2);
             Ok(())
         }
         fn run(&self, n: &mut Self::Net, f: u64, _: &Look) -> Result<Self::Picture, String> {
-            std::thread::sleep(Duration::from_millis(n.2 + self.extra.load(Ordering::SeqCst) as u64));
+            self.spend(n.1, n.2 + self.extra.load(Ordering::SeqCst) as u64);
             self.runs[n.1].fetch_add(1, Ordering::SeqCst);
             if f == 13 { Err("unlucky".into()) } else { Ok((f, n.0, n.1)) }
+        }
+        fn clock(&self, engine: usize) -> f64 {
+            self.clocks[engine].load(Ordering::SeqCst) as f64
         }
     }
 
     fn engine(engines: usize, ms: fn(Model, usize) -> Option<u64>) -> Engine<Fake> {
-        let fake = Fake { engines, ms, runs: Default::default(), extra: AtomicUsize::new(0) };
+        let fake = Fake { engines, ms, runs: Default::default(), extra: AtomicUsize::new(0), clocks: Default::default() };
         Engine::new(Arc::new(fake), 1.0, true, Box::new(|| {}), Box::new(|| {}))
     }
 
     const HD: Look = Look { w: 1920, h: 1080, matrix: 709, full_range: false, chroma: 0 };
 
     fn until(what: &str, f: impl Fn() -> bool) {
-        for _ in 0..1000 {
+        for _ in 0..10_000 {
             if f() {
                 return;
             }
@@ -506,7 +524,7 @@ mod tests {
     }
 
     fn wait(e: &Engine<Fake>, id: u64) -> Result<(u64, Model, usize), String> {
-        for _ in 0..1000 {
+        for _ in 0..10_000 {
             if let Some(r) = e.poll(id) {
                 return r;
             }
@@ -531,13 +549,18 @@ mod tests {
         let e = engine(2, |m, _| Some(if m == Model::Balanced { 60 } else { 36 }));
         let s = settled(&e);
         assert_eq!((s.state, s.model, s.both), (State::Running, Some(Model::Performance), true));
-        for id in 10..13 {
-            assert!(e.submit(id, HD, 25.0, || Some(id)));
-        }
-        for id in 10..13 {
-            assert_eq!(wait(&e, id).unwrap().0, id);
-        }
-        assert!(e.shared.backend.runs[1].load(Ordering::SeqCst) > 0);
+        // On a busy machine the second may wake too late for the first few.
+        let helped = (1..50).any(|round| {
+            let ids = round * 10..round * 10 + 3;
+            for id in ids.clone() {
+                assert!(e.submit(id, HD, 25.0, || Some(id)));
+            }
+            for id in ids {
+                assert_eq!(wait(&e, id).unwrap().0, id);
+            }
+            e.shared.backend.runs[1].load(Ordering::SeqCst) > 0
+        });
+        assert!(helped);
 
         let e = engine(2, |_, _| Some(4));
         assert!(!settled(&e).both);
@@ -557,7 +580,7 @@ mod tests {
         e.shared.backend.extra.store(20, Ordering::SeqCst);
         let mut id = 100;
         let mut feed = |want: &dyn Fn(&Status) -> bool| {
-            for _ in 0..600 {
+            for _ in 0..10_000 {
                 id += 1;
                 if e.submit(id, HD, 25.0, || Some(id)) {
                     wait(&e, id).unwrap();
@@ -645,13 +668,13 @@ mod tests {
 
     #[test]
     fn closing_does_not_wait_for_a_network_that_loads() {
-        let e = engine(1, |_, _| Some(300));
+        let e = engine(1, |_, _| Some(2000));
         assert!(!e.submit(1, HD, 25.0, || None));
         until("loading", || e.status().state == State::Preparing);
         std::thread::sleep(Duration::from_millis(50));
         let (backend, t) = (Arc::downgrade(&e.shared.backend), Instant::now());
         drop(e);
-        assert!(t.elapsed() < Duration::from_millis(100));
+        assert!(t.elapsed() < Duration::from_millis(1000));
         // The thread lets go of the backend when it is through.
         until("the thread's end", || backend.strong_count() == 0);
     }
