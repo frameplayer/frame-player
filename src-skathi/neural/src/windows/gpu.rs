@@ -92,45 +92,26 @@ pub struct Gpu {
     pub their_value: AtomicU64,
     ours: ID3D12Fence,
     our_value: AtomicU64,
-    pub before: ID3D12PipelineState,
-    pub after: ID3D12PipelineState,
-    pub root: ID3D12RootSignature,
     pub dml: Dml,
 }
 // Direct3D 12's objects and DirectML's device are free-threaded.
 unsafe impl Send for Gpu {}
 unsafe impl Sync for Gpu {}
 
-/// The root constants of the passes, `Args` in convert.hlsl.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Args {
-    pub size: [i32; 2],
-    pub net: [i32; 2],
-    pub left: i32,
-    pub top: i32,
-    pub scale: f32,
-    pub y0: f32,
-    pub ys: f32,
-    pub c0: f32,
-    pub cs: f32,
-    pub kr: f32,
-    pub kb: f32,
-}
-pub const ARGS: u32 = (size_of::<Args>() / 4) as u32;
-
 unsafe fn blob(b: &ID3DBlob) -> &[u8] {
     std::slice::from_raw_parts(b.GetBufferPointer().cast(), b.GetBufferSize())
 }
 
-unsafe fn root(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> {
-    let range = |kind, first| D3D12_DESCRIPTOR_RANGE { RangeType: kind, NumDescriptors: 3, BaseShaderRegister: 0, RegisterSpace: 0, OffsetInDescriptorsFromTableStart: first };
-    let ranges = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 3)];
+/// What a shader is given: so many numbers at b0, then a table of `read` views from t0 on and `write` from u0 on. At s0
+/// is a sampler that reads between pixels, and past the edge the edge.
+pub fn root(device: &ID3D12Device, numbers: u32, read: u32, write: u32) -> Result<ID3D12RootSignature, String> {
+    let range = |kind, n, first| D3D12_DESCRIPTOR_RANGE { RangeType: kind, NumDescriptors: n, BaseShaderRegister: 0, RegisterSpace: 0, OffsetInDescriptorsFromTableStart: first };
+    let ranges = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, read, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, write, read)];
     let parameters = [
         D3D12_ROOT_PARAMETER {
             ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
             ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
-            Anonymous: D3D12_ROOT_PARAMETER_0 { Constants: D3D12_ROOT_CONSTANTS { ShaderRegister: 0, RegisterSpace: 0, Num32BitValues: ARGS } },
+            Anonymous: D3D12_ROOT_PARAMETER_0 { Constants: D3D12_ROOT_CONSTANTS { ShaderRegister: 0, RegisterSpace: 0, Num32BitValues: numbers } },
         },
         D3D12_ROOT_PARAMETER {
             ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
@@ -138,28 +119,33 @@ unsafe fn root(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> {
             Anonymous: D3D12_ROOT_PARAMETER_0 { DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges: 2, pDescriptorRanges: ranges.as_ptr() } },
         },
     ];
-    let d = D3D12_ROOT_SIGNATURE_DESC { NumParameters: 2, pParameters: parameters.as_ptr(), ..Default::default() };
+    let edge = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    let sampler = D3D12_STATIC_SAMPLER_DESC { Filter: D3D12_FILTER_MIN_MAG_MIP_LINEAR, AddressU: edge, AddressV: edge, AddressW: edge, MaxLOD: f32::MAX, ..Default::default() };
+    let d = D3D12_ROOT_SIGNATURE_DESC { NumParameters: 2, pParameters: parameters.as_ptr(), NumStaticSamplers: 1, pStaticSamplers: &sampler, ..Default::default() };
     let mut b = None;
-    let made = D3D12SerializeRootSignature(&d, D3D_ROOT_SIGNATURE_VERSION_1, &mut b, None);
-    device.CreateRootSignature(0, blob(&got(made, b, "root signature")?)).map_err(said)
+    unsafe {
+        let made = D3D12SerializeRootSignature(&d, D3D_ROOT_SIGNATURE_VERSION_1, &mut b, None);
+        device.CreateRootSignature(0, blob(&got(made, b, "root signature")?)).map_err(said)
+    }
 }
 
-unsafe fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature, entry: PCSTR) -> Result<ID3D12PipelineState, String> {
-    let source = include_str!("convert.hlsl");
+pub fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature, source: &str, entry: PCSTR) -> Result<ID3D12PipelineState, String> {
     let (mut b, mut errors) = (None, None);
-    let made = D3DCompile(source.as_ptr().cast(), source.len(), None, None, None, entry, s!("cs_5_0"), D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &mut b, Some(&mut errors));
-    if let (Err(_), Some(e)) = (&made, &errors) {
-        return Err(String::from_utf8_lossy(blob(e)).into_owned());
+    unsafe {
+        let made = D3DCompile(source.as_ptr().cast(), source.len(), None, None, None, entry, s!("cs_5_0"), D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &mut b, Some(&mut errors));
+        if let (Err(_), Some(e)) = (&made, &errors) {
+            return Err(String::from_utf8_lossy(blob(e)).into_owned());
+        }
+        let code = got(made, b, "shader")?;
+        let mut d = D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.GetBufferPointer(), BytecodeLength: code.GetBufferSize() },
+            pRootSignature: ManuallyDrop::new(Some(root.clone())),
+            ..Default::default()
+        };
+        let p = device.CreateComputePipelineState(&d);
+        ManuallyDrop::drop(&mut d.pRootSignature);
+        p.map_err(said)
     }
-    let code = got(made, b, "shader")?;
-    let mut d = D3D12_COMPUTE_PIPELINE_STATE_DESC {
-        CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.GetBufferPointer(), BytecodeLength: code.GetBufferSize() },
-        pRootSignature: ManuallyDrop::new(Some(root.clone())),
-        ..Default::default()
-    };
-    let p = device.CreateComputePipelineState(&d);
-    ManuallyDrop::drop(&mut d.pRootSignature);
-    p.map_err(said)
 }
 
 impl Gpu {
@@ -170,15 +156,11 @@ impl Gpu {
         unsafe {
             // A compute queue: what the player draws with goes on beside it.
             let queue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_COMPUTE, ..Default::default() }).map_err(said)?;
-            let root = root(&device)?;
             Ok(Gpu {
                 theirs: device.CreateFence(0, D3D12_FENCE_FLAG_SHARED).map_err(said)?,
                 their_value: AtomicU64::new(0),
                 ours: device.CreateFence(0, D3D12_FENCE_FLAG_NONE).map_err(said)?,
                 our_value: AtomicU64::new(0),
-                before: pipeline(&device, &root, s!("before"))?,
-                after: pipeline(&device, &root, s!("after"))?,
-                root,
                 queue,
                 dml,
                 device,

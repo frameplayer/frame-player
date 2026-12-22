@@ -143,6 +143,11 @@ pub fn configure(config: Option<Config>) {
     player().config = config;
 }
 
+/// Where the networks are, if they are.
+pub fn config() -> Option<Config> {
+    player().config.clone()
+}
+
 pub fn set_speed(speed: f64) {
     let engine = {
         let mut p = player();

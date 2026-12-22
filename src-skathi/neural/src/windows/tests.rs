@@ -309,14 +309,9 @@ fn the_ranges_are_the_standards() {
     assert_eq!((a.y0, a.c0, a.scale, a.left, a.top), (0.0, 128.0, 255.0, 1, 1));
 }
 
-fn from_half(h: u16) -> f32 {
-    let (sign, e, m) = (if h >> 15 == 1 { -1.0 } else { 1.0 }, i32::from(h >> 10 & 31), f32::from(h & 1023));
-    sign * if e == 0 { m * 2f32.powi(-24) } else { (1.0 + m / 1024.0) * 2f32.powi(e - 15) }
-}
-
 /// What the card makes of a network for some numbers.
 fn through(gpu: &Gpu, net: &onnx::Net, w: usize, h: usize, input: &[f32]) -> Vec<f32> {
-    let graph = Graph::new(gpu, net, w, h).unwrap();
+    let graph = Graph::new(gpu, net, w, h, None).unwrap();
     let (sent, to) = gpu.upload(input.len() as u64 * 2).unwrap();
     let out = unsafe { graph.output.GetDesc() }.Width;
     let back = gpu.buffer(out, D3D12_HEAP_TYPE_READBACK).unwrap();
@@ -336,7 +331,7 @@ fn through(gpu: &Gpu, net: &onnx::Net, w: usize, h: usize, input: &[f32]) -> Vec
         gpu.run(&[&before, &graph.list, &after]).unwrap();
         let mut p = std::ptr::null_mut();
         back.Map(0, None, Some(&mut p)).unwrap();
-        let made = std::slice::from_raw_parts(p.cast::<u16>(), out as usize / 2).iter().map(|&v| from_half(v)).collect();
+        let made = std::slice::from_raw_parts(p.cast::<u16>(), out as usize / 2).iter().map(|&v| motion::from_half(v)).collect();
         back.Unmap(0, None);
         made
     }
@@ -389,7 +384,7 @@ fn a_halving_and_a_doubling_are_pytorchs() {
             }
         }
     }
-    let card = d.card().unwrap();
+    let (card, _) = d.card().unwrap();
     let got = through(&card.gpu, &onnx::Net { channels: 3, ops, output: 4, multiple: 2 }, w, h, &x);
     let off = got.iter().zip(&want).map(|(g, w)| (g - w).abs()).fold(0.0, f32::max);
     assert!(got.len() == want.len() && off < 0.01, "{off} away");

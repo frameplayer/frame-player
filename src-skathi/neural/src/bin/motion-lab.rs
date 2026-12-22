@@ -4,13 +4,12 @@
 //! an own one repeated where nothing is drawn. `motion-lab WxH IN --motion OUT` writes the motion and the mask halfway
 //! between the first two, five planes of floats of the small copy, for a comparison with the network's own code.
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn main() {
     use frameplayer_neural::engine::Look;
     use frameplayer_neural::filter::Source;
-    use frameplayer_neural::macos::motion::Metal;
     use frameplayer_neural::motion::engine::{Engine, Mover, Next, Out, Shown, State};
-    use frameplayer_neural::motion::filter::Surfaces;
+    use frameplayer_neural::motion::filter::{Surfaces, System};
     use frameplayer_neural::motion::plan;
     use std::io::{Read, Write};
     use std::time::{Duration, Instant};
@@ -22,8 +21,8 @@ fn main() {
         std::process::exit(2);
     };
     let look = Look { w, h, matrix: 709, full_range: false, chroma: 0 };
-    // SAFETY: macOS has no device to give.
-    let mover = unsafe { Metal::open(std::ptr::null_mut()) }.expect("Metal");
+    // SAFETY: with no device of a player's.
+    let mover = unsafe { System::open(std::ptr::null_mut()) }.expect("a graphics card");
     let theirs = mover.clone();
     let mut from = std::fs::File::open(&a[2]).expect("IN");
     let mut read = || {
@@ -76,7 +75,7 @@ fn main() {
                 if let Some(to) = &mut to {
                     while shown < when {
                         let c: &std::sync::Arc<_> = current.as_ref().unwrap_or(&f);
-                        to.write_all(&frameplayer_neural::macos::Buffer::yuv420p10(c, w, h)).expect("written");
+                        to.write_all(&c.yuv420p10(w, h)).expect("written");
                         shown += 1;
                     }
                     current = Some(f);
@@ -103,5 +102,5 @@ fn main() {
     println!("{:.2} ms a frame over {id}: {:?}", t.elapsed().as_secs_f64() * 1e3 / id as f64, engine.status());
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn main() {}

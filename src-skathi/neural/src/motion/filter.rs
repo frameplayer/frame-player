@@ -44,6 +44,8 @@ pub trait Surfaces: Mover {
 /// This system's.
 #[cfg(target_os = "macos")]
 pub type System = crate::macos::motion::Metal;
+#[cfg(windows)]
+pub type System = crate::windows::motion::Direct;
 
 struct Player {
     shown: Shown,

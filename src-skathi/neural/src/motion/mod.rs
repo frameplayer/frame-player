@@ -6,8 +6,7 @@
 //! drawn when, `engine` the frames' way through both.
 
 pub mod engine;
-// Windows: until its `Mover` is written.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub mod filter;
 pub mod net;
 pub mod plan;

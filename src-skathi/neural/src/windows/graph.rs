@@ -2,6 +2,7 @@
 
 use std::mem::ManuallyDrop;
 use std::ptr::null;
+use std::sync::Mutex;
 
 use windows::core::{Interface, PCSTR};
 use windows::Win32::AI::MachineLearning::DirectML::*;
@@ -167,9 +168,15 @@ fn sizes(net: &Net, w: usize, h: usize) -> Result<Vec<Sizes>, String> {
         .collect()
 }
 
-unsafe fn operator(dml: &IDMLDevice, net: &Net, node: &Node, sizes: &[Sizes]) -> Result<IDMLOperator, String> {
+/// How a picture lies whose channels are together, each pixel taking `lanes` numbers.
+fn together(size: &Sizes, lanes: u32) -> Sizes {
+    [0, 1, size[3] * lanes, lanes]
+}
+
+unsafe fn operator(dml: &IDMLDevice, net: &Net, node: &Node, sizes: &[Sizes], lanes: Option<u32>) -> Result<IDMLOperator, String> {
     let op = &net.ops[node.op];
-    let out = tensor(sizes[node.op + 1], None, false);
+    let size = sizes[node.op + 1];
+    let out = tensor(size, lanes.filter(|_| node.op + 1 == net.output).map(|n| together(&size, n)), false);
     let ins: Vec<Tensor> = reads(op).iter().map(|&x| tensor(sizes[x], None, false)).collect();
     let (x, o) = (ins[0].at(), out.at());
     let make = |kind: DML_OPERATOR_TYPE, desc: *const std::ffi::c_void| {
@@ -267,9 +274,9 @@ unsafe fn operator(dml: &IDMLDevice, net: &Net, node: &Node, sizes: &[Sizes]) ->
     }
 }
 
-unsafe fn compile(dml: &IDMLDevice1, net: &Net, s: &Shape, sizes: &[Sizes]) -> Result<IDMLCompiledOperator, String> {
+unsafe fn compile(dml: &IDMLDevice1, net: &Net, s: &Shape, sizes: &[Sizes], lanes: Option<u32>) -> Result<IDMLCompiledOperator, String> {
     let device: IDMLDevice = dml.cast().map_err(said)?;
-    let made = s.nodes.iter().map(|n| operator(&device, net, n, sizes)).collect::<Result<Vec<_>, _>>()?;
+    let made = s.nodes.iter().map(|n| operator(&device, net, n, sizes, lanes)).collect::<Result<Vec<_>, _>>()?;
     let (mut bound, mut between) = (Vec::new(), Vec::new());
     for (to, node) in s.nodes.iter().enumerate() {
         for (i, from) in node.reads.iter().enumerate() {
@@ -327,7 +334,7 @@ impl Drop for Binding {
 }
 
 pub struct Graph {
-    /// Planar RGB as half floats, of the size asked for and of twice that.
+    /// Half floats: the picture in planes, and the answer in planes or lanes.
     pub input: ID3D12Resource,
     pub output: ID3D12Resource,
     pub list: List,
@@ -335,16 +342,27 @@ pub struct Graph {
     _held: (Vec<ID3D12Resource>, ID3D12DescriptorHeap, IDMLCompiledOperator, IDMLBindingTable),
 }
 
+/// Two networks made at the same moment, the upscaler's and the motion's, ended the process now and then when DirectML
+/// was measured under another runtime; one made beside another that runs never did.
+static MAKING: Mutex<()> = Mutex::new(());
+
 impl Graph {
-    pub fn new(gpu: &Gpu, net: &Net, w: usize, h: usize) -> Result<Graph, String> {
+    /// `lanes`: the answer's channels lie together, so many numbers to a pixel; without it, in planes.
+    pub fn new(gpu: &Gpu, net: &Net, w: usize, h: usize, lanes: Option<u32>) -> Result<Graph, String> {
+        let _alone = MAKING.lock().unwrap_or_else(|e| e.into_inner());
         if !w.is_multiple_of(net.multiple) || !h.is_multiple_of(net.multiple) {
             return Err("an odd size".into());
         }
         let (s, sizes) = (shape(net)?, sizes(net, w, h)?);
         let dml = &gpu.dml.device;
-        let bytes = |v: usize| sizes[v].iter().map(|&n| u64::from(n)).product::<u64>() * 2;
+        let bytes = |v: usize| {
+            let [_, channels, h, w] = sizes[v].map(u64::from);
+            lanes.filter(|_| v == net.output).map_or(channels, u64::from) * h * w * 2
+        };
+        // As DirectML counts it, to the last number that is used.
+        let answer = tensor(sizes[net.output], lanes.map(|n| together(&sizes[net.output], n)), false)._buffer.TotalTensorSizeInBytes;
         unsafe {
-            let compiled = compile(dml, net, &s, &sizes)?;
+            let compiled = compile(dml, net, &s, &sizes, lanes)?;
             let first: IDMLOperatorInitializer = dml.CreateOperatorInitializer(Some(&[Some(compiled.clone())])).map_err(said)?;
             let (once, each) = (first.GetBindingProperties(), compiled.GetBindingProperties());
             let recorder: IDMLCommandRecorder = dml.CreateCommandRecorder().map_err(said)?;
@@ -407,7 +425,7 @@ impl Graph {
             let mut ins = vec![picture.desc()];
             ins.extend(s.weights.iter().map(|_| DML_BINDING_DESC { Type: DML_BINDING_TYPE_NONE, Desc: null() }));
             t.BindInputs(Some(&ins));
-            t.BindOutputs(Some(&[Binding::new(&output, 0, bytes(net.output).next_multiple_of(4)).desc()]));
+            t.BindOutputs(Some(&[Binding::new(&output, 0, answer).desc()]));
             let scratch = memory(each.TemporaryResourceSize)?;
             if let Some(r) = &scratch {
                 t.BindTemporaryResource(Some(&Binding::new(r, 0, each.TemporaryResourceSize).desc()));

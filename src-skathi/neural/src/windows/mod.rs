@@ -4,13 +4,15 @@
 
 mod gpu;
 mod graph;
+pub mod motion;
 
 use std::ffi::{c_int, c_void};
 use std::mem::ManuallyDrop;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use windows::core::Interface;
+use windows::core::{s, Interface};
 use windows::Win32::Foundation::{CloseHandle, HMODULE};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::*;
@@ -22,7 +24,7 @@ use crate::engine::{Backend, Look};
 use crate::filter::{Config, Source, Surfaces};
 use crate::onnx;
 use crate::pack::{self, Model};
-use gpu::{got, said, transition, written, Args, Dml, Gpu, List, ARGS};
+use gpu::{got, said, transition, written, Dml, Gpu, List};
 use graph::Graph;
 
 /// What this Windows has for running a network.
@@ -61,10 +63,11 @@ fn even(n: usize) -> usize {
     n.next_multiple_of(2)
 }
 
-/// A texture that both Direct3Ds have open.
+/// A texture that both Direct3Ds have open, Direct3D 12 from when it first needs it.
 struct Shared {
     theirs: ID3D11Texture2D,
-    ours: ID3D12Resource,
+    ours: OnceLock<ID3D12Resource>,
+    format: DXGI_FORMAT,
     w: usize,
     h: usize,
 }
@@ -72,7 +75,7 @@ struct Shared {
 unsafe impl Send for Shared {}
 
 impl Shared {
-    fn new(device: &ID3D11Device, gpu: &Gpu, w: usize, h: usize, format: DXGI_FORMAT, written: bool) -> Result<Shared, String> {
+    fn new(device: &ID3D11Device, w: usize, h: usize, format: DXGI_FORMAT, written: bool) -> Result<Shared, String> {
         let bind = D3D11_BIND_SHADER_RESOURCE.0 | if written { D3D11_BIND_UNORDERED_ACCESS.0 } else { 0 };
         let d = D3D11_TEXTURE2D_DESC {
             Width: w as u32,
@@ -89,63 +92,92 @@ impl Shared {
         unsafe {
             let mut t = None;
             let made = device.CreateTexture2D(&d, None, Some(&mut t));
-            let theirs = got(made, t, "a texture")?;
-            let handle = theirs.cast::<IDXGIResource1>().and_then(|r| r.CreateSharedHandle(None, (DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE).0, None)).map_err(said)?;
+            Ok(Shared { theirs: got(made, t, "a texture")?, ours: OnceLock::new(), format, w, h })
+        }
+    }
+
+    fn ours(&self, gpu: &Gpu) -> Result<&ID3D12Resource, String> {
+        if let Some(r) = self.ours.get() {
+            return Ok(r);
+        }
+        unsafe {
+            let handle = self.theirs.cast::<IDXGIResource1>().and_then(|r| r.CreateSharedHandle(None, (DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE).0, None)).map_err(said)?;
             let mut r = None;
             let opened = gpu.device.OpenSharedHandle(handle, &mut r);
             let _ = CloseHandle(handle);
-            Ok(Shared { theirs, ours: got(opened, r, "a shared texture")?, w, h })
+            let r = got(opened, r, "a shared texture")?;
+            Ok(self.ours.get_or_init(|| r))
         }
     }
 }
 
-/// The pictures mpv is done with, for the next ones. mpv keeps some past the filter's end, and those are let
-/// go of with the last of them.
-#[derive(Default)]
-struct Pool(Mutex<Vec<Shared>>);
+/// Things that are done with, for the next ones: the pictures mpv let go of, above all. mpv keeps some past the
+/// filter's end, and those are let go of with the last of them.
+struct Pool<T>(Mutex<Vec<T>>);
+
+impl<T> Default for Pool<T> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
 
 /// More than mpv and the engine hold at once.
 const KEPT: usize = 8;
 
-impl Pool {
-    fn free(&self) -> MutexGuard<'_, Vec<Shared>> {
+impl<T> Pool<T> {
+    fn free(&self) -> MutexGuard<'_, Vec<T>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn take(&self, w: usize, h: usize) -> Option<Shared> {
-        let mut free = self.free();
-        free.retain(|t| (t.w, t.h) == (w, h));
-        free.pop()
+    /// One that is done with, or a new one. Those that no longer fit are let go of.
+    fn lend(self: &Arc<Self>, fits: impl Fn(&T) -> bool, make: impl FnOnce() -> Result<T, String>) -> Result<Lent<T>, String> {
+        let had = {
+            let mut free = self.free();
+            free.retain(fits);
+            free.pop()
+        };
+        let thing = had.map_or_else(make, Ok)?;
+        Ok(Lent { thing: ManuallyDrop::new(thing), pool: self.clone() })
     }
 }
 
-/// A finished picture, P010, which goes back to the pool when it is dropped.
-pub struct Buffer {
-    texture: ManuallyDrop<Shared>,
-    pool: Arc<Pool>,
+/// Goes back to its pool when it is dropped.
+struct Lent<T> {
+    thing: ManuallyDrop<T>,
+    pool: Arc<Pool<T>>,
 }
 
-impl Drop for Buffer {
+impl<T> std::ops::Deref for Lent<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.thing
+    }
+}
+
+impl<T> Drop for Lent<T> {
     fn drop(&mut self) {
         // SAFETY: taken once, here.
-        let texture = unsafe { ManuallyDrop::take(&mut self.texture) };
+        let thing = unsafe { ManuallyDrop::take(&mut self.thing) };
         let mut free = self.pool.free();
         if free.len() < KEPT {
-            free.push(texture);
+            free.push(thing);
         }
     }
 }
 
+/// A finished picture, P010 or NV12.
+pub struct Buffer(Lent<Shared>);
+
 impl Buffer {
     /// The picture in memory, its 10 bits at the bottom of 16 and the colours apart, for `neural-lab`.
     pub fn yuv420p10(&self, w: usize, h: usize) -> Vec<u8> {
-        let (has_w, has_h) = (self.texture.w, self.texture.h);
+        let (has_w, has_h) = (self.0.w, self.0.h);
         assert!(w <= has_w && h <= has_h, "{w}x{h} of a picture of {has_w}x{has_h}");
         self.read(w, h).unwrap_or_default().iter().flat_map(|v| v.to_le_bytes()).collect()
     }
 
     fn read(&self, w: usize, h: usize) -> Result<Vec<u16>, String> {
-        let from = &self.texture.theirs;
+        let from = &self.0.theirs;
         unsafe {
             let mut d = D3D11_TEXTURE2D_DESC::default();
             from.GetDesc(&mut d);
@@ -158,10 +190,19 @@ impl Buffer {
             context.CopyResource(&t, from);
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
             context.Map(&t, 0, D3D11_MAP_READ, 0, Some(&mut m)).map_err(said)?;
-            let row = |y: usize| std::slice::from_raw_parts(m.pData.cast::<u8>().add(y * m.RowPitch as usize).cast::<u16>(), w);
-            let mut out: Vec<u16> = (0..h).flat_map(|y| row(y).iter().map(|v| v >> 6)).collect();
+            let line = |y: usize| m.pData.cast::<u8>().add(y * m.RowPitch as usize);
+            let row = |y: usize| -> Vec<u16> {
+                if d.Format == DXGI_FORMAT_NV12 {
+                    std::slice::from_raw_parts(line(y), w).iter().map(|&v| u16::from(v) << 2).collect()
+                } else {
+                    std::slice::from_raw_parts(line(y).cast::<u16>(), w).iter().map(|v| v >> 6).collect()
+                }
+            };
+            // The colours lie behind all of the texture's lines, not the picture's.
+            let colours: Vec<Vec<u16>> = (0..h / 2).map(|y| row(self.0.h + y)).collect();
+            let mut out: Vec<u16> = (0..h).flat_map(row).collect();
             for first in 0..2 {
-                out.extend((h..h + h / 2).flat_map(|y| row(y).iter().skip(first).step_by(2).map(|v| v >> 6)));
+                out.extend(colours.iter().flat_map(|r| r.iter().skip(first).step_by(2)));
             }
             context.Unmap(&t, 0);
             Ok(out)
@@ -198,13 +239,16 @@ pub struct Direct {
     device: ID3D11Device,
     context: ID3D11DeviceContext4,
     /// Made by the engine's thread with the first network: it takes a moment, and `open` is called by mpv.
-    card: OnceLock<Result<Arc<Card>, String>>,
-    pool: Arc<Pool>,
+    card: OnceLock<Made<Passes>>,
+    pool: Arc<Pool<Shared>>,
     uploads: Mutex<Vec<Upload>>,
 }
 // The context is the one thing here that is not free-threaded; `open` has it protected.
 unsafe impl Send for Direct {}
 unsafe impl Sync for Direct {}
+
+/// The card and an engine's passes on it, or why there are none.
+type Made<P> = Result<(Arc<Card>, Arc<P>), String>;
 
 struct Card {
     gpu: Gpu,
@@ -216,18 +260,110 @@ struct Card {
 unsafe impl Send for Card {}
 unsafe impl Sync for Card {}
 
+/// The passes round an upscaler's network.
+struct Passes {
+    root: ID3D12RootSignature,
+    before: ID3D12PipelineState,
+    after: ID3D12PipelineState,
+}
+
+impl Passes {
+    fn new(device: &ID3D12Device) -> Result<Passes, String> {
+        let (root, source) = (gpu::root(device, ARGS, 3, 3)?, include_str!("convert.hlsl"));
+        Ok(Passes { before: gpu::pipeline(device, &root, source, s!("before"))?, after: gpu::pipeline(device, &root, source, s!("after"))?, root })
+    }
+}
+
+/// The root constants of the passes, `Args` in convert.hlsl.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Args {
+    size: [i32; 2],
+    net: [i32; 2],
+    left: i32,
+    top: i32,
+    scale: f32,
+    y0: f32,
+    ys: f32,
+    c0: f32,
+    cs: f32,
+    kr: f32,
+    kb: f32,
+}
+const ARGS: u32 = (size_of::<Args>() / 4) as u32;
+
+/// The DirectML downloaded with the networks. Only where it is part of the pack, and only as Microsoft published it:
+/// it is code.
+fn library(config: &Config) -> Option<PathBuf> {
+    (support() == Support::Library && pack::DIRECTML.read(&config.models).is_ok()).then(|| pack::DIRECTML.path(&config.models))
+}
+
+/// The player's Direct3D 11, or one of our own where it gave none. Several threads may use its context after this.
+///
+/// # Safety
+/// `device` is null or an `ID3D11Device *`.
+unsafe fn theirs(device: *mut c_void) -> Result<(ID3D11Device, ID3D11DeviceContext4), String> {
+    let device = match ID3D11Device::from_raw_borrowed(&device) {
+        Some(d) => d.clone(),
+        None => {
+            let mut d = None;
+            let made = D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut d), None, None);
+            got(made, d, "Direct3D 11")?
+        }
+    };
+    let context = device.GetImmediateContext().map_err(said)?;
+    // mpv's threads use the context while the engine's does.
+    let _ = context.cast::<ID3D11Multithread>().map_err(said)?.SetMultithreadProtected(true);
+    let context = context.cast().map_err(said)?;
+    Ok((device, context))
+}
+
+/// A decoder's texture and its slice, and whether it has ten bits: one of `device`'s that holds the frame.
+///
+/// # Safety
+/// `s.handle` is null or an `ID3D11Texture2D *`.
+unsafe fn decoded(device: &ID3D11Device, s: &Source) -> Option<(ID3D11Texture2D, u32, bool)> {
+    let texture = ID3D11Texture2D::from_raw_borrowed(&s.handle)?;
+    let mut d = D3D11_TEXTURE2D_DESC::default();
+    texture.GetDesc(&mut d);
+    let ten = match d.Format {
+        DXGI_FORMAT_NV12 => false,
+        DXGI_FORMAT_P010 => true,
+        _ => return None,
+    };
+    let slice = u32::try_from(s.index).ok().filter(|&n| n < d.ArraySize && d.MipLevels == 1)?;
+    let large = d.Width as usize >= even(s.w as usize) && d.Height as usize >= even(s.h as usize);
+    // Another device's cannot be copied from.
+    let own = texture.GetDevice().is_ok_and(|t| t.as_raw() == device.as_raw());
+    (large && own).then(|| (texture.clone(), slice, ten))
+}
+
+/// Whether the planes are one of the four formats' in memory.
+fn in_memory(s: &Source) -> bool {
+    let used = if s.format % 2 == 0 { 3 } else { 2 };
+    (0..4).contains(&s.format) && s.planes[..used].iter().all(|p| !p.is_null())
+}
+
 impl Card {
-    fn new(device: &ID3D11Device, config: &Config) -> Result<Card, String> {
+    fn new(device: &ID3D11Device, library: Option<&Path>) -> Result<Card, String> {
         unsafe {
             let adapter: IDXGIAdapter = device.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).map_err(said)?;
-            // Only where it is part of the pack, and only as Microsoft published it: it is code.
-            let library = (support() == Support::Library && pack::DIRECTML.read(&config.models).is_ok()).then(|| pack::DIRECTML.path(&config.models));
-            let gpu = Gpu::new(&adapter, library.as_deref())?;
+            let gpu = Gpu::new(&adapter, library)?;
             let handle = gpu.shared_fence()?;
             let mut f = None;
             let opened = device.cast::<ID3D11Device5>().and_then(|d| d.OpenSharedFence(handle, &mut f));
             let _ = CloseHandle(handle);
             Ok(Card { fence: got(opened, f, "a shared fence")?, gpu, lost: AtomicBool::new(false) })
+        }
+    }
+
+    /// What the queue is given next comes behind everything the player's Direct3D 11 was told so far.
+    fn behind(&self, context: &ID3D11DeviceContext4) -> Result<(), String> {
+        let value = self.gpu.their_value.fetch_add(1, Ordering::SeqCst) + 1;
+        unsafe {
+            context.Signal(&self.fence, value).map_err(said)?;
+            context.Flush();
+            self.gpu.queue.Wait(&self.gpu.theirs, value).map_err(said)
         }
     }
 
@@ -254,6 +390,7 @@ impl Card {
 }
 
 struct Loaded {
+    passes: Arc<Passes>,
     graph: Graph,
     /// What the frames are read from: 8 bits, and 10.
     inputs: [Option<Shared>; 2],
@@ -359,20 +496,21 @@ fn place(resource: &ID3D12Resource, kind: D3D12_TEXTURE_COPY_TYPE, at: D3D12_TEX
 }
 
 impl Direct {
-    fn card(&self) -> Result<Arc<Card>, String> {
-        self.card.get_or_init(|| Card::new(&self.device, &self.config).map(Arc::new)).clone()
+    fn card(&self) -> Result<(Arc<Card>, Arc<Passes>), String> {
+        let made = || {
+            let card = Card::new(&self.device, library(&self.config).as_deref())?;
+            let passes = Passes::new(&card.gpu.device)?;
+            Ok((Arc::new(card), Arc::new(passes)))
+        };
+        self.card.get_or_init(made).clone()
     }
 
     fn uploads(&self) -> MutexGuard<'_, Vec<Upload>> {
         self.uploads.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn picture(&self, card: &Card, w: usize, h: usize) -> Result<Buffer, String> {
-        let texture = match self.pool.take(w, h) {
-            Some(t) => t,
-            None => Shared::new(&self.device, &card.gpu, w, h, DXGI_FORMAT_P010, true)?,
-        };
-        Ok(Buffer { texture: ManuallyDrop::new(texture), pool: self.pool.clone() })
+    fn picture(&self, w: usize, h: usize) -> Result<Buffer, String> {
+        self.pool.lend(|t| (t.w, t.h) == (w, h), || Shared::new(&self.device, w, h, DXGI_FORMAT_P010, true)).map(Buffer)
     }
 
     /// The frame through the passes and the network, into `to`. The card may still be at it after an error.
@@ -381,10 +519,11 @@ impl Direct {
         let (w, h) = (even(look.w), even(look.h));
         let kind = usize::from(frame.ten);
         if net.inputs[kind].is_none() {
-            net.inputs[kind] = Some(Shared::new(&self.device, gpu, w, h, [DXGI_FORMAT_NV12, DXGI_FORMAT_P010][kind], false)?);
+            net.inputs[kind] = Some(Shared::new(&self.device, w, h, [DXGI_FORMAT_NV12, DXGI_FORMAT_P010][kind], false)?);
         }
-        let Loaded { graph, inputs, heap, before, after } = net;
-        let from = inputs[kind].as_ref().ok_or("no texture")?;
+        let Loaded { passes, graph, inputs, heap, before, after } = net;
+        let input = inputs[kind].as_ref().ok_or("no texture")?;
+        let (from, to) = (input.ours(gpu)?, to.ours(gpu)?);
         let views = |plane: usize| [[DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R16_UNORM], [DXGI_FORMAT_R8G8_UNORM, DXGI_FORMAT_R16G16_UNORM]][plane];
         unsafe {
             let step = gpu.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV) as usize;
@@ -396,13 +535,13 @@ impl Direct {
                     Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
                     Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_SRV { MipLevels: 1, PlaneSlice: plane as u32, ..Default::default() } },
                 };
-                gpu.device.CreateShaderResourceView(&from.ours, Some(&read), at(plane));
+                gpu.device.CreateShaderResourceView(from, Some(&read), at(plane));
                 let write = D3D12_UNORDERED_ACCESS_VIEW_DESC {
                     Format: views(plane)[1],
                     ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
                     Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_UAV { MipSlice: 0, PlaneSlice: plane as u32 } },
                 };
-                gpu.device.CreateUnorderedAccessView(&to.ours, None, Some(&write), at(4 + plane));
+                gpu.device.CreateUnorderedAccessView(to, None, Some(&write), at(4 + plane));
             }
             let made = D3D12_SHADER_RESOURCE_VIEW_DESC {
                 Format: DXGI_FORMAT_R16_FLOAT,
@@ -421,7 +560,7 @@ impl Direct {
             let numbers = args(look, frame.ten);
             let dispatch = |l: &ID3D12GraphicsCommandList, pipeline: &ID3D12PipelineState, w: usize, h: usize| {
                 l.SetDescriptorHeaps(&[Some(heap.clone())]);
-                l.SetComputeRootSignature(&gpu.root);
+                l.SetComputeRootSignature(&passes.root);
                 l.SetPipelineState(pipeline);
                 l.SetComputeRoot32BitConstants(0, ARGS, (&raw const numbers).cast(), 0);
                 l.SetComputeRootDescriptorTable(1, heap.GetGPUDescriptorHandleForHeapStart());
@@ -431,39 +570,36 @@ impl Direct {
             before.record(|l| {
                 let mut state = common;
                 if let What::Memory(m) = &frame.what {
-                    transition(l, &[(&from.ours, common, D3D12_RESOURCE_STATE_COPY_DEST)]);
+                    transition(l, &[(from, common, D3D12_RESOURCE_STATE_COPY_DEST)]);
                     state = D3D12_RESOURCE_STATE_COPY_DEST;
                     for (plane, lies) in layout(gpu, frame.ten, look.w, look.h).0.into_iter().enumerate() {
-                        let texture = place(&from.ours, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: plane as u32 });
+                        let texture = place(from, D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: plane as u32 });
                         let memory = place(&m.buffer, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: lies });
                         l.CopyTextureRegion(&texture, 0, 0, 0, &memory, None);
                     }
                 }
-                transition(l, &[(&from.ours, state, reading)]);
-                dispatch(l, &gpu.before, w, h);
-                transition(l, &[(&from.ours, reading, common)]);
+                transition(l, &[(from, state, reading)]);
+                dispatch(l, &passes.before, w, h);
+                transition(l, &[(from, reading, common)]);
                 written(l);
                 Ok(())
             })?;
             after.record(|l| {
                 // DirectML leaves the output as it wrote it: a buffer falls back to common only after the
                 // lists that are given together.
-                transition(l, &[(&to.ours, common, writing), (&graph.output, writing, reading)]);
-                dispatch(l, &gpu.after, look.w, look.h);
-                transition(l, &[(&to.ours, writing, common), (&graph.output, reading, common)]);
+                transition(l, &[(to, common, writing), (&graph.output, writing, reading)]);
+                dispatch(l, &passes.after, look.w, look.h);
+                transition(l, &[(to, writing, common), (&graph.output, reading, common)]);
                 Ok(())
             })?;
 
             if let What::Surface(texture, slice) = &frame.what {
                 // A decoder's surface cannot be shared, and is larger than the picture.
                 let part = D3D11_BOX { left: 0, top: 0, front: 0, right: w as u32, bottom: h as u32, back: 1 };
-                self.context.CopySubresourceRegion(&from.theirs, 0, 0, 0, 0, texture, *slice, Some(&part));
+                self.context.CopySubresourceRegion(&input.theirs, 0, 0, 0, 0, texture, *slice, Some(&part));
             }
             // Behind that copy, and behind whatever mpv last drew from the picture that is written now.
-            let value = gpu.their_value.fetch_add(1, Ordering::SeqCst) + 1;
-            self.context.Signal(&card.fence, value).map_err(said)?;
-            self.context.Flush();
-            gpu.queue.Wait(&gpu.theirs, value).map_err(said)?;
+            card.behind(&self.context)?;
             gpu.run(&[before, &graph.list, after])
         }
     }
@@ -475,8 +611,8 @@ impl Direct {
         if card.lost.load(Ordering::SeqCst) {
             return Err("the graphics card is gone".into());
         }
-        let to = self.picture(&card, look.w * 2, look.h * 2)?;
-        let made = self.pass(&card, &mut net.has, &frame, look, &to.texture);
+        let to = self.picture(look.w * 2, look.h * 2)?;
+        let made = self.pass(&card, &mut net.has, &frame, look, &to.0);
         if let Err(e) = made {
             card.give_up();
             card.release((to, frame));
@@ -491,29 +627,12 @@ impl Direct {
         Ok(to)
     }
 
-    unsafe fn surface(&self, s: &Source) -> Option<Frame> {
-        let texture = ID3D11Texture2D::from_raw_borrowed(&s.handle)?;
-        let mut d = D3D11_TEXTURE2D_DESC::default();
-        texture.GetDesc(&mut d);
-        let ten = match d.Format {
-            DXGI_FORMAT_NV12 => false,
-            DXGI_FORMAT_P010 => true,
-            _ => return None,
-        };
-        let slice = u32::try_from(s.index).ok().filter(|&n| n < d.ArraySize && d.MipLevels == 1)?;
-        let large = d.Width as usize >= even(s.w as usize) && d.Height as usize >= even(s.h as usize);
-        // Another device's cannot be copied from.
-        let own = texture.GetDevice().is_ok_and(|t| t.as_raw() == self.device.as_raw());
-        (large && own).then(|| Frame { ten, what: What::Surface(texture.clone(), slice) })
-    }
-
     unsafe fn memory(&self, s: &Source) -> Option<Frame> {
         let ten = s.format >= 2;
-        let used = if s.format % 2 == 0 { 3 } else { 2 };
-        if !(0..4).contains(&s.format) || s.planes[..used].iter().any(|p| p.is_null()) {
+        if !in_memory(s) {
             return None;
         }
-        let card = self.card().ok()?;
+        let (card, _) = self.card().ok()?;
         let (planes, bytes) = layout(&card.gpu, ten, s.w as usize, s.h as usize);
         let kept = {
             let mut kept = self.uploads();
@@ -555,12 +674,13 @@ impl Backend for Direct {
 
 impl Direct {
     fn build(&self, net: &onnx::Net, w: usize, h: usize) -> Result<Net, String> {
-        let card = self.card()?;
+        let (card, passes) = self.card()?;
         if card.lost.load(Ordering::SeqCst) {
             return Err("the graphics card is gone".into());
         }
-        let graph = Graph::new(&card.gpu, net, even(w), even(h)).inspect_err(|_| card.give_up())?;
+        let graph = Graph::new(&card.gpu, net, even(w), even(h), None).inspect_err(|_| card.give_up())?;
         let has = Loaded {
+            passes,
             graph,
             inputs: [None, None],
             heap: card.gpu.heap(6)?,
@@ -582,29 +702,18 @@ impl Surfaces for Direct {
         }
         match s.kind {
             0 => self.memory(s),
-            2 => self.surface(s),
+            2 => decoded(&self.device, s).map(|(texture, slice, ten)| Frame { ten, what: What::Surface(texture, slice) }),
             _ => None,
         }
     }
 
     fn give(&self, (buffer, w, h): Self::Picture) -> crate::filter::Picture {
-        let handle = buffer.texture.theirs.as_raw();
+        let handle = buffer.0.theirs.as_raw();
         crate::filter::Picture { handle, index: 0, w: w as c_int, h: h as c_int, free, opaque: Box::into_raw(Box::new(buffer)).cast() }
     }
 
     unsafe fn open(config: &Config, device: *mut c_void) -> Result<Arc<Self>, String> {
-        let device = match ID3D11Device::from_raw_borrowed(&device) {
-            Some(d) => d.clone(),
-            None => {
-                let mut d = None;
-                let made = D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut d), None, None);
-                got(made, d, "Direct3D 11")?
-            }
-        };
-        let context = device.GetImmediateContext().map_err(said)?;
-        // mpv's threads use the context while the engine's does.
-        let _ = context.cast::<ID3D11Multithread>().map_err(said)?.SetMultithreadProtected(true);
-        let context = context.cast().map_err(said)?;
+        let (device, context) = theirs(device)?;
         Ok(Arc::new(Direct { config: config.clone(), device, context, card: OnceLock::new(), pool: Arc::default(), uploads: Mutex::default() }))
     }
 }
