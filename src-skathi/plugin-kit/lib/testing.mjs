@@ -318,7 +318,9 @@ export async function startPlugin(options = {}) {
       return requestOrigin(url);
     },
     openExternal: async (url) => {
-      if (!/^https:\/\//.test(url)) throw new Error('only an https page is opened');
+      // `http` only at an address the viewer allowed (`origins`, `granted`), as the player does.
+      const own = /^http:\/\//.test(url) && !!manifest.userHosts && allowed.includes(new URL(url).origin);
+      if (!/^https:\/\//.test(url) && !own) throw new Error('only an https page is opened, or an http one of a server the viewer allowed');
       run.external.push(url);
       await openExternal?.(url);
     },

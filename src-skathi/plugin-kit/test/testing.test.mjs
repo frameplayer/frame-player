@@ -190,6 +190,29 @@ test('an action of a title’s page is pressed by its id, and a player before fa
   }
 });
 
+test('an http page is opened only of a server the viewer allowed the plugin, as in the player', async () => {
+  const source = {
+    'src/Section.svelte': `<script>import { app } from '@frameplayer/plugin'; let said = $state('');
+      const open = (url) => app.openExternal(url).then(() => (said = 'opened'), () => (said = 'refused'));</script>
+      <fp-button onpress={() => open('http://192.168.1.20:8096/web/#/code')}>Own</fp-button>
+      <fp-button onpress={() => open('http://192.168.1.20:8097/')}>Other</fp-button>
+      <fp-text>{said}</fp-text>`,
+  };
+  const permissions = [{ name: 'net' }, { name: 'browser' }];
+  const origins = ['http://192.168.1.20:8096'];
+  const run = await startPlugin({ dir: folder(source, { userHosts: true, permissions }), origins });
+  try {
+    const page = await run.mount();
+    await page.press('button', 'Own');
+    await run.until(() => page.find('text').text === 'opened');
+    await page.press('button', 'Other');
+    await run.until(() => page.find('text').text === 'refused');
+    assert.deepEqual(run.external, ['http://192.168.1.20:8096/web/#/code']);
+  } finally {
+    await run.stop();
+  }
+});
+
 test('an item of a card’s menu is chosen by its id, a page in the browser may follow it, and a player before menus draws the rest', async () => {
   const dir = folder({
     'src/Section.svelte': `<script>import { app } from '@frameplayer/plugin'; let chosen = $state('');</script>

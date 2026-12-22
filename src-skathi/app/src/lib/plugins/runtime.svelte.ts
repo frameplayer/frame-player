@@ -1029,7 +1029,12 @@ setCall('openExternal', async (plugin, address) => {
   } catch {
     throw new Error('app.openExternal: not an address');
   }
-  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('app.openExternal: an https address without a user name only');
+  // `http` only at an address the viewer allowed this plugin (`userHosts`): their own server, which the plugin reaches that way already.
+  const record = pluginById(id);
+  const own = url.protocol === 'http:' && !!record && accessOf(record).origins.includes(url.origin);
+  if ((url.protocol !== 'https:' && !own) || url.username || url.password) {
+    throw new Error('app.openExternal: an https address, or an http one of a server the viewer allowed, without a user name');
+  }
   if (!pressStands(id)) throw new Error('app.openExternal: a page is opened in answer to the viewer’s press, not by the plugin itself');
   const now = Date.now();
   const recent = (opens.get(id) ?? []).filter((at) => now - at < OPEN_WINDOW_MS);

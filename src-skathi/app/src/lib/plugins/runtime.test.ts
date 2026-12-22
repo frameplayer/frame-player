@@ -1473,6 +1473,34 @@ describe('what a plugin may call', () => {
     expect(browsed).toHaveLength(3);
   });
 
+  it('opens an http page only of a server the viewer allowed the plugin', async () => {
+    // Ids of their own here and below: the pages a minute are counted for each plugin, across these tests.
+    const own = 'http://192.168.1.20:8096';
+    disk = [record({ manifest: manifest({ id: 'own.page', permissions: [...manifest().permissions, { name: 'browser' }] }), origins: [own] })];
+    await refreshPlugins();
+    await manager.ensure('own.page');
+    const { openExternal } = playerOf(now());
+    await expect(openExternal(`${own}/web/#/code`)).rejects.toThrow('press');
+    noteGesture('own.page');
+    // Another port, another server, a name and password in the address: none is what the viewer allowed.
+    for (const other of ['http://192.168.1.20:8097/', 'http://192.168.1.21:8096/', 'http://me:pw@192.168.1.20:8096/']) {
+      await expect(openExternal(other)).rejects.toThrow('https');
+    }
+    await openExternal(`${own}/web/#/code`);
+    expect(browsed).toEqual([`${own}/web/#/code`]);
+  });
+
+  it('opens no http page for a plugin that no longer asks for the viewer’s addresses', async () => {
+    const own = 'http://192.168.1.20:8096';
+    disk = [record({ manifest: manifest({ id: 'own.page2', userHosts: false, permissions: [...manifest().permissions, { name: 'browser' }] }), origins: [own] })];
+    await refreshPlugins();
+    await manager.ensure('own.page2');
+    const { openExternal } = playerOf(now());
+    noteGesture('own.page2');
+    await expect(openExternal(`${own}/web/`)).rejects.toThrow('https');
+    expect(browsed).toEqual([]);
+  });
+
   it('cannot open a page without asking for the browser', async () => {
     await manager.ensure(ID);
     expect(playerOf(now()).openExternal).toBeUndefined();

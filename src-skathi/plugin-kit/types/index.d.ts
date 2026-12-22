@@ -248,8 +248,9 @@ export const app: {
    */
   allowed(permission: Permission): boolean;
   /**
-   * Opens an `https` page in the viewer's browser (`browser`): a sign-in, a code to enter. Only in answer to a press
-   * of theirs, at most 3 a minute; the player shows which server it opened.
+   * Opens an `https` page in the viewer's browser (`browser`): a sign-in, a code to enter. An `http` page only at an
+   * address the viewer allowed the plugin (`origins`): their own server. Only in answer to a press of theirs, at most
+   * 3 a minute; the player shows which server it opened.
    */
   openExternal(url: string): Promise<void>;
 };
