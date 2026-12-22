@@ -41,7 +41,7 @@ new file mode 100644
 index 0000000..e6d01ba
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,851 @@
+@@ -0,0 +1,852 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -376,7 +376,8 @@ index 0000000..e6d01ba
 +        out->params.repr.levels = PL_COLOR_LEVELS_LIMITED;
 +        out->params.repr.bits = (struct pl_bit_encoding){0};
 +    }
-+    out->params.repr.alpha = PL_ALPHA_UNKNOWN;
++    // As the film's own frames beside them say it, or mpv sets its output up anew at every change.
++    out->params.repr.alpha = ours ? PL_ALPHA_UNKNOWN : src->params.repr.alpha;
 +done:
 +    av_buffer_unref(&buf);
 +    av_frame_free(&fr);
