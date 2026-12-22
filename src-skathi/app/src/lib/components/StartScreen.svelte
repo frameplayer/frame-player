@@ -27,7 +27,7 @@
     wantPosters,
     type PosterAsk,
   } from '$lib/history.svelte';
-  import { CAPTION, GAP, TORRENT_GAP, TORRENT_PICTURE, TORRENT_W, gridCard, homeSize, inView, listIn, posterWidth, railLength, tabIn, tabsOf, torrentGrid, type HomeTab } from '$lib/home-layout';
+  import { CAPTION, GAP, TORRENT_GAP, TORRENT_PICTURE, gridCard, homeSize, inView, listIn, posterWidth, railLength, tabIn, tabsOf, torrentGrid, type HomeTab } from '$lib/home-layout';
   import { endSearch, home, resetHome, setHomeTab } from '$lib/home.svelte';
   import { locale, t } from '$lib/i18n.svelte';
   import { newWindow, openInNewWindow } from '$lib/new-window.svelte';

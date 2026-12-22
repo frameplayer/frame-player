@@ -81,6 +81,22 @@
   /// The tall card's tooltip, on its caption as a recent card's is (`cardTip`): which release this is, by the catalog's
   /// name for it and the torrent's own, when they differ.
   const which = $derived(plainLine([release, release === own ? null : own]));
+  /// The tall card's second line, as words: its accessible name carries what the card shows.
+  const resumeLine = $derived(resume ? t('start.torrent_resume', { name: resume.name, time: formatTime(Math.max(0, resume.dur - resume.pos)) }) : '');
+  const secondLine = $derived(
+    opening
+      ? t('torrent.resolving')
+      : update
+        ? t('start.torrent_update')
+        : resume
+          ? resumeLine
+          : plainLine([
+              row.known?.feed ? t('start.torrent_feed') : null,
+              film?.season ? t('catalog.season', { number: film.season }) : null,
+              row.known ? t('start.torrent_files', { count: row.known.videos }) : null,
+              fmtSize(row.size),
+            ]),
+  );
   /// The row card's tooltip: what a press on it does.
   const tip = $derived(
     row.magnet
@@ -141,20 +157,22 @@
       onMenu({ x: e.clientX, y: e.clientY }, false);
     }}
   >
-    <button class="tcard-open tall card-open" disabled={!row.magnet || opening} aria-label={`${name}, ${which}`} onclick={onOpen}>
+    <button class="tcard-open tall card-open" disabled={!row.magnet || opening} aria-label={plainLine([name, secondLine, which === name ? null : which, row.magnet ? null : t('start.torrent_unknown')])} onclick={onOpen}>
       <span class="tcard-still">{@render picture()}</span>
-      <span class="tcard-sbar"><span style="width: {done * 100}%"></span></span>
-      <span class="tcard-caption" data-tip={which} data-tip-below>
+      <!-- As `StillBar`: nothing watched keeps the line's room empty. -->
+      <span class="tcard-sbar">{#if done > 0}<span class="tcard-sbar-seg"><span style="width: {done * 100}%"></span></span>{/if}</span>
+      <!-- A card with nothing to open with says why, as the row card does. -->
+      <span class="tcard-caption" data-tip={row.magnet ? which : t('start.torrent_unknown')} data-tip-below>
         <span class="tcard-cname"><span class="tcard-ctitle">{name}</span></span>
         {#if opening}
           <span class="tcard-cline working"><span class="tcard-spin" {@attach spin}></span><span>{t('torrent.resolving')}</span></span>
         {:else if update}
-          <span class="tcard-cline new">{t('start.torrent_update')}</span>
+          <span class="tcard-cline new" data-tip={t('start.torrent_update_tip', { title: update })} data-tip-below>{t('start.torrent_update')}</span>
         {:else if resume}
-          <span class="tcard-cline">{t('start.torrent_resume', { name: resume.name, time: formatTime(Math.max(0, resume.dur - resume.pos)) })}</span>
+          <span class="tcard-cline" data-tip={resumeLine} data-tip-below><span class="tcard-cut">{resumeLine}</span></span>
         {:else}
           <span class="tcard-cline">
-            {#if row.known?.feed}<span class="tag">{t('start.torrent_feed')}</span>{/if}
+            {#if row.known?.feed}<span class="tag" data-tip={t('start.torrent_feed_tip')}>{t('start.torrent_feed')}</span>{/if}
             {#if film?.season}<span>{t('catalog.season', { number: film.season })}</span>{/if}
             {#if row.known}<span>{t('start.torrent_files', { count: row.known.videos })}</span>{/if}
             <span class="tcard-size">{fmtSize(row.size)}</span>
@@ -493,21 +511,39 @@
 
   /* As `StillBar`: 5px laid out, drawn at 3 from its top, so the caption stands where the other cards' does. */
   .tcard-sbar {
-    display: block;
+    display: flex;
     width: var(--w);
     height: 5px;
     margin-top: 6px;
-    border-radius: 3px;
-    overflow: hidden;
-    background: var(--line);
     transform: scaleY(0.6);
     transform-origin: top;
+    transition: transform 140ms ease;
   }
 
-  .tcard-sbar span {
+  .tcard-sbar-seg {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line-hi);
+  }
+
+  .tcard-sbar-seg span {
     display: block;
     height: 100%;
+    border-radius: 2px;
     background: var(--accent-hi);
+  }
+
+  .tcard-open.tall:hover .tcard-sbar,
+  .tcard-open.tall:focus-visible .tcard-sbar {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tcard-sbar {
+      transition: none;
+    }
   }
 
   .tcard-caption,
@@ -564,8 +600,15 @@
     color: var(--fg2);
   }
 
+  /* 15 and its 1px padding above and below: the line stays 17 high, and the caption `CAPTION`. */
   .tcard-cline .tag {
-    line-height: 16px;
+    line-height: 15px;
+  }
+
+  .tcard-cut {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .tcard-more.tall {
