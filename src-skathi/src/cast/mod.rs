@@ -839,9 +839,6 @@ pub struct TracksArgs {
 ///
 /// `probe` answers only from the cache: `Some` if this exact copy exists.
 pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result<Option<String>, String> {
-    // The generation as the request found it: a cancel, or a newer prepare, while the file and the
-    // cache are read below means this one starts nothing (`claim_prepare_from`).
-    let entry = prepare_generation(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     // Private when the film is, or any file a track comes from.
@@ -861,7 +858,7 @@ pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result
         return Ok(None);
     }
     // Claimed only by a copy that will be made: a look at the cache replaces nothing.
-    let generation = claim_prepare_from(service, entry)?;
+    let generation = claim_prepare(service);
     let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
     let tmp = partial_path(&dir, &key);
     let cmd = tracks_command(&ffmpeg, &src, &tmp, &a.audio, &a.subs, a.hevc_tag);
@@ -1170,16 +1167,6 @@ pub(crate) fn prepare_generation(service: &Arc<CastService>) -> u64 {
 /// transport each is for), and two asked for at once never share a generation.
 pub(crate) fn claim_prepare(service: &Arc<CastService>) -> u64 {
     service.cancels.fetch_add(1, Ordering::SeqCst) + 1
-}
-
-/// `claim_prepare` for a request that read the disk before it knew it would prepare: it claims only
-/// if nothing moved the generation since `entry`, and is canceled otherwise.
-fn claim_prepare_from(service: &Arc<CastService>, entry: u64) -> Result<u64, String> {
-    service
-        .cancels
-        .compare_exchange(entry, entry + 1, Ordering::SeqCst, Ordering::SeqCst)
-        .map(|_| entry + 1)
-        .map_err(|_| "canceled".to_string())
 }
 
 pub fn prepare_cancel(service: &Arc<CastService>) {
