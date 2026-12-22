@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   whitelist: false,
   isPrivate: (_: string): boolean => false,
   folder: null as string | null,
+  undone: () => {},
   config: async () => true,
   entered: [] as ((path: string, dur: number) => void)[],
 }));
@@ -25,6 +26,7 @@ vi.mock('$lib/catalog.svelte', () => ({
 vi.mock('$lib/history.svelte', () => ({
   COVERS_KEY: 'frameplayer.covers',
   history: { prefs: { enabled: true, excluded: [] }, recent: h.recent, stores: 0 },
+  forgetUndo: () => h.undone(),
   isPrivatePath: (p: string) => h.isPrivate(p),
   whitelistOn: () => h.whitelist,
   torrentRootExcluded: () => h.torrentExcluded,
@@ -430,6 +432,18 @@ describe('what the viewer says', () => {
     expect(covers.covers.undo).toBeNull();
     covers.undoCover();
     expect(readCovers()[s.scope]).toBeUndefined();
+  });
+
+  it('offers one undo at a time: the last one', () => {
+    const item = film(6);
+    const s = covers.subjectOfItem(item);
+    localStorage.setItem('frameplayer.covers', JSON.stringify({ [s.scope]: { ts: 1, state: 'match', kind: 'movie', id: 60, title: 'Dune' } }));
+    const undone = vi.spyOn(h, 'undone');
+    covers.rejectCover(s.scope, 'Dune');
+    expect(undone).toHaveBeenCalledOnce();
+    expect(covers.covers.undo).not.toBeNull();
+    for (const hook of h.forgotten) hook([film(7)]);
+    expect(covers.covers.undo).toBeNull();
   });
 
   it('a manual choice read across a clear is not written', async () => {
