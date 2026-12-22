@@ -1,0 +1,98 @@
+diff --git a/filters/f_output_chain.c b/filters/f_output_chain.c
+index e42c7a1..079a397 100644
+--- a/filters/f_output_chain.c
++++ b/filters/f_output_chain.c
+@@ -522,6 +522,23 @@ bool mp_output_chain_command(struct mp_output_chain *c, const char *target,
+     return mp_filter_command(f->f, cmd);
+ }
+ 
++// Tell every user filter where an hr-seek is going and where playback ends
++// (MP_FILTER_COMMAND_SET_START_PTS).
++void mp_output_chain_set_start_pts(struct mp_output_chain *c, double pts,
++                                   double end_pts)
++{
++    struct chain *p = c->f->priv;
++
++    for (int n = 0; n < p->num_user_filters; n++) {
++        struct mp_filter_command cmd = {
++            .type = MP_FILTER_COMMAND_SET_START_PTS,
++            .start_pts = pts,
++            .end_pts = end_pts,
++        };
++        mp_filter_command(p->user_filters[n]->f, &cmd);
++    }
++}
++
+ // Set the speed on the last filter in the chain that supports it. If a filter
+ // supports it, reset *speed, then keep setting the speed on the other filters.
+ // The purpose of this is to make sure only 1 filter changes speed.
+diff --git a/filters/f_output_chain.h b/filters/f_output_chain.h
+index a9c0227..dce3392 100644
+--- a/filters/f_output_chain.h
++++ b/filters/f_output_chain.h
+@@ -65,6 +65,11 @@ void mp_output_chain_set_ao(struct mp_output_chain *p, struct ao *ao);
+ bool mp_output_chain_command(struct mp_output_chain *p, const char *target,
+                              struct mp_filter_command *cmd);
+ 
++// Tell the user filters the target of an hr-seek and the end of playback
++// (MP_FILTER_COMMAND_SET_START_PTS).
++void mp_output_chain_set_start_pts(struct mp_output_chain *p, double pts,
++                                   double end_pts);
++
+ // Perform a seek reset _and_ reset all filter failure states, so that future
+ // filtering continues normally.
+ void mp_output_chain_reset_harder(struct mp_output_chain *p);
+diff --git a/filters/filter.h b/filters/filter.h
+index 5bf1e48..cf9a662 100644
+--- a/filters/filter.h
++++ b/filters/filter.h
+@@ -372,6 +372,11 @@ enum mp_filter_command_type {
+     MP_FILTER_COMMAND_SET_SPEED_RESAMPLE,
+     MP_FILTER_COMMAND_SET_SPEED_DROP,
+     MP_FILTER_COMMAND_IS_ACTIVE,
++    // The player is skipping to an hr-seek target: frames before it will not
++    // be shown (except the last one before it, for a backstep, or the last one
++    // before the end of playback, when the target is past it). Sent after the
++    // filters were reset for the seek; MP_NOPTS_VALUE for none.
++    MP_FILTER_COMMAND_SET_START_PTS,
+ };
+ 
+ struct mp_filter_command {
+@@ -390,6 +395,11 @@ struct mp_filter_command {
+ 
+     // For MP_FILTER_COMMAND_IS_ACTIVE
+     bool is_active;
++
++    // For MP_FILTER_COMMAND_SET_START_PTS: the target, and where playback
++    // ends (--end, --length, the A-B loop's B; MP_NOPTS_VALUE: nowhere).
++    double start_pts;
++    double end_pts;
+ };
+ 
+ // Run a command on the filter. Returns success. For libavfilter.
+diff --git a/player/playloop.c b/player/playloop.c
+index 234574a..d63d8d1 100644
+--- a/player/playloop.c
++++ b/player/playloop.c
+@@ -36,6 +36,7 @@
+ #include "demux/demux.h"
+ #include "demux/packet_pool.h"
+ #include "filters/f_decoder_wrapper.h"
++#include "filters/f_output_chain.h"
+ #include "filters/filter_internal.h"
+ #include "input/input.h"
+ #include "misc/dispatch.h"
+@@ -437,6 +438,13 @@ static void mp_seek(MPContext *mpctx, struct seek_params seek)
+             if (dec && hrseek_framedrop)
+                 mp_decoder_wrapper_set_start_pts(dec, mpctx->hrseek_pts);
+         }
++
++        // Video filters may spare the frames the skip will drop. A target
++        // past the end of playback shows the last frame before that end.
++        if (mpctx->vo_chain && mpctx->play_dir > 0) {
++            mp_output_chain_set_start_pts(mpctx->vo_chain->filter, mpctx->hrseek_pts,
++                                          get_play_end_pts(mpctx));
++        }
+     }
+ 
+     if (mpctx->stop_play == AT_END_OF_FILE)

@@ -1,0 +1,24 @@
+[package]
+name = "frameplayer-neural"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Frame Player 2: enlarging a frame with a neural network the viewer downloaded (docs/ROADMAP.md, 42)"
+license = "GPL-3.0-or-later"
+
+# A workspace of its own: `neural-lab` builds without the player (no Skathi, no libmpv) and opens no window.
+[workspace]
+
+[lib]
+name = "frameplayer_neural"
+
+[[bin]]
+name = "neural-lab"
+path = "src/main.rs"
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+debug = false
+strip = "symbols"

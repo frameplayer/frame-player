@@ -1,80 +1,8 @@
-diff --git a/filters/f_output_chain.c b/filters/f_output_chain.c
-index e42c7a1..079a397 100644
---- a/filters/f_output_chain.c
-+++ b/filters/f_output_chain.c
-@@ -522,6 +522,23 @@ bool mp_output_chain_command(struct mp_output_chain *c, const char *target,
-     return mp_filter_command(f->f, cmd);
- }
- 
-+// Tell every user filter where an hr-seek is going and where playback ends
-+// (MP_FILTER_COMMAND_SET_START_PTS).
-+void mp_output_chain_set_start_pts(struct mp_output_chain *c, double pts,
-+                                   double end_pts)
-+{
-+    struct chain *p = c->f->priv;
-+
-+    for (int n = 0; n < p->num_user_filters; n++) {
-+        struct mp_filter_command cmd = {
-+            .type = MP_FILTER_COMMAND_SET_START_PTS,
-+            .start_pts = pts,
-+            .end_pts = end_pts,
-+        };
-+        mp_filter_command(p->user_filters[n]->f, &cmd);
-+    }
-+}
-+
- // Set the speed on the last filter in the chain that supports it. If a filter
- // supports it, reset *speed, then keep setting the speed on the other filters.
- // The purpose of this is to make sure only 1 filter changes speed.
-diff --git a/filters/f_output_chain.h b/filters/f_output_chain.h
-index a9c0227..dce3392 100644
---- a/filters/f_output_chain.h
-+++ b/filters/f_output_chain.h
-@@ -65,6 +65,11 @@ void mp_output_chain_set_ao(struct mp_output_chain *p, struct ao *ao);
- bool mp_output_chain_command(struct mp_output_chain *p, const char *target,
-                              struct mp_filter_command *cmd);
- 
-+// Tell the user filters the target of an hr-seek and the end of playback
-+// (MP_FILTER_COMMAND_SET_START_PTS).
-+void mp_output_chain_set_start_pts(struct mp_output_chain *p, double pts,
-+                                   double end_pts);
-+
- // Perform a seek reset _and_ reset all filter failure states, so that future
- // filtering continues normally.
- void mp_output_chain_reset_harder(struct mp_output_chain *p);
-diff --git a/filters/filter.h b/filters/filter.h
-index 5bf1e48..cf9a662 100644
---- a/filters/filter.h
-+++ b/filters/filter.h
-@@ -372,6 +372,11 @@ enum mp_filter_command_type {
-     MP_FILTER_COMMAND_SET_SPEED_RESAMPLE,
-     MP_FILTER_COMMAND_SET_SPEED_DROP,
-     MP_FILTER_COMMAND_IS_ACTIVE,
-+    // The player is skipping to an hr-seek target: frames before it will not
-+    // be shown (except the last one before it, for a backstep, or the last one
-+    // before the end of playback, when the target is past it). Sent after the
-+    // filters were reset for the seek; MP_NOPTS_VALUE for none.
-+    MP_FILTER_COMMAND_SET_START_PTS,
- };
- 
- struct mp_filter_command {
-@@ -390,6 +395,11 @@ struct mp_filter_command {
- 
-     // For MP_FILTER_COMMAND_IS_ACTIVE
-     bool is_active;
-+
-+    // For MP_FILTER_COMMAND_SET_START_PTS: the target, and where playback
-+    // ends (--end, --length, the A-B loop's B; MP_NOPTS_VALUE: nowhere).
-+    double start_pts;
-+    double end_pts;
- };
- 
- // Run a command on the filter. Returns success. For libavfilter.
 diff --git a/filters/user_filters.c b/filters/user_filters.c
-index ea7b69c..1cfbc1a 100644
+index f7895cd..25246da 100644
 --- a/filters/user_filters.c
 +++ b/filters/user_filters.c
-@@ -104,6 +104,9 @@ const struct mp_user_filter_entry *vf_list[] = {
+@@ -105,6 +105,9 @@ const struct mp_user_filter_entry *vf_list[] = {
  #if HAVE_AMF
      &vf_amf_frc,
  #endif
@@ -85,10 +13,10 @@ index ea7b69c..1cfbc1a 100644
      &vf_gpu,
  #endif
 diff --git a/filters/user_filters.h b/filters/user_filters.h
-index f2c31ef..5d64391 100644
+index e151cec..1239ffa 100644
 --- a/filters/user_filters.h
 +++ b/filters/user_filters.h
-@@ -37,5 +37,6 @@ extern const struct mp_user_filter_entry vf_vdpaupp;
+@@ -38,5 +38,6 @@ extern const struct mp_user_filter_entry vf_vdpaupp;
  extern const struct mp_user_filter_entry vf_vavpp;
  extern const struct mp_user_filter_entry vf_d3d11vpp;
  extern const struct mp_user_filter_entry vf_amf_frc;
@@ -96,10 +24,10 @@ index f2c31ef..5d64391 100644
  extern const struct mp_user_filter_entry vf_fingerprint;
  extern const struct mp_user_filter_entry vf_gpu;
 diff --git a/meson.build b/meson.build
-index cbe7881..da7e64d 100644
+index 9a4b2fb..ad8c58a 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -1577,6 +1577,23 @@ if features['videotoolbox-pl']
+@@ -1578,6 +1578,23 @@ if features['videotoolbox-pl']
      sources += files('video/out/hwdec/hwdec_vt_pl.m')
  endif
  
@@ -135,35 +63,9 @@ index 3211082..98be4f5 100644
  
  # macOS features
  option('macos-10-15-4-features', type: 'feature', value: 'auto', description: 'macOS 10.15.4 SDK Features')
-diff --git a/player/playloop.c b/player/playloop.c
-index 84bbaa3..9972024 100644
---- a/player/playloop.c
-+++ b/player/playloop.c
-@@ -36,6 +36,7 @@
- #include "demux/demux.h"
- #include "demux/packet_pool.h"
- #include "filters/f_decoder_wrapper.h"
-+#include "filters/f_output_chain.h"
- #include "filters/filter_internal.h"
- #include "input/input.h"
- #include "misc/dispatch.h"
-@@ -437,6 +438,13 @@ static void mp_seek(MPContext *mpctx, struct seek_params seek)
-             if (dec && hrseek_framedrop)
-                 mp_decoder_wrapper_set_start_pts(dec, mpctx->hrseek_pts);
-         }
-+
-+        // Video filters may spare the frames the skip will drop. A target
-+        // past the end of playback shows the last frame before that end.
-+        if (mpctx->vo_chain && mpctx->play_dir > 0) {
-+            mp_output_chain_set_start_pts(mpctx->vo_chain->filter, mpctx->hrseek_pts,
-+                                          get_play_end_pts(mpctx));
-+        }
-     }
- 
-     if (mpctx->stop_play == AT_END_OF_FILE)
 diff --git a/video/filter/vf_vtsuperres.m b/video/filter/vf_vtsuperres.m
 new file mode 100644
-index 0000000..7c7a326
+index 0000000..d2d8f40
 --- /dev/null
 +++ b/video/filter/vf_vtsuperres.m
 @@ -0,0 +1,1014 @@

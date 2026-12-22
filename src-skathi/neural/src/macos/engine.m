@@ -1,0 +1,356 @@
+// CoreML and Metal for the networks: a frame's 4:2:0 to the RGB they take, the network, and its RGB to
+// 10-bit 4:2:0. Every buffer is an IOSurface, so that nothing is copied between the three.
+
+#import <CoreML/CoreML.h>
+#import <CoreVideo/CoreVideo.h>
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+
+struct look {
+    int w, h, matrix, full_range, chroma;
+};
+
+// The kernels' numbers; laid out as `Args` in SHADER.
+struct args {
+    int w, h, nw, nh;       // the picture, and the network's input
+    float scale, y0, ys, c0, cs;
+    float kr, kb;
+    int left, top;          // colour samples on the left column, on the top line
+};
+
+static NSString *const SHADER = @
+"#include <metal_stdlib>\n"
+"using namespace metal;\n"
+"struct Args { int w, h, nw, nh; float scale, y0, ys, c0, cs, kr, kb; int left, top; };\n"
+// Beyond the picture the last line is repeated, for a picture of an odd size.
+"kernel void before(texture2d<float> luma [[texture(0)]], texture2d<float> chroma [[texture(1)]],\n"
+"    texture2d<half, access::write> out [[texture(2)]], constant Args &a [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {\n"
+"    int2 p = min(int2(at), int2(a.w, a.h) - 1);\n"
+"    float y = (luma.read(uint2(p)).r * a.scale - a.y0) * a.ys;\n"
+"    float2 c = float2(p) * .5 + float2(a.left ? 0. : -.25, a.top ? 0. : -.25);\n"
+"    int2 last = (int2(a.w, a.h) + 1) / 2 - 1, i = int2(floor(c));\n"
+"    float2 f = c - float2(i);\n"
+"    int2 lo = clamp(i, int2(0), last), hi = clamp(i + 1, int2(0), last);\n"
+"    float2 v = mix(mix(chroma.read(uint2(lo)).rg, chroma.read(uint2(hi.x, lo.y)).rg, f.x),\n"
+"                   mix(chroma.read(uint2(lo.x, hi.y)).rg, chroma.read(uint2(hi)).rg, f.x), f.y);\n"
+"    v = (v * a.scale - a.c0) * a.cs;\n"
+"    float r = y + 2. * (1. - a.kr) * v.y, b = y + 2. * (1. - a.kb) * v.x;\n"
+"    float g = (y - a.kr * r - a.kb * b) / (1. - a.kr - a.kb);\n"
+"    float3 rgb = saturate(float3(r, g, b));\n"
+"    for (uint n = 0; n < 3; n++) out.write(half4(half(rgb[n])), uint2(at.x, at.y + n * uint(a.nh)));\n"
+"}\n"
+"static float3 rgb(texture2d<float> t, int2 p, constant Args &a) {\n"
+"    uint2 q = uint2(clamp(p, int2(0), int2(a.w, a.h) * 2 - 1));\n"
+"    uint h = uint(a.nh) * 2;\n"
+"    return saturate(float3(t.read(q).r, t.read(q + uint2(0, h)).r, t.read(q + uint2(0, 2 * h)).r));\n"
+"}\n"
+// One colour sample and the four pixels round it at a time. 10 bits lie at the top of 16.
+"kernel void after(texture2d<float> in [[texture(0)]], texture2d<float, access::write> luma [[texture(1)]],\n"
+"    texture2d<float, access::write> chroma [[texture(2)]], constant Args &a [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {\n"
+"    const float3 k = float3(a.kr, 1. - a.kr - a.kb, a.kb);\n"
+"    int2 p = int2(at) * 2;\n"
+"    float3 sum = 0.;\n"
+"    int x0 = a.left ? -1 : 0, y0 = a.top ? -1 : 0;\n"
+"    for (int y = y0; y < 2; y++) for (int x = x0; x < 2; x++) {\n"
+"        float3 c = rgb(in, p + int2(x, y), a);\n"
+"        sum += c * (a.left ? (x == 0 ? .5 : .25) : .5) * (a.top ? (y == 0 ? .5 : .25) : .5);\n"
+"        if (x >= 0 && y >= 0) luma.write(float4(round(64. + 876. * dot(c, k)) * 64. / 65535.), uint2(p + int2(x, y)));\n"
+"    }\n"
+"    float y = dot(sum, k);\n"
+"    float2 c = float2((sum.b - y) / (2. * (1. - a.kb)), (sum.r - y) / (2. * (1. - a.kr)));\n"
+"    chroma.write(float4(round(512. + 896. * c) * 64. / 65535., 0., 0.), at);\n"
+"}\n";
+
+@interface FPNContext : NSObject {
+@public
+    id<MTLDevice> device;
+    id<MTLCommandQueue> queue;
+    id<MTLComputePipelineState> before, after;
+    CVMetalTextureCacheRef cache;
+}
+@end
+@implementation FPNContext
+- (void)dealloc {
+    if (cache) CFRelease(cache);
+}
+@end
+
+@interface FPNNet : NSObject {
+@public
+    FPNContext *ctx;
+    MLModel *model;
+    MLDictionaryFeatureProvider *input;
+    MLPredictionOptions *options;
+    CVPixelBufferRef in, out;
+    CVPixelBufferPoolRef pool;
+    int w, h, poolW, poolH;
+}
+@end
+@implementation FPNNet
+- (void)dealloc {
+    if (in) CFRelease(in);
+    if (out) CFRelease(out);
+    if (pool) CFRelease(pool);
+}
+@end
+
+static void say(char *err, int n, NSString *text) {
+    if (err && n > 0) snprintf(err, n, "%s", text.UTF8String ?: "unknown");
+}
+
+static NSDictionary *surface(void) {
+    return @{(id)kCVPixelBufferIOSurfacePropertiesKey: @{}, (id)kCVPixelBufferMetalCompatibilityKey: @YES};
+}
+
+void *fpn_open(char *err, int n) {
+    @autoreleasepool {
+        FPNContext *c = [FPNContext new];
+        c->device = MTLCreateSystemDefaultDevice();
+        c->queue = [c->device newCommandQueue];
+        c->queue.label = @"neural";
+        NSError *e = nil;
+        id<MTLLibrary> lib = [c->device newLibraryWithSource:SHADER options:nil error:&e];
+        if (lib) c->before = [c->device newComputePipelineStateWithFunction:[lib newFunctionWithName:@"before"] error:&e];
+        if (c->before) c->after = [c->device newComputePipelineStateWithFunction:[lib newFunctionWithName:@"after"] error:&e];
+        if (!c->after || CVMetalTextureCacheCreate(NULL, NULL, c->device, NULL, &c->cache) != kCVReturnSuccess) {
+            say(err, n, e.localizedDescription ?: @"no Metal");
+            return NULL;
+        }
+        return (void *)CFBridgingRetain(c);
+    }
+}
+
+void fpn_close(void *ctx) {
+    CFRelease(ctx);
+}
+
+int fpn_compile(const char *package, const char *to, char *err, int n) {
+    @autoreleasepool {
+        NSError *e = nil;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        // The one that waits: this is a thread of our own.
+        NSURL *made = [MLModel compileModelAtURL:[NSURL fileURLWithPath:@(package)] error:&e];
+#pragma clang diagnostic pop
+        NSURL *dest = [NSURL fileURLWithPath:@(to)];
+        if (made && [NSFileManager.defaultManager moveItemAtURL:made toURL:dest error:&e]) return 1;
+        say(err, n, e.localizedDescription);
+        return 0;
+    }
+}
+
+static MLMultiArray *planar(int w, int h, CVPixelBufferRef *keep) {
+    // CoreML takes three planes one under another as a one-component picture.
+    if (CVPixelBufferCreate(NULL, w, h * 3, kCVPixelFormatType_OneComponent16Half, (__bridge CFDictionaryRef)surface(), keep) != kCVReturnSuccess) return nil;
+    return [[MLMultiArray alloc] initWithPixelBuffer:*keep shape:@[@1, @3, @(h), @(w)]];
+}
+
+void *fpn_load(void *ctx, const char *compiled, int gpu, int w, int h, char *err, int n) {
+    @autoreleasepool {
+        FPNNet *net = [FPNNet new];
+        net->ctx = (__bridge FPNContext *)ctx;
+        net->w = w;
+        net->h = h;
+        MLModelConfiguration *c = [MLModelConfiguration new];
+        c.computeUnits = gpu ? MLComputeUnitsCPUAndGPU : MLComputeUnitsCPUAndNeuralEngine;
+        NSError *e = nil;
+        net->model = [MLModel modelWithContentsOfURL:[NSURL fileURLWithPath:@(compiled)] configuration:c error:&e];
+        MLMultiArray *in = net->model ? planar(w, h, &net->in) : nil;
+        MLMultiArray *out = in ? planar(w * 2, h * 2, &net->out) : nil;
+        if (out) {
+            NSString *x = net->model.modelDescription.inputDescriptionsByName.allKeys.firstObject;
+            NSString *y = net->model.modelDescription.outputDescriptionsByName.allKeys.firstObject;
+            net->input = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{x: in} error:&e];
+            net->options = [MLPredictionOptions new];
+            net->options.outputBackings = @{y: out};
+        }
+        if (!net->input) {
+            say(err, n, e.localizedDescription ?: @"no memory");
+            return NULL;
+        }
+        return (void *)CFBridgingRetain(net);
+    }
+}
+
+void fpn_unload(void *net) {
+    CFRelease(net);
+}
+
+static BOOL predict(FPNNet *net, char *err, int n) {
+    NSError *e = nil;
+    @try {
+        if ([net->model predictionFromFeatures:net->input options:net->options error:&e]) return YES;
+        say(err, n, e.localizedDescription);
+    } @catch (NSException *x) {
+        say(err, n, x.reason);
+    }
+    return NO;
+}
+
+int fpn_rehearse(void *net, char *err, int n) {
+    @autoreleasepool {
+        return predict((__bridge FPNNet *)net, err, n);
+    }
+}
+
+static id<MTLTexture> plane(FPNContext *c, CVPixelBufferRef b, size_t n, MTLPixelFormat format, BOOL write, NSMutableArray *hold) {
+    CVMetalTextureRef t = NULL;
+    size_t w = CVPixelBufferIsPlanar(b) ? CVPixelBufferGetWidthOfPlane(b, n) : CVPixelBufferGetWidth(b);
+    size_t h = CVPixelBufferIsPlanar(b) ? CVPixelBufferGetHeightOfPlane(b, n) : CVPixelBufferGetHeight(b);
+    NSDictionary *usage = @{(id)kCVMetalTextureUsage: @(write ? MTLTextureUsageShaderWrite : MTLTextureUsageShaderRead)};
+    if (CVMetalTextureCacheCreateTextureFromImage(NULL, c->cache, b, (__bridge CFDictionaryRef)usage, format, w, h, n, &t) != kCVReturnSuccess) return nil;
+    [hold addObject:(__bridge_transfer id)t];
+    return CVMetalTextureGetTexture(t);
+}
+
+static BOOL compute(FPNContext *c, id<MTLComputePipelineState> with, NSArray<id<MTLTexture>> *textures, const struct args *a, MTLSize grid) {
+    id<MTLCommandBuffer> b = [c->queue commandBuffer];
+    id<MTLComputeCommandEncoder> e = [b computeCommandEncoder];
+    [e setComputePipelineState:with];
+    for (NSUInteger n = 0; n < textures.count; n++) [e setTexture:textures[n] atIndex:n];
+    [e setBytes:a length:sizeof(*a) atIndex:0];
+    [e dispatchThreads:grid threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+    [e endEncoding];
+    [b commit];
+    [b waitUntilCompleted];
+    return b.status == MTLCommandBufferStatusCompleted;
+}
+
+static struct args describe(FPNNet *net, const struct look *l, BOOL ten) {
+    struct args a = {.w = l->w, .h = l->h, .nw = net->w, .nh = net->h, .left = l->chroma != 1, .top = l->chroma == 2};
+    // Codes: 8 bits as they are, 10 bits at the top of 16.
+    float s = ten ? 4 : 1, top = ten ? 1023 : 255;
+    a.scale = ten ? 65535.f / 64 : 255;
+    a.y0 = l->full_range ? 0 : 16 * s;
+    a.ys = 1 / (l->full_range ? top : 219 * s);
+    a.c0 = 128 * s;
+    a.cs = 1 / (l->full_range ? top : 224 * s);
+    switch (l->matrix) {
+    case 601: a.kr = .299f; a.kb = .114f; break;
+    case 2020: a.kr = .2627f; a.kb = .0593f; break;
+    case 240: a.kr = .212f; a.kb = .087f; break;
+    default: a.kr = .2126f; a.kb = .0722f;
+    }
+    return a;
+}
+
+void *fpn_run(void *opaque, void *frame, const struct look *l, char *err, int n) {
+    @autoreleasepool {
+        FPNNet *net = (__bridge FPNNet *)opaque;
+        FPNContext *c = net->ctx;
+        CVPixelBufferRef from = frame, to = NULL;
+        BOOL ten;
+        switch (CVPixelBufferGetPixelFormatType(from)) {
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
+        case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: ten = NO; break;
+        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange:
+        case kCVPixelFormatType_420YpCbCr10BiPlanarFullRange: ten = YES; break;
+        default: say(err, n, @"another pixel format"); return NULL;
+        }
+        if ((size_t)l->w > CVPixelBufferGetWidth(from) || (size_t)l->h > CVPixelBufferGetHeight(from) || l->w > net->w || l->h > net->h) {
+            say(err, n, @"another size");
+            return NULL;
+        }
+        if (!net->pool || net->poolW != l->w || net->poolH != l->h) {
+            if (net->pool) CFRelease(net->pool);
+            net->pool = NULL;
+            NSMutableDictionary *about = [surface() mutableCopy];
+            about[(id)kCVPixelBufferPixelFormatTypeKey] = @(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange);
+            about[(id)kCVPixelBufferWidthKey] = @(l->w * 2);
+            about[(id)kCVPixelBufferHeightKey] = @(l->h * 2);
+            CVPixelBufferPoolCreate(NULL, NULL, (__bridge CFDictionaryRef)about, &net->pool);
+            net->poolW = l->w;
+            net->poolH = l->h;
+        }
+        if (!net->pool || CVPixelBufferPoolCreatePixelBuffer(NULL, net->pool, &to) != kCVReturnSuccess) {
+            say(err, n, @"no memory for a picture");
+            return NULL;
+        }
+        struct args a = describe(net, l, ten);
+        NSMutableArray *hold = [NSMutableArray array];
+        id<MTLTexture> y = plane(c, from, 0, ten ? MTLPixelFormatR16Unorm : MTLPixelFormatR8Unorm, NO, hold);
+        id<MTLTexture> uv = plane(c, from, 1, ten ? MTLPixelFormatRG16Unorm : MTLPixelFormatRG8Unorm, NO, hold);
+        id<MTLTexture> in = plane(c, net->in, 0, MTLPixelFormatR16Float, YES, hold);
+        id<MTLTexture> out = plane(c, net->out, 0, MTLPixelFormatR16Float, NO, hold);
+        id<MTLTexture> toY = plane(c, to, 0, MTLPixelFormatR16Unorm, YES, hold);
+        id<MTLTexture> toUV = plane(c, to, 1, MTLPixelFormatRG16Unorm, YES, hold);
+        BOOL ok = y && uv && in && out && toY && toUV;
+        if (!ok) say(err, n, @"no texture");
+        if (ok && !(ok = compute(c, c->before, @[y, uv, in], &a, MTLSizeMake(net->w, net->h, 1)))) say(err, n, @"the frame could not be read");
+        ok = ok && predict(net, err, n);
+        if (ok && !(ok = compute(c, c->after, @[out, toY, toUV], &a, MTLSizeMake(l->w, l->h, 1)))) say(err, n, @"the picture could not be written");
+        if (!ok) {
+            CFRelease(to);
+            return NULL;
+        }
+        return to;
+    }
+}
+
+// A frame in memory, as the hardware decoder would have given it. format: 0 yuv420p, 1 nv12, 2 yuv420p10,
+// 3 p010.
+void *fpn_upload(int format, int w, int h, int full, const uint8_t *const *planes, const int64_t *stride) {
+    @autoreleasepool {
+        BOOL ten = format >= 2, split = format == 0 || format == 2;
+        OSType type = ten ? (full ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
+                          : (full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
+        CVPixelBufferRef b = NULL;
+        if (CVPixelBufferCreate(NULL, w, h, type, (__bridge CFDictionaryRef)surface(), &b) != kCVReturnSuccess) return NULL;
+        if (CVPixelBufferLockBaseAddress(b, 0) != kCVReturnSuccess) {
+            CFRelease(b);
+            return NULL;
+        }
+        uint8_t *y = CVPixelBufferGetBaseAddressOfPlane(b, 0), *c = CVPixelBufferGetBaseAddressOfPlane(b, 1);
+        size_t ys = CVPixelBufferGetBytesPerRowOfPlane(b, 0), cs = CVPixelBufferGetBytesPerRowOfPlane(b, 1);
+        int cw = (w + 1) / 2, ch = (h + 1) / 2;
+        for (int i = 0; i < h; i++) {
+            const uint8_t *from = planes[0] + i * stride[0];
+            if (format == 2) {
+                const uint16_t *s = (const uint16_t *)from;
+                uint16_t *d = (uint16_t *)(y + i * ys);
+                for (int x = 0; x < w; x++) d[x] = s[x] << 6;
+            } else {
+                memcpy(y + i * ys, from, ten ? w * 2 : w);
+            }
+        }
+        for (int i = 0; i < ch; i++) {
+            const uint8_t *u = planes[1] + i * stride[1], *v = split ? planes[2] + i * stride[2] : NULL;
+            if (!split) {
+                memcpy(c + i * cs, u, ten ? cw * 4 : cw * 2);
+            } else if (ten) {
+                const uint16_t *su = (const uint16_t *)u, *sv = (const uint16_t *)v;
+                uint16_t *d = (uint16_t *)(c + i * cs);
+                for (int x = 0; x < cw; x++) d[2 * x] = su[x] << 6, d[2 * x + 1] = sv[x] << 6;
+            } else {
+                uint8_t *d = c + i * cs;
+                for (int x = 0; x < cw; x++) d[2 * x] = u[x], d[2 * x + 1] = v[x];
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(b, 0);
+        return b;
+    }
+}
+
+// The even w by h picture as yuv420p10le.
+void fpn_download(void *opaque, int w, int h, uint8_t *to) {
+    CVPixelBufferRef b = opaque;
+    CVPixelBufferLockBaseAddress(b, kCVPixelBufferLock_ReadOnly);
+    uint16_t *out = (uint16_t *)to, *u = out + w * h, *v = u + w * h / 4;
+    for (int i = 0; i < h; i++) {
+        const uint16_t *s = (const uint16_t *)((uint8_t *)CVPixelBufferGetBaseAddressOfPlane(b, 0) + i * CVPixelBufferGetBytesPerRowOfPlane(b, 0));
+        for (int x = 0; x < w; x++) *out++ = s[x] >> 6;
+    }
+    for (int i = 0; i < h / 2; i++) {
+        const uint16_t *s = (const uint16_t *)((uint8_t *)CVPixelBufferGetBaseAddressOfPlane(b, 1) + i * CVPixelBufferGetBytesPerRowOfPlane(b, 1));
+        for (int x = 0; x < w / 2; x++) *u++ = s[2 * x] >> 6, *v++ = s[2 * x + 1] >> 6;
+    }
+    CVPixelBufferUnlockBaseAddress(b, kCVPixelBufferLock_ReadOnly);
+}
+
+void fpn_retain(void *b) {
+    CFRetain(b);
+}
+
+void fpn_release(void *b) {
+    CFRelease(b);
+}
