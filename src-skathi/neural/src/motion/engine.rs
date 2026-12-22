@@ -159,6 +159,8 @@ struct Inner<F> {
     held: u64,
     apart: u64,
     state: State,
+    /// The rate last told, beside the state.
+    said: Option<f64>,
     error: Option<String>,
     closing: bool,
 }
@@ -213,9 +215,9 @@ impl<M: Mover> Shared<M> {
     }
 
     fn settle(&self, mut inner: MutexGuard<'_, Inner<M::Frame>>) {
-        let state = inner.state();
-        let other = state != inner.state;
-        inner.state = state;
+        let (state, rate) = (inner.state(), inner.rate());
+        let other = state != inner.state || rate != inner.said;
+        (inner.state, inner.said) = (state, rate);
         drop(inner);
         self.changed.notify_all();
         if other {
@@ -268,6 +270,7 @@ impl<M: Mover> Engine<M> {
             held: 0,
             apart: 0,
             state: State::Idle,
+            said: None,
             error: None,
             closing: false,
         };

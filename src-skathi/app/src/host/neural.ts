@@ -25,6 +25,19 @@ export interface NeuralState {
   error: string | null;
 }
 
+/**
+ * What the filter that makes frames between the film's own is doing. `rate` is how many frames one of the film
+ * becomes (null: it stays one), `fps` the film's; `enough`: the film has as many as the display shows.
+ */
+export interface MotionState {
+  state: 'idle' | 'preparing' | 'running' | 'slow' | 'enough' | 'format' | 'failed';
+  fps: number;
+  rate: number | null;
+  lines: number | null;
+  ms: number | null;
+  error: string | null;
+}
+
 const waiting = new Map<number, { resolve: () => void; reject: (message: string) => void }>();
 // From a random start: a download started before a reload answers into the new page's numbering.
 let job = Math.floor(Math.random() * 2 ** 40);
@@ -98,4 +111,27 @@ export function onNeuralProgress(handler: (percent: number) => void): () => void
 export function onNeuralState(handler: (state: NeuralState | null) => void): () => void {
   count('neural.onState');
   return module?.on('state', handler) ?? (() => {});
+}
+
+/** Asked once mpv is up: before that the host cannot know whether its libmpv has the filter. */
+export function motionSupported(): boolean {
+  count('motion.supported');
+  return module?.motionSupported() ?? false;
+}
+
+/** Null while no filter is in. */
+export function motionState(): MotionState | null {
+  count('motion.state');
+  return module?.motionState() ?? null;
+}
+
+/** The speed, and whether the film stands: then only its own frames are shown. The host looks at the battery here. */
+export function motionShow(speed: number, still: boolean): void {
+  count('motion.show');
+  module?.motionShow(speed, still);
+}
+
+export function onMotionState(handler: (state: MotionState | null) => void): () => void {
+  count('motion.onState');
+  return module?.on('motion', handler) ?? (() => {});
 }

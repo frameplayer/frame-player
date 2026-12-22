@@ -70,6 +70,7 @@
     setAnimeModel,
     setDenoise,
     setRtxHdr,
+    setMotion,
     setUpscale,
     setUpscaleScope,
     upscale,
@@ -77,6 +78,7 @@
     upscaleNote,
     upscaleStatus,
   } from '$lib/upscale.svelte';
+  import { motion, motionStatus } from '$lib/motion.svelte';
   import { neural } from '$lib/neural.svelte';
   import NeuralPack from './NeuralPack.svelte';
   import { isSystemMode } from '$lib/upscale-plan';
@@ -491,6 +493,19 @@
     </div>
   {:else}
     <div class="crop-note">{t('upscale.user_conf')}</div>
+  {/if}
+  <!-- After whatever enlarges the picture, or nothing: the player's, for every file. -->
+  {#if motion.supported}
+    <div class="menu-sep"></div>
+    <button role={role}
+      class="menu-item"
+      class:active={motion.on}
+      data-tip={t('motion.tip')}
+      onclick={() => setMotion(!motion.on)}
+    >
+      {t('motion.title')}
+    </button>
+    <div class="crop-note">{motionStatus()}</div>
   {/if}
   <!-- Not an upscaler, and it runs with any of them or with none: a switch of
        its own, for every file, on a machine whose driver and display have it. -->

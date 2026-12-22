@@ -634,11 +634,17 @@ declare module 'native:neural' {
   export function neuralState(): import('./neural').NeuralState | null;
   export function neuralSpeed(speed: number): void;
   export function neuralWanted(wanted: boolean): void;
+  /** Whether this player can make frames between the film's own. */
+  export function motionSupported(): boolean;
+  /** What that filter is doing, null with none. */
+  export function motionState(): import('./neural').MotionState | null;
+  export function motionShow(speed: number, still: boolean): void;
 
   export function on(event: 'done', handler: (answer: { id: number; ok: boolean; error?: string }) => void): () => void;
   /** The download's whole percent. */
   export function on(event: 'progress', handler: (percent: number) => void): () => void;
   export function on(event: 'state', handler: (state: import('./neural').NeuralState | null) => void): () => void;
+  export function on(event: 'motion', handler: (state: import('./neural').MotionState | null) => void): () => void;
 }
 
 declare module 'native:ytdlp' {

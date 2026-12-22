@@ -12,7 +12,7 @@ vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
   command: vi.fn(async (name: string, args: string[]) => {
     calls.push([name, ...args]);
-    if (net.refused && name === 'vf' && args[0] === 'pre') throw new Error('refused');
+    if (net.refused && name === 'vf' && (args[0] === 'pre' || args[1].includes('fpmotion'))) throw new Error('refused');
   }),
   getProperty: vi.fn(async (name: string) => (name === 'target-colorspace-hint' ? machine.hint : null)),
   setProperty: vi.fn(async () => undefined),
@@ -34,6 +34,8 @@ vi.mock('$host/system', async (orig) => ({
 const net = {
   info: { supported: false, installed: false, bytes: 3_925_191, library: false },
   told: [] as unknown[],
+  /// This libmpv has the filter that adds frames.
+  motion: false,
   /// mpv does not take the filter.
   refused: false,
   remove: async (): Promise<string | null> => {
@@ -53,6 +55,10 @@ vi.mock('$host/neural', () => ({
   neuralSpeed: (v: number) => net.told.push(['speed', v]),
   neuralWanted: (v: boolean) => net.told.push(['wanted', v]),
   onNeuralProgress: () => () => {},
+  motionSupported: () => net.motion,
+  motionState: () => null,
+  motionShow: (speed: number, still: boolean) => net.told.push(['motion', speed, still]),
+  onMotionState: () => () => {},
   onNeuralState: (f: (s: unknown) => void) => {
     net.say = f;
     return () => {};
@@ -87,6 +93,7 @@ import {
   restoreUpscale,
   rtxHdrStatus,
   setAnimeModel,
+  setMotion,
   setRtxHdr,
   setUpscale,
   setUpscaleScope,
@@ -95,6 +102,8 @@ import {
   upscaleSourceChanged,
   upscaleStatus,
 } from './upscale.svelte';
+
+import { keepMotion, motion } from './motion.svelte';
 
 const A = '/Films/Show/e01.mkv';
 const B = '/Films/Show/e02.mkv';
@@ -179,6 +188,8 @@ beforeEach(async () => {
   upscale.chosenModel = 'fast';
   net.info = { ...net.info, supported: false, installed: false };
   net.refused = false;
+  net.motion = false;
+  keepMotion(false);
   neural.engine = null;
   initUpscale('/res/shaders');
   await settle();
@@ -1011,5 +1022,73 @@ describe('AnimeJaNai', () => {
     net.install = real;
     await installNeural();
     expect(neural.installed).toBe(true);
+  });
+});
+
+describe('smooth motion', () => {
+  const MOTION = '@fpmotion:fpmotion';
+
+  async function able() {
+    net.motion = true;
+    initUpscale('/res/shaders');
+    await settle();
+    await settle();
+    calls.length = 0;
+  }
+
+  it('is not offered by a libmpv without the filter', async () => {
+    setMotion(true);
+    await settle();
+    expect(motion.on).toBe(false);
+    expect(filter()).toBeNull();
+  });
+
+  it('is one switch for every file, and stays in between two', async () => {
+    await able();
+    setMotion(true);
+    await settle();
+    expect(filter()).toBe(MOTION);
+    calls.length = 0;
+    await open(B);
+    expect(filterSteps()).toEqual([]);
+    setMotion(false);
+    await settle();
+    expect(filterSteps()).toEqual([null]);
+    expect(calls.at(-1)).toEqual(['vf', 'remove', '@fpmotion']);
+  });
+
+  it('stays the last filter when the driver’s upscaler comes after it', async () => {
+    await rtxMachine();
+    net.motion = true;
+    initUpscale('/res/shaders');
+    await settle();
+    await settle();
+    upscale.display = { hdrCapable: true, hdrOutput: true, w: 3840, h: 2160 };
+    calls.length = 0;
+    setMotion(true);
+    await settle();
+    setUpscale('rtx');
+    await settle();
+    await settle();
+    expect(filter()).toBe(`${VSR},${MOTION}`);
+  });
+
+  it('is asked for again with the next file after mpv refused it', async () => {
+    await able();
+    net.refused = true;
+    setMotion(true);
+    await settle();
+    expect(motion.engine?.state).toBe('failed');
+    net.refused = false;
+    calls.length = 0;
+    await open(B);
+    expect(filter()).toBe(MOTION);
+  });
+
+  it('is taken out of a new mpv that was given the list of the one before', async () => {
+    net.motion = true;
+    initUpscale('/res/shaders');
+    await open(A);
+    expect(calls).toContainEqual(['vf', 'remove', '@fpmotion']);
   });
 });

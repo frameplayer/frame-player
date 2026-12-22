@@ -8,6 +8,11 @@
 //!
 //! A download is started with a number and answered by the `done` event, its whole percent coming as
 //! `progress` between; `state` says that the engine's state is another one.
+//!
+//! Beside them, the network that makes frames between the film's own (`frameplayer_neural::motion`, libmpv's
+//! `fpmotion`): it is part of the player, so there is nothing to download, only the filter to put in. What it
+//! has to know besides the film is told here: the speed and the pause by the page, the display's rate and the
+//! battery by the host.
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,6 +20,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use frameplayer_neural::filter::{self, Config};
+#[cfg(target_os = "macos")]
+use frameplayer_neural::motion::filter as motion;
 use frameplayer_neural::pack;
 use serde_json::{json, Value};
 
@@ -43,6 +50,39 @@ pub unsafe fn hook(set: filter::SetFn) {
     // Not `complete`, which takes its time: the page puts no filter in before `neuralInfo` said the rest.
     filter::configure(config.networks().then(|| config.clone()));
     HOOKED.store(filter::register(set, Box::new(|| emit("state", &state()))), Ordering::Release);
+}
+
+/// Whether the loaded libmpv took the motion network's functions.
+static MOTION: AtomicBool = AtomicBool::new(false);
+
+/// As `hook`, for `fpmotion`.
+///
+/// # Safety
+/// `set` is the library's `mpv_fp_host_motion_set`.
+#[cfg(target_os = "macos")]
+pub unsafe fn hook_motion(set: motion::SetFn) {
+    MOTION.store(motion::register(set, Box::new(|| emit("motion", &motion_state()))), Ordering::Release);
+}
+
+/// The window's display, when it is known and when it is another one.
+pub fn display(hz: Option<f32>) {
+    #[cfg(target_os = "macos")]
+    if let Some(hz) = hz.filter(|hz| *hz >= 20.0) {
+        motion::show(|s| s.hz = f64::from(hz));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = hz;
+}
+
+/// `{state, fps, rate, lines, ms, error}`: what the filter in use is doing; null when there is none. `rate` is how many
+/// frames one of the film becomes, null when it stays one.
+fn motion_state() -> Value {
+    #[cfg(target_os = "macos")]
+    return motion::status().map_or(Value::Null, |s| {
+        json!({ "state": s.state.key(), "fps": s.fps, "rate": s.rate, "lines": s.lines, "ms": s.ms, "error": s.error })
+    });
+    #[cfg(not(target_os = "macos"))]
+    Value::Null
 }
 
 fn root() -> PathBuf {
@@ -205,7 +245,7 @@ fn remove() -> Result<(), String> {
 #[derive(Default)]
 pub struct NeuralModule;
 
-#[skathi::module(events(done = Value, progress = Value, state = Value))]
+#[skathi::module(events(done = Value, progress = Value, state = Value, motion = Value))]
 impl NeuralModule {
     /// `{supported, installed, bytes, library}`: whether this player can run the networks, whether they are
     /// here, what there is to download, and whether Microsoft's DirectML is part of it.
@@ -255,5 +295,27 @@ impl NeuralModule {
     /// Whether the picture is drawn larger than it was decoded.
     pub fn neural_wanted(&self, wanted: bool) {
         filter::set_wanted(wanted);
+    }
+
+    /// Whether this player can make frames between the film's own.
+    pub fn motion_supported(&self) -> bool {
+        MOTION.load(Ordering::Acquire) && able()
+    }
+
+    /// `{state, fps, rate, lines, ms, error}`, null when no filter is in; a change of `state` or `rate` is the event.
+    pub fn motion_state(&self) -> Value {
+        motion_state()
+    }
+
+    /// How the film is played: at what speed, and whether it stands. The battery is looked at here, so the page says
+    /// it again now and then.
+    pub fn motion_show(&self, speed: f64, still: bool) {
+        #[cfg(target_os = "macos")]
+        {
+            let saving = crate::power::on_battery();
+            motion::show(|s| (s.speed, s.still, s.saving) = (speed, still, saving));
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (speed, still);
     }
 }

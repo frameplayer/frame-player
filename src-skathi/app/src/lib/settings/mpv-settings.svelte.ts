@@ -17,6 +17,7 @@ import { command, getProperty } from '$host/mpv';
 import { refreshAudioOutput } from '$lib/audio-output.svelte';
 import { setHdrHint } from '$lib/hdr-output.svelte';
 import { refreshLeveling } from '$lib/leveling.svelte';
+import { motionBlendingChosen } from '$lib/motion.svelte';
 import { IS_MAC } from '$lib/platform';
 import { t, type MessageKey } from '$lib/i18n.svelte';
 import { mpvLangValue, parseLangList } from '$lib/languages';
@@ -497,6 +498,8 @@ export class MpvSettings {
     // apply live, without a restart
     const applied = command('set', [def.key, v ?? def.liveDefault]).catch(() => {});
     if (def.key === 'target-colorspace-hint') setHdrHint(v ?? def.liveDefault);
+    // Off while smooth motion draws its own frames, and back to this after it.
+    if (def.key === 'interpolation') void applied.then(() => motionBlendingChosen(v === 'yes'));
     // Another device has its own offset (audio-output.svelte.ts).
     if (def.key === 'audio-device') void applied.then(() => refreshAudioOutput());
     // Bitstreaming leaves the leveling filter nothing to work on (leveling.svelte.ts).

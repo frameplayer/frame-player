@@ -65,6 +65,7 @@ import { currentMonitor } from '$host/window';
 
 import { upscaleScopes, writeUpscale } from './history.svelte';
 import { locale, t } from './i18n.svelte';
+import { applyMotion, initMotion, keepMotion, motion, motionForgetRefusal, motionStepAside, tellMotion } from './motion.svelte';
 import { initNeural, neural, removeNeural } from './neural.svelte';
 import { showOsd } from './osd.svelte';
 import { player, userConfOptionNames } from './player.svelte';
@@ -327,6 +328,7 @@ export function initUpscale(dir: string) {
   neuralRefused = false;
   neural.engine = null;
   upscale.userShaders = userConfOptionNames().some((n) => n.startsWith('glsl-shader'));
+  initMotion();
   void initNeural(neuralChanged);
   // A file that finished loading before the directory was known.
   if (player.hasFile) void apply();
@@ -459,6 +461,7 @@ function neuralChanged() {
 
 /// Another file or choice: mpv is asked again.
 function forgetRefusal() {
+  motionForgetRefusal();
   if (!neuralRefused) return;
   neuralRefused = false;
   neural.engine = null;
@@ -490,6 +493,10 @@ export function initUpscaleDisplayWatch(): () => void {
       void [player.speed, upscale.ratio?.x, upscale.ratio?.y];
       tellNeural();
     });
+    $effect(() => {
+      void [player.speed, player.paused];
+      tellMotion();
+    });
   });
   const timer = setInterval(() => {
     if (!player.hasFile) return;
@@ -504,6 +511,8 @@ export function initUpscaleDisplayWatch(): () => void {
     // nothing when nothing changed.
     void apply();
     void refreshNeural();
+    // The power cord may have come or gone.
+    tellMotion();
   }, DISPLAY_POLL_MS);
   const apple = setInterval(() => {
     if (upscale.caps.apple) void refreshApple();
@@ -571,6 +580,8 @@ async function applyFilter() {
   const prev = sentFilter;
   sentFilter = chain;
   try {
+    // `add` appends, and smooth motion is to stay the last.
+    if (chain && !prev) await motionStepAside();
     for (const args of vfCommands(prev, chain)) await command('vf', args);
   } catch (e) {
     sentFilter = undefined;
@@ -624,6 +635,7 @@ function apply(): Promise<void> {
     await applyShader();
     await applyNeural();
     await applyFilter();
+    await applyMotion(demo.on);
   });
   return queue;
 }
@@ -706,6 +718,14 @@ export function setAnimeModel(model: AnimeModel) {
   if (model === upscale.chosenModel || !upscale.models.includes(model)) return;
   upscale.chosenModel = model;
   store(MODEL_KEY, model);
+  forgetRefusal();
+  if (player.hasFile) void apply();
+}
+
+/// Frames between the film's own, for every file (`motion.svelte.ts`).
+export function setMotion(on: boolean) {
+  if (!motion.supported || on === motion.on) return;
+  keepMotion(on);
   forgetRefusal();
   if (player.hasFile) void apply();
 }
