@@ -28,7 +28,7 @@ async function look(more: number, load = 'anime') {
 }
 
 beforeEach(async () => {
-  player.filePath = '/films/a.mkv';
+  player.filename = 'a.mkv';
   player.paused = false;
   initMotion();
   keepMotion(true);
