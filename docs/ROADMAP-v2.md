@@ -1357,11 +1357,16 @@ film, as SVP, RIFE or a television's "smooth motion" do. Off by default, a choic
 **The design: a network finds the motion on a small copy, a shader moves the finished picture.**
 
 1. The film's frame goes through the upscaler that is on (AnimeJaNai, a driver's, or none), 24 times a second.
-2. RIFE 4.22-lite sees a 1280×720 copy of the *source* frames, once for each pair, at t = 0.5, and gives its flow and
+   The shader modes (ArtCNN, Anime4K) are not among these: mpv draws them after every filter, so they enlarge the
+   generated frames too, at the display's rate, and the flow then warps frames of the source's size.
+2. RIFE 4.22-lite sees a 1280×720 copy of the *source* frames (taken before the upscaler: the filter keeps what came in
+   beside what the upscaler made of it), once for each pair, at t = 0.5, and gives its flow and
    mask, not its picture.
 3. For each output time t the flow is scaled (to the first frame by t / 0.5, to the second by (1 − t) / 0.5, the mask
-   m becomes m(1 − t) / (m(1 − t) + (1 − m)t)), enlarged, and a shader warps and blends the two enlarged frames
+   m becomes m(1 − t) / (m(1 − t) + (1 − m)t)), enlarged (its values are in pixels
+   of the small copy, so they are multiplied by the ratio of the sizes as well), and a shader warps and blends the two enlarged frames
    (Catmull-Rom, clamped; 4:2:0 10-bit planes, flow RGBA16F, mask R16F).
+   At t = 0 and t = 1 nothing is computed: the film's own frame goes out as it is.
 
 So the heavy network of V2-45 runs for the film's frames only, a 4K source costs what a 1080p one does, and a higher
 display rate costs almost nothing more. The generation goes *after* the upscaler, the opposite of the plan of
