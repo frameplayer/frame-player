@@ -331,10 +331,11 @@ async function stepForward() {
   const before = await fresh('time-pos');
   // Smooth motion's frames may be waiting in mpv, and may be on screen: a step
   // is to the film's next own frame, which is what an exact seek to just past
-  // this moment finds (on a pause the filter gives no others).
+  // this moment finds (on a pause the filter gives no others). mpv takes a frame
+  // up to 5 ms before the target for it, hence 10.
   if (motionTakeMixed() && before !== null) {
     const settled = waitPlaybackSettled(STEP_TIMEOUT_MS);
-    const sought = await command('seek', [before + 0.005, 'absolute+exact']).then(() => true, () => false);
+    const sought = await command('seek', [before + 0.01, 'absolute+exact']).then(() => true, () => false);
     if (sought) await settled;
     return;
   }
