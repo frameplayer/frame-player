@@ -92,7 +92,9 @@ function initHero() {
   /* The glass bar refracts the sun (lens.ts), coming in with the bar itself:
      the same progress as its CSS in v2.css, `(rise - 0.5) / 0.28`. */
   const gp = canvas.closest<HTMLElement>('.gp')
-  let rise = 0
+  /* Under reduced motion it is 1 from the start, as `light` will set it: the
+     one frame a still sun draws reaches the lens before `light` (onFrame). */
+  let rise = reduce ? 1 : 0
   let lens: ReturnType<typeof mountLiveLens> = null
   /* After the first paint: its WebGL context is the page's first, and the
      browser answers for it on the spot. The bar is not in view yet. */
