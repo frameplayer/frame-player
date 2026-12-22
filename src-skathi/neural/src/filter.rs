@@ -101,11 +101,6 @@ impl Config {
     pub fn networks(&self) -> bool {
         pack::networks().all(|f| f.there(&self.models))
     }
-
-    /// Whether everything this machine needs of the pack is. On Windows the first call makes a device to know.
-    pub fn complete(&self) -> bool {
-        self.networks() && pack::fetches().iter().all(|f| f.there(&self.models))
-    }
 }
 
 type Told = Box<dyn Fn() + Send + Sync>;
@@ -166,6 +161,11 @@ pub fn set_wanted(wanted: bool) {
     }
 }
 
+/// Whether a filter is in use, and may be reading the networks' files.
+pub fn in_use() -> bool {
+    player().engine.strong_count() > 0
+}
+
 /// What the filter in use is doing; `None` when there is none.
 pub fn status() -> Option<Status> {
     let (engine, error) = {
@@ -208,7 +208,15 @@ unsafe extern "C" fn open(_: *mut c_void, device: *mut c_void, wake: WakeFn, ctx
         let backend = match made {
             Ok(b) => b,
             Err(e) => {
-                player().error = Some(e);
+                let told = {
+                    let mut p = player();
+                    p.engine = Weak::new();
+                    p.error = Some(e);
+                    p.told.clone()
+                };
+                if let Some(t) = told {
+                    t();
+                }
                 return std::ptr::null_mut();
             }
         };

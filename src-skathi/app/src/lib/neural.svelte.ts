@@ -17,6 +17,8 @@ export const NEURAL_LICENCE = 'CC BY-NC-SA 4.0';
 export const NEURAL_PAGE = 'https://github.com/the-database/mpv-AnimeJaNai';
 
 class Neural {
+  /// The host has said whether it can run them; asked when mpv is up.
+  known = $state(false);
   /// This system and this libmpv can run them.
   supported = $state(false);
   installed = $state(false);
@@ -53,10 +55,11 @@ export async function initNeural(onChange: () => void) {
 }
 
 async function refresh() {
-  const info = await neuralInfo();
+  const info = await neuralInfo().catch(() => ({ supported: false, installed: false, bytes: 0 }));
   neural.supported = info.supported;
   neural.installed = info.installed;
   neural.bytes = info.bytes;
+  neural.known = true;
   changed();
 }
 
@@ -77,11 +80,10 @@ export function cancelNeural() {
   neuralCancel();
 }
 
-/// Deletes them. `released` takes the filter out of mpv first: it reads the files.
-export async function removeNeural(released: () => Promise<void>) {
+/// Deletes them. `released` takes the filter out of mpv first, since it reads the files, and says whether it is out.
+export async function removeNeural(released: () => Promise<boolean>) {
   if (!neural.installed) return;
   neural.installed = false;
-  await released();
-  neural.error = await neuralRemove();
+  if (await released()) neural.error = await neuralRemove();
   await refresh();
 }

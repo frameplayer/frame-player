@@ -71,6 +71,8 @@ fn able() -> bool {
 /// One download or removal at a time: they write the same files.
 static BUSY: AtomicBool = AtomicBool::new(false);
 static CANCEL: tokio::sync::Notify = tokio::sync::Notify::const_new();
+/// The viewer's word on the download asked for last, which may come before it has begun to listen.
+static CANCELLED: AtomicBool = AtomicBool::new(false);
 
 struct Busy;
 impl Busy {
@@ -86,6 +88,12 @@ impl Drop for Busy {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes).as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Whether a file of the pack is there and is what its author published. A few milliseconds for the networks,
+/// some tens for DirectML, which is code and is not loaded unasked.
+fn whole(file: &pack::Fetch, models: &Path) -> bool {
+    file.there(models) && std::fs::read(file.path(models)).is_ok_and(|b| sha256_hex(&b) == file.sha256)
 }
 
 /// Puts checked bytes in place, written beside it and renamed: a file by its own name is a whole one.
@@ -121,7 +129,7 @@ async fn download(models: PathBuf) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let (all, mut had, mut last) = (pack::bytes(), 0, None);
     for file in &pack::fetches() {
-        if !file.there(&models) {
+        if !whole(file, &models) {
             let mut request = client.get(&*file.url);
             if let Some((first, n)) = file.inside {
                 request = request.header("Range", format!("bytes={first}-{}", first + n - 1));
@@ -157,9 +165,18 @@ async fn download(models: PathBuf) -> Result<(), String> {
 async fn install() -> Result<(), String> {
     let _busy = Busy::take()?;
     let config = config();
+    let cancelled = async {
+        let word = CANCEL.notified();
+        tokio::pin!(word);
+        // Listening first, then a look: a word between the two is not lost.
+        word.as_mut().enable();
+        if !CANCELLED.load(Ordering::Acquire) {
+            word.await;
+        }
+    };
     tokio::select! {
         done = download(config.models.clone()) => done?,
-        () = CANCEL.notified() => return Err("cancelled".into()),
+        () = cancelled => return Err("cancelled".into()),
     }
     filter::configure(Some(config));
     Ok(())
@@ -167,6 +184,14 @@ async fn install() -> Result<(), String> {
 
 fn remove() -> Result<(), String> {
     let _busy = Busy::take()?;
+    // The page took the filter out; mpv lets go of it a moment later.
+    let since = std::time::Instant::now();
+    while filter::in_use() {
+        if since.elapsed() > Duration::from_secs(2) {
+            return Err("in use".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
     filter::configure(None);
     let config = config();
     for dir in [config.models, config.cache] {
@@ -187,11 +212,14 @@ impl NeuralModule {
     /// what there is to download.
     #[task]
     pub fn neural_info(&self) -> Value {
-        json!({ "supported": HOOKED.load(Ordering::Acquire) && able(), "installed": config().complete(), "bytes": pack::bytes() })
+        let models = config().models;
+        let installed = pack::fetches().iter().all(|f| whole(f, &models));
+        json!({ "supported": HOOKED.load(Ordering::Acquire) && able(), "installed": installed, "bytes": pack::bytes() })
     }
 
     /// Downloads the networks from their author; answered by `done`. The error `cancelled` is `neuralCancel`'s.
     pub fn neural_install(&self, id: f64) {
+        CANCELLED.store(false, Ordering::Release);
         crate::net_runtime::spawn(async move {
             let answer = match crate::net_runtime::spawn(install()).await {
                 Ok(Ok(())) => json!({ "id": id, "ok": true }),
@@ -203,7 +231,9 @@ impl NeuralModule {
     }
 
     pub fn neural_cancel(&self) {
-        // Nobody waits when there is no download, and a permit kept for later would stop the next one.
+        // Nobody waits when there is no download, and a permit kept for later would stop the next one;
+        // the flag is for a download still on its way to listening, and the next one clears it.
+        CANCELLED.store(true, Ordering::Release);
         CANCEL.notify_waiters();
     }
 

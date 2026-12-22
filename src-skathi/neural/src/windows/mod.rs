@@ -431,7 +431,9 @@ impl Direct {
                 Ok(())
             })?;
             after.record(|l| {
-                transition(l, &[(&to.ours, common, writing), (&graph.output, common, reading)]);
+                // DirectML leaves the output as it wrote it: a buffer falls back to common only after the
+                // lists that are given together.
+                transition(l, &[(&to.ours, common, writing), (&graph.output, writing, reading)]);
                 dispatch(l, &gpu.after, look.w, look.h);
                 transition(l, &[(&to.ours, writing, common), (&graph.output, reading, common)]);
                 Ok(())
@@ -463,6 +465,10 @@ impl Direct {
         if let Err(e) = made {
             card.lost.store(!card.gpu.idle() || unsafe { card.gpu.device.GetDeviceRemovedReason() }.is_err(), Ordering::SeqCst);
             card.release((to, frame));
+            if card.lost.load(Ordering::SeqCst) && !card.gpu.idle() {
+                // The queue still has work, so it and its fences stay for as long as the process does.
+                std::mem::forget(card.clone());
+            }
             return Err(e);
         }
         if let What::Memory(m) = frame.what {

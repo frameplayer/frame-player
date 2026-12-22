@@ -334,9 +334,11 @@ fn next<B: Backend>(shared: &Shared<B>, engine: usize) -> Next<B::Frame> {
         // Frames already taken come before anything else: the filter waits for each in its place. The
         // first engine takes them even with nothing loaded for them, to say that they cannot be made.
         // The second helps only when another is waiting behind the one it would take, so that a first
-        // engine which keeps up does all of them.
+        // engine which keeps up does all of them, and only with the network the plan has: one left loaded
+        // from another plan would put two looks into one film.
         let waiting = inner.jobs.len();
-        if (engine == 0 && waiting > 0) || (waiting > 1 && inner.loaded[engine].is_some()) {
+        let helps = matches!(inner.plan(engines), Some(Plan::Run(m, true)) if inner.loaded[engine] == Some(m) && inner.loaded[0] == Some(m));
+        if (engine == 0 && waiting > 0) || (waiting > 1 && helps) {
             if let Some(job) = inner.jobs.pop_front() {
                 inner.busy.push(job.id);
                 return Next::Frame(job);
@@ -611,6 +613,24 @@ mod tests {
         }
         let s = e.status();
         assert_eq!((s.state, s.error.as_deref()), (State::Failed, Some("unlucky")));
+    }
+
+    #[test]
+    fn a_second_engine_with_the_network_of_another_plan_does_not_help() {
+        // Performance needs both at this rate; at a fifth of it Balanced runs on the first alone.
+        let e = engine(2, |m, _| Some(if m == Model::Balanced { 100 } else { 50 }));
+        assert_eq!(settled(&e).model, Some(Model::Performance));
+        e.set_speed(0.2);
+        until("balanced", || e.status().model == Some(Model::Balanced) && e.status().state == State::Running);
+        assert!(!e.status().both);
+        let before = e.shared.backend.runs[1].load(Ordering::SeqCst);
+        for id in 1..5 {
+            assert!(e.submit(id, HD, 25.0, || Some(id)));
+        }
+        for id in 1..5 {
+            let _ = wait(&e, id);
+        }
+        assert_eq!(e.shared.backend.runs[1].load(Ordering::SeqCst), before);
     }
 
     #[test]

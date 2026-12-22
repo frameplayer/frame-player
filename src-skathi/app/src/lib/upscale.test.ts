@@ -915,6 +915,24 @@ describe('AnimeJaNai', () => {
     expect(vf().at(-1)).toBe('pre @fpneural:fphost');
   });
 
+  it('is waited for while the host has not said whether it can run it', async () => {
+    neural.known = false;
+    neural.supported = false;
+    upscale.chosenModel = 'neural';
+    setUpscale('anime');
+    await settle();
+    expect(shaders()).toEqual([]);
+    await here(false);
+    expect(upscale.shader).toBe('anime');
+  });
+
+  it('is taken out of a new mpv that was given the list of the one before', async () => {
+    await here(true);
+    initUpscale('/res/shaders');
+    await settle();
+    expect(vf()).toContain('remove @fpneural');
+  });
+
   it('is taken out before its files are deleted', async () => {
     await here(true);
     setUpscale('anime');

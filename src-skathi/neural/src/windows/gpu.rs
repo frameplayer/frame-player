@@ -252,9 +252,8 @@ impl Gpu {
         unsafe {
             self.queue.Signal(&self.ours, value).map_err(said)?;
             if !self.reached(value)? {
-                // Whatever Direct3D 11 was to say first is not coming: without it the queue stands for ever.
-                let _ = self.theirs.Signal(self.their_value.load(Ordering::SeqCst));
-                self.reached(value)?;
+                // The queue may be behind Direct3D 11, whose word is not to be given for it: it may still be
+                // at the textures. The caller gives the card up, and leaves it what it has.
                 return Err("the graphics card does not answer".into());
             }
             self.device.GetDeviceRemovedReason().map_err(said)

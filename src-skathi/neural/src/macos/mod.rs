@@ -146,7 +146,8 @@ impl Backend for CoreMl {
         let path = c_path(&self.compiled(model, w, h)?)?;
         with_error(|e, n| {
             let p = unsafe { fpn_load(self.ctx, path.as_ptr(), c_int::from(engine == 1), w as c_int, h as c_int, e, n) };
-            (!p.is_null()).then_some(Net(p))
+            // Not `then_some`: that would make, and drop, a wrapper around nothing.
+            (!p.is_null()).then(|| Net(p))
         })
     }
 
@@ -158,7 +159,7 @@ impl Backend for CoreMl {
         let l = CLook { w: look.w as c_int, h: look.h as c_int, matrix: look.matrix, full_range: c_int::from(look.full_range), chroma: look.chroma };
         with_error(|e, n| {
             let p = unsafe { fpn_run(net.0, frame.0, &l, e, n) };
-            (!p.is_null()).then_some((Buffer(p), look.w * 2, look.h * 2))
+            (!p.is_null()).then(|| (Buffer(p), look.w * 2, look.h * 2))
         })
     }
 }
@@ -175,7 +176,7 @@ impl Surfaces for CoreMl {
         } else {
             fpn_upload(s.format, s.w, s.h, s.full_range, s.planes.as_ptr(), s.stride.as_ptr())
         };
-        (!p.is_null()).then_some(Buffer(p))
+        (!p.is_null()).then(|| Buffer(p))
     }
 
     fn give(&self, (buffer, w, h): Self::Picture) -> Picture {

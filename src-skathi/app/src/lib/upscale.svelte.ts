@@ -188,9 +188,11 @@ class Upscale {
     return modeInForce(this.chosen, this.caps);
   }
 
-  /// The network in force: the choice, unless this player cannot run it.
+  /// The network in force: the choice, unless this player cannot run it. Until
+  /// the host has said, the choice: the light shader would be compiled for the
+  /// moment the question takes.
   get model(): AnimeModel {
-    return this.chosenModel === 'neural' && !neural.supported ? 'fast' : this.chosenModel;
+    return this.chosenModel === 'neural' && neural.known && !neural.supported ? 'fast' : this.chosenModel;
   }
 
   /// The models the panel lists under `anime`.
@@ -210,6 +212,7 @@ class Upscale {
    * takes to load.
    */
   get neuralOut(): 'missing' | 'hdr' | 'size' | 'format' | 'slow' | 'failed' | null {
+    if (!neural.known) return null;
     if (!neural.installed) return 'missing';
     const fits = neuralFits(player.decoded, player.sourceTransfer);
     if (fits === 'hdr' || fits === 'size') return fits;
@@ -304,8 +307,9 @@ let shaderDir: string | null = null;
 let sent: string | undefined;
 /// The same for our video-processor filters, as one chain (`vppChain`).
 let sentFilter: string | null | undefined;
-/// Whether AnimeJaNai's filter is in mpv's list.
-let sentNeural = false;
+/// Whether AnimeJaNai's filter is in mpv's list. Undefined when unknown: a new
+/// mpv is given the options the one before it had, `vf` among them.
+let sentNeural: boolean | undefined;
 /// What the engine was last told of the picture's size on screen and of the speed.
 let toldWanted = true;
 let toldSpeed = 1;
@@ -317,7 +321,7 @@ export function initUpscale(dir: string) {
   shaderDir = dir;
   sent = undefined;
   sentFilter = undefined;
-  sentNeural = false;
+  sentNeural = undefined;
   upscale.userShaders = userConfOptionNames().some((n) => n.startsWith('glsl-shader'));
   void initNeural(neuralChanged);
   // A file that finished loading before the directory was known.
@@ -457,6 +461,16 @@ function tellNeural() {
   if (player.speed !== toldSpeed) neuralSpeed((toldSpeed = player.speed));
 }
 
+/// The filter found no graphics device to make an engine on, and passes the
+/// frames: it is the one failure the host is not there to tell of.
+async function refreshNeural() {
+  if (!sentNeural || neural.engine) return;
+  const refused = await getProperty(`vf-metadata/${NEURAL_LABEL}/refused`, 'string').catch(() => null);
+  if (refused !== 'host' || !sentNeural || neural.engine) return;
+  neural.engine = { state: 'failed', model: null, engines: 1, ms: null, error: null };
+  void apply();
+}
+
 /// Started by the page; returns the stop.
 export function initUpscaleDisplayWatch(): () => void {
   // Read here so that a new speed, or a new size, is told as it comes.
@@ -478,6 +492,7 @@ export function initUpscaleDisplayWatch(): () => void {
     // a lost event would leave the wrong list in until the next file. Sends
     // nothing when nothing changed.
     void apply();
+    void refreshNeural();
   }, DISPLAY_POLL_MS);
   const apple = setInterval(() => {
     if (upscale.caps.apple) void refreshApple();
@@ -562,7 +577,8 @@ async function applyNeural() {
   const fits = neuralFits(player.decoded, player.sourceTransfer);
   if (fits === null && sentNeural && upscale.neuralChosen && neural.installed) return;
   const on = upscale.neuralChosen && neural.installed && fits === 'ok' && !demo.on;
-  if (on === sentNeural) return;
+  if (on === sentNeural || (sentNeural === undefined && !neural.supported)) return;
+  const before = sentNeural;
   sentNeural = on;
   try {
     if (on) {
@@ -572,10 +588,10 @@ async function applyNeural() {
     }
     await command('vf', on ? ['pre', NEURAL_FILTER] : ['remove', `@${NEURAL_LABEL}`]);
   } catch (e) {
-    sentNeural = !on;
+    sentNeural = before;
     console.warn('upscaler: mpv refused the network filter:', e);
   }
-  if (!on) neural.engine = null;
+  if (!sentNeural) neural.engine = null;
 }
 
 /// One change at a time. A send is several awaited commands, and a second
@@ -673,7 +689,10 @@ export function setAnimeModel(model: AnimeModel) {
 
 /// Delete AnimeJaNai from this machine; the light model stands in.
 export function deleteNeural(): Promise<void> {
-  return removeNeural(apply);
+  return removeNeural(async () => {
+    await apply();
+    return !sentNeural;
+  });
 }
 
 /// The SDR-to-HDR switch, for every file.

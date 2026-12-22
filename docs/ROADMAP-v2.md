@@ -1573,7 +1573,8 @@ the best one that fits, watches the time while it plays, and gives the picture b
 the frames differ by the compression's noise, and only 1 to 7 % were within one level of the frame before, so it would hardly
 ever have acted. TensorRT: a gigabyte for one maker's cards.
 
-**Open:** HDR; sources over 1080p; what it costs on battery, and whether the player should ask.
+**Open:** a filter of the viewer's own after ours (`vf` in mpv.conf) that moves timestamps or mixes frames may show, for a
+frame after a seek, the picture that stands in for the ones the seek drops; HDR; sources over 1080p; what it costs on battery, and whether the player should ask.
 
 ### V2-27. A slow torrent member is not seeked into what they have not downloaded (planned, 2026-12-07)
 
