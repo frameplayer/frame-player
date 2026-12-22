@@ -1490,6 +1490,18 @@ describe('what a plugin may call', () => {
     expect(browsed).toEqual([`${own}/web/#/code`]);
   });
 
+  it('opens an http page of a server on port 80, written or not', async () => {
+    disk = [record({ manifest: manifest({ id: 'own.page80', permissions: [...manifest().permissions, { name: 'browser' }] }), origins: ['http://media.home:80'] })];
+    await refreshPlugins();
+    await manager.ensure('own.page80');
+    const { openExternal } = playerOf(now());
+    noteGesture('own.page80');
+    await openExternal('http://media.home/web/');
+    await openExternal('http://media.home:80/web/');
+    await expect(openExternal('http://media.home:8080/web/')).rejects.toThrow('https');
+    expect(browsed).toEqual(['http://media.home/web/', 'http://media.home/web/']);
+  });
+
   it('opens no http page for a plugin that no longer asks for the viewer’s addresses', async () => {
     const own = 'http://192.168.1.20:8096';
     disk = [record({ manifest: manifest({ id: 'own.page2', userHosts: false, permissions: [...manifest().permissions, { name: 'browser' }] }), origins: [own] })];

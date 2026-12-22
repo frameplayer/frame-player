@@ -1031,7 +1031,9 @@ setCall('openExternal', async (plugin, address) => {
   }
   // `http` only at an address the viewer allowed this plugin (`userHosts`): their own server, which the plugin reaches that way already.
   const record = pluginById(id);
-  const own = url.protocol === 'http:' && !!record && accessOf(record).origins.includes(url.origin);
+  // `originOf`, as a grant is kept: `url.origin` leaves port 80 out.
+  const origin = url.protocol === 'http:' ? originOf(url.href) : null;
+  const own = !!origin && !!record && accessOf(record).origins.includes(origin);
   if ((url.protocol !== 'https:' && !own) || url.username || url.password) {
     throw new Error('app.openExternal: an https address, or an http one of a server the viewer allowed, without a user name');
   }

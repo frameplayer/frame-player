@@ -1,8 +1,7 @@
 ---
 "frameplayer": patch
-"@frameplayer/plugin": minor
 ---
 
 A plugin can open a page of your own server in the browser
 
-`app.openExternal` opens an `http` page too when it is at an address the viewer allowed the plugin (`userHosts`, `requestOrigin`): a server at home, with a code to enter on it. Any other page is still `https` alone, and still in answer to a press. A player before this one refuses it with an error, so catch it and show the address.
+A plugin for a server at home, such as Jellyfin, can take you to that server's own page, to enter a sign-in code there, even when the server has a plain http address. It does so only when you press a button in the plugin, and only for an address you have allowed it.

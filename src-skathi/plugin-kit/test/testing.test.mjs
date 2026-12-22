@@ -196,20 +196,39 @@ test('an http page is opened only of a server the viewer allowed the plugin, as 
       const open = (url) => app.openExternal(url).then(() => (said = 'opened'), () => (said = 'refused'));</script>
       <fp-button onpress={() => open('http://192.168.1.20:8096/web/#/code')}>Own</fp-button>
       <fp-button onpress={() => open('http://192.168.1.20:8097/')}>Other</fp-button>
+      <fp-button onpress={() => open('http://media.home/')}>Port 80</fp-button>
+      <fp-button onpress={() => open('http://me:pw@192.168.1.20:8096/')}>Named</fp-button>
+      <fp-button onpress={() => open('https://me@example.org/')}>Named https</fp-button>
       <fp-text>{said}</fp-text>`,
   };
   const permissions = [{ name: 'net' }, { name: 'browser' }];
-  const origins = ['http://192.168.1.20:8096'];
-  const run = await startPlugin({ dir: folder(source, { userHosts: true, permissions }), origins });
+  const origins = ['http://192.168.1.20:8096', 'http://media.home:80'];
+  const dir = folder(source, { userHosts: true, permissions });
+  const run = await startPlugin({ dir, origins });
   try {
     const page = await run.mount();
     await page.press('button', 'Own');
     await run.until(() => page.find('text').text === 'opened');
-    await page.press('button', 'Other');
-    await run.until(() => page.find('text').text === 'refused');
-    assert.deepEqual(run.external, ['http://192.168.1.20:8096/web/#/code']);
+    for (const other of ['Other', 'Named', 'Named https']) {
+      await page.press('button', other);
+      await run.until(() => page.find('text').text === 'refused');
+      await page.press('button', 'Port 80');
+      await run.until(() => page.find('text').text === 'opened');
+    }
+    assert.deepEqual(run.external, ['http://192.168.1.20:8096/web/#/code', ...Array(3).fill('http://media.home/')]);
   } finally {
     await run.stop();
+  }
+
+  // Without `net` no address is the plugin's own.
+  const cut = await startPlugin({ dir, origins, withhold: ['net'] });
+  try {
+    const page = await cut.mount();
+    await page.press('button', 'Own');
+    await cut.until(() => page.find('text').text === 'refused');
+    assert.deepEqual(cut.external, []);
+  } finally {
+    await cut.stop();
   }
 });
 
