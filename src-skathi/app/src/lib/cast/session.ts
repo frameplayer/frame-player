@@ -644,7 +644,9 @@ async function castOverDlna(
     handOver(keep ? 'queued' : 'local', admitted);
     let copy: string | null;
     try {
-      copy = await prepareDlnaSound(src, codecs, hidden, () => live(mine));
+      // Left as soon as the start is overtaken or mpv is on another load (a file opened while the
+      // queue moves does not end the session by itself).
+      copy = await prepareDlnaSound(src, codecs, hidden, () => live(mine) && onOpened());
     } catch (e) {
       console.warn('dlna sound copy failed:', e);
       // Canceled by an endCast from elsewhere, or overtaken — whoever did that has spoken.

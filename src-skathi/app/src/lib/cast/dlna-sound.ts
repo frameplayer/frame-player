@@ -17,9 +17,10 @@ const UNSURE: Record<string, RegExp | null> = {
 };
 
 /// A word as a whole token of a MIME subtype (`audio/vnd.dts`, `audio/x-dts`, `audio/vnd.dts.hd`,
-/// `audio/vnd.dolby.mlp`) — never inside another word: AAC's `audio/x-adts` is not DTS.
+/// `audio/vnd.dolby.mlp`) — never inside another word: AAC's `audio/x-adts` is not DTS. Anchored, and
+/// each part bounded by the next `/`: the field is the renderer's, of any length, and is scanned once.
 function subtype(words: string[]): RegExp {
-  return new RegExp(`/(?:.*[.+-])?(?:${words.join('|')})(?:[.+;-]|$)`);
+  return new RegExp(`^[^/]*/(?:[^/]*[.+-])?(?:${words.join('|')})(?:[.+;-]|$)`);
 }
 
 /// The codecs of `UNSURE` this renderer does not list (`mimes`: its Sink list's MIME types).
