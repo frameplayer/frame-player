@@ -343,13 +343,19 @@ fn next<B: Backend>(shared: &Shared<B>, engine: usize) -> Next<B::Frame> {
 /// pays for what the system prepares on first use.
 const REHEARSALS: usize = 3;
 
+/// So many frames in a row that could not be made are the network's or the machine's fault (a graphics card
+/// that was taken away), not a frame's.
+const HOPELESS: usize = 8;
+
 fn work<B: Backend>(shared: &Shared<B>, engine: usize) {
     let mut net: Option<(Model, (usize, usize), B::Net)> = None;
+    let mut failures = 0;
     loop {
         match next(shared, engine) {
             Next::Close => return,
             Next::Load(model, w, h) => {
                 net = None;
+                failures = 0;
                 let mut time = f64::INFINITY;
                 let loaded = shared.backend.load(model, engine, w, h).and_then(|mut n| {
                     shared.backend.rehearse(&mut n)?;
@@ -394,8 +400,13 @@ fn work<B: Backend>(shared: &Shared<B>, engine: usize) {
                         *v += (ms - *v) / 24.0;
                     }
                 }
+                failures = if made.is_ok() { 0 } else { failures + 1 };
                 if let Err(e) = &made {
                     inner.error = Some(e.clone());
+                    if let Some(m) = model.filter(|_| failures >= HOPELESS && inner.size == Some((job.look.w, job.look.h))) {
+                        inner.measured.insert((m, engine), f64::INFINITY);
+                        inner.loaded[engine] = None;
+                    }
                 }
                 inner.done.insert(job.id, made);
                 shared.settle(inner);
@@ -568,6 +579,21 @@ mod tests {
         assert!(e.submit(5, HD, 25.0, || Some(13)));
         assert_eq!(wait(&e, 5), Err("unlucky".into()));
         assert_eq!(settled(&engine(2, |_, _| None)).state, State::Failed);
+    }
+
+    #[test]
+    fn a_network_that_fails_frame_after_frame_is_given_up() {
+        let e = engine(1, |_, _| Some(1));
+        assert_eq!(settled(&e).model, Some(Model::Balanced));
+        for want in [Some(Model::Performance), None] {
+            for _ in 0..HOPELESS {
+                until("taken", || e.submit(5, HD, 25.0, || Some(13)));
+                assert!(wait(&e, 5).is_err());
+            }
+            assert_eq!(settled(&e).model, want);
+        }
+        let s = e.status();
+        assert_eq!((s.state, s.error.as_deref()), (State::Failed, Some("unlucky")));
     }
 
     #[test]
