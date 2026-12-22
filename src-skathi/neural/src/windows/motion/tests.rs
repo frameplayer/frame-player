@@ -106,3 +106,56 @@ fn an_odd_picture_goes_through_and_outlives_everything() {
     unsafe { (out.free)(out.opaque) };
     assert_eq!(pool.strong_count(), 0);
 }
+
+/// What this process holds of the card's memory.
+fn held(d: &Direct) -> u64 {
+    use windows::Win32::Graphics::Dxgi::*;
+    unsafe {
+        d.context.Flush();
+        let adapter: IDXGIAdapter3 = d.device.cast::<IDXGIDevice>().unwrap().GetAdapter().unwrap().cast().unwrap();
+        let mut i = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut i).unwrap();
+        i.CurrentUsage
+    }
+}
+
+#[test]
+fn a_filter_that_comes_and_goes_leaves_nothing_on_the_card() {
+    use crate::motion::engine::{Engine, Next, Shown, State};
+    let Some(first) = direct() else { return };
+    let film: Vec<_> = (0..4).map(|n| planes(&LOOK, (f64::from(n) * 9.0, 0.0), 0.0)).collect();
+    let shown = Shown { speed: 1.0, hz: 120.0, saving: false, crowded: false, still: false };
+    let mut after = Vec::new();
+    for _ in 0..8 {
+        let d = unsafe { Direct::open(first.device.as_raw()) }.unwrap();
+        let engine = Engine::new(d.clone(), shown, Box::new(|| {}), Box::new(|| {}));
+        let frame = |n: usize| kept(&d, &LOOK, &film[n % film.len()], false);
+        while engine.status().state != State::Running {
+            engine.submit(0, LOOK, 24.0, 0.0, || Some(frame(0)));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        // What mpv still shows when the filter is taken out, in the middle of the film.
+        let mut given = Vec::new();
+        for id in 1..=8 {
+            assert!(engine.submit(id, LOOK, 24.0, 1.0 / 24.0, || Some(frame(id as usize))));
+            while id > 2 {
+                match engine.next(id - 2) {
+                    Next::Wait => std::thread::sleep(std::time::Duration::from_millis(1)),
+                    Next::Over => break,
+                    Next::One(o) => given.push(d.give(o.frame)),
+                }
+            }
+            for g in given.drain(..given.len().saturating_sub(3)) {
+                unsafe { (g.free)(g.opaque) };
+            }
+        }
+        drop((engine, d));
+        for g in given {
+            unsafe { (g.free)(g.opaque) };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        after.push(held(&first) as f64 / f64::from(1 << 20));
+    }
+    eprintln!("MiB after each: {after:.1?}");
+    assert!(after[7] < after[2] + 4.0, "{after:?}");
+}

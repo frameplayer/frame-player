@@ -19,7 +19,7 @@ vi.mock('$host/neural', () => ({
 }));
 
 import { player } from './player.svelte';
-import { applyMotion, initMotion, keepMotion, watchMotion } from './motion.svelte';
+import { applyMotion, initMotion, keepMotion, motionStatus, watchMotion } from './motion.svelte';
 
 /// One look, after so many more dropped frames.
 async function look(more: number, load = 'anime') {
@@ -36,6 +36,15 @@ beforeEach(async () => {
   await look(0, 'off');
   await look(0);
   host.told.length = 0;
+});
+
+describe('the line under the switch', () => {
+  it('takes the speed from the engine, which counts it already', () => {
+    player.speed = 1.5;
+    host.say({ state: 'running', fps: 36, rate: 120 / 36, lines: 720, ms: 15, error: null });
+    expect(motionStatus()).toMatch(/36.*120/);
+    player.speed = 1;
+  });
 });
 
 describe('smooth motion on a busy graphics card', () => {
