@@ -60,7 +60,9 @@
     background: rgba(var(--accent-rgb), 0.2);
     color: var(--fg2);
     font-size: 12.5px;
-    line-height: 1.4;
+    /* Whole pixels, here and below: a level of the menu in a window of its own whose height ends in half a
+       pixel is drawn empty (KNOWN-ISSUES 126). */
+    line-height: 18px;
   }
 
   .head {
@@ -84,6 +86,7 @@
     color: #ffffff;
     font-size: 13px;
     font-weight: 500;
+    line-height: 18px;
     cursor: pointer;
   }
 
@@ -93,6 +96,7 @@
 
   .small {
     font-size: 12px;
+    line-height: 17px;
   }
 
   .pack-link {
@@ -104,6 +108,7 @@
     background: transparent;
     color: var(--accent-text);
     font-size: 12.5px;
+    line-height: 18px;
     cursor: pointer;
   }
 
@@ -136,7 +141,7 @@
     max-width: 280px;
     color: var(--fg2);
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 17px;
   }
 
   .delete {

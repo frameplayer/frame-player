@@ -312,7 +312,8 @@ impl NeuralModule {
     pub fn motion_show(&self, speed: f64, still: bool, crowded: bool) {
         #[cfg(target_os = "macos")]
         {
-            let saving = crate::power::on_battery();
+            // A display's rate given for a test is asked for whatever the machine runs on.
+            let saving = crate::power::on_battery() && std::env::var_os("FPUI_MOTION_HZ").is_none();
             motion::show(|s| (s.speed, s.still, s.saving, s.crowded) = (speed, still, saving, crowded));
         }
         #[cfg(not(target_os = "macos"))]
