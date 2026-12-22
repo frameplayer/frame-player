@@ -2126,6 +2126,7 @@ name = "frameplayer-neural"
 version = "0.0.0"
 dependencies = [
  "cc",
+ "windows",
 ]
 
 [[package]]

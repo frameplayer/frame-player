@@ -184,7 +184,7 @@ impl Surfaces for CoreMl {
         Picture { handle: p, index: 0, w: w as c_int, h: h as c_int, free, opaque: p }
     }
 
-    fn open(config: &Config) -> Result<Arc<Self>, String> {
+    unsafe fn open(config: &Config, _: *mut c_void) -> Result<Arc<Self>, String> {
         std::fs::create_dir_all(&config.cache).map_err(|e| e.to_string())?;
         let ctx = with_error(|e, n| {
             let p = unsafe { fpn_open(e, n) };

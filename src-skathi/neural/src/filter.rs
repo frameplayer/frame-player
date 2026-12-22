@@ -50,7 +50,7 @@ type WakeFn = unsafe extern "C" fn(*mut c_void);
 pub struct HostFilter {
     version: c_int,
     user: *mut c_void,
-    open: unsafe extern "C" fn(*mut c_void, WakeFn, *mut c_void) -> *mut c_void,
+    open: unsafe extern "C" fn(*mut c_void, *mut c_void, WakeFn, *mut c_void) -> *mut c_void,
     depth: unsafe extern "C" fn(*mut c_void) -> c_int,
     submit: unsafe extern "C" fn(*mut c_void, u64, *const Source) -> c_int,
     poll: unsafe extern "C" fn(*mut c_void, u64, *mut Picture) -> c_int,
@@ -70,14 +70,19 @@ pub trait Surfaces: Backend {
     /// `source` is what the filter gave, and holds until this returns.
     unsafe fn keep(&self, source: &Source) -> Option<Self::Frame>;
     fn give(&self, picture: Self::Picture) -> Picture;
-    /// Where the networks are read from.
-    fn open(config: &Config) -> Result<Arc<Self>, String>;
+    /// With where the networks are read from, and the `ID3D11Device *` the pictures are to be on. Null on macOS,
+    /// and on Windows for a device of its own.
+    ///
+    /// # Safety
+    /// `device` is null or what it is said to be, and holds until this returns.
+    unsafe fn open(config: &Config, device: *mut c_void) -> Result<Arc<Self>, String>;
 }
 
+/// This system's backend.
 #[cfg(target_os = "macos")]
-type System = crate::macos::CoreMl;
+pub type System = crate::macos::CoreMl;
 #[cfg(windows)]
-type System = crate::windows::Direct;
+pub type System = crate::windows::Direct;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -92,9 +97,14 @@ impl Config {
         self.models.join(model.file().name)
     }
 
-    /// Whether every file of the pack is there with its size; what was downloaded was checked then.
+    /// Whether the networks are there.
+    pub fn networks(&self) -> bool {
+        pack::networks().all(|f| f.there(&self.models))
+    }
+
+    /// Whether everything this machine needs of the pack is. On Windows the first call makes a device to know.
     pub fn complete(&self) -> bool {
-        pack::FILES.iter().all(|f| std::fs::metadata(self.models.join(f.name)).is_ok_and(|m| m.len() == f.bytes))
+        self.networks() && pack::fetches().iter().all(|f| f.there(&self.models))
     }
 }
 
@@ -188,13 +198,13 @@ impl WakeAt {
     }
 }
 
-unsafe extern "C" fn open(_: *mut c_void, wake: WakeFn, ctx: *mut c_void) -> *mut c_void {
+unsafe extern "C" fn open(_: *mut c_void, device: *mut c_void, wake: WakeFn, ctx: *mut c_void) -> *mut c_void {
     guarded(std::ptr::null_mut(), || {
         let (config, speed, wanted) = {
             let p = player();
             (p.config.clone(), p.speed, p.wanted)
         };
-        let made = config.ok_or_else(|| "no networks".to_string()).and_then(|c| System::open(&c));
+        let made = config.ok_or_else(|| "no networks".to_string()).and_then(|c| System::open(&c, device));
         let backend = match made {
             Ok(b) => b,
             Err(e) => {

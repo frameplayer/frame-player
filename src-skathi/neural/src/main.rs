@@ -4,11 +4,10 @@
 //! costs. `neural-lab MODELS_DIR WxH --yuv IN OUT` puts frames of yuv420p through it and writes yuv420p10le of
 //! twice the size, for comparing with a reference.
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn main() {
     use frameplayer_neural::engine::{Engine, Look, State};
-    use frameplayer_neural::filter::{Config, Source, Surfaces};
-    use frameplayer_neural::macos::CoreMl;
+    use frameplayer_neural::filter::{Config, Source, Surfaces, System};
     use std::io::{Read, Write};
     use std::time::{Duration, Instant};
 
@@ -18,7 +17,8 @@ fn main() {
         std::process::exit(2);
     };
     let config = Config { models: a[1].clone().into(), cache: std::env::temp_dir().join("neural-lab") };
-    let backend = CoreMl::open(&config).expect("an engine");
+    // SAFETY: no device, so the backend takes one of its own.
+    let backend = unsafe { System::open(&config, std::ptr::null_mut()) }.expect("an engine");
     let engine = Engine::new(backend.clone(), 1.0, true, Box::new(|| {}), Box::new(|| {}));
     let yuv = a.get(3).is_some_and(|s| s == "--yuv");
     let fps = if yuv { 1.0 } else { a.get(4).and_then(|s| s.parse().ok()).unwrap_or(24000.0 / 1001.0) };
@@ -74,5 +74,5 @@ fn main() {
     println!("{:.2} ms a frame over {frames}: {:?}", t.elapsed().as_secs_f64() * 1e3 / frames as f64, engine.status());
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn main() {}

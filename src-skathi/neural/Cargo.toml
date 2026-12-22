@@ -19,6 +19,23 @@ path = "src/main.rs"
 [build-dependencies]
 cc = "1"
 
+# Direct3D and DirectML (src/windows/), at the version the host locks.
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_AI_MachineLearning_DirectML",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+]
+
 [profile.release]
 debug = false
 strip = "symbols"

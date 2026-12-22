@@ -4,6 +4,9 @@
 //! player's own (GPL) cannot pass on (docs/ROADMAP.md, 42). A viewer who wants it downloads it from its
 //! author, and the player checks what arrived against the sums below.
 
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+
 /// Where the author publishes the files, at the commit whose files the sums are of.
 pub const FROM: &str = "https://raw.githubusercontent.com/the-database/mpv-AnimeJaNai/602438999ebde8e10ae1364881678bd4980957d4/BuildMpvUpscale2xAnimeJaNai/mpv-upscale-2x_animejanai/animejanai/onnx/";
 
@@ -30,9 +33,59 @@ pub const FILES: [File; 3] = [
     File { model: Model::Sd, name: "2x_AnimeJaNai_SD_V1beta34_Compact_1x3xHxW_dyn-HW_strong_fp16_op21_dynamo.onnx", bytes: 1_212_903, sha256: "ded46591ddfaeb22b3daaf84ad7b36838335aa3efca66acfa36177ce4ab21eb5" },
 ];
 
+/// A file as it is downloaded into the pack's folder.
+pub struct Fetch {
+    pub name: &'static str,
+    pub url: Cow<'static, str>,
+    /// Where it begins in a larger file at that address, and its length there, deflated. `None`: it is the
+    /// whole of what is there, as it is.
+    pub inside: Option<(u64, u64)>,
+    pub bytes: u64,
+    pub sha256: &'static str,
+}
+
+/// What runs the networks on a Windows whose own is too old (Windows 10): Microsoft's, out of their package,
+/// of which the rest, 193 MB, is for other machines and for programmers.
+pub const DIRECTML: Fetch = Fetch {
+    name: "DirectML.dll",
+    url: Cow::Borrowed("https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg"),
+    inside: Some((142_873_434, 9_332_741)),
+    bytes: 18_527_776,
+    sha256: "9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1",
+};
+
+impl Fetch {
+    /// How much of it comes over the network.
+    pub fn sent(&self) -> u64 {
+        self.inside.map_or(self.bytes, |(_, n)| n)
+    }
+
+    pub fn path(&self, folder: &Path) -> PathBuf {
+        folder.join(self.name)
+    }
+
+    /// Whether it is there with its size; what was downloaded was checked then.
+    pub fn there(&self, folder: &Path) -> bool {
+        std::fs::metadata(self.path(folder)).is_ok_and(|m| m.len() == self.bytes)
+    }
+}
+
+pub fn networks() -> impl Iterator<Item = Fetch> {
+    FILES.iter().map(|f| Fetch { name: f.name, url: format!("{FROM}{}", f.name).into(), inside: None, bytes: f.bytes, sha256: f.sha256 })
+}
+
+/// What this machine needs of the pack.
+pub fn fetches() -> Vec<Fetch> {
+    #[cfg(windows)]
+    let old = crate::windows::support() == crate::windows::Support::Library;
+    #[cfg(not(windows))]
+    let old = false;
+    networks().chain(old.then_some(DIRECTML)).collect()
+}
+
 /// What there is to download, in bytes.
 pub fn bytes() -> u64 {
-    FILES.iter().map(|f| f.bytes).sum()
+    fetches().iter().map(Fetch::sent).sum()
 }
 
 impl Model {
@@ -122,6 +175,14 @@ mod tests {
             assert_eq!(f.model.file().name, f.name);
             assert_eq!(f.sha256.len(), 64);
         }
+    }
+
+    #[test]
+    fn what_is_downloaded_is_the_networks_and_directml_only_where_it_is_missing() {
+        let all = fetches();
+        assert!(all[..3].iter().zip(&FILES).all(|(a, f)| a.name == f.name && a.url.ends_with(f.name) && a.sent() == f.bytes));
+        assert!(all[3..].iter().all(|a| cfg!(windows) && a.name == "DirectML.dll"));
+        assert_eq!(DIRECTML.sent(), 9_332_741);
     }
 
     #[test]

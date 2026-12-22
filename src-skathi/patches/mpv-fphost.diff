@@ -39,7 +39,7 @@ new file mode 100644
 index 0000000..7de50a4
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,557 @@
+@@ -0,0 +1,566 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -78,6 +78,9 @@ index 0000000..7de50a4
 +
 +#include <libavutil/hwcontext.h>
 +#include <libavutil/frame.h>
++#ifdef _WIN32
++#include <libavutil/hwcontext_d3d11va.h>
++#endif
 +
 +#include "common/common.h"
 +#include "common/msg.h"
@@ -98,7 +101,7 @@ index 0000000..7de50a4
 +enum { FP_CPU, FP_VIDEOTOOLBOX, FP_D3D11 };
 +enum { FP_YUV420P, FP_NV12, FP_YUV420P10, FP_P010 };
 +
-+// The layout of these three is the host's too (src/neural/mpv_filter.rs).
++// The layout of these three is the host's too (src-skathi/neural/src/filter.rs).
 +struct mpv_fp_frame {
 +    int kind;               // where the picture is
 +    int format;             // of a CPU frame's planes, and of what a hardware surface holds
@@ -125,8 +128,9 @@ index 0000000..7de50a4
 +struct mpv_fp_host_filter {
 +    int version;
 +    void *user;
++    // device: the ID3D11Device* the pictures are to be on; NULL on macOS.
 +    // wake() may be called on any thread until close() has returned.
-+    void *(*open)(void *user, void (*wake)(void *), void *wake_ctx);
++    void *(*open)(void *user, void *device, void (*wake)(void *), void *wake_ctx);
 +    int (*depth)(void *inst);
 +    // 1: taken, and poll() will answer for it. 0: not wanted. The frame is
 +    // the filter's again when this returns, but the surface behind it stays
@@ -572,8 +576,13 @@ index 0000000..7de50a4
 +    mp_mutex_lock(&host_lock);
 +    p->host = host;
 +    mp_mutex_unlock(&host_lock);
++    void *device = NULL;
++#ifdef _WIN32
++    if (p->hw_device)
++        device = ((AVD3D11VADeviceContext *)((AVHWDeviceContext *)p->hw_device->data)->hwctx)->device;
++#endif
 +    if (p->host.version && p->hw_device)
-+        p->inst = p->host.open(p->host.user, wake, f);
++        p->inst = p->host.open(p->host.user, device, wake, f);
 +    if (!p->inst)
 +        MP_WARN(f, "no engine to enlarge with; frames pass through.\n");
 +    return f;
