@@ -51,6 +51,7 @@ import {
   swapsDecoder,
 } from './frame-step-plan';
 import { t } from './i18n.svelte';
+import { motionTakeMixed } from './motion.svelte';
 import { dismissOsd, osdSeq, showOsd } from './osd.svelte';
 import { isNetworkSource, player, waitPlaybackSettled, waitTimePosChange } from './player.svelte';
 import { parseTorrentUrl } from './source';
@@ -328,6 +329,18 @@ async function stepForward() {
   // A turn mpv refused leaves it backward: a step now would run back.
   if (frameStep.reverse) return;
   const before = await fresh('time-pos');
+  // Smooth motion's frames may be waiting in mpv, and may be on screen: a step
+  // is to the film's next own frame, which is what an exact seek to just past
+  // this moment finds (on a pause the filter gives no others). mpv takes a frame
+  // up to 5 ms before the target for it, hence 10.
+  if (motionTakeMixed() && before !== null) {
+    // `frame-step` ends on a pause, and a seek does not.
+    if (!player.paused) await setProperty('pause', true).catch(() => {});
+    const settled = waitPlaybackSettled(STEP_TIMEOUT_MS);
+    const sought = await command('seek', [before + 0.01, 'absolute+exact']).then(() => true, () => false);
+    if (sought) await settled;
+    return;
+  }
   // A seek that mpv starts after the one `seekLanded` waited for swallows the
   // frame the same way, and nothing after it moves the position: the decoder
   // given back by an arrow key's seek after steps back (`restoreHardware`)

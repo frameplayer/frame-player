@@ -43,7 +43,7 @@ pub struct Picture {
     pub opaque: *mut c_void,
 }
 
-type WakeFn = unsafe extern "C" fn(*mut c_void);
+pub(crate) type WakeFn = unsafe extern "C" fn(*mut c_void);
 
 /// `struct mpv_fp_host_filter`.
 #[repr(C)]
@@ -106,7 +106,7 @@ impl Config {
     }
 }
 
-type Told = Box<dyn Fn() + Send + Sync>;
+pub type Told = Box<dyn Fn() + Send + Sync>;
 
 struct Player {
     config: Option<Config>,
@@ -141,6 +141,11 @@ pub unsafe fn register(set: SetFn, told: Told) -> bool {
 /// Where the networks are, or that there are none. Taken up by the next filter mpv makes.
 pub fn configure(config: Option<Config>) {
     player().config = config;
+}
+
+/// Where the networks are, if they are.
+pub fn config() -> Option<Config> {
+    player().config.clone()
 }
 
 pub fn set_speed(speed: f64) {
@@ -186,7 +191,7 @@ pub fn status() -> Option<Status> {
 }
 
 /// `depth` and `poll` are called often enough that a panic across them would be likely if anywhere.
-fn guarded<T>(neutral: T, f: impl FnOnce() -> T) -> T {
+pub(crate) fn guarded<T>(neutral: T, f: impl FnOnce() -> T) -> T {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(neutral)
 }
 
@@ -196,11 +201,11 @@ struct Instance {
 }
 
 /// The filter's own pointer, which it allows on any thread until `close` has returned.
-struct WakeAt(WakeFn, *mut c_void);
+pub(crate) struct WakeAt(pub WakeFn, pub *mut c_void);
 unsafe impl Send for WakeAt {}
 unsafe impl Sync for WakeAt {}
 impl WakeAt {
-    fn call(&self) {
+    pub fn call(&self) {
         unsafe { (self.0)(self.1) }
     }
 }
@@ -284,7 +289,7 @@ unsafe extern "C" fn flush(p: *mut c_void) {
     guarded((), || instance(p).engine.flush());
 }
 
-unsafe fn copy(text: &str, to: *mut c_char, size: c_int) {
+pub(crate) unsafe fn copy(text: &str, to: *mut c_char, size: c_int) {
     let n = text.len().min((size.max(1) - 1) as usize);
     std::ptr::copy_nonoverlapping(text.as_ptr().cast(), to, n);
     *to.add(n) = 0;

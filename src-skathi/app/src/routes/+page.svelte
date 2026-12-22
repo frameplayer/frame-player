@@ -27,6 +27,8 @@
   import CastScreen from '$lib/components/CastScreen.svelte';
   import SkipButton from '$lib/components/SkipButton.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
+  import NeuralHint from '$lib/components/NeuralHint.svelte';
+  import { initNeuralHint, neuralHint, neuralHintCovered } from '$lib/neural-hint.svelte';
   import AudioScreen from '$lib/components/AudioScreen.svelte';
   import EndScreen from '$lib/components/EndScreen.svelte';
   import QueueMenu from '$lib/components/QueueMenu.svelte';
@@ -312,6 +314,8 @@
   $effect(() => {
     if (player.ready) return initUpscaleDisplayWatch();
   });
+  // Says once that the network chosen for animation is still to be downloaded.
+  onDestroy(initNeuralHint());
   // Ends mpv once the start screen has stood a while with nothing that needs it.
   initMpvIdle();
   // Restores the remembered audio/subtitle choice as the track list fills up —
@@ -583,6 +587,10 @@
       onwatch={watchInstead}
       onalways={alwaysSkip}
     />
+  {/if}
+
+  {#if neuralHint.says && !neuralHintCovered() && !chrome.overlayOpen && !overlays.ctxAt}
+    <NeuralHint says={neuralHint.says} mini={mini.on} />
   {/if}
 
   <MiniButton />

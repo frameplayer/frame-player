@@ -1,29 +1,31 @@
 diff --git a/filters/user_filters.c b/filters/user_filters.c
-index ea7b69c..f7895cd 100644
+index ea7b69c..b635eb9 100644
 --- a/filters/user_filters.c
 +++ b/filters/user_filters.c
-@@ -83,6 +83,7 @@ const struct m_obj_list af_obj_list = {
+@@ -83,6 +83,8 @@ const struct m_obj_list af_obj_list = {
  
  const struct mp_user_filter_entry *vf_list[] = {
      &vf_format,
 +    &vf_fphost,
++    &vf_fpmotion,
      &vf_lavfi,
      &vf_lavfi_bridge,
      &vf_sub,
 diff --git a/filters/user_filters.h b/filters/user_filters.h
-index f2c31ef..e151cec 100644
+index f2c31ef..f454d1b 100644
 --- a/filters/user_filters.h
 +++ b/filters/user_filters.h
-@@ -33,6 +33,7 @@ extern const struct mp_user_filter_entry vf_lavfi_bridge;
+@@ -33,6 +33,8 @@ extern const struct mp_user_filter_entry vf_lavfi_bridge;
  extern const struct mp_user_filter_entry vf_sub;
  extern const struct mp_user_filter_entry vf_vapoursynth;
  extern const struct mp_user_filter_entry vf_format;
 +extern const struct mp_user_filter_entry vf_fphost;
++extern const struct mp_user_filter_entry vf_fpmotion;
  extern const struct mp_user_filter_entry vf_vdpaupp;
  extern const struct mp_user_filter_entry vf_vavpp;
  extern const struct mp_user_filter_entry vf_d3d11vpp;
 diff --git a/meson.build b/meson.build
-index 656d156..9a4b2fb 100644
+index 7467d82..b5f8015 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -224,6 +224,7 @@ sources = files(
@@ -36,10 +38,10 @@ index 656d156..9a4b2fb 100644
      'video/hwdec.c',
 diff --git a/video/filter/vf_fphost.c b/video/filter/vf_fphost.c
 new file mode 100644
-index 0000000..7de50a4
+index 0000000..e6d01ba
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,572 @@
+@@ -0,0 +1,852 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -69,6 +71,9 @@ index 0000000..7de50a4
 + * not take (nothing loaded yet, too slow, a size it has no model for) goes out
 + * as it came in, in its place in the order. Frames an hr-seek will drop are
 + * not given to the host at all; see mpv-filter-start-pts.diff.
++ *
++ * Below it is a second filter of the same kind, fpmotion, which puts out more
++ * frames than it takes: the ones the host draws between the film's own.
 + */
 +
 +#include <math.h>
@@ -145,8 +150,30 @@ index 0000000..7de50a4
 +    void (*close)(void *inst);
 +};
 +
++// The same for fpmotion.
++struct mpv_fp_host_motion {
++    int version;
++    void *user;
++    void *(*open)(void *user, void *device, void (*wake)(void *), void *wake_ctx);
++    int (*depth)(void *inst);
++    // since: the seconds from the frame before. 1: taken, and next() answers
++    // for it. 0: it is to go out as it came, and the one before it has been
++    // told that nothing follows. Surfaces as in mpv_fp_host_filter.
++    int (*submit)(void *inst, uint64_t id, const struct mpv_fp_frame *frame, double since);
++    // Nothing follows the last frame.
++    void (*finish)(void *inst);
++    // The next frame to show out of frame id. 0: not yet. 1: *out is filled,
++    // *at says where on the way to the next frame of the film it belongs, and
++    // *own that it is the film's frame itself. 2: there are no more.
++    int (*next)(void *inst, uint64_t id, struct mpv_fp_picture *out, double *at, int *own);
++    void (*flush)(void *inst);
++    int (*meta)(void *inst, int n, char *key, int key_size, char *value, int value_size);
++    void (*close)(void *inst);
++};
++
 +static mp_static_mutex host_lock = MP_STATIC_MUTEX_INITIALIZER;
 +static struct mpv_fp_host_filter host;
++static struct mpv_fp_host_motion host_motion;
 +
 +// For the host, before the filter is first used. The functions stay valid for
 +// as long as the library is loaded.
@@ -161,6 +188,23 @@ index 0000000..7de50a4
 +    return 1;
 +}
 +
++MPV_EXPORT int mpv_fp_host_motion_set(const struct mpv_fp_host_motion *h);
++int mpv_fp_host_motion_set(const struct mpv_fp_host_motion *h)
++{
++    if (!h || h->version != FP_HOST_VERSION)
++        return 0;
++    mp_mutex_lock(&host_lock);
++    host_motion = *h;
++    mp_mutex_unlock(&host_lock);
++    return 1;
++}
++
++// What the host's surfaces are to mpv.
++struct surfaces {
++    AVBufferRef *device, *frames;
++    int w, h, format;
++};
++
 +struct entry {
 +    struct mp_frame frame;      // as it came in
 +    struct mp_image *ready;     // what goes out instead, once known
@@ -173,8 +217,7 @@ index 0000000..7de50a4
 +    struct entry queue[MAX_DEPTH + 1];
 +    int num;
 +    uint64_t last_id;
-+    AVBufferRef *hw_device, *hw_frames;
-+    int pool_w, pool_h;
++    struct surfaces hw;
 +    double start_pts, end_pts;  // an hr-seek's target, and where playback ends
 +    struct mp_image *held;      // a frame before it, waiting to know if it is the last
 +    struct mp_image *last_out;  // the last picture made, which stands in for a dropped one
@@ -200,12 +243,12 @@ index 0000000..7de50a4
 +}
 +
 +// Why this frame is not one for the host, or NULL. *out has its size either way.
-+static const char *describe(struct mp_image *mpi, struct mpv_fp_frame *out)
++static const char *describe(struct mp_image *mpi, struct mpv_fp_frame *out, bool hdr)
 +{
 +    *out = (struct mpv_fp_frame){.w = mpi->w, .h = mpi->h, .fps = mpi->nominal_fps};
 +    enum pl_color_transfer trc = mpi->params.color.transfer;
-+    if (trc == PL_COLOR_TRC_PQ || trc == PL_COLOR_TRC_HLG || mpi->dovi ||
-+        mpi->params.repr.sys == PL_COLOR_SYSTEM_DOLBYVISION)
++    if (!hdr && (trc == PL_COLOR_TRC_PQ || trc == PL_COLOR_TRC_HLG || mpi->dovi ||
++                 mpi->params.repr.sys == PL_COLOR_SYSTEM_DOLBYVISION))
 +        return "hdr";
 +
 +    out->kind = host_kind(mpi->imgfmt);
@@ -251,12 +294,12 @@ index 0000000..7de50a4
 +    av_free(pic);
 +}
 +
-+// The host's picture as an mp_image with the source's attributes. Lets go of
-+// the picture when it cannot.
-+static struct mp_image *wrap(struct mp_filter *f, struct mpv_fp_picture *from,
-+                             struct mp_image *src)
++// The host's picture as an mp_image with the source's attributes: `format` is
++// what its surface holds, and `ours` says that the host wrote it in a way of its
++// own, 10 bits and limited range. Lets go of the picture when it cannot.
++static struct mp_image *wrap(struct surfaces *p, struct mpv_fp_picture *from,
++                             struct mp_image *src, int format, bool ours)
 +{
-+    struct priv *p = f->priv;
 +    struct mpv_fp_picture *pic = av_memdup(from, sizeof(*from));
 +    if (!pic) {
 +        from->free(from->opaque);
@@ -277,27 +320,28 @@ index 0000000..7de50a4
 +#elif defined(_WIN32)
 +    pixfmt = AV_PIX_FMT_D3D11;
 +#endif
-+    if (!p->hw_device || pixfmt == AV_PIX_FMT_NONE)
++    if (!p->device || pixfmt == AV_PIX_FMT_NONE)
 +        goto done;
-+    if (!p->hw_frames || p->pool_w != pic->w || p->pool_h != pic->h) {
++    if (!p->frames || p->w != pic->w || p->h != pic->h || p->format != format) {
 +        // Only says what the surfaces are: they are the host's own, and
 +        // nothing is ever allocated from it.
-+        av_buffer_unref(&p->hw_frames);
-+        AVBufferRef *ref = av_hwframe_ctx_alloc(p->hw_device);
++        av_buffer_unref(&p->frames);
++        AVBufferRef *ref = av_hwframe_ctx_alloc(p->device);
 +        if (!ref)
 +            goto done;
 +        AVHWFramesContext *fc = (void *)ref->data;
 +        fc->format = pixfmt;
-+        fc->sw_format = AV_PIX_FMT_P010;
++        fc->sw_format = imgfmt2pixfmt(format);
 +        fc->width = pic->w;
 +        fc->height = pic->h;
 +        if (av_hwframe_ctx_init(ref) < 0) {
 +            av_buffer_unref(&ref);
 +            goto done;
 +        }
-+        p->hw_frames = ref;
-+        p->pool_w = pic->w;
-+        p->pool_h = pic->h;
++        p->frames = ref;
++        p->w = pic->w;
++        p->h = pic->h;
++        p->format = format;
 +    }
 +    fr = av_frame_alloc();
 +    if (!fr)
@@ -313,7 +357,7 @@ index 0000000..7de50a4
 +    }
 +    fr->buf[0] = buf;
 +    buf = NULL;
-+    fr->hw_frames_ctx = av_buffer_ref(p->hw_frames);
++    fr->hw_frames_ctx = av_buffer_ref(p->frames);
 +    if (!fr->hw_frames_ctx)
 +        goto done;
 +    out = mp_image_from_av_frame(fr);
@@ -327,10 +371,13 @@ index 0000000..7de50a4
 +            lrint(c.x0 * sx), lrint(c.y0 * sy), lrint(c.x1 * sx), lrint(c.y1 * sy),
 +        };
 +    }
-+    out->params.hw_subfmt = IMGFMT_P010;
-+    out->params.repr.levels = PL_COLOR_LEVELS_LIMITED;
-+    out->params.repr.bits = (struct pl_bit_encoding){0};
-+    out->params.repr.alpha = PL_ALPHA_UNKNOWN;
++    out->params.hw_subfmt = format;
++    if (ours) {
++        out->params.repr.levels = PL_COLOR_LEVELS_LIMITED;
++        out->params.repr.bits = (struct pl_bit_encoding){0};
++    }
++    // As the film's own frames beside them say it, or mpv sets its output up anew at every change.
++    out->params.repr.alpha = ours ? PL_ALPHA_UNKNOWN : src->params.repr.alpha;
 +done:
 +    av_buffer_unref(&buf);
 +    av_frame_free(&fr);
@@ -377,7 +424,7 @@ index 0000000..7de50a4
 +    struct priv *p = f->priv;
 +    struct mpv_fp_frame desc;
 +    uint64_t id = 0;
-+    p->reason = p->inst ? describe(mpi, &desc) : "host";
++    p->reason = p->inst ? describe(mpi, &desc, false) : "host";
 +    if (!p->reason && p->host.submit(p->inst, p->last_id + 1, &desc))
 +        id = ++p->last_id;
 +    if (p->reason && p->inst) {
@@ -450,7 +497,7 @@ index 0000000..7de50a4
 +            int r = p->host.poll(p->inst, e->id, &pic);
 +            ready = r != 0;
 +            if (r > 0) {
-+                e->ready = wrap(f, &pic, e->frame.data);
++                e->ready = wrap(&p->hw, &pic, e->frame.data, IMGFMT_P010, true);
 +                if (e->ready) {
 +                    talloc_free(p->last_out);
 +                    p->last_out = mp_image_new_ref(e->ready);
@@ -526,8 +573,8 @@ index 0000000..7de50a4
 +    if (p->inst)
 +        p->host.close(p->inst);
 +    talloc_free(p->last_out);
-+    av_buffer_unref(&p->hw_frames);
-+    av_buffer_unref(&p->hw_device);
++    av_buffer_unref(&p->hw.frames);
++    av_buffer_unref(&p->hw.device);
 +}
 +
 +static void wake(void *ctx)
@@ -544,19 +591,8 @@ index 0000000..7de50a4
 +    .priv_size = sizeof(struct priv),
 +};
 +
-+static struct mp_filter *vf_fphost_create(struct mp_filter *parent, void *options)
++static AVBufferRef *renderer_device(struct mp_filter *f)
 +{
-+    talloc_free(options);
-+    struct mp_filter *f = mp_filter_create(parent, &vf_fphost_filter);
-+    if (!f)
-+        return NULL;
-+    mp_filter_add_pin(f, MP_PIN_IN, "in");
-+    mp_filter_add_pin(f, MP_PIN_OUT, "out");
-+
-+    struct priv *p = f->priv;
-+    p->start_pts = MP_NOPTS_VALUE;
-+    p->end_pts = MP_NOPTS_VALUE;
-+
 +    // The renderer loads its interop when a decoder asks for it; a
 +    // software-decoded file never does, so the filter asks, and takes the
 +    // renderer's own device for its output frames.
@@ -576,19 +612,41 @@ index 0000000..7de50a4
 +        struct mp_hwdec_ctx *hwctx =
 +            hwdec_devices_get_by_imgfmt_and_type(info->hwdec_devs, imgfmt, type);
 +        if (hwctx && hwctx->av_device_ref)
-+            p->hw_device = av_buffer_ref(hwctx->av_device_ref);
++            return av_buffer_ref(hwctx->av_device_ref);
 +    }
++    return NULL;
++}
++
++// The device itself, for the host: the ID3D11Device *, or NULL.
++static void *host_device(AVBufferRef *ref)
++{
++#ifdef _WIN32
++    if (ref)
++        return ((AVD3D11VADeviceContext *)((AVHWDeviceContext *)ref->data)->hwctx)->device;
++#endif
++    return NULL;
++}
++
++static struct mp_filter *vf_fphost_create(struct mp_filter *parent, void *options)
++{
++    talloc_free(options);
++    struct mp_filter *f = mp_filter_create(parent, &vf_fphost_filter);
++    if (!f)
++        return NULL;
++    mp_filter_add_pin(f, MP_PIN_IN, "in");
++    mp_filter_add_pin(f, MP_PIN_OUT, "out");
++
++    struct priv *p = f->priv;
++    p->start_pts = MP_NOPTS_VALUE;
++    p->end_pts = MP_NOPTS_VALUE;
++
++    p->hw.device = renderer_device(f);
 +
 +    mp_mutex_lock(&host_lock);
 +    p->host = host;
 +    mp_mutex_unlock(&host_lock);
-+    void *device = NULL;
-+#ifdef _WIN32
-+    if (p->hw_device)
-+        device = ((AVD3D11VADeviceContext *)((AVHWDeviceContext *)p->hw_device->data)->hwctx)->device;
-+#endif
-+    if (p->host.version && p->hw_device)
-+        p->inst = p->host.open(p->host.user, device, wake, f);
++    if (p->host.version && p->hw.device)
++        p->inst = p->host.open(p->host.user, host_device(p->hw.device), wake, f);
 +    if (!p->inst)
 +        MP_WARN(f, "no engine to enlarge with; frames pass through.\n");
 +    return f;
@@ -611,4 +669,228 @@ index 0000000..7de50a4
 +        .options = vf_opts_fields,
 +    },
 +    .create = vf_fphost_create,
++};
++
++// --- fpmotion ---------------------------------------------------------------
++
++struct motion_entry {
++    struct mp_frame frame;      // as it came in
++    uint64_t id;                // of the host's work on it; 0: goes out as it is
++};
++
++struct motion {
++    struct mpv_fp_host_motion host;
++    void *inst;
++    struct motion_entry queue[MAX_DEPTH + 1];
++    int num;
++    uint64_t last_id;
++    double last_pts;            // of the last frame the host took
++    struct surfaces hw;
++    double start_pts;           // an hr-seek's target
++    int64_t frames, shown, drawn, errors;
++    const char *reason;
++};
++
++static void motion_take(struct mp_filter *f, struct mp_frame frame)
++{
++    struct motion *p = f->priv;
++    struct mp_image *mpi = frame.type == MP_FRAME_VIDEO ? frame.data : NULL;
++    uint64_t id = 0;
++
++    if (mpi) {
++        p->frames++;
++        // What the player will drop is not worth a look, and the frame the
++        // seek is for is shown at its own time, as the first one always is.
++        bool dropped = p->start_pts != MP_NOPTS_VALUE && mpi->pts != MP_NOPTS_VALUE &&
++                       mpi->pts < p->start_pts - .005;
++        struct mpv_fp_frame desc;
++        p->reason = p->inst ? describe(mpi, &desc, true) : "host";
++        if (!p->reason && mpi->pts == MP_NOPTS_VALUE)
++            p->reason = "time";
++        if (!dropped)
++            p->start_pts = MP_NOPTS_VALUE;
++        if (!dropped && p->inst) {
++            if (p->reason)
++                desc.format = -1;
++            double since = p->last_pts == MP_NOPTS_VALUE ? 0 : mpi->pts - p->last_pts;
++            if (p->host.submit(p->inst, p->last_id + 1, &desc, p->reason ? 0 : since)) {
++                id = ++p->last_id;
++                p->last_pts = mpi->pts;
++            } else {
++                p->last_pts = MP_NOPTS_VALUE;
++            }
++        }
++    } else if (p->inst) {
++        p->host.finish(p->inst);
++        p->last_pts = MP_NOPTS_VALUE;
++    }
++    p->queue[p->num++] = (struct motion_entry){frame, id};
++}
++
++static void motion_pop(struct motion *p, bool unref)
++{
++    if (unref)
++        mp_frame_unref(&p->queue[0].frame);
++    memmove(&p->queue[0], &p->queue[1], --p->num * sizeof(p->queue[0]));
++}
++
++// What the host says to show next, or NULL when it has nothing now.
++static struct mp_image *motion_next(struct motion *p)
++{
++    while (p->num && p->queue[0].id) {
++        struct mp_image *src = p->queue[0].frame.data;
++        struct mpv_fp_picture pic = {0};
++        double at = 0;
++        int own = 0;
++        int r = p->host.next(p->inst, p->queue[0].id, &pic, &at, &own);
++        if (r == 0)
++            return NULL;
++        if (r != 1) {
++            motion_pop(p, true);
++            continue;
++        }
++        bool cpu = host_kind(src->imgfmt) == FP_CPU;
++        struct mp_image *out;
++        if (own && !cpu) {
++            pic.free(pic.opaque);
++            out = mp_image_new_ref(src);
++        } else {
++            // In the frame's own format, so that the player sees one kind of
++            // frame; a frame in memory became a surface of as many bits.
++            int format = !cpu ? src->params.hw_subfmt :
++                         host_format(src->imgfmt) >= FP_YUV420P10 ? IMGFMT_P010 : IMGFMT_NV12;
++            // A decoder's surface may have lines below the picture.
++            pic.w = src->w;
++            pic.h = src->h;
++            out = wrap(&p->hw, &pic, src, format, false);
++        }
++        if (!out) {
++            p->errors++;
++            continue;
++        }
++        // A frame the host answers with a time past its own has another one
++        // behind it, whose time it asked for.
++        if (at > 0) {
++            struct mp_image *to = p->num > 1 && p->queue[1].frame.type == MP_FRAME_VIDEO
++                                ? p->queue[1].frame.data : NULL;
++            if (to && to->pts != MP_NOPTS_VALUE)
++                out->pts = src->pts + at * (to->pts - src->pts);
++        }
++        // Not when it is decoded, and not how long the film's frame stands.
++        out->dts = MP_NOPTS_VALUE;
++        out->pkt_duration = 0;
++        p->drawn += !own;
++        p->shown++;
++        return out;
++    }
++    return NULL;
++}
++
++static void motion_process(struct mp_filter *f)
++{
++    struct motion *p = f->priv;
++
++    if (p->num && mp_pin_in_needs_data(f->ppins[1])) {
++        struct mp_image *out = motion_next(p);
++        if (out) {
++            mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_VIDEO, out));
++        } else if (p->num && !p->queue[0].id) {
++            struct mp_frame frame = p->queue[0].frame;
++            motion_pop(p, false);
++            p->shown += frame.type == MP_FRAME_VIDEO;
++            mp_pin_in_write(f->ppins[1], frame);
++        }
++    }
++
++    int depth = p->inst ? MPCLAMP(p->host.depth(p->inst), 1, MAX_DEPTH) : 1;
++    if (p->num < depth && mp_pin_out_request_data(f->ppins[0])) {
++        motion_take(f, mp_pin_out_read(f->ppins[0]));
++        mp_filter_internal_mark_progress(f);
++    }
++}
++
++static void motion_reset(struct mp_filter *f)
++{
++    struct motion *p = f->priv;
++    if (p->inst)
++        p->host.flush(p->inst);
++    while (p->num)
++        motion_pop(p, true);
++    p->start_pts = MP_NOPTS_VALUE;
++    p->last_pts = MP_NOPTS_VALUE;
++}
++
++static bool motion_command(struct mp_filter *f, struct mp_filter_command *cmd)
++{
++    struct motion *p = f->priv;
++    if (cmd->type == MP_FILTER_COMMAND_SET_START_PTS) {
++        p->start_pts = cmd->start_pts;
++        return true;
++    }
++    if (cmd->type != MP_FILTER_COMMAND_GET_META)
++        return false;
++    struct mp_tags *t = talloc_zero(NULL, struct mp_tags);
++    mp_tags_set_str(t, "refused", p->reason ? p->reason : "");
++    mp_tags_set_str(t, "frames", mp_tprintf(40, "%lld", (long long)p->frames));
++    mp_tags_set_str(t, "shown", mp_tprintf(40, "%lld", (long long)p->shown));
++    mp_tags_set_str(t, "drawn", mp_tprintf(40, "%lld", (long long)p->drawn));
++    mp_tags_set_str(t, "errors", mp_tprintf(40, "%lld", (long long)p->errors));
++    char key[64], value[256];
++    for (int n = 0; p->inst && p->host.meta(p->inst, n, key, sizeof(key),
++                                            value, sizeof(value)); n++)
++        mp_tags_set_str(t, key, value);
++    *(struct mp_tags **)cmd->res = t;
++    return true;
++}
++
++static void motion_destroy(struct mp_filter *f)
++{
++    struct motion *p = f->priv;
++    motion_reset(f);
++    if (p->inst)
++        p->host.close(p->inst);
++    av_buffer_unref(&p->hw.frames);
++    av_buffer_unref(&p->hw.device);
++}
++
++static const struct mp_filter_info vf_fpmotion_filter = {
++    .name = "fpmotion",
++    .process = motion_process,
++    .command = motion_command,
++    .reset = motion_reset,
++    .destroy = motion_destroy,
++    .priv_size = sizeof(struct motion),
++};
++
++static struct mp_filter *vf_fpmotion_create(struct mp_filter *parent, void *options)
++{
++    talloc_free(options);
++    struct mp_filter *f = mp_filter_create(parent, &vf_fpmotion_filter);
++    if (!f)
++        return NULL;
++    mp_filter_add_pin(f, MP_PIN_IN, "in");
++    mp_filter_add_pin(f, MP_PIN_OUT, "out");
++
++    struct motion *p = f->priv;
++    p->start_pts = MP_NOPTS_VALUE;
++    p->last_pts = MP_NOPTS_VALUE;
++    p->hw.device = renderer_device(f);
++    mp_mutex_lock(&host_lock);
++    p->host = host_motion;
++    mp_mutex_unlock(&host_lock);
++    if (p->host.version && p->hw.device)
++        p->inst = p->host.open(p->host.user, host_device(p->hw.device), wake, f);
++    if (!p->inst)
++        MP_WARN(f, "no engine to draw frames with; the film's own pass through.\n");
++    return f;
++}
++
++const struct mp_user_filter_entry vf_fpmotion = {
++    .desc = {
++        .description = "Frames between the film's own, drawn by the program libmpv is loaded in",
++        .name = "fpmotion",
++        .priv_size = sizeof(OPT_BASE_STRUCT),
++        .options = vf_opts_fields,
++    },
++    .create = vf_fpmotion_create,
 +};

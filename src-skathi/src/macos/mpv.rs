@@ -289,6 +289,9 @@ impl Api {
             if let Ok(set) = lib.get::<frameplayer_neural::filter::SetFn>(b"mpv_fp_host_filter_set\0") {
                 crate::neural_module::hook(*set);
             }
+            if let Ok(set) = lib.get::<frameplayer_neural::motion::filter::SetFn>(b"mpv_fp_host_motion_set\0") {
+                crate::neural_module::hook_motion(*set);
+            }
             Ok(Self {
                 create: sym!("mpv_create"),
                 initialize: sym!("mpv_initialize"),

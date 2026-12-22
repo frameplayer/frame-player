@@ -61,6 +61,16 @@ vi.mock('$host/mpv', async (orig) => ({
   }),
 }));
 
+/// Smooth motion has played: its frames may be waiting in mpv.
+let mixed = false;
+vi.mock('./motion.svelte', () => ({
+  motionTakeMixed: () => {
+    const was = mixed;
+    mixed = false;
+    return was;
+  },
+}));
+
 const probes: Array<{ path: string; pos: number }> = [];
 /// When set, the probe answers only once this settles.
 let probeGate: Promise<void> | null = null;
@@ -599,6 +609,24 @@ describe('leaving a session', () => {
     await frameStepBy(-1);
     await frameStepBy(-1);
     expect(frameStep.reverse).toBe(false);
+  });
+
+  it('seeks the film’s next own frame once after smooth motion has played', async () => {
+    mixed = true;
+    props['time-pos'] = 10;
+    await frameStepBy(1);
+    expect(sent).toEqual(['cmd seek 10.01 absolute+exact']);
+    sent.length = 0;
+    await frameStepBy(1);
+    expect(sent).toEqual(['cmd frame-step 1 mute']);
+  });
+
+  it('ends such a step on a pause, as mpv’s own does', async () => {
+    mixed = true;
+    player.paused = false;
+    props['time-pos'] = 10;
+    await frameStepBy(1);
+    expect(sent).toEqual(['set pause=true', 'cmd seek 10.01 absolute+exact']);
   });
 
   it('turns forward before a step forward', async () => {

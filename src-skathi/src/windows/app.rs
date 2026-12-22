@@ -1152,6 +1152,7 @@ pub fn main() {
                     "[fpui] on_display_change {k}: window {window}, known {}, hdr {}, potential_headroom {:.3}, sdr_white_nits {:?}, peak_nits {:?}, full_frame_nits {:?}, refresh {:?}",
                     d.known, d.hdr, d.potential_headroom, d.sdr_white_nits, d.peak_nits, d.full_frame_nits, d.refresh_hz
                 );
+                crate::neural_module::display(d.refresh_hz);
                 *display.lock().unwrap() = Some(d);
             }
         })

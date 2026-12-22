@@ -3,6 +3,7 @@ name = "frameplayer-neural"
 version = "0.0.0"
 edition = "2021"
 publish = false
+default-run = "neural-lab"
 description = "Frame Player 2: enlarging a frame with a neural network the viewer downloaded (docs/ROADMAP.md, 42)"
 license = "GPL-3.0-or-later"
 
@@ -15,6 +16,10 @@ name = "frameplayer_neural"
 [[bin]]
 name = "neural-lab"
 path = "src/main.rs"
+
+[[bin]]
+name = "motion-lab"
+path = "src/bin/motion-lab.rs"
 
 # The sums the pack's files are checked against. Not `ring`, whose C does not build for Windows on a Mac.
 [dependencies]

@@ -5035,3 +5035,18 @@ instead of a compute one; mpv's device at a higher priority; a delayed start.
 while a network runs. Cleaner: the wait off the rendering thread, or the lost refreshes told to mpv.
 
 **Not checked.** A 60 Hz display, 60 fps films.
+
+## 126. A level of the context menu in a window of its own is drawn empty when its height ends in half a pixel (macOS)
+
+**Seen** in the picture panel with AnimeJaNai's download card: the submenu's window opened at its full size with nothing in
+it, its rows laid out and answering (every pixel of the window's capture had alpha 0). The same panel inside the player's
+window was right.
+
+**Cause, as far as it can be seen from the page.** The height of the content: with a margin of 0.5px added to a panel that
+was drawn, it was empty; with 0.25px or 1px it was drawn. The engine gives the page rounded boxes, so a level cannot measure
+the fraction and correct it. A line-height without a unit makes such fractions (12.5px × 1.4 is 17.5px a line).
+
+**Held off** by whole-pixel line heights in everything a level draws (`ContextRows.svelte`, `NeuralPack.svelte`). Text of
+another size in a level needs the same. The cure belongs in the engine; not reported yet.
+
+**Not checked** on Windows, or at a display scale that is not whole.

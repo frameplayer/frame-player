@@ -1347,7 +1347,7 @@ at 24/23.976/25p (16 px a frame on screen), and is unchanged at 30p and at
   hit by it.
 - HDR10 at 4K: the same.
 
-### V2-35. Frame generation: 24 → 60 with new frames between the film's own (measured again, 2026-12-22; not built)
+### V2-35. Frame generation: 24 → 60 with new frames between the film's own (measured 2026-12-22; being built)
 
 **Size: large. One design for every platform and maker.**
 
@@ -1359,9 +1359,10 @@ film, as SVP, RIFE or a television's "smooth motion" do. Off by default, a choic
 1. The film's frame goes through the upscaler that is on (AnimeJaNai, a driver's, or none), 24 times a second.
    The shader modes (ArtCNN, Anime4K) are not among these: mpv draws them after every filter, so they enlarge the
    generated frames too, at the display's rate, and the flow then warps frames of the source's size.
-2. RIFE 4.22-lite sees a 1280×720 copy of the *source* frames (taken before the upscaler: the filter keeps what came in
-   beside what the upscaler made of it), once for each pair, at t = 0.5, and gives its flow and
-   mask, not its picture.
+2. RIFE 4.22-lite sees a 1280×720 copy of the frames *as they arrive*, enlarged or not, once for each pair, at t = 0.5,
+   and gives its flow and mask, not its picture. A copy of the source from before the upscaler would be 0.2 dB better
+   (25.40 against 25.19 dB over 12 pairs, nearly all of it one pair), and not worth a tie to each upscaler: this way
+   a driver's upscaler, which passes on only the enlarged frame, needs nothing of its own.
 3. For each output time t the flow is scaled (to the first frame by t / 0.5, to the second by (1 − t) / 0.5, the mask
    m becomes m(1 − t) / (m(1 − t) + (1 − m)t)), enlarged (its values are in pixels
    of the small copy, so they are multiplied by the ratio of the sizes as well), and a shader warps and blends the two enlarged frames
@@ -1401,17 +1402,14 @@ their columns do not compare.
   the way between frames three apart.
 - 4.22-lite, 4.25 and 4.26 are alike; 4.25-lite is a little behind.
 
-**Held drawings.** In ten minutes of each of three television episodes 40–58 % of neighbouring frames were one drawing. Generation
-between neighbours alone therefore moves, stops and moves. The owner's choice for now (2026-12-22, not final) is to
-spread the movement over the hold, from the start of a held drawing to the next one, three frames at most. It is
-smoother, and where the next drawing differs much the melted in-between is on the screen two or three times as long.
-To try next: spread it only where the two drawings are alike. A background that moves on every frame behind a
-character drawn on threes is not a hold of the whole picture, and the character still moves in steps there; that
-needs holds found by region.
+**Held drawings.** In ten minutes of each of three television episodes 40–58 % of neighbouring frames were one drawing.
+Generation between neighbours therefore moves, stops and moves. Spreading the movement over the hold was built and
+compared on longer and livelier scenes: no difference the owner could see, apart from backgrounds, which move more
+evenly *without* it. So a held drawing is held, and nothing looks further than the next frame (2026-12-22).
 
 **What tells a hold and a cut is the flow itself**, without a detector of its own:
-- *Held*: the 98th percentile of the motion is under 0.3 px (0.02–0.04 on holds, over 1 on movement). Comparing pixels
-  fails on episodes with grain.
+- *Held*: less than 2 % of the picture's blocks move by over 0.3 px (0.02–0.04 px on holds, over 1 on movement).
+  Comparing pixels fails on episodes with grain.
 - *A cut, or too different to generate*: the two warped frames differ by over 0.1 in more than 30 % of the pixels. Cuts
   were mostly 0.38 and up. It let a few cuts through on one episode, and the opening's flashes stop it too, so the
   histogram rule stays beside it. A melted figure on a still background passes it: that is not solved.
@@ -1425,13 +1423,13 @@ needs holds found by region.
 - **The last block's features must not be exported or computed**, and the full-size fp32 concatenations are what a
   plain export spends its time on: RIFE 4.26 at 1080p is 72 ms a frame on the M3 Max through ncnn and 20 ms with
   convolutions from the system and the rest as Metal kernels.
-- Latency: a film frame of look-ahead, up to three across a hold, and the work itself (22 ms on the RTX 5080).
+- Latency: a film frame of look-ahead and the work itself (22 ms on the RTX 5080).
 
-**The shape in the player.** The new frames have to enter mpv's timeline, through a video filter, or seeking, frame
-steps and audio sync stop working; the filter sees the picture before subtitles and the OSD. The filter of V2-45
-(`fphost`, one frame in, one out) and `src-skathi/neural` are the place: they already hold the enlarged frames on the
-GPU, time themselves and step down. A bypass while paused and for frame steps. A switch shown only where it works, and
-never together with V2-22's blending.
+**The shape in the player.** A libmpv filter of its own, `fpmotion` (`patches/mpv-fphost.diff`, beside V2-45's `fphost`),
+the last of the chain, so the new frames are in mpv's timeline and seeks, subtitles and audio sync stay mpv's. The engine
+is `src-skathi/neural/src/motion`. The rate comes from the display (half of it above 150 Hz), at most twice the film's on
+battery. On a pause only the film's own frames are given, and the first step forward after playing is an exact seek, so
+steps land on the film's frames. One switch for every file; mpv's blending (V2-22) steps aside while it is in.
 
 **Left behind.** `fruc_vulkan` (one maker, FFmpeg 9.1 and a D3D11–Vulkan bridge, worse edges); AMD's `frc_amf`
 (doubles only); VideoToolbox's frame rate conversion (30 ms at 1080p, 0.59× at 4K, 8–9 s to start at a new size);
@@ -1439,16 +1437,30 @@ RIFE through ncnn; RIFE at 4K after the upscaler (corrupt on DirectML above abou
 enlarging the generated frames too (0.83× with Balanced); TensorRT (a gigabyte, one maker, its terms).
 
 **Steps.**
-1. The hybrid for held drawings, judged by eye on the same scenes.
-2. RIFE's steps in `src-skathi/neural` (a warp and a transposed convolution are new to it), Metal and D3D12, and the
-   warp shader.
-3. `fphost` putting out more frames than it takes, with their timestamps; the output rate from the display.
-4. In the player: pacing on both machines, 24 → 48 for a Mac on battery, weaker cards and an M1 or M2 before it is
-   offered there.
+1. macOS: the network in MPSGraph, the rest in Metal, the filter, the switch. Written.
+2. Windows: the same in DirectML and HLSL. Written, and measured in the player (below).
+3. In the player: pacing on both machines, 24 → 48 on battery, weaker cards and an M1 or M2 before it is offered there.
 
-**Open.** AMD, Intel, and everything slower than the two test machines. How the source frame reaches the generator
-behind a driver's upscaler: `d3d11vpp` is a filter of its own and passes on only the enlarged one, so either the small
-copy is made from that (not measured) or the generator runs the driver's upscaler itself. HDR through the network. Whether generated
+**In the player on Windows** (2026-12-22): RTX 5080, a 4K display at 240 Hz, full screen, 24 → 120. mpv dropped no
+frame in any case. "On time" is the pictures of a steady five seconds that stood for exactly the refreshes they were
+due; most of the others are the film's own frames in fades, where nothing is drawn.
+
+| | On time | Engine, a film frame | Card |
+|---|--:|--:|--:|
+| 1080p | 474 of 500 | 5 ms | 65 W (31 W without) |
+| 1080p, AnimeJaNai Balanced | 599 of 600 | 21 ms | 165 W (135 W) |
+| 1080p, RTX Video Super Resolution | 470 of 497 | 10 ms | 98 W (60 W) |
+| 4K HDR10, no upscaler | 574 of 580 | 8 ms | 75 W (33 W) |
+| 1080p, the host drawing at 120 Hz | 478 of 503 | 5 ms | |
+| 1080p, AnimeJaNai Balanced, the same | 601 of 601 | 21 ms | |
+
+- **RTX Video HDR hands over RGB**, which the filter does not take: it says `format` and the film's frames pass.
+- **A drawn frame has to say everything the film's own beside it says**, its alpha included: mpv set its output up anew
+  at each change between the two, up to 48 times a second.
+- **Windows' counter of a process's memory on the card is no witness here.** It grew with every round of the filter,
+  where neither Direct3D's own figure (32 rounds) nor the driver's (21 rounds in the player) moved.
+
+**Open.** AMD, Intel, and everything slower than the two test machines. HDR through the network. Whether generated
 frames being a little softer than the film's shows as pulsing. RTX Video HDR in the chain. Why the AnimeJaNai engine
 once called the M3 Max too slow right after two idle minutes (seen once, in the bench).
 

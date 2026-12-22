@@ -998,6 +998,7 @@ pub fn vlog() -> bool {
 pub fn display_changed(window: u64, d: skathi::SurfaceDisplay) {
     let h = if d.hdr { (d.potential_headroom.max(d.headroom) as f64).max(1.0) } else { 1.0 };
     HEADROOM.store(h.to_bits(), Ordering::Relaxed);
+    crate::neural_module::display(d.refresh_hz);
     eprintln!(
         "[fpui display] t={:.0}ms window {window}: known {} hdr {} headroom {:.2} potential {:.2} output {:.2}/{} sdr_white {:?} peak {:?} refresh {:?} -> mpv headroom {h:.2}",
         ms(), d.known, d.hdr, d.headroom, d.potential_headroom, d.output_headroom, d.output_hdr, d.sdr_white_nits, d.peak_nits, d.refresh_hz

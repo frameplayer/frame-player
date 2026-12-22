@@ -308,3 +308,132 @@ fn the_ranges_are_the_standards() {
     let a = args(&Look { full_range: true, chroma: 2, ..look }, false);
     assert_eq!((a.y0, a.c0, a.scale, a.left, a.top), (0.0, 128.0, 255.0, 1, 1));
 }
+
+/// What the card makes of a network for some numbers.
+fn through(card: &Arc<Card>, graph: Graph, input: &[f32]) -> Result<Vec<f32>, String> {
+    let gpu = &card.gpu;
+    let (sent, to) = gpu.upload(input.len() as u64 * 2).unwrap();
+    let out = unsafe { graph.output.GetDesc() }.Width;
+    let back = gpu.buffer(out, D3D12_HEAP_TYPE_READBACK).unwrap();
+    let (before, after) = (gpu.list().unwrap(), gpu.list().unwrap());
+    unsafe {
+        input.iter().enumerate().for_each(|(i, &v)| to.cast::<u16>().add(i).write(onnx::to_half(v)));
+        before.record(|l| {
+            l.CopyBufferRegion(&graph.input, 0, &sent, 0, input.len() as u64 * 2);
+            transition(l, &[(&graph.input, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)]);
+            Ok(())
+        }).unwrap();
+        after.record(|l| {
+            transition(l, &[(&graph.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+            l.CopyBufferRegion(&back, 0, &graph.output, 0, out);
+            Ok(())
+        }).unwrap();
+        if let Err(e) = gpu.run(&[&before, &graph.list, &after]) {
+            // The card may still be at it.
+            card.give_up();
+            card.release((graph, sent, back, before, after));
+            return Err(e);
+        }
+        let mut p = std::ptr::null_mut();
+        back.Map(0, None, Some(&mut p)).unwrap();
+        let made = std::slice::from_raw_parts(p.cast::<u16>(), out as usize / 2).iter().map(|&v| motion::from_half(v)).collect();
+        back.Unmap(0, None);
+        Ok(made)
+    }
+}
+
+/// The motion network's steps with weights that are alike in no direction, against their definitions.
+#[test]
+fn a_halving_and_a_doubling_are_pytorchs() {
+    let Some(d) = direct() else { return };
+    let mut seed = 7u32;
+    let mut numbers = |n: usize| -> Vec<f32> {
+        (0..n)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 16) as f32 / 65536.0 - 0.5
+            })
+            .collect()
+    };
+    let (w, h, a, b) = (32usize, 16usize, 5usize, 3usize);
+    let (x, halve, halve_by, double, double_by) = (numbers(3 * w * h), numbers(a * 3 * 9), numbers(a), numbers(a * b * 16), numbers(b));
+    let blob = |shape: &[usize], v: &[f32]| Blob { shape: shape.to_vec(), data: v.iter().map(|&f| onnx::to_half(f)).collect() };
+    let ops = vec![
+        Op::Halve { x: 0, weight: blob(&[a, 3, 3, 3], &halve), bias: blob(&[a], &halve_by) },
+        Op::Leaky { x: 1 },
+        // Its own step, for the one before it is taken.
+        Op::Leaky { x: 2 },
+        Op::Double { x: 3, weight: blob(&[a, b, 4, 4], &double), bias: blob(&[b], &double_by) },
+    ];
+    let (hw, hh) = (w / 2, h / 2);
+    let mut small = vec![0f32; a * hw * hh];
+    for (i, v) in small.iter_mut().enumerate() {
+        let (c, y, px) = (i / (hw * hh), i / hw % hh, i % hw);
+        *v = halve_by[c];
+        for k in 0..27 {
+            let (from, sy, sx) = (k / 9, (2 * y + k / 3 % 3).wrapping_sub(1), (2 * px + k % 3).wrapping_sub(1));
+            if sy < h && sx < w {
+                *v += halve[c * 27 + k] * x[(from * h + sy) * w + sx];
+            }
+        }
+        // Twice through what keeps a fifth.
+        *v *= if *v < 0.0 { 0.04 } else { 1.0 };
+    }
+    let mut want: Vec<f32> = (0..b * w * h).map(|i| double_by[i / (w * h)]).collect();
+    for (i, v) in small.iter().enumerate() {
+        let (c, y, px) = (i / (hw * hh), i / hw % hh, i % hw);
+        for k in 0..b * 16 {
+            let (to, dy, dx) = (k / 16, (2 * y + k / 4 % 4).wrapping_sub(1), (2 * px + k % 4).wrapping_sub(1));
+            if dy < h && dx < w {
+                want[(to * h + dy) * w + dx] += v * double[c * b * 16 + k];
+            }
+        }
+    }
+    let (card, _) = d.card().unwrap();
+    let graph = Graph::new(&card.gpu, &onnx::Net { channels: 3, ops, output: 4, multiple: 2 }, w, h, None).unwrap();
+    let got = through(&card, graph, &x).unwrap();
+    let off = got.iter().zip(&want).map(|(g, w)| (g - w).abs()).fold(0.0, f32::max);
+    assert!(got.len() == want.len() && off < 0.01, "{off} away");
+}
+
+/// A card that is waited for in vain goes on with what it was given, after everybody else has let go of it.
+#[test]
+fn what_the_card_never_answered_for_stays_until_it_is_done() {
+    let look = Look { w: 96, h: 64, matrix: 709, full_range: false, chroma: 0 };
+    let bytes = planes(look.w, look.h, true).bytes(3);
+    for upscaled in [true, false] {
+        let Some(d) = direct() else { return };
+        let (card, _) = d.card().unwrap();
+        let mut net = d.build(&twice(), look.w, look.h).unwrap();
+        let graph = Graph::new(&card.gpu, &twice(), 32, 32, None).unwrap();
+        let used = if upscaled { net.has.graph.output.clone() } else { graph.output.clone() };
+        let (device, queue) = (card.gpu.device.clone(), card.gpu.queue.clone());
+        let fence = || unsafe { device.CreateFence::<ID3D12Fence>(0, D3D12_FENCE_FLAG_NONE) }.unwrap();
+        let (gate, done) = (fence(), fence());
+        // Closed only now: the making of a network is a piece of work of its own, waited for as well.
+        unsafe { queue.Wait(&gate, 1) }.unwrap();
+        card.gpu.patience_ms.store(20, Ordering::Relaxed);
+        if upscaled {
+            let frame = unsafe { d.keep(&source(&bytes, 3, &look)) }.unwrap();
+            assert!(d.run(&mut net, frame, &look).is_err());
+        } else {
+            assert!(through(&card, graph, &[0.5; 3 * 32 * 32]).is_err());
+        }
+        assert!(card.lost.load(Ordering::SeqCst));
+        drop((net, card, d));
+        unsafe {
+            // One reference is this test's. A software card need not fall over what is gone, so it is counted.
+            let held = used.cast::<windows::core::IUnknown>().unwrap();
+            (held.vtable().AddRef)(held.as_raw());
+            assert!((held.vtable().Release)(held.as_raw()) > 2, "let go of while the card may use it");
+            queue.Signal(&done, 1).unwrap();
+            gate.Signal(1).unwrap();
+            let since = std::time::Instant::now();
+            while done.GetCompletedValue() < 1 {
+                assert!(since.elapsed().as_secs() < 60);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            device.GetDeviceRemovedReason().unwrap();
+        }
+    }
+}

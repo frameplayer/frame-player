@@ -698,6 +698,9 @@ impl Api {
             if let Ok(set) = lib.get::<frameplayer_neural::filter::SetFn>(b"mpv_fp_host_filter_set\0") {
                 crate::neural_module::hook(*set);
             }
+            if let Ok(set) = lib.get::<frameplayer_neural::motion::filter::SetFn>(b"mpv_fp_host_motion_set\0") {
+                crate::neural_module::hook_motion(*set);
+            }
             Ok(Self {
                 create: sym!("mpv_create"),
                 initialize: sym!("mpv_initialize"),
@@ -3332,6 +3335,8 @@ fn render_thread(
         let swap_at_present = vsync_pace::report_at_present();
         let pace_log = std::env::var("FPUI_PACE_LOG").is_ok_and(|v| v == "1");
         let mut pace_logged = (Instant::now(), 0u64, 0u64, 0u64);
+        // Refreshes since the last picture drawn, and how many pictures stood for 1, 2, … refreshes (the last: 15 and up).
+        let (mut stood, mut stands) = (0u64, [0u32; 16]);
         // glass2, FPUI_GLASS=slang…: the video's frame as a backdrop source (backdrop.rs).
         let mut backdrop_pass = match (route == Route::SkLayer && crate::backdrop::enabled()).then(|| crate::backdrop::BackdropPass::new(&dev)) {
             Some(Ok(b)) => Some(b),
@@ -3407,6 +3412,7 @@ fn render_thread(
                             let now = skathi::monotonic_ns();
                             let turn = pacer.plan(now, vblank, period.as_nanos() as u64, render_time.as_nanos() as u64);
                             vsync_pace::Pacer::count(&turn);
+                            stood += turn.lost + vsync_pace::divisor();
                             std::thread::sleep(Duration::from_nanos(turn.at.saturating_sub(now)));
                             last_period = period;
                         }
@@ -3415,14 +3421,17 @@ fn render_thread(
                     if pace_log && pace_logged.0.elapsed() >= Duration::from_secs(5) {
                         let now = (vsync_pace::TURNS.load(Ordering::Relaxed), vsync_pace::LOST.load(Ordering::Relaxed), vsync_pace::LATE.load(Ordering::Relaxed));
                         eprintln!(
-                            "[frameplayer pace] {:.1} s: turns {} lost {} late {} render {:.2} ms blending {}",
+                            "[frameplayer pace] {:.1} s: turns {} lost {} late {} render {:.2} ms blending {} pictures {} refreshes each {}",
                             pace_logged.0.elapsed().as_secs_f64(),
                             now.0 - pace_logged.1,
                             now.1 - pace_logged.2,
                             now.2 - pace_logged.3,
                             render_time.as_secs_f64() * 1e3,
-                            vsync_pace::BLENDING.load(Ordering::Relaxed)
+                            vsync_pace::BLENDING.load(Ordering::Relaxed),
+                            stands.iter().sum::<u32>(),
+                            stands.iter().enumerate().filter(|(_, n)| **n > 0).map(|(k, n)| format!("{k}:{n}")).collect::<Vec<_>>().join(" ")
                         );
+                        stands = [0; 16];
                         pace_logged = (Instant::now(), now.0, now.1, now.2);
                     }
                 }
@@ -3438,6 +3447,8 @@ fn render_thread(
                     stats.skipped.fetch_add(1, Ordering::Relaxed);
                     continue;
                 };
+                stands[stood.min(15) as usize] += 1;
+                stood = 0;
                 let began = Instant::now();
                 let mut fbo = D3d11Fbo { tex: tex.as_raw() };
                 let mut block: c_int = 0;

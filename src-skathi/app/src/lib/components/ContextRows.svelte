@@ -31,13 +31,13 @@
   /// (`PopupContextMenu`): they differ in how a level is placed, opened and
   /// closed, never in what it offers. A group's head is the caller's to draw
   /// (`head`): opening a submenu is exactly what the two do differently.
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import Glyph, { type GlyphName } from '$lib/components/start/Glyph.svelte';
   import { isGuestWindow, newWindow } from '$lib/new-window.svelte';
   import { canSetDefault, defaultApp, makeDefault, openDefaultAppsSettings } from '$lib/default-app.svelte';
   import { showOsd } from '$lib/osd.svelte';
 
-  import { locale, t } from '$lib/i18n.svelte';
+  import { locale, t, type MessageKey } from '$lib/i18n.svelte';
   import { wire } from '$lib/sync/wire.svelte';
   import { hint } from '$lib/keys.svelte';
   import { leveling, toggleLeveling } from '$lib/leveling.svelte';
@@ -70,6 +70,7 @@
     setAnimeModel,
     setDenoise,
     setRtxHdr,
+    setMotion,
     setUpscale,
     setUpscaleScope,
     upscale,
@@ -77,9 +78,10 @@
     upscaleNote,
     upscaleStatus,
   } from '$lib/upscale.svelte';
-  import { neural } from '$lib/neural.svelte';
+  import { motion, motionStatus } from '$lib/motion.svelte';
+  import { installNeural, neural, neuralMb } from '$lib/neural.svelte';
   import NeuralPack from './NeuralPack.svelte';
-  import { isSystemMode } from '$lib/upscale-plan';
+  import { isSystemMode, type AnimeModel, type UpscaleMode } from '$lib/upscale-plan';
   import { pluginById } from '$lib/plugins/runtime.svelte';
   import { pluginName } from '$lib/plugins/words';
   import {
@@ -117,6 +119,41 @@
 
   const role = $derived(roles ? ('menuitem' as const) : undefined);
   const hasFile = $derived(player.hasFile);
+
+  interface UpscaleRow {
+    id: string;
+    mode: UpscaleMode;
+    model?: AnimeModel;
+    name: MessageKey;
+    about?: MessageKey;
+    tip: MessageKey;
+  }
+
+  const upscaleRows = $derived(
+    upscale.offered.flatMap((mode): UpscaleRow[] =>
+      mode === 'anime'
+        ? upscale.models.map((model) => ({ id: model, mode, model, name: `upscale.row_${model}`, about: `upscale.row_${model}_about`, tip: `upscale.model_${model}_tip` }))
+        : mode === 'off'
+          ? [{ id: mode, mode, name: 'upscale.row_off', tip: 'upscale.off_tip' }]
+          : [{ id: mode, mode, name: mode === 'video' ? 'upscale.row_video' : `upscale.${mode}`, about: `upscale.row_${mode}_about`, tip: `upscale.${mode}_tip` }],
+    ),
+  );
+
+  function chooseUpscale(row: UpscaleRow) {
+    if (row.model) setAnimeModel(row.model);
+    setUpscale(row.mode);
+  }
+
+  /// The colour sliders' fold, kept between openings; open where a slider was moved.
+  const COLOR_KEY = 'frameplayer.pictureColorOpen';
+  let colorChosen = $state(localStorage.getItem(COLOR_KEY));
+  // As it was when the panel opened: a slider on its way through zero must not fold it.
+  const colorMoved = untrack(() => adjust.changed);
+  const colorOpen = $derived(colorChosen === null ? colorMoved : colorChosen === '1');
+  function foldColor(open: boolean) {
+    colorChosen = open ? '1' : '0';
+    localStorage.setItem(COLOR_KEY, colorChosen);
+  }
 
   /// The name of the plugin whose film this is, for the upscaler's third scope.
   const filmPlugin = $derived.by(() => {
@@ -393,61 +430,60 @@
   </button>
 {:else if part === 'picture'}
   <div class="menu-title">{t('upscale.title')}</div>
-  <!-- One row of what this machine has: the shaders anywhere, the driver's own
-       upscaler only where the host found it. A shader list set in mpv.conf is
-       the viewer's, so the shader modes are out of reach beside it, and a
-       system upscaler (a filter, not a shader) still works. -->
+  <!-- A row for each thing that can enlarge the picture, with what it is for: the shaders anywhere, the
+       driver's own upscaler only where the host found it. A shader list set in mpv.conf is the viewer's,
+       so the shader rows are out of reach beside it, and a system upscaler (a filter, not a shader) still
+       works. The networks for animation are rows of their own; which one is the player's choice, the
+       mode this file's. -->
   {@const shadersTaken = upscale.userShaders}
   {#if !shadersTaken || upscale.offered.some(isSystemMode)}
-    <div class="speedrow">
-      {#each upscale.offered as m (m)}
-        {@const off = shadersTaken && m !== 'off' && !isSystemMode(m)}
+    {#each upscaleRows as row (row.id)}
+      {@const off = shadersTaken && row.mode !== 'off' && !isSystemMode(row.mode)}
+      {@const on = upscale.mode === row.mode && (!row.model || upscale.model === row.model)}
+      {@const wanting = row.model === 'neural' && !neural.installed && !neural.removing}
+      <div class="up-line">
         <button role={role}
-          class="speedopt"
-          class:sel={upscale.mode === m}
-          class:rtx-on={m === 'rtx' && upscale.rtxOn}
-          disabled={off} aria-disabled={roles && (off) ? 'true' : undefined}
-          data-tip={t(off ? 'upscale.user_conf' : `upscale.${m}_tip`)}
-          onclick={() => setUpscale(m)}
+          class="menu-item up-row"
+          class:sel={on}
+          class:rtx-on={row.mode === 'rtx' && upscale.rtxOn}
+          aria-pressed={roles ? undefined : on}
+          disabled={off} aria-disabled={roles && off ? 'true' : undefined}
+          data-tip={t(off ? 'upscale.user_conf' : row.tip)}
+          onclick={() => chooseUpscale(row)}
         >
-          {m === 'rtx' && upscale.rtxOn ? t('upscale.rtx_on') : upscaleModeLabel(m)}
+          <span class="up-dot"></span>
+          <span class="up-words">
+            <span class="up-name">{row.mode === 'rtx' && upscale.rtxOn ? t('upscale.rtx_on') : t(row.name)}</span>
+            {#if row.about}
+              <span class="up-about">{wanting && neural.progress !== null ? t('upscale.neural_loading', { percent: neural.progress }) : t(row.about)}</span>
+            {/if}
+          </span>
         </button>
-      {/each}
-    </div>
-    <!-- Which network draws animation: the player's choice, not this file's,
-         so it sits under the mode it belongs to and nowhere else. -->
-    {#if upscale.mode === 'anime'}
-      <div class="speedrow">
-        {#each upscale.models as model (model)}
-          <button role={role}
-            class="speedopt"
-            class:sel={upscale.model === model}
-            data-tip={t(`upscale.model_${model}_tip`)}
-            onclick={() => setAnimeModel(model)}
-          >
-            {t(`upscale.model_${model}`)}
+        <!-- The download, before the row is chosen: seen by whoever only looks. -->
+        {#if wanting && !on && !off && neural.progress === null}
+          <button role={role} class="up-get" aria-label={t('upscale.neural_download', { mb: neuralMb() })} onclick={() => { chooseUpscale(row); void installNeural(); }}>
+            <Glyph name="download" size={14} />
+            {t('upscale.neural_size_mb', { mb: neuralMb() })}
           </button>
-        {/each}
+        {/if}
       </div>
-    {/if}
-    <!-- Whether the shader runs is its own per-frame decision from the size
-         on screen, so a mode that is on can still be doing nothing — and says
-         so, or the switch would look broken exactly where it is not needed. -->
-    {#if upscale.mode !== 'off'}
-      {@const note = upscaleNote()}
-      {#if note}
-        <div class="crop-note">{note}</div>
-      {/if}
-      <!-- What is happening comes first once the networks are here, and after
-           the offer while they are not. -->
-      {#if upscale.neuralChosen && !neural.installed}
+      {#if wanting && (on || neural.progress !== null)}
         <NeuralPack {role} />
       {/if}
-      <div class="crop-note">{upscaleStatus(chrome.fullscreen)}</div>
-      {#if upscale.neuralChosen && neural.installed}
-        <NeuralPack {role} />
+      <!-- Whether the shader runs is its own per-frame decision from the size
+           on screen, so a mode that is on can still be doing nothing — and says
+           so, or the switch would look broken exactly where it is not needed. Not while the network is
+           still to be downloaded: the card above says what works meanwhile. -->
+      {#if on && row.mode !== 'off' && !wanting}
+        {@const note = upscaleNote()}
+        <div class="crop-note up-says">
+          {#if note}{note}<br />{/if}{upscaleStatus(chrome.fullscreen)}
+        </div>
+        {#if row.model === 'neural'}
+          <NeuralPack {role} />
+        {/if}
       {/if}
-    {/if}
+    {/each}
     <!-- A driver upscaler sharpens grain with everything else; this follows
          it. The player's choice, like the model, and only under those modes; below
          the mode's own note, which would otherwise read as this row's. -->
@@ -492,6 +528,20 @@
   {:else}
     <div class="crop-note">{t('upscale.user_conf')}</div>
   {/if}
+  <!-- After whatever enlarges the picture, or nothing: the player's, for every file. -->
+  {#if motion.supported}
+    <div class="menu-sep"></div>
+    <button role={role}
+      class="menu-item up-switch"
+      aria-pressed={roles ? undefined : motion.on}
+      data-tip={t('motion.tip')}
+      onclick={() => setMotion(!motion.on)}
+    >
+      <span class="up-words">{t('motion.title')}</span>
+      <span class="switch" class:on={motion.on}><span class="switch-knob"></span></span>
+    </button>
+    <div class="crop-note">{motionStatus(upscale.hdr && !!upscale.applied.rtxHdr)}</div>
+  {/if}
   <!-- Not an upscaler, and it runs with any of them or with none: a switch of
        its own, for every file, on a machine whose driver and display have it. -->
   {#if upscale.caps.rtxHdr && upscale.display.hdrCapable}
@@ -500,71 +550,78 @@
          on for every SDR file, and the line under it says so. -->
     <div class="menu-sep"></div>
     <button role={role}
-      class="menu-item"
-      class:active={upscale.hdr}
+      class="menu-item up-switch"
+      aria-pressed={roles ? undefined : upscale.hdr}
       data-tip={t('upscale.hdr_tip')}
       onclick={() => setRtxHdr(!upscale.hdr)}
     >
-      {t('upscale.hdr')}
+      <span class="up-words">{t('upscale.hdr')}</span>
+      <span class="switch" class:on={upscale.hdr}><span class="switch-knob"></span></span>
     </button>
     <div class="crop-note">{why ?? t('upscale.hdr_all')}</div>
   {/if}
   <div class="menu-sep"></div>
-  <div class="menu-title">{t('ctx.color')}</div>
-  <div class="adjust">
-    {#each ADJUST_PARAMS as k (k)}
-      <div class="adj-row" class:live={peeking === k} role={role} data-adjust={roles ? k : undefined}>
-        <label for="adj-{k}" data-tip={t('adj.slider_tip')}>{adjustLabel(k)}</label>
-        <input
-          id="adj-{k}"
-          type="range"
-          min="-100"
-          max="100"
-          step="1"
-          value={adjust.values[k]}
-          class="bipolar"
-          style={bipolarFill(adjust.values[k])}
-          oninput={(e) => {
-            chrome.tuning = true;
-            setAdjust(k, +e.currentTarget.value);
-          }}
-          onpointerdown={(e) => onpeek(k, e)}
-          ondblclick={() => setAdjust(k, 0)}
-        />
-        <output for="adj-{k}" class:changed={adjust.values[k] !== 0}>{signed(adjust.values[k])}</output>
-      </div>
-    {/each}
-  </div>
-  <div class="menu-title">{t('adj.apply_to')}</div>
-  <div class="speedrow">
-    {#each ADJUST_SCOPES as scope (scope)}
-      {@const off = scope === 'folder' && !adjust.hasFolder}
-      <button role={role}
-        class="speedopt"
-        class:sel={adjust.scope === scope}
-        disabled={off} aria-disabled={roles && (off) ? 'true' : undefined}
-        data-tip={t(off ? 'adj.scope_folder_none' : `adj.scope_${scope}_tip`)}
-        onclick={() => setAdjustScope(scope)}
-      >
-        {t(`adj.scope_${scope}`)}
-      </button>
-    {/each}
-  </div>
-  <!-- Moving to a scope that already holds other values: both sets are
-       somebody's deliberate choice, so the menu asks which one survives. -->
-  {#if adjust.conflict}
-    {@const c = adjust.conflict}
-    <div class="adj-question">
-      {t(`adj.conflict_${c.scope}`, { values: describeAdjust(c.theirs) || t('adj.conflict_none') })}
-    </div>
-    <div class="speedrow">
-      <button role={role} class="speedopt" onclick={() => resolveAdjustConflict('mine')}>{t('adj.keep_mine')}</button>
-      <button role={role} class="speedopt" onclick={() => resolveAdjustConflict('theirs')}>{t('adj.keep_theirs')}</button>
-    </div>
-  {/if}
-  <button role={role} class="menu-item" disabled={!adjust.changed} aria-disabled={roles && (!adjust.changed) ? 'true' : undefined} onclick={resetAdjust}>
-    {t('adj.reset')} <span class="hint">{hint('adjust_reset')}</span>
+  <!-- Folded: the rows above are as tall as a small window. What was moved is not hidden. -->
+  <button role={role} class="menu-item up-switch" aria-expanded={colorOpen} onclick={() => foldColor(!colorOpen)}>
+    <span class="up-words">{t('ctx.color')}</span>
+    <span class="up-fold" class:open={colorOpen}><Glyph name="next" size={14} /></span>
   </button>
+  {#if colorOpen}
+    <div class="adjust">
+      {#each ADJUST_PARAMS as k (k)}
+        <div class="adj-row" class:live={peeking === k} role={role} data-adjust={roles ? k : undefined}>
+          <label for="adj-{k}" data-tip={t('adj.slider_tip')}>{adjustLabel(k)}</label>
+          <input
+            id="adj-{k}"
+            type="range"
+            min="-100"
+            max="100"
+            step="1"
+            value={adjust.values[k]}
+            class="bipolar"
+            style={bipolarFill(adjust.values[k])}
+            oninput={(e) => {
+              chrome.tuning = true;
+              setAdjust(k, +e.currentTarget.value);
+            }}
+            onpointerdown={(e) => onpeek(k, e)}
+            ondblclick={() => setAdjust(k, 0)}
+          />
+          <output for="adj-{k}" class:changed={adjust.values[k] !== 0}>{signed(adjust.values[k])}</output>
+        </div>
+      {/each}
+    </div>
+    <div class="menu-title">{t('adj.apply_to')}</div>
+    <div class="speedrow">
+      {#each ADJUST_SCOPES as scope (scope)}
+        {@const off = scope === 'folder' && !adjust.hasFolder}
+        <button role={role}
+          class="speedopt"
+          class:sel={adjust.scope === scope}
+          disabled={off} aria-disabled={roles && (off) ? 'true' : undefined}
+          data-tip={t(off ? 'adj.scope_folder_none' : `adj.scope_${scope}_tip`)}
+          onclick={() => setAdjustScope(scope)}
+        >
+          {t(`adj.scope_${scope}`)}
+        </button>
+      {/each}
+    </div>
+    <!-- Moving to a scope that already holds other values: both sets are
+         somebody's deliberate choice, so the menu asks which one survives. -->
+    {#if adjust.conflict}
+      {@const c = adjust.conflict}
+      <div class="adj-question">
+        {t(`adj.conflict_${c.scope}`, { values: describeAdjust(c.theirs) || t('adj.conflict_none') })}
+      </div>
+      <div class="speedrow">
+        <button role={role} class="speedopt" onclick={() => resolveAdjustConflict('mine')}>{t('adj.keep_mine')}</button>
+        <button role={role} class="speedopt" onclick={() => resolveAdjustConflict('theirs')}>{t('adj.keep_theirs')}</button>
+      </div>
+    {/if}
+    <button role={role} class="menu-item" disabled={!adjust.changed} aria-disabled={roles && (!adjust.changed) ? 'true' : undefined} onclick={resetAdjust}>
+      {t('adj.reset')} <span class="hint">{hint('adjust_reset')}</span>
+    </button>
+  {/if}
 {:else if part === 'window'}
   <button role={role} class="menu-item" class:active={windowPrefs.remember} onclick={() => toggleWindowPref('remember')}>
     {t('ctx.win_remember')}
@@ -602,17 +659,101 @@
 
 <style>
 
-  /* "RTX ON": the upscaler's cell while NVIDIA's upscaler really has the picture, in the green its
-     corner plate ends on (RtxBadge.svelte). White on it like the plate, and heavier for that.
-     The green is also an inset shadow, painted over the cell's own ground: in a menu level of
-     their own (Windows) Skathi gave the cell app.css's `.speedopt:hover` ground under the
-     pointer although this rule outweighs it, so the cell went grey while it was pointed at. */
-  .speedopt.sel.rtx-on,
-  .speedopt.sel.rtx-on:hover {
-    background: #76b900;
-    box-shadow: inset 0 0 0 40px #76b900;
-    color: #fff;
+  /* What can enlarge the picture: a dot for the one in force, its name, what it is for. */
+  .up-line {
+    display: flex;
+    align-items: center;
+  }
+
+  .up-row,
+  .up-switch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .up-dot {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--fg3);
+    border-radius: 50%;
+  }
+
+  .up-row.sel .up-dot {
+    border: 5px solid var(--accent-hi);
+    background: #ffffff;
+  }
+
+  .up-words {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .up-name {
+    display: block;
+  }
+
+  .up-about {
+    display: block;
+    color: var(--fg3);
+    font-size: 12px;
+    font-weight: 400;
+    /* Whole pixels: NeuralPack.svelte. */
+    line-height: 16px;
+  }
+
+  /* "RTX ON" while NVIDIA's upscaler really has the picture, in the green its corner plate ends on
+     (RtxBadge.svelte). */
+  .up-row.sel.rtx-on {
+    color: #a4dd3a;
     font-weight: 700;
+  }
+
+  .up-row.sel.rtx-on .up-dot {
+    border-color: #76b900;
+  }
+
+  .up-get {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    margin: 0 8px;
+    padding: 5px 10px;
+    border: none;
+    border-radius: var(--r1);
+    background: var(--accent-rest);
+    color: var(--on-accent);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .up-get:hover {
+    background: var(--accent-hover);
+  }
+
+  /* Under the row it speaks of, on the line of its words. */
+  .crop-note.up-says {
+    padding-left: 37px;
+    margin-top: 0;
+  }
+
+  .up-switch .switch {
+    margin: 0;
+  }
+
+  .up-fold {
+    display: flex;
+    color: var(--fg3);
+  }
+
+  .up-fold.open {
+    transform: rotate(90deg);
   }
 
   /* A row with a glyph before its name: the same row as a submenu's head (ContextMenu.svelte,
@@ -735,7 +876,7 @@
     max-width: 280px;
     color: var(--fg3);
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 17px;
   }
 
   /* Under a switch row ("SDR to HDR") the line had nothing between it and the
@@ -749,7 +890,7 @@
     max-width: 280px;
     color: var(--fg2);
     font-size: 12.5px;
-    line-height: 1.45;
+    line-height: 18px;
   }
 
   .adj-row input {

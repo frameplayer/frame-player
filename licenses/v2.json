@@ -396,6 +396,16 @@
       "source": "https://github.com/argon-chat/skathi-shader-collections",
       "libs": [],
       "note": "The star behind the first-run setup: src-skathi/shaders/onboarding-star.mp4 is a clip rendered from a modified src/shaders/star.slang of commit 420898d (docs/onboarding-star.md says what was changed), and src-skathi/shaders/onboarding-star.glsl draws one layer of it after that file. A clip and a shader rather than a library, hence no `libs`."
+    },
+    {
+      "id": "rife",
+      "name": "Practical-RIFE 4.22-lite",
+      "license": "MIT",
+      "text": "rife",
+      "url": "https://github.com/hzwer/Practical-RIFE",
+      "source": "https://github.com/hzwer/Practical-RIFE",
+      "libs": [],
+      "note": "The network behind \"Smooth motion\" (src-skathi/neural/src/motion): the weights of RIFE 4.22-lite as half floats, src-skathi/neural/models/rife-4.22-lite.f16, made from the author's file by src-skathi/neural/scripts/convert-rife.py, which leaves out the parts the player does not use, and built into the executable. The steps of the network are written anew in src-skathi/neural. Weights rather than a library, hence no `libs`."
     }
   ],
   "elections": {
