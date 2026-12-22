@@ -27,7 +27,7 @@ export interface NeuralState {
 
 /**
  * What the filter that makes frames between the film's own is doing. `rate` is how many frames one of the film
- * becomes (null: it stays one), `fps` the film's; `enough`: the film has as many as the display shows.
+ * becomes (null: it stays one), `fps` the film's as it is played, the speed counted in; `enough`: the film has as many as the display shows.
  */
 export interface MotionState {
   state: 'idle' | 'preparing' | 'running' | 'slow' | 'enough' | 'format' | 'failed';

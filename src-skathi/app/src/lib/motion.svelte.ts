@@ -206,7 +206,7 @@ export function motionStatus(): string {
   const e = motion.engine;
   if (!motion.on) return t('motion.about');
   if (e?.state === 'running' && e.rate) {
-    return t('motion.active', { from: Math.round(e.fps * player.speed), to: Math.round(e.fps * player.speed * e.rate) });
+    return t('motion.active', { from: Math.round(e.fps), to: Math.round(e.fps * e.rate) });
   }
   if (e?.state === 'slow') return t(player.speed > 1 ? 'motion.slow_speed' : 'motion.slow');
   if (e?.state === 'enough') return t('motion.enough');

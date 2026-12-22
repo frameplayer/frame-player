@@ -39,6 +39,11 @@ class Neural {
 
 export const neural = new Neural();
 
+/// The download's size as it is said.
+export function neuralMb(): number {
+  return Math.max(1, Math.round(neural.bytes / 1e6));
+}
+
 /// Told whenever something here changed what mpv should be given.
 let changed: () => void = () => {};
 let listening = false;
