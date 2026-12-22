@@ -22,7 +22,7 @@ vi.mock('$host/neural', () => ({
 }));
 
 import { player } from './player.svelte';
-import { applyMotion, findMotion, initMotion, keepMotion, motionStatus, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
+import { applyMotion, findMotion, initMotion, keepMotion, motionBlendingChosen, motionStatus, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
 
 /// One look, after so many more dropped frames.
 async function look(more: number, load = 'anime') {
@@ -107,6 +107,18 @@ describe('smooth motion on a busy graphics card', () => {
 });
 
 describe('mpv’s own blending', () => {
+  it('is not brought back over a choice made after mpv refused to', async () => {
+    await applyMotion(true);
+    host.blend = true;
+    await applyMotion(false);
+    host.refuses = true;
+    await applyMotion(true);
+    host.refuses = false;
+    motionBlendingChosen(false);
+    await applyMotion(true);
+    expect(host.blend).toBe(false);
+  });
+
   it('comes back even when mpv refused it once, or the filter had stepped aside', async () => {
     await motionStepAside();
     host.blend = true;

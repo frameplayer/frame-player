@@ -145,7 +145,11 @@ async function holdBlending(on: boolean) {
 
 /// The viewer set `interpolation` in the settings: that is what it goes back to.
 export function motionBlendingChosen(on: boolean) {
-  if (!sent) return;
+  if (!sent) {
+    // Set as chosen already: a restore still owed would bring an older choice back.
+    blended = false;
+    return;
+  }
   blended = on;
   if (on) void setProperty('interpolation', false).catch(() => {});
 }

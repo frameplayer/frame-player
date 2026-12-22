@@ -463,9 +463,10 @@ function neuralChanged() {
   const ready = now === 'running' && neuralWas !== 'running';
   neuralWas = now;
   // Their DirectML came or went with them.
-  if (neural.known && neural.library && neural.installed !== neuralHad && !neural.removing) {
+  if (neural.known && neural.library && neural.installed !== neuralHad) {
     neuralHad = neural.installed;
-    void lookForMotion();
+    // `deleteNeural` asks when it is through.
+    if (!neural.removing) void lookForMotion();
   }
   if (!player.hasFile) return;
   void apply().then(() => {
@@ -650,7 +651,8 @@ function apply(): Promise<void> {
     await applyShader();
     await applyNeural();
     await applyFilter();
-    await applyMotion(demo.on);
+    // Not while the networks are being deleted: smooth motion may run on their DirectML, and would hold it open.
+    await applyMotion(demo.on || (neural.removing && neural.library));
   });
   return queue;
 }

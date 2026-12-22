@@ -962,6 +962,39 @@ describe('AnimeJaNai', () => {
     expect(neural.installed).toBe(false);
   });
 
+  it('keeps smooth motion out until their files are gone, and asks about it again when they are back', async () => {
+    net.motion = true;
+    net.info = { ...net.info, library: true };
+    await here(true);
+    setMotion(true);
+    await settle();
+    expect(vf()).toContain('add @fpmotion:fpmotion');
+    const real = net.remove;
+    let end = () => {};
+    net.remove = () => new Promise((r) => (end = () => r(real())));
+    const gone = deleteNeural();
+    await settle();
+    calls.length = 0;
+    // Anything that has the filters looked at again.
+    net.say(null);
+    await settle();
+    expect(vf()).toEqual([]);
+    net.motion = false;
+    end();
+    await gone;
+    await settle();
+    expect(motion.supported).toBe(false);
+    net.remove = real;
+    net.motion = true;
+    await installNeural();
+    await settle();
+    expect(motion.supported).toBe(true);
+    expect(vf()).toContain('add @fpmotion:fpmotion');
+    keepMotion(false);
+    net.motion = false;
+    net.info = { ...net.info, library: false };
+  });
+
   it('gives way to the light model when mpv does not take the filter, and is asked again for the next file', async () => {
     await here(true);
     net.refused = true;

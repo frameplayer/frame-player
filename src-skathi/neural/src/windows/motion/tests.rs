@@ -10,7 +10,17 @@ fn direct() -> Option<Arc<Direct>> {
         eprintln!("no card with DirectML: skipped");
         return None;
     }
-    Some(unsafe { Direct::open(std::ptr::null_mut()) }.unwrap())
+    let d = unsafe { Direct::open(std::ptr::null_mut()) }.unwrap();
+    // A virtual machine's display is Microsoft's own adapter: it computes on the processor, where these networks
+    // take longer than a card is waited for, and it has no decoder.
+    use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+    let card = unsafe { d.device.cast::<IDXGIDevice>().unwrap().GetAdapter().unwrap().GetDesc().unwrap() };
+    eprintln!("adapter {:#06x}: {}", card.VendorId, String::from_utf16_lossy(&card.Description).trim_end_matches('\0'));
+    if card.VendorId == 0x1414 {
+        eprintln!("no graphics card of its own: skipped");
+        return None;
+    }
+    Some(d)
 }
 
 /// Something with edges in every direction and no place like another, as light from 0 to 1.
