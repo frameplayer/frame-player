@@ -84,6 +84,8 @@ let sawPlayback = false;
 /// A new start is in charge from here (`session.attempt`): its number, for it to compare after
 /// every wait.
 function beginAttempt(): number {
+  // Whatever an earlier start left local belongs to it; this one says again if it plays on locally.
+  session.stillLocal = false;
   return ++session.attempt;
 }
 
@@ -270,6 +272,9 @@ export async function castCurrentFile(
   let replaced: { path: string; hidden: boolean } | null = null;
   if (session.sessionHls || plan.kind === 'prepare') {
     cast.state = 'preparing';
+    // mpv plays on through a fresh start's prepare (a fallback from DLNA found it paused already):
+    // an end meanwhile leaves it where it is.
+    if (!keep && !opts.forceTransport) session.stillLocal = true;
     // Fixed now: a session that replaces this one while it prepares may stream HLS.
     const hls = session.sessionHls;
     const alive = () => live(mine);
@@ -311,6 +316,7 @@ export async function castCurrentFile(
     // tracks, chapters, duration and the storyboard keep feeding the UI and the
     // handback is a seek rather than a reopen.
     await setProperty('pause', true).catch(() => {});
+    session.stillLocal = false;
     if (!live(mine)) return false;
     cast.state = 'loading';
     cast.time = player.timePos;
@@ -587,26 +593,42 @@ async function castOverDlna(device: TvDevice, src: string, keep: boolean, mine: 
 
   // Sound the set may not decode goes as a copy (the doc comment above), made while local playback
   // goes on, as the Cast rung's is. Decided from the tracks of the file the player has open — the
-  // one this start admitted; the host reads the file itself for which tracks those are.
+  // one this start admitted; the host reads the file itself for which tracks those are. The copy is
+  // Matroska, so a renderer that does not list Matroska gets the original, as before.
   const tracks = player.tracksOf === player.filePath ? player.audioTracks : [];
-  const codecs = dlnaSoundCodecs(tracks, renderer.mimes);
+  const codecs = mimeAdvertised(renderer.mimes, 'mkv') !== null ? dlnaSoundCodecs(tracks, renderer.mimes) : [];
+  // The file this start is for: the wait below is long, and anything mpv opens meanwhile that does
+  // not end the session (a file opened while the queue moves) must not be paused, positioned or
+  // given its subtitle on this copy's account.
+  const opened = player.filePath;
+  const onOpened = () => player.filePath === opened;
   // The copy the queue's previous file played, when this start makes one in its place: let go once
   // the television has the new one, or once the session ends without it.
   let replaced: { path: string; hidden: boolean } | null = null;
   if (codecs.length) {
     cast.state = 'preparing';
+    // mpv plays on through a fresh start's copy: an end meanwhile leaves it where it is.
+    if (!keep) session.stillLocal = true;
     let copy: string | null;
     try {
-      copy = await prepareDlnaSound(src, codecs, () => live(mine));
+      copy = await prepareDlnaSound(src, codecs, hidden, () => live(mine));
     } catch (e) {
       console.warn('dlna sound copy failed:', e);
-      // Canceled by an endCast from elsewhere — that path already spoke.
-      if (live(mine)) await startFailed(keep, String(e).includes('no_space') ? t('cast.dlna_sound_no_space') : t('cast.prepare_failed'));
+      // Canceled by an endCast from elsewhere, or overtaken — whoever did that has spoken.
+      if (live(mine)) {
+        session.stillLocal = false;
+        await startFailed(keep, String(e).includes('no_space') ? t('cast.dlna_sound_no_space') : t('cast.prepare_failed'));
+      }
       return false;
     }
-    if (!live(mine)) {
+    if (!live(mine) || !onOpened()) {
       // Made for a load that is gone: nothing else will forget a private copy.
       if (copy) dropPrepared(copy, hidden);
+      // The newest start, with mpv on another file: the session ends, the television not told it.
+      if (live(mine)) {
+        session.stillLocal = false;
+        await startFailed(keep, t('cast.err_load'));
+      }
       return false;
     }
     if (copy) {
@@ -618,8 +640,19 @@ async function castOverDlna(device: TvDevice, src: string, keep: boolean, mine: 
   }
 
   try {
+    // Checked before the pause as well as after it: the file mpv left is not paused for this load.
+    if (!onOpened()) {
+      session.stillLocal = false;
+      await startFailed(keep, t('cast.err_load'));
+      return false;
+    }
     await setProperty('pause', true).catch(() => {});
+    session.stillLocal = false;
     if (!live(mine)) return false;
+    if (!onOpened()) {
+      await startFailed(keep, t('cast.err_load'));
+      return false;
+    }
     session.loadStartedAt = Date.now();
     session.dlnaSubPath = dlnaSubtitle();
     try {
@@ -1094,7 +1127,8 @@ async function fallbackToCast(reason: 'refused' | 'silent'): Promise<boolean> {
   // Before the first wait: no further poll reads the same failure while this one answers it.
   stopPoll();
   const mine = session.attempt;
-  dlnaRefused.add(refusedKey(device, extensionOf(src)));
+  // Filed under what the renderer was sent: a copy in Matroska refused says nothing of the original's container.
+  dlnaRefused.add(refusedKey(device, extensionOf(session.dlnaPath ?? src)));
 
   const verdict = device.cast ? await castVerdict(src) : null;
   // Ended or replaced meanwhile: whoever did that has spoken.

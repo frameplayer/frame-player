@@ -58,6 +58,8 @@ export async function endCast(opts: {
   // Chained: two ends under way at once are both waited for.
   ending = new Promise<void>((resolve) => (ended = resolve)).then(() => previous);
   const wasActive = cast.active;
+  const stillLocal = session.stillLocal;
+  session.stillLocal = false;
   // Raised before `active` falls, lowered once the transport is let go: what this session hid
   // from the television stays hidden while it can still show it.
   cast.closing++;
@@ -115,7 +117,7 @@ export async function endCast(opts: {
   showOsd(opts.osd);
   try {
     const same = () => player.hasFile && player.filePath === file && frameStepLoadToken() === loaded;
-    if (!wasActive || !opts.resumeLocal || !same()) return;
+    if (!wasActive || stillLocal || !opts.resumeLocal || !same()) return;
     const target = lastTime > 0 ? lastTime : cast.time;
     // The frame stepper may have left mpv decoding backward when the cast began.
     // Refused, mpv is still backward: neither the seek nor the resume is sent,

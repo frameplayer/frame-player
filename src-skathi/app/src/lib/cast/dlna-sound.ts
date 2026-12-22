@@ -8,18 +8,27 @@
  * renderer's Sink list would carry if it did decode them. A renderer that lists one is believed;
  * one that does not is given the track as AC-3 (`castDlnaSoundCopy`).
  */
-const UNSURE: Record<string, readonly string[]> = {
-  dts: ['dts'],
-  truehd: ['mlp', 'truehd'],
-  mlp: ['mlp', 'truehd'],
-  pcm_bluray: [],
-  pcm_dvd: [],
+const UNSURE: Record<string, RegExp | null> = {
+  dts: subtype(['dts']),
+  truehd: subtype(['mlp', 'truehd']),
+  mlp: subtype(['mlp', 'truehd']),
+  pcm_bluray: null,
+  pcm_dvd: null,
 };
+
+/// A word as a whole token of a MIME subtype (`audio/vnd.dts`, `audio/x-dts`, `audio/vnd.dts.hd`,
+/// `audio/vnd.dolby.mlp`) — never inside another word: AAC's `audio/x-adts` is not DTS.
+function subtype(words: string[]): RegExp {
+  return new RegExp(`/(?:.*[.+-])?(?:${words.join('|')})(?:[.+;-]|$)`);
+}
 
 /// The codecs of `UNSURE` this renderer does not list (`mimes`: its Sink list's MIME types).
 export function codecsToEncode(mimes: readonly string[]): string[] {
   const listed = mimes.map((m) => m.toLowerCase());
-  return Object.keys(UNSURE).filter((codec) => !UNSURE[codec].some((word) => listed.some((m) => m.includes(word))));
+  return Object.keys(UNSURE).filter((codec) => {
+    const words = UNSURE[codec];
+    return !words || !listed.some((m) => words.test(m));
+  });
 }
 
 /// The film's own sound tracks that the renderer would play in silence: the codecs of `tracks` (an

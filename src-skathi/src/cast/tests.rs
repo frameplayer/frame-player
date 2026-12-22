@@ -1647,3 +1647,43 @@ async fn a_dlna_sound_copy_reencodes_only_the_tracks_named() {
     assert_eq!(std::fs::metadata(&out).unwrap().modified().unwrap(), made_at);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// An MP4's text subtitle cannot go into Matroska as it is, and goes as plain text; the sound named
+/// is re-encoded and the one beside it copied.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dlna_sound_copy_of_an_mp4_keeps_its_subtitle_as_text() {
+    let dir = scratch("dlna-sound-mp4");
+    let srt = dir.join("subs.srt");
+    std::fs::write(&srt, "1\n00:00:00,000 --> 00:00:02,000\nHello\n").unwrap();
+    let Some(ffmpeg) = ffmpeg_bin() else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let src = dir.join("film.mp4");
+    let made = ffmpeg_command(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=64x48:rate=5:duration=3"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=3"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=220:duration=3"])
+        .arg("-i")
+        .arg(&srt)
+        .args(["-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-c:v", "mpeg4", "-c:a:0", "aac", "-c:a:1", "ac3", "-c:s", "mov_text"])
+        .arg(&src)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let service = CastService::with_cache(dir.join("cache"));
+    let out = dlna_sound_copy(
+        &service,
+        DlnaSoundArgs { path: src.to_string_lossy().into_owned(), codecs: vec!["ac3".into()], duration: 3.0, cap_bytes: 1e9 },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let held = streams(Path::new(&out));
+    let audio: Vec<&str> = held.lines().filter(|l| l.contains("Audio:")).collect();
+    assert_eq!(audio.len(), 2, "{held}");
+    assert!(audio[0].contains("aac") && audio[1].contains("ac3"), "{held}");
+    assert!(held.contains("Subtitle: subrip"), "{held}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

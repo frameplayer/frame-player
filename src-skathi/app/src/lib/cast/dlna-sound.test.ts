@@ -12,6 +12,12 @@ describe('the sound a DLNA renderer is given re-encoded', () => {
   it('believes a renderer that lists a codec, in any spelling and case', () => {
     expect(codecsToEncode([...LG, 'audio/vnd.DTS.HD'])).not.toContain('dts');
     expect(codecsToEncode([...LG, 'audio/vnd.dolby.mlp'])).not.toContain('truehd');
+    expect(codecsToEncode([...LG, 'audio/x-dts'])).not.toContain('dts');
+    expect(codecsToEncode([...LG, 'audio/dts'])).not.toContain('dts');
+  });
+
+  it('does not take AAC in ADTS for DTS', () => {
+    expect(codecsToEncode([...LG, 'audio/x-adts', 'audio/vnd.dlna.adts', 'audio/aac-adts'])).toContain('dts');
   });
 
   it('asks for a copy only for the film’s own tracks it would play in silence', () => {

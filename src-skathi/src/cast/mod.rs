@@ -911,7 +911,7 @@ pub async fn dlna_sound_copy(service: &Arc<CastService>, a: DlnaSoundArgs) -> Re
         let mut h = std::collections::hash_map::DefaultHasher::new();
         "dlna-sound-v1".hash(&mut h);
         prepare_key(&src, &meta, -1, false).hash(&mut h);
-        plan.encode.hash(&mut h);
+        plan.hash(&mut h);
         format!("d{:015x}", h.finish() >> 4)
     };
     let out = dir.join(format!("{key}.mkv"));
@@ -919,8 +919,15 @@ pub async fn dlna_sound_copy(service: &Arc<CastService>, a: DlnaSoundArgs) -> Re
     if made(&out) {
         return Ok(Some(out.to_string_lossy().into_owned()));
     }
-    if convert::free_bytes(&dir).is_some_and(|free| free < meta.len().saturating_add(convert::DISK_SPARE)) {
-        return Err("no_space".into());
+    // The older copies the cap would give way to after this one are given way to first, when the
+    // disk is short only by them.
+    let need = meta.len().saturating_add(convert::DISK_SPARE);
+    let cap = a.cap_bytes.max(0.0) as u64;
+    if convert::free_bytes(&dir).is_some_and(|free| free < need) {
+        prune_cast_cache(&dir, &out, cap.saturating_sub(meta.len()));
+        if convert::free_bytes(&dir).is_some_and(|free| free < need) {
+            return Err("no_space".into());
+        }
     }
     let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
     let tmp = partial_path(&dir, &key);
@@ -928,7 +935,7 @@ pub async fn dlna_sound_copy(service: &Arc<CastService>, a: DlnaSoundArgs) -> Re
     cmd.args(dlna_sound_args(&src.to_string_lossy(), &tmp.to_string_lossy(), &plan));
     let service = service.clone();
     let out_result = out.clone();
-    let (duration, cap) = (a.duration, a.cap_bytes.max(0.0) as u64);
+    let duration = a.duration;
     crate::net_runtime::spawn_blocking(move || {
         if let Err(e) = run_ffmpeg_job(&service, cmd, duration, generation) {
             let _ = std::fs::remove_file(&tmp);

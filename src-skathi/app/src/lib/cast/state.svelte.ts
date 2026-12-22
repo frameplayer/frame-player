@@ -308,6 +308,10 @@ class Session {
   /// Whether local playback was running when the cast started — what the
   /// handback resumes to.
   resumeUnpaused = false;
+  /// A fresh start is preparing a copy while mpv plays on (the session has not taken playback over
+  /// yet): an end now leaves mpv where it is, since no television has a position to hand back and
+  /// the one the start began from is behind.
+  stillLocal = false;
   /// The device this session belongs to. **The session is to the device, not to
   /// one file** — the queue moves under it, so advancing an episode is a re-LOAD
   /// rather than a disconnect and a fresh connect.
