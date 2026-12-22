@@ -11,6 +11,7 @@
   import { TORRENT_H, TORRENT_PICTURE } from '$lib/home-layout';
   import type { RememberedTorrent, TorrentRow } from '$lib/torrent.svelte';
   import { filmOf } from '$lib/torrent-title';
+  import { plainLine } from '$lib/parts';
   import { fmtSize } from '$lib/units';
   import Blurred from '$lib/components/Blurred.svelte';
   import Glyph from './Glyph.svelte';
@@ -42,9 +43,11 @@
     open: boolean;
     onOpen: () => void;
     onMenu: (at: { anchor: HTMLElement } | { x: number; y: number }, keyboard: boolean) => void;
+    /// Drawn as the cards beside it in the rail are: the picture over its caption, as tall as they are.
+    tall?: boolean;
   }
 
-  let { row, width, frame, art, title = null, resume, record, update, opening, busy, open, onOpen, onMenu }: Props = $props();
+  let { row, width, frame, art, title = null, resume, record, update, opening, busy, open, onOpen, onMenu, tall = false }: Props = $props();
 
   /// The catalog picture again through the proxy after its CDN address failed (`proxiedImage`).
   /// Kept as the address that failed, so the retry follows whichever proxy road works now.
@@ -72,7 +75,38 @@
   const shape = $derived(poster && natural?.src === poster ? natural : null);
   /// Narrower than the slot by more than a hair: shown whole, at the slot's height.
   const upright = $derived(!!shape && shape.w / shape.h < 16 / 9 - 0.05);
-  const uprightW = $derived(shape ? Math.round((TORRENT_H * shape.w) / shape.h) : 0);
+  /// The picture's slot is the card's 16:9 top when it is tall, the row's height otherwise.
+  const slotH = $derived(tall ? Math.round((width * 9) / 16) : TORRENT_H);
+  const uprightW = $derived(shape ? Math.round((slotH * shape.w) / shape.h) : 0);
+  /// The tall card's tooltip, on its caption as a recent card's is (`cardTip`): which release this is, by the catalog's
+  /// name for it and the torrent's own, when they differ.
+  const which = $derived(plainLine([release, release === own ? null : own]));
+  /// The tall card's second line, as words: its accessible name carries what the card shows.
+  const resumeLine = $derived(resume ? t('start.torrent_resume', { name: resume.name, time: formatTime(Math.max(0, resume.dur - resume.pos)) }) : '');
+  const secondLine = $derived(
+    opening
+      ? t('torrent.resolving')
+      : update
+        ? t('start.torrent_update')
+        : resume
+          ? resumeLine
+          : plainLine([
+              row.known?.feed ? t('start.torrent_feed') : null,
+              film?.season ? t('catalog.season', { number: film.season }) : null,
+              row.known ? t('start.torrent_files', { count: row.known.videos }) : null,
+              fmtSize(row.size),
+            ]),
+  );
+  /// The row card's tooltip: what a press on it does.
+  const tip = $derived(
+    row.magnet
+      ? resume
+        ? t('start.torrent_continue_tip', { name: resume.name })
+        : called
+          ? t('start.torrent_open_named', { name: release })
+          : t('start.torrent_open')
+      : t('start.torrent_unknown'),
+  );
 
   function measured(e: Event) {
     const img = e.currentTarget as HTMLImageElement;
@@ -80,6 +114,84 @@
   }
 </script>
 
+{#snippet picture()}
+  {#if poster}
+    {#if upright}
+      <!-- Baked, not filtered: a `filter: blur()` is drawn again with every frame. -->
+      <span class="tcard-wash"><Blurred src={poster} /><span class="tcard-dim"></span></span>
+    {/if}
+    <img
+      src={poster}
+      alt=""
+      draggable="false"
+      class:shown={!!shape}
+      class:upright
+      style={upright ? `width: ${uprightW}px` : ''}
+      onload={(e) => {
+        measured(e);
+        // Only the CDN's own address is evidence about the CDN, not its retry through the proxy.
+        if (fromCatalog && shownArt === art) notePosterOk();
+      }}
+      onerror={() => {
+        if (!fromCatalog || !art || shownArt !== art) return;
+        notePosterFailed();
+        if (proxiedImage(art)) failed = art;
+      }}
+    />
+  {:else}
+    <Glyph name="film" size={24} />
+  {/if}
+{/snippet}
+
+{#if tall}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div
+    class="tcard tall"
+    class:busy
+    role="listitem"
+    data-card
+    style="--w: {width}px; width: {width}px"
+    oncontextmenu={(e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onMenu({ x: e.clientX, y: e.clientY }, false);
+    }}
+  >
+    <button class="tcard-open tall card-open" disabled={!row.magnet || opening} aria-label={plainLine([name, secondLine, which === name ? null : which, row.magnet ? null : t('start.torrent_unknown')])} onclick={onOpen}>
+      <span class="tcard-still">{@render picture()}</span>
+      <!-- As `StillBar`: nothing watched keeps the line's room empty. -->
+      <span class="tcard-sbar">{#if done > 0}<span class="tcard-sbar-seg"><span style="width: {done * 100}%"></span></span>{/if}</span>
+      <!-- A card with nothing to open with says why, as the row card does. -->
+      <span class="tcard-caption" data-tip={row.magnet ? which : t('start.torrent_unknown')} data-tip-below>
+        <span class="tcard-cname"><span class="tcard-ctitle">{name}</span></span>
+        {#if opening}
+          <span class="tcard-cline working"><span class="tcard-spin" {@attach spin}></span><span>{t('torrent.resolving')}</span></span>
+        {:else if update}
+          <span class="tcard-cline new" data-tip={t('start.torrent_update_tip', { title: update })} data-tip-below>{t('start.torrent_update')}</span>
+        {:else if resume}
+          <span class="tcard-cline" data-tip={resumeLine} data-tip-below><span class="tcard-cut">{resumeLine}</span></span>
+        {:else}
+          <span class="tcard-cline">
+            {#if row.known?.feed}<span class="tag" data-tip={t('start.torrent_feed_tip')}>{t('start.torrent_feed')}</span>{/if}
+            {#if film?.season}<span>{t('catalog.season', { number: film.season })}</span>{/if}
+            {#if row.known}<span>{t('start.torrent_files', { count: row.known.videos })}</span>{/if}
+            <span class="tcard-size">{fmtSize(row.size)}</span>
+          </span>
+        {/if}
+      </span>
+    </button>
+    <button
+      class="card-more tcard-more tall"
+      class:open
+      aria-label={t('start.card_more', { name })}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      onclick={(e) => onMenu({ anchor: e.currentTarget }, e.detail === 0)}
+    >
+      <Glyph name="dots" />
+    </button>
+  </div>
+{:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="tcard"
@@ -98,43 +210,11 @@
   <button
     class="tcard-open card-open"
     disabled={!row.magnet || opening}
-    data-tip={row.magnet
-      ? resume
-        ? t('start.torrent_continue_tip', { name: resume.name })
-        : called
-          ? t('start.torrent_open_named', { name: release })
-          : t('start.torrent_open')
-      : t('start.torrent_unknown')}
+    data-tip={tip}
     data-tip-below
     onclick={onOpen}
   >
-    <span class="tcard-poster" style="width: {TORRENT_PICTURE}px">
-      {#if poster}
-        {#if upright}
-          <!-- Baked, not filtered: a `filter: blur()` is drawn again with every frame. -->
-          <span class="tcard-wash"><Blurred src={poster} /><span class="tcard-dim"></span></span>
-        {/if}
-        <img
-          src={poster}
-          alt=""
-          draggable="false"
-          class:shown={!!shape}
-          class:upright
-          style={upright ? `width: ${uprightW}px` : ''}
-          onload={(e) => {
-            measured(e);
-            // Only the CDN's own address is evidence about the CDN, not its retry through the proxy.
-            if (fromCatalog && shownArt === art) notePosterOk();
-          }}
-          onerror={() => {
-            if (!fromCatalog || !art || shownArt !== art) return;
-            notePosterFailed();
-            if (proxiedImage(art)) failed = art;
-          }}
-        />
-      {:else}
-        <Glyph name="film" size={24} />
-      {/if}
+    <span class="tcard-poster" style="width: {TORRENT_PICTURE}px">{@render picture()}
     </span>
     <span class="tcard-text">
       <span class="tcard-name" class:film={!!called}>{name}</span>
@@ -173,6 +253,7 @@
     <Glyph name="dots" />
   </button>
 </div>
+{/if}
 
 <style>
   .tcard {
@@ -370,5 +451,169 @@
   .tcard.busy {
     opacity: 0.5;
     pointer-events: none;
+  }
+  /* Tall: the picture over its caption, as the cards beside it in the rail are (`RecentCard`, `Still`, `StillBar`),
+     so a torrent stands as high as they do and the rail has no empty band under it. */
+  .tcard.tall {
+    min-width: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+  }
+
+  :global(html[data-theme='minimal']) .tcard.tall {
+    box-shadow: none;
+  }
+
+  .tcard-open.tall {
+    display: block;
+    height: auto;
+    border-radius: var(--r1);
+  }
+
+  .tcard-open.tall:hover:not(:disabled) {
+    background: none;
+  }
+
+  .tcard-open.tall:hover:not(:disabled) .tcard-still {
+    box-shadow: 0 0 0 2px var(--line-hi);
+  }
+
+  .tcard-still {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--r1);
+    overflow: hidden;
+    background: var(--card-hi);
+    color: var(--fg3);
+  }
+
+  .tcard-still img {
+    grid-area: 1 / 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+  }
+
+  .tcard-still img.shown {
+    opacity: 1;
+  }
+
+  .tcard-still img.upright {
+    position: relative;
+    justify-self: center;
+  }
+
+  /* As `StillBar`: 5px laid out, drawn at 3 from its top, so the caption stands where the other cards' does. */
+  .tcard-sbar {
+    display: flex;
+    width: var(--w);
+    height: 5px;
+    margin-top: 6px;
+    transform: scaleY(0.6);
+    transform-origin: top;
+    transition: transform 140ms ease;
+  }
+
+  .tcard-sbar-seg {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line-hi);
+  }
+
+  .tcard-sbar-seg span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent-hi);
+  }
+
+  .tcard-open.tall:hover .tcard-sbar,
+  .tcard-open.tall:focus-visible .tcard-sbar {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tcard-sbar {
+      transition: none;
+    }
+  }
+
+  .tcard-caption,
+  .tcard-cname,
+  .tcard-cline {
+    box-sizing: border-box;
+    width: var(--w);
+  }
+
+  .tcard-caption {
+    display: block;
+    margin-top: 2px;
+  }
+
+  /* The "…" stands at the end of this line. */
+  .tcard-cname {
+    display: flex;
+    align-items: center;
+    height: 26px;
+    padding-right: 28px;
+  }
+
+  .tcard-ctitle {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg);
+    font-size: 13.5px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+
+  .tcard-open.tall:disabled .tcard-ctitle {
+    color: var(--fg3);
+  }
+
+  .tcard-cline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    color: var(--fg3);
+    font-size: 13px;
+    line-height: 17px;
+  }
+
+  .tcard-cline.new {
+    color: var(--accent-text);
+  }
+
+  .tcard-cline.working {
+    color: var(--fg2);
+  }
+
+  /* 15 and its 1px padding above and below: the line stays 17 high, and the caption `CAPTION`. */
+  .tcard-cline .tag {
+    line-height: 15px;
+  }
+
+  .tcard-cut {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tcard-more.tall {
+    top: auto;
+    right: -4px;
+    bottom: 17px;
   }
 </style>

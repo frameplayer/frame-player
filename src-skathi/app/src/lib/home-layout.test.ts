@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CAPTION, CARD_MIN, TORRENT_GAP, TORRENT_H, TORRENT_MIN, TORRENT_PICTURE, asLayout, asTab, gridCard, homeSize, inView, posterWidth, listIn, railLength, railStep, tabIn, tabsOf, torrentGrid } from './home-layout';
+import { CAPTION, CARD_MIN, TORRENT_MIN, TORRENT_PICTURE, asLayout, asTab, gridCard, homeSize, inView, posterWidth, listIn, railLength, railStep, tabIn, tabsOf, torrentGrid } from './home-layout';
 
 describe('what is remembered', () => {
   it('takes what it knows and falls back', () => {
@@ -41,12 +41,12 @@ describe('homeSize', () => {
   });
 
   it('has a larger panel in a tall window, and one height for both tabs', () => {
-    expect(homeSize('center', 1280, 719)).toMatchObject({ card: 200, torrentRows: 1, large: false });
-    expect(homeSize('center', 1280, 720)).toMatchObject({ card: 320, torrentRows: 2, large: true });
+    expect(homeSize('center', 1280, 719)).toMatchObject({ card: 200, large: false });
+    expect(homeSize('center', 1280, 720)).toMatchObject({ card: 320, large: true });
     for (const [w, h] of [[480, 320], [560, 800], [960, 600], [1100, 736], [1280, 800], [1600, 1000]]) {
       const s = homeSize('center', w, h);
-      const rows = s.torrentRows * TORRENT_H + (s.torrentRows - 1) * TORRENT_GAP;
-      expect(s.rail).toBeGreaterThanOrEqual(rows);
+      // A torrent's card in the rail is a card of the rail (`TorrentCard`, `tall`): the 16:9 picture over its caption.
+      expect(s.rail).toBe(Math.ceil((s.card * 9) / 16) + CAPTION);
       // The panel leaves the name block its room, except where the screen scrolls anyway.
       if (!s.low) expect(h - 48 - (34 + 12 + s.rail + 22)).toBeGreaterThan(290);
     }
