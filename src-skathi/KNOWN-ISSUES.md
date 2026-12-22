@@ -5016,3 +5016,22 @@ gradient of that colour laid over the cards. After, the same swipe: 155-177 fram
 sheet is see-through, and paint on it shows as a band.
 
 **Not checked.** Windows; a real trackpad; how much a plugin's shelves cost their page this way.
+
+## 125. Film frames are late while a glass menu is open inside the window (Windows)
+
+**Measured** (RTX 5080, a 4K display at 240 Hz, a 1080p film at 24 fps, mpv's `vo-delayed-frame-count` a second, the menu
+open for 10 s; 0-3 before it opens). In a window of the menu's own, the default, with AnimeJaNai's Balanced network: 2.7.
+Inside the window (`FPUI_GLASS_MENU=window`): 4.8 with no upscaler, 4.4-6.3 with the fast model, 14.3 with Balanced. Then
+about half of the frames stay one refresh too long; a film without sound runs 8 % slow, and with sound mpv cuts others short.
+
+**Cause.** The host holds a frame before `Present` until the page has taken its copy of the picture for the glass
+(`src/windows/backdrop.rs`, `wait_presented`, `FPUI_GLASS_SYNC=dwm-take`), on the thread that renders. A copy made while the
+network has the card misses a refresh (typically 4.8 ms against 0.8), and mpv is never told of the refreshes lost.
+
+**Tried in the network's backend, without use**: its work in 4 to 16 command lists, or in one submission; a direct queue
+instead of a compute one; mpv's device at a higher priority; a delayed start.
+
+**Left.** `FPUI_GLASS_SYNC=dwm` gives no late frames, and glass that may be one refresh behind the film: the host could use it
+while a network runs. Cleaner: the wait off the rendering thread, or the lost refreshes told to mpv.
+
+**Not checked.** A 60 Hz display, 60 fps films.
