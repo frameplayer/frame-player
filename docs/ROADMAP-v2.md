@@ -1347,95 +1347,110 @@ at 24/23.976/25p (16 px a frame on screen), and is unchanged at 30p and at
   hit by it.
 - HDR10 at 4K: the same.
 
-### V2-35. Frame generation: 24 → 60 with new frames between the film's own (planned, 2026-12-14; prototypes first)
+### V2-35. Frame generation: 24 → 60 with new frames between the film's own (measured again, 2026-12-22; not built)
 
-**Size: large; each graphics vendor is a step of its own.**
+**Size: large. One design for every platform and maker.**
 
 Unlike V2-22, which blends the film's own frames to even out the cadence, this draws frames that were not in the
-film, as SVP, RIFE or a television's "smooth motion" do. Off by default, a choice of the viewer. The conditions are
-quality and size: the installer does not grow by hundreds of megabytes, and a runtime of its own is taken on only if
-a large share of viewers can use it.
+film, as SVP, RIFE or a television's "smooth motion" do. Off by default, a choice of the viewer.
 
-**The shape.** The new frames have to enter mpv's timeline, through a video filter, or seeking, frame steps and audio
-sync stop working. The filter also sees the picture before subtitles and the OSD are drawn, so neither is
-interpolated. It adds a frame of latency, and it goes before any driver upscaler (V2-28): generate at the source's
-size, then upscale.
+**The design: a network finds the motion on a small copy, a shader moves the finished picture.**
 
-**What was measured** (2026-12-13 and 14; an RTX 5080 and an M3 Max). "Real time" is the headroom for 24 → 60, where
-48 of the 60 frames each second are generated; below 1× it does not keep up. Frames were already in the memory each
-method reads, so the cost of getting them there comes on top, except that the RIFE ncnn runs include reading and
-writing JPEG.
+1. The film's frame goes through the upscaler that is on (AnimeJaNai, a driver's, or none), 24 times a second.
+   The shader modes (ArtCNN, Anime4K) are not among these: mpv draws them after every filter, so they enlarge the
+   generated frames too, at the display's rate, and the flow then warps frames of the source's size.
+2. RIFE 4.22-lite sees a 1280×720 copy of the *source* frames (taken before the upscaler: the filter keeps what came in
+   beside what the upscaler made of it), once for each pair, at t = 0.5, and gives its flow and
+   mask, not its picture.
+3. For each output time t the flow is scaled (to the first frame by t / 0.5, to the second by (1 − t) / 0.5, the mask
+   m becomes m(1 − t) / (m(1 − t) + (1 − m)t)), enlarged (its values are in pixels
+   of the small copy, so they are multiplied by the ratio of the sizes as well), and a shader warps and blends the two enlarged frames
+   (Catmull-Rom, clamped; 4:2:0 10-bit planes, flow RGBA16F, mask R16F).
+   At t = 0 and t = 1 nothing is computed: the film's own frame goes out as it is.
 
-| Method | 1080p | 4K | Extra size |
-|---|---|---|---|
-| FFmpeg's `fruc_vulkan` (NVIDIA optical flow), RTX 5080 | 2.2× (`perf=slow`) | 0.57×; 3.1× with `grid=4` | nothing but FFmpeg's Vulkan code |
-| RIFE 4.6 through ncnn and Vulkan, RTX 5080 | 1.7–2.3× | 0.4–0.5× | about 18 MB |
-| RIFE 4.6 through Windows ML and TensorRT-RTX, RTX 5080 (the model corrected, see below) | 5.0×, 2.6× with copies through the CPU | 1.33×, 0.65× with the copies | a 443 MB download by Windows, not in the installer |
-| VideoToolbox frame rate conversion, M3 Max | 1.38× median, 1.11× at the 95th percentile | 0.59× | nothing |
-| RIFE 4.6 through ncnn and MoltenVK, M3 Max | 0.53× | 0.12× | about 21 MB |
+So the heavy network of V2-45 runs for the film's frames only, a 4K source costs what a 1080p one does, and a higher
+display rate costs almost nothing more. The generation goes *after* the upscaler, the opposite of the plan of
+2026-12-14. RIFE is MIT and this model has 4.9 M parameters, about 10 MB in fp16.
 
-Quality, as PSNR of a generated frame against the real one that was taken out (60 fps animation, every other frame).
-The two machines' runs are not comparable with each other. On the PC, at 1080p: RIFE 44.0–44.2 dB, `fruc_vulkan` 43.4,
-FFmpeg's `minterpolate` 41.5 (and 0.07× of real time), blending 38.9. On the Mac, in the frames with motion at 1080p:
-RIFE 38.1–38.2 dB, VideoToolbox 37.8, blending 31.3. In fast motion `fruc_vulkan` tears into pieces and draws thin
-lines along edges, where RIFE blurs softly.
+**Speed**, 1080p to 4K, each beside the network that enlarges. These are benches: no decoding and no display.
 
-**The plan by platform.**
+| | M3 Max, AnimeJaNai Performance | RTX 5080, AnimeJaNai Balanced |
+|---|---|---|
+| One run of the network at 720p | 8–11 ms (Metal) | 6.6 ms (DirectML) |
+| One 4K warp | 0.6 ms | 0.25 ms |
+| 24 → 60 | keeps up | 1.89× real time |
+| 24 → 120 | the network's part keeps up (20 ms a film frame at the median, 45 at p95, of 41.7, over two minutes with no backlog); the warps were timed apart | 1.84× |
+| Power, 24 → 60 (without generation) | about 56 W for the whole Mac, warps not included (39 W) | 151 W for the card (139 W) |
 
-1. **NVIDIA: `fruc_vulkan`**, with `grid=4` at 4K (nearly the same quality). Version 2 draws with D3D11, and the RTX
-   modes of V2-28 work only there, so the output stays D3D11 and only the filter runs on Vulkan. That takes two
-   things. First, a Windows library set with Vulkan on in FFmpeg (off today) and the filter in it: it is in FFmpeg
-   9.1, and the set ships 8.1.2, which the thumbnail decoder's bindings are held to as well, so it is either a move to
-   9.1 or the filter carried back as a patch. Second, a bridge of our own that shares D3D11 textures with Vulkan and
-   back, because FFmpeg's `hwmap` from D3D11 to Vulkan is not implemented; estimated at a few hundred lines of C.
-   Without it the copies through the CPU cost about 50 ms per second of video at 1080p and 170 ms at 4K. It needs a
-   card with the optical-flow engine; the oldest one it runs on is not checked.
-2. **AMD: the driver's own frame rate conversion (AMF)**, on D3D11 as the player is. mpv has it as `amf_frc`, and the
-   Windows library set is already built with AMF. mpv plans to deprecate that filter for FFmpeg's `frc_amf` (mpv
-   #18690), which also needs FFmpeg 9.1 and several open FFmpeg and mpv changes to keep frames on the GPU; which of
-   the two to use is decided when the work starts. It only doubles the rate: 24 → 48, even on a 48, 96, 144 or 240 Hz
-   display and uneven on 60 Hz. **Not measured here**: the test machines have no AMD card, so it needs a tester before
-   it is offered.
-3. **macOS: VideoToolbox frame rate conversion** (`VTFrameRateConversion`, macOS 15.4), up to 1080p, as a filter of
-   our own in version 2's libmpv, like `vtsuperres` (V2-28). It takes only half-float RGBA, so frames are converted
-   both ways; the first session at a new size takes 8–9 s (0.4–1 s afterwards) and has to be made off the playback
-   path. The headroom is thin and it takes 50–62 % of the GPU, so the filter times itself and steps back when it
-   falls behind. The low-latency interpolator is out: it stops at 921,600 pixels, takes 8-bit only, and is softer than
-   blending.
-4. **RIFE through ncnn: later, if at all**, as an optional download for 1080p on Windows. It is 0.6–0.8 dB better than
-   `fruc_vulkan`. It would also be the one path for Intel, where nothing has been measured.
+On the RTX 5080, RTX Video Super Resolution 24 times a second and then this: 3.27× and 3.16×. A 4K source without an
+upscaler: 5.3× and 5.0×, the shrinking to 720p not included.
 
-**Needed on every platform.**
-- **A scene-cut detector.** VideoToolbox, RIFE and `fruc_vulkan` all morph or blend two scenes across a cut. On a cut
-  the frame is repeated instead.
-- **A bypass** while paused and for frame steps, so a step lands on a frame of the film.
-- **A way back when the machine is too slow**: to doubling, or to V2-22's blending, rather than dropped frames.
-- **A switch shown only where it works**, like the upscalers of V2-28, and never together with V2-22's blending by
-  accident: which of the two is on has to be plain in the settings.
-- **The output rate from the display**, not a fixed doubling, where the method allows it.
+**Quality**, PSNR of a generated 4K frame against the real one, enlarged by AnimeJaNai. The machines used other clips and
+their columns do not compare.
 
-**Rejected, with the reason.**
-- **RIFE on TensorRT-RTX through Windows ML.** It needs Windows 11 24H2 and an RTX 30 or newer, and a session for
-  every picture size (3–8 s the first time, 0.25–0.63 s from a prepared cache). Its compiler silently broke two RIFE
-  models of four (4.6 and 4.25-lite, 10–14 dB) at a fixed size: a `GridSample` over a batch of two; split into two
-  single ones, all four models are right at the ten sizes tried. At 1080p ncnn keeps up anyway. The only reason to
-  come back is RIFE at 4K on RTX, and that needs frames handed to CUDA without a copy. A model in mixed fp16 loses at
-  most 0.002 dB and is about 10 MB.
-- **TensorRT itself**: a download behind a developer login, and terms that do not go with the GPL.
-- **RIFE on DirectML**: the picture is corrupt above about 4 megapixels, at any precision.
-- **A Vulkan layer over the swap chain**, as mpvFG does on Android: it is outside mpv's timeline, 8-bit SDR only, and
-  interpolates the subtitles and the OSD. Its ideas for a filter of our own (a global estimate for pans, a median over
-  the vector field, blending by confidence) stay useful.
+| | Television animation, one episode (Mac) | Drawn film (PC) |
+|---|---|---|
+| Generate at 1080p, enlarge every frame | 34.5 | 37.9 |
+| Motion at 1080p, warp the enlarged frames | 34.4 | 37.9 |
+| Blending | 26.9 | 29.3 |
+| NVIDIA's `fruc_vulkan` in place of RIFE | | 37.7, but torn, comb-like edges by eye |
+
+- **720p for the network is within about 0.7 dB of 1080p**; 540p loses 1 to 1.4 dB and is the step
+  down for a slow machine; 360p wobbles on the PC's clips.
+- **One run for a pair is as good as one for each output time**: within 0.3 dB on three television episodes, a third of
+  the way between frames three apart.
+- 4.22-lite, 4.25 and 4.26 are alike; 4.25-lite is a little behind.
+
+**Held drawings.** In ten minutes of each of three television episodes 40–58 % of neighbouring frames were one drawing. Generation
+between neighbours alone therefore moves, stops and moves. The owner's choice for now (2026-12-22, not final) is to
+spread the movement over the hold, from the start of a held drawing to the next one, three frames at most. It is
+smoother, and where the next drawing differs much the melted in-between is on the screen two or three times as long.
+To try next: spread it only where the two drawings are alike. A background that moves on every frame behind a
+character drawn on threes is not a hold of the whole picture, and the character still moves in steps there; that
+needs holds found by region.
+
+**What tells a hold and a cut is the flow itself**, without a detector of its own:
+- *Held*: the 98th percentile of the motion is under 0.3 px (0.02–0.04 on holds, over 1 on movement). Comparing pixels
+  fails on episodes with grain.
+- *A cut, or too different to generate*: the two warped frames differ by over 0.1 in more than 30 % of the pixels. Cuts
+  were mostly 0.38 and up. It let a few cuts through on one episode, and the opening's flashes stop it too, so the
+  histogram rule stays beside it. A melted figure on a still background passes it: that is not solved.
+
+**Traps.**
+- **RIFE's own `scale` parameter moves a still picture** by 0.1–0.7 px at 1080p, so a quiet scene shimmers. Give the
+  network a smaller picture at scale 1 instead.
+- **Two DirectML sessions of ONNX Runtime made at the same moment** crashed 11 starts of 70; one after another, none of
+  115. One device and one queue with the stages in turn is as fast as two queues. Whatever a recorded D3D12 command
+  list uses has to outlive it.
+- **The last block's features must not be exported or computed**, and the full-size fp32 concatenations are what a
+  plain export spends its time on: RIFE 4.26 at 1080p is 72 ms a frame on the M3 Max through ncnn and 20 ms with
+  convolutions from the system and the rest as Metal kernels.
+- Latency: a film frame of look-ahead, up to three across a hold, and the work itself (22 ms on the RTX 5080).
+
+**The shape in the player.** The new frames have to enter mpv's timeline, through a video filter, or seeking, frame
+steps and audio sync stop working; the filter sees the picture before subtitles and the OSD. The filter of V2-45
+(`fphost`, one frame in, one out) and `src-skathi/neural` are the place: they already hold the enlarged frames on the
+GPU, time themselves and step down. A bypass while paused and for frame steps. A switch shown only where it works, and
+never together with V2-22's blending.
+
+**Left behind.** `fruc_vulkan` (one maker, FFmpeg 9.1 and a D3D11–Vulkan bridge, worse edges); AMD's `frc_amf`
+(doubles only); VideoToolbox's frame rate conversion (30 ms at 1080p, 0.59× at 4K, 8–9 s to start at a new size);
+RIFE through ncnn; RIFE at 4K after the upscaler (corrupt on DirectML above about 4 megapixels, and too slow);
+enlarging the generated frames too (0.83× with Balanced); TensorRT (a gigabyte, one maker, its terms).
 
 **Steps.**
-1. A prototype of the D3D11 ↔ Vulkan bridge with `fruc_vulkan` in the player: how much of the 3.1× at 4K is left, and
-   whether RTX Video Super Resolution and RTX Video HDR run after it.
-2. The scene-cut detector and the bypass, which every platform shares in behaviour.
-3. The VideoToolbox filter, measured on an M1 and an M2 as well before it is offered there.
-4. AMD, once somebody can test it.
+1. The hybrid for held drawings, judged by eye on the same scenes.
+2. RIFE's steps in `src-skathi/neural` (a warp and a transposed convolution are new to it), Metal and D3D12, and the
+   warp shader.
+3. `fphost` putting out more frames than it takes, with their timestamps; the output rate from the display.
+4. In the player: pacing on both machines, 24 → 48 for a Mac on battery, weaker cards and an M1 or M2 before it is
+   offered there.
 
-**Open.** 2D animation, where a drawing is held for two or three frames: no anime clip was measured on Windows, and
-one drawn short on macOS. HDR through each filter. Power, on battery above all. Weaker cards than an RTX 5080.
+**Open.** AMD, Intel, and everything slower than the two test machines. How the source frame reaches the generator
+behind a driver's upscaler: `d3d11vpp` is a filter of its own and passes on only the enlarged one, so either the small
+copy is made from that (not measured) or the generator runs the driver's upscaler itself. HDR through the network. Whether generated
+frames being a little softer than the film's shows as pulsing. RTX Video HDR in the chain. Why the AnimeJaNai engine
+once called the M3 Max too slow right after two idle minutes (seen once, in the bench).
 
 ### V2-41. A drag that shows the film on any file (done in the page, 2026-12-21; Windows not measured)
 
