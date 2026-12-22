@@ -1671,11 +1671,15 @@ async fn a_dlna_sound_copy_keeps_a_font_and_a_cover() {
         .arg(&cover)
         .status()
         .unwrap();
-    assert!(drawn.success());
+    if !drawn.success() {
+        // A build without a JPEG encoder cannot draw the cover; the copy itself needs none.
+        eprintln!("SKIPPED: no JPEG encoder for the cover");
+        return;
+    }
     let font = dir.join("face.ttf");
     std::fs::write(&font, b"not really a font").unwrap();
     let (font, cover) = (font.to_string_lossy().into_owned(), cover.to_string_lossy().into_owned());
-    let Some(src) = made(
+    let src = made(
         &dir,
         "film.mkv",
         &["testsrc2=size=64x48:rate=5:duration=3", "sine=frequency=440:duration=3"],
@@ -1683,10 +1687,11 @@ async fn a_dlna_sound_copy_keeps_a_font_and_a_cover() {
             "-map", "0:v", "-map", "1:a", "-c:v", "mpeg4", "-c:a", "pcm_s16le", "-attach", &font, "-metadata:s:t:0",
             "mimetype=application/x-truetype-font", "-attach", &cover, "-metadata:s:t:1", "mimetype=image/jpeg",
         ],
-    ) else {
-        eprintln!("SKIPPED: no ffmpeg CLI");
-        return;
-    };
+    )
+    .expect("the fixture is made where ffmpeg is");
+    // The case is the cover as a picture stream after the font: without one, nothing is tested.
+    let given = streams(&src);
+    assert!(given.contains("(attached pic)") && given.find("Attachment: ttf") < given.find("(attached pic)"), "{given}");
     let service = CastService::with_cache(dir.join("cache"));
     let out = dlna_sound_copy(
         &service,

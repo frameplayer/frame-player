@@ -50,7 +50,7 @@ import { frameStepLoadToken } from '../frame-step.svelte';
 import { IS_MAC } from '../platform';
 import { neighbour, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
 import { adoptAirPlayHls, airplayFallback, dropRendition, airplayNeedsCopy, airplaySelection, prepareAirPlayCopy, prepareAirPlayHls } from './airplay';
-import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, servedAsIs, transportFor } from './devices';
+import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, asIsKey, servedAsIs, transportFor } from './devices';
 import { endCast, endSettled, stillOn, stopPoll } from './handback';
 import { cannotOpenText, convertAudioIndex, convertFailureText, convertTarget } from './conversion';
 import { allowConversion, conversionAllowed, convertSignature, type ConvertScope, type ConvertSignature } from './convert-memory';
@@ -663,8 +663,8 @@ async function castOverDlna(
     // Asked for and not made (the host found nothing to re-encode after all): the original goes, and
     // every refusal decision about it is made under its own container.
     if (!copy) {
-      servedAsIs.add(src);
-      if (admitted.path) servedAsIs.add(admitted.path);
+      servedAsIs.add(asIsKey(src, codecs));
+      if (admitted.path) servedAsIs.add(asIsKey(admitted.path, codecs));
     }
     if (copy) {
       session.dlnaPath = copy;
@@ -1215,11 +1215,13 @@ async function cannotStart(keep: boolean, reason: string): Promise<false> {
 async function endKept(reason: string): Promise<boolean> {
   const file = player.filePath;
   const resume = session.resumeUnpaused;
+  // The load the queue paused for the television: another opened since is not this end's to resume.
+  const of = session.handoverOf;
   // `endCast` takes the next attempt number before its first wait.
   const ended = session.attempt + 1;
   await endCast({ osd: reason, resumeLocal: false });
   if (!live(ended)) return false;
-  if (resume && file && player.filePath === file) await setProperty('pause', false).catch(() => {});
+  if (resume && file && player.filePath === file && (!of || stillOn(of))) await setProperty('pause', false).catch(() => {});
   return true;
 }
 

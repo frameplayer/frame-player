@@ -74,13 +74,12 @@ export async function endCast(opts: {
   cast.state = 'idle';
   cast.deviceName = null;
   cast.kind = null;
-  // A prepare still running dies with the session; harmless when none is.
-  void castPrepareCancel().catch(() => {});
-  // …and so does a conversion, a start still reading its file included. Awaited: a stop that
-  // reached the host after the next start (a conversion offered and accepted right after this)
-  // would end that one instead.
+  // A prepare and a conversion die with the session (harmless when none runs), a start still
+  // reading its file included. Both awaited: a stop that reached the host after the next start (a
+  // prepare, or a conversion offered and accepted right after this) would end that one instead.
   let reported = 0;
   try {
+    await castPrepareCancel().catch(() => {});
     await castConvertStop().catch(() => {});
     reported = await transportDisconnect(cast.transport).catch(() => 0);
   } finally {
