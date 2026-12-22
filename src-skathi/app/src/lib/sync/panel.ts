@@ -22,9 +22,13 @@ export type Face = 'entry' | 'room' | 'lost';
  * they were, with a line saying it is being got back to. It used to fall back to
  * the entry form, which read as having been thrown out.
  */
-export function faceOf(phase: 'off' | 'connecting' | 'joined', room: string): Face {
+export function faceOf(phase: 'off' | 'connecting' | 'joined', room: string, creating = false): Face {
   if (phase === 'joined') return 'room';
-  return phase === 'connecting' && room !== '' ? 'lost' : 'entry';
+  if (phase !== 'connecting') return 'entry';
+  if (room !== '') return 'lost';
+  // A room being made is shown as one at once, its code still to come: the entry going away only
+  // when the answer came changed the panel's whole height twice in a second.
+  return creating ? 'room' : 'entry';
 }
 
 // ---- the code ---------------------------------------------------------------

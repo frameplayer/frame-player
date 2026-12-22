@@ -166,6 +166,9 @@ export interface RoomEvent {
 
 class Wire {
   phase = $state<Phase>('off');
+  /// The last `joinRoom` asked for a new room rather than a code: while it connects the panel
+  /// already shows the room, with no code yet (`faceOf`). Only read while `phase` is `connecting`.
+  creating = $state(false);
   /**
    * The relay's address this player reached it by (`https://…`, no path), or ''
    * while not connected. The built-in relay has two names (`mirror.ts`); the
@@ -591,6 +594,7 @@ export function joinRoom(code: string | null) {
     return;
   }
   wantRoom = wanted;
+  wire.creating = code === null;
   wantJoin = true;
   wantUrl = url;
   attempt = 0;
