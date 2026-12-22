@@ -17,7 +17,7 @@ use crate::pack::{self, Model};
 pub struct Source {
     /// 0 in memory, 1 a `CVPixelBufferRef`, 2 an `ID3D11Texture2D *`.
     pub kind: c_int,
-    /// 0 yuv420p, 1 nv12, 2 yuv420p10, 3 p010.
+    /// 0 yuv420p, 1 nv12, 2 yuv420p10, 3 p010; -1 a frame that is only told of, being none of them or HDR.
     pub format: c_int,
     pub handle: *mut c_void,
     pub index: i64,
@@ -229,6 +229,10 @@ unsafe extern "C" fn depth(p: *mut c_void) -> c_int {
 unsafe extern "C" fn submit(p: *mut c_void, id: u64, source: *const Source) -> c_int {
     guarded(0, || {
         let (i, s) = (instance(p), &*source);
+        if s.format < 0 {
+            i.engine.refuse();
+            return 0;
+        }
         let (Ok(w), Ok(h)) = (usize::try_from(s.w), usize::try_from(s.h)) else { return 0 };
         let look = Look { w, h, matrix: s.matrix, full_range: s.full_range != 0, chroma: s.chroma };
         c_int::from(i.engine.submit(id, look, s.fps, || i.backend.keep(s)))

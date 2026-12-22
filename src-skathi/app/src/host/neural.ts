@@ -16,7 +16,7 @@ export interface NeuralInfo {
 
 /** What the filter in use is doing: `engines` 2 when the GPU helps the neural engine, `ms` what a frame takes. */
 export interface NeuralState {
-  state: 'idle' | 'preparing' | 'running' | 'slow' | 'resting' | 'size' | 'failed';
+  state: 'idle' | 'preparing' | 'running' | 'slow' | 'resting' | 'size' | 'format' | 'failed';
   model: string | null;
   engines: number;
   ms: number | null;

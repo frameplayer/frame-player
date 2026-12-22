@@ -816,6 +816,7 @@ export const zh = {
   'upscale.neural_starting': '正在启动：AnimeJaNai 正在为此视频做准备',
   'upscale.neural_hdr': 'AnimeJaNai 不支持 HDR 视频，当前使用快速模型',
   'upscale.neural_size': 'AnimeJaNai 仅支持 1080p 及以下的视频，当前使用快速模型',
+  'upscale.neural_format': 'AnimeJaNai 不支持此视频的色彩格式，当前使用快速模型',
   'upscale.neural_slow': '这台电脑跟不上 AnimeJaNai，当前使用快速模型',
   'upscale.neural_slow_speed': '在此速度下 AnimeJaNai 跟不上，当前使用快速模型',
   'upscale.neural_failed': 'AnimeJaNai 未能启动，当前使用快速模型',

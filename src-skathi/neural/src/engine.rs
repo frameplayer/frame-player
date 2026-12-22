@@ -58,6 +58,8 @@ pub enum State {
     Resting,
     /// Not a size to enlarge.
     Size,
+    /// Not a picture to enlarge: HDR, or a format other than 4:2:0.
+    Format,
     /// Nothing could be loaded.
     Failed,
 }
@@ -71,6 +73,7 @@ impl State {
             State::Slow => "slow",
             State::Resting => "resting",
             State::Size => "size",
+            State::Format => "format",
             State::Failed => "failed",
         }
     }
@@ -84,6 +87,8 @@ struct Job<F> {
 
 struct Inner<B: Backend> {
     size: Option<(usize, usize)>,
+    /// The film's last frame was not one that can be given.
+    refused: bool,
     /// How long a frame of the film is on the screen, in milliseconds, at speed 1.
     frame_ms: f64,
     speed: f64,
@@ -119,6 +124,7 @@ impl<B: Backend> Inner<B> {
 
     fn state(&self, engines: usize) -> State {
         match self.plan(engines) {
+            _ if self.refused => State::Format,
             None if !self.wanted => State::Resting,
             None => State::Idle,
             _ if self.size.is_some_and(|(w, h)| pack::for_size(w, h).is_empty()) => State::Size,
@@ -180,6 +186,7 @@ impl<B: Backend> Engine<B> {
         let engines = backend.engines();
         let inner = Inner {
             size: None,
+            refused: false,
             frame_ms: 0.0,
             speed: sane_speed(speed),
             wanted,
@@ -212,13 +219,14 @@ impl<B: Backend> Engine<B> {
         let engines = self.shared.backend.engines();
         let mut inner = self.shared.lock();
         let frame_ms = if (1.0..=1000.0).contains(&fps) { 1000.0 / fps } else { 1000.0 / 24.0 };
-        if inner.size != Some((look.w, look.h)) || (frame_ms - inner.frame_ms).abs() > 0.5 {
+        if inner.refused || inner.size != Some((look.w, look.h)) || (frame_ms - inner.frame_ms).abs() > 0.5 {
             if inner.size != Some((look.w, look.h)) {
                 inner.size = Some((look.w, look.h));
                 inner.measured.clear();
                 inner.loaded.fill(None);
             }
             inner.frame_ms = frame_ms;
+            inner.refused = false;
             self.shared.settle(inner);
             inner = self.shared.lock();
         }
@@ -231,6 +239,15 @@ impl<B: Backend> Engine<B> {
         self.shared.lock().jobs.push_back(Job { id, frame, look });
         self.shared.changed.notify_all();
         true
+    }
+
+    /// A frame came that is not one to enlarge, and will not be given.
+    pub fn refuse(&self) {
+        let mut inner = self.shared.lock();
+        if !inner.refused {
+            inner.refused = true;
+            self.shared.settle(inner);
+        }
     }
 
     /// None while it is being made.
@@ -593,6 +610,19 @@ mod tests {
         until("sd", || e.status().model == Some(Model::Sd) && e.status().state == State::Running);
         assert!(!e.submit(8, Look { w: 3840, h: 2160, ..HD }, 25.0, || None));
         assert_eq!(e.status().state, State::Size);
+    }
+
+    #[test]
+    fn a_format_it_cannot_take_is_said_until_one_it_can() {
+        let e = engine(1, |_, _| Some(3));
+        e.refuse();
+        assert_eq!(e.status().state, State::Format);
+        settled(&e);
+        assert_eq!(e.status().state, State::Running);
+        e.refuse();
+        assert_eq!(e.status().state, State::Format);
+        assert!(e.submit(9, HD, 25.0, || Some(9)));
+        assert_eq!(e.status().state, State::Running);
     }
 
     #[test]

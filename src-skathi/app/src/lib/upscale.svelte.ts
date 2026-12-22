@@ -209,12 +209,12 @@ class Upscale {
    * film does not begin with a shader compiled for the moment the network
    * takes to load.
    */
-  get neuralOut(): 'missing' | 'hdr' | 'size' | 'slow' | 'failed' | null {
+  get neuralOut(): 'missing' | 'hdr' | 'size' | 'format' | 'slow' | 'failed' | null {
     if (!neural.installed) return 'missing';
     const fits = neuralFits(player.decoded, player.sourceTransfer);
     if (fits === 'hdr' || fits === 'size') return fits;
     const state = neural.engine?.state;
-    return state === 'slow' || state === 'failed' || state === 'size' ? state : null;
+    return state === 'slow' || state === 'failed' || state === 'size' || state === 'format' ? state : null;
   }
 
   /// The modes the panel lists and the hotkey walks.
