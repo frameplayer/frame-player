@@ -1446,7 +1446,9 @@ enlarging the generated frames too (0.83× with Balanced); TensorRT (a gigabyte,
 4. In the player: pacing on both machines, 24 → 48 for a Mac on battery, weaker cards and an M1 or M2 before it is
    offered there.
 
-**Open.** AMD, Intel, and everything slower than the two test machines. HDR through the network. Whether generated
+**Open.** AMD, Intel, and everything slower than the two test machines. How the source frame reaches the generator
+behind a driver's upscaler: `d3d11vpp` is a filter of its own and passes on only the enlarged one, so either the small
+copy is made from that (not measured) or the generator runs the driver's upscaler itself. HDR through the network. Whether generated
 frames being a little softer than the film's shows as pulsing. RTX Video HDR in the chain. Why the AnimeJaNai engine
 once called the M3 Max too slow right after two idle minutes (seen once, in the bench).
 
