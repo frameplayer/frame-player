@@ -27,6 +27,11 @@ describe('the face of the panel', () => {
     expect(faceOf('joined', 'ABC123')).toBe('room');
   });
 
+  it('is the room, still without a code, while a new one is made', () => {
+    expect(faceOf('connecting', '', true)).toBe('room');
+    expect(faceOf('off', '', true)).toBe('entry');
+  });
+
   it('stays the room while a dropped connection is got back', () => {
     expect(faceOf('connecting', 'ABC123')).toBe('lost');
   });

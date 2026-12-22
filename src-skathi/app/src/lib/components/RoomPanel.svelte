@@ -15,19 +15,20 @@
   import ScrollFade from '$lib/components/ScrollFade.svelte';
   import Glyph from '$lib/components/start/Glyph.svelte';
   import Parts from '$lib/components/Parts.svelte';
+  import Sep from '$lib/components/Sep.svelte';
   import { bars } from '$lib/bars.svelte';
   import { chrome } from '$lib/chrome.svelte';
-  import { blockContextMenu } from '$lib/dom';
+  import { blockContextMenu, observedSize } from '$lib/dom';
   import { endOfFile } from '$lib/endscreen.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
   import { formatTime } from '$lib/format';
   import { joinList, locale, t } from '$lib/i18n.svelte';
-  import { roomSpin } from '$lib/loop';
+  import { loop, reducedMotion, roomSpin } from '$lib/loop';
   import { onboarding } from '$lib/onboarding.svelte';
   import { openFileDialog } from '$lib/open.svelte';
   import { showOsd } from '$lib/osd.svelte';
   import { overlays } from '$lib/overlays.svelte';
-  import { parts, plainLine } from '$lib/parts';
+  import { parts } from '$lib/parts';
   import { player } from '$lib/player.svelte';
   import { pluginName } from '$lib/plugins/words';
   import { mayRun, pluginById } from '$lib/plugins/runtime.svelte';
@@ -47,11 +48,12 @@
     memberState,
     whoColor,
     type MemberAction,
+    type MemberState,
     type MemberTag,
   } from '$lib/sync/panel';
   import { formatCode, type Member, type RoomRules } from '$lib/sync/protocol';
   import { roomFilmOf } from '$lib/sync/room-film';
-  import { parseLink, type LinkWord } from '$lib/sync/quality';
+  import { levelOf, parseLink, type LinkWord } from '$lib/sync/quality';
   import { endShare, lineOf as shareLineOf, maySend, share, shareAdvice, shareWait } from '$lib/sync/share.svelte';
   import { keepWaiting, leaveRoom, makeHost, relayUrl, setRoomRules, wire } from '$lib/sync/wire.svelte';
   import { fmtSize } from '$lib/units';
@@ -70,7 +72,9 @@
     const skip = endOfFile.hint !== null || skipNotice.on !== null;
     return roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, skip ? bars.reach : bars.floor, Math.min(bars.insetX, PANEL_INSET), skip);
   });
-  const face = $derived(faceOf(wire.phase, wire.room));
+  const face = $derived(faceOf(wire.phase, wire.room, wire.creating));
+  /// A room being made: its face is up, its code has not come yet.
+  const pending = $derived(face === 'room' && wire.room === '');
 
   // What stands at the window's right edge makes room: the skip button, the
   // torrent readout, the end screen.
@@ -87,6 +91,7 @@
       if (held?.closest('.roompanel input') && !(e.target as HTMLElement | null)?.closest('.roompanel')) held.blur();
       // A member's menu goes with a press anywhere but on it or its button.
       if (menuFor !== null && !(e.target as HTMLElement | null)?.closest('.who-menu, .who-more')) menuFor = null;
+      if (rulesOpen && !(e.target as HTMLElement | null)?.closest('.rules-pop, .room-gear')) rulesOpen = false;
     };
     window.addEventListener('pointerdown', onPress, true);
     return () => {
@@ -116,6 +121,68 @@
       showOsd(text);
     }
   }
+
+  /// What the panel holds changes its height by a glide, never a jump: a note coming, a film arriving,
+  /// the entry becoming the room. Read from the observer's own report, and not while the window is
+  /// resized by hand or has just changed size, where the panel follows the window (KNOWN-ISSUES 75).
+  /// The animation's own frames are its own and not a change; what changed under it is glided to
+  /// once it ends.
+  function glide(node: HTMLElement) {
+    if (typeof node.animate !== 'function' || typeof ResizeObserver === 'undefined') return;
+    let last = -1;
+    let shape = '';
+    let running: Animation | null = null;
+    const observer = new ResizeObserver((entries) => {
+      if (running) return;
+      const height = Math.round(observedSize(entries[entries.length - 1]).height);
+      const size = `${bars.windowW}x${bars.windowPx}`;
+      const from = last;
+      const moved = size !== shape;
+      last = height;
+      shape = size;
+      if (from < 0 || from === height || moved || chrome.resizing || reducedMotion()) return;
+      const run = node.animate([{ height: `${from}px` }, { height: `${height}px` }], {
+        duration: 200,
+        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+      });
+      running = run;
+      run.onfinish = run.oncancel = () => {
+        if (running === run) running = null;
+      };
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      running?.cancel();
+    };
+  }
+
+  /// The room's rules, over the foot (`rules()`).
+  let rulesOpen = $state(false);
+  /// A guest of a room only its host drives: said beside the code, and marked on the gear.
+  const guestLed = $derived(face === 'room' && !pending && wire.hostOnly && !wire.isHost);
+
+  /// Escape closes the rules and gives the focus back to the gear, before the panel hears it.
+  function rulesKey(e: KeyboardEvent) {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.stopPropagation();
+      return;
+    }
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    rulesOpen = false;
+    document.querySelector<HTMLButtonElement>('.room-gear')?.focus();
+  }
+
+  /// The code's place while a new room is made: a slow shimmer, the size of the code.
+  const codeWait = loop(
+    [
+      { opacity: 0.45, easing: 'ease-in-out' },
+      { opacity: 1, easing: 'ease-in-out' },
+    ],
+    { duration: 700, direction: 'alternate', calm: true },
+  );
 
   /// There is more below, and the way to it (as ScrollFade's own).
   let more = $state(false);
@@ -243,17 +310,13 @@
     return m.id === wire.me ? wire.link : parseLink(m.link);
   }
 
-  /// A member's second line, as its parts (`Parts`): their status and nothing else — none, the
-  /// readiness, or the link and our ping. Which player they run is in the row's tooltip (`tipOf`).
-  function lineOf(m: Member, word: LinkWord | null): string[] {
-    // What they said before their connection went is not what they are doing.
-    if (m.away) return [];
-    if (!word) return m.ready && !m.reason ? [t('sync.ready')] : [];
+  /// What their bars say, as text: the link's word, and our own round trip under ours.
+  function linkTip(m: Member, word: LinkWord): string {
     const text = t(`sync.link_${word.replace('-', '_')}` as 'sync.link_good');
-    return m.id === wire.me && wire.net ? [text, t('sync.ping', { rtt: wire.net.rtt })] : [text];
+    return [text, m.id === wire.me && wire.net ? t('sync.link_rtt', wire.net) : ''].filter(Boolean).join('\n');
   }
 
-  /// Only somebody else's: this viewer knows what they run.
+  /// Only somebody else's: this viewer knows what they run. The row's tooltip.
   function appText(m: Member): string[] {
     if (m.id === wire.me) return [];
     const app = appVersion(m.app);
@@ -261,17 +324,31 @@
     return ['version' in app ? t('sync.app_version', { version: app.version }) : app.other];
   }
 
-  /// The row's tooltip, drawn as text (the line's separator is a character there): the status, the
-  /// player they run, and our own round trip.
-  function tipOf(m: Member, line: string[]): string {
-    return [
-      plainLine(line),
-      ...appText(m),
-      m.id === wire.me && wire.net ? t('sync.link_rtt', wire.net) : '',
-    ]
-      .filter(Boolean)
-      .join('\n');
+  /// What holds a member up, as the end of their second line: none for a member who is ready, or
+  /// coming back (that is their bars' to say).
+  function statusOf(state: MemberState): { text: string; tone: 'wait' | 'bad'; tip?: string } | null {
+    if (state.late) return { text: t('sync.badge_late'), tone: 'bad', tip: t('sync.late_hint') };
+    if (!state.tag || state.tag === 'away') return null;
+    return { text: t(TAGS[state.tag]), tone: state.tag === 'failed' || state.tag === 'unopenable' ? 'bad' : 'wait' };
   }
+
+  /// How many of the three bars a level lights.
+  const BARS = { good: 3, fair: 2, poor: 1 } as const;
+
+  /// The bars of a member coming back, lit one after another and round again. Three loops of one
+  /// length, each bright at its own moment (`loop` has no delay).
+  const SWEEP = [0, 1, 2].map((k) =>
+    loop(
+      [
+        { opacity: 0.3 },
+        { opacity: 0.3, offset: 0.1 + 0.2 * k, easing: 'ease-out' },
+        { opacity: 1, offset: 0.25 + 0.2 * k, easing: 'ease-in' },
+        { opacity: 0.3, offset: 0.45 + 0.2 * k },
+        { opacity: 0.3 },
+      ],
+      { duration: 1400 },
+    ),
+  );
 
   // ---- what the host may do about a member ----
 
@@ -364,6 +441,7 @@
   role="dialog"
   aria-label={t('sync.title')}
   tabindex="-1"
+  {@attach glide}
   ondblclick={(e) => e.stopPropagation()}
   oncontextmenu={blockContextMenu}
   onmouseenter={() => (chrome.chipHover = true)}
@@ -383,7 +461,13 @@
     </div>
   {:else}
     <div class="room-head">
-      <span class="room-code" data-selectable aria-label={t('sync.join_label')}>{formatCode(wire.room)}</span>
+      {#if pending}
+        <span class="room-code waiting" role="status" aria-label={t('sync.connecting')} {@attach codeWait}></span>
+      {:else}
+        <span class="room-code" data-selectable aria-label={t('sync.join_label')}>{formatCode(wire.room)}</span>
+      {/if}
+      <!-- A guest who cannot seek is told why where it is seen first; the rule itself is behind the gear. -->
+      {#if guestLed && !fit.low}<span class="tag room-led" data-tip={t('sync.host_only_hint')}>{t('sync.host_leads')}</span>{/if}
       {#if fit.low}{@render copies()}{/if}
       {@render close()}
     </div>
@@ -391,6 +475,26 @@
 
     <div class="room-scroll" class:more>
       <div class="room-body">
+        <!-- First under the head, whatever the room is doing: what the room watches does not move when a
+             note comes or goes, since every note stands under it. Nothing playing is a plain line, not a
+             card: on a card with its tile it looked like a button that did nothing (the owner, beta.67).
+             Both are one box, so neither its height nor its text's place changes when a film arrives. -->
+        <div class="room-now" class:idle={!watching}>
+          <span class="room-now-mark"><Glyph name="film" size={22} /></span>
+          <div class="room-now-text">
+            {#if watching}
+              <span class="room-sub">{t('sync.watching')}</span>
+              <span class="room-now-title">{watching.title}</span>
+              {#if watching.note}<span class="room-sub">{watching.note}</span>{/if}
+              {#if verdict}<span class="room-verdict {sync.match}">{verdict}</span>{/if}
+            {:else}
+              <span class="room-now-title">{t('sync.nothing')}</span>
+              <span class="room-sub">{t('sync.nothing_hint')}</span>
+            {/if}
+          </div>
+        </div>
+
+        <!-- What the room is doing now, under the film it is about. -->
         {#if face === 'lost'}
           <div class="note" role="status">
             <span class="spin" aria-hidden="true" {@attach roomSpin}></span>
@@ -546,8 +650,9 @@
             <div class="note wait" role="status">
               <Glyph name="clock" size={18} />
               <div class="note-text">
-                <b>{t('sync.late_one', { name: m.name || t('sync.anon'), reason: whyOf(memberState(m, null).tag) })}</b>
-                <span>{t('sync.late_hint')}</span>
+                <b>{t('sync.late_one', { name: m.name || t('sync.anon') })}</b>
+                <span>{whyOf(memberState(m, null).tag)}</span>
+                <span class="room-sub">{t('sync.late_hint')}</span>
                 {#if wire.isHost && wire.can('wait')}
                   <div class="note-acts">
                     <button class="btn-quiet room-sm" onclick={() => keepWaiting(m.id)}>{t('sync.keep_waiting')}</button>
@@ -563,24 +668,6 @@
             </div>
           {/if}
         {/if}
-
-        <!-- Nothing playing is a plain line, not a card: on a card with its tile it looked like a button
-             that did nothing (the owner, beta.67). Both are one height, so what follows does not move
-             when a film arrives. -->
-        <div class="room-now" class:idle={!watching}>
-          <span class="room-now-mark"><Glyph name="film" size={22} /></span>
-          <div class="room-now-text">
-            {#if watching}
-              <span class="room-sub">{t('sync.watching')}</span>
-              <span class="room-now-title">{watching.title}</span>
-              {#if watching.note}<span class="room-sub">{watching.note}</span>{/if}
-              {#if verdict}<span class="room-verdict {sync.match}">{verdict}</span>{/if}
-            {:else}
-              <span class="room-now-title">{t('sync.nothing')}</span>
-              <span class="room-sub">{t('sync.nothing_hint')}</span>
-            {/if}
-          </div>
-        </div>
 
         <!-- The film itself, from player to player: offered by whoever has the file, and what it comes to
              for this viewer. Member by member it is in the rows below. -->
@@ -625,36 +712,48 @@
             {#each wire.members as member (member.id)}
               {@const word = linkOf(member)}
               {@const state = memberState(member, word)}
-              {@const line = lineOf(member, word)}
-              {@const tip = tipOf(member, line)}
               {@const actions = actionsOf(member)}
               {@const sent = face === 'room' ? shareLineOf(member.id) : null}
-              <!-- The right edge is the status, then the "⋯" of what the host may do about this member
-                   (the owner's variant B): never hidden, only quiet until the row is pointed at. -->
-              <li class="room-person" data-tip={tip || undefined}>
+              {@const marks = parts(member.id === wire.host && t('sync.host_badge'), member.id === wire.me && t('sync.you'))}
+              {@const status = statusOf(state)}
+              {@const app = appText(member).join('\n')}
+              <!-- The name alone on its line, then what they are and what holds them up; at the right edge
+                   their connection as bars, then the "⋯" of what the host may do about them (the owner's
+                   variant B): never hidden, only quiet until the row is pointed at. -->
+              <li class="room-person" class:away={member.away === true} data-tip={app || undefined}>
                 <span class="who" style="background: var(--who-{whoColor(member.id)})" aria-hidden="true">
                   {#if initialOf(member.name)}{initialOf(member.name)}{:else}<Glyph name="people" size={18} />{/if}
-                  <span class="who-dot {state.dot}"></span>
                 </span>
                 <span class="who-text">
-                  <span class="who-top">
-                    <span class="who-name">{member.name || t('sync.anon')}</span>
-                    {#if member.id === wire.host}<span class="tag">{t('sync.host_badge')}</span>{/if}
-                    {#if member.id === wire.me}<span class="tag">{t('sync.you')}</span>{/if}
-                  </span>
-                  {#if line.length}<span class="room-sub"><Parts {line} wrap /></span>{/if}
+                  <span class="who-name">{member.name || t('sync.anon')}</span>
+                  {#if marks.length || status}
+                    <span class="room-sub who-line">
+                      {#if marks.length}<Parts line={marks} />{/if}
+                      {#if status}
+                        {#if marks.length}<Sep />{/if}
+                        <span class="who-why {status.tone}" data-tip={status.tip}>{status.text}</span>
+                      {/if}
+                    </span>
+                  {/if}
                   {#if sent}<span class="room-sub sent {sent.tone}">{t(sent.key, sent.params)}</span>{/if}
                 </span>
-                {#if state.late}
-                  <span class="tag bad" data-tip={t('sync.late_hint')}>{t('sync.badge_late')}</span>
-                {:else if state.tag}
-                  <span class="tag {state.tag === 'failed' || state.tag === 'unopenable' ? 'bad' : 'wait'}">
-                    {t(TAGS[state.tag])}
+                {#if member.away}
+                  <!-- Coming back: the bars searching, as a phone's do for a network. -->
+                  <span class="link-bars seeking" role="img" aria-label={t('sync.badge_away')} data-tip={t('sync.badge_away')}>
+                    {#each SWEEP as bar, i (i)}<i {@attach bar}></i>{/each}
                   </span>
-                {:else}
+                {:else if word}
+                  {@const level = levelOf(word)}
+                  {@const said = linkTip(member, word)}
+                  <span class="link-bars {level}" role="img" aria-label={said} data-tip={said}>
+                    {#each [1, 2, 3] as n (n)}<i class:on={n <= BARS[level]}></i>{/each}
+                  </span>
+                {:else if !status && !member.reason && member.ready}
                   <span class="who-ok" role="img" aria-label={t('sync.ready')} data-tip={t('sync.ready')}>
                     <Glyph name="check" size={16} />
                   </span>
+                {:else}
+                  <span class="link-slot" aria-hidden="true"></span>
                 {/if}
                 {#if actions.length}
                   <button
@@ -684,26 +783,13 @@
           </ul>
         </div>
 
-        <!-- The room's own rules, all three the host's. A guest sees them
-             read-only: they describe the room the guest is in. -->
-        <div class="room-rules" class:stale={face === 'lost'}>
-          <div class="room-h"><span>{t('sync.rules')}</span></div>
-          {@render rule('hostOnly', t('sync.host_only_label'), t('sync.host_only_hint'), wire.hostOnly)}
-          {@render rule('shareAudio', t('sync.share_audio'), t('sync.share_audio_hint'), wire.shareAudio)}
-          {@render rule('shareSubs', t('sync.share_subs'), t('sync.share_subs_hint'), wire.shareSubs)}
-          {#if face === 'room' && !wire.isHost}<p class="room-sub">{t('sync.rules_guest')}</p>{/if}
-          <!-- Only with somebody to be out of step with. -->
-          {#if face === 'room' && wire.members.length > 1 && Number.isFinite(wire.uncertainty)}
-            <p class="room-sub">{t('sync.clock', { ms: Math.round(wire.uncertainty) })}</p>
-          {/if}
-        </div>
-
         {#if fit.low}<div class="room-foot inside">{@render leave()}</div>{/if}
         <ScrollFade bare bind:more={more} />
       </div>
       {@render arrow()}
     </div>
     {#if !fit.low}<div class="room-foot">{@render leave()}</div>{/if}
+    {#if rulesOpen}{@render rules()}{/if}
   {/if}
 </div>
 
@@ -727,6 +813,7 @@
       class="primary room-copy"
       data-tip={fit.low ? t('sync.copy_link') : undefined}
       aria-label={t('sync.copy_link')}
+      disabled={pending}
       onclick={() => copy('link', link)}
     >
       <Glyph name={copied === 'link' ? 'check' : 'link'} size={15} />
@@ -737,6 +824,7 @@
     class="btn-fill room-copy"
     data-tip={t('sync.copy_code')}
     aria-label={t('sync.copy_code')}
+    disabled={pending}
     onclick={() => copy('code', formatCode(wire.room))}
   >
     <Glyph name={copied === 'code' ? 'check' : 'copy'} size={15} />
@@ -746,19 +834,47 @@
 
 {#snippet leave()}
   <button
-    class="btn-danger"
+    class="btn-danger room-leave"
     onclick={() => {
       leaveRoom();
       onclose();
     }}>{t('sync.leave')}</button
   >
+  <!-- The room's rules: changed once in an evening, so behind a button and not in the list. -->
+  <button
+    class="iconbtn room-gear"
+    class:open={rulesOpen}
+    data-tip={rulesOpen ? undefined : t('sync.rules')}
+    aria-label={t('sync.rules')}
+    aria-haspopup="dialog"
+    aria-expanded={rulesOpen}
+    onclick={() => (rulesOpen = !rulesOpen)}
+  >
+    <Glyph name="gear" size={18} />
+    {#if guestLed}<span class="gear-mark" aria-hidden="true"></span>{/if}
+  </button>
+{/snippet}
+
+<!-- All three the host's. A guest sees them read-only: they describe the room the guest is in. A
+     switch's hint is its tooltip: in the list they took a third of the panel. -->
+{#snippet rules()}
+  <div class="rules-pop" role="dialog" aria-label={t('sync.rules')} tabindex="-1" {@attach focusFirst} onkeydown={rulesKey}>
+    <div class="room-h"><span>{t('sync.rules')}</span></div>
+    {@render rule('hostOnly', t('sync.host_only_label'), t('sync.host_only_hint'), wire.hostOnly)}
+    {@render rule('shareAudio', t('sync.share_audio'), t('sync.share_audio_hint'), wire.shareAudio)}
+    {@render rule('shareSubs', t('sync.share_subs'), t('sync.share_subs_hint'), wire.shareSubs)}
+    {#if face === 'room' && !wire.isHost}<p class="room-sub">{t('sync.rules_guest')}</p>{/if}
+    <!-- Only with somebody to be out of step with. -->
+    {#if face === 'room' && wire.members.length > 1 && Number.isFinite(wire.uncertainty)}
+      <p class="room-sub">{t('sync.clock', { ms: Math.round(wire.uncertainty) })}</p>
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet rule(key: keyof RoomRules, label: string, hint: string, on: boolean)}
-  <div class="room-rule">
+  <div class="room-rule" data-tip={hint}>
     <div class="room-rule-text">
       <span class="room-rule-label">{label}</span>
-      {#if !fit.low}<span class="room-sub">{hint}</span>{/if}
     </div>
     <button
       class="switch"
@@ -766,7 +882,7 @@
       role="switch"
       aria-checked={on}
       aria-label={label}
-      disabled={!wire.isHost}
+      disabled={!wire.isHost || pending}
       onclick={() => setRoomRules({ [key]: !on })}
     >
       <span class="switch-knob"></span>
@@ -838,6 +954,23 @@
     white-space: nowrap;
     user-select: text;
     -webkit-user-select: text;
+  }
+
+  /* The code's place while the room is made: as wide as a code, so nothing moves when it comes. */
+  .room-code.waiting {
+    flex: 0 1 150px;
+    height: 30px;
+    border-radius: var(--r1);
+    background: var(--fill);
+  }
+
+  .low .room-code.waiting {
+    flex-basis: 110px;
+    height: 24px;
+  }
+
+  .room-led {
+    flex: none;
   }
 
   .room-copies {
@@ -941,7 +1074,7 @@
     font-size: 13px;
     line-height: 18px;
     color: var(--fg2);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .note-text b {
@@ -951,6 +1084,8 @@
     line-height: 20px;
   }
 
+  /* Two that fit share the row; two that do not stand one over the other, each the full width, so
+     neither is left alone on a line of its own at the left. */
   .note-acts {
     display: flex;
     flex-wrap: wrap;
@@ -958,7 +1093,12 @@
     margin-top: 8px;
   }
 
+  .note-acts > button:not(:only-child) {
+    flex: 1 1 auto;
+  }
+
   button.room-sm {
+    white-space: nowrap;
     min-height: 30px;
     padding: 4px 12px;
     font-size: 13px;
@@ -978,7 +1118,7 @@
     font-size: 12.5px;
     line-height: 17px;
     margin: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .room-now {
@@ -991,15 +1131,12 @@
     background: var(--card);
   }
 
-  /* Nothing playing: the same place, as a remark. */
+  /* Nothing playing: the same box as a remark, with no fill; the mark and the text where a film's are. */
   .room-now.idle {
     background: transparent;
-    padding-left: 0;
-    padding-right: 0;
   }
 
   .room-now.idle .room-now-mark {
-    width: 30px;
     background: transparent;
     color: var(--fg3);
   }
@@ -1038,11 +1175,12 @@
     overflow-wrap: anywhere;
   }
 
+  /* The words over the button: beside it they were a column of four ragged lines. */
   .room-share {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
     font-size: 13px;
     line-height: 18px;
   }
@@ -1114,8 +1252,7 @@
     padding: 0;
   }
 
-  .room-people.stale,
-  .room-rules.stale {
+  .room-people.stale {
     opacity: 0.75;
   }
 
@@ -1146,27 +1283,9 @@
     font-weight: 600;
   }
 
-  .who-dot {
-    position: absolute;
-    right: -1px;
-    bottom: -1px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 2px solid rgb(var(--sheet-rgb));
-  }
 
-  .who-dot.good {
-    background: var(--ok);
-  }
 
-  .who-dot.fair {
-    background: var(--warn);
-  }
 
-  .who-dot.poor {
-    background: var(--error);
-  }
 
   .who-text {
     flex: 1;
@@ -1175,11 +1294,89 @@
     flex-direction: column;
   }
 
-  .who-top {
+
+  .room-person.away .who,
+  .room-person.away .who-name {
+    opacity: 0.55;
+  }
+
+  .who-line {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    align-items: baseline;
     min-width: 0;
+    white-space: nowrap;
+  }
+
+  .who-why {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .who-why.wait {
+    color: var(--warn);
+  }
+
+  .who-why.bad {
+    color: var(--error);
+  }
+
+  /* Their connection, three bars: as many lit as it is good, in its colour, so the level reads without
+     the colour. Its words are the tooltip. */
+  .link-bars {
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    width: 28px;
+    height: 28px;
+    padding-bottom: 8px;
+    color: var(--fg3);
+  }
+
+  .link-bars i {
+    width: 3px;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0.3;
+  }
+
+  .link-bars i:nth-child(1) {
+    height: 5px;
+  }
+
+  .link-bars i:nth-child(2) {
+    height: 8px;
+  }
+
+  .link-bars i:nth-child(3) {
+    height: 11px;
+  }
+
+  .link-bars i.on {
+    opacity: 1;
+  }
+
+  .link-bars.good {
+    color: var(--ok);
+  }
+
+  .link-bars.fair {
+    color: var(--warn);
+  }
+
+  .link-bars.poor {
+    color: var(--error);
+  }
+
+  .link-bars.seeking {
+    color: var(--fg2);
+  }
+
+  .link-slot {
+    flex: none;
+    width: 28px;
   }
 
   .who-name {
@@ -1249,15 +1446,35 @@
     }
   }
 
-  .room-rules {
+  /* The rules over the foot, at its right end, under the gear. Opaque as a member's menu is: the
+     panel is see-through already. */
+  .rules-pop {
+    position: absolute;
+    right: 12px;
+    bottom: 62px;
+    z-index: 3;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
+    gap: 10px;
+    width: min(300px, calc(100% - 24px));
+    max-height: calc(100% - 76px);
+    overflow-y: auto;
+    padding: 12px 14px;
+    border-radius: var(--r2);
+    background: linear-gradient(var(--plate), var(--plate)), rgb(var(--sheet-rgb));
+    border: 1px solid var(--plate-line);
+    box-shadow: var(--shade);
+    outline: none;
   }
 
-  .room-rules .room-h {
+  /* A low panel has its foot inside the list: the rules hang from the head. */
+  .low .rules-pop {
+    top: 48px;
+    bottom: auto;
+    max-height: calc(100% - 56px);
+  }
+
+  .rules-pop .room-h {
     margin-bottom: 0;
   }
 
@@ -1286,8 +1503,30 @@
   .room-foot {
     flex: none;
     display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 12px 20px;
     border-top: 1px solid var(--line);
+  }
+
+  .room-leave {
+    flex: 1;
+    min-height: 32px;
+  }
+
+  .room-gear {
+    position: relative;
+  }
+
+  /* The room is the host's to drive: a guest is told so on the gear too, for the low panel. */
+  .gear-mark {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-hi);
   }
 
   .room-foot.inside {
