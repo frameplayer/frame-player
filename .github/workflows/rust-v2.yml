@@ -105,8 +105,8 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # With or without the libraries: the networks' engine below is checked either way.
       - name: Setup Rust
-        if: steps.libs.outputs.ready == 'true'
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
