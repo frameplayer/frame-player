@@ -1110,6 +1110,42 @@ async fn a_track_pick_claims_the_prepare_before_it_reads_the_disk() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A newer pick that parks no ffmpeg of its own (its copy is cached) still ends the encoder an
+/// older one runs: the claim kills it. A probe, which claims nothing, leaves it running.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claim_ends_the_encoder_already_running() {
+    let dir = scratch("claim-ends");
+    let Some(src) = clip(&dir, 600) else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    service.on_progress(move |f| {
+        let _ = tx.send(f);
+    });
+    let running = {
+        let (service, src) = (service.clone(), src.clone());
+        tokio::spawn(async move { prepare(&service, args(&src, true, 600.0)).await })
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(30), rx.recv()).await.expect("progress");
+    let probe = TracksArgs {
+        path: src.to_string_lossy().into_owned(),
+        audio: Vec::new(),
+        subs: Vec::new(),
+        hevc_tag: false,
+        duration: 600.0,
+        cap_bytes: 1e12,
+        probe: true,
+    };
+    assert_eq!(prepare_tracks(&service, probe).await.unwrap(), None);
+    assert!(!running.is_finished(), "a probe ended the encoder");
+    claim_prepare(&service);
+    let ended = tokio::time::timeout(Duration::from_secs(10), running).await.expect("the claim ended the encoder");
+    assert_eq!(ended.unwrap().unwrap_err(), "canceled");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The same copy asked for twice: the later run displaces the earlier one and puts the copy in
 /// place, its partial file untouched by the earlier one's cleanup.
 #[tokio::test(flavor = "multi_thread")]

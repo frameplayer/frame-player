@@ -1166,13 +1166,23 @@ pub(crate) fn prepare_generation(service: &Arc<CastService>) -> u64 {
 /// A prepare that replaces whatever came before it takes the generation for itself when it is asked
 /// for, in one step: a prepare asked for earlier and still reading its file then starts nothing and
 /// cannot displace this one's ffmpeg once that runs ("a second prepare ends the first", whichever
-/// transport each is for), and two asked for at once never share a generation.
+/// transport each is for), and two asked for at once never share a generation. An ffmpeg already
+/// running for an older one is ended here too, not when this one parks its own: a claim that finds
+/// its copy cached parks none.
 pub(crate) fn claim_prepare(service: &Arc<CastService>) -> u64 {
-    service.cancels.fetch_add(1, Ordering::SeqCst) + 1
+    let generation = service.cancels.fetch_add(1, Ordering::SeqCst) + 1;
+    end_parked(service);
+    generation
 }
 
 pub fn prepare_cancel(service: &Arc<CastService>) {
     service.cancels.fetch_add(1, Ordering::SeqCst);
+    end_parked(service);
+}
+
+/// Kill the parked ffmpeg, if any: its job, of an older generation, answers "canceled". One parked
+/// after this sees the moved generation and ends itself (`run_ffmpeg_job`).
+fn end_parked(service: &Arc<CastService>) {
     let child = service.prepare.lock().unwrap_or_else(|p| p.into_inner()).take();
     if let Some((_, mut child)) = child {
         let _ = child.kill();
