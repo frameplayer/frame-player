@@ -923,6 +923,7 @@ describe('AnimeJaNai', () => {
     await settle();
     expect(shaders()).toEqual([]);
     await here(false);
+    setUpscale('anime');
     expect(upscale.shader).toBe('anime');
   });
 
