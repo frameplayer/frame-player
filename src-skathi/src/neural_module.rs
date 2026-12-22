@@ -8,6 +8,7 @@
 //!
 //! A download is started with a number and answered by the `done` event, its whole percent coming as
 //! `progress` between; `state` says that the engine's state is another one.
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -39,7 +40,8 @@ fn emit(event: &str, data: &Value) {
 /// `set` is the library's `mpv_fp_host_filter_set`.
 pub unsafe fn hook(set: filter::SetFn) {
     let config = config();
-    filter::configure(config.complete().then_some(config));
+    // Not `complete`, which takes its time: the page puts no filter in before `neuralInfo` said the rest.
+    filter::configure(config.networks().then_some(config));
     HOOKED.store(filter::register(set, Box::new(|| emit("state", &state()))), Ordering::Release);
 }
 
@@ -56,6 +58,14 @@ fn state() -> Value {
     filter::status().map_or(Value::Null, |s| {
         json!({ "state": s.state.key(), "model": s.model.map(|m| m.key()), "engines": if s.both { 2 } else { 1 }, "ms": s.ms, "error": s.error })
     })
+}
+
+/// Whether this machine has a graphics card the networks run on; every Mac of the player's does.
+fn able() -> bool {
+    #[cfg(windows)]
+    return frameplayer_neural::windows::support() != frameplayer_neural::windows::Support::None;
+    #[cfg(not(windows))]
+    true
 }
 
 /// One download or removal at a time: they write the same files.
@@ -87,6 +97,17 @@ fn put(target: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
+/// What was sent for a file, as the file: some come deflated, out of a larger one.
+fn unpacked(file: &pack::Fetch, sent: Vec<u8>) -> Result<Vec<u8>, String> {
+    if file.inside.is_none() {
+        return Ok(sent);
+    }
+    let mut out = Vec::with_capacity(file.bytes as usize);
+    let mut deflated = flate2::read::DeflateDecoder::new(&sent[..]).take(file.bytes + 1);
+    deflated.read_to_end(&mut out).map_err(|_| "the download is damaged".to_string())?;
+    Ok(out)
+}
+
 /// Fetches what is missing of the pack. Files that are there already, from a download that was stopped, are
 /// not fetched again.
 async fn download(models: PathBuf) -> Result<(), String> {
@@ -98,31 +119,37 @@ async fn download(models: PathBuf) -> Result<(), String> {
         .read_timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
-    let (mut had, mut last) = (0, None);
-    for file in &pack::FILES {
-        let target = models.join(file.name);
-        if !std::fs::metadata(&target).is_ok_and(|m| m.len() == file.bytes) {
-            let url = format!("{}{}", pack::FROM, file.name);
-            let response = client.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
-            let mut bytes = Vec::with_capacity(file.bytes as usize);
+    let (all, mut had, mut last) = (pack::bytes(), 0, None);
+    for file in &pack::fetches() {
+        if !file.there(&models) {
+            let mut request = client.get(&*file.url);
+            if let Some((first, n)) = file.inside {
+                request = request.header("Range", format!("bytes={first}-{}", first + n - 1));
+            }
+            let response = request.send().await.and_then(|r| r.error_for_status()).map_err(|e| e.without_url().to_string())?;
+            if file.inside.is_some() && response.status().as_u16() != 206 {
+                return Err("the server does not send a part of a file".into());
+            }
+            let mut bytes = Vec::with_capacity(file.sent() as usize);
             let mut stream = response.bytes_stream();
             while let Some(chunk) = futures_util::StreamExt::next(&mut stream).await {
                 bytes.extend_from_slice(&chunk.map_err(|e| e.without_url().to_string())?);
-                if bytes.len() as u64 > file.bytes {
+                if bytes.len() as u64 > file.sent() {
                     break;
                 }
-                let now = (had + bytes.len() as u64) * 100 / pack::bytes();
+                let now = (had + bytes.len() as u64) * 100 / all;
                 if last != Some(now) {
                     last = Some(now);
                     emit("progress", &json!(now));
                 }
             }
+            let bytes = unpacked(file, bytes)?;
             if sha256_hex(&bytes) != file.sha256 {
                 return Err("the download does not match its checksum".into());
             }
-            put(&target, &bytes)?;
+            put(&file.path(&models), &bytes)?;
         }
-        had += file.bytes;
+        had += file.sent();
     }
     Ok(())
 }
@@ -160,7 +187,7 @@ impl NeuralModule {
     /// what there is to download.
     #[task]
     pub fn neural_info(&self) -> Value {
-        json!({ "supported": HOOKED.load(Ordering::Acquire), "installed": config().complete(), "bytes": pack::bytes() })
+        json!({ "supported": HOOKED.load(Ordering::Acquire) && able(), "installed": config().complete(), "bytes": pack::bytes() })
     }
 
     /// Downloads the networks from their author; answered by `done`. The error `cancelled` is `neuralCancel`'s.
