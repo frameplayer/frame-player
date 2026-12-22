@@ -405,9 +405,12 @@
     [...document.querySelectorAll<HTMLButtonElement>('.who-more')].find((el) => el.dataset.member === id)?.focus();
   }
 
-  /// The first row takes the focus when the menu opens, so the keys reach it.
+  /// The first row takes the focus when the menu opens, so the keys reach it; with none that can take
+  /// it (a guest's rules, every switch disabled) the box itself does, so its Escape is still its own.
   function focusFirst(node: HTMLElement) {
-    node.querySelector<HTMLButtonElement>('button')?.focus();
+    const first = node.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    if (first) first.focus();
+    else node.focus();
   }
 
   const ACTIONS = {
