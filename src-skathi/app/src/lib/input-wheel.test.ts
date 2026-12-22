@@ -21,6 +21,7 @@ vi.mock('./zoom.svelte', async (orig) => ({
   panBy: (x: number, y: number) => pan(x, y),
 }));
 
+import { chrome } from './chrome.svelte';
 import { onWheel } from './input.svelte';
 import { onboarding } from './onboarding.svelte';
 import { player } from './player.svelte';
@@ -35,6 +36,7 @@ function wheel(source: string, target: object) {
 beforeEach(() => {
   pan.mockClear();
   onboarding.active = false;
+  chrome.startScreen = false;
   player.filePath = '/films/a.mkv';
   player.filename = 'a.mkv';
   player.videoW = 1920;
@@ -54,5 +56,11 @@ it('takes no momentum of a swipe that began over a menu, after one on the video'
   wheel('began', menu);
   pan.mockClear();
   wheel('momentum', video);
+  expect(pan).not.toHaveBeenCalled();
+});
+
+it('takes nothing on the start screen, wherever the pointer is', () => {
+  chrome.startScreen = true;
+  wheel('began', video);
   expect(pan).not.toHaveBeenCalled();
 });
