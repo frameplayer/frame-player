@@ -972,8 +972,10 @@ describe('AnimeJaNai', () => {
     const real = net.remove;
     let end = () => {};
     net.remove = () => new Promise((r) => (end = () => r(real())));
+    calls.length = 0;
     const gone = deleteNeural();
     await settle();
+    expect(vf()).toContain('remove @fpmotion');
     calls.length = 0;
     // Anything that has the filters looked at again.
     net.say(null);
