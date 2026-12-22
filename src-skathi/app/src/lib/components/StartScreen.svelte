@@ -38,6 +38,7 @@
   import { whatsNewBadge } from '$lib/whats-new.svelte';
   import { openPost, startEntry } from '$lib/announce.svelte';
   import { localise } from '$lib/announce/feed';
+  import { chrome } from '$lib/chrome.svelte';
   import { IS_MAC } from '$lib/platform';
   import { answers, groupRecents, groupTitle, homeOrder, pinnedFirst, searchGroups, searchWords, seenCards, torrentFrame, type RecentGroup } from '$lib/recents';
   import { canReveal, revealSource } from '$lib/reveal';
@@ -455,6 +456,10 @@
     openMenu(row.folder, at, keyboard, list, t('start.torrent_delete_what'));
   }
 
+  /// What the undo plate leaves free at each side of the title bar: the bar's own clusters, and on
+  /// macOS the window's buttons, which are not of the page.
+  const undoSide = $derived(Math.max(chrome.barSide, IS_MAC ? 97 : 0));
+
   /// The announcement feed's badge (announce.svelte.ts), when "What's new" has nothing to say: that
   /// one is this copy's own and goes once its notes are opened.
   function feedBadge() {
@@ -809,14 +814,14 @@
 {/if}
 
 {#if covers.undo}
-  <div class="undo" role="status">
+  <div class="undo" style:--side="{undoSide}px" role="status">
     <span class="undo-text">{t('covers.removed', { name: covers.undo.name })}</span>
     <button class="btn-fill undo-btn" onclick={undoCover}>{t('start.undo')}</button>
   </div>
 {/if}
 
 {#if history.removedName !== null}
-  <div class="undo" role="status">
+  <div class="undo" style:--side="{undoSide}px" role="status">
     <span class="undo-text">{t('start.removed', { name: history.removedName })}</span>
     <button class="btn-fill undo-btn" onclick={undoForget}>{t('start.undo')}</button>
   </div>
@@ -1134,18 +1139,20 @@
     text-wrap: balance;
   }
 
-  /* Over the content, under the dialogs. */
+  /* In the title bar's empty middle, under the dialogs. The lists begin below the bar (48px) in every
+     layout, so nothing of them is ever under the plate: at the bottom it stood on the very cards the
+     next removal was about. */
   .undo {
     position: fixed;
     left: 50%;
-    bottom: 20px;
+    top: 6px;
     z-index: 30;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
     gap: 14px;
-    max-width: calc(var(--win-w) - 40px);
-    padding: 8px 8px 8px 16px;
+    max-width: calc(var(--win-w) - 2 * var(--side));
+    padding: 3px 3px 3px 14px;
     border: 1px solid var(--plate-line);
     border-radius: var(--r2);
     background: var(--plate);
@@ -1163,9 +1170,11 @@
   }
 
   .undo-btn {
+    /* On macOS the bar under it drags the window, by its place and not by what stands on it. */
+    app-region: no-drag;
     flex: none;
-    min-height: 30px;
-    padding: 4px 12px;
+    min-height: 28px;
+    padding: 3px 12px;
     font-size: 13px;
   }
 </style>

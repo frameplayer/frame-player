@@ -20,7 +20,7 @@
 import { coverDetails, coverNfo, coverSearch, type CoverDetails, type CoverItem } from '$host/catalog';
 import { torrentFolder } from '$host/torrents';
 import { askMetadata, coversOn, ensureCatalogConfig } from '../catalog.svelte';
-import { history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, torrentRootExcluded, whitelistOn } from '../history.svelte';
+import { forgetUndo, history, isPrivatePath, onCardsForgotten, onEntered, onStoresDropped, torrentRootExcluded, whitelistOn } from '../history.svelte';
 import { locale } from '../i18n.svelte';
 import { onExactSubtitle } from '../subs.svelte';
 import { isAudioPath, isNetworkSource } from '../player/files';
@@ -818,6 +818,8 @@ let undoTimer: ReturnType<typeof setTimeout> | undefined;
 const UNDO_MS = 8000;
 
 function offerUndo(name: string, scope: string, entry: CoverEntry, written: number) {
+  // One offer at a time, the last one's: both plates stand in the same place.
+  forgetUndo();
   clearTimeout(undoTimer);
   covers.undo = { name, scope, entry, written };
   undoTimer = setTimeout(() => (covers.undo = null), UNDO_MS);
@@ -902,6 +904,8 @@ export async function pickCover(item: Pick<RecentItem, 'id' | 'path' | 'dur'> | 
  * of its files, goes too when no card left is of that series. What the removal's undo puts back.
  */
 function cardsForgotten(items: readonly RecentItem[]): (() => void) | void {
+  // The removal's own offer takes the place of this one.
+  forgetCoverUndo();
   const gone = new Set(items.map((i) => i.id));
   const scopes = new Set(items.map((i) => subjectOfItem(i).scope).filter((scope) => scope.includes('\n')));
   for (const other of history.recent) if (!gone.has(other.id)) scopes.delete(subjectOfItem(other).scope);
@@ -910,7 +914,6 @@ function cardsForgotten(items: readonly RecentItem[]): (() => void) | void {
   const taken: [string, CoverEntry][] = [];
   for (const scope of scopes) {
     droppedAt.set(scope, now);
-    if (covers.undo?.scope === scope) forgetCoverUndo();
     const entry = readCovers()[scope];
     if (entry && writeCover(scope, () => null)) taken.push([scope, entry]);
   }

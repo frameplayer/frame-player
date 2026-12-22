@@ -591,7 +591,9 @@ export function onWheel(e: WheelEvent) {
   // A swipe that begins over a menu, or as the speed, never reaches `feed`, and its momentum must
   // not be taken for the rest of the one before it.
   if (scrollSource() === 'began') wheel.reset();
-  const onSurface = !!(e.target as HTMLElement | null)?.closest(WHEEL_SURFACES);
+  // The start screen is a surface wherever the pointer is: its plates, its toast and the title bar
+  // stand outside its `.overlay`, and there is no film for a gesture to be about.
+  const onSurface = chrome.startScreen || !!(e.target as HTMLElement | null)?.closest(WHEEL_SURFACES);
   // The speed, ahead of everything else: the chosen modifier may include Ctrl
   // (Ctrl+Shift), which below is the zoom.
   if (!onSurface && speedWheelAsked(e)) {
