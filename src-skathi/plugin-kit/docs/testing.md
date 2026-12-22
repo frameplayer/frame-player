@@ -53,7 +53,7 @@ test('a film is played from its card', async () => {
 | `withhold` | Permissions of `plugin.json` the viewer did not allow: the plugin meets the refusal it would in the player, and `app.allowed` answers `false`. |
 | `requestOrigin` | The viewer's answer when the plugin asks for an address; `false` unless said. |
 | `capabilities` | What `player.capabilities()` answers. |
-| `openExternal` | Called when the plugin opens a page in the browser. |
+| `openExternal` | Called when the plugin opens a page in the browser. The address is checked as the player checks it; the viewer's press and the limit of three a minute are not. |
 
 What it gives back keeps what the plugin did: `opened` (every film given to `player.open`), `toasts`, `external`
 (pages it opened), `asked` (addresses it asked for), `catalog`, `log`, `errors` (what the player would show as the
