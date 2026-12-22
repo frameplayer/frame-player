@@ -124,6 +124,13 @@
 .v2-send { min-width: min(100%, 340px); }
 /* Its label kept on one line in a 320 px screen's button. */
 @media (max-width: 360px) { .v2-send { padding-inline: 14px; gap: 8px; } }
+/* On a phone the buttons stack in a centred column at three quarters of the
+   width rather than the full rows narrow.css gives the version 1 page: a
+   label longer than that widens its own button, up to the whole width. */
+@media (max-width: 560px) {
+  .v2-page .cta { flex-direction: column; align-items: center; }
+  .v2-page .cta .btn { width: max-content; min-width: 75%; max-width: 100%; }
+}
 .v2-get { margin-top: 14px; text-wrap: balance; }
 .v2-get a, .v2-facts a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line3); }
 .v2-get a:hover, .v2-facts a:hover { text-decoration-color: currentColor; }
@@ -210,9 +217,13 @@
   /* A picture of repeating-conic-gradient(from 0deg, rgba(var(--sun-orange), 0) 0deg 7deg, rgba(var(--sun-orange), 0.7) 10deg,
      rgba(var(--sun-orange), 0) 13deg 21deg) under the mask radial-gradient(closest-side, transparent 22%, #000 30%,
      rgba(0, 0, 0, 0.4) 60%, transparent 92%) and blur(6px), 1530 px across. Its alpha is ten times what shows, for eight
-     bits to hold it; the opacity takes the ten back. */
+     bits to hold it; the opacity takes the ten back.
+     Never quite 0: an element at opacity 0 is not painted as far as Largest
+     Contentful Paint goes, and these beams, the largest thing in the opening,
+     were counted only once the sun lit them, seconds after the words were up.
+     0.002 is under one step of 255 on the black. */
   background: url("data:image/avif;base64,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") 0 0 / 100% 100%;
-  opacity: calc((var(--burst, 0) * 1.6 + var(--lit) * 0.12) * 0.1);
+  opacity: max(0.002, calc((var(--burst, 0) * 1.6 + var(--lit) * 0.12) * 0.1));
 }
 @media (prefers-reduced-motion: no-preference) {
   .v2-rays { animation: v2-spin 120s linear infinite; }
