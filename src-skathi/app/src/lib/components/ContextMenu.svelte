@@ -20,7 +20,7 @@
 
   import { flipAxis, pointAxis, shiftAxis } from '$lib/floating';
   import { t } from '$lib/i18n.svelte';
-  import { keepFocusInView, blockContextMenu, holdSlider } from '$lib/dom';
+  import { keepFocusInView, blockContextMenu, holdSlider, observedSize } from '$lib/dom';
   import { dismissAdjustConflict, type AdjustParam } from '$lib/picture-adjust.svelte';
   import { chrome } from '$lib/chrome.svelte';
   import { firstMenuOfSession, menuLog, menuLogOn } from '$lib/menu-log';
@@ -230,6 +230,21 @@
       maxH: window.innerHeight - 16,
     };
   }
+
+  /// A panel that grew while it is open (a note under the row chosen, the colour sliders unfolded)
+  /// slides up as far as it takes to stay in the window. It never slides back: the rows would move
+  /// from under the pointer.
+  $effect(() => {
+    const el = ctxSubEl;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      if (!ctxSubPos) return;
+      const top = shiftAxis(ctxSubPos.top, observedSize(entries[entries.length - 1]).height, window.innerHeight);
+      if (top < ctxSubPos.top) ctxSubPos.top = top;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
 </script>
 
 <!-- `stopPropagation`, so a click inside the menu does not reach the handler

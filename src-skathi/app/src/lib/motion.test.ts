@@ -45,6 +45,11 @@ describe('the line under the switch', () => {
     expect(motionStatus()).toMatch(/36.*120/);
     player.speed = 1;
   });
+
+  it('blames the driver’s HDR and not the video, when that is on', () => {
+    host.say({ state: 'format', fps: 24, rate: null, lines: null, ms: null, error: null });
+    expect(motionStatus(true)).not.toBe(motionStatus(false));
+  });
 });
 
 describe('smooth motion on a busy graphics card', () => {

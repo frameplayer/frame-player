@@ -202,7 +202,8 @@ export function motionTakeMixed(): boolean {
 }
 
 /// The line under the switch: what is shown, or why nothing is added.
-export function motionStatus(): string {
+/// `rtxHdr`: the driver is making the picture HDR, which leaves nothing the engine can read.
+export function motionStatus(rtxHdr = false): string {
   const e = motion.engine;
   if (!motion.on) return t('motion.about');
   if (e?.state === 'running' && e.rate) {
@@ -210,7 +211,7 @@ export function motionStatus(): string {
   }
   if (e?.state === 'slow') return t(player.speed > 1 ? 'motion.slow_speed' : 'motion.slow');
   if (e?.state === 'enough') return t('motion.enough');
-  if (e?.state === 'format') return t('motion.format');
+  if (e?.state === 'format') return t(rtxHdr ? 'motion.rtx_hdr' : 'motion.format');
   if (e?.state === 'failed') return t('motion.failed');
   return t('motion.starting');
 }

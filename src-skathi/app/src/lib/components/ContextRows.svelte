@@ -538,7 +538,7 @@
       <span class="up-words">{t('motion.title')}</span>
       <span class="switch" class:on={motion.on}><span class="switch-knob"></span></span>
     </button>
-    <div class="crop-note">{motionStatus()}</div>
+    <div class="crop-note">{motionStatus(upscale.hdr && !!upscale.applied.rtxHdr)}</div>
   {/if}
   <!-- Not an upscaler, and it runs with any of them or with none: a switch of
        its own, for every file, on a machine whose driver and display have it. -->
@@ -548,12 +548,13 @@
          on for every SDR file, and the line under it says so. -->
     <div class="menu-sep"></div>
     <button role={role}
-      class="menu-item"
-      class:active={upscale.hdr}
+      class="menu-item up-switch"
+      aria-pressed={roles ? undefined : upscale.hdr}
       data-tip={t('upscale.hdr_tip')}
       onclick={() => setRtxHdr(!upscale.hdr)}
     >
-      {t('upscale.hdr')}
+      <span class="up-words">{t('upscale.hdr')}</span>
+      <span class="switch" class:on={upscale.hdr}><span class="switch-knob"></span></span>
     </button>
     <div class="crop-note">{why ?? t('upscale.hdr_all')}</div>
   {/if}
