@@ -29,6 +29,8 @@ class Neural {
   progress = $state<number | null>(null);
   /// The last download failed, with why.
   error = $state<string | null>(null);
+  /// They are being deleted.
+  removing = $state(false);
   /// They could not be deleted, or not all of them.
   undeleted = $state(false);
   /// What the filter in use is doing; null with none in.
@@ -69,7 +71,7 @@ async function refresh() {
 }
 
 export async function installNeural() {
-  if (neural.progress !== null || neural.installed) return;
+  if (neural.progress !== null || neural.installed || neural.removing) return;
   neural.error = null;
   neural.undeleted = false;
   neural.progress = 0;
@@ -88,10 +90,16 @@ export function cancelNeural() {
 
 /// Deletes them. `released` takes the filter out of mpv first, since it reads the files, and says whether it is out.
 export async function removeNeural(released: () => Promise<boolean>) {
-  if (!neural.installed) return;
+  // What the last attempt left behind can be deleted without the networks being whole.
+  if (neural.removing || neural.progress !== null || !(neural.installed || neural.undeleted)) return;
+  neural.removing = true;
   neural.installed = false;
-  const failed = (await released()) ? await neuralRemove() : 'in use';
-  neural.undeleted = failed !== null;
-  if (failed !== null) console.warn('deleting the networks failed:', failed);
-  await refresh();
+  try {
+    const failed = (await released()) ? await neuralRemove() : 'in use';
+    neural.undeleted = failed !== null;
+    if (failed !== null) console.warn('deleting the networks failed:', failed);
+    await refresh();
+  } finally {
+    neural.removing = false;
+  }
 }

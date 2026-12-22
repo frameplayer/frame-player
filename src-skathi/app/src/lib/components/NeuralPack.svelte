@@ -19,11 +19,11 @@
   <div class="pack-note">{t('upscale.neural_loading', { percent: neural.progress })}</div>
   <div class="bar"><span style="width: {neural.progress}%"></span></div>
   <button {role} class="menu-item" onclick={cancelNeural}>{t('upscale.neural_cancel')}</button>
-{:else if neural.installed}
+{:else if neural.installed || neural.removing}
   {#if neural.undeleted}
     <div class="pack-note failed">{t('upscale.neural_undeleted')}</div>
   {/if}
-  <button {role} class="menu-item" onclick={() => void deleteNeural()}>{t('upscale.neural_delete', { mb })}</button>
+  <button {role} class="menu-item" disabled={neural.removing} onclick={() => void deleteNeural()}>{t('upscale.neural_delete', { mb })}</button>
 {:else}
   <div class="pack-note">{t('upscale.neural_about', { author: NEURAL_AUTHOR, licence: NEURAL_LICENCE })}</div>
   {#if neural.library}
@@ -31,6 +31,7 @@
   {/if}
   {#if neural.undeleted}
     <div class="pack-note failed">{t('upscale.neural_undeleted')}</div>
+    <button {role} class="menu-item" onclick={() => void deleteNeural()}>{t('upscale.neural_delete', { mb })}</button>
   {:else if neural.error}
     <div class="pack-note failed">{t('upscale.neural_error')}</div>
   {/if}

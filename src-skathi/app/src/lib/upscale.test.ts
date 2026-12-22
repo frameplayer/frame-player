@@ -12,6 +12,7 @@ vi.mock('$host/mpv', async (orig) => ({
   ...(await orig<typeof import('$host/mpv')>()),
   command: vi.fn(async (name: string, args: string[]) => {
     calls.push([name, ...args]);
+    if (net.refused && name === 'vf' && args[0] === 'pre') throw new Error('refused');
   }),
   getProperty: vi.fn(async (name: string) => (name === 'target-colorspace-hint' ? machine.hint : null)),
   setProperty: vi.fn(async () => undefined),
@@ -33,6 +34,12 @@ vi.mock('$host/system', async (orig) => ({
 const net = {
   info: { supported: false, installed: false, bytes: 3_925_191, library: false },
   told: [] as unknown[],
+  /// mpv does not take the filter.
+  refused: false,
+  remove: async (): Promise<string | null> => {
+    net.info = { ...net.info, installed: false };
+    return null;
+  },
   say: (_: unknown) => {},
   install: async () => {
     net.info = { ...net.info, installed: true };
@@ -42,10 +49,7 @@ vi.mock('$host/neural', () => ({
   neuralInfo: async () => net.info,
   neuralInstall: () => net.install(),
   neuralCancel: () => {},
-  neuralRemove: async () => {
-    net.info = { ...net.info, installed: false };
-    return null;
-  },
+  neuralRemove: () => net.remove(),
   neuralSpeed: (v: number) => net.told.push(['speed', v]),
   neuralWanted: (v: boolean) => net.told.push(['wanted', v]),
   onNeuralProgress: () => () => {},
@@ -174,6 +178,7 @@ beforeEach(async () => {
   upscale.hdr = false;
   upscale.chosenModel = 'fast';
   net.info = { ...net.info, supported: false, installed: false };
+  net.refused = false;
   neural.engine = null;
   initUpscale('/res/shaders');
   await settle();
@@ -944,6 +949,52 @@ describe('AnimeJaNai', () => {
     expect(vf()).toEqual(['remove @fpneural']);
     expect(shaders()).toEqual(['Anime4K_Upscale_CNN_x2_M.glsl']);
     expect(neural.installed).toBe(false);
+  });
+
+  it('gives way to the light model when mpv does not take the filter, and is asked again for the next file', async () => {
+    await here(true);
+    net.refused = true;
+    setUpscale('anime');
+    setAnimeModel('neural');
+    await settle();
+    expect(shaders()).toEqual(['Anime4K_Upscale_CNN_x2_M.glsl']);
+    expect(upscaleNote()).toBe(t('upscale.neural_failed'));
+    calls.length = 0;
+    upscaleSourceChanged();
+    await settle();
+    expect(vf()).toEqual([]);
+    net.refused = false;
+    await open(A);
+    expect(vf()).toEqual(['pre @fpneural:fphost']);
+    expect(shaders()).toEqual([]);
+    expect(upscaleStatus(false)).toBe(t('upscale.neural_starting'));
+  });
+
+  it('is given up for good by choosing the model that stands in for it', async () => {
+    await here(false);
+    neural.supported = false;
+    upscale.chosenModel = 'neural';
+    setAnimeModel('fast');
+    expect(upscale.chosenModel).toBe('fast');
+  });
+
+  it('is not downloaded while it is being deleted, and what is left can be deleted again', async () => {
+    await here(true);
+    const real = net.remove;
+    let end = (_: string | null) => {};
+    net.remove = () => new Promise((r) => (end = r));
+    const first = deleteNeural();
+    await settle();
+    expect(neural.removing).toBe(true);
+    await installNeural();
+    expect([neural.progress, neural.error]).toEqual([null, null]);
+    net.info = { ...net.info, installed: false };
+    end('access denied');
+    await first;
+    expect([neural.removing, neural.undeleted, neural.installed]).toEqual([false, true, false]);
+    net.remove = real;
+    await deleteNeural();
+    expect(neural.undeleted).toBe(false);
   });
 
   it('says a failed download and lets it be tried again', async () => {

@@ -139,6 +139,8 @@ impl Drop for Buffer {
 impl Buffer {
     /// The picture in memory, its 10 bits at the bottom of 16 and the colours apart, for `neural-lab`.
     pub fn yuv420p10(&self, w: usize, h: usize) -> Vec<u8> {
+        let (has_w, has_h) = (self.texture.w, self.texture.h);
+        assert!(w <= has_w && h <= has_h, "{w}x{h} of a picture of {has_w}x{has_h}");
         self.read(w, h).unwrap_or_default().iter().flat_map(|v| v.to_le_bytes()).collect()
     }
 
@@ -218,8 +220,9 @@ impl Card {
     fn new(device: &ID3D11Device, config: &Config) -> Result<Card, String> {
         unsafe {
             let adapter: IDXGIAdapter = device.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).map_err(said)?;
-            let library = pack::DIRECTML.path(&config.models);
-            let gpu = Gpu::new(&adapter, Some(&library))?;
+            // Only where it is part of the pack, and so was checked with it: any other file of that name is not loaded.
+            let library = (support() == Support::Library).then(|| pack::DIRECTML.path(&config.models));
+            let gpu = Gpu::new(&adapter, library.as_deref())?;
             let handle = gpu.shared_fence()?;
             let mut f = None;
             let opened = device.cast::<ID3D11Device5>().and_then(|d| d.OpenSharedFence(handle, &mut f));

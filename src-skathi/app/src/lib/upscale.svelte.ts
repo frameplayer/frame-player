@@ -310,6 +310,8 @@ let sentFilter: string | null | undefined;
 /// Whether AnimeJaNai's filter is in mpv's list. Undefined when unknown: a new
 /// mpv is given the options the one before it had, `vf` among them.
 let sentNeural: boolean | undefined;
+/// mpv would not take it: not asked again before the next file or choice.
+let neuralRefused = false;
 /// What the engine was last told of the picture's size on screen and of the speed.
 let toldWanted = true;
 let toldSpeed = 1;
@@ -322,6 +324,7 @@ export function initUpscale(dir: string) {
   sent = undefined;
   sentFilter = undefined;
   sentNeural = undefined;
+  neuralRefused = false;
   neural.engine = null;
   upscale.userShaders = userConfOptionNames().some((n) => n.startsWith('glsl-shader'));
   void initNeural(neuralChanged);
@@ -454,6 +457,13 @@ function neuralChanged() {
   }).catch(() => {});
 }
 
+/// Another file or choice: mpv is asked again.
+function forgetRefusal() {
+  if (!neuralRefused) return;
+  neuralRefused = false;
+  neural.engine = null;
+}
+
 /// Tell the engine how large the picture is drawn and how fast it is played.
 function tellNeural() {
   if (!sentNeural) return;
@@ -576,13 +586,15 @@ async function applyFilter() {
  */
 async function applyNeural() {
   const fits = neuralFits(player.decoded, player.sourceTransfer);
-  if (fits === null && sentNeural !== false && upscale.neuralChosen && neural.installed) return;
-  const on = upscale.neuralChosen && neural.installed && fits === 'ok' && !demo.on;
+  if (!neuralRefused && fits === null && sentNeural !== false && upscale.neuralChosen && neural.installed) return;
+  const on = upscale.neuralChosen && neural.installed && fits === 'ok' && !demo.on && !neuralRefused;
   if (on === sentNeural || (sentNeural === undefined && !neural.supported)) return;
   const before = sentNeural;
   sentNeural = on;
   try {
     if (on) {
+      // What an attempt before this one ended with.
+      neural.engine = null;
       toldWanted = neuralWanted(true, upscale.ratio);
       tellWanted(toldWanted);
       neuralSpeed((toldSpeed = player.speed));
@@ -591,8 +603,14 @@ async function applyNeural() {
   } catch (e) {
     sentNeural = before;
     console.warn('upscaler: mpv refused the network filter:', e);
+    if (on) {
+      neuralRefused = true;
+      neural.engine = { state: 'failed', model: null, engines: 1, ms: null, error: null };
+      // The light shader stands in.
+      return applyShader();
+    }
   }
-  if (!sentNeural) neural.engine = null;
+  if (!sentNeural && !neuralRefused) neural.engine = null;
 }
 
 /// One change at a time. A send is several awaited commands, and a second
@@ -664,6 +682,7 @@ export function restoreUpscale() {
   upscale.plugin = s.plugin;
   upscale.chosen = r.mode;
   upscale.scope = r.scope;
+  forgetRefusal();
   void refreshUpscaleDisplay();
   void apply();
 }
@@ -675,6 +694,7 @@ export function setUpscale(mode: UpscaleMode) {
   if (upscale.userShaders && !isSystemMode(mode) && mode !== 'off') return;
   if (!upscale.offered.includes(mode)) return;
   upscale.chosen = mode;
+  forgetRefusal();
   void apply();
   void refreshUpscaleApplied();
   save(path);
@@ -682,9 +702,11 @@ export function setUpscale(mode: UpscaleMode) {
 
 /// Which network `anime` runs, for every file.
 export function setAnimeModel(model: AnimeModel) {
-  if (model === upscale.model || !upscale.models.includes(model)) return;
+  // Against the choice, not what stands in for it on a machine that cannot run it.
+  if (model === upscale.chosenModel || !upscale.models.includes(model)) return;
   upscale.chosenModel = model;
   store(MODEL_KEY, model);
+  forgetRefusal();
   if (player.hasFile) void apply();
 }
 

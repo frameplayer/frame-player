@@ -41,12 +41,13 @@ const ORIGIN: &str = "FP_GUEST_ORIGIN";
 /// The file in a guest's folder that names its process; a folder without one is still being made.
 const PID_FILE: &str = "guest.pid";
 /// What is copied from the first player's data folder: the page's storage, mpv's settings, the
-/// small files the host keeps beside them, the imported subtitle fonts and yt-dlp. Copied and not
-/// linked, though the last two may be large: a guest can remove a font or update yt-dlp, and that
+/// small files the host keeps beside them, the imported subtitle fonts, yt-dlp and the networks for
+/// animation (what is compiled from those is made again). Copied and not linked, though the last
+/// three may be large: a guest can remove a font or the networks or update yt-dlp, and that
 /// must end with it too (on APFS a copy is a clone, which takes no room until it is written; on NTFS
-/// it is a copy, yt-dlp's few megabytes). `default-handlers.json` is macOS' alone (`default_app.rs`).
-const COPIED: [&str; 7] =
-    ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "opensubtitles.key", "subtitle-fonts", "bin"];
+/// it is a copy, a few megabytes each). `default-handlers.json` is macOS' alone (`default_app.rs`).
+const COPIED: [&str; 8] =
+    ["localStorage.json", "config", "default-handlers.json", "preview-verdicts.json", "opensubtitles.key", "subtitle-fonts", "bin", "upscalers/animejanai"];
 
 /// This process's own data folder when it is a guest.
 pub fn dir() -> Option<PathBuf> {
@@ -492,6 +493,9 @@ mod tests {
         std::fs::write(origin.join("localStorage.json"), "{\"a\":\"1\"}").unwrap();
         std::fs::write(origin.join("config").join("mpv.conf"), "vo=gpu-next\n").unwrap();
         std::fs::write(origin.join("subtitle-fonts").join("a.ttf"), "font").unwrap();
+        let networks = Path::new("upscalers").join("animejanai");
+        std::fs::create_dir_all(origin.join(&networks)).unwrap();
+        std::fs::write(origin.join(&networks).join("a.onnx"), "network").unwrap();
         std::fs::write(origin.join("frameplayer.log"), "not copied").unwrap();
         let dir = root.join("one");
         std::fs::create_dir_all(dir.join("cache")).unwrap();
@@ -499,6 +503,9 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("localStorage.json")).unwrap(), "{\"a\":\"1\"}");
         assert_eq!(std::fs::read_to_string(dir.join("config").join("mpv.conf")).unwrap(), "vo=gpu-next\n");
         assert!(!dir.join("subtitle-fonts").is_symlink());
+        // Nor are the networks deleted there the first player's.
+        std::fs::remove_file(dir.join(&networks).join("a.onnx")).unwrap();
+        assert!(origin.join(&networks).join("a.onnx").is_file());
         // A font removed in the guest is still the first player's.
         std::fs::remove_file(dir.join("subtitle-fonts").join("a.ttf")).unwrap();
         assert!(dir.join("cache").join("shaders").is_symlink());

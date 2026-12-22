@@ -361,6 +361,9 @@ fn next<B: Backend>(shared: &Shared<B>, engine: usize) -> Next<B::Frame> {
         };
         if let (Some(m), Some((w, h))) = (mine, inner.size) {
             if inner.loaded[engine] != Some(m) {
+                // Its worker lets go of what it had: a speed put back meanwhile must not find that ready, and
+                // take frames that would wait for a load.
+                inner.loaded[engine] = None;
                 return Next::Load(m, w, h);
             }
         }
@@ -608,6 +611,18 @@ mod tests {
         e.set_speed(8.0);
         assert_eq!(e.status().state, State::Slow);
         e.set_speed(1.0);
+        until("back", || e.status().model == Some(Model::Balanced) && e.status().state == State::Running);
+    }
+
+    #[test]
+    fn a_speed_put_back_while_another_network_loads_takes_no_frames() {
+        let e = engine(1, |m, _| Some(if m == Model::Balanced { 20 } else { 12 }));
+        assert_eq!(settled(&e).model, Some(Model::Balanced));
+        e.set_speed(2.0);
+        until("the other one's load", || e.shared.lock().loaded[0] != Some(Model::Balanced));
+        e.set_speed(1.0);
+        assert_eq!(e.status().state, State::Preparing);
+        assert!(!e.submit(60, HD, 25.0, || Some(60)));
         until("back", || e.status().model == Some(Model::Balanced) && e.status().state == State::Running);
     }
 

@@ -450,7 +450,7 @@ fn lower(nodes: Vec<Node>, constants: HashMap<String, Tensor>, input: &str, outp
                     return Err("Concat: along another side".into());
                 }
                 let xs = (0..node.inputs.len()).map(|i| w.value(node, i)).collect::<Result<Vec<_>, _>>()?;
-                channels = xs.iter().map(|&v| width[v]).sum();
+                channels = xs.iter().try_fold(0usize, |sum, &v| sum.checked_add(width[v])).ok_or("Concat: too many channels")?;
                 Op::Concat { xs }
             }
             "DepthToSpace" => {

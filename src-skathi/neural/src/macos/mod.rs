@@ -30,6 +30,8 @@ extern "C" {
     fn fpn_download(buffer: *mut c_void, w: c_int, h: c_int, to: *mut u8);
     fn fpn_retain(buffer: *mut c_void);
     fn fpn_release(buffer: *mut c_void);
+    fn CVPixelBufferGetWidth(buffer: *mut c_void) -> usize;
+    fn CVPixelBufferGetHeight(buffer: *mut c_void) -> usize;
 }
 
 /// A `CVPixelBufferRef` of our own.
@@ -39,6 +41,8 @@ unsafe impl Send for Buffer {}
 impl Buffer {
     /// The picture in memory, its 10 bits at the bottom of 16 and the colours apart, for `neural-lab`.
     pub fn yuv420p10(&self, w: usize, h: usize) -> Vec<u8> {
+        let (has_w, has_h) = unsafe { (CVPixelBufferGetWidth(self.0), CVPixelBufferGetHeight(self.0)) };
+        assert!(w <= has_w && h <= has_h, "{w}x{h} of a picture of {has_w}x{has_h}");
         let mut out = vec![0u8; w * h * 3];
         unsafe { fpn_download(self.0, w as c_int, h as c_int, out.as_mut_ptr()) };
         out
