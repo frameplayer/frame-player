@@ -540,6 +540,124 @@ pub(super) fn tracks_command(
     cmd
 }
 
+// ---- A DLNA renderer's copy: the film whole, the sound it cannot decode re-encoded --------------
+//
+// A renderer is the television's own player, and it takes a container it lists without looking at
+// the sound inside: a film with DTS or TrueHD on a set that has no decoder for them plays its
+// picture in silence, and says nothing a sender could read. So the page asks for this copy when a
+// track's codec is one a television commonly lacks and the renderer does not list it: everything
+// copied (the picture, every other sound track, the subtitles, the fonts they need), those tracks
+// alone re-encoded to AC-3, in Matroska so nothing the original carried has to be left out. The
+// television reads the copy's own index and seeks in it as it would in the original.
+
+/// AC-3 is the sound every television with a Dolby decoder plays, E-AC-3 not on every older one;
+/// 640k is its ceiling, and its ceiling of channels is 5.1.
+const DLNA_SOUND_CODEC: &str = "ac3";
+const DLNA_SOUND_BITRATE: &str = "640k";
+
+/// What the copy holds and changes. `maps` are the input streams it keeps, by their index in the
+/// file and in its order; `encode` and `text_subs` count places among the *kept* streams of a kind
+/// (the output's `a:k` and `s:k`), which is what ffmpeg's per-stream options address.
+#[derive(Debug, Default, PartialEq, Hash)]
+pub(super) struct DlnaSoundPlan {
+    pub maps: Vec<usize>,
+    /// Kept audio tracks to re-encode, with their channel counts.
+    pub encode: Vec<(usize, u32)>,
+    /// Kept subtitles Matroska cannot take as they are but can as text: MP4's `mov_text`.
+    pub text_subs: Vec<usize>,
+}
+
+/// The plan for `path`: its audio streams whose codec (FFmpeg's name, which is mpv's) is in `codecs`
+/// are re-encoded. Everything is kept but two kinds of stream that would fail the whole copy, which
+/// the original would not have shown either: a sound ffmpeg cannot use (no rate or no channels — a
+/// TrueHD M2TS may announce an empty AC-3 companion, which Matroska refuses) and a subtitle Matroska
+/// cannot hold (a DVB teletext, an MP4's CEA-608; MP4's own `mov_text` is converted instead). Data
+/// streams are not mapped, and neither is a cover (an attached picture). The film's pictures and its
+/// attachments always go: a font answers "no" to Matroska's codec query and is written all the same,
+/// and a picture whose parameters are not read yet still copies. Empty `encode` means the copy would change nothing worth making it for.
+pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Result<DlnaSoundPlan, String> {
+    use ffmpeg_the_third as ffmpeg;
+    use ffmpeg::media::Type;
+    let ictx = ffmpeg::format::input(path).map_err(|_| "unreadable".to_string())?;
+    // SAFETY: a static table entry of the linked libavformat, or null when it has no such muxer.
+    let mkv = unsafe { ffmpeg::ffi::av_guess_format(c"matroska".as_ptr(), std::ptr::null(), std::ptr::null()) };
+    let mut plan = DlnaSoundPlan::default();
+    let (mut audio, mut subs) = (0usize, 0usize);
+    for s in ictx.streams() {
+        let par = s.parameters();
+        let medium = par.medium();
+        let name = par.id().name();
+        // SAFETY: the stream's codec parameters, alive while `s` borrows the context.
+        let (rate, channels, codec_id) = unsafe {
+            let p = par.as_ptr();
+            if p.is_null() { (0, 0, ffmpeg::ffi::AVCodecID::NONE) } else { ((*p).sample_rate, (*p).ch_layout.nb_channels, (*p).codec_id) }
+        };
+        match medium {
+            // A cover is an attached picture: mapped as a stream it becomes a video track, and after a
+            // font it fails the muxer outright ("a packet for an attachment stream"). A television
+            // shows no cover, so it stays out.
+            Type::Video if s.disposition().contains(ffmpeg::format::stream::Disposition::ATTACHED_PIC) => {}
+            Type::Video | Type::Attachment => plan.maps.push(s.index()),
+            Type::Audio => {
+                if codec_id == ffmpeg::ffi::AVCodecID::NONE || rate <= 0 || channels <= 0 {
+                    continue;
+                }
+                plan.maps.push(s.index());
+                if codecs.iter().any(|c| c == name) {
+                    plan.encode.push((audio, channels as u32));
+                }
+                audio += 1;
+            }
+            Type::Subtitle => {
+                let to_text = name == "mov_text";
+                // SAFETY: the muxer found above, and a codec id read from the file; the query only reads.
+                let fits = mkv.is_null() || unsafe { ffmpeg::ffi::avformat_query_codec(mkv, codec_id, 0) } != 0;
+                if codec_id == ffmpeg::ffi::AVCodecID::NONE || !(fits || to_text) {
+                    continue;
+                }
+                plan.maps.push(s.index());
+                if to_text {
+                    plan.text_subs.push(subs);
+                }
+                subs += 1;
+            }
+            _ => {}
+        }
+    }
+    Ok(plan)
+}
+
+/// Pure, so the argument list is pinned by a test. One `-map` per kept stream, in the file's order,
+/// so a kind's `k`-th kept stream is the output's `a:k`/`s:k`; `+genpts` because an AVI's packets
+/// may come without the times Matroska needs.
+pub(super) fn dlna_sound_args(src: &str, tmp: &str, plan: &DlnaSoundPlan) -> Vec<String> {
+    let mut a: Vec<String> = ["-y", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", "-fflags", "+genpts", "-i"]
+        .map(String::from)
+        .to_vec();
+    a.push(src.to_string());
+    for i in &plan.maps {
+        a.extend(["-map".into(), format!("0:{i}")]);
+    }
+    a.extend(["-c".into(), "copy".into()]);
+    for &(k, channels) in &plan.encode {
+        a.extend([format!("-c:a:{k}"), DLNA_SOUND_CODEC.into(), format!("-b:a:{k}"), DLNA_SOUND_BITRATE.into()]);
+        // AC-3 tops out at 5.1; a stereo source must not be upmixed.
+        if channels > 6 {
+            a.extend([format!("-ac:a:{k}"), "6".into()]);
+        }
+    }
+    for &k in &plan.text_subs {
+        // `text`, not `srt`: the encoder version 2's Windows build carries (`build-windows-libs.ps1`),
+        // which Matroska writes as the same S_TEXT/UTF8.
+        a.extend([format!("-c:s:{k}"), "text".into()]);
+    }
+    // A film's video copied beside a sound being encoded can run ahead of it by more than the muxer's
+    // default queue, which then stops the copy with "too many packets buffered".
+    a.extend(["-max_muxing_queue_size", "4096", "-f", "matroska"].map(String::from));
+    a.push(tmp.to_string());
+    a
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run_prepare(
     service: &Arc<CastService>,
@@ -601,7 +719,7 @@ pub(super) fn audio_map(audio_index: i64) -> String {
 /// starts while another runs ends the other (its child is killed, and it answers "canceled"), and a
 /// job that ends takes back the child with its own number only.
 ///
-/// `generation` is the cancel generation the job was asked for in (`prepare_generation`): a
+/// `generation` is the cancel generation the job was asked for in (`claim_prepare`): a
 /// cancel since then ends it wherever it is — before its ffmpeg starts, once it is parked, and
 /// after it has finished, before the caller puts its output in place.
 pub(crate) fn run_ffmpeg_job(
@@ -741,6 +859,18 @@ pub(crate) fn run_ffmpeg_job(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The kept streams mapped one by one, the named audio tracks to AC-3 at their places among the
+    /// kept ones, 7.1 folded to 5.1 and stereo left as it is, MP4's text subtitles as plain text.
+    #[test]
+    fn a_dlna_sound_copy_changes_only_what_the_plan_names() {
+        let plan = DlnaSoundPlan { maps: vec![0, 1, 2, 4, 5], encode: vec![(1, 8), (2, 2)], text_subs: vec![0] };
+        let s = dlna_sound_args("in.mkv", "out.part", &plan).join(" ");
+        assert!(s.contains("-fflags +genpts -i in.mkv -map 0:0 -map 0:1 -map 0:2 -map 0:4 -map 0:5 -c copy"), "{s}");
+        assert!(s.contains("-c:a:1 ac3 -b:a:1 640k -ac:a:1 6 -c:a:2 ac3 -b:a:2 640k -c:s:0 text"), "{s}");
+        assert!(!s.contains("-ac:a:2") && !s.contains("-c:a:0") && !s.contains("0:3"), "{s}");
+        assert!(s.ends_with("-max_muxing_queue_size 4096 -f matroska out.part"), "{s}");
+    }
 
     /// A run's partial file is spared while it is being written, and pruned once it is a leftover.
     #[test]

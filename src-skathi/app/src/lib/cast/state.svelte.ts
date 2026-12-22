@@ -43,6 +43,14 @@ export interface DlnaDevice {
 /// (docs/airplay.md).
 export type Transport = 'cast' | 'dlna' | 'airplay';
 
+/// One load of one file in mpv, as a start fixed it before its first wait: the path, the frame
+/// stepper's load token, and the count of `file-loaded` (the same path opened again moves it).
+export interface Admitted {
+  path: string | null;
+  load: number;
+  loads: number;
+}
+
 /**
  * One television, however many ways there are to reach it.
  *
@@ -308,6 +316,14 @@ class Session {
   /// Whether local playback was running when the cast started — what the
   /// handback resumes to.
   resumeUnpaused = false;
+  /// Where a start stands before the television has its file, which decides what an end hands back:
+  /// `local` while a fresh start prepares and mpv plays on (nothing to hand back, nothing touched);
+  /// `queued` once mpv is paused for a file the television does not have yet (the queue's next one,
+  /// or a fresh start's after its pause), which resumes at its own place, never at the position the
+  /// television reports for the file before; null once the television has it.
+  handover: 'local' | 'queued' | null = null;
+  /// The load `handover` is about: an end resumes a `queued` file only while mpv is still on it.
+  handoverOf: Admitted | null = null;
   /// The device this session belongs to. **The session is to the device, not to
   /// one file** — the queue moves under it, so advancing an episode is a re-LOAD
   /// rather than a disconnect and a fresh connect.
@@ -341,6 +357,9 @@ class Session {
   /// The external subtitle a DLNA renderer was handed with the file, if any —
   /// what a pick in the track menu is compared with before the file is sent again.
   dlnaSubPath: string | null = null;
+  /// What a DLNA renderer was handed for the film: the original, or its copy with the sound re-encoded
+  /// (`prepareDlnaSound`) — what a reload inside the session (another subtitle) sends again.
+  dlnaPath: string | null = null;
   /// The conversion this session plays (`castConverted`), or null for a file as it is or prepared.
   conversion: ConvertInfo | null = null;
   /// That conversion began from a remembered "don't ask again" rather than a yes in the dialog: the

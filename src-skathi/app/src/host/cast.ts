@@ -328,6 +328,22 @@ export function dlnaLoadConverted(arg: { title: string | null; hidden: boolean }
   return job('cast.dlnaLoadConverted', (m, n) => m.dlnaLoadConverted(n, text(arg.title), !!arg.hidden));
 }
 
+/**
+ * A DLNA renderer's copy of the film with the sound tracks in `codecs` (FFmpeg's names) re-encoded
+ * to AC-3 and everything else copied, in Matroska; null when the file has no such track. Fails with
+ * `no_space` when the disk cannot hold a copy the size of the film.
+ */
+export function castDlnaSoundCopy(arg: { path: string; codecs: string[]; duration: number; capBytes: number }): Promise<string | null> {
+  return job('cast.dlnaSoundCopy', (m, n) =>
+    m.castDlnaSoundCopy(n, {
+      path: String(arg.path),
+      codecs: arg.codecs.map(String),
+      duration: number(arg.duration),
+      cap_bytes: number(arg.capBytes),
+    }),
+  );
+}
+
 /** What the host can learn about a device without playing anything on it. */
 export function castDiagnose(arg: { ip: string; castPort: number | null; dlnaLocation: string | null }): Promise<CheckLine[]> {
   return job('cast.diagnose', (m, n) => m.castDiagnose(n, String(arg.ip), typeof arg.castPort === 'number' ? arg.castPort : null, text(arg.dlnaLocation)), []);

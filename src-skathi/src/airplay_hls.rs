@@ -297,7 +297,7 @@ pub fn is_session_dir(path: &Path) -> bool {
 
 /// Cut the rendition. Returns the session directory, to be served whole.
 pub async fn prepare(service: &Arc<CastService>, path: String, plan: HlsPlan, duration: f64) -> Result<String, String> {
-    let generation = crate::cast::prepare_generation(service);
+    let generation = crate::cast::claim_prepare(service);
     let src = PathBuf::from(&path);
     let size = src.metadata().map_err(|e| e.to_string())?.len();
     let root = sessions_root(service);

@@ -1082,6 +1082,70 @@ async fn a_cancel_before_ffmpeg_starts_ends_the_job() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A track pick claims the prepare before it reads the disk, so one still reading when a newer
+/// prepare claims starts nothing after it; a probe only looks and claims nothing. Two picks one
+/// after the other: the newer holds the generation, the older's ffmpeg would not start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_track_pick_claims_the_prepare_before_it_reads_the_disk() {
+    let dir = scratch("tracks-claim");
+    let service = CastService::with_cache(dir.join("cache"));
+    let pick = |probe: bool| TracksArgs {
+        path: dir.join("missing.mkv").to_string_lossy().into_owned(),
+        audio: Vec::new(),
+        subs: Vec::new(),
+        hevc_tag: false,
+        duration: 1.0,
+        cap_bytes: 1e9,
+        probe,
+    };
+    let before = prepare_generation(&service);
+    assert!(prepare_tracks(&service, pick(true)).await.is_err());
+    assert_eq!(prepare_generation(&service), before, "a probe claimed the prepare");
+    // The file cannot be read, and the claim is made all the same: it comes first.
+    assert!(prepare_tracks(&service, pick(false)).await.is_err());
+    let older = prepare_generation(&service);
+    assert_eq!(older, before + 1);
+    assert!(prepare_tracks(&service, pick(false)).await.is_err());
+    assert_eq!(prepare_generation(&service), older + 1, "the newer pick holds the prepare");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A newer pick that parks no ffmpeg of its own (its copy is cached) still ends the encoder an
+/// older one runs: the claim kills it. A probe, which claims nothing, leaves it running.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claim_ends_the_encoder_already_running() {
+    let dir = scratch("claim-ends");
+    let Some(src) = clip(&dir, 600) else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    service.on_progress(move |f| {
+        let _ = tx.send(f);
+    });
+    let running = {
+        let (service, src) = (service.clone(), src.clone());
+        tokio::spawn(async move { prepare(&service, args(&src, true, 600.0)).await })
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(30), rx.recv()).await.expect("progress");
+    let probe = TracksArgs {
+        path: src.to_string_lossy().into_owned(),
+        audio: Vec::new(),
+        subs: Vec::new(),
+        hevc_tag: false,
+        duration: 600.0,
+        cap_bytes: 1e12,
+        probe: true,
+    };
+    assert_eq!(prepare_tracks(&service, probe).await.unwrap(), None);
+    assert!(!running.is_finished(), "a probe ended the encoder");
+    claim_prepare(&service);
+    let ended = tokio::time::timeout(Duration::from_secs(10), running).await.expect("the claim ended the encoder");
+    assert_eq!(ended.unwrap().unwrap_err(), "canceled");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The same copy asked for twice: the later run displaces the earlier one and puts the copy in
 /// place, its partial file untouched by the earlier one's cleanup.
 #[tokio::test(flavor = "multi_thread")]
@@ -1604,4 +1668,146 @@ async fn fake_televisions() {
         let _ = std::fs::write(dir.join("cast.json"), serde_json::to_string_pretty(&*tv.log.lock().unwrap()).unwrap());
         let _ = std::fs::write(dir.join("dlna.json"), serde_json::to_string_pretty(&*renderer.log.lock().unwrap()).unwrap());
     }
+}
+
+/// A DLNA renderer's copy re-encodes only the tracks named and keeps everything else, each track in
+/// its place; a file with nothing to re-encode makes no copy. The sound "a television lacks" is
+/// 7.1 PCM here, which every build of ffmpeg can write (DTS needs an encoder the Windows build does
+/// not carry); the plan is the same whatever the codec's name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dlna_sound_copy_reencodes_only_the_tracks_named() {
+    let dir = scratch("dlna-sound");
+    // A font beside the film, as an ASS release carries one: Matroska's codec query answers "no" for
+    // it, and the copy must keep it all the same.
+    let font = dir.join("face.ttf");
+    std::fs::write(&font, b"not really a font").unwrap();
+    let font = font.to_string_lossy().into_owned();
+    let Some(src) = made(
+        &dir,
+        "film.mkv",
+        &["testsrc2=size=64x48:rate=5:duration=3", "sine=frequency=440:duration=3", "sine=frequency=220:duration=3"],
+        &[
+            "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "mpeg4", "-c:a:0", "aac", "-c:a:1", "pcm_s16le", "-ac:a:1", "8",
+            "-metadata:s:a:1", "language=rus", "-attach", &font, "-metadata:s:t", "mimetype=application/x-truetype-font",
+        ],
+    ) else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let ask = |codecs: &[&str]| DlnaSoundArgs {
+        path: src.to_string_lossy().into_owned(),
+        codecs: codecs.iter().map(|c| c.to_string()).collect(),
+        duration: 3.0,
+        cap_bytes: 1e9,
+    };
+    assert_eq!(dlna_sound_copy(&service, ask(&["dts", "truehd"])).await.unwrap(), None);
+    let out = dlna_sound_copy(&service, ask(&["dts", "pcm_s16le"])).await.unwrap().unwrap();
+    assert!(out.ends_with(".mkv") && Path::new(&out).starts_with(dir.join("cache")));
+    let held = streams(Path::new(&out));
+    let audio: Vec<&str> = held.lines().filter(|l| l.contains("Audio:")).collect();
+    assert_eq!(audio.len(), 2, "{held}");
+    assert!(held.contains("Video: mpeg4"), "{held}");
+    assert!(audio[0].contains("aac"), "{held}");
+    assert!(audio[1].contains("ac3") && audio[1].contains("5.1") && audio[1].contains("rus"), "{held}");
+    assert!(held.contains("Attachment: ttf"), "{held}");
+    // Asked again, the same copy, not made again.
+    let made_at = std::fs::metadata(&out).unwrap().modified().unwrap();
+    assert_eq!(dlna_sound_copy(&service, ask(&["pcm_s16le", "dts"])).await.unwrap().as_deref(), Some(out.as_str()));
+    assert_eq!(std::fs::metadata(&out).unwrap().modified().unwrap(), made_at);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A Matroska release with a font and a cover after it: the demuxer gives the cover as a picture
+/// stream, which mapped after the font is a copy the muxer refuses, and mapped before it is written
+/// as a second video track of one frame (a television may pick it). The cover stays behind; the
+/// font, the film's one picture and its sound go.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dlna_sound_copy_keeps_a_font_and_a_cover() {
+    let dir = scratch("dlna-sound-cover");
+    let Some(ffmpeg) = ffmpeg_bin() else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let cover = dir.join("cover.jpg");
+    let drawn = ffmpeg_command(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=red:size=32x32", "-frames:v", "1"])
+        .arg(&cover)
+        .status()
+        .unwrap();
+    if !drawn.success() {
+        // A build without a JPEG encoder cannot draw the cover; the copy itself needs none.
+        eprintln!("SKIPPED: no JPEG encoder for the cover");
+        return;
+    }
+    let font = dir.join("face.ttf");
+    std::fs::write(&font, b"not really a font").unwrap();
+    let (font, cover) = (font.to_string_lossy().into_owned(), cover.to_string_lossy().into_owned());
+    let src = made(
+        &dir,
+        "film.mkv",
+        &["testsrc2=size=64x48:rate=5:duration=3", "sine=frequency=440:duration=3"],
+        &[
+            "-map", "0:v", "-map", "1:a", "-c:v", "mpeg4", "-c:a", "pcm_s16le", "-attach", &font, "-metadata:s:t:0",
+            "mimetype=application/x-truetype-font", "-attach", &cover, "-metadata:s:t:1", "mimetype=image/jpeg",
+        ],
+    )
+    .expect("the fixture is made where ffmpeg is");
+    // The case is the cover as a picture stream after the font: without one, nothing is tested.
+    let given = streams(&src);
+    assert!(given.contains("(attached pic)") && given.find("Attachment: ttf") < given.find("(attached pic)"), "{given}");
+    let service = CastService::with_cache(dir.join("cache"));
+    let out = dlna_sound_copy(
+        &service,
+        DlnaSoundArgs { path: src.to_string_lossy().into_owned(), codecs: vec!["pcm_s16le".into()], duration: 3.0, cap_bytes: 1e9 },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let held = streams(Path::new(&out));
+    assert!(held.contains("Video: mpeg4"), "{held}");
+    assert!(held.contains("Audio: ac3"), "{held}");
+    assert!(held.contains("Attachment: ttf"), "{held}");
+    assert_eq!(held.matches("Video:").count(), 1, "{held}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An MP4's text subtitle cannot go into Matroska as it is, and goes as plain text; the sound named
+/// is re-encoded and the one beside it copied.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dlna_sound_copy_of_an_mp4_keeps_its_subtitle_as_text() {
+    let dir = scratch("dlna-sound-mp4");
+    let srt = dir.join("subs.srt");
+    std::fs::write(&srt, "1\n00:00:00,000 --> 00:00:02,000\nHello\n").unwrap();
+    let Some(ffmpeg) = ffmpeg_bin() else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let src = dir.join("film.mp4");
+    let made = ffmpeg_command(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=64x48:rate=5:duration=3"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=3"])
+        .args(["-f", "lavfi", "-i", "sine=frequency=220:duration=3"])
+        .arg("-i")
+        .arg(&srt)
+        .args(["-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-c:v", "mpeg4", "-c:a:0", "aac", "-c:a:1", "ac3", "-c:s", "mov_text"])
+        .arg(&src)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let service = CastService::with_cache(dir.join("cache"));
+    let out = dlna_sound_copy(
+        &service,
+        DlnaSoundArgs { path: src.to_string_lossy().into_owned(), codecs: vec!["ac3".into()], duration: 3.0, cap_bytes: 1e9 },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let held = streams(Path::new(&out));
+    let audio: Vec<&str> = held.lines().filter(|l| l.contains("Audio:")).collect();
+    assert_eq!(audio.len(), 2, "{held}");
+    assert!(audio[0].contains("aac") && audio[1].contains("ac3"), "{held}");
+    assert!(held.contains("Subtitle: subrip"), "{held}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

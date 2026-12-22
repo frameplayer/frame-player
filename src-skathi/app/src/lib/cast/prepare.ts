@@ -4,7 +4,7 @@
  * is handed beside the file.
  */
 
-import { castForgetPrepared, castHlsPrepare, castPrepare, castPrepareCached, onCastPrepareProgress } from '$host/cast';
+import { castDlnaSoundCopy, castForgetPrepared, castHlsPrepare, castPrepare, castPrepareCached, onCastPrepareProgress } from '$host/cast';
 import { getProperty } from '$host/mpv';
 
 import { isTextSub } from '../airplay-choice';
@@ -28,6 +28,55 @@ import { isPrivatePath } from '../history.svelte';
 export function dlnaSubtitle(): string | null {
   const sub = player.subTracks.find((tr) => tr.selected);
   return sub?.external && sub.path && isTextSub(sub) ? sub.path : null;
+}
+
+/**
+ * A DLNA renderer's copy of `path` with the sound in `codecs` re-encoded (`dlna-sound.ts`), or null
+ * when the file has no such track after all and goes as it is. The popup waits a moment before it
+ * goes up: a copy already in the cache, or a file with nothing to change, answers at once, and
+ * "preparing 0%" over work that takes no time reads as a glitch. Once up, every exit path of the
+ * caller replaces it, as `withPrepareProgress` asks.
+ *
+ * A start that is no longer in charge (`alive`: a newer start, the queue moving on, the end) is
+ * answered at once with "canceled", not when ffmpeg is done: a copy can take minutes, and the queue
+ * holds the session's poll for as long as the start it began is waiting. The copy is let go when it
+ * does arrive (`dropPrepared`, with `hidden`); the host ends that ffmpeg at the next prepare or at
+ * the session's end.
+ */
+export async function prepareDlnaSound(path: string, codecs: string[], hidden: boolean, alive: () => boolean): Promise<string | null> {
+  stillWanted(alive);
+  let shown = false;
+  let done = false;
+  const wanted = () => !done && alive();
+  const put = (frac: number) => {
+    shown = true;
+    showOsd(t('cast.preparing', { pct: Math.round(frac * 100) }), { sticky: true, progress: frac });
+  };
+  const timer = setTimeout(() => {
+    if (wanted() && !shown) put(0);
+  }, 400);
+  const unlisten = onCastPrepareProgress((fraction) => {
+    if (wanted()) put(Math.max(0, Math.min(1, fraction)));
+  });
+  let watch: ReturnType<typeof setInterval> | undefined;
+  const copy = castDlnaSoundCopy({ path, codecs, duration: player.duration, capBytes: castCacheCapGb() * 1024 ** 3 });
+  const gone = new Promise<never>((_, reject) => {
+    watch = setInterval(() => {
+      if (!alive()) reject(new Error('canceled'));
+    }, 250);
+  });
+  try {
+    return await Promise.race([copy, gone]);
+  } catch (e) {
+    // Overtaken: whatever the host still hands back is nobody's.
+    if (!alive()) void copy.then((made) => made && dropPrepared(made, hidden), () => {});
+    throw e;
+  } finally {
+    done = true;
+    clearTimeout(timer);
+    clearInterval(watch);
+    unlisten();
+  }
 }
 
 /**

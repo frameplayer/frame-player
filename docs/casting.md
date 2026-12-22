@@ -184,6 +184,19 @@ and 3D are what make that conclusive rather than an omission. The file goes over
 with every track in it and the set picks; the player says so instead of showing
 a selection it cannot vouch for.
 
+**It does not look at the sound before it plays.** The renderer takes a
+container it lists and starts the picture; a sound track it has no decoder for —
+DTS on the many current sets that dropped it, TrueHD almost everywhere — is
+simply not heard, and nothing the sender can read says so. Version 2 therefore
+sends such a film as a copy: the picture, every other track, the subtitles and
+fonts copied, only those tracks re-encoded to AC-3 (which every set with a Dolby
+decoder plays), in Matroska so nothing is lost — when the renderer lists
+Matroska and the file is whole (a torrent still downloading goes as it is, as
+does a film to a renderer without Matroska). A renderer whose Sink list names
+the codec is believed and gets the original. The cost is a copy the size of the
+film; at stream-copy speed with one sound track encoded, the wait is the
+seconds-to-a-minute of the Cast rung's prepare, and a cached copy starts at once.
+
 **A subtitle next to the file has to be announced; one inside it does not.**
 The television lists a container's own subtitle tracks and switches between
 them itself, but an `.srt` beside the video exists only on this disk. Reported

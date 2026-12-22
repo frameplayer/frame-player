@@ -50,8 +50,8 @@ import { frameStepLoadToken } from '../frame-step.svelte';
 import { IS_MAC } from '../platform';
 import { neighbour, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
 import { adoptAirPlayHls, airplayFallback, dropRendition, airplayNeedsCopy, airplaySelection, prepareAirPlayCopy, prepareAirPlayHls } from './airplay';
-import { deviceKind, dlnaRefusal, dlnaRefused, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, transportFor } from './devices';
-import { endCast, endSettled, stopPoll } from './handback';
+import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, asIsKey, servedAsIs, transportFor } from './devices';
+import { endCast, endSettled, stillOn, stopPoll } from './handback';
 import { cannotOpenText, convertAudioIndex, convertFailureText, convertTarget } from './conversion';
 import { allowConversion, conversionAllowed, convertSignature, type ConvertScope, type ConvertSignature } from './convert-memory';
 import { airplayVerdict, castVerdict, conversionLimit, resolveCastSource } from './ladder';
@@ -61,6 +61,7 @@ import {
   dlnaSubtitle,
   dropPrepared,
   hlsVariant,
+  prepareDlnaSound,
   prepareForCast,
   prepareHls,
   prepareSound,
@@ -68,7 +69,7 @@ import {
   selectedAudioParams,
 } from './prepare';
 import { noteConversion, noteMime, noteNextItem, noteRefusal, noteSession } from './record';
-import { AIRPLAY_DEVICE, cast, session, type Anchor, type CastStatusMsg, type TvDevice, type Transport } from './state.svelte';
+import { AIRPLAY_DEVICE, cast, session, type Admitted, type Anchor, type CastStatusMsg, type TvDevice, type Transport } from './state.svelte';
 
 /// The TV never fetched a byte this long after the LOAD was accepted: the
 /// command channel works and the media channel does not, which is the firewall
@@ -81,7 +82,16 @@ let sawPlayback = false;
 
 /// A new start is in charge from here (`session.attempt`): its number, for it to compare after
 /// every wait.
+/// What an end hands back while this start's file is not on the television yet, and for which load.
+function handOver(kind: 'local' | 'queued', admitted: Admitted) {
+  session.handover = kind;
+  session.handoverOf = admitted;
+}
+
 function beginAttempt(): number {
+  // Whatever an earlier start left local belongs to it; this one says again if it plays on locally.
+  session.handover = null;
+  session.handoverOf = null;
   return ++session.attempt;
 }
 
@@ -123,6 +133,8 @@ export async function castCurrentFile(
   // The file this start is for, as the player names it: a verdict read again later plans this one,
   // not one opened meanwhile.
   const opened = player.filePath;
+  // …and the load of it, which tells the same path opened again apart (`castOverDlna`'s long wait).
+  const admitted: Admitted = { path: opened, load: frameStepLoadToken(), loads: player.fileLoads };
   // An end still under way would let go of this start's connection and clear what it sets.
   await endSettled();
   if (!live(mine)) return false;
@@ -153,31 +165,31 @@ export async function castCurrentFile(
   if (transport === 'dlna') {
     // The queue inside a converted DLNA session: a container this renderer already failed to open
     // is converted again without a second failure first.
-    if (keep && session.conversion?.target === 'ts' && dlnaRefused.has(refusedKey(device, extensionOf(src)))) {
-      const within = await withinRemembered(device, ['refused'], extensionOf(src));
+    if (keep && session.conversion?.target === 'ts' && dlnaRefused.has(refusedKey(device, dlnaDeliveryExt(device, src)))) {
+      const within = await withinRemembered(device, ['refused'], dlnaDeliveryExt(device, src));
       if (!live(mine)) return false;
       if (within) return castConverted(device, 'ts', true);
       // Beyond what was remembered: asked, with the session ended first, as on Cast below.
       const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
       if (!live(mine)) return false;
-      const reason = cannotOpenText(video, extensionOf(src));
+      const reason = cannotOpenText(video, dlnaDeliveryExt(device, src));
       if (!(await endKept(reason))) return false;
-      return offerConversion(device, reason, false, path, { why: ['refused'], container: extensionOf(src) });
+      return offerConversion(device, reason, false, path, { why: ['refused'], container: dlnaDeliveryExt(device, src) });
     }
     // A container this renderer already failed to open in this run, and a conversion the viewer
     // allowed for this television (or this kind of file on it): converted without a second failure first.
-    if (dlnaRefused.has(refusedKey(device, extensionOf(src)))) {
-      const sig = (await conversionLimit()) === null ? await signatureOf(device, 'refused', extensionOf(src)) : null;
+    if (dlnaRefused.has(refusedKey(device, dlnaDeliveryExt(device, src)))) {
+      const sig = (await conversionLimit()) === null ? await signatureOf(device, 'refused', dlnaDeliveryExt(device, src)) : null;
       if (!live(mine)) return false;
       if (sig && conversionAllowed(device, sig)) {
         const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
         if (!live(mine)) return false;
-        return offerConversion(device, cannotOpenText(video, extensionOf(src)), false, path, { why: ['refused'], container: extensionOf(src) });
+        return offerConversion(device, cannotOpenText(video, dlnaDeliveryExt(device, src)), false, path, { why: ['refused'], container: dlnaDeliveryExt(device, src) });
       }
     }
     await clearConversion();
     if (!live(mine)) return false;
-    return castOverDlna(device, src, keep, mine, title);
+    return castOverDlna(device, src, keep, mine, title, admitted);
   }
 
   const verdict = await castVerdict(src, opened);
@@ -190,7 +202,7 @@ export async function castCurrentFile(
       // converted too, without asking again — within what was remembered, when that is what began it.
       const target = keep ? session.conversion?.target : undefined;
       if (target) {
-        const within = await withinRemembered(device, castWhys(device, src), extensionOf(src));
+        const within = await withinRemembered(device, castWhys(device, src), dlnaDeliveryExt(device, src));
         if (!live(mine)) return false;
         if (within) return castConverted(device, target, true);
       }
@@ -198,7 +210,7 @@ export async function castCurrentFile(
       // the television is not left on the previous file while the viewer decides — and the file
       // open here is not sought to where that one was.
       if (keep && cast.active && !(await endKept(verdict.reason))) return false;
-      return offerConversion(device, verdict.reason, !keep, path, { why: castWhys(device, src), container: extensionOf(src) });
+      return offerConversion(device, verdict.reason, !keep, path, { why: castWhys(device, src), container: dlnaDeliveryExt(device, src) });
     }
     return cannotStart(keep, verdict.reason);
   }
@@ -268,6 +280,10 @@ export async function castCurrentFile(
   let replaced: { path: string; hidden: boolean } | null = null;
   if (session.sessionHls || plan.kind === 'prepare') {
     cast.state = 'preparing';
+    // mpv plays on through a fresh start's prepare (a fallback from DLNA found it paused already):
+    // an end meanwhile leaves it where it is.
+    if (!keep && !opts.forceTransport) handOver('local', admitted);
+    else if (keep) handOver('queued', admitted);
     // Fixed now: a session that replaces this one while it prepares may stream HLS.
     const hls = session.sessionHls;
     const alive = () => live(mine);
@@ -309,6 +325,7 @@ export async function castCurrentFile(
     // tracks, chapters, duration and the storyboard keep feeding the UI and the
     // handback is a seek rather than a reopen.
     await setProperty('pause', true).catch(() => {});
+    if (session.handover === 'local') handOver('queued', admitted);
     if (!live(mine)) return false;
     cast.state = 'loading';
     cast.time = player.timePos;
@@ -335,6 +352,8 @@ export async function castCurrentFile(
       return false;
     }
     if (!live(mine)) return false;
+    // The receiver has this file now: its clock is the one an end hands back.
+    session.handover = null;
 
     startPoll();
     return true;
@@ -525,13 +544,25 @@ async function castTorrentStream(
 /**
  * Cast over DLNA: hand the renderer the file itself.
  *
- * There is no ladder here and no prepare step — that machinery exists because
- * the Cast receiver decodes in a browser pipeline, while a DLNA renderer *is*
- * the television's own player. Measured on the real set: an untouched 4K HEVC
- * Main-10 HDR10 MKV with E-AC-3 5.1 plays, seeks (the TV reads the MKV's own
- * cues and range-requests the offset itself) and keeps its surround.
+ * There is no ladder here — that machinery exists because the Cast receiver
+ * decodes in a browser pipeline, while a DLNA renderer *is* the television's
+ * own player. Measured on the real set: an untouched 4K HEVC Main-10 HDR10 MKV
+ * with E-AC-3 5.1 plays, seeks (the TV reads the MKV's own cues and
+ * range-requests the offset itself) and keeps its surround.
+ *
+ * The one thing prepared is sound the set may have no decoder for (DTS,
+ * TrueHD; `dlna-sound.ts`): it takes the container and plays the picture in
+ * silence, which no status reports, so a film with such a track goes as a
+ * copy with that track re-encoded to AC-3 and everything else as it was.
  */
-async function castOverDlna(device: TvDevice, src: string, keep: boolean, mine: number, title: string | null): Promise<boolean> {
+async function castOverDlna(
+  device: TvDevice,
+  src: string,
+  keep: boolean,
+  mine: number,
+  title: string | null,
+  admitted: Admitted,
+): Promise<boolean> {
   const renderer = device.dlna;
   if (!renderer) return false;
   if (isNetworkSource(src)) {
@@ -574,44 +605,127 @@ async function castOverDlna(device: TvDevice, src: string, keep: boolean, mine: 
   session.castFolderUnknown = false;
   session.sessionHls = null;
 
-  await setProperty('pause', true).catch(() => {});
-  if (!live(mine)) return false;
-  session.loadStartedAt = Date.now();
   const hidden = isPrivatePath(src);
   session.castTitle = hidden ? null : title;
-  session.dlnaSubPath = dlnaSubtitle();
-  try {
-    const mime = await dlnaLoad({
-      path: src,
-      position: player.timePos,
-      title: hidden ? null : title,
-      hidden,
-      subtitle: session.dlnaSubPath,
-    });
-    if (live(mine)) noteMime(mime);
-  } catch (e) {
-    console.warn('dlna_load failed:', e);
-    if (!live(mine)) return false;
-    // A reload inside this session (a subtitle picked meanwhile) took the renderer over: the session
-    // goes on with it.
-    if (loadSuperseded(String(e))) {
-      startPoll();
-      return true;
-    }
-    // The renderer turned the file down while it was being handed over (it refused the URI, or
-    // never started): the same failure the poll sees later, and the same way out — the Cast ladder,
-    // or the end with its reason and the offer to convert.
-    const refusal = dlnaRefusal(String(e));
-    if (refusal) {
-      noteRefusal(refusal.phase, refusal.mime);
-      if (await fallbackToCast('refused')) return cast.active;
-    }
-    if (live(mine)) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
-    return false;
+  session.dlnaPath = src;
+
+  // Sound the set may not decode goes as a copy (the doc comment above), made while local playback
+  // goes on, as the Cast rung's is. Decided from the tracks of the file the player has open — the
+  // one this start admitted; the host reads the file itself for which tracks those are. The copy is
+  // Matroska, so a renderer that does not list Matroska gets the original, as before.
+  // A file just opened is named before its tracks arrive: they are waited for a short while, so a
+  // film with DTS is not handed over as it is for want of a list.
+  for (let waited = 0; stillOn(admitted) && player.tracksOf !== admitted.path && waited < 2000; waited += 50) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
   if (!live(mine)) return false;
-  startPoll();
-  return true;
+  const codecs = dlnaSoundFor(device);
+  // The file this start was admitted for, and that load of it: the waits are long (the source, the
+  // connection, a copy), and anything mpv opens meanwhile that does not end the session (a file
+  // opened while the queue moves) must not be paused, positioned or given its subtitle on this
+  // start's account. Such a start ends the session and touches nothing local: the file now open is
+  // somebody else's to play or pause.
+  const onOpened = () => stillOn(admitted);
+  const leftFile = async (): Promise<false> => {
+    // The queue moving the session on opened that file: the advance carries the session, not this.
+    if (castFollowing()) return false;
+    await endCast({ osd: t('cast.err_load'), resumeLocal: false });
+    return false;
+  };
+  if (!onOpened()) return leftFile();
+  // The copy the queue's previous file played, when this start makes one in its place: let go once
+  // the television has the new one, or once the session ends without it.
+  let replaced: { path: string; hidden: boolean } | null = null;
+  if (codecs.length) {
+    cast.state = 'preparing';
+    // mpv plays on through a fresh start's copy, and an end meanwhile leaves it where it is; the
+    // queue's next file waits paused at its own place, which an end resumes from — never at the
+    // previous file's place on the television.
+    handOver(keep ? 'queued' : 'local', admitted);
+    let copy: string | null;
+    try {
+      // Left as soon as the start is overtaken or mpv is on another load (a file opened while the
+      // queue moves does not end the session by itself).
+      copy = await prepareDlnaSound(src, codecs, hidden, () => live(mine) && onOpened());
+    } catch (e) {
+      console.warn('dlna sound copy failed:', e);
+      // Canceled by an endCast from elsewhere, or overtaken — whoever did that has spoken.
+      if (live(mine) && !onOpened()) return leftFile();
+      if (live(mine)) {
+        await startFailed(keep, String(e).includes('no_space') ? t('cast.dlna_sound_no_space') : t('cast.prepare_failed'));
+      }
+      return false;
+    }
+    if (!live(mine) || !onOpened()) {
+      // Made for a load that is gone: nothing else will forget a private copy.
+      if (copy) dropPrepared(copy, hidden);
+      // The newest start, with mpv on another file: the session ends, the television not told it.
+      return live(mine) ? leftFile() : false;
+    }
+    // Asked for and not made (the host found nothing to re-encode after all): the original goes, and
+    // every refusal decision about it is made under its own container.
+    if (!copy) {
+      servedAsIs.add(asIsKey(src, codecs));
+      if (admitted.path) servedAsIs.add(asIsKey(admitted.path, codecs));
+    }
+    if (copy) {
+      session.dlnaPath = copy;
+      replaced = recordPrepared(copy, hidden, true);
+    }
+    cast.state = 'loading';
+    cast.time = player.timePos;
+  }
+
+  try {
+    // Checked before the pause as well as after it: the file mpv left is not paused for this load.
+    if (!onOpened()) return leftFile();
+    await setProperty('pause', true).catch(() => {});
+    // Paused for the television, which does not have it yet: an end before the load resumes this
+    // file at its own place.
+    handOver('queued', admitted);
+    if (!live(mine)) return false;
+    if (!onOpened()) return leftFile();
+    session.loadStartedAt = Date.now();
+    session.dlnaSubPath = dlnaSubtitle();
+    try {
+      const mime = await dlnaLoad({
+        path: session.dlnaPath,
+        position: player.timePos,
+        title: hidden ? null : title,
+        hidden,
+        subtitle: session.dlnaSubPath,
+      });
+      if (live(mine)) {
+        noteMime(mime);
+        // The renderer has this file now: its clock is the one an end hands back.
+        session.handover = null;
+      }
+    } catch (e) {
+      console.warn('dlna_load failed:', e);
+      if (!live(mine)) return false;
+      // A reload inside this session (a subtitle picked meanwhile) took the renderer over: the session
+      // goes on with it.
+      if (loadSuperseded(String(e))) {
+        startPoll();
+        return true;
+      }
+      // The renderer turned the file down while it was being handed over (it refused the URI, or
+      // never started): the same failure the poll sees later, and the same way out — the Cast ladder,
+      // or the end with its reason and the offer to convert.
+      const refusal = dlnaRefusal(String(e));
+      if (refusal) {
+        noteRefusal(refusal.phase, refusal.mime);
+        if (await fallbackToCast('refused')) return cast.active;
+      }
+      if (live(mine)) await endCast({ osd: t('cast.err_load'), resumeLocal: true });
+      return false;
+    }
+    if (!live(mine)) return false;
+    startPoll();
+    return true;
+  } finally {
+    if (replaced) dropPrepared(replaced.path, replaced.hidden);
+  }
 }
 
 /**
@@ -1049,7 +1163,10 @@ async function fallbackToCast(reason: 'refused' | 'silent'): Promise<boolean> {
   // Before the first wait: no further poll reads the same failure while this one answers it.
   stopPoll();
   const mine = session.attempt;
-  dlnaRefused.add(refusedKey(device, extensionOf(src)));
+  // Filed, worded and offered under what the renderer was sent (`dlnaDeliveryExt`): a copy in
+  // Matroska refused says nothing of the original's container.
+  const served = extensionOf(session.dlnaPath ?? src);
+  dlnaRefused.add(refusedKey(device, served));
 
   const verdict = device.cast ? await castVerdict(src) : null;
   // Ended or replaced meanwhile: whoever did that has spoken.
@@ -1059,12 +1176,12 @@ async function fallbackToCast(reason: 'refused' | 'silent'): Promise<boolean> {
     const video = (await getProperty('video-format', 'string').catch(() => null)) ?? '';
     const convertible = verdict?.kind === 'refuse' ? !!verdict.convert : (await conversionLimit()) === null;
     if (!live(mine)) return true;
-    const why = cannotOpenText(video, extensionOf(src));
+    const why = cannotOpenText(video, served);
     // `endCast` takes the next attempt number before its first wait; a start that began while it
     // waited has taken a newer one, and the old device's offer is not made over it.
     const ended = session.attempt + 1;
     await endCast({ osd: why, resumeLocal: true });
-    if (convertible && live(ended)) await offerConversion(device, why, false, file, { why: ['refused'], container: extensionOf(src) });
+    if (convertible && live(ended)) await offerConversion(device, why, false, file, { why: ['refused'], container: served });
     return true;
   }
 
@@ -1100,11 +1217,13 @@ async function cannotStart(keep: boolean, reason: string): Promise<false> {
 async function endKept(reason: string): Promise<boolean> {
   const file = player.filePath;
   const resume = session.resumeUnpaused;
+  // The load the queue paused for the television: another opened since is not this end's to resume.
+  const of = session.handoverOf;
   // `endCast` takes the next attempt number before its first wait.
   const ended = session.attempt + 1;
   await endCast({ osd: reason, resumeLocal: false });
   if (!live(ended)) return false;
-  if (resume && file && player.filePath === file) await setProperty('pause', false).catch(() => {});
+  if (resume && file && player.filePath === file && (!of || stillOn(of))) await setProperty('pause', false).catch(() => {});
   return true;
 }
 
@@ -1167,7 +1286,7 @@ async function dimension(name: string): Promise<number | null> {
  * matched as it was given: a `refused` yes still names its container.
  */
 function castWhys(device: TvDevice, src: string): ConvertSignature['why'][] {
-  return device.dlna && dlnaRefused.has(refusedKey(device, extensionOf(src))) ? ['refused', 'codec'] : ['codec'];
+  return device.dlna && dlnaRefused.has(refusedKey(device, dlnaDeliveryExt(device, src))) ? ['refused', 'codec'] : ['codec'];
 }
 
 /// Whether a remembered yes covers the file open now under any of `whys`.
