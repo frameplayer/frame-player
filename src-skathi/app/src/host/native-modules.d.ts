@@ -622,6 +622,25 @@ declare module 'native:importv1' {
   export function importFiles(id: string, fonts: boolean, options: boolean, apiKey: boolean): Promise<{ fonts: number; options: number; apiKey: boolean; failed: number }>;
 }
 
+declare module 'native:neural' {
+  /** Whether this system and this libmpv can run the networks, whether they are here, and what there is to download. */
+  export function neuralInfo(): Promise<{ supported: boolean; installed: boolean; bytes: number }>;
+  /** Downloads them from their author; answered by `done`. */
+  export function neuralInstall(job: number): void;
+  export function neuralCancel(): void;
+  /** Deletes them and what was made from them; the error, or null. */
+  export function neuralRemove(): Promise<string | null>;
+  /** What the filter in use is doing, null with none. */
+  export function neuralState(): import('./neural').NeuralState | null;
+  export function neuralSpeed(speed: number): void;
+  export function neuralWanted(wanted: boolean): void;
+
+  export function on(event: 'done', handler: (answer: { id: number; ok: boolean; error?: string }) => void): () => void;
+  /** The download's whole percent. */
+  export function on(event: 'progress', handler: (percent: number) => void): () => void;
+  export function on(event: 'state', handler: (state: import('./neural').NeuralState | null) => void): () => void;
+}
+
 declare module 'native:ytdlp' {
   /** Where yt-dlp is and whether it is the player's own copy; `version` is always null (reading it means running it). */
   export function ytdlpStatus(): Promise<{ path: string | null; managed: boolean; version: string | null }>;

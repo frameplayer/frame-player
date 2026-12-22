@@ -694,6 +694,10 @@ impl Api {
                     *lib.get(concat!($name, "\0").as_bytes()).map_err(|e| format!("{}: {e}", $name))?
                 };
             }
+            // `vf_fphost.c` of `patches/mpv-fphost.diff`: absent from a libmpv without the filter.
+            if let Ok(set) = lib.get::<frameplayer_neural::filter::SetFn>(b"mpv_fp_host_filter_set\0") {
+                crate::neural_module::hook(*set);
+            }
             Ok(Self {
                 create: sym!("mpv_create"),
                 initialize: sym!("mpv_initialize"),

@@ -59,8 +59,8 @@ impl Facts {
             "smpte-240m" => (0.2122, 0.0865),
             _ => return None,
         };
-        // A filter changes the picture in a way the engine does not know; these two are known.
-        if get("vf").split(',').any(|f| !f.is_empty() && !f.contains("fpsdr") && !f.contains("vtsuperres")) || get("icc-profile-auto") == "yes" || !get("icc-profile").is_empty() {
+        // A filter changes the picture in a way the engine does not know; these are known.
+        if get("vf").split(',').any(|f| !f.is_empty() && !["fpsdr", "vtsuperres", "fphost"].iter().any(|known| f.contains(known))) || get("icc-profile-auto") == "yes" || !get("icc-profile").is_empty() {
             return None;
         }
         let trc = film("gamma");

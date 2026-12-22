@@ -30,6 +30,11 @@ pub const FILES: [File; 3] = [
     File { model: Model::Sd, name: "2x_AnimeJaNai_SD_V1beta34_Compact_1x3xHxW_dyn-HW_strong_fp16_op21_dynamo.onnx", bytes: 1_212_903, sha256: "ded46591ddfaeb22b3daaf84ad7b36838335aa3efca66acfa36177ce4ab21eb5" },
 ];
 
+/// What there is to download, in bytes.
+pub fn bytes() -> u64 {
+    FILES.iter().map(|f| f.bytes).sum()
+}
+
 impl Model {
     /// How it is named in what the filter reports.
     pub fn key(self) -> &'static str {

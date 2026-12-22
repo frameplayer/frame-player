@@ -77,7 +77,8 @@
     upscaleNote,
     upscaleStatus,
   } from '$lib/upscale.svelte';
-  import { ANIME_MODELS, isSystemMode } from '$lib/upscale-plan';
+  import NeuralPack from './NeuralPack.svelte';
+  import { isSystemMode } from '$lib/upscale-plan';
   import { pluginById } from '$lib/plugins/runtime.svelte';
   import { pluginName } from '$lib/plugins/words';
   import {
@@ -416,7 +417,7 @@
          so it sits under the mode it belongs to and nowhere else. -->
     {#if upscale.mode === 'anime'}
       <div class="speedrow">
-        {#each ANIME_MODELS as model (model)}
+        {#each upscale.models as model (model)}
           <button role={role}
             class="speedopt"
             class:sel={upscale.model === model}
@@ -435,6 +436,9 @@
       {@const note = upscaleNote()}
       {#if note}
         <div class="crop-note">{note}</div>
+      {/if}
+      {#if upscale.neuralChosen}
+        <NeuralPack {role} />
       {/if}
       <div class="crop-note">{upscaleStatus(chrome.fullscreen)}</div>
     {/if}

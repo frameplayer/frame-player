@@ -103,6 +103,7 @@ type Told = Box<dyn Fn() + Send + Sync>;
 struct Player {
     config: Option<Config>,
     speed: f64,
+    wanted: bool,
     told: Option<Arc<Told>>,
     /// The filter in use: mpv makes the next one before it closes the last.
     engine: Weak<Engine<System>>,
@@ -110,7 +111,7 @@ struct Player {
     error: Option<String>,
 }
 
-static PLAYER: Mutex<Player> = Mutex::new(Player { config: None, speed: 1.0, told: None, engine: Weak::new(), error: None });
+static PLAYER: Mutex<Player> = Mutex::new(Player { config: None, speed: 1.0, wanted: true, told: None, engine: Weak::new(), error: None });
 
 fn player() -> std::sync::MutexGuard<'static, Player> {
     PLAYER.lock().unwrap_or_else(|e| e.into_inner())
@@ -140,6 +141,18 @@ pub fn set_speed(speed: f64) {
     };
     if let Some(e) = engine {
         e.set_speed(speed);
+    }
+}
+
+/// Whether the picture is drawn larger than it was decoded; without that the frames pass as they are.
+pub fn set_wanted(wanted: bool) {
+    let engine = {
+        let mut p = player();
+        p.wanted = wanted;
+        p.engine.upgrade()
+    };
+    if let Some(e) = engine {
+        e.set_wanted(wanted);
     }
 }
 
@@ -177,9 +190,9 @@ impl WakeAt {
 
 unsafe extern "C" fn open(_: *mut c_void, wake: WakeFn, ctx: *mut c_void) -> *mut c_void {
     guarded(std::ptr::null_mut(), || {
-        let (config, speed) = {
+        let (config, speed, wanted) = {
             let p = player();
-            (p.config.clone(), p.speed)
+            (p.config.clone(), p.speed, p.wanted)
         };
         let made = config.ok_or_else(|| "no networks".to_string()).and_then(|c| System::open(&c));
         let backend = match made {
@@ -196,7 +209,7 @@ unsafe extern "C" fn open(_: *mut c_void, wake: WakeFn, ctx: *mut c_void) -> *mu
                 t();
             }
         };
-        let engine = Arc::new(Engine::new(backend.clone(), speed, Box::new(move || wake.call()), Box::new(told)));
+        let engine = Arc::new(Engine::new(backend.clone(), speed, wanted, Box::new(move || wake.call()), Box::new(told)));
         let mut p = player();
         p.engine = Arc::downgrade(&engine);
         p.error = None;

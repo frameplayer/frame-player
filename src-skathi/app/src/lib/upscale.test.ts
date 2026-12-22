@@ -29,6 +29,31 @@ vi.mock('$host/system', async (orig) => ({
   hdrStatus: vi.fn(async () => machine.display),
   systemUpscalersActive: vi.fn(async () => machine.applied),
 }));
+/// The networks' host: what it has, what it was told, and the way to say its state.
+const net = {
+  info: { supported: false, installed: false, bytes: 3_925_191 },
+  told: [] as unknown[],
+  say: (_: unknown) => {},
+  install: async () => {
+    net.info = { ...net.info, installed: true };
+  },
+};
+vi.mock('$host/neural', () => ({
+  neuralInfo: async () => net.info,
+  neuralInstall: () => net.install(),
+  neuralCancel: () => {},
+  neuralRemove: async () => {
+    net.info = { ...net.info, installed: false };
+    return null;
+  },
+  neuralSpeed: (v: number) => net.told.push(['speed', v]),
+  neuralWanted: (v: boolean) => net.told.push(['wanted', v]),
+  onNeuralProgress: () => () => {},
+  onNeuralState: (f: (s: unknown) => void) => {
+    net.say = f;
+    return () => {};
+  },
+}));
 vi.mock('$host/window', async (orig) => ({
   ...(await orig<typeof import('$host/window')>()),
   currentMonitor: vi.fn(async () => ({ size: { width: 3840, height: 2160 } })),
@@ -39,6 +64,7 @@ vi.mock('$host/paths', async (orig) => ({
 }));
 
 import { flushSync } from 'svelte';
+import { installNeural, neural } from './neural.svelte';
 import type { SystemUpscalers } from './upscale-plan';
 import { t } from './i18n.svelte';
 import { renderBusy } from '$host/mpv';
@@ -49,6 +75,7 @@ import { BEGINNING } from './plugins/resume-decision';
 import { player } from './player.svelte';
 import {
   cycleUpscale,
+  deleteNeural,
   initUpscale,
   initUpscaleWatch,
   refreshUpscaleApplied,
@@ -145,7 +172,9 @@ beforeEach(async () => {
   upscale.hdrPeak = null;
   upscale.display = { hdrCapable: false, hdrOutput: false, w: 0, h: 0 };
   upscale.hdr = false;
-  upscale.model = 'fast';
+  upscale.chosenModel = 'fast';
+  net.info = { ...net.info, supported: false, installed: false };
+  neural.engine = null;
   initUpscale('/res/shaders');
   await settle();
   calls.length = 0;
@@ -779,5 +808,126 @@ describe('everything from a plugin', () => {
     setUpscaleScope('plugin');
     expect(Object.keys(kept())).not.toContain(pluginRef({ plugin: SHELF, source: 'home', key: 'a1' }));
     expect(localStorage.getItem(STORE)).not.toContain(new URL(url).host);
+  });
+});
+
+describe('AnimeJaNai', () => {
+  const vf = () => calls.filter((c) => c[0] === 'vf').map((c) => c.slice(1).join(' '));
+  const shaders = () => calls.filter((c) => c[2] === 'append').map((c) => c[3].split('/').pop());
+  const says = async (state: string) => {
+    net.say({ state, model: 'performance', engines: 1, ms: 20, error: null });
+    await settle();
+  };
+  async function here(installed: boolean) {
+    net.info = { ...net.info, supported: true, installed };
+    initUpscale('/res/shaders');
+    await settle();
+    player.decoded = { w: 1280, h: 720, dw: 1280, dh: 720, rotate: 0 };
+    player.sourceTransfer = 'bt.1886';
+    await open(A);
+    calls.length = 0;
+  }
+
+  it('is not offered where the host cannot run it, whatever was chosen elsewhere', async () => {
+    upscale.chosenModel = 'neural';
+    expect(upscale.models).toEqual(['fast', 'detail']);
+    expect(upscale.model).toBe('fast');
+  });
+
+  it('leaves the light model in until it is downloaded, and then takes over by itself', async () => {
+    await here(false);
+    setUpscale('anime');
+    setAnimeModel('neural');
+    await settle();
+    expect(upscale.neuralOut).toBe('missing');
+    expect(shaders()).toEqual(['Anime4K_Upscale_CNN_x2_M.glsl']);
+    expect(vf()).toEqual([]);
+    calls.length = 0;
+    await installNeural();
+    await settle();
+    expect(vf()).toEqual(['pre @fpneural:fphost']);
+    expect(shaders()).toEqual([]);
+    expect(calls.some((c) => c[2] === 'clr')).toBe(true);
+    expect(upscaleStatus(false)).toBe(t('upscale.neural_starting'));
+    await says('running');
+    expect(upscaleStatus(false)).toBe(t('upscale.neural_active'));
+    expect(upscaleNote()).toBeNull();
+  });
+
+  it('gives way to the light model when the machine is too slow, and says so', async () => {
+    await here(true);
+    setUpscale('anime');
+    setAnimeModel('neural');
+    await settle();
+    expect(shaders()).toEqual([]);
+    calls.length = 0;
+    await says('slow');
+    expect(shaders()).toEqual(['Anime4K_Upscale_CNN_x2_M.glsl']);
+    // The filter is what says so: it stays.
+    expect(vf()).toEqual([]);
+    expect(upscaleNote()).toBe(t('upscale.neural_slow'));
+  });
+
+  it('draws the frame on screen again when it is ready on a pause', async () => {
+    await here(true);
+    setUpscale('anime');
+    setAnimeModel('neural');
+    await settle();
+    player.paused = true;
+    await says('preparing');
+    await says('running');
+    expect(calls).toContainEqual(['seek', '0', 'relative+exact']);
+    calls.length = 0;
+    await says('running');
+    expect(calls).toEqual([]);
+    player.paused = false;
+  });
+
+  it('is out for HDR and for a film past 1080p, and comes back with the next one', async () => {
+    await here(true);
+    setUpscale('anime');
+    setAnimeModel('neural');
+    await settle();
+    player.sourceTransfer = 'pq';
+    upscaleSourceChanged();
+    await settle();
+    expect(vf()).toEqual(['pre @fpneural:fphost', 'remove @fpneural']);
+    expect(upscaleNote()).toBe(t('upscale.neural_hdr'));
+    player.sourceTransfer = 'bt.1886';
+    player.decoded = { w: 3840, h: 2160, dw: 3840, dh: 2160, rotate: 0 };
+    upscaleSourceChanged();
+    await settle();
+    expect(upscaleNote()).toBe(t('upscale.neural_size'));
+    expect(vf()).toHaveLength(2);
+    player.decoded = { w: 1920, h: 1080, dw: 1920, dh: 1080, rotate: 0 };
+    upscaleSourceChanged();
+    await settle();
+    expect(vf().at(-1)).toBe('pre @fpneural:fphost');
+  });
+
+  it('is taken out before its files are deleted', async () => {
+    await here(true);
+    setUpscale('anime');
+    setAnimeModel('neural');
+    await settle();
+    calls.length = 0;
+    await deleteNeural();
+    expect(vf()).toEqual(['remove @fpneural']);
+    expect(shaders()).toEqual(['Anime4K_Upscale_CNN_x2_M.glsl']);
+    expect(neural.installed).toBe(false);
+  });
+
+  it('says a failed download and lets it be tried again', async () => {
+    await here(false);
+    const real = net.install;
+    net.install = () => Promise.reject('no network');
+    await installNeural();
+    expect([neural.error, neural.progress, neural.installed]).toEqual(['no network', null, false]);
+    net.install = () => Promise.reject('cancelled');
+    await installNeural();
+    expect(neural.error).toBeNull();
+    net.install = real;
+    await installNeural();
+    expect(neural.installed).toBe(true);
   });
 });

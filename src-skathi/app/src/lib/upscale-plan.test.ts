@@ -7,6 +7,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  neuralFits,
+  neuralWanted,
   appleFits,
   hdrConversionWanted,
   modeInForce,
@@ -329,5 +331,23 @@ describe('the grain filter after a driver upscaler', () => {
     // The stock file stays beside it, for a conversion the driver refused (NV12 again).
     expect(shaderFiles(null, 'rgb')).toEqual(['nlmeans-rgb.glsl', 'nlmeans.glsl']);
     expect(shaderFiles('video', null)).toEqual(['ArtCNN_C4F16_DS.glsl']);
+  });
+});
+
+describe('AnimeJaNai\u2019s sources', () => {
+  it('takes SDR up to 1080p, and waits for the size', () => {
+    expect(neuralFits({ w: 0, h: 0 }, null)).toBeNull();
+    expect(neuralFits({ w: 1920, h: 1088 }, 'bt.1886')).toBe('ok');
+    expect(neuralFits({ w: 720, h: 480 }, null)).toBe('ok');
+    expect(neuralFits({ w: 2560, h: 1440 }, 'bt.1886')).toBe('size');
+    expect(neuralFits({ w: 1920, h: 1080 }, 'pq')).toBe('hdr');
+  });
+
+  it('does not go back and forth in a window at the edge', () => {
+    expect(neuralWanted(false, { x: 1.15, y: 1.15 })).toBe(false);
+    expect(neuralWanted(true, { x: 1.15, y: 1.15 })).toBe(true);
+    expect(neuralWanted(true, { x: 1.05, y: 2 })).toBe(false);
+    expect(neuralWanted(false, { x: 1.5, y: 1.4 })).toBe(true);
+    expect(neuralWanted(true, null)).toBe(true);
   });
 });

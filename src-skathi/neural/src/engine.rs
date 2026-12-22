@@ -54,6 +54,8 @@ pub enum State {
     Running,
     /// This machine keeps up with none of them.
     Slow,
+    /// The picture is not drawn larger than it is: nothing to do.
+    Resting,
     /// Not a size to enlarge.
     Size,
     /// Nothing could be loaded.
@@ -67,6 +69,7 @@ impl State {
             State::Preparing => "preparing",
             State::Running => "running",
             State::Slow => "slow",
+            State::Resting => "resting",
             State::Size => "size",
             State::Failed => "failed",
         }
@@ -84,6 +87,8 @@ struct Inner<B: Backend> {
     /// How long a frame of the film is on the screen, in milliseconds, at speed 1.
     frame_ms: f64,
     speed: f64,
+    /// Whether the picture is drawn large enough for any of this.
+    wanted: bool,
     /// Milliseconds a frame takes, by network and engine; infinity where it failed.
     measured: HashMap<(Model, usize), f64>,
     /// What each engine has loaded.
@@ -99,7 +104,7 @@ struct Inner<B: Backend> {
 
 impl<B: Backend> Inner<B> {
     fn plan(&self, engines: usize) -> Option<Plan> {
-        let (w, h) = self.size?;
+        let (w, h) = self.size.filter(|_| self.wanted)?;
         let models = pack::for_size(w, h);
         Some(pack::plan(models, engines, self.frame_ms / self.speed, |m, e| self.measured.get(&(m, e)).copied()))
     }
@@ -114,6 +119,7 @@ impl<B: Backend> Inner<B> {
 
     fn state(&self, engines: usize) -> State {
         match self.plan(engines) {
+            None if !self.wanted => State::Resting,
             None => State::Idle,
             _ if self.size.is_some_and(|(w, h)| pack::for_size(w, h).is_empty()) => State::Size,
             Some(Plan::Slow) if self.measured.values().all(|v| v.is_infinite()) => State::Failed,
@@ -170,12 +176,13 @@ pub struct Status {
 }
 
 impl<B: Backend> Engine<B> {
-    pub fn new(backend: Arc<B>, speed: f64, wake: Wake, told: Wake) -> Self {
+    pub fn new(backend: Arc<B>, speed: f64, wanted: bool, wake: Wake, told: Wake) -> Self {
         let engines = backend.engines();
         let inner = Inner {
             size: None,
             frame_ms: 0.0,
             speed: sane_speed(speed),
+            wanted,
             measured: HashMap::new(),
             loaded: vec![None; engines],
             jobs: VecDeque::new(),
@@ -249,6 +256,13 @@ impl<B: Backend> Engine<B> {
     pub fn set_speed(&self, speed: f64) {
         let mut inner = self.shared.lock();
         inner.speed = sane_speed(speed);
+        self.shared.settle(inner);
+    }
+
+    /// Whether to enlarge at all. The networks stay loaded, so turning it back on is at once.
+    pub fn set_wanted(&self, wanted: bool) {
+        let mut inner = self.shared.lock();
+        inner.wanted = wanted;
         self.shared.settle(inner);
     }
 
@@ -428,7 +442,7 @@ mod tests {
 
     fn engine(engines: usize, ms: fn(Model, usize) -> Option<u64>) -> Engine<Fake> {
         let fake = Fake { engines, ms, runs: Default::default(), extra: AtomicUsize::new(0) };
-        Engine::new(Arc::new(fake), 1.0, Box::new(|| {}), Box::new(|| {}))
+        Engine::new(Arc::new(fake), 1.0, true, Box::new(|| {}), Box::new(|| {}))
     }
 
     const HD: Look = Look { w: 1920, h: 1080, matrix: 709, full_range: false, chroma: 0 };
@@ -532,6 +546,19 @@ mod tests {
         assert_eq!(e.status().state, State::Slow);
         e.set_speed(1.0);
         until("back", || e.status().model == Some(Model::Balanced) && e.status().state == State::Running);
+    }
+
+    #[test]
+    fn a_small_picture_rests_and_a_large_one_goes_on_at_once() {
+        let e = engine(1, |_, _| Some(3));
+        settled(&e);
+        e.set_wanted(false);
+        assert_eq!(e.status().state, State::Resting);
+        assert!(!e.submit(50, HD, 25.0, || None));
+        e.set_wanted(true);
+        assert_eq!(e.status().state, State::Running);
+        assert!(e.submit(51, HD, 25.0, || Some(51)));
+        wait(&e, 51).unwrap();
     }
 
     #[test]

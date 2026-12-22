@@ -1,13 +1,13 @@
 # Version 2's Windows library set: what decides it. scripts/libs-v2.mjs hashes this file with every
 # other input of the build (scripts/build-windows-libs.ps1, windows/libs.lock, windows/*/meson.build,
-# mpv-d3d11-overlay.diff, mpv-seek-resync.diff, ffmpeg-*.diff) into the name of the set CI fetches
+# mpv-d3d11-overlay.diff, mpv-seek-resync.diff, mpv-filter-start-pts.diff, mpv-fphost.diff, ffmpeg-*.diff) into the name of the set CI fetches
 # (`v2-win-x64-<hash>`), so changing a line here asks for a new set. The set is built by
 # .github/workflows/windows-libs-v2.yml and published by hand (docs/v2-beta-release.md, "The libraries").
 #
 # Recipe: mpv's own Windows CI build at the commit below (ci/build-win32.ps1: clang and meson, every
 # dependency a meson subproject), without Vulkan, subrandr, libarchive, JPEG XL, AV1 encoding and
 # VapourSynth, Fontconfig without json-c (optional to it, and it does not build here), with
-# mpv-d3d11-overlay.diff and mpv-seek-resync.diff applied and the GPL parts off (-Dgpl=false,
+# mpv-d3d11-overlay.diff, mpv-seek-resync.diff, mpv-filter-start-pts.diff and mpv-fphost.diff applied and the GPL parts off (-Dgpl=false,
 # -Dffmpeg:gpl=disabled). Every dependency is linked statically except FFmpeg, which is built as
 # DLLs from the same meson subproject and ships beside libmpv-2.dll with ffmpeg.exe, so the thumbnail
 # decoder, the tool and playback share one FFmpeg. Its configuration (the encoders, muxers and

@@ -6,7 +6,10 @@
  * that draws detail in, upscale-plan.ts says what each costs and why), or, on a
  * machine whose graphics driver has one, the driver's own video upscaler (RTX
  * Video Super Resolution, Intel Video Super Resolution), which mpv reaches
- * through its `d3d11vpp` filter. Beside it, as a switch of its own because it
+ * through its `d3d11vpp` filter. For animation there is a third network, the
+ * best of them and too heavy for a shader: AnimeJaNai, which the viewer
+ * downloads (neural.svelte.ts) and the host runs behind a filter of our
+ * libmpv's (`fphost`). Beside it, as a switch of its own because it
  * is not an upscaler and runs with any of them: RTX Video HDR, the driver
  * turning an SDR picture into HDR.
  *
@@ -57,19 +60,26 @@ import { demo } from './demo.svelte';
 import { join } from '$host/paths';
 import { command, getProperty, onRenderBusy } from '$host/mpv';
 import { hdrStatus, systemUpscalers, systemUpscalersActive } from '$host/system';
+import { neuralSpeed, neuralWanted as tellWanted } from '$host/neural';
 import { currentMonitor } from '$host/window';
 
 import { upscaleScopes, writeUpscale } from './history.svelte';
 import { locale, t } from './i18n.svelte';
+import { initNeural, neural, removeNeural } from './neural.svelte';
 import { showOsd } from './osd.svelte';
 import { player, userConfOptionNames } from './player.svelte';
 import {
+  animeModels,
   appleFits,
   denoiseWanted,
   hdrConversionWanted,
   isHdrTransfer,
   isSystemMode,
   modeInForce,
+  NEURAL_FILTER,
+  NEURAL_LABEL,
+  neuralFits,
+  neuralWanted,
   nextUpscale,
   NO_SYSTEM_UPSCALERS,
   offeredModes,
@@ -122,6 +132,11 @@ function store(key: string, value: string) {
   }
 }
 
+function storedModel(): AnimeModel {
+  const model = stored(MODEL_KEY);
+  return model === 'detail' || model === 'neural' ? model : 'fast';
+}
+
 class Upscale {
   /// The mode chosen for the file playing now (its record, its playlist's or its
   /// plugin's).
@@ -135,8 +150,8 @@ class Upscale {
   /// The viewer's mpv.conf sets shaders of its own; the shader modes stay out
   /// of their way.
   userShaders = $state(false);
-  /// The network `anime` runs.
-  model = $state<AnimeModel>(stored(MODEL_KEY) === 'detail' ? 'detail' : 'fast');
+  /// The network `anime` runs, as the viewer chose it.
+  chosenModel = $state<AnimeModel>(storedModel());
   /// What the driver has, as the host answered; nothing until it has.
   caps = $state<SystemUpscalers>(NO_SYSTEM_UPSCALERS);
   /// What our VideoToolbox filter says it is doing (`vf-metadata/fpvpp`), read
@@ -173,6 +188,35 @@ class Upscale {
     return modeInForce(this.chosen, this.caps);
   }
 
+  /// The network in force: the choice, unless this player cannot run it.
+  get model(): AnimeModel {
+    return this.chosenModel === 'neural' && !neural.supported ? 'fast' : this.chosenModel;
+  }
+
+  /// The models the panel lists under `anime`.
+  get models(): AnimeModel[] {
+    return animeModels(neural.supported);
+  }
+
+  /// AnimeJaNai is chosen for this picture.
+  get neuralChosen(): boolean {
+    return this.mode === 'anime' && this.model === 'neural';
+  }
+
+  /**
+   * Why AnimeJaNai is not to be had for this picture, or null when it has it
+   * or is about to: the light shader stands in then, and only then, so that a
+   * film does not begin with a shader compiled for the moment the network
+   * takes to load.
+   */
+  get neuralOut(): 'missing' | 'hdr' | 'size' | 'slow' | 'failed' | null {
+    if (!neural.installed) return 'missing';
+    const fits = neuralFits(player.decoded, player.sourceTransfer);
+    if (fits === 'hdr' || fits === 'size') return fits;
+    const state = neural.engine?.state;
+    return state === 'slow' || state === 'failed' || state === 'size' ? state : null;
+  }
+
   /// The modes the panel lists and the hotkey walks.
   get offered(): UpscaleMode[] {
     return offeredModes(this.caps);
@@ -186,6 +230,7 @@ class Upscale {
   /// The shader the mode puts in for this source: `anime` with the generative
   /// model is the light one above 720p (`DETAIL_MAX`).
   get shader(): ShaderMode | null {
+    if (this.neuralChosen && !this.neuralOut) return null;
     return shaderFor(this.mode, this.model, player.decoded);
   }
 
@@ -259,6 +304,11 @@ let shaderDir: string | null = null;
 let sent: string | undefined;
 /// The same for our video-processor filters, as one chain (`vppChain`).
 let sentFilter: string | null | undefined;
+/// Whether AnimeJaNai's filter is in mpv's list.
+let sentNeural = false;
+/// What the engine was last told of the picture's size on screen and of the speed.
+let toldWanted = true;
+let toldSpeed = 1;
 
 /// Called once mpv is up: the shader directory (`resource_dir/shaders`),
 /// whether the viewer's own configuration already owns the option, and what
@@ -267,7 +317,9 @@ export function initUpscale(dir: string) {
   shaderDir = dir;
   sent = undefined;
   sentFilter = undefined;
+  sentNeural = false;
   upscale.userShaders = userConfOptionNames().some((n) => n.startsWith('glsl-shader'));
+  void initNeural(neuralChanged);
   // A file that finished loading before the directory was known.
   if (player.hasFile) void apply();
   void systemUpscalers().then((caps) => {
@@ -381,8 +433,39 @@ async function refreshApple() {
   if (next.state !== upscale.apple.state || next.reason !== upscale.apple.reason) upscale.apple = next;
 }
 
+/// The state `neuralChanged` saw last.
+let neuralWas: string | null = null;
+
+/// The networks came or went, or the engine's state is another one: the
+/// shader standing in goes in or out. On a pause the frame on screen was drawn
+/// before the network was ready, and mpv asks for no other by itself.
+function neuralChanged() {
+  const now = neural.engine?.state ?? null;
+  const ready = now === 'running' && neuralWas !== 'running';
+  neuralWas = now;
+  if (!player.hasFile) return;
+  void apply().then(() => {
+    if (ready && player.paused && upscale.neuralChosen) return command('seek', ['0', 'relative+exact']);
+  }).catch(() => {});
+}
+
+/// Tell the engine how large the picture is drawn and how fast it is played.
+function tellNeural() {
+  if (!sentNeural) return;
+  const wanted = neuralWanted(toldWanted, upscale.ratio);
+  if (wanted !== toldWanted) tellWanted((toldWanted = wanted));
+  if (player.speed !== toldSpeed) neuralSpeed((toldSpeed = player.speed));
+}
+
 /// Started by the page; returns the stop.
 export function initUpscaleDisplayWatch(): () => void {
+  // Read here so that a new speed, or a new size, is told as it comes.
+  const told = $effect.root(() => {
+    $effect(() => {
+      void [player.speed, upscale.ratio?.x, upscale.ratio?.y];
+      tellNeural();
+    });
+  });
   const timer = setInterval(() => {
     if (!player.hasFile) return;
     // The display decides two things: whether the conversion has an HDR output
@@ -402,6 +485,7 @@ export function initUpscaleDisplayWatch(): () => void {
   return () => {
     clearInterval(timer);
     clearInterval(apple);
+    told();
   };
 }
 
@@ -415,7 +499,7 @@ async function applyShader() {
   // The generative model is decided by the frame's size, which is 0x0 until
   // the decoder has said: until then the list is empty, so the first frame
   // compiles nothing that the real size would replace a moment later.
-  const shader = shaderToSend(upscale.mode, upscale.model, player.decoded);
+  const shader = upscale.neuralChosen && !upscale.neuralOut ? null : shaderToSend(upscale.mode, upscale.model, player.decoded);
   // A demo's shader list is its own (demo.svelte.ts): the backdrop is drawn by it.
   if (demo.on) return;
   // With the conversion the filter's output is RGB, wanted is what decides it:
@@ -468,6 +552,32 @@ async function applyFilter() {
   }
 }
 
+/**
+ * AnimeJaNai's filter, first in the chain: the frames it takes are the
+ * decoder's own. It stays in while the engine says it is slow, since that is
+ * what says so, and passes the frames on. While the size is not known the last
+ * file's answer stays, as for VideoToolbox's scaler.
+ */
+async function applyNeural() {
+  const fits = neuralFits(player.decoded, player.sourceTransfer);
+  if (fits === null && sentNeural && upscale.neuralChosen && neural.installed) return;
+  const on = upscale.neuralChosen && neural.installed && fits === 'ok' && !demo.on;
+  if (on === sentNeural) return;
+  sentNeural = on;
+  try {
+    if (on) {
+      toldWanted = neuralWanted(true, upscale.ratio);
+      tellWanted(toldWanted);
+      neuralSpeed((toldSpeed = player.speed));
+    }
+    await command('vf', on ? ['pre', NEURAL_FILTER] : ['remove', `@${NEURAL_LABEL}`]);
+  } catch (e) {
+    sentNeural = !on;
+    console.warn('upscaler: mpv refused the network filter:', e);
+  }
+  if (!on) neural.engine = null;
+}
+
 /// One change at a time. A send is several awaited commands, and a second
 /// change begun while the first is between its `clr` and its `append` would
 /// have its own `clr` land first: the list would end with the first change's
@@ -477,6 +587,7 @@ let queue: Promise<void> = Promise.resolve();
 function apply(): Promise<void> {
   queue = queue.then(async () => {
     await applyShader();
+    await applyNeural();
     await applyFilter();
   });
   return queue;
@@ -554,10 +665,15 @@ export function setUpscale(mode: UpscaleMode) {
 
 /// Which network `anime` runs, for every file.
 export function setAnimeModel(model: AnimeModel) {
-  if (model === upscale.model) return;
-  upscale.model = model;
+  if (model === upscale.model || !upscale.models.includes(model)) return;
+  upscale.chosenModel = model;
   store(MODEL_KEY, model);
   if (player.hasFile) void apply();
+}
+
+/// Delete AnimeJaNai from this machine; the light model stands in.
+export function deleteNeural(): Promise<void> {
+  return removeNeural(apply);
 }
 
 /// The SDR-to-HDR switch, for every file.
@@ -612,9 +728,18 @@ export function upscaleStatus(fullscreen: boolean): string {
     if (mode === 'rtx' && upscale.applied.rtx === false) return t('upscale.rtx_not_applied');
     return t(`upscale.${mode}_note`);
   }
+  if (upscale.neuralChosen && !upscale.neuralOut) return neuralStatus(fullscreen);
   const ratio = upscale.ratio;
   if (upscale.engaged && ratio) return t('upscale.engaged', { ratio: factor(ratio) });
   return t(fullscreen ? 'upscale.idle_screen' : 'upscale.idle_window');
+}
+
+/// AnimeJaNai's line while it has the picture, or is about to.
+function neuralStatus(fullscreen: boolean): string {
+  const state = neural.engine?.state;
+  if (state === 'running') return t('upscale.neural_active');
+  if (state === 'resting') return t(fullscreen ? 'upscale.idle_screen' : 'upscale.idle_window');
+  return t('upscale.neural_starting');
 }
 
 /// The Apple mode's line: what the filter says, or why it was left out.
@@ -635,9 +760,16 @@ function appleStatus(): string {
   return t('upscale.apple_note');
 }
 
-/// Said beside the status when the generative model is standing in as the
-/// light one, null otherwise.
+/// Said beside the status when the light model stands in for the chosen one,
+/// null otherwise.
 export function upscaleNote(): string | null {
+  if (upscale.neuralChosen) {
+    const out = upscale.neuralOut;
+    // Without the networks the panel has their download in this place.
+    if (!out || out === 'missing') return null;
+    if (out === 'slow' && player.speed > 1) return t('upscale.neural_slow_speed');
+    return t(`upscale.neural_${out}`);
+  }
   return upscale.mode === 'anime' && upscale.model === 'detail' && upscale.shader === 'anime'
     ? t('upscale.detail_fallback')
     : null;

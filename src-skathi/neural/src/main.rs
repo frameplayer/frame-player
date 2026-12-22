@@ -19,7 +19,7 @@ fn main() {
     };
     let config = Config { models: a[1].clone().into(), cache: std::env::temp_dir().join("neural-lab") };
     let backend = CoreMl::open(&config).expect("an engine");
-    let engine = Engine::new(backend.clone(), 1.0, Box::new(|| {}), Box::new(|| {}));
+    let engine = Engine::new(backend.clone(), 1.0, true, Box::new(|| {}), Box::new(|| {}));
     let yuv = a.get(3).is_some_and(|s| s == "--yuv");
     let fps = if yuv { 1.0 } else { a.get(4).and_then(|s| s.parse().ok()).unwrap_or(24000.0 / 1001.0) };
     let mut bytes = vec![128u8; w * h + 2 * w.div_ceil(2) * h.div_ceil(2)];

@@ -95,6 +95,8 @@ out_ff="$repo_root/src-skathi/ffmpeg-macos"
 # Applied in this order (each written against the tree the one before it leaves).
 mpv_patches=(
   "$repo_root"/src-skathi/patches/mpv-vulkan-render-api.diff
+  "$repo_root"/src-skathi/patches/mpv-filter-start-pts.diff
+  "$repo_root"/src-skathi/patches/mpv-fphost.diff
   "$repo_root"/src-skathi/patches/mpv-vtsuperres.diff
 )
 # Applied to libplacebo after its checkout, against LIBPLACEBO_COMMIT.
