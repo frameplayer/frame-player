@@ -30,14 +30,18 @@ pub fn small(w: usize, h: usize, level: usize) -> Option<Small> {
 const FASTEST: f64 = 150.0;
 
 /// How many frames one of the film becomes, on a display of `hz`, played at `speed`; `None` where the film already has
-/// about as many as are shown. `saving`: on battery, one new frame between two.
-pub fn rate(fps: f64, speed: f64, hz: f64, saving: bool) -> Option<f64> {
+/// about as many as are shown. `saving`: on battery, one new frame between two. `crowded`: the graphics card has no time
+/// left to show them all, and every other refresh is enough where that still doubles the film.
+pub fn rate(fps: f64, speed: f64, hz: f64, saving: bool, crowded: bool) -> Option<f64> {
     let film = fps * speed;
     if !film.is_finite() || !hz.is_finite() || film < 5.0 || hz < 20.0 {
         return None;
     }
     let mut to = hz;
     while to > FASTEST {
+        to /= 2.0;
+    }
+    if crowded && to / 2.0 >= 2.0 * film {
         to /= 2.0;
     }
     let mut r = to / film;
@@ -99,18 +103,22 @@ mod tests {
 
     #[test]
     fn the_display_says_how_many() {
-        assert_eq!(rate(FILM, 1.0, 60.0, false), Some(2.5));
-        assert_eq!(rate(FILM, 1.0, 59.94, false), Some(2.5));
-        assert_eq!(rate(24.0, 1.0, 120.0, false), Some(5.0));
-        assert_eq!(rate(FILM, 1.0, 144.0, false), Some(6.0));
-        assert_eq!(rate(24.0, 1.0, 240.0, false), Some(5.0));
-        assert_eq!(rate(25.0, 1.0, 60.0, false), Some(2.4));
-        assert_eq!(rate(24.0, 1.0, 120.0, true), Some(2.0));
-        assert_eq!(rate(24.0, 2.0, 120.0, false), Some(2.5));
-        assert_eq!(rate(60.0, 1.0, 60.0, false), None);
-        assert_eq!(rate(50.0, 1.0, 60.0, false), Some(1.2));
-        assert_eq!(rate(0.0, 1.0, 60.0, false), None);
-        assert_eq!(rate(f64::NAN, 1.0, 60.0, false), None);
+        assert_eq!(rate(FILM, 1.0, 60.0, false, false), Some(2.5));
+        assert_eq!(rate(FILM, 1.0, 59.94, false, false), Some(2.5));
+        assert_eq!(rate(24.0, 1.0, 120.0, false, false), Some(5.0));
+        assert_eq!(rate(FILM, 1.0, 144.0, false, false), Some(6.0));
+        assert_eq!(rate(24.0, 1.0, 240.0, false, false), Some(5.0));
+        assert_eq!(rate(25.0, 1.0, 60.0, false, false), Some(2.4));
+        assert_eq!(rate(24.0, 1.0, 120.0, true, false), Some(2.0));
+        assert_eq!(rate(24.0, 2.0, 120.0, false, false), Some(2.5));
+        assert_eq!(rate(24.0, 1.0, 120.0, false, true), Some(2.5));
+        assert_eq!(rate(FILM, 1.0, 144.0, false, true), Some(3.0));
+        // Halved, this would hardly add anything.
+        assert_eq!(rate(FILM, 1.0, 60.0, false, true), Some(2.5));
+        assert_eq!(rate(60.0, 1.0, 60.0, false, false), None);
+        assert_eq!(rate(50.0, 1.0, 60.0, false, false), Some(1.2));
+        assert_eq!(rate(0.0, 1.0, 60.0, false, false), None);
+        assert_eq!(rate(f64::NAN, 1.0, 60.0, false, false), None);
     }
 
     #[test]

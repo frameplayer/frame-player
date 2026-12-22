@@ -97,6 +97,8 @@ pub struct Shown {
     pub hz: f64,
     /// On battery.
     pub saving: bool,
+    /// More frames were made than the graphics card had time to show.
+    pub crowded: bool,
     /// Paused: only the film's own frames, so that a step is a step of the film.
     pub still: bool,
 }
@@ -170,7 +172,7 @@ const ROOM: f64 = 0.75;
 
 impl<F> Inner<F> {
     fn rate(&self) -> Option<f64> {
-        plan::rate(self.fps, self.shown.speed, self.shown.hz, self.shown.saving)
+        plan::rate(self.fps, self.shown.speed, self.shown.hz, self.shown.saving, self.shown.crowded)
     }
 
     /// The best level that keeps up, or that nobody has timed.
@@ -436,7 +438,7 @@ fn work<M: Mover>(shared: &Shared<M>) {
     let mut clock = Clock::default();
     let mut failures = 0;
     loop {
-        let (job, level, rate) = {
+        let (job, level, rate, ready) = {
             let mut inner = shared.lock();
             loop {
                 if inner.closing {
@@ -448,7 +450,7 @@ fn work<M: Mover>(shared: &Shared<M>) {
                 }
                 if let Some(job) = inner.jobs.pop_front() {
                     inner.busy = true;
-                    break (job, inner.level(), inner.rate());
+                    break (job, inner.level(), inner.rate(), inner.ready);
                 }
                 inner = shared.changed.wait(inner).unwrap_or_else(|e| e.into_inner());
             }
@@ -462,8 +464,9 @@ fn work<M: Mover>(shared: &Shared<M>) {
         let (mut took, mut drew, mut verdict, mut error) = (None, (0, 0.0), None, None);
         match job {
             Job::End => answers.extend(alone(&mut last, &mut clock)),
-            Job::Frame(id, frame, look, _) if net.as_ref().map(|n| (Some(n.0), Some(n.1))) != Some((level, level.and_then(|i| plan::small(look.w, look.h, i)))) => {
-                // Another size, or another level than the one that was too slow.
+            Job::Frame(id, frame, look, _) if net.is_none() || ready != level || net.as_ref().map(|n| n.1) != level.and_then(|i| plan::small(look.w, look.h, i)) => {
+                // Another size, or another level than the one that was too slow. A film and the same film enlarged look
+                // alike to the network and not to the drawing: `submit` took `ready` back, and it is timed again.
                 answers.extend(alone(&mut last, &mut clock));
                 net = None;
                 if id != 0 {
@@ -647,7 +650,7 @@ mod tests {
     const FPS: f64 = 24.0;
 
     fn engine(hz: f64, cost: u64) -> Engine<Fake> {
-        Engine::new(Arc::new(Fake { cost: cost.into() }), Shown { speed: 1.0, hz, saving: false, still: false }, Box::new(|| {}), Box::new(|| {}))
+        Engine::new(Arc::new(Fake { cost: cost.into() }), Shown { speed: 1.0, hz, saving: false, crowded: false, still: false }, Box::new(|| {}), Box::new(|| {}))
     }
 
     fn until(e: &Engine<Fake>, state: State) {
@@ -754,6 +757,24 @@ mod tests {
         assert_eq!(e.status().state, State::Enough);
         e.show(|s| s.hz = 144.0);
         until(&e, State::Running);
+    }
+
+    #[test]
+    fn a_film_enlarged_on_the_way_is_timed_again() {
+        let e = engine(60.0, 0);
+        until(&e, State::Running);
+        let large = Look { w: 3840, h: 2160, ..LOOK };
+        // The network's picture is the same for both.
+        assert_eq!(plan::small(large.w, large.h, 0), plan::small(LOOK.w, LOOK.h, 0));
+        for _ in 0..2000 {
+            e.submit(0, large, FPS, 0.0, || Some(0.0));
+            if e.status().state == State::Running {
+                assert!(e.submit(1, large, FPS, 0.0, || Some(1.0)));
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!("never ready again: {:?}", e.status());
     }
 
     #[test]

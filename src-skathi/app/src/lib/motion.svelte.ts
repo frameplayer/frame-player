@@ -49,6 +49,15 @@ let blended = false;
 /// frames that are not the film's own may be waiting in it.
 let mixed = false;
 let listening = false;
+/// mpv drops the frames drawn: the graphics card has an upscaler to run beside
+/// them. The display is given every other one from then on (120 becomes 60),
+/// until what it is given to do is another thing (`crowdedBy`).
+let crowded = false;
+let crowdedBy = '';
+/// mpv's count of dropped frames at the last look, and how many looks in a row
+/// found too many more.
+let dropped: number | null = null;
+let bad = 0;
 
 /// Once mpv is up.
 export function initMotion() {
@@ -76,7 +85,37 @@ export function motionForgetRefusal() {
 /// which the host looks at then.
 export function tellMotion() {
   if (!player.paused) mixed = true;
-  if (sent) motionShow(player.speed, player.paused);
+  if (sent) motionShow(player.speed, player.paused, crowded);
+}
+
+/// Every few seconds: whether mpv keeps up with showing what is drawn. `load`
+/// names what the graphics card has to do besides. One bad stretch is a
+/// resize or a start; two are the machine.
+export async function watchMotion(load: string) {
+  if (load !== crowdedBy) {
+    crowdedBy = load;
+    dropped = null;
+    bad = 0;
+    if (crowded) {
+      crowded = false;
+      tellMotion();
+    }
+  }
+  const e = motion.engine;
+  if (!sent || crowded || player.paused || e?.state !== 'running' || !e.rate) {
+    dropped = null;
+    bad = 0;
+    return;
+  }
+  const now = await getProperty('frame-drop-count', 'int64').catch(() => null);
+  if (typeof now !== 'number') return;
+  const more = dropped === null ? 0 : now - dropped;
+  dropped = now;
+  // A fiftieth of three seconds of what is shown.
+  bad = more > (e.fps * e.rate * 3) / 50 ? bad + 1 : 0;
+  if (bad < 2) return;
+  crowded = true;
+  tellMotion();
 }
 
 /// mpv's own blending of neighboring frames has nothing to even out here, and
@@ -123,7 +162,7 @@ export async function applyMotion(out: boolean) {
   try {
     if (on) {
       motion.engine = null;
-      motionShow(player.speed, player.paused);
+      motionShow(player.speed, player.paused, crowded);
       await holdBlending(true);
     }
     await command('vf', on ? ['add', MOTION_FILTER] : ['remove', `@${MOTION_LABEL}`]);
