@@ -698,7 +698,8 @@
     color: var(--fg3);
     font-size: 12px;
     font-weight: 400;
-    line-height: 1.35;
+    /* Whole pixels: NeuralPack.svelte. */
+    line-height: 16px;
   }
 
   /* "RTX ON" while NVIDIA's upscaler really has the picture, in the green its corner plate ends on
@@ -872,7 +873,7 @@
     max-width: 280px;
     color: var(--fg3);
     font-size: 12px;
-    line-height: 1.4;
+    line-height: 17px;
   }
 
   /* Under a switch row ("SDR to HDR") the line had nothing between it and the
@@ -886,7 +887,7 @@
     max-width: 280px;
     color: var(--fg2);
     font-size: 12.5px;
-    line-height: 1.45;
+    line-height: 18px;
   }
 
   .adj-row input {
