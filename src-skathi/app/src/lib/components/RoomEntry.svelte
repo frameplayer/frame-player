@@ -59,6 +59,10 @@
   function create() {
     setDisplayName(name);
     joinRoom(null);
+    // The room panel shows a room being made at once, which takes this form away; an invitation the
+    // form holds would go with it if the relay refused. So with one in hand the form stays up until
+    // the room answers, as joining does.
+    if (invited) wire.creating = false;
   }
 
   function join() {
