@@ -893,6 +893,10 @@ pub struct DlnaSoundArgs {
 /// DLNA renderer's copy"), or `None` when no track of the file needs it — the original goes then.
 /// A copy is the size of the film, so the disk is asked first (`no_space`).
 pub async fn dlna_sound_copy(service: &Arc<CastService>, a: DlnaSoundArgs) -> Result<Option<String>, String> {
+    // This copy owns the prepare from here: one asked for earlier and still reading its file (the page
+    // stopped waiting for it when a newer start took over) finds the generation moved and starts
+    // nothing, so it cannot displace this one's ffmpeg once that is running.
+    service.cancels.fetch_add(1, Ordering::SeqCst);
     let generation = prepare_generation(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
@@ -901,6 +905,9 @@ pub async fn dlna_sound_copy(service: &Arc<CastService>, a: DlnaSoundArgs) -> Re
     let plan = crate::net_runtime::spawn_blocking(move || dlna_sound_plan(&probe_src, &codecs))
         .await
         .map_err(|e| e.to_string())??;
+    if prepare_generation(service) != generation {
+        return Err("canceled".into());
+    }
     if plan.encode.is_empty() {
         return Ok(None);
     }

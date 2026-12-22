@@ -1613,13 +1613,18 @@ async fn fake_televisions() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dlna_sound_copy_reencodes_only_the_tracks_named() {
     let dir = scratch("dlna-sound");
+    // A font beside the film, as an ASS release carries one: Matroska's codec query answers "no" for
+    // it, and the copy must keep it all the same.
+    let font = dir.join("face.ttf");
+    std::fs::write(&font, b"not really a font").unwrap();
+    let font = font.to_string_lossy().into_owned();
     let Some(src) = made(
         &dir,
         "film.mkv",
         &["testsrc2=size=64x48:rate=5:duration=3", "sine=frequency=440:duration=3", "sine=frequency=220:duration=3"],
         &[
             "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "mpeg4", "-c:a:0", "aac", "-c:a:1", "pcm_s16le", "-ac:a:1", "8",
-            "-metadata:s:a:1", "language=rus",
+            "-metadata:s:a:1", "language=rus", "-attach", &font, "-metadata:s:t", "mimetype=application/x-truetype-font",
         ],
     ) else {
         eprintln!("SKIPPED: no ffmpeg CLI");
@@ -1641,6 +1646,7 @@ async fn a_dlna_sound_copy_reencodes_only_the_tracks_named() {
     assert!(held.contains("Video: mpeg4"), "{held}");
     assert!(audio[0].contains("aac"), "{held}");
     assert!(audio[1].contains("ac3") && audio[1].contains("5.1") && audio[1].contains("rus"), "{held}");
+    assert!(held.contains("Attachment: ttf"), "{held}");
     // Asked again, the same copy, not made again.
     let made_at = std::fs::metadata(&out).unwrap().modified().unwrap();
     assert_eq!(dlna_sound_copy(&service, ask(&["pcm_s16le", "dts"])).await.unwrap().as_deref(), Some(out.as_str()));

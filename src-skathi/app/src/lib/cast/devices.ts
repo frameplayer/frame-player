@@ -129,6 +129,21 @@ export function dlnaTakesFile(device: TvDevice, path: string | null): boolean {
   return mimeAdvertised(device.dlna.mimes, extensionOf(path)) !== null;
 }
 
+/// The sound codecs of the open film this renderer is given re-encoded (`dlna-sound.ts`): none for a
+/// renderer that does not list Matroska, which the copy is. One answer for the row, the start and
+/// every refusal decision, read from the tracks of the file the player has open.
+export function dlnaSoundFor(device: TvDevice): string[] {
+  const mimes = device.dlna?.mimes ?? [];
+  if (mimeAdvertised(mimes, 'mkv') === null) return [];
+  return dlnaSoundCodecs(player.tracksOf === player.filePath ? player.audioTracks : [], mimes);
+}
+
+/// The container a renderer is handed for `path` (the open film, wherever it lies): Matroska when it
+/// goes as a sound copy, else its own. What a refusal is filed, looked up, worded and offered under.
+export function dlnaDeliveryExt(device: TvDevice, path: string | null): string {
+  return dlnaSoundFor(device).length ? 'mkv' : extensionOf(path ?? '');
+}
+
 /// The renderer's own spelling for this container, or `null` if it lists none.
 export function mimeAdvertised(advertised: string[], ext: string): string | null {
   const wanted = DLNA_MIME[ext];
@@ -180,7 +195,7 @@ export function transportFor(device: TvDevice, path: string | null): Transport {
   if (pinned === 'cast' && device.cast) return 'cast';
   if (!device.cast) return 'dlna';
   if (!device.dlna) return 'cast';
-  if (dlnaRefused.has(refusedKey(device, extensionOf(path ?? '')))) return 'cast';
+  if (dlnaRefused.has(refusedKey(device, dlnaDeliveryExt(device, path)))) return 'cast';
   return dlnaTakesFile(device, path) && !isNetworkSource(path ?? '') ? 'dlna' : 'cast';
 }
 
@@ -254,10 +269,7 @@ export function deviceSummary(device: TvDevice): string[] {
   if (transport === 'dlna') {
     if (!dlnaTakesFile(device, path)) return [t('cast.sum_dlna_unlisted')];
     // Sound the set may not decode goes as a copy with it re-encoded (`castOverDlna`).
-    const tracks = player.tracksOf === player.filePath ? player.audioTracks : [];
-    const mimes = device.dlna?.mimes ?? [];
-    const copied = mimeAdvertised(mimes, 'mkv') !== null && dlnaSoundCodecs(tracks, mimes).length > 0;
-    return copied ? [t('cast.sum_prepare'), t('cast.sum_dolby_sound')] : [t('cast.sum_direct')];
+    return dlnaSoundFor(device).length ? [t('cast.sum_prepare'), t('cast.sum_dolby_sound')] : [t('cast.sum_direct')];
   }
   const verdict = cast.plan?.verdict;
   if (verdict?.kind === 'refuse') return [verdict.convert ? t('cast.sum_convert') : t('cast.sum_refuse')];

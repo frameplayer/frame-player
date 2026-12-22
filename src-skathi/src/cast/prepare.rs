@@ -568,11 +568,13 @@ pub(super) struct DlnaSoundPlan {
 }
 
 /// The plan for `path`: its audio streams whose codec (FFmpeg's name, which is mpv's) is in `codecs`
-/// are re-encoded. Kept is every stream ffmpeg can use (`0:u`'s test: a TrueHD M2TS may announce an
-/// empty AC-3 companion with no rate or channels, which Matroska refuses) that Matroska can hold or
-/// this copy converts; the rest — a DVB teletext, an MP4's CEA-608 track, data — is left out rather
-/// than fail the whole copy, since the original would not have shown them either. Empty `encode`
-/// means the copy would change nothing worth making it for.
+/// are re-encoded. Everything is kept but two kinds of stream that would fail the whole copy, which
+/// the original would not have shown either: a sound ffmpeg cannot use (no rate or no channels — a
+/// TrueHD M2TS may announce an empty AC-3 companion, which Matroska refuses) and a subtitle Matroska
+/// cannot hold (a DVB teletext, an MP4's CEA-608; MP4's own `mov_text` is converted instead). Data
+/// streams are not mapped. Pictures and attachments always go: a cover or a font answers "no" to
+/// Matroska's codec query and is written all the same, and a picture whose parameters are not read
+/// yet still copies. Empty `encode` means the copy would change nothing worth making it for.
 pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Result<DlnaSoundPlan, String> {
     use ffmpeg_the_third as ffmpeg;
     use ffmpeg::media::Type;
@@ -586,44 +588,30 @@ pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Resu
         let medium = par.medium();
         let name = par.id().name();
         // SAFETY: the stream's codec parameters, alive while `s` borrows the context.
-        let (usable, channels, codec_id) = unsafe {
+        let (rate, channels, codec_id) = unsafe {
             let p = par.as_ptr();
-            if p.is_null() {
-                (false, 0, ffmpeg::ffi::AVCodecID::NONE)
-            } else {
-                let p = &*p;
-                let usable = p.codec_id != ffmpeg::ffi::AVCodecID::NONE
-                    && match medium {
-                        Type::Audio => p.sample_rate > 0 && p.ch_layout.nb_channels > 0 && p.format >= 0,
-                        Type::Video => p.width > 0 && p.height > 0 && p.format >= 0,
-                        Type::Subtitle | Type::Attachment => true,
-                        _ => false,
-                    };
-                (usable, p.ch_layout.nb_channels.max(0) as u32, p.codec_id)
-            }
+            if p.is_null() { (0, 0, ffmpeg::ffi::AVCodecID::NONE) } else { ((*p).sample_rate, (*p).ch_layout.nb_channels, (*p).codec_id) }
         };
-        if !usable {
-            continue;
-        }
-        let encode = medium == Type::Audio && codecs.iter().any(|c| c == name);
-        let to_text = medium == Type::Subtitle && name == "mov_text";
-        // SAFETY: the muxer found above, and a codec id read from the file; the query only reads.
-        let fits = mkv.is_null() || unsafe { ffmpeg::ffi::avformat_query_codec(mkv, codec_id, 0) } != 0;
-        if !(fits || encode || to_text) {
-            if medium == Type::Video {
-                return Err("unsupported_video".into());
-            }
-            continue;
-        }
-        plan.maps.push(s.index());
         match medium {
+            Type::Video | Type::Attachment => plan.maps.push(s.index()),
             Type::Audio => {
-                if encode {
-                    plan.encode.push((audio, channels));
+                if codec_id == ffmpeg::ffi::AVCodecID::NONE || rate <= 0 || channels <= 0 {
+                    continue;
+                }
+                plan.maps.push(s.index());
+                if codecs.iter().any(|c| c == name) {
+                    plan.encode.push((audio, channels as u32));
                 }
                 audio += 1;
             }
             Type::Subtitle => {
+                let to_text = name == "mov_text";
+                // SAFETY: the muxer found above, and a codec id read from the file; the query only reads.
+                let fits = mkv.is_null() || unsafe { ffmpeg::ffi::avformat_query_codec(mkv, codec_id, 0) } != 0;
+                if codec_id == ffmpeg::ffi::AVCodecID::NONE || !(fits || to_text) {
+                    continue;
+                }
+                plan.maps.push(s.index());
                 if to_text {
                     plan.text_subs.push(subs);
                 }
