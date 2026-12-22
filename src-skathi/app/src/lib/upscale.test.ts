@@ -868,6 +868,16 @@ describe('AnimeJaNai', () => {
     expect(upscaleNote()).toBe(t('upscale.neural_slow'));
   });
 
+  it('gives way to the light model for a format the filter does not take', async () => {
+    await here(true);
+    setUpscale('anime');
+    setAnimeModel('neural');
+    await settle();
+    await says('format');
+    expect(shaders()).toEqual(['Anime4K_Upscale_CNN_x2_M.glsl']);
+    expect(upscaleNote()).toBe(t('upscale.neural_format'));
+  });
+
   it('draws the frame on screen again when it is ready on a pause', async () => {
     await here(true);
     setUpscale('anime');

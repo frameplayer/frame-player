@@ -903,6 +903,7 @@ export const ru = {
   'upscale.neural_starting': 'Запускается: AnimeJaNai готовится к этому видео',
   'upscale.neural_hdr': 'AnimeJaNai не берёт HDR-видео: работает быстрая модель',
   'upscale.neural_size': 'AnimeJaNai берёт видео до 1080p: работает быстрая модель',
+  'upscale.neural_format': 'AnimeJaNai не берёт видео в этом формате цвета: работает быстрая модель',
   'upscale.neural_slow': 'Этот компьютер не успевает за AnimeJaNai: работает быстрая модель',
   'upscale.neural_slow_speed': 'На такой скорости AnimeJaNai не успевает: работает быстрая модель',
   'upscale.neural_failed': 'AnimeJaNai не запустилась: работает быстрая модель',

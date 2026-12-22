@@ -16,15 +16,15 @@
 </script>
 
 {#if neural.progress !== null}
-  <div class="note">{t('upscale.neural_loading', { percent: neural.progress })}</div>
+  <div class="pack-note">{t('upscale.neural_loading', { percent: neural.progress })}</div>
   <div class="bar"><span style="width: {neural.progress}%"></span></div>
   <button {role} class="menu-item" onclick={cancelNeural}>{t('upscale.neural_cancel')}</button>
 {:else if neural.installed}
   <button {role} class="menu-item" onclick={() => void deleteNeural()}>{t('upscale.neural_delete', { mb })}</button>
 {:else}
-  <div class="note">{t('upscale.neural_about', { author: NEURAL_AUTHOR, licence: NEURAL_LICENCE })}</div>
+  <div class="pack-note">{t('upscale.neural_about', { author: NEURAL_AUTHOR, licence: NEURAL_LICENCE })}</div>
   {#if neural.error}
-    <div class="note failed">{t('upscale.neural_error')}</div>
+    <div class="pack-note failed">{t('upscale.neural_error')}</div>
   {/if}
   <button {role} class="menu-item get" onclick={() => void installNeural()}>
     {t(neural.error ? 'upscale.neural_retry' : 'upscale.neural_download', { mb })}
@@ -35,7 +35,7 @@
 {/if}
 
 <style>
-  .note {
+  .pack-note {
     padding: 0 10px 6px;
     max-width: 280px;
     color: var(--fg3);
@@ -43,7 +43,7 @@
     line-height: 1.4;
   }
 
-  .note.failed {
+  .pack-note.failed {
     color: var(--fg2);
   }
 

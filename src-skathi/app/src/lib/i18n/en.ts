@@ -886,6 +886,7 @@ export const en = {
   'upscale.neural_starting': 'Starting: AnimeJaNai is getting ready for this video',
   'upscale.neural_hdr': 'AnimeJaNai does not take HDR video: the fast model is used',
   'upscale.neural_size': 'AnimeJaNai takes video up to 1080p: the fast model is used',
+  'upscale.neural_format': 'AnimeJaNai does not take video in this colour format: the fast model is used',
   'upscale.neural_slow': 'This computer cannot keep up with AnimeJaNai: the fast model is used',
   'upscale.neural_slow_speed': 'AnimeJaNai cannot keep up at this speed: the fast model is used',
   'upscale.neural_failed': 'AnimeJaNai did not start: the fast model is used',

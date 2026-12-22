@@ -153,20 +153,19 @@ whole on the disk.
 
 ### 42. AnimeJaNai upscaling
 
-A mode above "Anime" in the upscaling panel (item 38), for a strong graphics
-card. Unlike ArtCNN and Anime4K these are ONNX models and not mpv shaders: they
-need an inference engine inside the filter chain. The project runs them with
-TensorRT on NVIDIA and DirectML on AMD and Intel, on Windows and Linux; its own
-minimum for 1080p to 4K is an RTX 3060 for the lightest profile. So the engine
-and the models are a download on request, never part of the installer.
+Done in version 2 (2026-12-22), as the anime mode's third model: ROADMAP-v2 V2-45 has how. Version 1 has none.
 
-**The licence comes first.** The project's repository is CC BY-NC-SA 4.0
+A mode for a strong graphics card (item 38 is the panel). Unlike ArtCNN and
+Anime4K these are ONNX models and not mpv shaders: they need an engine inside
+the filter chain. The project's own player runs them with TensorRT and DirectML.
+
+**The licence decides the shape.** The project's repository is CC BY-NC-SA 4.0
 (checked December 2026): no commercial use, derivatives under the same terms.
-That does not fit inside a GPL-3.0 application, so the models cannot ship with
-it. What is left to find out is whether their author agrees to other terms, and
-failing that, whether the player may only run a model the viewer downloaded from
-the author. Then: whether the frames can stay on the graphics card, how it meets
-HDR and the renderer of version 2, and whether macOS has a way at all (Core ML).
+That does not fit inside a GPL-3.0 application, so the models never ship with
+the player, are not mirrored by it, and are not converted by us for anyone: the
+viewer downloads them from the author, after the panel has said whose they are
+and under what terms, and everything made from them is made on that machine.
+Asking the author for other terms is still open.
 
 ### 43. Choosing the video track
 

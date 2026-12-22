@@ -27,6 +27,7 @@ on:
       - 'src-skathi/src/**'
       - 'src-skathi/share/**'
       - 'src-skathi/scrub/**'
+      - 'src-skathi/neural/**'
       - 'src-skathi/build.rs'
       - 'src-skathi/Cargo.*'
       - 'src-skathi/.cargo/**'
@@ -153,6 +154,15 @@ jobs:
           FP_TEST_VIDEO="$(cygpath -w "$clip")"; export FP_TEST_VIDEO
           cargo test --locked
 
+      # The networks' engine (docs/ROADMAP-v2.md, V2-45): a crate of its own, whose tests the host's run does not reach.
+      - name: The networks' engine
+        shell: bash
+        working-directory: src-skathi/neural
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
   macos:
     # The release's runner: the SDK decides some lints and some behaviour.
     runs-on: macos-26
@@ -229,5 +239,13 @@ jobs:
         run: |
           set -euo pipefail
           export DYLD_FALLBACK_LIBRARY_PATH="$PWD/../lib"
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      # The networks' engine (docs/ROADMAP-v2.md, V2-45), a crate of its own too.
+      - name: The networks' engine
+        working-directory: src-skathi/neural
+        run: |
+          set -euo pipefail
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked

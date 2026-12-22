@@ -39,7 +39,7 @@ new file mode 100644
 index 0000000..7de50a4
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,566 @@
+@@ -0,0 +1,572 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -104,7 +104,8 @@ index 0000000..7de50a4
 +// The layout of these three is the host's too (src-skathi/neural/src/filter.rs).
 +struct mpv_fp_frame {
 +    int kind;               // where the picture is
-+    int format;             // of a CPU frame's planes, and of what a hardware surface holds
++    int format;             // of a CPU frame's planes, and of what a hardware surface holds;
++                            // -1: not a frame that can be given, and never taken
 +    void *handle;           // CVPixelBufferRef or ID3D11Texture2D*
 +    int64_t index;          // the texture's array slice
 +    void *planes[3];        // a CPU frame's
@@ -198,15 +199,15 @@ index 0000000..7de50a4
 +    }
 +}
 +
-+// Why this frame is not one for the host, or NULL with *out filled.
++// Why this frame is not one for the host, or NULL. *out has its size either way.
 +static const char *describe(struct mp_image *mpi, struct mpv_fp_frame *out)
 +{
++    *out = (struct mpv_fp_frame){.w = mpi->w, .h = mpi->h, .fps = mpi->nominal_fps};
 +    enum pl_color_transfer trc = mpi->params.color.transfer;
 +    if (trc == PL_COLOR_TRC_PQ || trc == PL_COLOR_TRC_HLG || mpi->dovi ||
 +        mpi->params.repr.sys == PL_COLOR_SYSTEM_DOLBYVISION)
 +        return "hdr";
 +
-+    *out = (struct mpv_fp_frame){.w = mpi->w, .h = mpi->h, .fps = mpi->nominal_fps};
 +    out->kind = host_kind(mpi->imgfmt);
 +    out->format = host_format(out->kind == FP_CPU ? mpi->imgfmt : mpi->params.hw_subfmt);
 +    if (out->format < 0)
@@ -379,6 +380,11 @@ index 0000000..7de50a4
 +    p->reason = p->inst ? describe(mpi, &desc) : "host";
 +    if (!p->reason && p->host.submit(p->inst, p->last_id + 1, &desc))
 +        id = ++p->last_id;
++    if (p->reason && p->inst) {
++        // Only to be told of: the host says why nothing is enlarged.
++        desc.format = -1;
++        p->host.submit(p->inst, 0, &desc);
++    }
 +    push(p, MAKE_FRAME(MP_FRAME_VIDEO, mpi), NULL, id);
 +}
 +

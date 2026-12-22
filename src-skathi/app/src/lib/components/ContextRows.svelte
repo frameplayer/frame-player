@@ -77,6 +77,7 @@
     upscaleNote,
     upscaleStatus,
   } from '$lib/upscale.svelte';
+  import { neural } from '$lib/neural.svelte';
   import NeuralPack from './NeuralPack.svelte';
   import { isSystemMode } from '$lib/upscale-plan';
   import { pluginById } from '$lib/plugins/runtime.svelte';
@@ -437,10 +438,15 @@
       {#if note}
         <div class="crop-note">{note}</div>
       {/if}
-      {#if upscale.neuralChosen}
+      <!-- What is happening comes first once the networks are here, and after
+           the offer while they are not. -->
+      {#if upscale.neuralChosen && !neural.installed}
         <NeuralPack {role} />
       {/if}
       <div class="crop-note">{upscaleStatus(chrome.fullscreen)}</div>
+      {#if upscale.neuralChosen && neural.installed}
+        <NeuralPack {role} />
+      {/if}
     {/if}
     <!-- A driver upscaler sharpens grain with everything else; this follows
          it. The player's choice, like the model, and only under those modes; below
