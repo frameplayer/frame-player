@@ -1,5 +1,6 @@
 # Built or fetched, never committed (the root .gitignore is left as main has it, so merges stay clean).
 /target/
+/neural/target/
 /resources/
 /app/.skathi/
 /app/dist/

@@ -39,6 +39,14 @@ pub enum Op {
     Shuffle { x: usize, by: usize },
     /// Twice the size, each pixel repeated.
     Nearest { x: usize },
+    // The rest is the motion network's (`motion::net`), and no file is read into it.
+    /// A convolution of 3 by 3 with a stride of 2.
+    Halve { x: usize, weight: Blob, bias: Blob },
+    /// The transposed one of 4 by 4 with a stride of 2, one pixel cut off round it: twice the size. `weight` is input
+    /// channels, output channels, height, width.
+    Double { x: usize, weight: Blob, bias: Blob },
+    /// A ReLU that keeps a fifth of what is below zero.
+    Leaky { x: usize },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -495,12 +503,12 @@ impl Net {
         for op in &self.ops {
             let same = |a: usize, b: usize| s[a].filter(|_| s[a] == s[b]);
             let v = match op {
-                Op::Conv { x, .. } | Op::Relu { x } | Op::Tanh { x } | Op::Sigmoid { x } | Op::Clamp { x } | Op::PRelu { x, .. } => s[*x],
+                Op::Conv { x, .. } | Op::Relu { x } | Op::Tanh { x } | Op::Sigmoid { x } | Op::Clamp { x } | Op::PRelu { x, .. } | Op::Leaky { x } => s[*x],
                 Op::Add { x, y } | Op::Mul { x, y } => same(*x, *y),
                 Op::Concat { xs } => xs.iter().map(|&v| s[v]).reduce(|a, b| a.filter(|_| a == b)).flatten(),
-                Op::Unshuffle { x } => s[*x].map(|v| v / 2.0),
+                Op::Unshuffle { x } | Op::Halve { x, .. } => s[*x].map(|v| v / 2.0),
                 Op::Shuffle { x, by } => s[*x].map(|v| v * *by as f32),
-                Op::Nearest { x } => s[*x].map(|v| v * 2.0),
+                Op::Nearest { x } | Op::Double { x, .. } => s[*x].map(|v| v * 2.0),
             };
             s.push(v);
         }
@@ -512,8 +520,9 @@ impl Net {
         let mut c = vec![self.channels];
         for op in &self.ops {
             let v = match op {
-                Op::Conv { weight, .. } => weight.shape[0],
-                Op::Relu { x } | Op::Tanh { x } | Op::Sigmoid { x } | Op::Clamp { x } | Op::PRelu { x, .. } | Op::Add { x, .. } | Op::Mul { x, .. } | Op::Nearest { x } => c[*x],
+                Op::Conv { weight, .. } | Op::Halve { weight, .. } => weight.shape[0],
+                Op::Double { weight, .. } => weight.shape[1],
+                Op::Relu { x } | Op::Tanh { x } | Op::Sigmoid { x } | Op::Clamp { x } | Op::PRelu { x, .. } | Op::Add { x, .. } | Op::Mul { x, .. } | Op::Nearest { x } | Op::Leaky { x } => c[*x],
                 Op::Concat { xs } => xs.iter().map(|&v| c[v]).sum(),
                 Op::Unshuffle { x } => c[*x] * 4,
                 Op::Shuffle { x, by } => c[*x] / (by * by),

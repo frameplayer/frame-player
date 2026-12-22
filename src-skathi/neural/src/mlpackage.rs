@@ -219,6 +219,8 @@ fn write(net: &Net, w: usize, h: usize) -> (Vec<u8>, Vec<u8>) {
                 let by = p.int(*by as i32);
                 p.op("pixel_shuffle", &[("x", &[name(*x)]), ("upscale_factor", &[by])], &out, &dims);
             }
+            // The motion network goes another way (`macos/motion.m`): CoreML takes three times as long for it.
+            Op::Halve { .. } | Op::Double { .. } | Op::Leaky { .. } => unreachable!("not a step of an ONNX file"),
             Op::Nearest { x } => {
                 let two = p.int(2);
                 p.op("upsample_nearest_neighbor", &[("x", &[name(*x)]), ("scale_factor_height", std::slice::from_ref(&two)), ("scale_factor_width", std::slice::from_ref(&two))], &out, &dims);

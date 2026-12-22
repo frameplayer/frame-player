@@ -1,5 +1,7 @@
 //! CoreML as a backend: the neural engine first, the GPU beside it (`engine.m` has the frameworks).
 
+pub mod motion;
+
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -37,6 +39,8 @@ extern "C" {
 /// A `CVPixelBufferRef` of our own.
 pub struct Buffer(*mut c_void);
 unsafe impl Send for Buffer {}
+// Read only once made.
+unsafe impl Sync for Buffer {}
 
 impl Buffer {
     /// The picture in memory, its 10 bits at the bottom of 16 and the colours apart, for `neural-lab`.
