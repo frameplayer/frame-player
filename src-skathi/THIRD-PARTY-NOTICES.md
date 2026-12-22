@@ -73,7 +73,7 @@ from somebody else's shader: skathi-shader-collections, below.
 
 ## Contents
 
-- [Native components](#native-components) (49)
+- [Native components](#native-components) (50)
 - [Windows](#windows)
 - [Rust crates](#rust-crates) (708)
 - [JavaScript packages](#javascript-packages) (2)
@@ -136,6 +136,7 @@ from somebody else's shader: skathi-shader-collections, below.
 | Anime4K | MIT | [github.com/bloc97/Anime4K](https://github.com/bloc97/Anime4K) |
 | nlmeans.glsl | LGPL-2.1-or-later | [github.com/AN3223/dotfiles](https://github.com/AN3223/dotfiles) |
 | skathi-shader-collections (star) | MIT | [github.com/argon-chat/skathi-shader-collections](https://github.com/argon-chat/skathi-shader-collections) |
+| Practical-RIFE 4.22-lite | MIT | [github.com/hzwer/Practical-RIFE](https://github.com/hzwer/Practical-RIFE) |
 
 Notes on individual components:
 
@@ -181,6 +182,7 @@ Notes on individual components:
 - **Anime4K** — The "anime" and "strong" upscalers (src-skathi/app/src/lib/upscale.svelte.ts): glsl/Upscale/Anime4K_Upscale_CNN_x2_M.glsl and glsl/Upscale/Anime4K_Upscale_GAN_x2_M.glsl, shipped verbatim under the same names in src-skathi/shaders/ from commit 7684e9586f8dcc738af08a1cdceb024cc184f426. Shaders rather than libraries, hence no `libs`; each carries its own copy of the MIT notice at the top.
 - **nlmeans.glsl** — The grain filter that follows a driver upscaler (src-skathi/app/src/lib/upscale.svelte.ts): .config/mpv/shaders/nlmeans.glsl, shipped verbatim as src-skathi/shaders/nlmeans.glsl from commit bd8864ff. Beside it src-skathi/shaders/nlmeans-rgb.glsl, the same file with one change, stated at its top: each `//!HOOK LUMA` + `//!HOOK CHROMA` pair is one `//!HOOK RGB`, for the picture RTX Video HDR hands over as RGB. A shader mpv compiles at run time rather than a library, hence no `libs`; it is a separate file in the player's shaders folder, which anybody may replace with a modified one, and its own copy of the LGPL notice is at the top of the file.
 - **skathi-shader-collections (star)** — The star behind the first-run setup: src-skathi/shaders/onboarding-star.mp4 is a clip rendered from a modified src/shaders/star.slang of commit 420898d (docs/onboarding-star.md says what was changed), and src-skathi/shaders/onboarding-star.glsl draws one layer of it after that file. A clip and a shader rather than a library, hence no `libs`.
+- **Practical-RIFE 4.22-lite** — The network behind "Smooth motion" (src-skathi/neural/src/motion): the weights of RIFE 4.22-lite as half floats, src-skathi/neural/models/rife-4.22-lite.f16, made from the author's file by src-skathi/neural/scripts/convert-rife.py, which leaves out the parts the player does not use, and built into the executable. The steps of the network are written anew in src-skathi/neural. Weights rather than a library, hence no `libs`.
 
 ---
 
@@ -9737,6 +9739,34 @@ MIT — <https://github.com/argon-chat/skathi-shader-collections>
 MIT License
 
 Copyright (c) 2026 Argon Inc
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### Practical-RIFE 4.22-lite
+
+MIT — <https://github.com/hzwer/Practical-RIFE>
+
+```
+MIT License
+
+Copyright (c) 2021 hzwer
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

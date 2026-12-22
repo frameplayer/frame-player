@@ -884,6 +884,19 @@ export function installSeq(): void {
               console.log(`[neural] ${says.join(' ')} out=${w}x${height} drops=${vo}/${dec} delayed=${delay} t=${at} shader=${u.upscale.given ?? '-'} panel="${u.upscaleNote() ?? ''} ${u.upscaleStatus(false)}"`);
             })(), 1000);
           });
+          // motion:<on|off>: smooth motion, as the picture panel's switch. motionlog:<ms>: for so long, every second, what the
+          // filter says (`vf-metadata/fpmotion`), the filters, the rate mpv is given and the frames dropped so far.
+          else if (act.startsWith('motion:')) void import('$lib/upscale.svelte').then((u) => u.setMotion(act.slice(7) === 'on'));
+          else if (act.startsWith('motionlog:')) void Promise.all([import('$host/mpv'), import('$lib/motion.svelte')]).then(([h, m]) => {
+            const end = Date.now() + Number(act.slice(10));
+            const get = (name: string) => h.getProperty(name, 'string').catch(() => null);
+            const timer = setInterval(() => void (async () => {
+              if (Date.now() > end) return clearInterval(timer);
+              const says = await Promise.all(['state', 'rate', 'lines', 'ms', 'held', 'apart', 'error'].map(async (k) => `${k}=${(await get(`vf-metadata/fpmotion/${k}`)) || '-'}`));
+              const [vf, fps, vo, dec, delay, at, sync] = await Promise.all(['vf', 'estimated-vf-fps', 'frame-drop-count', 'decoder-frame-drop-count', 'vo-delayed-frame-count', 'time-pos', 'avsync'].map(get));
+              console.log(`[motion] ${says.join(' ')} vf=${vf} fps=${fps} drops=${vo}/${dec} delayed=${delay} t=${at} avsync=${sync} on=${m.motion.on}/${m.motion.supported} panel="${m.motionStatus()}"`);
+            })(), 1000);
+          });
           else if (act.startsWith('rtxhdr:')) void import('$lib/upscale.svelte').then((m) => {
             m.setRtxHdr(act.slice(7) === 'on');
             console.log(`[upscale] hdr ${m.upscale.hdr} active ${m.upscale.hdrActive} caps ${JSON.stringify(m.upscale.caps)} display ${JSON.stringify(m.upscale.display)}`);
