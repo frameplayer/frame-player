@@ -20,7 +20,6 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use frameplayer_neural::filter::{self, Config};
-#[cfg(target_os = "macos")]
 use frameplayer_neural::motion::filter as motion;
 use frameplayer_neural::pack;
 use serde_json::{json, Value};
@@ -59,30 +58,23 @@ static MOTION: AtomicBool = AtomicBool::new(false);
 ///
 /// # Safety
 /// `set` is the library's `mpv_fp_host_motion_set`.
-#[cfg(target_os = "macos")]
 pub unsafe fn hook_motion(set: motion::SetFn) {
     MOTION.store(motion::register(set, Box::new(|| emit("motion", &motion_state()))), Ordering::Release);
 }
 
 /// The window's display, when it is known and when it is another one.
 pub fn display(hz: Option<f32>) {
-    #[cfg(target_os = "macos")]
     if let Some(hz) = hz.filter(|hz| *hz >= 20.0) {
         motion::show(|s| s.hz = f64::from(hz));
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = hz;
 }
 
 /// `{state, fps, rate, lines, ms, error}`: what the filter in use is doing; null when there is none. `rate` is how many
 /// frames one of the film becomes, null when it stays one.
 fn motion_state() -> Value {
-    #[cfg(target_os = "macos")]
-    return motion::status().map_or(Value::Null, |s| {
+    motion::status().map_or(Value::Null, |s| {
         json!({ "state": s.state.key(), "fps": s.fps, "rate": s.rate, "lines": s.lines, "ms": s.ms, "error": s.error })
-    });
-    #[cfg(not(target_os = "macos"))]
-    Value::Null
+    })
 }
 
 fn root() -> PathBuf {
@@ -104,6 +96,15 @@ fn state() -> Value {
 fn able() -> bool {
     #[cfg(windows)]
     return frameplayer_neural::windows::support() != frameplayer_neural::windows::Support::None;
+    #[cfg(not(windows))]
+    true
+}
+
+/// Whether it has one the motion network runs on. A Windows without a DirectML of its own has one only beside the
+/// networks above, whose download brings it.
+fn able_motion() -> bool {
+    #[cfg(windows)]
+    return frameplayer_neural::windows::motion::able();
     #[cfg(not(windows))]
     true
 }
@@ -299,7 +300,7 @@ impl NeuralModule {
 
     /// Whether this player can make frames between the film's own.
     pub fn motion_supported(&self) -> bool {
-        MOTION.load(Ordering::Acquire) && able()
+        MOTION.load(Ordering::Acquire) && able_motion()
     }
 
     /// `{state, fps, rate, lines, ms, error}`, null when no filter is in; a change of `state` or `rate` is the event.
@@ -310,12 +311,7 @@ impl NeuralModule {
     /// How the film is played: at what speed, and whether it stands. The battery is looked at here, so the page says
     /// it again now and then.
     pub fn motion_show(&self, speed: f64, still: bool) {
-        #[cfg(target_os = "macos")]
-        {
-            let saving = crate::power::on_battery();
-            motion::show(|s| (s.speed, s.still, s.saving) = (speed, still, saving));
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (speed, still);
+        let saving = crate::power::on_battery();
+        motion::show(|s| (s.speed, s.still, s.saving) = (speed, still, saving));
     }
 }

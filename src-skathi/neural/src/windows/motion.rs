@@ -14,12 +14,21 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 
 use super::gpu::{self, got, said, transition, written, Gpu, List};
 use super::graph::Graph;
-use super::{args, decoded, even, in_memory, lay, library, place, theirs, Buffer, Card, Lent, Made, Pool, Shared};
+use super::{args, decoded, even, in_memory, lay, library, place, support, theirs, Buffer, Card, Lent, Made, Pool, Shared, Support};
 use crate::engine::Look;
 use crate::filter::{Picture, Source};
 use crate::motion::engine::{Mover, Verdict};
 use crate::motion::filter::Surfaces;
 use crate::motion::net::{self, SCALES};
+
+/// Whether the network has something to run on.
+pub fn able() -> bool {
+    match support() {
+        Support::Whole => true,
+        Support::Library => crate::filter::config().as_ref().and_then(library).is_some(),
+        Support::None => false,
+    }
+}
 
 /// The views a pass may have: what it reads, then what it writes.
 const READ: usize = 8;
