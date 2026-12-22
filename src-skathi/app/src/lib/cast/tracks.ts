@@ -138,6 +138,8 @@ export async function castSwitchAudio(track: Track): Promise<void> {
       return;
     }
     session.switchLoaded = turn;
+    // The receiver has this file now, even when the start's own load was superseded by this one.
+    session.handover = null;
     // The predecessor is read now, at the commit, not before the waits: a switch that overlapped
     // this one may have recorded its own copy since. A private one it replaces is let go.
     if (progressive) recordPrepared(prepared, hidden);
@@ -208,6 +210,8 @@ async function dlnaSwitchSub(track: Track | null): Promise<void> {
     });
     if (session.attempt !== mine) return;
     noteMime(mime);
+    // The renderer has this file now, even when the start's own load was superseded by this one.
+    session.handover = null;
     showOsd(track!.parts ?? track!.label);
   } catch (e) {
     console.warn('dlna subtitle switch failed:', e);

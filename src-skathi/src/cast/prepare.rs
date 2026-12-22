@@ -572,9 +572,9 @@ pub(super) struct DlnaSoundPlan {
 /// the original would not have shown either: a sound ffmpeg cannot use (no rate or no channels — a
 /// TrueHD M2TS may announce an empty AC-3 companion, which Matroska refuses) and a subtitle Matroska
 /// cannot hold (a DVB teletext, an MP4's CEA-608; MP4's own `mov_text` is converted instead). Data
-/// streams are not mapped. Pictures and attachments always go: a cover or a font answers "no" to
-/// Matroska's codec query and is written all the same, and a picture whose parameters are not read
-/// yet still copies. Empty `encode` means the copy would change nothing worth making it for.
+/// streams are not mapped, and neither is a cover (an attached picture). The film's pictures and its
+/// attachments always go: a font answers "no" to Matroska's codec query and is written all the same,
+/// and a picture whose parameters are not read yet still copies. Empty `encode` means the copy would change nothing worth making it for.
 pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Result<DlnaSoundPlan, String> {
     use ffmpeg_the_third as ffmpeg;
     use ffmpeg::media::Type;
@@ -593,6 +593,10 @@ pub(super) fn dlna_sound_plan(path: &std::path::Path, codecs: &[String]) -> Resu
             if p.is_null() { (0, 0, ffmpeg::ffi::AVCodecID::NONE) } else { ((*p).sample_rate, (*p).ch_layout.nb_channels, (*p).codec_id) }
         };
         match medium {
+            // A cover is an attached picture: mapped as a stream it becomes a video track, and after a
+            // font it fails the muxer outright ("a packet for an attachment stream"). A television
+            // shows no cover, so it stays out.
+            Type::Video if s.disposition().contains(ffmpeg::format::stream::Disposition::ATTACHED_PIC) => {}
             Type::Video | Type::Attachment => plan.maps.push(s.index()),
             Type::Audio => {
                 if codec_id == ffmpeg::ffi::AVCodecID::NONE || rate <= 0 || channels <= 0 {
@@ -715,7 +719,7 @@ pub(super) fn audio_map(audio_index: i64) -> String {
 /// starts while another runs ends the other (its child is killed, and it answers "canceled"), and a
 /// job that ends takes back the child with its own number only.
 ///
-/// `generation` is the cancel generation the job was asked for in (`prepare_generation`): a
+/// `generation` is the cancel generation the job was asked for in (`claim_prepare`): a
 /// cancel since then ends it wherever it is — before its ffmpeg starts, once it is parked, and
 /// after it has finished, before the caller puts its output in place.
 pub(crate) fn run_ffmpeg_job(

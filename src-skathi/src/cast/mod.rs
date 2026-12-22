@@ -774,7 +774,7 @@ fn partial_path(dir: &std::path::Path, key: &str) -> PathBuf {
 }
 
 pub async fn prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<String, String> {
-    let generation = prepare_generation(service);
+    let generation = claim_prepare(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     let dir = service.copies_dir(crate::thumbs::is_private(&a.path));
@@ -839,7 +839,6 @@ pub struct TracksArgs {
 ///
 /// `probe` answers only from the cache: `Some` if this exact copy exists.
 pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result<Option<String>, String> {
-    let generation = prepare_generation(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     // Private when the film is, or any file a track comes from.
@@ -858,6 +857,8 @@ pub async fn prepare_tracks(service: &Arc<CastService>, a: TracksArgs) -> Result
     if a.probe {
         return Ok(None);
     }
+    // Claimed only by a copy that will be made: a look at the cache replaces nothing.
+    let generation = claim_prepare(service);
     let ffmpeg = ffmpeg_bin().ok_or("no ffmpeg binary")?;
     let tmp = partial_path(&dir, &key);
     let cmd = tracks_command(&ffmpeg, &src, &tmp, &a.audio, &a.subs, a.hevc_tag);
@@ -893,11 +894,7 @@ pub struct DlnaSoundArgs {
 /// DLNA renderer's copy"), or `None` when no track of the file needs it — the original goes then.
 /// A copy is the size of the film, so the disk is asked first (`no_space`).
 pub async fn dlna_sound_copy(service: &Arc<CastService>, a: DlnaSoundArgs) -> Result<Option<String>, String> {
-    // This copy owns the prepare from here: one asked for earlier and still reading its file (the page
-    // stopped waiting for it when a newer start took over) finds the generation moved and starts
-    // nothing, so it cannot displace this one's ffmpeg once that is running.
-    service.cancels.fetch_add(1, Ordering::SeqCst);
-    let generation = prepare_generation(service);
+    let generation = claim_prepare(service);
     let src = PathBuf::from(&a.path);
     let meta = src.metadata().map_err(|e| format!("{e}"))?;
     let probe_src = src.clone();
@@ -996,7 +993,7 @@ fn served(service: &Arc<CastService>) -> Option<PathBuf> {
 /// here — skipping whatever directory is currently being served.
 pub async fn hls_prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<String, String> {
     let PrepareArgs { path, audio_index, transcode_audio, channels, fmp4, duration, .. } = a;
-    let generation = prepare_generation(service);
+    let generation = claim_prepare(service);
     let src = PathBuf::from(&path);
     if !src.is_file() {
         return Err("no such file".into());
@@ -1162,6 +1159,14 @@ pub fn clear_cache(service: &Arc<CastService>) -> u64 {
 /// The cancel generation a prepare asked for now belongs to (`CastService::cancels`).
 pub(crate) fn prepare_generation(service: &Arc<CastService>) -> u64 {
     service.cancels.load(Ordering::SeqCst)
+}
+
+/// A prepare that replaces whatever came before it takes the generation for itself when it is asked
+/// for, in one step: a prepare asked for earlier and still reading its file then starts nothing and
+/// cannot displace this one's ffmpeg once that runs ("a second prepare ends the first", whichever
+/// transport each is for), and two asked for at once never share a generation.
+pub(crate) fn claim_prepare(service: &Arc<CastService>) -> u64 {
+    service.cancels.fetch_add(1, Ordering::SeqCst) + 1
 }
 
 pub fn prepare_cancel(service: &Arc<CastService>) {

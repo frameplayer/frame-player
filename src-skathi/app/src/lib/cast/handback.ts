@@ -10,7 +10,12 @@ import { suspendThumbs } from '../thumbs.svelte';
 import { t } from '../i18n.svelte';
 import { castCacheCapGb } from './prefs';
 import { castRecord, noteSession } from './record';
-import { cast, session } from './state.svelte';
+import { cast, session, type Admitted } from './state.svelte';
+
+/// Whether mpv is still on the load a start admitted.
+export function stillOn(admitted: Admitted): boolean {
+  return player.filePath === admitted.path && frameStepLoadToken() === admitted.load && player.fileLoads === admitted.loads;
+}
 
 export function stopPoll() {
   if (session.pollTimer !== null) {
@@ -59,7 +64,9 @@ export async function endCast(opts: {
   ending = new Promise<void>((resolve) => (ended = resolve)).then(() => previous);
   const wasActive = cast.active;
   const handover = session.handover;
+  const handoverOf = session.handoverOf;
   session.handover = null;
+  session.handoverOf = null;
   // Raised before `active` falls, lowered once the transport is let go: what this session hid
   // from the television stays hidden while it can still show it.
   cast.closing++;
@@ -118,6 +125,9 @@ export async function endCast(opts: {
   try {
     const same = () => player.hasFile && player.filePath === file && frameStepLoadToken() === loaded;
     if (!wasActive || handover === 'local' || !opts.resumeLocal || !same()) return;
+    // A file paused for a television that never had it is resumed only while mpv is still on that
+    // load: another opened meanwhile is somebody else's to play or pause.
+    if (handover === 'queued' && handoverOf && !stillOn(handoverOf)) return;
     // A file the television never had stays at its own place: what the television reports is the
     // file before's.
     const target = handover === 'queued' ? 0 : lastTime > 0 ? lastTime : cast.time;

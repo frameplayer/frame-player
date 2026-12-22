@@ -50,8 +50,8 @@ import { frameStepLoadToken } from '../frame-step.svelte';
 import { IS_MAC } from '../platform';
 import { neighbour, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
 import { adoptAirPlayHls, airplayFallback, dropRendition, airplayNeedsCopy, airplaySelection, prepareAirPlayCopy, prepareAirPlayHls } from './airplay';
-import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, transportFor } from './devices';
-import { endCast, endSettled, stopPoll } from './handback';
+import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, servedAsIs, transportFor } from './devices';
+import { endCast, endSettled, stillOn, stopPoll } from './handback';
 import { cannotOpenText, convertAudioIndex, convertFailureText, convertTarget } from './conversion';
 import { allowConversion, conversionAllowed, convertSignature, type ConvertScope, type ConvertSignature } from './convert-memory';
 import { airplayVerdict, castVerdict, conversionLimit, resolveCastSource } from './ladder';
@@ -69,7 +69,7 @@ import {
   selectedAudioParams,
 } from './prepare';
 import { noteConversion, noteMime, noteNextItem, noteRefusal, noteSession } from './record';
-import { AIRPLAY_DEVICE, cast, session, type Anchor, type CastStatusMsg, type TvDevice, type Transport } from './state.svelte';
+import { AIRPLAY_DEVICE, cast, session, type Admitted, type Anchor, type CastStatusMsg, type TvDevice, type Transport } from './state.svelte';
 
 /// The TV never fetched a byte this long after the LOAD was accepted: the
 /// command channel works and the media channel does not, which is the firewall
@@ -82,9 +82,16 @@ let sawPlayback = false;
 
 /// A new start is in charge from here (`session.attempt`): its number, for it to compare after
 /// every wait.
+/// What an end hands back while this start's file is not on the television yet, and for which load.
+function handOver(kind: 'local' | 'queued', admitted: Admitted) {
+  session.handover = kind;
+  session.handoverOf = admitted;
+}
+
 function beginAttempt(): number {
   // Whatever an earlier start left local belongs to it; this one says again if it plays on locally.
   session.handover = null;
+  session.handoverOf = null;
   return ++session.attempt;
 }
 
@@ -127,7 +134,7 @@ export async function castCurrentFile(
   // not one opened meanwhile.
   const opened = player.filePath;
   // …and the load of it, which tells the same path opened again apart (`castOverDlna`'s long wait).
-  const admitted = { path: opened, load: frameStepLoadToken() };
+  const admitted: Admitted = { path: opened, load: frameStepLoadToken(), loads: player.fileLoads };
   // An end still under way would let go of this start's connection and clear what it sets.
   await endSettled();
   if (!live(mine)) return false;
@@ -275,8 +282,8 @@ export async function castCurrentFile(
     cast.state = 'preparing';
     // mpv plays on through a fresh start's prepare (a fallback from DLNA found it paused already):
     // an end meanwhile leaves it where it is.
-    if (!keep && !opts.forceTransport) session.handover = 'local';
-    else if (keep) session.handover = 'queued';
+    if (!keep && !opts.forceTransport) handOver('local', admitted);
+    else if (keep) handOver('queued', admitted);
     // Fixed now: a session that replaces this one while it prepares may stream HLS.
     const hls = session.sessionHls;
     const alive = () => live(mine);
@@ -318,7 +325,7 @@ export async function castCurrentFile(
     // tracks, chapters, duration and the storyboard keep feeding the UI and the
     // handback is a seek rather than a reopen.
     await setProperty('pause', true).catch(() => {});
-    if (session.handover === 'local') session.handover = 'queued';
+    if (session.handover === 'local') handOver('queued', admitted);
     if (!live(mine)) return false;
     cast.state = 'loading';
     cast.time = player.timePos;
@@ -554,7 +561,7 @@ async function castOverDlna(
   keep: boolean,
   mine: number,
   title: string | null,
-  admitted: { path: string | null; load: number },
+  admitted: Admitted,
 ): Promise<boolean> {
   const renderer = device.dlna;
   if (!renderer) return false;
@@ -606,14 +613,22 @@ async function castOverDlna(
   // goes on, as the Cast rung's is. Decided from the tracks of the file the player has open — the
   // one this start admitted; the host reads the file itself for which tracks those are. The copy is
   // Matroska, so a renderer that does not list Matroska gets the original, as before.
+  // A file just opened is named before its tracks arrive: they are waited for a short while, so a
+  // film with DTS is not handed over as it is for want of a list.
+  for (let waited = 0; stillOn(admitted) && player.tracksOf !== admitted.path && waited < 2000; waited += 50) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (!live(mine)) return false;
   const codecs = dlnaSoundFor(device);
   // The file this start was admitted for, and that load of it: the waits are long (the source, the
   // connection, a copy), and anything mpv opens meanwhile that does not end the session (a file
   // opened while the queue moves) must not be paused, positioned or given its subtitle on this
   // start's account. Such a start ends the session and touches nothing local: the file now open is
   // somebody else's to play or pause.
-  const onOpened = () => player.filePath === admitted.path && frameStepLoadToken() === admitted.load;
+  const onOpened = () => stillOn(admitted);
   const leftFile = async (): Promise<false> => {
+    // The queue moving the session on opened that file: the advance carries the session, not this.
+    if (castFollowing()) return false;
     await endCast({ osd: t('cast.err_load'), resumeLocal: false });
     return false;
   };
@@ -626,13 +641,14 @@ async function castOverDlna(
     // mpv plays on through a fresh start's copy, and an end meanwhile leaves it where it is; the
     // queue's next file waits paused at its own place, which an end resumes from — never at the
     // previous file's place on the television.
-    session.handover = keep ? 'queued' : 'local';
+    handOver(keep ? 'queued' : 'local', admitted);
     let copy: string | null;
     try {
       copy = await prepareDlnaSound(src, codecs, hidden, () => live(mine));
     } catch (e) {
       console.warn('dlna sound copy failed:', e);
       // Canceled by an endCast from elsewhere, or overtaken — whoever did that has spoken.
+      if (live(mine) && !onOpened()) return leftFile();
       if (live(mine)) {
         await startFailed(keep, String(e).includes('no_space') ? t('cast.dlna_sound_no_space') : t('cast.prepare_failed'));
       }
@@ -643,6 +659,12 @@ async function castOverDlna(
       if (copy) dropPrepared(copy, hidden);
       // The newest start, with mpv on another file: the session ends, the television not told it.
       return live(mine) ? leftFile() : false;
+    }
+    // Asked for and not made (the host found nothing to re-encode after all): the original goes, and
+    // every refusal decision about it is made under its own container.
+    if (!copy) {
+      servedAsIs.add(src);
+      if (admitted.path) servedAsIs.add(admitted.path);
     }
     if (copy) {
       session.dlnaPath = copy;
@@ -658,7 +680,7 @@ async function castOverDlna(
     await setProperty('pause', true).catch(() => {});
     // Paused for the television, which does not have it yet: an end before the load resumes this
     // file at its own place.
-    session.handover = 'queued';
+    handOver('queued', admitted);
     if (!live(mine)) return false;
     if (!onOpened()) return leftFile();
     session.loadStartedAt = Date.now();

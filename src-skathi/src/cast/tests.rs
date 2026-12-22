@@ -1654,6 +1654,55 @@ async fn a_dlna_sound_copy_reencodes_only_the_tracks_named() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A Matroska release with a font and a cover after it: the demuxer gives the cover as a picture
+/// stream, which mapped after the font is a copy the muxer refuses, and mapped before it is written
+/// as a second video track of one frame (a television may pick it). The cover stays behind; the
+/// font, the film's one picture and its sound go.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dlna_sound_copy_keeps_a_font_and_a_cover() {
+    let dir = scratch("dlna-sound-cover");
+    let Some(ffmpeg) = ffmpeg_bin() else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let cover = dir.join("cover.jpg");
+    let drawn = ffmpeg_command(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=red:size=32x32", "-frames:v", "1"])
+        .arg(&cover)
+        .status()
+        .unwrap();
+    assert!(drawn.success());
+    let font = dir.join("face.ttf");
+    std::fs::write(&font, b"not really a font").unwrap();
+    let (font, cover) = (font.to_string_lossy().into_owned(), cover.to_string_lossy().into_owned());
+    let Some(src) = made(
+        &dir,
+        "film.mkv",
+        &["testsrc2=size=64x48:rate=5:duration=3", "sine=frequency=440:duration=3"],
+        &[
+            "-map", "0:v", "-map", "1:a", "-c:v", "mpeg4", "-c:a", "pcm_s16le", "-attach", &font, "-metadata:s:t:0",
+            "mimetype=application/x-truetype-font", "-attach", &cover, "-metadata:s:t:1", "mimetype=image/jpeg",
+        ],
+    ) else {
+        eprintln!("SKIPPED: no ffmpeg CLI");
+        return;
+    };
+    let service = CastService::with_cache(dir.join("cache"));
+    let out = dlna_sound_copy(
+        &service,
+        DlnaSoundArgs { path: src.to_string_lossy().into_owned(), codecs: vec!["pcm_s16le".into()], duration: 3.0, cap_bytes: 1e9 },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let held = streams(Path::new(&out));
+    assert!(held.contains("Video: mpeg4"), "{held}");
+    assert!(held.contains("Audio: ac3"), "{held}");
+    assert!(held.contains("Attachment: ttf"), "{held}");
+    assert_eq!(held.matches("Video:").count(), 1, "{held}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An MP4's text subtitle cannot go into Matroska as it is, and goes as plain text; the sound named
 /// is re-encoded and the one beside it copied.
 #[tokio::test(flavor = "multi_thread")]
