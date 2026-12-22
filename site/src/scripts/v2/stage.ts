@@ -175,10 +175,13 @@ function initHero() {
       begin()
       requestAnimationFrame(still)
     },
+    /* The lens measures the bar before `light` writes this frame's values:
+       read after them, every frame forced a layout of the whole page. The
+       lens follows the opening a frame behind, which no eye sees. */
     onFrame: (t, source, fresh) => {
       drawing = true
-      light(t)
       lens?.frame(source, fresh)
+      light(t)
     },
   })
 
