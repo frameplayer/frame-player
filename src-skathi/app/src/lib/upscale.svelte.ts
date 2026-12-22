@@ -322,6 +322,7 @@ export function initUpscale(dir: string) {
   sent = undefined;
   sentFilter = undefined;
   sentNeural = undefined;
+  neural.engine = null;
   upscale.userShaders = userConfOptionNames().some((n) => n.startsWith('glsl-shader'));
   void initNeural(neuralChanged);
   // A file that finished loading before the directory was known.
@@ -575,7 +576,7 @@ async function applyFilter() {
  */
 async function applyNeural() {
   const fits = neuralFits(player.decoded, player.sourceTransfer);
-  if (fits === null && sentNeural && upscale.neuralChosen && neural.installed) return;
+  if (fits === null && sentNeural !== false && upscale.neuralChosen && neural.installed) return;
   const on = upscale.neuralChosen && neural.installed && fits === 'ok' && !demo.on;
   if (on === sentNeural || (sentNeural === undefined && !neural.supported)) return;
   const before = sentNeural;

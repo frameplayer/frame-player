@@ -31,7 +31,7 @@ vi.mock('$host/system', async (orig) => ({
 }));
 /// The networks' host: what it has, what it was told, and the way to say its state.
 const net = {
-  info: { supported: false, installed: false, bytes: 3_925_191 },
+  info: { supported: false, installed: false, bytes: 3_925_191, library: false },
   told: [] as unknown[],
   say: (_: unknown) => {},
   install: async () => {

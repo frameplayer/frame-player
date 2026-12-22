@@ -166,6 +166,12 @@ fn a_decoders_surface_is_read_from_its_own_slice() {
     let look = Look { w: 97, h: 65, matrix: 709, full_range: false, chroma: 0 };
     let mut net = d.build(&twice(), look.w, look.h).unwrap();
     for (format, layout) in [(1, DXGI_FORMAT_NV12), (3, DXGI_FORMAT_P010)] {
+        // Windows' own renderer in software, which is all a build machine has, decodes nothing.
+        let can = unsafe { d.device.CheckFormatSupport(layout) }.unwrap_or(0);
+        if can & D3D11_FORMAT_SUPPORT_DECODER_OUTPUT.0 as u32 == 0 {
+            eprintln!("no decoder for {layout:?}: skipped");
+            continue;
+        }
         let p = planes(look.w, look.h, format == 3);
         let (bytes, stride) = p.bytes(format);
         // Two slices larger than the picture, as a decoder has them; the first stays empty.

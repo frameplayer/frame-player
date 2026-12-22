@@ -812,6 +812,8 @@ export const zh = {
   'upscale.neural_cancel': '取消',
   'upscale.neural_delete': '删除 AnimeJaNai（{mb} MB）',
   'upscale.neural_error': '下载失败。请检查网络连接后重试',
+  'upscale.neural_undeleted': '删除失败：文件仍被占用，请稍后再试',
+  'upscale.neural_library': '同时会下载 Microsoft 的 DirectML（适用 Microsoft 的条款）：此 Windows 自带的版本过旧',
   'upscale.neural_active': '已启用：AnimeJaNai 将每一帧放大到两倍',
   'upscale.neural_starting': '正在启动：AnimeJaNai 正在为此视频做准备',
   'upscale.neural_hdr': 'AnimeJaNai 不支持 HDR 视频，当前使用快速模型',

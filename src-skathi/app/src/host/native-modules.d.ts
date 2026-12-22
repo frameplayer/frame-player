@@ -624,7 +624,7 @@ declare module 'native:importv1' {
 
 declare module 'native:neural' {
   /** Whether this system and this libmpv can run the networks, whether they are here, and what there is to download. */
-  export function neuralInfo(): Promise<{ supported: boolean; installed: boolean; bytes: number }>;
+  export function neuralInfo(): Promise<{ supported: boolean; installed: boolean; bytes: number; library: boolean }>;
   /** Downloads them from their author; answered by `done`. */
   export function neuralInstall(job: number): void;
   export function neuralCancel(): void;

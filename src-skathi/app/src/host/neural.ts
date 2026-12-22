@@ -12,6 +12,8 @@ export interface NeuralInfo {
   installed: boolean;
   /** What there is to download. */
   bytes: number;
+  /** Microsoft's DirectML is part of it: this Windows has none new enough. */
+  library: boolean;
 }
 
 /** What the filter in use is doing: `engines` 2 when the GPU helps the neural engine, `ms` what a frame takes. */
@@ -29,7 +31,7 @@ let job = Math.floor(Math.random() * 2 ** 40);
 let listening = false;
 
 export function neuralInfo(): Promise<NeuralInfo> {
-  return call('neural.info', () => (module ? module.neuralInfo() : { supported: false, installed: false, bytes: 0 }));
+  return call('neural.info', () => (module ? module.neuralInfo() : { supported: false, installed: false, bytes: 0, library: false }));
 }
 
 /** Downloads the networks. Rejects with the reason; `cancelled` is `neuralCancel`'s. */

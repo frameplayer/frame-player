@@ -228,6 +228,18 @@ impl Card {
         }
     }
 
+    /// After an error: whether the card is to be given anything more. One that still has work stays, with its
+    /// queue and its fences, for as long as the process does.
+    fn give_up(self: &Arc<Self>) {
+        let busy = !self.gpu.idle();
+        if busy || unsafe { self.gpu.device.GetDeviceRemovedReason() }.is_err() {
+            let known = self.lost.swap(true, Ordering::SeqCst);
+            if busy && !known {
+                std::mem::forget(self.clone());
+            }
+        }
+    }
+
     /// Lets go of what the card may be reading, or leaves it be where the card never said it is done.
     fn release<T>(&self, thing: T) {
         if self.gpu.idle() {
@@ -463,12 +475,8 @@ impl Direct {
         let to = self.picture(&card, look.w * 2, look.h * 2)?;
         let made = self.pass(&card, &mut net.has, &frame, look, &to.texture);
         if let Err(e) = made {
-            card.lost.store(!card.gpu.idle() || unsafe { card.gpu.device.GetDeviceRemovedReason() }.is_err(), Ordering::SeqCst);
+            card.give_up();
             card.release((to, frame));
-            if card.lost.load(Ordering::SeqCst) && !card.gpu.idle() {
-                // The queue still has work, so it and its fences stay for as long as the process does.
-                std::mem::forget(card.clone());
-            }
             return Err(e);
         }
         if let What::Memory(m) = frame.what {
@@ -545,8 +553,12 @@ impl Backend for Direct {
 impl Direct {
     fn build(&self, net: &onnx::Net, w: usize, h: usize) -> Result<Net, String> {
         let card = self.card()?;
+        if card.lost.load(Ordering::SeqCst) {
+            return Err("the graphics card is gone".into());
+        }
+        let graph = Graph::new(&card.gpu, net, even(w), even(h)).inspect_err(|_| card.give_up())?;
         let has = Loaded {
-            graph: Graph::new(&card.gpu, net, even(w), even(h))?,
+            graph,
             inputs: [None, None],
             heap: card.gpu.heap(6)?,
             before: card.gpu.list()?,

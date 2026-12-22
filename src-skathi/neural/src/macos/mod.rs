@@ -143,12 +143,18 @@ impl Backend for CoreMl {
 
     fn load(&self, model: Model, engine: usize, w: usize, h: usize) -> Result<Net, String> {
         let (w, h) = (even(w), even(h));
-        let path = c_path(&self.compiled(model, w, h)?)?;
-        with_error(|e, n| {
-            let p = unsafe { fpn_load(self.ctx, path.as_ptr(), c_int::from(engine == 1), w as c_int, h as c_int, e, n) };
-            // Not `then_some`: that would make, and drop, a wrapper around nothing.
-            (!p.is_null()).then(|| Net(p))
-        })
+        let load = || {
+            let made = self.compiled(model, w, h)?;
+            let path = c_path(&made)?;
+            let net = with_error(|e, n| {
+                let p = unsafe { fpn_load(self.ctx, path.as_ptr(), c_int::from(engine == 1), w as c_int, h as c_int, e, n) };
+                // Not `then_some`: that would make, and drop, a wrapper around nothing.
+                (!p.is_null()).then(|| Net(p))
+            });
+            // One that was damaged since is made again.
+            net.inspect_err(|_| drop(std::fs::remove_dir_all(&made)))
+        };
+        load().or_else(|_| load())
     }
 
     fn rehearse(&self, net: &mut Net) -> Result<(), String> {

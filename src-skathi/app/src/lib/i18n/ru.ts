@@ -899,6 +899,8 @@ export const ru = {
   'upscale.neural_cancel': 'Отменить',
   'upscale.neural_delete': 'Удалить AnimeJaNai ({mb} МБ)',
   'upscale.neural_error': 'Скачать не получилось. Проверьте интернет и попробуйте ещё раз',
+  'upscale.neural_undeleted': 'Удалить не получилось: файлы ещё заняты. Попробуйте чуть позже',
+  'upscale.neural_library': 'Вместе с ней скачается DirectML от Microsoft (на условиях Microsoft): в этой Windows его версия слишком старая',
   'upscale.neural_active': 'Работает: AnimeJaNai увеличивает каждый кадр вдвое',
   'upscale.neural_starting': 'Запускается: AnimeJaNai готовится к этому видео',
   'upscale.neural_hdr': 'AnimeJaNai не берёт HDR-видео: работает быстрая модель',

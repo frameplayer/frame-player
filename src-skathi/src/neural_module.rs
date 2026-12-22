@@ -41,7 +41,7 @@ fn emit(event: &str, data: &Value) {
 pub unsafe fn hook(set: filter::SetFn) {
     let config = config();
     // Not `complete`, which takes its time: the page puts no filter in before `neuralInfo` said the rest.
-    filter::configure(config.networks().then_some(config));
+    filter::configure(config.networks().then(|| config.clone()));
     HOOKED.store(filter::register(set, Box::new(|| emit("state", &state()))), Ordering::Release);
 }
 
@@ -194,10 +194,19 @@ fn remove() -> Result<(), String> {
     }
     filter::configure(None);
     let config = config();
-    for dir in [config.models, config.cache] {
-        match std::fs::remove_dir_all(&dir) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
-            _ => {}
+    for dir in [&config.models, &config.cache] {
+        loop {
+            match std::fs::remove_dir_all(dir) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                // Somebody else may have a file open for a moment, and Windows deletes none that is.
+                Err(_) if since.elapsed() < Duration::from_secs(3) => std::thread::sleep(Duration::from_millis(50)),
+                Err(e) => {
+                    // What is still whole can still be used.
+                    filter::configure(config.networks().then(|| config.clone()));
+                    return Err(e.to_string());
+                }
+                Ok(()) => break,
+            }
         }
     }
     Ok(())
@@ -208,13 +217,13 @@ pub struct NeuralModule;
 
 #[skathi::module(events(done = Value, progress = Value, state = Value))]
 impl NeuralModule {
-    /// `{supported, installed, bytes}`: whether this player can run the networks, whether they are here, and
-    /// what there is to download.
+    /// `{supported, installed, bytes, library}`: whether this player can run the networks, whether they are
+    /// here, what there is to download, and whether Microsoft's DirectML is part of it.
     #[task]
     pub fn neural_info(&self) -> Value {
         let models = config().models;
         let installed = pack::fetches().iter().all(|f| whole(f, &models));
-        json!({ "supported": HOOKED.load(Ordering::Acquire) && able(), "installed": installed, "bytes": pack::bytes() })
+        json!({ "supported": HOOKED.load(Ordering::Acquire) && able(), "installed": installed, "bytes": pack::bytes(), "library": pack::fetches().iter().any(|f| f.name == pack::DIRECTML.name) })
     }
 
     /// Downloads the networks from their author; answered by `done`. The error `cancelled` is `neuralCancel`'s.

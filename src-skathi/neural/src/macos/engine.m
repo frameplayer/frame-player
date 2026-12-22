@@ -81,6 +81,8 @@ static NSString *const SHADER = @
     MLModel *model;
     MLDictionaryFeatureProvider *input;
     MLPredictionOptions *options;
+    NSString *result;
+    MLMultiArray *backing;
     CVPixelBufferRef in, out;
     CVPixelBufferPoolRef pool;
     int w, h, poolW, poolH;
@@ -163,6 +165,8 @@ void *fpn_load(void *ctx, const char *compiled, int gpu, int w, int h, char *err
             net->input = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{x: in} error:&e];
             net->options = [MLPredictionOptions new];
             net->options.outputBackings = @{y: out};
+            net->result = y;
+            net->backing = out;
         }
         if (!net->input) {
             say(err, n, e.localizedDescription ?: @"no memory");
@@ -179,8 +183,10 @@ void fpn_unload(void *net) {
 static BOOL predict(FPNNet *net, char *err, int n) {
     NSError *e = nil;
     @try {
-        if ([net->model predictionFromFeatures:net->input options:net->options error:&e]) return YES;
-        say(err, n, e.localizedDescription);
+        id<MLFeatureProvider> made = [net->model predictionFromFeatures:net->input options:net->options error:&e];
+        // CoreML may leave the backing alone and answer in memory of its own.
+        if (made && [made featureValueForName:net->result].multiArrayValue == net->backing) return YES;
+        say(err, n, made ? @"the picture came back in other memory" : e.localizedDescription);
     } @catch (NSException *x) {
         say(err, n, x.reason);
     }
@@ -279,6 +285,9 @@ void *fpn_run(void *opaque, void *frame, const struct look *l, char *err, int n)
         if (ok && !(ok = compute(c, c->before, @[y, uv, in], &a, MTLSizeMake(net->w, net->h, 1)))) say(err, n, @"the frame could not be read");
         ok = ok && predict(net, err, n);
         if (ok && !(ok = compute(c, c->after, @[out, toY, toUV], &a, MTLSizeMake(l->w, l->h, 1)))) say(err, n, @"the picture could not be written");
+        y = uv = in = out = toY = toUV = nil;
+        [hold removeAllObjects];
+        CVMetalTextureCacheFlush(c->cache, 0);
         if (!ok) {
             CFRelease(to);
             return NULL;

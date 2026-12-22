@@ -140,8 +140,8 @@ struct Shared<B: Backend> {
     backend: Arc<B>,
     inner: Mutex<Inner<B>>,
     changed: Condvar,
-    /// A frame is done: the filter's.
-    wake: Wake,
+    /// A frame is done: the filter's, which takes it back when it closes.
+    wake: Mutex<Option<Wake>>,
     /// The state is another one: the player's.
     told: Wake,
 }
@@ -166,7 +166,6 @@ impl<B: Backend> Shared<B> {
 
 pub struct Engine<B: Backend> {
     shared: Arc<Shared<B>>,
-    threads: Vec<std::thread::JoinHandle<()>>,
 }
 
 /// What the engine says of itself.
@@ -199,14 +198,12 @@ impl<B: Backend> Engine<B> {
             error: None,
             closing: false,
         };
-        let shared = Arc::new(Shared { backend, inner: Mutex::new(inner), changed: Condvar::new(), wake, told });
-        let threads = (0..engines)
-            .map(|e| {
-                let shared = shared.clone();
-                std::thread::Builder::new().name(format!("neural-{e}")).spawn(move || work(&shared, e)).expect("a thread")
-            })
-            .collect();
-        Self { shared, threads }
+        let shared = Arc::new(Shared { backend, inner: Mutex::new(inner), changed: Condvar::new(), wake: Mutex::new(Some(wake)), told });
+        for e in 0..engines {
+            let shared = shared.clone();
+            std::thread::Builder::new().name(format!("neural-{e}")).spawn(move || work(&shared, e)).expect("a thread");
+        }
+        Self { shared }
     }
 
     /// How many frames to keep waiting: one on each engine, one ready for it, one done.
@@ -236,7 +233,13 @@ impl<B: Backend> Engine<B> {
         drop(inner);
         // A copy of a frame in memory takes a moment, and the engines need the lock.
         let Some(frame) = keep() else { return false };
-        self.shared.lock().jobs.push_back(Job { id, frame, look });
+        let mut inner = self.shared.lock();
+        // The plan may be another one by now, and the frame would wait for a whole network to load.
+        if !inner.plan(engines).is_some_and(|p| inner.ready(p)) {
+            return false;
+        }
+        inner.jobs.push_back(Job { id, frame, look });
+        drop(inner);
         self.shared.changed.notify_all();
         true
     }
@@ -304,6 +307,9 @@ fn sane_speed(speed: f64) -> f64 {
 }
 
 impl<B: Backend> Drop for Engine<B> {
+    /// Waits for the frames being read, which are the filter's, and for nothing else: this is mpv's own
+    /// thread, and a network being loaded can take seconds. The threads end by themselves, with what they
+    /// hold, and wake nobody.
     fn drop(&mut self) {
         {
             let mut inner = self.shared.lock();
@@ -311,9 +317,8 @@ impl<B: Backend> Drop for Engine<B> {
             inner.jobs.clear();
         }
         self.shared.changed.notify_all();
-        for t in self.threads.drain(..) {
-            let _ = t.join();
-        }
+        self.flush();
+        *self.shared.wake.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
@@ -379,6 +384,9 @@ fn work<B: Backend>(shared: &Shared<B>, engine: usize) {
                 let loaded = shared.backend.load(model, engine, w, h).and_then(|mut n| {
                     shared.backend.rehearse(&mut n)?;
                     for _ in 0..REHEARSALS {
+                        if shared.lock().closing {
+                            break;
+                        }
                         let t = Instant::now();
                         shared.backend.rehearse(&mut n)?;
                         time = time.min(t.elapsed().as_secs_f64() * 1e3);
@@ -429,7 +437,9 @@ fn work<B: Backend>(shared: &Shared<B>, engine: usize) {
                 }
                 inner.done.insert(job.id, made);
                 shared.settle(inner);
-                (shared.wake)();
+                if let Some(wake) = &*shared.wake.lock().unwrap_or_else(|e| e.into_inner()) {
+                    wake();
+                }
             }
         }
     }
@@ -631,6 +641,19 @@ mod tests {
             let _ = wait(&e, id);
         }
         assert_eq!(e.shared.backend.runs[1].load(Ordering::SeqCst), before);
+    }
+
+    #[test]
+    fn closing_does_not_wait_for_a_network_that_loads() {
+        let e = engine(1, |_, _| Some(300));
+        assert!(!e.submit(1, HD, 25.0, || None));
+        until("loading", || e.status().state == State::Preparing);
+        std::thread::sleep(Duration::from_millis(50));
+        let (backend, t) = (Arc::downgrade(&e.shared.backend), Instant::now());
+        drop(e);
+        assert!(t.elapsed() < Duration::from_millis(100));
+        // The thread lets go of the backend when it is through.
+        until("the thread's end", || backend.strong_count() == 0);
     }
 
     #[test]

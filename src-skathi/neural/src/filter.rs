@@ -112,11 +112,13 @@ struct Player {
     told: Option<Arc<Told>>,
     /// The filter in use: mpv makes the next one before it closes the last.
     engine: Weak<Engine<System>>,
+    /// Every backend made that may still hold the networks' files: a closed engine ends a moment later.
+    backends: Vec<Weak<System>>,
     /// Why there is no engine.
     error: Option<String>,
 }
 
-static PLAYER: Mutex<Player> = Mutex::new(Player { config: None, speed: 1.0, wanted: true, told: None, engine: Weak::new(), error: None });
+static PLAYER: Mutex<Player> = Mutex::new(Player { config: None, speed: 1.0, wanted: true, told: None, engine: Weak::new(), backends: Vec::new(), error: None });
 
 fn player() -> std::sync::MutexGuard<'static, Player> {
     PLAYER.lock().unwrap_or_else(|e| e.into_inner())
@@ -161,9 +163,11 @@ pub fn set_wanted(wanted: bool) {
     }
 }
 
-/// Whether a filter is in use, and may be reading the networks' files.
+/// Whether the networks' files may still be read.
 pub fn in_use() -> bool {
-    player().engine.strong_count() > 0
+    let mut p = player();
+    p.backends.retain(|b| b.strong_count() > 0);
+    !p.backends.is_empty()
 }
 
 /// What the filter in use is doing; `None` when there is none.
@@ -230,6 +234,8 @@ unsafe extern "C" fn open(_: *mut c_void, device: *mut c_void, wake: WakeFn, ctx
         let engine = Arc::new(Engine::new(backend.clone(), speed, wanted, Box::new(move || wake.call()), Box::new(told)));
         let mut p = player();
         p.engine = Arc::downgrade(&engine);
+        p.backends.retain(|b| b.strong_count() > 0);
+        p.backends.push(Arc::downgrade(&backend));
         p.error = None;
         drop(p);
         Box::into_raw(Box::new(Instance { engine, backend })).cast()
@@ -299,8 +305,8 @@ unsafe extern "C" fn meta(p: *mut c_void, n: c_int, key: *mut c_char, key_size: 
 }
 
 unsafe extern "C" fn close(p: *mut c_void) {
-    // The engine's threads must be gone before this returns: they call into the filter. `status` may
-    // hold it for a moment longer than that.
+    // The engine must be dropped before this returns, after which it calls the filter no more. `status`
+    // may hold it for a moment longer than that.
     guarded((), || {
         let mut engine = Box::from_raw(p.cast::<Instance>()).engine;
         loop {

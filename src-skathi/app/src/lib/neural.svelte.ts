@@ -23,10 +23,14 @@ class Neural {
   supported = $state(false);
   installed = $state(false);
   bytes = $state(0);
+  /// Microsoft's DirectML comes with them.
+  library = $state(false);
   /// The download's percent, or null with none going.
   progress = $state<number | null>(null);
   /// The last download failed, with why.
   error = $state<string | null>(null);
+  /// They could not be deleted, or not all of them.
+  undeleted = $state(false);
   /// What the filter in use is doing; null with none in.
   engine = $state<NeuralState | null>(null);
 }
@@ -55,10 +59,11 @@ export async function initNeural(onChange: () => void) {
 }
 
 async function refresh() {
-  const info = await neuralInfo().catch(() => ({ supported: false, installed: false, bytes: 0 }));
+  const info = await neuralInfo().catch(() => ({ supported: false, installed: false, bytes: 0, library: false }));
   neural.supported = info.supported;
   neural.installed = info.installed;
   neural.bytes = info.bytes;
+  neural.library = info.library;
   neural.known = true;
   changed();
 }
@@ -66,6 +71,7 @@ async function refresh() {
 export async function installNeural() {
   if (neural.progress !== null || neural.installed) return;
   neural.error = null;
+  neural.undeleted = false;
   neural.progress = 0;
   try {
     await neuralInstall();
@@ -84,6 +90,8 @@ export function cancelNeural() {
 export async function removeNeural(released: () => Promise<boolean>) {
   if (!neural.installed) return;
   neural.installed = false;
-  if (await released()) neural.error = await neuralRemove();
+  const failed = (await released()) ? await neuralRemove() : 'in use';
+  neural.undeleted = failed !== null;
+  if (failed !== null) console.warn('deleting the networks failed:', failed);
   await refresh();
 }
