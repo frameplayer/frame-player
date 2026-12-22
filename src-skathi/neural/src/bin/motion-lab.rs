@@ -55,7 +55,7 @@ fn main() {
     }
     let (fps, hz): (f64, f64) = (a[3].parse().expect("FPS"), a[4].parse().expect("HZ"));
     let mut to = a.get(5).map(|p| std::fs::File::create(p).expect("OUT"));
-    let engine = Engine::new(mover, Shown { speed: 1.0, hz, saving: false, still: false }, Box::new(|| {}), Box::new(|| {}));
+    let engine = Engine::new(mover, Shown { speed: 1.0, hz, saving: false, crowded: false, still: false }, Box::new(|| {}), Box::new(|| {}));
     let Some(mut frame) = read() else { return };
     let t = Instant::now();
     while matches!(engine.status().state, State::Idle | State::Preparing) {

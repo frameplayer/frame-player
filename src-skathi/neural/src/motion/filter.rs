@@ -55,7 +55,7 @@ struct Player {
     error: Option<String>,
 }
 
-static PLAYER: Mutex<Player> = Mutex::new(Player { shown: Shown { speed: 1.0, hz: 60.0, saving: false, still: false }, told: None, engine: Weak::new(), error: None });
+static PLAYER: Mutex<Player> = Mutex::new(Player { shown: Shown { speed: 1.0, hz: 60.0, saving: false, crowded: false, still: false }, told: None, engine: Weak::new(), error: None });
 
 fn player() -> std::sync::MutexGuard<'static, Player> {
     PLAYER.lock().unwrap_or_else(|e| e.into_inner())

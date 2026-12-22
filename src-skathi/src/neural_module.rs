@@ -62,9 +62,9 @@ pub unsafe fn hook_motion(set: motion::SetFn) {
     MOTION.store(motion::register(set, Box::new(|| emit("motion", &motion_state()))), Ordering::Release);
 }
 
-/// The window's display, when it is known and when it is another one.
+/// The window's display, when it is known and when it is another one. `FPUI_MOTION_HZ` stands in for its rate.
 pub fn display(hz: Option<f32>) {
-    if let Some(hz) = hz.filter(|hz| *hz >= 20.0) {
+    if let Some(hz) = std::env::var("FPUI_MOTION_HZ").ok().and_then(|v| v.parse().ok()).or(hz).filter(|hz| *hz >= 20.0) {
         motion::show(|s| s.hz = f64::from(hz));
     }
 }
@@ -308,10 +308,10 @@ impl NeuralModule {
         motion_state()
     }
 
-    /// How the film is played: at what speed, and whether it stands. The battery is looked at here, so the page says
+    /// How the film is played: at what speed, whether it stands, and whether mpv has been dropping frames. The battery is looked at here, so the page says
     /// it again now and then.
-    pub fn motion_show(&self, speed: f64, still: bool) {
+    pub fn motion_show(&self, speed: f64, still: bool, crowded: bool) {
         let saving = crate::power::on_battery();
-        motion::show(|s| (s.speed, s.still, s.saving) = (speed, still, saving));
+        motion::show(|s| (s.speed, s.still, s.saving, s.crowded) = (speed, still, saving, crowded));
     }
 }

@@ -1,0 +1,76 @@
+/**
+ * When smooth motion asks for fewer frames: mpv drops what the graphics card
+ * has no time to show, and one bad stretch is not yet the machine.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const host = { drops: 0, told: [] as boolean[], say: (_: unknown) => {} };
+vi.mock('$host/mpv', async (orig) => ({
+  ...(await orig<typeof import('$host/mpv')>()),
+  command: vi.fn(async () => {}),
+  setProperty: vi.fn(async () => {}),
+  getProperty: vi.fn(async (name: string) => (name === 'frame-drop-count' ? host.drops : null)),
+}));
+vi.mock('$host/neural', () => ({
+  motionSupported: () => true,
+  motionState: () => ({ state: 'running', fps: 24, rate: 5, lines: 720, ms: 15, error: null }),
+  motionShow: (_s: number, _p: boolean, crowded: boolean) => host.told.push(crowded),
+  onMotionState: (f: (s: unknown) => void) => ((host.say = f), () => {}),
+}));
+
+import { player } from './player.svelte';
+import { applyMotion, initMotion, keepMotion, watchMotion } from './motion.svelte';
+
+/// One look, after so many more dropped frames.
+async function look(more: number, load = 'anime') {
+  host.drops += more;
+  await watchMotion(load);
+}
+
+beforeEach(async () => {
+  player.filename = 'a.mkv';
+  player.paused = false;
+  initMotion();
+  keepMotion(true);
+  await applyMotion(false);
+  await look(0, 'off');
+  await look(0);
+  host.told.length = 0;
+});
+
+describe('smooth motion on a busy graphics card', () => {
+  it('halves the display’s rate after two bad stretches in a row', async () => {
+    await look(75);
+    await look(0);
+    await look(75);
+    expect(host.told).toEqual([]);
+    await look(75);
+    expect(host.told).toEqual([true]);
+    // Said once, and kept.
+    await look(75);
+    expect(host.told).toEqual([true]);
+  });
+
+  it('puts up with a few', async () => {
+    for (let i = 0; i < 5; i++) await look(5);
+    expect(host.told).toEqual([]);
+  });
+
+  it('tries the whole rate again with other work', async () => {
+    await look(75);
+    await look(75);
+    host.told.length = 0;
+    await look(0, 'off');
+    expect(host.told).toEqual([false]);
+  });
+
+  it('does not count what was dropped around a pause', async () => {
+    await look(75);
+    player.paused = true;
+    await look(75);
+    player.paused = false;
+    await look(75);
+    await look(75);
+    expect(host.told).toEqual([]);
+  });
+});

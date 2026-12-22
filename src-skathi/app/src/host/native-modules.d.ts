@@ -638,7 +638,7 @@ declare module 'native:neural' {
   export function motionSupported(): boolean;
   /** What that filter is doing, null with none. */
   export function motionState(): import('./neural').MotionState | null;
-  export function motionShow(speed: number, still: boolean): void;
+  export function motionShow(speed: number, still: boolean, crowded: boolean): void;
 
   export function on(event: 'done', handler: (answer: { id: number; ok: boolean; error?: string }) => void): () => void;
   /** The download's whole percent. */

@@ -60,7 +60,7 @@ impl Facts {
             _ => return None,
         };
         // A filter changes the picture in a way the engine does not know; these are known.
-        if get("vf").split(',').any(|f| !f.is_empty() && !["fpsdr", "vtsuperres", "fphost"].iter().any(|known| f.contains(known))) || get("icc-profile-auto") == "yes" || !get("icc-profile").is_empty() {
+        if get("vf").split(',').any(|f| !f.is_empty() && !["fpsdr", "vtsuperres", "fphost", "fpmotion"].iter().any(|known| f.contains(known))) || get("icc-profile-auto") == "yes" || !get("icc-profile").is_empty() {
             return None;
         }
         let trc = film("gamma");
@@ -253,6 +253,7 @@ mod tests {
         assert!(film(&[("video-params/colormatrix", "dolbyvision")], true).is_none());
         assert!(film(&[("video-params/gamma", "hlg"), ("video-params/primaries", "bt.2020")], true).is_none());
         assert!(film(&[("vf", "yadif")], false).is_none());
+        assert!(film(&[("vf", "@fpmotion:fpmotion")], false).is_some());
         assert!(film(&[("video-params/gamma", "gamma2.8")], false).is_none());
         assert!(film(&[("target-trc", "srgb")], false).is_none(), "a curve of the viewer's own");
         assert!(film(&[("video-params/gamma", "pq"), ("video-params/primaries", "bt.2020"), ("video-params/colormatrix", "bt.2020-ncl")], true).is_some());

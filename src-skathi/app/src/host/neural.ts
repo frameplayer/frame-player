@@ -125,10 +125,11 @@ export function motionState(): MotionState | null {
   return module?.motionState() ?? null;
 }
 
-/** The speed, and whether the film stands: then only its own frames are shown. The host looks at the battery here. */
-export function motionShow(speed: number, still: boolean): void {
+/** The speed, and whether the film stands: then only its own frames are shown.
+ *  `crowded`: mpv drops frames, and fewer are asked for. The host looks at the battery here. */
+export function motionShow(speed: number, still: boolean, crowded: boolean): void {
   count('motion.show');
-  module?.motionShow(speed, still);
+  module?.motionShow(speed, still, crowded);
 }
 
 export function onMotionState(handler: (state: MotionState | null) => void): () => void {

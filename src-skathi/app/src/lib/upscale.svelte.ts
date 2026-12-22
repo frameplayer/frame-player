@@ -65,7 +65,7 @@ import { currentMonitor } from '$host/window';
 
 import { upscaleScopes, writeUpscale } from './history.svelte';
 import { locale, t } from './i18n.svelte';
-import { applyMotion, initMotion, keepMotion, motion, motionForgetRefusal, motionStepAside, tellMotion } from './motion.svelte';
+import { applyMotion, initMotion, keepMotion, motion, motionForgetRefusal, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
 import { initNeural, neural, removeNeural } from './neural.svelte';
 import { showOsd } from './osd.svelte';
 import { player, userConfOptionNames } from './player.svelte';
@@ -513,6 +513,7 @@ export function initUpscaleDisplayWatch(): () => void {
     void refreshNeural();
     // The power cord may have come or gone.
     tellMotion();
+    void watchMotion(`${upscale.mode} ${upscale.model} ${player.decoded.w}x${player.decoded.h}`);
   }, DISPLAY_POLL_MS);
   const apple = setInterval(() => {
     if (upscale.caps.apple) void refreshApple();
