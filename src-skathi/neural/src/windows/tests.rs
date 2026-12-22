@@ -308,3 +308,89 @@ fn the_ranges_are_the_standards() {
     let a = args(&Look { full_range: true, chroma: 2, ..look }, false);
     assert_eq!((a.y0, a.c0, a.scale, a.left, a.top), (0.0, 128.0, 255.0, 1, 1));
 }
+
+fn from_half(h: u16) -> f32 {
+    let (sign, e, m) = (if h >> 15 == 1 { -1.0 } else { 1.0 }, i32::from(h >> 10 & 31), f32::from(h & 1023));
+    sign * if e == 0 { m * 2f32.powi(-24) } else { (1.0 + m / 1024.0) * 2f32.powi(e - 15) }
+}
+
+/// What the card makes of a network for some numbers.
+fn through(gpu: &Gpu, net: &onnx::Net, w: usize, h: usize, input: &[f32]) -> Vec<f32> {
+    let graph = Graph::new(gpu, net, w, h).unwrap();
+    let (sent, to) = gpu.upload(input.len() as u64 * 2).unwrap();
+    let out = unsafe { graph.output.GetDesc() }.Width;
+    let back = gpu.buffer(out, D3D12_HEAP_TYPE_READBACK).unwrap();
+    let (before, after) = (gpu.list().unwrap(), gpu.list().unwrap());
+    unsafe {
+        input.iter().enumerate().for_each(|(i, &v)| to.cast::<u16>().add(i).write(onnx::to_half(v)));
+        before.record(|l| {
+            l.CopyBufferRegion(&graph.input, 0, &sent, 0, input.len() as u64 * 2);
+            transition(l, &[(&graph.input, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)]);
+            Ok(())
+        }).unwrap();
+        after.record(|l| {
+            transition(l, &[(&graph.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+            l.CopyBufferRegion(&back, 0, &graph.output, 0, out);
+            Ok(())
+        }).unwrap();
+        gpu.run(&[&before, &graph.list, &after]).unwrap();
+        let mut p = std::ptr::null_mut();
+        back.Map(0, None, Some(&mut p)).unwrap();
+        let made = std::slice::from_raw_parts(p.cast::<u16>(), out as usize / 2).iter().map(|&v| from_half(v)).collect();
+        back.Unmap(0, None);
+        made
+    }
+}
+
+/// The motion network's steps with weights that are alike in no direction, against their definitions.
+#[test]
+fn a_halving_and_a_doubling_are_pytorchs() {
+    let Some(d) = direct() else { return };
+    let mut seed = 7u32;
+    let mut numbers = |n: usize| -> Vec<f32> {
+        (0..n)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 16) as f32 / 65536.0 - 0.5
+            })
+            .collect()
+    };
+    let (w, h, a, b) = (32usize, 16usize, 5usize, 3usize);
+    let (x, halve, halve_by, double, double_by) = (numbers(3 * w * h), numbers(a * 3 * 9), numbers(a), numbers(a * b * 16), numbers(b));
+    let blob = |shape: &[usize], v: &[f32]| Blob { shape: shape.to_vec(), data: v.iter().map(|&f| onnx::to_half(f)).collect() };
+    let ops = vec![
+        Op::Halve { x: 0, weight: blob(&[a, 3, 3, 3], &halve), bias: blob(&[a], &halve_by) },
+        Op::Leaky { x: 1 },
+        // Its own step, for the one before it is taken.
+        Op::Leaky { x: 2 },
+        Op::Double { x: 3, weight: blob(&[a, b, 4, 4], &double), bias: blob(&[b], &double_by) },
+    ];
+    let (hw, hh) = (w / 2, h / 2);
+    let mut small = vec![0f32; a * hw * hh];
+    for (i, v) in small.iter_mut().enumerate() {
+        let (c, y, px) = (i / (hw * hh), i / hw % hh, i % hw);
+        *v = halve_by[c];
+        for k in 0..27 {
+            let (from, sy, sx) = (k / 9, (2 * y + k / 3 % 3).wrapping_sub(1), (2 * px + k % 3).wrapping_sub(1));
+            if sy < h && sx < w {
+                *v += halve[c * 27 + k] * x[(from * h + sy) * w + sx];
+            }
+        }
+        // Twice through what keeps a fifth.
+        *v *= if *v < 0.0 { 0.04 } else { 1.0 };
+    }
+    let mut want: Vec<f32> = (0..b * w * h).map(|i| double_by[i / (w * h)]).collect();
+    for (i, v) in small.iter().enumerate() {
+        let (c, y, px) = (i / (hw * hh), i / hw % hh, i % hw);
+        for k in 0..b * 16 {
+            let (to, dy, dx) = (k / 16, (2 * y + k / 4 % 4).wrapping_sub(1), (2 * px + k % 4).wrapping_sub(1));
+            if dy < h && dx < w {
+                want[(to * h + dy) * w + dx] += v * double[c * b * 16 + k];
+            }
+        }
+    }
+    let card = d.card().unwrap();
+    let got = through(&card.gpu, &onnx::Net { channels: 3, ops, output: 4, multiple: 2 }, w, h, &x);
+    let off = got.iter().zip(&want).map(|(g, w)| (g - w).abs()).fold(0.0, f32::max);
+    assert!(got.len() == want.len() && off < 0.01, "{off} away");
+}

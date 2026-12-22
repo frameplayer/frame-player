@@ -245,7 +245,7 @@ impl Node {
 }
 
 /// The nearest half float; what is too large becomes infinity, what is too small zero.
-fn to_half(f: f32) -> u16 {
+pub(crate) fn to_half(f: f32) -> u16 {
     let bits = f.to_bits();
     let sign = ((bits >> 16) & 0x8000) as u16;
     let exp = ((bits >> 23) & 0xff) as i32;
