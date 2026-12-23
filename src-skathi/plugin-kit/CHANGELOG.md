@@ -3,6 +3,12 @@
 Each version of the kit, newest first. Written by `src-skathi/scripts/set-version.mjs release` from the
 changesets in `.changeset-v2/` that name `"@frameplayer/plugin"`.
 
+## 0.1.0-beta.17 (2026-12-23)
+
+### New
+
+- **A new plugin comes with an install button and a release workflow.** `create` writes a README for viewers, with an "Install in Frame Player 2" button under the title, and a GitHub workflow that builds the package and attaches it to a release when you push a tag of the plugin's version, so the button works from the first release. `--repository <owner>/<name>` (or the new question) fills in the button's link.
+
 ## 0.1.0-beta.16 (2026-12-22)
 
 ### New
