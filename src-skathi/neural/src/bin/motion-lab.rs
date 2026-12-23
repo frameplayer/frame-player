@@ -68,7 +68,7 @@ fn main() {
                 let (_, v) = mover.motion(&mut net, before, &seen).expect("motion");
                 let (light, apart) = v.shares();
                 let moved = f64::from(v.moved) / f64::from(v.blocks.max(1));
-                writeln!(out, "{n} {:?} {moved:.4} {apart:.4} {light:.4} {:.4} {:.4}", v.verdict(), Said::agree(&v.moving), Said::agree(&v.still)).expect("written");
+                writeln!(out, "{n} {:?} {moved:.4} {apart:.4} {light:.4} {:.4} {:.4}", v.verdict(), Said::agree(&v.moving).unwrap_or(f64::NAN), Said::agree(&v.still).unwrap_or(f64::NAN)).expect("written");
                 n += 1;
             }
             last = Some(seen);

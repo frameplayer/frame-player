@@ -42,10 +42,11 @@ pub struct Said {
 }
 
 impl Said {
-    /// How far the edges agree, 1 where every one lies on its own. Light that changes leaves it as it was.
-    pub fn agree(n: &[i32; 3]) -> f64 {
+    /// How far the edges agree, 1 where every one lies on its own. Light that changes leaves it as it was. `None`: one
+    /// of the two has no edges, which says nothing.
+    pub fn agree(n: &[i32; 3]) -> Option<f64> {
         let [both, a, b] = n.map(f64::from);
-        if a > 0.0 && b > 0.0 { both / (a * b).sqrt() } else { 1.0 }
+        (a > 0.0 && b > 0.0).then(|| both / (a * b).sqrt())
     }
 
     /// How differently the two are lit, and how much of them no motion joins.
@@ -63,7 +64,8 @@ impl Said {
     /// Measured (docs/ROADMAP-v2.md, V2-35): cuts lie under 0.2, and of what moves nearly all is over 0.4.
     pub fn verdict(&self) -> Verdict {
         let (other, apart) = self.shares();
-        let edges = Self::agree(&self.moving);
+        // Without any, the light alone decides.
+        let edges = Self::agree(&self.moving).unwrap_or(0.4);
         if f64::from(self.moved) / f64::from(self.blocks.max(1)) < 0.02 {
             Verdict::Held
         } else if edges < 0.2 || (edges < 0.6 && (apart > 0.3 || (other > 0.25 && apart > 0.1))) {
@@ -901,6 +903,10 @@ mod tests {
         b[3] = 1000;
         assert_eq!(of(900, 150, b, 40), Verdict::Apart);
         assert_eq!(of(900, 20, b, 40), Verdict::Moves);
+        // Into a picture without an edge.
+        let flat = Said { blocks: 1000, moved: 900, apart: 900, a, b, moving: [0, 100, 0], still: [0; 3] };
+        assert_eq!(flat.verdict(), Verdict::Apart);
+        assert_eq!(Said { apart: 20, ..flat }.verdict(), Verdict::Moves);
         // A flash, or a fade.
         assert_eq!(of(900, 900, b, 90), Verdict::Moves);
         // All black.

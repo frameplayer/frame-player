@@ -150,9 +150,9 @@ static bool black(thread const float *l) {
 
 // Two edges against each other, and each against itself. A block adds 16384 at most, so the 57600 of 720 lines fit.
 static void add(device atomic_int *n, float2 g, float2 h) {
-    atomic_fetch_add_explicit(&n[0], int(round(dot(g, h) * 1048576)), memory_order_relaxed);
-    atomic_fetch_add_explicit(&n[1], int(round(dot(g, g) * 1048576)), memory_order_relaxed);
-    atomic_fetch_add_explicit(&n[2], int(round(dot(h, h) * 1048576)), memory_order_relaxed);
+    atomic_fetch_add_explicit(&n[0], int(rint(dot(g, h) * 1048576)), memory_order_relaxed);
+    atomic_fetch_add_explicit(&n[1], int(rint(dot(g, g) * 1048576)), memory_order_relaxed);
+    atomic_fetch_add_explicit(&n[2], int(rint(dot(h, h) * 1048576)), memory_order_relaxed);
 }
 
 // What the motion says of the two frames, a block of 4 by 4 pixels at a time: whether anything moved, whether the two
@@ -174,7 +174,7 @@ kernel void judge(texture2d<float> flow [[texture(0)]], device Counts &n [[buffe
     const float3 k = luma / 4;
     float3 d = abs(x - y) / 4;
     // Black in both is a letterbox, or a night: it agrees with itself whatever the film does. So does its edge.
-    if (max(dot(x0, k), dot(y0, k)) < BLACK) return;
+    if (max3(max(x0.r, y0.r), max(x0.g, y0.g), max(x0.b, y0.b)) / 4 < BLACK) return;
     atomic_fetch_add_explicit(&n.blocks, 1, memory_order_relaxed);
     if (length(f.zw - f.xy) > .3) atomic_fetch_add_explicit(&n.moved, 1, memory_order_relaxed);
     if (max(d.x, max(d.y, d.z)) > .1) atomic_fetch_add_explicit(&n.apart, 1, memory_order_relaxed);

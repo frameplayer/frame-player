@@ -1410,12 +1410,13 @@ evenly *without* it. So a held drawing is held, and nothing looks further than t
 **What tells a hold and a cut is the flow itself**, without a detector of its own:
 - *Held*: less than 2 % of the picture's blocks move by over 0.3 px (0.02–0.04 px on holds, over 1 on movement).
   Comparing pixels fails on episodes with grain.
-- *A cut*: once the two frames are moved to where they meet, their edges do not agree (the correlation of the light's
+- *A cut*, of the pairs that are not held: once the two frames are moved to where they meet, their edges do not agree (the correlation of the light's
   gradients over blocks of 4 by 4 pixels, a gradient held to 0.125 so that a lamp does not outweigh a dark room).
   Under 0.2 is a cut and over 0.6 is not, whatever the light does; between them the older rule decides: the two differ
-  by over 0.1 in more than 30 % of the picture, or in 10 % with another histogram. Alone, that rule missed cuts between dark
+  by over 0.1 in more than 30 % of the picture, or in 10 % with histograms more than a quarter apart. It decides too where one of the two has no edges at all.
+  Alone, that rule missed cuts between dark
   shots, where hardly anything differs by 0.1, and stopped at flashes and fades, whose edges stay in place.
-  Measured 2026-12-23 with `motion-lab --judge` on two-minute pieces of a dark series (SDR and HDR), three animation
+  Measured 2026-12-23 with `motion-lab --judge` on two-minute pieces of a dark series (SDR, and HDR10 with its PQ codes cut to 8 bits, which is what the lab reads), three animation
   episodes and an older television one: the values fall into two heaps, cuts under 0.2 and nearly all movement over
   0.4 (fire and fast drawn poses are the rest). In six minutes of the dark series it stops at 24 pairs the older rule
   drew through, nearly all of them cuts by eye; in the animation and the television episode at none to four a piece.

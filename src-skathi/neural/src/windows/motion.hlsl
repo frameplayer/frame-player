@@ -184,7 +184,8 @@ void judge(uint3 id : SV_DispatchThreadID) {
     const float3 k = luma / 4;
     float3 d = abs(x - y) / 4;
     // Black in both is a letterbox, or a night: it agrees with itself whatever the film does. So does its edge.
-    if (max(dot(x0, k), dot(y0, k)) < BLACK) return;
+    float3 most = max(x0, y0) / 4;
+    if (max(most.r, max(most.g, most.b)) < BLACK) return;
     InterlockedAdd(Counts[0], 1);
     if (length(f.zw - f.xy) > .3) InterlockedAdd(Counts[1], 1);
     if (max(d.x, max(d.y, d.z)) > .1) InterlockedAdd(Counts[2], 1);
