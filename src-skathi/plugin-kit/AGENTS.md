@@ -51,7 +51,7 @@ These touch other people, so you suggest them and the author does them, unless t
   with `.github/workflows/release.yml` (which `create` writes), `git tag v<version> && git push origin v<version>`;
   without it, `bun run pack` and a release with that one file. Pushing a tag, creating a release or uploading an asset
   is the author's. An install link does nothing until there is such a release: when you add one to a README, or the
-  plugin has a change worth releasing, say so to the author in as many words, and check with `gh release view` once
+  plugin has a change worth releasing, say so to the author in as many words, and check with `gh release view v<version>` once
   they have released that it carries exactly one `.fpplugin`.
 - **Listing in the catalog.** The first step is an issue "List a plugin" in the player's repository, and only the
   author opens it: it states what the source is and why viewers are entitled to it, which is theirs to state. After a

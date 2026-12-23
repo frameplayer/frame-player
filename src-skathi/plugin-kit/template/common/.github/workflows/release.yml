@@ -28,10 +28,17 @@ jobs:
             exit 1
           fi
       - run: bun run check
-      - run: bun run pack | tee pack.txt
+      - run: set -o pipefail && bun run pack | tee pack.txt
       - name: The release, with the package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          # The package is of this commit: a tag moved while it was built is not given it.
+          now="$(git ls-remote --tags origin | awk -v t="refs/tags/$GITHUB_REF_NAME" '$2 == t "^{}" { c = $1 } $2 == t { l = $1 } END { print c ? c : l }')"
+          if [ "$now" != "$GITHUB_SHA" ]; then
+            echo "::error::$GITHUB_REF_NAME no longer names the commit this package was built from"
+            exit 1
+          fi
+          # A pre-release part, not build metadata: 1.0.0+build-1 is a full release.
+          case "${GITHUB_REF_NAME%%+*}" in *-*) pre=--prerelease ;; *) pre= ;; esac
           gh release create "$GITHUB_REF_NAME" dist/*.fpplugin $pre --verify-tag --title "$GITHUB_REF_NAME" --notes "$(tail -n 1 pack.txt)"

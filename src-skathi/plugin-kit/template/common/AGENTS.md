@@ -18,5 +18,5 @@ source belongs under "Development", never as the way to install.
 repository without one has nothing to install. `.github/workflows/release.yml` makes that release when a tag
 `v<version of plugin.json>` is pushed. Pushing the tag is the author's (`node_modules/@frameplayer/plugin/AGENTS.md`,
 "Releases"): when the README gets its button, or the plugin a change worth releasing, tell the author the two commands
-(`git tag v<version> && git push origin v<version>`), and check afterwards with `gh release view` that the release
+(`git tag v<version> && git push origin v<version>`), and check afterwards with `gh release view v<version>` that the release
 carries exactly one `.fpplugin`. The whole of it: `node_modules/@frameplayer/plugin/docs/publishing.md`.

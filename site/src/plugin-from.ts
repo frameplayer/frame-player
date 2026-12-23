@@ -26,23 +26,31 @@ export function namedBy(fragment: string, off: readonly string[] = blocked): Nam
 }
 
 /**
-  What the repository's releases hold for the player (`newest` in src-skathi's plugins/github.rs): the
-  newest release with a `.fpplugin`, a full one before a pre-release, of the last `RELEASES`. GitHub's
-  "latest" can be a release its author pinned, which the player asks for first; the list stands in for
-  it here, so `several` may miss a pinned release the player would take. It only decides what the page
+  What the repository's releases hold for the player, in its order (`latest` in src-skathi's
+  plugins/github.rs): GitHub's latest release (`latest`, the answer of `releases/latest`, which may be a
+  release its author pinned) when it is a full one with a `.fpplugin`; otherwise the newest release with
+  one, a full one before a pre-release, of the last `RELEASES` (`list`). It only decides what the page
   says before the press: the player asks GitHub again and checks the file itself.
 */
 export type Release = 'ready' | 'none' | 'several'
 
 export const RELEASES = 20
 
-export function releaseOf(answer: unknown): Release {
-  const releases = (Array.isArray(answer) ? answer : []).filter((r) => r && typeof r === 'object' && !r.draft)
+type Shape = { draft?: unknown; prerelease?: unknown; assets?: unknown }
+
+const packagesOf = (release: Shape): number =>
+  (Array.isArray(release.assets) ? release.assets : []).filter((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.fpplugin')).length
+
+export function releaseOf(list: unknown, latest?: unknown): Release {
+  if (latest && typeof latest === 'object' && !(latest as Shape).draft && !(latest as Shape).prerelease) {
+    const count = packagesOf(latest as Shape)
+    if (count) return count === 1 ? 'ready' : 'several'
+  }
+  const releases = (Array.isArray(list) ? list : []).filter((r): r is Shape => r && typeof r === 'object' && !r.draft)
   for (const prerelease of [false, true]) {
     for (const release of releases.filter((r) => Boolean(r.prerelease) === prerelease)) {
-      const assets: unknown[] = Array.isArray(release.assets) ? release.assets : []
-      const packages = assets.filter((a) => typeof (a as { name?: unknown })?.name === 'string' && (a as { name: string }).name.toLowerCase().endsWith('.fpplugin'))
-      if (packages.length) return packages.length === 1 ? 'ready' : 'several'
+      const count = packagesOf(release)
+      if (count) return count === 1 ? 'ready' : 'several'
     }
   }
   return 'none'

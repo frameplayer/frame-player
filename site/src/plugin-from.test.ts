@@ -31,4 +31,8 @@ test('the page offers the button only where a release has the plugin, as the pla
   assert.equal(releaseOf([release(['a.fpplugin', 'b.fpplugin'])]), 'several')
   // A full release comes before a newer pre-release.
   assert.equal(releaseOf([release(['a.fpplugin', 'b.fpplugin'], { prerelease: true }), release(['shelf-0.1.0.fpplugin'])]), 'ready')
+  // GitHub's latest, pinned by its author, is taken before the list.
+  assert.equal(releaseOf([release(['a.fpplugin', 'b.fpplugin'])], release(['shelf-0.1.0.fpplugin'])), 'ready')
+  assert.equal(releaseOf([release(['shelf-0.2.0.fpplugin'])], release(['a.fpplugin', 'b.fpplugin'])), 'several')
+  assert.equal(releaseOf([release(['shelf-0.2.0.fpplugin'])], release(['notes.txt'])), 'ready', 'a latest without one goes to the list')
 })

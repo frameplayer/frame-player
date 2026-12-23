@@ -179,7 +179,7 @@ test('the README offers the plugin from its repository, and the release workflow
     assert.ok(written.includes(join('.github', 'workflows', 'release.yml')));
     const readme = readFileSync(join(named, 'README.md'), 'utf8');
     assert.ok(readme.includes('https://frameplayer.app/plugins/install#anna/frameplayer-plugin-archive'));
-    assert.ok(readme.includes('https://github.com/anna/frameplayer-plugin-archive/releases/latest'));
+    assert.ok(readme.includes('https://github.com/anna/frameplayer-plugin-archive/releases'));
     assert.ok(!/OWNER|\{\{|undefined/.test(readme), readme);
     // The button stands before anything about building.
     assert.ok(readme.indexOf('install-button.svg') < readme.indexOf('bun install'));

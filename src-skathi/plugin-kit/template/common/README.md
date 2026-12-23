@@ -13,7 +13,7 @@ A plugin for [Frame Player 2](https://frameplayer.app/v2).
 Press the button above with Frame Player 2 (beta 108 or later) installed. The player shows what the plugin may do
 and installs it only when you agree.
 
-Or download the `.fpplugin` file from the [latest release](https://github.com/{{repository}}/releases/latest), and
+Or download the `.fpplugin` file from the newest of the [releases](https://github.com/{{repository}}/releases), and
 double-click it or drop it on the player.
 
 ## Development
