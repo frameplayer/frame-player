@@ -5050,3 +5050,23 @@ the fraction and correct it. A line-height without a unit makes such fractions (
 another size in a level needs the same. The cure belongs in the engine; not reported yet.
 
 **Not checked** on Windows, or at a display scale that is not whole.
+
+## 127. The film's place is black after a minimize, the glass still showing the picture (Windows)
+
+**Reported** with beta.121: black where the film is, parts of the picture in the glass, right again after a resize.
+
+**Cause.** The host's way out of fullscreen ended when the window's corner moved away from the fullscreen one's
+(`fs_landed`, `src/windows/mpv.rs`). A maximized window has the same corner, so its way out never ended. The next minimize,
+minutes later in the report, moved the window to (-32000, -32000), which was taken for that end: the picture's box was put
+32000 px to the right and below. Skathi says a place only when it changes, and a restored window has the size it had, so
+nothing put the box back. mpv went on drawing, and the glass has its picture from the frames, not from the screen. In the
+log: `fs-anim landed: origin (2560, 6) -> (-32000, -32000)`.
+
+**Fixed.** The way ends when the window is back by its corner or by its size, never by a minimize, and after a second it is
+over whatever happened (`landing`). Closed with it, from reading the code:
+- a minimize between a way's start and its end, either way: the box was put off by the same 32000 px;
+- a fullscreen change asked for while the window is minimized is made without the animation, whose boxes would be counted
+  from the minimized window's corner;
+- the way that never ended also kept the picture from following the window in a live resize;
+- a picture that stands elsewhere than Skathi placed it for half a second, with nothing under way, is put back at the
+  next page frame, with a line in the log (`stray`).
