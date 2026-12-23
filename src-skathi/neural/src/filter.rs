@@ -28,7 +28,7 @@ pub struct Source {
     pub matrix: c_int,
     pub full_range: c_int,
     pub chroma: c_int,
-    /// With `format` -1, why: 1 the format, 2 no time, 3 Dolby Vision with no base layer of its own; 0 otherwise.
+    /// With `format` -1, why: 1 the format, 2 no time, 3 a kind of Dolby Vision not read; 0 otherwise.
     pub refused: c_int,
     pub fps: f64,
 }

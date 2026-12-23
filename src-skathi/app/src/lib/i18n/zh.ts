@@ -852,7 +852,7 @@ export const zh = {
   'motion.slow_speed': '在此速度下，这台电脑来不及绘制新帧',
   'motion.enough': '无需使用：此视频的帧数已与屏幕显示的一样多',
   'motion.format': '不支持此格式的视频',
-  'motion.dolby_vision': '不支持这种杜比视界（配置文件 5）',
+  'motion.dolby_vision': '不支持这种杜比视界',
   'motion.no_time': '不支持此视频：其帧没有显示时间',
   'motion.rtx_hdr': '不能与 SDR 转 HDR 同时使用',
   'motion.failed': '未能启动：视频照常播放',

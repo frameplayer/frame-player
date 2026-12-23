@@ -1466,8 +1466,9 @@ due; most of the others are the film's own frames in fades, where nothing is dra
   percentile in shadows). Reading the base layer as it is signalled (`sys_orig`) and keeping the RPU on the drawn
   frames, which `wrap()` copies, gives the film's own frames bit for bit (12 of 12), every drawn frame with its RPU,
   no colour of its own on a drawn one, and the same cost (5.9 ms a film frame, none dropped). That is what the filter
-  does: profiles 7 and 8 are read through their base (mpv decodes no enhancement layer, so a drawn frame is treated
-  as the film's own is), and profile 5, whose base is IPT, is refused as `dolbyvision`. The reason reaches the host
+  does for profile 8. Profile 5, whose base is IPT, is refused as `dolbyvision`, and so is a frame with an enhancement
+  layer (profile 7, `disable_residual_flag` clear): mpv adds the layer after every user filter, matched by time
+  (`f_enhancement_pair.c`), so the drawn frames would go without it beside the film's own. The reason reaches the host
   in `mpv_fp_frame.refused`, so the menu names it.
 - **A cut can still be drawn through**: in the same film four frames across one cut were a blend of both scenes,
   stripped or not; what tells a cut (`Verdict::Apart`) missed it.

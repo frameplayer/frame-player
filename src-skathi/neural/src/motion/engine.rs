@@ -74,7 +74,7 @@ pub enum State {
     Format,
     /// Frames without a time, which nothing can be put between.
     NoTime,
-    /// Dolby Vision with no base layer of its own (profile 5).
+    /// Dolby Vision with no base layer of its own (profile 5) or with an enhancement layer (profile 7).
     DolbyVision,
     Failed,
 }

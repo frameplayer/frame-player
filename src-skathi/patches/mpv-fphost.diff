@@ -41,7 +41,7 @@ new file mode 100644
 index 0000000..e6d01ba
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,875 @@
+@@ -0,0 +1,893 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -81,6 +81,7 @@ index 0000000..e6d01ba
 +#include <stdint.h>
 +#include <string.h>
 +
++#include <libavutil/dovi_meta.h>
 +#include <libavutil/hwcontext.h>
 +#include <libavutil/frame.h>
 +#ifdef _WIN32
@@ -120,7 +121,7 @@ index 0000000..e6d01ba
 +    int full_range;
 +    int chroma;             // 0 left, 1 centre, 2 top left
 +    int refused;            // with format -1, why: 1 the format, 2 no time,
-+                            // 3 Dolby Vision with no base layer of its own
++                            // 3 a kind of Dolby Vision not read here
 +    double fps;             // 0: unknown
 +};
 +
@@ -243,6 +244,19 @@ index 0000000..e6d01ba
 +    }
 +}
 +
++// Whether the frame's Dolby Vision has an enhancement layer added to it. mpv
++// adds it after every user filter, matched by time (f_enhancement_pair.c), so
++// a drawn frame would go without it beside the film's own that have it.
++static bool dovi_layered(struct mp_image *mpi)
++{
++    for (int n = 0; n < mpi->num_ff_side_data; n++) {
++        struct mp_ff_side_data *sd = &mpi->ff_side_data[n];
++        if (sd->type == AV_FRAME_DATA_DOVI_METADATA && sd->buf)
++            return !av_dovi_get_header((const AVDOVIMetadata *)sd->buf->data)->disable_residual_flag;
++    }
++    return false;
++}
++
 +// Why this frame is not one for the host, or NULL. *out has its size either way.
 +static const char *describe(struct mp_image *mpi, struct mpv_fp_frame *out, bool hdr)
 +{
@@ -272,14 +286,18 @@ index 0000000..e6d01ba
 +            out->stride[n] = mpi->stride[n];
 +        }
 +    }
-+    // Dolby Vision over a base layer of its own (profiles 7 and 8) is read as
-+    // the base is signalled. The pictures keep the RPU (wrap()), so mpv
-+    // reshapes every frame it shows, a drawn one too, as it would the film's.
-+    // Profile 5's base is IPT, which nothing here reads.
++    // Dolby Vision over a base layer of its own (profile 8) is read as the
++    // base is signalled. The pictures keep the RPU (wrap()), so mpv reshapes
++    // every frame it shows, a drawn one too, as it would the film's. Profile
++    // 5's base is IPT, which nothing here reads, and an enhancement layer
++    // (profile 7) would be on the film's frames alone.
 +    enum pl_color_system sys = mpi->params.repr.sys;
 +    bool dovi = sys == PL_COLOR_SYSTEM_DOLBYVISION;
-+    if (dovi)
++    if (dovi) {
++        if (dovi_layered(mpi))
++            return "dolbyvision";
 +        sys = mpi->params.sys_orig;
++    }
 +    switch (sys) {
 +    case PL_COLOR_SYSTEM_BT_601:     out->matrix = 601; break;
 +    case PL_COLOR_SYSTEM_BT_709:     out->matrix = 709; break;
