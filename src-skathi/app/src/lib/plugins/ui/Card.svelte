@@ -198,7 +198,8 @@
       onclick={pressMore}><StartGlyph name="dots" /></button
     >
   {/if}
-  {#if menu}<CardMenu {menu} lifted onclose={() => (menu = null)} />{/if}
+  <!-- A drawing kept for the next isolate (`held`) keeps no menu over the sheet, nor its keys. -->
+  {#if menu && !surface.held}<CardMenu {menu} lifted onclose={() => (menu = null)} />{/if}
 </div>
 
 <style>

@@ -13,6 +13,8 @@ export interface MountedSurface {
   moved(): void;
   /** Escape, or the head's button (`pressed`): the way back of the page on screen. False when it has none, or did not react to the last Escape. */
   back(pressed?: boolean): boolean;
+  /** Kept on screen while the next isolate draws: what it lifted out of its box (a card's menu) goes. */
+  hold(): void;
   destroy(): void;
   /** What the plugin sent that this player does not draw, for its log. */
   readonly dropped: Dropped;
@@ -26,6 +28,7 @@ export function mountSurface(target: HTMLElement, id: number, options: SurfaceOp
     apply: (buffer) => surface.apply(buffer),
     moved: () => surface.moved(),
     back: (pressed) => surface.back(pressed),
+    hold: () => surface.hold(),
     destroy() {
       surface.end();
       void unmount(view);
