@@ -144,6 +144,7 @@ static float2 edge(thread const float *l) {
 
 constant float BLACK = .01;
 
+// One tap is enough: a block across the edge of a letterbox is half picture, and that edge is in every frame.
 static bool black(thread const float *l) {
     return min(min(l[0], l[1]), min(l[2], l[3])) < BLACK;
 }

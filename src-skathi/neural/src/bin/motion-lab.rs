@@ -30,13 +30,16 @@ fn main() {
     let mut from = std::fs::File::open(&a[2]).expect("IN");
     let mut read = || {
         let mut b = vec![0u8; w * h * 3 / 2];
-        from.read_exact(&mut b).ok()?;
+        match from.read_exact(&mut b) {
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return None,
+            r => r.expect("IN"),
+        }
         // SAFETY: a struct of numbers and pointers; the field `refused` is zero.
         let mut s: Source = unsafe { std::mem::zeroed() };
         s.planes = unsafe { [b.as_ptr(), b.as_ptr().add(w * h), b.as_ptr().add(w * h * 5 / 4)] };
         s.stride = [w as i64, w as i64 / 2, w as i64 / 2];
         (s.w, s.h) = (w as i32, h as i32);
-        unsafe { theirs.keep(&s) }
+        Some(unsafe { theirs.keep(&s) }.expect("memory for a frame"))
     };
     if a[3] == "--motion" {
         let s = plan::small(w, h, 0).expect("a size");
@@ -73,6 +76,7 @@ fn main() {
             }
             last = Some(seen);
         }
+        out.flush().expect("written");
         return;
     }
     let (fps, hz): (f64, f64) = (a[3].parse().expect("FPS"), a[4].parse().expect("HZ"));
