@@ -56,8 +56,7 @@ export function roomFit(
   const width = sheet ? Math.max(0, windowW - 2 * inset) : windowW >= WIDE_FROM ? WIDTH_WIDE : WIDTH;
   let top = topBar + UNDER_TITLE;
   let bottom = barReach + ROOM_INSET;
-  // No room between the bars: the panel takes the window, and the skip button, which stays on the
-  // bar's top edge, is stood beside it rather than counted under it.
+  // No room between the bars: the panel takes the window, and the skip button is stood beside it rather than counted under it.
   const whole = windowH - top - bottom < LEAST;
   if (whole) top = bottom = 8;
   const overSkip = Math.max(bottom, (skipOn ?? 0) + ROOM_INSET + SKIP);

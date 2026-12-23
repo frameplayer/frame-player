@@ -19,8 +19,8 @@
  *
  * The floating bar (appearance.ts, bar-place.ts) need not stand at the bottom
  * at all. So there are two distances from the bottom edge: `reach`, to the
- * bar's top edge wherever it is, for what is hung on the bar (the skip button,
- * the menus' room), and `floor`, what the bar takes from the bottom for what
+ * bar's top edge wherever it is, for what is hung on the bar (the menus'
+ * room; the skip button only where the bar takes the window's corner, corner.svelte.ts), and `floor`, what the bar takes from the bottom for what
  * is laid out over the picture (ASS and image subtitles, the end screen, the audio and
  * cast screens, the room's panel): the same as `reach` while the bar is in the
  * window's lower part (`low`), 0 once the viewer has dragged it higher. A

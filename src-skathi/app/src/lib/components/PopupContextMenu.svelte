@@ -474,7 +474,7 @@
 
   /* The row the arrows are on (the engine marks it), and with a ring when it
      was reached by the keyboard. */
-  /* `own-fill`: a button with a fill of its own (a download), which this one took away under the pointer. */
+  /* `own-fill`: a button with a fill of its own (a download), which this one took away under the pointer, or whose line has it. */
   .popmenu :global([role='menuitem'][data-active]:not(:disabled):not(.own-fill)) {
     background: var(--fill);
   }

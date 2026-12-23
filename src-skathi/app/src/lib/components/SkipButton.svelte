@@ -66,6 +66,8 @@
 
   let { hint, notice, mini, auto, onskip, onwatch, onalways }: Props = $props();
 
+  /// What the row says, but for the seconds counted (corner.svelte.ts).
+  const says = $derived(`${hint?.kind} ${!!hint?.entry} ${auto !== null} ${notice?.says}`);
   const right = $derived(corner.spot ? `${corner.spot.right}px` : undefined);
   const bottom = $derived(corner.spot ? `${corner.spot.bottom}px` : undefined);
 
@@ -93,7 +95,7 @@
 {/snippet}
 
 {#if hint}
-<div class="skiprow afloat" class:mini use:standsInCorner style:opacity={hint.fade} style:right={right} style:bottom={bottom}>
+<div class="skiprow afloat" class:mini use:standsInCorner={says} style:opacity={hint.fade} style:right={right} style:bottom={bottom}>
   {#if auto && watch}
     {@render answer(t(watch), onwatch)}
   {:else if notice?.says === 'always'}
@@ -121,7 +123,7 @@
   </button>
 </div>
 {:else if notice?.says === 'offer'}
-<div class="skiprow afloat" class:mini use:standsInCorner style:right={right} style:bottom={bottom}>
+<div class="skiprow afloat" class:mini use:standsInCorner={says} style:right={right} style:bottom={bottom}>
   <span class="skipdone">{t(SKIPPED_LABEL[notice.kind])}</span>
   {@render answer(t('skip.always_here'), () => onalways(true))}
 </div>

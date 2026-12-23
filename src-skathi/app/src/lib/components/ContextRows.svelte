@@ -445,11 +445,10 @@
       {@const card = wanting && (on || neural.progress !== null)}
       <!-- With its card under it a row is one plate with it. -->
       <div class="up-group" class:open={card}>
-      <div class="up-line">
+      <div class="up-line" class:with-get={get}>
         <button role={role}
           class="menu-item up-row"
-          class:with-get={get}
-          class:own-fill={card}
+          class:own-fill={get}
           class:sel={on}
           class:rtx-on={row.mode === 'rtx' && upscale.rtxOn}
           aria-pressed={roles ? undefined : on}
@@ -679,11 +678,6 @@
     background: rgba(var(--accent-rgb), 0.2);
   }
 
-  /* The plate is the row's ground. */
-  .up-group.open .menu-item.up-row {
-    background: transparent;
-  }
-
   .up-row,
   .up-switch {
     display: flex;
@@ -706,8 +700,21 @@
     background: #ffffff;
   }
 
-  .menu-item.up-row.with-get {
-    padding-right: 96px;
+  .with-get .menu-item.up-row {
+    padding-right: 100px;
+  }
+
+  /* One fill under both, whichever of the two the pointer is on. */
+  .up-line.with-get {
+    border-radius: calc(var(--r2) - 5px);
+  }
+
+  .up-line.with-get:hover {
+    background: var(--hover);
+  }
+
+  .with-get .menu-item.up-row:hover {
+    background: transparent;
   }
 
   .up-words {
