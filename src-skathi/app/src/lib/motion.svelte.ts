@@ -231,6 +231,8 @@ export function motionStatus(rtxHdr = false): string {
   if (e?.state === 'slow') return t(player.speed > 1 ? 'motion.slow_speed' : 'motion.slow');
   if (e?.state === 'enough') return t('motion.enough');
   if (e?.state === 'format') return t(rtxHdr ? 'motion.rtx_hdr' : 'motion.format');
+  if (e?.state === 'dolbyvision') return t('motion.dolby_vision');
+  if (e?.state === 'time') return t('motion.no_time');
   if (e?.state === 'failed') return t('motion.failed');
   return t('motion.starting');
 }

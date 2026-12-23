@@ -4,7 +4,7 @@
 use std::ffi::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex, Weak};
 
-use super::engine::{Engine, Mover, Next, Shown, State, Status};
+use super::engine::{Engine, Mover, Next, Refusal, Shown, State, Status};
 use crate::engine::Look;
 use crate::filter::{copy, guarded, Picture, Source, Told, WakeAt, WakeFn};
 
@@ -155,7 +155,7 @@ unsafe extern "C" fn submit(p: *mut c_void, id: u64, source: *const Source, sinc
         let (i, s) = (instance(p), &*source);
         let (Ok(w), Ok(h)) = (usize::try_from(s.w), usize::try_from(s.h)) else { return 0 };
         if s.format < 0 || w == 0 || h == 0 {
-            i.engine.refuse();
+            i.engine.refuse(if s.format < 0 { Refusal::from_code(s.refused) } else { Refusal::Format });
             return 0;
         }
         let look = Look { w, h, matrix: s.matrix, full_range: s.full_range != 0, chroma: s.chroma };

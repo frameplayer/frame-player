@@ -41,7 +41,7 @@ new file mode 100644
 index 0000000..e6d01ba
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,852 @@
+@@ -0,0 +1,875 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -119,7 +119,8 @@ index 0000000..e6d01ba
 +    int matrix;             // 709, 601, 2020 or 240
 +    int full_range;
 +    int chroma;             // 0 left, 1 centre, 2 top left
-+    int reserved;
++    int refused;            // with format -1, why: 1 the format, 2 no time,
++                            // 3 Dolby Vision with no base layer of its own
 +    double fps;             // 0: unknown
 +};
 +
@@ -271,12 +272,20 @@ index 0000000..e6d01ba
 +            out->stride[n] = mpi->stride[n];
 +        }
 +    }
-+    switch (mpi->params.repr.sys) {
++    // Dolby Vision over a base layer of its own (profiles 7 and 8) is read as
++    // the base is signalled. The pictures keep the RPU (wrap()), so mpv
++    // reshapes every frame it shows, a drawn one too, as it would the film's.
++    // Profile 5's base is IPT, which nothing here reads.
++    enum pl_color_system sys = mpi->params.repr.sys;
++    bool dovi = sys == PL_COLOR_SYSTEM_DOLBYVISION;
++    if (dovi)
++        sys = mpi->params.sys_orig;
++    switch (sys) {
 +    case PL_COLOR_SYSTEM_BT_601:     out->matrix = 601; break;
 +    case PL_COLOR_SYSTEM_BT_709:     out->matrix = 709; break;
 +    case PL_COLOR_SYSTEM_SMPTE_240M: out->matrix = 240; break;
 +    case PL_COLOR_SYSTEM_BT_2020_NC: out->matrix = 2020; break;
-+    default: return "format";
++    default: return dovi ? "dolbyvision" : "format";
 +    }
 +    out->full_range = mpi->params.repr.levels == PL_COLOR_LEVELS_FULL;
 +    switch (mpi->params.chroma_location) {
@@ -691,6 +700,18 @@ index 0000000..e6d01ba
 +    const char *reason;
 +};
 +
++// mpv_fp_frame.refused for a reason.
++static int refusal(const char *reason)
++{
++    if (!reason)
++        return 0;
++    if (!strcmp(reason, "time"))
++        return 2;
++    if (!strcmp(reason, "dolbyvision"))
++        return 3;
++    return 1;
++}
++
 +static void motion_take(struct mp_filter *f, struct mp_frame frame)
 +{
 +    struct motion *p = f->priv;
@@ -710,8 +731,10 @@ index 0000000..e6d01ba
 +        if (!dropped)
 +            p->start_pts = MP_NOPTS_VALUE;
 +        if (!dropped && p->inst) {
-+            if (p->reason)
++            if (p->reason) {
 +                desc.format = -1;
++                desc.refused = refusal(p->reason);
++            }
 +            double since = p->last_pts == MP_NOPTS_VALUE ? 0 : mpi->pts - p->last_pts;
 +            if (p->host.submit(p->inst, p->last_id + 1, &desc, p->reason ? 0 : since)) {
 +                id = ++p->last_id;

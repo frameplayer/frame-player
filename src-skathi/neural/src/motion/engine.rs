@@ -72,7 +72,38 @@ pub enum State {
     Enough,
     /// Not a frame this can read.
     Format,
+    /// Frames without a time, which nothing can be put between.
+    NoTime,
+    /// Dolby Vision with no base layer of its own (profile 5).
+    DolbyVision,
     Failed,
+}
+
+/// Why the filter did not give a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    Format,
+    NoTime,
+    DolbyVision,
+}
+
+impl Refusal {
+    /// `mpv_fp_frame.refused`; an unknown number, or none, is the format.
+    pub fn from_code(code: i32) -> Self {
+        match code {
+            2 => Refusal::NoTime,
+            3 => Refusal::DolbyVision,
+            _ => Refusal::Format,
+        }
+    }
+
+    fn state(self) -> State {
+        match self {
+            Refusal::Format => State::Format,
+            Refusal::NoTime => State::NoTime,
+            Refusal::DolbyVision => State::DolbyVision,
+        }
+    }
 }
 
 impl State {
@@ -84,6 +115,8 @@ impl State {
             State::Slow => "slow",
             State::Enough => "enough",
             State::Format => "format",
+            State::NoTime => "time",
+            State::DolbyVision => "dolbyvision",
             State::Failed => "failed",
         }
     }
@@ -145,7 +178,7 @@ enum Job<F> {
 struct Inner<F> {
     look: Option<Look>,
     fps: f64,
-    refused: bool,
+    refused: Option<Refusal>,
     shown: Shown,
     /// Milliseconds a pair takes at a level, and one drawing; infinity where the network could not be made.
     pair: [Option<f64>; LEVELS.len()],
@@ -183,8 +216,11 @@ impl<F> Inner<F> {
     }
 
     fn state(&self) -> State {
-        let Some(l) = self.look else { return if self.refused { State::Format } else { State::Idle } };
-        if self.refused || plan::small(l.w, l.h, 0).is_none() {
+        if let Some(why) = self.refused {
+            return why.state();
+        }
+        let Some(l) = self.look else { return State::Idle };
+        if plan::small(l.w, l.h, 0).is_none() {
             State::Format
         } else if self.rate().is_none() {
             State::Enough
@@ -259,7 +295,7 @@ impl<M: Mover> Engine<M> {
         let inner = Inner {
             look: None,
             fps: 0.0,
-            refused: false,
+            refused: None,
             shown,
             pair: [None; LEVELS.len()],
             draw: [0.0; LEVELS.len()],
@@ -288,7 +324,7 @@ impl<M: Mover> Engine<M> {
         let mut inner = self.shared.lock();
         let fps = if (1.0..=1000.0).contains(&fps) { fps } else if since > 0.001 { 1.0 / since } else { 24.0 };
         let size = |l: &Look| (l.w, l.h);
-        if inner.refused || inner.look != Some(look) || (inner.fps - fps).abs() > 0.02 * fps {
+        if inner.refused.is_some() || inner.look != Some(look) || (inner.fps - fps).abs() > 0.02 * fps {
             if inner.look.as_ref().map(size) != Some(size(&look)) {
                 inner.pair = [None; LEVELS.len()];
                 inner.draw = [0.0; LEVELS.len()];
@@ -296,7 +332,7 @@ impl<M: Mover> Engine<M> {
             }
             inner.look = Some(look);
             inner.fps = fps;
-            inner.refused = false;
+            inner.refused = None;
             self.shared.settle(inner);
             inner = self.shared.lock();
         }
@@ -343,12 +379,10 @@ impl<M: Mover> Engine<M> {
     }
 
     /// A frame came that cannot be read, and will not be given.
-    pub fn refuse(&self) {
+    pub fn refuse(&self, why: Refusal) {
         let mut inner = self.shared.lock();
         Self::end(&mut inner);
-        if !inner.refused {
-            inner.refused = true;
-        }
+        inner.refused = Some(why);
         self.shared.settle(inner);
     }
 
@@ -698,6 +732,20 @@ mod tests {
         e.finish();
         assert_eq!(all(&e, 3), [(0.0, true, 30.0)]);
         assert_eq!(e.status().drawn, 4);
+    }
+
+    #[test]
+    fn a_refusal_says_why_until_a_frame_is_taken() {
+        let e = engine(60.0, 0);
+        assert_eq!(e.status().state, State::Idle);
+        for (why, state) in [(Refusal::DolbyVision, State::DolbyVision), (Refusal::NoTime, State::NoTime), (Refusal::Format, State::Format)] {
+            e.refuse(why);
+            assert_eq!(e.status().state, state);
+        }
+        // An old library says nothing of why, and an unknown number is the format.
+        assert_eq!([0, 1, 2, 3, 9].map(Refusal::from_code), [Refusal::Format, Refusal::Format, Refusal::NoTime, Refusal::DolbyVision, Refusal::Format]);
+        e.refuse(Refusal::DolbyVision);
+        until(&e, State::Running);
     }
 
     #[test]

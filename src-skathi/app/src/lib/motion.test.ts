@@ -22,6 +22,7 @@ vi.mock('$host/neural', () => ({
 }));
 
 import { player } from './player.svelte';
+import { t } from './i18n.svelte';
 import { applyMotion, findMotion, initMotion, keepMotion, motionBlendingChosen, motionStatus, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
 
 /// One look, after so many more dropped frames.
@@ -53,6 +54,12 @@ describe('the line under the switch', () => {
   it('blames the driver’s HDR and not the video, when that is on', () => {
     host.say({ state: 'format', fps: 24, rate: null, lines: null, ms: null, error: null });
     expect(motionStatus(true)).not.toBe(motionStatus(false));
+    const format = motionStatus();
+    for (const state of ['dolbyvision', 'time'] as const) {
+      host.say({ state, fps: 24, rate: null, lines: null, ms: null, error: null });
+      expect(motionStatus()).not.toBe(format);
+      expect(motionStatus()).not.toBe(t('motion.starting'));
+    }
   });
 });
 
