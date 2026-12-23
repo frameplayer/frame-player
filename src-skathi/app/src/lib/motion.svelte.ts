@@ -176,8 +176,9 @@ function layeredHere(): boolean {
 
 /// Put the filter in or take it out, after every other filter of ours.
 export async function applyMotion(out: boolean) {
-  // Not before the file's tracks are read: frames drawn meanwhile could be a layered film's.
-  const known = player.tracksOf === player.filePath;
+  // Not put in before the file's tracks are read: frames drawn meanwhile could be a layered film's. Not taken out
+  // for that either, from one file to the next: put in again while the film plays, it cost seconds of dropped frames.
+  const known = player.tracksOf === player.filePath || sent === true;
   const on = motion.on && motion.supported && player.hasFile && !out && !refused && known && !layeredHere();
   if (on === sent) {
     await holdBlending(on);

@@ -76,10 +76,17 @@ describe('a picture in two layers', () => {
     // The list of another file says nothing of this one.
     player.tracksOf = '/films/other.mkv';
     expect(motionStatus()).not.toBe(t('motion.dolby_vision'));
-    // Until the list of this file is read, the filter waits.
+    // Until the list of this file is read, a filter that is out waits.
     player.layeredVideo = false;
     await applyMotion(false);
     expect(vi.mocked(command).mock.calls.filter((c) => c[0] === 'vf' && (c[1] as string[])[0] === 'add')).toEqual([]);
+    // One that is in stays from one file to the next until the list says otherwise.
+    player.tracksOf = player.filePath;
+    await applyMotion(false);
+    vi.mocked(command).mockClear();
+    player.filePath = '/films/next.mkv';
+    await applyMotion(false);
+    expect(vi.mocked(command).mock.calls.filter((c) => c[0] === 'vf')).toEqual([]);
     player.tracksOf = null;
     player.filePath = null;
   });
