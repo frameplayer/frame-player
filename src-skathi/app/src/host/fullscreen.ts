@@ -86,6 +86,15 @@ export function transitionSettled(): Promise<void> {
 const presented = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 /**
+ * Until the window is not minimized (at once when it is not). Windows: Skathi leaves fullscreen by writing the window's
+ * old style and rect whole, over the minimized state too; a window minimized while the picture's animation ran could
+ * not be brought back at all when it had been maximized, and lost its place otherwise (measured, KNOWN-ISSUES 127).
+ */
+async function outOfMinimized(): Promise<void> {
+  while (appWindow.isMinimized()) await new Promise((r) => setTimeout(r, 50));
+}
+
+/**
  * The host's fullscreen queue, when it has one. The page asks for the state it wants, at once (chrome.svelte.ts,
  * `windowTransition.queued`); the host owns the transition, runs one at a time, goes on to the last request when
  * more came meanwhile (an even number of toggles cancels out), and reports through `isFullscreen` the state it is
@@ -135,6 +144,7 @@ async function fsStep(on: boolean) {
     await new Promise((r) => setTimeout(r, fsAnimMs));
   } else if (mpv.fsAnimExit(fsAnimMs)) {
     await new Promise((r) => setTimeout(r, fsAnimMs));
+    await outOfMinimized();
     appWindow.setFullscreen(false);
   } else {
     appWindow.setFullscreen(false);

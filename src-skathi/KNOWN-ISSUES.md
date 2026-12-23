@@ -5070,3 +5070,12 @@ over whatever happened (`landing`). Closed with it, from reading the code:
 - the way that never ended also kept the picture from following the window in a live resize;
 - a picture that stands elsewhere than Skathi placed it for half a second, with nothing under way, is put back at the
   next page frame, with a line in the log (`stray`).
+
+**Measured** on Windows, before and after: 548 of 548 points of the picture black, then the film in its place, playing and
+paused; five round trips each from three kinds of window without a displaced frame. A maximized window over a visible
+taskbar was stood in for by a window with the fullscreen one's corner and less height.
+
+**Found by the same runs: a window minimized during the 220 ms of the way out.** The page then took it out of fullscreen
+while it was minimized, and Skathi (0.14.2, `toggle_fullscreen`) writes the old style and rect whole: a maximized window got
+the maximized and the minimized bits together and could not be brought back by anything but closing it, an ordinary one came
+back over the whole screen. The page waits for the window to be back first (`outOfMinimized`, `host/fullscreen.ts`).
