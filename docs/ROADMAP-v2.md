@@ -1468,7 +1468,9 @@ due; most of the others are the film's own frames in fades, where nothing is dra
   no colour of its own on a drawn one, and the same cost (5.9 ms a film frame, none dropped). That is what the filter
   does for profile 8. Profile 5, whose base is IPT, is refused as `dolbyvision`, and so is a frame with an enhancement
   layer (profile 7, `disable_residual_flag` clear): mpv adds the layer after every user filter, matched by time
-  (`f_enhancement_pair.c`), so the drawn frames would go without it beside the film's own. The reason reaches the host
+  (`f_enhancement_pair.c`), so the drawn frames would go without it beside the film's own. A layer in a track of its own (a disc's two
+  streams) never reaches the filter, and the RPU comes with it: the page keeps the filter out while a video track is
+  `dependent` (`player.layeredVideo`). The reason reaches the host
   in `mpv_fp_frame.refused`, so the menu names it.
 - **A cut can still be drawn through**: in the same film four frames across one cut were a blend of both scenes,
   stripped or not; what tells a cut (`Verdict::Apart`) missed it.

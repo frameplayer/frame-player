@@ -63,6 +63,24 @@ describe('the line under the switch', () => {
   });
 });
 
+describe('a picture in two layers', () => {
+  it('stays out, and says why, while the film has an enhancement layer in a track of its own', async () => {
+    const { command } = await import('$host/mpv');
+    player.filePath = '/films/disc.m2ts';
+    player.tracksOf = '/films/disc.m2ts';
+    player.layeredVideo = true;
+    vi.mocked(command).mockClear();
+    await applyMotion(false);
+    expect(vi.mocked(command).mock.calls).toContainEqual(['vf', ['remove', '@fpmotion']]);
+    expect(motionStatus()).toBe(t('motion.dolby_vision'));
+    // The list of another file says nothing of this one.
+    player.tracksOf = '/films/other.mkv';
+    expect(motionStatus()).not.toBe(t('motion.dolby_vision'));
+    player.layeredVideo = false;
+    player.tracksOf = null;
+  });
+});
+
 describe('smooth motion on a busy graphics card', () => {
   it('halves the display’s rate after two bad stretches in a row', async () => {
     await look(75);

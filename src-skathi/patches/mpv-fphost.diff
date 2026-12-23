@@ -41,7 +41,7 @@ new file mode 100644
 index 0000000..e6d01ba
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,893 @@
+@@ -0,0 +1,898 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -297,6 +297,11 @@ index 0000000..e6d01ba
 +        if (dovi_layered(mpi))
 +            return "dolbyvision";
 +        sys = mpi->params.sys_orig;
++        // A base that does not say its matrix is what mpv would guess for
++        // its curve: an HDR one is BT.2020.
++        enum pl_color_transfer base = mpi->params.transfer_orig;
++        if (sys == PL_COLOR_SYSTEM_UNKNOWN && (base == PL_COLOR_TRC_PQ || base == PL_COLOR_TRC_HLG))
++            sys = PL_COLOR_SYSTEM_BT_2020_NC;
 +    }
 +    switch (sys) {
 +    case PL_COLOR_SYSTEM_BT_601:     out->matrix = 601; break;

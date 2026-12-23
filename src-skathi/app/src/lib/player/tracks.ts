@@ -82,6 +82,7 @@ export async function loadTracks() {
     const audio: Track[] = [];
     const subs: Track[] = [];
     let pictures = 0;
+    let layered = false;
     for (let i = 0; i < count; i++) {
       const base = `track-list/${i}`;
       const type = await getProperty(`${base}/type`, 'string').catch(() => null);
@@ -89,7 +90,10 @@ export async function loadTracks() {
         // Cover art is a video track to mpv — embedded, or `cover.jpg` found
         // beside the file — and a picture to watch it is not.
         const art = await getProperty(`${base}/albumart`, 'flag').catch(() => false);
-        if (!art) pictures++;
+        // An enhancement layer is half of the picture beside it, not one more to watch.
+        const dependent = !art && ((await getProperty(`${base}/dependent`, 'flag').catch(() => false)) ?? false);
+        if (dependent) layered = true;
+        else if (!art) pictures++;
         continue;
       }
       if (type !== 'audio' && type !== 'sub') continue;
@@ -161,12 +165,14 @@ export async function loadTracks() {
     player.audioTracks = audio;
     player.subTracks = subs;
     player.pictureTracks = pictures;
+    player.layeredVideo = layered;
     player.tracksOf = of;
   } catch {
     if (run.stale) return;
     player.audioTracks = [];
     player.subTracks = [];
     player.pictureTracks = 0;
+    player.layeredVideo = false;
     player.tracksOf = null;
   }
 }

@@ -168,9 +168,15 @@ export async function motionStepAside(): Promise<boolean> {
   }
 }
 
+/// The film's picture has a second layer in a track of its own, which mpv adds by time after every filter of ours:
+/// the drawn frames would go without it beside the film's own.
+function layeredHere(): boolean {
+  return player.layeredVideo && player.tracksOf === player.filePath;
+}
+
 /// Put the filter in or take it out, after every other filter of ours.
 export async function applyMotion(out: boolean) {
-  const on = motion.on && motion.supported && player.hasFile && !out && !refused;
+  const on = motion.on && motion.supported && player.hasFile && !out && !refused && !layeredHere();
   if (on === sent) {
     await holdBlending(on);
     return;
@@ -225,6 +231,7 @@ export function motionTakeMixed(): boolean {
 export function motionStatus(rtxHdr = false): string {
   const e = motion.engine;
   if (!motion.on) return t('motion.about');
+  if (layeredHere()) return t('motion.dolby_vision');
   if (e?.state === 'running' && e.rate) {
     return t('motion.active', { from: Math.round(e.fps), to: Math.round(e.fps * e.rate) });
   }
