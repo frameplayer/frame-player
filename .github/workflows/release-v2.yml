@@ -22,7 +22,7 @@ on:
     # A catalog entry is not a release of the player (plugins.yml checks it).
     paths-ignore: ['plugins/**']
   # The same release on the other macOS machine, for when GitHub has no macos-26 to give ("The job was
-  # not acquired by Runner"): cancel the run that waits, then
+  # not acquired by Runner"): cancel the run that waits, and once it has ended
   #   gh workflow run release-v2.yml --ref main -f macos_runner=macos-15
   # The gate is the same tag, so on a released version this does nothing. Windows is built again.
   workflow_dispatch:
@@ -35,8 +35,10 @@ on:
 
 # Two v2 releases never run at once (the second would read a feed the first is about to replace);
 # a v2 and a v1 release may, since they publish to different buckets.
+# A start by hand on another branch releases nothing (`check`), and a group of its own keeps it from
+# taking the place of a release that waits in this one.
 concurrency:
-  group: release-v2
+  group: ${{ github.ref == 'refs/heads/main' && 'release-v2' || format('release-v2-{0}', github.ref) }}
   cancel-in-progress: false
 
 permissions:

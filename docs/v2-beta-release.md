@@ -496,7 +496,7 @@ Where it differs from "CI" above:
   the job downloads when it is missing.
 - **`macos-15` is the spare macOS machine**, started by hand when GitHub has no `macos-26` to give (a job
   that ends after 15 minutes with "The job was not acquired by Runner"; on 2026-12-23 it took ten tries).
-  Cancel the waiting run, since two releases never run at once, then
+  Cancel the waiting run, since two releases never run at once, and once it has ended run
   `gh workflow run release-v2.yml --ref main -f macos_runner=macos-15`. The job selects Xcode 26.3 there and
   stops unless the SDK is a 26: the image's default is Xcode 16, and an SDK 15 brings old window behaviour
   back. A trial build the same day linked SDK 26.2 with the same minimum system (15.0) and the same system
