@@ -494,6 +494,13 @@ Where it differs from "CI" above:
   source for `MACOSX_DEPLOYMENT_TARGET` whatever the machine, and checked file by file at the end, so
   only the app's SDK depends on the runner. Skathi's Metal shaders need Xcode's Metal toolchain, which
   the job downloads when it is missing.
+- **`macos-15` is the spare macOS machine**, started by hand when GitHub has no `macos-26` to give (a job
+  that ends after 15 minutes with "The job was not acquired by Runner"; on 2026-12-23 it took ten tries).
+  Cancel the waiting run, since two releases never run at once, then
+  `gh workflow run release-v2.yml --ref main -f macos_runner=macos-15`. The job selects Xcode 26.3 there and
+  stops unless the SDK is a 26: the image's default is Xcode 16, and an SDK 15 brings old window behaviour
+  back. A trial build the same day linked SDK 26.2 with the same minimum system (15.0) and the same system
+  libraries as the release from `macos-26`, passed the host's tests on `macos-15`, and ran on macOS 26.
 - **The libraries** are published once under the hash of what decides them, in the libs bucket beside
   version 1's sets (`scripts/libs-v2.mjs`, names `v2-macos-arm64-<hash>` and `v2-win-x64-<hash>`). A
   macOS set is built, checked and published by `macos-libs-v2.yml` on a push that changes its inputs
