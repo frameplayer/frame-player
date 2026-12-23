@@ -87,17 +87,18 @@ async function answered(given, answers, author) {
 }
 
 test('the dialog offers the next answer from the ones before it', async () => {
-  const { plugin, asked } = await answered({}, ['Film archive', '', '', '', '', '', '', ''], 'Anna K');
+  const { plugin, asked } = await answered({}, ['Film archive', '', '', '', '', '', '', '', ''], 'Anna K');
   assert.match(asked[1], /\(frameplayer-plugin-film-archive\)/);
   assert.deepEqual({ ...plugin, dir: basename(plugin.dir) }, {
-    dir: 'frameplayer-plugin-film-archive', id: 'anna-k.film-archive', name: 'Film archive', author: 'Anna K', description: undefined, host: 'archive.example.com',
+    dir: 'frameplayer-plugin-film-archive', id: 'anna-k.film-archive', name: 'Film archive', author: 'Anna K', description: undefined, repository: undefined, host: 'archive.example.com',
   });
 });
 
 test('the dialog asks again after a wrong answer, skips what was given, and takes a no', async () => {
-  const { plugin, asked, said } = await answered({ folder: 'frameplayer-plugin-x', name: 'X', author: 'Anna', description: 'Films' }, ['Bad Id', 'anna.x', '3', '1', 'https://a.org/', 'a.org', 'maybe', 'no']);
+  const { plugin, asked, said } = await answered({ folder: 'frameplayer-plugin-x', name: 'X', author: 'Anna', description: 'Films' }, ['Bad Id', 'anna.x', '3', '1', 'https://a.org/', 'a.org', 'github.com/anna/x', 'anna/frameplayer-plugin-x', 'maybe', 'no']);
   assert.equal(plugin, null);
-  assert.equal(asked.length, 8);
+  assert.equal(asked.length, 10);
+  assert.match(said.find((s) => s.includes('repository')), /<owner>\/<repository>/);
   assert.match(said[0], /"id" must be/);
   assert.match(said.find((s) => s.includes('https')), /without https/);
 });
@@ -116,8 +117,8 @@ test('a host with spaces around it, and a sentence too long for the manifest, st
 });
 
 test('a plugin for the viewer\'s own server asks for the address, and plays with the key', async () => {
-  const { plugin, asked } = await answered({ folder: 'frameplayer-plugin-home', name: 'Home', author: 'Anna', description: 'Films' }, ['', '2', '']);
-  assert.equal(asked.length, 3, 'no site to ask for');
+  const { plugin, asked } = await answered({ folder: 'frameplayer-plugin-home', name: 'Home', author: 'Anna', description: 'Films' }, ['', '2', '', '']);
+  assert.equal(asked.length, 4, 'no site to ask for');
   assert.equal(plugin.server, true);
   const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
   try {
@@ -165,6 +166,33 @@ test('a plugin for the viewer\'s own server asks for the address, and plays with
     assert.equal(await run.open({ key, source: 'server-9' }), undefined);
     assert.deepEqual(run.errors, []);
     await run.stop();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the README offers the plugin from its repository, and the release workflow is the template\'s own', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fp-create-'));
+  try {
+    const named = join(dir, 'named');
+    const written = scaffold(named, { id: 'anna.archive', name: 'Archive', repository: 'anna/frameplayer-plugin-archive' });
+    assert.ok(written.includes(join('.github', 'workflows', 'release.yml')));
+    const readme = readFileSync(join(named, 'README.md'), 'utf8');
+    assert.ok(readme.includes('https://frameplayer.app/plugins/install#anna/frameplayer-plugin-archive'));
+    assert.ok(readme.includes('https://github.com/anna/frameplayer-plugin-archive/releases'));
+    assert.ok(!/OWNER|\{\{|undefined/.test(readme), readme);
+    // The button stands before anything about building.
+    assert.ok(readme.indexOf('install-button.svg') < readme.indexOf('bun install'));
+    // GitHub's own expressions are not the template's.
+    const workflow = readFileSync(join(named, '.github/workflows/release.yml'), 'utf8');
+    assert.equal(workflow, readFileSync(new URL('../template/common/.github/workflows/release.yml', import.meta.url), 'utf8'));
+    assert.ok(workflow.includes('${{ github.token }}'));
+
+    const unnamed = join(dir, 'unnamed');
+    scaffold(unnamed, { id: 'anna.archive', name: 'Archive' });
+    const plain = readFileSync(join(unnamed, 'README.md'), 'utf8');
+    assert.ok(plain.includes('install#OWNER/REPOSITORY') && plain.includes('Replace OWNER/REPOSITORY'));
+    assert.throws(() => scaffold(join(dir, 'bad'), { id: 'anna.archive', name: 'Archive', repository: 'https://github.com/anna/x' }), /"repository" must be/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

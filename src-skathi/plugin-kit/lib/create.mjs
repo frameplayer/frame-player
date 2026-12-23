@@ -17,6 +17,10 @@ const PREFIX = 'frameplayer-plugin-';
 const TOPIC = 'frameplayer2-plugin';
 /** The host of the template's sample, which answers nobody: what stands there until the author names theirs. */
 const SAMPLE_HOST = 'archive.example.com';
+/** What the README's install button names until the author says which repository the plugin is in. */
+const NO_REPOSITORY = 'OWNER/REPOSITORY';
+/** `<owner>/<repository>` as GitHub allows them, and as the install page reads them (site/src/plugin-from.ts). */
+const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 
 export const USAGE = `bun create @frameplayer/plugin [folder] [options]
 
@@ -28,6 +32,7 @@ A folder is best named as its repository will be: ${PREFIX}my-archive.
   --id <id>              the plugin's id, which never changes: your-name.my-archive
   --description <text>   one sentence about it
   --host <host>          the site its films come from: api.example.com
+  --repository <o/name>  its repository on GitHub, for the README's install button: anna/${PREFIX}archive
   --server               its films come from the viewer's own server, at an address they give
   --no-install           write the files and install nothing
   --yes, -y              ask nothing: what is not given is made from the folder's name
@@ -47,6 +52,7 @@ function idOf(author, own) {
 
 /** What is wrong with one field of a new plugin, as the kit's own check of `plugin.json` says it; null when nothing is. */
 export function problemOf(field, value) {
+  if (field === 'repository') return REPOSITORY.test(value) ? null : '"repository" must be <owner>/<repository>, as on GitHub';
   const manifest = { id: 'example.plugin', name: 'x', version: '0.1.0', api: API, permissions: [] };
   if (field === 'host') Object.assign(manifest, { hosts: [value], permissions: [{ name: 'net' }] });
   else manifest[field] = value;
@@ -64,9 +70,9 @@ export const kitVersion = () => JSON.parse(readFileSync(join(KIT, 'package.json'
  * What the new plugin is, from what was given and the folder's name. `author` and `description` stay
  * undefined when nobody gave them: the template then has no author, and its own sentence in every language.
  */
-export function defaults(base, { id, name, author, description, host, server = false } = {}) {
+export function defaults(base, { id, name, author, description, host, server = false, repository } = {}) {
   const own = ownName(base);
-  return { id: id ?? idOf(author, own), name: name ?? title(own), author, description, ...(server ? { server } : { host: host ?? SAMPLE_HOST }) };
+  return { id: id ?? idOf(author, own), name: name ?? title(own), author, description, repository, ...(server ? { server } : { host: host ?? SAMPLE_HOST }) };
 }
 
 function folderProblem(dir) {
@@ -78,11 +84,11 @@ function folderProblem(dir) {
 /**
  * Writes a new plugin into `dir`, which is not there or is empty. `id` and `name` as given, `author`,
  * `description` and `host` where they are; `server`, that the films are on the viewer's own server, whose address
- * they give, and not on `host`; `kit`, the range of `@frameplayer/plugin` it depends on. Gives the
+ * they give, and not on `host`; `repository`, `<owner>/<name>` on GitHub, which the README's install button names; `kit`, the range of `@frameplayer/plugin` it depends on. Gives the
  * files written, relative to `dir`.
  */
-export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOST, server = false, kit = `^${kitVersion()}` }) {
-  for (const [field, value] of Object.entries({ id, name, author, description, host })) {
+export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOST, server = false, repository, kit = `^${kitVersion()}` }) {
+  for (const [field, value] of Object.entries({ id, name, author, description, host, repository })) {
     const problem = value === undefined ? null : problemOf(field, value);
     if (problem) throw new Error(problem);
   }
@@ -92,7 +98,15 @@ export function scaffold(dir, { id, name, author, description, host = SAMPLE_HOS
   host = host.trim();
   // The template's sentence holds both, and a manifest's has 300 characters.
   if (name.length + host.length > 250) description ??= name;
-  const values = { id, name, host, package: slug(basename(dir)) || 'plugin', kit };
+  const values = {
+    id,
+    name,
+    host,
+    package: slug(basename(dir)) || 'plugin',
+    kit,
+    repository: repository ?? NO_REPOSITORY,
+    repositoryNote: repository ? '' : ` Replace ${NO_REPOSITORY} with this repository's, in both links.`,
+  };
   const written = [];
   const parts = ['common', server ? 'server' : 'site'].map((part) => join(TEMPLATE, part));
   for (const [part, file] of parts.flatMap((from) => files(from).map((name) => [from, name]))) {
@@ -146,11 +160,12 @@ export async function dialog(given, { ask, say, author: guess = '' }) {
     server = (await question('1 or 2', '1', (v) => (/^[12]$/.test(v) ? null : '1 or 2'))) === '2';
   }
   if (!server) host = await field('host', 'The site\'s host', SAMPLE_HOST);
+  const repository = (await field('repository', 'Its repository on GitHub, owner/name (may wait)', '')) || undefined;
 
-  const rows = { Folder: dir, Name: name, Author: author ?? 'none', Id: id, Description: description ?? 'the sample\'s', Films: server ? 'the viewer\'s own server' : host };
+  const rows = { Folder: dir, Name: name, Author: author ?? 'none', Id: id, Description: description ?? 'the sample\'s', Films: server ? 'the viewer\'s own server' : host, Repository: repository ?? 'not yet' };
   say(`\n${Object.entries(rows).map(([key, value]) => `  ${key.padEnd(13)}${value}`).join('\n')}\n`);
   const yes = await question('Write it? yes or no', 'yes', (v) => (/^(y|yes|n|no)$/i.test(v) ? null : 'yes or no'));
-  return /^y/i.test(yes) ? { dir, id, name, author, description, ...(server ? { server } : { host }) } : null;
+  return /^y/i.test(yes) ? { dir, id, name, author, description, repository, ...(server ? { server } : { host }) } : null;
 }
 
 /** The dialog in this terminal; null when it was left, by an answer or by Ctrl+C or Ctrl+D. */
@@ -175,7 +190,7 @@ export async function create(args) {
     ({ values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: { id: text, name: text, author: text, description: text, host: text, server: { type: 'boolean' }, 'no-install': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' } },
+      options: { id: text, name: text, author: text, description: text, host: text, repository: text, server: { type: 'boolean' }, 'no-install': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' } },
     }));
   } catch (error) {
     console.error(`error: ${error.message}\n\n${USAGE}`);
@@ -186,14 +201,14 @@ export async function create(args) {
     console.error(USAGE);
     return values.help ? 0 : 2;
   }
-  const { id, name, author, description, host, server } = values;
+  const { id, name, author, description, host, server, repository } = values;
   if (server && host !== undefined) {
     console.error('error: --host is a site\'s, and --server has no site: give one of them');
     return 2;
   }
-  const given = { folder: positionals[0], id, name, author, description, host, server };
+  const given = { folder: positionals[0], id, name, author, description, host, server, repository };
   // What was given is checked before the first question, not after the last.
-  for (const [field, value] of Object.entries({ id, name, author, description, host })) {
+  for (const [field, value] of Object.entries({ id, name, author, description, host, repository })) {
     const problem = value === undefined ? null : problemOf(field, value);
     if (problem) {
       console.error(`error: ${problem}`);
@@ -233,6 +248,6 @@ export async function create(args) {
       return 1;
     }
   }
-  console.log(`\n  cd ${at}${values['no-install'] ? '\n  bun install' : ''}\n  bun run dev\n\nwith Settings → Plugins → Developer mode on in the player.\nOn GitHub, give the repository the topic ${TOPIC}: that is where people look for plugins.`);
+  console.log(`\n  cd ${at}${values['no-install'] ? '\n  bun install' : ''}\n  bun run dev\n\nwith Settings → Plugins → Developer mode on in the player.\nOn GitHub, give the repository the topic ${TOPIC}: that is where people look for plugins.\nThe README's install button works from the first release: git tag v0.1.0 && git push origin v0.1.0${fields.repository ? '' : `\n(and put the repository in the README in place of ${NO_REPOSITORY})`}.`);
   return 0;
 }
