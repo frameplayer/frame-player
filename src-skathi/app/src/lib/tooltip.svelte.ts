@@ -39,6 +39,11 @@ let tipTimer: ReturnType<typeof setTimeout> | undefined;
 /// The window of the page's own whose anchor the pending timer is for (null:
 /// the player's window, or nothing pending).
 let waitingIn: Element | null = null;
+/// The anchor whose tip is waiting for its delay or is up. The pointer moving
+/// about inside it — from a menu row's name to the line under it — is neither
+/// a leaving nor a new hover: taken for both, it took the tip down and brought
+/// it back 450 ms later, a blink at every such step.
+let hovered: Element | null = null;
 
 /// The anchor a press took the tip down on, which stays quiet until the
 /// pointer is over something else. A button that swaps its icon on click
@@ -61,6 +66,7 @@ let replaceQueued = false;
 function clearTip() {
   clearTimeout(tipTimer);
   waitingIn = null;
+  hovered = null;
   takeDown();
 }
 
@@ -97,6 +103,7 @@ export function hideTooltip(target?: EventTarget | null) {
   if (anchor && dragsValue(anchor) && !anchor.hasAttribute('disabled')) {
     pressed = null;
     held = anchor;
+    hovered = anchor;
     clearTimeout(tipTimer);
     void place(anchor);
     return;
@@ -268,10 +275,14 @@ export function leaveTipHost(root: Element) {
   if (waitingIn === root) {
     clearTimeout(tipTimer);
     waitingIn = null;
+    hovered = null;
   }
   // Only what is drawn there: `tips.host` outlives its tip, and a tip waiting
   // in the player's window is not this window's to cancel.
-  if (tips.host === root) takeDown();
+  if (tips.host === root && tips.tooltip) {
+    hovered = null;
+    takeDown();
+  }
 }
 
 /// The window `root` is the root of is being resized by hand: its tip comes
@@ -311,6 +322,7 @@ export function initTooltips(): () => void {
       clearTip();
       return;
     }
+    if (hovered === el) return;
     // Another anchor than the one whose tip is up: that tip goes now, not when
     // this one's delay is over. A window of the page's own sends no
     // `pointerout` from one cell to the next, and a menu level's tip stayed up
@@ -318,11 +330,15 @@ export function initTooltips(): () => void {
     // under a still pointer, under a row it was not about.
     if (shown && shown !== el) clearTip();
     clearTimeout(tipTimer);
+    hovered = el;
     waitingIn = el.closest(OWN_WINDOW_ROOTS);
     tipTimer = setTimeout(() => void place(el), 450);
   };
   const onTipOut = (e: PointerEvent) => {
-    if (held || !(e.target as HTMLElement | null)?.closest('[data-tip]')) return;
+    const from = (e.target as Element | null)?.closest('[data-tip]');
+    if (held || !from) return;
+    // On to another part of the same anchor: still over it.
+    if ((e.relatedTarget as Element | null)?.closest('[data-tip]') === from) return;
     clearTip();
   };
   // The end of a held drag. Capture, because a slider's own handlers stop
