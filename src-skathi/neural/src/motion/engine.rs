@@ -23,19 +23,50 @@ pub enum Verdict {
     Apart,
 }
 
-impl Verdict {
-    /// From blocks of 4 by 4 pixels of the small copies: how many moved by a third of a pixel, how many still differ by
-    /// a tenth of white once moved to where they meet, and how many are of each of 32 lightnesses in either frame.
-    ///
+/// What the two frames' blocks of 4 by 4 pixels add up to, as the shaders count them: those that are black in both, the
+/// bars of a letterbox among them, are left out.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Said {
+    pub blocks: u32,
+    /// How many moved by a third of a pixel.
+    pub moved: u32,
+    /// How many still differ by a tenth of white once moved to where they meet.
+    pub apart: u32,
+    /// How many are of each of 32 lightnesses in either frame.
+    pub a: [u32; 32],
+    pub b: [u32; 32],
+    /// The edges of the one times those of the other, and each times itself: once moved, and where they are.
+    pub moving: [i32; 3],
+    pub still: [i32; 3],
+}
+
+impl Said {
+    /// How far the edges agree, 1 where every one lies on its own. Light that changes leaves it as it was.
+    pub fn agree(n: &[i32; 3]) -> f64 {
+        let [both, a, b] = n.map(f64::from);
+        if a > 0.0 && b > 0.0 { both / (a * b).sqrt() } else { 1.0 }
+    }
+
+    /// How differently the two are lit, and how much of them no motion joins.
+    pub fn shares(&self) -> (f64, f64) {
+        let n = f64::from(self.blocks.max(1));
+        let other = self.a.iter().zip(&self.b).map(|(x, y)| f64::from(x.abs_diff(*y))).sum::<f64>() / (2.0 * n);
+        (other, f64::from(self.apart) / n)
+    }
+
     /// Comparing the frames themselves for a held drawing does not do: the grain laid over a television episode moves
     /// though nothing drawn does, and the network does not see motion in it.
-    pub fn of(blocks: u32, moved: u32, apart: u32, a: &[u32; 32], b: &[u32; 32]) -> Self {
-        let n = f64::from(blocks.max(1));
-        let other = a.iter().zip(b).map(|(x, y)| f64::from(x.abs_diff(*y))).sum::<f64>() / (2.0 * n);
-        let apart = f64::from(apart) / n;
-        if f64::from(moved) / n < 0.02 {
+    ///
+    /// Nor for a cut: between two dark shots hardly anything differs by a tenth of white, and a flash or a fade differs
+    /// all over with every edge still in its place. So the edges decide where they are clear, and the light between.
+    /// Measured (docs/ROADMAP-v2.md, V2-35): cuts lie under 0.2, and of what moves nearly all is over 0.4.
+    pub fn verdict(&self) -> Verdict {
+        let (other, apart) = self.shares();
+        let edges = Self::agree(&self.moving);
+        if f64::from(self.moved) / f64::from(self.blocks.max(1)) < 0.02 {
             Verdict::Held
-        } else if apart > 0.3 || (other > 0.25 && apart > 0.1) {
+        } else if edges < 0.2 || (edges < 0.6 && (apart > 0.3 || (other > 0.25 && apart > 0.1))) {
             Verdict::Apart
         } else {
             Verdict::Moves
@@ -56,7 +87,7 @@ pub trait Mover: Send + Sync + 'static {
     fn load(&self, w: usize, h: usize) -> Result<Self::Net, String>;
     /// `vw` by `vh` is the part of the network's picture the frame fills.
     fn see(&self, net: &mut Self::Net, frame: &Self::Frame, look: &Look, vw: usize, vh: usize) -> Result<Self::Seen, String>;
-    fn motion(&self, net: &mut Self::Net, a: &Self::Seen, b: &Self::Seen) -> Result<(Self::Moved, Verdict), String>;
+    fn motion(&self, net: &mut Self::Net, a: &Self::Seen, b: &Self::Seen) -> Result<(Self::Moved, Said), String>;
     fn draw(&self, net: &mut Self::Net, a: &Self::Frame, b: &Self::Frame, moved: &Self::Moved, look: &Look, t: f64) -> Result<Self::Frame, String>;
 }
 
@@ -540,7 +571,8 @@ fn work<M: Mover>(shared: &Shared<M>) {
                         let follows = since > 0.0 && since < 0.3 && last.as_ref().is_some_and(|l| l.look == look);
                         if let (Some(l), true, Some(rate)) = (&last, follows, rate) {
                             match mover.motion(n, &l.seen, &seen) {
-                                Ok((moved, v)) => {
+                                Ok((moved, said)) => {
+                                    let v = said.verdict();
                                     took = Some(t.elapsed());
                                     verdict = Some(v);
                                     let times = clock.times(rate);
@@ -673,11 +705,11 @@ mod tests {
             std::thread::sleep(Duration::from_millis(self.cost.load(Ordering::Relaxed) * (*h > 600) as u64));
             Ok(*frame)
         }
-        fn motion(&self, _: &mut usize, a: &f64, b: &f64) -> Result<((), Verdict), String> {
+        fn motion(&self, _: &mut usize, a: &f64, b: &f64) -> Result<((), Said), String> {
             if *b == 13.0 {
                 return Err("unlucky".into());
             }
-            Ok(((), if a == b { Verdict::Held } else if (a - b).abs() > 50.0 { Verdict::Apart } else { Verdict::Moves }))
+            Ok(((), Said { blocks: 100, moved: if a == b { 0 } else { 100 }, moving: [if (a - b).abs() > 50.0 { 0 } else { 100 }, 100, 100], ..Said::default() }))
         }
         fn draw(&self, _: &mut usize, a: &f64, b: &f64, _: &(), _: &Look, t: f64) -> Result<f64, String> {
             Ok(a + (b - a) * t)
@@ -858,13 +890,20 @@ mod tests {
         let (mut a, mut b) = ([0; 32], [0; 32]);
         a[10] = 1000;
         b[10] = 1000;
-        assert_eq!(Verdict::of(1000, 5, 0, &a, &b), Verdict::Held);
-        assert_eq!(Verdict::of(1000, 700, 100, &a, &b), Verdict::Moves);
-        assert_eq!(Verdict::of(1000, 900, 400, &a, &b), Verdict::Apart);
+        let of = |moved, apart, b, edges| Said { blocks: 1000, moved, apart, a, b, moving: [edges, 100, 100], still: [0; 3] }.verdict();
+        assert_eq!(of(5, 0, b, 0), Verdict::Held);
+        assert_eq!(of(700, 100, b, 40), Verdict::Moves);
+        assert_eq!(of(900, 400, b, 40), Verdict::Apart);
+        // Two dark shots, whose lightness is much the same.
+        assert_eq!(of(900, 20, b, 5), Verdict::Apart);
+        assert_eq!(of(900, 20, b, -5), Verdict::Apart);
         b[10] = 0;
         b[3] = 1000;
-        assert_eq!(Verdict::of(1000, 900, 150, &a, &b), Verdict::Apart);
-        assert_eq!(Verdict::of(1000, 900, 20, &a, &b), Verdict::Moves);
-        assert_eq!(Verdict::of(0, 0, 0, &a, &b), Verdict::Held);
+        assert_eq!(of(900, 150, b, 40), Verdict::Apart);
+        assert_eq!(of(900, 20, b, 40), Verdict::Moves);
+        // A flash, or a fade.
+        assert_eq!(of(900, 900, b, 90), Verdict::Moves);
+        // All black.
+        assert_eq!(Said::default().verdict(), Verdict::Held);
     }
 }

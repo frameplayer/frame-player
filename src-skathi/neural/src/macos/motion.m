@@ -21,6 +21,7 @@ struct chain {
 
 struct verdict {
     unsigned blocks, moved, apart, a[32], b[32];
+    int moving[3], still[3];
 };
 
 // The shaders' own, as motion.metal has them.

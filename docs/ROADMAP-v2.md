@@ -1410,9 +1410,19 @@ evenly *without* it. So a held drawing is held, and nothing looks further than t
 **What tells a hold and a cut is the flow itself**, without a detector of its own:
 - *Held*: less than 2 % of the picture's blocks move by over 0.3 px (0.02–0.04 px on holds, over 1 on movement).
   Comparing pixels fails on episodes with grain.
-- *A cut, or too different to generate*: the two warped frames differ by over 0.1 in more than 30 % of the pixels. Cuts
-  were mostly 0.38 and up. It let a few cuts through on one episode, and the opening's flashes stop it too, so the
-  histogram rule stays beside it. A melted figure on a still background passes it: that is not solved.
+- *A cut*: once the two frames are moved to where they meet, their edges do not agree (the correlation of the light's
+  gradients over blocks of 4 by 4 pixels, a gradient held to 0.125 so that a lamp does not outweigh a dark room).
+  Under 0.2 is a cut and over 0.6 is not, whatever the light does; between them the older rule decides: the two differ
+  by over 0.1 in more than 30 % of the picture, or in 10 % with another histogram. Alone, that rule missed cuts between dark
+  shots, where hardly anything differs by 0.1, and stopped at flashes and fades, whose edges stay in place.
+  Measured 2026-12-23 with `motion-lab --judge` on two-minute pieces of a dark series (SDR and HDR), three animation
+  episodes and an older television one: the values fall into two heaps, cuts under 0.2 and nearly all movement over
+  0.4 (fire and fast drawn poses are the rest). In six minutes of the dark series it stops at 24 pairs the older rule
+  drew through, nearly all of them cuts by eye; in the animation and the television episode at none to four a piece.
+  Flashes that used to stand still are drawn, clean by eye.
+- *Black in both frames is left out of the counting.* With a letterbox inside the picture the older rule missed ten more
+  cuts in two minutes; now the same film with bars and without is judged alike, pair for pair.
+- A melted figure on a still background passes all of it: that is not solved.
 
 **Traps.**
 - **RIFE's own `scale` parameter moves a still picture** by 0.1–0.7 px at 1080p, so a quiet scene shimmers. Give the
@@ -1472,8 +1482,8 @@ due; most of the others are the film's own frames in fades, where nothing is dra
   streams) never reaches the filter, and the RPU comes with it: the page keeps the filter out while a video track is
   `dependent` (`player.layeredVideo`). The reason reaches the host
   in `mpv_fp_frame.refused`, so the menu names it.
-- **A cut can still be drawn through**: in the same film four frames across one cut were a blend of both scenes,
-  stripped or not; what tells a cut (`Verdict::Apart`) missed it.
+- **A cut was drawn through** in the same film, four frames a blend of both scenes: a cut between dark shots, which
+  the edges tell since 2026-12-23 (above).
 - **Windows' counter of a process's memory on the card is no witness here.** It grew with every round of the filter,
   where neither Direct3D's own figure (32 rounds) nor the driver's (21 rounds in the player) moved.
 

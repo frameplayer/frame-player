@@ -4,12 +4,13 @@
 //! an own one repeated where nothing is drawn; where the engine draws nothing at all (the film has enough, the card is
 //! too slow) it says so and stops. `motion-lab WxH IN --motion OUT` writes the motion and the mask halfway
 //! between the first two, five planes of floats of the small copy, for a comparison with the network's own code.
+//! `motion-lab WxH IN --judge OUT` writes what the motion says of every two neighbours, a line a pair.
 
 #[cfg(any(target_os = "macos", windows))]
 fn main() {
     use frameplayer_neural::engine::Look;
     use frameplayer_neural::filter::Source;
-    use frameplayer_neural::motion::engine::{Engine, Mover, Next, Out, Shown, State};
+    use frameplayer_neural::motion::engine::{Engine, Mover, Next, Out, Said, Shown, State};
     use frameplayer_neural::motion::filter::{Surfaces, System};
     use frameplayer_neural::motion::plan;
     use std::io::{Read, Write};
@@ -19,7 +20,7 @@ fn main() {
     let size = a.get(1).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse::<usize>().ok()?, h.parse::<usize>().ok()?)))
         .filter(|(w, h)| *w > 0 && *h > 0 && w % 2 == 0 && h % 2 == 0);
     let (Some((w, h)), true) = (size, a.len() >= 5) else {
-        eprintln!("motion-lab WxH IN FPS HZ OUT | WxH IN --motion OUT (an even WxH)");
+        eprintln!("motion-lab WxH IN FPS HZ OUT | WxH IN --motion OUT | WxH IN --judge OUT (an even WxH)");
         std::process::exit(2);
     };
     let look = Look { w, h, matrix: 709, full_range: false, chroma: 0 };
@@ -50,9 +51,28 @@ fn main() {
         }
         times.sort_by(f64::total_cmp);
         let (m, v) = mover.motion(&mut net, &seen[0], &seen[1]).expect("motion");
-        println!("{v:?}, {:.1} ms at the median, {:.1} at best", times[30], times[0]);
+        println!("{:?}, {:.1} ms at the median, {:.1} at best", v.verdict(), times[30], times[0]);
         let bytes: Vec<u8> = mover.read(&net, &m, s.vw, s.vh).iter().flat_map(|f| f.to_le_bytes()).collect();
         std::fs::write(&a[4], bytes).expect("written");
+        return;
+    }
+    if a[3] == "--judge" {
+        let s = plan::small(w, h, 0).expect("a size");
+        let mut net = mover.load(s.w, s.h).expect("a network");
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&a[4]).expect("OUT"));
+        writeln!(out, "pair verdict moved apart light moving still").expect("written");
+        let (mut last, mut n) = (None, 0);
+        while let Some(f) = read() {
+            let seen = mover.see(&mut net, &f, &look, s.vw, s.vh).expect("seen");
+            if let Some(before) = &last {
+                let (_, v) = mover.motion(&mut net, before, &seen).expect("motion");
+                let (light, apart) = v.shares();
+                let moved = f64::from(v.moved) / f64::from(v.blocks.max(1));
+                writeln!(out, "{n} {:?} {moved:.4} {apart:.4} {light:.4} {:.4} {:.4}", v.verdict(), Said::agree(&v.moving), Said::agree(&v.still)).expect("written");
+                n += 1;
+            }
+            last = Some(seen);
+        }
         return;
     }
     let (fps, hz): (f64, f64) = (a[3].parse().expect("FPS"), a[4].parse().expect("HZ"));

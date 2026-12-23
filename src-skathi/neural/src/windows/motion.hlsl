@@ -142,30 +142,56 @@ void settle(uint3 id : SV_DispatchThreadID) {
 }
 
 Texture2D<float4> Flow : register(t0);
-// The blocks, those that moved, those that differ, and 32 lightnesses of either frame.
+// The blocks, those that moved, those that differ, 32 lightnesses of either frame, and the edges' sums: moved, and as
+// they are.
 RWBuffer<uint> Counts : register(u0);
 
+// How the light runs across the four taps of a block. Held short, so that a lamp does not outweigh a dark room.
+float2 edge(float4 l) {
+    float2 g = float2(l.y + l.w - l.x - l.z, l.z + l.w - l.x - l.y) / 2;
+    return g * min(1, .125 / max(length(g), 1e-6));
+}
+
+static const float BLACK = .01;
+
+bool black(float4 l) { return min(min(l.x, l.y), min(l.z, l.w)) < BLACK; }
+
+// Two edges against each other, and each against itself. The first may be below zero: two's complement adds up.
+void add(int n, float2 g, float2 h) {
+    InterlockedAdd(Counts[n], asuint(int(round(dot(g, h) * 1048576))));
+    InterlockedAdd(Counts[n + 1], asuint(int(round(dot(g, g) * 1048576))));
+    InterlockedAdd(Counts[n + 2], asuint(int(round(dot(h, h) * 1048576))));
+}
+
 // What the motion says of the two frames, a block of 4 by 4 pixels at a time: whether anything moved, whether the two
-// still differ once moved to where they meet, and how light each is.
+// still differ once moved to where they meet, how light each is, and whether their edges agree, moved and as they are.
 [numthreads(8, 8, 1)]
 void judge(uint3 id : SV_DispatchThreadID) {
     int2 at = id.xy, size = int2(w, h);
     if (any(at >= int2(vw, vh) / 4)) return;
     float2 p = float2(at) * 4 + 1.5;
     float4 f = Flow.SampleLevel(S, (p + .5) / float2(vw, vh), 0);
+    const float3 luma = float3(.2126, .7152, .0722);
     float3 x = 0, y = 0, x0 = 0, y0 = 0;
+    float4 l = 0, r = 0, l0 = 0, r0 = 0;
     [unroll] for (int i = 0; i < 4; i++) {
         float2 q = p + float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1);
-        x += at4(A, tap(size, q + f.xy), 1, 0).rgb, y += at4(B, tap(size, q + f.zw), 1, 0).rgb;
-        x0 += at4(A, tap(size, q), 1, 0).rgb, y0 += at4(B, tap(size, q), 1, 0).rgb;
+        float3 u = at4(A, tap(size, q + f.xy), 1, 0).rgb, v = at4(B, tap(size, q + f.zw), 1, 0).rgb;
+        float3 u0 = at4(A, tap(size, q), 1, 0).rgb, v0 = at4(B, tap(size, q), 1, 0).rgb;
+        x += u, y += v, x0 += u0, y0 += v0;
+        l[i] = dot(u, luma), r[i] = dot(v, luma), l0[i] = dot(u0, luma), r0[i] = dot(v0, luma);
     }
-    const float3 k = float3(.2126, .7152, .0722) / 4;
+    const float3 k = luma / 4;
     float3 d = abs(x - y) / 4;
+    // Black in both is a letterbox, or a night: it agrees with itself whatever the film does. So does its edge.
+    if (max(dot(x0, k), dot(y0, k)) < BLACK) return;
     InterlockedAdd(Counts[0], 1);
     if (length(f.zw - f.xy) > .3) InterlockedAdd(Counts[1], 1);
     if (max(d.x, max(d.y, d.z)) > .1) InterlockedAdd(Counts[2], 1);
     InterlockedAdd(Counts[3 + clamp(int(dot(x0, k) * 32), 0, 31)], 1);
     InterlockedAdd(Counts[35 + clamp(int(dot(y0, k) * 32), 0, 31)], 1);
+    if (!black(l) || !black(r)) add(67, edge(l), edge(r));
+    if (!black(l0) || !black(r0)) add(70, edge(l0), edge(r0));
 }
 
 // ---- A frame between two -------------------------------------------------------------------------------------------
