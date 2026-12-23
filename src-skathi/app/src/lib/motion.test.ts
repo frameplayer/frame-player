@@ -55,10 +55,10 @@ describe('the line under the switch', () => {
     host.say({ state: 'format', fps: 24, rate: null, lines: null, ms: null, error: null });
     expect(motionStatus(true)).not.toBe(motionStatus(false));
     const format = motionStatus();
-    for (const state of ['dolbyvision', 'time'] as const) {
+    for (const [state, key] of [['dolbyvision', 'motion.dolby_vision'], ['time', 'motion.no_time']] as const) {
       host.say({ state, fps: 24, rate: null, lines: null, ms: null, error: null });
+      expect(motionStatus()).toBe(t(key));
       expect(motionStatus()).not.toBe(format);
-      expect(motionStatus()).not.toBe(t('motion.starting'));
     }
   });
 });

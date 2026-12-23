@@ -41,7 +41,7 @@ new file mode 100644
 index 0000000..e6d01ba
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,898 @@
+@@ -0,0 +1,903 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -244,15 +244,20 @@ index 0000000..e6d01ba
 +    }
 +}
 +
-+// Whether the frame's Dolby Vision has an enhancement layer added to it. mpv
-+// adds it after every user filter, matched by time (f_enhancement_pair.c), so
-+// a drawn frame would go without it beside the film's own that have it.
-+static bool dovi_layered(struct mp_image *mpi)
++// Whether the frame's Dolby Vision is a kind not read here, by its RPU's
++// header: profile 5 (vdr_rpu_profile 0 over a full-range base, as dovi_tool
++// tells it), whose base is IPT whatever its stream says, or an enhancement
++// layer added to the base (the residual on). mpv adds that layer after every
++// user filter, matched by time (f_enhancement_pair.c), so a drawn frame would
++// go without it beside the film's own that have it.
++static bool dovi_unread(struct mp_image *mpi)
 +{
 +    for (int n = 0; n < mpi->num_ff_side_data; n++) {
 +        struct mp_ff_side_data *sd = &mpi->ff_side_data[n];
-+        if (sd->type == AV_FRAME_DATA_DOVI_METADATA && sd->buf)
-+            return !av_dovi_get_header((const AVDOVIMetadata *)sd->buf->data)->disable_residual_flag;
++        if (sd->type != AV_FRAME_DATA_DOVI_METADATA || !sd->buf)
++            continue;
++        const AVDOVIRpuDataHeader *h = av_dovi_get_header((const AVDOVIMetadata *)sd->buf->data);
++        return (h->vdr_rpu_profile == 0 && h->bl_video_full_range_flag) || !h->disable_residual_flag;
 +    }
 +    return false;
 +}
@@ -294,7 +299,7 @@ index 0000000..e6d01ba
 +    enum pl_color_system sys = mpi->params.repr.sys;
 +    bool dovi = sys == PL_COLOR_SYSTEM_DOLBYVISION;
 +    if (dovi) {
-+        if (dovi_layered(mpi))
++        if (dovi_unread(mpi))
 +            return "dolbyvision";
 +        sys = mpi->params.sys_orig;
 +        // A base that does not say its matrix is what mpv would guess for
