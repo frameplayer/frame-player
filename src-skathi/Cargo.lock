@@ -56,7 +56,7 @@ version = "0.27.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e567177890eb1617b1f774005b66b26b2377afd138a2ca37aae7d8f0c81429d4"
 dependencies = [
- "gimli",
+ "gimli 0.34.0",
 ]
 
 [[package]]
@@ -2442,6 +2442,12 @@ dependencies = [
  "color_quant",
  "weezl",
 ]
+
+[[package]]
+name = "gimli"
+version = "0.32.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7"
 
 [[package]]
 name = "gimli"
@@ -5632,9 +5638,9 @@ dependencies = [
 
 [[package]]
 name = "redjs"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93fbfe572640a96b57af26bfc28e636c74ea1a61d426b3764b82257b233e3cca"
+checksum = "d97cee4c6ecf7ef80aea11dfb6dec4baa88580ea357578c8d371d86020734571"
 dependencies = [
  "aes",
  "aes-kw",
@@ -5673,6 +5679,7 @@ dependencies = [
  "sha2 0.10.9",
  "sha2 0.11.3",
  "skrifa 0.44.0",
+ "socket2",
  "subtle",
  "tar",
  "tokio",
@@ -5690,9 +5697,9 @@ dependencies = [
 
 [[package]]
 name = "redjs-macros"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0557c68b628184b51e0d824555b08d67bb1c8ae63c3d5017aca510b97fb8dfb8"
+checksum = "82ab426825d15c8508130d96ae7ee44e96d01c84d5fc3992f77f413b6a02c1d4"
 
 [[package]]
 name = "redox_syscall"
@@ -6448,9 +6455,9 @@ dependencies = [
 
 [[package]]
 name = "sk-app"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97b9b880b4da37b99ca91021e80ccca087aec5e35c35ab898f5992c25a936859"
+checksum = "aa4d66cda0b3d3cdeea159249bda5a4d04b5ada79f796d3d7d497b86e01ccf55"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -6481,8 +6488,10 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sk-clipboard",
+ "sk-crash",
  "sk-css",
  "sk-desktop",
+ "sk-devtools-client",
  "sk-devtools-proto",
  "sk-devtools-ui",
  "sk-effects",
@@ -6514,9 +6523,9 @@ dependencies = [
 
 [[package]]
 name = "sk-clipboard"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8c2d2725d1b23682dd35c125d4d22ecffdbc3d60fd09ce08afbdf3c4728eb5e"
+checksum = "e773acd8a3953bab45d62c723b9a5ffbb7719397e473fdf241b1b67745acf4ff"
 dependencies = [
  "image",
  "objc2-app-kit 0.3.2",
@@ -6528,10 +6537,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "sk-css"
-version = "0.14.2"
+name = "sk-crash"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63b2a8f8ffdfc2c06049a7b1d71dccf4f73fa665155be6f409f0eb77a6856117"
+checksum = "24dd6581816f4373d0585af57c0e52654c01c905b7b864f161dcf0ad16f5ae81"
+dependencies = [
+ "gimli 0.32.3",
+ "libc",
+ "sk-windows",
+]
+
+[[package]]
+name = "sk-css"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6c439b4d3f66841453bebace98a44f9ed680cce1cc68bf7de63327bd9852820"
 dependencies = [
  "color",
  "cssparser 0.37.0",
@@ -6546,9 +6566,9 @@ dependencies = [
 
 [[package]]
 name = "sk-desktop"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f91c68313455d713f1d1a79b15586490530b0aebd4cb235c76a37e7235e3cf2"
+checksum = "5fe709632edbeef61e6b2876bdbc4103e06133527a643f9ae5549bc3a1c3525c"
 dependencies = [
  "ashpd 0.14.3",
  "async-io",
@@ -6576,11 +6596,13 @@ dependencies = [
 
 [[package]]
 name = "sk-devtools-client"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "254f79f52f0229dab00d70719ff176c303181f9478730c8d9b115e7bcf3787f9"
+checksum = "c5534e85de3d97019a15b48389185b467de41b589955ffe3288bee68f5a18fcc"
 dependencies = [
  "async-channel",
+ "flate2",
+ "serde",
  "serde_json",
  "sk-devtools-proto",
  "tokio",
@@ -6588,25 +6610,28 @@ dependencies = [
 
 [[package]]
 name = "sk-devtools-proto"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "971058893a1650486aef38cba570ae4b61e37ca9b07b10f99618654dbc1dcb25"
+checksum = "e1f18e5a80079163af41521bbdccc3095093c7ac6ccf4fed993967ba420b20d2"
 dependencies = [
+ "jiff 0.2.46",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "sk-devtools-ui"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "509dd3526dbbcb51544115bb496682cf01dd0ff50de3c4f960d9ae4661cf22bd"
+checksum = "c8956e3e1882cfa0c18e7bcf147ebef0ef9f0ec5b7c8675fa5fbb5ba989acdc6"
 dependencies = [
  "accesskit",
  "async-channel",
  "base64 0.22.1",
  "getrandom 0.3.4",
  "image",
+ "jiff 0.2.46",
+ "serde",
  "serde_json",
  "sk-css",
  "sk-devtools-client",
@@ -6619,15 +6644,15 @@ dependencies = [
 
 [[package]]
 name = "sk-editor"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8dead1a7234c070f301f8c0816fbf8fb96083f72cb9252c2f1113f6dda06bde"
+checksum = "177a33701b1c1d75ca13771fc89c835c7a3ae7b80657fe7e87c34d59470bc08a"
 
 [[package]]
 name = "sk-effects"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "baadfc1fdf265e1e537d7538530341dc8f315cfd993362860a20ea8bfd60dbae"
+checksum = "7f0e46c84fface8a20d124155e4470509693baf95d045c2e7260d0c8cdab4a5b"
 dependencies = [
  "serde",
  "serde_json",
@@ -6636,9 +6661,9 @@ dependencies = [
 
 [[package]]
 name = "sk-elements"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a61e73400b145482bdb8032b3a5c0f570adc16ba4e21f0af6229827ed4bb359"
+checksum = "a5c8efca23195f65e6f988ce1c960f71a76bcb7fc7b47caa2899ac3076ed686b"
 dependencies = [
  "sk-editor",
  "skathi-gpui",
@@ -6646,9 +6671,9 @@ dependencies = [
 
 [[package]]
 name = "sk-ffi"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8bda957b53615bd4ff938fbc1787258f3a98a8ea56afb045e28f0a7651cd9ea4"
+checksum = "f0b8ccecb89f86ef7f3df54f793a30e0d6850845f0923b428b4bfbf7aaed0384"
 dependencies = [
  "libc",
  "sk-windows",
@@ -6656,15 +6681,15 @@ dependencies = [
 
 [[package]]
 name = "sk-intrinsics"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5fdf45bb8aeb30ddee98511bcf35d05a15deb60204da7b206e06af1e670a5982"
+checksum = "8c7f16aa6f6afe8314e5ee57cfe6fa909dcd19e3d7b83e1aba58b80bd28f70ae"
 
 [[package]]
 name = "sk-isolate"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac276bad52652f9751fb4161fe6cfbf99055dfebfd4baa826fbe11c149d0e9d8"
+checksum = "95df524d6940db22a2e894da7540c3d7008eabe6415bb39459189a20feacfb9a"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -6672,9 +6697,9 @@ dependencies = [
 
 [[package]]
 name = "sk-locale"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe1d85a18271be0cdc65d7011d0f0d040be2d05020be67574e20c257b790d3df"
+checksum = "3cf71410c655c37253f60e6ed50bfa883cd033e2b87be56333d29f94e026db29"
 dependencies = [
  "serde_json",
  "sk-runtime",
@@ -6682,9 +6707,9 @@ dependencies = [
 
 [[package]]
 name = "sk-payload"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9de2080a33b3400916ddd78e73e5f9e527d53d71304a132ce22d3ffa97095195"
+checksum = "831a9586a4a304a318968b8ca2d950c62b2050672e54ede8ede9399dbbff5983"
 dependencies = [
  "brotli-decompressor",
  "hex",
@@ -6694,9 +6719,9 @@ dependencies = [
 
 [[package]]
 name = "sk-permissions"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7e3bf2b4ac6df9b6cd8a99c32cc52cdbb0d211d42d7738d724b03c793341f8"
+checksum = "f8b66fb9be44d3cb8abf4c72ad5fa53e248f95e9565aef64f3ccebb291321df6"
 dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
@@ -6710,35 +6735,36 @@ dependencies = [
 
 [[package]]
 name = "sk-render-shaders"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7893ac269b17660de6a553e325d0f59f2e6f8a2450b39eee0c264540321a594a"
+checksum = "f93f30d703bc7b36f624da500fa2bf8ca9e3a8197709f03feac4f05020a3b998"
 
 [[package]]
 name = "sk-resample"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1cd11b435f2c40fc3f9a8d1539c5f7cb8cf06854a0cb5fb71b3bbfffdb091636"
+checksum = "8e536eac77db567a42a3ca497d5e941ffb6430d52ae4262ffe7fca8d9a7ec1d8"
 dependencies = [
  "image",
 ]
 
 [[package]]
 name = "sk-runtime"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d04d1eab14c75699955be62f3b1719a8e38031244c576b2b11d9b85ab452588"
+checksum = "f03ce641858eff9bb46d4aadeffe2eb1c08ffc69974cf4b7f10ee3c29196ddf0"
 dependencies = [
  "redjs",
  "serde_json",
+ "sk-crash",
  "skathi-gpui",
 ]
 
 [[package]]
 name = "sk-storage"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d06ae70c22c3041e75a4a08c4615d74c40eb0935280cfe7041ee036553fcd87"
+checksum = "14a2ad501ef26becd01649b84a4bfb49c8f642fc04d6c692d89507d08460cc27"
 dependencies = [
  "core-foundation",
  "encoding_rs",
@@ -6754,9 +6780,9 @@ dependencies = [
 
 [[package]]
 name = "sk-tree"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca6d4e39490f3148bdf76974c9096dee19de422d5ec48be0860528d3ad00df9e"
+checksum = "79557ff9dac32f088244eaddac6e25d34268833783948e285bde1be16c0adff0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -6792,9 +6818,9 @@ dependencies = [
 
 [[package]]
 name = "sk-windows"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86c8fcd6f2a0b288e04e1b924ca37943cb4fd715069edc7021c3e789d98f0b71"
+checksum = "07cad4729af77f9dd9ea97a302a569c11ac84654da4554fbb813a74f7f8423ad"
 dependencies = [
  "windows-collections 0.100.0",
  "windows-core 0.100.0",
@@ -6804,9 +6830,9 @@ dependencies = [
 
 [[package]]
 name = "skathi"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41dd5c7f5acfc29ebe56ad24fd2c92b2281b9bdbf9d6ad60551194b3c400c960"
+checksum = "4ee2e95642e124d07d68794514a9060a44573772a4abc742a5a68c1e9d2b84dd"
 dependencies = [
  "sk-app",
  "skathi-gpui",
@@ -6815,9 +6841,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8f7adeb6820303b1da61e505daeb735b6126943cebe1eff3c1e69c28c0707ed"
+checksum = "55ae927672451b496d4fa81ad3de0ec6d7ac282cfbab336a1f223daa2af49afe"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -6878,9 +6904,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-apple"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f30b59de789b89f202e8007e22a3010d7a0d8f92cc9e826666994b259077ca6e"
+checksum = "54b10c8189cfe32a3184408a2857abcbc49774423abc1488ca5fd52a2501f931"
 dependencies = [
  "anyhow",
  "async-task",
@@ -6915,9 +6941,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-ios"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb8f8cee7f8fa802aba216bd88a888cce45adb5f3ea30ca14ec70802652d293f"
+checksum = "d7eda31b579c5b2a467ea606896f340b8209fa85769621dc61a33b2e661bd65e"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -6937,9 +6963,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-linux"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0656f748524e48ffc42da151428ee8ee7b4fcfe527d1d121a510b9f456b1e6cf"
+checksum = "29c92428ee4748af5f7775869bd24984bc20ddf54801a4e8c042c6eb01a8733a"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -6974,9 +7000,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-macos"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4ab2172cb381f3b4598d1b3a7c7de007807a360d293c7ca2e5ae35251453071"
+checksum = "e2c40380eabbe98fde745bcf1641a64f2f7a750022663400caced9998a77f8dd"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -7013,9 +7039,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-macros"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4960cfd9a83ea0d93622f138dc20b99cdada89eb2f447ad0f8cfc7a14b1f830c"
+checksum = "a9c5b18a55a529be2bea93c4574ae1d0e91c93bf53e2051488f26819f78f8b31"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -7025,9 +7051,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-platform"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "727ea0020b47da932ee158434921a519e13a7730a0836517b74fd3a5468212a4"
+checksum = "f60a504585da78dc9d9ac5804d9955261804725190525deb0f3b56179c9247fc"
 dependencies = [
  "anyhow",
  "skathi-gpui",
@@ -7039,9 +7065,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-wgpu"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0c9cc957569fd204f05f4c6e85ae8ce69179aaa9218edea6eec70ae2b748939"
+checksum = "cbc523dc79dba0defda1fb78498895e02a2aa142a9397a6d198daec886d3aa73"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -7049,6 +7075,7 @@ dependencies = [
  "etagere",
  "harfrust 0.5.2",
  "itertools 0.14.0",
+ "libloading",
  "log",
  "parking_lot 0.12.5",
  "profiling",
@@ -7065,9 +7092,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-gpui-windows"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1810735f27d4577625c9cbe9e3ba234664a10063372e9ef0446bf8af32b14c9"
+checksum = "e253b07bf6cd7f03136949d1cc855ae9ceb491cc2402534872c85a82d6351b6b"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -7094,9 +7121,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-macros"
-version = "0.14.2"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ecbb4be7febd3ff206ef4a90affd5123bbb5e4f050814ee197f1801f8deb2583"
+checksum = "e30d60b28b775e98fa1846557a18562dbc8c47e95aab5c0f0649ffc6da3b6518"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7105,9 +7132,9 @@ dependencies = [
 
 [[package]]
 name = "skathi-taffy"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a4648ad07ae9befab012f0e18d8395aa5750ae740c25f6eb4d45c58adf3db5fc"
+checksum = "615b3516f8ca2e7aad001b0fab1cbb66040869bce7c37abefdcedd3c9d29f427"
 dependencies = [
  "rustc-hash 2.1.3",
  "serde",

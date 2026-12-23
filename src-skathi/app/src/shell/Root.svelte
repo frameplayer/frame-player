@@ -18,8 +18,8 @@
      - `<sk-layer name="video">`: a native layer of the host's under this element (the macOS child
        route, the Windows `sklayer` route). It paints nothing on the other routes. -->
 <sk-layer name="video" class="sk-video"></sk-layer>
-<sk-surface name="video" class="sk-video"></sk-surface>
-<sk-surface name="overlay" class="sk-video sk-overlay"></sk-surface>
+<sk-surface name="video" class="sk-video" nofocus></sk-surface>
+<sk-surface name="overlay" class="sk-video sk-overlay" nofocus></sk-surface>
 <!-- While a television plays, the picture under the page is the frame the cast started from, paused, and
      nobody's to watch: this window is a remote (CastScreen.svelte). This is the casting screen's ground, the card's
      own glow (`.cast-ground`), over the picture and under the whole interface, so no frame of it shows for the

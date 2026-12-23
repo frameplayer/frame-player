@@ -57,8 +57,8 @@ library build under `../scripts`, `../scripts/dmg-settings.py`, and `../.prototo
 
 ## Skathi
 
-Skathi 0.14.2 from the registries: `skathi = "0.14"` on the `skathi` line of `Cargo.toml` (crates.io)
-and `@skathi-native/runtime` and `@skathi-native/cli` at `0.14.2` in `app/package.json` (npm; the CLI
+Skathi 0.15.0 from the registries: `skathi = "0.15"` on the `skathi` line of `Cargo.toml` (crates.io)
+and `@skathi-native/runtime` and `@skathi-native/cli` at `0.15.0` in `app/package.json` (npm; the CLI
 ships its CSS checker). The host refuses a payload another Skathi version built, so the two numbers move
 together, and the build scripts hold them to each other (`skathi-version.mjs`, `check-payload.mjs`). To
 move: the version on the `skathi` line and in `package.json`, `cargo update -p skathi` (and, for each
@@ -66,6 +66,21 @@ locked crate the new Skathi asks newer, `cargo update <crate>@<locked version>`)
 `app/`, `bunx sk check` there for new findings, and `node scripts/gen-notices.mjs --refresh-v2` at the
 repository root; commit `Cargo.lock`, `bun.lock`, the two `licenses/v2-*.json` snapshots and
 `THIRD-PARTY-NOTICES.md`. `[patch.crates-io]` carries nothing of Skathi's.
+
+What 0.15 took, against 0.14.2 (the release post's upgrade notes, checked against the page):
+
+- **`<sk-surface>` takes the focus when it is pressed**, so the two under the page (`shell/Root.svelte`, kept for
+  the reference routes) carry `nofocus`: a press on the picture must leave the keyboard where it was.
+- **`position: fixed` is the window's**, unless an ancestor has a `transform`, a `filter` or the like, as in a
+  browser. The rule of putting such a box at the document's root (css.md, "Version 2 only") stays.
+- **Filters run in the order they are written, and px stops in a gradient or a mask are CSS pixels.** The page
+  writes one multi-function `backdrop-filter` (`MiniTab`, blur then saturation, the order it means) and its mask
+  stops in per cent (KNOWN-ISSUES 68), so neither changes anything here.
+- **A generic family can be another face**: every stack of the page names its faces first.
+- **`sk check` reports `SK1001` on `lib/console-log.ts`** (replacing `console.*`): a finding for an AOT image, which
+  this player does not build.
+- **Windows 11 can round a window's corners to any radius** (`appWindow.corner`, argon-chat/skathi#695), which the
+  title islands' corners were waiting for (ui-surfaces.md, "The corners are concentric"); not taken here.
 
 What 0.14.2 took, against 0.14.1:
 
