@@ -21,11 +21,24 @@ on:
     branches: [main]
     # A catalog entry is not a release of the player (plugins.yml checks it).
     paths-ignore: ['plugins/**']
+  # The same release on the other macOS machine, for when GitHub has no macos-26 to give ("The job was
+  # not acquired by Runner"): cancel the run that waits, and once it has ended
+  #   gh workflow run release-v2.yml --ref main -f macos_runner=macos-15
+  # The gate is the same tag, so on a released version this does nothing. Windows is built again.
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: The machine the macOS half is built on
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
 
 # Two v2 releases never run at once (the second would read a feed the first is about to replace);
 # a v2 and a v1 release may, since they publish to different buckets.
+# A start by hand on another branch releases nothing (`check`), and a group of its own keeps it from
+# taking the place of a release that waits in this one.
 concurrency:
-  group: release-v2
+  group: ${{ github.ref == 'refs/heads/main' && 'release-v2' || format('release-v2-{0}', github.ref) }}
   cancel-in-progress: false
 
 permissions:
@@ -42,6 +55,8 @@ env:
 
 jobs:
   check:
+    # Started by hand, it can be pointed at a branch; only main is released.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       release: ${{ steps.gate.outputs.release }}
@@ -102,8 +117,10 @@ jobs:
           # with the window chrome), so the app is built on the newest runner, as the hand-made
           # betas were. The library set is built for its floor by its own script whatever the
           # runner (MACOSX_DEPLOYMENT_TARGET, checked file by file at its end).
+          # macos-15 is the spare, by hand only (above): with Xcode 26 ("Xcode 26" below) it links
+          # an SDK of the same series, where the image's own Xcode 16 would bring the old one back.
           - rid: osx-arm64
-            runner: macos-26
+            runner: ${{ inputs.macos_runner || 'macos-26' }}
           # Pinned, as Skathi's own CI is. Its Visual Studio 18 STL wants Clang 22 and the image has 20:
           # CXXFLAGS in "Build environment" lets it through, as Skathi's CI does.
           - rid: win-x64
@@ -121,6 +138,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Before anything compiles. Pinned: the image's default is Xcode 16, and with it SDK 15.
+      - name: Xcode 26 (macos-15)
+        if: matrix.runner == 'macos-15'
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          sdk="$(xcrun --show-sdk-version)"
+          case "$sdk" in 26.*) ;; *) echo "::error::SDK $sdk, not 26"; exit 1 ;; esac
+          echo "macOS half on macos-15, SDK $sdk" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Setup toolchain
         uses: moonrepo/setup-toolchain@v0
         with:
@@ -136,7 +163,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-skathi
-          key: v2-${{ matrix.rid }}
+          # What one system and SDK compiled is not the other's.
+          key: v2-${{ matrix.rid }}${{ matrix.runner == 'macos-15' && '-macos-15' || '' }}
 
       - name: Setup .NET (vpk)
         uses: actions/setup-dotnet@v5
