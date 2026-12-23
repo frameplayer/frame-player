@@ -10,9 +10,9 @@ const WAIT_MS = 4000
 
 /** What the repository's releases say, or `ready` when GitHub cannot be asked: the player asks it again. */
 async function releaseIn(repository: string): Promise<Release | 'missing'> {
-  const signal = AbortSignal.timeout(WAIT_MS)
-  const ask = (path: string) => fetch(`https://api.github.com/repos/${repository}/${path}`, { headers: { accept: 'application/vnd.github+json' }, signal })
   try {
+    const signal = AbortSignal.timeout(WAIT_MS)
+    const ask = (path: string) => fetch(`https://api.github.com/repos/${repository}/${path}`, { headers: { accept: 'application/vnd.github+json' }, signal })
     // The latest release first, as the player asks: a 404 there is also a repository with betas only.
     const latest = await ask('releases/latest')
     if (latest.ok) {

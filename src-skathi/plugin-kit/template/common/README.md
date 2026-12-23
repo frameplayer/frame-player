@@ -29,11 +29,13 @@ Commit `bun.lock`: the release workflow, and the catalog, install from it with `
 
 ## Releases
 
-Raise `version` in `plugin.json`, commit, and push a tag of that version:
+Push a tag of `version` in `plugin.json`, with a `v` before it. The first release is the version `create` wrote:
 
 ```bash
 git tag v0.1.0 && git push origin v0.1.0
 ```
+
+For each one after it, raise `version` first, commit, and tag that version.
 
 `.github/workflows/release.yml` builds the package from that commit and attaches it to a GitHub release (a
 version like `0.2.0-beta.1` makes a pre-release). The install button above takes the plugin from there, so it

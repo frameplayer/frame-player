@@ -8,8 +8,8 @@ to one exact file and the catalog carry that hash, and the player installs nothi
 
 ## A release
 
-A plugin made by `create` has `.github/workflows/release.yml`. Raise `version` in `plugin.json`, commit, and push the
-tag of that version:
+A plugin made by `create` has `.github/workflows/release.yml`. Push the tag of `version` in `plugin.json` (the first
+release is the version `create` wrote; for each after it, raise `version` and commit first):
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0

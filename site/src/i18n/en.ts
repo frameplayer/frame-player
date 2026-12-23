@@ -630,6 +630,7 @@ export const en = {
       noRelease: 'This repository has no release with the plugin yet, so there is nothing to install. Look again once its author has published one.',
       releases: 'Its releases on GitHub',
       several: 'The release of this repository the player would take has more than one plugin file, and the player takes only one. Its author has to fix the release.',
+      unusable: 'The plugin file in the release the player would take is one it cannot install: larger than 16 MB, or with a checksum it does not read. Its author has to fix the release.',
       missing: 'There is no such repository on GitHub, or it is private.',
     },
     wild: {
