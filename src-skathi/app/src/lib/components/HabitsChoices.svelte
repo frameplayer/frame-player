@@ -17,7 +17,7 @@
   import { timeReadout, toggleRemaining } from '$lib/seekbar.svelte';
 
   /// The chosen picture's motion, 2.4 s there and back with ease-in-out each way. Web Animations
-  /// cancelled with the card, not CSS: the step is removed while it moves (`$lib/loop`).
+  /// canceled with the card, not CSS: the step is removed while it moves (`$lib/loop`).
   const swing = (from: string, to: string) =>
     loop(
       [

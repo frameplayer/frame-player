@@ -1,5 +1,5 @@
 /**
- * Presets: the tables have to be right against our own action list (a misspelt action id is a key
+ * Presets: the tables have to be right against our own action list (a misspelled action id is a key
  * that silently does nothing), and the three rules have to hold — the viewer's own changes survive a
  * switch, our actions keep their keys only where a preset left them free, and the card suggested is
  * the habit most likely to be the viewer's.
@@ -15,16 +15,16 @@ import {
   BUILT_IN,
   PRESETS,
   PLAYER_NAMES,
-  behaviourFromV1,
-  withoutBehaviour,
-  behaviourOf,
+  behaviorFromV1,
+  withoutBehavior,
+  behaviorOf,
   cardOrder,
   ownSettings,
   presetKeys,
   presetsFor,
   resolveKeys,
   suggest,
-  switchBehaviour,
+  switchBehavior,
 } from './presets';
 import { DICTS } from './i18n.svelte';
 
@@ -73,11 +73,11 @@ describe('the tables', () => {
   });
 
   it('keep the long step as the player has it: a minute in mpv and VLC, MPC-HC’s 20 s', () => {
-    expect(behaviourOf('mpv').long).toBe(60);
-    expect(behaviourOf('vlc')).toMatchObject({ short: 10, long: 60, clickOne: 'none' });
-    expect(behaviourOf('mpc')).toMatchObject({ long: 20, clickOne: 'pause', amplify: false });
-    expect(behaviourOf('iina').long).toBe(BUILT_IN.long);
-    expect(behaviourOf('nonsense')).toEqual(BUILT_IN);
+    expect(behaviorOf('mpv').long).toBe(60);
+    expect(behaviorOf('vlc')).toMatchObject({ short: 10, long: 60, clickOne: 'none' });
+    expect(behaviorOf('mpc')).toMatchObject({ long: 20, clickOne: 'pause', amplify: false });
+    expect(behaviorOf('iina').long).toBe(BUILT_IN.long);
+    expect(behaviorOf('nonsense')).toEqual(BUILT_IN);
   });
 });
 
@@ -109,14 +109,14 @@ describe('resolveKeys', () => {
 
 describe('switching presets', () => {
   it('moves what still has the old preset’s value and keeps what the viewer changed', () => {
-    const current = { ...behaviourOf('frameplayer'), wheel: 'seek' as const };
-    const change = switchBehaviour(current, behaviourOf('frameplayer'), behaviourOf('vlc'));
+    const current = { ...behaviorOf('frameplayer'), wheel: 'seek' as const };
+    const change = switchBehavior(current, behaviorOf('frameplayer'), behaviorOf('vlc'));
     expect(change).toEqual({ clickOne: 'none', short: 10, long: 60 });
     expect(change).not.toHaveProperty('wheel');
   });
 
   it('names the settings that are the viewer’s own', () => {
-    expect(ownSettings({ ...behaviourOf('mpc'), short: 2 }, behaviourOf('mpc'))).toEqual(['short']);
+    expect(ownSettings({ ...behaviorOf('mpc'), short: 2 }, behaviorOf('mpc'))).toEqual(['short']);
   });
 });
 
@@ -186,15 +186,15 @@ describe('version 1’s values', () => {
       'frameplayer.amplify': 'off',
       'frameplayer.history': '{}',
     };
-    expect(behaviourFromV1(entries)).toEqual({ clickOne: 'none', wheel: 'seek', short: 3, amplify: false });
-    expect(behaviourFromV1({ 'frameplayer.window': 'not json' })).toEqual({});
+    expect(behaviorFromV1(entries)).toEqual({ clickOne: 'none', wheel: 'seek', short: 3, amplify: false });
+    expect(behaviorFromV1({ 'frameplayer.window': 'not json' })).toEqual({});
   });
 
   it('read an older record’s single click as the import does', () => {
     const win = (v: object) => ({ 'frameplayer.window': JSON.stringify(v) });
-    expect(behaviourFromV1(win({ videoClick: 'pause' }))).toEqual({ clickOne: 'pause', clickTwo: 'none' });
-    expect(behaviourFromV1(win({ videoClick: 'fullscreen' }))).toEqual({ clickOne: 'none', clickTwo: 'none' });
-    expect(behaviourFromV1(win({ videoClick: 'pause', clickOne: 'fullscreen' }))).toEqual({ clickOne: 'fullscreen' });
+    expect(behaviorFromV1(win({ videoClick: 'pause' }))).toEqual({ clickOne: 'pause', clickTwo: 'none' });
+    expect(behaviorFromV1(win({ videoClick: 'fullscreen' }))).toEqual({ clickOne: 'none', clickTwo: 'none' });
+    expect(behaviorFromV1(win({ videoClick: 'pause', clickOne: 'fullscreen' }))).toEqual({ clickOne: 'fullscreen' });
   });
 
   it('are left out of the import, which would put them back over the Habits step', () => {
@@ -204,7 +204,7 @@ describe('version 1’s values', () => {
       'frameplayer.amplify': 'on',
       'frameplayer.history': '{}',
     };
-    const out = withoutBehaviour(entries);
+    const out = withoutBehavior(entries);
     expect(JSON.parse(out['frameplayer.window'])).toEqual({ fitToVideo: true });
     expect(JSON.parse(out['frameplayer.seek'])).toEqual({ other: 1 });
     expect(out['frameplayer.amplify']).toBeUndefined();

@@ -62,16 +62,16 @@ function fromDrag(left: number, bottom: number, win: Win, bw: number, bh: number
   const free = travel(win, bw, bh)
   let l = clamp(left, MARGIN, win.w - MARGIN - bw)
   const middle = (win.w - bw) / 2
-  const centred = Math.abs(l - middle) <= SNAP || free.x <= 0
-  if (centred) l = middle
+  const centered = Math.abs(l - middle) <= SNAP || free.x <= 0
+  if (centered) l = middle
   let b = clamp(bottom, MARGIN, win.h - win.top - MARGIN - bh)
   const atGap = Math.abs(b - HOME_GAP) <= SNAP
   if (atGap) b = HOME_GAP
-  const x = centred ? 0.5 : (l - MARGIN) / free.x
+  const x = centered ? 0.5 : (l - MARGIN) / free.x
   const pos: Pos = b < DOCK
     ? { x, gap: Math.round(b), y: 1 }
     : { x, gap: null, y: free.y > 0 ? share((win.h - b - bh - win.top - MARGIN) / free.y) : 1 }
-  return { pos, placed: { left: l, bottom: b }, snaps: { x: centred && free.x > 0, y: atGap } }
+  return { pos, placed: { left: l, bottom: b }, snaps: { x: centered && free.x > 0, y: atGap } }
 }
 
 const easeOut = (p: number) => 1 - (1 - p) ** 3

@@ -210,7 +210,7 @@ export function seekChapter(index: number) {
  * Previous/next chapter.
  *
  * Clamped at both ends on purpose: mpv's own `add chapter ±1` walks off into
- * the neighbouring playlist entry, and "previous chapter" silently opening the
+ * the neighboring playlist entry, and "previous chapter" silently opening the
  * previous episode is not what the key says it does. At the first chapter,
  * "previous" restarts it — which is what every other player does too.
  *

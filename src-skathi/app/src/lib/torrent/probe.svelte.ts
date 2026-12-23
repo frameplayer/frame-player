@@ -75,7 +75,7 @@ export class ProbeError extends Error {
 
 /**
  * The tracks of the release `source` (a magnet). Throws a `ProbeError`: `add` with the reason the
- * torrent could not be added for (`resolve_timeout`, a route the session cannot honour), `read` with
+ * torrent could not be added for (`resolve_timeout`, a route the session cannot honor), `read` with
  * `no_video`, `timeout` (the swarm did not hand the head over) or the host's own word.
  */
 export function probeTorrentTracks(source: string): Promise<ProbeResult> {

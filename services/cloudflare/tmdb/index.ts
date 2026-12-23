@@ -4,7 +4,7 @@
  *
  * **The cache is the platform's, and it stands in front of this code.** With
  * `cache.enabled` (wrangler.jsonc) a stored answer is returned without running
- * the worker, from the data centre nearest the viewer or from the tier above
+ * the worker, from the data center nearest the viewer or from the tier above
  * it, and simultaneous requests for one address become one. So everything below
  * is the miss: it is what checks the token, spends the client's budget and
  * talks to TMDB. What is stored and for how long is the two headers of
@@ -36,7 +36,7 @@ const DAY = 24 * HOUR
 const CLIENT_JSON = 30 * MINUTE
 const CLIENT_IMAGE = 7 * DAY
 
-/** An image's name is one rendering that never changes; the bound is the licence's. */
+/** An image's name is one rendering that never changes; the bound is the license's. */
 export const TTL_IMAGE = 30 * DAY
 
 /** Seconds an answer is kept. **None may exceed six months** (the TMDB terms, §1.C). */

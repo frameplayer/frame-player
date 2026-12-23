@@ -101,7 +101,7 @@ export const ru = {
   // smaller fault than reproducing a required notice inaccurately.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
-  // The attribution the databases' licence asks for, beside TMDB's.
+  // The attribution the databases' license asks for, beside TMDB's.
   'skip.databases_notice':
     'Содержит отметки времени из IntroDB (introdb.app) и AniSkip (aniskip.com), доступные по лицензии ODbL 1.0.',
   'catalog.setting': 'Каталог фильмов и сериалов',
@@ -905,7 +905,7 @@ export const ru = {
   'upscale.neural_need': 'Нужно скачать нейросеть',
   'upscale.neural_why': 'AnimeJaNai не входит в плеер. Пока её нет, работает быстрая модель.',
   'upscale.neural_meanwhile': 'Пока работает быстрая модель.',
-  'upscale.neural_about': 'Сделал {author}. Лицензия {licence}, только для некоммерческого использования.',
+  'upscale.neural_about': 'Сделал {author}. Лицензия {license}, только для некоммерческого использования.',
   'upscale.neural_size_mb': '{mb} МБ',
   'upscale.neural_hint': 'AnimeJaNai не скачана, работает быстрая модель',
   'upscale.neural_hint_get': 'Скачать',
@@ -2146,7 +2146,7 @@ export const ru = {
   'plugin.category_own_server': 'Ваш сервер',
   'plugin.category_official_api': 'Официальный API',
   'plugin.category_public_domain': 'Общественное достояние',
-  'plugin.category_open_licence': 'Открытая лицензия',
+  'plugin.category_open_license': 'Открытая лицензия',
   'plugin.category_tool': 'Инструмент',
   'plugin.link_reading_title': 'Ищем плагин',
   'plugin.link_reading': 'В каталоге {app}…',

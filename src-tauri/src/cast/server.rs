@@ -451,7 +451,7 @@ pub(crate) fn attach_caption(
 }
 
 /// Delete every converted copy in `dir` except the one the current
-/// registration still serves. Loads are not serialised — a stale one keeps
+/// registration still serves. Loads are not serialized — a stale one keeps
 /// running after a newer one registered its own copy — so emptying the folder
 /// outright could take the newer load's caption from under it. Done under the
 /// registration's lock, so no `attach_caption` lands between the look and the

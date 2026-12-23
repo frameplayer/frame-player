@@ -30,7 +30,7 @@
     /// The pointer has moved this far, in CSS pixels, since the press.
     onmove: (dx: number, dy: number) => void;
     /// The drag is over; `moved` is false for a press that never moved, `released` for a drag the
-    /// system cancelled rather than the viewer let go of.
+    /// system canceled rather than the viewer let go of.
     onend: (moved: boolean, released: boolean) => void;
   } = $props();
 
@@ -101,7 +101,7 @@
   role="presentation"
 ></div>
 {#if guide}
-  <!-- The middle, while the line's centre is held on it. -->
+  <!-- The middle, while the line's center is held on it. -->
   <div
     class="guide"
     style:top="calc({box.y0 * 100}% - 12px)"

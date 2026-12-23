@@ -2,13 +2,13 @@ import { expect, it } from 'vitest';
 
 import { RAIL_GESTURE_GAP_MS, RailWheel } from './wheel';
 
-it('a swipe across that begins with a little more up than across is across, and keeps what it travelled', () => {
+it('a swipe across that begins with a little more up than across is across, and keeps what it traveled', () => {
   const w = new RailWheel<string>();
   expect(w.route('a', 0, 0, 0)).toEqual({ way: null, by: 0, rail: 'a' });
   // The driven swipe of FPUI_GLASS_SEQ's `hptr:swipe2`: up first, then across.
   expect(w.route('a', -4, 6, 8)).toEqual({ way: null, by: 0, rail: 'a' });
   expect(w.route('a', -12, 11, 16)).toEqual({ way: null, by: 0, rail: 'a' });
-  // A clear event: decided across, and the 44 travelled across handed over.
+  // A clear event: decided across, and the 44 traveled across handed over.
   expect(w.route('a', -28, 3, 24)).toEqual({ way: 'across', by: -44, rail: 'a' });
   // Up-and-down later on, the momentum's tail included, moves nothing.
   expect(w.route('a', 0, 2, 32)).toEqual({ way: 'across', by: 0, rail: 'a' });
@@ -20,7 +20,7 @@ it('a mouse wheel notch is down at once, a small one too', () => {
   expect(new RailWheel<string>().route('a', 0, -4, 0)).toEqual({ way: 'down', by: -4, rail: 'a' });
 });
 
-it('a gesture without a clear event is decided by what it travelled', () => {
+it('a gesture without a clear event is decided by what it traveled', () => {
   const w = new RailWheel<string>();
   expect(w.route('a', -10, 8, 0).way).toBe(null);
   expect(w.route('a', -10, 8, 8).way).toBe(null);

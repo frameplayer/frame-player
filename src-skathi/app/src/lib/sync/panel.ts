@@ -71,7 +71,7 @@ export function inviteLink(relay: string, room: string): string {
 /** How many `--who-N` there are in app.css. */
 export const WHO_COLORS = 6;
 
-/** The same colour for the same member on every look at the panel. */
+/** The same color for the same member on every look at the panel. */
 export function whoColor(id: string): number {
   let h = 0;
   for (const ch of id) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;

@@ -336,11 +336,11 @@ mod tests {
     /// What one connection of the test server does with the request.
     #[derive(Clone, Copy)]
     enum Serve {
-        /// Honour a range; send the whole rest.
+        /// Honor a range; send the whole rest.
         Whole,
-        /// Honour a range; send this many bytes of the rest, then close.
+        /// Honor a range; send this many bytes of the rest, then close.
         Cut(usize),
-        /// Honour a range; send this many bytes, then hold the connection without a byte.
+        /// Honor a range; send this many bytes, then hold the connection without a byte.
         Stall(usize),
         /// Ignore the range: 200 and the whole file.
         IgnoreRange,

@@ -23,7 +23,7 @@ const HEVC = 'b'.repeat(40);
 const AVC12 = 'c'.repeat(40);
 
 describe('isFeedLink', () => {
-  it('recognises the shapes feed URLs take', () => {
+  it('recognizes the shapes feed URLs take', () => {
     expect(isFeedLink('https://www.example.org/api/v1/anime/torrents/rss/release/10241')).toBe(true);
     expect(isFeedLink('https://nyaa.example/?page=rss&q=show')).toBe(true);
     expect(isFeedLink('https://site.example/feed.xml')).toBe(true);

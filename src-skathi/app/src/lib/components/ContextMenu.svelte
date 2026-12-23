@@ -231,7 +231,7 @@
     };
   }
 
-  /// A panel that grew while it is open (a note under the row chosen, the colour sliders unfolded)
+  /// A panel that grew while it is open (a note under the row chosen, the color sliders unfolded)
   /// slides up as far as it takes to stay in the window. It never slides back: the rows would move
   /// from under the pointer.
   $effect(() => {

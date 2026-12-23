@@ -5,7 +5,7 @@
  * recorded before, which looks to the viewer like the history clearing itself.
  *
  * So the tests here are mostly about *stability*, not cleverness: the local-path
- * identity that makes old records readable, and the two canonicalisations that
+ * identity that makes old records readable, and the two canonicalizations that
  * exist because the same video legitimately arrives twice under different URLs.
  */
 

@@ -21,7 +21,7 @@ export interface OpenDialogOptions {
   defaultPath?: string;
 }
 
-/** The open panel: one path, a list with `multiple`, `null` when cancelled. */
+/** The open panel: one path, a list with `multiple`, `null` when canceled. */
 export function open(options: OpenDialogOptions & { multiple: true }): Promise<string[] | null>;
 export function open(options?: OpenDialogOptions & { multiple?: false }): Promise<string | null>;
 export function open(options?: OpenDialogOptions): Promise<string | string[] | null>;
@@ -44,7 +44,7 @@ type SaveFilePicker = (options: {
 
 /**
  * The save panel and the writing, in one call: a text file where the viewer says. Answers the name
- * the file was given, `null` when the panel was cancelled. Skathi's `showSaveFilePicker`, which
+ * the file was given, `null` when the panel was canceled. Skathi's `showSaveFilePicker`, which
  * opens only inside a user's gesture, so this is called from the click itself, before any `await`.
  * The handle carries a name and no path, which is why the writing is here and not a call of its own.
  */

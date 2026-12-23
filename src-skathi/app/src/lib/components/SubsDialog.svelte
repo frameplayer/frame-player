@@ -350,7 +350,7 @@
   }
 
   /* min-width: 0 on the column AND on the label below it, or the flex row
-     grows to the longest release name instead of ellipsising it. */
+     grows to the longest release name instead of ellipsizing it. */
   .subs-main {
     flex: 1;
     min-width: 0;

@@ -46,7 +46,7 @@ describe('the floating bar in a window', () => {
     expect(place(pos, WIN, W, H)).toEqual(fromDrag(5000, 5000, WIN, W, H).placed);
   });
 
-  it('a window narrower than the bar and its margins centres it', () => {
+  it('a window narrower than the bar and its margins centers it', () => {
     expect(place({ x: 0, gap: 16, y: 1 }, { w: 540, h: 400, top: 40 }, 520, H).left).toBe(10);
   });
 });
@@ -54,9 +54,9 @@ describe('the floating bar in a window', () => {
 describe('a drag', () => {
   it('snaps to the middle line within 8px', () => {
     const near = fromDrag(386, 16, WIN, W, H);
-    expect(near.centred).toBe(true);
+    expect(near.centered).toBe(true);
     expect(near.placed.left).toBe(380);
-    expect(fromDrag(392, 16, WIN, W, H).centred).toBe(false);
+    expect(fromDrag(392, 16, WIN, W, H).centered).toBe(false);
   });
 
   it('snaps to the home gap, so a drag back home is home', () => {

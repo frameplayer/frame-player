@@ -5,7 +5,7 @@
  * The player reports its first launch once (`src-tauri/src/install_count.rs`);
  * the counter adds those to `INSTALLS_BASE`. The base stands for every
  * installation made before the player could report, and those installations
- * never report — they recognise themselves and stay quiet. It was set by hand
+ * never report — they recognize themselves and stay quiet. It was set by hand
  * from the download numbers the day counting began, which is the one thing
  * here that is an estimate rather than a count.
  */

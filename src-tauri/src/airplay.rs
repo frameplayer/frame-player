@@ -81,7 +81,7 @@ mod mac {
     /// ends. Measured: 1.5–3 s from a pick to `isExternalPlaybackActive`, and
     /// the list does **not** close on a pick — the viewer closes it later — so
     /// the route is normally external before this clock even starts. It was
-    /// 15 s, which left a cancelled choice holding a session for that long.
+    /// 15 s, which left a canceled choice holding a session for that long.
     /// Unmeasured: a receiver that asks for a code typed on the Mac.
     const NOT_STARTED_AFTER: Duration = Duration::from_secs(4);
 
@@ -295,7 +295,7 @@ mod mac {
             delegate: &ProtocolObject<dyn AVRoutePickerViewDelegate>,
             mtm: MainThreadMarker,
         ) -> Retained<AVRoutePickerView> {
-            // SAFETY: a fresh allocation goes to its own initialiser once; the
+            // SAFETY: a fresh allocation goes to its own initializer once; the
             // player and the delegate are live objects of the declared types,
             // and a weak delegate that dies early reads as nil, not as a
             // dangling pointer.
@@ -884,7 +884,7 @@ mod mac {
                 // The item's own seek is not enough here: on a route that is
                 // already external, a replaced item started from zero (measured
                 // on an audio switch at 312 s), where a fresh player's first
-                // item honours it. So the player seeks too.
+                // item honors it. So the player seeks too.
                 if position > 0.5 {
                     av::seek(&s.player, position);
                 }

@@ -46,7 +46,7 @@ Everything a player can see is compared (below). These are known and accepted:
 
 `tmdb/index.ts` is only what happens on a miss. Workers Cache stands in front of
 it, so a stored answer is returned without running any code, concurrent requests
-for one address become one, and a request that the nearest data centre cannot
+for one address become one, and a request that the nearest data center cannot
 answer asks an upper tier before it asks TMDB. How long an answer is stored is
 the Go service's table, bounded by TMDB's six months in a test. The miss limit is
 the same 8 a second per address, counted over ten seconds.

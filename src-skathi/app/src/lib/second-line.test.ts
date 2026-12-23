@@ -24,7 +24,7 @@ const BAR = { top: H - 90, bottom: H };
 const TWO = 88;
 
 describe('defaultPlace', () => {
-  it("is centred at mpv's own subtitle margin from the top", () => {
+  it("is centered at mpv's own subtitle margin from the top", () => {
     expect(defaultPlace(22)).toEqual({ x: 0.5, y: 22 / 720, edge: 'top' });
   });
 });
@@ -126,7 +126,7 @@ describe('dragPlace', () => {
     expect(place.y).toBeCloseTo(0.15);
   });
 
-  it('snaps the centre to the middle within the threshold, and only within it', () => {
+  it('snaps the center to the middle within the threshold, and only within it', () => {
     expect(dragPlace({ ...start, x: 0.3 }, box, 0.2 * W + SNAP_PX - 1, 0, W, H).place.x).toBe(0.5);
     expect(dragPlace({ ...start, x: 0.3 }, box, 0.2 * W - SNAP_PX + 1, 0, W, H).snapped).toBe(true);
     const off = dragPlace({ ...start, x: 0.3 }, box, 0.2 * W + SNAP_PX + 1, 0, W, H);
@@ -142,7 +142,7 @@ describe('dragPlace', () => {
     expect(right.x).toBeCloseTo(0.95);
   });
 
-  it('hangs from the bottom once its centre is in the lower half', () => {
+  it('hangs from the bottom once its center is in the lower half', () => {
     const { place } = dragPlace(start, box, 0, 0.6 * H, W, H);
     expect(place.edge).toBe('bottom');
     // The box's bottom, less the offset carried over from the top anchor.

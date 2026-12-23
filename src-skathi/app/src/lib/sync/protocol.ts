@@ -35,7 +35,7 @@ export const PROTOCOL_VERSION = 1;
  *   way nothing else here can, and the others can fetch it themselves. This is
  *   the case the feature is best at.
  * - `url` — yes, if the site lets them. yt-dlp resolves it on each machine.
- * - `file` — no. Nothing can be sent, so what travels is enough to *recognise* a
+ * - `file` — no. Nothing can be sent, so what travels is enough to *recognize* a
  *   copy: the release hash (size plus 64 KiB from each end, the OpenSubtitles
  *   scheme already implemented in `opensubtitles.rs`), the duration and the size.
  *   A viewer opens their own copy and the player says whether it is the same
@@ -594,7 +594,7 @@ export const FIELD_CHECKS = [
  * viewer is looking at is the worse half of the same problem.
  *
  * Kept in step with `NormalizeCode` in `server/internal/wire/code.go`; the
- * relay normalises again on arrival, so a disagreement here costs a refusal
+ * relay normalizes again on arrival, so a disagreement here costs a refusal
  * rather than a wrong room.
  */
 export const CODE_LENGTH = 6;

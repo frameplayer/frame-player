@@ -1,5 +1,5 @@
 /**
- * Whether the glass bar's rim takes the colour of the picture beside it (`rimTint` of
+ * Whether the glass bar's rim takes the color of the picture beside it (`rimTint` of
  * `shaders/liquid-plus.slang`), or stays white. Off unless the viewer turns it on in Settings →
  * Appearance, where the switch is shown only under the glass bar.
  *

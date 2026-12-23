@@ -101,7 +101,7 @@ describe('shouldReverse', () => {
 describe('landedRight', () => {
   const frame = 1 / 60;
 
-  it('accepts the frame asked for and its neighbours', () => {
+  it('accepts the frame asked for and its neighbors', () => {
     expect(landedRight(34.5, 34.5, frame)).toBe(true);
     expect(landedRight(34.5, 34.483, frame)).toBe(true);
   });

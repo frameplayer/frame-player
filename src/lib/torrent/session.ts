@@ -53,7 +53,7 @@ const resolves = latest();
 /**
  * Stop waiting for a resolve the viewer walked away from.
  *
- * The lookup itself is not cancelled — it runs inside `torrent_add` for up to
+ * The lookup itself is not canceled — it runs inside `torrent_add` for up to
  * `RESOLVE_TIMEOUT` — but nothing on screen may go on saying it is under way:
  * the link box keeps its field disabled and the loading plate prints "looking
  * for the torrent" for as long as this flag stands.
@@ -76,7 +76,7 @@ export function forgetResolve() {
 export function torrentFailureText(e: unknown): string {
   const reason = String(e);
   if (reason === 'resolve_timeout') return t('torrent.timeout');
-  // The route could not be honoured. Said as itself rather than as a failure
+  // The route could not be honored. Said as itself rather than as a failure
   // to open: falling back to the system route would send the traffic exactly
   // where the viewer asked it not to go, so the torrent is refused instead.
   if (reason === 'route_no_direct') return t('torrent.route_no_direct');

@@ -29,7 +29,7 @@ pub struct Renderer {
     pub connection_manager: Option<String>,
     pub rendering_control: Option<String>,
     /// The AVTransport service description, which is where a renderer states
-    /// which seek modes it will honour — `Seek` answering OK is not the same
+    /// which seek modes it will honor — `Seek` answering OK is not the same
     /// as `Seek` being supported.
     pub avtransport_scpd: Option<String>,
     /// Every `serviceType` the renderer's part of the description lists, in
@@ -415,7 +415,7 @@ mod tests {
     /// scope, which is what this did before the narrowing existed. Being wrong
     /// in the other direction would silently drop such a device from the picker.
     #[test]
-    fn an_unrecognised_device_keeps_the_old_whole_document_scope() {
+    fn an_unrecognized_device_keeps_the_old_whole_document_scope() {
         let xml = r#"<root><device>
             <deviceType>urn:vendor-com:device:Box:1</deviceType>
             <UDN>uuid:v</UDN>

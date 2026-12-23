@@ -93,7 +93,7 @@ function tidy(seconds: number): number {
 let listener: ((from: number, to: number) => void) | null = null;
 
 /// Told whenever the offset in force changes — another device, or the same one
-/// re-dialled. The one writer of `audio-delay` registers here.
+/// re-dialed. The one writer of `audio-delay` registers here.
 export function onDeviceOffset(fn: (from: number, to: number) => void) {
   listener = fn;
 }
@@ -154,7 +154,7 @@ export function nudgeDeviceOffset(delta: number) {
 }
 
 /// The standing half: the native watcher's reports. Must be called from a
-/// component's initialisation (it installs an effect).
+/// component's initialization (it installs an effect).
 export function initAudioOutput() {
   $effect(() => {
     const unlisten = onAudioOutput((device) => {

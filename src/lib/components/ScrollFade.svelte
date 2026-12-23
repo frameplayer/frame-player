@@ -195,7 +195,7 @@
 
   /* Opacity rather than color for the three-strength reason the torrent list's
      cross avoided it: that one is on screen the whole time, where taking a
-     1.4px stroke off full opacity makes WebKit re-rasterise it and the glyph
+     1.4px stroke off full opacity makes WebKit re-rasterize it and the glyph
      visibly twitches. This element appears and disappears, which is what
      opacity is for — the fade in is the only state change there is. */
 

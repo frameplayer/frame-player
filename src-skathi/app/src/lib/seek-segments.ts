@@ -118,7 +118,7 @@ export interface Box {
 export const ASIDE_GAP_PX = 4;
 
 /// Whether the hover preview covers a time readout, which then steps aside. The preview's box is
-/// centred on `mid` (the pointer's place, which the caller knows exactly) and `width` wide as it is
+/// centered on `mid` (the pointer's place, which the caller knows exactly) and `width` wide as it is
 /// drawn, a long chapter title capped and cut; `top` and `bottom` are its lines'. A box with no
 /// width (one not laid out yet) covers nothing.
 export function previewCovers(mid: number, width: number, top: number, bottom: number, readout: Box, gap = ASIDE_GAP_PX): boolean {

@@ -66,7 +66,7 @@ type Entry = z.infer<typeof ENTRY>
 export interface Plugin {
   id: string
   data: Entry
-  /** Its coloured icon, a PNG, for an entry that names one. */
+  /** Its colored icon, a PNG, for an entry that names one. */
   icon: Uint8Array<ArrayBuffer> | undefined
   /** Pictures of it at work, in the entry's order. */
   shots: Shot[]

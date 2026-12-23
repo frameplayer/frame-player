@@ -185,7 +185,7 @@ export default defineConfig({
     */
     processor: unified({ rehypePlugins: [rehypePluginDocs] }),
     /*
-      Code in both themes: the colours of each are carried as variables and prose.css picks the set the page is
+      Code in both themes: the colors of each are carried as variables and prose.css picks the set the page is
       in, so a reader who switches the theme does not keep a dark block on a white page.
     */
     shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
@@ -198,7 +198,7 @@ export default defineConfig({
   /*
     Scoped styles through :where() add no specificity, so a component overrides
     a shared primitive by source order rather than by an attribute selector
-    silently outranking its neighbours.
+    silently outranking its neighbors.
   */
   scopedStyleStrategy: 'where',
 })

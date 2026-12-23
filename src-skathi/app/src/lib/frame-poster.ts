@@ -3,7 +3,7 @@
  * (ROADMAP-v2 V2-12, step 3).
  *
  * A card's picture used to be decoded from the file at the watch position
- * (`poster_frame`): software decoding, colour rebuilt by `color.rs`, an HDR
+ * (`poster_frame`): software decoding, color rebuilt by `color.rs`, an HDR
  * frame tone-mapped by our own approximation, and nothing at all for a link or
  * for a torrent whose holes read back as zeros. The frame playback has on
  * screen is all of that done already, by playback's own renderer: one mpv

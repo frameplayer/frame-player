@@ -76,7 +76,7 @@ const TITLEBAR_STRIP = 48;
 /// the bars between two mousemoves, and a hidden bar takes no pointer events —
 /// so the pointer could never land on it, `oscHover` would never latch, and the
 /// controls would be unreachable. Longer than the gap between moves of a
-/// slowly travelling pointer, short of anything that reads as a wait.
+/// slowly traveling pointer, short of anything that reads as a wait.
 const STOP_MS = 200;
 const MAC_BUTTONS_WIDTH = 110;
 
@@ -124,7 +124,7 @@ class Chrome {
   /// playlist transition blanks the filename for a moment and the picker screen
   /// must not flash — so it is deliberately not `!player.hasFile`. The veil's
   /// and the shutter's color are what depend on it, and they have to agree: a
-  /// shutter painted the start screen's #101016 over a black video was a grey
+  /// shutter painted the start screen's #101016 over a black video was a gray
   /// flash on every fullscreen change while nothing wrote this field.
   startScreen = $state(true);
 
@@ -192,7 +192,7 @@ class Chrome {
   /// should be standing still on the screen is drawn in two places in turn,
   /// which reads as the interface doubled. There is no telling WebKit to pin
   /// it elsewhere. So the bars are away for as long as it lasts, whichever
-  /// grip it is — one behaviour rather than one per edge — fast, on
+  /// grip it is — one behavior rather than one per edge — fast, on
   /// `--chrome-fade`, and whatever the "hide the controls" setting says: that
   /// setting is about a pointer at rest, and this is the opposite of one. Like
   /// `tuning` it hides the bars **and nothing else**: the cursor is what is

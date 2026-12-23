@@ -7,7 +7,7 @@ import { startCover } from '$host/window';
 ///
 /// Until a file is open the page is opaque in the app's dark base (`.player.no-video`), so that neither the
 /// desktop nor an empty video layer shows. The page learns of a file given on the command line after its first
-/// frame, so that frame was the dark base and the next the video layer's black: a step of colour in a window that
+/// frame, so that frame was the dark base and the next the video layer's black: a step of color in a window that
 /// has just appeared (measured: two desktop frames of the base, KNOWN-ISSUES 51). The host knows before the page
 /// runs (`startedWithFile`), so the root carries `data-start-file` from before the first frame and the base is
 /// black under it (Overrides.svelte), until the picture is the window's or three seconds have passed (a file

@@ -1,7 +1,7 @@
 /**
  * What "continue watching" is made of, as arithmetic: which entries are one
  * series, what stands where on the home screen, what a search finds, and what a
- * moved file says about its neighbours. No storage, no host; `history.svelte.ts`
+ * moved file says about its neighbors. No storage, no host; `history.svelte.ts`
  * does the reading and the writing.
  */
 
@@ -344,12 +344,12 @@ export function episodeRows(group: RecentGroup, folder: readonly string[]): Epis
 // ---- A file that was moved ------------------------------------------------
 
 /**
- * Where the neighbours of a moved file would be now: the ones that lay in its
+ * Where the neighbors of a moved file would be now: the ones that lay in its
  * folder, under their own names, in the folder it was found in. A season is
  * moved whole more often than one episode of it is. Whether they are there is
  * the caller's to ask.
  */
-export function neighbours(ids: readonly string[], from: string, to: string): [string, string][] {
+export function neighbors(ids: readonly string[], from: string, to: string): [string, string][] {
   const dir = folderOf(from);
   const next = folderOf(to);
   if (!dir || !next || normalizePath(dir) === normalizePath(next)) return [];

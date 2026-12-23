@@ -1,7 +1,7 @@
 //! StepEngine: an FFmpeg sidecar for instant frame-by-frame navigation.
 //!
 //! Keeps a ring of decoded RGBA frames around the current position. Steps
-//! inside the ring are free; crossing a GOP boundary decodes the neighbouring
+//! inside the ring are free; crossing a GOP boundary decodes the neighboring
 //! GOP. Meanwhile mpv sits paused behind a canvas overlay, and the frontend
 //! walks it to the displayed frame with a background pre-seek.
 

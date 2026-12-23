@@ -7,7 +7,7 @@
 # dmgbuild writes the .DS_Store itself, so the layout survives.
 #
 # Geometry is shared with src-tauri/dmg/background.svg: window_rect's size is
-# that image's size, and icon_locations are the centres it was drawn around.
+# that image's size, and icon_locations are the centers it was drawn around.
 # Change one, change the other.
 
 import os.path

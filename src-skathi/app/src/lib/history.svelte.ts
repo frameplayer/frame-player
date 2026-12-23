@@ -43,7 +43,7 @@ import { type Attempt, latest } from './latest';
 import { isAudioPath, isNetworkSource, isSong, player, skipKind, type TrackWish } from './player.svelte';
 import { FORGOTTEN_KEY, noteCleared, noteForgotten, parseForgotten, unnoteForgotten } from './import-v1/forgotten';
 import { forgetInPending } from './import-v1/pending';
-import { neighbours, type RecentItem } from './recents';
+import { neighbors, type RecentItem } from './recents';
 import { creditsOf } from './skip-detect.svelte';
 import type { SeriesSkip } from './skip-rules';
 import { closingCreditsStart } from './closing-credits';
@@ -504,7 +504,7 @@ export function rememberTrack(path: string, kind: 'audio' | 'sub' | 'sub2', wish
 }
 
 /**
- * Record a delay the viewer dialled in. Per source only — never per folder:
+ * Record a delay the viewer dialed in. Per source only — never per folder:
  * a mux error belongs to one file, and applying one episode's correction to
  * the next would be inventing a fault the next one may not have.
  */
@@ -1579,7 +1579,7 @@ async function readRecent(): Promise<void> {
     .filter((r) => !isPluginRef(r.id) || pluginIsOn(parsePluginRef(r.id)?.plugin ?? ''))
     .sort((a, b) => b.ts - a.ts);
   // **Verified before it is published**, as far as the screen can show: a card
-  // that turns grey a moment after it appeared is a screen that moves. Only
+  // that turns gray a moment after it appeared is a screen that moves. Only
   // local files can be asked about, and only they need it: a URL does not rot
   // the way a renamed file does.
   // "Continue watching" is looked for first: it is what the screen opens on.
@@ -1874,7 +1874,7 @@ async function posterOf(
  * keyed by `sourceId` — which equals the path for a local file and for nothing
  * else. So a local card went and the other two kinds came back at the next
  * `loadRecent`: a torrent episode always (its path is a loopback URL, its key is
- * `torrent:<hash>/<index>`) and a link whenever `sourceId` had canonicalised it,
+ * `torrent:<hash>/<index>`) and a link whenever `sourceId` had canonicalized it,
  * which a share URL with `?si=` always has. It looked like a delete that worked
  * because the card also leaves `history.recent` below, so nothing re-read
  * localStorage until the next visit to the start screen — or, as it was
@@ -1977,14 +1977,14 @@ export function undoForget() {
 
 /**
  * "Locate": the file is here now. Everything filed under the old path is filed
- * under the new one, and so are its neighbours' records when the folder moved
+ * under the new one, and so are its neighbors' records when the folder moved
  * whole. False when the new place is one nothing may be recorded about; then
  * nothing is changed.
  */
 export async function relocateRecent(item: RecentItem, to: string): Promise<boolean> {
   if (!isLocalFile(to) || isPrivatePath(to)) return false;
   const moves: [string, string][] = [[item.id, to]];
-  const others = neighbours(
+  const others = neighbors(
     history.recent.filter((r) => r.missing).map((r) => r.id),
     item.id,
     to,

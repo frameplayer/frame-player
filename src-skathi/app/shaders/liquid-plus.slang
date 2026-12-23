@@ -19,12 +19,12 @@ import sk.tone;
 //     of its own on top of that level: 0 no, 1 as it was until 2026-11-28, decided by single
 //     taps (holes in subtitles), 2 decided by the blurred picture (default);
 //   * edgeAware: the field as a bilateral average, so a bright area does not darken its darker
-//     neighbour and its own darkening does not fade before a dark one (the darkening sat up to 47 px
-//     off a colour edge, measured);
+//     neighbor and its own darkening does not fade before a dark one (the darkening sat up to 47 px
+//     off a color edge, measured);
 //   * limit (2026-12-14, "only what is bright"; on by default in the page): in place of all the
 //     darkening above, each place is taken down only as far as its own brightness asks;
 //   * content*: the video's picture on screen; glass over the letterbox/pillarbox bars does not bend
-//     in the picture's rows (a coloured line along the rim over the black bars). The page sets it
+//     in the picture's rows (a colored line along the rim over the black bars). The page sets it
 //     from mpv's margins (sk-port/glass-content.ts).
 // The first twelve parameters are the original liquid-plus's, in the same order and meaning.
 [SkEffect("liquid-plus")]
@@ -81,7 +81,7 @@ struct LiquidPlus : IEffect
 
     // An edge-aware brightness field (0: as liquid-plus). The picture's own luminance under the
     // pixel weights each tap of the field, so a bright column does not darken its darker
-    // neighbour (the darkening spilled ~80 device px onto the green bar and faded ~45 px before the
+    // neighbor (the darkening spilled ~80 device px onto the green bar and faded ~45 px before the
     // blue one, measured), and texture still averages out within a region.
     [SkDefault("0")] [SkRange(0.0, 1.0)]
     float edgeAware;
@@ -107,12 +107,12 @@ struct LiquidPlus : IEffect
     // control on a dark picture then leaves the control readable (5.6:1 against 2.6:1, computed).
     //   0: off. The bar's level alone.
     //   1: as it was until 2026-11-28. "Nothing as bright" is 16 single taps, which hit or miss the
-    //      other strokes of a line of text by chance, so the answer flips between neighbouring pixels
+    //      other strokes of a line of text by chance, so the answer flips between neighboring pixels
     //      of one glyph: white subtitles under the bar get dark holes (12-15 % of a glyph's pixels,
     //      computed), bright patches of a picture dark flecks.
     //   2: "nothing as bright" asked of the blurred picture instead: the feature brighter than the
     //      blur r0 away in all eight directions, those directions alike, and the blur under it well
-    //      below it. The blur changes slowly, so neighbouring pixels of a glyph get one answer: a line
+    //      below it. The blur changes slowly, so neighboring pixels of a glyph get one answer: a line
     //      of text is left alone (it runs on to both sides), a lone word or blob is dimmed evenly.
     [SkDefault("2")] [SkRange(0.0, 2.0)]
     float isolate;
@@ -129,9 +129,9 @@ struct LiquidPlus : IEffect
     [SkLength] [SkDefault("26")] [SkRange(0.0, 64.0)]
     float lensPull;
 
-    // How much of the colour just outside the glass the rim takes (0: none, its light white): the light
-    // the hue, at full strength, and the glass inside it the colour itself, fading over `bevel`, where
-    // that is a colour and not a grey. Nothing from a dark surrounding.
+    // How much of the color just outside the glass the rim takes (0: none, its light white): the light
+    // the hue, at full strength, and the glass inside it the color itself, fading over `bevel`, where
+    // that is a color and not a gray. Nothing from a dark surrounding.
     [SkDefault("0")] [SkRange(0.0, 1.0)]
     float rimTint;
 
@@ -174,14 +174,14 @@ struct LiquidPlus : IEffect
     // Brightness of a premultiplied backdrop sample: the encoded channels weighted, as the old darkening was
     // tuned on. That reads a vivid green or cyan as darker than it is (pure green 0.47 of luminance for 0.72),
     // which `limit` would let through too bright, so there the channels are weighted in (nearly) linear light:
-    // squares for the transfer curve, exact on greys and within 5 % on pure green, cyan and yellow, without its powers.
+    // squares for the transfer curve, exact on grays and within 5 % on pure green, cyan and yellow, without its powers.
     float lum(float4 c)
     {
         float3 s = c.rgb / max(c.a, 1e-4);
         return limit > 0.0 ? sqrt(luminance709(s * s)) : luminance709(s);
     }
 
-    // OKLab from sRGB-encoded colour, with the direct linear-sRGB -> LMS matrix (Ottosson's). Skathi's
+    // OKLab from sRGB-encoded color, with the direct linear-sRGB -> LMS matrix (Ottosson's). Skathi's
     // `convert<Srgb, Oklab>` goes through XYZ with its own matrices and powers, which moved up to 2 of 255
     // levels on ~0.15 % of the bar's pixels (measured), so the bar keeps its own pair.
     float3 toOklab(float3 srgb)
@@ -225,10 +225,10 @@ struct LiquidPlus : IEffect
         return pow(min(1.0, eased / max(t, 1e-3)), 1.0 / 3.0);
     }
 
-    // Colour with light taken away, `keep` of its OKLab lightness left: chroma falls nearly as fast, as it
-    // does in a shadow. Yellows turn a little toward gold (a dark yellow reads as olive). A colour outside
-    // sRGB is brought in toward its own grey; clipping the channels one by one changed its hue.
-    float3 shadeColour(float3 srgb, float keep)
+    // Color with light taken away, `keep` of its OKLab lightness left: chroma falls nearly as fast, as it
+    // does in a shadow. Yellows turn a little toward gold (a dark yellow reads as olive). A color outside
+    // sRGB is brought in toward its own gray; clipping the channels one by one changed its hue.
+    float3 shadeColor(float3 srgb, float keep)
     {
         float3 lab = toOklab(srgb);
         float ch = length(lab.yz);
@@ -255,7 +255,7 @@ struct LiquidPlus : IEffect
         return q;
     }
 
-    // The way out of the glass at `p` (from its centre), by a rounded box whose corners are at least `r`
+    // The way out of the glass at `p` (from its center), by a rounded box whose corners are at least `r`
     // round. On the panel's own corners, tighter than the bezel is wide, the direction would turn at once
     // along the corner's diagonal; the drawn outline keeps its own radius.
     float2 wayOut(float2 p, float2 halfSize, float r)
@@ -287,7 +287,7 @@ struct LiquidPlus : IEffect
         float r = max(blur, edgeBlur * edge);
         float2 at = stayOut(input.px, input.px + shift, r + 1.0);
 
-        // The centre tap as it is, before the ring: what the dispersion's split is taken against, and
+        // The center tap as it is, before the ring: what the dispersion's split is taken against, and
         // the luminance the edge-aware field is weighted by.
         float4 c0 = bd(input, at);
 
@@ -337,12 +337,12 @@ struct LiquidPlus : IEffect
         float peak = 0.0;
         if (edgeAware > 0.0)
         {
-            // Taps of the picture weighted by how close their luminance is to the centre's: a bilateral
-            // average. Centred on `at`, the picture this pixel shows, not on the pixel: in the rim the two
-            // are up to `depth` apart, and a field read under the pixel stencilled what lies under the rim
+            // Taps of the picture weighted by how close their luminance is to the center's: a bilateral
+            // average. Centered on `at`, the picture this pixel shows, not on the pixel: in the rim the two
+            // are up to `depth` apart, and a field read under the pixel stenciled what lies under the rim
             // (the glyphs of a subtitle line, darker or lighter than their surroundings) onto the
             // refracted picture drawn there.
-            // For `limit` the centre is the blurred picture drawn here: weighted by one sharp pixel, a thin
+            // For `limit` the center is the blurred picture drawn here: weighted by one sharp pixel, a thin
             // dark line kept a bright ghost of itself in the field.
             float lc = lum(limit > 0.0 ? c : c0);
             float sum = lc;
@@ -363,7 +363,7 @@ struct LiquidPlus : IEffect
                 float rr = far ? r0 : r0 * 0.5;
                 float v = lum(bd(input, at + float2(cos(t), sin(t)) * rr));
                 float d = (v - lc) / 0.12;
-                // A skipped tap's weight goes to the one read in its place, so the centre keeps its share of
+                // A skipped tap's weight goes to the one read in its place, so the center keeps its share of
                 // the field in every tier (times 1 in full: the same arithmetic as before the tiers).
                 float wt = exp(-d * d) * float(fieldStep);
                 sum += v * wt;
@@ -376,7 +376,7 @@ struct LiquidPlus : IEffect
                 // The second use of these taps, off by default: a bright feature with no tap as bright at
                 // r0/2 and r0 counts as isolated and takes its own, stronger darkening (down to half its
                 // lightness). Single taps hit or miss thin bright shapes by chance, so the weight flips
-                // between neighbouring pixels of one feature: white subtitles under the bar came out with
+                // between neighboring pixels of one feature: white subtitles under the bar came out with
                 // holes (15 % of a glyph's pixels on a dark picture), bright patches of a picture with
                 // dark flecks. Counting the taps in place of "any" made the holes whole and the flecks
                 // into blotches (tried and rejected).
@@ -394,7 +394,7 @@ struct LiquidPlus : IEffect
                 }
                 else
                 {
-                    // 2: the same question put to the blurred picture alone, so that neighbouring pixels
+                    // 2: the same question put to the blurred picture alone, so that neighboring pixels
                     // of one feature get one answer. Brighter than the blur r0 away in every direction;
                     // those eight directions alike (`uneven`: a line of text runs on to both sides, a
                     // busy picture differs all round); and smaller than the blur (`filled`: inside a
@@ -433,14 +433,14 @@ struct LiquidPlus : IEffect
         float bright = curve(around);
 
         float a = max(c.a, 1e-4);
-        // Clamped: 8-bit premultiplied colour over a small alpha can exceed 1 once divided.
+        // Clamped: 8-bit premultiplied color over a small alpha can exceed 1 once divided.
         float3 rgb = saturate(c.rgb / a);
         if (dispersion > 0.0)
         {
             float4 cr = bd(input, stayOut(input.px, input.px + shift * (1.0 + dispersion), 1.0));
             float4 cb = bd(input, stayOut(input.px, input.px + shift * (1.0 - dispersion), 1.0));
             // The split, not the sample: red and blue keep the ring's blur and move by what the offset
-            // tap differs from the centre tap. Replacing them with single unblurred taps left green
+            // tap differs from the center tap. Replacing them with single unblurred taps left green
             // alone blurred, so every fine bright detail (a subtitle's strokes) turned magenta with a
             // green halo, also where the glass does not bend at all. Limited, so a white edge on a
             // dark picture gets a tint of a fringe and not a full-strength one. Less on the bezel: where
@@ -453,10 +453,10 @@ struct LiquidPlus : IEffect
         }
 
         float l = luminance709(rgb);
-        // The boost fades in with the colour's own colourfulness: none for a near-neutral (a warm white
+        // The boost fades in with the color's own colorfulness: none for a near-neutral (a warm white
         // stays the white it was).
-        float colourful = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
-        rgb = l + (rgb - l) * lerp(1.0, saturation, smoothstep(0.04, 0.20, colourful));
+        float colorful = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
+        rgb = l + (rgb - l) * lerp(1.0, saturation, smoothstep(0.04, 0.20, colorful));
 
         float darken = localDark * bright;
         if (isolated > 0.0 && peak > around)
@@ -473,7 +473,7 @@ struct LiquidPlus : IEffect
         {
             // Half of the way to the blurred picture where that is brighter, so a small dark thing on a
             // bright field does not stand out of the darkened field as it did not in the picture.
-            rgb = shadeColour(saturate(rgb), keepUnder(lerp(around, max(around, s0), 0.5)));
+            rgb = shadeColor(saturate(rgb), keepUnder(lerp(around, max(around, s0), 0.5)));
         }
         else if (mode < 0.5)
         {
@@ -505,7 +505,7 @@ struct LiquidPlus : IEffect
                 float w = exp(-gw * gw);
                 // Near the neutral axis chroma falls with lightness (what a multiply in linear light does, so
                 // an off-white keeps its saturation and does not turn salmon) and the hue is left alone; a
-                // vivid colour keeps its chroma and its gold turn as before.
+                // vivid color keeps its chroma and its gold turn as before.
                 float vivid = smoothstep(0.02, 0.10, ch);
                 hue -= 0.5 * darken * w * vivid;
                 lab.yz = float2(cos(hue), sin(hue)) * ch * lerp(keepL, 1.0 + 0.1 * darken, vivid);

@@ -389,7 +389,7 @@
     opacity: 1;
   }
 
-  /* Colour on hover, not a fill: a pill appearing over the faded rows would be
+  /* Color on hover, not a fill: a pill appearing over the faded rows would be
      paint over the see-through panel, the dark band this file exists to
      avoid. */
   .menu-edge.on:hover {

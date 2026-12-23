@@ -394,7 +394,7 @@ impl<B: Backend> AirPlay<B> {
         // The item's own seek is not enough here: on a route that is
         // already external, a replaced item started from zero (measured
         // on an audio switch at 312 s), where a fresh player's first
-        // item honours it. So the player seeks too.
+        // item honors it. So the player seeks too.
         if position > 0.5 {
             self.backend.seek(position);
         }

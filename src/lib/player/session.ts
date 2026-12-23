@@ -236,7 +236,7 @@ export async function initPlayer(config: PlayerHooks): Promise<Array<() => void>
    * mpv refuses an option it does not know, and refuses *initialization* when
    * it does — so one bad line takes the whole player down. Calling that a typo
    * misses what actually happens: options are **removed between mpv versions**
-   * (0.41 dropped `--alpha` in favour of `--background`), so a config that
+   * (0.41 dropped `--alpha` in favor of `--background`), so a config that
    * worked for a year stops working on an upgrade the viewer never asked for,
    * and it takes the player with it.
    *

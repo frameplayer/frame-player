@@ -209,7 +209,7 @@ export function docMarkdown(page: DocPage, body: string, site: URL): string {
 }
 
 /** `previous` and `next` in the sidebar's order. */
-export function neighbours(slug: string): { previous?: DocPage; next?: DocPage } {
+export function neighbors(slug: string): { previous?: DocPage; next?: DocPage } {
   const i = DOCS.findIndex((d) => d.slug === slug)
   return { previous: DOCS[i - 1], next: DOCS[i + 1] }
 }

@@ -18,7 +18,7 @@
  * redeploy, and a word this build has never heard of shows no dot rather than a
  * wrong one.
  *
- * A leaf with no plumbing, because every mistake here is a plausible colour:
+ * A leaf with no plumbing, because every mistake here is a plausible color:
  * a dot that is yellow for two minutes after every remote seek looks exactly
  * like a dot that works.
  */

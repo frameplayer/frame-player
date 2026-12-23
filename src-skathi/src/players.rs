@@ -246,7 +246,7 @@ mod win {
     }
 
     /// The executable's icon as a PNG `px` pixels square: Explorer's own extraction, then the
-    /// icon's colour bitmap read back (its mask where an old icon has no alpha).
+    /// icon's color bitmap read back (its mask where an old icon has no alpha).
     pub fn icon_png(exe: &str, px: i32) -> Option<Vec<u8>> {
         use windows::core::HSTRING;
         use windows::Win32::Graphics::Gdi::{
@@ -294,8 +294,8 @@ mod win {
                 };
                 (lines == h).then_some((w, h, buf))
             };
-            let colour = if info.hbmColor.is_invalid() { None } else { read(HGDIOBJ(info.hbmColor.0)) };
-            let result = colour.and_then(|(w, h, mut px)| {
+            let color = if info.hbmColor.is_invalid() { None } else { read(HGDIOBJ(info.hbmColor.0)) };
+            let result = color.and_then(|(w, h, mut px)| {
                 let has_alpha = px.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
                 if !has_alpha {
                     let (_, _, mask) = read(HGDIOBJ(info.hbmMask.0))?;

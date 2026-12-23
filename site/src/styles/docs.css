@@ -10,7 +10,7 @@
   --nav-h: 80px;
 }
 
-/* No light scheme here, whatever the visitor picked elsewhere: the code takes Shiki's dark colours always. */
+/* No light scheme here, whatever the visitor picked elsewhere: the code takes Shiki's dark colors always. */
 .v2-night.v2-page.docs-page :is(.astro-code, .astro-code span) { color: var(--shiki-dark); }
 
 .docs { padding-top: var(--nav-h); }
@@ -144,7 +144,7 @@
 .docs-askbtn kbd { white-space: nowrap; }
 .docs-askbox p { margin-top: 7px; font-size: 12px; line-height: 1.4; color: var(--fg3); }
 
-/* Tolkly's box in the page's own colours; it reads nothing else of the page. */
+/* Tolkly's box in the page's own colors; it reads nothing else of the page. */
 .docs-page tolkly-search {
   --tolkly-bg: var(--s0);
   --tolkly-surface: var(--s2);
@@ -207,7 +207,7 @@
 .docs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 22px; }
 .docs-actions .btn svg { width: 15px; height: 15px; flex: none; }
 .docs-ask svg { fill: currentColor; }
-/* Claude's mark in its own colour, which sits in the sun's range; OpenAI's mark has none but black or white. */
+/* Claude's mark in its own color, which sits in the sun's range; OpenAI's mark has none but black or white. */
 .docs-ask .docs-ask-claude { fill: #d97757; }
 /* A phone keeps the row on one line: the assistants by their marks alone (the name stays in aria-label). */
 @media (max-width: 520px) {
@@ -241,7 +241,7 @@
 .docs-pop a { display: block; padding: 8px 10px; border-radius: 8px; font-size: 14px; color: var(--fg2); }
 .docs-pop a:hover { background: var(--tint); color: var(--fg); }
 
-/* The text: the guides' typography, in the docs' column rather than the guides' centred grid. */
+/* The text: the guides' typography, in the docs' column rather than the guides' centered grid. */
 .docs .docs-prose { display: block; padding: 40px 0 0; font-size: 16px; line-height: 1.7; }
 .docs .docs-prose > :first-child { margin-top: 0; }
 .docs .docs-prose h2 { margin-top: 52px; font-size: 26px; }

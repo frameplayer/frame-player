@@ -95,7 +95,7 @@ export const zh = {
   'catalog.no_key_hint': '无法连接元数据服务，因此没有海报和简介，将直接搜索资源。',
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
-  // The attribution the databases' licence asks for, beside TMDB's.
+  // The attribution the databases' license asks for, beside TMDB's.
   'skip.databases_notice':
     '包含来自 IntroDB (introdb.app) 和 AniSkip (aniskip.com) 的跳过时间，依据 ODbL 1.0 许可提供。',
   'catalog.setting': '电影和剧集片库',
@@ -818,7 +818,7 @@ export const zh = {
   'upscale.neural_need': '需要下载神经网络',
   'upscale.neural_why': 'AnimeJaNai 不包含在播放器中。下载之前使用快速模型。',
   'upscale.neural_meanwhile': '目前使用快速模型。',
-  'upscale.neural_about': '作者：{author}。许可证：{licence}，仅限非商业用途。',
+  'upscale.neural_about': '作者：{author}。许可证：{license}，仅限非商业用途。',
   'upscale.neural_size_mb': '{mb} MB',
   'upscale.neural_hint': '尚未下载 AnimeJaNai，正在使用快速模型',
   'upscale.neural_hint_get': '下载',
@@ -1999,7 +1999,7 @@ export const zh = {
   'plugin.category_own_server': '你自己的服务器',
   'plugin.category_official_api': '官方 API',
   'plugin.category_public_domain': '公有领域',
-  'plugin.category_open_licence': '开放授权',
+  'plugin.category_open_license': '开放授权',
   'plugin.category_tool': '工具',
   'plugin.link_reading_title': '正在查找插件',
   'plugin.link_reading': '在 {app} 插件库中…',

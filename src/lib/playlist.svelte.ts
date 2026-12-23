@@ -1,6 +1,6 @@
 /**
  * The play queue: mpv's playlist, the folder that fills it, and the posters the
- * end-of-file screen shows for the neighbouring entries.
+ * end-of-file screen shows for the neighboring entries.
  *
  * Two things here are not obvious and both are load-bearing.
  *
@@ -55,7 +55,7 @@ const QUEUE_LIMIT = 300;
 const POSTER_AT = 60;
 
 /// Posters are blobs; keeping every one ever decoded would leak a URL per file
-/// visited. Only the neighbours of the current entry are ever shown.
+/// visited. Only the neighbors of the current entry are ever shown.
 const POSTER_CACHE = 6;
 
 const PREFS_KEY = 'frameplayer.playlist';
@@ -117,7 +117,7 @@ export async function loadPlaylist() {
     const title = await getStr(`${base}/title`);
     const known = title || containerTitles.get(path) || null;
     // `displayName`, not a bare basename: a path is written for sorting, not
-    // for reading. Not `fileStem` either, which sanitises for use as a FILE
+    // for reading. Not `fileStem` either, which sanitizes for use as a FILE
     // name and would turn "Show: Part 1" into "Show_ Part 1" on screen.
     return {
       index,
@@ -194,7 +194,7 @@ async function getStr(prop: string): Promise<string | null> {
   return value?.trim() || null;
 }
 
-// ---- Neighbours -----------------------------------------------------------
+// ---- Neighbors -----------------------------------------------------------
 
 /**
  * The entry `offset` steps away, wrapping when the queue repeats.
@@ -212,7 +212,7 @@ async function getStr(prop: string): Promise<string | null> {
  */
 export const ADVANCE_MS = 5000;
 
-export function neighbour(offset: number): PlaylistEntry | null {
+export function neighbor(offset: number): PlaylistEntry | null {
   const count = playlist.entries.length;
   if (count === 0) return null;
   const target = player.playlistPos + offset;
@@ -293,7 +293,7 @@ export function dropPosters() {
  *
  * The list is truncated *around* `at` rather than from the end: in a folder of
  * thousands — or a torrent holding an entire series — the episodes that matter
- * are its neighbours.
+ * are its neighbors.
  */
 async function queueAround(entries: string[], at: number, what: string) {
   if (at < 0 || entries.length < 2) return;

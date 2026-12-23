@@ -28,7 +28,7 @@ export type UpdateSource = 'github' | 'bucket'
 export const GITHUB_RELEASE_FILES = 'https://github.com/frameplayer/frame-player/releases/download/'
 
 /**
- * Where they were attached before the repository moved to its organisation.
+ * Where they were attached before the repository moved to its organization.
  * Every manifest published before the move names this prefix, and GitHub
  * redirects it, so a URL under it is still one of ours.
  */

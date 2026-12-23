@@ -251,7 +251,7 @@ export function shotStamp(seconds: number): string {
  * A width, in em, that no time of `text`'s shape goes over: every digit counted as the face's widest
  * (Onest's 0.665em; the colon 0.253em, the minus as a digit). For a readout beside something that must
  * not move while the figures change: digits are proportional everywhere in version 2, by decision, and
- * a box is what keeps its neighbours still.
+ * a box is what keeps its neighbors still.
  */
 export function timeEm(text: string): number {
   let em = 0;

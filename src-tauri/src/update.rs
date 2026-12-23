@@ -316,7 +316,7 @@ pub struct Entry {
 
 /// One manifest path as a path we are willing to write to. Everything about an
 /// absolute path, a drive, a `..` or a backslash is refused rather than
-/// normalised: the payload is signed, so anything surprising in it means
+/// normalized: the payload is signed, so anything surprising in it means
 /// something is wrong upstream, not that we should be clever.
 pub fn safe_rel(rel: &str) -> Result<std::path::PathBuf, String> {
     if rel.is_empty() || rel.contains('\\') || rel.contains(':') || rel.starts_with('/') {
@@ -1253,7 +1253,7 @@ mod tests {
     }
 
     #[test]
-    fn leftovers_are_recognised_by_their_suffix_only() {
+    fn leftovers_are_recognized_by_their_suffix_only() {
         assert!(is_leftover("frameplayer.exe.fp-old"));
         assert!(is_leftover("frameplayer.exe.fp-old-2"));
         assert!(is_leftover("frameplayer.exe.FP-OLD-17"));
@@ -1277,7 +1277,7 @@ mod tests {
             old_name(target, taken),
             std::path::PathBuf::from("D:\\app\\frameplayer.exe.fp-old-3")
         );
-        // And every name it produces is one the sweep will recognise.
+        // And every name it produces is one the sweep will recognize.
         for name in [
             old_name(target, |_| false),
             old_name(target, taken),

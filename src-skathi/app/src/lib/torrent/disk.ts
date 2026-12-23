@@ -161,7 +161,7 @@ const DELETE_DEADLINE_MS = 60_000;
 /// the word "timeout" at somebody.
 export const DELETE_STUCK = 'delete_stuck';
 
-/// Stop waiting after `ms`. The work is **not** cancelled — nothing here can
+/// Stop waiting after `ms`. The work is **not** canceled — nothing here can
 /// recall a command already in flight — this only stops the UI from waiting on
 /// an answer that may never come.
 export function withDeadline<T>(work: Promise<T>, ms = DELETE_DEADLINE_MS): Promise<T> {

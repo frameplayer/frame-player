@@ -144,7 +144,7 @@
     setUpscale(row.mode);
   }
 
-  /// The colour sliders' fold, kept between openings; open where a slider was moved.
+  /// The color sliders' fold, kept between openings; open where a slider was moved.
   const COLOR_KEY = 'frameplayer.pictureColorOpen';
   let colorChosen = $state(localStorage.getItem(COLOR_KEY));
   // As it was when the panel opened: a slider on its way through zero must not fold it.
@@ -202,7 +202,7 @@
   {@render head?.('frame', 'frame', t('ctx.frame'), !hasFile)}
   {@render head?.('playback', 'play', t('ctx.playback'), !hasFile)}
   {@render head?.('geometry', 'shape', t('ctx.geometry'), !hasFile)}
-  {@render head?.('picture', 'colour', t('ctx.picture'), !hasFile)}
+  {@render head?.('picture', 'color', t('ctx.picture'), !hasFile)}
   <div class="menu-sep"></div>
   <button role={role} class="menu-item marked" onclick={() => { close(); actions.toggleFullscreen(); }}>
     <Glyph name="full" /><span class="label">{t('ctx.fullscreen')}</span> <span class="hint">{hint('fullscreen')}</span>
@@ -351,7 +351,7 @@
   </div>
 {:else if part === 'geometry'}
   <!-- Split from the picture panel: the shape of the frame is set once per
-       file from rows of pills, while the colour sliders are worked at, and
+       file from rows of pills, while the color sliders are worked at, and
        together they made a panel that scrolled in the mini player. Every
        option in both stays open: these are tried against the picture and
        compared, not chosen once from a list — the same reasoning as the

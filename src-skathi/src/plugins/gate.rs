@@ -14,7 +14,7 @@
 //!   file, the segments and the keys of a playlist included: as a whole address for `http:`, as `CONNECT
 //!   host:port` for `https:`, where the encryption stays between FFmpeg and the server.
 //!
-//! **A name is resolved here and the address found is the one dialled**, so a name that changes its
+//! **A name is resolved here and the address found is the one dialed**, so a name that changes its
 //! answer between a check and a connection changes nothing. A name may lead to a public address, and to an
 //! address of a private network only when the viewer granted that address in digits for the same scheme and
 //! port (they saw it when they allowed the name): the rule Skathi holds an isolate to (argon-chat/skathi#444,
@@ -114,7 +114,7 @@ struct Granted<'a> {
     scheme: &'a str,
 }
 
-/// Of what a name resolved to, what may be dialled. `localhost` is a developer's: `Access` lets no other
+/// Of what a name resolved to, what may be dialed. `localhost` is a developer's: `Access` lets no other
 /// plugin name it.
 fn dialable(name: &str, found: impl IntoIterator<Item = SocketAddr>, granted: Granted<'_>) -> Vec<SocketAddr> {
     let local = name.eq_ignore_ascii_case("localhost");
@@ -1546,7 +1546,7 @@ mod tests {
         let none = Granted { access: None, scheme: "https" };
         for ip in private {
             assert!(dialable("shelf.example", [at(ip)], none).is_empty(), "{ip}");
-            // A public address beside it is the only one dialled.
+            // A public address beside it is the only one dialed.
             assert_eq!(dialable("shelf.example", [at(ip), at("93.184.216.34")], none), [at("93.184.216.34")]);
         }
         assert_eq!(dialable("shelf.example", [at("2606:2800:220:1::1")], none).len(), 1);

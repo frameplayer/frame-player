@@ -160,7 +160,7 @@ class Playback {
     return cast.remote ? cast.volume * VOLUME_SCALE : player.volume;
   }
 
-  /// "Shows as silent", which locally includes a volume dialled to zero — that
+  /// "Shows as silent", which locally includes a volume dialed to zero — that
   /// is what the icon has always meant and it is what the viewer sees. Not the
   /// mute a scrub puts on for itself (`seek.gestureMuted`): the volume bar
   /// dropped to zero for every wheel seek.
@@ -248,7 +248,7 @@ function share(next: { paused?: boolean; position?: number; speed?: number }) {
     // The room's speed, never mpv's: while this player is catching up with
     // the room its `speed` is the *bent* one, and a pause or a seek pressed in
     // that window used to publish it as what the room runs at. Every peer then
-    // corrected around the new base — up to ten per cent on top of it — and the
+    // corrected around the new base — up to ten percent on top of it — and the
     // next gesture published that, so a room ratcheted itself to 1.14× with
     // nobody having touched the speed.
     next.speed ?? (wire.timeline.speed || 1),
@@ -341,7 +341,7 @@ export function jumpToChapter(chapter: Chapter) {
 }
 
 /// Previous/next chapter, clamped at both ends: mpv's own `add chapter ±1`
-/// walks off into the neighbouring playlist entry, and "previous chapter"
+/// walks off into the neighboring playlist entry, and "previous chapter"
 /// opening the previous episode is not what the key says.
 export function stepChapter(dir: 1 | -1) {
   if (refusedByRoom()) return;

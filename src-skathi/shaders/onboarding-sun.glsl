@@ -8,7 +8,7 @@
 // a window of any shape; there is no letterbox to end the glow on a line.
 //
 // This file is the `source` level (demo-sun.ts): everything per source pixel. The default level is
-// onboarding-sun-detail.glsl, which repeats this file's parameters, noise and colours; a change here
+// onboarding-sun-detail.glsl, which repeats this file's parameters, noise and colors; a change here
 // is a change there (sun-shaders.test.ts fails otherwise).
 //
 // Cost is the source's size: the hook runs once per source pixel per source frame (MAIN), and mpv
@@ -16,14 +16,14 @@
 // over the source's frame rate (`sun_fps`), which never wraps and has no seam.
 
 //!PARAM sun_x
-//!DESC centre, right of the window's middle, in the unit sun_r is in
+//!DESC center, right of the window's middle, in the unit sun_r is in
 //!TYPE float
 //!MINIMUM -3.0
 //!MAXIMUM 3.0
 0.0
 
 //!PARAM sun_y
-//!DESC centre, above the window's middle, in the unit sun_r is in
+//!DESC center, above the window's middle, in the unit sun_r is in
 //!TYPE float
 //!MINIMUM -3.0
 //!MAXIMUM 3.0
@@ -65,7 +65,7 @@
 30.0
 
 //!PARAM sun_kindle
-//!DESC seconds the light takes to spread from the centre to the limb; 0 starts lit
+//!DESC seconds the light takes to spread from the center to the limb; 0 starts lit
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 20.0
@@ -176,11 +176,11 @@ vec4 hook() {
   // resolution and scaled after.
   float texel = max(1.0, max(res.x / HOOKED_size.x, res.y / HOOKED_size.y));
   // The disc keeps its share of the height until the window is narrower than 4:3: one unit for
-  // everything, the radius and the centre's place alike, and the place counted from the window's
+  // everything, the radius and the center's place alike, and the place counted from the window's
   // middle. So two windows show the same picture at two scales about their middles, however their
   // shapes differ, and a held frame scaled about its middle through a fullscreen transition
   // (child.rs `freeze`, live_resize.rs `similar_hold`) is the frame the next size draws. With
-  // the centre a fraction of the width, as it was, the sun moved sideways when the first frame of
+  // the center a fraction of the width, as it was, the sun moved sideways when the first frame of
   // the new size arrived.
   float unit = min(res.y, res.x * 0.75);
   float rpx = sun_r * unit;

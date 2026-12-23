@@ -178,12 +178,12 @@ export function setSpeed(value: number): number {
 // value, and the local mirror can be stale after a queue overflow.
 
 /**
- * Delays are dialled in with mpv's `add`, which is floating point: ten presses
+ * Delays are dialed in with mpv's `add`, which is floating point: ten presses
  * forward and ten back leave **2.7755575615628914e-17**, not zero. Everything
  * downstream has to agree on what zero means or the residue leaks in two ways,
  * both of which it did — the reset button stayed enabled over a readout saying
  * `+0,00 с`, and `rememberDelay` stores a record whenever the value is not
- * `=== 0`, so a delay that had been dialled back to nothing was written to disk
+ * `=== 0`, so a delay that had been dialed back to nothing was written to disk
  * and re-applied to that file for ever.
  *
  * Half of the last digit shown: anything the readout rounds to zero *is* zero,

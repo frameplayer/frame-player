@@ -24,7 +24,7 @@ on:
     paths: ['src-skathi/plugin-kit/**', 'plugins/tools/**', 'plugins/schema/**', '.prototools', '.github/workflows/plugin-kit.yml']
   workflow_dispatch:
 
-# One publish at a time, and none cancelled half-way through its three packages.
+# One publish at a time, and none canceled half-way through its three packages.
 concurrency:
   group: plugin-kit-publish
   cancel-in-progress: false

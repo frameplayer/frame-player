@@ -226,12 +226,12 @@ describe('undoing a seek', () => {
     expect(seeks()).toEqual(['seek 19 absolute+exact']);
   });
 
-  it('takes back a cancelled drag whose preview landed after it', async () => {
+  it('takes back a canceled drag whose preview landed after it', async () => {
     seek.wrapEl = bar as unknown as HTMLElement;
     onSeekDown(at(50));
     onSeekMove(at(60));
     onSeekCancel();
-    // Its place in the list is where it was cancelled: a seek made before the preview lands is newer.
+    // Its place in the list is where it was canceled: a seek made before the preview lands is newer.
     expect(undoStack.size.past).toBe(1);
     vi.advanceTimersByTime(100);
     seekToTime(3000);

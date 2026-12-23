@@ -390,7 +390,7 @@ func TestJoinPageAcceptsWhatAPersonTypes(t *testing.T) {
 			continue
 		}
 		if !strings.Contains(rec.Body.String(), "frameplayer://join/ABC123") {
-			t.Errorf("%s did not offer the normalised code", path)
+			t.Errorf("%s did not offer the normalized code", path)
 		}
 	}
 	rec := httptest.NewRecorder()
@@ -555,13 +555,13 @@ func TestTheTabIcon(t *testing.T) {
 		t.Errorf("content type %q — a browser will not render it as an icon", ct)
 	}
 	icon := rec.Body.String()
-	// The player's own accent, not a colour drifted from it: the mark is the
+	// The player's own accent, not a color drifted from it: the mark is the
 	// same glyph the application shows in its own title bar.
 	if !strings.Contains(icon, "#6366f1") {
 		t.Error("the icon is not drawn in the player's accent")
 	}
 	// No tile and no background rectangle. What sits behind the glyph has to be
-	// the tab bar's own colour, or the icon is right on one theme and a dark
+	// the tab bar's own color, or the icon is right on one theme and a dark
 	// smudge on the other.
 	if strings.Contains(icon, "<rect") || strings.Contains(icon, "background") {
 		t.Error("the icon carries a background, which only works on one theme")
@@ -583,7 +583,7 @@ func TestTheTabIcon(t *testing.T) {
 
 // What made the page jump in a browser that injects into the document: an
 // element appended to body became a second grid item, the grid grew a row, and
-// the centred content moved into the upper half.
+// the centered content moved into the upper half.
 func TestExtensionsCannotReachTheLayout(t *testing.T) {
 	s, _ := startRelay(t, nil)
 	rec := httptest.NewRecorder()
@@ -592,7 +592,7 @@ func TestExtensionsCannotReachTheLayout(t *testing.T) {
 	s.serveJoinPage(rec, req)
 	body := rec.Body.String()
 
-	// The centring happens in an element of ours, so anything appended to body
+	// The centering happens in an element of ours, so anything appended to body
 	// lands after it in normal flow rather than inside the layout.
 	if !strings.Contains(body, `<body><div class="page">`) {
 		t.Error("the content is no longer wrapped, so body is a layout container for whatever gets injected into it")

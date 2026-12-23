@@ -18,7 +18,7 @@
   0% or 100% counts as one more), again inside a rounded box or a box off the
   pixel grid, again under a rounded clip. So a gradient here has at most four
   stops, sits in a square box on whole pixels, and a rounded corner over one is
-  drawn on top in the colour around it; the few that cannot be are small
+  drawn on top in the color around it; the few that cannot be are small
   pictures of themselves.
 */
 
@@ -29,9 +29,9 @@
 
     0.15 s   the headline comes out of the dark a word at a time — blurred
              and low, then sharp — and the rest of the copy follows;
-    0.2 s    `.is-wake`: the panel's backlight comes on, a cold grey glow
+    0.2 s    `.is-wake`: the panel's backlight comes on, a cold gray glow
              that shows the machine's edges for a moment;
-    0.45 s   the sun kindles from its centre outwards, flares past full
+    0.45 s   the sun kindles from its center outwards, flares past full
              (`--burst`), and the room takes its light — wall, desk, metal,
              the second line of the headline;
     ~1.2 s   with the sun's ramp, the player's title fades in and its glass
@@ -124,7 +124,7 @@
 .v2-send { min-width: min(100%, 340px); }
 /* Its label kept on one line in a 320 px screen's button. */
 @media (max-width: 360px) { .v2-send { padding-inline: 14px; gap: 8px; } }
-/* On a phone the buttons stack in a centred column at three quarters of the
+/* On a phone the buttons stack in a centered column at three quarters of the
    width rather than the full rows narrow.css gives the version 1 page: a
    label longer than that widens its own button, up to the whole width. */
 @media (max-width: 560px) {
@@ -230,7 +230,7 @@
 }
 @keyframes v2-spin { to { rotate: 360deg; } }
 
-/* The backlight waking: a cold grey on the black panel before the picture. */
+/* The backlight waking: a cold gray on the black panel before the picture. */
 .imac-backlight {
   position: absolute;
   inset: 0;
@@ -242,7 +242,7 @@
 .v2-hero.is-wake .imac-backlight { opacity: calc(1 - var(--lit) * 1.4); }
 .v2-hero.is-wake .imac-body { --wake: 1; }
 
-/* Centred by its margin, half its height, and not by a translate, which would
+/* Centered by its margin, half its height, and not by a translate, which would
    put it between pixels. */
 .v2-wall {
   position: absolute;
@@ -258,7 +258,7 @@
 }
 
 /* No desk and no floor line: only a soft pool of the screen's light where
-   the stand meets the dark, centred on the foot so it has no edge anywhere. */
+   the stand meets the dark, centered on the foot so it has no edge anywhere. */
 .v2-floor {
   position: absolute;
   left: 15%;
@@ -286,7 +286,7 @@
 }
 
 /* Not a clip: the player inside clips itself, square, and the corners are the
-   bezel's colour drawn over it, so nothing in it is painted through a rounded
+   bezel's color drawn over it, so nothing in it is painted through a rounded
    shape. */
 .imac-screen {
   position: relative;
@@ -311,7 +311,7 @@
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.015) 32%, transparent 33%);
   opacity: calc(0.15 + 0.85 * var(--lit));
 }
-/* What the room's light does to the aluminium: a warm sheen, strongest at
+/* What the room's light does to the aluminum: a warm sheen, strongest at
    the top edge where the screen's light spills over. */
 .imac-sheen {
   position: absolute;
@@ -465,7 +465,7 @@
   color: #fff;
   white-space: nowrap;
 }
-/* Centred on the window, as the app's title is, whatever the lights and the
+/* Centered on the window, as the app's title is, whatever the lights and the
    name beside it take. */
 .gp-title { position: absolute; left: 50%; translate: -50% 0; max-width: 52%; padding: 0 calc(15em / 13); text-align: center; overflow: hidden; text-overflow: ellipsis; }
 .gp-brand { position: relative; margin-left: auto; padding: 0 calc(12em / 13); display: flex; align-items: center; gap: calc(8em / 13); font-weight: 500; letter-spacing: 0.02em; }
@@ -474,7 +474,7 @@
 /*
   The three styles, and the way between them.
 
-  Glass frosts what is behind it and lets its colour through; matte is the
+  Glass frosts what is behind it and lets its color through; matte is the
   same panel made static, a dark plate that hardly changes with the picture;
   minimal is version 1's bar, edge to edge under a scrim.
 
@@ -528,7 +528,7 @@
 }
 .gp[data-mode="minimal"] .gp-isle { transition-duration: 0.2s; }
 /* Beside a bar drawn by the lens (lens.ts, which covers the bar alone) an
-   island is that glass in CSS: a light blur, the colour a little richer, the
+   island is that glass in CSS: a light blur, the color a little richer, the
    rim darkened toward its edge with the light on it from the top left. */
 .gp.has-lens[data-mode="glass"] .gp-isle {
   background-color: rgba(12, 13, 18, 0.2);
@@ -643,14 +643,14 @@
 .gp[data-layout="left"] .gp-v { margin-left: 0; }
 .gp[data-layout="left"] .gp-c { margin-left: calc(-2em * 6.45 / 24); }
 .gp-osc svg { width: 1.4em; height: 1.4em; fill: #fff; opacity: 0.92; flex: none; }
-/* Play / pause is larger than its neighbours, in the app's proportion (32 px
+/* Play / pause is larger than its neighbors, in the app's proportion (32 px
    beside 22 on a panel, Overrides.svelte); the negative margin keeps the row
    as tall as the other glyphs make it. */
 .gp-c .g-pause { width: 2em; height: 2em; margin: -0.3em 0; }
 /* The speed after the volume, in the times' own type (Controls.svelte, `button.speed`). */
 .gp-speed { margin-left: 0.3em; font-size: 0.86em; color: #e0e0e6; white-space: nowrap; }
 /* A window under about 720 px still holds the app's six right-hand buttons
-   beside the centred transport: the gaps close up rather than the clusters
+   beside the centered transport: the gaps close up rather than the clusters
    running into each other. */
 @container (max-width: 720px) {
   .gp-osc { column-gap: 1em; }
@@ -769,7 +769,7 @@
   `N em / 13` is N px of the app at the mock's scale, as on the floating bar.
   Its height is what the panel and the bar under it need and no more: 52 of
   title bar, the panel, 10, a bar of 106, 10. The app keeps 28 more inside
-  the panel for the sliders of a colour of one's own, which the mock does not
+  the panel for the sliders of a color of one's own, which the mock does not
   have. In Russian the three sizes go under their label, as in the app, so
   the window is that line taller.
 */
@@ -810,7 +810,7 @@
 #glass-player[data-layout="left"] .gp-v { margin-left: 0; }
 
 /* Repeat is on: the accent, and for the white one, which is every glyph's
-   colour, a ground (Controls.svelte, `button.active`). */
+   color, a ground (Controls.svelte, `button.active`). */
 #glass-player .g-loopOne { color: var(--acc-bar, #b9c6ff); opacity: 1; border-radius: 1px; background: var(--acc-ground, transparent); box-shadow: 0 0 0 calc(6em / 13) var(--acc-ground, transparent); }
 
 /* The seek preview as SeekBar.svelte has it: the frame, and under it the time
@@ -950,7 +950,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 
 /* Up to a small laptop's width the window turns portrait, so the panel keeps
    a size a finger can use and fits whole, its last row of accents included;
-   the picture is cropped to fill it. Past a phone it is a centred column of a
+   the picture is cropped to fill it. Past a phone it is a centered column of a
    phone's width rather than the landscape window shrunk, whose panel took its
    type from the window and fell to 7 px on a tablet. The title bar has no
    room for the brand beside the title. */
@@ -973,7 +973,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 /* The still mocks on a phone: their type would sit on the 6.5 px floor, the
    bar a strip whose glass cannot be seen, so it takes a share of the window
    as the setup mock does, and the volume slider and the brand make
-   room. The hero keeps its own: its centred bar would cover half the sun. */
+   room. The hero keeps its own: its centered bar would cover half the sun. */
 @media (max-width: 640px) {
   .gp:not(:has(.gp-sheet)):not(#float-player):not(#hero-player) { font-size: 2.6cqw; }
   .gp:not(:has(.gp-sheet)):not(#float-player):not(#hero-player) :is(.gp-vol, .gp-brand) { display: none; }
@@ -1073,7 +1073,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
     radial-gradient(70% 60% at 0% 100%, rgba(var(--sun-red), 0.18), transparent 70%),
     var(--s1);
 }
-/* Its edge, and its corners cut by the page's colour over the two glows. */
+/* Its edge, and its corners cut by the page's color over the two glows. */
 .v2-big::after {
   content: "";
   position: absolute;
@@ -1139,7 +1139,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 .v2-sys .v2-lighter { margin-top: 16px; }
 
 /* Beside the other players: one system, processor time only, sorted light to
-   heavy. Frame Player 2 carries the sun, version 1 a brighter grey than the
+   heavy. Frame Player 2 carries the sun, version 1 a brighter gray than the
    rest, and software decoding is hatched and named. */
 .v2-vs { margin-top: 24px; border-radius: 18px; padding: 26px 28px 24px; background: var(--s1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px var(--line); }
 .v2-vs h3 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -0.015em; }
@@ -1234,7 +1234,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
 :root:lang(ru) .v2-submenu { width: 216px; }
 .m-i { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; white-space: nowrap; }
 .m-i.on { background: rgba(var(--sun-orange), 0.22); box-shadow: inset 0 0 0 1px rgba(var(--sun-orange), 0.35); }
-/* A group's glyph, as the app's menu draws it: 16px, the text's colour, 11px to the word. */
+/* A group's glyph, as the app's menu draws it: 16px, the text's color, 11px to the word. */
 .m-ic { flex: none; width: 16px; height: 16px; margin-right: 3px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .m-arr { margin-left: auto; width: 6px; height: 6px; border: solid rgba(255, 255, 255, 0.6); border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
 /* The speed: a small heading over a row of choices, as the app's Playback
@@ -1391,7 +1391,7 @@ button.accent-swatch:hover { border-color: rgba(255, 255, 255, 0.17) !important;
   border-radius: var(--win-r); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 /* The window's corner is the app's 26 px at the mock's scale, so it shares its
-   centre with the islands' and the bar's 16. A mock measured by its own width
+   center with the islands' and the bar's 16. A mock measured by its own width
    has it in shares of its two sides; the others in their type (`--gpf`). */
 .v2-window { --win-r: calc(26 / 1227 * 100%) / calc(26 / 690 * 100%); }
 :root:lang(ru) .v2-window { --win-r: calc(26 / 1227 * 100%) / calc(26 / 718 * 100%); }

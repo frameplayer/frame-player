@@ -3,7 +3,7 @@
  *
  * Every language choice in the player used to offer exactly two, and that was
  * never a decision about languages: it was **the UI translation set leaking
- * into content preferences**. The interface is localised in Russian and English
+ * into content preferences**. The interface is localized in Russian and English
  * because there are two translations; what is being *watched* has nothing to do
  * with that, and anyone with Japanese audio and Polish subtitles was simply not
  * served.

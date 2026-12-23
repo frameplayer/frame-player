@@ -2,12 +2,12 @@
 # Signs the native libraries with the Developer ID, and — in CI — puts the
 # certificate somewhere `codesign` can find it.
 #
-# Runs BEFORE `tauri build`, and that ordering is the whole design. Notarisation
+# Runs BEFORE `tauri build`, and that ordering is the whole design. Notarization
 # inspects every Mach-O file in the bundle, and the ~35 dylibs plus the ffmpeg
 # CLI are not Tauri's to sign: they arrive as `bundle.resources`, i.e. they are
 # copied in, carrying whatever signature they already had — which is the ad-hoc
 # one `bundle-macos-libs.sh` applies after rewriting their load commands. An
-# ad-hoc Mach-O inside the bundle fails notarisation on identity, and no
+# ad-hoc Mach-O inside the bundle fails notarization on identity, and no
 # entitlement makes that go away.
 #
 # Signing them here means Tauri copies files that are already right and seals
@@ -37,11 +37,11 @@ identity="${APPLE_SIGNING_IDENTITY:-}"
 if [ -z "$identity" ] || [ "$identity" = "-" ]; then
   echo "no Developer ID configured — leaving the ad-hoc signatures alone"
   # Said out loud where a release is being watched, because everything
-  # downstream succeeds quietly: the notarisation steps skip themselves, the
-  # artefacts are produced, and the only symptom is users meeting Gatekeeper
+  # downstream succeeds quietly: the notarization steps skip themselves, the
+  # artifacts are produced, and the only symptom is users meeting Gatekeeper
   # again — days later, in the release notes' words rather than the build's.
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    echo "⚠️ **APPLE_SIGNING_IDENTITY is not set** — this build is ad-hoc signed and not notarised." \
+    echo "⚠️ **APPLE_SIGNING_IDENTITY is not set** — this build is ad-hoc signed and not notarized." \
       >> "$GITHUB_STEP_SUMMARY"
   fi
   exit 0
@@ -123,11 +123,11 @@ fi
 # --- the libraries -----------------------------------------------------------
 # `--timestamp` contacts Apple's timestamp server, so this step needs the
 # network; without it the signature expires with the certificate instead of
-# outliving it, and notarisation refuses it outright.
+# outliving it, and notarization refuses it outright.
 #
 # `--options runtime` on a library is not what turns the hardened runtime on —
 # that is a property of the process, taken from the main executable — but
-# notarisation checks for it on every Mach-O, and a library without it is a
+# notarization checks for it on every Mach-O, and a library without it is a
 # rejection with a path and no explanation.
 #
 # No entitlements here: the JIT entitlement belongs to the process that runs the

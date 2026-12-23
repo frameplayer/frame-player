@@ -143,7 +143,7 @@ make install
 # SIGPIPE, the pipeline reports non-zero, and the `if` skips its own body — so a
 # GPL build would sail through the check meant to stop it. Whether the SIGPIPE
 # actually lands depends on the output fitting the pipe buffer, which is a
-# coin-flip nobody should be resting a licence check on.
+# coin-flip nobody should be resting a license check on.
 ff_version="$("$ff_prefix/bin/ffmpeg" -hide_banner -version)"
 case "$ff_version" in
   *--enable-gpl*|*--enable-nonfree*|*--enable-version3*)

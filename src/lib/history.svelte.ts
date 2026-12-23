@@ -421,7 +421,7 @@ export function rememberTrack(path: string, kind: 'audio' | 'sub' | 'sub2', wish
 }
 
 /**
- * Record a delay the viewer dialled in. Per source only — never per folder:
+ * Record a delay the viewer dialed in. Per source only — never per folder:
  * a mux error belongs to one file, and applying one episode's correction to
  * the next would be inventing a fault the next one may not have.
  */
@@ -971,7 +971,7 @@ async function loadPosters(run: Attempt) {
  * keyed by `sourceId` — which equals the path for a local file and for nothing
  * else. So a local card went and the other two kinds came back at the next
  * `loadRecent`: a torrent episode always (its path is a loopback URL, its key is
- * `torrent:<hash>/<index>`) and a link whenever `sourceId` had canonicalised it,
+ * `torrent:<hash>/<index>`) and a link whenever `sourceId` had canonicalized it,
  * which a share URL with `?si=` always has. It looked like a delete that worked
  * because the card also leaves `history.recent` below, so nothing re-read
  * localStorage until the next visit to the start screen — or, as it was

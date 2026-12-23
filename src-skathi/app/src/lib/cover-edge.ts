@@ -1,7 +1,7 @@
 /**
  * The border a cover brings with it. Many covers are drawn with a thin line round them, and the round corners
  * of the audio screen's card cut that line off at each corner. Such a cover stands a little inside its card,
- * on the line's own colour (`AudioScreen.svelte`), and the line goes round whole.
+ * on the line's own color (`AudioScreen.svelte`), and the line goes round whole.
  *
  * How far inside is what the line lacks: its thickness is measured, and a border thick enough to clear the
  * corners by itself (a plain ground is one) is left as it is. A cover with no border fills its card.
@@ -14,7 +14,7 @@ const ALONG = 64;
 const DEEP = 0.1;
 /// The most pixels a side is read at: more than any card of ours has.
 const SIZE = 1000;
-/// How far a pixel's channel may be from the border's colour: what JPEG does to a flat line.
+/// How far a pixel's channel may be from the border's color: what JPEG does to a flat line.
 const NEAR = 20;
 /// How many of a line's pixels have to be that near.
 const MOST = 0.95;
@@ -28,8 +28,8 @@ export interface CoverEdge {
 /// One side of a picture from its edge inwards: rows of `ALONG` pixels (RGBA), the outermost first.
 export type Side = Uint8ClampedArray;
 
-/// The colour the four sides begin with and how many rows deep it goes on every one of them; null where their
-/// outermost rows are not of one colour.
+/// The color the four sides begin with and how many rows deep it goes on every one of them; null where their
+/// outermost rows are not of one color.
 export function borderOf(sides: readonly Side[], along = ALONG): { color: string; depth: number } | null {
   const row = along * 4;
   // The middle value and not the mean: a few pixels of something else do not move it.

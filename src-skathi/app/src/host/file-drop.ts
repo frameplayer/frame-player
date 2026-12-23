@@ -60,7 +60,7 @@ const hasFiles = (dt: Transfer | null | undefined): dt is Transfer =>
 
 /**
  * An element that takes a drop itself: a file input (it accepts drops by default) or a text field.
- * The bridge leaves those to the browser behaviour. Nothing in version 1 has one today.
+ * The bridge leaves those to the browser behavior. Nothing in version 1 has one today.
  */
 function ownsDrop(t: EventTarget | null): boolean {
   const el = t as Element | null;

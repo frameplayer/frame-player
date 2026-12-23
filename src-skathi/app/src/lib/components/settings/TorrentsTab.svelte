@@ -583,7 +583,7 @@
     color: var(--fg);
   }
 
-  /* A live readout, not a second sentence of the hint: the colour of a state
+  /* A live readout, not a second sentence of the hint: the color of a state
      that is right once the router has confirmed the mapping. */
   .port-state.ok {
     color: var(--ok);

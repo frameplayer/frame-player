@@ -9,7 +9,7 @@ struct args {
     int w, h, nw, nh;       // the picture, and the network's input
     float scale, y0, ys, c0, cs;
     float kr, kb;
-    int left, top;          // colour samples on the left column, on the top line
+    int left, top;          // color samples on the left column, on the top line
 };
 
 static NSString *const SHADER = @
@@ -38,7 +38,7 @@ static NSString *const SHADER = @
 "    uint h = uint(a.nh) * 2;\n"
 "    return saturate(float3(t.read(q).r, t.read(q + uint2(0, h)).r, t.read(q + uint2(0, 2 * h)).r));\n"
 "}\n"
-// One colour sample and the four pixels round it at a time. 10 bits lie at the top of 16.
+// One color sample and the four pixels round it at a time. 10 bits lie at the top of 16.
 "kernel void after(texture2d<float> in [[texture(0)]], texture2d<float, access::write> luma [[texture(1)]],\n"
 "    texture2d<float, access::write> chroma [[texture(2)]], constant Args &a [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {\n"
 "    const float3 k = float3(a.kr, 1. - a.kr - a.kb, a.kb);\n"
@@ -226,10 +226,10 @@ int fpn_bits(CVPixelBufferRef b) {
     }
 }
 
-struct colours fpn_colours(const struct look *l, BOOL ten) {
+struct colors fpn_colors(const struct look *l, BOOL ten) {
     // Codes: 8 bits as they are, 10 bits at the top of 16.
     float s = ten ? 4 : 1, top = ten ? 1023 : 255;
-    struct colours a = {.scale = ten ? 65535.f / 64 : 255, .y0 = l->full_range ? 0 : 16 * s, .ys = 1 / (l->full_range ? top : 219 * s),
+    struct colors a = {.scale = ten ? 65535.f / 64 : 255, .y0 = l->full_range ? 0 : 16 * s, .ys = 1 / (l->full_range ? top : 219 * s),
                         .c0 = 128 * s, .cs = 1 / (l->full_range ? top : 224 * s)};
     switch (l->matrix) {
     case 601: a.kr = .299f; a.kb = .114f; break;
@@ -241,7 +241,7 @@ struct colours fpn_colours(const struct look *l, BOOL ten) {
 }
 
 static struct args describe(FPNNet *net, const struct look *l, BOOL ten) {
-    struct colours c = fpn_colours(l, ten);
+    struct colors c = fpn_colors(l, ten);
     return (struct args){.w = l->w, .h = l->h, .nw = net->w, .nh = net->h, .left = l->chroma != 1, .top = l->chroma == 2,
                          .scale = c.scale, .y0 = c.y0, .ys = c.ys, .c0 = c.c0, .cs = c.cs, .kr = c.kr, .kb = c.kb};
 }

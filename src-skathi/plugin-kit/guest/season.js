@@ -5,7 +5,7 @@ import { world } from './state.svelte.js';
 const EPISODES = 300;
 
 /**
- * The film with no more of its season than this player takes: the part around the film itself, whose neighbours
+ * The film with no more of its season than this player takes: the part around the film itself, whose neighbors
  * bring theirs when they are opened.
  */
 export function fitted(film, key = film?.key) {

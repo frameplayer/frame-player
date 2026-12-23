@@ -2,7 +2,7 @@
 //! the picture.
 //!
 //! **By the song first.** A series whose credits run under the same song each
-//! episode shares it with its neighbour, as it shares its opening, and
+//! episode shares it with its neighbor, as it shares its opening, and
 //! `intro::ending_find` finds it the same way. That is the only way to find
 //! credits drawn over a picture, which the search below cannot see; and the
 //! song can end before the file does, when a scene follows the credits.
@@ -67,7 +67,7 @@ const DARK_FRACTION: f64 = 0.93;
 /// within `FLAT_SPREAD` levels of its median. A dark scene is dark all over and
 /// flat nowhere, and its start was taken for the credits', sixteen seconds
 /// early, in a file with no subtitles to say somebody was still talking.
-/// Measured on that episode and its neighbours: credit frames 0.93–1.00, the
+/// Measured on that episode and its neighbors: credit frames 0.93–1.00, the
 /// dark scene before them 0.32–0.75 (and 0.84–0.92 of it under `DARK_LEVEL`).
 /// Against the median rather than against zero, so a transfer whose black is
 /// lifted is still flat.
@@ -123,38 +123,38 @@ struct Cue {
     end: f64,
 }
 
-/// The closing credits of `path`: their song shared with one of `neighbours`
+/// The closing credits of `path`: their song shared with one of `neighbors`
 /// (other episodes of the season, tried in order), a run of black frames at
 /// the end, or both together. They reach the end of the file unless a scene
 /// follows the song; `None` when neither search found them. `subtitles` are
 /// external subtitle files of the same video, read for their timing only.
-pub fn credits_find(path: String, subtitles: Vec<String>, neighbours: Vec<String>) -> Result<Option<Span>, String> {
+pub fn credits_find(path: String, subtitles: Vec<String>, neighbors: Vec<String>) -> Result<Option<Span>, String> {
     crate::thumbs::init();
     let _qos = crate::thumbs::background_qos_scoped();
-    // One epoch for every neighbour: a clear of the caches during the search
-    // revokes all its writes. A neighbour that cannot be read is skipped: the
+    // One epoch for every neighbor: a clear of the caches during the search
+    // revokes all its writes. A neighbor that cannot be read is skipped: the
     // next one, or the picture, may still answer.
     let epoch = crate::thumbs::cache_epoch();
-    let song = neighbours.iter().find_map(|n| crate::intro::ending_find(&path, n, epoch).ok().flatten());
+    let song = neighbors.iter().find_map(|n| crate::intro::ending_find(&path, n, epoch).ok().flatten());
     let (duration, black) = by_picture(&path, &subtitles)?;
     Ok(combine(song, black, duration))
 }
 
-/// The closing credits of a plugin's film, by their song shared with one of `neighbours` (other episodes of the
+/// The closing credits of a plugin's film, by their song shared with one of `neighbors` (other episodes of the
 /// same plugin, tried in order). Only the song: the picture's search reads the last minutes' frames, which over
 /// the network is the whole picture of them, so a plugin's film whose credits change their music each episode
 /// has none found. Both are read through the plugins' gate, the last minutes of each.
-pub(crate) fn credits_find_films(film: &crate::plugins::remote::Film, neighbours: &[crate::plugins::remote::Film]) -> Result<Option<Span>, String> {
+pub(crate) fn credits_find_films(film: &crate::plugins::remote::Film, neighbors: &[crate::plugins::remote::Film]) -> Result<Option<Span>, String> {
     let film = crate::intro::Source::Film(film);
-    let neighbours: Vec<_> = neighbours.iter().map(crate::intro::Source::Film).collect();
-    credits_by_song(&film, &neighbours)
+    let neighbors: Vec<_> = neighbors.iter().map(crate::intro::Source::Film).collect();
+    credits_by_song(&film, &neighbors)
 }
 
-/// The closing credits of `source` by their song alone, shared with one of `neighbours`: a plugin's film, or a
+/// The closing credits of `source` by their song alone, shared with one of `neighbors`: a plugin's film, or a
 /// torrent's file read only in its windows (`torrent::present`), where the picture's search would read holes.
-pub(crate) fn credits_by_song(source: &crate::intro::Source<'_>, neighbours: &[crate::intro::Source<'_>]) -> Result<Option<Span>, String> {
+pub(crate) fn credits_by_song(source: &crate::intro::Source<'_>, neighbors: &[crate::intro::Source<'_>]) -> Result<Option<Span>, String> {
     let epoch = crate::thumbs::cache_epoch();
-    let found = neighbours.iter().find_map(|n| crate::intro::ending_find_sources(source, n, epoch).ok().flatten());
+    let found = neighbors.iter().find_map(|n| crate::intro::ending_find_sources(source, n, epoch).ok().flatten());
     // Where the film's sound ends stands for its length: the tail is read to its end.
     Ok(found.and_then(|(song, ends)| combine(Some(song), None, ends)))
 }
@@ -725,7 +725,7 @@ mod tests {
     }
 
     /// A season whose credits run over a picture, measured (seconds): the song
-    /// matched in every pair of neighbours, and the picture found black only
+    /// matched in every pair of neighbors, and the picture found black only
     /// where a distributor's cast list followed it.
     #[test]
     fn the_song_and_the_black_after_it_are_one() {

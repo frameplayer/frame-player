@@ -296,7 +296,7 @@ export function initCastFollow() {
     // whole session. This poll is the only thing that knows the television
     // moved. Unthrottled on purpose: it runs at the cast poll's 2 Hz, which is
     // what the observer's 1 s throttle exists to cut a ~10 Hz local report
-    // down to, and a skipped run would leave the bar the wrong colour across a
+    // down to, and a skipped run would leave the bar the wrong color across a
     // pause. Inside the `remote` guard for a reason that is easy to miss: the
     // update reads mpv's mirrors on the local branch, so calling it here
     // unconditionally would make this effect depend on `time-pos` and re-run

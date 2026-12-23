@@ -40,7 +40,7 @@
   Each mock is a window of one application, so it can only have one chrome —
   and the player's has no band of its own and no rule under it. The bar is the
   top of the window, drawn on whatever the window shows, which is why it has no
-  background here and why the panels under it take the window's colour rather
+  background here and why the panels under it take the window's color rather
   than one of their own.
 */
 .win-bar {
@@ -86,17 +86,17 @@
 .dots i:nth-child(3) { background: #28c840; }
 
 /*
-  Centred on the window, not on what is left of it: a long file name and a short
+  Centered on the window, not on what is left of it: a long file name and a short
   one have to sit in the same place.
 
   Which is why the width has to be capped against the *window* rather than as a
-  share of it. A box centred on 50% spends half its width on each side, so 54%
+  share of it. A box centered on 50% spends half its width on each side, so 54%
   only fits while 27% of the bar clears whatever sits at its end — and the brand
   at the right is a constant 95px, not a share. Measured, that stops being true
   at about 1050px, where the mock's column has narrowed but the copy beside it
   has not: at 1000px the name ran 16px under "Frame Player", at 950px 26px, at
   901px 33px. The reserve is the brand plus the bar's own padding plus a 12px
-  gap, taken off both sides because the box is centred, and `min()` keeps the
+  gap, taken off both sides because the box is centered, and `min()` keeps the
   old 54% wherever it is the tighter of the two.
 */
 .win-bar .name {
@@ -131,7 +131,7 @@
 /*
   The window buttons the player draws on Windows (Caption.astro), as TopBar's
   `.winbtn`: full-height squares, 10px glyphs and the fullscreen one at 17,
-  light grey with the interface's shadow when they lie over a picture. The
+  light gray with the interface's shadow when they lie over a picture. The
   square is the bar's height — 48 in the hero, 40 in a mock window.
 */
 .caps { display: flex; flex: none; align-self: stretch; }
@@ -365,7 +365,7 @@
   Placed by eye against the built page rather than derived from the control
   row's own insets. Both arithmetic versions of this — flush with the controls
   at 6px, then the seek row's 12px of clearance above the elapsed time — landed
-  a panel that read as off-centre next to the bar it belongs to, because what
+  a panel that read as off-center next to the bar it belongs to, because what
   the eye lines it up against is the window's rounded corner and the block of
   the timestamp, not the edge of a transparent flex row. 14/112 is where it
   sits square; the narrow override keeps its own pair for the same reason.
@@ -464,7 +464,7 @@
 
 /*
   The pointer's hotspot, zero-sized, so the arrow and the hand inside it point
-  at the same pixel: it ends on the button's centre (18, 17). Each shape is
+  at the same pixel: it ends on the button's center (18, 17). Each shape is
   offset by its own tip — the arrow's at (1.1, 1.5) of its 11×18 box, the
   hand's at (5.65, 1) of its 15×19 one, the figures `.cursor` in player.css uses.
 */
@@ -678,7 +678,7 @@
   .rigs { grid-template-columns: 1fr; gap: 28px; }
 }
 
-/* ── mock: the picture — colour, then crop ────────────────────────────────── */
+/* ── mock: the picture — color, then crop ────────────────────────────────── */
 
 /*
   The readout next to the dragged slider counts in whole steps, as the
@@ -725,7 +725,7 @@
      to end clear of the control bar's timestamps, ~103px up from the bottom —
      measured, 400 still left it 9px into them (a 4:3 stage is only 330px in
      the narrowest column, at a 901px page). Where the floor holds, the bars
-     only grow. The window is centred in this box and resizes inside it, so
+     only grow. The window is centered in this box and resizes inside it, so
      its changing height never moves the page.
 
      Written as a height off the column's width rather than as
@@ -807,7 +807,7 @@
 
 .pic .win-bar { opacity: var(--ui); }
 
-/* The picture, centred at its own shape; the black around it is the window's. */
+/* The picture, centered at its own shape; the black around it is the window's. */
 .pic-lb {
   position: absolute;
   inset: 0;
@@ -849,7 +849,7 @@
 
 /*
   The context menu's picture panel, trimmed to the two things the scene uses:
-  the crop row and the colour block with its scope. Sizes are the
+  the crop row and the color block with its scope. Sizes are the
   application's, a few rows' padding tighter so the panel fits the window
   down to the phone's 344px. While a slider is dragged (`--peek`) it becomes
   what the application's does: nothing but the slider's own row, on a backing
@@ -964,7 +964,7 @@
 
 /*
   The picture panel's upscaling block over a 480p episode (UpscaleMock). The
-  panel is the colour scene's surface (`.pic-menu`, `.pm-pills`) holding the
+  panel is the color scene's surface (`.pic-menu`, `.pm-pills`) holding the
   application's other block. One linear `--p` over 7600 ms, each beat with its
   own curve — `-t` is a beat's linear time, the bare name its curve:
 
@@ -978,7 +978,7 @@
     menu closes             5900–6200   smoothstep; the pointer with it
 
   Each mode leaves the frame a step crisper than the last — a blur that thins
-  out and a little contrast and colour — which is the direction of each one,
+  out and a little contrast and color — which is the direction of each one,
   drawn rather than captured. The pointer is the hand over the pills, from
   arriving on Video until the menu closes. Stops: scripts/pointer.ts.
 */
@@ -1063,7 +1063,7 @@
   because it is the application's own surface. The picture is the ground from
   the first frame. The version before this put the list above a strip of film,
   and the list only arrived half way through the scene: for its first second
-  the window showed an empty grey band over a finished frame, which read as a
+  the window showed an empty gray band over a finished frame, which read as a
   layout bug.
 
   The search is reached the way it is in the application: from the subtitle
@@ -1137,7 +1137,7 @@
 
 /* Where mpv puts the line with the control bar up: lifted clear of it, which
    is above the timestamps. The regular weight is mpv's own (`sub-bold=no`),
-   which the player leaves alone. Centred by auto margins rather than `left:
+   which the player leaves alone. Centered by auto margins rather than `left:
    50%`, which would give it half the window to wrap in. */
 .subline {
   position: absolute;
@@ -1157,11 +1157,11 @@
 
 .subs-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.42); opacity: var(--shown); }
 
-/* Centred on the window, as Dialog.svelte centres every dialog. It used to be
+/* Centered on the window, as Dialog.svelte centers every dialog. It used to be
    anchored near the top so a short window would cut its bottom edge first, and
    with the title bar drawn over the picture that put it flush under the bar.
    Every width it is drawn at was measured to fit it whole (narrow.css trims the
-   content and makes the window taller where it would not). Centred with auto
+   content and makes the window taller where it would not). Centered with auto
    margins rather than a translate, so the pointer's measurement of Download
    (layout offsets, which ignore transforms) is where it is drawn. */
 .subs-dlg {
@@ -1394,7 +1394,7 @@
 }
 
 /* The outline every mock window has (`.player`), over whatever reaches the
-   edge, so it is one colour all the way round. */
+   edge, so it is one color all the way round. */
 .mn-stage::after {
   content: "";
   position: absolute;
@@ -1547,7 +1547,7 @@
 .mn-mark {
   position: absolute;
   --c: #fff;
-  /* Over the window: a number centred on a 17px gap is wider than the gap,
+  /* Over the window: a number centered on a 17px gap is wider than the gap,
      and it reads as a note on the drawing rather than a thing on the desk. */
   z-index: 5;
 }

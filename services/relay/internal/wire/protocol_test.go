@@ -190,7 +190,7 @@ func TestValidateRejectsWhatARoomMustNeverSee(t *testing.T) {
 	}
 }
 
-func TestValidateNormalises(t *testing.T) {
+func TestValidateNormalizes(t *testing.T) {
 	msg := ClientMsg{T: "hello", Ver: 1, Room: " abc-123 ", Name: "  a\x00b  "}
 	if err := msg.Validate(); err != nil {
 		t.Fatalf("rejected: %v", err)

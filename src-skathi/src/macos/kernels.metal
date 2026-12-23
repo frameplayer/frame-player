@@ -69,12 +69,12 @@ kernel void fp_pq_to_srgb(texture2d<float, access::read> src [[texture(0)]],
   dst.write(float4(linear_to_srgb(saturate(to_sdr(lin))), 1.), at);
 }
 
-// The scrub engine's picture (scrub.m), in the colours mpv gives the same frame. `scrub.rs` `Look` is this struct.
+// The scrub engine's picture (scrub.m), in the colors mpv gives the same frame. `scrub.rs` `Look` is this struct.
 struct ScrubLook {
   float4 rgb[3];        // rows: red, green, blue from (y, cb, cr, 1)
   float4 primaries[3];  // rows, on linear light
   float4 crop;          // the part of the picture shown: x, y, w, h, 0 to 1
-  float2 colour;        // where the colour planes' samples lie, in their own texels
+  float2 color;        // where the color planes' samples lie, in their own texels
   float gamma;          // the viewer's, as an exponent
   uint turns;           // quarter turns clockwise
   uint curve;           // 0 as coded, 1 as the system draws SDR, 2 other primaries
@@ -102,7 +102,7 @@ static float4 smooth_read(texture2d<float> t, sampler s, float2 uv) {
 }
 fragment float4 scrub_picture(ScrubCorner in [[stage_in]],
                               texture2d<float> luma [[texture(0)]],
-                              texture2d<float> colour [[texture(1)]],
+                              texture2d<float> color [[texture(1)]],
                               constant ScrubLook &look [[buffer(0)]]) {
   constexpr sampler s(filter::linear, address::clamp_to_edge);
   float2 uv = in.uv;
@@ -127,7 +127,7 @@ fragment float4 scrub_picture(ScrubCorner in [[stage_in]],
       for (int i = 0; i < n.x; i++) y += luma.sample(s, uv + ((float2(i, j) + .5) / float2(n) - .5) * step / size).r;
     y /= float(n.x * n.y);
   }
-  float2 c = colour.sample(s, uv + look.colour / float2(colour.get_width(), colour.get_height())).rg;
+  float2 c = color.sample(s, uv + look.color / float2(color.get_width(), color.get_height())).rg;
   float4 v = float4(y, c, 1.);
   float3 rgb = float3(dot(look.rgb[0], v), dot(look.rgb[1], v), dot(look.rgb[2], v));
   if (look.gamma != 1.) rgb = pow(max(rgb, 0.), look.gamma);

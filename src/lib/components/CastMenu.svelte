@@ -376,7 +376,7 @@
     background: none;
     border: none;
     cursor: pointer;
-    /* Three strengths in color, never opacity: a thin glyph re-rasterises
+    /* Three strengths in color, never opacity: a thin glyph re-rasterizes
        when it leaves full opacity, and in WebKit that reads as a twitch. */
     color: rgba(232, 232, 236, 0.4);
   }
@@ -432,7 +432,7 @@
   }
 
   .cast-spin {
-    /* Centred on the label by the row's `align-items` rather than nudged down
+    /* Centered on the label by the row's `align-items` rather than nudged down
        with `vertical-align`, which needs a line box: Skathi does not have one.
        The flex row also drops the space after the spinner that an inline row
        kept, so the margin takes that space in: 7px + one space of 12.5px text

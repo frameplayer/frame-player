@@ -164,18 +164,18 @@ mod platform {
     use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
 
-    /// The enumerator lives on the watcher's thread, which is the one COM was initialised on.
+    /// The enumerator lives on the watcher's thread, which is the one COM was initialized on.
     pub struct Source {
         enumerator: IMMDeviceEnumerator,
     }
 
     impl Source {
         pub fn new() -> Option<Self> {
-            // SAFETY: COM initialised for this thread, which then keeps the enumerator (see
+            // SAFETY: COM initialized for this thread, which then keeps the enumerator (see
             // `Source`), and the enumerator created by its class id; the `windows` crate types both
             // calls' arguments.
             unsafe {
-                // S_FALSE (already initialised) is fine; a mode clash is not ours to fix and the
+                // S_FALSE (already initialized) is fine; a mode clash is not ours to fix and the
                 // create below will say so.
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                 let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
@@ -186,7 +186,7 @@ mod platform {
         /// `eMultimedia`, the role mpv's WASAPI output asks for when it is left on its default
         /// device.
         pub fn default_output(&mut self) -> Option<AudioOutput> {
-            // SAFETY: interface calls on a live enumerator on the thread COM was initialised on,
+            // SAFETY: interface calls on a live enumerator on the thread COM was initialized on,
             // through the `windows` crate's typed wrappers; the id string `GetId` allocates is
             // copied out and then freed once with `CoTaskMemFree`, as its documentation asks.
             unsafe {

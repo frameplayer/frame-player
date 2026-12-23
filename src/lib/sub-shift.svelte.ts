@@ -29,7 +29,7 @@
  * whatever it last wrote is the truth. And this module **stands down while a
  * dialog is up** (`chrome.sheetOpen`), which is what guarantees the slider can
  * only ever be dragged against an unshifted value — otherwise the viewer would
- * be dialling in a position measured from ours, and closing the sheet would
+ * be dialing in a position measured from ours, and closing the sheet would
  * shift it again on top of that.
  *
  * The move is instant while the bar fades over 0.25 s. mpv has no animation for

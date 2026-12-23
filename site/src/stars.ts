@@ -72,7 +72,7 @@ export function archPath(layout: ArchLayout, share: number): string {
  * The stars themselves: one mark for each star of the project, no more and no
  * fewer — most of them points and small sparks, a few bright ones with a glow.
  *
- * Each is the farthest from its neighbours of four places drawn at random, so
+ * Each is the farthest from its neighbors of four places drawn at random, so
  * they neither clump nor fall into rows. The draw is seeded and goes star by
  * star: one more star is added to the arch and moves none of the others. Past
  * a few hundred they grow finer, or the arch would close into a stripe.
@@ -99,7 +99,7 @@ export function arch(stars: number, layout: ArchLayout): string {
   const placed: [number, number, number][] = []
   const marks: string[] = []
   for (let i = 0; i < stars; i++) {
-    // The latest few hundred are neighbours enough, and keep thousands of stars cheap.
+    // The latest few hundred are neighbors enough, and keep thousands of stars cheap.
     const near = placed.slice(-400)
     let best = place()
     let room = -1

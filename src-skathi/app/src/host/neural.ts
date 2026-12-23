@@ -47,7 +47,7 @@ export function neuralInfo(): Promise<NeuralInfo> {
   return call('neural.info', () => (module ? module.neuralInfo() : { supported: false, installed: false, bytes: 0, library: false }));
 }
 
-/** Downloads the networks. Rejects with the reason; `cancelled` is `neuralCancel`'s. */
+/** Downloads the networks. Rejects with the reason; `canceled` is `neuralCancel`'s. */
 export function neuralInstall(): Promise<void> {
   return call('neural.install', () => {
     const host = module;

@@ -1,6 +1,6 @@
 /**
  * Openings, recaps and credits from two open databases, IntroDB and AniSkip (ROADMAP 47): for a file
- * the player's own search has nothing on. An episode with no neighbour to compare with, an ending heard
+ * the player's own search has nothing on. An episode with no neighbor to compare with, an ending heard
  * once in a season, a recap, which no search here looks for.
  *
  * **The databases are not told what is watched.** The databases are downloaded whole by the host and searched on

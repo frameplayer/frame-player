@@ -48,7 +48,7 @@ import { isNetworkSource, player, soundOnly } from '../player.svelte';
 import { suspendThumbs } from '../thumbs.svelte';
 import { frameStepLoadToken } from '../frame-step.svelte';
 import { IS_MAC } from '../platform';
-import { neighbour, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
+import { neighbor, playEntry, playlist, type PlaylistEntry } from '../playlist.svelte';
 import { adoptAirPlayHls, airplayFallback, dropRendition, airplayNeedsCopy, airplaySelection, prepareAirPlayCopy, prepareAirPlayHls } from './airplay';
 import { deviceKind, dlnaDeliveryExt, dlnaRefusal, dlnaRefused, dlnaSoundFor, loadSuperseded, extensionOf, mimeAdvertised, refusedKey, asIsKey, servedAsIs, transportFor } from './devices';
 import { endCast, endSettled, stillOn, stopPoll } from './handback';
@@ -1017,7 +1017,7 @@ async function pollOnce(mine: number) {
 }
 
 /**
- * Move the session to the neighbouring queue entry and keep casting.
+ * Move the session to the neighboring queue entry and keep casting.
  *
  * The local player opens the file first and stays paused on it — the same
  * arrangement as the initial cast, and the reason the UI keeps working: tracks,
@@ -1034,8 +1034,8 @@ export async function castAdvance(
   opts: { auto?: boolean } = {},
 ): Promise<boolean> {
   if (opts.auto && !playlist.autoAdvance) return false;
-  const entry = neighbour(offset);
-  // `neighbour` wraps under repeat-all, which on a one-entry queue answers with
+  const entry = neighbor(offset);
+  // `neighbor` wraps under repeat-all, which on a one-entry queue answers with
   // the file that just finished; re-casting it is a legitimate repeat, so only
   // an empty answer stops us.
   if (!entry) return false;

@@ -1,5 +1,5 @@
 /**
- * The name of what is playing: the title bar's centred text, the slide that
+ * The name of what is playing: the title bar's centered text, the slide that
  * carries it through a playlist step, and the window's own title (the Dock,
  * the window menu, the taskbar).
  *

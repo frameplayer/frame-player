@@ -171,7 +171,7 @@ unsafe fn probe(adapter: &IDXGIAdapter1) -> Result<(Upscalers, String), String> 
 //   size window (`PROBE_IN`); a windowless background process is answered like any other.
 // - RTX Video HDR: SDR white through the TrueHDR extension into a BT.2020/PQ target comes out at the
 //   desktop's SDR white with HDR off in the NVIDIA App, a plain gamma curve; with it on the curve is
-//   expanded towards the App's peak. The answer is the curve's shape at the top (white over 80 % grey:
+//   expanded towards the App's peak. The answer is the curve's shape at the top (white over 80 % gray:
 //   (1 / 0.8)^2.2 = 1.63 for the plain curve, 3.4 expanded), which holds whatever the desktop's SDR
 //   white and the App's peak are. With Windows HDR off the driver does not convert at all: no answer.
 // - The driver serves one video at a time: while another processor is playing through VSR (this
@@ -205,9 +205,9 @@ pub const PROBE_OUT: (u32, u32) = (1280, 720);
 pub struct Reading {
     /// Share of output pixels that differ with VSR from without (0..1).
     pub vsr_differ: f64,
-    /// RTX Video HDR: nits out for SDR white in, and for 80 % grey in.
+    /// RTX Video HDR: nits out for SDR white in, and for 80 % gray in.
     pub white_nits: f64,
-    pub grey_nits: f64,
+    pub gray_nits: f64,
     pub ms: f64,
 }
 
@@ -216,12 +216,12 @@ pub fn verdict(r: &Reading, vsr_known: bool, hdr_known: bool) -> Active {
     // A sharpened frame differs in almost every pixel (96 % measured, 0 with the switch off); 1 % is
     // far from both states.
     let rtx = vsr_known.then_some(r.vsr_differ > 0.01);
-    // Plain curve 1.63, expanded 3.4 at the App's default (peak 650, middle grey 50); 2.2 is between with
+    // Plain curve 1.63, expanded 3.4 at the App's default (peak 650, middle gray 50); 2.2 is between with
     // room both ways. Not an answer: a white that did not come out (0), or one far above any peak the App
     // offers (1000 nits), which is the SDR code passed into the PQ target unconverted. The driver does that
     // whenever Windows HDR is off, with the switch on or off: RTX Video HDR cannot act then, nor be asked.
-    let converted = r.white_nits > 1.0 && r.grey_nits > 0.1 && r.white_nits < 2000.0;
-    let rtx_hdr = (hdr_known && converted).then(|| r.white_nits / r.grey_nits > 2.2);
+    let converted = r.white_nits > 1.0 && r.gray_nits > 0.1 && r.white_nits < 2000.0;
+    let rtx_hdr = (hdr_known && converted).then(|| r.white_nits / r.gray_nits > 2.2);
     Active { rtx, rtx_hdr }
 }
 
@@ -242,7 +242,7 @@ pub struct Switches {
 }
 
 /// The App's peak as a brightness mpv can be told, or `None`: its slider stays within a few hundred
-/// and a few thousand nits, and a value outside 100-10000 is not a peak worth labelling a picture with.
+/// and a few thousand nits, and a value outside 100-10000 is not a peak worth labeling a picture with.
 pub fn hdr_peak(raw: Option<u32>) -> Option<u32> {
     raw.filter(|p| (100..=10_000).contains(p))
 }
@@ -280,7 +280,7 @@ pub fn combine(probe: Active, switches: Option<(bool, bool)>) -> Active {
     Active { rtx: one(probe.rtx, switches.map(|s| s.0)), rtx_hdr: one(probe.rtx_hdr, switches.map(|s| s.1)) }
 }
 
-/// Serialises the calls: two at once would only measure each other.
+/// Serializes the calls: two at once would only measure each other.
 static ACTIVE_LOCK: Mutex<()> = Mutex::new(());
 
 /// What `system_upscalers_active` answers: what the driver does now, and the peak RTX Video HDR
@@ -314,10 +314,10 @@ pub fn system_upscalers_active() -> Now {
         Ok((probe, r, note)) => {
             let a = combine(probe, sw.map(|s| (s.vsr, s.hdr)));
             eprintln!(
-                "[fpui] system upscalers active: {a:?} (probe {probe:?}, switches {sw:?}; vsr differ {:.1} %, white {:.0} nits, grey80 {:.0} nits; {note}) in {:.0} ms",
+                "[fpui] system upscalers active: {a:?} (probe {probe:?}, switches {sw:?}; vsr differ {:.1} %, white {:.0} nits, gray80 {:.0} nits; {note}) in {:.0} ms",
                 r.vsr_differ * 100.0,
                 r.white_nits,
-                r.grey_nits,
+                r.gray_nits,
                 r.ms
             );
             Now { active: a, hdr_peak }
@@ -330,7 +330,7 @@ pub fn system_upscalers_active() -> Now {
 }
 
 /// The synthetic NV12 (studio range) test frame: a soft gradient with hard-edged blocks, thin lines and
-/// a coloured patch, the kind of edges VSR sharpens.
+/// a colored patch, the kind of edges VSR sharpens.
 pub fn test_frame(w: u32, h: u32) -> Vec<u8> {
     let (w, h) = (w as usize, h as usize);
     let mut f = vec![128u8; w * h * 3 / 2];
@@ -355,8 +355,8 @@ pub fn test_frame(w: u32, h: u32) -> Vec<u8> {
     f
 }
 
-/// The TrueHDR frame: left half SDR white (235), right half 80 % grey.
-pub fn white_grey_frame(w: u32, h: u32) -> Vec<u8> {
+/// The TrueHDR frame: left half SDR white (235), right half 80 % gray.
+pub fn white_gray_frame(w: u32, h: u32) -> Vec<u8> {
     let (w, h) = (w as usize, h as usize);
     let mut f = vec![128u8; w * h * 3 / 2];
     for y in 0..h {
@@ -536,9 +536,9 @@ pub unsafe fn measure_active(adapter: &IDXGIAdapter1, inp: (u32, u32), out: (u32
         None => {}
     }
 
-    // RTX Video HDR: white and 80 % grey into a BT.2020/PQ 10-bit target, as d3d11vpp sets it.
+    // RTX Video HDR: white and 80 % gray into a BT.2020/PQ 10-bit target, as d3d11vpp sets it.
     let hdr = hdr_known.then(|| -> Result<(f64, f64), String> {
-        let vp = Vp::new(&dev, &white_grey_frame(inp.0, inp.1), inp, out)?;
+        let vp = Vp::new(&dev, &white_gray_frame(inp.0, inp.1), inp, out)?;
         let px = vp.blit(inp, out, DXGI_FORMAT_R10G10B10A2_UNORM, true, &|c, p| {
             // vf_d3d11vpp's `enable_nvidia_true_hdr`: { version 4, method 3, enable 1 }.
             let ext: [u32; 3] = [4, 3, 1];
@@ -546,12 +546,12 @@ pub unsafe fn measure_active(adapter: &IDXGIAdapter1, inp: (u32, u32), out: (u32
         })?;
         let at = |x: u32| {
             let v = px[(out.1 / 2 * out.0 + x) as usize];
-            pq_nits(((v >> 10) & 1023) as f64 / 1023.0) // green: the channel a grey has most of in nits
+            pq_nits(((v >> 10) & 1023) as f64 / 1023.0) // green: the channel a gray has most of in nits
         };
         Ok((at(out.0 / 4), at(out.0 * 3 / 4)))
     });
     match &hdr {
-        Some(Ok((w, g))) => (r.white_nits, r.grey_nits) = (*w, *g),
+        Some(Ok((w, g))) => (r.white_nits, r.gray_nits) = (*w, *g),
         Some(Err(e)) => note += &format!("; true-hdr unknown: {e}"),
         None => {}
     }
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn verdict_thresholds() {
-        let r = |vsr_differ, white_nits, grey_nits| Reading { vsr_differ, white_nits, grey_nits, ms: 0.0 };
+        let r = |vsr_differ, white_nits, gray_nits| Reading { vsr_differ, white_nits, gray_nits, ms: 0.0 };
         // Measured: switch off (bit-identical frame; plain gamma: 237.7 / 145.9 nits).
         assert_eq!(verdict(&r(0.0, 237.7, 145.9), true, true), Active { rtx: Some(false), rtx_hdr: Some(false) });
         // Measured: switch on (most pixels differ; expanded: 625.9 / 186.5 nits).
@@ -631,7 +631,7 @@ mod tests {
         let ok: Option<Result<f64, String>> = Some(Ok(0.0));
         let not_asked: Option<Result<f64, String>> = None;
         assert!(!measured(&failed) && measured(&ok) && !measured(&not_asked));
-        let r = Reading { vsr_differ: 0.0, white_nits: 237.7, grey_nits: 145.9, ms: 0.0 };
+        let r = Reading { vsr_differ: 0.0, white_nits: 237.7, gray_nits: 145.9, ms: 0.0 };
         // VSR left the frame alone, HDR failed: VSR off with its switch off, on (busy) with it on.
         let a = verdict(&r, measured(&ok), measured(&failed));
         assert_eq!(a, Active { rtx: Some(false), rtx_hdr: None });
@@ -674,7 +674,7 @@ mod tests {
         let f = test_frame(PROBE_IN.0, PROBE_IN.1);
         assert_eq!(f.len(), (PROBE_IN.0 * PROBE_IN.1 * 3 / 2) as usize);
         assert!(f[..(PROBE_IN.0 * PROBE_IN.1) as usize].iter().all(|&y| (16..=235).contains(&y)));
-        let g = white_grey_frame(8, 2);
+        let g = white_gray_frame(8, 2);
         assert_eq!(&g[..8], &[235, 235, 235, 235, 191, 191, 191, 191]);
     }
 
@@ -693,7 +693,7 @@ mod tests {
             let sw = switches(d.VendorId, d.DeviceId, &String::from_utf16_lossy(&d.Description[..len]));
             let v = combine(probe, sw.map(|s| (s.vsr, s.hdr)));
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() % 86400.0);
-            println!("run {i} at {now:.1} s UTC: {v:?} (probe {probe:?}, switches {sw:?}) vsr differ {:.2} %, white {:.1} nits, grey80 {:.1} nits, {:.0} ms ({note})", r.vsr_differ * 100.0, r.white_nits, r.grey_nits, r.ms);
+            println!("run {i} at {now:.1} s UTC: {v:?} (probe {probe:?}, switches {sw:?}) vsr differ {:.2} %, white {:.1} nits, gray80 {:.1} nits, {:.0} ms ({note})", r.vsr_differ * 100.0, r.white_nits, r.gray_nits, r.ms);
             if let Some(e) = &expect {
                 let on = e == "on";
                 assert_eq!(v, Active { rtx: Some(on), rtx_hdr: Some(on) });
@@ -718,7 +718,7 @@ mod tests {
         let list = env.unwrap_or_else(|| vec![((64, 36), (128, 72)), ((128, 72), (256, 144)), ((160, 90), (320, 180)), ((320, 180), (320, 180)), ((320, 180), (640, 360)), ((320, 180), (1440, 810)), ((640, 360), (1280, 720)), ((1280, 720), (2560, 1440)), ((1920, 1080), (3840, 2160)), ((2560, 1440), (3840, 2160)), ((3840, 2160), (3840, 2160))]);
         for (inp, out) in list {
             match unsafe { measure_active(&a, inp, out) } {
-                Ok((v, r, _)) => println!("{inp:?} -> {out:?}: {v:?} vsr differ {:.2} %, white {:.1} grey80 {:.1} nits, {:.0} ms", r.vsr_differ * 100.0, r.white_nits, r.grey_nits, r.ms),
+                Ok((v, r, _)) => println!("{inp:?} -> {out:?}: {v:?} vsr differ {:.2} %, white {:.1} gray80 {:.1} nits, {:.0} ms", r.vsr_differ * 100.0, r.white_nits, r.gray_nits, r.ms),
                 Err(e) => println!("{inp:?} -> {out:?}: error {e}"),
             }
         }

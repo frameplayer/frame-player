@@ -42,7 +42,7 @@ crash rules at the top of [architecture.md](architecture.md) are bugs in the
 wrapper, not in mpv:
 
 - `node` reads and observations corrupt the stack in the wrapper's
-  deserialiser;
+  deserializer;
 - a broadcast `script-message` crashes in its client-message serializer.
 
 Rust can call `mpv_get_property`, `mpv_observe_property` and
@@ -92,7 +92,7 @@ take it.
 
 ### 3. Hand the decoder back to the hardware at a keyframe
 
-A runtime `hwdec` change re-initialises the decoder at once. During playback the
+A runtime `hwdec` change re-initializes the decoder at once. During playback the
 new decoder is fed the middle of a group, which a hardware AV1 or VP9 decoder
 fails on, and mpv then keeps software for the rest of the file. That is why the
 decoder only comes back while paused, and a resume after stepping costs up to
@@ -120,16 +120,16 @@ other pair that has to land together.
 ### 6. Hover previews from inside libmpv
 
 The seekbar storyboard is decoded by the FFmpeg sidecar (`thumb_service.rs`),
-which has to rebuild mpv's colour handling (`color.rs`). For Dolby Vision
+which has to rebuild mpv's color handling (`color.rs`). For Dolby Vision
 profile 5 it can only approximate, since libavcodec does not apply the RPU and
 libplacebo does. On a torrent the sidecar also reads the same bytes a second
 time.
 
 A second, low-priority decoder inside libmpv would reuse the demuxer cache and
-render through libplacebo at preview size, with the same colour as playback by
+render through libplacebo at preview size, with the same color as playback by
 construction. It would be exposed as a command that returns an image for a
 timestamp. This is the patch that conflicts most with upstream changes. Do it
-only if colour or torrent reads turn out to matter more than that cost.
+only if color or torrent reads turn out to matter more than that cost.
 
 ### 7. The keyframe index as a property
 

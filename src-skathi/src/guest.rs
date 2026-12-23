@@ -456,7 +456,7 @@ fn alive(pid: i64) -> bool {
 
 /// Whether a process with this id is there and has not ended. A process this user may not open is
 /// there (an id taken by another user's process since: its folder waits for that one, as on macOS);
-/// one that cannot be found, or whose handle is signalled, is gone. A process that has ended stays
+/// one that cannot be found, or whose handle is signaled, is gone. A process that has ended stays
 /// findable while something holds its handle (the opener's waiting thread), so it is waited on.
 #[cfg(windows)]
 fn alive(pid: i64) -> bool {

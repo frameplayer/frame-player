@@ -12,12 +12,12 @@ import (
 	"time"
 )
 
-// **The licence expressed as an assertion.** The TMDB terms forbid caching
+// **The license expressed as an assertion.** The TMDB terms forbid caching
 // their content for longer than six months (§1.C), so every TTL in this service
 // is bounded by a legal document rather than by taste. Raising one past the
 // bound is a terms violation that nothing else would report — the service would
 // simply keep working — which is exactly the class of mistake worth a test.
-func TestTTLsStayInsideTheLicence(t *testing.T) {
+func TestTTLsStayInsideTheLicense(t *testing.T) {
 	const sixMonths = 180 * 24 * time.Hour
 	for name, ttl := range map[string]time.Duration{
 		"trending": ttlTrending,

@@ -69,7 +69,7 @@ test('dev takes a new locales folder, a manifest replaced more than once, and on
 });
 
 test('dev hears the icon: changed, put back, and in a folder of its own made while it runs', async () => {
-  const pictures = [[34, 184, 201], [200, 40, 90], [250, 200, 60], [90, 90, 240]].map((colour) => png(64, 64, { colour }));
+  const pictures = [[34, 184, 201], [200, 40, 90], [250, 200, 60], [90, 90, 240]].map((color) => png(64, 64, { color }));
   const dir = folder({ 'src/Section.svelte': '<fp-text>hi</fp-text>', 'icon.png': pictures[0] }, { icon: 'icon.png' });
   const at = (...parts) => join(dir, ...parts);
   const shows = (picture) => existsSync(at('dist', 'dev', 'plugin.json')) && readFileSync(at('dist', 'dev', 'plugin.json'), 'utf8').includes(picture.toString('base64'));

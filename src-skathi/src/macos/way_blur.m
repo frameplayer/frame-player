@@ -2,7 +2,7 @@
 //
 // The window goes from the film's shape to a narrow upright one, and the picture held in it is squeezed with it
 // (child.rs `stretch`). Seen sharp that is a film out of its proportions; blurred as the tab blurs it (MiniTab.svelte:
-// the same radius and saturation), it is the film's colours gathering into the tab. The page cannot draw it: its views
+// the same radius and saturation), it is the film's colors gathering into the tab. The page cannot draw it: its views
 // are hidden for the way. So the filter is on the video layer: on the way in it comes up while the window still stands
 // (the way waits for the page's restyle, morph.m `settled`), run by the window server, and stays until the page, with the
 // tab's own blur, is shown (child.rs `show_page`); on the way back it is there from the start and clears with the steps.
@@ -51,7 +51,7 @@ void fpui_way_blur_end(void) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [layer removeAnimationForKey:@"filters.fpblur.inputRadius"];
-    [layer removeAnimationForKey:@"filters.fpcolour.inputAmount"];
+    [layer removeAnimationForKey:@"filters.fpcolor.inputAmount"];
     layer.filters = nil;
     [g_veil removeFromSuperlayer];
     g_veil = nil;
@@ -63,8 +63,8 @@ void fpui_way_blur(void *metal, int in) {
     fpui_way_blur_end();
     CALayer *layer = (__bridge CALayer *)metal;
     id blur = fp_filter(@"gaussianBlur", @"fpblur", @"inputRadius", RADIUS);
-    id colour = fp_filter(@"colorSaturate", @"fpcolour", @"inputAmount", SATURATION);
-    if (!layer || !blur || !colour) return;
+    id color = fp_filter(@"colorSaturate", @"fpcolor", @"inputAmount", SATURATION);
+    if (!layer || !blur || !color) return;
     @try {
         // Without it the edges fade out over what is behind the window.
         [blur setValue:@YES forKey:@"inputNormalizeEdges"];
@@ -73,7 +73,7 @@ void fpui_way_blur(void *metal, int in) {
     }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    layer.filters = @[ blur, colour ];
+    layer.filters = @[ blur, color ];
     // Far larger than the window at either end of the way, so that nothing has to size it.
     g_veil = [CALayer layer];
     g_veil.frame = CGRectMake(-4000, -4000, 12000, 12000);
@@ -84,7 +84,7 @@ void fpui_way_blur(void *metal, int in) {
     [layer addSublayer:g_veil];
     if (in) {
         fp_ramp(layer, @"filters.fpblur.inputRadius", 0, RADIUS);
-        fp_ramp(layer, @"filters.fpcolour.inputAmount", 1, SATURATION);
+        fp_ramp(layer, @"filters.fpcolor.inputAmount", 1, SATURATION);
         fp_ramp(g_veil, @"opacity", 0, 1);
     }
     [CATransaction commit];
@@ -98,7 +98,7 @@ void fpui_way_blur_left(double left) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [layer setValue:@(RADIUS * left) forKeyPath:@"filters.fpblur.inputRadius"];
-    [layer setValue:@(1 + (SATURATION - 1) * left) forKeyPath:@"filters.fpcolour.inputAmount"];
+    [layer setValue:@(1 + (SATURATION - 1) * left) forKeyPath:@"filters.fpcolor.inputAmount"];
     g_veil.opacity = (float)left;
     [CATransaction commit];
 }

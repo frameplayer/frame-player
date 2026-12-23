@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { deflateSync, crc32 } from 'node:zlib';
 
 const ADJECTIVES = ['Quiet', 'Last', 'Northern', 'Paper', 'Distant', 'Second', 'Hollow', 'Silver', 'Long', 'Early'];
-const NOUNS = ['Harbour', 'Winter', 'Letters', 'Orchard', 'Station', 'Garden', 'Signal', 'River', 'Parade', 'Lantern'];
+const NOUNS = ['Harbor', 'Winter', 'Letters', 'Orchard', 'Station', 'Garden', 'Signal', 'River', 'Parade', 'Lantern'];
 const GENRES = ['Drama', 'Comedy', 'Mystery', 'Adventure', 'Documentary'];
 
 /** Film number `n`: the same each time. */
@@ -29,7 +29,7 @@ function chunk(type, data) {
   return out;
 }
 
-/** A PNG of two colours worked out from `seed`. */
+/** A PNG of two colors worked out from `seed`. */
 export function picture(seed, width, height) {
   const a = [(seed * 67) % 160 + 40, (seed * 31) % 120 + 40, (seed * 101) % 160 + 60];
   const raw = Buffer.alloc((width * 3 + 1) * height);

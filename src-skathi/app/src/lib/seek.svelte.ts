@@ -247,7 +247,7 @@ function engineJump(target: number, step: boolean): boolean {
   if (seek.dragging || seek.scrubbing || target > player.duration - 1) return false;
   const film = engineFilm();
   if (!engine.ready(film)) return false;
-  // Asked for all the same: a colour or a crop may have changed since.
+  // Asked for all the same: a color or a crop may have changed since.
   void armEngine();
   if (!engine.go(film, target, step)) return false;
   engine.end(true);
@@ -518,7 +518,7 @@ export function onSeekUp(e: PointerEvent) {
  * player stuck paused under an interface that never fades, with nothing left
  * to correct either.
  *
- * Unlike a release this issues no seek: a cancelled gesture never said where
+ * Unlike a release this issues no seek: a canceled gesture never said where
  * it wanted to land, and the previews have already put playback somewhere
  * reasonable.
  */

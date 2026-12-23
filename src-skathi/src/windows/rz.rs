@@ -738,12 +738,12 @@ unsafe fn nc_press(hwnd: HWND, arg: &str) {
     PROBE_NOTES.lock().unwrap().clear();
     let _ = PostMessageW(Some(hwnd), WM_CANCELMODE, WPARAM(0), LPARAM(0));
     std::thread::sleep(Duration::from_millis(250));
-    let cancelled = PROBE_NOTES.lock().unwrap().join(", ");
+    let canceled = PROBE_NOTES.lock().unwrap().join(", ");
     PROBING.store(false, Ordering::Relaxed);
     PROBE_RUNS.store(false, Ordering::Relaxed);
     let _ = SendMessageW(hwnd, WM_RZ_BUTTON, Some(WPARAM(0)), None);
     let or = |s: String| if s.is_empty() { "-".to_string() } else { s };
-    line(format!("{:.3} nc press {edge} inset {inset} drag {dx},{dy} hit {} | press: {} | drag: {} | release: {} | cancel: {} | rect {before} -> {mid} -> {}", ms(qpc()), hit_name(code), or(pressed), or(dragged), or(released), or(cancelled), rect()));
+    line(format!("{:.3} nc press {edge} inset {inset} drag {dx},{dy} hit {} | press: {} | drag: {} | release: {} | cancel: {} | rect {before} -> {mid} -> {}", ms(qpc()), hit_name(code), or(pressed), or(dragged), or(released), or(canceled), rect()));
     flush();
 }
 

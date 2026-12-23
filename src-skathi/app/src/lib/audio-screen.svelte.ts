@@ -56,7 +56,7 @@ class AudioScreen {
   cover = $state<string | null>(null);
   /// The border the cover brings with it, or null for none (cover-edge.ts).
   coverEdge = $state.raw<CoverEdge | null>(null);
-  /// The cover's blur as it was baked (`Blurred.svelte`, RGBA), or null for none: the ground's colours, for the
+  /// The cover's blur as it was baked (`Blurred.svelte`, RGBA), or null for none: the ground's colors, for the
   /// host to draw where the page is not (bridge.svelte.ts).
   wash = $state.raw<Uint8ClampedArray | null>(null);
   tags = $state<AudioTags>({ artist: null, album: null, year: null });
@@ -114,7 +114,7 @@ async function readCover(path: string) {
   const old = audioScreen.cover;
   audioScreen.cover = cover && URL.createObjectURL(cover);
   audioScreen.coverEdge = edge;
-  // The last cover's colours are not this one's; Root's ground hands over the new ones as it bakes them.
+  // The last cover's colors are not this one's; Root's ground hands over the new ones as it bakes them.
   audioScreen.wash = null;
   coverFor = path;
   if (old) URL.revokeObjectURL(old);

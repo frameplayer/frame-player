@@ -1264,7 +1264,7 @@ export function publishTrack(kind: TrackKind, wish: SharedTracks['audio']) {
  *
  * Reported rather than inferred, because the relay freezes the room on it: a
  * member who is buffering or still opening a file holds everyone, which is the
- * behaviour that makes a room usable over a torrent at all.
+ * behavior that makes a room usable over a torrent at all.
  */
 export function reportReady(ready: boolean, reason = '', progress = 0) {
   const changed = lastReady !== ready || lastReason !== reason;

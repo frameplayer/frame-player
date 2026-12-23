@@ -2,7 +2,7 @@
 //!
 //! What every episode of a season shares is its theme music, so the opening is
 //! the longest stretch of sound the first minutes of this episode share with a
-//! neighbour's. Both are fingerprinted with Chromaprint's algorithm
+//! neighbor's. Both are fingerprinted with Chromaprint's algorithm
 //! (`rusty-chromaprint`, a pure-Rust port, so nothing joins the bundled FFmpeg)
 //! and the fingerprints are matched against each other.
 //!
@@ -17,14 +17,14 @@
 //! garbage that still matches something. The caller hands over only files that
 //! are complete (`torrent_local_path`, which the live session answers piece by piece).
 //!
-//! What it cannot do: a film, an episode with no neighbour, a cold open that
+//! What it cannot do: a film, an episode with no neighbor, a cold open that
 //! moves the theme.
 //!
 //! **The ending song the same way** (`ending_find`): the last `TAIL_SECONDS` of
 //! the two episodes instead of the first ten minutes. A series whose credits run
 //! over a picture, under the same song each episode, has nothing for the search
 //! by the picture (`credits.rs`, text on black) to find; measured on a season of
-//! one such series, the song matched in every pair of neighbours, to within a
+//! one such series, the song matched in every pair of neighbors, to within a
 //! second of where the picture says it starts and ends, a scene after it
 //! included. Credits that change their music each episode are still left to the
 //! picture.
@@ -32,7 +32,7 @@
 //! **A fingerprint is kept on disk** (`<cache>/intro/<hash>.fp`, ~18 KB, see
 //! [`disk`]): making one reads the first ten minutes of the file, which for a
 //! 4K film is gigabytes — measured 3.9 GB in ~3 s on a 2160p HEVC MKV — and
-//! that was repeated on every open of every episode, the neighbour included.
+//! that was repeated on every open of every episode, the neighbor included.
 //! A private file (`thumbs::is_private`) keeps its fingerprint in memory only,
 //! as its storyboard does, and the store goes with the thumbnail cache: cleared
 //! with it, forgotten per file and per excluded folder with it.
@@ -61,7 +61,7 @@ pub(crate) const TAIL_SECONDS: f64 = 360.0;
 
 /// An episode shorter than this is not searched for one: an opening of 20 s
 /// inside a ten-minute short would be a large share of it, and a short's
-/// neighbours share stings rather than openings.
+/// neighbors share stings rather than openings.
 const MIN_EPISODE_SECONDS: f64 = 15.0 * 60.0;
 
 /// The shortest stretch called an opening. Matches below it are logos, stings
@@ -145,29 +145,29 @@ fn cache() -> &'static Mutex<HashMap<Key, Arc<Fingerprint>>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// The opening of `path`, found by comparing it with `neighbour` — another
+/// The opening of `path`, found by comparing it with `neighbor` — another
 /// episode of the same season. `None` when nothing long enough is shared.
-pub fn intro_find(path: String, neighbour: String) -> Result<Option<Span>, String> {
+pub fn intro_find(path: String, neighbor: String) -> Result<Option<Span>, String> {
     // Noted once, when the search is taken: a clear of the caches while either
     // file is decoded revokes both writes, not only the one under way.
-    shared_find(&path, &neighbour, Part::Head, crate::thumbs::cache_epoch())
+    shared_find(&path, &neighbor, Part::Head, crate::thumbs::cache_epoch())
 }
 
 /// The ending song of `path`, found by comparing its last minutes with
-/// `neighbour`'s — another episode of the same season. `None` when nothing long
+/// `neighbor`'s — another episode of the same season. `None` when nothing long
 /// enough is shared. It can end before the file does: a scene after the
 /// credits follows it. `epoch` is the cache's when the whole search was taken
 /// (`thumbs::cache_epoch`), so a clear during it revokes the writes of every
-/// neighbour tried, not only of the one under way.
-pub fn ending_find(path: &str, neighbour: &str, epoch: u64) -> Result<Option<Span>, String> {
-    shared_find(path, neighbour, Part::Tail, epoch)
+/// neighbor tried, not only of the one under way.
+pub fn ending_find(path: &str, neighbor: &str, epoch: u64) -> Result<Option<Span>, String> {
+    shared_find(path, neighbor, Part::Tail, epoch)
 }
 
-fn shared_find(path: &str, neighbour: &str, part: Part, epoch: u64) -> Result<Option<Span>, String> {
-    if path == neighbour {
+fn shared_find(path: &str, neighbor: &str, part: Part, epoch: u64) -> Result<Option<Span>, String> {
+    if path == neighbor {
         return Ok(None);
     }
-    Ok(shared(&Source::File(path), &Source::File(neighbour), part, epoch)?.map(|(span, _)| span))
+    Ok(shared(&Source::File(path), &Source::File(neighbor), part, epoch)?.map(|(span, _)| span))
 }
 
 /// Where the sound is read from: a file on disk, or a plugin's film over the network, read only in the minutes a
@@ -225,10 +225,10 @@ pub(crate) fn ending_find_sources(a: &Source<'_>, b: &Source<'_>, epoch: u64) ->
     shared(a, b, Part::Tail, epoch)
 }
 
-/// The opening of a plugin's film, by its sound shared with `neighbour`, another episode of the same plugin.
+/// The opening of a plugin's film, by its sound shared with `neighbor`, another episode of the same plugin.
 /// Both are read over the network through the gate, the first `HEAD_SECONDS` of each and no more.
-pub(crate) fn intro_find_films(film: &crate::plugins::remote::Film, neighbour: &crate::plugins::remote::Film) -> Result<Option<Span>, String> {
-    intro_find_sources(&Source::Film(film), &Source::Film(neighbour))
+pub(crate) fn intro_find_films(film: &crate::plugins::remote::Film, neighbor: &crate::plugins::remote::Film) -> Result<Option<Span>, String> {
+    intro_find_sources(&Source::Film(film), &Source::Film(neighbor))
 }
 
 /// The fingerprints kept of a plugin's films go with the plugin: in memory and on disk, by their references. A
@@ -274,7 +274,7 @@ fn retired() -> &'static Mutex<Retired> {
     RETIRED.get_or_init(|| Mutex::new(Retired { count: 0, prefixes: std::collections::VecDeque::new() }))
 }
 
-/// The longest piece, grown by its neighbours at the same alignment — or
+/// The longest piece, grown by its neighbors at the same alignment — or
 /// nothing that passes for an opening (or an ending song: the same bounds hold
 /// for both).
 fn intro_from_pieces(pieces: &[Piece]) -> Option<Span> {
@@ -380,7 +380,7 @@ fn too_heavy() -> std::sync::MutexGuard<'static, BTreeMap<(String, u8), std::tim
 /// within `FILM_BUDGET_BYTES` and `FILM_DEADLINE`. One film is read at a time, whoever asks.
 ///
 /// A film heavier than the budget, or a server slower than the deadline, is read in vain: half a gigabyte of it
-/// beside the playback it competes with, and the search asks again with each neighbour. So it is left alone for
+/// beside the playback it competes with, and the search asks again with each neighbor. So it is left alone for
 /// `TIRED_FOR`, before anything is asked of its server.
 fn fingerprint_film(film: &crate::plugins::remote::Film, config: &Configuration, epoch: u64, part: Part) -> Result<Option<Arc<Fingerprint>>, String> {
     use crate::plugins::{gate, remote};

@@ -164,7 +164,7 @@ jobs:
           cargo test --locked
 
   macos:
-    # The release's runner: the SDK decides some lints and some behaviour.
+    # The release's runner: the SDK decides some lints and some behavior.
     runs-on: macos-26
     timeout-minutes: 120
     env:

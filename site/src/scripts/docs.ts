@@ -1,5 +1,5 @@
 /**
- * The plugin documentation's few behaviours (layouts/Docs.astro). Each one is an addition to a page that works
+ * The plugin documentation's few behaviors (layouts/Docs.astro). Each one is an addition to a page that works
  * without it: the search and Copy page are there only with a script (the `js` class, set in the head before the
  * first paint, so neither appears a frame late and moves the page), the menu is a link to the
  * sidebar's fragment until this turns it into a toggle, and the headings on the right are links whether or not

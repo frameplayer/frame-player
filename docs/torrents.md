@@ -81,7 +81,7 @@ there, so length is all there is.)
 client's own debugging dump exposes the same bits as a formatted string; parsing
 its bracketed tail is undignified rather than fragile, and it is pinned by the
 lockfile and covered by a test. Intersecting the pieces with the file's own byte
-span matters: the first and last piece of a file are shared with its neighbours,
+span matters: the first and last piece of a file are shared with its neighbors,
 so without it the seekbar would shade buffer belonging to another episode.
 
 ## What a partially downloaded file can be used for
@@ -299,7 +299,7 @@ a program can read. What the player takes from it and why:
   feed (hash in `<guid>`) and on nyaa (`nyaa:infoHash`): all equal.
 - **Dialects handled**: `<enclosure>`, `<link>` with a magnet or a `.torrent`,
   Atom `rel="enclosure"`, `nyaa:`, EZTV's `torrent:`, `showrss:`, Torznab
-  attributes, base32 magnets (normalised to hex) and windows-1251 declarations.
+  attributes, base32 magnets (normalized to hex) and windows-1251 declarations.
   A topic feed that only says a page changed carries nothing to open and is
   reported as such rather than guessed at.
 - **Through the proxy**, like the tracker announce the player makes itself.

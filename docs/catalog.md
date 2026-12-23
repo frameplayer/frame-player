@@ -14,7 +14,7 @@ and it happens to exhibit most of the awkward cases at once.
 
 ## Two services, and which answers what
 
-A metadata service says **what** to watch — posters, localised titles,
+A metadata service says **what** to watch — posters, localized titles,
 descriptions, how many seasons a series has. An indexer says **where from** —
 quality, dynamic range, size, dubs, seeders, a magnet.
 
@@ -81,15 +81,15 @@ their own budget.
 That is true and it is beside the point. It is a fact about **load**, not a
 permission. Read against the actual [API terms](https://www.themoviedb.org/api-terms-of-use):
 
-- §1.A — the licence is **non-transferable and non-sublicensable**. Handing the
+- §1.A — the license is **non-transferable and non-sublicensable**. Handing the
   key to every user is close to sublicensing it.
 - §1.C — you may not "attempt to cloak or conceal Your identity, or the identity
   of any website, program, service, application". One anonymous credential
   shared by every copy is exactly that.
-- §2.A — the free licence is **non-commercial**, which a free player satisfies.
+- §2.A — the free license is **non-commercial**, which a free player satisfies.
   There is no "personal use" tier; that is not the right frame. Note GPL-3.0
   lets anyone sell copies, so a fork that starts charging owes TMDB its own
-  commercial licence.
+  commercial license.
 - §3 — **attribution is mandatory**: the exact sentence, plus the TMDB logo kept
   less prominent than the application's own marks.
 
@@ -112,7 +112,7 @@ before, 179.6×13.0 after.
 ## Capacity
 
 A proxy turns a per-IP budget into a shared ceiling, so the cache is not an
-optimisation — it is what makes the architecture work. TMDB recommend caching
+optimization — it is what makes the architecture work. TMDB recommend caching
 themselves.
 
 The shape of the traffic is what makes the shared ceiling generous. Trending is
@@ -122,7 +122,7 @@ search has a real tail, and it alone sets the rate.
 
 Taking a session to be one trending view, three searches and two title pages:
 
-| Cache behaviour | Upstream calls/session | Sessions/s | Sessions/day |
+| Cache behavior | Upstream calls/session | Sessions/s | Sessions/day |
 |---|---|---|---|
 | Cold, no hits at all | 6 | 8 | ~700 000 |
 | Pessimistic (search 50 %, details 30 %) | ~2.4 | 21 | ~1 800 000 |
@@ -282,7 +282,7 @@ worth writing down so it is not attempted twice.
   the only entry that is a *type* at all;
 - everything else is the name of a studio, an individual translator or a
   broadcaster;
-- the values are not even normalised: two spellings of the same person's surname
+- the values are not even normalized: two spellings of the same person's surname
   appear as separate entries and would show up twice in any filter built from
   them.
 
@@ -290,7 +290,7 @@ Sintel shows the same shape at small scale: **9 of its 14 releases carry no dub
 information at all**, while their raw titles plainly list several.
 
 **The type can be read from the raw title, but almost nowhere.** Only **17 %**
-of rows carry a recognisable marker, and that figure is an upper bound — short
+of rows carry a recognizable marker, and that figure is an upper bound — short
 abbreviations over-match. It is also wildly source-dependent: of the nine
 sources in one response, **one wrote the type in 80 % of its rows and four never
 wrote it at all**, and those four accounted for 38 % of the sample.

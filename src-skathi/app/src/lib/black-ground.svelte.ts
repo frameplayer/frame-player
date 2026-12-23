@@ -1,5 +1,5 @@
 /**
- * Whether the home screen and the screen of a song stand on black instead of the theme's dark grey
+ * Whether the home screen and the screen of a song stand on black instead of the theme's dark gray
  * (Settings → Appearance, under the home screen). Off unless the viewer turns it on.
  *
  * The page reads `data-black-ground` on the root (app.css, after the themes); the host, which paints the same

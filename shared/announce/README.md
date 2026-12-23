@@ -20,7 +20,7 @@ tests and `scripts/announce/`.
 ## Signature
 
 - **Ed25519 over the exact bytes of `feed.json`.** `feed.json.sig` is the
-  64-byte signature in standard base64, one line. Nothing is canonicalised: the
+  64-byte signature in standard base64, one line. Nothing is canonicalized: the
   bytes served are the bytes signed, so the player verifies before it parses.
 - The key is the feed's own, never the update key. `keys.json` carries the
   public half: `live` is a list of up to two keys (a second during a rotation),
@@ -82,28 +82,28 @@ same shape.
 | `show.titlebar` | `{ "emphasis": "accent" \| "quiet" }` — the button in the title bar |
 | `show.start` | `{ "emphasis": "accent" \| "quiet" }` — the badge over the name on the start screen |
 | `show.auto` | `{ "as": "notification" \| "post", "when": "launch" \| "after-update" \| "start-screen", "delay": seconds, "autoClose": seconds (0 = never), "times": n }` |
-| `label` | localised; the name on the button (`"Frame Player 2"`) |
-| `tag` | localised, optional; the pill beside the name (`"Beta"`). Removing it is an edit of the feed, not a release |
-| `short` | localised; one line — the start-screen badge and the notification |
+| `label` | localized; the name on the button (`"Frame Player 2"`) |
+| `tag` | localized, optional; the pill beside the name (`"Beta"`). Removing it is an edit of the feed, not a release |
+| `short` | localized; one line — the start-screen badge and the notification |
 | `post` | the post the surfaces open: `layout` (`"media-top"`), `title`, `blocks`, `actions` |
 
 A surface an entry does not name is not drawn for it. An entry with no
 surface at all is ignored.
 
-**Localised** means an object keyed by language — `{"en": …, "ru": …, "zh": …}`
+**Localized** means an object keyed by language — `{"en": …, "ru": …, "zh": …}`
 — with `en` required and used for a language the entry does not carry. A
-localised `url` may also be a plain string.
+localized `url` may also be a plain string.
 
-**The feed never carries a colour or a font.** `emphasis` says `accent` or
+**The feed never carries a color or a font.** `emphasis` says `accent` or
 `quiet`, and each player answers in its own look.
 
 ### Blocks
 
 | `type` | Fields |
 |---|---|
-| `text` | `md`: localised limited Markdown — `**bold**`, `*italic*`, `[text](https://…)` and paragraphs (a blank line). Nothing else is markup; HTML is text. A link to a host off the list below is drawn as its text |
-| `list` | `items`: localised array of strings (plain text, at most 6) |
-| `image` | `src`, `sha256` (hex, required — the player checks the bytes), `alt` (localised), optional `width`/`height` |
+| `text` | `md`: localized limited Markdown — `**bold**`, `*italic*`, `[text](https://…)` and paragraphs (a blank line). Nothing else is markup; HTML is text. A link to a host off the list below is drawn as its text |
+| `list` | `items`: localized array of strings (plain text, at most 6) |
+| `image` | `src`, `sha256` (hex, required — the player checks the bytes), `alt` (localized), optional `width`/`height` |
 | `video` | `poster` + `posterSha256`, `sources`: an ordered list, the first that plays wins. `{ "type": "youtube", "id": "<11 chars>" }` plays through `https://frameplayer.app/embed` (youtube-nocookie, created only after a press); `{ "type": "file", "src": "…mp4", "subtitles": { "<lang>": "…vtt" } }` plays in the page, H.264/AAC, by range requests |
 
 An unknown block `type` is skipped, and so is an unknown field. A block whose

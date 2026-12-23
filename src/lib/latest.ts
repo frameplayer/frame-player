@@ -33,7 +33,7 @@
  * }
  * ```
  *
- * It orders attempts and nothing more: the loser is not cancelled, and its work
+ * It orders attempts and nothing more: the loser is not canceled, and its work
  * up to the point of the check still happens. What it guarantees is only that
  * the loser does not *publish*.
  */

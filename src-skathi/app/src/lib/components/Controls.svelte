@@ -146,17 +146,17 @@
   //
   // The row is `1fr auto 1fr`, and a `1fr` column's automatic minimum is its
   // content: when the right cluster outgrows its share, the column takes what
-  // it needs and the centre column slides left with it — play, prev and next
-  // visibly off centre, which is how this was reported. A file with chapters,
+  // it needs and the center column slides left with it — play, prev and next
+  // visibly off center, which is how this was reported. A file with chapters,
   // several dubs, subtitles and a queue carries seven buttons where a plain
   // stream carries three, so the width where that happens is a property of the
   // FILE, not a breakpoint: measured, seven of them break a ~770px window and
   // three would not break a 500px one. A media query would therefore have to be
   // written for the worst case and would fold the bar away on files that fit.
   //
-  // So the predicate is the grid's own arithmetic. The centre stays centred
+  // So the predicate is the grid's own arithmetic. The center stays centered
   // while each side column can hold its content, i.e. while
-  //     available - centre >= 2 x (what the right cluster needs).
+  //     available - center >= 2 x (what the right cluster needs).
   // Every term is measured except the count, and the count is what the markup
   // below already branches on. Nothing in it is read from the *current* layout,
   // which is what keeps it from oscillating: folding the cluster away changes
@@ -165,12 +165,12 @@
   // **The left cluster has the same arithmetic and its own way out.** Once the
   // right cluster is one button, what pushes the transport is the volume
   // slider: 104px of a 194px cluster, against 94 on the other side, so in a
-  // window under ~580px play stood 6 to 51px right of the centre. Then the
+  // window under ~580px play stood 6 to 51px right of the center. Then the
   // slider leaves the row and comes back as a popup over the mute button
   // (`volPopped`, below). The term is again one the answer does not change:
   // the cluster's width *with the slider in it*, which while the slider is
   // away is the cluster as measured plus what the slider took when it was last
-  // there. With the transport first nothing is off centre; there the slider
+  // there. With the transport first nothing is off center; there the slider
   // goes when the left cluster would run into the right one. The rule itself
   // is `bar-fit.ts`, where it is tested.
   let rowEl = $state<HTMLElement | undefined>();
@@ -573,7 +573,7 @@
     ...SPEED_LADDER.map((v) => [...`${v}×`].reduce((em, c) => em + (c === '.' ? 0.3 : c === '×' ? 0.6 : 0.62), 0)),
   );
   /// Previous and next mean nothing with one file, and are not drawn: with the transport in the
-  /// middle play stays in the middle either way (the column is centred), with it first the row closes
+  /// middle play stays in the middle either way (the column is centered), with it first the row closes
   /// up behind play, whose triangle then moves onto the pause bars' edge (`.controls.lone svg.tri`,
   /// Overrides.svelte).
   const lone = $derived(!playlist.hasQueue);
@@ -996,7 +996,7 @@
     color: var(--accent-bar);
   }
 
-  /* A white accent is the colour of every glyph here: what is on has a ground instead. */
+  /* A white accent is the color of every glyph here: what is on has a ground instead. */
   :global(html[data-accent-white]) .controls button.active,
   :global(html[data-accent-white]) .controls button.cast-on {
     background: rgba(255, 255, 255, 0.2);

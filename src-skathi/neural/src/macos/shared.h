@@ -8,7 +8,7 @@ struct look {
 };
 
 // How a frame's numbers become RGB.
-struct colours {
+struct colors {
     float scale, y0, ys, c0, cs, kr, kb;
 };
 
@@ -16,5 +16,5 @@ __attribute__((visibility("hidden"))) void fpn_say(char *err, int n, NSString *t
 __attribute__((visibility("hidden"))) NSDictionary *fpn_surface(void);
 // 8 or 10 bits of 4:2:0, or -1.
 __attribute__((visibility("hidden"))) int fpn_bits(CVPixelBufferRef b);
-__attribute__((visibility("hidden"))) struct colours fpn_colours(const struct look *l, BOOL ten);
+__attribute__((visibility("hidden"))) struct colors fpn_colors(const struct look *l, BOOL ten);
 __attribute__((visibility("hidden"))) id<MTLTexture> fpn_plane(CVMetalTextureCacheRef c, CVPixelBufferRef b, size_t n, MTLPixelFormat format, BOOL write, NSMutableArray *hold);

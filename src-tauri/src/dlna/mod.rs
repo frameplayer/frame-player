@@ -665,7 +665,7 @@ pub async fn dlna_disconnect(
 /// One line of a device report.
 ///
 /// **`id` rather than a title**: this report is shown to a viewer, in a
-/// localised window, and Rust cannot reach the dictionary — the same split the
+/// localized window, and Rust cannot reach the dictionary — the same split the
 /// macOS menu lives with. So the check names itself with a stable id the
 /// frontend translates, and `detail` carries what only this side knows: the
 /// addresses, the lists, the device's own error text. Data, not prose.

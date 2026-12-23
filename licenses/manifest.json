@@ -468,7 +468,7 @@
       "url": "https://fonts.google.com/specimen/Rubik",
       "source": "https://github.com/googlefonts/rubik",
       "libs": [],
-      "note": "The interface typeface, shipped as woff2 subsets in static/fonts/ so the player carries its own copy and renders identically offline. Not a library, hence no `libs`: the coverage check is about the dylib closure, and a font ships as an asset — which is exactly why it had no entry here until somebody looked. The OFL requires the copyright notice and licence to travel with the font, which is what this entry is for. The relay page does not redistribute it; it links to Google Fonts."
+      "note": "The interface typeface, shipped as woff2 subsets in static/fonts/ so the player carries its own copy and renders identically offline. Not a library, hence no `libs`: the coverage check is about the dylib closure, and a font ships as an asset — which is exactly why it had no entry here until somebody looked. The OFL requires the copyright notice and license to travel with the font, which is what this entry is for. The relay page does not redistribute it; it links to Google Fonts."
     },
     {
       "id": "artcnn",

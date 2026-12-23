@@ -8,9 +8,9 @@
     transition and animation holds its *starting* value for ever. A page read
     that way reports a hero button at 4.4:1 (mid-fade) and a theme switch that
     never finished, none of which is true a second later in a real browser.
-  - axe does **not** skip an `aria-hidden` subtree for colour contrast. Marking
+  - axe does **not** skip an `aria-hidden` subtree for color contrast. Marking
     the mocks decorative does not exempt what they draw; only their actual
-    colours do.
+    colors do.
 
   So: a real page, real time, `prefers-color-scheme` emulated rather than a
   runtime attribute flip, and the read taken five seconds in — roughly when a

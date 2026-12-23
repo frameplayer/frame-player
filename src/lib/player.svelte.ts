@@ -21,7 +21,7 @@
  * - `state.svelte.ts` — `player`, and the types its fields are made of
  * - `files.ts` — the extensions a drop is sorted by, network sources, the
  *   folders mpv searches for external tracks
- * - `filters.ts` — volume leveling, the SDR colour mode, the viewer's mpv.conf keys
+ * - `filters.ts` — volume leveling, the SDR color mode, the viewer's mpv.conf keys
  * - `tracks.ts` — reading list properties, tracks, matching a remembered one
  * - `chapters.ts` — chapters and the skippable ones
  * - `mirrors.ts` — `OBSERVED`, `RESYNC`, `applyProperty`, `resyncState`, and

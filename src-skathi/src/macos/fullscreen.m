@@ -376,7 +376,7 @@ static void fp_fs_event(const char *what) {
 // - The menu bar and the Dock hide through the app's presentation options, which hold only while this app is
 //   active. They are set again whenever the window may have come back to the screen (the active Space
 //   changed, the app or the window became active, it left the Dock), and the Dock is looked after from then
-//   on ("The menu bar and the Dock" below). Away from the screen (another Space, minimised, closed) they are
+//   on ("The menu bar and the Dock" below). Away from the screen (another Space, minimized, closed) they are
 //   the default's again, so a desktop without our window keeps its menu bar.
 // - The transition is the Space kind's own picture: the window takes its end frame at once and the video
 //   layer is animated between the boxes (`fp_layer_move`) on the way in; AppKit's animated resize on the way
@@ -472,7 +472,7 @@ static void fp_note(NSString *what) {
 }
 
 // ---- The menu bar and the Dock while the window fills the screen.
-// The request is the app's presentation options; the system honours them while the app is active. After a swipe
+// The request is the app's presentation options; the system honors them while the app is active. After a swipe
 // to another Space and back the Dock can be left standing over the window although the options never changed
 // (VLC has the same): the request made on the way back lands inside the Space's animation. So, besides the
 // request at the moment itself:

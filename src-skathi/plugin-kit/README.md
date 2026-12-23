@@ -19,7 +19,7 @@ The documentation is in [docs/](docs/getting-started.md), and on the site at
 - [For an agent](AGENTS.md): what an AI agent may and may not do on an author's behalf.
 - [Working on the kit](docs/contributing.md): a change to the kit itself, and the two test plugins to try it on.
 
-The kit is MIT ([LICENSE](LICENSE)): your plugin may have any licence; the player itself is GPL-3.0-or-later.
+The kit is MIT ([LICENSE](LICENSE)): your plugin may have any license; the player itself is GPL-3.0-or-later.
 `harness/` builds the player's own components, so it is GPL as they are, and is not part of the kit.
 
 ## Working on the kit
@@ -52,12 +52,12 @@ It publishes with npm's trusted publishing, so no npm token is kept. Trusted pub
 so each package's **first** version goes up another way, once:
 
 1. A granular access token on npmjs.com, short-lived, with read and write to all packages (one of the three has no
-   scope) and two-factor authentication bypassed for it, from an account in the `frameplayer` organisation, as the
+   scope) and two-factor authentication bypassed for it, from an account in the `frameplayer` organization, as the
    repository's secret `NPM_TOKEN`; then run the workflow (Actions → Plugin kit →
    Run workflow on `main`). Or, by hand: `bun scripts/stage-package.mjs`, `bun pm pack` in each of the three
    folders, and `npm publish <file>.tgz --access public` (with `--tag beta` for the kit) from an account in the
-   organisation.
-2. On npmjs.com, for each of the three packages: Settings → Trusted publishing → GitHub Actions, organisation
+   organization.
+2. On npmjs.com, for each of the three packages: Settings → Trusted publishing → GitHub Actions, organization
    `frameplayer`, repository `frame-player`, workflow `plugin-kit.yml`, environment `npm`,
    with `npm publish` allowed. For the kit also "Allow npm dist-tag", with which the workflow moves `latest`.
 3. Delete the `NPM_TOKEN` secret and the token. Every later version is published by the workflow alone.

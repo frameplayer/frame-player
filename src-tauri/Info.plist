@@ -36,7 +36,7 @@
       build step, which writes `CFBundleURLTypes` only for the *mobile* half of
       its configuration; the desktop half is the bundler's, and this file is
       already the place this project states what it wants merged into the
-      bundle's Info.plist. Explicit beats a behaviour that would have to be
+      bundle's Info.plist. Explicit beats a behavior that would have to be
       re-verified after every toolchain bump, and the failure it prevents is a
       silent one: an unregistered scheme makes a link do nothing at all.
 

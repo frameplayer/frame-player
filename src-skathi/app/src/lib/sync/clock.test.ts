@@ -27,7 +27,7 @@ describe('sampleOf', () => {
 
   it('refuses a round trip that cannot have happened', () => {
     // A clock stepped mid-flight — NTP, or a laptop waking — produces this, and
-    // believing it would poison the window with an offset that is pure artefact.
+    // believing it would poison the window with an offset that is pure artifact.
     expect(sampleOf(2000, 5000, 1000)).toBeNull();
     expect(sampleOf(NaN, 5000, 1000)).toBeNull();
   });

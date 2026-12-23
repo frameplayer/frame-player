@@ -299,7 +299,7 @@ export function screened(theirs: Stored, ours: (key: string) => string | null): 
           const gone = forgottenAt(forgotten, id);
           return gone === 0 || (rule.kind === 'stamped' ? stamp(entry) : timeOf(theirs, id)) > gone;
         };
-        // Version 1's list of downloaded subtitles is a list of the videos' own neighbours.
+        // Version 1's list of downloaded subtitles is a list of the videos' own neighbors.
         if (Array.isArray(value)) out[key] = JSON.stringify(value.filter((id) => typeof id === 'string' && stays(id)));
         else if (value && typeof value === 'object') {
           out[key] = JSON.stringify(Object.fromEntries(Object.entries(value as Json).filter(([id, entry]) => stays(id, entry))));

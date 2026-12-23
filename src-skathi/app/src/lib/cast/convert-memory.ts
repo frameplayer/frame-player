@@ -139,7 +139,7 @@ function save(all: readonly ConvertAllowance[]): void {
 }
 
 /// The same television: its key, or — when the key moved (a new UDN, a lost Cast half) — the name
-/// and model a person would recognise it by, as the transport profile finds it. Only both, and only
+/// and model a person would recognize it by, as the transport profile finds it. Only both, and only
 /// when both are known: a set found by the unicast sweep may give no model, and two televisions
 /// called "Living room" are then one name and nothing else — a yes for one is not the other's.
 function sameDevice(entry: AllowedDevice, device: Tv): boolean {

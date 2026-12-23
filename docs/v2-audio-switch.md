@@ -6,9 +6,9 @@ against version 1's, and where the time goes. Measured on 2026-12-07 on macOS on
 **The short answer.** Switching is not slower in version 2 overall. Over 280 switches each, the median is 103 ms in
 version 1 and 104 ms in version 2, and the slowest is 245 ms against 246 ms. Cell by cell the medians differ more:
 by up to 37 ms, in both directions. 18 of the 28 cells are within 10 ms; of the other 10, version 2 is faster in 5
-and slower in 5. The slower ones lean one way: all 5 are cold or empty-cache cells, and with levelling off and right
+and slower in 5. The slower ones lean one way: all 5 are cold or empty-cache cells, and with leveling off and right
 after a seek version 2's median is 19–31 ms slower in 4 of the 7 cells (and 26 ms faster in one). Pooled, the
-reopened switches with levelling off have a median of 126 ms in version 2 against 109 ms, with the p90 at 143
+reopened switches with leveling off have a median of 126 ms in version 2 against 109 ms, with the p90 at 143
 against 146 ms. A cell is 10 switches that mix kept and reopened outputs, too few to tell whether that lean is real;
 more switches per cell in those conditions would settle it. The time is mpv's own and the same in both builds:
 
@@ -33,7 +33,7 @@ it lands on the next keyframe, not on the exact frame.
   `keep-open=always`, `audio-file-auto=fuzzy`, and `demuxer-max-back-bytes` of 50 MiB for a local file and 512 MiB
   for a link. Neither version's page sets `cache`, `video-sync` or any `audio-*` buffer option. Version 2's host
   adds `video-sync=audio`, which is mpv's default.
-- **Levelling** is the app's own filter: `af add @fpnorm:lavfi=[dynaudnorm=f=250:g=15:p=0.9]`, the same string in
+- **Leveling** is the app's own filter: `af add @fpnorm:lavfi=[dynaudnorm=f=250:g=15:p=0.9]`, the same string in
   both versions.
 - **What is timed.** The clock starts just before the `aid` write (`mpv_set_property_string`), which returned in under 5 ms
   in 99 % of the 686 trials (once 35 ms, in version 2 on the MP4). Two marks are taken:
@@ -71,7 +71,7 @@ arrived; a switch that needs pieces still downloading waits for them.
 | cold (local) | 150 ms after an absolute seek to a new place has restarted playback. |
 | full (link) | After the cache has filled (`demuxer-cache-idle`), then 2.5 s between switches. |
 | empty (link) | 150 ms after a seek to a new place. |
-| levelling | The `@fpnorm` filter on or off. |
+| leveling | The `@fpnorm` filter on or off. |
 | paused | Pause, switch, wait 1.5 s, unpause. Compared with an unpause and no switch, and with a switch followed at once by a seek to the current time. |
 
 Each playing condition ran 10 switches per version. In total: 560 switches while playing and 126 paused trials.
@@ -80,7 +80,7 @@ Each playing condition ran 10 switches per version. In total: 560 switches while
 
 ### Playing: aid write to the first audible sample, ms
 
-| Source | Levelling | Cache | v1 median | v1 max | v2 median | v2 max |
+| Source | Leveling | Cache | v1 median | v1 max | v2 median | v2 max |
 |---|---|---|---|---|---|---|
 | MKV | off | warm | 97 | 128 | 97 | 105 |
 | MKV | off | cold | 90 | 142 | 92 | 144 |
@@ -116,7 +116,7 @@ cycle reopen the output, which is most of the spread. The next table separates t
 
 ### Split by whether the output is reopened (all sources and caches), ms
 
-| | Levelling | n | v1 median | v1 p90 | v2 median | v2 p90 |
+| | Leveling | n | v1 median | v1 p90 | v2 median | v2 p90 |
 |---|---|---|---|---|---|---|
 | Output kept (same layout and rate) | off | 46 | 39 | 77 | 40 | 79 |
 | Output kept | on | 46 | 50 | 78 | 52 | 74 |
@@ -125,7 +125,7 @@ cycle reopen the output, which is most of the spread. The next table separates t
 
 ### Where the time goes
 
-Medians, levelling off, from the `aid` write:
+Medians, leveling off, from the `aid` write:
 
 | Step | v1 | v2 | What it is |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Medians, levelling off, from the `aid` write:
 | `starting audio playback` | 6 / 56 | 7 / 58 | Kept / reopened |
 | Audible | +32 / +42 | +33 / +73 | The output's own latency (the built-in speakers report 13.7 ms of device latency and a 1312-sample buffer, which add up to about 41 ms). A freshly opened output sometimes takes one more notification interval |
 
-**Levelling** adds about 11 ms to the median when the output is kept, and up to 70 ms on a link whose audio is far
+**Leveling** adds about 11 ms to the median when the output is kept, and up to 70 ms on a link whose audio is far
 from the video. `dynaudnorm` needs a window of audio before its first output, so more packets are decoded before
 playback starts. On the far file over the link that means more seeks: 850 instead of 565.
 
@@ -145,7 +145,7 @@ playback starts. On the far file over the link that means more seeks: 850 instea
 ### Keeping the output open (an mpv option, not a fix)
 
 mpv reopens the output because its default `gapless-audio=weak` keeps an output only for an unchanged format. Two
-options were measured on the MKV, warm, levelling off, 3 switches per step per version:
+options were measured on the MKV, warm, leveling off, 3 switches per step per version:
 
 | Step | Default | `audio-channels=stereo` | `gapless-audio=yes` |
 |---|---|---|---|
@@ -198,15 +198,15 @@ Each case ran 3 trials per source per version. Times are from unpausing to the f
 
 ## Recommendation for step 3
 
-**Accept today's behaviour on macOS; nothing to fix in our build or options, and `gapless-audio` is not set.** There
+**Accept today's behavior on macOS; nothing to fix in our build or options, and `gapless-audio` is not set.** There
 is no regression overall: over 280 switches each, version 2's mpv 0.42 has the median and the slowest switch of
 version 1's 0.41 within 1 ms. The cells that differ by 17–37 ms go either way, with a possible lean of 19–31 ms
-against version 2 right after a seek with levelling off that 10 switches a cell cannot confirm (see the short
+against version 2 right after a seek with leveling off that 10 switches a cell cannot confirm (see the short
 answer); on switches of 100–140 ms it does not change the decision. Both are under a quarter of a second at worst. What the time is spent on belongs to mpv and the output device:
 
 - closing and reopening the output when the format changes (about 45 + 3 ms);
 - the output's latency (30–40 ms);
-- the levelling filter's window (10–70 ms).
+- the leveling filter's window (10–70 ms).
 
 The one workaround that removes the reopen, `gapless-audio=yes`, keeps one format for the whole session. That is
 worse than 60–90 ms saved, so it is not set as a standing option. Setting it only around a switch would leave the

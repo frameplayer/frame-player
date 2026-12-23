@@ -151,7 +151,7 @@ function measureEffect() {
     // A theme or a layout is an attribute on the root, and may move the bar
     // without resizing it (a different distance from the bottom edge alone):
     // read at the next frame, after the layout for it. Not the root's `style`,
-    // which is where the numbers measured here (and the accent's colours) are
+    // which is where the numbers measured here (and the accent's colors) are
     // written: measuring again on its own write is a loop.
     let frame = 0;
     const restyled = new MutationObserver((list) => {

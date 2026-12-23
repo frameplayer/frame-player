@@ -10,7 +10,7 @@ struct Small {
     int w, h, vw, vh;       // the network's picture, and the part of it the frame fills
     int taps;               // on each side, for the area a small pixel stands for
     float scale, y0, ys, c0, cs, kr, kb;
-    float cx, cy;           // where the colours sit, in pixels of the frame, against the middle of four
+    float cx, cy;           // where the colors sit, in pixels of the frame, against the middle of four
     float fw, fh;           // the frame's part of its textures, and one over their size
     float tw, th;
 };
@@ -50,7 +50,7 @@ struct Tap {
     float u, v;
 };
 
-// Four neighbours of a point in a picture of w by h; past its edge the edge.
+// Four neighbors of a point in a picture of w by h; past its edge the edge.
 static Tap tap(int w, int h, float2 p) {
     p = clamp(p, 0, float2(w - 1, h - 1));
     int2 i = int2(p), j = min(i + 1, int2(w, h) - 1);

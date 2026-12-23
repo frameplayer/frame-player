@@ -13,7 +13,7 @@
  *   drawn at all.
  * - a slider. Scaled, its knob would be an oval, so its width is animated: the seekbar's track hangs out
  *   of its own row (`flex: none`), the volume's gives its margin what its width takes, and neither moves
- *   a neighbour.
+ *   a neighbor.
  * - a glyph of another size. The button is scaled by the two glyphs' ratio.
  *
  * A second choice half-way starts from what is on screen: the boxes read are the drawn ones. A script
@@ -57,7 +57,7 @@ export function partFrames(kind: PartKind, from: PartBox, to: PartBox, margin: n
     ];
   }
   if (kind === 'tip') {
-    // The preview is centred on its place by a transform of its own (SeekBar.svelte), which stays.
+    // The preview is centered on its place by a transform of its own (SeekBar.svelte), which stays.
     const dx = from.x + from.w / 2 - to.x - to.w / 2;
     const dy = from.y + from.h - to.y - to.h;
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return null;
@@ -228,7 +228,7 @@ export function tipBox(tip: HTMLElement): PartBox {
 /**
  * Takes the seek preview from where it was drawn to where its new place has it (the place is a choice,
  * SeekBar.svelte). Its plate, which one place has and another not, comes and goes by the stylesheet's
- * own transition (Overrides.svelte): Skathi reports no colour in a computed style to animate from.
+ * own transition (Overrides.svelte): Skathi reports no color in a computed style to animate from.
  * Null when it stands where it stood.
  */
 export function glideTip(tip: HTMLElement, was: PartBox): Animation | null {

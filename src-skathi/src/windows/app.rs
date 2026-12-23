@@ -202,7 +202,7 @@ impl MpvModule {
         })
     }
 
-    /// The system's accent colour, `#rrggbb` (accent.rs), null where it does not say; a change is the
+    /// The system's accent color, `#rrggbb` (accent.rs), null where it does not say; a change is the
     /// `accent` event.
     pub fn system_accent(&self) -> Option<String> {
         let core = self.core.clone();
@@ -310,7 +310,7 @@ impl MpvModule {
         subtitle_fonts::subtitle_font_remove(&name)
     }
 
-    /// now_playing.rs is the macOS Now Playing centre. On Windows the page lists what plays through
+    /// now_playing.rs is the macOS Now Playing center. On Windows the page lists what plays through
     /// `navigator.mediaSession` (app/src/host/media-listing.ts) and calls neither of these. Kept so
     /// that the module's surface is the macOS port's.
     pub fn now_playing_start(&self) {}
@@ -739,9 +739,9 @@ impl MpvModule {
 
     /// What lies under the interface, with macOS's arguments (macos/app.rs `picture_covered`). Windows draws the page
     /// through its fullscreen transition, so the casting screen's ground (`glow`, `strength`) is the page's own here
-    /// and those calls (`ground` empty) are ignored. `ground` (`#rrggbb`) is the start screen's colour while nothing
+    /// and those calls (`ground` empty) are ignored. `ground` (`#rrggbb`) is the start screen's color while nothing
     /// is under it: the page then switches the window in one step (host/fullscreen.ts `fsPicture`), and the host
-    /// covers the window in that colour until the page has presented a frame at the new size (mpv.rs `ground_show`,
+    /// covers the window in that color until the page has presented a frame at the new size (mpv.rs `ground_show`,
     /// KNOWN-ISSUES 106). The page's thread.
     pub fn picture_covered(&self, on: bool, _glow: String, _strength: f64, ground: String) {
         if self.core.route != mpv::Route::SkLayer {
@@ -975,20 +975,20 @@ impl MpvModule {
         frame_step::frame_step_probe(path, pos).map(|g| serde_json::to_value(g).unwrap_or(Value::Null))
     }
 
-    /// The opening of `path`, by its sound shared with `neighbour` (another episode); `null` when
+    /// The opening of `path`, by its sound shared with `neighbor` (another episode); `null` when
     /// none was found. Both must be whole files on disk.
     #[task]
-    pub fn intro_find(&self, path: String, neighbour: String) -> Result<Value, String> {
-        intro::intro_find(path, neighbour).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
+    pub fn intro_find(&self, path: String, neighbor: String) -> Result<Value, String> {
+        intro::intro_find(path, neighbor).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
     }
 
-    /// The closing credits of `path`: by their song shared with one of `neighbours` (other
+    /// The closing credits of `path`: by their song shared with one of `neighbors` (other
     /// episodes, tried in order), and by the picture (a run of black at the end) with the timing of
     /// its subtitles, the external files among them in `subtitles`; `null` when none was found.
     /// They end before the file does when a scene follows the song. Whole files on disk only.
     #[task]
-    pub fn credits_find(&self, path: String, subtitles: Vec<String>, neighbours: Vec<String>) -> Result<Value, String> {
-        credits::credits_find(path, subtitles, neighbours).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
+    pub fn credits_find(&self, path: String, subtitles: Vec<String>, neighbors: Vec<String>) -> Result<Value, String> {
+        credits::credits_find(path, subtitles, neighbors).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
     }
 
     #[task]
@@ -1022,7 +1022,7 @@ impl MpvModule {
         audio_meta::durations(&paths)
     }
 
-    /// The system's file dialog; empty when cancelled.
+    /// The system's file dialog; empty when canceled.
     #[task]
     pub fn open_dialog(&self, multiple: bool, directory: bool) -> Vec<String> {
         sys::open_panel(multiple, directory)

@@ -47,7 +47,7 @@ Each line is the rule; the chapter it links to is the whole of it.
 | `scripts/fetch-libs.ps1` | Downloads all binary SDKs for one architecture (`-Arch x64` or `-Arch arm64`, x64 by default; also used by CI with an actions/cache keyed on the architecture and this file's hash). Its two `releases/latest` lookups **must be authenticated in CI**: the anonymous GitHub API allowance is 60 an hour *per IP*, a hosted runner shares its address, and a release therefore fails on traffic that is not ours — `GITHUB_TOKEN` (automatic in Actions, optional locally) takes it to 1000. The header goes on the API calls only, never on an asset download: those redirect to a storage host that rejects a GitHub `Authorization` header, and PowerShell forwards headers across redirects |
 | `scripts/macos-{build,sign,notarize}.sh` | The macOS signing chain, in the order they run: `sign` puts the Developer ID on the native libraries (and, in CI, imports the certificate into a throwaway keychain), `build` decides whether the hardened runtime goes on at all, `notarize` submits and staples an `.app` or a `.dmg` and repacks the updater archive around the stapled bundle. Each one is a no-op or an ad-hoc fallback without `APPLE_SIGNING_IDENTITY`, so a checkout with no Apple account still builds |
 | `.changeset/`, `changelog/` + `scripts/changelog.mjs` | Release notes. `.changeset/*.md` are the changes not released yet, one per thing a viewer will notice; `changelog/<version>.md` is each published release, written from them by `set-version`, and the one source of the GitHub release body, the site's `/updates` page, its feed, the home page's release cards and `latest.json`'s `notes` (the update button's tooltip, via `src/lib/release-notes.ts`) |
-| `.github/workflows/release.yml` | Version-bump-gated release: build → sign → notarise → R2 upload (binaries) → GitHub Release → `latest.json` to R2, last, its URLs pointing at the release; a tagged version the manifest does not name yet is resumed, not skipped |
+| `.github/workflows/release.yml` | Version-bump-gated release: build → sign → notarize → R2 upload (binaries) → GitHub Release → `latest.json` to R2, last, its URLs pointing at the release; a tagged version the manifest does not name yet is resumed, not skipped |
 
 ## Critical gotchas
 
@@ -78,7 +78,7 @@ bun run tauri:macos:build     # → scripts/macos-build.sh. With no APPLE_SIGNIN
                               # environment it signs ad-hoc and turns the hardened runtime OFF —
                               # see the macOS bullet below for why those two are one decision
 scripts/macos-sign.sh         # signs the ~35 dylibs + the ffmpeg CLI; run BEFORE the build
-scripts/macos-notarize.sh <p> # notarise + staple a .app or a .dmg (and repack .app.tar.gz)
+scripts/macos-notarize.sh <p> # notarize + staple a .app or a .dmg (and repack .app.tar.gz)
 ```
 
 A signed build locally is the same three commands with the identity exported, which is also the

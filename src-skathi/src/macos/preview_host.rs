@@ -132,7 +132,7 @@ fn transient(e: impl std::fmt::Display) -> String {
 /// Playback's core: its functions and its handle.
 type Playback = (Arc<Api>, Raw);
 
-/// Whether the preview draws with this option of playback's: colour management, tone and gamut
+/// Whether the preview draws with this option of playback's: color management, tone and gamut
 /// mapping, the scalers, dithering and debanding, the picture controls. Not the targets, which the
 /// core sets for its own surface, and not what shapes or filters the picture.
 fn carried(name: &str) -> bool {

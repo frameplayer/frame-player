@@ -85,7 +85,7 @@ func (l *limiter) tracked() int {
 
 // The address a client is counted by.
 //
-// `X-Forwarded-For` is honoured only when the operator says the service stands
+// `X-Forwarded-For` is honored only when the operator says the service stands
 // behind a TLS terminator (`TMDB_TRUST_PROXY`), as the relay does: a header
 // anyone can set is otherwise a way to be somebody else, which for a budget means
 // having none. The address is used for the count and nothing else — it is never

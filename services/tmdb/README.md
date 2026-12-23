@@ -21,7 +21,7 @@ Three reasons, and the key is the least of them.
 **The key stays here.** Baked into the client it would be one anonymous
 credential shared by every copy of the player — which is what the TMDB API terms
 call attempting to conceal the identity of an application (§1.C), and handing it
-to every user reads like sublicensing a licence that is explicitly
+to every user reads like sublicensing a license that is explicitly
 non-sublicensable (§1.A). One identified server calling on behalf of one
 identified application raises neither question. Note what is *not* the argument:
 TMDB rate-limit by IP rather than by key, so a shared key would have cost them no
@@ -34,7 +34,7 @@ one the catalog is simply blank for those viewers.
 **Caching is what makes the rate limit a non-issue**, and TMDB recommend it
 themselves. Their CDN allows roughly 50 requests/second and 20 concurrent
 connections *per IP*. A proxy turns that from a per-user budget into a shared
-ceiling, so the cache is not an optimisation here — it is the thing that makes
+ceiling, so the cache is not an optimization here — it is the thing that makes
 the architecture work at all.
 
 ## Capacity
@@ -46,7 +46,7 @@ search has a real tail, and it alone sets the rate.
 
 Taking a session to be one trending view, three searches and two title pages:
 
-| Cache behaviour | Upstream calls per session | Sessions/second | Sessions/day |
+| Cache behavior | Upstream calls per session | Sessions/second | Sessions/day |
 |---|---|---|---|
 | Cold, no hits at all | 6 | 8 | ~700 000 |
 | Pessimistic (search 50 %, details 30 %) | ~2.4 | 21 | ~1 800 000 |

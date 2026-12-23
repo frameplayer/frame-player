@@ -40,8 +40,8 @@
 <style>
   .cast-icon {
     flex: none;
-    /* The row's secondary strength, in colour rather than opacity: a thin
-       glyph re-rasterises when it leaves full opacity (css.md). */
+    /* The row's secondary strength, in color rather than opacity: a thin
+       glyph re-rasterizes when it leaves full opacity (css.md). */
     color: rgba(232, 232, 236, 0.55);
   }
 </style>

@@ -1,6 +1,6 @@
 //! The networks of the one pack the player offers, AnimeJaNai, and which of them a picture is given to.
 //!
-//! The pack is not part of the player and never will be: its licence forbids commercial use, which the
+//! The pack is not part of the player and never will be: its license forbids commercial use, which the
 //! player's own (GPL) cannot pass on (docs/ROADMAP.md, 42). A viewer who wants it downloads it from its
 //! author, and the player checks what arrived against the sums below.
 

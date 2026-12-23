@@ -1,9 +1,9 @@
 <script lang="ts">
-  /// The accent: a row of swatches, the system's colour and one of the viewer's own, which opens two
+  /// The accent: a row of swatches, the system's color and one of the viewer's own, which opens two
   /// sliders under the row. Two hosts, the Appearance tab of the settings and onboarding's panel, and
   /// in both a radio group: one stop for Tab, the arrows choose.
   ///
-  /// The system's swatch is there only while the host says a colour.
+  /// The system's swatch is there only while the host says a color.
   import { ACCENTS, ACCENT_IDS, accentOfHue, accentOfSystem, type AccentChoice } from '$lib/accent';
   import { accent, chooseAccent, setOwnAccent } from '$lib/accent.svelte';
   import { t } from '$lib/i18n.svelte';
@@ -20,7 +20,7 @@
   let { tight = false, labelledby, label }: Props = $props();
 
   const choices = $derived<AccentChoice[]>([...ACCENT_IDS, ...(accent.system ? (['system'] as const) : []), 'own']);
-  /// What is chosen, for a system that stopped saying its colour as well: something has to be the stop.
+  /// What is chosen, for a system that stopped saying its color as well: something has to be the stop.
   const chosen = $derived(choices.includes(accent.pick.choice) ? accent.pick.choice : choices[0]);
 
   let row = $state<HTMLElement | null>(null);
@@ -43,7 +43,7 @@
     return `linear-gradient(135deg, ${accentOfSystem(accent.system ?? '#888888').fill} 50%, #8b8b96 50%)`;
   }
 
-  // The sliders' own colours: every hue as it would come out, and this hue from pale to full. Computed
+  // The sliders' own colors: every hue as it would come out, and this hue from pale to full. Computed
   // when the sliders are first shown.
   let hues: string | undefined;
   function hueTrack(): string {
@@ -161,7 +161,7 @@
   /* The band under the pointer holds the hovered thumb (22.5px) and no more: stacked, the two
      sliders' middles are 22px apart, and a taller band took the top of the next one's. The margins
      give the rows the 8px line's height back (app.css, the range skin). The line is the track part,
-     its colours the script's (`--track`). */
+     its colors the script's (`--track`). */
   .accent-own input {
     width: 100%;
     min-width: 0;

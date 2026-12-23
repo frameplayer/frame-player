@@ -30,7 +30,7 @@ export interface PluginCard {
   author: string | null;
   /** Path data, held to path data again here. */
   glyph: string | null;
-  /** The coloured icon, a PNG as a data URL. */
+  /** The colored icon, a PNG as a data URL. */
   icon: string | null;
   /** `#rrggbb`: what the icon stands on is tinted with it. */
   accent: string | null;

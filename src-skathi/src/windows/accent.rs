@@ -1,4 +1,4 @@
-//! The system's accent colour, and the report of a change (`native:mpv`'s `systemAccent` and its
+//! The system's accent color, and the report of a change (`native:mpv`'s `systemAccent` and its
 //! `accent` event). Skathi has no such call, and the CSS keyword `AccentColor` is not drawn.
 
 use std::sync::{Mutex, OnceLock};
@@ -15,7 +15,7 @@ fn read(settings: &UISettings) -> Option<String> {
     Some(format!("#{:02x}{:02x}{:02x}", c.R, c.G, c.B))
 }
 
-/// Hears of every other colour than `last`, as `read` gives it. Raised for every colour of the system,
+/// Hears of every other color than `last`, as `read` gives it. Raised for every color of the system,
 /// and more than once for one change.
 fn handler(
     last: Option<String>,
@@ -35,12 +35,12 @@ fn handler(
     })
 }
 
-/// The colour now; from the first call on `changed` hears of every other one, on a thread of the
+/// The color now; from the first call on `changed` hears of every other one, on a thread of the
 /// system's. `None` where the system does not answer.
 pub fn watch(changed: impl Fn(String) + Send + 'static) -> Option<String> {
     let settings = SETTINGS.get_or_init(|| {
         let settings = UISettings::new().ok()?;
-        // Without the event the colour is still right at every start.
+        // Without the event the color is still right at every start.
         let _ = settings.ColorValuesChanged(&handler(read(&settings), read, changed));
         Some(settings)
     });
@@ -60,14 +60,14 @@ mod tests {
     /// The system's own answer, on a thread of no apartment and twice. Asked of a system with a desktop.
     /// The two answers are not compared: a runner's desktop may still be settling its accent.
     #[test]
-    fn the_system_says_a_colour() {
+    fn the_system_says_a_color() {
         let Some(first) = watch(|_| {}) else { return };
         assert!(is_color(&first), "{first}");
         let second = watch(|_| {}).expect("a second answer");
         assert!(is_color(&second), "{second}");
     }
 
-    /// The event as the system raises it: several times for one change. The colour is a fixed one
+    /// The event as the system raises it: several times for one change. The color is a fixed one
     /// rather than the system's: a runner's desktop answered black, then its real accent, at start.
     #[test]
     fn a_change_is_told_once() {

@@ -37,12 +37,12 @@ const DRAG_SLOP = 4;
 
 let dragFrom = $state<number | null>(null);
 /// Where it would land if released now. Same number as `dragFrom` until the
-/// pointer crosses a neighbouring row.
+/// pointer crosses a neighboring row.
 let dragTo = $state<number | null>(null);
 let dragStartY = 0;
 let dragRowHeight = 0;
 /// Read from the markup, so it has to be state — the row's lifted styling
-/// and the shift of its neighbours both key off it.
+/// and the shift of its neighbors both key off it.
 let dragArmed = $state(false);
 
 function onQueueDown(event: PointerEvent, index: number) {

@@ -11,7 +11,7 @@
 # Needs the FFmpeg SDK in `src-skathi/ffmpeg`, which the Windows library set brings
 # (`node src-skathi/scripts/libs-v2.mjs fetch windows`, with lib-win beside it), and libclang.dll in
 # `src-skathi/tools` (.cargo/config.toml points cargo at both), or FFMPEG_DIR and LIBCLANG_PATH naming
-# where they are: an LLVM install's bin folder has libclang.dll. CARGO_TARGET_DIR is honoured.
+# where they are: an LLVM install's bin folder has libclang.dll. CARGO_TARGET_DIR is honored.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 what=${1:-all}

@@ -35,7 +35,7 @@
 
 <!-- One mpv-backed setting, drawn from its `SETTINGS` entry. A snippet rather
      than a loop body because the tabs are now laid out in sections, and the
-     player's own settings (SDR colour, the adjustments, leveling) sit between
+     player's own settings (SDR color, the adjustments, leveling) sit between
      mpv's inside them. -->
 {#each mpv.SETTINGS.filter((s) => s.group === group) as s (s.key)}
   {@render mpvSetting(s)}
@@ -282,7 +282,7 @@
     border-radius: 50%;
     background: transparent;
     /* Color, never opacity: this is a 1.4px stroke that is always on screen,
-       and taking it off full opacity makes WKWebView re-rasterise and wobble it
+       and taking it off full opacity makes WKWebView re-rasterize and wobble it
        (the same finding as the torrent list's delete cross). */
     color: rgba(255, 255, 255, 0.4);
     cursor: pointer;

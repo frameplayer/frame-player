@@ -88,7 +88,7 @@ pub struct Gpu {
     // In the order they are let go of: the library is last.
     pub device: ID3D12Device,
     pub queue: ID3D12CommandQueue,
-    /// Signalled by Direct3D 11 when what it had to do for a frame is done.
+    /// Signaled by Direct3D 11 when what it had to do for a frame is done.
     pub theirs: ID3D12Fence,
     pub their_value: AtomicU64,
     ours: ID3D12Fence,

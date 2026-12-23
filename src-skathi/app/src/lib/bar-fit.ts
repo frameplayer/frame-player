@@ -9,7 +9,7 @@
  * moment one side cluster needs more than half of what the transport leaves,
  * its column takes it and the transport slides the other way. With the
  * transport first it is one flex row, transport, the left cluster, then the
- * right cluster against the far end: nothing is off centre there, and what a
+ * right cluster against the far end: nothing is off center there, and what a
  * narrow row costs is the left cluster running into the right one.
  *
  * Two things give way, each on its own side: the right cluster folds into one
@@ -39,13 +39,13 @@ export interface RowFit {
 export const ROW_BREATH = 14;
 
 /// The right cluster at its full width no longer leaves the transport on the
-/// row's centre.
+/// row's center.
 export function rightFolds(avail: number, center: number, rightFull: number): boolean {
   return avail > 0 && rightFull > 0 && avail - center < 2 * rightFull;
 }
 
 /// The slider leaves the row: with the transport in the middle, when the left
-/// cluster would push it off centre; with the transport first, when the left
+/// cluster would push it off center; with the transport first, when the left
 /// cluster would come within `ROW_BREATH` of the right one.
 export function sliderFolds(fit: RowFit): boolean {
   if (fit.avail <= 0 || fit.left <= 0) return false;
@@ -55,7 +55,7 @@ export function sliderFolds(fit: RowFit): boolean {
   return fit.avail - fit.center < 2 * fit.left;
 }
 
-/// How far the transport's centre stands from the row's, with the transport
+/// How far the transport's center stands from the row's, with the transport
 /// in the middle: the grid's own answer, for the tests and for saying what a
 /// rule saves. Positive is to the right.
 export function centerDrift(avail: number, center: number, left: number, right: number): number {

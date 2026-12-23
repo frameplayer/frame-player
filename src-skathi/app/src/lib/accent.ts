@@ -1,13 +1,13 @@
 /**
- * The accent, pure: the colours that go with one, the set to choose from and the rule for a colour
+ * The accent, pure: the colors that go with one, the set to choose from and the rule for a color
  * that is not in the set (the viewer's own, the system's).
  *
  * A component never sees this. It reads the tokens (`tokens`) off the root element, where
  * `accent.svelte.ts` writes them; `app.css` holds the violet's as the sheet's own values.
  *
  * Everything is OKLCH: a hue and a lightness the eye agrees with, so the same rule holds for every
- * hue. The contrast each colour keeps is asserted over the whole set and over every hue
- * (accent.test.ts): 4.5 for what stands on the fill and for coloured text, 3 for lines and glyphs.
+ * hue. The contrast each color keeps is asserted over the whole set and over every hue
+ * (accent.test.ts): 4.5 for what stands on the fill and for colored text, 3 for lines and glyphs.
  */
 
 export interface Accent {
@@ -16,7 +16,7 @@ export interface Accent {
   hover: string;
   /// A line or a glyph: focus, the chosen card, progress. Never the app's mark (`AppMark`).
   line: string;
-  /// Accent-coloured text.
+  /// Accent-colored text.
   text: string;
   /// Text and glyphs on the fill.
   on: string;
@@ -35,7 +35,7 @@ export const CARD = '#2a2a31';
 export const CONTROL = '#34343c';
 export const GLASS = '#6c6c6e';
 
-// ---- Colour ----------------------------------------------------------------
+// ---- Color ----------------------------------------------------------------
 
 type Triple = [number, number, number];
 
@@ -72,13 +72,13 @@ function linearOf(L: number, C: number, H: number): Triple {
 
 const inGamut = (c: Triple) => c.every((v) => v >= -0.0005 && v <= 1.0005);
 
-/** Lightness, chroma and hue of a colour. */
+/** Lightness, chroma and hue of a color. */
 export function oklch(color: string): Triple {
   const [L, a, b] = oklab(color);
   return [L, Math.hypot(a, b), ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360];
 }
 
-/** The colour, with as much of the chroma asked for as a screen has there. */
+/** The color, with as much of the chroma asked for as a screen has there. */
 export function fromOklch(L: number, C: number, H: number): string {
   for (let c = C; c >= 0; c -= 0.002) {
     const at = linearOf(L, c, H);
@@ -120,7 +120,7 @@ export function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-/** How far apart two colours are to the eye (OKLab; white and black are 1 apart). */
+/** How far apart two colors are to the eye (OKLab; white and black are 1 apart). */
 export function distance(a: string, b: string): number {
   const p = oklab(a);
   const q = oklab(b);
@@ -129,15 +129,15 @@ export function distance(a: string, b: string): number {
 
 // ---- The rule --------------------------------------------------------------
 
-/// No colour of its own: text on white is dark, and a line is an off-white.
+/// No color of its own: text on white is dark, and a line is an off-white.
 export const WHITE: Accent = { fill: '#ffffff', hover: '#e2e2e8', line: '#f4f4f8', text: '#f4f4f8', on: '#141418' };
-/// Under this chroma a colour is a grey.
-const GREY = 0.03;
+/// Under this chroma a color is a gray.
+const GRAY = 0.03;
 
 /** What goes with a fill: the text on it, its hover, the line and the text in its hue. */
 export function accentOf(fill: string, on?: string): Accent {
   const [L, C, H] = oklch(fill);
-  if (C < GREY) return WHITE;
+  if (C < GRAY) return WHITE;
   const ink = on ?? (contrast(fill, '#ffffff') >= 4.5 ? '#ffffff' : fromOklch(0.19, Math.min(0.06, C), H));
   // Away from what stands on it: darker under white, lighter under a dark text.
   const up = Math.min(0.95, L + 0.06);
@@ -181,16 +181,16 @@ export function accentOfHue(hue: number, level: number): Accent {
 /** A glyph that is on, on the control bar: light enough in its hue for a bar over any picture. */
 export function barGlyph(a: Accent): string {
   const [, C, H] = oklch(a.text);
-  if (C < GREY) return '#ffffff';
+  if (C < GRAY) return '#ffffff';
   let color = a.text;
   for (let l = oklch(a.text)[0]; contrast(color, GLASS) < 3.1 && l < 0.97; l += 0.01) color = fromOklch(l, Math.min(C, maxChroma(l, H)), H);
   return color;
 }
 
-/** The system's accent: its hue at full strength, and white for a grey (macOS Graphite). */
+/** The system's accent: its hue at full strength, and white for a gray (macOS Graphite). */
 export function accentOfSystem(color: string): Accent {
   const [, C, H] = oklch(color);
-  return C < GREY ? WHITE : accentOfHue(H, 1);
+  return C < GRAY ? WHITE : accentOfHue(H, 1);
 }
 
 // ---- The set ---------------------------------------------------------------
@@ -216,17 +216,17 @@ export const DEFAULT_ACCENT: AccentId = 'violet';
 // ---- The states ------------------------------------------------------------
 
 export const STATES: States = { error: '#ff9a9a', warn: '#f1de7c', ok: '#7fd8a4' };
-/// What a state is drawn in when the accent is too near its own colour.
+/// What a state is drawn in when the accent is too near its own color.
 export const SPARE_STATES: States = { error: '#ff8fd0', warn: '#ff9f4a', ok: '#8cc8ff' };
 const NEAR_LINE = 0.095;
 const NEAR_TEXT = 0.045;
 
-/// How far a state's colour is from the accent's line and text, 1 being just far enough.
+/// How far a state's color is from the accent's line and text, 1 being just far enough.
 const clear = (a: Accent, color: string) => Math.min(distance(a.line, color) / NEAR_LINE, distance(a.text, color) / NEAR_TEXT);
 
 /**
- * The states beside an accent: their own colours, and for one too near the accent its spare. The
- * glyph and the word beside a state stay in any case; this keeps the colour from saying "chosen".
+ * The states beside an accent: their own colors, and for one too near the accent its spare. The
+ * glyph and the word beside a state stay in any case; this keeps the color from saying "chosen".
  */
 export function statesFor(a: Accent): States {
   const pick = (k: keyof States) => {
@@ -249,7 +249,7 @@ export function isClear(a: Accent, color: string, slack = 1): boolean {
 export const VEIL_HOVER = 0.1;
 export const VEIL_PRESS = 0.16;
 
-/** A colour with white laid over it at `alpha`, as the screen composes it (sRGB). */
+/** A color with white laid over it at `alpha`, as the screen composes it (sRGB). */
 export function veiled(color: string, alpha: number): string {
   return hex(rgb(color).map((v) => v * (1 - alpha) + alpha));
 }
@@ -258,7 +258,7 @@ export function veiled(color: string, alpha: number): string {
  * What the primary button rests, hovers and is pressed at. White on the fill: the rest is a step
  * darker than the fill, so that its press, the lightest of the three, still keeps 4.5:1 with white
  * (the violet rests at #4d4ad7-ish instead of #6063f1). A dark text on the fill: the fill itself, which
- * only gains on lightening. White, the accent without a colour: #e4e4ea, a step under white.
+ * only gains on lightening. White, the accent without a color: #e4e4ea, a step under white.
  */
 export function primaryStates(a: Accent): { rest: string; hover: string; press: string } {
   let rest = a.fill;
@@ -327,13 +327,13 @@ export type AccentChoice = AccentId | 'system' | 'own';
 
 export interface AccentPick {
   choice: AccentChoice;
-  /// The viewer's own colour, kept while another is chosen.
+  /// The viewer's own color, kept while another is chosen.
   hue: number;
   level: number;
 }
 
 export const ACCENT_KEY = 'frameplayer.accent';
-/// Where the own colour begins: a hue the set has nothing near.
+/// Where the own color begins: a hue the set has nothing near.
 export const DEFAULT_PICK: AccentPick = { choice: DEFAULT_ACCENT, hue: 150, level: 1 };
 
 const isChoice = (v: unknown): v is AccentChoice => v === 'system' || v === 'own' || ACCENT_IDS.includes(v as AccentId);
@@ -354,10 +354,10 @@ export function parsePick(text: string | null): AccentPick {
   }
 }
 
-/** A colour as the host says it. Anything else is no colour. */
+/** A color as the host says it. Anything else is no color. */
 export const systemColor = (v: unknown): string | null => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
 
-/** The accent of a pick. A system that says no colour is the default's. */
+/** The accent of a pick. A system that says no color is the default's. */
 export function accentFor(pick: AccentPick, system: string | null): Accent {
   if (pick.choice === 'own') return accentOfHue(pick.hue, pick.level);
   if (pick.choice === 'system') return system ? accentOfSystem(system) : ACCENTS[DEFAULT_ACCENT];

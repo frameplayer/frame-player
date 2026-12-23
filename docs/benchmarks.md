@@ -344,7 +344,7 @@ are kept as proof for every cell.
 | CPU | The player's process group: the app, its children, and processes it is responsible for (WebKit helpers, the system's video decoder service `VTDecoderXPCService`). User and system time, % of one core. | All processes of the player, % of one logical processor. |
 | +comp. | WindowServer CPU above a no-player baseline measured in the same run: what compositing the player's window costs the system. | `dwm.exe` CPU above the run's no-player baseline. |
 | RAM | Physical footprint of the group (what Activity Monitor shows as Memory), mean over the window, MB. | Private working set of the player's processes, mean, MB. |
-| GPU | System GPU utilisation above baseline (in the CSV only: macOS has no reliable per-process GPU time for most apps). | The player's own GPU engine time: 3D, and video decode separately. |
+| GPU | System GPU utilization above baseline (in the CSV only: macOS has no reliable per-process GPU time for most apps). | The player's own GPU engine time: 3D, and video decode separately. |
 
 **Audio is muted by the player, never by the system.** System volume and mute
 were not touched. Each player was silenced through its own option or its own

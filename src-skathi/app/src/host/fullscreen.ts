@@ -21,7 +21,7 @@ let beginTimer: ReturnType<typeof setTimeout> | undefined;
  * The page's word that no picture is under the interface (the start screen; lib/bridge.svelte.ts writes it).
  * Windows then switches the window at once: there is nothing for the host to animate, and the way out kept the
  * fullscreen window for the animation's length with only the page's ground in it; the host covers the window in
- * the start screen's colour until the page is drawn at the new size (`pictureCovered`'s `ground`). macOS covers
+ * the start screen's color until the page is drawn at the new size (`pictureCovered`'s `ground`). macOS covers
  * the video layer instead (`pictureCovered`), its transition being the host's.
  */
 export const fsPicture = { none: false };
@@ -111,7 +111,7 @@ async function outOfMinimized(): Promise<void> {
  * `windowTransition.queued`); the host owns the transition, runs one at a time, goes on to the last request when
  * more came meanwhile (an even number of toggles cancels out), and reports through `isFullscreen` the state it is
  * heading to while anything runs or waits (`fsTarget`), the window's own state otherwise. A host without these
- * calls keeps the old behaviour: no queue, the page's veil and the real state.
+ * calls keeps the old behavior: no queue, the page's veil and the real state.
  */
 export const fsQueued: boolean = hostCall(() => optional.fsQueued?.() ?? false, false);
 

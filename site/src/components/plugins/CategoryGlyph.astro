@@ -1,5 +1,5 @@
 ---
-/* A plugin's mark: its coloured icon, else its own line drawing, where its
+/* A plugin's mark: its colored icon, else its own line drawing, where its
    package has one, its category's otherwise; the drawings in the player's
    line (24 by 24, stroke, no fill). */
 import type { CATEGORIES } from '../../plugins.ts'
@@ -7,7 +7,7 @@ import type { CATEGORIES } from '../../plugins.ts'
 interface Props {
   of: (typeof CATEGORIES)[number] | 'yours'
   own?: string
-  /** Where its coloured icon is (`iconPath`). */
+  /** Where its colored icon is (`iconPath`). */
   icon?: string
 }
 

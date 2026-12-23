@@ -252,7 +252,7 @@ func (m *ClientMsg) Validate() error {
 		if len(m.Resume) > MaxTokenBytes {
 			m.Resume = ""
 		}
-		// Normalised rather than merely checked: the code arrives as a person
+		// Normalized rather than merely checked: the code arrives as a person
 		// typed it, spacing, case, dashes and look-alike glyphs included, and
 		// `NormalizeCode` is the one place that knows what those mean. An empty
 		// field is "make me a room" and is not a failed code.

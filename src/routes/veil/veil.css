@@ -6,7 +6,7 @@
  * every rule in `:global()` silenced the scoping but not the warning, and the
  * warning is right: these are document styles, not component styles.
  *
- * The colour here is only the initial one. The main window sends the real one
+ * The color here is only the initial one. The main window sends the real one
  * over `veil-color` before showing the shutter — see the component. */
 html,
 body {

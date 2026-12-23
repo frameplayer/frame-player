@@ -34,7 +34,7 @@ describe('a long queue', () => {
   });
 
   it('is searched by the words of its titles', () => {
-    expect(titlesWith(['Episode 1', 'Episode 671: The Harbour', 'Episode 67'], 'harb 671')).toEqual([1]);
+    expect(titlesWith(['Episode 1', 'Episode 671: The Harbor', 'Episode 67'], 'harb 671')).toEqual([1]);
     expect(titlesWith(['a', 'b'], '  ')).toEqual([0, 1]);
   });
 });

@@ -28,7 +28,7 @@ import { untrack } from 'svelte';
 import { getVersion, openUrl } from '$host/app';
 import { announceCached, announceFetch, announceMedia, type Announcements } from '$host/catalog';
 
-import { localise, readEntries, type Action, type Block, type Entry } from './announce/feed';
+import { localize, readEntries, type Action, type Block, type Entry } from './announce/feed';
 import { markAnnouncementSource, notePlaying } from './announce/played';
 import { closePost, closeToast, surfaces, type Shown } from './announce/shown.svelte';
 import { forAuto, forStart, forTitlebar, launchTriggers, type Memory, type Moment, type Trigger } from './announce/pick';
@@ -258,7 +258,7 @@ export function dismiss(entry: Entry) {
  *  what a feed names. */
 export function runAction(entry: Entry, action: Action) {
   // A post left open across a withdrawal, or across a correction that took this action away, acts
-  // on nothing: the id is what remembers an entry, not what authorises its links.
+  // on nothing: the id is what remembers an entry, not what authorizes its links.
   const live = liveOf(entry);
   if (!live || !live.post.actions.some((a) => same(a, action))) {
     closePost();
@@ -268,7 +268,7 @@ export function runAction(entry: Entry, action: Action) {
     dismiss(entry);
     return;
   }
-  void openUrl(localise(action.url, locale())).catch(() => {});
+  void openUrl(localize(action.url, locale())).catch(() => {});
 }
 
 /** The site's page that plays a YouTube video by id, without cookies (`shared/announce/README.md`). */

@@ -24,7 +24,7 @@ pub(crate) fn scratch(name: &str) -> PathBuf {
 }
 
 /// A file of `len` bytes that is not a film and does not need to be: every byte differs from its
-/// neighbours, so a range served from the wrong offset has the wrong hash.
+/// neighbors, so a range served from the wrong offset has the wrong hash.
 pub(crate) fn blob(path: &Path, len: usize) -> Vec<u8> {
     let bytes: Vec<u8> = (0..len).map(|i| ((i * 31 + i / 251) % 256) as u8).collect();
     std::fs::write(path, &bytes).unwrap();

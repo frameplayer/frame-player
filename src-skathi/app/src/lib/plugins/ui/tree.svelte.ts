@@ -188,7 +188,7 @@ function unitsOf(value: unknown): number {
   return sum;
 }
 
-/** Why things were not drawn, for the plugin's log: `prop fp-card.colour` → how many times. */
+/** Why things were not drawn, for the plugin's log: `prop fp-card.color` → how many times. */
 export type Dropped = Map<string, number>;
 /** A hostile stream names as many things as it likes. */
 const DROPPED_KINDS = 64;

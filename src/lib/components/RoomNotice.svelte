@@ -8,7 +8,7 @@
   /// the way back to it, instead of a room panel that quietly describes a film
   /// they are not watching (`wire.elsewhere`).
   ///
-  /// Top centre, under the bar: the corners belong to the OSD (left) and to the
+  /// Top center, under the bar: the corners belong to the OSD (left) and to the
   /// room and torrent chips (right). The question stays up through the idle
   /// fade — it is waiting for an answer — and the statement fades with the
   /// chrome, because it is true for as long as the viewer chooses it to be.

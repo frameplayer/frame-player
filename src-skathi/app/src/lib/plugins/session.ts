@@ -11,7 +11,7 @@
  * process crashed, the player stopped it), `ended` is told once, every call waiting is rejected, and
  * nothing the isolate still sends is listened to. `stop` works at any moment of the start, and its
  * promise is the isolate's actual end: the same plugin is not started again before that, or two
- * isolates would write one partition. An end stopped code does not honour (as a loop over host
+ * isolates would write one partition. An end stopped code does not honor (as a loop over host
  * constructors at `vm` did before argon-chat/skathi#443 was fixed) is waited for `GONE_MS` and no
  * longer; `stuck` then says so: it still holds the plugin's partition, so `manager.ts` starts the plugin no more until it goes.
  *

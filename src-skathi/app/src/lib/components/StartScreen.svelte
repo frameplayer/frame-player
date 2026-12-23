@@ -37,7 +37,7 @@
   import { showOsd } from '$lib/osd.svelte';
   import { whatsNewBadge } from '$lib/whats-new.svelte';
   import { openPost, startEntry } from '$lib/announce.svelte';
-  import { localise } from '$lib/announce/feed';
+  import { localize } from '$lib/announce/feed';
   import { chrome } from '$lib/chrome.svelte';
   import { IS_MAC } from '$lib/platform';
   import { answers, groupRecents, groupTitle, homeOrder, pinnedFirst, searchGroups, searchWords, seenCards, torrentFrame, type RecentGroup } from '$lib/recents';
@@ -174,7 +174,7 @@
 
   /// What is offered at all, whatever a search leaves of it.
   const has = $derived({ recent: history.prefs.enabled && groups.length > 0, seen: seen.length > 0, torrents: torrentRows.length > 0 });
-  /// The tab that is up in the centred layout, and the tabs it has.
+  /// The tab that is up in the centered layout, and the tabs it has.
   const tab = $derived(tabIn(home.tab, has));
   const tabs = $derived(tabsOf(has));
   const tabbed = $derived(tabs.length > 1);
@@ -183,7 +183,7 @@
   const listTabs = $derived<HomeTab[]>(has.recent && has.seen ? ['recent', 'seen'] : []);
   /// The list that is up, whichever the layout.
   const shownList = $derived(size.layout === 'center' ? tab : list);
-  /// The centred layout's panel and the rest of the screen are one window's height; the whole list,
+  /// The centered layout's panel and the rest of the screen are one window's height; the whole list,
   /// and a low window, scroll from the top.
   const paged = $derived(size.layout === 'center' && !home.all && !size.low);
 
@@ -207,7 +207,7 @@
 
   const reach = $derived(inView(recentX, size));
   /// The pictures of what is on screen, each at the width its card draws it (`posterWidth`): a
-  /// recent card of the rail or of the grid (the whole list, or a search outside the centred
+  /// recent card of the rail or of the grid (the whole list, or a search outside the centered
   /// layout), or a torrent's picture. An entry shown by two cards has one picture, so it is asked
   /// once, at the wider of the two.
   const wanted = $derived.by((): PosterAsk[] => {
@@ -215,7 +215,7 @@
     const inGrid = home.all || (!!hits && size.layout !== 'center');
     const wide = size.large && !home.all;
     const card = posterWidth(inGrid ? gridCard(size.body, size.columns) : size.card, scale);
-    // A torrent stands in the centred layout's rail as a card of the rail, and everywhere else in the grid's row card.
+    // A torrent stands in the centered layout's rail as a card of the rail, and everywhere else in the grid's row card.
     const inRail = size.layout === 'center' && !home.all;
     const picture = posterWidth(inRail ? size.card : TORRENT_PICTURE, scale);
     const asks = new Map<string, PosterAsk>();
@@ -467,8 +467,8 @@
     if (!entry) return undefined;
     const lang = locale();
     return {
-      tag: entry.tag ? localise(entry.tag, lang) : undefined,
-      text: localise(entry.short, lang),
+      tag: entry.tag ? localize(entry.tag, lang) : undefined,
+      text: localize(entry.short, lang),
       quiet: entry.show.start?.emphasis === 'quiet',
       onclick: () => openPost(entry),
     };
@@ -645,7 +645,7 @@
   <div class="home-none" style="min-height: {size.rail}px">{t('start.search_none', { query })}</div>
 {/snippet}
 
-<!-- The centred layout's panel: two tabs over one rail, one height whichever is up. -->
+<!-- The centered layout's panel: two tabs over one rail, one height whichever is up. -->
 {#snippet panel()}
   <section class="home-panel">
     {#if home.searching}
@@ -1033,7 +1033,7 @@
     margin-bottom: 18px;
   }
 
-  /* ---- One centred column ---- */
+  /* ---- One centered column ---- */
 
   .home-page.classic {
     gap: 26px;

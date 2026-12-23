@@ -1,6 +1,6 @@
 //! The preview core (ROADMAP-v2 V2-12): a second libmpv core in this process for the frame under a
 //! resting cursor. Always paused, no audio, no window, hardware decoding, its own demuxer and
-//! decoder, and a render context of its own on the Vulkan render API, drawing with playback's colour
+//! decoder, and a render context of its own on the Vulkan render API, drawing with playback's color
 //! options into a small IOSurface. The storyboard stays with `thumbs.rs`.
 //!
 //! Threads: a control thread (mpv's events, the seeks) and a render thread, which calls only
@@ -61,7 +61,7 @@ const SOFTWARE_THREADS: &str = "3";
 pub struct Settings {
     /// `hwdec`: playback's own value, or `no`.
     pub hwdec: String,
-    /// Playback's render options (colour, scalers), as the page set them; the targets below go after.
+    /// Playback's render options (color, scalers), as the page set them; the targets below go after.
     pub render: Vec<(String, String)>,
     /// The preview's width in device pixels; the height follows the video's shape.
     pub width: u32,

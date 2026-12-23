@@ -87,7 +87,7 @@
   /// The hole a corner tag leaves in its glyph, in the glyph's 24-unit box: the
   /// tag's rectangle grown by `CUT_GAP` on every side, so the picture shows
   /// between the two instead of a drawn rim. Written against the layout — the
-  /// 36x34 button with its 20px glyph centred, and the tag's `right: 0; bottom:
+  /// 36x34 button with its 20px glyph centered, and the tag's `right: 0; bottom:
   /// 2px`, 12px tall, 3px corners (TrackTag.svelte). Change one of those and the
   /// hole slides off the tag, which is at least impossible to miss.
   const CUT_GAP = 1.5;
@@ -115,17 +115,17 @@
   //
   // The row is `1fr auto 1fr`, and a `1fr` column's automatic minimum is its
   // content: when the right cluster outgrows its share, the column takes what
-  // it needs and the centre column slides left with it — play, prev and next
-  // visibly off centre, which is how this was reported. A file with chapters,
+  // it needs and the center column slides left with it — play, prev and next
+  // visibly off center, which is how this was reported. A file with chapters,
   // several dubs, subtitles and a queue carries seven buttons where a plain
   // stream carries three, so the width where that happens is a property of the
   // FILE, not a breakpoint: measured, seven of them break a ~770px window and
   // three would not break a 500px one. A media query would therefore have to be
   // written for the worst case and would fold the bar away on files that fit.
   //
-  // So the predicate is the grid's own arithmetic. The centre stays centred
+  // So the predicate is the grid's own arithmetic. The center stays centered
   // while each side column can hold its content, i.e. while
-  //     available - centre >= 2 x (what the right cluster needs).
+  //     available - center >= 2 x (what the right cluster needs).
   // Every term is measured except the count, and the count is what the markup
   // below already branches on. Nothing in it is read from the *current* layout,
   // which is what keeps it from oscillating: folding the cluster away changes
@@ -307,7 +307,7 @@
            The one gear already in the player means something else (`.tv-gear`,
            the per-device profile in the cast panel) and is drawn as sliders, so
            the two do not collide. This is Material's own settings glyph, which
-           fills ~19 of the 24-unit box — the size its neighbours are drawn to. -->
+           fills ~19 of the 24-unit box — the size its neighbors are drawn to. -->
       <svg viewBox="0 0 24 24" fill="currentColor">
         <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
       </svg>
@@ -361,14 +361,14 @@
              wrong in opposite directions: a play mark hanging BELOW the last
              bar dropped the glyph's center to y=14 (against the box's 12),
              and a tighter pitch then lifted the bar group above its
-             neighbour's.
+             neighbor's.
              Everything horizontal here is on a 1.2-unit grid, which is what
              keeps the bars sharp: the 24-unit box renders into 20 px, so one
              unit is 5/6 px and only multiples of 1.2 land on a whole pixel —
              at 1x and, being multiples of 0.6 device px, at 2x as well.
              Off-grid edges bleed across two rows of pixels, which reads as
              bars that are both blurry and too thick, and a glyph in a
-             different sub-pixel phase from its neighbour looks like a
+             different sub-pixel phase from its neighbor looks like a
              different weight. Hence 2.4 thick on rows 3.6 / 10.8 / 18, shared
              verbatim with the chapter icon.
              The play mark is centered on the last row and kept NARROW (4.8
@@ -377,7 +377,7 @@
              right-pointing wedges side by side stop looking like two
              different controls. The ink it gives up is handed back to the
              bottom bar, whose row has to weigh as much as a full-width one or
-             the whole glyph floats above its neighbour: measured 11.89
+             the whole glyph floats above its neighbor: measured 11.89
              against the chapter icon's 11.94, where the same mark over a
              short bar gave 11.73. -->
         <svg viewBox="0 0 24 24" fill="currentColor">
@@ -394,7 +394,7 @@
         class:active={openMenu === 'chapter'}
         onclick={() => onToggleMenu('chapter')}
       >
-        <!-- Drawn to fill the box like its neighbours rather than to the
+        <!-- Drawn to fill the box like its neighbors rather than to the
              proportions of Material's own list glyph: that one occupies
              16×12 of the 24×24 viewBox where the loop is 18×20 and the mic
              18×18, and at a shared 20px it visibly sat smaller than both.

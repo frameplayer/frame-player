@@ -410,7 +410,7 @@ pub fn build(app: &tauri::AppHandle<Wry>, locale: &str) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The standard About panel, with the credits as rich text: the licence notice,
+/// The standard About panel, with the credits as rich text: the license notice,
 /// then the website and the repository as clickable links. Menu events arrive on
 /// the main thread, which is where AppKit wants this.
 fn show_about(app: &tauri::AppHandle<Wry>) {

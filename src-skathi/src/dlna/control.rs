@@ -140,7 +140,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sink_is_summarised_by_mime() {
+    fn sink_is_summarized_by_mime() {
         let sink = "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_MP_HD,\
                     http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_HP_HD,\
                     http-get:*:video/x-matroska:*";

@@ -4,16 +4,16 @@
  * engine says. Whether they are used is `upscale.svelte.ts`'s, which puts the
  * filter in and says why it is doing nothing.
  *
- * **They are the author's and stay his.** The licence forbids commercial use,
+ * **They are the author's and stay his.** The license forbids commercial use,
  * so the player neither carries nor mirrors them: the panel says whose they
- * are and under what licence before the button, and the host fetches them from
+ * are and under what license before the button, and the host fetches them from
  * his repository.
  */
 
 import { neuralCancel, neuralInfo, neuralInstall, neuralRemove, onNeuralProgress, onNeuralState, type NeuralState } from '$host/neural';
 
 export const NEURAL_AUTHOR = 'the-database';
-export const NEURAL_LICENCE = 'CC BY-NC-SA 4.0';
+export const NEURAL_LICENSE = 'CC BY-NC-SA 4.0';
 export const NEURAL_PAGE = 'https://github.com/the-database/mpv-AnimeJaNai';
 
 class Neural {
@@ -83,7 +83,7 @@ export async function installNeural() {
   try {
     await neuralInstall();
   } catch (e) {
-    if (e !== 'cancelled') neural.error = String(e);
+    if (e !== 'canceled') neural.error = String(e);
   }
   neural.progress = null;
   await refresh();

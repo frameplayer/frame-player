@@ -1,4 +1,4 @@
-//! A plugin's coloured icon: a small square PNG, inside `plugin.json` as a data URL
+//! A plugin's colored icon: a small square PNG, inside `plugin.json` as a data URL
 //! (`Manifest::icon`) and beside the catalog's index as a file. One rule for both, and the same one in
 //! the kit and the catalog's tools.
 //!

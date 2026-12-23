@@ -616,9 +616,9 @@ export function windowPictureFollows(arg: { on: boolean }): Promise<void> {
  * transition there hides the page's view and shows the video layer alone (child.rs `set_covered`), and draws
  * the same ground there: `glow` is the accent (`#rrggbb`) and `strength` its alpha at the glow's middle.
  * The start screen is the other case (`ground`, its base `#rrggbb`): the layer still holds the last film's
- * frame, and a plain cover of the start screen's colour stands in for the page through the transition.
+ * frame, and a plain cover of the start screen's color stands in for the page through the transition.
  * Windows keeps the page drawn through its transition, so the page's ground is enough there for the casting
- * screen (a call with `ground` empty is ignored); with `ground` the host covers the window in that colour
+ * screen (a call with `ground` empty is ignored); with `ground` the host covers the window in that color
  * through the one-step fullscreen change (`fsPicture`) until the page has presented a frame at the new size,
  * Skathi's last frame at the old size being shown from the window's corner until then (windows/mpv.rs `ground_show`).
  */
@@ -627,9 +627,9 @@ export function windowPictureCovered(arg: { on: boolean; glow: string; strength:
 }
 
 /**
- * macOS: what the next `windowPictureCovered` with a `ground` draws over that colour, a picture `width` across and
+ * macOS: what the next `windowPictureCovered` with a `ground` draws over that color, a picture `width` across and
  * stretched over the window: its pixels as `rrggbb` one after another, the audio screen's blurred cover. Empty: the
- * colour alone. A host without the call (Windows) has the colour.
+ * color alone. A host without the call (Windows) has the color.
  */
 export function windowPictureWash(arg: { width: number; pixels: string }): Promise<void> {
   return call('window.pictureWash', () => optional.pictureWash?.(arg.width, arg.pixels));
@@ -699,7 +699,7 @@ export function veilWindow<R = Veil | null>(): Promise<R> {
   return notYet('veilWindow', 'window.veil');
 }
 
-/** Feature `veilWindow`: the colour it would take. */
+/** Feature `veilWindow`: the color it would take. */
 export function setVeilColor(_color: string): Promise<void> {
   return notYet('veilWindow', 'window.veilColor');
 }

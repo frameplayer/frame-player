@@ -52,7 +52,7 @@ vi.mock('$host/settings-window', () => ({ canHostWindow: () => false, forcedSett
 import { onReachedEnd, endOfFile, resetEnd } from '$lib/endscreen.svelte';
 import { advance, openEntry } from '$lib/playback.svelte';
 import { player } from '$lib/player.svelte';
-import { ADVANCE_MS, moveInQueue, neighbour, playlist, removeFromQueue } from '$lib/playlist.svelte';
+import { ADVANCE_MS, moveInQueue, neighbor, playlist, removeFromQueue } from '$lib/playlist.svelte';
 
 import { FakeIsolator } from './fake-isolator';
 import { MAX_EPISODES } from './film';
@@ -149,17 +149,17 @@ describe('a season of 1180 episodes', () => {
     await loaded();
     expect(now()).toBe('1');
     expect(playlist.hasPrevious).toBe(false);
-    expect(neighbour(-1)).toBeNull();
-    expect(neighbour(1)?.title).toBe('Episode 2');
+    expect(neighbor(-1)).toBeNull();
+    expect(neighbor(1)?.title).toBe('Episode 2');
     openEntry(playlist.all[1179]);
     await settle();
     await loaded();
     expect(now()).toBe('1180');
     expect(playlist.hasNext).toBe(false);
-    expect(neighbour(1)).toBeNull();
+    expect(neighbor(1)).toBeNull();
     expect(keys()).toHaveLength(1180);
     player.loopMode = 'all';
-    expect(neighbour(1)?.title).toBe('Episode 1');
+    expect(neighbor(1)?.title).toBe('Episode 1');
   });
 
   it('goes over an edge of what mpv holds with Next, Previous and by itself', async () => {
@@ -172,7 +172,7 @@ describe('a season of 1180 episodes', () => {
     await settle();
     expect(mpv.list).toHaveLength(1);
     expect([playlist.hasPrevious, playlist.hasNext, playlist.hasQueue]).toEqual([true, true, true]);
-    expect([neighbour(-1)?.title, neighbour(1)?.title]).toEqual(['Episode 520', 'Episode 821']);
+    expect([neighbor(-1)?.title, neighbor(1)?.title]).toEqual(['Episode 520', 'Episode 821']);
     advance(1);
     await settle();
     await loaded();
@@ -201,13 +201,13 @@ describe('a season of 1180 episodes', () => {
     await removeFromQueue(playlist.all[at('672')].index);
     await settle();
     expect(keys()).toHaveLength(1177);
-    expect(neighbour(1)?.title).toBe('Episode 673');
+    expect(neighbor(1)?.title).toBe('Episode 673');
     await moveInQueue(at('1180'), at('671') + 1);
-    expect(neighbour(1)?.title).toBe('Episode 1180');
+    expect(neighbor(1)?.title).toBe('Episode 1180');
     expect(mpv.list.length).toBeLessThanOrEqual(300);
     expect(mpv.list[mpv.at]).toBe(player.filePath);
     await moveInQueue(at('673'), at('671'));
-    expect(neighbour(-1)?.title).toBe('Episode 673');
+    expect(neighbor(-1)?.title).toBe('Episode 673');
     expect(keys()).toHaveLength(1177);
     expect(new Set(keys()).size).toBe(1177);
     answer = (key) => ({ url: `https://media.example.org/${key}.mkv`, title: `Episode ${key}` });
@@ -216,7 +216,7 @@ describe('a season of 1180 episodes', () => {
     await loaded();
     expect(now()).toBe('1180');
     expect(keys()).toHaveLength(1177);
-    expect(neighbour(1)?.title).toBe('Episode 674');
+    expect(neighbor(1)?.title).toBe('Episode 674');
   });
 
   it('loses nothing when an entry is removed while the order is written, nor when mpv refuses one', async () => {
@@ -229,7 +229,7 @@ describe('a season of 1180 episodes', () => {
     await settle();
     expect(mpv.list).not.toContain(refTo(700));
     expect(keys().slice().sort()).toEqual(SEASON.map((e) => e.key).filter((k) => k !== '5' && k !== '672').sort());
-    expect(neighbour(1)?.title).toBe('Episode 1180');
+    expect(neighbor(1)?.title).toBe('Episode 1180');
   });
 
   it('goes on to the next when the one playing is removed, and keeps it when there is no next to be had', async () => {
@@ -244,7 +244,7 @@ describe('a season of 1180 episodes', () => {
     expect(now()).toBe('672');
     expect(keys()).toHaveLength(1179);
     expect(keys()).not.toContain('671');
-    expect(neighbour(-1)?.title).toBe('Episode 670');
+    expect(neighbor(-1)?.title).toBe('Episode 670');
   });
 
   it('stays where it is when its plugin refuses the next, which is not skipped', async () => {

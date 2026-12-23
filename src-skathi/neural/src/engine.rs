@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use crate::pack::{self, Model, Plan};
 
-/// What a network does to a picture depends on how the source writes its colours.
+/// What a network does to a picture depends on how the source writes its colors.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
     pub w: usize,
@@ -22,7 +22,7 @@ pub struct Look {
     /// 709, 601, 2020 or 240.
     pub matrix: i32,
     pub full_range: bool,
-    /// Where the colour samples sit: 0 left, 1 centre, 2 top left.
+    /// Where the color samples sit: 0 left, 1 center, 2 top left.
     pub chroma: i32,
 }
 

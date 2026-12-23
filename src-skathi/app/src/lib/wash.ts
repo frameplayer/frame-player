@@ -14,7 +14,7 @@ export const WASH_OPACITY = 0.3;
 const hex = (v: number) => Math.round(v).toString(16).padStart(2, '0');
 
 /// `pixels` (RGBA, opaque) over `base` (`#rrggbb`) as the page composites them: every pixel as `rrggbb` one after
-/// another, and their mean as a colour. No pixels: the base alone.
+/// another, and their mean as a color. No pixels: the base alone.
 export function washOver(base: string, pixels: Uint8ClampedArray | null): { mean: string; pixels: string } {
   const count = pixels ? pixels.length >> 2 : 0;
   if (!pixels || count === 0) return { mean: base, pixels: '' };

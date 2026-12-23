@@ -54,7 +54,7 @@ export function hideTooltip(target?: EventTarget | null) {
 
 /// Shows `el`'s tip, placed against it. Run when the hover delay is over, and
 /// again whenever the anchor's text changes while its tip is up: a new text is
-/// a new width, so it is measured and centred afresh, before paint as the
+/// a new width, so it is measured and centered afresh, before paint as the
 /// first time.
 async function place(el: HTMLElement) {
   const text = el.getAttribute('data-tip');

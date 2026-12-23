@@ -35,7 +35,7 @@ folder you already have: `bun add -d @frameplayer/plugin@beta`.
 Svelte comes with the kit; your `tsconfig.json` extending the kit's (below) makes your checker and the tags' types
 read the same copy.
 
-The kit is MIT ([LICENSE](../LICENSE)): your plugin may have any licence; the player itself is GPL-3.0-or-later.
+The kit is MIT ([LICENSE](../LICENSE)): your plugin may have any license; the player itself is GPL-3.0-or-later.
 `fp-plugin build` writes the notices of what it puts into `main.js` (the kit, Svelte) at that file's end: leave them
 there.
 

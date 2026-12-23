@@ -49,7 +49,7 @@ const PING_EVERY: Duration = Duration::from_secs(5);
 pub(super) const LOAD_DEADLINE: Duration = Duration::from_secs(60);
 
 /// Ceiling for one CASTV2 frame. The spec caps messages at 64 KB; anything
-/// larger is a desynchronised stream, and reading it as a length would allocate
+/// larger is a desynchronized stream, and reading it as a length would allocate
 /// garbage gigabytes.
 const MAX_FRAME: usize = 256 * 1024;
 
@@ -804,7 +804,7 @@ pub(super) async fn run_session(
     let (rd, wr) = tokio::io::split(stream);
 
     // A dedicated reader task: `read_exact` inside `select!` is not
-    // cancellation-safe (a canceled half-read frame desynchronises the
+    // cancellation-safe (a canceled half-read frame desynchronizes the
     // framing for good), so frames are read in one place and forwarded.
     let (msg_tx, mut msg_rx) = mpsc::channel::<wire::Decoded>(16);
     let reader = crate::net_runtime::spawn(async move {
@@ -1044,7 +1044,7 @@ pub(crate) async fn probe_receiver(ip: IpAddr, port: u16) -> Result<String, Stri
             .as_array()
             .map(|a| a.len())
             .unwrap_or(0);
-        // Data, not prose: this string ends up in a localised report window,
+        // Data, not prose: this string ends up in a localized report window,
         // where the sentence belongs to the frontend and only the device's own
         // answers belong here.
         return Ok(format!("volume={volume} apps={apps}"));

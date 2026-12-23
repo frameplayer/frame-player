@@ -37,7 +37,7 @@ describe('settings in a report', () => {
     expect(describeValue('mode', 'fullscreen')).toBe('fullscreen');
   });
 
-  it('summarises lists and nested records instead of printing them', () => {
+  it('summarizes lists and nested records instead of printing them', () => {
     expect(describeValue('roots', ['/Users/anna/Private'])).toBe('[1]');
     expect(describeValue('picture', { a: { b: 1 } })).toBe('{a={1}}');
   });

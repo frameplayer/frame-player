@@ -24,7 +24,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { openUrl } from '@tauri-apps/plugin-opener';
 
-import { readEntries, localise, type Action, type Entry } from './announce/feed';
+import { readEntries, localize, type Action, type Entry } from './announce/feed';
 import { forAuto, forStart, forTitlebar, launchTriggers, type Memory, type Moment, type Trigger } from './announce/pick';
 import { cast } from './cast.svelte';
 import { chrome } from './chrome.svelte';
@@ -213,7 +213,7 @@ export function runAction(entry: Entry, action: Action) {
     dismiss(entry);
     return;
   }
-  void openUrl(localise(action.url, locale())).catch(() => {});
+  void openUrl(localize(action.url, locale())).catch(() => {});
 }
 
 function showAuto(entry: Entry) {

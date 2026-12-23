@@ -2,7 +2,7 @@
 // out loud and another person types it in.
 //
 // Crockford's base32 alphabet, which drops the four glyphs that make that go
-// wrong — I, L, O and U — and, crucially, *normalises* the ones people type
+// wrong — I, L, O and U — and, crucially, *normalizes* the ones people type
 // anyway: `I`, `i`, `l` and `L` are read as `1`, and `O`/`o` as `0`. An
 // alphabet that merely excluded the look-alikes would refuse the code the
 // viewer is looking at rather than accept it, which is the worse half of the

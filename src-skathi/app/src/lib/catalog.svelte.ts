@@ -2,7 +2,7 @@
  * The catalog: finding something to watch, and the release that carries it.
  *
  * Two questions with two answers, and keeping them apart is the design. TMDB
- * says *what* — posters, localised titles, how many seasons — and a release
+ * says *what* — posters, localized titles, how many seasons — and a release
  * search server says *where from*: trackers, quality, seeders, a magnet. That
  * server is the viewer's own — a Jackett or a Prowlarr, spoken to in Torznab —
  * and **the player ships with none**: until one is named, the panel is a

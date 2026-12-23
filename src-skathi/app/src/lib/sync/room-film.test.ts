@@ -86,7 +86,7 @@ describe('a film as another member’s player described it', () => {
     expect(contentKey(bare)).not.toBe(contentKey(film()));
   });
 
-  it('is recognised in this player’s own plugin, else by its length', () => {
+  it('is recognized in this player’s own plugin, else by its length', () => {
     expect(compareLocal(film(), { src: opened(), duration: 0 })).toBe('exact');
     expect(compareLocal(film(), { src: opened({ key: 's1-2' }), duration: 900 })).toBe('mismatch');
     // Another episode of as many minutes is another film still.

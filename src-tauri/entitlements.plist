@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Entitlements for the hardened runtime, which notarisation requires and which
+  Entitlements for the hardened runtime, which notarization requires and which
   the player does not otherwise want.
 
   One entry, and it is not optional: mpv's scripting runtime is LuaJIT 2.1, and
@@ -21,7 +21,7 @@
     both                               runs
 
   So `com.apple.security.cs.allow-jit` — the entitlement whose name matches the
-  problem — does not fix it, and is not here. It authorises `MAP_JIT`, and this
+  problem — does not fix it, and is not here. It authorizes `MAP_JIT`, and this
   LuaJIT does not use it: it maps executable memory the ordinary way, which is
   what the blunter key covers. Adding both would lift one restriction for
   nothing.

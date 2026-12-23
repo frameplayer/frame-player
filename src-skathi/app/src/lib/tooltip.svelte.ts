@@ -127,7 +127,7 @@ function releaseHeld(x: number, y: number) {
 /// frames running (at most a few frames). Such a window lays its page out at
 /// its own frame, and a box just given a new text read, until then, the size
 /// of the tip shown before it in that window (measured on Windows, a menu
-/// level: a long tip after a short one centred as if short, and cut off by
+/// level: a long tip after a short one centered as if short, and cut off by
 /// the level's edge). The size read on the frame after the change was still
 /// the old one, the next frame's the new one.
 /// A box with a text in it is never 0×0, so 0×0 is a box the window has not
@@ -150,7 +150,7 @@ async function settledSize(box: HTMLElement): Promise<void> {
 
 /// Shows `el`'s tip, placed against it. Run when the hover delay is over, and
 /// again whenever the anchor's text changes while its tip is up: a new text is
-/// a new width, so it is measured and centred afresh, before paint as the
+/// a new width, so it is measured and centered afresh, before paint as the
 /// first time. The window it is placed in is found here too, so a placement
 /// done again counts in the same box as the first.
 async function place(el: HTMLElement) {
@@ -203,7 +203,7 @@ async function place(el: HTMLElement) {
   // tip's, also after two equal reads. And the row under a tip moves while it
   // is up: a choice that adds a row above it (Anime adds its models' row), a
   // status line that grows a line — and the tip stayed where the row had been,
-  // over it or under its neighbour, until the hover moved on (Windows, a menu
+  // over it or under its neighbor, until the hover moved on (Windows, a menu
   // level). So for as long as it is up, the tip is placed again whenever its
   // size or its anchor's box is not the one it was placed from.
   if (!host) return;
@@ -247,7 +247,7 @@ function position(el: HTMLElement, host: Element | null, text: string): string {
   // *above* it and would be covered — a recents card, where the tip
   // belongs to the poster it would otherwise hide. Only the preference
   // moves; flipAxis still puts the tip on whichever side has the room.
-  // In a menu level it is below: a row's neighbours above it are the title
+  // In a menu level it is below: a row's neighbors above it are the title
   // and the choice it belongs to, and under it there is nearly always room.
   const v = flipAxis({
     near: r.top,
@@ -326,7 +326,7 @@ export function initTooltips(): () => void {
     // Another anchor than the one whose tip is up: that tip goes now, not when
     // this one's delay is over. A window of the page's own sends no
     // `pointerout` from one cell to the next, and a menu level's tip stayed up
-    // over the neighbour the pointer had moved to — or, the row having moved
+    // over the neighbor the pointer had moved to — or, the row having moved
     // under a still pointer, under a row it was not about.
     if (shown && shown !== el) clearTip();
     clearTimeout(tipTimer);

@@ -24,7 +24,7 @@
 
   let { device, lines, busy, onclose, onCopy }: Props = $props();
 
-  /// A glyph of its own for each answer, so the state is not the colour's alone.
+  /// A glyph of its own for each answer, so the state is not the color's alone.
   const MARK = { ok: 'check', warn: 'warn', fail: 'cross', timeout: 'clock', info: 'info' } as const;
 </script>
 

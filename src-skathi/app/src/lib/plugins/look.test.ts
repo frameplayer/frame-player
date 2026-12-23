@@ -5,7 +5,7 @@ import { readManifest } from './manifest';
 
 const PNG = 'data:image/png;base64,';
 
-describe('a plugin’s icon and colour', () => {
+describe('a plugin’s icon and color', () => {
   it('an icon is a PNG’s data URL within the host’s size, and nothing else', () => {
     const largest = `${PNG}${'A'.repeat(43691)}=`;
     for (const good of [`${PNG}iVBORw0KGgo=`, largest]) expect(iconOf(good)).toBe(good);
@@ -20,7 +20,7 @@ describe('a plugin’s icon and colour', () => {
     for (const bad of [null, 'iVBORw0KGgo=', { mime: 'image/webp', data: 'UklGRg==' }, { mime: 'image/png', data: '<svg>' }, { mime: 'image/png' }]) expect(iconOfPicture(bad)).toBeNull();
   });
 
-  it('a colour is six digits, and tints what is under the icon', () => {
+  it('a color is six digits, and tints what is under the icon', () => {
     expect(accentOf('#22B8C9')).toBe('#22b8c9');
     for (const bad of ['22b8c9', '#22b', '#22b8c9ff', 'red', '#22b8c9;color:red', '#22b8c9\n', null]) expect(accentOf(bad)).toBeNull();
     expect(tintOf('#22b8c9')).toBe('rgba(34, 184, 201, 0.18)');

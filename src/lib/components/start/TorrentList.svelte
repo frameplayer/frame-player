@@ -141,16 +141,16 @@
           >
             <!-- Nudged right and up by (0.25, 0.75) of the viewBox against
                  the obvious drawing, and the numbers are measured rather than
-                 dialled in by eye. A folder is not a symmetric glyph: the tab
+                 dialed in by eye. A folder is not a symmetric glyph: the tab
                  puts extra outline in the top-left, so the *centroid of the
                  stroke* — sum of segment lengths times their midpoints — lands
-                 at (7.76, 8.74) in a box whose centre is (8, 8). Every other
+                 at (7.76, 8.74) in a box whose center is (8, 8). Every other
                  icon in this set is a shape whose bounding box and centroid
                  coincide (the plus, the cross), which is why this one alone
                  read as sitting low and left inside its 28px button.
 
                  Written into the three absolute coordinates rather than as a
-                 `transform`, so the path *is* centred and nothing downstream
+                 `transform`, so the path *is* centered and nothing downstream
                  has to know about a correction. At the 14px render that is
                  0.22px right and 0.66px up. -->
             <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -409,7 +409,7 @@
   /* **Opacity is fixed at 1 and never animated**, and the three strengths come
      from color instead. Since the cross is now permanently visible there is
      nothing opacity buys, and animating it on this element costs something:
-     taking a layer off full opacity makes the engine re-rasterise it and switch
+     taking a layer off full opacity makes the engine re-rasterize it and switch
      how it antialiases, which on a 1.4px stroke reads as the glyph twitching as
      the pointer arrives — the "jumps and comes back" this replaced. A color
      transition changes no geometry and no compositing. */

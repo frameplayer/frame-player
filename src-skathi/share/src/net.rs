@@ -111,7 +111,7 @@ pub enum NoPath {
     /// Theirs arrive here, and nothing of ours is ever answered.
     OneWay,
     /// Paths answered, and the connection over them did not come up.
-    Dialling,
+    Dialing,
 }
 
 impl Outside {
@@ -132,7 +132,7 @@ impl std::fmt::Display for NoPath {
         f.write_str(match self {
             Self::Silence => "no direct path: nothing arrived from the other side",
             Self::OneWay => "no direct path: their packets arrive, ours are not answered",
-            Self::Dialling => "a path answered, but no connection came up over it",
+            Self::Dialing => "a path answered, but no connection came up over it",
         })
     }
 }
@@ -243,7 +243,7 @@ impl Net {
                     let waiting = peer_print(&conn).and_then(|p| inner.arrivals.lock().unwrap().get(&p).cloned());
                     match waiting {
                         Some(tx) => {
-                            // The dialler's side of the handshake ends before this side has looked at
+                            // The dialer's side of the handshake ends before this side has looked at
                             // its certificate, so it waits for this stream to know it was let in.
                             let Ok(mut yes) = conn.open_uni().await else { return };
                             if yes.write_all(&[CHECK]).await.is_ok() && yes.finish().is_ok() {
@@ -333,7 +333,7 @@ impl Net {
         arrived: &mut mpsc::Receiver<Connection>,
     ) -> Result<Link> {
         let started = Instant::now();
-        let dialler = self.id < peer.id;
+        let dialer = self.id < peer.id;
         let mut paths: Vec<SocketAddr> = Vec::new();
         // Held to what this side would offer itself: anybody with the invitation can write an offer.
         let loopback = self.local.now().iter().any(|a| a.ip().is_loopback());
@@ -342,9 +342,9 @@ impl Net {
         }
         let mut sent: HashMap<[u8; 8], (SocketAddr, Instant)> = HashMap::new();
         let mut answered: Vec<(SocketAddr, Duration)> = Vec::new();
-        let (mut pinged, mut dialled) = (false, false);
+        let (mut pinged, mut dialed) = (false, false);
         let mut settle: Option<Instant> = None;
-        let mut dialling: Option<BoxFuture<(SocketAddr, Result<Connection>)>> = None;
+        let mut dialing: Option<BoxFuture<(SocketAddr, Result<Connection>)>> = None;
         let mut tick = tokio::time::interval(CHECK_EVERY);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let end = tokio::time::sleep(within);
@@ -353,8 +353,8 @@ impl Net {
         loop {
             tokio::select! {
                 _ = &mut end => {
-                    return Err(match (dialled || !answered.is_empty(), pinged) {
-                        (true, _) => NoPath::Dialling,
+                    return Err(match (dialed || !answered.is_empty(), pinged) {
+                        (true, _) => NoPath::Dialing,
                         (_, true) => NoPath::OneWay,
                         _ => NoPath::Silence,
                     }.into());
@@ -366,16 +366,16 @@ impl Net {
                         self.tap.send(*a, &self.check(1, &peer.id, &tx));
                     }
                     sent.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(5));
-                    if dialling.is_none() && settle.is_some_and(|s| s.elapsed() >= SETTLE) {
+                    if dialing.is_none() && settle.is_some_and(|s| s.elapsed() >= SETTLE) {
                         if let Some((a, _)) = answered.iter().min_by_key(|(a, rtt)| (!is_home(a.ip()), *rtt)).copied() {
-                            dialled = true;
+                            dialed = true;
                             let connecting = self.endpoint.connect_with(self.client.clone(), a, "share")?;
                             let let_in = async move {
                                 let conn = connecting.await?;
                                 conn.accept_uni().await?;
                                 anyhow::Ok(conn)
                             };
-                            dialling = Some(Box::pin(async move {
+                            dialing = Some(Box::pin(async move {
                                 let r = tokio::time::timeout(DIAL, let_in).await;
                                 (a, r.map_err(|_| anyhow!("timed out")).and_then(|r| r))
                             }));
@@ -393,21 +393,21 @@ impl Net {
                         if let Some((to, at)) = sent.remove(&tx) {
                             if to == from && !answered.iter().any(|(a, _)| *a == from) {
                                 answered.push((from, at.elapsed()));
-                                if dialler { settle.get_or_insert_with(Instant::now); }
+                                if dialer { settle.get_or_insert_with(Instant::now); }
                             }
                         }
                     }
                 },
-                (a, r) = async { dialling.as_mut().expect("guarded").await }, if dialling.is_some() => {
-                    dialling = None;
+                (a, r) = async { dialing.as_mut().expect("guarded").await }, if dialing.is_some() => {
+                    dialing = None;
                     match r {
                         Ok(conn) if peer_print(&conn) == Some(peer.cert) => {
                             return Ok(Link { route: route_of(conn.remote_address()), conn, took: started.elapsed() });
                         }
                         Ok(conn) => conn.close(0u32.into(), b"somebody else"),
-                        Err(e) => tracing::debug!("dialling failed: {e:#}"),
+                        Err(e) => tracing::debug!("dialing failed: {e:#}"),
                     }
-                    // It has to answer again before it is dialled again.
+                    // It has to answer again before it is dialed again.
                     answered.retain(|(x, _)| *x != a);
                     settle = (!answered.is_empty()).then(Instant::now);
                 }

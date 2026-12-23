@@ -10,7 +10,7 @@
  * third of a second, arriving *further* out of step than it started and with a
  * visible stall. Ten seconds at 103 % of speed fixes the same 300 ms with
  * nothing to see and nothing to hear: mpv resamples with `scaletempo2` by
- * default, so pitch is preserved and a few per cent is inaudible.
+ * default, so pitch is preserved and a few percent is inaudible.
  *
  * Seeking is still the right answer past a point — a viewer who arrives a minute
  * late is not going to be walked there at 110 % — so there are three bands, and
@@ -44,7 +44,7 @@
  * uncertain by `u` can be `2u` apart while both being exactly right.
  *
  * The floor is separately useful — below ~40 ms the correction would be under
- * half a per cent of speed, which `speedChanged` declines to write to mpv
+ * half a percent of speed, which `speedChanged` declines to write to mpv
  * anyway, so a smaller band would only produce arithmetic nobody acts on.
  */
 export const MAX_DEADBAND_S = 0.15;

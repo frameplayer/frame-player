@@ -1,7 +1,7 @@
 <script lang="ts">
   /// While a plugin link's package downloads, between the viewer's "Look at it" and the consent sheet,
   /// and while a catalog link's card is read, before its question.
-  /// It cannot be cancelled (the host's download has its own end, `plugins/fetch.rs`), so it has no
+  /// It cannot be canceled (the host's download has its own end, `plugins/fetch.rs`), so it has no
   /// button, and nothing of it is a question.
   import Dialog from '$lib/components/Dialog.svelte';
   import { APP_NAME } from '$lib/app-name';

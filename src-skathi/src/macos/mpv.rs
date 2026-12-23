@@ -93,7 +93,7 @@ pub fn shows_hdr() -> bool {
 /// Whether the storyboard's cells go to the preview layer as PQ pictures (ROADMAP-v2 V2-12, step 5):
 /// the file plays as HDR, written as PQ into a 10-bit layer (`hdr_pq`, child.rs `configure`), and the
 /// layer can be shown. Then the exact frame under a resting cursor is PQ too, and a cell made the
-/// same way hands over to it with no change of brightness or colour. Otherwise the page's SDR JPEGs.
+/// same way hands over to it with no change of brightness or color. Otherwise the page's SDR JPEGs.
 pub fn storyboard_hdr() -> bool {
     HDR_NOW.load(Ordering::Relaxed) && hdr_pq() && std::env::var("FPUI_HDR_FMT").map_or(true, |v| v != "16") && crate::preview_layer::ready()
 }
@@ -721,7 +721,7 @@ fn render_thread(api: Arc<Api>, mpv: Raw, surface: SurfaceHandle, stop: Arc<Atom
 
 // ---- the Vulkan routes ---------------------------------------------------------------------------
 
-/// Section 17's switches (defaults = section 16's behaviour).
+/// Section 17's switches (defaults = section 16's behavior).
 mod exp {
     fn on(name: &str, value: &str) -> bool {
         std::env::var(name).is_ok_and(|v| v == value)
@@ -762,7 +762,7 @@ mod exp {
     /// An HDR file with SDR output chosen (hdr_choice.rs) is drawn as an SDR one, mpv tone-mapping it.
     /// The default since REPORT s39: it was only on with `FPUI_SDR8=auto` (the `lean` set, never
     /// packaged), and without it every file, HDR too, went linear into 8-bit sRGB drawables —
-    /// mid-grey at 0.29 where QuickTime shows 0.55, shadows crushed, HDR without EDR at all.
+    /// mid-gray at 0.29 where QuickTime shows 0.55, shadows crushed, HDR without EDR at all.
     /// FPUI_SDR8=0 for the old way.
     pub fn sdr_auto() -> bool {
         std::env::var("FPUI_SDR8").map_or(true, |v| v != "0")
@@ -1838,7 +1838,7 @@ impl Core {
             .filter(|(k, _)| !matches!(k.as_str(), "wid" | "vo" | "gpu-api" | "gpu-context"))
             .filter_map(|(k, v)| text(v).map(|v| (k.clone(), v)))
             .collect();
-        // The page's own `target-trc` (version 1's SDR colour setting), given back after an HDR file.
+        // The page's own `target-trc` (version 1's SDR color setting), given back after an HDR file.
         if let Some((_, v)) = all.iter().rev().find(|(k, _)| k == "target-trc") {
             *PAGE_TRC.lock().unwrap() = v.clone();
         }

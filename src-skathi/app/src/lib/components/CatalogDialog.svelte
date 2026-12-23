@@ -306,7 +306,7 @@
        **Their file, referenced rather than inlined, and unaltered.** It is a
        trademark: it is served as-is from `static/tmdb.svg` instead of being
        pasted into this component, so nothing here can quietly change its
-       colours, and its internal `linearGradient id` cannot collide with
+       colors, and its internal `linearGradient id` cannot collide with
        another SVG on the page. No opacity or filter is applied for the same
        reason — the size is what makes it subordinate, not a treatment of the
        mark. Only the height is set, so its own proportions decide the width. -->
@@ -455,7 +455,7 @@
               <span class="rel-main">
                 <span class="rel-title">{r.title}</span>
                 <span class="rel-meta">
-                  <!-- Seeders first and coloured, because on a torrent that is the
+                  <!-- Seeders first and colored, because on a torrent that is the
                        difference between watching now and waiting — every other
                        figure here is a property of the file, this one is a
                        property of whether it will arrive. -->
@@ -629,7 +629,7 @@
     font-size: 11.5px;
   }
 
-  /* As many posters of 150px as the sheet holds, centred: never stretched, or a
+  /* As many posters of 150px as the sheet holds, centered: never stretched, or a
      search that returns two titles draws each across half the sheet, and a
      poster that wide stops being a poster. Counted from the window's width (the
      sheet's is the window's less 48px, and 42px of it is padding) into `fr`
@@ -1141,14 +1141,14 @@
     border-radius: 6px;
     /* Pulsing the *whole block* rather than a thin stroke: the note on the
        torrent list's delete cross is about a 1.4px glyph, where taking a layer
-       off full opacity makes the engine re-rasterise and the mark visibly
+       off full opacity makes the engine re-rasterize and the mark visibly
        twitches. A 150px slab has no such edge to shimmer.
 
        Alternating rather than looping, so there is no jump back at the seam,
        and it stops the moment the data lands — the objection to the catalog
        button's gradient (permanent motion in the corner of the eye) does not
        apply to something that exists for half a second. The pulse itself is
-       `skelPulse`, a Web Animation cancelled when the skeleton goes (see
+       `skelPulse`, a Web Animation canceled when the skeleton goes (see
        `$lib/loop`): a CSS one kept running on the removed blocks. */
   }
 

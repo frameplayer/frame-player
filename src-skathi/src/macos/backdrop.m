@@ -458,7 +458,7 @@ void fp_backdrop_hold_stats(long *out, double *ms) {
 
 // ---- the window out of sight and back (KNOWN-ISSUES 63) ------------------------------------------------
 //
-// While the window cannot be seen (covered by other windows, minimised, its app hidden, another Space) the page
+// While the window cannot be seen (covered by other windows, minimized, its app hidden, another Space) the page
 // draws nothing: its layer keeps the last frame, glass included, and that is what the system shows the moment
 // the window is back, over a video that went on. The page's first frame then composites the picture it was
 // last handed, as old. backdrop.rs `fp_backdrop_window_seen` has the picture handed over anew as the window

@@ -39,7 +39,7 @@ describe('ActivationGate', () => {
     expect(gate.swallows(20_600, true, INTERVAL)).toBe(false);
   });
 
-  it('honours the interval it is given rather than a constant', () => {
+  it('honors the interval it is given rather than a constant', () => {
     const gate = new ActivationGate(true);
     gate.activated(0);
     expect(gate.swallows(300, true, 250)).toBe(false);

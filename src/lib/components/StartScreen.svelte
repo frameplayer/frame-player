@@ -117,7 +117,7 @@
     const a = anchor.getBoundingClientRect();
     const box = menuEl.getBoundingClientRect();
     // Sideways out of the row, like a submenu: left of the cross by preference,
-    // since the cross sits at the right edge of a panel that is itself centred
+    // since the cross sits at the right edge of a panel that is itself centered
     // and the window margin beside it is usually the narrower side.
     const h = flipAxis({
       near: a.left,
@@ -268,7 +268,7 @@
   }
 
   /* The floating-surface recipe, taken whole: the fill is also the start
-     screen's own colour, so without the hairline border this panel would be
+     screen's own color, so without the hairline border this panel would be
      invisible here, and without the shadow it would be lost over a bright
      poster. Narrower than `.ctxmenu`'s 256px minimum on purpose — that number
      is sized for the speed row, and this menu is two short answers to one
@@ -290,7 +290,7 @@
     font-size: 11.5px;
   }
 
-  /* The one destructive row, coloured on hover rather than at rest: red text
+  /* The one destructive row, colored on hover rather than at rest: red text
      sitting in a menu reads as a warning about the menu, not as a description
      of one item in it. */
   .rowmenu .menu-item.danger:hover {
@@ -327,10 +327,10 @@
        which is noticeable against the centered title in the bar above.
 
        This was `overflow-y: auto` + `scrollbar-gutter: stable both-edges`, and
-       on macOS the gutter is not honoured at all — so the shift it was written
+       on macOS the gutter is not honored at all — so the shift it was written
        to prevent was happening in full. Measured in a WKWebView harness: a
        centered 200px child in a 400px box sat at 100/100 while the content fit
-       and at **90/110** once it scrolled. Chromium did honour it (100/100 in
+       and at **90/110** once it scrolled. Chromium did honor it (100/100 in
        both), so this was a macOS-only defect, and `CSS.supports` reports the
        property as supported on both.
 
