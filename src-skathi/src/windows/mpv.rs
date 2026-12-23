@@ -1362,6 +1362,9 @@ struct FsAnim {
     landing: bool,
     /// When the way out started (`fs_busy`: a landing that never comes holds nothing for long).
     exit_at: Option<Instant>,
+    /// Leaving: the window was minimized before its restore came. The page takes it out of fullscreen once it is back
+    /// (host/fullscreen.ts `outOfMinimized`), so the wait for that begins again then (`fs_landed`).
+    away: bool,
     full_origin: (i32, i32),
     /// Entering: the windowed client origin, to see the window's move to the screen's (`fs_landed`).
     enter_origin: (i32, i32),
@@ -1661,6 +1664,7 @@ impl SkVisual {
         }
         self.fs.landing = true;
         self.fs.exit_at = Some(Instant::now());
+        self.fs.away = false;
         crate::rz::fs(|| format!("fs_exit from {cur:?} to {to:?} origin {:?}", (ox, oy)));
         true
     }
@@ -1752,7 +1756,9 @@ impl SkVisual {
         if *LATE.get_or_init(|| std::env::var("FPUI_FS_LAND").is_ok_and(|v| v == "late")) {
             return;
         }
-        if !self.landing_due() || parked(corner) {
+        // Minimized on the way, or back full screen from it: the fullscreen window has no frame, so its corner is
+        // its client area's.
+        if !self.landing_due() || parked(corner) || corner == self.fs.full_origin {
             return;
         }
         let Some(r) = self.fs.restore else { return };
@@ -1765,6 +1771,7 @@ impl SkVisual {
         // The animation is over whatever its clock says, as in `fs_landed`; the black follows the box (`landing`
         // holds its clip until the window has moved).
         self.fs.until = None;
+        self.fs.deferred = None;
         self.bounds = Some(b);
         self.back_clip_set(Some(b));
         self.apply(true);
@@ -1807,11 +1814,23 @@ impl SkVisual {
             return;
         }
         let Some(r) = self.fs.restore else { return };
+        if minimized && self.landing_due() {
+            self.fs.away = true;
+            return;
+        }
+        if self.fs.away {
+            if minimized {
+                return;
+            }
+            self.fs.away = false;
+            self.fs.exit_at = Some(Instant::now());
+        }
         let waited = self.fs.exit_at.map_or(Duration::MAX, |t| t.elapsed());
         match landing((ox, oy), client_size(self.fs.hwnd), minimized, self.fs.full_origin, (r[2], r[3]), waited) {
             Landing::Wait => return,
             Landing::GivenUp => {
                 self.fs.landing = false;
+                self.fs.deferred = None;
                 return;
             }
             Landing::Landed => {}
@@ -1821,6 +1840,8 @@ impl SkVisual {
         let early = self.fs.until.map(|t| t.saturating_duration_since(Instant::now()));
         self.fs.landing = false;
         self.fs.until = None;
+        // An animation still waiting for its chain is this way's, in the fullscreen window's coordinates.
+        self.fs.deferred = None;
         self.bounds = Some([r[0] - ox, r[1] - oy, r[2], r[3]]);
         self.apply(true);
         // After the commit: written to a file, this line took about 2 ms of the frame the commit is for (measured).

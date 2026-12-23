@@ -5065,8 +5065,8 @@ log: `fs-anim landed: origin (2560, 6) -> (-32000, -32000)`.
 **Fixed.** The way ends when the window is back by its corner or by its size, never by a minimize, and after a second it is
 over whatever happened (`landing`). Closed with it, from reading the code:
 - a minimize between a way's start and its end, either way: the box was put off by the same 32000 px;
-- a fullscreen change asked for while the window is minimized is made without the animation, whose boxes would be counted
-  from the minimized window's corner;
+- a fullscreen change asked for while the window is minimized waits for it to be back (`outOfMinimized`); should one reach
+  the host all the same, it is made without the animation, whose boxes would be counted from the minimized window's corner;
 - the way that never ended also kept the picture from following the window in a live resize;
 - a picture that stands elsewhere than Skathi placed it for half a second, with nothing under way, is put back at the
   next page frame, with a line in the log (`stray`).
@@ -5078,4 +5078,5 @@ taskbar was stood in for by a window with the fullscreen one's corner and less h
 **Found by the same runs: a window minimized during the 220 ms of the way out.** The page then took it out of fullscreen
 while it was minimized, and Skathi (0.14.2, `toggle_fullscreen`) writes the old style and rect whole: a maximized window got
 the maximized and the minimized bits together and could not be brought back by anything but closing it, an ordinary one came
-back over the whole screen. The page waits for the window to be back first (`outOfMinimized`, `host/fullscreen.ts`).
+back over the whole screen. The page waits for the window to be back first (`outOfMinimized`, `host/fullscreen.ts`),
+and the host's second for the restore begins again when it is (`FsAnim::away`).
