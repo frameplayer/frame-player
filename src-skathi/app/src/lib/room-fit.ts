@@ -48,19 +48,20 @@ export function roomFit(
   topBar: number,
   barReach: number,
   barInset: number,
-  skip = false,
+  /// What the skip button stands on, from the window's bottom; null while it is not up.
+  skipOn: number | null = null,
 ): RoomFit {
   const inset = barInset > 0 ? Math.max(EDGE_GAP, barInset) : ROOM_INSET;
   const sheet = windowW < BESIDE_FROM;
   const width = sheet ? Math.max(0, windowW - 2 * inset) : windowW >= WIDE_FROM ? WIDTH_WIDE : WIDTH;
   let top = topBar + UNDER_TITLE;
   let bottom = barReach + ROOM_INSET;
-  // No room between the bars: the panel takes the window, and the skip button, which stays on the
-  // bar's top edge, is stood beside it rather than counted under it.
+  // No room between the bars: the panel takes the window, and the skip button is stood beside it rather than counted under it.
   const whole = windowH - top - bottom < LEAST;
   if (whole) top = bottom = 8;
-  const over = skip && !sheet && !whole && windowH - top - bottom - SKIP >= SKIP_LEAVES;
-  if (over) bottom += SKIP;
+  const overSkip = Math.max(bottom, (skipOn ?? 0) + ROOM_INSET + SKIP);
+  const over = skipOn !== null && !sheet && !whole && windowH - top - overSkip >= SKIP_LEAVES;
+  if (over) bottom = overSkip;
   const side = sheet ? 0 : inset + width + ROOM_INSET;
   return {
     top,

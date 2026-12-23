@@ -20,6 +20,7 @@
   import { chrome } from '$lib/chrome.svelte';
   import { blockContextMenu, observedSize } from '$lib/dom';
   import { endOfFile } from '$lib/endscreen.svelte';
+  import { corner } from '$lib/corner.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
   import { formatTime } from '$lib/format';
   import { joinList, locale, t } from '$lib/i18n.svelte';
@@ -66,11 +67,11 @@
   const PANEL_INSET = EDGE_GAP;
 
   /// The panel ends over what the bar takes from the bottom (`floor`: nothing for a bar dragged up the
-  /// window). While the skip button shows it ends over the bar wherever the bar is, since the button
-  /// stands on the bar's top edge and the room it keeps for it is measured from there.
+  /// window). While the skip button shows it ends over the button, wherever that stands: on the bar's top
+  /// edge, or with a floating bar in the window's corner.
   const fit = $derived.by(() => {
     const skip = endOfFile.hint !== null || skipNotice.on !== null;
-    return roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, skip ? bars.reach : bars.floor, Math.min(bars.insetX, PANEL_INSET), skip);
+    return roomFit(bars.windowW, bars.windowPx, chrome.topBarPx, bars.floor, Math.min(bars.insetX, PANEL_INSET), skip ? (corner.at(0)?.bottom ?? bars.reach + 10) - 10 : null);
   });
   const face = $derived(faceOf(wire.phase, wire.room, wire.creating));
   /// A room being made: its face is up, its code has not come yet.

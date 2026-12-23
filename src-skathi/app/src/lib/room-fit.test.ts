@@ -37,19 +37,24 @@ describe("the room's panel", () => {
   });
 
   it('ends over the skip button where it can, and is stood beside where it cannot', () => {
-    const tall = roomFit(1280, 800, 48, 112, 16, true);
+    const tall = roomFit(1280, 800, 48, 112, 16, 112);
     expect(tall.bottom).toBe(at(1280, 800).bottom + 62);
     expect(tall.sideLow).toBe(0);
     expect(tall.side).toBe(420);
-    const low = roomFit(960, 401, 48, 112, 16, true);
+    const low = roomFit(960, 401, 48, 112, 16, 112);
     expect(low.bottom).toBe(at(960, 401).bottom);
     expect(low.sideLow).toBe(low.side);
   });
 
-  it('stands the skip button beside it when it takes the window over a bar dragged high', () => {
-    const high = roomFit(1280, 720, 44, 572, 16, true);
-    expect(high).toMatchObject({ top: 8, bottom: 8 });
+  it('is stood beside a skip button that is too high to end over', () => {
+    const high = roomFit(1280, 720, 44, 0, 16, 572);
+    expect(high.bottom).toBe(12);
     expect(high.sideLow).toBe(high.side);
+  });
+
+  it('keeps off a floating bar when the skip button stands lower, in the corner', () => {
+    expect(roomFit(1280, 800, 48, 82, 10, 10).bottom).toBe(94);
+    expect(roomFit(1280, 800, 48, 0, 10, 10).bottom).toBe(84);
   });
 
   it('has the window to itself in the smallest mini player', () => {

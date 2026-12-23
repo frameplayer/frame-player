@@ -452,7 +452,7 @@ kept across launches since 8.5.10, no reset):
   under the title bar, and the held place is not written back. Snaps to the
   middle line and to the home gap (8px). A double click on the background or the
   context menu's "Put the bar back" returns it home. `bar-place.ts`.
-- **What stands against it:** the skip button over its right end; the menus at
+- **What stands against it:** the skip button in the window's corner (over the bar where the bar takes it); the menus at
   its right edge, and under it when it stands high; the subtitles keep off
   the band it covers and may stand under it (`bar-clear.ts`); the end screen, the
   audio and cast screens and the room's panel make way for it only while it is in

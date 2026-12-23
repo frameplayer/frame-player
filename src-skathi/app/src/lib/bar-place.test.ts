@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME, HOME_GAP, MARGIN, floatWidth, fromDrag, isHome, isLow, parsePlace, place, serializePlace } from './bar-place';
+import { cornerSpot, HOME, HOME_GAP, MARGIN, floatWidth, fromDrag, isHome, isLow, parsePlace, place, serializePlace } from './bar-place';
 
 const WIN = { w: 1280, h: 720, top: 40 };
 const W = 520;
@@ -76,6 +76,30 @@ describe('what the bar covers', () => {
     expect(isLow(16, 720)).toBe(true);
     expect(isLow(250, 720)).toBe(true);
     expect(isLow(260, 720)).toBe(false);
+  });
+});
+
+describe('the corner beside a floating bar', () => {
+  const button = { w: 220, h: 43 };
+  const home = (winW: number) => ({ insetR: (winW - 520) / 2, reach: 82, below: 10 });
+
+  it('is free where the bar leaves room beside it', () => {
+    expect(cornerSpot(home(1280), button)).toEqual({ right: 20, bottom: 20 });
+    expect(cornerSpot(home(1020), button)).toEqual({ right: 20, bottom: 20 });
+  });
+
+  it('gives way to a bar that takes it, at the window’s edge still', () => {
+    expect(cornerSpot(home(1018), button)).toEqual({ right: 20, bottom: 92 });
+    expect(cornerSpot({ insetR: 10, reach: 100, below: 28 }, button)).toEqual({ right: 20, bottom: 110 });
+  });
+
+  it('is free under a bar dragged up over it, and without a bar', () => {
+    expect(cornerSpot({ insetR: 10, reach: 400, below: 328 }, button).bottom).toBe(20);
+    expect(cornerSpot({ insetR: 0, reach: 0, below: 0 }, button).bottom).toBe(20);
+  });
+
+  it('keeps beside the room’s panel', () => {
+    expect(cornerSpot(home(1280), button, 420)).toEqual({ right: 420, bottom: 92 });
   });
 });
 
