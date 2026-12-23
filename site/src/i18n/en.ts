@@ -629,7 +629,7 @@ export const en = {
       docs: 'How to make such a link',
       noRelease: 'This repository has no release with the plugin yet, so there is nothing to install. Look again once its author has published one.',
       releases: 'Its releases on GitHub',
-      several: 'The newest release of this repository has more than one plugin file, and the player takes only one. Its author has to fix the release.',
+      several: 'The release of this repository the player would take has more than one plugin file, and the player takes only one. Its author has to fix the release.',
       missing: 'There is no such repository on GitHub, or it is private.',
     },
     wild: {

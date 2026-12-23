@@ -25,6 +25,8 @@ bun run check     # the types
 bun run pack      # the .fpplugin a viewer installs, and its hash
 ```
 
+Commit `bun.lock`: the release workflow, and the catalog, install from it with `--frozen-lockfile`.
+
 ## Releases
 
 Raise `version` in `plugin.json`, commit, and push a tag of that version:

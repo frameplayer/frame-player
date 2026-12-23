@@ -19,4 +19,5 @@ repository without one has nothing to install. `.github/workflows/release.yml` m
 `v<version of plugin.json>` is pushed. Pushing the tag is the author's (`node_modules/@frameplayer/plugin/AGENTS.md`,
 "Releases"): when the README gets its button, or the plugin a change worth releasing, tell the author the two commands
 (`git tag v<version> && git push origin v<version>`), and check afterwards with `gh release view v<version>` that the release
-carries exactly one `.fpplugin`. The whole of it: `node_modules/@frameplayer/plugin/docs/publishing.md`.
+carries exactly one `.fpplugin`. The workflow installs with `--frozen-lockfile`, so `bun.lock` must be committed
+before the first tag. The whole of it: `node_modules/@frameplayer/plugin/docs/publishing.md`.

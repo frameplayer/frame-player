@@ -41,4 +41,10 @@ jobs:
           fi
           # A pre-release part, not build metadata: 1.0.0+build-1 is a full release.
           case "${GITHUB_REF_NAME%%+*}" in *-*) pre=--prerelease ;; *) pre= ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/*.fpplugin $pre --verify-tag --title "$GITHUB_REF_NAME" --notes "$(tail -n 1 pack.txt)"
+          # The install button takes GitHub's latest release: a fix to an older version does not become it.
+          latest=--latest=false
+          if [ -z "$pre" ]; then
+            top="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||; s|+.*||' | grep -v -e - | sort -V | tail -n 1)"
+            [ "$top" = "${GITHUB_REF_NAME%%+*}" ] && latest=--latest
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/*.fpplugin $pre $latest --verify-tag --title "$GITHUB_REF_NAME" --notes "$(tail -n 1 pack.txt)"
