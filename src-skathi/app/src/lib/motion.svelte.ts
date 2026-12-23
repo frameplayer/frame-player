@@ -168,9 +168,19 @@ export async function motionStepAside(): Promise<boolean> {
   }
 }
 
+/// The film's picture has a second layer in a track of its own, which mpv adds by time after every filter of ours:
+/// the drawn frames would go without it beside the film's own.
+function layeredHere(): boolean {
+  return player.layeredVideo && player.tracksOf === player.filePath;
+}
+
 /// Put the filter in or take it out, after every other filter of ours.
 export async function applyMotion(out: boolean) {
-  const on = motion.on && motion.supported && player.hasFile && !out && !refused;
+  // Not put in before the file's tracks are read: frames drawn meanwhile could be a layered film's. Not taken out
+  // for that either while the next file's list is on its way (it still names the last file): put in again while the
+  // film plays, it cost seconds of dropped frames. A list that could not be read (null) keeps it out.
+  const known = player.tracksOf === player.filePath || (sent === true && player.tracksOf !== null);
+  const on = motion.on && motion.supported && player.hasFile && !out && !refused && known && !layeredHere();
   if (on === sent) {
     await holdBlending(on);
     return;
@@ -225,12 +235,15 @@ export function motionTakeMixed(): boolean {
 export function motionStatus(rtxHdr = false): string {
   const e = motion.engine;
   if (!motion.on) return t('motion.about');
+  if (layeredHere()) return t('motion.dolby_vision');
   if (e?.state === 'running' && e.rate) {
     return t('motion.active', { from: Math.round(e.fps), to: Math.round(e.fps * e.rate) });
   }
   if (e?.state === 'slow') return t(player.speed > 1 ? 'motion.slow_speed' : 'motion.slow');
   if (e?.state === 'enough') return t('motion.enough');
   if (e?.state === 'format') return t(rtxHdr ? 'motion.rtx_hdr' : 'motion.format');
+  if (e?.state === 'dolbyvision') return t('motion.dolby_vision');
+  if (e?.state === 'time') return t('motion.no_time');
   if (e?.state === 'failed') return t('motion.failed');
   return t('motion.starting');
 }

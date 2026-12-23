@@ -149,6 +149,9 @@ class Player {
   /// as a video track with `albumart` set. Zero with audio tracks present is
   /// what makes a file an audio file (`audio-screen.svelte.ts`).
   pictureTracks = $state(0);
+  /// A video track depends on another (Dolby Vision's enhancement layer in a track of its own, mpv's `dependent`):
+  /// mpv pairs the two after every filter of ours, by time, so smooth motion stays out.
+  layeredVideo = $state(false);
   /// The file the three lists above were read for. They are re-read a beat
   /// after every file change, and until then they describe the previous file.
   tracksOf = $state<string | null>(null);

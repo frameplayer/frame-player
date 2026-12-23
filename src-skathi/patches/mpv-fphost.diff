@@ -41,7 +41,7 @@ new file mode 100644
 index 0000000..e6d01ba
 --- /dev/null
 +++ b/video/filter/vf_fphost.c
-@@ -0,0 +1,852 @@
+@@ -0,0 +1,903 @@
 +/*
 + * A video filter whose work is done by the program that loaded libmpv.
 + *
@@ -81,6 +81,7 @@ index 0000000..e6d01ba
 +#include <stdint.h>
 +#include <string.h>
 +
++#include <libavutil/dovi_meta.h>
 +#include <libavutil/hwcontext.h>
 +#include <libavutil/frame.h>
 +#ifdef _WIN32
@@ -119,7 +120,8 @@ index 0000000..e6d01ba
 +    int matrix;             // 709, 601, 2020 or 240
 +    int full_range;
 +    int chroma;             // 0 left, 1 centre, 2 top left
-+    int reserved;
++    int refused;            // with format -1, why: 1 the format, 2 no time,
++                            // 3 a kind of Dolby Vision not read here
 +    double fps;             // 0: unknown
 +};
 +
@@ -242,6 +244,24 @@ index 0000000..e6d01ba
 +    }
 +}
 +
++// Whether the frame's Dolby Vision is a kind not read here, by its RPU's
++// header: profile 5 (vdr_rpu_profile 0 over a full-range base, as dovi_tool
++// tells it), whose base is IPT whatever its stream says, or an enhancement
++// layer added to the base (the residual on). mpv adds that layer after every
++// user filter, matched by time (f_enhancement_pair.c), so a drawn frame would
++// go without it beside the film's own that have it.
++static bool dovi_unread(struct mp_image *mpi)
++{
++    for (int n = 0; n < mpi->num_ff_side_data; n++) {
++        struct mp_ff_side_data *sd = &mpi->ff_side_data[n];
++        if (sd->type != AV_FRAME_DATA_DOVI_METADATA || !sd->buf)
++            continue;
++        const AVDOVIRpuDataHeader *h = av_dovi_get_header((const AVDOVIMetadata *)sd->buf->data);
++        return (h->vdr_rpu_profile == 0 && h->bl_video_full_range_flag) || !h->disable_residual_flag;
++    }
++    return false;
++}
++
 +// Why this frame is not one for the host, or NULL. *out has its size either way.
 +static const char *describe(struct mp_image *mpi, struct mpv_fp_frame *out, bool hdr)
 +{
@@ -271,12 +291,29 @@ index 0000000..e6d01ba
 +            out->stride[n] = mpi->stride[n];
 +        }
 +    }
-+    switch (mpi->params.repr.sys) {
++    // Dolby Vision over a base layer of its own (profile 8) is read as the
++    // base is signalled. The pictures keep the RPU (wrap()), so mpv reshapes
++    // every frame it shows, a drawn one too, as it would the film's. Profile
++    // 5's base is IPT, which nothing here reads, and an enhancement layer
++    // (profile 7) would be on the film's frames alone.
++    enum pl_color_system sys = mpi->params.repr.sys;
++    bool dovi = sys == PL_COLOR_SYSTEM_DOLBYVISION;
++    if (dovi) {
++        if (dovi_unread(mpi))
++            return "dolbyvision";
++        sys = mpi->params.sys_orig;
++        // A base that does not say its matrix is what mpv would guess for
++        // its curve: an HDR one is BT.2020.
++        enum pl_color_transfer base = mpi->params.transfer_orig;
++        if (sys == PL_COLOR_SYSTEM_UNKNOWN && (base == PL_COLOR_TRC_PQ || base == PL_COLOR_TRC_HLG))
++            sys = PL_COLOR_SYSTEM_BT_2020_NC;
++    }
++    switch (sys) {
 +    case PL_COLOR_SYSTEM_BT_601:     out->matrix = 601; break;
 +    case PL_COLOR_SYSTEM_BT_709:     out->matrix = 709; break;
 +    case PL_COLOR_SYSTEM_SMPTE_240M: out->matrix = 240; break;
 +    case PL_COLOR_SYSTEM_BT_2020_NC: out->matrix = 2020; break;
-+    default: return "format";
++    default: return dovi ? "dolbyvision" : "format";
 +    }
 +    out->full_range = mpi->params.repr.levels == PL_COLOR_LEVELS_FULL;
 +    switch (mpi->params.chroma_location) {
@@ -691,6 +728,18 @@ index 0000000..e6d01ba
 +    const char *reason;
 +};
 +
++// mpv_fp_frame.refused for a reason.
++static int refusal(const char *reason)
++{
++    if (!reason)
++        return 0;
++    if (!strcmp(reason, "time"))
++        return 2;
++    if (!strcmp(reason, "dolbyvision"))
++        return 3;
++    return 1;
++}
++
 +static void motion_take(struct mp_filter *f, struct mp_frame frame)
 +{
 +    struct motion *p = f->priv;
@@ -710,8 +759,10 @@ index 0000000..e6d01ba
 +        if (!dropped)
 +            p->start_pts = MP_NOPTS_VALUE;
 +        if (!dropped && p->inst) {
-+            if (p->reason)
++            if (p->reason) {
 +                desc.format = -1;
++                desc.refused = refusal(p->reason);
++            }
 +            double since = p->last_pts == MP_NOPTS_VALUE ? 0 : mpi->pts - p->last_pts;
 +            if (p->host.submit(p->inst, p->last_id + 1, &desc, p->reason ? 0 : since)) {
 +                id = ++p->last_id;

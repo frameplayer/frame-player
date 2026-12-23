@@ -22,6 +22,7 @@ vi.mock('$host/neural', () => ({
 }));
 
 import { player } from './player.svelte';
+import { t } from './i18n.svelte';
 import { applyMotion, findMotion, initMotion, keepMotion, motionBlendingChosen, motionStatus, motionStepAside, tellMotion, watchMotion } from './motion.svelte';
 
 /// One look, after so many more dropped frames.
@@ -53,6 +54,41 @@ describe('the line under the switch', () => {
   it('blames the driver’s HDR and not the video, when that is on', () => {
     host.say({ state: 'format', fps: 24, rate: null, lines: null, ms: null, error: null });
     expect(motionStatus(true)).not.toBe(motionStatus(false));
+    const format = motionStatus();
+    for (const [state, key] of [['dolbyvision', 'motion.dolby_vision'], ['time', 'motion.no_time']] as const) {
+      host.say({ state, fps: 24, rate: null, lines: null, ms: null, error: null });
+      expect(motionStatus()).toBe(t(key));
+      expect(motionStatus()).not.toBe(format);
+    }
+  });
+});
+
+describe('a picture in two layers', () => {
+  it('stays out, and says why, while the film has an enhancement layer in a track of its own', async () => {
+    const { command } = await import('$host/mpv');
+    player.filePath = '/films/disc.m2ts';
+    player.tracksOf = '/films/disc.m2ts';
+    player.layeredVideo = true;
+    vi.mocked(command).mockClear();
+    await applyMotion(false);
+    expect(vi.mocked(command).mock.calls).toContainEqual(['vf', ['remove', '@fpmotion']]);
+    expect(motionStatus()).toBe(t('motion.dolby_vision'));
+    // The list of another file says nothing of this one.
+    player.tracksOf = '/films/other.mkv';
+    expect(motionStatus()).not.toBe(t('motion.dolby_vision'));
+    // Until the list of this file is read, a filter that is out waits.
+    player.layeredVideo = false;
+    await applyMotion(false);
+    expect(vi.mocked(command).mock.calls.filter((c) => c[0] === 'vf' && (c[1] as string[])[0] === 'add')).toEqual([]);
+    // One that is in stays from one file to the next until the list says otherwise.
+    player.tracksOf = player.filePath;
+    await applyMotion(false);
+    vi.mocked(command).mockClear();
+    player.filePath = '/films/next.mkv';
+    await applyMotion(false);
+    expect(vi.mocked(command).mock.calls.filter((c) => c[0] === 'vf')).toEqual([]);
+    player.tracksOf = null;
+    player.filePath = null;
   });
 });
 

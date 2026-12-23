@@ -76,12 +76,15 @@ const trackReads = latest();
 
 export async function loadTracks() {
   const run = trackReads.begin();
-  const of = player.filePath;
+  // mpv's own path, as `loadChapters` asks it: the `file-loaded` that starts a read can come before the path's
+  // notification, and the mirror would then name the previous file beside this one's tracks.
+  const of = await getProperty('path', 'string').catch(() => null);
   try {
     const count = (await getProperty('track-list/count', 'int64')) ?? 0;
     const audio: Track[] = [];
     const subs: Track[] = [];
     let pictures = 0;
+    let layered = false;
     for (let i = 0; i < count; i++) {
       const base = `track-list/${i}`;
       const type = await getProperty(`${base}/type`, 'string').catch(() => null);
@@ -90,6 +93,7 @@ export async function loadTracks() {
         // beside the file — and a picture to watch it is not.
         const art = await getProperty(`${base}/albumart`, 'flag').catch(() => false);
         if (!art) pictures++;
+        if (!art && (await getProperty(`${base}/dependent`, 'flag').catch(() => false))) layered = true;
         continue;
       }
       if (type !== 'audio' && type !== 'sub') continue;
@@ -158,15 +162,19 @@ export async function loadTracks() {
       });
     }
     if (run.stale) return;
+    const still = await getProperty('path', 'string').catch(() => null);
+    if (run.stale || still !== of) return;
     player.audioTracks = audio;
     player.subTracks = subs;
     player.pictureTracks = pictures;
+    player.layeredVideo = layered;
     player.tracksOf = of;
   } catch {
     if (run.stale) return;
     player.audioTracks = [];
     player.subTracks = [];
     player.pictureTracks = 0;
+    player.layeredVideo = false;
     player.tracksOf = null;
   }
 }

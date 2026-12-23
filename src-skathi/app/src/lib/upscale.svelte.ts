@@ -512,6 +512,11 @@ export function initUpscaleDisplayWatch(): () => void {
       void [player.speed, player.paused];
       tellMotion();
     });
+    // The track list comes after the file: a second layer found there takes smooth motion out.
+    $effect(() => {
+      void [player.layeredVideo, player.tracksOf];
+      if (player.hasFile) void apply();
+    });
   });
   const timer = setInterval(() => {
     if (!player.hasFile) return;

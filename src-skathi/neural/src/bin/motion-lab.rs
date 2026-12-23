@@ -30,7 +30,7 @@ fn main() {
     let mut read = || {
         let mut b = vec![0u8; w * h * 3 / 2];
         from.read_exact(&mut b).ok()?;
-        // SAFETY: a struct of numbers and pointers; the reserved field is zero.
+        // SAFETY: a struct of numbers and pointers; the field `refused` is zero.
         let mut s: Source = unsafe { std::mem::zeroed() };
         s.planes = unsafe { [b.as_ptr(), b.as_ptr().add(w * h), b.as_ptr().add(w * h * 5 / 4)] };
         s.stride = [w as i64, w as i64 / 2, w as i64 / 2];

@@ -30,7 +30,7 @@ export interface NeuralState {
  * becomes (null: it stays one), `fps` the film's as it is played, the speed counted in; `enough`: the film has as many as the display shows.
  */
 export interface MotionState {
-  state: 'idle' | 'preparing' | 'running' | 'slow' | 'enough' | 'format' | 'failed';
+  state: 'idle' | 'preparing' | 'running' | 'slow' | 'enough' | 'format' | 'time' | 'dolbyvision' | 'failed';
   fps: number;
   rate: number | null;
   lines: number | null;

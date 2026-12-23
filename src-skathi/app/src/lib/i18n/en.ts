@@ -922,6 +922,8 @@ export const en = {
   'motion.slow_speed': 'This computer cannot draw frames fast enough at this speed',
   'motion.enough': 'Not needed: this video has as many frames as the display shows',
   'motion.format': 'This video’s format is not supported',
+  'motion.dolby_vision': 'Does not work with this kind of Dolby Vision',
+  'motion.no_time': 'Not for this video: its frames carry no display time',
   'motion.rtx_hdr': 'Does not work together with SDR to HDR',
   'motion.failed': 'It did not start: the video plays as usual',
   'motion.title': 'Smooth motion',

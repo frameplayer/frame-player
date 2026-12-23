@@ -26,7 +26,7 @@ fn main() {
     let look = Look { w, h, matrix: 709, full_range: false, chroma: 0 };
     let source = |b: &[u8]| {
         let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
-        // SAFETY: a struct of numbers and pointers; the reserved field is zero.
+        // SAFETY: a struct of numbers and pointers; the field `refused` is zero.
         let mut s: Source = unsafe { std::mem::zeroed() };
         let y = b.as_ptr();
         s.planes = unsafe { [y, y.add(w * h), y.add(w * h + cw * ch)] };

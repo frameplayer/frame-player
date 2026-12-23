@@ -1457,6 +1457,23 @@ due; most of the others are the film's own frames in fades, where nothing is dra
 - **RTX Video HDR hands over RGB**, which the filter does not take: it says `format` and the film's frames pass.
 - **A drawn frame has to say everything the film's own beside it says**, its alpha included: mpv set its output up anew
   at each change between the two, up to 48 times a second.
+- **Dolby Vision** (2026-12-23, a 2160p WEB-DL in profile 8.1 over HDR10): mpv marks such frames with Dolby Vision's
+  own colour system, which `describe()` had no case for, so the filter said `format`. Three answers were measured,
+  the screen captured through Desktop Duplication (mpv's `screenshot window` falls back to a software picture in BT.709
+  under the render API, without PQ or Dolby Vision), at six moments, to an SDR and an HDR target. Stripping Dolby
+  Vision before the filter (`format=dolbyvision=no`) runs, but changes the film's own frames: 3–10 % darker to an HDR
+  target and a dark interior 27 % darker, its shadows 19 % lighter to an SDR one (ΔE2000 0.5–0.9, 3 at the 99th
+  percentile in shadows). Reading the base layer as it is signalled (`sys_orig`) and keeping the RPU on the drawn
+  frames, which `wrap()` copies, gives the film's own frames bit for bit (12 of 12), every drawn frame with its RPU,
+  no colour of its own on a drawn one, and the same cost (5.9 ms a film frame, none dropped). That is what the filter
+  does for profile 8. Profile 5, whose base is IPT, is refused as `dolbyvision`, and so is a frame with an enhancement
+  layer (profile 7, `disable_residual_flag` clear): mpv adds the layer after every user filter, matched by time
+  (`f_enhancement_pair.c`), so the drawn frames would go without it beside the film's own. A layer in a track of its own (a disc's two
+  streams) never reaches the filter, and the RPU comes with it: the page keeps the filter out while a video track is
+  `dependent` (`player.layeredVideo`). The reason reaches the host
+  in `mpv_fp_frame.refused`, so the menu names it.
+- **A cut can still be drawn through**: in the same film four frames across one cut were a blend of both scenes,
+  stripped or not; what tells a cut (`Verdict::Apart`) missed it.
 - **Windows' counter of a process's memory on the card is no witness here.** It grew with every round of the filter,
   where neither Direct3D's own figure (32 rounds) nor the driver's (21 rounds in the player) moved.
 
