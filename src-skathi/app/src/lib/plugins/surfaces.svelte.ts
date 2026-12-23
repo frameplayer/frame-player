@@ -18,7 +18,7 @@ import { cleanLine } from './film';
 import { accessOf } from './grants';
 import { logLine } from './log';
 import { playerLoads } from './origin';
-import { manager, noteGesture, onPluginMessage, onPluginReady, pictureAt, pluginById } from './runtime.svelte';
+import { manager, mayRun, noteGesture, onPluginMessage, onPluginReady, pictureAt, pluginById } from './runtime.svelte';
 import { seam, type SurfaceEvent, type SurfaceView } from './seam';
 import { PluginEndedError, type Session } from './session';
 import type { PageSeen } from './ui/surface.svelte';
@@ -99,18 +99,22 @@ const keepsLast = (target: Target): boolean => target.kind === 'settings';
 function draw(surface: Surface, session: Session): void {
   if (surface.closed || surface.session === session || session.end) return;
   surface.session = session;
-  const keep = keepsLast(surface.target) && surface.drawn && !surface.error && !!surface.view && !!surface.box;
-  if (keep) {
-    dropLast(surface);
+  const keep = keepsLast(surface.target) && surface.drawn && !surface.error && (!!surface.last || (!!surface.view && !!surface.box));
+  if (keep && surface.last) {
+    // Another isolate before the last one drew: what is kept stays, and the drawing that never came goes.
+    destroy(surface.view);
+    surface.box?.remove();
+  } else if (keep) {
     surface.last = { view: surface.view!, box: surface.box! };
     // Its events are dropped by `post` already (another session); this keeps the pointer and the keys off it too.
     surface.box!.inert = true;
     surface.box!.setAttribute('aria-hidden', 'true');
-    surface.view = null;
-    surface.box = null;
+    surface.view!.hold?.();
   } else {
     clear(surface);
   }
+  surface.view = null;
+  surface.box = null;
   surface.title = '';
   surface.busy = false;
   surface.error = '';
@@ -159,7 +163,17 @@ function draw(surface: Surface, session: Session): void {
     },
     (e) => {
       // An end is told by the plugin's state.
-      if (surface.session !== session || e instanceof PluginEndedError) return;
+      if (surface.session !== session) return;
+      if (e instanceof PluginEndedError) {
+        // An end is told by the plugin's state. A restart ends this isolate too, and the next draws in its place;
+        // a plugin that may not run any more has nothing coming, and its kept drawing goes.
+        const record = pluginById(surface.plugin);
+        if (surface.last && !(record && mayRun(record))) {
+          clear(surface);
+          surface.drawn = false;
+        }
+        return;
+      }
       fail(surface, e);
     },
   );

@@ -152,6 +152,8 @@ export interface SurfaceView {
   moved(): void;
   /** Escape, or the head's button (`pressed`): sends the way back of the page on screen; false when it has none, or did not react to the last Escape. */
   back(pressed?: boolean): boolean;
+  /** Kept on screen while the next isolate draws: nothing of it stands outside its box or takes the keyboard (a card's menu). */
+  hold?(): void;
   destroy(): void;
   /** What the plugin sent that this player does not draw, counted by name. */
   readonly dropped?: unknown;

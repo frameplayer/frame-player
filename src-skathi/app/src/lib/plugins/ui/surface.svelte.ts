@@ -62,6 +62,8 @@ export class Surface {
   readonly headed: boolean;
   readonly tree: UiTree;
   stopped = $state.raw<{ fault: WireFault; detail: string } | null>(null);
+  /** Kept on screen for the next isolate (`hold`): it shows what it showed, and lifts nothing out of its box. */
+  held = $state(false);
   /** The element everything is drawn in, for the keyboard's place (`#keepFocus`). */
   host = $state.raw<HTMLElement | undefined>();
 
@@ -286,6 +288,12 @@ export class Surface {
     this.end();
     this.stopped = { fault, detail };
     this.#options.onstop?.(fault, detail);
+  }
+
+  /** The last isolate's drawing, kept while the next one draws: nothing more comes or goes. */
+  hold(): void {
+    this.end();
+    this.held = true;
   }
 
   end(): void {

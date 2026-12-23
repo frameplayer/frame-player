@@ -91,7 +91,7 @@ let addressesOf: Record<string, string[] | null> = {};
 /** The names the host was asked to look up. */
 const lookups: string[] = [];
 let isolator: FakeIsolator;
-let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean; back: () => boolean }[];
+let views: { options: SurfaceOptions; applied: unknown[]; destroyed: boolean; held: boolean; back: () => boolean }[];
 const find = (id: string) => disk.find((r) => r.manifest.id === id) as PluginRecord;
 
 /** The package of a repository's latest release, as GitHub names its address. */
@@ -194,9 +194,9 @@ connectPlugins({
   host,
   isolator: { create: (o) => isolator.create(o), supports: () => isolator.supports() },
   mountSurface: (_, __, options) => {
-    const view = { options, applied: [] as unknown[], destroyed: false, back: () => false };
+    const view = { options, applied: [] as unknown[], destroyed: false, held: false, back: () => false };
     views.push(view);
-    return { apply: (b) => void view.applied.push(b), moved: () => {}, back: () => view.back(), destroy: () => void (view.destroyed = true) };
+    return { apply: (b) => void view.applied.push(b), moved: () => {}, back: () => view.back(), hold: () => void (view.held = true), destroy: () => void (view.destroyed = true) };
   },
 });
 initPluginSurfaces();
@@ -610,12 +610,39 @@ describe('a plugin’s section', () => {
       // The slot shows what it showed: no placeholder in between.
       expect(surface.drawn).toBe(true);
       expect(views[0].destroyed).toBe(false);
+      expect(views[0].held).toBe(true);
       expect(views[0].options.post({ t: 'ev', s: surface.n, n: 1, e: 'press', v: {} })).toBe(false);
+      // Another one before that one drew: the drawing kept is still the first, and the one that never drew goes.
+      void manager.restart(ID).catch(() => {});
+      await settle();
+      expect(isolator.made).toHaveLength(3);
+      expect(views[0].destroyed).toBe(false);
+      expect(views[1].destroyed).toBe(true);
+      expect(surface.drawn).toBe(true);
       mounted();
       await settle();
       expect(views[0].destroyed).toBe(true);
-      expect(views[1].destroyed).toBe(false);
+      expect(views[2].destroyed).toBe(false);
       expect(surface.drawn).toBe(true);
+    } finally {
+      closeSurface(surface);
+    }
+  });
+
+  it('lets the kept drawing go when the next isolate ends before it drew', async () => {
+    const surface = openSurface(ID, { kind: 'settings' });
+    try {
+      await settle();
+      now().send({ t: 'ops', s: surface.n, b: new ArrayBuffer(1) });
+      isolator.plugin = () => guest({ fpMount: () => new Promise<void>(() => {}) });
+      void manager.restart(ID).catch(() => {});
+      await settle();
+      expect(views[0].destroyed).toBe(false);
+      await setPluginEnabled(pluginById(ID)!, false);
+      await settle();
+      expect(views[0].destroyed).toBe(true);
+      expect(views[1].destroyed).toBe(true);
+      expect(surface.drawn).toBe(false);
     } finally {
       closeSurface(surface);
     }
