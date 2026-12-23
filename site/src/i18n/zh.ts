@@ -571,6 +571,10 @@ export const zh: Translation = {
       blocked: '此页面不再安装来自该仓库的插件。',
       none: '安装链接以 GitHub 仓库结尾：{example}',
       docs: '如何制作这样的链接',
+      noRelease: '这个仓库还没有包含插件的发行版，因此没有可安装的内容。请在作者发布后再来看看。',
+      releases: 'GitHub 上的发行版',
+      several: '这个仓库最新的发行版中有多个插件文件，而播放器只取一个。需要由作者修正该发行版。',
+      missing: 'GitHub 上没有这个仓库，或者它是私有的。',
     },
     wild: {
       title: '非官方插件',

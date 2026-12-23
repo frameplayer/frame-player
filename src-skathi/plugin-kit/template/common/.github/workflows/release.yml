@@ -1,0 +1,37 @@
+# A release of the plugin: push a tag that is plugin.json's version with a "v" before it, and this makes the
+# package from that commit and attaches it to a GitHub release, the one file the install link takes.
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The whole of it: https://frameplayer.app/plugins/docs/publishing
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: The tag is the plugin's version
+        run: |
+          version="$(jq -r .version plugin.json)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, and plugin.json says $version: tag v$version, or change plugin.json"
+            exit 1
+          fi
+      - run: bun run check
+      - run: bun run pack | tee pack.txt
+      - name: The release, with the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/*.fpplugin $pre --verify-tag --title "$GITHUB_REF_NAME" --notes "$(tail -n 1 pack.txt)"

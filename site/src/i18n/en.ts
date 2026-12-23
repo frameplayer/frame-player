@@ -627,6 +627,10 @@ export const en = {
       blocked: 'This page no longer installs plugins from this repository.',
       none: 'An install link ends with a repository on GitHub: {example}',
       docs: 'How to make such a link',
+      noRelease: 'This repository has no release with the plugin yet, so there is nothing to install. Look again once its author has published one.',
+      releases: 'Its releases on GitHub',
+      several: 'The newest release of this repository has more than one plugin file, and the player takes only one. Its author has to fix the release.',
+      missing: 'There is no such repository on GitHub, or it is private.',
     },
     wild: {
       title: 'Unofficial plugins',

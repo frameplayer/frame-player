@@ -2,7 +2,10 @@
 /*
   `/plugins/install#<owner>/<repository>`: an install link for a plugin outside the catalog, for a README,
   where GitHub keeps only `http(s)` links. Written once: the player takes the plugin from the repository's
-  latest release (`frameplayer2://plugin/install?github=…`, src-skathi's plugins/github.rs).
+  latest release (`frameplayer2://plugin/install?github=…`, src-skathi's plugins/github.rs). The button is
+  offered once GitHub's list of releases has a package the player would take (`releaseOf`): a repository
+  with no release yet says so instead of a press that ends in the player's error. GitHub not answering
+  offers the button anyway: the player asks it again.
 
   **Nothing here may pass for the project's word on the plugin.** The page shows the repository's address and
   nothing else the author wrote, says that nobody checked the plugin, and opens the player at a press only.
@@ -45,9 +48,17 @@ const card = lang === 'en' ? '/v2/og.png' : `/v2/og-${lang}.png`
           <p class="pg-repo"><a data-repository rel="noopener nofollow"></a></p>
           <p class="pg-warn">{s.from.warn}</p>
           <p class="pg-text">{s.from.text}</p>
-          <a class="btn btn-primary btn-lg" data-open>{s.one.go.open}</a>
-          <p class="pg-fine">{s.one.go.none} <a href={href('/v2')}>{s.one.needsLink}</a></p>
-          <p class="pg-fine pg-old">{s.from.old}</p>
+          <div class="pg-part" data-release="ready" hidden>
+            <a class="btn btn-primary btn-lg" data-open>{s.one.go.open}</a>
+            <p class="pg-fine">{s.one.go.none} <a href={href('/v2')}>{s.one.needsLink}</a></p>
+            <p class="pg-fine pg-old">{s.from.old}</p>
+          </div>
+          <div class="pg-part" data-release="none" hidden>
+            <p class="pg-warn">{s.from.noRelease}</p>
+            <p class="pg-fine"><a data-releases rel="noopener nofollow">{s.from.releases}</a></p>
+          </div>
+          <p class="pg-warn" data-release="several" hidden>{s.from.several}</p>
+          <p class="pg-warn" data-release="missing" hidden>{s.from.missing}</p>
           <p class="pg-fine"><T s={s.from.report} p={{ mail }} /></p>
         </div>
         <div class="pg-part" data-when="blocked" hidden>

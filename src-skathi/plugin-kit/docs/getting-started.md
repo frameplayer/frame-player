@@ -16,7 +16,7 @@ bun run dev
 ```
 
 It asks for the plugin's name, its folder, its author, its id (which never changes), a sentence about it and where
-its films come from, shows the answers and writes the files once you agree. Each question has an option
+its films come from, and its repository on GitHub (which may wait), shows the answers and writes the files once you agree. Each question has an option
 ([The command](command.md)), and with a folder and `--yes` it asks nothing. How to name the folder and the rest:
 [Publishing](publishing.md#names).
 
@@ -24,6 +24,10 @@ The films come from one of two places, and the new plugin is written for the one
 stands in `plugin.json`, or **the viewer's own server** (`--server`), such as a media server at home. The second asks
 the viewer for the address and an access key, keeps the key in the system's keychain, and reads the films once they
 allow the address; `src/server.ts` has the requests to replace with your server's.
+
+The folder also gets a README written for viewers, with an install button under the title, and
+`.github/workflows/release.yml`, which makes a release when you push a tag: the button works from the first one
+([Publishing](publishing.md#a-release)).
 
 The kit's versions are betas for now, and `bun create` makes the plugin with the newest of them. To add the kit to a
 folder you already have: `bun add -d @frameplayer/plugin@beta`.

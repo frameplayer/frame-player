@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { namedBy, repositoryLink } from './plugin-from.ts'
+import { namedBy, releaseOf, repositoryLink } from './plugin-from.ts'
 
 test('the fragment names a repository, and nothing else is taken for one', () => {
   for (const good of ['#anna/shelf', '#Anna-1/frameplayer-plugin.shelf_2', '#anna%2Fshelf', '#anna/shelf/']) assert.equal(namedBy(good, []).kind, 'repository', good)
@@ -18,4 +18,17 @@ test('a repository, or all of an owner, can be taken off the page', () => {
 
 test('the button names the repository alone', () => {
   assert.equal(repositoryLink('anna/shelf'), 'frameplayer2://plugin/install?github=anna/shelf')
+})
+
+test('the page offers the button only where a release has the plugin, as the player takes it', () => {
+  const release = (names: string[], more = {}) => ({ assets: names.map((name) => ({ name })), ...more })
+  assert.equal(releaseOf([]), 'none')
+  assert.equal(releaseOf({ message: 'API rate limit exceeded' }), 'none')
+  assert.equal(releaseOf([release(['source.zip'])]), 'none', 'a release without a package')
+  assert.equal(releaseOf([release(['shelf-0.1.0.fpplugin'], { draft: true })]), 'none', 'a draft nobody can download')
+  assert.equal(releaseOf([release(['notes.txt']), release(['Shelf-0.1.0.FPPLUGIN'])]), 'ready', 'an older release with one')
+  assert.equal(releaseOf([release(['shelf-0.2.0-beta.1.fpplugin'], { prerelease: true })]), 'ready', 'a plugin still in its betas')
+  assert.equal(releaseOf([release(['a.fpplugin', 'b.fpplugin'])]), 'several')
+  // A full release comes before a newer pre-release.
+  assert.equal(releaseOf([release(['a.fpplugin', 'b.fpplugin'], { prerelease: true }), release(['shelf-0.1.0.fpplugin'])]), 'ready')
 })

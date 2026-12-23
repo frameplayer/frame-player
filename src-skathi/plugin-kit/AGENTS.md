@@ -47,8 +47,12 @@ author is writing for that service under its terms; use `example.com` and its ki
 
 These touch other people, so you suggest them and the author does them, unless they asked you to in so many words:
 
-- **Tagging and publishing a release.** You may prepare the commit and say which command makes the package. Pushing a
-  tag, creating a release or uploading an asset is the author's.
+- **Tagging and publishing a release.** You may prepare the commit and tell the author the command that releases it:
+  with `.github/workflows/release.yml` (which `create` writes), `git tag v<version> && git push origin v<version>`;
+  without it, `bun run pack` and a release with that one file. Pushing a tag, creating a release or uploading an asset
+  is the author's. An install link does nothing until there is such a release: when you add one to a README, or the
+  plugin has a change worth releasing, say so to the author in as many words, and check with `gh release view` once
+  they have released that it carries exactly one `.fpplugin`.
 - **Listing in the catalog.** The first step is an issue "List a plugin" in the player's repository, and only the
   author opens it: it states what the source is and why viewers are entitled to it, which is theirs to state. After a
   maintainer approves it, the pull request that adds `plugins/<id>.json` comes from the same person.
@@ -56,7 +60,9 @@ These touch other people, so you suggest them and the author does them, unless t
   (`package`, `tag`, `commit`, then `fp-plugin catalog fill` for the fields the package decides). Do not open it,
   and do not set up a workflow, a bot or a scheduled job that opens such pull requests: every update to the catalog is
   read by a person, and it must be the author who asks for that reading.
-- **Install links.** In a README write `https://frameplayer.app/plugins/install#<owner>/<repository>`, or
+- **Install links.** The README is for viewers: the install button under its title, "Install" first, building from
+  source under "Development" and never as the way to install ([Publishing](docs/publishing.md#installing) has the
+  button). In a README write `https://frameplayer.app/plugins/install#<owner>/<repository>`, or
   `https://frameplayer.app/plugins/<id>/install` once the plugin is in the catalog; neither changes with a release, which
   carries exactly one `.fpplugin`. `frameplayer2://plugin/install?url=…&hash=sha256:…` always carries the hash `pack` printed for that
   exact file: never write a `?url=` link without a hash, with an `http:` address, or with a hash you did not get from `pack`.

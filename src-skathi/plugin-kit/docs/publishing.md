@@ -6,6 +6,22 @@ the package is the source. `pack` prints the hash of the package's files, `sha25
 to one exact file and the catalog carry that hash, and the player installs nothing else. Commit the `bun.lock` beside `package.json`: the catalog rebuilds a release from it with
 `bun install --frozen-lockfile`, and a plugin with dependencies and no `bun.lock` does not pass its check.
 
+## A release
+
+A plugin made by `create` has `.github/workflows/release.yml`. Raise `version` in `plugin.json`, commit, and push the
+tag of that version:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The workflow checks that the tag is the manifest's version, runs `bun install --frozen-lockfile`, `check` and `pack`
+on that commit, and attaches the one `.fpplugin` to a GitHub release, with the hash in its notes; a version with a
+pre-release part (`0.2.0-beta.1`) makes a pre-release. Without the workflow, do the same by hand: `bun run pack`,
+then a release of the tag with `dist/<id>-<version>.fpplugin` attached and nothing else.
+
+## Installing
+
 A viewer installs a package these ways:
 
 - **The file.** Double-click a `.fpplugin`, drop it on the player, or Settings → Plugins → Install a plugin.
@@ -16,7 +32,15 @@ A viewer installs a package these ways:
   checks it against the size and the digest GitHub gives (only the size, if GitHub gives no digest). So attach exactly one package to a release. If the latest release
   has none, the newest of the last 20 that has one is taken, a full release before a pre-release. The link trusts the
   name: if you rename the repository or your account, change the link, because whoever takes the old name gets it. The
-  player needs to be 2.0.0-beta.108 or later.
+  player needs to be 2.0.0-beta.108 or later. Until the repository has a release with a package, the page says so and
+  offers no button. As a button, under the README's title (`create` writes it there):
+
+  ```html
+  <a href="https://frameplayer.app/plugins/install#<owner>/<repository>"><img src="https://frameplayer.app/plugins/install-button.svg" alt="Install in Frame Player 2" height="44"></a>
+  ```
+
+  Put it, and the file from the latest release, first in the README: building from source is for developers, and a
+  viewer should not need a terminal to install.
 - **A link to one exact file**, with its hash, for a page of your own:
   `frameplayer2://plugin/install?url=<https address of the .fpplugin>&hash=sha256:<hex>` (both values URL-encoded).
   The link only asks: the player downloads nothing until the viewer agrees, then only over HTTPS, at most 16 MiB, from
