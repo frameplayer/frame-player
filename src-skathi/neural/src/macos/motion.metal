@@ -133,27 +133,56 @@ kernel void settle(texture2d<half, access::write> flow [[texture(0)]], texture2d
 
 struct Counts {
     atomic_uint blocks, moved, apart, a[32], b[32];
+    atomic_int moving[3], still[3];
 };
 
+// How the light runs across the four taps of a block. Held short, so that a lamp does not outweigh a dark room.
+static float2 edge(thread const float *l) {
+    float2 g = float2(l[1] + l[3] - l[0] - l[2], l[2] + l[3] - l[0] - l[1]) / 2;
+    return g * min(1.f, .125 / max(length(g), 1e-6));
+}
+
+constant float BLACK = .01;
+
+// One tap is enough: a block across the edge of a letterbox is half picture, and that edge is in every frame.
+static bool black(thread const float *l) {
+    return min(min(l[0], l[1]), min(l[2], l[3])) < BLACK;
+}
+
+// Two edges against each other, and each against itself. A block adds 16384 at most, so the 57600 of 720 lines fit.
+static void add(device atomic_int *n, float2 g, float2 h) {
+    atomic_fetch_add_explicit(&n[0], int(rint(dot(g, h) * 1048576)), memory_order_relaxed);
+    atomic_fetch_add_explicit(&n[1], int(rint(dot(g, g) * 1048576)), memory_order_relaxed);
+    atomic_fetch_add_explicit(&n[2], int(rint(dot(h, h) * 1048576)), memory_order_relaxed);
+}
+
 // What the motion says of the two frames, a block of 4 by 4 pixels at a time: whether anything moved, whether the two
-// still differ once moved to where they meet, and how light each is.
+// still differ once moved to where they meet, how light each is, and whether their edges agree, moved and as they are.
 kernel void judge(texture2d<float> flow [[texture(0)]], device Counts &n [[buffer(0)]], device const half4 *a [[buffer(5)]],
                   device const half4 *b [[buffer(6)]], constant Stage &s [[buffer(9)]], uint2 at [[thread_position_in_grid]]) {
     float2 p = float2(at) * 4 + 1.5;
     float4 f = flow.sample(S, (p + .5) / float2(s.vw, s.vh));
+    const float3 luma = float3(.2126, .7152, .0722);
     float3 x = 0, y = 0, x0 = 0, y0 = 0;
+    float l[4], r[4], l0[4], r0[4];
     for (int i = 0; i < 4; i++) {
         float2 q = p + float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1);
-        x += at4(a, tap(s.w, s.h, q + f.xy)).rgb, y += at4(b, tap(s.w, s.h, q + f.zw)).rgb;
-        x0 += at4(a, tap(s.w, s.h, q)).rgb, y0 += at4(b, tap(s.w, s.h, q)).rgb;
+        float3 u = at4(a, tap(s.w, s.h, q + f.xy)).rgb, v = at4(b, tap(s.w, s.h, q + f.zw)).rgb;
+        float3 u0 = at4(a, tap(s.w, s.h, q)).rgb, v0 = at4(b, tap(s.w, s.h, q)).rgb;
+        x += u, y += v, x0 += u0, y0 += v0;
+        l[i] = dot(u, luma), r[i] = dot(v, luma), l0[i] = dot(u0, luma), r0[i] = dot(v0, luma);
     }
-    const float3 k = float3(.2126, .7152, .0722) / 4;
+    const float3 k = luma / 4;
     float3 d = abs(x - y) / 4;
+    // Black in both is a letterbox, or a night: it agrees with itself whatever the film does. So does its edge.
+    if (max3(max(x0.r, y0.r), max(x0.g, y0.g), max(x0.b, y0.b)) / 4 < BLACK) return;
     atomic_fetch_add_explicit(&n.blocks, 1, memory_order_relaxed);
     if (length(f.zw - f.xy) > .3) atomic_fetch_add_explicit(&n.moved, 1, memory_order_relaxed);
     if (max(d.x, max(d.y, d.z)) > .1) atomic_fetch_add_explicit(&n.apart, 1, memory_order_relaxed);
     atomic_fetch_add_explicit(&n.a[clamp(int(dot(x0, k) * 32), 0, 31)], 1, memory_order_relaxed);
     atomic_fetch_add_explicit(&n.b[clamp(int(dot(y0, k) * 32), 0, 31)], 1, memory_order_relaxed);
+    if (!black(l) || !black(r)) add(n.moving, edge(l), edge(r));
+    if (!black(l0) || !black(r0)) add(n.still, edge(l0), edge(r0));
 }
 
 // ---- A frame between two -------------------------------------------------------------------------------------------

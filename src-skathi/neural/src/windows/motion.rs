@@ -17,7 +17,7 @@ use super::graph::Graph;
 use super::{args, decoded, even, in_memory, lay, library, place, support, theirs, Buffer, Card, Lent, Made, Pool, Shared, Support};
 use crate::engine::Look;
 use crate::filter::{Picture, Source};
-use crate::motion::engine::{Mover, Verdict};
+use crate::motion::engine::{Mover, Said};
 use crate::motion::filter::Surfaces;
 use crate::motion::net::{self, SCALES};
 
@@ -38,7 +38,7 @@ const PASSES: usize = 6;
 /// The most numbers one takes.
 const NUMBERS: usize = size_of::<Small>() / 4;
 /// `Counts` in motion.hlsl.
-const COUNTS: usize = 3 + 32 + 32;
+const COUNTS: usize = size_of::<Said>() / 4;
 
 const COMMON: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_COMMON;
 const READING: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -468,7 +468,7 @@ impl Mover for Direct {
         Ok(seen)
     }
 
-    fn motion(&self, net: &mut Net, a: &Seen, b: &Seen) -> Result<(Moved, Verdict), String> {
+    fn motion(&self, net: &mut Net, a: &Seen, b: &Seen) -> Result<(Moved, Said), String> {
         let (card, _) = self.card()?;
         let (gpu, has) = (&card.gpu, &*net.has);
         let (w, h, vw, vh) = (has.w, has.h, a.vw, a.vh);
@@ -521,9 +521,8 @@ impl Mover for Direct {
         })();
         self.over(&card, done, ())?;
         // SAFETY: as long as that, and the card is done with it.
-        let said = unsafe { std::slice::from_raw_parts(has.said, COUNTS) };
-        let light = |from: usize| -> [u32; 32] { std::array::from_fn(|i| said[from + i]) };
-        Ok((moved, Verdict::of(said[0], said[1], said[2], &light(3), &light(35))))
+        let said = unsafe { has.said.cast::<Said>().read() };
+        Ok((moved, said))
     }
 
     fn draw(&self, net: &mut Net, a: &Frame, b: &Frame, moved: &Moved, l: &Look, t: f64) -> Result<Frame, String> {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::motion::engine::Verdict;
 use crate::windows::{support, Support};
 
 const LOOK: Look = Look { w: 1920, h: 1080, matrix: 709, full_range: false, chroma: 0 };
@@ -75,7 +76,7 @@ fn a_known_shift_is_found_and_the_frames_between_lie_on_its_way() {
         assert!(away(&a.read(LOOK.w, LOOK.h).unwrap(), &first, &LOOK) < if ten { 0.01 } else { 2.5 });
         let (p, q) = (d.see(&mut net, &a, &LOOK, 1280, 720).unwrap(), d.see(&mut net, &b, &LOOK, 1280, 720).unwrap());
         let (moved, v) = d.motion(&mut net, &p, &q).unwrap();
-        assert_eq!(v, Verdict::Moves);
+        assert_eq!(v.verdict(), Verdict::Moves);
         let m = d.read(&net, &moved, 1280, 720);
         let plane = |n: usize| middle(m[n * 1280 * 720..][..1280 * 720].to_vec()) * 1.5;
         for (n, want) in [-SHIFT.0 / 2.0, -SHIFT.1 / 2.0, SHIFT.0 / 2.0, SHIFT.1 / 2.0].into_iter().enumerate() {
@@ -88,10 +89,12 @@ fn a_known_shift_is_found_and_the_frames_between_lie_on_its_way() {
             eprintln!("ten {ten}, {t}: {off:.1} codes away, {mixed:.1} from the first");
             assert!(off < 12.0, "{t}: {off} codes away");
         }
-        assert_eq!(d.motion(&mut net, &p, &p).unwrap().1, Verdict::Held);
-        let c = kept(&d, &LOOK, &planes(&LOOK, (0.0, 0.0), 1.3), ten);
+        assert_eq!(d.motion(&mut net, &p, &p).unwrap().1.verdict(), Verdict::Held);
+        // Not any kind: these are smooth waves, and some the network bends until even their edges meet, as it does with no
+        // two shots of a film that were measured.
+        let c = kept(&d, &LOOK, &planes(&LOOK, (0.0, 0.0), 2.0), ten);
         let r = d.see(&mut net, &c, &LOOK, 1280, 720).unwrap();
-        assert_eq!(d.motion(&mut net, &p, &r).unwrap().1, Verdict::Apart);
+        assert_eq!(d.motion(&mut net, &p, &r).unwrap().1.verdict(), Verdict::Apart);
     }
 }
 

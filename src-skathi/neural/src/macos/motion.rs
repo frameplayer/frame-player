@@ -7,7 +7,7 @@ use super::{fpn_retain, fpn_upload, with_error, Buffer, CLook};
 use crate::engine::Look;
 use crate::filter::{Picture, Source};
 use crate::motion::filter::Surfaces;
-use crate::motion::engine::{Mover, Verdict};
+use crate::motion::engine::{Mover, Said};
 use crate::motion::net::{self, SCALES};
 use crate::onnx::{Net, Op};
 
@@ -30,16 +30,6 @@ struct Chain {
     n: c_int,
     channels: c_int,
     scale: c_int,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct Said {
-    blocks: u32,
-    moved: u32,
-    apart: u32,
-    a: [u32; 32],
-    b: [u32; 32],
 }
 
 extern "C" {
@@ -119,10 +109,10 @@ impl Mover for Metal {
         thing(|e, n| unsafe { fpm_see(net.0, frame.0, &look(l), vw as c_int, vh as c_int, e, n) })
     }
 
-    fn motion(&self, net: &mut Thing, a: &Thing, b: &Thing) -> Result<(Thing, Verdict), String> {
+    fn motion(&self, net: &mut Thing, a: &Thing, b: &Thing) -> Result<(Thing, Said), String> {
         let mut s = Said::default();
         let m = thing(|e, n| unsafe { fpm_motion(net.0, a.0, b.0, &mut s, e, n) })?;
-        Ok((m, Verdict::of(s.blocks, s.moved, s.apart, &s.a, &s.b)))
+        Ok((m, s))
     }
 
     fn draw(&self, net: &mut Thing, a: &Self::Frame, b: &Self::Frame, moved: &Thing, l: &Look, t: f64) -> Result<Self::Frame, String> {
