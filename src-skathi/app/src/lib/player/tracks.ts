@@ -76,7 +76,9 @@ const trackReads = latest();
 
 export async function loadTracks() {
   const run = trackReads.begin();
-  const of = player.filePath;
+  // mpv's own path, as `loadChapters` asks it: the `file-loaded` that starts a read can come before the path's
+  // notification, and the mirror would then name the previous file beside this one's tracks.
+  const of = await getProperty('path', 'string').catch(() => null);
   try {
     const count = (await getProperty('track-list/count', 'int64')) ?? 0;
     const audio: Track[] = [];
@@ -90,10 +92,8 @@ export async function loadTracks() {
         // Cover art is a video track to mpv — embedded, or `cover.jpg` found
         // beside the file — and a picture to watch it is not.
         const art = await getProperty(`${base}/albumart`, 'flag').catch(() => false);
-        // An enhancement layer is half of the picture beside it, not one more to watch.
-        const dependent = !art && ((await getProperty(`${base}/dependent`, 'flag').catch(() => false)) ?? false);
-        if (dependent) layered = true;
-        else if (!art) pictures++;
+        if (!art) pictures++;
+        if (!art && (await getProperty(`${base}/dependent`, 'flag').catch(() => false))) layered = true;
         continue;
       }
       if (type !== 'audio' && type !== 'sub') continue;
@@ -162,6 +162,8 @@ export async function loadTracks() {
       });
     }
     if (run.stale) return;
+    const still = await getProperty('path', 'string').catch(() => null);
+    if (run.stale || still !== of) return;
     player.audioTracks = audio;
     player.subTracks = subs;
     player.pictureTracks = pictures;

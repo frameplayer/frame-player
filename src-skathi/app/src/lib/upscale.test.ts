@@ -115,6 +115,8 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 async function open(path: string) {
   player.filePath = path;
   player.filename = path.split('/').pop() ?? null;
+  // Its tracks read, as they are a beat after the file: smooth motion waits for them.
+  player.tracksOf = path;
   restoreUpscale();
   await settle();
 }
