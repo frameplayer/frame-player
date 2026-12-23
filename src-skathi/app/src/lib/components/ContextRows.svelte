@@ -448,7 +448,6 @@
       <div class="up-line" class:with-get={get}>
         <button role={role}
           class="menu-item up-row"
-          class:own-fill={get}
           class:sel={on}
           class:rtx-on={row.mode === 'rtx' && upscale.rtxOn}
           aria-pressed={roles ? undefined : on}
@@ -704,17 +703,14 @@
     padding-right: 100px;
   }
 
-  /* One fill under both, whichever of the two the pointer is on. */
-  .up-line.with-get {
-    border-radius: calc(var(--r2) - 5px);
-  }
-
-  .up-line.with-get:hover {
+  /* The pointer on the button is on the row as well: the row's fill stays. `data-active` is the mark of a
+     menu in a window of its own; `:hover` is on the line because the engine has none inside `:has()`. */
+  .up-line.with-get:hover > .up-row {
     background: var(--hover);
   }
 
-  .with-get .menu-item.up-row:hover {
-    background: transparent;
+  .up-line:has(> .up-get:global([data-active])) > .up-row {
+    background: var(--fill);
   }
 
   .up-words {

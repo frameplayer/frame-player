@@ -231,7 +231,8 @@ export function installMenuDrive(): void {
           const row = [...document.querySelectorAll<HTMLElement>('.popmenu.sub [role="menuitem"], .ctxmenu.submenu .menu-item')][n];
           const r = row?.getBoundingClientRect();
           if (row && r) {
-            const init = { bubbles: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy };
+            // With a movement: without one the engine takes it for a menu opened under a still pointer, and the keys keep the row.
+            const init = { bubbles: true, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, movementX: 1 };
             if (row !== under) {
               under = row;
               row.dispatchEvent(new MouseEvent('mouseover', init));
