@@ -5,7 +5,9 @@
  * A surface outlives the isolate that draws it. When the plugin starts again (after a crash, with a
  * new address, at another level) the same surface is mounted anew at the same place, so what stands
  * around it never notices. Its element is made here and only lent to a component: a section that
- * steps aside for a film keeps its page as it was, scrolled and filled in.
+ * steps aside for a film keeps its page as it was, scrolled and filled in. Settings stand among other
+ * rows, so there the last drawing stays, deaf, until the new isolate has drawn its own (`keepsLast`):
+ * a placeholder in between made the page around it shorter, and the box it scrolls in jumped.
  *
  * Everything that arrives is for one surface of one plugin, and a plugin that names another's is not
  * heard. What is drawn is checked by the decoder (`ui/`); here only the envelope is.
@@ -58,6 +60,10 @@ export class Surface {
   shaped = $state(false);
   session: Session | null = null;
   view: SurfaceView | null = null;
+  /** The box `view` is mounted in, inside `el`: one per isolate. */
+  box: HTMLElement | null = null;
+  /** The last isolate's drawing, shown deaf while the new one has drawn nothing (`keepsLast`). */
+  last: { view: SurfaceView; box: HTMLElement } | null = null;
   closed = false;
 
   constructor(
@@ -87,14 +93,29 @@ export function openSurface(plugin: string, target: Target): Surface {
 /** A section and its search stand in a sheet whose head is the player's; settings stand among the other rows. */
 const hasHead = (target: Target): boolean => target.kind !== 'settings';
 
+/** Settings keep the last isolate's drawing until the next one's comes; a section's sheet holds its own height (`frameOf`). */
+const keepsLast = (target: Target): boolean => target.kind === 'settings';
+
 function draw(surface: Surface, session: Session): void {
   if (surface.closed || surface.session === session || session.end) return;
   surface.session = session;
-  clear(surface);
+  const keep = keepsLast(surface.target) && surface.drawn && !surface.error && !!surface.view && !!surface.box;
+  if (keep) {
+    dropLast(surface);
+    surface.last = { view: surface.view!, box: surface.box! };
+    // Its events are dropped by `post` already (another session); this keeps the pointer and the keys off it too.
+    surface.box!.inert = true;
+    surface.box!.setAttribute('aria-hidden', 'true');
+    surface.view = null;
+    surface.box = null;
+  } else {
+    clear(surface);
+  }
   surface.title = '';
   surface.busy = false;
   surface.error = '';
-  surface.drawn = false;
+  // What stands for the last drawing is something drawn: the slot stays as it is.
+  surface.drawn = keep;
   surface.page = null;
   if (!seam.mountSurface) {
     surface.error = t('plugin.no_drawing');
@@ -102,9 +123,16 @@ function draw(surface: Surface, session: Session): void {
   }
   const { plugin } = surface;
   const named = pluginById(plugin);
-  surface.view = seam.mountSurface(surface.el, surface.n, {
+  const box = document.createElement('div');
+  box.className = 'plugin-surface-page';
+  // Out of sight while the last drawing stands for it (`shown`).
+  if (keep) box.style.display = 'none';
+  surface.el.appendChild(box);
+  surface.box = box;
+  surface.view = seam.mountSurface(box, surface.n, {
     plugin: { id: plugin, name: named ? pluginName(named, locale()) : plugin },
-    post: (event) => post(surface, event),
+    // A drawing kept from the last isolate names nodes the new one never made.
+    post: (event) => surface.session === session && post(surface, event),
     allowedImage: (url) => {
       const record = pluginById(plugin);
       return !!record && playerLoads(accessOf(record), url) !== null;
@@ -127,7 +155,7 @@ function draw(surface: Surface, session: Session): void {
   session.call('fpMount', [surface.n, { ...surface.target }]).then(
     () => {
       // Mounted. A page with nothing on it sends nothing: it is empty, not on its way.
-      if (surface.session === session && !surface.error) surface.drawn = true;
+      if (surface.session === session && !surface.error) shown(surface);
     },
     (e) => {
       // An end is told by the plugin's state.
@@ -137,19 +165,43 @@ function draw(surface: Surface, session: Session): void {
   );
 }
 
-function clear(surface: Surface): void {
+function destroy(view: SurfaceView | null | undefined): void {
   try {
-    surface.view?.destroy();
+    view?.destroy();
   } catch (e) {
     console.warn('[plugins] a surface did not go cleanly:', e);
   }
+}
+
+function clear(surface: Surface): void {
+  dropLast(surface);
+  destroy(surface.view);
   surface.view = null;
+  surface.box = null;
   surface.el.replaceChildren();
+}
+
+/** The last isolate's drawing goes, and the current one is shown in its place. */
+function dropLast(surface: Surface): void {
+  const last = surface.last;
+  surface.last = null;
+  if (last) {
+    destroy(last.view);
+    last.box.remove();
+  }
+  if (surface.box) surface.box.style.display = '';
+}
+
+/** Something of the current isolate's stands in it. */
+function shown(surface: Surface): void {
+  dropLast(surface);
+  surface.drawn = true;
 }
 
 function fail(surface: Surface, e: unknown): void {
   const said = cleanLine(e instanceof Error ? e.message : String(e), 300);
   logLine(surface.plugin, 'error', said);
+  dropLast(surface);
   surface.error = said || t('plugin.failed');
 }
 
@@ -205,7 +257,7 @@ export function initPluginSurfaces(): void {
         try {
           surface.view.apply(message.b);
           // A broken one has said so by now (`onstop`).
-          surface.drawn = !surface.error;
+          if (!surface.error) shown(surface);
         } catch (e) {
           fail(surface, e);
         }
@@ -218,7 +270,10 @@ export function initPluginSurfaces(): void {
         break;
       case 'error':
         // One of a handler leaves what is drawn standing; only a page that could not be drawn is replaced.
-        if (message.fatal === true) surface.error = cleanLine(message.message, 300) || t('plugin.failed');
+        if (message.fatal === true) {
+          dropLast(surface);
+          surface.error = cleanLine(message.message, 300) || t('plugin.failed');
+        }
         break;
     }
   });

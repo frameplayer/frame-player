@@ -65,7 +65,7 @@ import { dropPluginNotice, keepPluginNotice, pluginNotice } from './notice.svelt
 import { closePluginSection, initPluginSection, openPluginSection, parkPluginSection, pluginSection, setQuery, unparkPluginSection, unwindPluginSection } from './section.svelte';
 import { filmToRead, noteGone, openPluginRef, optionsFor, pluginSourceOf, pluginTrackPicked, refOf } from './sources';
 import { filmVariants, offeredVariants } from './variants.svelte';
-import { initPluginSurfaces } from './surfaces.svelte';
+import { closeSurface, initPluginSurfaces, openSurface } from './surfaces.svelte';
 import type { Choice } from './grants';
 import { linkInstall, offerPluginLink } from './link-install.svelte';
 import type { Manifest, Permission, PluginRecord } from './types';
@@ -189,7 +189,7 @@ const callsOf = (isolate: FakeIsolate, name: string) => isolate.calls.filter(([n
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const guest = (over: FakePlugin = {}): FakePlugin => ({ fpStart: () => ({ playback: true }), fpMount: () => undefined, fpUnmount: () => undefined, fpOpen: () => undefined, fpPlayback: () => undefined, ...over });
 
-vi.stubGlobal('document', { createElement: () => ({ className: '', replaceChildren() {}, remove() {} }) });
+vi.stubGlobal('document', { createElement: () => ({ className: '', style: {}, inert: false, replaceChildren() {}, appendChild() {}, setAttribute() {}, remove() {} }) });
 connectPlugins({
   host,
   isolator: { create: (o) => isolator.create(o), supports: () => isolator.supports() },
@@ -593,6 +593,32 @@ describe('a plugin’s section', () => {
     expect(isolator.made).toHaveLength(2);
     expect(pluginSection.open?.surface).toBe(surface);
     expect(now().calls.some(([n, args]) => n === 'fpMount' && args[0] === surface?.n)).toBe(true);
+  });
+
+  it('keeps its last drawing, deaf, in the settings until the next isolate has drawn its own', async () => {
+    const surface = openSurface(ID, { kind: 'settings' });
+    try {
+      await settle();
+      now().send({ t: 'ops', s: surface.n, b: new ArrayBuffer(1) });
+      expect(surface.drawn).toBe(true);
+      let mounted = () => {};
+      isolator.plugin = () => guest({ fpMount: () => new Promise<void>((done) => (mounted = done)) });
+      // As a permission given or taken back does.
+      void manager.restart(ID).catch(() => {});
+      await settle();
+      expect(isolator.made).toHaveLength(2);
+      // The slot shows what it showed: no placeholder in between.
+      expect(surface.drawn).toBe(true);
+      expect(views[0].destroyed).toBe(false);
+      expect(views[0].options.post({ t: 'ev', s: surface.n, n: 1, e: 'press', v: {} })).toBe(false);
+      mounted();
+      await settle();
+      expect(views[0].destroyed).toBe(true);
+      expect(views[1].destroyed).toBe(false);
+      expect(surface.drawn).toBe(true);
+    } finally {
+      closeSurface(surface);
+    }
   });
 
   it('says what the plugin failed with when it cannot be mounted', async () => {
