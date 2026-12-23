@@ -294,6 +294,9 @@ export class Surface {
   hold(): void {
     this.end();
     this.held = true;
+    // The keyboard leaves it; `SurfaceView` keeps it out, and a lifted menu or list closes by `held`.
+    const active = this.host?.ownerDocument.activeElement;
+    if (active instanceof HTMLElement && this.host?.contains(active)) active.blur();
   }
 
   end(): void {

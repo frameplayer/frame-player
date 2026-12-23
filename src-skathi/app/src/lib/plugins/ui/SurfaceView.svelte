@@ -17,13 +17,18 @@
   /// What the Tab key came to, brought into view (`keepFocusInView`). Not what was pressed: a page that moves
   /// under the pointer loses the press its release.
   function onfocusin(e: FocusEvent) {
+    // A drawing kept for the next isolate takes no keyboard: Skathi does not honour `inert`.
+    if (surface.held) {
+      (e.target as HTMLElement).blur();
+      return;
+    }
     if ((e.target as HTMLElement).matches(':focus-visible')) keepFocusInView(e);
   }
 </script>
 
 <!-- Only keeps the player's keys off a focused button. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="plugin-ui" bind:this={surface.host} {onkeydown} {onfocusin}>
+<div class="plugin-ui" class:held={surface.held} bind:this={surface.host} {onkeydown} {onfocusin}>
   {#if surface.stopped}
     <div class="plugin-stopped" role="alert">
       <Glyph name="warn" size={22} />
@@ -41,6 +46,11 @@
     gap: 16px;
     width: 100%;
     min-width: 0;
+  }
+
+  /* Kept on screen for the next isolate: shown as it was, and deaf to the pointer. */
+  .plugin-ui.held {
+    pointer-events: none;
   }
 
   .plugin-stopped {

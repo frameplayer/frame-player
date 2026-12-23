@@ -106,7 +106,8 @@ function draw(surface: Surface, session: Session): void {
     surface.box?.remove();
   } else if (keep) {
     surface.last = { view: surface.view!, box: surface.box! };
-    // Its events are dropped by `post` already (another session); this keeps the pointer and the keys off it too.
+    // Its events are dropped by `post` already (another session). `hold` keeps the pointer and the keys off it,
+    // since Skathi reflects `inert` and enforces nothing of it; the attribute is for engines that do.
     surface.box!.inert = true;
     surface.box!.setAttribute('aria-hidden', 'true');
     surface.view!.hold?.();
@@ -208,7 +209,10 @@ function dropLast(surface: Surface): void {
 
 /** Something of the current isolate's stands in it. */
 function shown(surface: Surface): void {
+  const was = !!surface.last;
   dropLast(surface);
+  // It was laid out hidden, at no width: what follows the view (a list of cards) is measured anew.
+  if (was) surface.view?.moved();
   surface.drawn = true;
 }
 

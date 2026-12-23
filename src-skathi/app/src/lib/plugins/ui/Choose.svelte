@@ -115,6 +115,11 @@
     if (open && chrome.resizing) fold(false);
   });
 
+  /// Kept on screen for the next isolate (`held`): the list lifted to the root goes, with its keys.
+  $effect(() => {
+    if (open && surface.held) fold(false);
+  });
+
   /// The keyboard or a press went elsewhere.
   function onfocusout(e: FocusEvent) {
     const to = e.relatedTarget as Node | null;
