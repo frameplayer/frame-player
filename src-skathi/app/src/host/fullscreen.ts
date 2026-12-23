@@ -59,9 +59,15 @@ export function beginTransition(): void {
  */
 export function transitionSettled(): Promise<void> {
   return new Promise<void>((resolve) => {
-    const t0 = performance.now();
+    let t0 = performance.now();
+    let last = t0;
     const look = () => {
-      const at = performance.now() - t0;
+      const now = performance.now();
+      // A minimized window has no frames, and a way out waits for it to be back (`outOfMinimized`): that time is not
+      // the give-up's, or the first frame after it would end this wait before the window has left fullscreen.
+      if (now - last > 1000) t0 += now - last;
+      last = now;
+      const at = now - t0;
       const terms = {
         mask: document.documentElement.hasAttribute('data-fs-anim'),
         pending: macTarget() !== null,
@@ -84,6 +90,21 @@ export function transitionSettled(): Promise<void> {
 
 /** Two frames: the interface as `beginTransition` left it is on screen before the window or the picture moves. */
 const presented = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+/** Until the switch asked for has reached the window (Skathi makes it a moment later), half a second at most. */
+async function windowIs(on: boolean): Promise<void> {
+  const until = performance.now() + 500;
+  while (appWindow.isFullscreen() !== on && performance.now() < until) await new Promise((r) => requestAnimationFrame(r));
+}
+
+/**
+ * Until the window is not minimized (at once when it is not). Windows: Skathi leaves fullscreen by writing the window's
+ * old style and rect whole, over the minimized state too; a window minimized while the picture's animation ran could
+ * not be brought back at all when it had been maximized, and lost its place otherwise (measured, KNOWN-ISSUES 127).
+ */
+async function outOfMinimized(): Promise<void> {
+  while (appWindow.isMinimized()) await new Promise((r) => setTimeout(r, 50));
+}
 
 /**
  * The host's fullscreen queue, when it has one. The page asks for the state it wants, at once (chrome.svelte.ts,
@@ -119,25 +140,28 @@ async function fsStep(on: boolean) {
   // The same two frames as before, so that no frame of the moving picture carries the interface at its old
   // place (beta.8: 40 ms of the bars at the fullscreen layout on the way out, measured).
   await presented();
+  await outOfMinimized();
   if (!optional.fsWanted!(on)) return; // a toggle came back before anything moved
   if (fsPicture.none) {
     switchDirect(on);
     // Nothing to wait out here, unlike the animated ways, and the queue's next look (`fsNext`) reads the window's
     // state: asked before the switch has reached it, the queue took the way as not done and ran it again (a second
     // `fsDirect` 14-19 ms after the fullscreen placement on every way in, measured). So the window's state first.
-    const until = performance.now() + 500;
-    while (appWindow.isFullscreen() !== on && performance.now() < until) {
-      await new Promise((r) => requestAnimationFrame(r));
-    }
+    await windowIs(on);
   } else if (on) {
     mpv.fsAnimEnter(fsAnimMs);
     appWindow.setFullscreen(true);
     await new Promise((r) => setTimeout(r, fsAnimMs));
   } else if (mpv.fsAnimExit(fsAnimMs)) {
     await new Promise((r) => setTimeout(r, fsAnimMs));
+    await outOfMinimized();
     appWindow.setFullscreen(false);
+    // As above: the host's own wait may be over already (it is, after a long minimize), and a request that came
+    // meanwhile was then taken for done on the window's old state.
+    await windowIs(false);
   } else {
     appWindow.setFullscreen(false);
+    await windowIs(false);
   }
   // The interface's mask comes off as it did with one transition; the next step waits for the host as well.
   fsDone();

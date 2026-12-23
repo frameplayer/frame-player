@@ -1097,6 +1097,8 @@ pub struct SkVisual {
     sizing: Option<isize>,
     /// What Skathi placed last, kept apart from `bounds` while `sizing` holds the box.
     sk_bounds: Option<[i32; 4]>,
+    /// Since when `bounds` differs from `sk_bounds` with nothing under way (`stray`).
+    strayed: Option<Instant>,
     /// A sizing loop of ours has ended and Skathi's placement has not been checked against the box yet: when it
     /// ended, and the page frames since.
     sized_at: Option<(Instant, u32)>,
@@ -1360,6 +1362,9 @@ struct FsAnim {
     landing: bool,
     /// When the way out started (`fs_busy`: a landing that never comes holds nothing for long).
     exit_at: Option<Instant>,
+    /// Leaving: the window was minimized before its restore came. The page takes it out of fullscreen once it is back
+    /// (host/fullscreen.ts `outOfMinimized`), so the wait for that begins again then (`fs_landed`).
+    away: bool,
     full_origin: (i32, i32),
     /// Entering: the windowed client origin, to see the window's move to the screen's (`fs_landed`).
     enter_origin: (i32, i32),
@@ -1379,6 +1384,46 @@ unsafe fn client_origin(hwnd: isize) -> (i32, i32) {
     let _ = windows::Win32::Graphics::Gdi::ClientToScreen(HWND(hwnd as *mut _), &mut p);
     (p.x, p.y)
 }
+
+/// Whether a client origin is that of a minimized window, which the system keeps at (-32000, -32000).
+fn parked((x, y): (i32, i32)) -> bool {
+    x <= -30000 && y <= -30000
+}
+
+/// The window is minimized, or on its way there: where it stands says nothing of where the picture belongs.
+unsafe fn minimized(hwnd: isize) -> bool {
+    windows::Win32::UI::WindowsAndMessaging::IsIconic(HWND(hwnd as *mut _)).as_bool() || parked(client_origin(hwnd))
+}
+
+/// What a change of the window's rect means to a way out of fullscreen that waits for the window (`fs_landed`).
+#[derive(Debug, PartialEq)]
+enum Landing {
+    /// Not the restore: still full screen, or minimized.
+    Wait,
+    /// The window is back: the way is over.
+    Landed,
+    /// The restore should have come long ago: the way is over, and the box is the page's.
+    GivenUp,
+}
+
+/// `origin` and `size` are the window's client area now, `full` the fullscreen window's origin, `restore` the size of
+/// the picture's box before entering. A maximized window has the fullscreen one's corner, so its way back is known by
+/// the size. Without that the way stayed open, and the next move of the window, a minimize minutes later, was taken
+/// for its end: the picture was put 32000 px away and stayed there (KNOWN-ISSUES 127).
+fn landing(origin: (i32, i32), size: (i32, i32), minimized: bool, full: (i32, i32), restore: (i32, i32), waited: Duration) -> Landing {
+    if waited >= LANDING_FOR {
+        Landing::GivenUp
+    } else if minimized || (origin == full && size != restore) {
+        Landing::Wait
+    } else {
+        Landing::Landed
+    }
+}
+
+/// How long a way out waits for the window's restore.
+const LANDING_FOR: Duration = Duration::from_secs(1);
+/// How long the picture may stand elsewhere than Skathi placed it with nothing under way that put it there (`stray`).
+const STRAY_FOR: Duration = Duration::from_millis(500);
 
 impl SkVisual {
     /// How a chain of `chain` pixels is shown in the box `b` (window px): the picture mpv drew into the chain
@@ -1553,6 +1598,12 @@ impl SkVisual {
     /// FPUI_FS_ANIM, entering: remember the video's box on screen; the next `place` with another size animates.
     pub unsafe fn fs_enter(&mut self, hwnd: isize, ms: u32) -> bool {
         let Some([x, y, w, h]) = self.bounds else { return false };
+        if minimized(hwnd) {
+            // Nothing on screen to animate from, and no box to note for the way out.
+            self.fs.pending = None;
+            self.fs.restore = None;
+            return false;
+        }
         let (ox, oy) = client_origin(hwnd);
         let screen = [x + ox, y + oy, w, h];
         self.fs.hwnd = hwnd;
@@ -1597,6 +1648,9 @@ impl SkVisual {
     /// entering, and the caller restores the window when `ms` is up. `false`: nothing to animate to.
     pub unsafe fn fs_exit(&mut self, hwnd: isize, ms: u32) -> bool {
         let (Some(cur), Some(r)) = (self.bounds, self.fs.restore) else { return false };
+        if minimized(hwnd) {
+            return false;
+        }
         let (ox, oy) = client_origin(hwnd);
         let to = [r[0] - ox, r[1] - oy, r[2], r[3]];
         if !self.animate(cur, to, ms) {
@@ -1610,6 +1664,7 @@ impl SkVisual {
         }
         self.fs.landing = true;
         self.fs.exit_at = Some(Instant::now());
+        self.fs.away = false;
         crate::rz::fs(|| format!("fs_exit from {cur:?} to {to:?} origin {:?}", (ox, oy)));
         true
     }
@@ -1627,7 +1682,7 @@ impl SkVisual {
         let now = Instant::now();
         let waiting = self.fs.pending.is_some_and(|(_, _, at)| at.elapsed() < Duration::from_secs(1));
         let animating = self.fs.until.is_some_and(|t| now < t);
-        let landing = self.fs.landing && self.fs.exit_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
+        let landing = self.landing_due();
         let settling = self.bounds.is_some_and(|b| b[2] > 0 && b[3] > 0 && self.wanted_chain(b) != self.chain_size)
             && self.chain.is_some()
             && self.resized_at.is_some_and(|t| t.elapsed() < SETTLE + Duration::from_millis(400));
@@ -1637,11 +1692,21 @@ impl SkVisual {
         waiting || animating || landing || settling || spanned
     }
 
+    /// A way out is waiting for the window's restore, and has not waited too long.
+    fn landing_due(&self) -> bool {
+        self.fs.landing && self.fs.exit_at.is_some_and(|t| t.elapsed() < LANDING_FOR)
+    }
+
+    /// A way in is waiting for its first placement, and has not waited too long.
+    fn entering(&self) -> bool {
+        self.fs.pending.is_some_and(|(_, _, at)| at.elapsed() < Duration::from_secs(2))
+    }
+
     /// A fullscreen change has the picture: waiting for its first placement, animating, or waiting to land.
     fn fs_moving_picture(&self) -> bool {
-        let waiting = self.fs.pending.is_some_and(|(_, _, at)| at.elapsed() < Duration::from_secs(2));
+        let waiting = self.entering();
         let animating = self.fs.until.is_some_and(|t| Instant::now() < t);
-        let landing = self.fs.landing && self.fs.exit_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
+        let landing = self.landing_due();
         waiting || animating || landing || self.fs.deferred.is_some()
     }
 
@@ -1652,9 +1717,9 @@ impl SkVisual {
             return true;
         }
         let now = Instant::now();
-        let waiting = self.fs.pending.is_some_and(|(_, _, at)| at.elapsed() < Duration::from_secs(2));
+        let waiting = self.entering();
         let animating = self.fs.until.is_some_and(|t| now < t);
-        let landing = self.fs.landing && self.fs.exit_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
+        let landing = self.landing_due();
         self.chain_size == sp.chain && !waiting && !animating && !landing && self.fs.deferred.is_none() && !self.resized_at.is_some_and(|t| t.elapsed() < SETTLE)
     }
 
@@ -1671,7 +1736,7 @@ impl SkVisual {
             return false;
         }
         let entering = self.fs.until.is_none() && self.fs.pending.is_some_and(|(_, _, at)| at.elapsed() < Duration::from_secs(2));
-        let leaving = self.fs.landing && self.fs.exit_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
+        let leaving = self.landing_due();
         entering || leaving
     }
 
@@ -1691,7 +1756,9 @@ impl SkVisual {
         if *LATE.get_or_init(|| std::env::var("FPUI_FS_LAND").is_ok_and(|v| v == "late")) {
             return;
         }
-        if !(self.fs.landing && self.fs.exit_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1))) {
+        // Minimized on the way, or back full screen from it: the fullscreen window has no frame, so its corner is
+        // its client area's.
+        if !self.landing_due() || parked(corner) || corner == self.fs.full_origin {
             return;
         }
         let Some(r) = self.fs.restore else { return };
@@ -1704,6 +1771,7 @@ impl SkVisual {
         // The animation is over whatever its clock says, as in `fs_landed`; the black follows the box (`landing`
         // holds its clip until the window has moved).
         self.fs.until = None;
+        self.fs.deferred = None;
         self.bounds = Some(b);
         self.back_clip_set(Some(b));
         self.apply(true);
@@ -1728,9 +1796,10 @@ impl SkVisual {
                 self.bounds
             )
         });
+        let minimized = minimized(self.fs.hwnd);
         // Entering: the window is at the screen's origin and the animation waits for its first `place`.
         if let Some((from, _, at)) = self.fs.pending {
-            if (ox, oy) != self.fs.enter_origin && at.elapsed() < Duration::from_secs(2) && self.fs.until.is_none() {
+            if !minimized && (ox, oy) != self.fs.enter_origin && at.elapsed() < Duration::from_secs(2) && self.fs.until.is_none() {
                 let b = [from[0] - ox, from[1] - oy, from[2], from[3]];
                 crate::rz::fs(|| format!("fs_landed enter: bounds -> {b:?}, commit"));
                 self.bounds = Some(b);
@@ -1745,14 +1814,34 @@ impl SkVisual {
             return;
         }
         let Some(r) = self.fs.restore else { return };
-        if (ox, oy) == self.fs.full_origin {
-            return; // still the fullscreen window
+        if minimized && self.landing_due() {
+            self.fs.away = true;
+            return;
+        }
+        if self.fs.away {
+            if minimized {
+                return;
+            }
+            self.fs.away = false;
+            self.fs.exit_at = Some(Instant::now());
+        }
+        let waited = self.fs.exit_at.map_or(Duration::MAX, |t| t.elapsed());
+        match landing((ox, oy), client_size(self.fs.hwnd), minimized, self.fs.full_origin, (r[2], r[3]), waited) {
+            Landing::Wait => return,
+            Landing::GivenUp => {
+                self.fs.landing = false;
+                self.fs.deferred = None;
+                return;
+            }
+            Landing::Landed => {}
         }
         // The window has moved: the animation is over whatever its clock says (the page's timer and this one's
         // `until` are two clocks; skipping here left the landing to Skathi's next placement).
         let early = self.fs.until.map(|t| t.saturating_duration_since(Instant::now()));
         self.fs.landing = false;
         self.fs.until = None;
+        // An animation still waiting for its chain is this way's, in the fullscreen window's coordinates.
+        self.fs.deferred = None;
         self.bounds = Some([r[0] - ox, r[1] - oy, r[2], r[3]]);
         self.apply(true);
         // After the commit: written to a file, this line took about 2 ms of the frame the commit is for (measured).
@@ -1782,7 +1871,7 @@ impl SkVisual {
         }
         let (cw, ch) = client_size(hwnd);
         let whole = self.bounds == Some([0, 0, cw, ch]);
-        let fs = self.fs.pending.is_some() || self.fs.landing || self.fs.until.is_some_and(|t| Instant::now() < t);
+        let fs = self.entering() || self.landing_due() || self.fs.until.is_some_and(|t| Instant::now() < t);
         if rz_sync() == 0 || !whole || fs || self.chain.is_none() {
             return;
         }
@@ -1868,7 +1957,7 @@ impl SkVisual {
         if !size_jump_on() || rz_sync() == 0 || self.in_loop || self.sizing.is_some() || self.chain.is_none() || !self.added {
             return false;
         }
-        if self.queue.target().is_some() || self.fs_moving_picture() || self.fs.pending.is_some() || span().is_some() || laid_out().is_some() {
+        if self.queue.target().is_some() || self.fs_moving_picture() || span().is_some() || laid_out().is_some() {
             return false;
         }
         if windows::Win32::UI::WindowsAndMessaging::IsIconic(HWND(hwnd as *mut _)).as_bool() {
@@ -1983,7 +2072,7 @@ impl SkVisual {
         if self.morph.is_some() || self.in_loop || self.sizing.is_some() || self.chain.is_none() || !self.added {
             return false;
         }
-        if self.queue.target().is_some() || self.fs_moving_picture() || self.fs.pending.is_some() || span().is_some() || laid_out().is_some() {
+        if self.queue.target().is_some() || self.fs_moving_picture() || span().is_some() || laid_out().is_some() {
             return false;
         }
         let (cw, ch) = client_size(hwnd);
@@ -2313,6 +2402,29 @@ impl SkVisual {
         }
     }
 
+    /// A page frame went out while the picture stands elsewhere than Skathi placed it. What the host moves by itself
+    /// (a fullscreen change, a sizing loop, a one-step change, a way) is followed by a placement or ends in Skathi's
+    /// own; Skathi says a place once, so a box left wrong by anything else would stay until the window's next resize.
+    unsafe fn stray(&mut self) {
+        let owned = self.morph.is_some() || self.in_loop || self.sizing.is_some() || self.sized_at.is_some() || self.jumped.is_some() || self.jumping.is_some() || self.fs_moving_picture();
+        if owned || self.bounds == self.sk_bounds {
+            self.strayed = None;
+            return;
+        }
+        if self.strayed.get_or_insert_with(Instant::now).elapsed() < STRAY_FOR {
+            return;
+        }
+        self.strayed = None;
+        eprintln!("[frameplayer mpv] sk-layer: the picture stood at {:?}, the page has it at {:?}: put back", self.bounds, self.sk_bounds);
+        self.resized_at = Some(Instant::now());
+        self.bounds = self.sk_bounds;
+        self.apply(true);
+        let wake = SK_WAKE.load(Ordering::Relaxed);
+        if !wake.is_null() {
+            (*wake).kick(true);
+        }
+    }
+
     /// The backstop's clip (`back_clip`): a box in window pixels, or none (the whole window). Not committed here.
     unsafe fn back_clip_set(&mut self, b: Option<[i32; 4]>) {
         let (Some(holder), Some(bc)) = (&self.backstop, &self.back_clip) else { return };
@@ -2342,8 +2454,8 @@ impl SkVisual {
         // The backstop's clip goes once nothing holds it: not while the animation runs, nor while the way out
         // waits for the window's restore (`landing`), nor while the way in waits for its first `place`
         // (`pending`, at most its two seconds).
-        let waiting = self.fs.pending.is_some_and(|(_, _, at)| at.elapsed() < Duration::from_secs(2));
-        if self.back_clipped && !animating && !self.fs.landing && !waiting {
+        let waiting = self.entering();
+        if self.back_clipped && !animating && !self.landing_due() && !waiting {
             self.back_clip_set(None);
         }
         let (Some(device), Some(underlay), Some(visual), Some(frame), Some(clip)) = (&self.device, &self.underlay, &self.visual, &self.frame, &self.clip) else { return };
@@ -2635,7 +2747,7 @@ impl skathi::Layer for SkVideoLayer {
                 // FPUI_FS_ANIM, entering: the first new size is the fullscreen box; animate to it from the
                 // video's old box on screen, in this window's new coordinates.
                 if let Some((from, ms, at)) = s.fs.pending.take() {
-                    if at.elapsed() < Duration::from_secs(2) {
+                    if at.elapsed() < Duration::from_secs(2) && !unsafe { minimized(s.fs.hwnd) } {
                         let (ox, oy) = unsafe { client_origin(s.fs.hwnd) };
                         animated = unsafe { s.animate([from[0] - ox, from[1] - oy, from[2], from[3]], b, ms) };
                     }
@@ -2686,6 +2798,7 @@ impl skathi::Layer for SkVideoLayer {
                 *frames += 1;
                 unsafe { s.size_settled(false) };
             }
+            unsafe { s.stray() };
         }
         if crate::backdrop::enabled() {
             crate::backdrop::page_frame(frame);
@@ -4513,6 +4626,21 @@ mod tests {
             let dev = device_on(&warp).unwrap();
             assert!(dev.GetFeatureLevel().0 >= D3D_FEATURE_LEVEL_11_0.0);
         }
+    }
+
+    /// A way out of fullscreen ends where the window comes back, and a minimize is not that.
+    #[test]
+    fn a_way_out_ends_with_the_windows_restore() {
+        let (now, full, maximized) = (Duration::from_millis(250), (2560, 6), (2560, 1392));
+        let at = |origin, size, min, waited| landing(origin, size, min, full, maximized, waited);
+        // Still full screen; back in a maximized window, which has the same corner; back in a window elsewhere.
+        assert_eq!(at(full, (2560, 1440), false, now), Landing::Wait);
+        assert_eq!(at(full, maximized, false, now), Landing::Landed);
+        assert_eq!(at((2700, 90), (1130, 642), false, now), Landing::Landed);
+        // Minimized during the way, and long after one that never saw its window back.
+        assert_eq!(at((-32000, -32000), (0, 0), true, now), Landing::Wait);
+        assert_eq!(at((-32000, -32000), (0, 0), true, Duration::from_secs(800)), Landing::GivenUp);
+        assert!(parked((-32000, -32000)) && !parked((-2560, -1440)));
     }
 
     fn layout(dw: i32, dh: i32) -> PicLayout {

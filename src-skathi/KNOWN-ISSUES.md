@@ -5050,3 +5050,33 @@ the fraction and correct it. A line-height without a unit makes such fractions (
 another size in a level needs the same. The cure belongs in the engine; not reported yet.
 
 **Not checked** on Windows, or at a display scale that is not whole.
+
+## 127. The film's place is black after a minimize, the glass still showing the picture (Windows)
+
+**Reported** with beta.121: black where the film is, parts of the picture in the glass, right again after a resize.
+
+**Cause.** The host's way out of fullscreen ended when the window's corner moved away from the fullscreen one's
+(`fs_landed`, `src/windows/mpv.rs`). A maximized window has the same corner, so its way out never ended. The next minimize,
+minutes later in the report, moved the window to (-32000, -32000), which was taken for that end: the picture's box was put
+32000 px to the right and below. Skathi says a place only when it changes, and a restored window has the size it had, so
+nothing put the box back. mpv went on drawing, and the glass has its picture from the frames, not from the screen. In the
+log: `fs-anim landed: origin (2560, 6) -> (-32000, -32000)`.
+
+**Fixed.** The way ends when the window is back by its corner or by its size, never by a minimize, and after a second it is
+over whatever happened (`landing`). Closed with it, from reading the code:
+- a minimize between a way's start and its end, either way: the box was put off by the same 32000 px;
+- a fullscreen change asked for while the window is minimized waits for it to be back (`outOfMinimized`); should one reach
+  the host all the same, it is made without the animation, whose boxes would be counted from the minimized window's corner;
+- the way that never ended also kept the picture from following the window in a live resize;
+- a picture that stands elsewhere than Skathi placed it for half a second, with nothing under way, is put back at the
+  next page frame, with a line in the log (`stray`).
+
+**Measured** on Windows, before and after: 548 of 548 points of the picture black, then the film in its place, playing and
+paused; five round trips each from three kinds of window without a displaced frame. A maximized window over a visible
+taskbar was stood in for by a window with the fullscreen one's corner and less height.
+
+**Found by the same runs: a window minimized during the 220 ms of the way out.** The page then took it out of fullscreen
+while it was minimized, and Skathi (0.14.2, `toggle_fullscreen`) writes the old style and rect whole: a maximized window got
+the maximized and the minimized bits together and could not be brought back by anything but closing it, an ordinary one came
+back over the whole screen. The page waits for the window to be back first (`outOfMinimized`, `host/fullscreen.ts`),
+and the host's second for the restore begins again when it is (`FsAnim::away`).
