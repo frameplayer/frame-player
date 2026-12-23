@@ -441,9 +441,15 @@
       {@const off = shadersTaken && row.mode !== 'off' && !isSystemMode(row.mode)}
       {@const on = upscale.mode === row.mode && (!row.model || upscale.model === row.model)}
       {@const wanting = row.model === 'neural' && !neural.installed && !neural.removing}
+      {@const get = wanting && !on && !off && neural.progress === null}
+      {@const card = wanting && (on || neural.progress !== null)}
+      <!-- With its card under it a row is one plate with it. -->
+      <div class="up-group" class:open={card}>
       <div class="up-line">
         <button role={role}
           class="menu-item up-row"
+          class:with-get={get}
+          class:own-fill={card}
           class:sel={on}
           class:rtx-on={row.mode === 'rtx' && upscale.rtxOn}
           aria-pressed={roles ? undefined : on}
@@ -460,16 +466,17 @@
           </span>
         </button>
         <!-- The download, before the row is chosen: seen by whoever only looks. -->
-        {#if wanting && !on && !off && neural.progress === null}
-          <button role={role} class="up-get" aria-label={t('upscale.neural_download', { mb: neuralMb() })} onclick={() => { chooseUpscale(row); void installNeural(); }}>
+        {#if get}
+          <button role={role} class="up-get own-fill" aria-label={t('upscale.neural_download', { mb: neuralMb() })} onclick={() => { chooseUpscale(row); void installNeural(); }}>
             <Glyph name="download" size={14} />
             {t('upscale.neural_size_mb', { mb: neuralMb() })}
           </button>
         {/if}
       </div>
-      {#if wanting && (on || neural.progress !== null)}
+      {#if card}
         <NeuralPack {role} />
       {/if}
+      </div>
       <!-- Whether the shader runs is its own per-frame decision from the size
            on screen, so a mode that is on can still be doing nothing — and says
            so, or the switch would look broken exactly where it is not needed. Not while the network is
@@ -661,8 +668,20 @@
 
   /* What can enlarge the picture: a dot for the one in force, its name, what it is for. */
   .up-line {
+    position: relative;
     display: flex;
     align-items: center;
+  }
+
+  .up-group.open {
+    margin-bottom: 4px;
+    border-radius: calc(var(--r2) - 5px);
+    background: rgba(var(--accent-rgb), 0.2);
+  }
+
+  /* The plate is the row's ground. */
+  .up-group.open .menu-item.up-row {
+    background: transparent;
   }
 
   .up-row,
@@ -685,6 +704,10 @@
   .up-row.sel .up-dot {
     border: 5px solid var(--accent-hi);
     background: #ffffff;
+  }
+
+  .menu-item.up-row.with-get {
+    padding-right: 96px;
   }
 
   .up-words {
@@ -718,10 +741,14 @@
 
   .up-get {
     display: inline-flex;
-    flex: none;
     align-items: center;
     gap: 6px;
-    margin: 0 8px;
+    /* In the row's own fill, on the line its words begin from the other side; the row keeps the room
+       (`with-get`). A button beside the row cut the row's fill short in front of it. */
+    position: absolute;
+    top: 50%;
+    right: 11px;
+    transform: translateY(-50%);
     padding: 5px 10px;
     border: none;
     border-radius: var(--r1);
@@ -807,6 +834,7 @@
   /* The upscaler's scopes: the two of every file side by side, the plugin's
      under them in the same control. */
   .speedrow.scopes {
+    margin-top: 8px;
     flex-direction: column;
   }
 

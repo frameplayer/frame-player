@@ -136,6 +136,34 @@ export function isLow(bottom: number, winH: number): boolean {
   return bottom <= winH * LOW_SHARE;
 }
 
+/// What stands in the window's lower right corner keeps this off its edges, and this off the bar.
+export const CORNER_EDGE = 20;
+const CORNER_GAP = 10;
+
+export interface Spot {
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Where the skip button (and what shares its place) stands while the bar floats: the window's lower
+ * right corner, so that it hangs on nothing when the bar goes, and does not move when it comes. Only
+ * where the bar, as laid out, takes that corner does the button stand over the bar, still at the
+ * window's edge. `side` is what the room's panel takes at the right, `reach` 0 without a bar.
+ */
+export function cornerSpot(
+  bar: { insetR: number; reach: number; below: number },
+  size: { w: number; h: number },
+  side = 0,
+): Spot {
+  const right = Math.max(CORNER_EDGE, side);
+  const free =
+    bar.reach <= 0 ||
+    bar.insetR >= right + size.w + CORNER_GAP ||
+    bar.below >= CORNER_EDGE + size.h + CORNER_GAP;
+  return { right, bottom: free ? CORNER_EDGE : bar.reach + CORNER_GAP };
+}
+
 export function isHome(pos: BarPos): boolean {
   return Math.abs(pos.x - HOME.x) < 1e-3 && pos.gap === HOME.gap;
 }

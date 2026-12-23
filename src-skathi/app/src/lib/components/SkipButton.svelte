@@ -9,11 +9,14 @@
   /// reaches 44px above the controls. It stands on the bar's top edge all the
   /// same — from where the bar is laid out (`--bar-reach`, bars.svelte.ts), not
   /// from where it is drawn, so it does not hop when the bar comes and goes.
+  /// With a floating bar it stands in the window's corner instead (corner.svelte.ts):
+  /// over the end of a bar that is away it hung in the middle of the picture.
   ///
   /// Everything it shows about time comes from the position, never a CSS clock:
   /// the draining wash is `background-size` driven by `--skip-left` and the tail
   /// fade is an inline opacity, so it survives a seek into the middle of an
   /// opening and a paused film freezes the countdown with nobody arranging it.
+  import { corner, standsInCorner } from '$lib/corner.svelte';
   import { t } from '$lib/i18n.svelte';
   import type { PlaylistEntry } from '$lib/playlist.svelte';
   import type { SkipNotice } from '$lib/skip-notice.svelte';
@@ -63,6 +66,9 @@
 
   let { hint, notice, mini, auto, onskip, onwatch, onalways }: Props = $props();
 
+  const right = $derived(corner.spot ? `${corner.spot.right}px` : undefined);
+  const bottom = $derived(corner.spot ? `${corner.spot.bottom}px` : undefined);
+
   const SKIPPED_LABEL = { intro: 'skip.done_intro', recap: 'skip.done_recap' } as const;
 
   /// On the last chapter the button leaves the file entirely, and saying
@@ -87,7 +93,7 @@
 {/snippet}
 
 {#if hint}
-<div class="skiprow afloat" class:mini style="opacity: {hint.fade}">
+<div class="skiprow afloat" class:mini use:standsInCorner style:opacity={hint.fade} style:right={right} style:bottom={bottom}>
   {#if auto && watch}
     {@render answer(t(watch), onwatch)}
   {:else if notice?.says === 'always'}
@@ -115,7 +121,7 @@
   </button>
 </div>
 {:else if notice?.says === 'offer'}
-<div class="skiprow afloat" class:mini>
+<div class="skiprow afloat" class:mini use:standsInCorner style:right={right} style:bottom={bottom}>
   <span class="skipdone">{t(SKIPPED_LABEL[notice.kind])}</span>
   {@render answer(t('skip.always_here'), () => onalways(true))}
 </div>
@@ -129,8 +135,8 @@
   .skiprow {
     position: absolute;
     /* The window's edge line — see `.controls` in Controls.svelte — unless the
-       bar is a panel standing further in than that (a floating one anywhere:
-       the button stands over its right end), or the room's panel is there. */
+       bar is a panel standing further in than that, or the room's panel is
+       there. A floating bar's place is written on the element (corner.svelte.ts). */
     right: max(20px, var(--bar-inset-r, 0px), var(--side-low, 0px));
     /* 10px over the bar's top edge, wherever the bar's theme and layout put
        it. This was `108px`, a 98px bar and the gap added up by hand, and a

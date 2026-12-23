@@ -3,6 +3,7 @@
    * The reminder that AnimeJaNai is chosen and not downloaded
    * (`neural-hint.svelte.ts`), where "skip intro" stands, which goes first.
    */
+  import { corner, standsInCorner } from '$lib/corner.svelte';
   import { t } from '$lib/i18n.svelte';
   import { neural } from '$lib/neural.svelte';
   import { neuralHintGet, type NeuralSays } from '$lib/neural-hint.svelte';
@@ -21,7 +22,7 @@
 
 <!-- A press on it is not a press on the film: neither a pause nor fullscreen. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-<div class="neural-hint afloat" class:mini role="status" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
+<div class="neural-hint afloat" class:mini use:standsInCorner style:right={corner.spot && `${corner.spot.right}px`} style:bottom={corner.spot && `${corner.spot.bottom}px`} role="status" onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
   <span class="words">{text}</span>
   {#if says === 'missing' || says === 'failed'}
     <button

@@ -474,7 +474,8 @@
 
   /* The row the arrows are on (the engine marks it), and with a ring when it
      was reached by the keyboard. */
-  .popmenu :global([role='menuitem'][data-active]:not(:disabled)) {
+  /* `own-fill`: a button with a fill of its own (a download), which this one took away under the pointer. */
+  .popmenu :global([role='menuitem'][data-active]:not(:disabled):not(.own-fill)) {
     background: var(--fill);
   }
 
