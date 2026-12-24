@@ -74,7 +74,7 @@ export {
   torrentPrefs,
 } from './torrent/prefs.svelte';
 export { attachTorrentSubtitles, torrentSubtitles, torrentVideos } from './torrent/files';
-export { addTorrent, forgetResolve, releaseTorrent, resolveOvertaken, torrentFailureText } from './torrent/session';
+export { addTorrent, callOffLookup, forgetResolve, releaseTorrent, resolveOvertaken, torrentFailureText } from './torrent/session';
 export { trackTorrentPlayback } from './torrent/poll.svelte';
 export {
   type TorrentOnDisk,

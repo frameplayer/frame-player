@@ -75,6 +75,7 @@ import {
 } from './feed';
 import {
   addTorrent,
+  callOffLookup,
   forgetResolve,
   resolveOvertaken,
   releaseTorrent,
@@ -676,7 +677,7 @@ export function cancelOpening(): boolean {
     opens.begin();
     opening.rowOpening = null;
   }
-  forgetResolve();
+  callOffLookup();
   return true;
 }
 
@@ -689,7 +690,7 @@ export function closeLinkBox() {
   opening.linkOpen = false;
   if (!boxOpen || boxOpen.stale) return;
   opens.begin();
-  forgetResolve();
+  callOffLookup();
 }
 
 /// The torrent open made from the link box, until its file list is here.

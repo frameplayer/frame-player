@@ -163,6 +163,38 @@ describe('calling off a torrent being looked for', () => {
   });
 });
 
+describe('a torrent replaced while an open is being looked for', () => {
+  it('leaves the open its cancel, and is not stopped by it', async () => {
+    opening.linkOpen = true;
+    void openTorrent(MAGNET);
+    await looking();
+    // `updateTorrent`: a record-only add, the newer resolve of the two.
+    let replaced!: (info: never) => void;
+    vi.mocked(torrentAdd).mockImplementationOnce(() => new Promise((done) => (replaced = done)));
+    const replacing = addTorrent(MAGNET, { player: false });
+    await vi.waitFor(() => expect(torrentAdd).toHaveBeenCalledTimes(2));
+    expect(torrent.resolvingOpen).toBe(true);
+    closeLinkBox();
+    expect(canceled).toHaveBeenCalledTimes(1);
+    expect(torrent.resolvingOpen).toBe(false);
+    expect(torrent.resolving).toBe(true);
+    replaced({ info_hash: 'b'.repeat(40), name: 'b', files: [] } as never);
+    await replacing;
+    expect(torrent.resolving).toBe(false);
+  });
+
+  it('leaves it even after the replacement is done', async () => {
+    void openTorrent(MAGNET);
+    await looking();
+    vi.mocked(torrentAdd).mockResolvedValueOnce({ info_hash: 'b'.repeat(40), name: 'b', files: [] } as never);
+    await addTorrent(MAGNET, { player: false });
+    expect(torrent.resolving).toBe(true);
+    expect(cancelOpening()).toBe(true);
+    expect(canceled).toHaveBeenCalledTimes(1);
+    expect(torrent.resolving).toBe(false);
+  });
+});
+
 describe('a lookup that failed over a film', () => {
   it('takes its plate down', async () => {
     player.filename = 'a.mkv';

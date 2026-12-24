@@ -38,13 +38,14 @@ export async function addTorrent(
   // no session work for it. Its caller sees the claim stale and says nothing.
   if (opts.claim?.stale) throw new Error('superseded');
   const run = resolves.begin();
-  torrent.resolving = true;
+  newestRuns = true;
   torrent.resolvingSince = Date.now();
-  // Only an open with a claim is called off by `forgetResolve`: a room's film and a record-only add
-  // are waited for by somebody the page's leaving says nothing about.
-  torrent.resolvingOpen = !!opts.claim;
-  callOff = null;
-  claimed = opts.claim ?? null;
+  // Only an open with a claim can be called off: a room's film and a record-only add are waited for
+  // by somebody the page's leaving says nothing about. Such an add leaves the open's own lookup its
+  // cancel, though it is the newer resolve.
+  const mine: Lookup | null = opts.claim ? { claim: opts.claim, run, cancel: null } : null;
+  if (mine) lookup = mine;
+  showResolving();
   try {
     // After `resolving` is up, so a Tracks cleanup checked from now on holds back, and one already
     // under way is finished before this add can find the torrent it is removing.
@@ -57,7 +58,7 @@ export async function addTorrent(
       source,
       prefs: sessionPrefs(),
       onStarted: (cancel) => {
-        if (opts.claim && !run.stale) callOff = cancel;
+        if (mine) mine.cancel = cancel;
       },
     });
     opens.push(info.info_hash.toLowerCase());
@@ -70,24 +71,30 @@ export async function addTorrent(
     // Only the newest resolve may say that resolving is over: one that was
     // let go of (`forgetResolve`) or overtaken would otherwise take the flag
     // down under the one still running.
-    if (!run.stale) {
-      torrent.resolving = false;
-      torrent.resolvingOpen = false;
-      callOff = null;
-    }
+    if (!run.stale) newestRuns = false;
+    if (mine && lookup === mine) lookup = null;
+    showResolving();
   }
 }
 
 const resolves = latest();
 
-/// Gives up on the newest resolve at the host, while it is an open's and still under way there.
-let callOff: (() => void) | null = null;
+/// Whether the newest resolve is still under way.
+let newestRuns = false;
 
-/// The open the newest resolve is a step of.
-let claimed: Attempt | null = null;
+/// The newest open's resolve while it is under way: its claim, its place among the resolves, and
+/// what gives up on it at the host. Kept apart from "the newest resolve", which decides who
+/// publishes: a torrent being replaced meanwhile takes that over and must not take the cancel.
+type Lookup = { claim: Attempt; run: Attempt; cancel: (() => void) | null };
+let lookup: Lookup | null = null;
+
+function showResolving() {
+  torrent.resolvingOpen = lookup !== null;
+  torrent.resolving = newestRuns || lookup !== null;
+}
 
 /** Whether a newer open has begun since the one being resolved for. */
-export const resolveOvertaken = (): boolean => claimed?.stale ?? false;
+export const resolveOvertaken = (): boolean => lookup?.claim.stale ?? false;
 
 /// Every torrent this page added to be opened, in order, for the run: hashes only, never stored.
 const opens: string[] = [];
@@ -131,10 +138,22 @@ export function sessionPrefs() {
  */
 export function forgetResolve() {
   resolves.begin();
-  torrent.resolving = false;
-  torrent.resolvingOpen = false;
-  callOff?.();
-  callOff = null;
+  newestRuns = false;
+  endLookup();
+}
+
+/** Stop the viewer's own lookup, and nothing else: a torrent being replaced meanwhile goes on. */
+export function callOffLookup() {
+  if (!lookup) return;
+  if (lookup.run.stale) endLookup();
+  else forgetResolve();
+}
+
+function endLookup() {
+  const cancel = lookup?.cancel;
+  lookup = null;
+  showResolving();
+  cancel?.();
 }
 
 /**
