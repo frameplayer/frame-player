@@ -125,7 +125,7 @@ Windows: `src-skathi/scripts/build-windows.sh` from Git Bash; the rest is in the
 package (Windows)"). The notices cover both generations from the root: `bun run notices:check`.
 `checks.yml`'s `page-v2` job runs the page's gates (Skathi's JS packages come from npm with `bun install`). The host's
 Rust is `rust-v2.yml`: on a push to `main` or a pull request into it that touches the crate, `cargo clippy
---locked --all-targets -- -D warnings` and `cargo test --locked` on `windows-2025` and `macos-26`, with the
+--locked --all-targets -- -D warnings` and `cargo test --locked` on `windows-2025` and `macos-15` with Xcode 26 (after the merge on `macos-26`, the release's, as well), with the
 library sets fetched as the release fetches them and no secret read. `release-v2.yml` builds without clippy or
 tests; `windows-libs-v2.yml` builds the Windows library set (`scripts/build-windows-libs.ps1`) on a
 `v2-win-ffmpeg*` / `v2-win-libs-*` branch that changes it, runs the same clippy and tests on Windows
