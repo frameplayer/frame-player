@@ -790,7 +790,11 @@ function failTorrent(text: string, page?: string | null) {
   opening.box.torrentPage = page && /^https?:\/\//i.test(page) ? page : null;
 }
 
-export async function openTorrent(source: string, origin?: CatalogOrigin) {
+/**
+ * Open a torrent. Answers whether this open is still the newest: once overtaken or left, the plate
+ * is a newer open's, or nobody's.
+ */
+export async function openTorrent(source: string, origin?: CatalogOrigin): Promise<boolean> {
   opening.box.torrentError = null;
   opening.pick = null;
   opening.lastLink = source;
@@ -799,7 +803,7 @@ export async function openTorrent(source: string, origin?: CatalogOrigin) {
   try {
     const info = await addTorrent(source, { claim: run });
     if (boxOpen === run) boxOpen = null;
-    if (overtaken(run, info)) return;
+    if (overtaken(run, info)) return false;
     // **What is remembered is a magnet, whatever was handed over.** A dropped
     // `.torrent` file is a path that can be moved or deleted and a `.torrent`
     // URL is a page that can go down, while the info hash names the torrent for
@@ -826,11 +830,12 @@ export async function openTorrent(source: string, origin?: CatalogOrigin) {
       // Raised for the same reason the failure below raises it: a torrent
       // that did not come from the box would otherwise end in silence.
       opening.linkOpen = true;
-      return;
+      opening.busy = false;
+      return true;
     }
     if (videos.length === 1) {
       await playTorrentFile(info, videos[0], run);
-      return;
+      return !run.stale;
     }
     // The box has done its job, exactly as it has when a torrent turns out to
     // hold one film — `playTorrentFile` closes it there. Left open, it sits
@@ -838,9 +843,12 @@ export async function openTorrent(source: string, origin?: CatalogOrigin) {
     // still holding the magnet that produced it.
     opening.linkOpen = false;
     opening.pick = info;
+    // A plate may still be up, raised for this open or for one it overtook: nothing is loading.
+    opening.busy = false;
+    return true;
   } catch (e) {
     // Nobody is waiting for the reason any more.
-    if (run.stale) return;
+    if (run.stale) return false;
     boxOpen = null;
     // The one failure worth naming is the timeout, and naming it is
     // `torrentFailureText`'s job — shared with the room panel, which shows the
@@ -851,6 +859,8 @@ export async function openTorrent(source: string, origin?: CatalogOrigin) {
     // would then fail in complete silence. Raising it is the same answer the
     // start-screen rows give, and it is a no-op when the box is already up.
     opening.linkOpen = true;
+    opening.busy = false;
+    return true;
   }
 }
 

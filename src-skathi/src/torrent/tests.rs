@@ -1411,3 +1411,30 @@ fn canceled_resolve_ends_at_once() {
         let _ = std::fs::remove_dir_all(&base);
     });
 }
+
+/// A tracker that sends its headers and then nothing holds the open for the announce's own limit, no
+/// longer.
+#[test]
+fn a_stalled_announce_body_is_given_up_on() {
+    use tokio::io::AsyncWriteExt;
+    crate::net_runtime::block_on(async {
+        let tracker = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        let magnet = format!(
+            "magnet:?xt=urn:btih:{hash}&tr=http%3A%2F%2F127.0.0.1%3A{}%2Fannounce",
+            tracker.local_addr().unwrap().port()
+        );
+        let stall = async {
+            let (mut asked, _) = tracker.accept().await.unwrap();
+            asked.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nd").await.unwrap();
+            // Held open for longer than the test waits.
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        };
+        let peers = tokio::select! {
+            peers = super::announce::announce_peers(&magnet, hash, 1, "", None) => peers,
+            () = stall => unreachable!(),
+            () = tokio::time::sleep(Duration::from_secs(15)) => panic!("the announce waited for the body"),
+        };
+        assert!(peers.is_empty());
+    });
+}

@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   backBufferFor,
+  isBareMagnet,
   isLocalFile,
   isMagnet,
   isTorrentLink,
@@ -194,6 +195,18 @@ describe('torrent links', () => {
 // The one gate in front of a key that moves the file on screen to the trash,
 // so both directions matter: a path refused is a key that says no, a URL let
 // through is a Rust call that at best fails and at worst finds something.
+describe('isBareMagnet', () => {
+  it('looks for a tracker by its parameter, not anywhere in the link', () => {
+    const bare = `magnet:?xt=urn:btih:${HASH}`;
+    expect(isBareMagnet(bare)).toBe(true);
+    expect(isBareMagnet(`${bare}&dn=What?tr=2024`)).toBe(true);
+    expect(isBareMagnet(`${bare}&tr=`)).toBe(true);
+    expect(isBareMagnet(`${bare}&tr.1=udp%3A%2F%2Ftracker.test`)).toBe(false);
+    expect(isBareMagnet(`magnet:?tr=udp%3A%2F%2Ftracker.test&xt=urn:btih:${HASH}`)).toBe(false);
+    expect(isBareMagnet('https://x.test/a.torrent')).toBe(false);
+  });
+});
+
 describe('isLocalFile', () => {
   it('takes absolute paths on both platforms', () => {
     expect(isLocalFile('/Users/me/Movies/a.mkv')).toBe(true);

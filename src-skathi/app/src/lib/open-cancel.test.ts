@@ -206,6 +206,37 @@ describe('a lookup that failed over a film', () => {
   });
 });
 
+describe('a catalog lookup overtaken by another open', () => {
+  it("leaves the newer open's plate up when it fails", async () => {
+    player.filename = 'a.mkv';
+    player.filePath = '/films/a.mkv';
+    let fail!: (reason: string) => void;
+    vi.mocked(torrentAdd).mockImplementationOnce(() => new Promise((_, no) => (fail = no)));
+    const first = playRelease(release, () => {});
+    await looking();
+    // The newer open, with a plate of its own.
+    void openTorrent(MAGNET);
+    opening.busy = true;
+    await vi.waitFor(() => expect(torrentAdd).toHaveBeenCalledTimes(2));
+    fail('resolve_timeout');
+    await first;
+    expect(opening.busy).toBe(true);
+    expect(opening.box.torrentError).toBeNull();
+    cancelOpening();
+  });
+
+  it('has its plate taken down by the newer one, failing without a plate of its own', async () => {
+    void playRelease(release, () => {});
+    await looking();
+    expect(opening.busy).toBe(true);
+    vi.mocked(torrentAdd).mockRejectedValueOnce('resolve_timeout');
+    await openTorrent(MAGNET);
+    expect(opening.linkOpen).toBe(true);
+    expect(opening.busy).toBe(false);
+    catalog.starting = null;
+  });
+});
+
 describe('a magnet that names no trackers', () => {
   const tracked = `${MAGNET}&dn=a&tr=udp%3A%2F%2Ftracker.example%3A1337`;
 

@@ -1210,7 +1210,7 @@ export async function playRelease(release: Release, close: () => void) {
     // What makes this torrent updatable later without anybody pasting a link.
     // Only the catalog can supply it, which is why it travels with the open
     // rather than being looked up afterwards.
-    await openTorrent(source, {
+    const newest = await openTorrent(source, {
       url: release.url,
       title: picked?.title ?? query,
       original: picked?.original_title ?? query,
@@ -1227,15 +1227,16 @@ export async function playRelease(release: Release, close: () => void) {
       // The title's identity on TMDB: the start screen's cover takes it without a search.
       tmdb: picked ? { kind: picked.kind, id: picked.id } : null,
     });
-  } finally {
-    catalog.starting = null;
     // `noteOpened` clears this when a file actually loads, and
     // `reportLoadFailure` clears it on the way to the error dialog. Neither
     // fires when the resolve itself throws — `openTorrent` catches that and
     // raises the link dialog — so without this the overlay would stand over a
     // start screen for the rest of the session. Over a film playing meanwhile
-    // too, unless the torrent's own file is on its way (`attempting`).
-    if (!player.hasFile || !opening.attempting) opening.busy = false;
+    // too, unless the torrent's own file is on its way (`attempting`). And never
+    // once a newer open has begun: the plate is that one's.
+    if (newest && (!player.hasFile || !opening.attempting)) opening.busy = false;
+  } finally {
+    catalog.starting = null;
   }
 }
 
@@ -1357,10 +1358,13 @@ export async function toggleReleaseTracks(release: Release) {
   // and the row's state was cleared with it.
   const title = titleKey(catalog.picked);
   let shown: ReleaseTracks;
+  // The link really asked: a release's download link can lead to another magnet than its own.
+  let source = '';
   try {
-    shown = { phase: 'ready', result: await probeTorrentTracks(await releaseSource(release)) };
+    source = await releaseSource(release);
+    shown = { phase: 'ready', result: await probeTorrentTracks(source) };
   } catch (e) {
-    shown = { phase: 'failed', error: tracksFailure(e, release) };
+    shown = { phase: 'failed', error: tracksFailure(e, source) };
   }
   // Only this attempt's own row state: one started after it (the title left and opened again)
   // is a different object, and an earlier failure must not overwrite it.
@@ -1373,9 +1377,9 @@ const folded = new Map<string, ProbeResult>();
 const titleKey = (picked: CatalogDetails | null) => (picked ? `${picked.kind}:${picked.id}` : null);
 
 /// Why a release's tracks could not be read, as the row says it.
-function tracksFailure(e: unknown, release: Release): string {
+function tracksFailure(e: unknown, source: string): string {
   if (!(e instanceof ProbeError)) return t('catalog.torrent_failed');
-  if (e.stage === 'add') return torrentFailureText(e.reason, release.magnet);
+  if (e.stage === 'add') return torrentFailureText(e.reason, source);
   if (e.reason === 'no_video') return t('torrent.no_video');
   if (e.reason === 'timeout') return t('catalog.tracks_timeout');
   return t('catalog.tracks_unreadable');

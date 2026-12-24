@@ -39,6 +39,7 @@ export async function addTorrent(
   if (opts.claim?.stale) throw new Error('superseded');
   const run = resolves.begin();
   newestRuns = true;
+  adding += 1;
   torrent.resolvingSince = Date.now();
   // Only an open with a claim can be called off: a room's film and a record-only add are waited for
   // by somebody the page's leaving says nothing about. Such an add leaves the open's own lookup its
@@ -68,6 +69,7 @@ export async function addTorrent(
     if (!run.stale) torrent.info = info;
     return info;
   } finally {
+    adding -= 1;
     // Only the newest resolve may say that resolving is over: one that was
     // let go of (`forgetResolve`) or overtaken would otherwise take the flag
     // down under the one still running.
@@ -78,6 +80,16 @@ export async function addTorrent(
 }
 
 const resolves = latest();
+
+/// Adds not answered yet, called off or not.
+let adding = 0;
+
+/**
+ * Whether some add may still put a torrent in the session. Longer than `torrent.resolving`: a lookup
+ * the viewer called off is gone from the screen at once, while one that already had its metadata
+ * goes on at the host until it answers.
+ */
+export const addsUnanswered = (): boolean => adding > 0;
 
 /// Whether the newest resolve is still under way.
 let newestRuns = false;

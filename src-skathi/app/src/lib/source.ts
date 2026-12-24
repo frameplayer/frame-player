@@ -86,7 +86,10 @@ export function isMagnet(src: string): boolean {
  * DHT for such releases, 10 to 44 for those with trackers.
  */
 export function isBareMagnet(src: string): boolean {
-  return isMagnet(src) && !/[?&]tr(?:\.\d+)?=/i.test(src);
+  if (!isMagnet(src)) return false;
+  // By parameter name: a title in `dn` may hold "?tr=" of its own.
+  const query = src.slice(src.indexOf('?') + 1);
+  return !query.split('&').some((part) => /^tr(?:\.\d+)?=./i.test(part));
 }
 
 /**
