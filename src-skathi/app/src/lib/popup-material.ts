@@ -5,10 +5,10 @@
 /// plate colour (`--plate`) covers it. The system's blur cannot be made weaker, so the plate is what decides how
 /// much of the film shows through, and the worst case is a white picture under the menu: measured on screen
 /// (macOS, 2026-12-24, region captures over a white frame) the plate reads #2b2b30 at 0.9, #434348 at 0.8,
-/// #4f4f53 at 0.75, #5a5a5e at 0.7. Glass is 0.75 with the quieter text levels a step lighter on a level
-/// (app.css, `.popmenu` under the glass theme): 5.6:1 and 4.9:1 there, where 0.9 with the plates' own levels
-/// had been chosen for 6:1 and read as nearly opaque. Under 0.75 the third level falls below 4.5:1 however light
-/// it is made without becoming the second. The corner and the shadow are the system's and are not set here.
+/// #4f4f53 at 0.75, #5a5a5e at 0.7. Glass is 0.8 (the owner's choice over 0.75, darker) with the quieter text
+/// levels a step lighter on a level (app.css, `.popmenu` under the glass theme): 6.8:1 and 5.9:1 there, where
+/// 0.9 with the plates' own levels had been chosen for 6:1 and read as nearly opaque. Under 0.75 the third level
+/// falls below 4.5:1 however light it is made without becoming the second (4.9:1 at 0.75, 4.1:1 at 0.7). The corner and the shadow are the system's and are not set here.
 import type { PopupBackdrop } from '$host/popup-menu';
 import type { Theme } from '$lib/appearance';
 
@@ -18,7 +18,7 @@ export interface PopupMaterial {
 }
 
 export const POPUP_MATERIAL: Record<Theme, PopupMaterial> = {
-  glass: { backdrop: 'acrylic', plate: 0.75 },
+  glass: { backdrop: 'acrylic', plate: 0.8 },
   matte: { backdrop: 'transparent', plate: 1 },
   minimal: { backdrop: 'transparent', plate: 1 },
 };
