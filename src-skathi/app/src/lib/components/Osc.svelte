@@ -156,7 +156,9 @@
        gradient under the controls without dropping it behind the whole bar. */
     isolation: isolate;
     /* `--chrome-fade`: see `.topbar`, and `chrome.unsteady` for why. */
-    transition: opacity var(--chrome-fade, 0.25s) ease, transform var(--chrome-fade, 0.25s) ease;
+    /* The slide is a spring: the bar shown and hidden by a pointer that comes and goes turns round
+       where it is instead of starting again from a standstill. */
+    transition: opacity var(--chrome-fade, 0.25s) ease, transform var(--chrome-fade, 0.25s) spring();
   }
 
   /* On the bar's own border box, under everything in it. */

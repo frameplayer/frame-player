@@ -303,7 +303,8 @@
     /* Never quite at scale 1, for the one-pixel jump at the end of the zoom
        back. */
     transform: scale(1.001);
-    transition: transform 280ms cubic-bezier(0.2, 0.7, 0.3, 1);
+    /* As the start screen's cards (Still.svelte): a spring turns round where the pointer leaves. */
+    transition: transform 280ms spring();
   }
 
   .endcard:hover .endstill img,

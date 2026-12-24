@@ -11,8 +11,9 @@ describe('the material of a menu in its own window', () => {
   it('never fills a plate over a material less than the text needs', () => {
     for (const theme of THEMES) {
       const m = popupMaterial(theme);
-      // Under 0.8 the third level of text is below 4.5:1 over a white desktop (measured).
-      if (m.backdrop === 'acrylic') expect(m.plate).toBeGreaterThanOrEqual(0.8);
+      // Under 0.75 the third level of text, lightened on `.popmenu` (app.css), is below
+      // 4.5:1 over a white desktop (measured on screen: 4.91 at 0.75, 4.13 at 0.7).
+      if (m.backdrop === 'acrylic') expect(m.plate).toBeGreaterThanOrEqual(0.75);
       // Nothing behind the page: a plate that is not solid would show the desktop sharp.
       else expect(m.plate).toBe(1);
     }

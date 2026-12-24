@@ -18,13 +18,13 @@
   import Sep from '$lib/components/Sep.svelte';
   import { bars } from '$lib/bars.svelte';
   import { chrome } from '$lib/chrome.svelte';
-  import { blockContextMenu, observedSize } from '$lib/dom';
+  import { blockContextMenu } from '$lib/dom';
   import { endOfFile } from '$lib/endscreen.svelte';
   import { corner } from '$lib/corner.svelte';
   import { skipNotice } from '$lib/skip-notice.svelte';
   import { formatTime } from '$lib/format';
   import { joinList, locale, t } from '$lib/i18n.svelte';
-  import { loop, reducedMotion, roomSpin } from '$lib/loop';
+  import { loop, roomSpin } from '$lib/loop';
   import { onboarding } from '$lib/onboarding.svelte';
   import { openFileDialog } from '$lib/open.svelte';
   import { showOsd } from '$lib/osd.svelte';
@@ -121,41 +121,6 @@
       // The clipboard may refuse; the code is on screen in full either way.
       showOsd(text);
     }
-  }
-
-  /// What the panel holds changes its height by a glide, never a jump: a note coming, a film arriving,
-  /// the entry becoming the room. Read from the observer's own report, and not while the window is
-  /// resized by hand or has just changed size, where the panel follows the window (KNOWN-ISSUES 75).
-  /// The animation's own frames are its own and not a change; what changed under it is glided to
-  /// once it ends.
-  function glide(node: HTMLElement) {
-    if (typeof node.animate !== 'function' || typeof ResizeObserver === 'undefined') return;
-    let last = -1;
-    let shape = '';
-    let running: Animation | null = null;
-    const observer = new ResizeObserver((entries) => {
-      if (running) return;
-      const height = Math.round(observedSize(entries[entries.length - 1]).height);
-      const size = `${bars.windowW}x${bars.windowPx}`;
-      const from = last;
-      const moved = size !== shape;
-      last = height;
-      shape = size;
-      if (from < 0 || from === height || moved || chrome.resizing || reducedMotion()) return;
-      const run = node.animate([{ height: `${from}px` }, { height: `${height}px` }], {
-        duration: 200,
-        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-      });
-      running = run;
-      run.onfinish = run.oncancel = () => {
-        if (running === run) running = null;
-      };
-    });
-    observer.observe(node);
-    return () => {
-      observer.disconnect();
-      running?.cancel();
-    };
   }
 
   /// The room's rules, over the foot (`rules()`).
@@ -445,7 +410,6 @@
   role="dialog"
   aria-label={t('sync.title')}
   tabindex="-1"
-  {@attach glide}
   ondblclick={(e) => e.stopPropagation()}
   oncontextmenu={blockContextMenu}
   onmouseenter={() => (chrome.chipHover = true)}
@@ -903,6 +867,12 @@
 
 <style>
   .roompanel {
+    /* What the panel holds changes its height by a glide, never a jump: a note coming, a film arriving,
+       the entry becoming the room. The engine's own (Skathi 0.15): the layout is final at once and the box
+       is drawn on its way, and while the window is resized, and for 150 ms after, it follows the window
+       directly (KNOWN-ISSUES 75); none under reduced motion. It replaced a ResizeObserver that animated the
+       height from script. */
+    layout-transition: 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
     position: absolute;
     /* Over the control bar's scrim and everything that stands on the picture,
        under the context menu and the dialogs. */

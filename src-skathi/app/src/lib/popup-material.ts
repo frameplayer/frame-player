@@ -2,9 +2,13 @@
 ///
 /// `backdrop` is what the window has behind the page: `acrylic` the system's blur material (macOS: a
 /// behind-window blur; Windows: acrylic), `transparent` nothing. `plate` is how much of the theme's own
-/// plate colour (`--plate`) covers it: 0.9 over a material keeps the third level of text at 6:1 over a
-/// white desktop, which is what the menu inside the window has; under 0.8 it falls below 4.5:1
-/// (measured, NOTES of 2026-12-01). The corner and the shadow are the system's and are not set here.
+/// plate colour (`--plate`) covers it. The system's blur cannot be made weaker, so the plate is what decides how
+/// much of the film shows through, and the worst case is a white picture under the menu: measured on screen
+/// (macOS, 2026-12-24, region captures over a white frame) the plate reads #2b2b30 at 0.9, #434348 at 0.8,
+/// #4f4f53 at 0.75, #5a5a5e at 0.7. Glass is 0.75 with the quieter text levels a step lighter on a level
+/// (app.css, `.popmenu` under the glass theme): 5.6:1 and 4.9:1 there, where 0.9 with the plates' own levels
+/// had been chosen for 6:1 and read as nearly opaque. Under 0.75 the third level falls below 4.5:1 however light
+/// it is made without becoming the second. The corner and the shadow are the system's and are not set here.
 import type { PopupBackdrop } from '$host/popup-menu';
 import type { Theme } from '$lib/appearance';
 
@@ -14,13 +18,20 @@ export interface PopupMaterial {
 }
 
 export const POPUP_MATERIAL: Record<Theme, PopupMaterial> = {
-  glass: { backdrop: 'acrylic', plate: 0.9 },
+  glass: { backdrop: 'acrylic', plate: 0.75 },
   matte: { backdrop: 'transparent', plate: 1 },
   minimal: { backdrop: 'transparent', plate: 1 },
 };
 
+/// A run's material for the menus opened after it (the driver's `material:` step, dev/menu-drive.ts), to compare
+/// candidates on screen; null is the theme's. Nothing of the page sets it.
+let tried: PopupMaterial | null = null;
+export function tryPopupMaterial(material: PopupMaterial | null): void {
+  tried = material;
+}
+
 export function popupMaterial(theme: Theme): PopupMaterial {
-  return POPUP_MATERIAL[theme] ?? POPUP_MATERIAL.glass;
+  return tried ?? POPUP_MATERIAL[theme] ?? POPUP_MATERIAL.glass;
 }
 
 /** The red, green and blue of a CSS colour written as `#rgb`, `#rrggbb[aa]`, `rgb(…)` or `rgba(…)`. */

@@ -157,7 +157,9 @@
     height: 100%;
     object-fit: cover;
     transform: scale(1.001);
-    transition: transform 280ms cubic-bezier(0.2, 0.7, 0.3, 1);
+    /* A spring keeps its speed when the pointer leaves half-way, so a card brushed past turns round
+       instead of starting back from a standstill (Skathi 0.15; it arrives without passing the target). */
+    transition: transform 280ms spring();
   }
 
   .still-wash {
