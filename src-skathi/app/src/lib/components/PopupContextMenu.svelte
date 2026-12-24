@@ -374,7 +374,7 @@
      its own, and a rectangle measured in it means nothing in the player's. -->
 {#snippet tip(level: HTMLElement | undefined)}
   {#if tips.tooltip && level && tips.host === level}
-    <Tooltip tooltip={tips.tooltip} bind:el={tips.el} maxWidth={tips.maxWidth} />
+    <Tooltip tooltip={tips.tooltip} maxWidth={tips.maxWidth} />
   {/if}
 {/snippet}
 

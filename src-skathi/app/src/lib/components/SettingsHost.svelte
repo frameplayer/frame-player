@@ -317,7 +317,7 @@
       {@render children()}
       {@render layers()}
       {#if tips.tooltip && tips.host && tips.host === root}
-        <Tooltip tooltip={tips.tooltip} bind:el={tips.el} maxWidth={tips.maxWidth} />
+        <Tooltip tooltip={tips.tooltip} maxWidth={tips.maxWidth} />
       {/if}
     </HostWindow>
   {/if}

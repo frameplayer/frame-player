@@ -558,11 +558,6 @@
     <AnnounceToast shown={announce.toast} />
   {/if}
 
-  <!-- A tip of a window of the page's own is drawn in that window (`tips.host`). -->
-  {#if tips.tooltip && !tips.host}
-    <Tooltip tooltip={tips.tooltip} bind:el={tips.el} />
-  {/if}
-
   <div class="veil" class:on={chrome.fsTransition}></div>
 
   <RtxBadge on={upscale.rtxOn} mini={mini.on} />
@@ -613,6 +608,13 @@
   {/if}
   {#if overlays.look}
     <LookLive />
+  {/if}
+
+  <!-- Last, after every anchor it can have: a CSS anchor inside a fixed or absolute box (the bars, a
+       menu) is found only by a box that follows it. A tip of a window of the page's own is drawn in
+       that window (`tips.host`). -->
+  {#if tips.tooltip && !tips.host}
+    <Tooltip tooltip={tips.tooltip} />
   {/if}
 </main>
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { THEMES } from './appearance';
-import { POPUP_MATERIAL, arrowValue, colorRgb, plateFill, popupMaterial } from './popup-material';
+import { POPUP_MATERIAL, WINDOWS_GLASS_PLATE, arrowValue, colorRgb, plateFill, popupMaterial } from './popup-material';
 
 describe('the material of a menu in its own window', () => {
   it('is given for every theme', () => {
@@ -10,16 +10,24 @@ describe('the material of a menu in its own window', () => {
 
   it('never fills a plate over a material less than the text needs', () => {
     for (const theme of THEMES) {
-      const m = popupMaterial(theme);
-      // Under 0.8 the third level of text is below 4.5:1 over a white desktop (measured).
-      if (m.backdrop === 'acrylic') expect(m.plate).toBeGreaterThanOrEqual(0.8);
+      const m = popupMaterial(theme, false);
+      // Under 0.75 the third level of text, lightened on `.popmenu` (app.css), is below
+      // 4.5:1 over a white desktop (measured on screen: 4.91 at 0.75, 4.13 at 0.7).
+      if (m.backdrop === 'acrylic') expect(m.plate).toBeGreaterThanOrEqual(0.75);
       // Nothing behind the page: a plate that is not solid would show the desktop sharp.
       else expect(m.plate).toBe(1);
     }
   });
 
   it('falls back to the glass theme for a theme it does not know', () => {
-    expect(popupMaterial('other' as never)).toBe(POPUP_MATERIAL.glass);
+    expect(popupMaterial('other' as never, false)).toBe(POPUP_MATERIAL.glass);
+  });
+
+  it('gives Windows its own glass plate, lighter for its darker acrylic, and nothing else of its own', () => {
+    expect(popupMaterial('glass', true)).toEqual({ backdrop: 'acrylic', plate: WINDOWS_GLASS_PLATE });
+    expect(WINDOWS_GLASS_PLATE).toBeLessThan(POPUP_MATERIAL.glass.plate);
+    expect(popupMaterial('matte', true)).toBe(POPUP_MATERIAL.matte);
+    expect(popupMaterial('minimal', true)).toBe(POPUP_MATERIAL.minimal);
   });
 });
 

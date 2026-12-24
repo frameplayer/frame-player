@@ -13,6 +13,8 @@ function row(tip: string) {
     isConnected: true,
     getAttribute: (name: string) => (name === 'data-tip' ? tip : null),
     hasAttribute: () => false,
+    setAttribute: () => {},
+    removeAttribute: () => {},
     getBoundingClientRect: () => ({ left: 100, top: 300, right: 300, bottom: 340, width: 200, height: 40 }),
     closest: (selector: string): unknown => (selector === '[data-tip]' ? el : null),
   };
@@ -37,7 +39,6 @@ beforeEach(() => {
     removeEventListener: (name: string) => listeners.delete(name),
   });
   vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} });
-  tips.el = { offsetWidth: 120, offsetHeight: 28, isConnected: true } as unknown as HTMLDivElement;
   stop = initTooltips();
 });
 afterEach(() => {
@@ -51,7 +52,7 @@ it('stays as it is while the pointer moves about inside its anchor', async () =>
   move(nowhere, a.name);
   await vi.advanceTimersByTimeAsync(500);
   const up = tips.tooltip;
-  expect(up?.pos).toBeTruthy();
+  expect(up?.text).toBe('one');
   move(a.name, a.about);
   expect(tips.tooltip).toBe(up);
   // Nor is it shown afresh when another delay would be over.

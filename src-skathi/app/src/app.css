@@ -231,6 +231,21 @@ html[data-black-ground] .hp {
   --fg3: #b4b4bf;
 }
 
+/* A level of the context menu in a window of its own, on the glass: its plate is 0.8 over the system's blur
+   (popup-material.ts), so the quieter levels are a step lighter again to keep 4.5:1 over a white picture. */
+html[data-theme='glass'] .popmenu {
+  --fg2: #d6d6de;
+  --fg3: #c8c8d1;
+}
+/* …and the accent's text too: it is made for 4.6:1 on a control's fill (#34343c, lib/accent.ts), and a row
+   under the pointer or the keyboard on this plate is #545458 over a white picture, where it fell to 3.5-3.9:1.
+   Mixed with 40 % white every accent of the set keeps 4.79:1 there, and still reads as the accent. */
+html[data-theme='glass'] .popmenu .menu-item.active,
+html[data-theme='glass'] .popmenu .menu-item.sel,
+html[data-theme='glass'] .popmenu .adj-row output.changed {
+  color: color-mix(in srgb, var(--accent-text) 60%, #fff);
+}
+
 html[data-theme='matte'] .settings,
 html[data-theme='minimal'] .settings,
 html[data-theme='matte'] .roompanel,
@@ -241,6 +256,13 @@ html[data-theme='matte'] .looklive,
 html[data-theme='minimal'] .looklive {
   --fg2: #bcbcc7;
   --fg3: #a3a3ae;
+}
+
+/* The element whose tip is up (tooltip.svelte.ts puts the attribute on one element at a time): Tooltip.svelte
+   stands against it by CSS anchor positioning. Here and not in Tooltip.svelte, whose rules are scoped to its own
+   markup. */
+[data-tip-anchor] {
+  anchor-name: --tip;
 }
 
 /* What stands over the page declares its own cursor. Skathi asks every painted box under the pointer
@@ -1690,8 +1712,9 @@ input[type='range'].bipolar::-webkit-slider-runnable-track {
   min-width: 0;
   /* Rows step aside while one is dragged over them. Not transitioned on the
      dragged row itself — that one has to keep up with the finger. Harmless
-     where nothing drags. */
-  transition: transform 0.12s ease;
+     where nothing drags. A spring, because a drag sends a row back and forth before it settles, and
+     each change of mind keeps the speed the row had. */
+  transition: transform 0.16s spring();
   touch-action: none;
 }
 

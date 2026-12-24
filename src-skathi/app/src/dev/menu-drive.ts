@@ -3,8 +3,8 @@
 //   FPUI_GLASS_MENU=popup | window     the switch, for a run (a viewer's is the setting; lib/popup-menu.svelte.ts)
 //   FPUI_GLASS_MENU_SEQ=<step>@<ms>,…
 // Steps: ctx:<x>:<y>[:<submenu>] | ctx:off (the menu at that point of the player's window, as a right click leaves it),
-// theme:<glass|matte|minimal>, lang:<ru|en|zh>, move:<x>:<y> (the player's window), mini, minimize, restore,
-// mmove:<selector> (a pointer move as an event on the element), wheel:<selector> (a wheel notch up on it), click:<selector>, clickn:<n>:<selector>, focus:<selector>, set:<selector>=<value> (a slider's value and its input
+// theme:<glass|matte|minimal>, material:<acrylic|mica|transparent|none>:<plate 0..1> | material:off, lang:<ru|en|zh>, move:<x>:<y> (the player's window), mini, minimize, restore,
+// mmove:<selector> (a pointer move as an event on the element), wheel:<selector> (a wheel notch up on it), click:<selector>, clickn:<n>:<selector>, pover:<selector>, povern:<n>:<selector>, focus:<selector>, set:<selector>=<value> (a slider's value and its input
 // event), pdown:<selector> / pup:<selector> (a pointer press and release as events on the element), key:<code>[:shift]
 // (a keydown on the body; a code the page has no action for is a mark for the capturing script), blur (the window's
 // blur event), verbose:<on|off> (the verbose log's switch), npress:<window>:row:<n> | npress:<window>:at:<x>:<y> (a press
@@ -195,6 +195,11 @@ export function installMenuDrive(): void {
         const el = (sel: string) => document.querySelector(sel) as HTMLElement | null;
         log(`step ${act}`);
         if (head === 'ctx') o.overlays.ctxAt = arg === 'off' ? null : ({ x: Number(rest[0]), y: Number(rest[1]), sub: rest[2] || undefined } as never);
+        // material:<backdrop>:<plate> | material:off: the next menus' material (lib/popup-material.ts tryPopupMaterial).
+        else if (head === 'material')
+          void import('$lib/popup-material').then((m) =>
+            m.tryPopupMaterial(arg === 'off' ? null : { backdrop: rest[0] as never, plate: Number(rest[1]) }),
+          );
         else if (head === 'theme') void import('$lib/appearance.svelte').then((m) => m.setAppearance('theme', arg as never));
         else if (head === 'lang') void import('$lib/i18n.svelte').then((m) => m.setLocale(arg as never));
         else if (head === 'move') appWindow.setBounds({ ...appWindow.getBounds(), x: Number(rest[0]), y: Number(rest[1]) });
@@ -204,6 +209,13 @@ export function installMenuDrive(): void {
         else if (head === 'mmove') el(arg)?.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 10 }));
         else if (head === 'wheel') el(arg)?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, deltaMode: 0 }));
         else if (head === 'click') el(arg)?.click();
+        // pover:<selector> / povern:<n>:<selector>: a pointerover on the element (the tooltips listen for it; the
+        // engine's own comes from a real pointer).
+        else if (head === 'pover' || head === 'povern') {
+          const target = head === 'pover' ? el(arg) : (document.querySelectorAll(rest.slice(1).join(':'))[Number(rest[0])] as HTMLElement | undefined);
+          target?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+          log(`pover ${target ? 'sent' : 'no element'}`);
+        }
         else if (head === 'clickn') (document.querySelectorAll(rest.slice(1).join(':'))[Number(rest[0])] as HTMLElement | undefined)?.click();
         else if (head === 'focus') el(arg)?.focus();
         else if (head === 'set') {
