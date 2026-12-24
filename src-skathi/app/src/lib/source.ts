@@ -87,9 +87,10 @@ export function isMagnet(src: string): boolean {
  */
 export function isBareMagnet(src: string): boolean {
   if (!isMagnet(src)) return false;
-  // By parameter name: a title in `dn` may hold "?tr=" of its own.
-  const query = src.slice(src.indexOf('?') + 1);
-  return !query.split('&').some((part) => /^tr(?:\.\d+)?=./i.test(part));
+  // By parameter, as the host reads it (librqbit's `Magnet::parse`: names decoded, `tr` exactly,
+  // nothing past a '#'): a title in `dn` may hold "?tr=" of its own.
+  const query = src.slice(src.indexOf('?') + 1).split('#')[0];
+  return !new URLSearchParams(query).getAll('tr').some(Boolean);
 }
 
 /**

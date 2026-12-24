@@ -201,7 +201,11 @@ describe('isBareMagnet', () => {
     expect(isBareMagnet(bare)).toBe(true);
     expect(isBareMagnet(`${bare}&dn=What?tr=2024`)).toBe(true);
     expect(isBareMagnet(`${bare}&tr=`)).toBe(true);
-    expect(isBareMagnet(`${bare}&tr.1=udp%3A%2F%2Ftracker.test`)).toBe(false);
+    // What the host does not take for a tracker is none.
+    expect(isBareMagnet(`${bare}&tr.1=udp%3A%2F%2Ftracker.test`)).toBe(true);
+    expect(isBareMagnet(`${bare}#&tr=udp%3A%2F%2Ftracker.test`)).toBe(true);
+    expect(isBareMagnet(`${bare}&%74r=udp%3A%2F%2Ftracker.test`)).toBe(false);
+    expect(isBareMagnet(`${bare}&tr=udp%3A%2F%2Ftracker.test`)).toBe(false);
     expect(isBareMagnet(`magnet:?tr=udp%3A%2F%2Ftracker.test&xt=urn:btih:${HASH}`)).toBe(false);
     expect(isBareMagnet('https://x.test/a.torrent')).toBe(false);
   });
