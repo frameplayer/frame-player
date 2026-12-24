@@ -34,7 +34,7 @@ import { openUpdateDialog, opening, openTorrent } from './open.svelte';
 import { type CatalogOrigin, type ProbeResult, ProbeError, probeTorrentTracks, torrentFailureText, type RememberedTorrent } from './torrent.svelte';
 import { type CatalogArt, pickCatalogArt } from './torrent/catalog-art';
 import { player } from './player.svelte';
-import { magnetFor } from './source';
+import { magnetFor, isBareMagnet } from './source';
 import { preferred, viaMirror } from './mirror';
 import { matchNamed, type NamedTitle } from './catalog-match';
 
@@ -1314,6 +1314,12 @@ export async function checkTorrentUpdate(known: RememberedTorrent) {
   openUpdateDialog(known);
 }
 
+/// The release can only be looked for through the DHT, so the seeders it counts may not be found: said
+/// on its row. A server's own `.torrent` link brings the trackers with it.
+export function hasNoTrackers(r: Release): boolean {
+  return !r.torrent && isBareMagnet(r.magnet);
+}
+
 /// A release's identity in the list, whichever link it came with.
 export function releaseKey(r: Release): string {
   return r.magnet || r.torrent;
@@ -1354,7 +1360,7 @@ export async function toggleReleaseTracks(release: Release) {
   try {
     shown = { phase: 'ready', result: await probeTorrentTracks(await releaseSource(release)) };
   } catch (e) {
-    shown = { phase: 'failed', error: tracksFailure(e) };
+    shown = { phase: 'failed', error: tracksFailure(e, release) };
   }
   // Only this attempt's own row state: one started after it (the title left and opened again)
   // is a different object, and an earlier failure must not overwrite it.
@@ -1367,9 +1373,9 @@ const folded = new Map<string, ProbeResult>();
 const titleKey = (picked: CatalogDetails | null) => (picked ? `${picked.kind}:${picked.id}` : null);
 
 /// Why a release's tracks could not be read, as the row says it.
-function tracksFailure(e: unknown): string {
+function tracksFailure(e: unknown, release: Release): string {
   if (!(e instanceof ProbeError)) return t('catalog.torrent_failed');
-  if (e.stage === 'add') return torrentFailureText(e.reason);
+  if (e.stage === 'add') return torrentFailureText(e.reason, release.magnet);
   if (e.reason === 'no_video') return t('torrent.no_video');
   if (e.reason === 'timeout') return t('catalog.tracks_timeout');
   return t('catalog.tracks_unreadable');

@@ -41,7 +41,7 @@ impl TorrentService {
     /// traffic is a request for it arriving at the server.
     ///
     /// Given up on when `canceled` completes: the answer is then `resolve_canceled`.
-    /// Only the wait for a magnet's metadata is given up on, which is the long one and the one that
+    /// Only the wait for the metadata, a swarm's or a server's, is given up on, which is the long one and the one that
     /// has put nothing anywhere yet: no folder, no entry in the session. Once the metadata is here
     /// the add is seen through, and a cancel that comes that late is not heard.
     pub async fn add_until(
@@ -138,7 +138,10 @@ impl TorrentService {
             Some(bytes) => Some(bytes),
             None => hinted_hash
                 .as_ref()
-                .and_then(|h| std::fs::read(meta_path(dir, h)).ok()),
+                .and_then(|h| std::fs::read(meta_path(dir, h)).ok())
+                // A cut-short copy is as good as none: the swarm is asked below, where the wait
+                // can be called off, and the copy is written again.
+                .filter(|b| librqbit::torrent_from_bytes(b).is_ok()),
         };
         let from_cache = meta_bytes.is_some() && !local_file;
 
@@ -148,43 +151,49 @@ impl TorrentService {
         // one lookup and touches neither the disk nor the session, and the
         // bytes it hands back are what the real add below replays in
         // milliseconds. Which is why resolving twice is not what this does.
+        //
+        // A `.torrent` **URL** is asked the same way: the listing is its file downloaded, so the wait
+        // for a slow server can be called off as the one for a swarm can.
         let mut seed = None;
         if meta_bytes.is_none() {
-            if let Some(hash) = hinted_hash.as_deref() {
-                let port = session.listen_addr().map(|a| a.port()).unwrap_or(0);
-                // See `announce_peers`: a torrent added paused announces
-                // `port=0`, which trackers answer with almost nothing, so the
-                // peers for the metadata fetch are asked for directly.
-                let device = self.inner.lock().await.device.clone();
-                let resolve = async {
-                    let peers =
-                        announce_peers(&source, hash, port, &prefs.proxy, device.as_deref()).await;
-                    let probe = AddTorrentOptions {
-                        list_only: true,
-                        initial_peers: Some(peers.clone()),
-                        ..Default::default()
-                    };
-                    let answer = tokio::time::timeout(
-                        RESOLVE_TIMEOUT,
-                        session.add_torrent(AddTorrent::from_url(source.as_str()), Some(probe)),
-                    )
-                    .await;
-                    (peers, answer)
+            let session_port = session.listen_addr().map(|a| a.port()).unwrap_or(0);
+            // See `announce_peers`: a torrent added paused announces
+            // `port=0`, which trackers answer with almost nothing, so the
+            // peers for the metadata fetch are asked for directly.
+            let device = self.inner.lock().await.device.clone();
+            let resolve = async {
+                let peers = match hinted_hash.as_deref() {
+                    Some(hash) => Some(
+                        announce_peers(&source, hash, session_port, &prefs.proxy, device.as_deref())
+                            .await,
+                    ),
+                    None => None,
                 };
-                // Dropping the lookup is what ends it, exactly as the timeout does.
-                let (peers, answer) = tokio::select! {
-                    found = resolve => found,
-                    () = canceled => return Err("resolve_canceled".into()),
+                let probe = AddTorrentOptions {
+                    list_only: true,
+                    initial_peers: peers.clone(),
+                    ..Default::default()
                 };
-                seed = Some(peers);
-                match answer {
-                    Ok(Ok(AddTorrentResponse::ListOnly(r))) => {
-                        meta_bytes = Some(r.torrent_bytes.to_vec())
-                    }
-                    Ok(Ok(_)) => eprintln!("[torrent] list_only did not answer with a listing"),
-                    Ok(Err(e)) => return Err(format!("{e:#}")),
-                    Err(_) => return Err("resolve_timeout".into()),
+                let answer = tokio::time::timeout(
+                    RESOLVE_TIMEOUT,
+                    session.add_torrent(AddTorrent::from_url(source.as_str()), Some(probe)),
+                )
+                .await;
+                (peers, answer)
+            };
+            // Dropping the lookup is what ends it, exactly as the timeout does.
+            let (peers, answer) = tokio::select! {
+                found = resolve => found,
+                () = canceled => return Err("resolve_canceled".into()),
+            };
+            seed = peers;
+            match answer {
+                Ok(Ok(AddTorrentResponse::ListOnly(r))) => {
+                    meta_bytes = Some(r.torrent_bytes.to_vec())
                 }
+                Ok(Ok(_)) => eprintln!("[torrent] list_only did not answer with a listing"),
+                Ok(Err(e)) => return Err(format!("{e:#}")),
+                Err(_) => return Err("resolve_timeout".into()),
             }
         }
 
@@ -289,10 +298,9 @@ impl TorrentService {
         };
 
         // The bytes above are the whole torrent, so this add reaches no network
-        // at all — measured 4.45 ms against a 1.52 s resolve. The `.torrent`
-        // **URL** is the one source that gets here with nothing in hand: it has
-        // no hash to name a folder or a cache entry with, so it goes to librqbit
-        // as a URL and lands in librqbit's own default directory.
+        // at all — measured 4.45 ms against a 1.52 s resolve. A `.torrent`
+        // **URL** had no hash to name a folder with when the folder was chosen,
+        // so it lands in librqbit's own default directory.
         let mut added = None;
         if let Some(bytes) = meta_bytes {
             match tokio::time::timeout(

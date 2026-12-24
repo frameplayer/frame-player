@@ -50,10 +50,11 @@ vi.mock('$host/torrents', async (orig) => ({
 import { torrentAdd } from '$host/torrents';
 
 import { playerHooks } from './bridge.svelte';
-import { catalog, playRelease, type Release } from './catalog.svelte';
+import { catalog, hasNoTrackers, playRelease, type Release } from './catalog.svelte';
+import { t } from './i18n.svelte';
 import { cancelOpening, closeLinkBox, opening, openTorrent } from './open.svelte';
 import { closeTopmost } from './overlays.svelte';
-import { initPlayer, player } from './player.svelte';
+import { beginOpen, initPlayer, player } from './player.svelte';
 import { addTorrent, torrent } from './torrent.svelte';
 
 initPlayer(playerHooks);
@@ -131,6 +132,26 @@ describe('calling off a torrent being looked for', () => {
     await play;
   });
 
+  it('leaves a newer open its claim, and only stops looking', async () => {
+    const play = playRelease(release, () => {});
+    await looking();
+    const newer = beginOpen();
+    expect(cancelOpening()).toBe(true);
+    await play;
+    expect(canceled).toHaveBeenCalledTimes(1);
+    expect(newer.stale).toBe(false);
+  });
+
+  it('goes with the box even before the lookup has begun', async () => {
+    opening.linkOpen = true;
+    const fromBox = openTorrent(MAGNET);
+    expect(torrent.resolvingOpen).toBe(false);
+    closeLinkBox();
+    await fromBox;
+    expect(torrentAdd).not.toHaveBeenCalled();
+    expect(opening.linkOpen).toBe(false);
+  });
+
   it("is not offered for a resolve that is not an open of the viewer's", async () => {
     // A room's film, a torrent's replacement: no claim.
     void addTorrent(MAGNET).catch(() => {});
@@ -150,5 +171,28 @@ describe('a lookup that failed over a film', () => {
     await playRelease(release, () => {});
     expect(opening.linkOpen).toBe(true);
     expect(opening.busy).toBe(false);
+  });
+});
+
+describe('a magnet that names no trackers', () => {
+  const tracked = `${MAGNET}&dn=a&tr=udp%3A%2F%2Ftracker.example%3A1337`;
+
+  it('is marked in the list, unless the server gives the .torrent itself', () => {
+    const row = (magnet: string, torrent = '') => ({ ...release, magnet, torrent }) as Release;
+    expect(hasNoTrackers(row(MAGNET))).toBe(true);
+    expect(hasNoTrackers(row(tracked))).toBe(false);
+    expect(hasNoTrackers(row(MAGNET, 'https://indexer.example/1.torrent'))).toBe(false);
+    expect(hasNoTrackers(row('', 'https://indexer.example/1.torrent'))).toBe(false);
+  });
+
+  it("is told apart when nobody answers, with the release's page beside it", async () => {
+    vi.mocked(torrentAdd).mockRejectedValue('resolve_timeout');
+    await playRelease(release, () => {});
+    expect(opening.box.torrentError).toBe(t('torrent.timeout_bare'));
+    expect(opening.box.torrentPage).toBe(release.url);
+    // Not a web address: an indexer wrote it, and it is not handed to the system.
+    await playRelease({ ...release, magnet: tracked, url: 'file:///etc/hosts' }, () => {});
+    expect(opening.box.torrentError).toBe(t('torrent.timeout'));
+    expect(opening.box.torrentPage).toBeNull();
   });
 });

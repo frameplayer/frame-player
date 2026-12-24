@@ -1351,9 +1351,10 @@ fn stream_bench() {
     });
 }
 
-/// A cancel ends the wait for a magnet's metadata at once, and leaves nothing behind: no folder, no
+/// A cancel ends the wait for the metadata at once, and leaves nothing behind: no folder, no
 /// entry, and no add still counted, which would keep the session up for good. The wait is made here by a
-/// tracker that takes the request and never answers, so nothing reaches a network.
+/// server that takes the request and never answers, so nothing reaches a network: the magnet's tracker, the same
+/// with a cut-short copy of the metadata in the cache, and the site a `.torrent` link points at.
 #[test]
 fn canceled_resolve_ends_at_once() {
     let _session = one_session_at_a_time();
@@ -1374,29 +1375,37 @@ fn canceled_resolve_ends_at_once() {
             ..Default::default()
         });
 
-        let cancel = Arc::new(tokio::sync::Notify::new());
-        let add = {
-            let (service, dirs, cancel) = (service.clone(), dirs.clone(), cancel.clone());
-            tokio::spawn(async move {
-                service.add_until(&dirs, magnet, &SessionPrefs::default(), cancel.notified()).await
-            })
-        };
-        // Held open: the add is now waiting for this answer.
-        let _asked = tokio::time::timeout(Duration::from_secs(10), tracker.accept())
-            .await
-            .expect("the tracker was never asked")
-            .unwrap();
-        assert!(!add.is_finished());
+        let link = format!("http://127.0.0.1:{}/a.torrent", tracker.local_addr().unwrap().port());
+        for (source, cut_short) in [(magnet.clone(), false), (magnet, true), (link, false)] {
+            if cut_short {
+                let meta = meta_path(&base, hash);
+                std::fs::create_dir_all(meta.parent().unwrap()).unwrap();
+                std::fs::write(meta, b"").unwrap();
+            }
+            let cancel = Arc::new(tokio::sync::Notify::new());
+            let add = {
+                let (service, dirs, cancel) = (service.clone(), dirs.clone(), cancel.clone());
+                tokio::spawn(async move {
+                    service.add_until(&dirs, source, &SessionPrefs::default(), cancel.notified()).await
+                })
+            };
+            // Held open: the add is now waiting for this answer.
+            let _asked = tokio::time::timeout(Duration::from_secs(10), tracker.accept())
+                .await
+                .expect("the server was never asked")
+                .unwrap();
+            assert!(!add.is_finished());
 
-        cancel.notify_one();
-        let answer = tokio::time::timeout(Duration::from_secs(2), add)
-            .await
-            .expect("the cancel was not heard")
-            .unwrap();
-        assert_eq!(answer.err().as_deref(), Some("resolve_canceled"));
-        assert_eq!(service.adding.load(std::sync::atomic::Ordering::SeqCst), 0);
-        assert!(service.inner.lock().await.torrents.is_empty());
-        assert!(find_folder(&dirs.roots, hash).is_none());
+            cancel.notify_one();
+            let answer = tokio::time::timeout(Duration::from_secs(2), add)
+                .await
+                .expect("the cancel was not heard")
+                .unwrap();
+            assert_eq!(answer.err().as_deref(), Some("resolve_canceled"));
+            assert_eq!(service.adding.load(std::sync::atomic::Ordering::SeqCst), 0);
+            assert!(service.inner.lock().await.torrents.is_empty());
+            assert!(find_folder(&dirs.roots, hash).is_none());
+        }
 
         service.shutdown_session().await;
         let _ = std::fs::remove_dir_all(&base);

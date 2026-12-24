@@ -3,6 +3,7 @@
   /// plus the way in for
   /// a .torrent *file*, which is the one thing a box that takes text cannot
   /// accept and the reason torrent support used to be invisible here.
+  import { openUrl } from '$host/app';
   import { managesYtdlp } from '$host/system';
   import Dialog from '$lib/components/Dialog.svelte';
   import ErrorLine from '$lib/components/ErrorLine.svelte';
@@ -23,6 +24,7 @@
       value: string;
       failed: boolean;
       torrentError: string | null;
+      torrentPage: string | null;
       recent: string[];
       titles: Record<string, string>;
       inputEl: HTMLInputElement | undefined;
@@ -92,6 +94,14 @@
     <div class="setting-hint">{t('torrent.resolving_hint')}</div>
   {:else if link.torrentError}
     <ErrorLine text={link.torrentError} />
+    {#if link.torrentPage}
+      {@const page = link.torrentPage}
+      <div class="link-page">
+        <button class="btn-outline btn-sm" data-tip={page} onclick={() => void openUrl(page).catch(() => {})}>
+          <Glyph name="external" />{t('torrent.open_page')}
+        </button>
+      </div>
+    {/if}
   {:else if link.failed}
     <ErrorLine
       text={t(!managesYtdlp ? 'link.failed_here' : ytdlp.present ? 'link.failed_stale' : 'link.failed_missing')}
@@ -311,6 +321,11 @@
     margin-top: 2px;
     color: var(--fg);
     font-size: 13px;
+  }
+
+  .link-page {
+    display: flex;
+    margin-top: 10px;
   }
 
   .link-cancel {

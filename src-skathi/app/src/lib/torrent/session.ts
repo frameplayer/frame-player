@@ -8,6 +8,7 @@ import { torrentAdd, torrentKeep, torrentRelease } from '$host/torrents';
 
 import { t } from '../i18n.svelte';
 import { latest, type Attempt } from '../latest';
+import { isBareMagnet } from '../source';
 import { startPlayer } from '../player/session';
 import { askAboutVpn, effectiveRoute, torrentPrefs } from './prefs.svelte';
 import { forgettingDone } from './forgetting';
@@ -43,6 +44,7 @@ export async function addTorrent(
   // are waited for by somebody the page's leaving says nothing about.
   torrent.resolvingOpen = !!opts.claim;
   callOff = null;
+  claimed = opts.claim ?? null;
   try {
     // After `resolving` is up, so a Tracks cleanup checked from now on holds back, and one already
     // under way is finished before this add can find the torrent it is removing.
@@ -80,6 +82,12 @@ const resolves = latest();
 
 /// Gives up on the newest resolve at the host, while it is an open's and still under way there.
 let callOff: (() => void) | null = null;
+
+/// The open the newest resolve is a step of.
+let claimed: Attempt | null = null;
+
+/** Whether a newer open has begun since the one being resolved for. */
+export const resolveOvertaken = (): boolean => claimed?.stale ?? false;
 
 /// Every torrent this page added to be opened, in order, for the run: hashes only, never stored.
 const opens: string[] = [];
@@ -138,10 +146,13 @@ export function forgetResolve() {
  * different magnet" is different advice from librqbit's own message. The room
  * used to log its reason to the console and show a bare "could not open it",
  * which is the one thing a viewer whose window is empty cannot act on.
+ *
+ * `source` is what was opened, where it came from outside: a magnet with no
+ * trackers says so, since its seeders may be there and only out of reach.
  */
-export function torrentFailureText(e: unknown): string {
+export function torrentFailureText(e: unknown, source = ''): string {
   const reason = String(e);
-  if (reason === 'resolve_timeout') return t('torrent.timeout');
+  if (reason === 'resolve_timeout') return t(isBareMagnet(source) ? 'torrent.timeout_bare' : 'torrent.timeout');
   // The route could not be honored. Said as itself rather than as a failure
   // to open: falling back to the system route would send the traffic exactly
   // where the viewer asked it not to go, so the torrent is refused instead.

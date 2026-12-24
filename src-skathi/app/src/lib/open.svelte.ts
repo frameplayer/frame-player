@@ -76,6 +76,7 @@ import {
 import {
   addTorrent,
   forgetResolve,
+  resolveOvertaken,
   releaseTorrent,
   DELETE_STUCK,
   expectFeed,
@@ -157,6 +158,8 @@ class Opening {
     /// A link failed to open. Kept until the next attempt, because the reason is
     /// worth reading twice — especially the yt-dlp one.
     torrentError: null as string | null,
+    /// The release's page, beside an error it is the way out of (`failTorrent`).
+    torrentPage: null as string | null,
     /// Read when the dialog opens rather than kept live: the list only changes
     /// when a link is opened, which closes the dialog.
     recent: [] as string[],
@@ -597,9 +600,7 @@ function sayLoadFailure() {
     // magnet this came from.
     if (parseTorrentUrl(opening.attempting)) {
       const why = opening.swarmAdvice;
-      opening.box.torrentError = why
-        ? `${t('torrent.stream_failed')} ${why}`
-        : t('torrent.stream_failed');
+      failTorrent(why ? `${t('torrent.stream_failed')} ${why}` : t('torrent.stream_failed'));
       opening.box.failed = false;
       opening.linkOpen = true;
       return;
@@ -666,24 +667,33 @@ export function abandonOpening() {
  */
 export function cancelOpening(): boolean {
   if (!torrent.resolvingOpen) return false;
-  settleOpening();
-  // Before the lookup is given up on: the open must find itself stale when it is refused, or it
-  // raises the link box with the refusal for a reason.
-  opens.begin();
+  // A newer open has overtaken this one and is on its way to mpv: only the lookup is let go of, for
+  // the indicator and the newest claim are that open's.
+  if (!resolveOvertaken()) {
+    settleOpening();
+    // Before the lookup is given up on: the open must find itself stale when it is refused, or it
+    // raises the link box with the refusal for a reason.
+    opens.begin();
+    opening.rowOpening = null;
+  }
   forgetResolve();
-  opening.rowOpening = null;
   return true;
 }
 
 /**
- * Put the link box away. A torrent being looked for from it goes with it: the box was the only sign
- * of that wait, and the film would start by itself up to a minute and a half later. One started
- * elsewhere, with a plate or a card of its own saying so, goes on.
+ * Put the link box away. A torrent opened from it and not found yet goes with it, one still waiting
+ * for mpv or the VPN question included: the box was the only sign of that wait, and the film would
+ * start by itself up to a minute and a half later. One started elsewhere goes on.
  */
 export function closeLinkBox() {
   opening.linkOpen = false;
-  if (!opening.busy && opening.rowOpening === null) cancelOpening();
+  if (!boxOpen || boxOpen.stale) return;
+  opens.begin();
+  forgetResolve();
 }
+
+/// The torrent open made from the link box, until its file list is here.
+let boxOpen: Attempt | null = null;
 
 /// What `noteOpened` and `abandonOpening` share: no verdict is pending and
 /// nothing is being attempted.
@@ -772,13 +782,22 @@ export function resolveTitleIfMissing() {
 // picker. Either way every video in it becomes a queue entry, which costs
 // nothing until one is played (see torrent/mod.rs).
 
+/// Say in the link box why a torrent did not open. `page`: the release's own page, offered where the
+/// catalog knows it. An indexer wrote it, so only a web address is taken.
+function failTorrent(text: string, page?: string | null) {
+  opening.box.torrentError = text;
+  opening.box.torrentPage = page && /^https?:\/\//i.test(page) ? page : null;
+}
+
 export async function openTorrent(source: string, origin?: CatalogOrigin) {
   opening.box.torrentError = null;
   opening.pick = null;
   opening.lastLink = source;
   const run = opens.begin();
+  boxOpen = opening.linkOpen && !opening.busy ? run : null;
   try {
     const info = await addTorrent(source, { claim: run });
+    if (boxOpen === run) boxOpen = null;
     if (overtaken(run, info)) return;
     // **What is remembered is a magnet, whatever was handed over.** A dropped
     // `.torrent` file is a path that can be moved or deleted and a `.torrent`
@@ -802,7 +821,7 @@ export async function openTorrent(source: string, origin?: CatalogOrigin) {
     opening.box.recent = recentLinks();
     const videos = torrentVideos(info);
     if (videos.length === 0) {
-      opening.box.torrentError = t('torrent.no_video');
+      failTorrent(t('torrent.no_video'));
       // Raised for the same reason the failure below raises it: a torrent
       // that did not come from the box would otherwise end in silence.
       opening.linkOpen = true;
@@ -821,10 +840,11 @@ export async function openTorrent(source: string, origin?: CatalogOrigin) {
   } catch (e) {
     // Nobody is waiting for the reason any more.
     if (run.stale) return;
+    boxOpen = null;
     // The one failure worth naming is the timeout, and naming it is
     // `torrentFailureText`'s job — shared with the room panel, which shows the
     // same reason for the same call.
-    opening.box.torrentError = torrentFailureText(e);
+    failTorrent(torrentFailureText(e, source), origin?.url);
     // A torrent does not only arrive from the box that shows this message: a
     // dropped `.torrent` reaches here with no dialog open, and a corrupt file
     // would then fail in complete silence. Raising it is the same answer the
@@ -1251,7 +1271,7 @@ export async function openRememberedTorrent(row: TorrentRow) {
     rememberTorrent(info, magnet);
     const videos = torrentVideos(info);
     if (!videos.length) {
-      opening.box.torrentError = t('torrent.no_video');
+      failTorrent(t('torrent.no_video'));
       // Raised for the same reason the failure below raises it: a torrent
       // that did not come from the box would otherwise end in silence.
       opening.linkOpen = true;
@@ -1267,7 +1287,7 @@ export async function openRememberedTorrent(row: TorrentRow) {
     opening.pick = info;
   } catch (e) {
     if (run.stale) return;
-    opening.box.torrentError = torrentFailureText(e);
+    failTorrent(torrentFailureText(e));
     opening.linkOpen = true;
   } finally {
     // Unless a newer row open owns the spinner now.
@@ -1440,14 +1460,14 @@ export async function openFeed(url: string) {
       openOrdinaryLink(url);
       return;
     }
-    opening.box.torrentError = feedFailureText(e);
+    failTorrent(feedFailureText(e));
     opening.linkOpen = true;
     return;
   }
   opening.feedBusy = false;
   const items = sortFeedItems(feed.items.filter(isOpenable));
   if (!items.length) {
-    opening.box.torrentError = t('feed.empty');
+    failTorrent(t('feed.empty'));
     opening.linkOpen = true;
     return;
   }
@@ -1477,7 +1497,7 @@ export async function pickFeedItem(url: string, item: FeedItem) {
   try {
     resolved = await resolveFeedItem(item);
   } catch (e) {
-    opening.box.torrentError = feedFailureText(e);
+    failTorrent(feedFailureText(e));
     opening.linkOpen = true;
     return;
   } finally {

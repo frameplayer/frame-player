@@ -64,6 +64,9 @@ export const ru = {
   'catalog.releases': 'Раздачи: {count}',
   'catalog.releases_loading': 'Раздачи',
   'catalog.seeders': 'сидов: {count}',
+  'catalog.no_trackers': 'без трекеров',
+  'catalog.no_trackers_tip':
+    'В ссылке нет трекеров, поэтому сидов можно не найти. Надёжнее открыть файл .torrent со страницы раздачи.',
   'catalog.sort_quality': 'По качеству',
   'catalog.sort_seeders': 'По сидам',
   'catalog.sort_size': 'По размеру',
@@ -411,6 +414,9 @@ export const ru = {
   'torrent.pick_hint': 'Остальные файлы встанут в очередь — скачиваться будет только тот, который играет.',
   'torrent.no_video': 'В этой раздаче нет видеофайлов.',
   'torrent.timeout': 'Никто не ответил. Похоже, раздачу никто не раздаёт.',
+  'torrent.timeout_bare':
+    'Никто не ответил. В ссылке нет трекеров, а без них сидов часто не найти, даже если они есть. Скачайте файл .torrent со страницы раздачи и откройте его здесь.',
+  'torrent.open_page': 'Страница раздачи',
   'torrent.failed': 'Не удалось открыть раздачу: {reason}',
   'error.copy': 'Скопировать ошибку',
   'error.copied': 'Скопировано',

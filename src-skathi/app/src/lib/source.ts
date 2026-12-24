@@ -80,6 +80,16 @@ export function isMagnet(src: string): boolean {
 }
 
 /**
+ * A magnet that names no tracker, only the hash: its swarm can be looked for through the DHT alone.
+ * An indexer gives these for sites whose tracker answers registered users only, and the seeders it
+ * counts are then mostly behind that tracker. Measured on one title's results: 2 to 12 peers in the
+ * DHT for such releases, 10 to 44 for those with trackers.
+ */
+export function isBareMagnet(src: string): boolean {
+  return isMagnet(src) && !/[?&]tr(?:\.\d+)?=/i.test(src);
+}
+
+/**
  * How to find this torrent again, once it has been opened once.
  *
  * A magnet built from what came back, and it exists because the two *other*
