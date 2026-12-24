@@ -20,6 +20,7 @@
     posterUrl,
     tmdbPageUrl,
     playRelease,
+    hasNoTrackers,
     releaseKey,
     releaseTags,
     reloadReleases,
@@ -462,6 +463,9 @@
                   <span class="rel-seed" class:dead={r.seeders === 0}>
                     {t('catalog.seeders', { count: r.seeders })}
                   </span>
+                  {#if hasNoTrackers(r)}
+                    <span class="rel-bare" data-tip={t('catalog.no_trackers_tip')}>{t('catalog.no_trackers')}</span>
+                  {/if}
                   <span>{fmtSize(r.size)}</span>
                   <span class="rel-tracker">{r.tracker}</span>
                   {#if voicesOf(r)}<span class="rel-voices">{voicesOf(r)}</span>{/if}
@@ -1108,6 +1112,12 @@
      pick it deliberately. */
   .rel-seed.dead {
     color: #77777f;
+  }
+
+  /* A warning beside the count it qualifies, not an error: such a release is often found. */
+  .rel-bare {
+    flex: none;
+    color: var(--warn);
   }
 
   .rel-voices {

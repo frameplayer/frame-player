@@ -1350,3 +1350,91 @@ fn stream_bench() {
         );
     });
 }
+
+/// A cancel ends the wait for the metadata at once, and leaves nothing behind: no folder, no
+/// entry, and no add still counted, which would keep the session up for good. The wait is made here by a
+/// server that takes the request and never answers, so nothing reaches a network: the magnet's tracker, the same
+/// with a cut-short copy of the metadata in the cache, and the site a `.torrent` link points at.
+#[test]
+fn canceled_resolve_ends_at_once() {
+    let _session = one_session_at_a_time();
+    crate::net_runtime::block_on(async {
+        let base = std::env::temp_dir().join("frameplayer-canceled-resolve");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let dirs = Dirs::single(base.clone());
+        let tracker = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        let magnet = format!(
+            "magnet:?xt=urn:btih:{hash}&tr=http%3A%2F%2F127.0.0.1%3A{}%2Fannounce",
+            tracker.local_addr().unwrap().port()
+        );
+        let service = Arc::new(TorrentService {
+            idle_grace: Duration::from_secs(3600),
+            offline: true,
+            ..Default::default()
+        });
+
+        let link = format!("http://127.0.0.1:{}/a.torrent", tracker.local_addr().unwrap().port());
+        for (source, cut_short) in [(magnet.clone(), false), (magnet, true), (link, false)] {
+            if cut_short {
+                let meta = meta_path(&base, hash);
+                std::fs::create_dir_all(meta.parent().unwrap()).unwrap();
+                std::fs::write(meta, b"").unwrap();
+            }
+            let cancel = Arc::new(tokio::sync::Notify::new());
+            let add = {
+                let (service, dirs, cancel) = (service.clone(), dirs.clone(), cancel.clone());
+                tokio::spawn(async move {
+                    service.add_until(&dirs, source, &SessionPrefs::default(), cancel.notified()).await
+                })
+            };
+            // Held open: the add is now waiting for this answer.
+            let _asked = tokio::time::timeout(Duration::from_secs(10), tracker.accept())
+                .await
+                .expect("the server was never asked")
+                .unwrap();
+            assert!(!add.is_finished());
+
+            cancel.notify_one();
+            let answer = tokio::time::timeout(Duration::from_secs(2), add)
+                .await
+                .expect("the cancel was not heard")
+                .unwrap();
+            assert_eq!(answer.err().as_deref(), Some("resolve_canceled"));
+            assert_eq!(service.adding.load(std::sync::atomic::Ordering::SeqCst), 0);
+            assert!(service.inner.lock().await.torrents.is_empty());
+            assert!(find_folder(&dirs.roots, hash).is_none());
+        }
+
+        service.shutdown_session().await;
+        let _ = std::fs::remove_dir_all(&base);
+    });
+}
+
+/// A tracker that sends its headers and then nothing holds the open for the announce's own limit, no
+/// longer.
+#[test]
+fn a_stalled_announce_body_is_given_up_on() {
+    use tokio::io::AsyncWriteExt;
+    crate::net_runtime::block_on(async {
+        let tracker = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        let magnet = format!(
+            "magnet:?xt=urn:btih:{hash}&tr=http%3A%2F%2F127.0.0.1%3A{}%2Fannounce",
+            tracker.local_addr().unwrap().port()
+        );
+        let stall = async {
+            let (mut asked, _) = tracker.accept().await.unwrap();
+            asked.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nd").await.unwrap();
+            // Held open for longer than the test waits.
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        };
+        let peers = tokio::select! {
+            peers = super::announce::announce_peers(&magnet, hash, 1, "", None) => peers,
+            () = stall => unreachable!(),
+            () = tokio::time::sleep(Duration::from_secs(15)) => panic!("the announce waited for the body"),
+        };
+        assert!(peers.is_empty());
+    });
+}

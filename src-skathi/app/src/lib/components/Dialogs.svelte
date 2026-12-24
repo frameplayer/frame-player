@@ -43,6 +43,8 @@
     applyProxy,
     applyRoute,
     clearTorrentCache,
+    cancelOpening,
+    closeLinkBox,
     dropLink,
     fixYtdlp,
     openFileDialog,
@@ -130,7 +132,8 @@
     ytdlpBusy={opening.ytdlpBusy}
     ytdlpPct={opening.ytdlpPct}
     feedBusy={opening.feedBusy}
-    onclose={() => (opening.linkOpen = false)}
+    onclose={closeLinkBox}
+    onCancel={cancelOpening}
     onSubmit={(url) => submitLink(url)}
     onForget={(url) => dropLink(url)}
     onPickTorrentFile={pickTorrentFile}

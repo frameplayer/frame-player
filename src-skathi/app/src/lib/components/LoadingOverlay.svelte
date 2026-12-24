@@ -10,6 +10,7 @@
   /// — a magnet resolve — it reports the one thing it does know, which is how
   /// long it has been going.
   import { formatTime } from '$lib/format';
+  import { t } from '$lib/i18n.svelte';
   import { spin } from '$lib/loop';
   import Parts from './Parts.svelte';
 
@@ -28,12 +29,14 @@
     /// Dim what is underneath: for a wait over a picture that has stopped,
     /// where the frame left on screen is stale and often stretched.
     shade?: boolean;
-    /// One thing the viewer can do about the wait, under the reason: the only
-    /// part of the plate that takes a click.
+    /// One thing the viewer can do about the wait, under the reason. This and
+    /// the cancel beside it are the only parts of the plate that take a click.
     action?: { label: string; run: () => void } | null;
+    /// Calls the wait off, where the viewer may.
+    onCancel?: (() => void) | null;
   }
 
-  let { label, sub, since = 0, progress = null, shade = false, action = null }: Props = $props();
+  let { label, sub, since = 0, progress = null, shade = false, action = null, onCancel = null }: Props = $props();
 
   /// Seconds on screen. A timer rather than something derived, because while a
   /// magnet resolves **nothing else on this box changes** — no percentage, no
@@ -80,8 +83,11 @@
       {#if progress !== null}
         <span class="loading-bar"><span style="width: {Math.round(progress * 100)}%"></span></span>
       {/if}
-      {#if action}
-        <span class="loading-act"><button class="btn-fill" onclick={action.run}>{action.label}</button></span>
+      {#if action || onCancel}
+        <span class="loading-act">
+          {#if action}<button class="btn-fill" onclick={action.run}>{action.label}</button>{/if}
+          {#if onCancel}<button class="btn-outline btn-sm" onclick={onCancel}>{t('torrent.resolve_cancel')}</button>{/if}
+        </span>
       {/if}
     </span>
   </div>
@@ -181,8 +187,10 @@
   /* The state is the title ("waiting for data"); this is the evidence for it.
      Below rather than beside, because on one line the two read as a single
      sentence and stop being a state and its reason. */
-  /* The plate lets every click through to the picture except this one. */
+  /* The plate lets every click through to the picture except these. */
   .loading-act {
+    display: flex;
+    gap: 8px;
     margin-top: 10px;
     pointer-events: auto;
   }

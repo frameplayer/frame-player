@@ -64,6 +64,9 @@ export const en = {
   'catalog.releases': 'Releases: {count}',
   'catalog.releases_loading': 'Releases',
   'catalog.seeders': 'seeds: {count}',
+  'catalog.no_trackers': 'no trackers',
+  'catalog.no_trackers_tip':
+    'The link names no trackers, so its seeders may not be found. The .torrent file from the release’s page opens more reliably.',
   'catalog.sort_quality': 'By quality',
   'catalog.sort_seeders': 'By seeds',
   'catalog.sort_size': 'By size',
@@ -401,12 +404,16 @@ export const en = {
   'torrent.resolving': 'Finding the torrent…',
   'torrent.resolving_hint':
     'The file list comes from other peers, which can take up to a minute and a half.',
+  'torrent.resolve_cancel': 'Cancel',
   'torrent.pick_title': 'What to watch',
   'torrent.pick_continue': 'Continue: {name}',
   'torrent.pick_seen': '{seen} of {total} watched',
   'torrent.pick_hint': 'The rest go in the queue — only the one playing is downloaded.',
   'torrent.no_video': 'This torrent holds no video files.',
   'torrent.timeout': 'Nobody answered. This torrent looks like it has no seeders.',
+  'torrent.timeout_bare':
+    'Nobody answered. This link names no trackers, and without them seeders often cannot be found even when there are some. Download the .torrent file from the release’s page and open it here.',
+  'torrent.open_page': 'Release page',
   'torrent.failed': 'Could not open the torrent: {reason}',
   'error.copy': 'Copy the error',
   'error.copied': 'Copied',

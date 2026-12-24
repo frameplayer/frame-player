@@ -65,11 +65,23 @@ function job<R>(id: string, start: (module: Module, job: number) => void, neutra
   });
 }
 
+/**
+ * `onStarted` is handed, once the host has the call, what gives up on it: a torrent still being
+ * looked for then rejects with `resolve_canceled`, and one found meanwhile answers as it would have.
+ */
 export function torrentAdd<R>(arg: {
   source: string;
   prefs: { seeding: boolean; portForward: boolean; proxy: string; encryption: string; route: unknown };
+  onStarted?: (cancel: () => void) => void;
 }): Promise<R> {
-  return job('torrents.add', (m, n) => m.torrentAdd(n, arg.source, arg.prefs), ABSENT);
+  return job(
+    'torrents.add',
+    (m, n) => {
+      m.torrentAdd(n, arg.source, arg.prefs);
+      arg.onStarted?.(() => m.torrentAddCancel(n));
+    },
+    ABSENT,
+  );
 }
 export function torrentStatus<R>(arg: FileRef): Promise<R> {
   return job('torrents.status', (m, n) => m.torrentStatus(n, arg.infoHash, arg.index));

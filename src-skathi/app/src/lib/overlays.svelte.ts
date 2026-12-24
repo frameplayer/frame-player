@@ -26,7 +26,7 @@ import { catalog, closeCatalog, closeTitle } from './catalog.svelte';
 import { chrome, exitFullscreen } from './chrome.svelte';
 import { dismissEnd, dropAutoSkip, endOfFile } from './endscreen.svelte';
 import { home, unwindHome } from './home.svelte';
-import { opening } from './open.svelte';
+import { cancelOpening, closeLinkBox, opening } from './open.svelte';
 import { menuLog } from './menu-log';
 import { loadChapters, loadTracks } from './player.svelte';
 import { ensureQueueTitles, loadPlaylist } from './playlist.svelte';
@@ -335,7 +335,7 @@ export function closeTopmost() {
     return;
   }
   if (opening.linkOpen) {
-    opening.linkOpen = false;
+    closeLinkBox();
     return;
   }
   // Two layers inside one sheet, unwound innermost first exactly as the stack
@@ -415,6 +415,8 @@ export function closeTopmost() {
   }
   // The home screen's own: a series' episodes, its search, the whole list.
   if (unwindHome()) return;
+  // The torrent being looked for: its plate has a button that does the same.
+  if (cancelOpening()) return;
   // The end screen is a layer over the picture like the rest, and the last
   // one before the window itself: in fullscreen the first Escape uncovers the
   // final frame and only the second leaves.

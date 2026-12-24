@@ -134,10 +134,17 @@ async fn announce_one(
         // same header the vendored announce had to grow, for the same reason.
         .header(reqwest::header::USER_AGENT, "rqbit")
         .send();
+    // The body is inside the limit too: a tracker that sends its headers and stalls would hold the
+    // open for as long as it liked.
+    let req = async {
+        let res = req.await?;
+        let status = res.status();
+        Ok::<_, reqwest::Error>((status, if status.is_success() { Some(res.bytes().await?) } else { None }))
+    };
     let body = match tokio::time::timeout(SEED_ANNOUNCE_TIMEOUT, req).await {
-        Ok(Ok(res)) if res.status().is_success() => res.bytes().await.ok(),
-        Ok(Ok(res)) => {
-            eprintln!("[torrent] {base} answered {}", res.status());
+        Ok(Ok((_, Some(body)))) => Some(body),
+        Ok(Ok((status, None))) => {
+            eprintln!("[torrent] {base} answered {status}");
             None
         }
         Ok(Err(e)) => {

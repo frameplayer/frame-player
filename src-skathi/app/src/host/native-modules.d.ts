@@ -308,6 +308,8 @@ declare module 'native:torrents' {
   type Job = number;
   /** `prefs`: `SessionPrefs` (torrent/session.rs). Answers `TorrentInfo`. */
   export function torrentAdd(job: Job, source: string, prefs: unknown): void;
+  /** Gives up on the `torrentAdd` started with `job`, which then answers `resolve_canceled`. Answers nothing itself. */
+  export function torrentAddCancel(job: Job): void;
   export function torrentStatus(job: Job, infoHash: string, index: number): void;
   /** Answers `[start, end][]`, fractions of the file that are on disk. */
   export function torrentBuffered(job: Job, infoHash: string, index: number): void;

@@ -3,6 +3,7 @@
   /// plus the way in for
   /// a .torrent *file*, which is the one thing a box that takes text cannot
   /// accept and the reason torrent support used to be invisible here.
+  import { openUrl } from '$host/app';
   import { managesYtdlp } from '$host/system';
   import Dialog from '$lib/components/Dialog.svelte';
   import ErrorLine from '$lib/components/ErrorLine.svelte';
@@ -23,6 +24,7 @@
       value: string;
       failed: boolean;
       torrentError: string | null;
+      torrentPage: string | null;
       recent: string[];
       titles: Record<string, string>;
       inputEl: HTMLInputElement | undefined;
@@ -34,13 +36,15 @@
     /// A feed is being read or one of its torrents fetched.
     feedBusy: boolean;
     onclose: () => void;
+    /// Calls off the torrent being looked for; the box and its text stay.
+    onCancel: () => void;
     onSubmit: (url?: string) => void;
     onForget: (url: string) => void;
     onPickTorrentFile: () => void;
     onFixYtdlp: () => void;
   }
 
-  let { link, ytdlpBusy, ytdlpPct, feedBusy, onclose, onSubmit, onForget, onPickTorrentFile, onFixYtdlp }: Props = $props();
+  let { link, ytdlpBusy, ytdlpPct, feedBusy, onclose, onCancel, onSubmit, onForget, onPickTorrentFile, onFixYtdlp }: Props = $props();
 
   const isMagnet = (url: string) => /^magnet:/i.test(url);
 </script>
@@ -83,10 +87,21 @@
     <div class="link-progress">
       <span class="loading-spin" {@attach spin}></span>
       <span>{t('torrent.resolving')}</span>
+      {#if torrent.resolvingOpen}
+        <button class="btn-outline btn-sm link-cancel" onclick={onCancel}>{t('torrent.resolve_cancel')}</button>
+      {/if}
     </div>
     <div class="setting-hint">{t('torrent.resolving_hint')}</div>
   {:else if link.torrentError}
     <ErrorLine text={link.torrentError} />
+    {#if link.torrentPage}
+      {@const page = link.torrentPage}
+      <div class="link-page">
+        <button class="btn-outline btn-sm" data-tip={page} onclick={() => void openUrl(page).catch(() => {})}>
+          <Glyph name="external" />{t('torrent.open_page')}
+        </button>
+      </div>
+    {/if}
   {:else if link.failed}
     <ErrorLine
       text={t(!managesYtdlp ? 'link.failed_here' : ytdlp.present ? 'link.failed_stale' : 'link.failed_missing')}
@@ -306,6 +321,15 @@
     margin-top: 2px;
     color: var(--fg);
     font-size: 13px;
+  }
+
+  .link-page {
+    display: flex;
+    margin-top: 10px;
+  }
+
+  .link-cancel {
+    margin-left: auto;
   }
 
   /* The hint's own 5px glues it to the line above, which here is a live status

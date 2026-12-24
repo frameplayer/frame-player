@@ -66,6 +66,21 @@ describe('a torrent call', () => {
     await expect(add).rejects.toBe('resolve_timeout');
   });
 
+  it('gives up on an add by its own number, whose answer still comes from the host', async () => {
+    let cancel!: () => void;
+    const add = host.torrentAdd({
+      source: 'magnet:?x',
+      prefs: { seeding: false, portForward: false, proxy: '', encryption: 'on', route: null },
+      onStarted: (c) => (cancel = c),
+    });
+    await Promise.resolve();
+    const { job } = last();
+    cancel();
+    expect(last()).toMatchObject({ name: 'torrentAddCancel', job, args: [] });
+    done({ id: job, ok: false, error: 'resolve_canceled' });
+    await expect(add).rejects.toBe('resolve_canceled');
+  });
+
   it('answers a void call with null, and spells the folder setting and the feeds the way the module takes them', async () => {
     const setDir = host.torrentSetDir({ path: null });
     await Promise.resolve();

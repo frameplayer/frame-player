@@ -146,6 +146,30 @@ describe('leaveNothing', () => {
     expect(torrentForget).toHaveBeenCalledWith({ path: `/t/${h}` });
   });
 
+  it('waits for the answer to a Watch that was called off, and keeps the release if it arrived', async () => {
+    vi.useFakeTimers();
+    const h = nextHash();
+    vi.mocked(torrentList).mockResolvedValue([{ info_hash: h, path: `/t/${h}` }]);
+    const { addTorrent, callOffLookup } = await import('./session');
+    const { latest } = await import('../latest');
+    const since = openedSince();
+    // Had its metadata when the cancel came, so it goes on.
+    let answer!: (i: ReturnType<typeof info>) => void;
+    vi.mocked(torrentAdd).mockImplementationOnce(() => new Promise((r) => (answer = r as typeof answer)));
+    const watch = addTorrent(magnet(h), { player: false, claim: latest().begin() });
+    await vi.advanceTimersByTimeAsync(0);
+    callOffLookup();
+    expect(torrent.resolving).toBe(false);
+    const done = leaveNothing(h, `/t/${h}`, since);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(torrentForget).not.toHaveBeenCalled();
+    answer(info(h, false));
+    await watch;
+    await vi.advanceTimersByTimeAsync(2_000);
+    await done;
+    expect(torrentForget).not.toHaveBeenCalled();
+  });
+
   it('keeps a release whose Watch began while the disk was being listed', async () => {
     vi.useFakeTimers();
     const h = nextHash();

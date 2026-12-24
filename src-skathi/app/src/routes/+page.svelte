@@ -99,6 +99,7 @@
     openRememberedTorrent,
     checkFeedUpdate,
     opening,
+    cancelOpening,
     turnOnPortForwarding,
   } from '$lib/open.svelte';
   import { parseTorrentUrl } from '$lib/source';
@@ -487,6 +488,7 @@
       since={opening.since}
       progress={opening.progress}
       action={opening.portFix ? { label: t('torrent.port_turn_on'), run: () => void turnOnPortForwarding() } : null}
+      onCancel={torrent.resolvingOpen ? cancelOpening : null}
     />
   {:else if upscale.preparingSince}
     <LoadingOverlay
