@@ -11,6 +11,7 @@
 /// falls below 4.5:1 however light it is made without becoming the second (4.9:1 at 0.75, 4.1:1 at 0.7). The corner and the shadow are the system's and are not set here.
 import type { PopupBackdrop } from '$host/popup-menu';
 import type { Theme } from '$lib/appearance';
+import { IS_WINDOWS } from '$lib/platform';
 
 export interface PopupMaterial {
   backdrop: PopupBackdrop;
@@ -30,8 +31,15 @@ export function tryPopupMaterial(material: PopupMaterial | null): void {
   tried = material;
 }
 
-export function popupMaterial(theme: Theme): PopupMaterial {
-  return tried ?? POPUP_MATERIAL[theme] ?? POPUP_MATERIAL.glass;
+/// The glass plate on Windows. Its acrylic is darker than macOS's blur by itself (measured over a white frame,
+/// 2026-12-24: 0.8 reads #2d2d32, 0.3 #6c6c6e, where macOS reads #434348 at 0.8), so the plate that looks like
+/// macOS's 0.8 is a lighter one; the text on it then has the contrast it has on a Mac.
+export const WINDOWS_GLASS_PLATE = 0.63;
+
+export function popupMaterial(theme: Theme, windows = IS_WINDOWS): PopupMaterial {
+  if (tried) return tried;
+  const m = POPUP_MATERIAL[theme] ?? POPUP_MATERIAL.glass;
+  return windows && m.backdrop === 'acrylic' ? { ...m, plate: WINDOWS_GLASS_PLATE } : m;
 }
 
 /** The red, green and blue of a CSS color written as `#rgb`, `#rrggbb[aa]`, `rgb(…)` or `rgba(…)`. */
