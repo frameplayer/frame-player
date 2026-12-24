@@ -370,7 +370,7 @@ export function onSeekUp(e: PointerEvent) {
  * player stuck paused under an interface that never fades, with nothing left
  * to correct either.
  *
- * Unlike a release this issues no seek: a cancelled gesture never said where
+ * Unlike a release this issues no seek: a canceled gesture never said where
  * it wanted to land, and the previews have already put playback somewhere
  * reasonable.
  */

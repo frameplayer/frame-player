@@ -15,7 +15,7 @@
   /// (`$host/settings-window`): one document, so the theme's tokens on the
   /// root, the language and every piece of state reach it as they are, and a
   /// key pressed in it arrives at the page's own handlers. What does not reach
-  /// it is inherited text style (the family, the colour), which is why the
+  /// it is inherited text style (the family, the color), which is why the
   /// root names them again.
   import { onMount, untrack, type Snippet } from 'svelte';
   import {
@@ -326,7 +326,7 @@
 {/if}
 
 <style>
-  /* The window's ground: the sheet's own colour, whole. Nothing of the film is
+  /* The window's ground: the sheet's own color, whole. Nothing of the film is
      behind this window, so there is nothing for a see-through plate to show;
      the tokens are the root's, and a change of theme is a change of them. */
   :global(.set-win) {

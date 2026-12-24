@@ -241,7 +241,7 @@
     width: 60px;
     height: 60px;
     margin: -30px 0 0 -30px;
-    /* A triangle's weight is at its left: 1px to the right of the middle it looks centred. */
+    /* A triangle's weight is at its left: 1px to the right of the middle it looks centered. */
     padding: 0 0 0 2px;
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 50%;

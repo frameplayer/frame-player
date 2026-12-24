@@ -105,11 +105,11 @@ function markupClasses(markup) {
  *
  * `class="diag-line {check.state}"` can put anything next to `diag-line`, so
  * `.diag-line.ok` is not evidence of a missing element — the modifier simply
- * cannot be read statically. Anchoring on the static neighbour keeps the check
+ * cannot be read statically. Anchoring on the static neighbor keeps the check
  * quiet about those without blinding it: `.overlay.start` is still reported,
  * because no element here writes `class="overlay {…}"`.
  */
-function dynamicNeighbours(markup) {
+function dynamicNeighbors(markup) {
   const found = new Set();
   for (const [, list] of markup.matchAll(/\bclass\s*=\s*"([^"]*)"/g)) {
     if (!list.includes('{')) continue;
@@ -238,7 +238,7 @@ for (const file of walk(SRC)) {
     base: baseClasses(style.replace(/\/\*[\s\S]*?\*\//g, '')),
   });
   const own = markupClasses(markup);
-  const dynamic = dynamicNeighbours(markup);
+  const dynamic = dynamicNeighbors(markup);
   const tags = markupTags(markup);
 
   const clean = style.replace(/\/\*[\s\S]*?\*\//g, '');

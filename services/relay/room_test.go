@@ -420,7 +420,7 @@ func TestASlowMemberCostsOnlyThemselves(t *testing.T) {
 // change to carry the correction, so the sweeper is the only thing that can say
 // so. Reported from a real session: a member sat at "loading" for as long as the
 // room was looked at, and only moved when somebody flipped an unrelated switch.
-func TestAMemberAgeingOutOfTheGraceIsAnnounced(t *testing.T) {
+func TestAMemberAgingOutOfTheGraceIsAnnounced(t *testing.T) {
 	now := time.Now()
 	h := testHub()
 	r := newRoom("ABC123", now)

@@ -11,13 +11,13 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@300..900&display=swap">
 <style>
   * { box-sizing: border-box }
-  /* **The page centres itself inside an element of its own, and body is left an
+  /* **The page centers itself inside an element of its own, and body is left an
      ordinary block.**
 
      Browser extensions append to document.body — Comet adds an empty
      browser-mcp-container element at the end of it, and others do the same.
      While body was the grid container, that injected node became a *second grid
-     item*: the grid grew a second implicit row and place-items centred the
+     item*: the grid grew a second implicit row and place-items centered the
      content in the upper half instead of in the page. Measured by reproducing
      the injection locally, the block moved from 246-556 to 139-449 — a jump of
      107 px upward, which is exactly what was reported.
@@ -25,8 +25,8 @@
      A wrapper we own is the fix rather than a workaround: anything appended to
      body now lands after our box in normal flow and cannot reach our layout at
      all. Flex rather than grid inside it for the same reason one level down — a
-     stray sibling in a centred row costs nothing vertically, where in a grid it
-     becomes a row. Two cheap defences at the two places something can be
+     stray sibling in a centered row costs nothing vertically, where in a grid it
+     becomes a row. Two cheap defenses at the two places something can be
      injected, and the second is what keeps a future edit that drops the wrapper
      from silently bringing the bug back. */
   body {
@@ -40,11 +40,11 @@
     /* svh, not vh — and the plain vh above it is what older browsers get.
        On a phone 100vh is the *large* viewport: the height the page would have
        once the address bar has scrolled away. At load, while the bar is still
-       showing, content centred in it sits lower than the middle of what can
+       showing, content centered in it sits lower than the middle of what can
        actually be seen, and rises as the bar collapses. That is the one
-       mechanism that matches "it starts nearer the centre and then jumps up",
+       mechanism that matches "it starts nearer the center and then jumps up",
        and svh — the small viewport, with the bar always counted — removes it by
-       centring in the area that is visible the whole time.
+       centering in the area that is visible the whole time.
 
        Measured on desktop, live and local, at 430x800: the webfont swap moves
        the top edge by 0 px and the block height by 1-2 px, so the font is not
@@ -89,7 +89,7 @@
   }
   /* Monospaced and tracked out for the reason the player sets them that way: a
      code is read aloud and typed back, and that is where 0/O and 1/l go wrong.
-     The tracking adds a trailing gap the box would otherwise centre against, so
+     The tracking adds a trailing gap the box would otherwise center against, so
      the same amount is padded back on the left. */
   .code {
     margin-top: 7px;

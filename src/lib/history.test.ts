@@ -204,7 +204,7 @@ describe('remembered tracks', () => {
       forced: false,
       index: 1,
     });
-    // The neighbour has no entry of its own and picks the folder's up.
+    // The neighbor has no entry of its own and picks the folder's up.
     expect(trackWishFor('/Show/S01E02.mkv', 'audio')).toMatchObject({ lang: 'ru' });
     // A different folder does not.
     expect(trackWishFor('/Other/S01E02.mkv', 'audio')).toBeNull();
@@ -401,7 +401,7 @@ describe('purging', () => {
     expect(leftovers()).toEqual([]);
   });
 
-  it('leaves a neighbouring folder with a similar name alone', async () => {
+  it('leaves a neighboring folder with a similar name alone', async () => {
     localStorage.setItem(
       STORES.titles,
       JSON.stringify({ '/Private/a.mkv': 'gone', '/Private2/b.mkv': 'kept' }),
@@ -470,7 +470,7 @@ describe('purging', () => {
       // mismatch that once cost a torrent its "continue watching" line. The
       // *stored id* is lower-case everywhere the current code writes one
       // (`torrentId` and `parseTorrentUrl` both normalize), so that half is
-      // defence against a store this build did not write — an entry left by an
+      // defense against a store this build did not write — an entry left by an
       // older version, or edited by hand. Cheap, and the alternative is an
       // orphan nothing can ever delete.
       localStorage.setItem(
@@ -548,7 +548,7 @@ describe('purging', () => {
       expect(Object.keys(JSON.parse(localStorage.getItem(STORES.torrents)!))).toEqual([HASH]);
     });
 
-    it('leaves the neighbouring episodes alone', () => {
+    it('leaves the neighboring episodes alone', () => {
       persistPosition(`http://127.0.0.1:51234/t/${HASH}/3/ep3.mkv`, 60, 600);
       persistPosition(`http://127.0.0.1:51234/t/${HASH}/4/ep4.mkv`, 60, 600);
       forgetRecent(`http://127.0.0.1:51234/t/${HASH}/3/ep3.mkv`);

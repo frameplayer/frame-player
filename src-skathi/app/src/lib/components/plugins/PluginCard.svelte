@@ -28,7 +28,7 @@
     'own-server': 'plugin.category_own_server',
     'official-api': 'plugin.category_official_api',
     'public-domain': 'plugin.category_public_domain',
-    'open-licence': 'plugin.category_open_licence',
+    'open-licence': 'plugin.category_open_license',
     tool: 'plugin.category_tool',
   };
 

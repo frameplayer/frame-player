@@ -130,7 +130,7 @@ step that mpv queues instead of dropping** during an exact seek. **The hardware
 decoder given back at a keyframe** during playback, instead of a resume that
 costs up to 1.6 s. **An event when the reversal buffer overflows.** **Several
 properties set in one frame**, which would retire `zoompan.lua`. **Hover
-previews decoded inside libmpv**, in playback's own colour. **The keyframe
+previews decoded inside libmpv**, in playback's own color. **The keyframe
 index as a property.** **An event per presented frame.**
 
 It starts with something that needs no mpv build: replacing `libmpv-wrapper`
@@ -147,7 +147,7 @@ keeps the original picture, but can only start on a keyframe, so the viewer is
 told where it will really start. **For sharing** re-encodes to a small file that
 a messenger plays, cut to the exact frame, with the chosen audio track and, if
 asked, the subtitles burned in. Open: which encoder ships (what the bundled
-FFmpeg builds carry, what their licences ask, and the hardware encoders), and
+FFmpeg builds carry, what their licenses ask, and the hardware encoders), and
 what a file still being downloaded may offer: only a stretch that is already
 whole on the disk.
 
@@ -159,7 +159,7 @@ A mode for a strong graphics card (item 38 is the panel). Unlike ArtCNN and
 Anime4K these are ONNX models and not mpv shaders: they need an engine inside
 the filter chain. The project's own player runs them with TensorRT and DirectML.
 
-**The licence decides the shape.** The project's repository is CC BY-NC-SA 4.0
+**The license decides the shape.** The project's repository is CC BY-NC-SA 4.0
 (checked December 2026): no commercial use, derivatives under the same terms.
 That does not fit inside a GPL-3.0 application, so the models never ship with
 the player, are not mirrored by it, and are not converted by us for anyone: the
@@ -203,7 +203,7 @@ credits, and most series carry no chapters at all. What every episode of a
 season shares is the same theme music, so compare the sound: an audio
 fingerprint (Chromaprint, the method Jellyfin's Intro Skipper and the
 fingerprint scripts for mpv use) of the first ~10 minutes and the last ~5–8
-minutes of this episode against a neighbour from the playlist or the folder.
+minutes of this episode against a neighbor from the playlist or the folder.
 The longest common stretch over ~20 s at the start is the intro, at the end the
 ending; both feed the existing button and its kinds, which do not change. No
 model and no network. Estimated cost, not measured: a second or three of one
@@ -211,13 +211,13 @@ core for two episodes, done in the background while the opening plays, through
 the same FFmpeg sidecar as the previews, and fingerprints of tens of kilobytes
 cached per file. Measure that first, on real seasons.
 
-What it cannot do: a film, a first episode with no neighbour, a cold open that
+What it cannot do: a film, a first episode with no neighbor, a cold open that
 moves the theme, an opening that changes mid-season. **Torrents** are the hard
 case: sound is interleaved with picture, so fingerprinting the next episode means
 downloading its first ten minutes whole, hundreds of megabytes competing with
 the episode playing. Only an episode already complete on the disk is compared.
 Open: Chromaprint inside the bundled FFmpeg or a library of our own, and its
-licence against what the notices already carry.
+license against what the notices already carry.
 
 ### 47. Skip times from open databases (done in version 2, 2026-12-19)
 
@@ -346,7 +346,7 @@ why it is not a priority.
 ### Posters for ordinary files
 
 The start screen decodes a frame from the file when it needs one. A capture
-taken while the file plays already exists for torrents, and generalising it
+taken while the file plays already exists for torrents, and generalizing it
 would give every entry a picture that outlives a rename, a deletion or an
 unplugged drive. Small, and only worth doing if those cases turn out to matter.
 

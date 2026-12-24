@@ -5,7 +5,7 @@
 //! the case it was written for: Cast refuses the codec outright, and a television's own DLNA
 //! renderer may list `video/avi` and still fail to open it. The picture becomes H.264 (8-bit
 //! 4:2:0, High profile, level 4.1 or 4.2), encoded by the machine's **hardware** encoder, because
-//! the licence rules out the software one (`libx264` is GPL; the shipped FFmpeg is LGPL).
+//! the license rules out the software one (`libx264` is GPL; the shipped FFmpeg is LGPL).
 //!
 //! Two shapes, one per transport (docs/casting.md, "Converting for the television"):
 //!

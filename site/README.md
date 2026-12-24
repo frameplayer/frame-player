@@ -478,7 +478,7 @@ Addresses have no trailing slash and no extension: the build writes
 `assets/img/*.jpg` are the frames inside the mocks. Two are photographs from
 NASA and are public domain; the other eight, and the four `poster-*.jpg`, were
 generated for this page and belong to the project. Nothing here needs a credit
-line, and nothing here is share-alike — no frame drags a licence onto the page
+line, and nothing here is share-alike — no frame drags a license onto the page
 around it.
 
 Nothing in that directory is published. [`scripts/images.mjs`](scripts/images.mjs)
@@ -569,7 +569,7 @@ Mode).
 **The loop.** The star's motion repeats exactly every 4 seconds (6 in all but
 a phone's hero); the file is 0.6 s longer and its last 18 frames are its first 18 over again. Starting it
 again would show as a tick, since an encoded film's first frame is crisper
-than its last: 5 times the usual change between neighbouring frames. Two
+than its last: 5 times the usual change between neighboring frames. Two
 copies therefore take turns, one fading in over the other on the same
 movement, which brings it to 1.2.
 

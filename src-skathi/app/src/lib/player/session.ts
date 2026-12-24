@@ -345,15 +345,15 @@ async function createPlayer(): Promise<boolean> {
   if (shaderCache) initialOptions['gpu-shader-cache-dir'] = shaderCache;
 
   // The cache only helps if a shader's source stays the same. Under D3D11
-  // libplacebo has no specialisation constants, so it writes every constant
-  // into the source: the linearisation it puts into each upscaler pass
+  // libplacebo has no specialization constants, so it writes every constant
+  // into the source: the linearization it puts into each upscaler pass
   // (which follows the output's white and black, so moving the window between
   // an HDR and an SDR display, which moves mpv's target, changes it) and the
   // scaler weights (which follow the window's size). Each such change was a
   // new source, a cache miss and the 12 s compile again, with the picture
   // standing still (a report: every move across displays, then fullscreen on
   // the new one). As dynamic constants they are uniforms, and the source does
-  // not change. Not on macOS: Vulkan has specialisation constants, whose
+  // not change. Not on macOS: Vulkan has specialization constants, whose
   // values are not part of the cached source (measured: the same 37 objects
   // loaded for an SDR target, an HDR10 one and another size).
   if (IS_WINDOWS) initialOptions['libplacebo-opts'] = 'dynamic_constants=yes';
@@ -392,7 +392,7 @@ async function createPlayer(): Promise<boolean> {
    * mpv refuses an option it does not know, and refuses *initialization* when
    * it does — so one bad line takes the whole player down. Calling that a typo
    * misses what actually happens: options are **removed between mpv versions**
-   * (0.41 dropped `--alpha` in favour of `--background`), so a config that
+   * (0.41 dropped `--alpha` in favor of `--background`), so a config that
    * worked for a year stops working on an upgrade the viewer never asked for,
    * and it takes the player with it.
    *
@@ -660,7 +660,7 @@ export async function pickAndLoadFiles() {
   // An open is under way: mpv is created while the viewer picks, which takes
   // longer than its start (about 0.4 s to the first frame of a fresh mpv on a
   // Mac, its video output being made), so the file plays as soon as it is
-  // chosen. A cancelled dialog leaves it up, as it always was before.
+  // chosen. A canceled dialog leaves it up, as it always was before.
   void startPlayer();
   const sel = await open({
     multiple: true,

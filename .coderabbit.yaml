@@ -50,7 +50,7 @@ reviews:
       instructions: |
         The repository is public. Flag any committed text (code, comments, docs,
         changesets) that names a host, an account, a machine, a person or an
-        address on somebody's network. Device behaviour is recorded by model and
+        address on somebody's network. Device behavior is recorded by model and
         by what it did. Code comments and docs are English.
         Each area's rules are in `.claude/rules/<chapter>.md` (the short form)
         and `docs/rules/<chapter>.md` (the whole rule); the "Layout" table of
@@ -117,7 +117,7 @@ reviews:
         typed `$host/*` modules): never `native:*`, `skathi:*`, a Tauri package
         or a command name in a string. A missing host feature is declared in
         `host/unavailable.ts`, never answered ad hoc. The platform comes from
-        `host/platform`, never the user agent. No colour written in a
+        `host/platform`, never the user agent. No color written in a
         component (tokens in `app.css`), no tabular digits, no viewport units,
         no box read from script while the window is resized by hand.
     - path: "src-skathi/app/src/host/**"
@@ -161,7 +161,7 @@ reviews:
 
 chat:
   art: false
-  # The repository is public; comment chat is for the organisation's members.
+  # The repository is public; comment chat is for the organization's members.
   allow_non_org_members: false
 
 knowledge_base:

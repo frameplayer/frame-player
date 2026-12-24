@@ -6,7 +6,7 @@
  *
  * Two kinds of request, for the same reason the seekbar drag has two kinds of
  * seek. While the cursor moves, frames come from the storyboard grid: instant,
- * but quantised to the grid step (10 s on anything longer than 40 minutes).
+ * but quantized to the grid step (10 s on anything longer than 40 minutes).
  * When it comes to rest, that position IS the moment being aimed at, so the
  * exact frame is fetched and replaces the grid one — the same trade
  * `scheduleDragSettle()` makes with the video itself.
@@ -247,7 +247,7 @@ function fireExactThumb() {
   if (t === null) return;
   // Already showing this exact frame: re-resting on the same spot must not
   // re-decode a GOP. It has to be the frame ON SCREEN, not merely one fetched
-  // for this position before — hover positions are pixel-quantised, so leaving
+  // for this position before — hover positions are pixel-quantized, so leaving
   // and returning to the same pixel is common, and by then the grid frame is
   // what is displayed.
   if (exactShownAt !== null && Math.abs(exactShownAt - t) < 1e-6 && thumbs.src === exactShownSrc)

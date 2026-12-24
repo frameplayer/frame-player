@@ -90,7 +90,7 @@ html, body { background: #040407; }
 }
 
 /* One island, a capsule as the player's own are (v2.css, `.gp-isle`), and what stands in it round
-   about the same centres. One and not three: between separate islands the page's own words went by.
+   about the same centers. One and not three: between separate islands the page's own words went by.
    Nearly solid: at half, the page's large words and the sun were read through the header's own. */
 .v2-pill {
   pointer-events: auto;
@@ -151,7 +151,7 @@ html, body { background: #040407; }
 .v2-gh { display: inline-flex; align-items: center; gap: 7px; height: 38px; font-size: 14px; font-weight: 500; color: var(--fg2); }
 .v2-gh:hover { color: var(--fg); }
 .v2-gh > .ic { width: 18px; height: 18px; }
-/* The page's stars are its sparks' colour, not GitHub's. */
+/* The page's stars are its sparks' color, not GitHub's. */
 .v2-night { --star: rgb(var(--sun-orange)); }
 /* Measured in Russian and English, a few px apart: the whole pill needs 1060px,
    without the languages 938, with the gaps drawn in 850, and without the links
@@ -189,7 +189,7 @@ html, body { background: #040407; }
   overflow-x: clip;
   min-height: clamp(640px, 66vw, 860px);
   /* The page's own near-black at the top, so the light that crosses the edge
-     lands on one colour on both sides of it; black by the disc. */
+     lands on one color on both sides of it; black by the disc. */
   background: linear-gradient(var(--bg), #000 45%);
 }
 /* The sky the sun is drawn in starts above the footer, by `--rise` of the

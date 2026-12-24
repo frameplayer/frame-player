@@ -166,7 +166,7 @@ jobs:
   # A pull request asks macos-15 alone: GitHub can have no macos-26 to give for hours (2026-12-23), and
   # it is the oldest system the player runs on. After the merge both are asked: macos-26 is the release's
   # runner, and macos-15 writes the cache the pull requests read. Both compile with an SDK of the 26
-  # series, which decides some lints and some behaviour.
+  # series, which decides some lints and some behavior.
   macos:
     name: macos (${{ matrix.runner }})
     strategy:

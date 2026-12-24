@@ -7,7 +7,7 @@ import { cast, session, type CastStatusMsg, type CastVerdict, type TvDevice, typ
  * The current or the last session, as an issue report describes it: the
  * transport, the device by its **model** — what the device announces itself
  * as (`md` for Cast, `modelName` for DLNA, `model` for AirPlay), which the
- * rules record behaviour by — and never by the name somebody gave it, what it
+ * rules record behavior by — and never by the name somebody gave it, what it
  * said it can do, and the last state it reported. Kept after the session ends:
  * a report is usually collected right after something went wrong.
  */

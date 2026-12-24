@@ -26,7 +26,7 @@ function frames(kind: Kind, el: Element, a: DOMRect, b: DOMRect): Keyframe[] {
   if (kind === 'tip') return [{ transform: `translate(${px(a.x + a.width / 2 - b.x - b.width / 2)}, ${px(a.bottom - b.bottom)})` }, { transform: 'none' }]
   const dy = a.y + a.height / 2 - b.y - b.height / 2
   if (kind === 'slider') {
-    /* Its margin gives back what its width takes, so no neighbour moves. */
+    /* Its margin gives back what its width takes, so no neighbor moves. */
     const m = parseFloat(getComputedStyle(el).marginRight) || 0
     return [
       { transform: `translate(${px(a.x - b.x)}, ${px(dy)})`, width: px(a.width), marginRight: px(m + b.width - a.width) },

@@ -135,7 +135,7 @@ const PING_LOOK_MS = PING_MISSED_MS + 100;
  * the socket says, it is a socket of before the sleep: closed and opened again
  * at once rather than when the pings notice. Skathi keeps a hidden window's
  * timers within a tenth of a second (its background tick), so a beat this late
- * is a sleep or a stopped process, not a minimised window.
+ * is a sleep or a stopped process, not a minimized window.
  */
 const WAKE_BEAT_MS = 2000;
 const WAKE_GAP_MS = 10_000;
@@ -1318,7 +1318,7 @@ export function publishTrack(kind: TrackKind, wish: SharedTracks['audio']) {
  *
  * Reported rather than inferred, because the relay freezes the room on it: a
  * member who is buffering or still opening a file holds everyone, which is the
- * behaviour that makes a room usable over a torrent at all.
+ * behavior that makes a room usable over a torrent at all.
  */
 export function reportReady(ready: boolean, reason = '', progress = 0, phase = '') {
   const now = performance.now();

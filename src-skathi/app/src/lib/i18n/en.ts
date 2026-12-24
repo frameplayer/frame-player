@@ -98,7 +98,7 @@ export const en = {
   // Verbatim from the TMDB terms — see the note beside the Russian entry.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
-  // The attribution the databases' licence asks for, beside TMDB's.
+  // The attribution the databases' license asks for, beside TMDB's.
   'skip.databases_notice':
     'Contains skip times from IntroDB (introdb.app) and AniSkip (aniskip.com), available under the ODbL 1.0.',
   'catalog.setting': 'Film and series catalog',
@@ -888,7 +888,7 @@ export const en = {
   'upscale.neural_need': 'The network has to be downloaded',
   'upscale.neural_why': 'AnimeJaNai is not part of the player. Until it is here, the fast model is used.',
   'upscale.neural_meanwhile': 'The fast model is used meanwhile.',
-  'upscale.neural_about': 'By {author}. License: {licence}, non-commercial use only.',
+  'upscale.neural_about': 'By {author}. License: {license}, non-commercial use only.',
   'upscale.neural_size_mb': '{mb} MB',
   'upscale.neural_hint': 'AnimeJaNai is not downloaded, the fast model is used',
   'upscale.neural_hint_get': 'Download',
@@ -909,7 +909,7 @@ export const en = {
   'upscale.neural_starting': 'Starting: AnimeJaNai is getting ready for this video',
   'upscale.neural_hdr': 'AnimeJaNai does not take HDR video: the fast model is used',
   'upscale.neural_size': 'AnimeJaNai takes video up to 1080p: the fast model is used',
-  'upscale.neural_format': 'AnimeJaNai does not take video in this colour format: the fast model is used',
+  'upscale.neural_format': 'AnimeJaNai does not take video in this color format: the fast model is used',
   'upscale.neural_slow': 'This computer cannot keep up with AnimeJaNai: the fast model is used',
   'upscale.neural_slow_speed': 'AnimeJaNai cannot keep up at this speed: the fast model is used',
   'upscale.neural_failed': 'AnimeJaNai did not start: the fast model is used',
@@ -1467,7 +1467,7 @@ export const en = {
   'set.home_layout_classic_desc': 'As in version 1: the name, the buttons, the rail, torrents under it',
   'set.home_layout_preview': 'How the home screen will look',
   'set.glass_rim': 'Tinted glass edge',
-  'set.glass_rim_hint': 'The edge of the glass bar takes the colour of the picture beside it. Off, its light is white.',
+  'set.glass_rim_hint': 'The edge of the glass bar takes the color of the picture beside it. Off, its light is white.',
   'set.black_ground': 'Black background',
   'set.black_ground_hint': 'The home screen and the music screen on black instead of dark gray. Shows most on an OLED display in a dark room.',
   'set.holiday_hat': 'Holiday hat',
@@ -2108,7 +2108,7 @@ export const en = {
   'plugin.category_own_server': 'Your own server',
   'plugin.category_official_api': 'Official API',
   'plugin.category_public_domain': 'Public domain',
-  'plugin.category_open_licence': 'Open licence',
+  'plugin.category_open_license': 'Open license',
   'plugin.category_tool': 'Tool',
   'plugin.link_reading_title': 'Looking the plugin up',
   'plugin.link_reading': 'In the {app} catalog…',

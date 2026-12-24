@@ -22,7 +22,7 @@
 #     bottle built for the build machine's own macOS. The check at the end
 #     still reads it out of each file rather than trusting the variable.
 #
-# The licences are version 1's: FFmpeg without its GPL opt-ins, mpv with
+# The licenses are version 1's: FFmpeg without its GPL opt-ins, mpv with
 # -Dgpl=false; what this adds (Vulkan headers, loader and MoltenVK, glslang)
 # is Apache-2.0 / BSD / MIT. The checks at
 # the end refuse a set that is not.
@@ -48,7 +48,7 @@ set -euo pipefail
 MPV_COMMIT="412645e6e2cec228d6f3360e0e88f1f6bcdeddb1"   # master after PR #18845, v0.42.0-281
 MPV_SHA256="d06fbd0721ab5ce7b2375a685f5cfbc2e9d94870244e2028423c060e8199e690"
 # A commit, not a release: the overlay target needs `pl_render_image(NULL, …)`
-# behaviour and the shaders of 7.398, which no tag carries yet. Fetched with git
+# behavior and the shaders of 7.398, which no tag carries yet. Fetched with git
 # because its build needs four submodules; the commit hash is the checksum.
 LIBPLACEBO_COMMIT="f2e04cb1840ef1f1586b71050bff40b04cbd8d91" # v7.387.0-132, API 398
 FFMPEG_VERSION="9.1"     # version 1's flags (version 1 stays on 8.1)
@@ -84,7 +84,7 @@ UCHARDET_SHA256="e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f
 LUAJIT_COMMIT="96f7b297326e9fd454b7186c6858b2773f94a0dc"
 LUAJIT_SHA256="ce9d03b33e4c28492e8dacacf69c6975a0502cf9225957a6b42dc28f92cbbd34"
 
-# The oldest macOS the set loads on. Version 1's floor; here it is honoured by
+# The oldest macOS the set loads on. Version 1's floor; here it is honored by
 # every file, since nothing is a Homebrew bottle.
 MACOS_MIN="15.0"
 export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN"
@@ -330,7 +330,7 @@ if step ffmpeg "$ffmpeg_stamp"; then
     run ffmpeg patch -d "$src/ffmpeg" -p1 -i "$patch_file"
   done
   # Version 1's configure line, word for word (scripts/build-macos-libs.sh):
-  # the same decoders, encoders and licence. Only the dav1d it finds differs —
+  # the same decoders, encoders and license. Only the dav1d it finds differs —
   # ours, through the fence.
   ( cd "$src/ffmpeg" && run ffmpeg ./configure \
       --prefix="$prefix" \
@@ -358,7 +358,7 @@ if step freetype "$FREETYPE_VERSION"; then
     "$FREETYPE_SHA256"
   unpack freetype.tar.xz freetype
   # zlib is the system's; brotli, bzip2 and png are only for font formats
-  # libass never meets (WOFF2, compressed PCF, colour bitmaps).
+  # libass never meets (WOFF2, compressed PCF, color bitmaps).
   run freetype meson setup "$src/freetype/build" "$src/freetype" "${meson_common[@]}" \
     -Dbrotli=disabled -Dbzip2=disabled -Dharfbuzz=disabled -Dpng=disabled -Dzlib=system \
     -Dtests=disabled
@@ -446,7 +446,7 @@ if step mpv "$patch_stamp"; then
     echo "    applying $(basename "$patch_file")"
     run mpv patch -d "$src/mpv" -p1 -i "$patch_file"
   done
-  # Version 1's options, plus the fence. -Dgpl=false is the licence.
+  # Version 1's options, plus the fence. -Dgpl=false is the license.
   run mpv meson setup "$src/mpv/build" "$src/mpv" "${meson_common[@]}" \
     -Dlibmpv=true -Dcplayer=false -Dgpl=false -Drubberband=disabled \
     -Dvulkan=enabled -Dlua=luajit

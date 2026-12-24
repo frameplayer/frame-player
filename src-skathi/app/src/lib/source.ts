@@ -265,7 +265,7 @@ export function torrentFolderKey(infoHash: string): string {
 /**
  * A stable key for a source.
  *
- * Local paths pass through untouched. A URL is canonicalised: the scheme and
+ * Local paths pass through untouched. A URL is canonicalized: the scheme and
  * host are lower-cased (they are case-insensitive, the path is not), the
  * fragment goes (it addresses a place *within* a page, not a different video),
  * tracking parameters go, and what remains is sorted — otherwise the same link

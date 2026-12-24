@@ -1,10 +1,10 @@
 // What stands over an HDR picture is brighter than SDR white (ROADMAP-v2 V2-12, item 6).
 //
 // Over an HDR film the picture's highlights are several times the interface's white (2.6 times on a
-// MacBook's own display, 4.3 on the Windows test monitor), and white text over them reads grey even on
+// MacBook's own display, 4.3 on the Windows test monitor), and white text over them reads gray even on
 // the dense shades (lib/hdr-picture.svelte.ts). While an HDR file is open this:
 //
-// - asks Skathi for an HDR target (`appWindow.hdrOutput`): a page colour alone does not put the window
+// - asks Skathi for an HDR target (`appWindow.hdrOutput`): a page color alone does not put the window
 //   in HDR, and on an SDR display the request changes nothing;
 // - sets `html[data-hdr-text]` and the tones the rules in Overrides.svelte use, under
 //   `@media (dynamic-range: high)`: today's three tones (white, #e8e8ec, #d6d6de) and the title bar's

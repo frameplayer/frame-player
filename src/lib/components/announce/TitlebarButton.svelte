@@ -2,7 +2,7 @@
   /// The announcement's button in the title bar, beside the update button.
   ///
   /// `accent` is version 1's answer to the feed's emphasis: an amber ring —
-  /// the colour of Frame Player 2's icon — over a near-opaque dark fill, so it
+  /// the color of Frame Player 2's icon — over a near-opaque dark fill, so it
   /// reads over a bright frame, with the tag as a large pill. `quiet` is a
   /// neutral outline. Folded, it is the mark alone with a dot: the film's
   /// title comes first (see announce/fit.ts), and the update button never
@@ -11,7 +11,7 @@
   /// A hidden copy at full width is always laid out beside it, so the fold is
   /// decided from the full width even while the mark is what is drawn.
   import type { Entry } from '$lib/announce/feed';
-  import { localise } from '$lib/announce/feed';
+  import { localize } from '$lib/announce/feed';
   import { locale } from '$lib/i18n.svelte';
   import Mark from './Mark.svelte';
 
@@ -26,9 +26,9 @@
   let { entry, folded, fullWidth = $bindable(0), drawnWidth = $bindable(0), onopen }: Props = $props();
 
   const lang = $derived(locale());
-  const label = $derived(localise(entry.label, lang));
-  const tag = $derived(entry.tag ? localise(entry.tag, lang) : null);
-  const short = $derived(localise(entry.short, lang));
+  const label = $derived(localize(entry.label, lang));
+  const tag = $derived(entry.tag ? localize(entry.tag, lang) : null);
+  const short = $derived(localize(entry.short, lang));
   const emphasis = $derived(entry.show.titlebar?.emphasis ?? 'quiet');
 
   /// The 8px gap to the update button is part of the button's footprint.

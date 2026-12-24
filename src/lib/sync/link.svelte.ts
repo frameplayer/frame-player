@@ -38,7 +38,7 @@
  * its scheme and keeps it for `getCurrent`. On Windows the player is entered
  * as one *candidate* for the scheme (`RegisteredApplications`, by the
  * installer and by shell_handler.rs), so the plugin's own reading of argv does
- * not recognise it: a second launch is forwarded by `deliver_deep_links` like
+ * not recognize it: a second launch is forwarded by `deliver_deep_links` like
  * an invitation, and a cold start is asked for with `take_launch_magnet`.
  */
 

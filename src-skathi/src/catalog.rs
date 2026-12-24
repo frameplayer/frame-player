@@ -2,7 +2,7 @@
 //! search server the viewer names — Torznab, or the jacred-format API).
 //!
 //! Two services and the split between them is the whole design. TMDB answers
-//! "which film is this" — posters, localised titles, descriptions, how many
+//! "which film is this" — posters, localized titles, descriptions, how many
 //! seasons a series has. An indexer answers "which releases exist for it" —
 //! trackers, quality, dubs, seeders, a magnet. Neither can do the other's job:
 //! an indexer holds no posters and no descriptions, so browsing one directly is
@@ -16,7 +16,7 @@
 //! rather than on the load: it would be a single anonymous credential shared by
 //! every copy, which is what TMDB call attempting to conceal an application's
 //! identity (§1.C), and handing it to every user reads like sublicensing a
-//! licence that is explicitly non-sublicensable (§1.A). That the rate limit is
+//! license that is explicitly non-sublicensable (§1.A). That the rate limit is
 //! per-IP says only that a shared key costs TMDB no *load* — a fact about
 //! capacity, not a permission, and conflating the two is the mistake to avoid
 //! here.
@@ -130,7 +130,7 @@ fn proxy_http(base: &str) -> &'static reqwest::Client {
     }
 }
 
-/// Normalise the proxy's address: no trailing slash, and a scheme required.
+/// Normalize the proxy's address: no trailing slash, and a scheme required.
 ///
 /// **Plaintext is refused off loopback**, the same rule `socketUrl` applies to
 /// the relay and for a stronger reason here: over `http://` the failure is
@@ -159,7 +159,7 @@ fn proxy_base(raw: &str) -> Result<String, String> {
 pub struct CatalogItem {
     pub kind: String,
     pub id: i64,
-    /// Localised, which is what the viewer reads.
+    /// Localized, which is what the viewer reads.
     pub title: String,
     /// The original, which is what an indexer is searched by — a Russian release
     /// of a foreign film is filed under both, and the original matches far more
@@ -1143,14 +1143,14 @@ fn iso_time(secs: i64) -> String {
 ///
 /// **Searched by the original name first.** A Russian tracker files a foreign
 /// film under both names, and the original is the one that survives translation
-/// — TMDB's localised title is one of several possible renderings, while the
-/// original is what the uploader typed. The localised one is the fallback and
+/// — TMDB's localized title is one of several possible renderings, while the
+/// original is what the uploader typed. The localized one is the fallback and
 /// the extra query, not the first guess. The two are asked at once: a Torznab
 /// aggregator answers only when its slowest tracker has, and two of those in a
 /// row is a wait nobody should sit through.
 ///
 /// Filtering happens here rather than in the query, because which parameters a
-/// server honours varies — by dialect, by version, and for Torznab by every
+/// server honors varies — by dialect, by version, and for Torznab by every
 /// tracker behind it. A plain search is the one thing all of them do; year and
 /// season are matched against what comes back.
 pub async fn catalog_releases(
@@ -1345,9 +1345,9 @@ pub async fn catalog_torrent(url: String) -> Result<ReleaseSource, String> {
 /// ranking Dolby Vision above HDR10 would be a distinction invented here rather
 /// than one the data makes, and it is not obviously the right way round anyway
 /// (DV looks better on a display that handles it and worse on one that does
-/// not). Anything unrecognised is treated as high, because the indexer only
+/// not). Anything unrecognized is treated as high, because the indexer only
 /// fills this in when it found something: an empty value is the ordinary case
-/// and a value we have not seen is more likely a new HDR flavour than a new way
+/// and a value we have not seen is more likely a new HDR flavor than a new way
 /// of writing "sdr".
 fn dynamic_rank(video_type: &str) -> i32 {
     match video_type.trim().to_ascii_lowercase().as_str() {
@@ -1647,8 +1647,8 @@ mod tests {
         assert_eq!(dynamic_rank("sdr"), 0);
         assert_eq!(dynamic_rank(""), 0);
         assert_eq!(dynamic_rank("SDR"), 0);
-        // Only `sdr` and `hdr` were observed, so an unrecognised value is far
-        // more likely a new HDR flavour than a new spelling of "ordinary".
+        // Only `sdr` and `hdr` were observed, so an unrecognized value is far
+        // more likely a new HDR flavor than a new spelling of "ordinary".
         assert_eq!(dynamic_rank("hdr"), 1);
         assert_eq!(dynamic_rank("HDR10"), 1);
         assert_eq!(dynamic_rank("dv"), 1);
@@ -1683,7 +1683,7 @@ mod tests {
     }
 
     #[test]
-    fn same_release_matches_a_re_upload_and_not_a_neighbour() {
+    fn same_release_matches_a_re_upload_and_not_a_neighbor() {
         // The case this exists for: an uploader adds an episode and the count
         // changes in the middle of a long name. A prefix test fails here, which
         // is why it is token overlap.
@@ -1725,7 +1725,7 @@ mod tests {
             torznab_url("http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/", "K"),
             "http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/api?apikey=K"
         );
-        // Prowlarr's per-indexer address is recognisable only by the key.
+        // Prowlarr's per-indexer address is recognizable only by the key.
         assert_eq!(torznab_url("http://nas.local:9696/3/", "K"), "http://nas.local:9696/3/api?apikey=K");
         // The whole endpoint pasted, key included: kept as it is, and a search
         // the URL still carried is dropped, since `t` and `q` are ours to set.

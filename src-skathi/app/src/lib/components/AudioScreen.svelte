@@ -92,7 +92,7 @@
     display: block;
   }
 
-  /* A cover with a border of its own (cover-edge.ts), on that border's colour. A square clears a round corner
+  /* A cover with a border of its own (cover-edge.ts), on that border's color. A square clears a round corner
      when it stands 0.293 of the radius in from the sides (1 - 1/sqrt 2), and 2px more leave a line at the
      corner. The border's own thickness counts towards both, so a thick one stands as it is. Never more than a tenth of the card,
      which has no size at all in the smallest mini player. */

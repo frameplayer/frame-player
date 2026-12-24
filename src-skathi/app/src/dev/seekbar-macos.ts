@@ -42,7 +42,7 @@ export function installSeekbarDriversMac(): void {
     }, at);
   }
   // macOS: FPUI_GLASS_SCRUB=<ms> (glass10): a seekbar drag, in process: paused, then a keyframe seek every
-  // <ms> to a pseudo-random frame between 5 s and 55 s (the sync clip is all keyframes, one colour a
+  // <ms> to a pseudo-random frame between 5 s and 55 s (the sync clip is all keyframes, one color a
   // frame), logged with the native clock.
   if (!IS_WINDOWS && scrub > 0) {
     void import('$host/mpv').then((p) => {

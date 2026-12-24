@@ -1,5 +1,5 @@
 /**
- * Two behaviours, two observers and one loop.
+ * Two behaviors, two observers and one loop.
  *
  * - `[data-reveal]` gets `.in` when it first crosses into view, and CSS does the
  *   rest with a transition and a `--dl` stagger.

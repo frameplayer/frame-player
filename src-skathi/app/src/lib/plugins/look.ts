@@ -1,7 +1,7 @@
 /**
- * A plugin's coloured icon and its colour, read strictly: the host checked the picture itself
+ * A plugin's colored icon and its color, read strictly: the host checked the picture itself
  * (`src/plugins/icon.rs`), and here the text is held to a PNG's data URL before it becomes a picture of
- * the page, and the colour to six digits before it goes into a style.
+ * the page, and the color to six digits before it goes into a style.
  *
  * Pure but for `pictureUrl`, which makes an object URL.
  */
@@ -27,7 +27,7 @@ export function iconOfPicture(raw: unknown): string | null {
 /** `#rrggbb` in lower case, or null. */
 export const accentOf = (raw: unknown): string | null => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : null);
 
-/** What an icon stands on: its plugin's colour, thin enough that the sheet under it shows. */
+/** What an icon stands on: its plugin's color, thin enough that the sheet under it shows. */
 export function tintOf(accent: string | null): string | undefined {
   if (!accent) return undefined;
   const at = (i: number) => parseInt(accent.slice(i, i + 2), 16);

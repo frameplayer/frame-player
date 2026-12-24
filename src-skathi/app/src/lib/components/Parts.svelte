@@ -12,7 +12,7 @@
   interface Props {
     line: readonly Part[];
     wrap?: boolean;
-    /// Its lines centred, for a centred block of text (the cast screen, the audio screen).
+    /// Its lines centered, for a centered block of text (the cast screen, the audio screen).
     center?: boolean;
   }
 

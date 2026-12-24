@@ -5,7 +5,7 @@
  *  following the picture. */
 export const HDR_TEXT_LEVEL = 1.8;
 
-/** An sRGB hex colour (`#rrggbb`) with its light multiplied by `level`, as a relative `color(from … srgb-linear …)`:
+/** An sRGB hex color (`#rrggbb`) with its light multiplied by `level`, as a relative `color(from … srgb-linear …)`:
  *  the engine converts the hex to linear light and scales it, and the result stays in `srgb-linear`, the one form
  *  Skathi keeps above white without a step (hdr-text.svelte.ts). Measured against the conversion written out here
  *  before (2026-12-09, macOS, an HDR10 picture): 10-bit captures at 1.8 byte for byte the same; at 0.5, where an
@@ -15,7 +15,7 @@ export function brighter(hex: string, level: number): string {
 }
 
 /** The tones the rules use: today's white, text (#e8e8ec), dimmer text (#d6d6de), and the title bar's
- *  mark in two flat colours (its cream triangle, the middle of its amber corners: AppMark.svelte). */
+ *  mark in two flat colors (its cream triangle, the middle of its amber corners: AppMark.svelte). */
 export const TONES: readonly (readonly [string, string])[] = [
   ['--hdr-white', '#ffffff'],
   ['--hdr-text', '#e8e8ec'],

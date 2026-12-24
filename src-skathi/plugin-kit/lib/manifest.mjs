@@ -81,7 +81,7 @@ export function checkManifest(m, { dev = false } = {}) {
   if (m.icon !== undefined && !iconPath(m.icon)) bad('"icon" must be the path of a PNG inside the plugin\'s folder, like "icon.png"');
   if (m.accent !== undefined) {
     const accent = accentOf(m.accent);
-    if (!accent) bad('"accent" must be a colour as # and six hex digits, like "#22b8c9"');
+    if (!accent) bad('"accent" must be a color as # and six hex digits, like "#22b8c9"');
     else if (contrast(accent, SHEET) < MIN_CONTRAST) {
       warnings.push(`"accent" ${accent} is hard to see on the player's dark sheet: its contrast with ${SHEET} is ${hundredths(contrast(accent, SHEET))}, and the catalog asks for ${MIN_CONTRAST}`);
     }

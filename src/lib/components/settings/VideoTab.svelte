@@ -1,5 +1,5 @@
 <script lang="ts">
-  /// Settings → Video: the picture (mpv's HDR rows, the SDR colour, the global
+  /// Settings → Video: the picture (mpv's HDR rows, the SDR color, the global
   /// picture adjustments), decoding and online quality.
   import { IS_MAC } from '$lib/platform';
   import { t } from '$lib/i18n.svelte';
@@ -173,7 +173,7 @@
   /* A control on the sheet, not the action of a dialog: `.btn-outline`'s own
      9/20 padding and 15px type are sized for a footer, where there is one of
      them and it is what you came to press. Here it sat under four sliders
-     labelled at 12.5px and outweighed the section it resets. The numbers are
+     labeled at 12.5px and outweighed the section it resets. The numbers are
      `.btn-danger`'s, which is the size every other button on this sheet
      already is. Two classes, so it beats the shared `button.btn-outline`
      wherever the two end up in the built stylesheet. */

@@ -20,7 +20,7 @@ Each entry is one of these:
 | `own-server` | The viewer's own server or library: something they run, or an account of their own on a server that holds their files. | A media server at home; a NAS |
 | `official-api` | A service's documented API, used as its terms allow, with the viewer's own account where it needs one. | A broadcaster's public catalog with an open API |
 | `public-domain` | Works whose copyright has ended or that were given to the public domain. | An archive of silent films |
-| `open-licence` | Works published under a licence that allows watching them this way. | Films under a Creative Commons licence |
+| `open-licence` | Works published under a license that allows watching them this way. | Films under a Creative Commons license |
 | `tool` | Plays nothing by itself: it works on what the viewer opens. | Subtitles from the viewer's own folder; a chapter list |
 
 Not listed, whatever the code is like:
@@ -48,7 +48,7 @@ that is not the service's own says in its description that it is unofficial.
 1. **Open an issue** with the form
    [List a plugin](../../../issues/new?template=list-a-plugin.yml). It asks for the repository, the
    plugin's id, what the source is and why a viewer is entitled to use it, the category, every host
-   the plugin reaches and the licence. The issue gets the label `plugin-request` by itself.
+   the plugin reaches and the license. The issue gets the label `plugin-request` by itself.
 2. **Wait for approval.** A maintainer of the player reads it and, if it fits the list above, adds
    `plugin-approved`. Only maintainers can. The approval is of the source, not yet of the code, and of
    the issue as it was read: editing its description takes the label off again (`plugins-approval.yml`),
@@ -95,7 +95,7 @@ Each is a still WebP, JPEG or PNG, 800 to 3840 pixels wide, 450 to 2400 high, wi
 them itself, so a visitor's browser asks nothing of you.
 
 **What is in the picture matters as much as what is in the code.** Show works that may be shown: in the
-public domain, under an open licence, or your own. Posters and frames of films somebody else owns are turned
+public domain, under an open license, or your own. Posters and frames of films somebody else owns are turned
 down, also from your own server's library, and so is anything that shows a person's name, address or
 server. A screenshot is of the version listed; change them with an update when the plugin looks different. A pull
 request that changes nothing but the screenshots needs no new release.

@@ -1,7 +1,7 @@
 //! The layer under `<sk-layer name="preview">`: the preview core's frame (mpv/preview.rs) in the
 //! seekbar's hover tip. A CAMetalLayer of its own under the page's view and over the video's, made
 //! and tagged as the video's is (child.rs `configure`), so an SDR frame is 8-bit sRGB and an HDR one
-//! 10-bit PQ on the display's headroom: the colours of the picture it is a frame of. The core draws
+//! 10-bit PQ on the display's headroom: the colors of the picture it is a frame of. The core draws
 //! into IOSurfaces of its own; each finished one is copied into a drawable here, on the main thread.
 //!
 //! **The storyboard in HDR** (ROADMAP-v2 V2-12, step 5): while an HDR file plays as HDR, the page shows
@@ -9,7 +9,7 @@
 //! made the same way and lying right under the exact frame's. A cell hides the exact frame at once, as
 //! the page's own frames did when the cursor moved; an exact frame over a cell fades in, as it did over
 //! the page's frames (0.14 s). Both are PQ on the same headroom, so the hand-over changes the picture,
-//! never its brightness or its colour. With no cell shown (an SDR file) the exact frame's layer
+//! never its brightness or its color. With no cell shown (an SDR file) the exact frame's layer
 //! behaves as it did without them.
 
 use std::ffi::c_void;

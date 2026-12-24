@@ -6,19 +6,19 @@ store listing would cost.
 
 ## macOS
 
-The build is signed with a Developer ID and notarised. What follows is why the
+The build is signed with a Developer ID and notarized. What follows is why the
 interim arrangement looked the way it did, and — more usefully — the three
-things that made turning notarisation on cost a day rather than an afternoon.
+things that made turning notarization on cost a day rather than an afternoon.
 
 ### The chain, and why its order is not free
 
-Sign the native libraries → build → notarise the app → staple → repack the
-updater archive → build the disk image → sign, notarise and staple that.
+Sign the native libraries → build → notarize the app → staple → repack the
+updater archive → build the disk image → sign, notarize and staple that.
 
 Two of those placements are load-bearing. The **libraries are signed before the
 build**, because they reach the bundle as declared resources: copied in,
 carrying whatever signature they already had, which is the ad-hoc one applied
-when their load commands were rewritten. Notarisation inspects every Mach-O file
+when their load commands were rewritten. Notarization inspects every Mach-O file
 in the bundle and refuses an ad-hoc one on identity, so they have to be right
 before they are copied; signing them inside the finished bundle would break its
 seal and force the image and the updater archive to be rebuilt around a
@@ -26,19 +26,19 @@ signature that had just been replaced.
 
 The **updater archive is repacked after stapling**, because the bundler writes
 it during the build — before the ticket exists. Left alone, the disk image that
-first-time users download is notarised while every automatic update carries an
+first-time users download is notarized while every automatic update carries an
 unstapled bundle. That failure reaches only existing users, weeks later, which
 is the worst shape a release bug can have.
 
 ### The hardened runtime is the hard part, not the certificate
 
-Notarisation requires the hardened runtime, and the hardened runtime is two
+Notarization requires the hardened runtime, and the hardened runtime is two
 separate restrictions. Both were measured against a probe that loads the bundled
 media library with the zoom/pan script under each candidate signature.
 
 **Executable memory.** The scripting runtime is a JIT, and the hardened runtime
 kills a process that executes a page it did not sign. The entitlement whose name
-matches the problem — *allow JIT* — **does not fix it**: it authorises a
+matches the problem — *allow JIT* — **does not fix it**: it authorizes a
 specific system call for mapping JIT memory, and this build of the runtime does
 not use it. The process dies with a bad-access exception, "Invalid Page", inside
 a private executable region. The blunter entitlement, which permits unsigned
@@ -494,7 +494,7 @@ in-place swap could not change architecture anyway — the file set is the same,
 but every file in it would be a different binary under the same name, which is
 exactly what the swap is not allowed to decide. Moving such a copy to ARM64 is a
 deliberate act, the ARM64 installer run over it. The issue report marks such a
-copy (`x86_64 (emulated on ARM64)`), so a report from one is recognisable.
+copy (`x86_64 (emulated on ARM64)`), so a report from one is recognizable.
 
 **First seen on hardware by the issue's author**, on a Snapdragon Surface
 Laptop with Windows 11 26H1, from the CI artifact before any release: it
@@ -511,7 +511,7 @@ Packaging for the Microsoft Store is technically possible and buys installation
 trust and discovery. What stands in the way is the same thing that makes the
 player work: the installation is per-user and unpackaged, several components are
 laid out beside the executable at build time, and a packaged application's file
-system is virtualised. It is a project, not a checkbox.
+system is virtualized. It is a project, not a checkbox.
 
 ## Releases
 

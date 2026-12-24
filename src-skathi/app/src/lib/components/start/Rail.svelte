@@ -74,7 +74,7 @@
     arrow: number;
     /// The middle of the rail when everything fits.
     centered?: boolean;
-    /// The one opaque colour the rail stands on, as `r, g, b`: its ends then fade under paint of it. Without
+    /// The one opaque color the rail stands on, as `r, g, b`: its ends then fade under paint of it. Without
     /// it (a see-through sheet, where paint would show as a band) they fade by a mask, which costs a layer
     /// in every frame of the window, whatever moves in it and even with the rail covered (KNOWN-ISSUES 124).
     ground?: string;
@@ -114,8 +114,8 @@
   ///   ended swinging back by as much as 22px (measured, `hptr:swipetail` and `rlog` of FPUI_GLASS_SEQ);
   /// - an arrow that appears under the pointer (the first scroll shows it) took the rest of the swipe:
   ///   the rail stopped 4px in. So the handler is on the rail, the arrows included.
-  /// What a cancelled event moves is moved in the frames after it (`pay`): written during the event, it was undone, since
-  /// Skathi puts every box under the pointer back where it found them after a cancelled wheel
+  /// What a canceled event moves is moved in the frames after it (`pay`): written during the event, it was undone, since
+  /// Skathi puts every box under the pointer back where it found them after a canceled wheel
   /// (measured: the rail stayed at 0 through a whole swipe).
   $effect(listen);
   /// The box the page scrolls in: the start screen, or for a rail in another sheet (a plugin's shelf,

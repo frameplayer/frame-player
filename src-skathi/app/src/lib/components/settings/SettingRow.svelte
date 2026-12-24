@@ -93,7 +93,7 @@
   }
 
   /* A list's first choice is 30px under its 3px of padding: its middle 18px down, the label's line
-     (19px) centred on it. */
+     (19px) centered on it. */
   .srow.top {
     align-items: flex-start;
   }
@@ -107,7 +107,7 @@
   }
 
   /* The label's line is whole, so the card and the control are the next one's two items, and the
-     row's own centring puts them on one middle. Too narrow for both, the control wraps under. */
+     row's own centering puts them on one middle. Too narrow for both, the control wraps under. */
   .srow.noted .srow-text {
     flex: 1 0 100%;
   }

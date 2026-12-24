@@ -62,7 +62,7 @@ instead of using a browser.
 These are not style preferences. Each one was found by breaking something.
 
 **Never read an mpv property in `node` format, and never observe one in it.**
-The wrapper's node deserialiser corrupts the stack. Lists are read through their
+The wrapper's node deserializer corrupts the stack. Lists are read through their
 sub-properties instead (`track-list/count`, `track-list/N/title`), which every
 list property in mpv supports.
 
@@ -137,7 +137,7 @@ turns 164–208 % of processor for forty seconds into 64–105 % for sixty. Only
 background pass is throttled; a hover is somebody waiting and decodes at full
 speed either way. Worth knowing before tuning any of this: on an expensive file
 the *ceiling* on a single rest, not the ratio, is what decides the rate — a cell
-costing over a second against a 120 ms cap is a ninety per cent duty cycle, so
+costing over a second against a 120 ms cap is a ninety percent duty cycle, so
 changing the ratio alone would have changed nothing on exactly the files where
 it matters. The power source is read per cell behind a short cache, and a
 machine that cannot answer counts as plugged in: degrading the player on a
@@ -147,7 +147,7 @@ machine that merely failed to report is the worse way to be wrong.
 that pre-warmed a GOP ring on pause; it is disabled behind a flag and kept
 working, and it lost for three reasons visible in its code — RGBA frames at
 source size (its 700 MB cap held under a second and a half of 1080p60), a whole
-frame through IPC into a canvas per step, and colour that could not match mpv's.
+frame through IPC into a canvas per step, and color that could not match mpv's.
 What replaced it is mpv's own stepping with two changes, both measured: a step
 back decodes in software for the session, because hardware decoding is 2–10×
 slower at a one-frame seek, and on a file where a step back is still slow mpv

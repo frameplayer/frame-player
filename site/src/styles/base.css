@@ -50,7 +50,7 @@ section[id], #download { scroll-margin-top: 72px; }
   through a family of their own that only the Chinese stack puts first — as in
   the application (src/app.css): Onest has “ ” and …, and without this they are
   Latin-width quotes crowding the characters they enclose and an ellipsis on
-  the baseline where Chinese centres it. `local()` downloads nothing.
+  the baseline where Chinese centers it. `local()` downloads nothing.
 */
 @font-face {
   font-family: "Han Punctuation";
@@ -175,7 +175,7 @@ section[id], #download { scroll-margin-top: 72px; }
   between two of them, and which fact ends a line is a fact of layout that no
   selector can reach. The trick that does work — drawing the dot in the gap and
   clipping whatever falls outside the container — needs the lines flush to one
-  edge, and these are centred under a centred block of copy.
+  edge, and these are centered under a centered block of copy.
 
   So the wrap is taken away rather than patched. The breakpoint is measured
   against the three lines on the page, not guessed: with the Windows on ARM link
@@ -271,7 +271,7 @@ section[id], #download { scroll-margin-top: 72px; }
 .btn-lg { height: 50px; padding: 0 24px; font-size: 16px; border-radius: 10px; }
 .btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
 .btn svg { width: 17px; height: 17px; flex: none; }
-/* Centred on the box like the letters, with no lift: measured in Chrome at 1x, 1.5x
+/* Centered on the box like the letters, with no lift: measured in Chrome at 1x, 1.5x
    and 2x, the icon's ink is then within half a pixel of the capitals' middle. */
 .btn-lg svg { width: 19px; height: 19px; }
 

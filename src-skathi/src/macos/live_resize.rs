@@ -56,7 +56,7 @@ pub fn set_laid_out(unit: f64) {
 /// to be shown filling the moving box.
 ///
 /// Two sizes of such a picture are one picture at two scales about the middle, the scale being the
-/// ratio of their units. A held frame that fills a box (the larger of the two ratios, centred, the
+/// ratio of their units. A held frame that fills a box (the larger of the two ratios, centered, the
 /// overhang cropped) is scaled by its height's ratio exactly when the box is no wider in shape than
 /// the frame; so where the unit is the height at both ends, the frame held is one of the start's
 /// height and of the wider of the two shapes, and filling is the right scale at every moment of the

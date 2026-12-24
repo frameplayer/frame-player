@@ -194,7 +194,7 @@ closure used to follow absolute paths only. That was enough while every
 Homebrew library named its dependencies that way, and it stopped being enough
 when Homebrew's FreeType began linking Brotli: FreeType names
 `/opt/homebrew/opt/brotli/lib/libbrotlidec.1.dylib`, which was copied, and
-libbrotlidec names its neighbour as `@rpath/libbrotlicommon.1.dylib`, which was
+libbrotlidec names its neighbor as `@rpath/libbrotlicommon.1.dylib`, which was
 not — a set in which FreeType, and through it libass and libmpv, cannot load
 anywhere but on a machine that has the formula. It was caught by the notices
 gate, which knew nothing of brotli, not by anything that looks at loading. The

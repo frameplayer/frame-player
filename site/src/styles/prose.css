@@ -4,7 +4,7 @@
 
 .art-head { position: relative; padding-top: 132px; overflow-x: clip; }
 /* The header lines up with the text column under it: 720px of content inside
-   the gutters, centred the same way. */
+   the gutters, centered the same way. */
 .art-head-in { position: relative; max-width: calc(var(--measure, 720px) + 2 * var(--gut)); }
 
 .crumbs {
@@ -34,7 +34,7 @@
 /* ── the text column ──────────────────────────────────────────────────────── */
 
 /*
-  A grid of three tracks rather than a centred box, so that a figure can step
+  A grid of three tracks rather than a centered box, so that a figure can step
   out of the reading width without negative margins: text lives in the middle
   track, a `.wide` child spans all three and is capped on its own.
 */
@@ -109,7 +109,7 @@
 
 .prose pre code { padding: 0; background: none; font-size: inherit; }
 
-/* Shiki writes both themes' colours as variables (astro.config.ts, `defaultColor: false`); the page's theme picks. */
+/* Shiki writes both themes' colors as variables (astro.config.ts, `defaultColor: false`); the page's theme picks. */
 .astro-code, .astro-code span { color: var(--shiki-dark); }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) :is(.astro-code, .astro-code span) { color: var(--shiki-light); }

@@ -7,11 +7,11 @@
  * - the keys are the hotkey table's defaults while the preset is chosen (`resolveKeys`), so the
  *   viewer's overrides (`frameplayer.keys`) stay on top of whichever preset is under them, and
  *   "changed" in the editor means "changed from the preset";
- * - a behaviour (the click, the wheel, the steps, the ceiling) is the viewer's own where it differs
+ * - a behavior (the click, the wheel, the steps, the ceiling) is the viewer's own where it differs
  *   from the preset's value: switching presets moves only what still has the old preset's value
- *   (`switchBehaviour`), and "reset" puts the preset's back.
+ *   (`switchBehavior`), and "reset" puts the preset's back.
  *
- * **A preset changes behaviour only, never the layout** (the owner, 2026-12-07): nothing here moves
+ * **A preset changes behavior only, never the layout** (the owner, 2026-12-07): nothing here moves
  * a control on the bar.
  *
  * Every value was read from the player's own source on 2026-12-12, not from memory: mpv's
@@ -32,7 +32,7 @@ export type PresetId = 'frameplayer' | 'mpv' | 'vlc' | 'iina' | 'mpc' | 'youtube
 export type System = 'mac' | 'win';
 
 /** What a preset sets besides the keys. */
-export interface Behaviour {
+export interface Behavior {
   clickOne: ClickAction;
   clickTwo: DoubleAction;
   wheel: WheelMode;
@@ -44,10 +44,10 @@ export interface Behaviour {
   amplify: boolean;
 }
 
-export const BEHAVIOUR_KEYS = ['clickOne', 'clickTwo', 'wheel', 'short', 'long', 'amplify'] as const satisfies readonly (keyof Behaviour)[];
+export const BEHAVIOR_KEYS = ['clickOne', 'clickTwo', 'wheel', 'short', 'long', 'amplify'] as const satisfies readonly (keyof Behavior)[];
 
 /** This player's own defaults: the "Frame Player" preset, and what an absent field of another means. */
-export const BUILT_IN: Behaviour = { clickOne: 'pause', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 10, amplify: true };
+export const BUILT_IN: Behavior = { clickOne: 'pause', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 10, amplify: true };
 
 /** Chords per action id (`keys.svelte.ts`'s `ActionId`, as strings: this file imports nothing of it). */
 export type Keymap = Record<string, string[]>;
@@ -55,7 +55,7 @@ export type Keymap = Record<string, string[]>;
 export interface Preset {
   id: PresetId;
   systems: readonly System[];
-  behaviour: Partial<Behaviour>;
+  behavior: Partial<Behavior>;
   /** The keys on Windows, and on macOS where `keysMac` is absent. */
   keys: Keymap;
   /** The keys on macOS, whole, where the player's own macOS defaults differ. */
@@ -71,7 +71,7 @@ export const PRESETS: readonly Preset[] = [
     systems: BOTH,
     // mpv 0.37 and later: the vertical wheel is the volume (the horizontal one seeks). Up and Down
     // seek a minute, so the long step is 60 s and the volume is `*` and `/`.
-    behaviour: { clickOne: 'none', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 60, amplify: true },
+    behavior: { clickOne: 'none', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 60, amplify: true },
     keys: {
       pause: ['Space', 'KeyP'],
       seek_back: ['ArrowLeft'],
@@ -120,7 +120,7 @@ export const PRESETS: readonly Preset[] = [
     systems: BOTH,
     // The arrows jump VLC's "short" 10 s, Ctrl (macOS: Cmd+Shift) with them its "medium" minute, and
     // Shift (macOS: Cmd+Ctrl) its "extra short" 3 s, which is our precise pair's place.
-    behaviour: { clickOne: 'none', clickTwo: 'fullscreen', wheel: 'volume', short: 10, long: 60, amplify: true },
+    behavior: { clickOne: 'none', clickTwo: 'fullscreen', wheel: 'volume', short: 10, long: 60, amplify: true },
     keys: {
       pause: ['Space'],
       seek_back: ['ArrowLeft'],
@@ -198,7 +198,7 @@ export const PRESETS: readonly Preset[] = [
     id: 'iina',
     systems: ['mac'],
     // A click shows or hides IINA's controls, which is nothing here: ours come with the pointer.
-    behaviour: { clickOne: 'none', clickTwo: 'fullscreen', wheel: 'volume', short: 5, amplify: false },
+    behavior: { clickOne: 'none', clickTwo: 'fullscreen', wheel: 'volume', short: 5, amplify: false },
     keys: {
       pause: ['Space', 'KeyP'],
       seek_back: ['ArrowLeft'],
@@ -239,7 +239,7 @@ export const PRESETS: readonly Preset[] = [
     systems: ['win'],
     // The arrows jump MPC-HC's "medium" 5 s; its "large" 20 s has no key there, so it is our long
     // pair's length on our own J and L.
-    behaviour: { clickOne: 'pause', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 20, amplify: false },
+    behavior: { clickOne: 'pause', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 20, amplify: false },
     keys: {
       pause: ['Space'],
       seek_back: ['ArrowLeft'],
@@ -282,7 +282,7 @@ export const PRESETS: readonly Preset[] = [
   {
     id: 'youtube',
     systems: BOTH,
-    behaviour: { clickOne: 'pause', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 10, amplify: false },
+    behavior: { clickOne: 'pause', clickTwo: 'fullscreen', wheel: 'volume', short: 5, long: 10, amplify: false },
     keys: {
       pause: ['KeyK', 'Space'],
       seek_back: ['ArrowLeft'],
@@ -332,8 +332,8 @@ export const PRESETS: readonly Preset[] = [
   },
 ];
 
-/** The built-in preset: no keys of its own, the built-in behaviour. */
-const FRAME_PLAYER: Preset = { id: 'frameplayer', systems: BOTH, behaviour: {}, keys: {} };
+/** The built-in preset: no keys of its own, the built-in behavior. */
+const FRAME_PLAYER: Preset = { id: 'frameplayer', systems: BOTH, behavior: {}, keys: {} };
 
 export function presetById(id: string | null | undefined): Preset {
   return PRESETS.find((p) => p.id === id) ?? FRAME_PLAYER;
@@ -353,8 +353,8 @@ export function offeredOn(id: string, system: System): boolean {
   return presetsFor(system).some((p) => p.id === id);
 }
 
-export function behaviourOf(id: string | null | undefined): Behaviour {
-  return { ...BUILT_IN, ...presetById(id).behaviour };
+export function behaviorOf(id: string | null | undefined): Behavior {
+  return { ...BUILT_IN, ...presetById(id).behavior };
 }
 
 /** The preset's own keys on this system; null for the built-in one. */
@@ -393,20 +393,20 @@ export function resolveKeys(
 }
 
 /**
- * The behaviour after switching from one preset to another: a setting that still has the old
+ * The behavior after switching from one preset to another: a setting that still has the old
  * preset's value takes the new one's; one the viewer changed stays. Only the changes are returned.
  */
-export function switchBehaviour(current: Behaviour, from: Behaviour, to: Behaviour): Partial<Behaviour> {
-  const out: Partial<Behaviour> = {};
-  for (const key of BEHAVIOUR_KEYS) {
+export function switchBehavior(current: Behavior, from: Behavior, to: Behavior): Partial<Behavior> {
+  const out: Partial<Behavior> = {};
+  for (const key of BEHAVIOR_KEYS) {
     if (current[key] === from[key] && current[key] !== to[key]) (out as Record<string, unknown>)[key] = to[key];
   }
   return out;
 }
 
 /** The settings that differ from the preset's: the viewer's own. */
-export function ownSettings(current: Behaviour, preset: Behaviour): (keyof Behaviour)[] {
-  return BEHAVIOUR_KEYS.filter((key) => current[key] !== preset[key]);
+export function ownSettings(current: Behavior, preset: Behavior): (keyof Behavior)[] {
+  return BEHAVIOR_KEYS.filter((key) => current[key] !== preset[key]);
 }
 
 /** A player found on this machine, as the host reports it (`$host/players`). */
@@ -460,8 +460,8 @@ export function cardOrder(found: readonly Found[], system: System, hasV1: boolea
  * shows what the import will bring. Only what is valid is taken; the import itself (`merge.ts`)
  * decides what is written.
  */
-export function behaviourFromV1(entries: Readonly<Record<string, string>>): Partial<Behaviour> {
-  const out: Partial<Behaviour> = {};
+export function behaviorFromV1(entries: Readonly<Record<string, string>>): Partial<Behavior> {
+  const out: Partial<Behavior> = {};
   const json = (key: string): Record<string, unknown> => {
     try {
       const v: unknown = JSON.parse(entries[`frameplayer.${key}`] ?? 'null');
@@ -494,7 +494,7 @@ export function behaviourFromV1(entries: Readonly<Record<string, string>>): Part
  * since. The import would take a value equal to this player's default for one not chosen and put
  * version 1's back (`merge.ts`, `takeFields`), so they do not go to it.
  */
-export function withoutBehaviour(entries: Readonly<Record<string, string>>): Record<string, string> {
+export function withoutBehavior(entries: Readonly<Record<string, string>>): Record<string, string> {
   const out = { ...entries };
   const strip = (key: string, fields: string[]) => {
     const raw = out[`frameplayer.${key}`];

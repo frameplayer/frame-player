@@ -2,16 +2,16 @@
 import type { Snippet } from 'svelte';
 
 export type Icon = 'audio' | 'back' | 'check' | 'clock' | 'cross' | 'external' | 'film' | 'folder' | 'gear' | 'grid' | 'heart' | 'info' | 'link' | 'list' | 'next' | 'people' | 'pin' | 'play' | 'plus' | 'refresh' | 'repeat' | 'search' | 'star' | 'start' | 'subs' | 'trash' | 'tv' | 'warn';
-/** The colour of a fact by what it means, in the player’s theme. */
+/** The color of a fact by what it means, in the player’s theme. */
 export type Tone = 'normal' | 'muted' | 'accent' | 'ok' | 'warn' | 'error';
-/** One shape of a drawing in colour. */
+/** One shape of a drawing in color. */
 export interface GlyphShape {
   /** Path data in the drawing's box, beginning with `M`. It is filled; a hole in it runs the other way round (there is no even-odd rule). */
   d: string;
-  /** `#rrggbb`. Without one, the colour of the text beside it. */
+  /** `#rrggbb`. Without one, the color of the text beside it. */
   fill?: string | null;
 }
-/** A drawing of your own in a 24 by 24 box: the path data of a line drawing, in the colour of the text beside it, or up to 16 filled shapes, the first at the back. */
+/** A drawing of your own in a 24 by 24 box: the path data of a line drawing, in the color of the text beside it, or up to 16 filled shapes, the first at the back. */
 export type Drawing = string | readonly GlyphShape[];
 export interface Choice {
   value: string;
@@ -19,13 +19,13 @@ export interface Choice {
 }
 /**
  * A short fact on a card or a title's page: `{ text: '8.1', tone: 'ok' }`, `{ text: '7.7', icon: 'star' }`. Emoji in the
- * text are drawn in one colour, the text's: use `icon` or `glyph`.
+ * text are drawn in one color, the text's: use `icon` or `glyph`.
  */
 export interface Mark {
   text: string;
-  /** Its colour, by what it means. With none the text is ordinary, and a `star` is yellow. */
+  /** Its color, by what it means. With none the text is ordinary, and a `star` is yellow. */
   tone?: Tone;
-  /** An icon of the player before the text, in its colour. One a player does not know is left out, the text stays. */
+  /** An icon of the player before the text, in its color. One a player does not know is left out, the text stays. */
   icon?: Icon;
   /** Your own drawing in the place of `icon`, as a button's `glyph`. */
   glyph?: Drawing;
@@ -76,7 +76,7 @@ export interface FpElements {
     align?: 'stretch' | 'start' | 'center' | 'end' | null;
     /** No wider than a comfortable line of text or a form. */
     narrow?: boolean | null;
-    /** In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left. */
+    /** In an `fp-row`: takes the width its neighbors leave, so a button stands beside a long line; it goes under them only when less than a short line is left. */
     grow?: boolean | null;
     children?: Snippet;
   };
@@ -92,15 +92,15 @@ export interface FpElements {
   };
   /** A paragraph. Line breaks in the text are kept. Inside it: text. */
   'fp-text': {
-    /** The colour, by meaning. */
+    /** The color, by meaning. */
     tone?: 'normal' | 'muted' | 'faint' | 'ok' | 'warn' | 'error' | null;
     /** `m` unless said. */
     size?: 's' | 'm' | 'l' | null;
-    /** Heavier than its neighbours. */
+    /** Heavier than its neighbors. */
     strong?: boolean | null;
     /** Cut after this many lines. (A whole number, 1 to 20.) */
     lines?: number | null;
-    /** In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left. */
+    /** In an `fp-row`: takes the width its neighbors leave, so a button stands beside a long line; it goes under them only when less than a short line is left. */
     grow?: boolean | null;
     children?: Snippet;
   };
@@ -108,7 +108,7 @@ export interface FpElements {
   'fp-heading': {
     /** 1 is the largest; 2 unless said. (A whole number, 1 to 3.) */
     level?: number | null;
-    /** In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left. */
+    /** In an `fp-row`: takes the width its neighbors leave, so a button stands beside a long line; it goes under them only when less than a short line is left. */
     grow?: boolean | null;
     children?: Snippet;
   };
@@ -118,7 +118,7 @@ export interface FpElements {
     kind?: 'normal' | 'primary' | 'quiet' | 'danger' | null;
     /** An icon of the player before the text. */
     icon?: Icon | null;
-    /** The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too. (Path data, up to 2048 characters; or up to 16 shapes, 8192 characters of path data together.) */
+    /** The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colors of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too. (Path data, up to 2048 characters; or up to 16 shapes, 8192 characters of path data together.) */
     glyph?: Drawing | null;
     /** What a screen reader says; needed when there is only an icon. (Up to 200 characters.) */
     label?: string | null;
@@ -323,9 +323,9 @@ export interface FpElements {
     badge?: string | null;
     /** A value over the picture’s other top corner, opposite `badge`: a rating. Say it here or in `marks`, not in both: the corner is where ratings are compared across a grid or a list, so a rating goes here and `marks` keep the other facts. (One line, up to 12 characters.) */
     corner?: string | null;
-    /** The colour of `corner`, by meaning; `normal` unless said. */
+    /** The color of `corner`, by meaning; `normal` unless said. */
     cornertone?: Tone | null;
-    /** A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. (Up to 4, 24 characters each, one line.) */
+    /** A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` colored by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its color (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colors (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here. (Up to 4, 24 characters each, one line.) */
     marks?: readonly Mark[] | null;
     /** How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`. (0 to 1.) */
     progress?: number | null;
@@ -360,7 +360,7 @@ export interface FpElements {
     progress?: number | null;
     /** A tick over `image`, as a card’s: seen to the end. The line of `progress` is not drawn then. */
     watched?: boolean | null;
-    /** What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page. (Up to 5, 80 characters each.) */
+    /** What else can be done with the title: round icon buttons at the end of its line (watched, a favorite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page. (Up to 5, 80 characters each.) */
     actions?: readonly Action[] | null;
     /** A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9. (An address on a host of the manifest.) */
     backdrop?: string | null;

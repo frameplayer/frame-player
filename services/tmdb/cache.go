@@ -22,7 +22,7 @@ type entry struct {
 // An LRU with a per-entry TTL.
 //
 // Both halves are needed and they answer different questions. The TTL is the
-// *licence*: the TMDB terms forbid caching their content for longer than six
+// *license*: the TMDB terms forbid caching their content for longer than six
 // months, so nothing here may be kept indefinitely even when there is room. The
 // LRU is the *machine*: a search is a free-text query, so the key space is
 // unbounded and without a cap a long-running instance would hold every string

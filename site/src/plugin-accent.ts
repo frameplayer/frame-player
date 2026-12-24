@@ -1,26 +1,26 @@
 /*
-  A listed plugin's own colour on its page: the tile takes it as the author gave it, and the Install
+  A listed plugin's own color on its page: the tile takes it as the author gave it, and the Install
   button takes it dark enough for white words. Computed at build (views/Plugin.astro).
 
-  The words are always white, so a light colour is brought down in OKLCH — its lightness only, the hue
-  kept and the chroma no more than sRGB has there — and no further than white needs. A colour that has
+  The words are always white, so a light color is brought down in OKLCH — its lightness only, the hue
+  kept and the chroma no more than sRGB has there — and no further than white needs. A color that has
   to fall by more than `MOST` is no longer the plugin's (a yellow is an olive by then), and the button
-  is the player's own violet, as it is for a plugin with no colour.
+  is the player's own violet, as it is for a plugin with no color.
 */
 
 /** The player's own accent at rest (`--accent-rest`, src-skathi/app/src/app.css). */
 const OWN = '#4d4ad7'
 /** WCAG's contrast for a button's words. */
 const LEGIBLE = 4.5
-/** The most OKLCH lightness a colour may lose and still be the one the author chose. */
+/** The most OKLCH lightness a color may lose and still be the one the author chose. */
 const MOST = 0.2
 
 type Triple = [number, number, number]
 
 const linear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 const encoded = (c: number): number => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
-const linearOf = (colour: string): Triple =>
-  [1, 3, 5].map((i) => linear(parseInt(colour.slice(i, i + 2), 16) / 255)) as Triple
+const linearOf = (color: string): Triple =>
+  [1, 3, 5].map((i) => linear(parseInt(color.slice(i, i + 2), 16) / 255)) as Triple
 
 /** WCAG's contrast of two `#rrggbb`. */
 export function contrast(a: string, b: string): number {
@@ -30,8 +30,8 @@ export function contrast(a: string, b: string): number {
 }
 
 /** `#rrggbb` as OKLab: lightness, and the two axes that hue and chroma are read from. */
-export function oklab(colour: string): Triple {
-  const [r, g, b] = linearOf(colour)
+export function oklab(color: string): Triple {
+  const [r, g, b] = linearOf(color)
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
@@ -65,16 +65,16 @@ function greatest(max: number, holds: (x: number) => boolean): number {
   return low
 }
 
-/** The colour at another lightness: its hue, and as much of its chroma as sRGB has there. */
-function at(colour: string, lightness: number): string {
-  const [, a, b] = oklab(colour)
+/** The color at another lightness: its hue, and as much of its chroma as sRGB has there. */
+function at(color: string, lightness: number): string {
+  const [, a, b] = oklab(color)
   const inside = (k: number): boolean => rgbOf([lightness, a * k, b * k]).every((c) => c > -0.0005 && c < 1.0005)
   const k = greatest(1, inside)
   const hex = (c: number): string => Math.round(encoded(Math.min(1, Math.max(0, c))) * 255).toString(16).padStart(2, '0')
   return `#${rgbOf([lightness, a * k, b * k]).map(hex).join('')}`
 }
 
-const legible = (colour: string): boolean => contrast(colour, '#ffffff') >= LEGIBLE
+const legible = (color: string): boolean => contrast(color, '#ffffff') >= LEGIBLE
 
 /** What the Install button is filled with, at rest, under the pointer and pressed. */
 export function installFill(accent?: string): { rest: string; hover: string; active: string } {
@@ -90,7 +90,7 @@ export function installFill(accent?: string): { rest: string; hover: string; act
   return { rest, hover: at(rest, l - 0.04), active: at(rest, l - 0.08) }
 }
 
-/** The tile's colour as a style, and nothing for a plugin without one. */
+/** The tile's color as a style, and nothing for a plugin without one. */
 export const tileStyle = (accent?: string): string | undefined => (accent ? `--accent:${accent}` : undefined)
 
 export function installStyle(accent?: string): string {

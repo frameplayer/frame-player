@@ -138,7 +138,7 @@ export function installSeq(): void {
             else if (what === 'away') m.presence(false);
             else if (what === 'back') m.presence(true);
           });
-          // win:<minimize|restore>: the window minimised or brought back, as its own button would.
+          // win:<minimize|restore>: the window minimized or brought back, as its own button would.
           else if (act === 'win:minimize') appWindow.minimize();
           else if (act === 'win:restore') appWindow.restore();
           // win:top, win:untop: over the other apps' windows without being made active, so a run in which the
@@ -809,7 +809,7 @@ export function installSeq(): void {
             console.log(`[glass] look ${JSON.stringify(m.appearance.look)} picks ${JSON.stringify(m.appearance.picks)}`);
           });
           // accent:<id|system|own>, accent:own=<hue>/<level>, accent:system=<#rrggbb>: a choice, as a click on its
-          // swatch makes it; with a colour after `system` the host's report of one comes first.
+          // swatch makes it; with a color after `system` the host's report of one comes first.
           else if (act.startsWith('accent:')) void import('$lib/accent.svelte').then((m) => {
             const [choice, value] = act.slice(7).split('=');
             if (choice === 'system' && value) m.setSystemAccent(value);
@@ -1101,7 +1101,7 @@ export function installSeq(): void {
           // the element scrolled into the middle of its box.
           else if (act.startsWith('enter:') || act.startsWith('leave:')) document.querySelector(act.slice(6))?.dispatchEvent(new PointerEvent(act.startsWith('enter:') ? 'pointerenter' : 'pointerleave', { pointerType: 'mouse' }));
           else if (act.startsWith('into:')) document.querySelector(act.slice(5))?.scrollIntoView({ block: 'center' });
-          // textprobe: a plate of sample lines over everything (the interface's faces, sizes and colours), the same
+          // textprobe: a plate of sample lines over everything (the interface's faces, sizes and colors), the same
           // markup as the web page a browser is given to draw them, for comparing the two rasterizers.
           else if (act === 'textprobe') {
             const plate = document.createElement('div');
@@ -1249,7 +1249,7 @@ export function installSeq(): void {
             const active = document.activeElement;
             console.log(`[glass] ${tag} window ${innerWidth} ${innerHeight} style=${root.getAttribute('data-bar-style')} theme=${root.getAttribute('data-theme')} transport=${root.getAttribute('data-transport')} density=${root.getAttribute('data-density')} onboarding=${root.hasAttribute('data-onboarding') ? 1 : 0} lang=${root.lang}`);
             console.log(`[glass] ${tag} control ${q('.osc .volumebar') ? 'row' : q('.osc .cl-left.vol-popped') ? 'popup' : '-'} popup ${pop ? (pop.classList.contains('closing') ? 'closing' : 'open') : 'away'} expanded ${vol?.getAttribute('aria-expanded') ?? '-'} tip-on-button ${vol?.hasAttribute('data-tip') ? 1 : 0} now ${slider?.getAttribute('aria-valuenow') ?? (q('.osc .volumebar') as HTMLInputElement | null)?.value ?? '-'} label [${slider?.getAttribute('aria-label') ?? q('.osc .volumebar')?.getAttribute('aria-label') ?? '-'}] volume ${pl.player.volume} muted ${pl.player.muted ? 1 : 0} focus ${active && active !== document.body ? (active.className || active.tagName).toString().split(' ')[0] : '-'} idle ${c.chrome.idle ? 1 : 0} osc-hover ${c.chrome.oscHover ? 1 : 0}`);
-            for (const [name, s] of [['osc', '.osc'], ['row', '.osc .controls'], ['left', '.osc .cl-left'], ['centre', '.osc .cl-center'], ['right', '.osc .cl-right'], ['vol', '.osc .vol'], ['bar', '.osc .volumebar'], ['pop', '.osc .volpop'], ['plate', '.osc .volplate'], ['slider', '.osc .volslider'], ['track', '.osc .voltrack'], ['fill', '.osc .volfill'], ['knob', '.osc .volknob'], ['seek', '.osc .seekwrap'], ['time0', '.osc .seekrow .time'], ['hovertip', '.hovertip:not(.closed)'], ['tip', '.tip'], ['osd', '.osd'], ['menu', '.osc .menu'], ['skip', '.skipbtn'], ['step', '.stepbadge'], ['topbar', '.topbar'], ['panel', '.onb-panel']])
+            for (const [name, s] of [['osc', '.osc'], ['row', '.osc .controls'], ['left', '.osc .cl-left'], ['center', '.osc .cl-center'], ['right', '.osc .cl-right'], ['vol', '.osc .vol'], ['bar', '.osc .volumebar'], ['pop', '.osc .volpop'], ['plate', '.osc .volplate'], ['slider', '.osc .volslider'], ['track', '.osc .voltrack'], ['fill', '.osc .volfill'], ['knob', '.osc .volknob'], ['seek', '.osc .seekwrap'], ['time0', '.osc .seekrow .time'], ['hovertip', '.hovertip:not(.closed)'], ['tip', '.tip'], ['osd', '.osd'], ['menu', '.osc .menu'], ['skip', '.skipbtn'], ['step', '.stepbadge'], ['topbar', '.topbar'], ['panel', '.onb-panel']])
               if (q(s)) console.log(`[glass] ${tag} box ${name} ${box(q(s))}`);
             const plate = q('.osc .volplate');
             if (plate) console.log(`[glass] ${tag} plate-style opacity ${getComputedStyle(pop!).opacity} bg ${getComputedStyle(plate).backgroundColor} tip-text [${q('.tip')?.textContent ?? '-'}]`);

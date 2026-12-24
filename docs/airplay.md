@@ -62,7 +62,7 @@ the fetch after it says which address was chosen.
    notification say a session is running; the receiver's name is available from
    the player's route description.
 4. **Control.** `rate` for play/pause, `seek(to:)` for position, `volume` is the
-   system's. Whether seeking during external playback is honoured is
+   system's. Whether seeking during external playback is honored is
    unmeasured; the DLNA rule applies (a seek that never lands is reported, not
    believed).
 5. **Local Network permission and `NSBonjourServices`.** Not needed for the
@@ -171,7 +171,7 @@ receivers), and what the set shows once the player is stopped.
 Apple publishes no AirPlay sender for Windows, so one would have to speak the
 protocol itself: Apple's pairing and encrypted channel, known only from
 third-party reverse-engineering work, with no specification to build against and
-no licence for a third-party sender. Three things make that a poor trade here:
+no license for a third-party sender. Three things make that a poor trade here:
 
 - **Cost.** The design needed ten answers that only a real device gives, the
   one path that works on current tvOS has a single independent implementation,
@@ -249,7 +249,7 @@ picker, the LAN server serving a flat directory behind one token):
   half of the measurement: a selection that reaches the set is a fetch of the
   new rendition within a second.
 - Locally AVFoundation lists an HLS rendition's subtitles once each — no forced
-  twins, unlike `mov_text` — and honours `DEFAULT=YES` as the group's default
+  twins, unlike `mov_text` — and honors `DEFAULT=YES` as the group's default
   option.
 
 **What was built from it** is in [`rules/casting.md`](rules/casting.md): the

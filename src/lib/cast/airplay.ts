@@ -75,7 +75,7 @@ export function airplayAudioSource(track: Track, audioTracks: Track[]): TrackSou
  * them on the receiver was built and measured — an LG television played its
  * first track whatever the Mac selected, and showed no `mov_text` subtitle at
  * all, not even as the copy's only track flagged default — so the choice is
- * made in the copy, where every receiver has to honour it. Cached per track,
+ * made in the copy, where every receiver has to honor it. Cached per track,
  * as the Cast rung's copies are.
  */
 export async function prepareAirPlayCopy(src: string, track?: Track): Promise<string> {

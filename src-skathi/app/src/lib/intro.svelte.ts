@@ -4,7 +4,7 @@
  *
  * The skip button reads chapter names, and most series carry no chapters at
  * all. What every episode of a season shares is its theme music, so the host
- * compares the first minutes of this episode with a neighbour from the queue
+ * compares the first minutes of this episode with a neighbor from the queue
  * (`introFind`, src/intro.rs) and answers the stretch they share. The answer
  * feeds the same button (`endscreen.svelte.ts`), as an opening.
  *
@@ -20,7 +20,7 @@ import { introFind } from '$host/thumbs';
 import { torrentLocalPath } from '$host/torrents';
 import { latest } from './latest';
 import { player } from './player.svelte';
-import { neighbour, playlist } from './playlist.svelte';
+import { neighbor, playlist } from './playlist.svelte';
 import { isLocalFile, parseTorrentUrl } from './source';
 import { torrent } from './torrent/state.svelte';
 
@@ -81,7 +81,7 @@ async function search(path: string, candidates: string[]) {
     const there = await wholeOnDisk(candidate);
     if (run.stale) return;
     if (!there) continue;
-    const span = await introFind({ path: here, neighbour: there }).catch(() => null);
+    const span = await introFind({ path: here, neighbor: there }).catch(() => null);
     if (run.stale) return;
     if (span) {
       intro.found = { path, start: span.start, end: span.end };
@@ -100,13 +100,13 @@ export function initIntroDetect() {
   $effect(() => {
     const path = player.filePath;
     if (!path || !player.hasFile || player.hasChapters || player.duration <= 0 || !intro.whole) return;
-    // The neighbours: the next episode first, the previous one when this is the
+    // The neighbors: the next episode first, the previous one when this is the
     // last. Re-read when the queue grows, which it does after a torrent's
     // first episode opens.
     void playlist.entries.length;
     void player.playlistPos;
     const candidates = untrack(() =>
-      [neighbour(1), neighbour(-1)]
+      [neighbor(1), neighbor(-1)]
         .map((entry) => entry?.path)
         .filter((p): p is string => !!p && p !== path),
     );

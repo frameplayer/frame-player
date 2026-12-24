@@ -240,7 +240,7 @@
     color: var(--accent-bar);
   }
 
-  /* Where the accent is no colour, "on" has a ground, as on the bar. */
+  /* Where the accent is no color, "on" has a ground, as on the bar. */
   :global(html[data-accent-white]) .lp-cluster svg.on {
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.28);

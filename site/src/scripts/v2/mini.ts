@@ -5,7 +5,7 @@
     0 – 5.8 s     the pointer comes onto the mini player and two fingers
                   pinch: it grows to half the screen and back. It touches two
                   edges of the work area, so it grows away from them and its
-                  corner stays put (the app's rule: it scales about its centre
+                  corner stays put (the app's rule: it scales about its center
                   until it meets an edge).
     5.8 – 12.5 s  the pointer rests on the right of the seekbar and the hover
                   preview opens: the frame at that place and, under it, one
@@ -289,7 +289,7 @@ export function initMini() {
     const grow = win(t, 1650, 3400) * (1 - win(t, 3950, 5500))
     const s = 1 + (sMax - 1) * grow
     const w = S.w0 * s, h = S.h0 * s
-    /* About its centre, then kept inside: the corner it touches stays. */
+    /* About its center, then kept inside: the corner it touches stays. */
     const x = clamp(rest.x + S.w0 / 2 - w / 2, 0, S.sw - PAD - w)
     const y = clamp(rest.y + S.h0 / 2 - h / 2, MENU, workB - PAD - h)
     mini.style.transform = `translate3d(${x * u}px, ${y * u}px, 0)`

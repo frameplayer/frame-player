@@ -29,7 +29,7 @@ const PREPARE_EVENT: &str = "frameplayer://cast-prepare";
 
 /// HLS sessions live under this dot-dir inside the cast cache: transient by
 /// contract (removed at disconnect, swept at the next HLS start), and the
-/// dot name keeps them out of the file-only LRU maths.
+/// dot name keeps them out of the file-only LRU math.
 pub(crate) const HLS_DIR: &str = ".hls";
 
 #[cfg(windows)]

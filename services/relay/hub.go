@@ -23,7 +23,7 @@ type hub struct {
 	mu    sync.RWMutex
 	rooms map[string]*room
 
-	// Joins per address. Not a defence against anyone determined — an address
+	// Joins per address. Not a defense against anyone determined — an address
 	// is cheap — but it is what stops a single script from walking the code
 	// space, which is the only attack the code length makes worth considering.
 	limitMu sync.Mutex

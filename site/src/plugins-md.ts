@@ -78,7 +78,7 @@ export function pluginMarkdown(plugin: Plugin, lang: Locale, site: URL): Respons
       s.category[p.category],
       `${s.one.author}: ${authorOf(p)}`,
       `${s.one.version}: ${p.version}`,
-      `${s.one.licence}: ${p.license}`,
+      `${s.one.license}: ${p.license}`,
       `${s.one.code}: ${p.repository}`,
       `${s.one.reviewed}: ${p.repository}/tree/${p.commit}`,
       `${s.one.package}: ${p.package}`,

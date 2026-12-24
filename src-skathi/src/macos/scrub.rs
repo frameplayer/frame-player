@@ -335,7 +335,7 @@ pub fn rest() {
 
 /// `frameplayer --scrub-selftest OUT_DIR [NAME=VALUE…] FILE…`: places of each file drawn by mpv (the preview core, with
 /// playback's own targets) and by the engine's pass, and how far apart the two are, in levels of 255: over blocks of 16
-/// pixels, which is the colour, and over single ones, which is the scaling too. `NAME=VALUE` is an option for mpv.
+/// pixels, which is the color, and over single ones, which is the scaling too. `NAME=VALUE` is an option for mpv.
 pub fn selftest(lib_dir: &str, args: &[String]) -> i32 {
     use super::preview::{probe, Preview, Settings};
     let (options, rest): (Vec<_>, Vec<_>) = args.iter().partition(|a| a.contains('=') && !a.contains('/'));
@@ -419,7 +419,7 @@ pub fn selftest(lib_dir: &str, args: &[String]) -> i32 {
                 }
             }
             let (single, block) = (apart(&ours, &theirs, size, 1), apart(&ours, &theirs, size, 16));
-            println!("{n}: {pos:8.3} {}x{} {} colour mean {:.2} most {:.1}, pixels mean {:.2} most {:.0}{}", size.0, size.1, if hdr { "PQ" } else { "SDR" }, block.0, block.1, single.0, single.1, if drawn { "" } else { " NOT DRAWN" });
+            println!("{n}: {pos:8.3} {}x{} {} color mean {:.2} most {:.1}, pixels mean {:.2} most {:.0}{}", size.0, size.1, if hdr { "PQ" } else { "SDR" }, block.0, block.1, single.0, single.1, if drawn { "" } else { " NOT DRAWN" });
             failed |= !drawn || block.1 > 4.0;
             for (name, px) in [("mpv", &theirs), ("ours", &ours)] {
                 let _ = image::save_buffer(out.join(format!("{n}-{i}-{name}.png")), px, size.0, size.1, image::ExtendedColorType::Rgba8);

@@ -9,7 +9,7 @@
 
 export const HOME_LAYOUTS = ['center', 'columns', 'classic'] as const;
 /// `center`: the name in the middle, a panel with two tabs along the bottom. `columns`: the name at
-/// the left, what was watched at the right. `classic`: one centred column, as in version 1.
+/// the left, what was watched at the right. `classic`: one centered column, as in version 1.
 export type HomeLayout = (typeof HOME_LAYOUTS)[number];
 
 /// "Continue watching", "Recently watched", the torrents.
@@ -38,7 +38,7 @@ export function tabsOf(has: HomeHas): HomeTab[] {
 
 /**
  * The two other layouts show the torrents as a section of their own, and the two lists of what was
- * watched as tabs over one rail: which of those is up. The same remembered tab as the centred
+ * watched as tabs over one rail: which of those is up. The same remembered tab as the centered
  * layout's, so that a change of layout keeps it.
  */
 export function listIn(wanted: HomeTab, has: Pick<HomeHas, 'recent' | 'seen'>): 'recent' | 'seen' {
@@ -57,14 +57,14 @@ export const TORRENT_H = 108;
 export const TORRENT_PICTURE = (TORRENT_H * 16) / 9;
 /// The least a card may be and still hold its lines: the picture and 120px of text.
 export const TORRENT_MIN = TORRENT_PICTURE + 120;
-/// The centred layout's large recent card, in a tall window: as tall with its caption as two rows of
+/// The centered layout's large recent card, in a tall window: as tall with its caption as two rows of
 /// torrents, which is why it is a number of its own and not the torrent card's width.
 const LARGE_CARD = 320;
 /// Under a frame: the progress line with its gaps (`StillBar`, 6 + 5 + 2), the line of the name,
 /// the line of what is left.
 export const CAPTION = 56;
 
-/// A window this tall has the panel of the centred layout at its larger size.
+/// A window this tall has the panel of the centered layout at its larger size.
 const TALL = 720;
 
 /// The least a card of the rail is made in a short window: below it the name and the line of what
@@ -75,7 +75,7 @@ export const CARD_MIN = 140;
 /// stylesheets, so a change there is a change here. The title bar is 48; the name block with its
 /// buttons is 233 (227 when narrow, its line of ways being shorter); a heading over the rail is
 /// 34 and 12 under it.
-/// - Centred, paged: 48 + the name block + 12 (`.center-top`'s padding) + 34 + 12 above, 22 (the
+/// - Centered, paged: 48 + the name block + 12 (`.center-top`'s padding) + 34 + 12 above, 22 (the
 ///   page's padding) below.
 /// - Classic: 48 + the page's top padding (24 wide, 12 otherwise) + the name block + the gap (26
 ///   wide, 20 otherwise) + 34 + 12 above, 32 (the page's padding) below. What follows the rail there

@@ -237,7 +237,7 @@
        the right against 19px on the left. Measured in a WKWebView harness
        against this built stylesheet, `overflow-y: auto` + `scrollbar-gutter:
        stable`, short content: `offsetWidth - clientWidth` = 0, gaps 19/9;
-       scrolling: 19/19. Chromium honoured the gutter in both, so this was only
+       scrolling: 19/19. Chromium honored the gutter in both, so this was only
        ever wrong on macOS. `CSS.supports('scrollbar-gutter','stable')` returns
        **true** there and the computed style reads back `stable`, so neither
        feature detection nor the computed value would have caught it.
@@ -314,7 +314,7 @@
        would otherwise win on source order alone. */
     z-index: 3;
     padding-top: 16px;
-    /* Opaque, where the sheet's own fill is that colour at 0.97. The 3% is
+    /* Opaque, where the sheet's own fill is that color at 0.97. The 3% is
        nothing under a static gradient — the ScrollFade paints exactly that
        value for the same reason — and everything under a line of text sliding
        behind the title: 3% of #e8e8ec on this ground is ~6/255 of ghosting,

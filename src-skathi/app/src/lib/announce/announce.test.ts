@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { readEntries, readEntry, units, localise, thumbnail, type Entry, type Problem } from './feed';
+import { readEntries, readEntry, units, localize, thumbnail, type Entry, type Problem } from './feed';
 import { linkAllowed, mediaAllowed, resolveMedia } from './hosts';
 import { parseMd } from './md';
 import { forAuto, forStart, forTitlebar, launchTriggers, quiet, type Memory, type Moment } from './pick';
@@ -32,7 +32,7 @@ describe('reading entries', () => {
     expect(entry?.post.blocks.map((b) => b.type)).toEqual(['image', 'text', 'list']);
     expect(thumbnail(entry!)?.src).toBe('https://updates.frameplayer.app/announce/media/frame-player-2.aaaaaa.webp');
     const open = entry!.post.actions[0];
-    expect(open.kind === 'open' && localise(open.url, 'zh')).toBe('https://frameplayer.app/zh/blog/frame-player-2');
+    expect(open.kind === 'open' && localize(open.url, 'zh')).toBe('https://frameplayer.app/zh/blog/frame-player-2');
   });
 
   it('skips an unknown block and keeps the rest', () => {
@@ -82,7 +82,7 @@ describe('reading entries', () => {
   });
 
   it('falls back to English', () => {
-    expect(localise({ en: 'a' }, 'zh')).toBe('a');
+    expect(localize({ en: 'a' }, 'zh')).toBe('a');
   });
 });
 

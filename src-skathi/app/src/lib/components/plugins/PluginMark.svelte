@@ -1,5 +1,5 @@
 <script lang="ts">
-  /// A plugin's mark: its coloured icon, or its line glyph where it has none or the picture cannot be
+  /// A plugin's mark: its colored icon, or its line glyph where it has none or the picture cannot be
   /// drawn. What it stands on is the caller's (`tintOf`).
   import Glyph from '$lib/components/start/Glyph.svelte';
   import { iconUrl } from '$lib/plugins/look';

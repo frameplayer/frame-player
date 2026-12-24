@@ -7,11 +7,11 @@
  *
  * - **The opening, by sound.** What every episode of a season shares is its
  *   theme music, so the first minutes of this episode are compared with a
- *   neighbour from the queue (`introFind`, src/intro.rs) and the stretch they
+ *   neighbor from the queue (`introFind`, src/intro.rs) and the stretch they
  *   share is the opening.
  * - **The credits, by their song and by the picture** (`creditsFind`,
  *   src/credits.rs). A series that keeps its ending song shares it with a
- *   neighbour as it shares its opening, and that finds credits drawn over a
+ *   neighbor as it shares its opening, and that finds credits drawn over a
  *   picture; they end before the file does when a scene follows them. Credits
  *   whose music changes each episode still look the same: text on black. The
  *   last long run of black frames is the credits, moved past the last line of
@@ -20,7 +20,7 @@
  * The answers feed the same button as a chapter would (`endscreen.svelte.ts`).
  * **A plugin's film** is read over the network instead, through the plugins'
  * gate and only in the minutes each search needs (`src/plugins/remote.rs`):
- * against a neighbour of its season in the queue (`Film.episodes`), whose
+ * against a neighbor of its season in the queue (`Film.episodes`), whose
  * address its plugin is asked for just before (`filmToRead`); the next
  * episode's are found while this one plays, one search at a time, after this
  * one's own. Not on a metered connection, and not with the setting off
@@ -44,7 +44,7 @@ import { creditsFind, introFind, thumbCacheClears } from '$host/thumbs';
 import { torrentLocalPath, torrentSkipFind, type FileRef } from '$host/torrents';
 import { latest } from './latest';
 import { isAudioPath, player, soundOnly } from './player.svelte';
-import { neighbour, playlist } from './playlist.svelte';
+import { neighbor, playlist } from './playlist.svelte';
 import { skipLog } from './skip-log';
 import { filmPlaying, filmToRead, isPluginRef, pluginSourceOf, refOf, type FilmToRead } from './plugins/sources';
 import { isLocalFile, parseTorrentUrl } from './source';
@@ -75,9 +75,9 @@ const AHEAD_DELAY_MS = 45_000;
 /// forth.
 const KNOWN_ENTRIES = 32;
 
-/// How often a neighbour still downloading is asked whether it has arrived,
+/// How often a neighbor still downloading is asked whether it has arrived,
 /// when the credits were not found without it.
-const NEIGHBOUR_POLL_MS = 30_000;
+const NEIGHBOR_POLL_MS = 30_000;
 
 export interface FoundSpan {
   /// The source it was found for, as mpv holds it.
@@ -241,7 +241,7 @@ async function confirmIntro(path: string, memory: Known, candidates: string[]) {
   if (run.stale) return;
   const there = here ? await wholeOnDisk(memory.against) : null;
   if (run.stale || thumbCacheClears() !== clears) return;
-  const answer = here && there ? await introFind({ path: here, neighbour: there }).then((span) => ({ span }), () => null) : null;
+  const answer = here && there ? await introFind({ path: here, neighbor: there }).then((span) => ({ span }), () => null) : null;
   if (run.stale || thumbCacheClears() !== clears) return;
   const same = !answer || (!!answer.span && Math.abs(answer.span.start - memory.start) <= 0.5 && Math.abs(answer.span.end - memory.end) <= 0.5);
   if (same) {
@@ -258,14 +258,14 @@ const introSearches = latest();
 const creditsSearches = latest();
 const aheadSearches = latest();
 
-/// Bumped when a neighbour the credits' search had to leave out has arrived
+/// Bumped when a neighbor the credits' search had to leave out has arrived
 /// whole: the search runs again, for the file still open.
 let creditsRetry = $state(0);
 
 async function searchIntro(path: string, candidates: string[]) {
   const run = introSearches.begin();
   // One search, one admission: each `introFind` binds its own writes to the
-  // host's clear count, and a clear between two neighbours ends the search
+  // host's clear count, and a clear between two neighbors ends the search
   // rather than letting the next one write a fingerprint after it.
   const clears = thumbCacheClears();
   const here = await wholeOnDisk(path);
@@ -277,7 +277,7 @@ async function searchIntro(path: string, candidates: string[]) {
     if (run.stale || thumbCacheClears() !== clears) return;
     if (!there) continue;
     compared += 1;
-    const span = await introFind({ path: here, neighbour: there }).catch(() => null);
+    const span = await introFind({ path: here, neighbor: there }).catch(() => null);
     if (run.stale) return;
     if (span) {
       remember(path, span, candidate);
@@ -290,43 +290,43 @@ async function searchIntro(path: string, candidates: string[]) {
   confirmed = path;
   skipLog(
     compared
-      ? `no opening found against ${compared} neighbour(s) in ${Math.round(performance.now() - began)} ms`
-      : 'no opening looked for: no neighbour is all on disk',
+      ? `no opening found against ${compared} neighbor(s) in ${Math.round(performance.now() - began)} ms`
+      : 'no opening looked for: no neighbor is all on disk',
   );
 }
 
 async function searchCredits(path: string, subtitles: string[], candidates: string[]) {
   const run = creditsSearches.begin();
-  // A clear of the caches ends the wait for a neighbour: the search it would
+  // A clear of the caches ends the wait for a neighbor: the search it would
   // start again could write a fingerprint after the clear (as `searchIntro`).
   const clears = thumbCacheClears();
   const here = await wholeOnDisk(path);
   if (!here || run.stale) return;
-  // The neighbours whose bytes are all here; the host tries them in order.
+  // The neighbors whose bytes are all here; the host tries them in order.
   // One still downloading is never read (holes read as zeros), but waited for.
-  const neighbours: string[] = [];
+  const neighbors: string[] = [];
   const waiting: string[] = [];
   for (const candidate of candidates) {
     const there = await wholeOnDisk(candidate);
     if (run.stale) return;
-    if (there) neighbours.push(there);
+    if (there) neighbors.push(there);
     else waiting.push(candidate);
   }
   if (thumbCacheClears() !== clears) return;
   const began = performance.now();
-  const span = await creditsFind({ path: here, subtitles, neighbours }).catch(() => null);
+  const span = await creditsFind({ path: here, subtitles, neighbors }).catch(() => null);
   if (run.stale) return;
-  const took = `in ${Math.round(performance.now() - began)} ms, ${neighbours.length} neighbour(s), ${subtitles.length} subtitle file(s)`;
+  const took = `in ${Math.round(performance.now() - began)} ms, ${neighbors.length} neighbor(s), ${subtitles.length} subtitle file(s)`;
   if (span) {
     found.credits = arrived(path, span);
     skipLog(`credits found ${span.start.toFixed(1)}-${span.end.toFixed(1)} of ${player.duration.toFixed(1)} ${took}, playback at ${player.timePos.toFixed(1)}`);
     return;
   }
-  skipLog(`no credits found ${took}${waiting.length ? `, ${waiting.length} neighbour(s) still downloading` : ''}`);
+  skipLog(`no credits found ${took}${waiting.length ? `, ${waiting.length} neighbor(s) still downloading` : ''}`);
   // Nothing without them: try again once one of them has arrived. Ends with
   // the run — another file, another queue, a retry of its own.
   while (waiting.length > 0) {
-    await new Promise((resolve) => setTimeout(resolve, NEIGHBOUR_POLL_MS));
+    await new Promise((resolve) => setTimeout(resolve, NEIGHBOR_POLL_MS));
     if (run.stale || thumbCacheClears() !== clears) return;
     for (const candidate of waiting) {
       const there = await wholeOnDisk(candidate);
@@ -339,10 +339,10 @@ async function searchCredits(path: string, subtitles: string[], candidates: stri
   }
 }
 
-/// The neighbours an opening is compared with: the next episode first, the
+/// The neighbors an opening is compared with: the next episode first, the
 /// previous one when this is the last.
-function neighbours(path: string): string[] {
-  return [neighbour(1), neighbour(-1)]
+function neighbors(path: string): string[] {
+  return [neighbor(1), neighbor(-1)]
     .map((entry) => entry?.path)
     .filter((p): p is string => !!p && p !== path && !isAudioPath(p));
 }
@@ -353,7 +353,7 @@ function neighbours(path: string): string[] {
 /// it does not find is looked for again when the file opens, as before.
 async function searchAhead(path: string) {
   const run = aheadSearches.begin();
-  const next = neighbour(1)?.path;
+  const next = neighbor(1)?.path;
   // A sound file next is not searched when it opens, so not ahead of it either.
   if (!next || next === path || isAudioPath(next) || remembered(next)) return;
   const clears = thumbCacheClears();
@@ -363,7 +363,7 @@ async function searchAhead(path: string) {
   if (run.stale || thumbCacheClears() !== clears) return;
   const began = performance.now();
   let span: { start: number; end: number } | null;
-  if (here && there) span = await introFind({ path: there, neighbour: here }).catch(() => null);
+  if (here && there) span = await introFind({ path: there, neighbor: here }).catch(() => null);
   else {
     // Two files of torrents, one of them still downloading: the next one's opening (and its credits'
     // minutes, for when it plays) and this one's first minutes are fetched first and read in place.
@@ -490,8 +490,8 @@ function goesOn(run: { stale: boolean }, clears: number): boolean {
 }
 
 /// The queued episodes around a plugin's film, by reference: the next first.
-function filmNeighbours(): string[] {
-  return [neighbour(1), neighbour(-1)].map((entry) => entry?.path).filter((p): p is string => !!p && isPluginRef(p));
+function filmNeighbors(): string[] {
+  return [neighbor(1), neighbor(-1)].map((entry) => entry?.path).filter((p): p is string => !!p && isPluginRef(p));
 }
 
 /// Where each of `refs` is now, asked of its plugin one after another, while the search `goesOn`.
@@ -510,7 +510,7 @@ async function searchFilmIntro(path: string, here: FilmToRead) {
   const run = introSearches.begin();
   const clears = thumbCacheClears();
   const began = performance.now();
-  const others = await readable(filmNeighbours(), run, clears);
+  const others = await readable(filmNeighbors(), run, clears);
   if (!goesOn(run, clears)) return;
   for (const there of others) {
     if (!goesOn(run, clears)) return;
@@ -523,14 +523,14 @@ async function searchFilmIntro(path: string, here: FilmToRead) {
       return;
     }
   }
-  skipLog(others.length ? `a plugin's film: no opening found against ${others.length} neighbour(s)` : "a plugin's film: no neighbour to compare with");
+  skipLog(others.length ? `a plugin's film: no opening found against ${others.length} neighbor(s)` : "a plugin's film: no neighbor to compare with");
 }
 
 async function searchFilmCredits(path: string, here: FilmToRead) {
   const run = creditsSearches.begin();
   const clears = thumbCacheClears();
   const began = performance.now();
-  const others = await readable(filmNeighbours(), run, clears);
+  const others = await readable(filmNeighbors(), run, clears);
   if (!goesOn(run, clears) || !others.length) return;
   const span = await pluginSkipFind('credits', here, others).catch(() => null);
   if (run.stale || thumbCacheClears() !== clears) return;
@@ -543,7 +543,7 @@ async function searchFilmCredits(path: string, here: FilmToRead) {
 /// after its own searches: one search at a time, against this film only.
 async function searchFilmAhead(here: FilmToRead) {
   const run = aheadSearches.begin();
-  const next = neighbour(1)?.path;
+  const next = neighbor(1)?.path;
   if (!next || !isPluginRef(next) || next === here.reference) return;
   const clears = thumbCacheClears();
   const memory = filmMemory(next);
@@ -579,7 +579,7 @@ function filmIntro(path: string): (() => void) | void {
   }
   if (memory.intro !== undefined) return;
   if (!mayReadOverNetwork()) return sayOnce(path, "a plugin's film: not read over the network (the setting, or a metered connection)");
-  if (!filmNeighbours().length) return sayOnce(path, "a plugin's film: no other episode in the queue to compare with");
+  if (!filmNeighbors().length) return sayOnce(path, "a plugin's film: no other episode in the queue to compare with");
   const timer = setTimeout(() => {
     if (mayReadOverNetwork()) void searchFilmIntro(path, here);
   }, INTRO_SETTLE_MS);
@@ -595,7 +595,7 @@ function filmCredits(path: string): (() => void) | void {
   if (!here || !ref) return;
   const memory = filmMemory(ref);
   if (memory.credits && !creditsOf(path)) found.credits = arrived(path, memory.credits);
-  if (memory.credits !== undefined || !mayReadOverNetwork() || !filmNeighbours().length) return;
+  if (memory.credits !== undefined || !mayReadOverNetwork() || !filmNeighbors().length) return;
   const search = () => {
     if (mayReadOverNetwork()) void searchFilmCredits(path, here);
   };
@@ -639,7 +639,7 @@ export function initSkipDetect() {
     const path = player.filePath;
     if (!path || !player.hasFile || player.duration <= 0 || found.playing !== path) return;
     if (untrack(() => markedByService(path))) return sayOnce(path, 'the service marked the opening or the credits: the button follows its marks, nothing is searched');
-    // A song, an album, an audiobook: no opening or credits to skip, and their neighbours in the
+    // A song, an album, an audiobook: no opening or credits to skip, and their neighbors in the
     // queue share a voice or a sound often enough for a search to find one where there is none.
     // What was shown before the tracks said so (a sound file in a container a film uses, read as a
     // film until then) is taken back.
@@ -668,10 +668,10 @@ export function initSkipDetect() {
       sayOnce(path, `opening ${memory.start.toFixed(1)}-${memory.end.toFixed(1)} known before the file opened`);
     }
     if (!found.whole) {
-      // A torrent's file still downloading: its first minutes and a neighbour's, once their pieces are
+      // A torrent's file still downloading: its first minutes and a neighbor's, once their pieces are
       // there. Searched again over the whole file when it has all arrived (this effect reads `whole`).
       if (shown || memory) return;
-      const others = untrack(() => neighbours(path)).filter((p) => parseTorrentUrl(p));
+      const others = untrack(() => neighbors(path)).filter((p) => parseTorrentUrl(p));
       if (others.length === 0) return sayOnce(path, 'nothing is searched yet: the torrent\'s file is not all on disk, and no other file of a torrent is queued');
       const timer = setTimeout(() => void searchIntroWindows(path, others[0]), INTRO_SETTLE_MS);
       return () => {
@@ -679,7 +679,7 @@ export function initSkipDetect() {
         introSearches.begin();
       };
     }
-    const candidates = untrack(() => neighbours(path));
+    const candidates = untrack(() => neighbors(path));
     if (candidates.length === 0 && !memory) return sayOnce(path, 'no opening looked for: no other file in the queue to compare with');
     const timer = setTimeout(() => void (memory ? confirmIntro(path, memory, candidates) : searchIntro(path, candidates)), INTRO_SETTLE_MS);
     return () => {
@@ -696,8 +696,8 @@ export function initSkipDetect() {
     // A torrent's file still downloading is searched in its last minutes, by the song alone.
     const partial = !found.whole;
     if (soundOnly(player) || (partial && !parseTorrentUrl(path))) return;
-    // The queue, for the song's neighbours, as the opening's search reads it,
-    // and a neighbour that has finished downloading since.
+    // The queue, for the song's neighbors, as the opening's search reads it,
+    // and a neighbor that has finished downloading since.
     void playlist.entries.length;
     void player.playlistPos;
     void creditsRetry;
@@ -710,11 +710,11 @@ export function initSkipDetect() {
     }
     if (untrack(() => creditsOf(path))) return;
     const search = () => {
-      if (partial) return void searchCreditsWindows(path, neighbours(path));
+      if (partial) return void searchCreditsWindows(path, neighbors(path));
       // The external subtitle files mpv found for it, of every language: the
       // timing of any of them says when somebody is still talking.
       const subtitles = player.subTracks.filter((t) => t.external && t.path).map((t) => t.path as string);
-      void searchCredits(path, subtitles, neighbours(path));
+      void searchCredits(path, subtitles, neighbors(path));
     };
     let timer = setTimeout(() => {
       if (player.duration - player.timePos < CREDITS_NEAR_SECONDS) search();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { opacityOf, parseMpvColor, withOpacity } from './sub-color';
 
-describe('subtitle colours', () => {
+describe('subtitle colors', () => {
   it('reads the forms mpv takes, alpha first in hex', () => {
     expect(parseMpvColor('#AF000000')).toEqual({ a: 175, r: 0, g: 0, b: 0 });
     expect(parseMpvColor('#FFFF00')).toEqual({ a: 255, r: 255, g: 255, b: 0 });
@@ -16,7 +16,7 @@ describe('subtitle colours', () => {
     expect(opacityOf('nonsense', '#FFFFFFFF')).toBe(100);
   });
 
-  it('changes the alpha and keeps the colour the viewer chose', () => {
+  it('changes the alpha and keeps the color the viewer chose', () => {
     expect(withOpacity(50, '#FFFF00', '#FFFFFFFF')).toBe('#80FFFF00');
     expect(withOpacity(100, null, '#FFFFFFFF')).toBe('#FFFFFFFF');
     expect(withOpacity(0, null, '#AF000000')).toBe('#00000000');

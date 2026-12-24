@@ -108,7 +108,7 @@ describe('under the engine', () => {
     await vi.advanceTimersByTimeAsync(5000);
   });
 
-  it('a cancelled drag puts the knob back where mpv is', async () => {
+  it('a canceled drag puts the knob back where mpv is', async () => {
     await answered();
     onSeekDown(at(10));
     onSeekMove(at(60));

@@ -264,7 +264,7 @@ async function currentInstalls(request: Request, env: Env): Promise<Response> {
 /**
  * `GET /api/stars`: the repository's GitHub stars (src/scripts/stars.ts).
  *
- * GitHub is asked at most once an hour per data centre, whoever comes, and is
+ * GitHub is asked at most once an hour per data center, whoever comes, and is
  * told nothing about them. It allows an address sixty questions an hour, and a
  * worker shares its address with strangers: a refusal is kept for five minutes,
  * and until the next answer the page has the number of its build.

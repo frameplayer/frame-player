@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <!-- The version 2 mark for the beta page's tab: the header logo's corners
        around its white-hot triangle (`#v2-mark` in V2.astro). The corners are
-       one flat colour, the darker end of the logo's gradient: the lighter end
+       one flat color, the darker end of the logo's gradient: the lighter end
        was too pale on a light tab bar. So is the triangle's cream, which all
-       but disappears there, so a light tab bar gets it in the corners' colour. -->
+       but disappears there, so a light tab bar gets it in the corners' color. -->
   <style>
     .play { fill: #fff2dc; stroke: #fff2dc; }
     @media (prefers-color-scheme: light) { .play { fill: #d4471f; stroke: #d4471f; } }

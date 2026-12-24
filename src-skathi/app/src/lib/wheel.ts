@@ -443,15 +443,15 @@ export function speedModHeld(e: { altKey: boolean; ctrlKey: boolean; shiftKey: b
 export const RAIL_GESTURE_GAP_MS = 180;
 /// An event decides a gesture's direction by itself when one part is at least twice the other and this
 /// long (a mouse wheel's notch, a swipe's firm event); one that does not is added up with the next,
-/// and the sum decides once it has travelled `RAIL_DECIDE_PX` (|x| + |y|).
+/// and the sum decides once it has traveled `RAIL_DECIDE_PX` (|x| + |y|).
 export const RAIL_CLEAR_PX = 4;
 export const RAIL_DECIDE_PX = 40;
 
 /**
  * Which way a wheel gesture over a home rail goes: `across` (the rail, by the sideways delta) or
  * `down` (the page, or the rail where the page does not scroll, by the vertical delta), decided by
- * the gesture's first clear event or by what it travelled until then, and held to its end; what it
- * travelled before the decision is handed over with it, so nothing is lost.
+ * the gesture's first clear event or by what it traveled until then, and held to its end; what it
+ * traveled before the decision is handed over with it, so nothing is lost.
  *
  * Why the page decides it and not the engine: Skathi moves a box that scrolls only sideways by the
  * vertical delta as well, and in a swipe across the momentum's up-and-down part took the rail back
@@ -459,7 +459,7 @@ export const RAIL_DECIDE_PX = 40;
  *
  * One for all the rails on screen, because a gesture outlives the box under the pointer: a page scrolled under
  * a still pointer brings one rail after another there. With a router to each rail the gesture was undecided
- * again at every one, and small deltas moved nothing until `RAIL_DECIDE_PX` was travelled: at 3 px every 8 ms
+ * again at every one, and small deltas moved nothing until `RAIL_DECIDE_PX` was traveled: at 3 px every 8 ms
  * the page stood for 104 ms at each shelf. So a gesture that has been the page's (`elsewhere`) or was decided
  * down over one rail is down over the next, and one a rail took across stays that rail's (`rail`).
  */

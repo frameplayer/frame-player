@@ -38,7 +38,7 @@ open. Everything below follows from them.
    selected torrents during onboarding. This file evaluates both and
    recommends the move (see "Torrents").
 4. **No Windows code-signing certificate for now.** The beta ships unsigned on
-   Windows; macOS stays signed and notarised.
+   Windows; macOS stays signed and notarized.
 5. **Version 2 lives in this repository on a separate branch** until it
    becomes the stable version, with its own release workflow.
 
@@ -76,7 +76,7 @@ Answers of 2026-12-01, which **replace decisions 1, 7 and 8** where they differ:
     both versions (see "The announcement feed"), and replaces
     `v1-beta-offer.json` and `beta-status.json`.
 15. **The look changes before the first public build**: an amber logo, amber as
-    the primary colour, Onest as the interface face (see "The look").
+    the primary color, Onest as the interface face (see "The look").
 16. **Announcement surfaces**: in version 1 the title-bar button is the amber ring
     over a dark fill with a large "Beta" pill; in version 2 a neutral button with
     a fill. Both fills are near-opaque, so the button reads over a bright frame.
@@ -142,9 +142,9 @@ installer. Version 1 stays where it is until the viewer removes it.
 ### Signing
 
 - **macOS**: Developer ID Application certificate, hardened runtime,
-  notarised and stapled; the native libraries are signed *before* the build,
+  notarized and stapled; the native libraries are signed *before* the build,
   the updater archive repacked after stapling, the disk image built with
-  `dmgbuild` and notarised separately [src: docs/distribution.md:13-32;
+  `dmgbuild` and notarized separately [src: docs/distribution.md:13-32;
   .github/workflows/release.yml:261-385]. Six optional secrets; without them
   the build is ad-hoc [src: docs/rules/build-and-release.md, "Releases" line].
 - **Windows**: **no Authenticode signature** — `release.yml` signs nothing but
@@ -236,7 +236,7 @@ hash version 1's folders before and after a beta run (see "Verification").
   overrides) [src: sk-master/crates/sk-app/src/embed.rs:366-371]; the prototype
   sets it to `./data` [src: childlayer/mac-ui14/src/main.rs:373].
 - `Builder::prepare_data_dir` runs **after single-instance handling, before
-  any storage or VM initialisation**, and an error or panic there **stops
+  any storage or VM initialization**, and an error or panic there **stops
   startup** [src: sk-master/crates/sk-app/src/embed.rs:378-386]. That is the
   migration's natural home — and why the migration must swallow its own errors.
 - Two writers on one folder are last-writer-wins
@@ -282,7 +282,7 @@ today"]. Skathi's storage is last-writer-wins on a shared folder
 
 **Why not a temporary beta identity.** It needed a hand-off: a signed status
 file shipped in beta.1, an "ended" screen, a second importer source with merge
-rules, the beta's own uninstall, and on the other side a journalled replacement
+rules, the beta's own uninstall, and on the other side a journaled replacement
 of version 1 in place. A viewer of the beta also lost the Dock item, the file
 associations and the macOS permissions at the moment it became stable.
 
@@ -498,7 +498,7 @@ Where it differs from "CI" above:
   that ends after 15 minutes with "The job was not acquired by Runner"; on 2026-12-23 it took ten tries).
   Cancel the waiting run, since two releases never run at once, and once it has ended run
   `gh workflow run release-v2.yml --ref main -f macos_runner=macos-15`. The job selects Xcode 26.3 there and
-  stops unless the SDK is a 26: the image's default is Xcode 16, and an SDK 15 brings old window behaviour
+  stops unless the SDK is a 26: the image's default is Xcode 16, and an SDK 15 brings old window behavior
   back. A trial build the same day linked SDK 26.2 with the same minimum system (15.0) and the same system
   libraries as the release from `macos-26`, passed the host's tests on `macos-15`, and ran on macOS 26.
 - **The libraries** are published once under the hash of what decides them, in the libs bucket beside
@@ -667,7 +667,7 @@ Version 2 lives in this repository on its own branch (called `v2` here) until
 - **Matrix**: `osx-arm64` on `macos-26`, `win-x64` on `windows-latest`, and
   `win-arm64` only if version 2 targets it. Each job runs: build → sign the
   libraries (macOS, today's script) → `vpk download` the previous release →
-  `vpk pack` (macOS signing and notarisation through `vpk`; Windows unsigned) →
+  `vpk pack` (macOS signing and notarization through `vpk`; Windows unsigned) →
   sign the feed with the ed25519 key → upload packages, then the feed last
   with `no-cache` → prune. `vpk` needs the .NET 8 SDK on every runner [doc:
   https://docs.velopack.io/getting-started/rust].
@@ -843,7 +843,7 @@ pre-release today [doc: https://docs.velopack.io/packaging/signing]. macOS:
 `--signEntitlements` (pass ours — today's `entitlements.plist` exists for
 libmpv's needs [src: src-tauri/tauri.macos.conf.json]), `--notaryProfile`,
 `--keychain`; deep signing is the default and `--signDisableDeep` is for
-pre-signed contents [doc: same page]. Notarisation with an API key directly is
+pre-signed contents [doc: same page]. Notarization with an API key directly is
 an open issue (#762) [doc: https://github.com/velopack/velopack/issues/762],
 hence V2-2's keychain profile built from the existing API key.
 
@@ -1170,7 +1170,7 @@ to be written against [zh-glossary.md](zh-glossary.md).
 | Torrent network prefs | `torrent` | JSON | V2-3 settings | — |
 | Torrent list | `torrents` + `.meta` in `torrents/` | JSON, metadata bytes | v2's own session | Only the torrents moved (see "Torrents"); added from `.meta`, one re-hash on first open |
 | Torrent content | v1's root (default cache `torrents/`) | folders `<Name> [<hash>]` | v2's root | **Moved** (renamed) when selected, never shared; see "Torrents" |
-| `mpv.conf` | `%APPDATA%\app.frameplayer\` / `~/Library/Application Support/app.frameplayer/` | text | v2's config dir | Copied as a file; options version 2 does not honour are left in place and reported |
+| `mpv.conf` | `%APPDATA%\app.frameplayer\` / `~/Library/Application Support/app.frameplayer/` | text | v2's config dir | Copied as a file; options version 2 does not honor are left in place and reported |
 | Subtitle fonts | data `subtitle-fonts/` | font files | v2's data dir | Copied (small); APFS clone on macOS [inferred: `clonefile` costs no space] |
 | OpenSubtitles API key | data `opensubtitles.key` | text | v2's data dir | Copied |
 | OpenSubtitles login | Credential Manager / keychain `app.frameplayer.opensubtitles` | secret | v2's own entry | Windows: readable, copy [inferred: Credential Manager has no per-app ACL]. macOS: reading another app's item prompts the viewer [inferred: keychain ACLs name the creating app] — **ask once, or simply ask to sign in again** |
@@ -1220,7 +1220,7 @@ Version 1's torrent store, read from source:
   one is "missing" to the other, which fetches it again; that is harmless but
   wasteful [inferred]. **Deletion is not harmless.** "Delete" or "delete
   watched episodes" in version 1 removes a folder through `forget`, and a
-  version 1 cache clear removes every recognised folder in `state`
+  version 1 cache clear removes every recognized folder in `state`
   [src: docs/rules/torrents-core.md:18]. On macOS the unlink succeeds while
   version 2's session holds the files, so version 2 goes on writing into
   unlinked inodes and loses the data silently. On Windows the delete fails or
@@ -1231,7 +1231,7 @@ Version 1's torrent store, read from source:
   prune catches only a *missing folder*, not changed contents [src:
   session.rs:505-532].
 - **Can version 2 own the files while version 1 only loses its entries?** Not
-  with the folder shared. Version 1 lists every recognised folder in every root
+  with the folder shared. Version 1 lists every recognized folder in every root
   straight from disk [src: storage.rs:39-54], so it cannot lose the entries
   while the folders stay in its roots. It also has no "forget but keep files"
   operation for another program's data. Making it safe needs a version 1 change
@@ -1265,7 +1265,7 @@ would never be safe.
     a direct child whose name parses to an info hash. Roots are compared
     canonically [src: src-tauri/src/torrent/dirs.rs:151-162]. So the move
     reads version 1's `.roots.json` (`root` and every `seen` entry) and its
-    `state` [src: dirs.rs:48,75-100], canonicalises all of them, and refuses a
+    `state` [src: dirs.rs:48,75-100], canonicalizes all of them, and refuses a
     destination `D` (the `Frame Player 2` folder or version 2's own root) when:
     - `D` is a version 1 root, or inside one at any depth other than the
       `Frame Player 2` child of a chosen root;
@@ -1277,7 +1277,7 @@ would never be safe.
     Only then is the claim true that version 1 never lists or deletes it: its
     name parses to no hash, so `list` and `forget` skip it, and the torrents
     inside it have a parent that is no version 1 root [src: dirs.rs:151-162;
-    storage.rs:39-54]. A path that cannot be canonicalised is refused, the
+    storage.rs:39-54]. A path that cannot be canonicalized is refused, the
     rule version 1 itself uses [src: dirs.rs:164-175]. If no destination on the
     same volume passes, the torrent is not moved, and the row says why.
   - Same-volume is checked by device ID (macOS) or volume serial number
@@ -1313,7 +1313,7 @@ would never be safe.
   detected by bundle ID among running applications (macOS), or by a running
   `frameplayer.exe` from a detected installation or portable folder (Windows)
   [inferred]. The screen waits for it to exit and never ends it.
-- **Version 1 starting during the move.** Version 1 honours no lock or marker
+- **Version 1 starting during the move.** Version 1 honors no lock or marker
   of ours, and copies already installed never will. So the move cannot be made
   airtight from outside. It narrows the window instead:
   - the process check runs again **immediately before each rename**, and on
@@ -1332,7 +1332,7 @@ would never be safe.
   Restored torrents are paused and their files are opened only on a read
   [src: session.rs:198,317; torrent_storage.rs:21-26], so version 1 holds no
   handle to a folder nobody is playing [inferred].
-- **The move is journalled before either side is touched.** The journal
+- **The move is journaled before either side is touched.** The journal
   `<v2 data>/import/torrent-moves.json` is written with a temporary file and a
   rename, like librqbit's store [src: session.rs:537-545]. It holds one record
   per torrent: info hash, source path, destination path, method (rename or
@@ -1417,7 +1417,7 @@ surface and the open choices, is the "Анонсы и бета" artifact of 2026
   actions. An unknown block is skipped.
 - **The film's title comes first**: when the button leaves it no room, the button
   becomes the mark alone; the update button stays whole.
-- **The feed never carries a colour or a font.** It says `accent` or `quiet`,
+- **The feed never carries a color or a font.** It says `accent` or `quiet`,
   and each player answers in its own look. The same entry is an amber ring in
   version 1, and in an amber version 2 it must not be, because there amber is the
   primary and the update button already wears it.
@@ -1508,9 +1508,9 @@ Recorded here because the announcement is seen in both looks at once.
 
 - **Logo: amber.** The same mark as version 1's, the corners in an amber gradient
   around a pale play triangle.
-- **Primary colour: amber.** Version 2's page has 74 literals of the indigo pair in
+- **Primary color: amber.** Version 2's page has 74 literals of the indigo pair in
   26 files [measured: `git grep` on `v2-unified`]; they become tokens first, in one
-  change that draws the same picture, and the colour changes after. White on amber
+  change that draws the same picture, and the color changes after. White on amber
   `#f0903c` has a contrast of 2.4:1 and dark `#241003` 7.6:1 [measured: WCAG
   formula], so text on the primary turns dark. Amber sits next to the error red
   (`#f0a0a0`, `#f87171`) and next to any warning, and the catalog's gradient ring
@@ -1583,7 +1583,7 @@ with decision 11; git history has them.
    Antivirus false positives are possible.
 3. **Velopack on macOS.** An update of a bundle in `/Applications` from a
    standard account has not been tried (V2-2's open question). Issue #975: the
-   new bundle's signature is not checked before apply. Notarisation works only
+   new bundle's signature is not checked before apply. Notarization works only
    through a keychain profile (#762).
 4. **Two players fighting over the system**: associations, `magnet:`,
    `frameplayer://`, single instance, the keychain. Mitigated by the identity
@@ -1614,14 +1614,14 @@ Rough effort for one person who knows the code.
 
 | # | Step | Effort | Gate |
 |---|---|---|---|
-| 0 | **Velopack hello-world of the Skathi app.** macOS: signed, notarised, dmg, then **two** updates (A → B → C) from a static R2 prefix, a standard account, `/Applications`: the first update after a dmg install is a full download, because only Windows installs ship a local base package [doc: https://docs.velopack.io/integrating/overview#delta-fallback-rules], so deltas are judged on the second. Windows, **unsigned**: Setup through SmartScreen, a delta update with no prompt (check for a `Zone.Identifier` on the updated files), uninstall leaving the data folder, all beside an NSIS-installed version 1. Also: `2.0.0-beta.N` → `2.0.0` on one channel | 2–3 days | Go/no-go for Velopack |
+| 0 | **Velopack hello-world of the Skathi app.** macOS: signed, notarized, dmg, then **two** updates (A → B → C) from a static R2 prefix, a standard account, `/Applications`: the first update after a dmg install is a full download, because only Windows installs ship a local base package [doc: https://docs.velopack.io/integrating/overview#delta-fallback-rules], so deltas are judged on the second. Windows, **unsigned**: Setup through SmartScreen, a delta update with no prompt (check for a `Zone.Identifier` on the updated files), uninstall leaving the data folder, all beside an NSIS-installed version 1. Also: `2.0.0-beta.N` → `2.0.0` on one channel | 2–3 days | Go/no-go for Velopack |
 | 1 | **Readers for version 1's stores**: macOS SQLite (small); Windows LevelDB against copies of real profiles, taken with version 1 running and not | 2–4 days | Not a release gate: without it Windows imports files and torrents only (decision 6) |
 | 2 | Identity: bundle ID, package ID, data dir set explicitly, single-instance key, keychain service, rename in 9 files from the beta's names, shell registration under version 2's names from the Windows hooks | 2–3 days | Checklist run with both installed |
 | 3 | Onboarding import: detection, the screen, the groups, privacy filtering, merge on repeat, the settings entry | 4–6 days | Version 1's folders unchanged before/after (hash) |
 | 4 | Torrent move: whole folders, same-volume rename, cross-volume copy with a space check, wait for version 1 to exit | 3–4 days | Version 1 starts cleanly after a move, and nothing outside the moved folders changed |
 | 5 | The `v2` branch's `release-v2.yml`, `<v2-bucket>`, feed signing and verification, retention, pre-releases on GitHub (built 2026-12-05, "The release pipeline"; not yet run) | 3–4 days | Windows: beta.1 → beta.2 by delta. macOS: beta.1 → beta.2 full (expected, see step 0), then beta.2 → beta.3 by delta |
 | 6 | `<site>/blog/frame-player-2` on `main` in three languages, with the unsigned-Windows text and SHA-256 | 1–2 days | — |
-| 7 | The look, before the public build: colour tokens (1 day), amber (1 day), the font with its widths measured again (1–2 days), screenshots | 3–4 days | The same picture after the tokens, then a page-by-page look |
+| 7 | The look, before the public build: color tokens (1 day), amber (1 day), the font with its widths measured again (1–2 days), screenshots | 3–4 days | The same picture after the tokens, then a page-by-page look |
 | 8 | The announcement feed: checks (1), publishing (3), version 1 (6–7), version 2 (6–7), the post and switching on (1.5); shipped with no feed on the host | 17.5–19.5 days | A test feed on a test host; nothing drawn without one |
 | 9 | 2.0.0: parity, the tag, version 1's last release | separate plan | — |
 

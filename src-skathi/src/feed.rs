@@ -147,7 +147,7 @@ async fn fetch(url: &str, proxy: &str, limit: usize) -> Result<Vec<u8>, String> 
 /// Almost every feed is UTF-8, and the exception is not hypothetical: trackers
 /// that grew up on windows-1251 still publish in it. The HTTP charset is not
 /// consulted because a feed served as `application/xml` often carries none,
-/// while the declaration is what an XML reader is required to honour anyway.
+/// while the declaration is what an XML reader is required to honor anyway.
 pub(crate) fn decode_body(bytes: &[u8]) -> String {
     if let Ok(s) = std::str::from_utf8(bytes) {
         return s.trim_start_matches('\u{feff}').to_string();

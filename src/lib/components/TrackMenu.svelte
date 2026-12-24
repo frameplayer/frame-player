@@ -288,7 +288,7 @@
     <div class="menu-title">
       {kind === 'audio' && output.name ? t('osc.delay_file') : t('osc.delay')}
     </div>
-    <!-- Stays open on click: a delay is dialled in by repeated nudges while
+    <!-- Stays open on click: a delay is dialed in by repeated nudges while
          watching the result, not chosen once from a list. -->
     <div class="delayrow">
       <button class="speedopt" aria-label="-0.1" onclick={() => onNudgeDelay(kind!, -DELAY_STEP)}>−</button>

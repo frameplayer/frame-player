@@ -1,7 +1,7 @@
 <script lang="ts">
   /// The mini player put away past the edge of the screen (`mini.stashed`): the whole window is this tab then,
-  /// an arrow towards the screen over the film's own colours. mpv draws the whole frame over the small window
-  /// (`pictureFills`) and the tab blurs it, so the colours move as the film does. A click brings the mini player
+  /// an arrow towards the screen over the film's own colors. mpv draws the whole frame over the small window
+  /// (`pictureFills`) and the tab blurs it, so the colors move as the film does. A click brings the mini player
   /// back; a drag moves the tab along the edge, or pulls it off.
   import { mainWindow } from '$host/window';
   import { t } from '$lib/i18n.svelte';

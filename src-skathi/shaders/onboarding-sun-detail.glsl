@@ -11,12 +11,12 @@
 //   is most of the arithmetic (the warp, the convection, the active regions: 13 of the 15 noise lookups
 //   inside the disc). It is smooth at that size and survives being interpolated.
 // - pass 2, per window pixel (MAIN again, made the output's size): reads that, adds the two fine layers (filaments, granulation: one
-//   lookup each), colours it, and draws what has an edge or a long gradient at the window's own resolution:
+//   lookup each), colors it, and draws what has an edge or a long gradient at the window's own resolution:
 //   the limb, the prominences, the corona, the halo and the grain.
 //
 // Pass 2 is a hook on the source as pass 1 is, with WIDTH and HEIGHT the output's: it replaces the source's
-// frame by one of the window's size, still in the source's colour space, and mpv's colour management comes
-// after it, as it does after onboarding-sun.glsl. It was a hook on OUTPUT, which is after colour management:
+// frame by one of the window's size, still in the source's color space, and mpv's color management comes
+// after it, as it does after onboarding-sun.glsl. It was a hook on OUTPUT, which is after color management:
 // what it wrote was taken for the target's own encoding. On a standard-range target that is the same picture.
 // On an HDR10 target (PQ in BT.2020) its sRGB values were read as PQ: the surface's orange (0.91, 0.34, 0.165)
 // is some 4500 nits of red beside 12 of green, a flat saturated red with white patches (measured on an HDR
@@ -24,18 +24,18 @@
 // this hook 179, 59, 20). A hook on OUTPUT also could not read SUNBASE where mpv draws from its frame cache
 // (video-sync=display-resample): the cached frame's saved textures are not the output pass's.
 //
-// The parameters, the noise and the colour ramp are onboarding-sun.glsl's, repeated here because a shader
+// The parameters, the noise and the color ramp are onboarding-sun.glsl's, repeated here because a shader
 // file cannot include another; `sun-shaders.test.ts` holds the two files to the same text.
 
 //!PARAM sun_x
-//!DESC centre, right of the window's middle, in the unit sun_r is in
+//!DESC center, right of the window's middle, in the unit sun_r is in
 //!TYPE float
 //!MINIMUM -3.0
 //!MAXIMUM 3.0
 0.0
 
 //!PARAM sun_y
-//!DESC centre, above the window's middle, in the unit sun_r is in
+//!DESC center, above the window's middle, in the unit sun_r is in
 //!TYPE float
 //!MINIMUM -3.0
 //!MAXIMUM 3.0
@@ -77,7 +77,7 @@
 30.0
 
 //!PARAM sun_kindle
-//!DESC seconds the light takes to spread from the centre to the limb; 0 starts lit
+//!DESC seconds the light takes to spread from the center to the limb; 0 starts lit
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 20.0
@@ -179,7 +179,7 @@ vec4 hook() {
   vec2 p = (frag - (0.5 * res + vec2(sun_x, sun_y) * unit)) / rpx;
   float r = length(p);
   float t = sun_freeze >= 0.0 ? sun_freeze : float(frame) / sun_fps;
-  // A little past the limb, so that the pass after this one has neighbours to blend at the edge.
+  // A little past the limb, so that the pass after this one has neighbors to blend at the edge.
   if (r > 1.06) return vec4(0.0, 0.5, 0.5, 0.0);
   float z = sqrt(max(1.0 - r * r, 0.0));
   vec3 n = vec3(p.x, p.y, z);
@@ -292,11 +292,11 @@ vec4 hook() {
   // This pass runs per window pixel, so the limb's edge is one of those wide.
   float texel = 1.0;
   // The disc keeps its share of the height until the window is narrower than 4:3: one unit for
-  // everything, the radius and the centre's place alike, and the place counted from the window's
+  // everything, the radius and the center's place alike, and the place counted from the window's
   // middle. So two windows show the same picture at two scales about their middles, however their
   // shapes differ, and a held frame scaled about its middle through a fullscreen transition
   // (child.rs `freeze`, live_resize.rs `similar_hold`) is the frame the next size draws. With
-  // the centre a fraction of the width, as it was, the sun moved sideways when the first frame of
+  // the center a fraction of the width, as it was, the sun moved sideways when the first frame of
   // the new size arrived.
   float unit = min(res.y, res.x * 0.75);
   float rpx = sun_r * unit;

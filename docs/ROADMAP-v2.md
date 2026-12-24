@@ -41,7 +41,7 @@ view has nothing underneath it to read (see the comment on `.osd` in
 
 The renderer is gpu-next through the render API on both platforms: D3D11 on
 Windows, and a Vulkan render API of our own on macOS. The reasons, the
-measurements and the synchronisation rules are in
+measurements and the synchronization rules are in
 [native-frames.md](native-frames.md), "Decided for version 2". This file does
 not repeat them. Decided there since: on macOS the window takes its drawables
 through `NextDrawable`. The picture reaches the screen through
@@ -74,8 +74,8 @@ from our own `main`, which is where Skathi's embedding puts us anyway.
 
 **What the installer looks like (Windows).** There is no wizard. `Setup.exe`
 shows a borderless, topmost, DPI-aware window with our image, then starts the
-player. The image is a PNG or an animated GIF; alpha is honoured, so the window
-can take the logo's shape. A 12 px progress bar in a colour we choose runs
+player. The image is a PNG or an animated GIF; alpha is honored, so the window
+can take the logo's shape. A 12 px progress bar in a color we choose runs
 along its bottom edge. Without an image Setup falls back to a plain system
 progress dialog, so the image is not optional. Whatever a wizard would ask
 belongs to V2-9.
@@ -103,7 +103,7 @@ one. For signing:
 
 - `--signDisableDeep` signs only `UpdateMac` and the bundle. That fits today's
   chain, where `macos-sign.sh` signs the libraries first.
-- Notarisation goes through a `notarytool` keychain profile
+- Notarization goes through a `notarytool` keychain profile
   (`--notaryProfile`), so CI has to store the existing API key in a profile
   first.
 
@@ -165,7 +165,7 @@ stays as it is.
   numbers.
 - **MSIX and the Store**, for the reason in
   [distribution.md](distribution.md): a packaged application's file system is
-  virtualised.
+  virtualized.
 
 ## Foundation
 
@@ -197,18 +197,18 @@ to read.
 
 ### V2-4. Design tokens from the first component (planned)
 
-Version 1 has **614 colour literals in 53 files** and almost no custom
+Version 1 has **614 color literals in 53 files** and almost no custom
 properties. A theme cannot be added to that without touching every surface. So
 version 2 starts with tokens:
 
-- **Colour**: surfaces, text levels, accent, danger, the seek bar's parts.
+- **Color**: surfaces, text levels, accent, danger, the seek bar's parts.
 - **Material**: per surface: solid, frost or glass (V2-5).
 - **Shape**: radii, with `corner-shape: squircle` where Skathi supports it.
 - **Elevation and motion**: shadows, durations, easings.
 
 Skathi supports what this needs: `var()`, `@property`, `@media`,
 `prefers-color-scheme` and `light-dark()`, all updating live. A gate in the
-spirit of `css-orphans` should reject a colour literal outside the token
+spirit of `css-orphans` should reject a color literal outside the token
 files. Otherwise the 614 come back one at a time.
 
 ## Appearance
@@ -227,7 +227,7 @@ plus a material per surface. It is not a second layout.
 - **Glass**: Liquid Glass-style panels (V2-6). It is the macOS default
   **only if** V2-6's measurements allow it; Classic is the default everywhere
   else.
-- **An accent colour** chosen by the viewer, in both themes.
+- **An accent color** chosen by the viewer, in both themes.
 
 There is no light variant (the owner, 2026-12-07). Themes written by viewers are under "Considered".
 
@@ -295,16 +295,16 @@ an upside-down copy along its edge. It is now a quarter-round bezel (`lens`, `le
 the pull and its slope both end at nothing, and the direction follows corners at least as round as the
 bezel is wide. The idea is from github.com/bilalgursen/liquid-glass (MIT); its legibility is a fixed tint
 by the page's theme, which over a film is worse than the darkening here. The light on the rim can take the
-colour of the picture beside it (`rimTint`), a switch in Settings, off by default.
+color of the picture beside it (`rimTint`), a switch in Settings, off by default.
 
 **How the glass darkens (2026-12-14).** Until then one level held for most of the bar, set by the brightest
 of nine places under it: one white bag took the whole bar down, and flat bright anime looked worst. Chroma
 was kept while lightness fell, and yellow turned to gold, so grass came out acid and a yellow shirt burnt
 orange. Now each place is brought under a luminance `limit` by itself (0.2, eased from half of it), chroma
-falls with lightness and an out-of-gamut colour goes toward its grey. White on the glass is then 3.5:1 or
+falls with lightness and an out-of-gamut color goes toward its gray. White on the glass is then 3.5:1 or
 better over the sixteen frames it was chosen on (5 to 6.5:1 on most of them before, and 2.7:1 on the worst):
 above the 3:1 an icon needs, below the 4.5:1 small text does. Compared and not taken: denser zones under the
-controls (they read as dirt on a flat colour), a soft shadow round the controls over lighter glass (4.8:1
+controls (they read as dirt on a flat color), a soft shadow round the controls over lighter glass (4.8:1
 and up), a stronger blur.
 
 **Ask Skathi** for a region-limited snapshot for `--shading` backdrop effects.
@@ -326,7 +326,7 @@ until the page has taken the same frame, and the same mismatch was not seen
 there. Before porting that wait to macOS, measure it frame by frame while
 scrubbing across scene cuts: how often the glass and the picture differ, by
 how many frames, and what the wait would cost in latency during normal
-playback. The same runs should cover the occasional artefacts seen in the
+playback. The same runs should cover the occasional artifacts seen in the
 glass on macOS around pausing, fullscreen transitions and resizing, which
 were seen but not yet captured.
 
@@ -335,7 +335,7 @@ were seen but not yet captured.
 Two parts. The first is useful on its own and ships first.
 
 **Where each button lives.** Every button of the right-hand cluster (loop,
-queue, chapters, audio, subtitles, cast), and speed and levelling on the left,
+queue, chapters, audio, subtitles, cast), and speed and leveling on the left,
 gets one of three places:
 
 - **on the bar**, as today;
@@ -365,7 +365,7 @@ ordinary playback, where a drag seeks and moves the window. Buttons move within 
 one; the same drag takes a button to the gear's tray or to the hidden tray, so
 the two parts are one editor. Each button also has a keyboard way to move it,
 and there is one "reset the bar". Before this is built: whether moving between
-clusters survives each controls layout (centred, left, one row), because the
+clusters survives each controls layout (centered, left, one row), because the
 bar's arithmetic relies on which side a button is on. If it does not, order
 within a cluster is enough. *Superseded for the first version by the owner's
 decision below: within its own cluster only, and hiding from the gear's list,
@@ -400,7 +400,7 @@ find out:
 - **where "hidden" goes**: the gear is one target, hiding needs a second one or
   an action in the gear's list;
 - **the drag itself in Skathi**: what its pointer capture and hit testing give,
-  neighbours making room, and the list staying open while a button is dragged
+  neighbors making room, and the list staying open while a button is dragged
   out of it or over the gear;
 - **the shake**: what it costs per frame over video and glass, and what replaces
   it under reduced motion (a static outline or a drag handle);
@@ -476,7 +476,7 @@ still (over the title bar).
 
 ### The start screen's layout (decided 2026-12-02)
 
-The viewer chooses one of three in Appearance: **centre and rail** (the
+The viewer chooses one of three in Appearance: **center and rail** (the
 default: the name with its announcement badge and the ways in above, one panel
 at the bottom with two tabs, Continue watching and Torrents), **two columns**
 (recents as one rail, the name's column at the top) and **as in version 1**.
@@ -531,8 +531,8 @@ the display's rate, so the query is back (KNOWN-ISSUES 89). Windows: not measure
 
 ### The submenu aim as an option of Skathi's menu (done, 2026-12-04)
 
-Skathi's context menu keeps the open submenu while the pointer rests on a neighbouring row on its way there, and
-that is its intended behaviour (argon-chat/skathi#239: documented, tested, a different policy "can be evaluated as a
+Skathi's context menu keeps the open submenu while the pointer rests on a neighboring row on its way there, and
+that is its intended behavior (argon-chat/skathi#239: documented, tested, a different policy "can be evaluated as a
 UX proposal"). The player wants the submenu to follow the row the pointer is on as soon as it stops heading for the
 open one. It did so on its own side (`lib/menu-aim.ts`, answered through the engine's aim hook, KNOWN-ISSUES 87),
 then ported that aim to Skathi as an option of `SkContextMenu` (argon-chat/skathi#252, `aim: "wedge" | "motion" |
@@ -566,7 +566,7 @@ lets them change that. Skathi's maintainer prefers giving the viewer the choice 
 proposes the same and does not add them).
 
 - **Where:** Settings → Video on Windows, a row "Graphics card", shown only when there is more than one hardware
-  adapter: *Automatic* (default; Windows' choice, today's behaviour), *Power saving*, *High performance*, then each
+  adapter: *Automatic* (default; Windows' choice, today's behavior), *Power saving*, *High performance*, then each
   adapter by name.
 - **When:** at the next start; a "Restart" button beside it reopens the same file at the same place (the updater's
   restart). Moving a running window to another adapter is not in Skathi's first step either.
@@ -603,7 +603,7 @@ shared by libmpv, the decoder and the tool.
 
 - **The shape:** the Windows libmpv set (`src-skathi/patches/windows-libmpv.txt`) builds FFmpeg as shared DLLs from
   the same meson subproject and ships them beside `libmpv-2.dll`; the thumbnail decoder and `ffmpeg.exe` link those,
-  and the BtbN SDK leaves the package. One FFmpeg, one configuration, one licence notice.
+  and the BtbN SDK leaves the package. One FFmpeg, one configuration, one license notice.
 - **Then trim it:** no `avdevice`, no encoders but E-AC-3 and `mov_text`, and whatever external libraries the set does
   not need — what playback needs decides, measured on real files, not guessed.
 - **The trim must keep what casting converts with (V2-23):** the hardware H.264 encoders `h264_nvenc`, `h264_qsv`,
@@ -648,7 +648,7 @@ not yet run there (below, "Steps 3 and 4"). The steps and measurements below are
 
 The owner's decision: version 2 ships with this. Today the seekbar's previews, the exact frame under a resting
 cursor and the home screen's posters are decoded by our own FFmpeg session (`src-skathi/src/thumbs.rs`, version 1's
-`thumb_service.rs` without Tauri): software decoding, colour rebuilt in `color.rs` (Dolby Vision profile 5 only
+`thumb_service.rs` without Tauri): software decoding, color rebuilt in `color.rs` (Dolby Vision profile 5 only
 approximated, since libavcodec does not apply the RPU), every HDR frame tone-mapped into an SDR JPEG, no preview at
 all for network sources, and a torrent read a second time. The design is in
 [native-frames.md](native-frames.md), "What the render API makes possible"; this item makes it a commitment.
@@ -656,13 +656,13 @@ all for network sources, and a torrent read a second time. The design is in
 **The model.** A second libmpv core in the same process, for as long as a file is open, always paused: no audio, no
 window, low priority, its own demuxer and decoder, its own render context (`mpv_render_context`) on the **same GPU
 device** as playback (the host's D3D11 device on Windows; the Vulkan render API on macOS — on the OpenGL interim path
-there is no gpu-next for it), with **playback's colour options** passed to it. A hover seeks it and renders one frame
+there is no gpu-next for it), with **playback's color options** passed to it. A hover seeks it and renders one frame
 into a small texture of its own, which goes to a Skathi surface as a texture. Not thumbfast's model (a second mpv
 process over IPC writing 8-bit BGRA files), and no libmpv patch (`mpv-patches.md` §6, a second decoder inside libmpv,
 is the one that conflicts most with upstream).
 
 **What it must give:**
-- colour identical to playback by construction, Dolby Vision included;
+- color identical to playback by construction, Dolby Vision included;
 - **HDR previews in an HDR window**: the texture stays in playback's HDR format (PQ/BT.2020 into the layer formats of
   KNOWN-ISSUES 25 on macOS, HDR10 on Windows), never an SDR JPEG; SDR windows get playback's own tone mapping;
 - hardware decoding for the exact frame under a resting cursor (today up to 1.3 s on 4K HEVC 10-bit, 1.9 s on 4K60
@@ -687,12 +687,12 @@ is the one that conflicts most with upstream).
 2. The preview core for the exact frame under a resting cursor, HDR included; the storyboard stays on `thumbs.rs`.
 3. The poster from the last presented frame.
 4. Previews for network sources through the preview core.
-5. Only if step 1's numbers favour it: the storyboard through the preview core too (a GPU read-back per cell for the
+5. Only if step 1's numbers favor it: the storyboard through the preview core too (a GPU read-back per cell for the
    disk cache), and then `color.rs` and the preview half of `thumbs.rs` go. *Superseded for HDR files by "The
    storyboard in HDR" below: the storyboard stays on `thumbs.rs`, which gives each HDR cell a PQ picture — so
    `color.rs` stays whatever step 5 decides for SDR files, since that HDR path is `color::yuv444_16_to_pq`.*
 
-Done when a hover over an HDR film in an HDR window shows an HDR frame in playback's colour, a resting cursor gets its
+Done when a hover over an HDR film in an HDR window shows an HDR frame in playback's color, a resting cursor gets its
 exact frame at hardware speed, a link has previews, and every card on the home screen has a poster.
 
 **State, 2026-12-06: steps 1 and 2 on macOS.** The core is `src-skathi/src/macos/preview.rs`, its keeper
@@ -746,7 +746,7 @@ its own, on Skathi's adapter, not playback's**: two cores on one D3D11 device ne
 `mpv_render_*` call that playback's presents would wait behind, the one run that dropped playback frames was a shared
 one, and sharing saves 45 ms once per file. An integrated GPU was not measured (the test machine exposes none).
 
-Where software is kept the time is `thumbs.rs`'s own, and the gain is the picture: playback's renderer and colour
+Where software is kept the time is `thumbs.rs`'s own, and the gain is the picture: playback's renderer and color
 options, no JPEG. Not done in step 2: a file still downloading keeps `thumbs.rs`'s exact frame;
 the routes other than `child` (`FPUI_ROUTE`, a developer's switch: no viewer is ever on one) have no shared device and keep it too.
 
@@ -808,13 +808,13 @@ the routes other than `child` (`FPUI_ROUTE`, a developer's switch: no viewer is 
    frames. The page asks `thumbLayered` (an HDR file playing as HDR, two flags) at each hover, then `thumbShow`
    in place of `thumbGet`, and `previewAsked` first, so the layer keeps the page's order of requests. An SDR file,
    `FPUI_HDR=linear` and `FPUI_HDR_FMT=16` keep the page's JPEGs.
-   Rejected: **the page drawing HDR images** (the page's colours stop at SDR white until Skathi 281/282);
-   **the core drawing the storyboard** (identical colour by construction, Dolby Vision included, but a decoder
+   Rejected: **the page drawing HDR images** (the page's colors stop at SDR white until Skathi 281/282);
+   **the core drawing the storyboard** (identical color by construction, Dolby Vision included, but a decoder
    session and 200 to 600 MiB held for the whole hover and the whole pass, which the keeper exists not to do,
    and a read-back per cell for the cache, to gain only on profile 5).
-   Measured on the M3 Max (HDR display), a synthetic HDR10 pattern placed at known levels (grey 1 to 1000 nits,
-   eight colours at 100 and at 400 nits), cell against the core's exact frame at the same position, both as
-   they reach the layer: grey within one 8-bit PQ code (0.0 to 3.5 % of luminance), colours within 0.2 to 7 %
+   Measured on the M3 Max (HDR display), a synthetic HDR10 pattern placed at known levels (gray 1 to 1000 nits,
+   eight colors at 100 and at 400 nits), cell against the core's exact frame at the same position, both as
+   they reach the layer: gray within one 8-bit PQ code (0.0 to 3.5 % of luminance), colors within 0.2 to 7 %
    of luminance and 0.001 to 0.046 in chromaticity; the SDR cell it replaces was 51 to 90 % darker as shown, up
    to 0.39 off in chromaticity. The storyboard of a 4K HEVC HDR10 minute: 240 cells in 48.1 s against 47.0
    (processor time 40.4 s against 40.3), PQ cells 2.4 MB in memory, cache file 4.3 MB against 2.3. Footprint
@@ -823,8 +823,8 @@ the routes other than `child` (`FPUI_ROUTE`, a developer's switch: no viewer is 
    Vision or HLG film on screen (profile 5 stays approximate, as its SDR cells are).
    **Windows.** One swap chain carries both pictures, with no fade, made again when the device or the size
    changes (about 1 ms, no visible frame between). There the core draws the exact frame, as playback draws the
-   picture, to the display's peak, and the PQ cell was not: on a 4000-nit master a 1000-nit grey was 975 nits in
-   the cell and 424 in the exact frame; on the 4K bench film (saturated colour bars far above its 1000-nit
+   picture, to the display's peak, and the PQ cell was not: on a 4000-nit master a 1000-nit gray was 975 nits in
+   the cell and 424 in the exact frame; on the 4K bench film (saturated color bars far above its 1000-nit
    metadata) the cell averaged about 3020 nits against 551. So the host tone-maps a cell before it goes on the
    chain (`src-skathi/src/windows/tonemap.rs`), the way mpv does, read from the libplacebo this libmpv carries
    and from the shader mpv's trace log prints: the `spline` curve between the file's static peak and the
@@ -837,11 +837,11 @@ the routes other than `child` (`FPUI_ROUTE`, a developer's switch: no viewer is 
    recovery, dynamic metadata, inverse tone mapping) leaves the cells unmapped and says so in the log. The model
    is baked into a 3D table over the cell's 8-bit codes, made in the background once per file and target (25
    to 95 ms over the processor's threads, about 2.4 MB), tetrahedral between nodes every fifth code and the
-   model itself, memoised, in the cubes interpolation misses; a cell takes 1.0 to 1.8 ms more.
+   model itself, memoized, in the cubes interpolation misses; a cell takes 1.0 to 1.8 ms more.
    Measured (display peak 1038 nits), cell against the core's exact frame as both reached the screen: the
-   4000-nit pattern within -4 to +4 % on every grey and colour (one, magenta at 1500 nits, +5.8 % in the
+   4000-nit pattern within -4 to +4 % on every gray and color (one, magenta at 1500 nits, +5.8 % in the
    pictures given, +3.7 % on screen), where it was -29 to -80 %; the bench film 532 nits against 547 on
-   average (p99 761 against 775). A master within the peak keeps its greys to one 10-bit code, two at 975
+   average (p99 761 against 775). A master within the peak keeps its grays to one 10-bit code, two at 975
    nits where mpv's curve already bends (mpv runs it even there, its black point not being the display's),
    and a channel above the peak is clipped as mpv clips it (the 1000-nit pattern's blue at 400 nits: the
    cell went from +109 % to -4 % of the exact frame). The request order held under fast jumps (no cell out
@@ -850,11 +850,11 @@ the routes other than `child` (`FPUI_ROUTE`, a developer's switch: no viewer is 
    (a `target-peak` changed over mpv's IPC made a new table within half a second).
 6. **Interface text brighter than SDR white** over an HDR picture, at 1.8 times SDR white on both systems (the
    owner, by eye, 2026-12-07; the level does not follow the picture). It needs the engine: Skathi issues 281
-   (page colours above white, bounded by the headroom) and 282 (a window in HDR without a half-float surface).
+   (page colors above white, bounded by the headroom) and 282 (a window in HDR without a half-float surface).
    Until then the denser shades and plates under `@media (dynamic-range: high)` carry the readability (the precise
    seek's hint plate at 0.9: 4.6 : 1 computed on macOS, not measured on Windows). HDR glass is rejected.
    **Unblocked 2026-12-08: all of it is accepted upstream** — argon-chat/skathi#283 and #287 (a window asks for HDR
-   output, idle and minimised pop-out windows included), skathi-gpui#17 and skathi#286 (colours above SDR white,
+   output, idle and minimized pop-out windows included), skathi-gpui#17 and skathi#286 (colors above SDR white,
    merge commit `b8311b49`). The player is pinned to `5ae34bc5` and uses none of it yet. In this order:
    1. **Move the pin** to Skathi master with #286 (`b8311b49` or newer; the three `rev` lines of
       `src-skathi/Cargo.toml`) and build on both systems: the window.gpu shader pipeline changed upstream between
@@ -862,10 +862,10 @@ the routes other than `child` (`FPUI_ROUTE`, a developer's switch: no viewer is 
    2. **Ask for HDR output through the engine** (`request_hdr_output` / `appWindow.hdrOutput`) in place of today's
       workaround.
    3. **The bright text**: 1.8 times SDR white on both systems, written as `color(srgb-linear …)`. What Skathi does
-      not do and the page has to respect: a page colour alone does not put the window in HDR (a surface or the
+      not do and the page has to respect: a page color alone does not put the window in HDR (a surface or the
       explicit request does); images, sprites and inline SVG without `currentColor` are clipped at SDR white; `hsl()`
-      has a step at l = 1 (argon-chat/skathi#285, open), so bright colours go through `color()`, never `hsl()`.
-   4. **`sk check` after the move**: the new SK4009 warns on a colour above white written in a form that will be
+      has a step at l = 1 (argon-chat/skathi#285, open), so bright colors go through `color()`, never `hsl()`.
+   4. **`sk check` after the move**: the new SK4009 warns on a color above white written in a form that will be
       clipped.
    Covered by unit tests in Skathi only, not seen on screen (do not write these down as checked): the brightness cap
    by the display's current headroom on Metal (Skathi's author asked to look on an EDR display in #286), the fall to
@@ -882,7 +882,7 @@ the routes other than `child` (`FPUI_ROUTE`, a developer's switch: no viewer is 
    file opened after an HDR one switches it back to 8 bits. Not yet seen on Windows.
 
 **Windows on an HDR desktop (2026-12-06, SDR white 240 nits, peak 1038, headroom 4.3):** the popup matches playback
-within one PQ code on flat patches (about 1000 nits and a 90-nit grey) for the HDR clips, and for the SDR clip after
+within one PQ code on flat patches (about 1000 nits and a 90-nit gray) for the HDR clips, and for the SDR clip after
 the fix above; every popup showed the hovered frame; hovers 48 to 71 ms on 4K HEVC, 13 to 22 ms on 1080p H.264.
 Headless numbers did not move from the forced-HDR run (4K HEVC 44 / 122 ms, +878 MiB of GPU memory). Playing 4K HEVC
 kept its hardware decoder and 30 fps with no drops through eight hovers; delayed frames +42 with the exact frame on
@@ -931,7 +931,7 @@ against +22 with the storyboard alone.
 - The Mac's `thumbs.rs` column again with playback running, as Windows' was.
 - **On an HDR display**: a change of display while the core is open (Windows), and whether the macOS preview shows
   an SDR file as playback does there. Windows did not until its preview took playback's HDR10 target for every file:
-  a 50 % grey was 51 nits in the popup against 45 under it at an SDR white of 240.
+  a 50 % gray was 51 nits in the popup against 45 under it at an SDR white of 240.
 - **After the decoder timing has run on Windows**, each later render costs 30 to 60 ms more and the core holds about
   145 MiB more GPU memory; not explained yet.
 - **The first exact frame on Windows** is slow; not yet broken down.
@@ -1080,18 +1080,18 @@ against version 1 and where the time goes.
 **Today.** The page's side is the same as version 1's: `selectTrack` in `tracks.svelte.ts` (ending a mix first
 through `clearMixGraph` when one is set) calls `selectTrack` in `player/tracks.ts`, which sends one
 `command('set', ['aid', id])`, shows the track's name on the OSD at once, and re-reads the track list 200 ms later.
-So the delay a viewer hears is mpv's: a new audio decoder, the audio chain (`af`, levelling) built again, the output
+So the delay a viewer hears is mpv's: a new audio decoder, the audio chain (`af`, leveling) built again, the output
 reopened, and for most containers a seek of the demuxer to fetch the new track's packets from the current position
 (more for files whose audio is far from the video in the file, or that are read over a network or a torrent). What
-differs from version 1 is under the page: our own mpv builds, the audio output on each system, the levelling filter.
+differs from version 1 is under the page: our own mpv builds, the audio output on each system, the leveling filter.
 
 **Steps.**
 1. A probe in process, both systems, version 2 against version 1 on the same machine and files: the time from the
    `aid` write to the first audio sample of the new track (`audio-pts` moving after `aid` changes, and mpv's log at
    `v` for the `ao`/decoder steps). Files: MKV with several AC-3/DTS/E-AC-3 tracks, MP4 with AAC, an audio track
    external to the file, a torrent, a link.
-2. The same with levelling off, with the cache full and empty, and paused.
-3. From the numbers: a regression to fix in our build or options, an mpv behaviour to work around (for instance
+2. The same with leveling off, with the cache full and empty, and paused.
+3. From the numbers: a regression to fix in our build or options, an mpv behavior to work around (for instance
    keeping the output open across a switch), or a file property to accept.
 
 **Open question.** Whether a switch while paused should seek to refresh audio at all; decided after step 1, since
@@ -1100,14 +1100,14 @@ it may be most of the delay. **The owner, 2026-12-07:** steps 1 and 2 on macOS n
 **Measured on macOS, 2026-12-07** ([v2-audio-switch.md](v2-audio-switch.md)): no regression. Version 2's mpv 0.42
 switches in the same time as version 1's 0.41 overall: a median of 104 against 103 ms over 280 switches each, the
 slowest 246 against 245 ms, on a MacBook Pro's built-in speakers. Cell by cell (10 switches each) the medians differ
-by up to 37 ms, either way; the cells where version 2 is slower are all right after a seek, mostly with levelling
+by up to 37 ms, either way; the cells where version 2 is slower are all right after a seek, mostly with leveling
 off (19–31 ms), a lean 10 switches a cell cannot confirm. The time is mpv's:
 - 1–2 ms to select the track and open the decoder;
 - about 45 ms to close the output when the decoded channel layout or sample rate changes, plus 3 ms to open it again;
 - 30–40 ms of output latency;
-- 10–70 ms more with levelling, the most on a link whose audio is far from the video.
+- 10–70 ms more with leveling, the most on a link whose audio is far from the video.
 
-Step 3 for macOS: **accept today's behaviour, and `gapless-audio` is not set.** `gapless-audio=yes` would keep the
+Step 3 for macOS: **accept today's behavior, and `gapless-audio` is not set.** `gapless-audio=yes` would keep the
 output open, putting every switch at 30–40 ms, but it fixes the session to its first format. **The open question is
 answered: no seek.** mpv refreshes and decodes the new track while paused, and it starts in sync on unpause: as fast
 as a plain unpause when the output is kept, and in about 62 ms against 30–36 when the new format reopens it. A seek
@@ -1115,11 +1115,11 @@ sent right after the `aid` write lands on the next keyframe on a local file, up 
 forward, paused or playing, in both versions. Not measured: Bluetooth and AirPlay outputs, a torrent with pieces
 missing, and Windows (still planned).
 
-### V2-19. Screenshots in the right colours (to measure, 2026-12-06)
+### V2-19. Screenshots in the right colors (to measure, 2026-12-06)
 
 **Priority: medium (proposed). Size: the check a day; fixes per finding.**
 
-To confirm that a saved or copied frame has the colours the viewer sees, HDR included.
+To confirm that a saved or copied frame has the colors the viewer sees, HDR included.
 
 **Today.** `screenshot.ts`: *save* is `screenshot-to-file <path> video|subtitles` into the screenshots folder as
 PNG (compression 3 from `player/session.ts`, 16-bit for a 10-bit source); *copy* writes a temporary PNG with
@@ -1132,10 +1132,10 @@ playback's options or falls back to its software conversion. Nothing sets `scree
 target options for the screenshot.
 
 **What to check, on both systems, against the frame on screen:**
-1. an SDR BT.709 file (the SDR colour mode of [sdr-color.md](sdr-color.md) on and off);
+1. an SDR BT.709 file (the SDR color mode of [sdr-color.md](sdr-color.md) on and off);
 2. an HDR10 file and a Dolby Vision profile 5 and 8 file, in an SDR window and in an HDR window: whether the PNG is
-   tone-mapped like the picture, or PQ data that looks washed out, and what colour space it says it is;
-3. the clipboard copy of the same frames, pasted into an editor that honours colour profiles;
+   tone-mapped like the picture, or PQ data that looks washed out, and what color space it says it is;
+3. the clipboard copy of the same frames, pasted into an editor that honors color profiles;
 4. with brightness, contrast, gamma, crop, rotation and the aspect override set;
 5. the "with subtitles" variant, an ASS file and a bitmap one.
 
@@ -1185,7 +1185,7 @@ To see what the file is (and how playback is doing) over the picture while it pl
 button, turned off by the same context-menu entry or by a key.
 
 **Today, most of it exists.** `MediaInfoDialog.svelte` (data from `mediainfo.ts`) is a modal dialog with container,
-codecs, colour and HDR, decoder, bitrate, dropped frames, the worst A/V desync and the swarm for a torrent, read
+codecs, color and HDR, decoder, bitrate, dropped frames, the worst A/V desync and the swarm for a torrent, read
 again every second. It is toggled by the context menu's "Media information" (`toggleInfo` in `overlays.svelte.ts`, so
 choosing it again closes it), the `I` key (`info` in `keys.svelte.ts`) and the app menu. What is missing is a
 non-modal form: the dialog covers the picture and takes the pointer, so it cannot be watched while the film plays.
@@ -1323,7 +1323,7 @@ delayed either way.
 **Judder, from the screen:** Windows Graphics Capture of an 8-row strip through
 the marker bar (ffmpeg's `gfxcapture`, a frame each time the screen changes,
 with its time), 8 s a run. Each captured place of the bar is read as one frame
-or a blend of two neighbours, and each film frame's presence on screen (blends
+or a blend of two neighbors, and each film frame's presence on screen (blends
 counted by their weight) is summed. With 3:2 a 24 fps frame alternates 50 and
 33 ms; with an even cadence every frame gets 41.7 ms. The spread (sd) of that
 presence, off → on: 24p 8.0 → 2.1 ms, 23.976p 8.6 → 4.2 ms, 25p 8.0 → 1.7 ms.
@@ -1402,8 +1402,8 @@ their columns do not compare.
   the way between frames three apart.
 - 4.22-lite, 4.25 and 4.26 are alike; 4.25-lite is a little behind.
 
-**Held drawings.** In ten minutes of each of three television episodes 40–58 % of neighbouring frames were one drawing.
-Generation between neighbours therefore moves, stops and moves. Spreading the movement over the hold was built and
+**Held drawings.** In ten minutes of each of three television episodes 40–58 % of neighboring frames were one drawing.
+Generation between neighbors therefore moves, stops and moves. Spreading the movement over the hold was built and
 compared on longer and livelier scenes: no difference the owner could see, apart from backgrounds, which move more
 evenly *without* it. So a held drawing is held, and nothing looks further than the next frame (2026-12-22).
 
@@ -1469,14 +1469,14 @@ due; most of the others are the film's own frames in fades, where nothing is dra
 - **A drawn frame has to say everything the film's own beside it says**, its alpha included: mpv set its output up anew
   at each change between the two, up to 48 times a second.
 - **Dolby Vision** (2026-12-23, a 2160p WEB-DL in profile 8.1 over HDR10): mpv marks such frames with Dolby Vision's
-  own colour system, which `describe()` had no case for, so the filter said `format`. Three answers were measured,
+  own color system, which `describe()` had no case for, so the filter said `format`. Three answers were measured,
   the screen captured through Desktop Duplication (mpv's `screenshot window` falls back to a software picture in BT.709
   under the render API, without PQ or Dolby Vision), at six moments, to an SDR and an HDR target. Stripping Dolby
   Vision before the filter (`format=dolbyvision=no`) runs, but changes the film's own frames: 3–10 % darker to an HDR
   target and a dark interior 27 % darker, its shadows 19 % lighter to an SDR one (ΔE2000 0.5–0.9, 3 at the 99th
-  percentile in shadows). Reading the base layer as it is signalled (`sys_orig`) and keeping the RPU on the drawn
+  percentile in shadows). Reading the base layer as it is signaled (`sys_orig`) and keeping the RPU on the drawn
   frames, which `wrap()` copies, gives the film's own frames bit for bit (12 of 12), every drawn frame with its RPU,
-  no colour of its own on a drawn one, and the same cost (5.9 ms a film frame, none dropped). That is what the filter
+  no color of its own on a drawn one, and the same cost (5.9 ms a film frame, none dropped). That is what the filter
   does for profile 8. Profile 5, whose base is IPT, is refused as `dolbyvision`, and so is a frame with an enhancement
   layer (profile 7, `disable_residual_flag` clear): mpv adds the layer after every user filter, matched by time
   (`f_enhancement_pair.c`), so the drawn frames would go without it beside the film's own. A layer in a track of its own (a disc's two
@@ -1542,9 +1542,9 @@ click, the wheel's scrub and the seek keys over a local file. The pictures go in
 Metal pass, so the glass and a resize need nothing of their own. mpv is sent one exact seek, where the gesture rests or
 ends, and has the layer back with the first frame it decoded after it.
 
-*The colours* are held against mpv's own frames by `--scrub-selftest`, as the mean difference in levels of 255: 0.2 to 0.6 for
+*The colors* are held against mpv's own frames by `--scrub-selftest`, as the mean difference in levels of 255: 0.2 to 0.6 for
 BT.709 (8 and 10 bits, 4:2:2, full range, rotated, cropped, 2160p, with the system's curve, with the viewer's picture
-settings), 0.3 for BT.601 material inside BT.709's gamut, 0.05 to 0.9 for HDR10. The fully saturated BT.601 colour
+settings), 0.3 for BT.601 material inside BT.709's gamut, 0.05 to 0.9 for HDR10. The fully saturated BT.601 color
 bars, which lie outside that gamut, differ by 5 to 8: mpv maps them back perceptually, the pass clips.
 
 *In the window*, every presented frame's number read back (M3 Max, 120 Hz, a drag of 1.5 s forward and of 3 s back):
@@ -1593,12 +1593,12 @@ the shaders, the upscalers and ASS, so it is not planned.
 ### V2-44. An equalizer (planned, 2026-12-21)
 
 Ten bands with presets and the viewer's own, for every file and link, remembered as the volume is. An `af` filter
-under a label of its own beside levelling's `@fpnorm`, which it must leave alone. To find out: which filter changes a band
+under a label of its own beside leveling's `@fpnorm`, which it must leave alone. To find out: which filter changes a band
 without a break in the sound, and that a boosted band does not clip.
 
 ### V2-45. AnimeJaNai, a network the viewer downloads (in the player, 2026-12-22)
 
-The third model of the anime mode ("Best"). ROADMAP 42 has the licence, which is why nothing of it is in the installer.
+The third model of the anime mode ("Best"). ROADMAP 42 has the license, which is why nothing of it is in the installer.
 
 **What was compared.** Ten networks on animation of our own cutting (a 4K film made smaller, so that the truth is known, and
 television episodes): ArtCNN C4F16, C4F32, R8F64; Ani4K v2 Compact and UltraCompact; AnimeSharp V4 Fast; AnimeJaNai HD V3.1
@@ -1657,7 +1657,7 @@ the catch-up and costs the member's own playback.
 **Asked for by the owner, 2026-12-15. Size: large.**
 
 A torrent or a link opens for everyone in a room by itself. A file on somebody's disk does not: today only enough to
-recognise a copy travels ([watch-together.md](watch-together.md), "Identifying what is playing"), and each guest has
+recognize a copy travels ([watch-together.md](watch-together.md), "Identifying what is playing"), and each guest has
 to get the film some other way first. With this item the person who has the file presses "Share with the room", the
 guests accept, and it starts playing for them while it is still arriving.
 
@@ -1830,13 +1830,13 @@ viewer by itself here:
   (DVD-Audio, libdvdread): both are refused by its meson with `-Dgpl=false`, which both library sets keep. libbluray
   is LGPL-2.1, so Blu-ray HDMV menus and Blu-ray images can be built; BD-J needs libbluray's Java half and a Java
   runtime, which the player does not ship. So the scope is Blu-ray (HDMV) and `.iso` images of it; DVD menus stay
-  out unless the licence decision of the sets changes (docs/rules/build-and-release.md). Each set adds libbluray
+  out unless the license decision of the sets changes (docs/rules/build-and-release.md). Each set adds libbluray
   to its build (neither has it today) and to `licenses/v2.json`.
 - **A Blu-ray has menus only in menu mode.** mpv gives a `bd://` disc navigation only when playback started in its
   menu (`disc-menu=yes`, or a `bd://menu` path); a plain `bd://` plays the longest title and `discnav` does nothing.
   So a disc or an image is opened in menu mode, and everything below depends on it.
 - **The page is on top of the picture.** mpv's mouse bindings for a menu never see a click: the page has to send
-  `discnav mouse-move x y` and `discnav mouse-click x y` itself, `x` and `y` normalised to 0..1 over the source
+  `discnav mouse-move x y` and `discnav mouse-click x y` itself, `x` and `y` normalized to 0..1 over the source
   picture (top left 0,0; the same mapping the picture's crop and pan use), and the arrows, Enter and Escape (and
   Backspace) as `discnav up|down|left|right|select|prev` while `disc-menu-active` is true, ahead of the hotkey table:
   mpv's own `{discnav}` section, which binds the same, is never reached. The control bar has to say that a menu is up
@@ -1973,7 +1973,7 @@ they replace the shaders rather than add to them: choosing one empties the shade
   been left at SDR white under 650-nit whites. Cost on a 4K24 file: 1.5 → 4.7 % of the 3D engine, +4 W, nothing
   dropped. mpv's filter labels the output with a 1000-nit peak whatever the driver's is; on a 1000-nit display
   that changes nothing, on a dimmer one mpv tone-maps the whole picture down for a peak that is not there (a
-  600-nit target: the sky's median 92 → 75 nits). So the conversion goes in with a second labelled filter right
+  600-nit target: the sky's median 92 → 75 nits). So the conversion goes in with a second labeled filter right
   after it, `@fpvppmax:format=max-luma=<peak>`, the peak being the NVIDIA app's setting as the host reads it from
   the driver's settings (`systemUpscalersActive`'s `rtxHdrPeak`; 650, the driver's default, where none is
   written). It comes and goes with `nvidia-true-hdr` and never stays without it. Measured on the same frames: on
@@ -2045,7 +2045,7 @@ made). The whole of it is in `docs/casting.md`, "Converting the picture (version
 - **Starts at the local playhead**, and the DLNA fallback that Cast refuses too now ends the session honestly first.
 
 **Measured** (this development Mac, VideoToolbox): 704×400 XviD at ~21–49× real time, 1080p MPEG-4 at ~9×, a restart
-joining its neighbours up to ~41.5 ms apart (one frame at 23.976).
+joining its neighbors up to ~41.5 ms apart (one frame at 23.976).
 
 **Open.**
 1. A real television playing both shapes: the Cast receiver over HLS, a DLNA renderer over the growing TS (the
@@ -2064,7 +2064,7 @@ joining its neighbours up to ~41.5 ms apart (one frame at 23.976).
 **Today a link cannot be cast at all.** `resolveCastSource` (`src/lib/cast/ladder.ts`) refuses every source whose
 scheme `isNetworkSource` matches (`http(s)`, `rtmp(s)`, `rtsp`, `srt`, `udp`, `mms(h)`) with `cast.local_only` ("only
 local files can be cast"), on all three transports, and `airplaySummary` shows the same line in the picker. The one
-exception is the torrent's loopback URL, which is recognised first and resolves to its file on disk or to a torrent
+exception is the torrent's loopback URL, which is recognized first and resolves to its file on disk or to a torrent
 stream. HLS in the cast code runs the other way only: `castHlsPrepare` and `airplayHlsPrepare` cut a *local* file into a rendition. The
 URL loads that exist (`castLoadUrl`, `dlnaLoadUrl`) carry the loopback torrent stream and nothing else. A `.m3u8` on
 disk passes the source check, because it is a path, and is then refused by its extension: `castVerdict` and
@@ -2131,7 +2131,7 @@ chosen audio and subtitle tracks survive.
 ### V2-32. Skipping the opening and the credits without chapters (done, 2026-12-09; the on-screen check open)
 
 Version 1's ROADMAP 46, the opening half of it. A file without chapters gets the same "Skip intro" button a named
-chapter gets: a second after its first frames are up (it was four seconds after the open), the host fingerprints the first ten minutes of its sound and of a neighbour
+chapter gets: a second after its first frames are up (it was four seconds after the open), the host fingerprints the first ten minutes of its sound and of a neighbor
 from the queue (the next episode, or the previous one for the last) with Chromaprint's algorithm, and the longest
 stretch the two share is the opening (`src-skathi/src/intro.rs`, `app/src/lib/skip-detect.svelte.ts`). The fingerprint is
 `rusty-chromaprint`, a pure-Rust port (MIT), so nothing joins the bundled FFmpeg; the sound is decoded with the
@@ -2149,14 +2149,14 @@ pieces at the same alignment less than 30 s apart are one opening; under 20 s or
 **Not yet.** The end snapped to the next black frame (`blackdetect`), which would take back the missing seconds. A
 lone file whose folder holds its season but is not in the queue. (Fingerprints were kept in memory only then; they
 are on disk since, `<cache>/intro/`, under the thumbnail cache's rules: a private file's stays in memory, a clear of
-the cache removes them. A neighbour's has always been made with the file's own, so the next episode's is on disk
+the cache removes them. A neighbor's has always been made with the file's own, so the next episode's is on disk
 before it is opened; the search ahead makes it in the one case the file's own search did not, a next episode that
 joined the queue after it.)
 
 **The closing credits, by the picture** (`src-skathi/src/credits.rs`). In the season measured every episode's credits
 run under different music, so the sound shares nothing at the end (pieces of 2–10 s). What they share is how they
 look: text on black. Thirty seconds after a file opens (at once for a file opened in its last twelve minutes), keyframes are sampled backward from its end, one every 3 s,
-downscaled to 320×180 grey, and a frame at least 93 % darker than level 40 whose background is one tone (85 % of it
+downscaled to 320×180 gray, and a frame at least 93 % darker than level 40 whose background is one tone (85 % of it
 within 8 levels of its median) is black; the credits are the last run of
 such frames of at least 15 s, with up to 45 s of anything else allowed after them (a studio logo) and gaps under 8 s
 inside (a card between two stretches). The subtitles then say whether somebody is still talking: the start moves past
@@ -2200,8 +2200,8 @@ log say what was found, when an offer went up, and why it was or was not taken b
 
 **A torrent, studied and left**: nothing is searched until every byte is there, so on a first watch the opening is
 usually missed and the credits usually are not (the file completes before the end; the late offer above covers a
-completion during them). The opening needs only the first ten minutes of this file and of a neighbour, and episode
-two onward has a whole neighbour, the previous episode. Reading this file's head from its sparse file is not safe (a
+completion during them). The opening needs only the first ten minutes of this file and of a neighbor, and episode
+two onward has a whole neighbor, the previous episode. Reading this file's head from its sparse file is not safe (a
 hole reads as zeros and the fingerprint of zeros is kept on disk); reading it through the streaming server, which
 waits for a piece instead of returning zeros, would be, at the price of fetching ten minutes ahead of playback and of
 a deadline that a slow swarm runs out. Not built.
@@ -2221,7 +2221,7 @@ common knowledge). Not built: PotPlayer (to be checked against the program on a 
 them all back), the volume step, resume and screenshot format.
 
 **The layer without V2-3's file.** The keys are the hotkey table's defaults while a preset is chosen,
-so the viewer's overrides stay on top of any preset; a behaviour is the viewer's own where it differs
+so the viewer's overrides stay on top of any preset; a behavior is the viewer's own where it differs
 from the preset's value, and switching presets moves only what still has the old preset's value. So
 the three layers hold without a settings file of their own; a value the viewer set by hand to exactly
 the preset's own is not told apart from the preset's, and follows the next preset.
@@ -2250,7 +2250,7 @@ viewer's own changes stay on top and survive switching presets.
 
 We follow VS Code.
 
-**Decided (the owner, 2026-12-07):** a preset changes behaviour only, never the layout (where the controls sit).
+**Decided (the owner, 2026-12-07):** a preset changes behavior only, never the layout (where the controls sit).
 
 **A preset is more than keys.** What makes a player feel familiar:
 
@@ -2296,7 +2296,7 @@ We follow VS Code.
 Wanted later (the owner, 2026-12-12), now that V2-7 exists: onboarding's card for a player found on the
 machine is where it would be offered.
 
-The VS Code analogue is "Migrate Keyboard Shortcuts from…". Read the viewer's
+The VS Code analog is "Migrate Keyboard Shortcuts from…". Read the viewer's
 actual mpv `input.conf` / `mpv.conf`, or VLC's `vlcrc` hotkeys, and turn it
 into overrides on top of the matching preset. Worth it only after V2-7 exists,
 and only for the formats whose meaning is unambiguous.
@@ -2384,7 +2384,7 @@ its driver in the report (they matter for a native crash). The whole of it, as p
   whatever strings were on them, a file name or a title among them, which no redaction over text can find. At the
   next start the player reads it itself (`rust-minidump`) and sends only what a stack trace needs: per thread the
   instruction addresses, the crash reason and address, and the module list (name, version, debug id, load address
-  and image size — with address-space randomisation a library sits elsewhere on every run, and an address is placed
+  and image size — with address-space randomization a library sits elsewhere on every run, and an address is placed
   in its module only by that range). No stack
   memory, no heap, no register values beyond the instruction pointer. Sentry symbolicates those addresses against
   the uploaded symbols. The dump file is deleted after it was read, sent or not. The handler is also told to write
@@ -2792,7 +2792,7 @@ cards render it as a line of its own. Changesets themselves stay free of names.
 ## Considered
 
 - **Light around the picture** (2026-12-21): outside fullscreen the screen around the player goes dark and glows with the
-  colours at the picture's edges. A window of the host's own under the player's, fed a few times a second from a tiny copy of
+  colors at the picture's edges. A window of the host's own under the player's, fed a few times a second from a tiny copy of
   the frame; nothing is needed of Skathi. Off by default. The cost of the extra compositing is to be measured first.
 - **"Open in Frame Player" in the browser** (2026-12-21): an extension that hands the page's address and the place in the
   video to the player through `frameplayer2://`, which already exists, and yt-dlp, which already opens such addresses.

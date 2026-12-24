@@ -285,7 +285,7 @@ impl LazyStorage {
             };
             std::fs::create_dir_all(path.parent().context("bug: no parent")?)?;
             // Opened only to be created, and dropped at the end of the branch.
-            // `allow_overwrite` is honoured even though every add in this player
+            // `allow_overwrite` is honored even though every add in this player
             // passes it — the refusal is the whole meaning of the other value,
             // and inheriting it for free is cheaper than re-deciding it later.
             if allow_overwrite {

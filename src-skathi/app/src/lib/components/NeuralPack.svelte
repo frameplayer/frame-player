@@ -2,12 +2,12 @@
   /**
    * AnimeJaNai in the picture panel, under its row: while it is not here, a
    * card in one piece with the row (`.up-group` in ContextRows.svelte) that says so first, then the button, then whose it is; once it is, the
-   * way to delete it. The licence stands beside the button: it is the author's,
+   * way to delete it. The license stands beside the button: it is the author's,
    * not the player's, and forbids commercial use.
    */
   import { openUrl } from '$host/app';
   import { t } from '$lib/i18n.svelte';
-  import { cancelNeural, installNeural, neural, neuralMb, NEURAL_AUTHOR, NEURAL_LICENCE, NEURAL_PAGE } from '$lib/neural.svelte';
+  import { cancelNeural, installNeural, neural, neuralMb, NEURAL_AUTHOR, NEURAL_LICENSE, NEURAL_PAGE } from '$lib/neural.svelte';
   import { deleteNeural } from '$lib/upscale.svelte';
   import Glyph from './start/Glyph.svelte';
 
@@ -18,7 +18,7 @@
 
 {#snippet whose()}
   <div class="small">
-    {t('upscale.neural_about', { author: NEURAL_AUTHOR, licence: NEURAL_LICENCE })}
+    {t('upscale.neural_about', { author: NEURAL_AUTHOR, license: NEURAL_LICENSE })}
     {#if neural.library}{t('upscale.neural_library')}{/if}
   </div>
 {/snippet}

@@ -135,7 +135,7 @@ mod tests {
         assert!(!a.media.is_empty());
         let mut cases = 0;
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-            // Every other line is a case: a misspelt one fails here instead of being skipped.
+            // Every other line is a case: a misspelled one fails here instead of being skipped.
             let (want, address) = line.split_once(' ').unwrap_or((line, ""));
             let want = match want {
                 "hosts" | "mediaHosts" | "origins" => continue,

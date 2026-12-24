@@ -80,8 +80,8 @@ export interface SliderDef extends SettingBase {
   /// dragging back to it is impossible and the mpv.conf line never clears.
   decimals: number;
   suffix?: string;
-  /// The option is a colour and the slider is its alpha, in percent — see
-  /// `sub-color.ts`. `liveDefault` is then mpv's default colour.
+  /// The option is a color and the slider is its alpha, in percent — see
+  /// `sub-color.ts`. `liveDefault` is then mpv's default color.
   opacity?: true;
 }
 /// An option that is either on or mpv's default: on writes `key=on`, off clears the line.
@@ -584,8 +584,8 @@ export class MpvSettings {
     // can hand back 1.2000000000000002, and that would go into mpv.conf as is.
     const snapped = Number(value.toFixed(def.decimals));
     if (def.opacity) {
-      // The colour's own default, alpha and all, is no line at all; any other
-      // colour the viewer wrote keeps its RGB and takes the new alpha.
+      // The color's own default, alpha and all, is no line at all; any other
+      // color the viewer wrote keeps its RGB and takes the new alpha.
       const saved = this.settingsValues[def.key];
       const next = withOpacity(snapped, saved, def.liveDefault);
       this.setSetting(def, next === withOpacity(opacityOf(null, def.liveDefault), null, def.liveDefault) ? null : next, true);

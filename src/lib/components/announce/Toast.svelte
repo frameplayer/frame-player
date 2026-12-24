@@ -5,7 +5,7 @@
   /// the focus is on it. "Not now" and × close it for good — the badge goes
   /// with it, the title-bar button stays.
   import { closeToast, dismiss, openPost, type Shown } from '$lib/announce.svelte';
-  import { localise, thumbnail } from '$lib/announce/feed';
+  import { localize, thumbnail } from '$lib/announce/feed';
   import { locale, t } from '$lib/i18n.svelte';
   import Thumb from './Thumb.svelte';
 
@@ -31,8 +31,8 @@
       </div>
     {/if}
     <div class="body">
-      <b>{localise(entry.post.title, lang)}</b>
-      <small>{localise(entry.short, lang)}</small>
+      <b>{localize(entry.post.title, lang)}</b>
+      <small>{localize(entry.short, lang)}</small>
       <div class="row">
         <button class="amb" onclick={() => openPost(entry)}>{t('ann.more')}</button>
         <button class="ghost" onclick={() => dismiss(entry)}>{t('ann.not_now')}</button>

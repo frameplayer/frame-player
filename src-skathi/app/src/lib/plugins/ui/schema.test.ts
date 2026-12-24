@@ -25,14 +25,14 @@ describe('the props added for plugins of media servers and film lists', () => {
     expect(coerce(value, 'x'.repeat(9000), any)).toHaveLength(8192);
   });
 
-  it('take a drawing of filled shapes in colours of its own, whole or not at all', () => {
+  it('take a drawing of filled shapes in colors of its own, whole or not at all', () => {
     const glyph = prop('fp-button', 'glyph');
     const red = { d: 'M4 14a8 7 0 1 0 16 0z', fill: '#fa320a' };
     const plain = { d: 'M12 2l1 3z' };
     expect(coerce(glyph, [red, plain], any)).toEqual([red, plain]);
     expect(coerce(glyph, [{ ...plain, fill: null, stroke: 'red', onclick: 'x' }], any)).toEqual([plain]);
     for (const bad of [[], [red, { d: 'L0 0' }], [red, null], [{ fill: '#fa320a' }], Array(SHAPES_OF_GLYPH.count + 1).fill(plain)]) expect(coerce(glyph, bad, any)).toBeUndefined();
-    // A colour is six digits: no name, no address, nothing after it.
+    // A color is six digits: no name, no address, nothing after it.
     for (const fill of ['red', '#fff', 'url(https://example.com/x.svg)', '#fa320a;x', 'var(--fg)', '#fa320a\n', 7]) expect(coerce(glyph, [{ d: plain.d, fill }], any)).toBeUndefined();
     // The path data is bounded together, and one shape may have all of it.
     const long = (n: number) => ({ d: 'M' + '0'.repeat(n - 1) });
@@ -64,7 +64,7 @@ describe('the props added for plugins of media servers and film lists', () => {
       { text: '2h 5m' },
       { text: 'IMAX', tone: 'accent' },
     ]);
-    // A tone of a later player is an ordinary fact here; a colour is not a tone; an empty one is nothing.
+    // A tone of a later player is an ordinary fact here; a color is not a tone; an empty one is nothing.
     expect(coerce(marks, [{ text: 'a', tone: 'gold' }, { text: 'b', tone: '#ff0000' }, { text: ' ' }, 'c', null], any)).toEqual([
       { text: 'a' },
       { text: 'b' },

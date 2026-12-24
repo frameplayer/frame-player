@@ -63,7 +63,7 @@ const SETS = {
       ...['windows/libs.lock', 'windows/ffnvcodec/meson.build', 'windows/vpl/meson.build'].map(
         (f) => `${f}\n${stripComments(readFileSync(join(skathi, 'patches', f), 'utf8'))}`,
       ),
-      // Verbatim, as a diff's lines are content; line ends normalised, so a checkout with CRLF
+      // Verbatim, as a diff's lines are content; line ends normalized, so a checkout with CRLF
       // computes the same name.
       ...['mpv-d3d11-overlay.diff', 'mpv-seek-resync.diff', 'mpv-filter-start-pts.diff', 'mpv-fphost.diff', 'ffmpeg-meson-amf.diff', 'ffmpeg-meson-libvpl.diff', 'ffmpeg-meson-static-deps.diff', 'ffmpeg-libdav1d-skip-frame.diff'].map((f) =>
         readFileSync(join(skathi, 'patches', f), 'utf8').replace(/\r\n/g, '\n'),

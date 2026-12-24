@@ -1,7 +1,7 @@
 <script lang="ts">
   /// Frame Player 2's mark: the same viewfinder as this player's logo, its
   /// corners in the amber of version 2's icon. Drawn wherever an announcement
-  /// needs a picture of its own; never a colour the feed chose.
+  /// needs a picture of its own; never a color the feed chose.
   interface Props {
     size?: number;
   }

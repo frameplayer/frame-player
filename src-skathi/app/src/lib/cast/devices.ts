@@ -210,7 +210,7 @@ export function transportFor(device: TvDevice, path: string | null): Transport {
   return dlnaTakesFile(device, path) && !isNetworkSource(path ?? '') ? 'dlna' : 'cast';
 }
 
-/// Whether the viewer's pinned choice cannot be honoured this session — said
+/// Whether the viewer's pinned choice cannot be honored this session — said
 /// out loud in the row rather than silently ignored.
 export function pinnedUnavailable(device: TvDevice): boolean {
   const pinned = deviceProfile(device).transport;
@@ -252,7 +252,7 @@ export function deviceSummary(device: TvDevice): string[] {
   const path = cast.plan?.src ?? player.filePath;
   // A speaker says so for a film; for a sound file it is a row like any other.
   if (!deviceIsVideoCapable(device) && !soundOnly(player)) return [t('cast.sum_audio_only')];
-  // **A row must not pass judgement on what it does not know yet.** SSDP is
+  // **A row must not pass judgment on what it does not know yet.** SSDP is
   // still sweeping for the first seconds, so a device whose DLNA half has not
   // arrived is not a device without DLNA — and for a torrent still downloading
   // the difference is the whole answer, which is how a half-downloaded film

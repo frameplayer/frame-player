@@ -29,7 +29,7 @@
 
 <p align="center">
   <img src="docs/intro.webp" width="900"
-       alt="Frame Player playing a night-sky episode: hovering the seekbar shows a preview frame of a tent on a lakeshore, labelled 1:56 and with the chapter name Camp at the Shore, above a seekbar divided by chapter marks">
+       alt="Frame Player playing a night-sky episode: hovering the seekbar shows a preview frame of a tent on a lakeshore, labeled 1:56 and with the chapter name Camp at the Shore, above a seekbar divided by chapter marks">
 </p>
 
 <p align="center">
@@ -143,7 +143,7 @@ settings and watch history stay.
 
 macOS is also a `brew install --cask` away — see [macOS](#macos) below.
 
-The macOS build is signed with an Apple Developer ID and notarised, so it opens
+The macOS build is signed with an Apple Developer ID and notarized, so it opens
 like any other application. **The Windows build is not signed**, and stops the
 first launch with a SmartScreen warning — that is a fact about a certificate
 rather than about the binary, which is built in the open from this repository by
@@ -546,7 +546,7 @@ download links point at that release. Installed players pick the update up
 automatically.
 
 The macOS bundle and its disk image are signed with an Apple Developer ID and
-notarised as part of that run. The Windows installer is not code-signed yet, so
+notarized as part of that run. The Windows installer is not code-signed yet, so
 it still shows a SmartScreen warning on first run; [Install](#install) has the
 way past it. The updater signature is a separate thing and is always verified,
 on both platforms.

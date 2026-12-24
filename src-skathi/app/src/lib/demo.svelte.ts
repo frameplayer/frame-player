@@ -45,7 +45,7 @@ function demoSource(sun: Sun, audio: DemoSound, file: string | null): string {
 }
 
 /// Whether a path is the demo's. By prefix, so a stored value or a late event
-/// is recognised whatever the size in it was.
+/// is recognized whatever the size in it was.
 export function isDemoSource(path: string | null | undefined): boolean {
   return !!path && path.startsWith(PREFIX);
 }

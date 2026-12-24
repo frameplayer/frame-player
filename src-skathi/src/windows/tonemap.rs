@@ -2,7 +2,7 @@
 //! Windows. A cell (thumbs.rs `thumb_get_pq`) is the file's own PQ signal in BT.2020; the exact frame that
 //! replaces it on the preview layer, and playback, come from mpv drawing to the display's peak. For a file
 //! whose light goes above that peak mpv compresses it, so without this a cell was up to four times brighter
-//! than the frame it hands over to (a 1000-nit grey of a 4000-nit master: 975 nits against 424).
+//! than the frame it hands over to (a 1000-nit gray of a 4000-nit master: 975 nits against 424).
 //!
 //! What mpv does here, read from libplacebo (v7, API 399, the one this libmpv carries; its shader as mpv's
 //! trace log prints it) and from mpv's options (`--tone-mapping=auto` is libplacebo's `spline`;
@@ -21,12 +21,12 @@
 //! - **The gamut map** (`perceptual`): from the mastering primaries to BT.2020 clipped to them. A no-op for a
 //!   BT.2020 master, but not for P3, the usual one: P3's red lies a hair outside BT.2020, so the map runs, and
 //!   it soft-clips saturated channels above 70 % of the display's peak. Reproduced point by point, with each
-//!   hue's most saturated colour (`saturate`, a search) found once per table at 1024 hues.
+//!   hue's most saturated color (`saturate`, a search) found once per table at 1024 hues.
 //!
 //! All of it is a function of the pixel's three PQ codes, so it is baked into a 3D table over the cell's
 //! 8-bit codes (`Lut`), built once per file and display state and read with tetrahedral interpolation; in
 //! the cubes where interpolating misses (a channel clipping, the gamut map's fold) the model answers per
-//! pixel, memoised. The model (`Model`) is the shader transcribed in `f32`; the table only samples it.
+//! pixel, memoized. The model (`Model`) is the shader transcribed in `f32`; the table only samples it.
 
 use std::sync::{Arc, Mutex};
 
@@ -525,7 +525,7 @@ struct Side {
     max_luma: f32,
     min_rgb: f32,
     max_rgb: f32,
-    /// `saturate` at `HUES` hues over [-π, π]: the most saturated colour there, (I, C).
+    /// `saturate` at `HUES` hues over [-π, π]: the most saturated color there, (I, C).
     peaks: Vec<[f32; 2]>,
 }
 
@@ -578,7 +578,7 @@ impl Side {
         }
     }
 
-    /// The most saturated colour of the gamut at a hue (golden-section search over I).
+    /// The most saturated color of the gamut at a hue (golden-section search over I).
     fn saturate(&self, h: f32) -> [f32; 2] {
         const INVPHI: f32 = 0.618_034;
         const INVPHI2: f32 = 0.381_966;
@@ -646,7 +646,7 @@ impl Gamuts {
         scale * (x + a) / (x + b) * target
     }
 
-    /// One IPT colour through the map, as the shader's table holds it (I and C clamped to its range).
+    /// One IPT color through the map, as the shader's table holds it (I and C clamped to its range).
     fn perceptual(&self, ipt: [f32; 3]) -> [f32; 3] {
         let (src, dst) = (&self.src, &self.dst);
         let i = ipt[0].clamp(dst.min_luma, dst.max_luma);
@@ -691,7 +691,7 @@ pub struct Lut {
     nodes: Vec<[f32; 3]>,
     /// (N-1)³ cubes: whether to ask the model rather than interpolate.
     rough: Vec<bool>,
-    /// The model's answers in those cubes, by colour: `MEMO` slots of (1 << 63 | code << 32 | 10-bit RGB),
+    /// The model's answers in those cubes, by color: `MEMO` slots of (1 << 63 | code << 32 | 10-bit RGB),
     /// shared by the workers without a lock (a lost write only costs the model again).
     memo: Vec<std::sync::atomic::AtomicU64>,
     /// How long the table took to make, ms.
@@ -962,27 +962,27 @@ mod tests {
         0.2627 * l[0] + 0.6780 * l[1] + 0.0593 * l[2]
     }
 
-    /// The grey ramp of a 4000-nit master on this display, against the exact frame mpv drew (logs of the
+    /// The gray ramp of a 4000-nit master on this display, against the exact frame mpv drew (logs of the
     /// previous run, compare-pb: what the preview core wrote, read back): within 3 %.
     #[test]
-    fn grey_of_a_4000_nit_master_as_mpv_draws_it() {
+    fn gray_of_a_4000_nit_master_as_mpv_draws_it() {
         let m = Model::new(&Params::hdr10(4000.0, 0.0001, 4000.0, None, DISPLAY));
         assert!(!m.is_noop());
         for (src, mpv) in [(100.0, 69.3), (203.0, 128.0), (400.0, 218.0), (600.0, 294.0), (800.0, 366.0), (1000.0, 424.0), (1500.0, 567.0), (2000.0, 680.0), (3000.0, 875.0), (4000.0, 1047.0)] {
             let v = nits_to_pq(src);
             let got = nits_of(m.map([v; 3]));
-            println!("grey {src}: {got:.1} (mpv {mpv})");
-            assert!((got / mpv - 1.0).abs() < 0.03, "grey {src}: {got} against {mpv}");
+            println!("gray {src}: {got:.1} (mpv {mpv})");
+            assert!((got / mpv - 1.0).abs() < 0.03, "gray {src}: {got} against {mpv}");
         }
     }
 
-    /// A master within the display's peak: the greys from 1 nit to its peak stay within two 10-bit codes (mpv's
+    /// A master within the display's peak: the grays from 1 nit to its peak stay within two 10-bit codes (mpv's
     /// curve is not quite a no-op there, since the source's black is not the display's).
     #[test]
-    fn a_1000_nit_master_keeps_its_greys() {
+    fn a_1000_nit_master_keeps_its_grays() {
         let lut = Lut::new(Params::hdr10(1000.0, 0.0001, 1000.0, None, DISPLAY));
         assert!(!lut.is_noop());
-        // The most a grey moves is two codes at 975 nits, where the curve already bends toward the display's
+        // The most a gray moves is two codes at 975 nits, where the curve already bends toward the display's
         // 1038: mpv's exact frame moves the same way.
         let mut worst = 0;
         for code in 0..=255u8 {
@@ -994,11 +994,11 @@ mod tests {
             let got = lut.map8([code; 3]);
             let d = got.iter().map(|g| g.abs_diff(want)).max().unwrap();
             if d > 1 {
-                println!("grey code {code} ({nits:.1} nits): {got:?} against {want}");
+                println!("gray code {code} ({nits:.1} nits): {got:?} against {want}");
             }
             worst = d.max(worst);
         }
-        println!("worst grey: {worst} 10-bit codes");
+        println!("worst gray: {worst} 10-bit codes");
         assert!(worst <= 2);
     }
 
@@ -1033,10 +1033,10 @@ mod tests {
 
     const P3: Prim = [[0.68, 0.32], [0.265, 0.69], [0.15, 0.06], [0.3127, 0.329]];
 
-    /// The colour bars of a P3-mastered 1000-nit test film far above its metadata (the 4K bench film), the
+    /// The color bars of a P3-mastered 1000-nit test film far above its metadata (the 4K bench film), the
     /// cell's light against the exact frame mpv drew there (RGB nits, BT.2020): luminance within 5 %.
     #[test]
-    fn colour_bars_of_a_p3_master_as_mpv_draws_them() {
+    fn color_bars_of_a_p3_master_as_mpv_draws_them() {
         let m = Model::new(&Params::hdr10(1000.0, 0.0001, 1000.0, Some(P3), DISPLAY));
         let bars: [([f32; 3], [f32; 3]); 6] = [
             ([9437.0, 0.0, 0.0], [821.0, 277.0, 32.0]),
@@ -1095,7 +1095,7 @@ mod offline {
                 let cube = |v: u8| (v as usize / STEP).min(N - 2);
                 let rough = img.pixels().filter(|p| lut.rough[(cube(p.0[2]) * (N - 1) + cube(p.0[1])) * (N - 1) + cube(p.0[0])]).count();
                 let distinct: std::collections::HashSet<[u8; 3]> = img.pixels().map(|p| p.0).collect();
-                println!("   pixels in rough cubes {:.1} %, distinct colours {}", rough as f64 * 100.0 / (img.width() * img.height()) as f64, distinct.len());
+                println!("   pixels in rough cubes {:.1} %, distinct colors {}", rough as f64 * 100.0 / (img.width() * img.height()) as f64, distinct.len());
                 println!("   table against the model: p50 {} p99 {} p99.9 {} worst {} 10-bit codes", q(0.5), q(0.99), q(0.999), q(1.0));
             }
             let buf = image::ImageBuffer::<image::Rgb<u16>, _>::from_raw(img.width(), img.height(), px).unwrap();

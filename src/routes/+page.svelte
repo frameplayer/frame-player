@@ -161,8 +161,8 @@
   // The dark fill under the UI until mpv paints — see start-screen.svelte.ts.
   initVideoReady();
   // The one writer of `chrome.startScreen`: the fullscreen veil and its
-  // shutter window both take their colour from it, and a shutter left on the
-  // start screen's colour over a black video is a grey flash on every
+  // shutter window both take their color from it, and a shutter left on the
+  // start screen's color over a black video is a gray flash on every
   // fullscreen change. Not an import in chrome: start-screen → open → chrome.
   $effect(() => {
     chrome.startScreen = startScreen.showEmpty;

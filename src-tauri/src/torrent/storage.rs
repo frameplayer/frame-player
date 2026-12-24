@@ -215,7 +215,7 @@ impl TorrentService {
     /// the guard is not "the name looks alright" but three separate facts, none
     /// of which the caller supplies: the path's parent is a root the player
     /// knows, the folder is one the player created (`is_ours`), and the whole
-    /// thing resolves — a path that cannot be canonicalised is refused rather
+    /// thing resolves — a path that cannot be canonicalized is refused rather
     /// than guessed at. The UI only ever sends back a row it was given, but a
     /// destructive command must not be safe *because* of what the UI does.
     pub async fn forget(&self, dirs: &Dirs, path: &str) -> Result<u64, String> {

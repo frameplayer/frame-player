@@ -2,7 +2,7 @@
 //! What the page asks: whether this player can run them, the download, what the engine is doing.
 //!
 //! The engine is a crate of its own (`neural/`); libmpv's `fphost` filter calls it, and the page puts the
-//! filter in (`lib/upscale.svelte.ts`). The files are the author's, whose licence forbids commercial use:
+//! filter in (`lib/upscale.svelte.ts`). The files are the author's, whose license forbids commercial use:
 //! they come from his repository to the viewer's machine when the viewer asks, never through a server of
 //! the player's, and are checked against the sums the crate holds before anything reads them.
 //!
@@ -113,7 +113,7 @@ fn able_motion() -> bool {
 static BUSY: AtomicBool = AtomicBool::new(false);
 static CANCEL: tokio::sync::Notify = tokio::sync::Notify::const_new();
 /// The viewer's word on the download asked for last, which may come before it has begun to listen.
-static CANCELLED: AtomicBool = AtomicBool::new(false);
+static CANCELED: AtomicBool = AtomicBool::new(false);
 
 struct Busy;
 impl Busy {
@@ -196,18 +196,18 @@ async fn download(models: PathBuf) -> Result<(), String> {
 async fn install() -> Result<(), String> {
     let _busy = Busy::take()?;
     let config = config();
-    let cancelled = async {
+    let canceled = async {
         let word = CANCEL.notified();
         tokio::pin!(word);
         // Listening first, then a look: a word between the two is not lost.
         word.as_mut().enable();
-        if !CANCELLED.load(Ordering::Acquire) {
+        if !CANCELED.load(Ordering::Acquire) {
             word.await;
         }
     };
     tokio::select! {
         done = download(config.models.clone()) => done?,
-        () = cancelled => return Err("cancelled".into()),
+        () = canceled => return Err("canceled".into()),
     }
     filter::configure(Some(config));
     Ok(())
@@ -257,9 +257,9 @@ impl NeuralModule {
         json!({ "supported": HOOKED.load(Ordering::Acquire) && able(), "installed": installed, "bytes": pack::bytes(), "library": pack::fetches().iter().any(|f| f.name == pack::DIRECTML.name) })
     }
 
-    /// Downloads the networks from their author; answered by `done`. The error `cancelled` is `neuralCancel`'s.
+    /// Downloads the networks from their author; answered by `done`. The error `canceled` is `neuralCancel`'s.
     pub fn neural_install(&self, id: f64) {
-        CANCELLED.store(false, Ordering::Release);
+        CANCELED.store(false, Ordering::Release);
         crate::net_runtime::spawn(async move {
             let answer = match crate::net_runtime::spawn(install()).await {
                 Ok(Ok(())) => json!({ "id": id, "ok": true }),
@@ -273,7 +273,7 @@ impl NeuralModule {
     pub fn neural_cancel(&self) {
         // Nobody waits when there is no download, and a permit kept for later would stop the next one;
         // the flag is for a download still on its way to listening, and the next one clears it.
-        CANCELLED.store(true, Ordering::Release);
+        CANCELED.store(true, Ordering::Release);
         CANCEL.notify_waiters();
     }
 

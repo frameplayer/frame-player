@@ -69,7 +69,7 @@ describe('chordOf', () => {
 
 describe('reserved chords', () => {
   it('keeps the bare digits as a family', () => {
-    // Ten keys for one parameterised action: letting one be taken would punch a
+    // Ten keys for one parameterized action: letting one be taken would punch a
     // hole in the family with nothing in the editor to show for it.
     expect(reservedReason('Digit0')).toBe('digits');
     expect(reservedReason('Digit7')).toBe('digits');

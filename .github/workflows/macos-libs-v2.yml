@@ -36,7 +36,7 @@ on:
       - '.github/workflows/macos-libs-v2.yml'
   workflow_dispatch:
 
-# A newer push to the same branch supersedes a build, never a publish half done: a cancelled run
+# A newer push to the same branch supersedes a build, never a publish half done: a canceled run
 # leaves the set unpublished until the next change to its inputs.
 concurrency:
   group: macos-libs-v2-${{ github.ref }}

@@ -4,7 +4,7 @@
   /// A per-release feed usually holds the same season in more than one encoding
   /// (AVC and HEVC side by side is the ordinary case), and only the viewer knows
   /// which one they want. What is chosen here is also what the player will watch
-  /// the feed *for*: the next upload of this exact release, not of its neighbour.
+  /// the feed *for*: the next upload of this exact release, not of its neighbor.
   import Dialog from '$lib/components/Dialog.svelte';
   import Parts from '$lib/components/Parts.svelte';
   import type { Feed, FeedItem } from '$lib/feed';

@@ -48,7 +48,7 @@ export const CROP_MODES = ['none', 'auto', '2.39', '1.85', '4:3'] as const;
 export type CropMode = (typeof CROP_MODES)[number];
 
 /// The named shapes. 2.39 and 1.85 are the two theatrical ratios a film is
-/// letterboxed to; 4:3 is the one a television programme is pillarboxed to.
+/// letterboxed to; 4:3 is the one a television program is pillarboxed to.
 const RATIOS: Record<Exclude<CropMode, 'none' | 'auto'>, number> = {
   '2.39': 2.39,
   '1.85': 1.85,
@@ -72,7 +72,7 @@ class CropState {
 
   /// Where the kept rectangle sits inside the full frame, as an
   /// `object-position`. The hover thumbnails are full frames with their bars,
-  /// and `object-fit: cover` centres them in the cropped box, which is only
+  /// and `object-fit: cover` centers them in the cropped box, which is only
   /// right while the bars are equal.
   get objectPosition(): string {
     const r = parseRect(player.videoCrop);

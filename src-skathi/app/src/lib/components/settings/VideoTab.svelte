@@ -1,5 +1,5 @@
 <script lang="ts">
-  /// Settings → Video: the picture (mpv's HDR rows, the SDR colour, the global
+  /// Settings → Video: the picture (mpv's HDR rows, the SDR color, the global
   /// picture adjustments), decoding and online quality.
   import { filmBehind } from '$lib/start-screen.svelte';
   import { IS_MAC } from '$lib/platform';

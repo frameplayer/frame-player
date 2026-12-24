@@ -764,7 +764,7 @@
     stroke: none;
   }
 
-  /* The heart keeps its red whatever the link's own colour does on hover. */
+  /* The heart keeps its red whatever the link's own color does on hover. */
   .about-link svg .heart {
     fill: #f43f5e;
     stroke: none;

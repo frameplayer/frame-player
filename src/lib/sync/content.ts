@@ -14,7 +14,7 @@
  *   episodes is the same info hash with another index, which costs milliseconds.
  * - **A URL** works if the site lets each machine resolve it, which yt-dlp does
  *   on each end independently.
- * - **A local file cannot be sent**, so what travels is enough to *recognise* a
+ * - **A local file cannot be sent**, so what travels is enough to *recognize* a
  *   copy: the release hash (the OpenSubtitles scheme, already implemented in
  *   `opensubtitles.rs` and reused rather than rewritten), the size and the
  *   duration. The viewer opens their own copy and the player says whether it is

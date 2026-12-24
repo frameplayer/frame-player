@@ -433,7 +433,7 @@ export function isMenuAccelerator(chord: string): boolean {
  * Chords the player answers on its own terms and will not hand over.
  *
  *   - `digits` — a bare 0–9 jumps to that tenth of the file. Ten keys for one
- *     parameterised action; exposing them as ten rows would say nothing, and
+ *     parameterized action; exposing them as ten rows would say nothing, and
  *     letting one be taken would silently punch a hole in the family.
  *   - `contextual` — Escape unwinds whichever dialog is open and Enter takes
  *     whatever the player is currently offering. Neither is a player action, so

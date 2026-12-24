@@ -1,4 +1,4 @@
-//! What the scrub engine's pictures are drawn with (scrub.rs): the colours and the place mpv gives the frame it
+//! What the scrub engine's pictures are drawn with (scrub.rs): the colors and the place mpv gives the frame it
 //! shows, worked out from its own properties. Where the two would not be the same picture there is no [`Look`], and the
 //! engine is not used: the picture would change under the viewer at the release. Held against mpv's own frames by
 //! `frameplayer --scrub-selftest`.
@@ -10,7 +10,7 @@ pub struct Look {
     pub rgb: [[f32; 4]; 3],
     pub primaries: [[f32; 4]; 3],
     pub crop: [f32; 4],
-    pub colour: [f32; 2],
+    pub color: [f32; 2],
     pub gamma: f32,
     pub turns: u32,
     pub curve: u32,
@@ -37,7 +37,7 @@ pub struct Facts {
     contrast: f64,
     /// Saturation as a length and hue as an angle.
     chroma: (f64, f64),
-    /// Where a colour sample lies: at its pixels' left edge, at their top.
+    /// Where a color sample lies: at its pixels' left edge, at their top.
     left: bool,
     top: bool,
     crop: [f64; 4],
@@ -141,7 +141,7 @@ impl Facts {
         })
     }
 
-    /// For a picture of `bits` a sample whose colour planes are `across` and `down` times smaller.
+    /// For a picture of `bits` a sample whose color planes are `across` and `down` times smaller.
     pub fn look(&self, bits: i32, across: i32, down: i32) -> Look {
         // A sample as Metal reads it, to its code: 10 bits lie high in 16.
         let (scale, unit) = if bits == 8 { (255.0, 1.0) } else { (65535.0 / f64::from(1 << (16 - bits)), f64::from(1 << (bits - 8))) };
@@ -165,7 +165,7 @@ impl Facts {
             rgb,
             primaries: self.primaries.map(|r| [r[0] as f32, r[1] as f32, r[2] as f32, 0.0]),
             crop: self.crop.map(|n| n as f32),
-            colour: [shift(self.left, across), shift(self.top, down)],
+            color: [shift(self.left, across), shift(self.top, down)],
             gamma: self.exponent as f32,
             turns: self.turns,
             curve: self.curve,

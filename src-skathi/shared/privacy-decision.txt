@@ -16,7 +16,7 @@
 # empty; the torrent root is `-` when it is not known. Blank lines and `#` lines
 # are ignored.
 #
-# Spellings that only one side normalises (a `file:` URL, Windows' `\\?\` long
+# Spellings that only one side normalizes (a `file:` URL, Windows' `\\?\` long
 # forms, a doubled separator) are deliberately not here: path-under.txt is where
 # the comparison itself is pinned.
 

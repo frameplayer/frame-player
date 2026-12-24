@@ -79,7 +79,7 @@
       {t(ytdlp.present ? 'link.failed_stale' : 'link.failed_missing')}
     </div>
   {:else if isFeedLink(link.value)}
-    <!-- Said as soon as the link is recognised, so what pressing "Open" will do
+    <!-- Said as soon as the link is recognized, so what pressing "Open" will do
          differently — remember the feed and watch it — is known before it is
          done rather than discovered in the torrent list a week later. -->
     <div class="setting-hint">{t('link.feed_tip')}</div>
@@ -91,7 +91,7 @@
       {#each link.recent as url (url)}
         <!-- Two controls, so the row is a flex container: opening the
              link is the row, forgetting it is the cross. Every ancestor
-             between the ellipsised name and the dialog's fixed width
+             between the ellipsized name and the dialog's fixed width
              needs `min-width: 0`, or the row grows to the name instead. -->
         <div class="link-recent-row">
           <button
@@ -185,7 +185,7 @@
     display: flex;
     align-items: center;
     /* The dialog is a fixed width and the name is arbitrary. Without this the
-       row grows to the name instead of letting it ellipsise — `min-width: auto`
+       row grows to the name instead of letting it ellipsize — `min-width: auto`
        is the default on a flex item, and it has to be cleared on every ancestor
        between the label and the fixed box, not only on the label. */
     min-width: 0;
@@ -217,7 +217,7 @@
   }
 
   /* Always on screen, never faded in: taking a 1.4px stroke off full opacity
-     makes the engine re-rasterise it and the glyph visibly twitches in
+     makes the engine re-rasterize it and the glyph visibly twitches in
      WKWebView. The three strengths are color, exactly as on `.torrow-forget`. */
   .link-recent-forget {
     flex: none;

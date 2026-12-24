@@ -179,7 +179,7 @@ class Upscale {
 
   /// The peak RTX Video HDR converts to, as the NVIDIA app has it set (read
   /// with `applied`); null until read, or where it cannot be. The converted
-  /// picture is labelled with it (`vppPeakFilter`; 650, the driver's default,
+  /// picture is labeled with it (`vppPeakFilter`; 650, the driver's default,
   /// while null).
   hdrPeak = $state<number | null>(null);
 

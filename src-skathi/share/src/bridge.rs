@@ -3,7 +3,7 @@
 //! The engine knows peers by address and speaks TCP to them, so each member gets a local port that
 //! stands for them. What the engine sends to that port leaves over the member's QUIC connection and
 //! enters their engine the same way. A link found again after a loss gets a new port: to the engine that
-//! is a new peer, dialled at once, where the old one would wait out a pause that grows to an hour.
+//! is a new peer, dialed at once, where the old one would wait out a pause that grows to an hour.
 
 use std::net::{Ipv4Addr, SocketAddr};
 

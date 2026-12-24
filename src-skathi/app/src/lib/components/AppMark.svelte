@@ -5,10 +5,10 @@
   /// pale cream triangle. Never the accent: the mark is the app's, wherever it stands (the title bar,
   /// About, the news badge). The size is the caller's (`class`).
   ///
-  /// `bright` (the title bar's mark): also the mark in two flat colours, each path a `currentColor`
+  /// `bright` (the title bar's mark): also the mark in two flat colors, each path a `currentColor`
   /// mask, shown instead while what stands over an HDR picture is brighter than SDR white
-  /// (`html[data-hdr-text]`, shell/hdr-text.svelte.ts). A gradient or a colour of the SVG's own is
-  /// clipped at SDR white by Skathi; only `currentColor` takes a colour above it.
+  /// (`html[data-hdr-text]`, shell/hdr-text.svelte.ts). A gradient or a color of the SVG's own is
+  /// clipped at SDR white by Skathi; only `currentColor` takes a color above it.
   ///
   /// `shape`: another drawing of the same two parts (the title bar's mark on its way to a house,
   /// mark-home.ts); none is the mark itself.

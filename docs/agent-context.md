@@ -66,7 +66,7 @@ What stays, for any task: the two-paragraph description, the documentation
 index, the core commands, a layout of one short line per directory or module
 group, the gotchas that apply anywhere (1, 3, 4, 5, 8, 12, 13 in full; the
 area-specific ones as their bold headline plus a pointer), and the conventions
-that apply anywhere — validation, changesets, localisation, the three READMEs,
+that apply anywhere — validation, changesets, localization, the three READMEs,
 CI, the public repository.
 
 Everything else moves **verbatim** into `.claude/rules/<chapter>.md`, one file

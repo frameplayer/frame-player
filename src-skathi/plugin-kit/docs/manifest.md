@@ -41,8 +41,8 @@ player does (`lib/manifest.mjs`), and a field the player does not know is a warn
 | `sections` | | Up to 4 sections on the start screen: `id` (1 to 32 lower-case letters, digits and hyphens), `title` (up to 40 characters) and `search` (`true`: the section has a search field, and its plugin's `search` component stands in the player's own search). |
 | `settings` | | `true`: the plugin has a page in the player's settings (`src/Settings.svelte`, or `settings` of `src/plugin.ts`). |
 | `glyph` | | The plugin's mark beside its name: the path data (`d`) of a line drawing in a 24 by 24 box, beginning with `M`, up to 2048 characters, drawn with the player's stroke and no fill. |
-| `icon` | | The plugin's mark in colour, in the place of the glyph: the path of a PNG in the plugin's folder, like `icon.png`. Below. |
-| `accent` | | The plugin's own colour, `#` and six hex digits: `#22b8c9`. Below. |
+| `icon` | | The plugin's mark in color, in the place of the glyph: the path of a PNG in the plugin's folder, like `icon.png`. Below. |
+| `accent` | | The plugin's own color, `#` and six hex digits: `#22b8c9`. Below. |
 
 `hosts` are public names: a name under `.example`, `.local`, `.lan`, `.internal`, `.home`, `.test` and the like is
 refused, and so is `http://` outside `fp-plugin dev`. An address on the viewer's own network is theirs to give, with
@@ -62,14 +62,14 @@ refused, and so is `http://` outside `fp-plugin dev`. An address on the viewer's
   player draws it at about 30. The file is in the plugin's folder, not above it and not behind a link. The build puts the
   picture into the package's `plugin.json`, so no other file goes into the package. Leave its ground see-through: it
   stands on a tile, and the player is dark.
-- **`accent`** colours that tile, thinly. A colour too near the player's dark sheet (a contrast under 3 to 1 with
+- **`accent`** colors that tile, thinly. A color too near the player's dark sheet (a contrast under 3 to 1 with
   `#1d1d23`) is a warning of `fp-plugin`, and is not taken into the catalog.
 - On the plugin's page at frameplayer.app the Install button takes the accent too. Its words are always white, so a light
-  colour is darkened there until they can be read, and one that would stop looking like itself (a bright yellow) gives
-  way to the player's own violet; the tile keeps the colour as you wrote it. The player's own buttons never take it: none
+  color is darkened there until they can be read, and one that would stop looking like itself (a bright yellow) gives
+  way to the player's own violet; the tile keeps the color as you wrote it. The player's own buttons never take it: none
   of the answers to its question about a plugin is made to stand out.
 - **Give a `glyph` as well.** A player older than these fields draws only that, and so does every place that has one
-  colour.
+  color.
 - Whose logo it may be is in [the catalog's policy](../../../plugins/README.md), "Whose logo it is". In short: your own drawing, unless the
   service lets you use its mark.
 

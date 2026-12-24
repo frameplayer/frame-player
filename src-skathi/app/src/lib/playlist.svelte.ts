@@ -1,6 +1,6 @@
 /**
  * The play queue: mpv's playlist, the folder that fills it, and the posters the
- * end-of-file screen shows for the neighbouring entries.
+ * end-of-file screen shows for the neighboring entries.
  *
  * Two things here are not obvious and both are load-bearing.
  *
@@ -65,7 +65,7 @@ const QUEUE_LIMIT = 300;
 const POSTER_AT = 60;
 
 /// Posters are blobs; keeping every one ever decoded would leak a URL per file
-/// visited. Only the neighbours of the current entry are ever shown.
+/// visited. Only the neighbors of the current entry are ever shown.
 const POSTER_CACHE = 6;
 
 const PREFS_KEY = 'frameplayer.playlist';
@@ -201,7 +201,7 @@ async function readPlaylist() {
     const title = await getStr(`${base}/title`);
     const known = title || containerTitles.get(path) || queuedTitleOf(path) || null;
     // `displayName`, not a bare basename: a path is written for sorting, not
-    // for reading. Not `fileStem` either, which sanitises for use as a FILE
+    // for reading. Not `fileStem` either, which sanitizes for use as a FILE
     // name and would turn "Show: Part 1" into "Show_ Part 1" on screen.
     return {
       index,
@@ -280,7 +280,7 @@ async function getStr(prop: string): Promise<string | null> {
   return value?.trim() || null;
 }
 
-// ---- Neighbours -----------------------------------------------------------
+// ---- Neighbors -----------------------------------------------------------
 
 /**
  * The entry `offset` steps away, wrapping when the queue repeats: in all of the queue, what mpv does not hold too.
@@ -298,7 +298,7 @@ async function getStr(prop: string): Promise<string | null> {
  */
 export const ADVANCE_MS = 5000;
 
-export function neighbour(offset: number): PlaylistEntry | null {
+export function neighbor(offset: number): PlaylistEntry | null {
   const { all, before } = playlist;
   const target = placeFrom(all.length, before.length + player.playlistPos, offset, player.loopMode === 'all');
   return target === null ? null : (all[target] ?? null);
@@ -391,7 +391,7 @@ export function dropPosters() {
  *
  * The list is truncated *around* `at` rather than from the end: in a folder of
  * thousands — or a torrent holding an entire series — the episodes that matter
- * are its neighbours.
+ * are its neighbors.
  */
 async function queueAround(entries: string[], at: number, what: string, limit = QUEUE_LIMIT, run?: Attempt) {
   if (at < 0 || entries.length < 2) return;
@@ -446,7 +446,7 @@ async function inQueueOrder(found: string[], audio: boolean): Promise<string[]> 
 /// The folder the queue was built from, kept so that files appearing in it
 /// later join the queue: a season still downloading in another program, with
 /// the first episodes already being watched. `known` is every file of the
-/// kind seen in the folder since the watch began, normalised (`normalizePath`):
+/// kind seen in the folder since the watch began, normalized (`normalizePath`):
 /// one that left the folder and came back is not new.
 interface FolderWatch {
   opened: string;
@@ -570,7 +570,7 @@ export function growFolderQueue(): Promise<boolean> {
   // The queue is still being built from the folder: its answer is whether
   // that build gave this file a next one, or else whether a look after it
   // (a file that came after the build read the folder) did.
-  if (building) return building.then(() => neighbour(1) !== null || growFolderQueue());
+  if (building) return building.then(() => neighbor(1) !== null || growFolderQueue());
   const w = watched;
   if (growing && growing.w === w) return growing.answer;
   const now = player.filePath;
@@ -717,7 +717,7 @@ export async function removeFromQueue(index: number): Promise<void> {
   }
   // mpv cannot move on to a plugin's episode by itself, and may hold none after this one though the season goes on:
   // the next is opened first, and the queue it brings is without this one.
-  const next = index === player.playlistPos ? neighbour(1) : null;
+  const next = index === player.playlistPos ? neighbor(1) : null;
   if (next && isPluginRef(next.path)) {
     const path = playlist.entries[index]?.path ?? null;
     playlist.dropped = path;

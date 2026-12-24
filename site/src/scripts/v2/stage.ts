@@ -197,7 +197,7 @@ function initHero() {
 function initFooter() {
   const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-sun="footer"]')
   if (!canvas) return
-  /* The disc's centre sits below the footer: only its upper limb rises into
+  /* The disc's center sits below the footer: only its upper limb rises into
      view, about a third of the footer tall on a wide screen. Below 900 px
      the links stack under the description and run most of the footer's
      height, so the arc stays low, in the room v2.css leaves under the last

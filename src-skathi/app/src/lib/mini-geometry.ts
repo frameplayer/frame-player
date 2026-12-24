@@ -60,7 +60,7 @@ export function toPhysical(f: Frame, scale: number): Frame {
 
 /**
  * The frame a way out of the mini player restores, kept whole on the screen it belongs to (the owner,
- * 2026-12-03: after leaving, the window grew and stood partly past the right edge). A frame whose centre
+ * 2026-12-03: after leaving, the window grew and stood partly past the right edge). A frame whose center
  * is on another screen than `area` is left as it is: `area` is the screen the window is on now, and a
  * frame saved on a second display is not this one's to move. Larger than the area: as large as the area.
  * Then moved in, each axis on its own. All in physical pixels.

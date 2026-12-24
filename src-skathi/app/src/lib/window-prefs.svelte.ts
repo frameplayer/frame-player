@@ -74,7 +74,7 @@ const PREFS_VERSION = 3;
 /**
  * When the controls hide themselves after the pointer stops.
  *
- * `always` is the player's own behaviour and the default. `fullscreen` is what
+ * `always` is the player's own behavior and the default. `fullscreen` is what
  * somebody coming from VLC or MPC expects — a bar that belongs to the window
  * and stays there, and a picture with nothing on it once the window *is* the
  * picture. `never` means never, fullscreen included; a setting that says
@@ -374,7 +374,7 @@ function chromeOf(outer: PhysicalSize, inner: PhysicalSize, always = false): { w
  * The frame the way out goes to, at the picture's shape when that is held and changed in the mini player (a
  * crop, the next file): the frame kept had the shape before, and the window went back to it with bars and
  * was then fitted over 240 ms (task 15). The same area as the shape's fit would keep (`fitToShape`), around
- * the frame's centre, inside the work area; marked as fitted, so the shape's effect has nothing to do after.
+ * the frame's center, inside the work area; marked as fitted, so the shape's effect has nothing to do after.
  * Physical px.
  */
 function backAtShape(back: MiniFrame, dpr: number, area: Rect | null): MiniFrame {
@@ -678,7 +678,7 @@ export function scheduleMiniSnap() {
 }
 
 async function snapOnRelease() {
-  // A failed ask counts as released: the old behaviour rather than none.
+  // A failed ask counts as released: the old behavior rather than none.
   const held = await primaryButtonDown().catch(() => false);
   if (held) {
     clearTimeout(snapTimer);
@@ -798,7 +798,7 @@ let backAfterRestore = false;
 
 type MiniPlace = NonNullable<Awaited<ReturnType<typeof miniPlace>>>;
 
-/** The whole frame over the tab's window, for the tab to show the colours of all of it (`MiniTab.svelte`), and back. */
+/** The whole frame over the tab's window, for the tab to show the colors of all of it (`MiniTab.svelte`), and back. */
 async function pictureFills(on: boolean) {
   if (on === (aspectBefore !== null)) return;
   const set = on ? 'no' : aspectBefore!;
@@ -1276,7 +1276,7 @@ export interface ShapeHooks {
   /// shown, or the last one seen in its folder (`history.svelte.ts` `rememberedShape`). A guess: the
   /// window is taken to it while the dark is down and nothing is drawn, and the decoder's word corrects it.
   expected?: (path: string) => Size | null;
-  /// `path`'s picture is shown at `shape`: kept for the next time it, or its neighbour, is opened.
+  /// `path`'s picture is shown at `shape`: kept for the next time it, or its neighbor, is opened.
   seen?: (path: string, shape: Size) => void;
 }
 

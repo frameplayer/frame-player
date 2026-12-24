@@ -6,7 +6,7 @@
   itself. A language with nothing here reads exactly as /v2 does.
 
   A string here must keep the placeholders of the one it replaces, and a list
-  its length; anything else is ignored in favour of the real line (`merge` in
+  its length; anything else is ignored in favor of the real line (`merge` in
   index.ts). Out of the index and the sitemap, unlike /v2.
 */
 import type { Locale } from './locales.ts'

@@ -164,10 +164,10 @@ impl Dirs {
 
 /// Two paths naming the same directory.
 ///
-/// Canonicalised, so a root recorded as `/Users/x/Films` and a parent arriving
+/// Canonicalized, so a root recorded as `/Users/x/Films` and a parent arriving
 /// as `/Users/x/./Films` — or through a symlinked home, which macOS hands out
 /// routinely — are one directory rather than two. A path that cannot be
-/// canonicalised does not exist, and nothing may be deleted under it.
+/// canonicalized does not exist, and nothing may be deleted under it.
 pub(super) fn same_dir(a: &std::path::Path, b: &std::path::Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,

@@ -69,17 +69,17 @@ pub struct Manifest {
     #[serde(default)]
     pub description: String,
     /// The plugin's own mark: the path data of a line glyph in a 24 by 24 box. The player draws it
-    /// as it draws its own glyphs, in its own stroke and the colour of the text around it, so a mark
-    /// has no colour, no fill and no way to name a file or an address.
+    /// as it draws its own glyphs, in its own stroke and the color of the text around it, so a mark
+    /// has no color, no fill and no way to name a file or an address.
     #[serde(default)]
     pub glyph: String,
-    /// The plugin's coloured icon, a small square PNG as a data URL (`icon.rs`); empty without one. Its
+    /// The plugin's colored icon, a small square PNG as a data URL (`icon.rs`); empty without one. Its
     /// author names a file, and `fp-plugin` puts the picture here: a player that knows only the three
     /// kinds of file of a package would count another hash for one with a fourth, and refuse it. One that is
     /// not such a picture is none ([`shown`]).
     #[serde(default, deserialize_with = "icon_or_none")]
     pub icon: String,
-    /// The plugin's own colour, `#rrggbb` in lower case; empty without one. It tints what the icon
+    /// The plugin's own color, `#rrggbb` in lower case; empty without one. It tints what the icon
     /// stands on, and no button of the player's.
     #[serde(default, deserialize_with = "accent_or_none")]
     pub accent: String,
@@ -202,9 +202,9 @@ pub fn valid_glyph(d: &str) -> bool {
         && d.bytes().all(|b| b.is_ascii_digit() || b" .,-+eEMmLlHhVvCcSsQqTtAaZz".contains(&b))
 }
 
-/// A colour as an accent is written: `#` and six hex digits.
-pub fn valid_accent(colour: &str) -> bool {
-    colour.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+/// A color as an accent is written: `#` and six hex digits.
+pub fn valid_accent(color: &str) -> bool {
+    color.strip_prefix('#').is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// How a plugin looks is no reason not to run it: a value of any other kind is read as none. An installed

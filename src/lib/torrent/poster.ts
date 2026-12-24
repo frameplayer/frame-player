@@ -32,7 +32,7 @@ export const POSTER_AFTER_S = 45;
  *
  * Candidates are taken from the **buffered** map and spread across it rather
  * than clustered at the playhead: a poster should be a scene, and three
- * neighbouring frames are one scene. The scoring is Rust's — it has the pixels.
+ * neighboring frames are one scene. The scoring is Rust's — it has the pixels.
  */
 export async function captureTorrentPoster(id: string, localPath: string, duration: number) {
   if (posterTried.has(id) || duration <= 0) return;
@@ -44,7 +44,7 @@ export async function captureTorrentPoster(id: string, localPath: string, durati
   // very start of the film, where titles and black frames live.
   const candidates: number[] = [];
   for (const [a, b] of bands.slice(0, 3)) {
-    // Spread across the band rather than clustered: three neighbouring frames
+    // Spread across the band rather than clustered: three neighboring frames
     // are one scene. No "skip the first N%" rule — after two minutes of a long
     // film the only band there *is* sits at the very start, and refusing it
     // means refusing the one window in which a poster can be taken at all. The

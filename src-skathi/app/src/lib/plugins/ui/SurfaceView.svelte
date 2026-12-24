@@ -17,7 +17,7 @@
   /// What the Tab key came to, brought into view (`keepFocusInView`). Not what was pressed: a page that moves
   /// under the pointer loses the press its release.
   function onfocusin(e: FocusEvent) {
-    // A drawing kept for the next isolate takes no keyboard: Skathi does not honour `inert`.
+    // A drawing kept for the next isolate takes no keyboard: Skathi does not honor `inert`.
     if (surface.held) {
       (e.target as HTMLElement).blur();
       return;

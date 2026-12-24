@@ -58,7 +58,7 @@ turning disc would show twice during the dissolve.
 Encoded with SVT-AV1, preset 4, crf 34, one key frame, `enable-tf=0`, BT.709 limited range.
 
 **The join.** Its one trace is the key frame: the first frame is a little crisper than the last, 5.3
-against the usual 2.2 in mean difference of neighbouring frames (10-bit luma). Passing the loop through
+against the usual 2.2 in mean difference of neighboring frames (10-bit luma). Passing the loop through
 the codec twice, so that the key frame starts from an equally soft picture, brought it to 4.7 and was
 not worth the second generation.
 

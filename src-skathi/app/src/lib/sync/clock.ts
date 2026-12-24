@@ -9,7 +9,7 @@
  * can tell they are exactly where they should be.
  *
  * The estimator is the ordinary one (it is what NTP does in miniature, and what
- * every synchronised-playback tool ends up with), and its two decisions are both
+ * every synchronized-playback tool ends up with), and its two decisions are both
  * about *asymmetry*. A round trip tells you `offset = s + rtt/2 - now` only if
  * the two legs took the same time; when they did not, the error is up to half
  * the difference. So:

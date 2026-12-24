@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { inkOf, pressable, seenOf, yellowStar } from './marks';
 
-it('a tone is a colour of the theme, and no tone or `normal` is what the mark stands among', () => {
+it('a tone is a color of the theme, and no tone or `normal` is what the mark stands among', () => {
   expect(inkOf('ok', 'inherit')).toBe('var(--ok)');
   expect(inkOf('muted', 'inherit')).toBe('var(--fg3)');
   expect([inkOf(undefined, 'inherit'), inkOf('normal', '#d6d6de')]).toEqual(['inherit', '#d6d6de']);

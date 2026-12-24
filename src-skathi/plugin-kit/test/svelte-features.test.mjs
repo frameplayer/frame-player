@@ -243,9 +243,9 @@ for (const [name, source, expected] of refused) {
 }
 
 test('what comes past the build is dropped and counted by the player', async () => {
-  const { s } = await drawn(`<script>let more = { class: 'x', style: 'color: red', onclick: () => {}, colour: 'red', tone: 'red' }; const tag = 'script';</script>
+  const { s } = await drawn(`<script>let more = { class: 'x', style: 'color: red', onclick: () => {}, color: 'red', tone: 'red' }; const tag = 'script';</script>
     <fp-text {...more}>x</fp-text><svelte:element this={tag}>alert(1)</svelte:element><svelte:element this={'fp-card'} title="y" />`);
   assert.equal(s.text, 'fp-text\n  "x"\n');
-  assert.deepEqual([...s.tree.dropped.keys()].sort(), ['event fp-text.click', 'fp-card in the surface', 'prop fp-text.class', 'prop fp-text.colour', 'prop fp-text.style', 'tag script', 'value of fp-text.tone']);
+  assert.deepEqual([...s.tree.dropped.keys()].sort(), ['event fp-text.click', 'fp-card in the surface', 'prop fp-text.class', 'prop fp-text.color', 'prop fp-text.style', 'tag script', 'value of fp-text.tone']);
   void page;
 });

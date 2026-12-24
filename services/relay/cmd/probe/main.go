@@ -131,7 +131,7 @@ type sample struct {
 }
 
 // Our idea of the relay's clock. `skew` is added on purpose, so the drift the
-// real player has to correct can be dialled in rather than waited for.
+// real player has to correct can be dialed in rather than waited for.
 func (p *probe) relayNow() int64 {
 	return time.Now().Add(p.skew).UnixMilli() + int64(p.offset)
 }
@@ -298,7 +298,7 @@ func (p *probe) pingLoop() {
 }
 
 // What this peer would be showing, once a second — the line that makes a real
-// player's behaviour legible from a terminal.
+// player's behavior legible from a terminal.
 func (p *probe) reportLoop() {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()

@@ -10,7 +10,7 @@ const BLUE = [90, 120, 150, 255];
 const side = (line: number, color = BLACK) =>
   new Uint8ClampedArray(Array.from({ length: (line + 4) * ALONG }, (_, i) => (i < line * ALONG ? color : BLUE)).flat());
 
-it('is the colour of a border and its depth on the thinnest side', () => {
+it('is the color of a border and its depth on the thinnest side', () => {
   expect(borderOf([side(5), side(5), side(5), side(5)])).toEqual({ color: 'rgb(0, 0, 0)', depth: 5 });
   expect(borderOf([side(9), side(5), side(3), side(12)])).toEqual({ color: 'rgb(0, 0, 0)', depth: 3 });
 });
@@ -25,7 +25,7 @@ it('forgives what JPEG does to a line, and a few pixels of something else', () =
   expect(borderOf([noisy, side(5), side(5), side(5)])?.depth).toBe(5);
 });
 
-it('is none where a side is the picture, or of another colour', () => {
+it('is none where a side is the picture, or of another color', () => {
   expect(borderOf([side(5), side(5), side(5), side(0)])).toBeNull();
   expect(borderOf([side(5), side(5), side(5), side(5, [255, 255, 255, 255])])).toBeNull();
 });

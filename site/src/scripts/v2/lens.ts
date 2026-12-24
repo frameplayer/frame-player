@@ -2,7 +2,7 @@
   The glass bar, refracting for real: a WebGL pass draws the picture under
   the bar the way version 2's glass does: a light blur across the panel, and
   refraction only in a narrow band along the rim, bending inward, where the
-  colours also split a little.
+  colors also split a little.
 
   The lens's canvas covers the bar and nothing else: it is placed over the
   bar's box, follows it when the bar moves, and takes its light from a source
@@ -49,7 +49,7 @@ void main(){
   vec2 h=(B.zw-B.xy)*.5,c=p-(B.xy+B.zw)*.5,q=abs(c)-h+min(max(RAD,L*1.1),min(h.x,h.y));
   vec2 w=q.x>0.&&q.y>0.?normalize(q):(q.x>q.y?vec2(1.,0.):vec2(0.,1.));
   vec2 o=-w*sign(c)*26.*S*DPR*(1.-sqrt((2.-x)*x));
-  // The colours apart evenly on both sides of green, as the app splits them.
+  // The colors apart evenly on both sides of green, as the app splits them.
   vec3 col=vec3(soft(p+o*1.08,r).r,soft(p+o,r).g,soft(p+o*.92,r).b);
   // Saturation 1.25, and the rim darkened toward its edge (rimDark 0.25), which is what sets the
   // panel off from a picture of the same tone.

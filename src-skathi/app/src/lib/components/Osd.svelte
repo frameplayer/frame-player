@@ -69,7 +69,7 @@
        This is safe only because the popup takes no clicks (`pointer-events:
        none` above) — it is the one floating surface in the player that is
        purely a readout, so nothing behind it becomes unreachable. What it does
-       cost is paint: the sheet is 598px wide and centred, so under about
+       cost is paint: the sheet is 598px wide and centered, so under about
        1040px of window width it reaches left of the popup's own 18 + 202, and
        a sheet tall enough to start at the backdrop's 56px top then loses its
        corner for the 1.2s the popup is up. That is the right side of the

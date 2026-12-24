@@ -17,7 +17,7 @@ fn twice() -> onnx::Net {
     onnx::Net { channels: 3, ops: vec![Op::Nearest { x: 0 }], output: 1, multiple: 1 }
 }
 
-/// Where a colour sample is taken from, and how much of each.
+/// Where a color sample is taken from, and how much of each.
 type Taps = &'static [(i64, f64)];
 
 /// A made-up picture's planes in codes of 8 or 10 bits, and nothing beyond them.
@@ -35,7 +35,7 @@ fn planes(w: usize, h: usize, ten: bool) -> Planes {
                 seed ^= seed << 13;
                 seed ^= seed >> 17;
                 seed ^= seed << 5;
-                // Slopes with noise on them, and full of colours no RGB has.
+                // Slopes with noise on them, and full of colors no RGB has.
                 let v = (40 + (i % w) * 150 / w + (i / w) * 40 / h) as u32 + seed % 24;
                 (if ten { v * 4 + seed % 4 } else { v }) as u16
             })
@@ -70,7 +70,7 @@ impl Planes {
         ([luma, u, v], strides)
     }
 
-    /// What `twice` should give for it, in codes, by the definitions: the colours to RGB, and back at twice
+    /// What `twice` should give for it, in codes, by the definitions: the colors to RGB, and back at twice
     /// the size.
     fn expected(&self, look: &Look, ten: bool) -> [Vec<f64>; 3] {
         let a = args(look, ten);
@@ -79,7 +79,7 @@ impl Planes {
         let (left, top) = (look.chroma != 1, look.chroma == 2);
         let (w, h) = (self.w, self.h);
         let (cw, ch) = (w.div_ceil(2) as i64, h.div_ceil(2) as i64);
-        let colour = |plane: usize, x: f64, y: f64| {
+        let color = |plane: usize, x: f64, y: f64| {
             let at = |x: i64, y: i64| f64::from(self.planes[plane][(y.clamp(0, ch - 1) * cw + x.clamp(0, cw - 1)) as usize]);
             let (i, j) = (x.floor(), y.floor());
             let (fx, fy, i, j) = (x - i, y - j, i as i64, j as i64);
@@ -89,7 +89,7 @@ impl Planes {
         let rgb: Vec<[f64; 3]> = (0..w * h)
             .map(|n| {
                 let (x, y) = ((n % w) as f64 * 0.5 - if left { 0.0 } else { 0.25 }, (n / w) as f64 * 0.5 - if top { 0.0 } else { 0.25 });
-                let (l, u, v) = ((f64::from(self.planes[0][n]) - y0) * ys, colour(1, x, y), colour(2, x, y));
+                let (l, u, v) = ((f64::from(self.planes[0][n]) - y0) * ys, color(1, x, y), color(2, x, y));
                 let (r, b) = (l + 2.0 * (1.0 - kr) * v, l + 2.0 * (1.0 - kb) * u);
                 [r, (l - kr * r - kb * b) / (1.0 - kr - kb), b].map(|c| c.clamp(0.0, 1.0))
             })
@@ -136,7 +136,7 @@ fn worst(got: &[u16], want: &[Vec<f64>; 3]) -> f64 {
 }
 
 #[test]
-fn every_way_of_writing_colours_comes_out_as_it_went_in() {
+fn every_way_of_writing_colors_comes_out_as_it_went_in() {
     let Some(d) = direct() else { return };
     for (w, h) in [(96, 64), (97, 65)] {
         let mut net = d.build(&twice(), w, h).unwrap();

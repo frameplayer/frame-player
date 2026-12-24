@@ -7,7 +7,7 @@
 import { LANG_ALIASES, languageName } from '../languages';
 import type { Part } from '../parts';
 
-/** One audio or subtitle stream, as `Track` in torrent/tracks.rs serialises it. */
+/** One audio or subtitle stream, as `Track` in torrent/tracks.rs serializes it. */
 export interface ProbedTrack {
   codec: string;
   /** Audio only; 0 where the file does not say. */

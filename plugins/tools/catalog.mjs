@@ -550,7 +550,7 @@ export function commentFor({ entry, was, problems, notes }) {
   // An entry not of the shape the details read (`maintainers` a string, no object at all) has only its
   // problems said: the schema's own say what is wrong with it, where a stack trace would say nothing.
   if (!shaped(entry) || (was && !shaped(was))) return lines.join('\n');
-  lines.push('', `**Category:** ${code(entry.category)}  **Licence:** ${code(entry.license)}  **Maintainers:** ${list(entry.maintainers)}`);
+  lines.push('', `**Category:** ${code(entry.category)}  **License:** ${code(entry.license)}  **Maintainers:** ${list(entry.maintainers)}`);
   lines.push('', `**What the source is, as the author says:** ${code(entry.content)}`);
   if (entry.icon !== undefined || entry.accent !== undefined) {
     const changed = (key) => (was && was[key] !== entry[key] ? ' (changed)' : '');

@@ -4,7 +4,7 @@
 //! an own one repeated where nothing is drawn; where the engine draws nothing at all (the film has enough, the card is
 //! too slow) it says so and stops. `motion-lab WxH IN --motion OUT` writes the motion and the mask halfway
 //! between the first two, five planes of floats of the small copy, for a comparison with the network's own code.
-//! `motion-lab WxH IN --judge OUT` writes what the motion says of every two neighbours, a line a pair.
+//! `motion-lab WxH IN --judge OUT` writes what the motion says of every two neighbors, a line a pair.
 
 #[cfg(any(target_os = "macos", windows))]
 fn main() {

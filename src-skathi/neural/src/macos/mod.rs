@@ -43,7 +43,7 @@ unsafe impl Send for Buffer {}
 unsafe impl Sync for Buffer {}
 
 impl Buffer {
-    /// The picture in memory, its 10 bits at the bottom of 16 and the colours apart, for `neural-lab`.
+    /// The picture in memory, its 10 bits at the bottom of 16 and the colors apart, for `neural-lab`.
     pub fn yuv420p10(&self, w: usize, h: usize) -> Vec<u8> {
         let (has_w, has_h) = unsafe { (CVPixelBufferGetWidth(self.0), CVPixelBufferGetHeight(self.0)) };
         assert!(w <= has_w && h <= has_h, "{w}x{h} of a picture of {has_w}x{has_h}");

@@ -288,7 +288,7 @@
     {#if wire.late.length}
       <!-- The members the room went on without. Each is its own line, with the
            host's way to bring them back: the room stopped waiting because
-           nothing moved for 45 s, and whether that was right is a judgement
+           nothing moved for 45 s, and whether that was right is a judgment
            about people the relay cannot make. -->
       <div class="room-waiting room-late">
         {#each wire.late as member (member.id)}
@@ -581,10 +581,10 @@
   /* The shared `.link-error` carries 2px of top margin, which is right where it
      was written — directly under the field that produced it, in the link box —
      and wrong here, where it follows a full-width button and read as stuck to
-     it. Left-aligned rather than centred, deliberately: the form above it is a
-     column of labelled fields, and the longer messages ("check the address in
+     it. Left-aligned rather than centered, deliberately: the form above it is a
+     column of labeled fields, and the longer messages ("check the address in
      settings — it needs https") wrap to two lines, which a reader scans far
-     better ranged left than centred. */
+     better ranged left than centered. */
   .room-err {
     margin-top: 14px;
   }

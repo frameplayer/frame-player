@@ -39,7 +39,7 @@ export function barIconLine(style: BarIconStyle, floating: boolean): number {
 }
 
 export interface Glyph {
-  /// Filled with the text colour.
+  /// Filled with the text color.
   fill?: string;
   /// Stroked with it, `barIconLine` thick, round ends and joins.
   line?: string;

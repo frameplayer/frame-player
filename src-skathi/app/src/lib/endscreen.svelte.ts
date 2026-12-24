@@ -36,7 +36,7 @@ import { skipLog } from './skip-log';
 import { startsWellBefore } from './skip-asked';
 import { jumpToChapter, openEntry, playback, seekToTime } from './playback.svelte';
 import { chapterAt, player, skipKind, type Chapter, type SkipKind } from './player.svelte';
-import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbour, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
+import { ADVANCE_MS, ensurePoster, growFolderQueue, neighbor, onFolderGrew, playlist, type PlaylistEntry } from './playlist.svelte';
 import { step } from './step-engine.svelte';
 import { wire } from './sync/wire.svelte';
 
@@ -193,7 +193,7 @@ function foundCreditsHint(now: number, used: number): SkipHint | null {
   const found = closingOf(player.filePath);
   if (!found || used === FOUND_CREDITS) return null;
   const toEnd = creditsReachEnd(found.end);
-  const after = toEnd ? neighbour(1) : null;
+  const after = toEnd ? neighbor(1) : null;
   if (toEnd && (!after || after.path === player.filePath || after.index === player.playlistPos)) return null;
   const end = toEnd ? playback.duration : found.end;
   if (now >= end) return null;
@@ -268,8 +268,8 @@ class EndOfFile {
   /// The cards are on screen. `ended` stays the fact about the file: the
   /// controls still treat a dismissed ending as an ending.
   shown = $derived(this.ended && !this.dismissed);
-  next = $derived(this.ended ? neighbour(1) : null);
-  prev = $derived(this.ended ? neighbour(-1) : null);
+  next = $derived(this.ended ? neighbor(1) : null);
+  prev = $derived(this.ended ? neighbor(-1) : null);
 
   hint = $derived.by((): SkipHint | null => {
     if (!player.hasFile || step.on) return null;
@@ -304,14 +304,14 @@ class EndOfFile {
     // seek, so the offer becomes the next entry in the queue. Without one there
     // is nothing to propose and no button.
     //
-    // **And the next entry has to be a different file.** `neighbour` answers
+    // **And the next entry has to be a different file.** `neighbor` answers
     // "what plays next", which under repeat is legitimately *this* file again:
     // with one entry and repeat-all it wraps straight back to index 0, and it
     // does the same from a stale `playlist-pos` of -1 (mirrors go stale, see
     // gotcha 3). Either way the credits of a lone episode grew a "Следующая
     // серия" button that restarted what was already playing. The two questions
     // are genuinely different — repeating one file is what "repeat all" on a
-    // one-entry queue means, so the fix belongs here and not in `neighbour` —
+    // one-entry queue means, so the fix belongs here and not in `neighbor` —
     // and it is settled two ways because they fail differently: the index is
     // the thing that is stale in the second case, and `filePath` is mpv's own
     // answer to "what is open". Either of them calling it the same file is
@@ -319,7 +319,7 @@ class EndOfFile {
     // thing that costs, and suppressing a button that would reopen an identical
     // file is not a loss.
     const chapter = player.chapters[here.index + 1] ?? null;
-    const after = chapter ? null : neighbour(1);
+    const after = chapter ? null : neighbor(1);
     const sameFile =
       after && (after.path === player.filePath || after.index === player.playlistPos);
     const entry = after && !sameFile ? after : null;
@@ -434,7 +434,7 @@ function waitOf(hint: SkipHint): ReturnType<typeof waitFor> {
 /// is none: the one reason for no button that the log cannot show by a line
 /// about a button.
 function creditsWithoutNext(pos: number): boolean {
-  const after = neighbour(1);
+  const after = neighbor(1);
   if (after && after.path !== player.filePath && after.index !== player.playlistPos) return false;
   if (!player.hasChapters || servedKind(player.filePath, 'credits')) {
     const found = closingOf(player.filePath);
@@ -503,7 +503,7 @@ function driveAutoSkip(pos: number) {
   // (the folder gained it): the offer is first shown from here.
   if (creditsWithoutNext(pos)) lackedNextAt = pos;
   else if (lackedNextAt !== null) {
-    if (pos >= lackedNextAt && neighbour(1)) endOfFile.nextLate = pos;
+    if (pos >= lackedNextAt && neighbor(1)) endOfFile.nextLate = pos;
     lackedNextAt = null;
   }
   const hint = endOfFile.hint;
@@ -600,8 +600,8 @@ export function dismissEnd() {
 export function onReachedEnd() {
   if (endHandled) return;
   endHandled = true;
-  const next = neighbour(1);
-  const prev = neighbour(-1);
+  const next = neighbor(1);
+  const prev = neighbor(-1);
   endWithoutNext = !next;
   // The last file of a folder still being filled (another program downloading
   // the season) may have a next one by now that the folder's periodic look has
@@ -634,7 +634,7 @@ export function onReachedEnd() {
     endOfFile.advancing = false;
     // Re-read rather than closing over `next`: the countdown outlives several
     // frames, and the queue can be edited from the panel while it runs.
-    const target = neighbour(1);
+    const target = neighbor(1);
     if (!target || roomHolds()) return;
     const from = player.filePath;
     openEntry(target);
@@ -733,7 +733,7 @@ export function noteLocalPosition(moving = false) {
   // the card appears empty and fills in afterwards. `ensurePoster` is a no-op
   // once cached, so calling it per report costs nothing.
   if (player.duration > 0 && player.duration - player.timePos < POSTER_LEAD) {
-    const soon = neighbour(1);
+    const soon = neighbor(1);
     if (soon) void ensurePoster(soon.path);
   }
 }
@@ -754,7 +754,7 @@ export function initEndScreen() {
   // found the playlist unread, or ran before the file arrived): an end still
   // on screen without a next file is handled again, now that it has one.
   onFolderGrew(() => {
-    if (endHandled && endWithoutNext && !endOfFile.advancing && !endOfFile.dismissed && player.eofReached && neighbour(1)) {
+    if (endHandled && endWithoutNext && !endOfFile.advancing && !endOfFile.dismissed && player.eofReached && neighbor(1)) {
       endHandled = false;
       onReachedEnd();
     }

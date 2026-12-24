@@ -58,7 +58,7 @@
   }
 
   /* Version 2 ships no italic faces and the engine slants none, so emphasis is the text's brighter
-     colour instead of a slant. */
+     color instead of a slant. */
   em.it,
   a.i {
     font-style: normal;

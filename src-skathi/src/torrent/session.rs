@@ -203,7 +203,7 @@ impl TorrentService {
                 // is built (measured: 21 ms for one) — which is the
                 // background-client behavior this app refuses, hence
                 // `pause_restored` immediately after. Two things measured and
-                // *not* a problem: the stored `paused` flag is honoured, and
+                // *not* a problem: the stored `paused` flag is honored, and
                 // data deleted behind our back is caught rather than trusted —
                 // librqbit then reports 0 bytes held and a read blocks for
                 // pieces, instead of quietly serving back the zeros a sparse
@@ -291,7 +291,7 @@ impl TorrentService {
                 // a peer that completes a TCP connection and then dies. With
                 // MSE the first bytes are a Diffie-Hellman exchange instead.
                 // Default `Enabled` rather than `Forced` because the fallback
-                // costs nothing: a peer that will not encrypt is redialled in
+                // costs nothing: a peer that will not encrypt is redialed in
                 // the clear, so this is never worse than what shipped before.
                 mse_mode: prefs.encryption.mode(),
                 connect: Some(librqbit::ConnectionOptions {

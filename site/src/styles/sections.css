@@ -147,7 +147,7 @@
 }
 
 /* The signature takes the bottom-right corner, opposite the facts, and ends on
-   the same right edge as the links. At 760px the footer becomes one centred
+   the same right edge as the links. At 760px the footer becomes one centered
    column (narrow.css) and the facts stack, so there is no corner left. */
 @media (min-width: 761px) {
   .foot .facts { flex: 1 1 auto; }
@@ -155,7 +155,7 @@
 }
 .foot-theme .theme { margin-left: auto; }
 
-/* The licence line sits under the facts, quieter than them: it is an
+/* The license line sits under the facts, quieter than them: it is an
    obligation, not something a reader came for. */
 .foot .credits {
   margin-top: 4px;

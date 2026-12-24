@@ -58,8 +58,8 @@ describe('the wire matches shared/sync-protocol.txt', () => {
 // ---- room codes -------------------------------------------------------------
 //
 // The same cases as `server/internal/wire/code_test.go`, because this is one
-// behaviour written twice: the player normalises what somebody types so the
-// relay is asked about a code that can exist, and the relay normalises again so
+// behavior written twice: the player normalizes what somebody types so the
+// relay is asked about a code that can exist, and the relay normalizes again so
 // a disagreement costs a refusal rather than the wrong room.
 
 describe('normalizeCode', () => {
@@ -154,7 +154,7 @@ describe('positionAt', () => {
 });
 
 describe('isErrorCode', () => {
-  it('recognises what the relay can send', () => {
+  it('recognizes what the relay can send', () => {
     expect(isErrorCode('no_room')).toBe(true);
     expect(isErrorCode('not_allowed')).toBe(true);
   });

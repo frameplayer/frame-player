@@ -60,7 +60,7 @@ the action runs, or it is a second implementation of the decision.
 before it starts", "Streamed · stereo sound", "Still downloading: needs the
 whole file" — computed once per opening from the file's verdict. Protocol names
 live under a per-device gear for whoever went looking for them. And a row does
-not pass judgement while it is still discovering: SSDP answers seconds after
+not pass judgment while it is still discovering: SSDP answers seconds after
 mDNS does, so a device whose DLNA half has not arrived is not a device without
 DLNA.
 
@@ -216,7 +216,7 @@ because its `srt` one carries an ASS style over as `<font size>` in the
 script's own coordinates), and that copy lives only as long as the session.
 Not yet measured against either television at the time of writing.
 
-**Volume may be declared and not honoured.** One television answers `GetVolume`
+**Volume may be declared and not honored.** One television answers `GetVolume`
 with a valid `0` while playing at almost full, and refuses the action to another
 client outright. A level is therefore trusted only once a non-zero one has been
 seen; until then the slider and the mute button are disabled and the keys
@@ -363,7 +363,7 @@ playlist cannot be written without one.
 a new number **before it probes**, and checks it again before it installs its
 run and after it spawns ffmpeg, so a start that a newer one or a stop overtook
 kills what it made and installs nothing. `stop` bumps the number too. Restarts
-of one conversion are serialised under its lock (the replaced ffmpeg is killed
+of one conversion are serialized under its lock (the replaced ffmpeg is killed
 and reaped before the next is spawned). A disconnect, quitting the player and a
 new conversion stop it and remove its directory; the start of the player sweeps
 the `conv-*` directories a crash left. The sweeps of the cast cache (a new
@@ -459,7 +459,7 @@ the default route.
 
 SSDP has to *leave* by a named interface for the same reason, and that one bites
 only on some machines: the outgoing interface for a multicast datagram is chosen
-by the routing table, and a machine with virtualisation or VPN adapters has
+by the routing table, and a machine with virtualization or VPN adapters has
 virtual interfaces that win it — the query leaves into a switch nobody is
 listening on and discovery reports an empty network. One socket per usable
 interface, with the multicast interface set explicitly, fixes it.

@@ -42,7 +42,7 @@
     color: var(--error);
   }
 
-  /* mpv's own words, which name the option. Its own line and its own colour:
+  /* mpv's own words, which name the option. Its own line and its own color:
      it is evidence to read, not part of the sentence above it. */
   .conf-error-detail {
     display: block;

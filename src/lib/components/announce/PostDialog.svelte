@@ -11,7 +11,7 @@
   /// click pressed *and* released on the backdrop closes.
   import { onMount } from 'svelte';
   import { closePost, runAction, type Shown } from '$lib/announce.svelte';
-  import { localise } from '$lib/announce/feed';
+  import { localize } from '$lib/announce/feed';
   import { dragFromTitleStrip } from '$lib/chrome.svelte';
   import { blockContextMenu } from '$lib/dom';
   import { locale, t } from '$lib/i18n.svelte';
@@ -28,8 +28,8 @@
 
   const lang = $derived(locale());
   const entry = $derived(shown.entry);
-  const title = $derived(localise(entry.post.title, lang));
-  const tag = $derived(entry.tag ? localise(entry.tag, lang) : null);
+  const title = $derived(localize(entry.post.title, lang));
+  const tag = $derived(entry.tag ? localize(entry.tag, lang) : null);
   /// Media on top: the first picture or video leads, the rest follow in order.
   const lead = $derived(entry.post.blocks.findIndex((b) => b.type === 'image' || b.type === 'video'));
   const rest = $derived(entry.post.blocks.filter((_, i) => i !== lead));
@@ -84,7 +84,7 @@
         {@const b = entry.post.blocks[lead]}
         {#if b.type === 'image'}
           <div class="med">
-            <Thumb src={b.src} sha256={b.sha256} alt={localise(b.alt, lang)} class="med-fill" />
+            <Thumb src={b.src} sha256={b.sha256} alt={localize(b.alt, lang)} class="med-fill" />
           </div>
         {:else if b.type === 'video'}
           <PostVideo block={b} {lang} {title} onstart={started} />
@@ -94,14 +94,14 @@
         <h2>{title}{#if tag}<span class="tag">{tag}</span>{/if}</h2>
         {#each rest as b, i (i)}
           {#if b.type === 'text'}
-            <Md src={localise(b.md, lang)} />
+            <Md src={localize(b.md, lang)} />
           {:else if b.type === 'list'}
             <ul>
-              {#each localise(b.items, lang) as item, j (j)}<li>{item}</li>{/each}
+              {#each localize(b.items, lang) as item, j (j)}<li>{item}</li>{/each}
             </ul>
           {:else if b.type === 'image'}
             <div class="med inline">
-              <Thumb src={b.src} sha256={b.sha256} alt={localise(b.alt, lang)} class="med-fill" />
+              <Thumb src={b.src} sha256={b.sha256} alt={localize(b.alt, lang)} class="med-fill" />
             </div>
           {:else if b.type === 'video'}
             <div class="inline-video">
@@ -115,7 +115,7 @@
       <div class="ft">
         {#each entry.post.actions as action, i (i)}
           <button class:amb={i === 0 && action.kind === 'open'} class:ghost={i > 0 || action.kind === 'dismiss'} onclick={() => runAction(entry, action)}>
-            {action.label ? localise(action.label, lang) : t('ann.not_now')}
+            {action.label ? localize(action.label, lang) : t('ann.not_now')}
           </button>
         {/each}
       </div>

@@ -5,7 +5,7 @@
 //  1. **The key stays here.** Baked into the client it would be one anonymous
 //     credential shared by every copy, which is what the TMDB terms call
 //     attempting to conceal the identity of an application (§1.C) — and handing
-//     it to every user reads uncomfortably like sublicensing a licence that is
+//     it to every user reads uncomfortably like sublicensing a license that is
 //     explicitly non-sublicensable (§1.A). One identified server calling on
 //     behalf of one identified application is the ordinary shape and raises
 //     neither question.
@@ -15,7 +15,7 @@
 //  3. **Caching is what makes the rate limit a non-issue**, and TMDB recommend
 //     it themselves. Their CDN allows roughly 50 requests/second and 20
 //     concurrent connections *per IP*, and a proxy turns that from a per-user
-//     budget into a shared ceiling — so the cache is not an optimisation here,
+//     budget into a shared ceiling — so the cache is not an optimization here,
 //     it is the thing that makes the architecture work at all.
 //
 // The shape of the traffic is what makes the ceiling generous: trending is one
@@ -66,7 +66,7 @@ const (
 )
 
 // **Nothing here may exceed six months**: the TMDB terms forbid caching their
-// content for longer (§1.C), so these are a licence term expressed as code
+// content for longer (§1.C), so these are a license term expressed as code
 // rather than a tuning choice. The rest of each figure is about how fast the
 // underlying fact changes.
 var (
@@ -124,7 +124,7 @@ func main() {
 
 	// **A cache that cannot be opened is not a reason to refuse to start.** The
 	// job this service exists for — holding the API key and answering /3/ — needs
-	// no disk at all; the image cache is a bandwidth optimisation for the
+	// no disk at all; the image cache is a bandwidth optimization for the
 	// viewers TMDB is unreachable from. Dying here turns a misconfigured mount
 	// into no service at all, which is what `mkdir /cache/images: permission
 	// denied` did on the first deploy.

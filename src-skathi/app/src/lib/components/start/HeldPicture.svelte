@@ -5,7 +5,7 @@
   ///
   /// Why: Skathi draws an `<img>` whose `src` changed as nothing for a frame, even after its `load`
   /// has fired (measured 2026-12-17, a window resize across a card size: every card of the start
-  /// screen was its plain grey ground for one frame, one card after another, as each new width
+  /// screen was its plain gray ground for one frame, one card after another, as each new width
   /// arrived). A card's frame is asked again at each card width (`posterWidth`) and a corner poster
   /// at each of the catalog's sizes, so a resize swapped every picture of the screen.
   ///

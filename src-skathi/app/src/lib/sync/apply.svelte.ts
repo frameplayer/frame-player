@@ -293,7 +293,7 @@ let loadFailTimer: ReturnType<typeof setTimeout> | undefined;
 /// judged: `loadedAt` is also stamped when the room's open is merely issued.
 let fileLoadedAt = 0;
 /// The worst lateness of the reconciler's tick since joining, for the report:
-/// a hidden or minimised window keeps its timers (Skathi's background tick), and
+/// a hidden or minimized window keeps its timers (Skathi's background tick), and
 /// this is the number that says so on a viewer's machine.
 let tickLate = 0;
 let lastTick = 0;
@@ -1248,7 +1248,7 @@ function isRoomSource(c: ContentRef, path: string): boolean {
   if (c.kind === 'hidden' || isShareSource(path)) return compareLocal(c, { src: path, duration: 0 }) === 'exact';
   if (c.kind !== 'torrent') return false;
   const open = parseTorrentUrl(path);
-  // The file too: a failure of one file must not be charged to its neighbour
+  // The file too: a failure of one file must not be charged to its neighbor
   // the room moved on to within the grace — unless it is the one `openContent`
   // chose for the room's by name (`roomLoadSrc`).
   return (
@@ -1418,7 +1418,7 @@ async function identify(openAt: number, mark: number, restore = false): Promise<
   // The next (or previous) entry of the queue the room's film played from —
   // the next episode in a folder, played on by itself or by the viewer — goes
   // on for the room as the next file of its torrent does. Only the
-  // neighbouring entry: a jump elsewhere in the queue is a choice, and asked
+  // neighboring entry: a jump elsewhere in the queue is a choice, and asked
   // about like any other.
   // A plugin's queue holds every film but the one playing by its reference.
   const at = (path: string | null) => {
@@ -1426,7 +1426,7 @@ async function identify(openAt: number, mark: number, restore = false): Promise<
     return playlist.entries.findIndex((e) => e.path === path || (named !== null && (refOf(e.path) ?? e.path) === named));
   };
   // And only from the film the room is still on: after the room moved to
-  // something else, the old copy's neighbour is a new choice.
+  // something else, the old copy's neighbor is a new choice.
   const prevSrc = prev && sameContent(prev.content, room) ? prev.src : null;
   const sameQueue = !!prevSrc && at(prevSrc) >= 0 && at(src) >= 0 && Math.abs(at(src) - at(prevSrc)) === 1;
   // Any film of the same season of the same plugin, as any file of the torrent.

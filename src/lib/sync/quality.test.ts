@@ -17,7 +17,7 @@ import {
   type Settled,
 } from './quality';
 
-// Every mistake in this module is a plausible colour: a dot that is wrong looks
+// Every mistake in this module is a plausible color: a dot that is wrong looks
 // exactly like a dot that works. So the thresholds are pinned where their
 // consequences begin, and the hysteresis is pinned in both directions.
 

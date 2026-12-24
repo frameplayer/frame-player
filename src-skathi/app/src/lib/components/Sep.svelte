@@ -2,7 +2,7 @@
   /// The separator between two facts of one line: a dot drawn by CSS, never a "·" in the text.
   /// Its size is the same whatever face, size and weight the text around it has (a glyph would be
   /// as big and as heavy as the face makes it, and sits at a different height in each of the four);
-  /// its colour is the text's, quieter. A screen reader hears nothing: the parts are said one after
+  /// its color is the text's, quieter. A screen reader hears nothing: the parts are said one after
   /// the other. Placed by `Parts.svelte`, which says how it stands in a line.
 </script>
 

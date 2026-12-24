@@ -124,17 +124,17 @@ float3 continuum(float kelvin)
 }
 
 // Hollands et al. (2026), doi:10.1093/rasti/rzag069. Anchor the DZ model
-// at the published centre chromaticity and let red lead below mu = 0.2.
+// at the published center chromaticity and let red lead below mu = 0.2.
 float3 spectrum(float3 bb, float mu)
 {
     if (sun.dz < 0.5) return bb;
-    float3 centre = Color.fromHex(0xD0FFB4u).linear * bb / float3(1.0,0.69667,0.43885);
+    float3 center = Color.fromHex(0xD0FFB4u).linear * bb / float3(1.0,0.69667,0.43885);
     float3 limb = lerp(float3(1.0,0.51,0.19),float3(1.0,1.0,0.68),smoothstep(0.0,0.2,mu));
-    return lerp(limb,centre,smoothstep(0.20,1.0,mu));
+    return lerp(limb,center,smoothstep(0.20,1.0,mu));
 }
 
 // Convection rolls evolve in a rigidly rotating frame. Differential rotation
-// transports the centres of finite magnetic regions, never the texture lookup
+// transports the centers of finite magnetic regions, never the texture lookup
 // of every latitude. That would continuously stretch the surface into bands.
 float spinAngle() { return radians(sun.longitude) + sun.spin; }
 
@@ -246,7 +246,7 @@ Cells cells(float3 p, float jitter)
     for (int y = -1; y <= 1; ++y)
     for (int x = -1; x <= 1; ++x)
     {
-        // Neighbours are already integer cells. Skip floor and conversion
+        // Neighbors are already integer cells. Skip floor and conversion
         // for every one of the 27 hash lookups.
         int3 o = int3(x,y,z);
         float3 seed = float3(pcg3d(uint3(cell+o)) >> 8u)*(1.0/16777216.0);
@@ -583,7 +583,7 @@ struct Ejection
     float power;
     float distance;
     float width;
-    float3 centre;
+    float3 center;
     float seed;
 };
 
@@ -609,7 +609,7 @@ Ejection launch(uint slot)
     e.power = sun.ejections*visible*reg.power*(slot == 0u ? 1.0 : 0.28);
     e.distance = distance;
     e.width = width;
-    e.centre = reg.normal*(1.0+0.65*reg.span+distance)+offset;
+    e.center = reg.normal*(1.0+0.65*reg.span+distance)+offset;
     e.seed = seed.z*21.0;
     return e;
 }
@@ -620,7 +620,7 @@ struct FrontRay
     float3 origin : TEXCOORD0;
     float3 direction : TEXCOORD1;
     float4 event : TEXCOORD2;
-    float4 centreDepth : TEXCOORD3;
+    float4 centerDepth : TEXCOORD3;
 };
 
 float3 inRegion(float3 p, Region reg)
@@ -634,15 +634,15 @@ float3 inRegion(float3 p, Region reg)
 FrontRay frontVertex(uint id : SV_VertexID, uint instance : SV_InstanceID)
 {
     Ejection e = launch(instance);
-    float3 centre = rotateY(e.centre,-spinAngle());
+    float3 center = rotateY(e.center,-spinAngle());
     float2 corner = float2(float(id%2u),float(id/2u))*2.0-1.0;
-    float2 plane = centre.xy+corner*(e.power > 0.0 ? 1.8*e.width : 0.0);
+    float2 plane = center.xy+corner*(e.power > 0.0 ? 1.8*e.width : 0.0);
     FrontRay v;
     v.position = float4(project(plane)*float2(2,-2)/(sun.size*pixelSize()),0,1);
-    v.origin = inRegion(stellarFrame(float3(plane-centre.xy,0.0)),e.reg)/e.width;
+    v.origin = inRegion(stellarFrame(float3(plane-center.xy,0.0)),e.reg)/e.width;
     v.direction = inRegion(stellarFrame(float3(0,0,1)),e.reg);
     v.event = float4(e.age,e.power,e.distance,e.seed);
-    v.centreDepth = float4(centre.z,e.width,plane);
+    v.centerDepth = float4(center.z,e.width,plane);
     return v;
 }
 
@@ -654,9 +654,9 @@ float4 front(FrontRay ray) : SV_Target
     float extent = 3.24-dot(ray.origin,ray.origin);
     if (extent <= 0.0) discard;
     float hi = sqrt(extent), lo = -hi;
-    float2 plane = ray.centreDepth.zw;
+    float2 plane = ray.centerDepth.zw;
     float r2 = dot(plane,plane);
-    if (r2 < 1.0) lo = max(lo,(sqrt(1.0-r2)-ray.centreDepth.x)/ray.centreDepth.y);
+    if (r2 < 1.0) lo = max(lo,(sqrt(1.0-r2)-ray.centerDepth.x)/ray.centerDepth.y);
     if (lo >= hi) discard;
     float age = ray.event.x, seed = ray.event.w;
     float light = 0.0, cavity = 0.0;
@@ -794,8 +794,8 @@ Filament strandVertex(uint id : SV_VertexID, uint instance : SV_InstanceID)
     float3 stop = fieldLine(a,float(sampleId+1u)*du);
     float width = a.reg.span*(0.0037+0.014*square(a.strand.x));
 
-    // Condensations accelerate down each leg. Sample noise in travelling
-    // coordinates so neighbouring strands carry coherent packets of plasma.
+    // Condensations accelerate down each leg. Sample noise in traveling
+    // coordinates so neighboring strands carry coherent packets of plasma.
     float leg = 2.0*u-1.0;
     float fallTime = sqrt(0.013+abs(leg));
     float travel = fallTime-(0.19+0.13*a.fan.x)*t;
@@ -839,7 +839,7 @@ float3 ropePoint(Ejection e, float3 fan, float3 strand, float u)
     q.xz = turn(bendPlane,roll)+pivot;
     float3 at = q*2.35+float3(e.seed,e.age*1.8,-e.age*2.8);
     q += field(at)*0.08 + field(at*2.94)*0.029;
-    float3 core = e.centre+e.width*(e.reg.east*q.x+e.reg.north*q.y+e.reg.normal*q.z);
+    float3 core = e.center+e.width*(e.reg.east*q.x+e.reg.north*q.y+e.reg.normal*q.z);
     float3 anchor = normalize(e.reg.normal+e.reg.span*(e.reg.east*leg*(0.66+0.34*strand.x)
                                      +e.reg.north*0.42*(fan.z-0.5)));
     float tether = square(leg*leg)*(1.0-lift);
@@ -863,7 +863,7 @@ float3 mantlePoint(Ejection e, float3 fan, float3 strand, float u)
     float3 p = float3(x-0.13*z*z,y,z);
     float3 at = p*1.72+float3(e.seed,e.age*1.9,-e.age*2.7);
     p += field(at)*0.071+field(at*3.1)*0.022;
-    return e.centre+e.width*(e.reg.east*p.x+e.reg.north*p.y+e.reg.normal*p.z);
+    return e.center+e.width*(e.reg.east*p.x+e.reg.north*p.y+e.reg.normal*p.z);
 }
 
 // A thin, torn sheet of reconnecting plasma links the legs to the arcade
@@ -873,7 +873,7 @@ float3 wakePoint(Ejection e, float3 fan, float3 strand, float u)
     float side = fan.x < 0.5 ? -1.0 : 1.0;
     float s = u*(1.0-u);
     float3 start = e.reg.normal+e.reg.span*(e.reg.east*side*0.68+0.43*e.reg.north*(strand.x-0.5));
-    float3 stop = e.centre+e.width*(e.reg.east*side*(0.30+0.60*fan.z)+e.reg.north*(fan.y-0.5));
+    float3 stop = e.center+e.width*(e.reg.east*side*(0.30+0.60*fan.z)+e.reg.north*(fan.y-0.5));
     float3 at = float3(2.38*u-e.age*2.9,fan.y,e.seed+side+0.28*strand.z);
     float bend = (noise3(at)+noise3(at*3.1)*0.26)*0.67+side*(fan.z-0.5);
     return lerp(start,stop,u)+s*e.width*(e.reg.east*bend+e.reg.north*sin(e.seed+5.0*u));

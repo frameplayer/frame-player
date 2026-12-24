@@ -54,8 +54,8 @@
   /// A backdrop that failed to load leaves the shade alone, over the sheet.
   let backdropFailed = $state<string | null>(null);
 
-  /// The least of a button its watched part takes, in per cent: about the round end of a resume button. A share and
-  /// not `max(18px, …)`, whose per cent Skathi does not count in a background's size (0.13): it filled the button whole.
+  /// The least of a button its watched part takes, in percent: about the round end of a resume button. A share and
+  /// not `max(18px, …)`, whose percent Skathi does not count in a background's size (0.13): it filled the button whole.
   const LEAST_WATCHED = 10;
 
   function press() {
@@ -277,7 +277,7 @@
 {/if}
 
 <style>
-  /* An icon alone, large: as tall as the buttons with words in its row, and nothing under it but its colour on hover. */
+  /* An icon alone, large: as tall as the buttons with words in its row, and nothing under it but its color on hover. */
   .iconbtn.plarge {
     width: 36px;
     height: 36px;
@@ -291,7 +291,7 @@
     background: var(--press);
   }
 
-  /* Beside a resume button, starting over: round, in the colour of what is left of that one, its icon as its words. */
+  /* Beside a resume button, starting over: round, in the color of what is left of that one, its icon as its words. */
   .iconbtn.plarge.pfilled {
     border-radius: 50%;
     background: var(--accent-dim);
@@ -548,7 +548,7 @@
     margin: 3px 0;
   }
 
-  /* The title's own description, not the text of a row under it, which is centred on its buttons. */
+  /* The title's own description, not the text of a row under it, which is centered on its buttons. */
   .ptext.pdescribed {
     margin-top: 6px;
   }
@@ -577,7 +577,7 @@
   }
 
   /* The picture goes into the sheet at its bottom, so that it has no edge. By a mask on the box: the sheet's own
-     colour laid over it was an edge, since the sheet is see-through, and Skathi masks no `<img>`. */
+     color laid over it was an edge, since the sheet is see-through, and Skathi masks no `<img>`. */
   .pdetail-art {
     position: absolute;
     inset: 0;

@@ -84,7 +84,7 @@ function walk(player: HTMLElement): void {
     const panelBox = rel(p, panel)
     const rowBox = rel(r, row)
 
-    // The first walk ends on the button's centre; `.walk` in mocks.css.
+    // The first walk ends on the button's center; `.walk` in mocks.css.
     const from = { x: own.w / 2, y: own.h / 2 }
     const to = { x: rowBox.x + restX(row), y: rowBox.y + rowBox.h * ON_ROW_Y }
     const at = (t: number): { x: number; y: number } => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })

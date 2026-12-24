@@ -1,6 +1,6 @@
 /**
  * The two labeled filters the player owns — volume leveling (`@fpnorm`) and
- * the macOS SDR colour mode (`@fpsdr`) — and the record of which options the
+ * the macOS SDR color mode (`@fpsdr`) — and the record of which options the
  * viewer's own mpv.conf set, which anything the player would set steps aside
  * for.
  */
@@ -62,11 +62,11 @@ const SDR_COLOR_KEY = 'frameplayer.sdrcolor';
  * measurement is in docs/sdr-color.md — the short form is that AVFoundation
  * decodes a BT.709 picture with a pure power of ~1.961 and encodes it for the
  * display with the sRGB curve, where mpv hands the display the BT.1886 values
- * untouched. Same file, same window: QuickTime's mid-grey is 140 of 255 and
+ * untouched. Same file, same window: QuickTime's mid-gray is 140 of 255 and
  * ours 129, and the difference is the whole of the "mpv is darker" complaint.
  *
  * The four values are the one combination that matched, to about one level
- * across the grey scale and to the unit on the six primaries:
+ * across the gray scale and to the unit on the six primaries:
  *
  * - `format=gamma=gamma2.2` re-labels the source as a pure power, so that
  * - `gamma-factor` 2.2/1.961 turns it into the 1.961 AVFoundation uses;
@@ -77,7 +77,7 @@ const SDR_COLOR_KEY = 'frameplayer.sdrcolor';
  *
  * **No ICC profile**, although the recipe this started from (IINA's) has one.
  * Our layer already goes through ColorSync as sRGB, so mpv converting to the
- * display profile as well colour-manages the picture twice: the tone curve
+ * display profile as well color-manages the picture twice: the tone curve
  * came out right and every primary desaturated (BT.709 red is 232,51,35 in
  * QuickTime and 213,68,49 with `icc-profile-auto`).
  *

@@ -28,7 +28,7 @@ it('carries the media hosts, and a host that sends none leaves none', () => {
   expect(recordOf(info()).manifest).not.toHaveProperty('mediaHosts');
 });
 
-it('carries the icon and the colour, and leaves neither where there is none', () => {
+it('carries the icon and the color, and leaves neither where there is none', () => {
   const icon = 'data:image/png;base64,iVBORw0KGgo=';
   expect(recordOf(info({ icon, accent: '#22b8c9' })).manifest).toMatchObject({ icon, accent: '#22b8c9' });
   expect(recordOf(info()).manifest).not.toHaveProperty('icon');

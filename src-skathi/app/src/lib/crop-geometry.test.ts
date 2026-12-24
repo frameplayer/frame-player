@@ -51,7 +51,7 @@ describe('rect strings', () => {
 });
 
 describe('objectPosition', () => {
-  it('centres equal bars', () => {
+  it('centers equal bars', () => {
     expect(objectPosition({ x: 0, y: 138, w: 1920, h: 804 }, { w: 1920, h: 1080 })).toBe('50% 50%');
   });
 

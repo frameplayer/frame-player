@@ -71,8 +71,8 @@
     {/if}
   </div>
   <!-- The quiet row: what is not a way in but is looked for from here. Plain
-       words in the hint's grey, so the buttons above stay the only thing that
-       asks to be pressed; the heart is the one colour in it. -->
+       words in the hint's gray, so the buttons above stay the only thing that
+       asks to be pressed; the heart is the one color in it. -->
   <div class="start-quiet">
     <button class="start-link" onclick={onOpenRoom}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.7 8.5a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0-6.6 0M2.8 19.5c.3-3.4 3-5.3 6.2-5.3s5.9 1.9 6.2 5.3M15.5 5.6a3.2 3.2 0 0 1 0 5.9M18 14.7c2 .7 3.2 2.4 3.4 4.8" /></svg>
@@ -148,7 +148,7 @@
     stroke-linejoin: round;
   }
 
-  /* The one colour in the row, and the same red at rest and on hover. */
+  /* The one color in the row, and the same red at rest and on hover. */
   .start-link svg.heart {
     fill: #f43f5e;
     stroke: none;

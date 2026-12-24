@@ -568,7 +568,7 @@ fn restored_torrents_start_paused() {
 
         // Then say it was RUNNING when the app closed. Writing that into the
         // store is stricter than trying to get a torrent live offline, and
-        // it is the state that matters: librqbit honours the flag, so
+        // it is the state that matters: librqbit honors the flag, so
         // without `pause_restored` this comes back live and starts talking
         // to peers for something nobody asked to watch.
         let store = base.join(SESSION_DIR);

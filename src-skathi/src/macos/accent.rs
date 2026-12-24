@@ -1,4 +1,4 @@
-//! The system's accent colour, and the report of a change (`native:mpv`'s `systemAccent` and its
+//! The system's accent color, and the report of a change (`native:mpv`'s `systemAccent` and its
 //! `accent` event). Skathi has no such call, and the CSS keyword `AccentColor` is not drawn.
 
 use objc2::rc::autoreleasepool;
@@ -20,7 +20,7 @@ pub fn hex(r: f64, g: f64, b: f64) -> String {
 }
 
 /// `NSColor.controlAccentColor` in sRGB: what the system's own controls are tinted with, Graphite a
-/// grey, and for "Multicolour" the colour AppKit takes for an app that names none. Main thread.
+/// gray, and for "Multicolor" the color AppKit takes for an app that names none. Main thread.
 pub fn read() -> Option<String> {
     autoreleasepool(|_| unsafe {
         let color: Id = msg_send![class!(NSColor), controlAccentColor];
@@ -37,14 +37,14 @@ pub fn read() -> Option<String> {
     })
 }
 
-/// The colour now; from the first call on `changed` hears of every other one. Main thread.
+/// The color now; from the first call on `changed` hears of every other one. Main thread.
 pub fn watch(changed: impl Fn(String) + 'static) -> Option<String> {
     static ONCE: std::sync::Once = std::sync::Once::new();
     let now = read();
     ONCE.call_once(|| {
         let last = std::cell::RefCell::new(now.clone());
         let block = block2::RcBlock::new(move |_: std::ptr::NonNull<AnyObject>| {
-            // Posted for every system colour, and more than once for one change.
+            // Posted for every system color, and more than once for one change.
             let next = read();
             if next.is_none() || *last.borrow() == next {
                 return;
@@ -70,14 +70,14 @@ pub fn watch(changed: impl Fn(String) + 'static) -> Option<String> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_colour_is_six_digits() {
+    fn a_color_is_six_digits() {
         assert_eq!(super::hex(0.0, 122.0 / 255.0, 1.0), "#007aff");
         assert_eq!(super::hex(-0.01, 1.2, 0.5), "#00ff80");
     }
 
     #[test]
     fn the_system_answers() {
-        let color = super::read().expect("a colour");
+        let color = super::read().expect("a color");
         assert!(color.len() == 7 && color.starts_with('#'), "{color}");
     }
 }

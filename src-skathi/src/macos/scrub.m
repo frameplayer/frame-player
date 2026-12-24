@@ -34,7 +34,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> dev, MTLPixelFormat for
     return p;
 }
 
-// What the picture is: bits a sample, and how much smaller the colour planes are. False for a layout the pass does
+// What the picture is: bits a sample, and how much smaller the color planes are. False for a layout the pass does
 // not read.
 bool fp_scrub_planes(void *buffer, int *bits, int *across, int *down) {
     CVPixelBufferRef b = buffer;

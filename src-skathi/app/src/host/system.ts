@@ -1,4 +1,4 @@
-// What the page asks of the system around the player: its accent colour, whether its display is in HDR,
+// What the page asks of the system around the player: its accent color, whether its display is in HDR,
 // a portable copy and its registration for the file types, yt-dlp, the default audio device, a web video's
 // title, and what is not ported (the macOS menu).
 import { call, count } from './calls';
@@ -7,7 +7,7 @@ import { mpv, optional, ytdlp as ytdlpModule } from './native';
 import { notYet } from './unavailable';
 
 /**
- * The system's accent colour, `#rrggbb` (macOS: NSColor.controlAccentColor; Windows: UISettings), or
+ * The system's accent color, `#rrggbb` (macOS: NSColor.controlAccentColor; Windows: UISettings), or
  * null where the host has no answer. Answered at once: the first paint needs it.
  */
 export function systemAccent(): string | null {
@@ -49,7 +49,7 @@ export async function portableState(): Promise<{ portable: boolean; installed: b
 }
 
 /**
- * Whether the display under the window can show HDR and whether it does now (Windows: DisplayConfig's colour mode;
+ * Whether the display under the window can show HDR and whether it does now (Windows: DisplayConfig's color mode;
  * macOS: the screen's EDR headroom). Null when the call failed or the host lacks it: not knowing is not a display
  * that switched to SDR, which the settings would announce.
  */

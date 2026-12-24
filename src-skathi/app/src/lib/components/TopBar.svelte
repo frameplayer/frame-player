@@ -122,7 +122,7 @@
 
   /// The download's fill, glided from one reading to the next. The page reads the host's percent
   /// every 250 ms (`POLL_MS` in updater.svelte.ts) plus the call, so a fill that took each reading
-  /// as it came moves in steps of a few per cent four times a second. A CSS transition of
+  /// as it came moves in steps of a few percent four times a second. A CSS transition of
   /// `background-size` was meant to smooth that, and the fill was still seen moving in steps (the
   /// owner, 2026-12-17): the script writes the width on every frame instead. A linear glide a little longer than the poll's period meets
   /// the next reading still moving, so the fill runs at the download's own pace instead of
@@ -332,7 +332,7 @@
        F — there are no title-bar buttons of our own there at all. -->
   {#if !IS_MAC}
     <div class="winbtns" data-isle="buttons" class:round={isles && windowLook.buttons === 'round'} class:isle={isles && windowLook.buttons === 'island'} class:isle-buttons={isles && windowLook.buttons === 'island'}>
-      <!-- The minimise line on a whole pixel row (5 to 6) at 100 %: at y=5 it straddled two rows at half
+      <!-- The minimize line on a whole pixel row (5 to 6) at 100 %: at y=5 it straddled two rows at half
            strength, 2:1 over a white picture. -->
       <button class="winbtn" data-tip={t('bar.minimize')} aria-label={t('bar.minimize')} onclick={onMinimize}>
         <span class="disc isle-disc" data-isle="min"><svg viewBox="0 0 10 10"><path stroke="currentColor" d="M0 5.5h10"/></svg></span>
@@ -551,7 +551,7 @@
     transition: opacity var(--chrome-fade, 0.25s) ease;
   }
 
-  /* An element and not `.topbar::before`: Skathi paints a colour on a pseudo-element but not a gradient
+  /* An element and not `.topbar::before`: Skathi paints a color on a pseudo-element but not a gradient
      (measured on 0.10: nothing was drawn, and the window's buttons were white on a white frame). */
   .topscrim {
     position: absolute;
@@ -1104,7 +1104,7 @@
     background: transparent;
     border: none;
     /* White, and nothing around the glyph: the top shade is 0.6 black here, which leaves white at 5.7:1
-       over a white picture. A dark outline of the glyph's own read as a grey, dirty edge. */
+       over a white picture. A dark outline of the glyph's own read as a gray, dirty edge. */
     color: #fff;
     padding: 0;
   }
@@ -1117,7 +1117,7 @@
   }
 
   /* The enter/exit fullscreen glyphs fill ~60% of their viewBox — compensate
-     with size so they match their neighbours optically */
+     with size so they match their neighbors optically */
   .winbtn.fsx svg {
     width: 17px;
     height: 17px;
@@ -1242,7 +1242,7 @@
   }
 
   /* The window buttons. Whatever is drawn, what takes the press reaches the window's top edge, and the
-     cross its corner: in a maximised window a press at the very corner closes. */
+     cross its corner: in a maximized window a press at the very corner closes. */
   .topbar.isles .winbtns {
     height: 32px;
   }

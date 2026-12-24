@@ -1,5 +1,5 @@
 /**
- * Endless motion — a spinner, a pulse, a demonstration — as a Web Animation that is cancelled when
+ * Endless motion — a spinner, a pulse, a demonstration — as a Web Animation that is canceled when
  * its element leaves, never as an `animation: … infinite` rule.
  *
  * Skathi 0.12 keeps a removed node under `sk-detached` until the script's garbage collector lets
@@ -7,7 +7,7 @@
  * draws every frame until it quits (measured: a quarter to a half of a core with a paused stream,
  * from one spinner shown once). Taking the class or the `animation` off before removal did not stop
  * it; `Animation.cancel()` does, even on a detached node. So an endless animation on anything that
- * can be removed is started here and cancelled by the attachment's teardown, which Svelte runs when
+ * can be removed is started here and canceled by the attachment's teardown, which Svelte runs when
  * the element goes and when the attachment expression changes (`{@attach on ? pulse : null}`).
  *
  * Keyframes carry their easing per keyframe, as a CSS `@keyframes` rule's timing function applies
@@ -40,7 +40,7 @@ export function reducedMotion(): boolean {
 
 /** An attachment that runs `keyframes` endlessly on its element and cancels them on teardown. A
  *  `calm` one follows the reduced-motion preference while the element is there, as the media query
- *  of a CSS rule did: cancelled when it turns on, started again when it turns off. */
+ *  of a CSS rule did: canceled when it turns on, started again when it turns off. */
 export function loop(keyframes: Keyframe[], { duration, direction = 'normal', calm = false }: LoopOptions): Attachment<Element> {
   return (node) => {
     const el = node as HTMLElement;

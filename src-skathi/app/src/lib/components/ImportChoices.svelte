@@ -67,7 +67,7 @@
 
   async function choose() {
     notACopy = false;
-    notACopy = (await chooseVersion1Folder().catch(() => 'cancelled')) === 'not-a-copy';
+    notACopy = (await chooseVersion1Folder().catch(() => 'canceled')) === 'not-a-copy';
   }
 </script>
 

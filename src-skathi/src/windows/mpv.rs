@@ -116,7 +116,7 @@ impl Route {
 
 /// The picture is laid out in the window rather than fitted into it: the onboarding demo's backdrop (`unit` > 0,
 /// the page's `window_picture_laid_out`), which mpv stretches over any box (`keepaspect=no`) and whose shader
-/// draws a disc of a radius in `min(h, unit * w)` about a centre counted from the box's middle in that same
+/// draws a disc of a radius in `min(h, unit * w)` about a center counted from the box's middle in that same
 /// measure. Two sizes of the box are then one picture at two scales about their middles. 0: a film.
 ///
 /// While the box changes size the swap chain keeps its own (a fullscreen change animates the visual, a sizing
@@ -157,7 +157,7 @@ fn laid_unit(k: f64, w: f64, h: f64) -> f64 {
 /// box, measured by its width too narrow for the wide one (`laid_chain`), and the one chain a transition holds
 /// was the narrow window's, shown large enough to cover the screen: the sun a third too big and off its place
 /// through the way in and until the chain was remade (measured, KNOWN-ISSUES 50). The picture is the same
-/// picture at any measure, though: every length the shader draws is its radius or its centre's offset, both
+/// picture at any measure, though: every length the shader draws is its radius or its center's offset, both
 /// given in the measure (`sun_r`, `sun_x`, `sun_y`). So a chain of any shape can hold the picture for a
 /// measure of our choosing, if those three are given scaled by that measure over the chain's own. The span is
 /// such a chain: as wide, in measures, as the wider box and as tall as the taller, drawn with the three options
@@ -236,7 +236,7 @@ fn span_for(k: f64, a: (f64, f64), b: (f64, f64)) -> Option<((u32, u32), f64, f6
     Some(((cw, ch), unit, unit / own))
 }
 
-/// `glsl-shader-opts` with the sun's radius and its centre's offset multiplied by `f`.
+/// `glsl-shader-opts` with the sun's radius and its center's offset multiplied by `f`.
 fn span_opts(opts: &str, f: f64) -> String {
     let mut radius = false;
     let mut out: Vec<String> = opts
@@ -989,7 +989,7 @@ pub(crate) unsafe fn make_slot(stop: &AtomicBool, dev: &ID3D11Device, w: u32, h:
         Usage: D3D11_USAGE_DEFAULT,
         BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
         CPUAccessFlags: 0,
-        // No keyed mutex: the fence is the synchronisation.
+        // No keyed mutex: the fence is the synchronization.
         MiscFlags: (D3D11_RESOURCE_MISC_SHARED.0 | D3D11_RESOURCE_MISC_SHARED_NTHANDLE.0) as u32,
     };
     let mut tex = None;
@@ -1136,11 +1136,11 @@ pub struct SkVisual {
     /// Skathi has placed the layer in a paint whose frame it has not presented yet (`place` to `frame_submitted`): what
     /// the placement staged on the device is committed with that frame, so a commit of ours (the wait's limit) waits for it.
     staged: bool,
-    /// The start screen's colour (sRGB, 0-1) while the page says that no picture is under the interface
+    /// The start screen's color (sRGB, 0-1) while the page says that no picture is under the interface
     /// (`picture_covered`'s `ground`), `None` otherwise. A fullscreen change made then is covered in it from the
     /// window's new rect until the page has presented a frame at the new size (`ground_show`, KNOWN-ISSUES 106).
     ground: Option<[f32; 3]>,
-    /// That colour as a composition swap chain of 16x16 pixels, and the colour it was cleared to (`set_ground`).
+    /// That color as a composition swap chain of 16x16 pixels, and the color it was cleared to (`set_ground`).
     ground_chain: Option<(IDXGISwapChain1, [f32; 3])>,
     /// The D3D11 device the chain is made and cleared on: one of its own, as mpv's (and so the backstop's) does not
     /// exist on the start screen before the first open.
@@ -1153,7 +1153,7 @@ pub struct SkVisual {
     /// back (Back to Start during the exit's animation) restores the window with `ground` already set, and is not
     /// one; nor is a resize long after the word (`GROUND_ARMED`).
     ground_direct: Option<Instant>,
-    /// The cover in the start screen's colour is up: since when, the client size the page must be placed at, and
+    /// The cover in the start screen's color is up: since when, the client size the page must be placed at, and
     /// when it first was (`place`), from which `GROUND_AFTER` runs (`frame_submitted`).
     grounded: Option<(Instant, (i32, i32), Option<Instant>)>,
 }
@@ -1168,7 +1168,7 @@ unsafe impl Send for SkVisual {}
 /// with nothing drawn: a second target on the window, topmost (Skathi's is not), from Skathi's own device, so
 /// that its commit after the present of the new frame takes the cover away in the same composition frame.
 ///
-/// The same target carries the start screen's colour through a fullscreen change made from there (`ground`,
+/// The same target carries the start screen's color through a fullscreen change made from there (`ground`,
 /// KNOWN-ISSUES 106), where there may be no picture and no backstop yet: the target and the root are made at the
 /// first use of either, the black once the backstop exists.
 struct Cover {
@@ -1182,7 +1182,7 @@ struct Cover {
     visual: IDCompositionVisual,
     content: Option<IDXGISwapChain1>,
     shown: bool,
-    /// The start screen's colour over the whole window (`SkVisual::ground_chain`, stretched as the black is), and
+    /// The start screen's color over the whole window (`SkVisual::ground_chain`, stretched as the black is), and
     /// whether it is up (`ground_show`).
     ground: Option<IDCompositionVisual>,
     ground_shown: bool,
@@ -1207,14 +1207,14 @@ fn fit_picture_on() -> bool {
 /// composited a picture of that shape (`fit_pic`).
 const FIT_PICTURE_HOLD: Duration = Duration::from_millis(150);
 
-/// `FPUI_GROUND_COVER=0`: no cover in the start screen's colour through a fullscreen change made from the start
+/// `FPUI_GROUND_COVER=0`: no cover in the start screen's color through a fullscreen change made from the start
 /// screen (the measurement's "before").
 fn ground_cover_on() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *M.get_or_init(|| !std::env::var("FPUI_GROUND_COVER").is_ok_and(|v| v == "0"))
 }
 
-/// How long after the page's first placement at the window's new size the cover in the start screen's colour stays,
+/// How long after the page's first placement at the window's new size the cover in the start screen's color stays,
 /// at least: it goes with the first page frame after that (`frame_submitted`). Skathi commits the composition right
 /// after `Present`, and the commit is shown at the next composition, but the frame only once the GPU has drawn it:
 /// the first frame after the swap chain's `ResizeBuffers`, at 3840x2160, came two desktop frames after the commit in
@@ -1944,7 +1944,7 @@ impl SkVisual {
         }
         // A fullscreen change while the page says no picture is under the interface (the start screen): the page
         // switches the window in one step (host/fullscreen.ts `fsPicture`), and the cover in the start screen's
-        // colour goes up with the new rect (`ground_show`), so the same wait for the compositor's frame. Ahead of
+        // color goes up with the new rect (`ground_show`), so the same wait for the compositor's frame. Ahead of
         // the checks below, which leave out a fullscreen change and, on the start screen before the first open,
         // find no chain.
         // Not taken on a look: one switch sends more than one change, and each raised (or re-placed) the cover as
@@ -2264,10 +2264,10 @@ impl SkVisual {
         true
     }
 
-    /// The page's word on what lies under the interface (`picture_covered`): the start screen's colour while
-    /// nothing does, `None` otherwise. The colour is made into its chain here, on the page's thread, so that the
+    /// The page's word on what lies under the interface (`picture_covered`): the start screen's color while
+    /// nothing does, `None` otherwise. The color is made into its chain here, on the page's thread, so that the
     /// fullscreen change itself only adds a visual: a D3D11 device of its own the first time, a chain cleared to the
-    /// colour and presented whenever the colour changes (the theme). A cover that is up stays until its frame,
+    /// color and presented whenever the color changes (the theme). A cover that is up stays until its frame,
     /// unless the start screen goes meanwhile: then it goes at once, as nothing of it may stand over what comes.
     pub unsafe fn set_ground(&mut self, ground: Option<[f32; 3]>) {
         self.ground = ground;
@@ -2327,7 +2327,7 @@ impl SkVisual {
     }
 
     /// A fullscreen change made under `ground` has just given the window its new rect (WM_WINDOWPOSCHANGED, on its
-    /// thread, before Skathi hears of it): the start screen's colour over the whole window, committed now, with the
+    /// thread, before Skathi hears of it): the start screen's color over the whole window, committed now, with the
     /// window's own rect. Skathi's swap chain holds the page's last frame, laid out at the old size, until it
     /// presents one at the new size, and the compositor shows it from the window's top-left corner; around it was
     /// nothing (the desktop, before the first open) or the backstop's black. The cover goes with the first page
@@ -2370,7 +2370,7 @@ impl SkVisual {
     }
 
     /// The page has been on screen at the window's size for a while (or the hold is over): the cover in the start
-    /// screen's colour goes, committed here, as the page frame that calls this has been committed already.
+    /// screen's color goes, committed here, as the page frame that calls this has been committed already.
     unsafe fn ground_hide(&mut self) {
         let Some((at, _, placed)) = self.grounded.take() else { return };
         if let Some(c) = self.cover.as_mut().filter(|c| c.ground_shown) {
@@ -2855,7 +2855,7 @@ static TARGET_KIND: Mutex<(Option<bool>, Option<Instant>)> = Mutex::new((None, N
 /// How long a chain of the other kind is rendered into, unseen, after mpv's target was set for it, before
 /// the visual takes it. mpv applies a changed target a while after the property is set (render options
 /// reach the render API through its VO thread, and nothing says when: `video-target-params` is empty under
-/// the render API), and a frame drawn in between with the old target shows wrong colours (measured on the
+/// the render API), and a frame drawn in between with the old target shows wrong colors (measured on the
 /// HDR output switch: 67-80 ms of a washed-out frame paused, flashes of up to 60 ms playing). Until then the
 /// visual keeps the old chain's last frame.
 const TARGET_SETTLE: Duration = Duration::from_millis(200);
@@ -3074,7 +3074,7 @@ impl Layer {
     /// of that size arrives (measured on a page with no video too: KNOWN-ISSUES 20). The window is
     /// transparent, so the strip in between showed whatever is behind it. This visual is opaque black,
     /// 16000 px square around the client origin, behind everything in the underlay: the strip is black
-    /// instead, the colour of the player's own edges. A 16x16 swap chain cleared once and stretched;
+    /// instead, the color of the player's own edges. A 16x16 swap chain cleared once and stretched;
     /// DirectComposition clips it to the window. `FPUI_BACKSTOP=0` leaves it out.
     unsafe fn make_backstop(&self, dev: &ID3D11Device, s: &mut SkVisual) -> Result<(), String> {
         let (Some(device), Some(underlay)) = (s.device.clone(), s.underlay.clone()) else { return Ok(()) };
@@ -3669,7 +3669,7 @@ fn render_thread(
             }
             if shown && has_picture && (ring.is_empty() || want != size) {
                 // Presents in flight keep their own references to the old textures and fences, and
-                // every one of them had its `wait` value signalled.
+                // every one of them had its `wait` value signaled.
                 match make_ring(&stop, &dev, ring_n, want) {
                     Ok(slots) => {
                         ring = slots;
@@ -4147,7 +4147,7 @@ impl Core {
         ] {
             all.push((k.into(), v.into()));
         }
-        // The 8-bit layer's transfer: the interface's own `target-trc` (version 1's colour setting; mpv's `auto`,
+        // The 8-bit layer's transfer: the interface's own `target-trc` (version 1's color setting; mpv's `auto`,
         // no adaptation, when it sets none), as version 1 draws SDR on an SDR display. A forced `srgb` re-encoded
         // the picture: on this PC's HDR desktop, composed as SDR, the shadows came out lifted (a ramp's 1/11 step
         // at 2.93 nits against Media Player's 1.94; ui-port REPORT 53). `FPUI_SDR_TRC` sets it for measuring.
@@ -4647,9 +4647,9 @@ mod tests {
         PicLayout { dw, dh, w: dw, h: dh, keepaspect: true, unscaled: 0, recenter: false, panscan: 0.0, zoom: 0.0, pan: [0.0; 2], align: [0.0; 2], scale: [1.0; 2], margin: [0.0; 4] }
     }
 
-    /// A laid-out picture (the onboarding sun: a disc of radius 0.42 of `min(h, 0.75 w)` about a centre 0.166 of
+    /// A laid-out picture (the onboarding sun: a disc of radius 0.42 of `min(h, 0.75 w)` about a center 0.166 of
     /// it left of the middle and 0.03 under it) as a chain of one size shows it in a box of another: the disc's
-    /// centre and radius on screen against what a chain of the box's own size would draw.
+    /// center and radius on screen against what a chain of the box's own size would draw.
     fn disc(chain: (u32, u32), b: [f64; 4]) -> ([f64; 3], [f64; 3]) {
         let k = 0.75;
         let at = |w: f64, h: f64| { let u = laid_unit(k, w, h); [w / 2.0 - 0.166 * u, h / 2.0 + 0.03 * u, 0.42 * u] };

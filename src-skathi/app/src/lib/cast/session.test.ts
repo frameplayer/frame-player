@@ -1342,7 +1342,7 @@ describe('a remembered "convert without asking"', () => {
     expect(cast.offer).toMatchObject({ target: 'ts', path: '/f/show-e02.avi', signature: { why: 'refused', size: 'fhd' } });
   });
 
-  it('a television with both transports honours a yes for its renderer’s refusal over Cast, start and queue', async () => {
+  it('a television with both transports honors a yes for its renderer’s refusal over Cast, start and queue', async () => {
     const tv: TvDevice = { ...renderer, key: 'bf', cast: chromecast.cast };
     dlnaRefused.add(refusedKey(tv, 'avi'));
     // The start inside `converting` goes over Cast (the renderer refused AVI) under the `refused` yes.

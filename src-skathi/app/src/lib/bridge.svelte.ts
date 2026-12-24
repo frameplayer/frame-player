@@ -78,7 +78,7 @@ import { scheduleShape } from './window-prefs.svelte';
 import { resetZoom } from './zoom.svelte';
 
 /// The accent's strength at the middle of the casting screen's glow, as app.css `.cast-ground` writes it (a
-/// quarter; white, which at a quarter is a grey fog, less): what the macOS cover is given to draw the same.
+/// quarter; white, which at a quarter is a gray fog, less): what the macOS cover is given to draw the same.
 export const CAST_GLOW = { color: 0.26, white: 0.12 } as const;
 
 /** The file playing before the last `filename` change; null at the start screen. */
@@ -434,7 +434,7 @@ export function initCastFollow() {
     // whole session. This poll is the only thing that knows the television
     // moved. Unthrottled on purpose: it runs at the cast poll's 2 Hz, which is
     // what the observer's 1 s throttle exists to cut a ~10 Hz local report
-    // down to, and a skipped run would leave the bar the wrong colour across a
+    // down to, and a skipped run would leave the bar the wrong color across a
     // pause. Inside the `remote` guard for a reason that is easy to miss: the
     // update reads mpv's mirrors on the local branch, so calling it here
     // unconditionally would make this effect depend on `time-pos` and re-run
@@ -449,13 +449,13 @@ export function initCastFollow() {
   // the handback's seek brings the picture to where the television was.
   // The cover is the casting screen's ground (app.css `.cast-ground`), given the accent in force: a change of
   // it while the television plays is drawn there at once.
-  // The start screen is covered the same way, in its own plain colour: mpv, once it has played a film, still
+  // The start screen is covered the same way, in its own plain color: mpv, once it has played a film, still
   // holds that film's last frame under the start screen, and a fullscreen change there hid the page and moved
   // that frame (start-screen.svelte.ts `startGround`). Windows is told, for its transition, that there is no
-  // picture (`fsPicture`), and takes the colour (`ground`) to cover the window while the page catches up with
+  // picture (`fsPicture`), and takes the color (`ground`) to cover the window while the page catches up with
   // the one-step change; it ignores the casting screen's call, the page's ground being enough there.
   // A song is covered as the start screen is, in its screen's own ground: the cover's blur where the host can
-  // draw one (macOS, `windowPictureWash`), its mean colour on Windows, where the cover stands for a few frames.
+  // draw one (macOS, `windowPictureWash`), its mean color on Windows, where the cover stands for a few frames.
   $effect(() => {
     const colors = accent.colors;
     const song = !cast.remote && audioGround();

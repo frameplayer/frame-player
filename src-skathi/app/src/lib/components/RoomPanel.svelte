@@ -1025,7 +1025,7 @@
     flex-direction: column;
   }
 
-  /* A mask and not the sheet's colour: the panel is see-through, and paint on it
+  /* A mask and not the sheet's color: the panel is see-through, and paint on it
      is a darker band over a bright picture. */
   .more .room-body {
     mask-image: linear-gradient(to top, transparent 12px, #000 56px);
@@ -1332,8 +1332,8 @@
     color: var(--error);
   }
 
-  /* Their connection, three bars: as many lit as it is good, in its colour, so the level reads without
-     the colour. Its words are the tooltip. */
+  /* Their connection, three bars: as many lit as it is good, in its color, so the level reads without
+     the color. Its words are the tooltip. */
   .link-bars {
     flex: none;
     display: flex;
@@ -1440,7 +1440,7 @@
     padding: 5px;
     border-radius: var(--r2);
     /* --plate is translucent in the glass themes, and the row under the menu
-       read through it; the sheet colour under it keeps its tint and stops that. */
+       read through it; the sheet color under it keeps its tint and stops that. */
     background: linear-gradient(var(--plate), var(--plate)), rgb(var(--sheet-rgb));
     border: 1px solid var(--plate-line);
     box-shadow: var(--shade);

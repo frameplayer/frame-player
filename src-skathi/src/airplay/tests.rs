@@ -101,7 +101,7 @@ fn session(fake: Fake) -> (Arc<Fake>, AirPlay<Arc<Fake>>) {
     (fake, airplay)
 }
 
-// ---- The judgement, on its own.
+// ---- The judgment, on its own.
 
 fn external(control: Control, time: f64, duration: f64) -> Snapshot {
     Snapshot { session: true, external: true, has_item: true, control, time, duration, ..Default::default() }

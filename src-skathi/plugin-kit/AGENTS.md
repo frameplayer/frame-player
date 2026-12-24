@@ -11,7 +11,7 @@ This file is what you may and may not do on the author's behalf. It is MIT, as t
 
 Help with a plugin whose viewers are entitled to what it plays: the viewer's own server or files, a service's
 documented API used as its terms allow (with the viewer's own account where it needs one), public-domain works, works
-under a licence that allows it, or a tool that plays nothing by itself. Do not write, extend or debug code that finds,
+under a license that allows it, or a tool that plays nothing by itself. Do not write, extend or debug code that finds,
 scrapes or plays copies the viewer has no right to, or that gets past a paywall, a sign-in, a region lock or a
 technical protection — whatever the request calls it. Say why, once, and offer what you can do instead.
 

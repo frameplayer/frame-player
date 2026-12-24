@@ -516,7 +516,7 @@
 
 {#snippet geometryItems()}
   <!-- Split from the picture panel: the shape of the frame is set once per
-       file from rows of pills, while the colour sliders are worked at, and
+       file from rows of pills, while the color sliders are worked at, and
        together they made a panel that scrolled in the mini player. Every
        option in both stays open: these are tried against the picture and
        compared, not chosen once from a list — the same reasoning as the
@@ -766,7 +766,7 @@
 
   /* Mantine style: the item is a flex row, the chevron pushed to the right by
      space-between and centered on the line. `margin-left: auto` would not work
-     here at all — .menu-item is display: block (the neighbouring .hint gets by
+     here at all — .menu-item is display: block (the neighboring .hint gets by
      with float, but float gives an icon a crooked baseline).
      The selector must use two classes: the rule `.menu-item { display: block }`
      is declared LOWER in the file, and at equal specificity it would win — flex
