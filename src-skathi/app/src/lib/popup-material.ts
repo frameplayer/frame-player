@@ -33,7 +33,8 @@ export function tryPopupMaterial(material: PopupMaterial | null): void {
 
 /// The glass plate on Windows. Its acrylic is darker than macOS's blur by itself (measured over a white frame,
 /// 2026-12-24: 0.8 reads #2d2d32, 0.3 #6c6c6e, where macOS reads #434348 at 0.8), so the plate that looks like
-/// macOS's 0.8 is a lighter one; the text on it then has the contrast it has on a Mac.
+/// macOS's 0.8 is a lighter one: 0.63 reads #434346 (0.6 #46464a, 0.66 #3f3f43), and the third level of text
+/// keeps 5.9:1 on it, as on a Mac.
 export const WINDOWS_GLASS_PLATE = 0.63;
 
 export function popupMaterial(theme: Theme, windows = IS_WINDOWS): PopupMaterial {

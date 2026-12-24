@@ -30,8 +30,9 @@ class Tips {
 
 export const tips = new Tips();
 
-/// The room kept between a tip and the edges of a window of the page's own.
-const TIP_EDGE = 6;
+/// The room kept between a tip and the edges of a window of the page's own: the
+/// tip's inline margin (Tooltip.svelte), which the engine keeps inside the window.
+const TIP_EDGE = 8;
 
 /// The attribute that makes an element the tip's anchor (`anchor-name: --tip`,
 /// app.css). An attribute and not a class or a style: Svelte writes `class` and
@@ -201,8 +202,8 @@ export function leaveTipHost(root: Element) {
 }
 
 /// The window `root` is the root of is being resized by hand: its tip comes
-/// down and one waiting there is dropped, so no measuring of either reads
-/// layout through the resize. The pointer is on the window's edge by then, off
+/// down and one waiting there is dropped, so neither is laid out again at every
+/// step of the resize. The pointer is on the window's edge by then, off
 /// any anchor, and such a window sends no `pointerout` for it.
 export function resizeTipHost(root: Element) {
   leaveTipHost(root);
