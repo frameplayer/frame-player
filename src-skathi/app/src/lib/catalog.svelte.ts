@@ -1233,8 +1233,9 @@ export async function playRelease(release: Release, close: () => void) {
     // `reportLoadFailure` clears it on the way to the error dialog. Neither
     // fires when the resolve itself throws — `openTorrent` catches that and
     // raises the link dialog — so without this the overlay would stand over a
-    // start screen for the rest of the session.
-    if (!player.hasFile) opening.busy = false;
+    // start screen for the rest of the session. Over a film playing meanwhile
+    // too, unless the torrent's own file is on its way (`attempting`).
+    if (!player.hasFile || !opening.attempting) opening.busy = false;
   }
 }
 

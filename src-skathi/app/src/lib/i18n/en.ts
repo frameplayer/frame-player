@@ -401,6 +401,7 @@ export const en = {
   'torrent.resolving': 'Finding the torrent…',
   'torrent.resolving_hint':
     'The file list comes from other peers, which can take up to a minute and a half.',
+  'torrent.resolve_cancel': 'Cancel',
   'torrent.pick_title': 'What to watch',
   'torrent.pick_continue': 'Continue: {name}',
   'torrent.pick_seen': '{seen} of {total} watched',

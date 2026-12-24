@@ -39,6 +39,10 @@ export async function addTorrent(
   const run = resolves.begin();
   torrent.resolving = true;
   torrent.resolvingSince = Date.now();
+  // Only an open with a claim is called off by `forgetResolve`: a room's film and a record-only add
+  // are waited for by somebody the page's leaving says nothing about.
+  torrent.resolvingOpen = !!opts.claim;
+  callOff = null;
   try {
     // After `resolving` is up, so a Tracks cleanup checked from now on holds back, and one already
     // under way is finished before this add can find the torrent it is removing.
@@ -47,7 +51,13 @@ export async function addTorrent(
     // it, as before the wait. Only the claim says so: a newer resolve (`run.stale`) decides who
     // publishes, not whether a record-only add (`updateTorrent`) still has to reach the host.
     if (opts.claim?.stale) throw new Error('superseded');
-    const info = await torrentAdd<TorrentInfo>({ source, prefs: sessionPrefs() });
+    const info = await torrentAdd<TorrentInfo>({
+      source,
+      prefs: sessionPrefs(),
+      onStarted: (cancel) => {
+        if (opts.claim && !run.stale) callOff = cancel;
+      },
+    });
     opens.push(info.info_hash.toLowerCase());
     // Only the newest resolve is the torrent the page follows. One overtaken
     // by a newer resolve (or let go of) is its caller's to use or drop:
@@ -58,11 +68,18 @@ export async function addTorrent(
     // Only the newest resolve may say that resolving is over: one that was
     // let go of (`forgetResolve`) or overtaken would otherwise take the flag
     // down under the one still running.
-    if (!run.stale) torrent.resolving = false;
+    if (!run.stale) {
+      torrent.resolving = false;
+      torrent.resolvingOpen = false;
+      callOff = null;
+    }
   }
 }
 
 const resolves = latest();
+
+/// Gives up on the newest resolve at the host, while it is an open's and still under way there.
+let callOff: (() => void) | null = null;
 
 /// Every torrent this page added to be opened, in order, for the run: hashes only, never stored.
 const opens: string[] = [];
@@ -98,14 +115,18 @@ export function sessionPrefs() {
 /**
  * Stop waiting for a resolve the viewer walked away from.
  *
- * The lookup itself is not canceled — it runs inside `torrent_add` for up to
- * `RESOLVE_TIMEOUT` — but nothing on screen may go on saying it is under way:
- * the link box keeps its field disabled and the loading plate prints "looking
- * for the torrent" for as long as this flag stands.
+ * The lookup itself is given up on at the host when it is an open's, so it does
+ * not go on asking the swarm for up to `RESOLVE_TIMEOUT`; the caller, whose claim
+ * is stale by then, gets a rejection nobody is told about. And nothing on screen
+ * may go on saying it is under way: the link box keeps its field disabled and the
+ * loading plate prints "looking for the torrent" for as long as this flag stands.
  */
 export function forgetResolve() {
   resolves.begin();
   torrent.resolving = false;
+  torrent.resolvingOpen = false;
+  callOff?.();
+  callOff = null;
 }
 
 /**

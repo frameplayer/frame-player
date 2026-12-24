@@ -4,6 +4,7 @@
 // process. `torrent_module.rs` decides how each is answered (on the network
 // runtime, never on the page's thread or a Skathi worker).
 
+use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
 use super::dirs::{find_folder, folder_for, is_info_hash, meta_path, Dirs};
@@ -28,9 +29,10 @@ pub async fn stream_port() -> Option<u16> {
 pub async fn torrent_add(
     source: String,
     prefs: SessionPrefs,
+    canceled: impl Future<Output = ()> + Send,
 ) -> Result<TorrentInfo, String> {
     let dirs = TorrentService::download_dir()?;
-    service().clone().add(&dirs, source, &prefs).await
+    service().clone().add_until(&dirs, source, &prefs, canceled).await
 }
 
 /// Returns true if a running session had to be torn down to apply this — the

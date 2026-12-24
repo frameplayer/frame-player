@@ -366,6 +366,7 @@ export const zh = {
   'torrent.port_no_session': '端口会在你打开种子时开放。',
   'torrent.resolving': '正在查找种子…',
   'torrent.resolving_hint': '文件列表来自其他用户，最长可能需要一分半钟。',
+  'torrent.resolve_cancel': '取消',
   'torrent.pick_title': '选择要观看的视频',
   'torrent.pick_continue': '继续：{name}',
   'torrent.pick_seen': '已看 {seen}/{total}',

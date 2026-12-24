@@ -3,6 +3,7 @@ import { TORRENTS_KEY, hiddenByRules, history, isPrivatePath } from '../history.
 import { player } from '../player.svelte';
 import { parseTorrentUrl, torrentFolderKey } from '../source';
 import type { FeedOrigin } from '../feed';
+import type { Attempt } from '../latest';
 import { torrentVideos } from './files';
 import { addTorrent } from './session';
 import { type TorrentInfo, torrent } from './state.svelte';
@@ -311,17 +312,19 @@ export function forgetRememberedTorrent(infoHash: string) {
  * This is what makes a torrent entry in the watch history work at all: the URL
  * recorded next to it points at a port that no longer exists, so the entry has
  * to be re-derived rather than reused. Returns the fresh URL, or null when the
- * magnet was never recorded (history off) or the swarm is gone.
+ * magnet was never recorded (history off) or the swarm is gone. `claim` is the
+ * open this is a step of, as for `addTorrent`.
  */
 export async function resolveTorrentFile(
   id: string,
+  claim: Attempt,
 ): Promise<{ url: string; info: TorrentInfo } | null> {
   const match = /^torrent:([0-9a-f]{40})\/(\d+)$/i.exec(id);
   if (!match) return null;
   const [, infoHash, indexText] = match;
   const known = rememberedTorrent(infoHash);
   if (!known) return null;
-  const info = await addTorrent(known.magnet).catch(() => null);
+  const info = await addTorrent(known.magnet, { claim }).catch(() => null);
   const url = info?.files.find((f) => f.index === Number(indexText))?.url;
   // The whole torrent comes back with it, not just the one file: a season
   // opened from the history is still a season, and the caller needs the list to

@@ -404,6 +404,7 @@ export const ru = {
   'torrent.resolving': 'Ищем раздачу…',
   'torrent.resolving_hint':
     'Список файлов приходит от других участников раздачи — это занимает до полутора минут.',
+  'torrent.resolve_cancel': 'Отмена',
   'torrent.pick_title': 'Что смотрим',
   'torrent.pick_continue': 'Продолжить: {name}',
   'torrent.pick_seen': 'Просмотрено {seen} из {total}',

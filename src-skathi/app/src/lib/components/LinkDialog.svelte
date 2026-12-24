@@ -34,13 +34,15 @@
     /// A feed is being read or one of its torrents fetched.
     feedBusy: boolean;
     onclose: () => void;
+    /// Calls off the torrent being looked for; the box and its text stay.
+    onCancel: () => void;
     onSubmit: (url?: string) => void;
     onForget: (url: string) => void;
     onPickTorrentFile: () => void;
     onFixYtdlp: () => void;
   }
 
-  let { link, ytdlpBusy, ytdlpPct, feedBusy, onclose, onSubmit, onForget, onPickTorrentFile, onFixYtdlp }: Props = $props();
+  let { link, ytdlpBusy, ytdlpPct, feedBusy, onclose, onCancel, onSubmit, onForget, onPickTorrentFile, onFixYtdlp }: Props = $props();
 
   const isMagnet = (url: string) => /^magnet:/i.test(url);
 </script>
@@ -83,6 +85,9 @@
     <div class="link-progress">
       <span class="loading-spin" {@attach spin}></span>
       <span>{t('torrent.resolving')}</span>
+      {#if torrent.resolvingOpen}
+        <button class="btn-outline btn-sm link-cancel" onclick={onCancel}>{t('torrent.resolve_cancel')}</button>
+      {/if}
     </div>
     <div class="setting-hint">{t('torrent.resolving_hint')}</div>
   {:else if link.torrentError}
@@ -306,6 +311,10 @@
     margin-top: 2px;
     color: var(--fg);
     font-size: 13px;
+  }
+
+  .link-cancel {
+    margin-left: auto;
   }
 
   /* The hint's own 5px glues it to the line above, which here is a live status

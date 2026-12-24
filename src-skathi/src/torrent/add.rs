@@ -1,6 +1,7 @@
 //! Adding a torrent, and selecting what the reader asks for.
 
 use std::collections::HashSet;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -38,18 +39,35 @@ impl TorrentService {
     /// Added **paused with nothing selected**: this call answers "what is in
     /// here", and answering it must not start a download. What turns a file into
     /// traffic is a request for it arriving at the server.
-    pub async fn add(
+    ///
+    /// Given up on when `canceled` completes: the answer is then `resolve_canceled`.
+    /// Only the wait for a magnet's metadata is given up on, which is the long one and the one that
+    /// has put nothing anywhere yet: no folder, no entry in the session. Once the metadata is here
+    /// the add is seen through, and a cancel that comes that late is not heard.
+    pub async fn add_until(
         self: &Arc<Self>,
         dirs: &Dirs,
         source: String,
         prefs: &SessionPrefs,
+        canceled: impl Future<Output = ()> + Send,
     ) -> Result<TorrentInfo, String> {
         // Counted from before the session is asked for until the add answers,
         // so the idle check cannot stop the session under a resolve. The guard also schedules a check when it
         // goes, whatever the outcome: an add that failed, or panicked inside
         // librqbit, may have just built a session nothing has open.
         let _adding = AddGuard::new(self);
-        self.add_inner(dirs, source, prefs).await
+        self.add_inner(dirs, source, prefs, canceled).await
+    }
+
+    /// `add_until` with nobody to call it off.
+    #[cfg(test)]
+    pub async fn add(
+        self: &Arc<Self>,
+        dirs: &Dirs,
+        source: String,
+        prefs: &SessionPrefs,
+    ) -> Result<TorrentInfo, String> {
+        self.add_until(dirs, source, prefs, std::future::pending()).await
     }
 
     async fn add_inner(
@@ -57,6 +75,7 @@ impl TorrentService {
         dirs: &Dirs,
         source: String,
         prefs: &SessionPrefs,
+        canceled: impl Future<Output = ()> + Send,
     ) -> Result<TorrentInfo, String> {
         let (session, port) = self.ensure_started(dirs, prefs).await?;
         let dir = &dirs.state;
@@ -137,20 +156,28 @@ impl TorrentService {
                 // `port=0`, which trackers answer with almost nothing, so the
                 // peers for the metadata fetch are asked for directly.
                 let device = self.inner.lock().await.device.clone();
-                seed = Some(
-                    announce_peers(&source, hash, port, &prefs.proxy, device.as_deref()).await,
-                );
-                let probe = AddTorrentOptions {
-                    list_only: true,
-                    initial_peers: seed.clone(),
-                    ..Default::default()
+                let resolve = async {
+                    let peers =
+                        announce_peers(&source, hash, port, &prefs.proxy, device.as_deref()).await;
+                    let probe = AddTorrentOptions {
+                        list_only: true,
+                        initial_peers: Some(peers.clone()),
+                        ..Default::default()
+                    };
+                    let answer = tokio::time::timeout(
+                        RESOLVE_TIMEOUT,
+                        session.add_torrent(AddTorrent::from_url(source.as_str()), Some(probe)),
+                    )
+                    .await;
+                    (peers, answer)
                 };
-                match tokio::time::timeout(
-                    RESOLVE_TIMEOUT,
-                    session.add_torrent(AddTorrent::from_url(source.as_str()), Some(probe)),
-                )
-                .await
-                {
+                // Dropping the lookup is what ends it, exactly as the timeout does.
+                let (peers, answer) = tokio::select! {
+                    found = resolve => found,
+                    () = canceled => return Err("resolve_canceled".into()),
+                };
+                seed = Some(peers);
+                match answer {
                     Ok(Ok(AddTorrentResponse::ListOnly(r))) => {
                         meta_bytes = Some(r.torrent_bytes.to_vec())
                     }

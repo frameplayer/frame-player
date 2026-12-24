@@ -659,6 +659,32 @@ export function abandonOpening() {
   opening.rowOpening = null;
 }
 
+/**
+ * Call off the torrent being looked for: the viewer's own open, still waiting for the swarm to say
+ * what is in it. What was on screen stays, a film playing included; nothing else is let go of, which
+ * is what `abandonOpening` is for. False when there is no such wait.
+ */
+export function cancelOpening(): boolean {
+  if (!torrent.resolvingOpen) return false;
+  settleOpening();
+  // Before the lookup is given up on: the open must find itself stale when it is refused, or it
+  // raises the link box with the refusal for a reason.
+  opens.begin();
+  forgetResolve();
+  opening.rowOpening = null;
+  return true;
+}
+
+/**
+ * Put the link box away. A torrent being looked for from it goes with it: the box was the only sign
+ * of that wait, and the film would start by itself up to a minute and a half later. One started
+ * elsewhere, with a plate or a card of its own saying so, goes on.
+ */
+export function closeLinkBox() {
+  opening.linkOpen = false;
+  if (!opening.busy && opening.rowOpening === null) cancelOpening();
+}
+
 /// What `noteOpened` and `abandonOpening` share: no verdict is pending and
 /// nothing is being attempted.
 function settleOpening() {
@@ -1080,7 +1106,7 @@ async function openTorrentById(id: string): Promise<boolean> {
     return false;
   }
   if (run.stale) return false;
-  const resolved = await resolveTorrentFile(id);
+  const resolved = await resolveTorrentFile(id, run);
   if (overtaken(run, resolved?.info)) return false;
   if (!resolved) {
     opening.busy = false;
