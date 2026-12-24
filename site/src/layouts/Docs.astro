@@ -18,7 +18,7 @@ import Mark from '../components/v2/Mark.astro'
 import Nav2 from '../components/v2/Nav2.astro'
 import Foot2 from '../components/v2/Foot2.astro'
 import { multilingual, useLocale } from '../i18n/index.ts'
-import { DOCS, GROUPS, UI, docPath, docTwin, githubOf, neighbours, titleOf, type DocGroup } from '../plugin-docs.ts'
+import { DOCS, GROUPS, UI, docPath, docTwin, githubOf, neighbors, titleOf, type DocGroup } from '../plugin-docs.ts'
 /* The sheets a page of text needs and nothing of the landing page's: the mocks, the player and the sections
    it draws are a few hundred kilobytes a page here has no use for. */
 import '@fontsource-variable/onest'
@@ -44,7 +44,7 @@ if (!entry) throw new Error(`plugin docs: no file for "${slug}"`)
 const { Content, headings } = await render(entry)
 const title = titleOf(entry.body ?? '')
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3)
-const { previous, next } = neighbours(slug)
+const { previous, next } = neighbors(slug)
 
 /* Every page's title and headings, for the search: a few kilobytes, so it travels with each page. */
 const all = await getCollection('docs')

@@ -3,7 +3,7 @@
   /// adds a row and moves nothing below the buttons. The tag, when the entry
   /// has one, leads as a pill; without it the mark does.
   import type { Entry } from '$lib/announce/feed';
-  import { localise } from '$lib/announce/feed';
+  import { localize } from '$lib/announce/feed';
   import { locale } from '$lib/i18n.svelte';
   import Mark from './Mark.svelte';
 
@@ -14,8 +14,8 @@
   let { entry, onopen }: Props = $props();
 
   const lang = $derived(locale());
-  const tag = $derived(entry.tag ? localise(entry.tag, lang) : null);
-  const short = $derived(localise(entry.short, lang));
+  const tag = $derived(entry.tag ? localize(entry.tag, lang) : null);
+  const short = $derived(localize(entry.short, lang));
   const quiet = $derived(entry.show.start?.emphasis === 'quiet');
 </script>
 

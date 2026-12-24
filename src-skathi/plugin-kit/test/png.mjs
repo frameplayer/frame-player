@@ -14,13 +14,13 @@ function chunk(type, data = Buffer.alloc(0)) {
   return Buffer.concat([head, body, sum]);
 }
 
-/** A PNG of one colour; `before` and `after` are chunks either side of its pixels. */
-export function png(width = 64, height = width, { colour = [34, 184, 201], before = [], after = [] } = {}) {
+/** A PNG of one color; `before` and `after` are chunks either side of its pixels. */
+export function png(width = 64, height = width, { color = [34, 184, 201], before = [], after = [] } = {}) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header.set([8, 2], 8);
-  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: width }, () => Buffer.from(colour))]);
+  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: width }, () => Buffer.from(color))]);
   const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
   return Buffer.concat([SIGNATURE, chunk('IHDR', header), ...before, chunk('IDAT', pixels), ...after, chunk('IEND')]);
 }

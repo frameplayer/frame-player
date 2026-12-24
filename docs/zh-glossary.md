@@ -211,6 +211,6 @@ Frame Player, mpv, mpv.conf, FFmpeg, yt-dlp, OpenSubtitles, BitTorrent, DHT, MSE
 | 节点 for peers, 通告 for announce | contradicted by qBittorrent zh_CN itself |
 | ISP kept in Latin | 运营商 is what a viewer says |
 | “——” as the default for “—” | reads as translationese in UI; the rule above stands |
-| 软件解码 for the decoding pill | the row is already labelled 解码, siblings are 硬件 / 仅 VideoToolbox |
+| 软件解码 for the decoding pill | the row is already labeled 解码, siblings are 硬件 / 仅 VideoToolbox |
 | 新剧集 for new episodes | see the episode row |
 | separate 好 / 存储 buttons on macOS | our dialogs are HTML and shared |

@@ -25,7 +25,7 @@ const MAX_KIB = { 'main.js': 4096, 'plugin.json': 64 };
 const MAX_LOCALE_KIB = 256;
 /**
  * The notices of everybody's code in the bundle that is not the author's: the kit's and each package's, Svelte's
- * first among them. Their licences ask for it in every copy. At the end, so that no line of the map moves.
+ * first among them. Their licenses ask for it in every copy. At the end, so that no line of the map moves.
  */
 function notices(dir, inputs) {
   const found = new Map([['@frameplayer/plugin', readFileSync(join(KIT, 'LICENSE'), 'utf8')]]);
@@ -38,11 +38,11 @@ function notices(dir, inputs) {
     if (found.has(name)) continue;
     const root = join(path.slice(0, at + 14), name);
     const file = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'license', 'license.md', 'LICENCE'].find((f) => existsSync(join(root, f)));
-    const { license = 'no licence named' } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    found.set(name, file ? readFileSync(join(root, file), 'utf8') : `Licence: ${license}`);
+    const { license = 'no license named' } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    found.set(name, file ? readFileSync(join(root, file), 'utf8') : `License: ${license}`);
   }
-  const text = [...found].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, licence]) => `${name}\n\n${licence.trim().replace(/\r/g, '').replace(/\*\//g, '* /')}`);
-  return `/*!\nThis file contains code of these packages, each under its own licence.\n\n${text.join('\n\n----\n\n')}\n*/\n`;
+  const text = [...found].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, license]) => `${name}\n\n${license.trim().replace(/\r/g, '').replace(/\*\//g, '* /')}`);
+  return `/*!\nThis file contains code of these packages, each under its own license.\n\n${text.join('\n\n----\n\n')}\n*/\n`;
 }
 
 const posix = (path) => path.split(sep).join('/');

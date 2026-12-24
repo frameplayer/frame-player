@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-/// The two backdrop shaders repeat each other's parameters, noise and colours
+/// The two backdrop shaders repeat each other's parameters, noise and colors
 /// (a shader file cannot include another). A change to one that is not made
 /// to the other is two different suns under one switch.
 /// A checkout on Windows may hold them with CRLF ends; the tests read lines.
@@ -28,7 +28,7 @@ describe('the backdrop shaders', () => {
     expect(between(detail, 'vec3 mod289(vec3 x)', '// Ember', 1)).toBe(noise);
   });
 
-  it('colour the surface alike', () => {
+  it('color the surface alike', () => {
     expect(between(detail, '// Ember', 'vec4 hook()')).toBe(between(source, '// Ember', 'vec4 hook()'));
   });
 
@@ -38,7 +38,7 @@ describe('the backdrop shaders', () => {
   });
 
   it('hook the source in every pass, the second pass at the output\'s size', () => {
-    // Never OUTPUT: that hook is after mpv's colour management, and what it writes is taken for
+    // Never OUTPUT: that hook is after mpv's color management, and what it writes is taken for
     // the target's own encoding (an HDR target showed the sun flat red).
     expect(source.match(/^\/\/!HOOK .*$/gm)).toEqual(['//!HOOK MAIN']);
     expect(detail.match(/^\/\/!HOOK .*$/gm)).toEqual(['//!HOOK MAIN', '//!HOOK MAIN']);

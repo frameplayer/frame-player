@@ -6,7 +6,7 @@
  *
  * Two kinds of request, for the same reason the seekbar drag has two kinds of
  * seek. While the cursor moves, frames come from the storyboard grid: instant,
- * but quantised to the grid step (10 s on anything longer than 40 minutes).
+ * but quantized to the grid step (10 s on anything longer than 40 minutes).
  * When it comes to rest, that position IS the moment being aimed at, so the
  * exact frame is fetched and replaces the grid one — the same trade
  * `scheduleDragSettle()` makes with the video itself.
@@ -67,7 +67,7 @@ class Thumbs {
   kept = $state<string[]>([]);
   /// The loader: raised only once a grid request has taken `LOADER_DELAY_MS`
   /// (a JS timer rather than a CSS `transition-delay`, which not every engine
-  /// honours), and dropped the moment a frame lands.
+  /// honors), and dropped the moment a frame lands.
   loading = $state(false);
   /// The viewer's choice: whether to replace the storyboard frame with the
   /// exact one when the cursor rests (`exact-mode.ts`). Off, the preview never
@@ -86,7 +86,7 @@ class Thumbs {
   /// own layer under the page (`<sk-layer name="preview">`), or null: the
   /// popup then shows that layer instead of a picture of the page's. The core
   /// is playback's own decoder and renderer a second time, so the frame is
-  /// the one a click lands on, in playback's colours, HDR included. Null
+  /// the one a click lands on, in playback's colors, HDR included. Null
   /// again the moment the cursor moves on.
   live = $state<number | null>(null);
   /// Where that layer goes: the inside of the popup's outline, in CSS px of
@@ -489,7 +489,7 @@ function fireExactThumb() {
   }
   // Already showing this exact frame: re-resting on the same spot must not
   // re-decode a GOP. It has to be the frame ON SCREEN, not merely one fetched
-  // for this position before — hover positions are pixel-quantised, so leaving
+  // for this position before — hover positions are pixel-quantized, so leaving
   // and returning to the same pixel is common, and by then the grid frame is
   // what is displayed.
   if (exactShownAt !== null && Math.abs(exactShownAt - t) < 1e-6 && thumbs.src === exactShownSrc)

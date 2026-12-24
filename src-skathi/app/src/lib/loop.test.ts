@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe('loop', () => {
-  it('runs forever and is cancelled on teardown', () => {
+  it('runs forever and is canceled on teardown', () => {
     const { el, animate, cancel } = node();
     const teardown = spin(el);
     expect(animate).toHaveBeenCalledTimes(1);

@@ -3,7 +3,7 @@
 //! The upscaling networks the player offers are chains of a dozen kinds of step (convolutions,
 //! activations, a pixel shuffle), so a whole inference runtime is not needed to read them: this takes the
 //! file apart, folds away what an exporter writes round the network for sizes it cannot know (shapes,
-//! padding to an even size and the crop that undoes it), and refuses anything it does not recognise. The
+//! padding to an even size and the crop that undoes it), and refuses anything it does not recognize. The
 //! file is somebody else's, so nothing in it is trusted: every length is checked, and an unknown step is
 //! an error rather than a guess.
 
@@ -35,7 +35,7 @@ pub enum Op {
     Concat { xs: Vec<usize> },
     /// Each 2×2 block of pixels into four times the channels.
     Unshuffle { x: usize },
-    /// The reverse, by `by` on each side, a colour's channels lying together (PyTorch's order).
+    /// The reverse, by `by` on each side, a color's channels lying together (PyTorch's order).
     Shuffle { x: usize, by: usize },
     /// Twice the size, each pixel repeated.
     Nearest { x: usize },
@@ -487,7 +487,7 @@ fn lower(nodes: Vec<Node>, constants: HashMap<String, Tensor>, input: &str, outp
     }
     let output = *w.values.get(output).filter(|&&o| o > 0).ok_or("the network has no output")?;
     if width[0] != 3 || width[output] != 3 {
-        return Err("not a network for colour pictures".into());
+        return Err("not a network for color pictures".into());
     }
     let net = Net { channels: 3, ops, output, multiple };
     if net.scale(net.output) != Some(2.0) {
@@ -642,7 +642,7 @@ pub(crate) mod tests {
             (2, node("Conv", &["in", "w", "b"], "c", &[("pads", &[0, 0, 0, 0])], &[]), "kind"),
             (2, node("Conv", &["in", "w", "b"], "c", &[("pads", &[1, 1, 1, 1]), ("strides", &[2, 2])], &[]), "kind"),
             (0, tensor("w", &[12, 3, 3, 3], &[0.25; 300]), "missing"),
-            (0, tensor("w", &[12, 1, 3, 3], &[0.25; 108]), "colour"),
+            (0, tensor("w", &[12, 1, 3, 3], &[0.25; 108]), "color"),
             (3, node("DepthToSpace", &["c"], "out", &[("blocksize", &[3])], &[]), "size"),
             (3, node("DepthToSpace", &["c"], "out", &[("blocksize", &[2])], &[("mode", "DCR")]), "order"),
         ] {

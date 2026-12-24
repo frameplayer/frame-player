@@ -37,7 +37,7 @@ export function connectHostEvents(): void {
   mpv.on('topbar', (payload) => titleBarAtTop.emit(!!payload?.on));
   // macOS: a live resize by the pointer (live_resize.rs), which hides the bars for its length.
   mpv.on('resizing', (p) => windowResizing.emit(!!p?.on));
-  // The system's accent colour (accent.rs on either system).
+  // The system's accent color (accent.rs on either system).
   mpv.on('accent', (p) => systemAccentChanged.emit(String(p?.color ?? '')));
   // macOS: files from Finder, Open With or the Dock while running, in the host's list (app.rs).
   mpv.on('open', () => fileArrived.emit());

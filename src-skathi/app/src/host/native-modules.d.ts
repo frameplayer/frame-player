@@ -30,7 +30,7 @@ declare module 'native:mpv' {
   export const glassStrip: undefined | ((css: number) => void);
   /** macOS (corners.m): the radius of the window's corners, points; 0 for square ones. Absent on Windows, whose corners are the system's. */
   export const windowCorners: undefined | ((radius: number) => void);
-  /** The system's accent colour, `#rrggbb`; null when the system does not say. From the first call on, `accent` reports its changes. */
+  /** The system's accent color, `#rrggbb`; null when the system does not say. From the first call on, `accent` reports its changes. */
   export function systemAccent(): string | null;
   /**
    * Whether the display the window is on can show HDR (Windows: HDR the display supports; macOS: EDR headroom the
@@ -127,10 +127,10 @@ declare module 'native:mpv' {
   export function coverArt(path: string): Promise<Uint8Array>;
   export function audioTrackNumbers(paths: string[]): Promise<([number, number] | null)[]>;
   export function audioDurations(paths: string[]): Promise<(number | null)[]>;
-  /** A series' opening, by its sound shared with `neighbour` (another episode); both whole files on disk. */
-  /** An episode's closing credits, by their song shared with a neighbour and by a run of black at its end with its subtitles' timing; whole files on disk. */
-  export function creditsFind(path: string, subtitles: string[], neighbours: string[]): Promise<{ start: number; end: number } | null>;
-  export function introFind(path: string, neighbour: string): Promise<{ start: number; end: number } | null>;
+  /** A series' opening, by its sound shared with `neighbor` (another episode); both whole files on disk. */
+  /** An episode's closing credits, by their song shared with a neighbor and by a run of black at its end with its subtitles' timing; whole files on disk. */
+  export function creditsFind(path: string, subtitles: string[], neighbors: string[]): Promise<{ start: number; end: number } | null>;
+  export function introFind(path: string, neighbor: string): Promise<{ start: number; end: number } | null>;
   /** The keyframe groups around `pos`, in seconds of the file, and physical memory in bytes (0: unknown). A whole file only. */
   export function frameStepProbe(path: string, pos: number): Promise<{ start: number; next: number | null; prev: number | null; longest: number; ram: number }>;
   export function on(event: 'event', handler: (event: { event: string } & Record<string, Value>) => void): () => void;
@@ -156,7 +156,7 @@ declare module 'native:mpv' {
   export function on(event: 'window', handler: (payload: unknown) => void): () => void;
   /** macOS: a link to the player (`frameplayer2://`) arrived while running; `takePendingLinks` has it. */
   export function on(event: 'link', handler: (payload: unknown) => void): () => void;
-  /** The system's accent colour changed. */
+  /** The system's accent color changed. */
   export function on(event: 'accent', handler: (payload: { color?: string }) => void): () => void;
   /** audio_output.rs: the system's default output changed, to this device (null: none it can name). From the first `audioOutputDefault` on. */
   export function on(event: 'audio-output', handler: (device: { id: string; name: string } | null) => void): () => void;
@@ -308,6 +308,8 @@ declare module 'native:torrents' {
   type Job = number;
   /** `prefs`: `SessionPrefs` (torrent/session.rs). Answers `TorrentInfo`. */
   export function torrentAdd(job: Job, source: string, prefs: unknown): void;
+  /** Gives up on the `torrentAdd` started with `job`, which then answers `resolve_canceled`. Answers nothing itself. */
+  export function torrentAddCancel(job: Job): void;
   export function torrentStatus(job: Job, infoHash: string, index: number): void;
   /** Answers `[start, end][]`, fractions of the file that are on disk. */
   export function torrentBuffered(job: Job, infoHash: string, index: number): void;
@@ -456,9 +458,9 @@ declare module 'native:plugins' {
     description: Record<string, string>;
     author: string | null;
     glyph: string | null;
-    /** The package's coloured icon from beside the index, a PNG as base64; null without one or when it did not come. */
+    /** The package's colored icon from beside the index, a PNG as base64; null without one or when it did not come. */
     icon: { mime: string; data: string } | null;
-    /** The package's colour, `#rrggbb`. */
+    /** The package's color, `#rrggbb`. */
     accent: string | null;
     category: string | null;
     hosts: string[];
@@ -494,9 +496,9 @@ declare module 'native:plugins' {
     settings: boolean;
     /** The plugin's own mark: the path data of a line glyph in a 24 by 24 box, or null. */
     glyph: string | null;
-    /** Its coloured icon, a PNG as a data URL, or null. */
+    /** Its colored icon, a PNG as a data URL, or null. */
     icon: string | null;
-    /** Its colour, `#rrggbb` in lower case, or null. */
+    /** Its color, `#rrggbb` in lower case, or null. */
     accent: string | null;
     labels: Record<string, Labels>;
     hash: string;

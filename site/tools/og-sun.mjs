@@ -16,8 +16,8 @@
   Env:   SUN=cx,cy,r  the disc in card pixels from the top left
          TURN=radians how far round the star has turned (which regions face us)
          AT=seconds   the star's own clock when the still is taken
-         ROT=degrees  turns the picture about the disc's centre, clockwise
-                      (negative: anticlockwise) — the star's own tilt is fixed,
+         ROT=degrees  turns the picture about the disc's center, clockwise
+                      (negative: counterclockwise) — the star's own tilt is fixed,
                       and this is how a region on the limb is moved up or down it
          OUT=path     somewhere other than tools/v2-sun.jpg
 */

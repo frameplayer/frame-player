@@ -286,7 +286,7 @@
 
   /* Opacity rather than color for the three-strength reason the torrent list's
      cross avoided it: that one is on screen the whole time, where taking a
-     1.4px stroke off full opacity makes WebKit re-rasterise it and the glyph
+     1.4px stroke off full opacity makes WebKit re-rasterize it and the glyph
      visibly twitches. This element appears and disappears, which is what
      opacity is for — the fade in is the only state change there is. */
 
@@ -308,11 +308,11 @@
        `--fade-fill` is for a box whose own background is not the sheet's —
        the settings menu, a shade lighter — and is set on that box, so the
        fade is the surface the text is actually on.
-       The paint is one colour and a mask says how much of it shows: Skathi mixes
-       a gradient's stops without premultiplying, so a colour ramp to
-       `transparent` (transparent black) passed through grey and the fade's far
+       The paint is one color and a mask says how much of it shows: Skathi mixes
+       a gradient's stops without premultiplying, so a color ramp to
+       `transparent` (transparent black) passed through gray and the fade's far
        edge read as a dark band (KNOWN-ISSUES 116). A mask uses only the alpha,
-       which mixes the same either way. Stops in per cent (KNOWN-ISSUES 68). */
+       which mixes the same either way. Stops in percent (KNOWN-ISSUES 68). */
     background: var(--fade-fill, rgb(var(--sheet-rgb)));
     -webkit-mask-image: linear-gradient(
       to top,

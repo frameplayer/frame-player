@@ -35,14 +35,14 @@ const REFERENCE_H = 720;
 /// Between a bar and the line while the bar is up, in CSS pixels.
 const BAR_GAP = 4;
 
-/// How close to the middle, in CSS pixels, a dragged line's centre has to come
-/// to be taken there exactly. Centred is where a subtitle almost always
+/// How close to the middle, in CSS pixels, a dragged line's center has to come
+/// to be taken there exactly. Centered is where a subtitle almost always
 /// belongs, and a hand on a mouse does not land on one pixel.
 export const SNAP_PX = 12;
 
 export type Edge = 'top' | 'bottom';
 
-/// Where the line goes, as fractions of the window: `x` is its centre, `y` is
+/// Where the line goes, as fractions of the window: `x` is its center, `y` is
 /// its `edge`.
 export interface LinePlace {
   x: number;
@@ -59,7 +59,7 @@ export interface Box {
   y1: number;
 }
 
-/// Before the viewer has moved it: centred, at mpv's own subtitle margin
+/// Before the viewer has moved it: centered, at mpv's own subtitle margin
 /// (`sub-margin-y`, in 720-high units) from the top.
 export function defaultPlace(marginY: number): LinePlace {
   return { x: 0.5, y: marginY / REFERENCE_H, edge: 'top' };
@@ -119,8 +119,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * and `box` where the line was drawn then; `dx`/`dy` are how far the pointer
  * has moved, in CSS pixels of a `windowW`×`windowH` window.
  *
- * The box moves with the pointer, stays inside the window, and its centre
- * snaps to the middle within `SNAP_PX`. The edge follows the box's centre:
+ * The box moves with the pointer, stays inside the window, and its center
+ * snaps to the middle within `SNAP_PX`. The edge follows the box's center:
  * the upper half hangs from the top, the lower stands on the bottom.
  *
  * The bounds are not the anchor: libass draws the outline outside the line and

@@ -314,7 +314,7 @@ impl MpvModule {
         })
     }
 
-    /// The system's accent colour, `#rrggbb` (accent.rs), null where it does not say; a change is the
+    /// The system's accent color, `#rrggbb` (accent.rs), null where it does not say; a change is the
     /// `accent` event.
     pub fn system_accent(&self) -> Option<String> {
         let core = self.core.clone();
@@ -411,12 +411,12 @@ impl MpvModule {
     /// No frame of mpv's shown while a television plays: the casting screen's ground over the picture, under
     /// the page (child.rs `set_covered`), which a fullscreen transition does not hide; `glow` the accent
     /// (`#rrggbb`) and `strength` its alpha at the middle; `ground` (`#rrggbb`, or empty) a plain cover of
-    /// that colour instead, the start screen's or a song's. Main thread (the page's).
+    /// that color instead, the start screen's or a song's. Main thread (the page's).
     pub fn picture_covered(&self, on: bool, glow: String, strength: f64, ground: String) {
         crate::child::set_covered(on, &glow, strength, &ground);
     }
 
-    /// What the next `picture_covered` with a `ground` draws over its colour (child.rs `set_wash`): the audio
+    /// What the next `picture_covered` with a `ground` draws over its color (child.rs `set_wash`): the audio
     /// screen's blurred cover, `width` pixels across, `rrggbb` after `rrggbb`; empty for none. Main thread.
     pub fn picture_wash(&self, width: u32, pixels: String) {
         crate::child::set_wash(width as usize, &pixels);
@@ -939,20 +939,20 @@ impl MpvModule {
         frame_step::frame_step_probe(path, pos).map(|g| serde_json::to_value(g).unwrap_or(Value::Null))
     }
 
-    /// The opening of `path`, by its sound shared with `neighbour` (another episode); `null` when
+    /// The opening of `path`, by its sound shared with `neighbor` (another episode); `null` when
     /// none was found. Both must be whole files on disk.
     #[task]
-    pub fn intro_find(&self, path: String, neighbour: String) -> Result<Value, String> {
-        intro::intro_find(path, neighbour).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
+    pub fn intro_find(&self, path: String, neighbor: String) -> Result<Value, String> {
+        intro::intro_find(path, neighbor).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
     }
 
-    /// The closing credits of `path`: by their song shared with one of `neighbours` (other
+    /// The closing credits of `path`: by their song shared with one of `neighbors` (other
     /// episodes, tried in order), and by the picture (a run of black at the end) with the timing of
     /// its subtitles, the external files among them in `subtitles`; `null` when none was found.
     /// They end before the file does when a scene follows the song. Whole files on disk only.
     #[task]
-    pub fn credits_find(&self, path: String, subtitles: Vec<String>, neighbours: Vec<String>) -> Result<Value, String> {
-        credits::credits_find(path, subtitles, neighbours).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
+    pub fn credits_find(&self, path: String, subtitles: Vec<String>, neighbors: Vec<String>) -> Result<Value, String> {
+        credits::credits_find(path, subtitles, neighbors).map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
     }
 
     #[task]
@@ -986,7 +986,7 @@ impl MpvModule {
         audio_meta::durations(&paths)
     }
 
-    /// The system open panel; empty when cancelled.
+    /// The system open panel; empty when canceled.
     #[task]
     pub fn open_dialog(&self, multiple: bool, directory: bool) -> Vec<String> {
         sys::open_panel(multiple, directory)
@@ -1146,7 +1146,7 @@ pub fn main() {
     // since 2.0.0-beta.36 (before: Skathi's default, Auto). NextDrawable is what lets the glass
     // hold the video for the page while playing (backdrop.rs `sync_mode`, skathi#140); its stall on
     // entering fullscreen is fixed in Skathi's gpui since 0.10 (argon-chat/skathi-gpui#4, a patch of
-    // this crate's until then). `auto` is beta.35's behaviour
+    // this crate's until then). `auto` is beta.35's behavior
     // (the glass then holds only while paused, unless FPUI_GLASS_SYNC says otherwise).
     let builder = match std::env::var("FPUI_FRAME_SOURCE").ok().as_deref() {
         Some("auto") => builder.metal_frame_source(skathi::MetalFrameSource::Auto),

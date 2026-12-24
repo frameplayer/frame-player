@@ -4,17 +4,17 @@
  * The cast scene's pointer is a child of the one button it walks to, so landing
  * on it is arithmetic. A pointer that clicks through several surfaces cannot be
  * a child of all of them: the subtitle scene goes from a control-bar button to
- * a menu row to a button inside a dialog centred on the window, and the offsets
+ * a menu row to a button inside a dialog centered on the window, and the offsets
  * between those depend on the window's width, the breakpoint and the font. So
  * each stop carries `data-stop="N"` (and optionally `data-fx`/`data-fy`, the
- * point inside it as a fraction, the centre by default), and this writes its
+ * point inside it as a fraction, the center by default), and this writes its
  * position relative to the `[data-pointer]` scene as `--xN`/`--yN`. CSS does
  * the walking between them off `--p`, exactly as it does everything else.
  *
  * Layout offsets, not bounding boxes: the surfaces are measured while they are
  * faded out and scaled, and `offsetLeft` ignores transforms — which is what is
  * wanted, since each one has settled at scale 1 by the time the pointer reaches
- * it. That is also why the dialog is centred with auto margins rather than a
+ * it. That is also why the dialog is centered with auto margins rather than a
  * translate.
  *
  * Without this the variables are unset and the pointer is not drawn at all

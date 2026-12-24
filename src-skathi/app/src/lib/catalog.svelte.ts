@@ -2,7 +2,7 @@
  * The catalog: finding something to watch, and the release that carries it.
  *
  * Two questions with two answers, and keeping them apart is the design. TMDB
- * says *what* — posters, localised titles, how many seasons — and a release
+ * says *what* — posters, localized titles, how many seasons — and a release
  * search server says *where from*: trackers, quality, seeders, a magnet. That
  * server is the viewer's own — a Jackett or a Prowlarr, spoken to in Torznab —
  * and **the player ships with none**: until one is named, the panel is a
@@ -34,7 +34,7 @@ import { openUpdateDialog, opening, openTorrent } from './open.svelte';
 import { type CatalogOrigin, type ProbeResult, ProbeError, probeTorrentTracks, torrentFailureText, type RememberedTorrent } from './torrent.svelte';
 import { type CatalogArt, pickCatalogArt } from './torrent/catalog-art';
 import { player } from './player.svelte';
-import { magnetFor } from './source';
+import { magnetFor, isBareMagnet } from './source';
 import { preferred, viaMirror } from './mirror';
 import { matchNamed, type NamedTitle } from './catalog-match';
 
@@ -1210,7 +1210,7 @@ export async function playRelease(release: Release, close: () => void) {
     // What makes this torrent updatable later without anybody pasting a link.
     // Only the catalog can supply it, which is why it travels with the open
     // rather than being looked up afterwards.
-    await openTorrent(source, {
+    const newest = await openTorrent(source, {
       url: release.url,
       title: picked?.title ?? query,
       original: picked?.original_title ?? query,
@@ -1227,14 +1227,16 @@ export async function playRelease(release: Release, close: () => void) {
       // The title's identity on TMDB: the start screen's cover takes it without a search.
       tmdb: picked ? { kind: picked.kind, id: picked.id } : null,
     });
-  } finally {
-    catalog.starting = null;
     // `noteOpened` clears this when a file actually loads, and
     // `reportLoadFailure` clears it on the way to the error dialog. Neither
     // fires when the resolve itself throws — `openTorrent` catches that and
     // raises the link dialog — so without this the overlay would stand over a
-    // start screen for the rest of the session.
-    if (!player.hasFile) opening.busy = false;
+    // start screen for the rest of the session. Over a film playing meanwhile
+    // too, unless the torrent's own file is on its way (`attempting`). And never
+    // once a newer open has begun: the plate is that one's.
+    if (newest && (!player.hasFile || !opening.attempting)) opening.busy = false;
+  } finally {
+    catalog.starting = null;
   }
 }
 
@@ -1313,6 +1315,12 @@ export async function checkTorrentUpdate(known: RememberedTorrent) {
   openUpdateDialog(known);
 }
 
+/// The release can only be looked for through the DHT, so the seeders it counts may not be found: said
+/// on its row. A server's own `.torrent` link brings the trackers with it.
+export function hasNoTrackers(r: Release): boolean {
+  return !r.torrent && isBareMagnet(r.magnet);
+}
+
 /// A release's identity in the list, whichever link it came with.
 export function releaseKey(r: Release): string {
   return r.magnet || r.torrent;
@@ -1350,10 +1358,13 @@ export async function toggleReleaseTracks(release: Release) {
   // and the row's state was cleared with it.
   const title = titleKey(catalog.picked);
   let shown: ReleaseTracks;
+  // The link really asked: a release's download link can lead to another magnet than its own.
+  let source = '';
   try {
-    shown = { phase: 'ready', result: await probeTorrentTracks(await releaseSource(release)) };
+    source = await releaseSource(release);
+    shown = { phase: 'ready', result: await probeTorrentTracks(source) };
   } catch (e) {
-    shown = { phase: 'failed', error: tracksFailure(e) };
+    shown = { phase: 'failed', error: tracksFailure(e, source) };
   }
   // Only this attempt's own row state: one started after it (the title left and opened again)
   // is a different object, and an earlier failure must not overwrite it.
@@ -1366,9 +1377,9 @@ const folded = new Map<string, ProbeResult>();
 const titleKey = (picked: CatalogDetails | null) => (picked ? `${picked.kind}:${picked.id}` : null);
 
 /// Why a release's tracks could not be read, as the row says it.
-function tracksFailure(e: unknown): string {
+function tracksFailure(e: unknown, source: string): string {
   if (!(e instanceof ProbeError)) return t('catalog.torrent_failed');
-  if (e.stage === 'add') return torrentFailureText(e.reason);
+  if (e.stage === 'add') return torrentFailureText(e.reason, source);
   if (e.reason === 'no_video') return t('torrent.no_video');
   if (e.reason === 'timeout') return t('catalog.tracks_timeout');
   return t('catalog.tracks_unreadable');

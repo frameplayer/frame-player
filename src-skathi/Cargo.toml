@@ -243,7 +243,7 @@ skathi-gpui-windows.opt-level = 3
 skathi-gpui-macos.opt-level = 3
 skathi-gpui-wgpu.opt-level = 3
 skathi-taffy.opt-level = 3
-# Pixel kernels: "s" turns off loop vectorisation (the posters, the thumbnails, Skathi's images).
+# Pixel kernels: "s" turns off loop vectorization (the posters, the thumbnails, Skathi's images).
 sk-resample.opt-level = 3
 image.opt-level = 3
 png.opt-level = 3

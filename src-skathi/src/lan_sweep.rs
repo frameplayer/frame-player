@@ -50,7 +50,7 @@ const WIDEST_PREFIX: u8 = 22;
 /// Datagrams per burst before a short pause. Every address that has not been
 /// talked to needs an ARP resolution first, and the kernel holds only one or
 /// three packets per pending entry — pacing keeps a sweep from being dropped
-/// on the floor by its own neighbour table.
+/// on the floor by its own neighbor table.
 ///
 /// **Measured on macOS over Wi-Fi, a burst of 32 is refused, not dropped.**
 /// From the nineteenth datagram of a burst `sendto` answers `EAGAIN`, on two

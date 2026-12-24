@@ -64,6 +64,9 @@ export const zh = {
   'catalog.releases': '资源：{count} 个',
   'catalog.releases_loading': '资源',
   'catalog.seeders': '做种数：{count}',
+  'catalog.no_trackers': '无 Tracker',
+  'catalog.no_trackers_tip':
+    '链接不含 Tracker，可能找不到做种者。从该种子的发布页下载种子文件来打开更可靠。',
   'catalog.sort_quality': '按画质',
   'catalog.sort_seeders': '按做种数',
   'catalog.sort_size': '按大小',
@@ -95,7 +98,7 @@ export const zh = {
   'catalog.no_key_hint': '无法连接元数据服务，因此没有海报和简介，将直接搜索资源。',
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
-  // The attribution the databases' licence asks for, beside TMDB's.
+  // The attribution the databases' license asks for, beside TMDB's.
   'skip.databases_notice':
     '包含来自 IntroDB (introdb.app) 和 AniSkip (aniskip.com) 的跳过时间，依据 ODbL 1.0 许可提供。',
   'catalog.setting': '电影和剧集片库',
@@ -366,12 +369,16 @@ export const zh = {
   'torrent.port_no_session': '端口会在你打开种子时开放。',
   'torrent.resolving': '正在查找种子…',
   'torrent.resolving_hint': '文件列表来自其他用户，最长可能需要一分半钟。',
+  'torrent.resolve_cancel': '取消',
   'torrent.pick_title': '选择要观看的视频',
   'torrent.pick_continue': '继续：{name}',
   'torrent.pick_seen': '已看 {seen}/{total}',
   'torrent.pick_hint': '其余文件会加入播放队列，只有正在播放的文件才会下载。',
   'torrent.no_video': '此种子中没有视频文件。',
   'torrent.timeout': '无人响应。这个种子似乎没有做种者。',
+  'torrent.timeout_bare':
+    '无人响应。这个链接不含 Tracker，因此即使有做种者也常常找不到。请到该种子的发布页下载种子文件，再在这里打开。',
+  'torrent.open_page': '种子发布页',
   'torrent.failed': '无法打开种子：{reason}',
   'error.copy': '复制错误信息',
   'error.copied': '已复制',
@@ -818,7 +825,7 @@ export const zh = {
   'upscale.neural_need': '需要下载神经网络',
   'upscale.neural_why': 'AnimeJaNai 不包含在播放器中。下载之前使用快速模型。',
   'upscale.neural_meanwhile': '目前使用快速模型。',
-  'upscale.neural_about': '作者：{author}。许可证：{licence}，仅限非商业用途。',
+  'upscale.neural_about': '作者：{author}。许可证：{license}，仅限非商业用途。',
   'upscale.neural_size_mb': '{mb} MB',
   'upscale.neural_hint': '尚未下载 AnimeJaNai，正在使用快速模型',
   'upscale.neural_hint_get': '下载',
@@ -1999,7 +2006,7 @@ export const zh = {
   'plugin.category_own_server': '你自己的服务器',
   'plugin.category_official_api': '官方 API',
   'plugin.category_public_domain': '公有领域',
-  'plugin.category_open_licence': '开放授权',
+  'plugin.category_open_license': '开放授权',
   'plugin.category_tool': '工具',
   'plugin.link_reading_title': '正在查找插件',
   'plugin.link_reading': '在 {app} 插件库中…',

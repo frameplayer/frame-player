@@ -65,9 +65,9 @@ export LIBCLANG_PATH=/Library/Developer/CommandLineTools/usr/lib
 # Split rather than one `"${args[@]}"`: macOS ships bash **3.2**, where `set -u`
 # treats expanding an *empty* array as an unbound variable and kills the script
 # ("args[@]: unbound variable"). Fixed in bash 4.4, which macOS will never have —
-# it is on the old licence. The failure is worth knowing because of its shape:
+# it is on the old license. The failure is worth knowing because of its shape:
 # the build simply does not run, and every check afterwards then reads the
-# artefacts of the previous build and reports on those.
+# artifacts of the previous build and reports on those.
 if [ ${#args[@]} -gt 0 ]; then
   exec bun run tauri build "${args[@]}" "$@"
 else

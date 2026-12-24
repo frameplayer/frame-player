@@ -19,7 +19,7 @@
        lives in the stylesheet. The paint server is the one attribute:
        a browser draws it the same either way, and Skathi does not take
        a `url(#…)` paint from a CSS rule (it draws `currentColor`).
-       The stops take their colours from custom properties, which is
+       The stops take their colors from custom properties, which is
        what lets `:hover` brighten the ring without a second gradient to
        keep in step. -->
   <svg class="ring" aria-hidden="true">
@@ -30,7 +30,7 @@
            a CSS one is not, so the angle cannot simply be carried
            over — and what it is worth here is small: measured on the
            118 × 38 box this renders at, the 115° line is 123px long of
-           which the vertical term is 16, so the colour differs by 0.13
+           which the vertical term is 16, so the color differs by 0.13
            of the ramp between the top edge and the bottom one. Those
            two edges are 38px apart and never seen against each other,
            which is what makes an eighth of the ramp invisible. -->
@@ -58,7 +58,7 @@
 <style>
   /* The catalog, marked out by a gradient hairline.
      ───────────────────────────────────────────────────────────────────────
-     **Why not simply colour it in.** Indigo means one thing in this player —
+     **Why not simply color it in.** Indigo means one thing in this player —
      selected / on / primary / focused — so a second indigo *fill* beside
      "Открыть файл" would be two primaries, i.e. none. A 1px gradient ring is a
      different token from a flat fill and can therefore carry a different
@@ -71,7 +71,7 @@
      knowing.** The usual `padding-box`/`border-box` double-gradient trick needs
      an opaque fill behind the interior, and this button's fill is transparent
      and *changes on hover* — so it would have to hardcode the start screen's
-     own colour and then track the hover state as well.
+     own color and then track the hover state as well.
 
      The shape that shipped first was a masked `::before`: a gradient rectangle
      with its middle punched out by `mask-composite: exclude`, i.e. the ring was
@@ -81,7 +81,7 @@
      each been snapped to the device-pixel grid, independently. That is exact on
      macOS, where the device ratio is 2 and a 1px ring is two whole device
      pixels, and it falls apart on Windows: the button sits at a fractional
-     offset by construction (`.start-actions` centres a wrapping flex row, so
+     offset by construction (`.start-actions` centers a wrapping flex row, so
      any odd difference of widths puts it on a half pixel), and Windows adds a
      fractional device ratio at 125 %/150 % on top. Reported from a Windows
      build: the ring **thinner along the bottom and clipped at every corner but
@@ -94,7 +94,7 @@
      evenly on all four sides whatever fraction its box lands on. Measured
      against the built stylesheet in both engines — headless Chrome at ratios 1,
      1.25 and 1.5, a WKWebView harness at 2 — with the paint integrated over
-     each 8×8 corner quadrant and normalised to one fully covered pixel of the
+     each 8×8 corner quadrant and normalized to one fully covered pixel of the
      same line, so a stroke, a mask and an ordinary CSS border are directly
      comparable (a 1px line around a quarter arc of radius 7.5 is π/2 · 7.5 ≈
      11.8 whatever draws it):
@@ -182,7 +182,7 @@
        pixels while the stroke is not — so whenever the button lands on a
        fraction of a device pixel, the far edge of the clip rounds inward and
        cuts into the stroke's outer half. The button lands on one routinely:
-       `.start-actions` centres a wrapping row of text-sized buttons, and in
+       `.start-actions` centers a wrapping row of text-sized buttons, and in
        Russian the catalog sits at x = 490.66 — screenshot at ratio 2, the
        right side drawn at half the width of the left. The stroke is already
        inside the box by construction, so nothing is lost by not clipping. */
@@ -191,7 +191,7 @@
 
   /* **The half pixel lives here, in SVG user space, and not in the element's
      own position — that is the difference between a crisp hairline and a soft
-     one.** A 1px stroke is centred on its path, so its centreline has to sit
+     one.** A 1px stroke is centered on its path, so its centerline has to sit
      half a pixel inside the box for the line to cover exactly one device pixel;
      writing that half into the *layout* (`left: -0.5px`) does not survive,
      because Blink snaps a box's paint offset to whole pixels — measured in

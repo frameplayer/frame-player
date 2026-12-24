@@ -16,7 +16,7 @@ describe('how a part of the bar travels', () => {
     expect(partFrames('plate', at(16, 600, 900, 90), at(16, 600, 900, 90))).toBeNull();
   });
 
-  it('keeps a slider’s width and margin at one sum, so its neighbours stay', () => {
+  it('keeps a slider’s width and margin at one sum, so its neighbors stay', () => {
     const [a, b] = partFrames('slider', at(60, 10, 90, 34), at(50, 10, 64, 32), 6)!;
     const sum = (f: Keyframe) => parseFloat(String(f.width)) + parseFloat(String(f.marginRight));
     expect(sum(a)).toBe(sum(b));
@@ -30,7 +30,7 @@ describe('how a part of the bar travels', () => {
     expect(b).toEqual({ transform: 'translate(0px, 0px)', width: '900px', height: '89px' });
   });
 
-  it('takes the preview by the middle of its bottom edge and keeps its own centring', () => {
+  it('takes the preview by the middle of its bottom edge and keeps its own centering', () => {
     const [a, b] = partFrames('tip', at(308, 394, 184, 137), at(302, 434.5, 196, 131.5))!;
     expect(a.transform).toBe('translateX(-50%) translate(0px, -35px)');
     expect(b.transform).toBe('translateX(-50%) translate(0px, 0px)');

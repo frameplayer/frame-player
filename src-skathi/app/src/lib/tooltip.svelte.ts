@@ -145,7 +145,7 @@ function releaseHeld(x: number, y: number) {
 /// with its anchor in the same frame. That replaced a measure-then-place pass
 /// in script, whose every failure was a size read in the wrong frame: a window
 /// of the page's own lays its page out at its own pace, so a long tip after a
-/// short one was centred as if short and cut off by a menu level's edge, a box
+/// short one was centered as if short and cut off by a menu level's edge, a box
 /// not laid out yet read 0×0, and a row that moved under its tip (a choice that
 /// adds a row above it) left the tip where the row had been until the pointer
 /// moved on. None of those has a frame to be wrong in any more.
@@ -168,7 +168,7 @@ function place(el: HTMLElement) {
   // over the picture rather than over the next control. An element opts out
   // with `data-tip-below` when the thing it names is *above* it and would be
   // covered — a recents card, where the tip belongs to the poster it would
-  // otherwise hide. In a menu level it is below: a row's neighbours above it
+  // otherwise hide. In a menu level it is below: a row's neighbors above it
   // are the title and the choice it belongs to, and under it there is nearly
   // always room. Only the preference: the engine flips it when there is none.
   tips.tooltip = { text, below: !!host?.matches('.popmenu') || el.hasAttribute('data-tip-below') };
@@ -241,7 +241,7 @@ export function initTooltips(): () => void {
     // Another anchor than the one whose tip is up: that tip goes now, not when
     // this one's delay is over. A window of the page's own sends no
     // `pointerout` from one cell to the next, and a menu level's tip stayed up
-    // over the neighbour the pointer had moved to — or, the row having moved
+    // over the neighbor the pointer had moved to — or, the row having moved
     // under a still pointer, under a row it was not about.
     if (shown && shown !== el) clearTip();
     clearTimeout(tipTimer);

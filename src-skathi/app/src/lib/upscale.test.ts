@@ -128,7 +128,7 @@ function shaders(): string[] {
   return list;
 }
 
-/// mpv's filter list as the sends left it, the way mpv keeps a labelled one:
+/// mpv's filter list as the sends left it, the way mpv keeps a labeled one:
 /// `add` replaces the filter carrying a label in place and appends a new one,
 /// `remove` drops the labels named. Null for an empty list.
 function filter(): string | null {
@@ -518,7 +518,7 @@ describe('SDR to HDR', () => {
 });
 
 describe('the converted picture’s peak', () => {
-  it('is labelled with the driver’s own peak, and relabelled when the setting changes', async () => {
+  it('is labeled with the driver’s own peak, and relabeled when the setting changes', async () => {
     machine.applied = { rtx: true, rtxHdr: true, rtxHdrPeak: 800 };
     await rtxMachine();
     await open(A);
@@ -1053,7 +1053,7 @@ describe('AnimeJaNai', () => {
     net.install = () => Promise.reject('no network');
     await installNeural();
     expect([neural.error, neural.progress, neural.installed]).toEqual(['no network', null, false]);
-    net.install = () => Promise.reject('cancelled');
+    net.install = () => Promise.reject('canceled');
     await installNeural();
     expect(neural.error).toBeNull();
     net.install = real;

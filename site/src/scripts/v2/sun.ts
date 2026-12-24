@@ -1,7 +1,7 @@
 /* What every sun of the version 2 page takes and gives: the live star
    (star-mount.ts) and a picture of it (film.ts). */
 export interface SunOptions {
-  /** Centre of the disc, as fractions of the canvas width and height (y up). */
+  /** Center of the disc, as fractions of the canvas width and height (y up). */
   center: [number, number]
   /** Radius, in canvas heights. */
   radius: number

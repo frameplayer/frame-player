@@ -8,7 +8,7 @@ reported on MKV files that declare no color at all (`ffprobe` shows neither
 
 The short answer, measured: **the difference is real, it is not about missing
 metadata, and the recipe from IINA is wrong for this player** — its ICC half
-colour-manages our picture twice. What does match QuickTime is in
+color-manages our picture twice. What does match QuickTime is in
 `SDR_COLOR_OPTIONS` in `src/lib/player/filters.ts`, offered as
 Settings → Video → "SDR video color" → "As in macOS". The rule is in
 [rules/mpv-playback.md](rules/mpv-playback.md).
@@ -16,11 +16,11 @@ Settings → Video → "SDR video color" → "As in macOS". The rule is in
 ## How it was measured
 
 **The file.** A 1280×720 H.264 still (so any moment of playback is the same
-frame) with three parts: sixteen grey bars of known luma — Y = 16, 20, 24, 28,
+frame) with three parts: sixteen gray bars of known luma — Y = 16, 20, 24, 28,
 32, 40, 48, 64, 80, 96, 112, 128, 160, 192, 224, 235 — across the middle third,
 `testsrc2` above and below it for saturated primaries, and an 8-pixel white
 border so the video rectangle can be found in a screenshot of any window. The
-colour metadata is stripped at both levels: `setparams` sets everything to
+color metadata is stripped at both levels: `setparams` sets everything to
 unknown before `libx264`, and the stream is remuxed from a raw `.h264` so the
 container carries nothing either. `ffprobe` then reports `unknown` for
 range, space, transfer and primaries, in the stream and in the frame. Two more
@@ -37,7 +37,7 @@ same display — a MacBook Pro's built-in XDR panel, captured in Display P3.
 This compares what the two players send to the display, which is the question;
 mpv's `screenshot-to-file` alone could not, since QuickTime has no equivalent.
 (It turned out to agree with the window capture to ±1 level anyway — see
-below.) Pixels were read with numpy: the mean of each grey bar, the six colour
+below.) Pixels were read with numpy: the mean of each gray bar, the six color
 bars, and for the real frames the mean of the whole picture, of the pixels
 whose *source* luma is below 64 ("shadows") and of those between 64 and 159
 ("mids"). Settings were changed through mpv's IPC socket on a dev build, and
@@ -46,7 +46,7 @@ setting's own code.
 
 ## What QuickTime does
 
-Grey bars, display values out of 255:
+Gray bars, display values out of 255:
 
 | Y | QuickTime | Frame Player, "as in mpv" | Frame Player, "as in macOS" |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Grey bars, display values out of 255:
 mpv hands the display the code values untouched (Y = 128 is 50.7 % of the
 range and comes out as 128.7), and the display reads them with the sRGB curve.
 QuickTime is up to 12 levels brighter from Y = 40 to Y = 160 — about 8 % at
-mid-grey — and fits one model closely: **decode BT.709 with a pure power of
+mid-gray — and fits one model closely: **decode BT.709 with a pure power of
 ~1.961, encode for the display with the sRGB curve.** At Y = 64 that predicts
 63.6 and QuickTime shows 63.3; at Y = 128, 141 against 140. 2.2 / 1.961 is the
 `gamma-factor` in the IINA recipe.
@@ -101,12 +101,12 @@ QuickTime's output.
 
 IINA (1.4.4), measured for reference, **drew the same content in two
 different states**. In one it matched our "as in mpv" to within 0.4 on every
-grey bar. In the other it drew Y = 20 at 0.3, 28 at 2.8, 64 at 44.4 and 128 at
+gray bar. In the other it drew Y = 20 at 0.3, 28 at 2.8, 64 at 44.4 and 128 at
 121.7 — to within half a level the `icc-profile-auto` row of the table below:
 darker, with the lowest steps pushed into black, which is the complaint's
 picture. What selects the state was not isolated. Across five IINA
 sessions, the BT.709-tagged ladder came out dark in all five of its opens, the
-untagged 720p ladder light in five of its six, and the untagged 1080p colour
+untagged 720p ladder light in five of its six, and the untagged 1080p color
 bars dark in the one open they had — so it is not simply the tag, and not
 simply the first file after a launch. Every IINA number in this chapter is therefore "what IINA drew on
 that open", not a property of IINA. For QuickTime and for this player the
@@ -114,7 +114,7 @@ tags change nothing, and the result does not vary between opens.
 
 ## Which settings reproduce it
 
-Each row is one combination, applied live to the grey-bar file:
+Each row is one combination, applied live to the gray-bar file:
 
 | Variant | Y = 20 | Y = 28 | Y = 64 | Y = 128 | Red |
 |---|---|---|---|---|---|
@@ -128,7 +128,7 @@ Each row is one combination, applied live to the grey-bar file:
 
 Three findings in that table:
 
-- **ICC colour-manages our picture twice.** The IINA recipe gets the tone
+- **ICC color-manages our picture twice.** The IINA recipe gets the tone
   curve right and desaturates every primary (green 117,251,76 → 152,244,103),
   because mpv converts to the display profile and then macOS converts the
   "sRGB" layer to the display again. ICC on its own is the darkest row of all.
@@ -150,10 +150,10 @@ power (it accounts for the display's black level), so no single
 `gamma-factor` on top of it reproduced the 1.961 — the nearest attempt lifted
 Y = 20 to 15.4.
 
-## The colour-bar test, and what it measures
+## The color-bar test, and what it measures
 
-A thread on r/macapps (1stnktc) ranked Mac video players by colour accuracy:
-SMPTE HD colour bars, BT.709, encoded losslessly with FFmpeg, each bar read
+A thread on r/macapps (1stnktc) ranked Mac video players by color accuracy:
+SMPTE HD color bars, BT.709, encoded losslessly with FFmpeg, each bar read
 with Digital Color Meter in "Display in sRGB" mode on a built-in Mac display,
 and the average deviation from the theoretical BT.709 values. It was repeated
 here to find out what that number is a measurement *of*.
@@ -162,7 +162,7 @@ here to find out what that number is a measurement *of*.
 `smptehdbars` source as `bt470bg` (BT.601), although the values in them are
 the BT.709 bars of RP 219. So the obvious command — `-colorspace bt709` and
 friends as output options — makes FFmpeg insert a 601 → 709 conversion on its
-own (`auto_scale_0` in a verbose log) and re-colour the bars: 75 % red comes
+own (`auto_scale_0` in a verbose log) and re-color the bars: 75 % red comes
 out at R' = 174 instead of 191, 75 % yellow at 189,202,6 instead of
 191,191,0, while 75 % white, which a matrix change cannot move, stays right.
 Nothing warns about it, and the resulting file is still tagged BT.709. The
@@ -194,7 +194,7 @@ behind.
 
 | Patch | BT.709 as sRGB | QuickTime | "As in mpv" | "As in macOS" | IINA 1.4.4 |
 |---|---|---|---|---|---|
-| 40 % grey ×2 | 102,102,102 | 114,114,114 (11.5) | 102,102,102 (0.0) | 114,114,114 (11.1) | 94,94,94 (8.6) |
+| 40 % gray ×2 | 102,102,102 | 114,114,114 (11.5) | 102,102,102 (0.0) | 114,114,114 (11.1) | 94,94,94 (8.6) |
 | 75 % white ×2 | 191,191,191 | 198,198,198 (7.0) | 191,191,191 (0.1) | 198,198,198 (7.3) | 187,187,187 (3.8) |
 | 75 % yellow | 191,191,0 | 199,198,2 (5.7) | 191,191,1 (0.5) | 198,198,1 (5.2) | 187,187,1 (2.9) |
 | 75 % cyan | 0,191,190 | 0,198,197 (4.6) | 2,191,190 (0.8) | 2,198,197 (5.5) | 1,188,186 (3.0) |
@@ -208,7 +208,7 @@ behind.
 | 100 % yellow | 254,255,0 | 255,255,0 (0.3) | 254,255,2 (0.6) | 254,255,2 (0.7) | 254,255,2 (0.7) |
 | +Q | 67,13,123 | 76,11,134 (7.4) | 67,14,123 (0.1) | 76,10,134 (7.7) | 56,3,116 (9.3) |
 | 100 % red | 255,1,0 | 255,0,0 (0.2) | 255,1,1 (0.5) | 255,1,1 (0.4) | 255,1,1 (0.3) |
-| 15 % grey ×2 | 38,38,38 | 43,43,43 (4.6) | 38,38,38 (0.0) | 43,43,43 (4.8) | 26,27,26 (12.2) |
+| 15 % gray ×2 | 38,38,38 | 43,43,43 (4.6) | 38,38,38 (0.0) | 43,43,43 (4.8) | 26,27,26 (12.2) |
 | 0 % black ×6 | 0,0,0 | 0,0,0 (0.0) | 0,0,0 (0.1) | 0,0,0 (0.1) | 0,0,0 (0.1) |
 | 100 % white | 255,255,255 | 255,255,255 (0.0) | 255,255,255 (0.1) | 255,255,255 (0.1) | 255,255,255 (0.3) |
 | +2 % (PLUGE) | 5,5,5 | 4,4,4 (0.7) | 5,5,5 (0.0) | 1,1,1 (3.4) | 0,0,0 (4.4) |
@@ -223,7 +223,7 @@ to full range and handed to an sRGB display with no curve of their own —
 which is precisely what mpv does, so "As in mpv" scores 0.27 by construction,
 not by being more careful than anyone. QuickTime scores 3.29 for the reason
 the rest of this chapter is about: its 1.96 curve lifts every 75 % channel by
-7–8 levels and the 40 % grey by 12, while the 0 and 100 % patches, where the
+7–8 levels and the 40 % gray by 12, while the 0 and 100 % patches, where the
 curves meet, stay within 1.2. "As in macOS" lands next to QuickTime (3.59)
 because it draws what QuickTime draws. A player that reproduces QuickTime will
 therefore always score about 3.3–3.6 in this test, and one that passes the
@@ -232,22 +232,22 @@ convention a player follows, not how accurately it follows its own.** It
 cannot see a wrong hue that happens to sit at 0 or 100 % either, and 7 of the
 27 patches are black or full white.
 
-IINA is the only column below the reference in the shadows — the 15 % grey
+IINA is the only column below the reference in the shadows — the 15 % gray
 at 26 against 38, the +4 % PLUGE bar at 2 against 10 — which is its dark state
 (see above). Which state the thread's author caught cannot be told from here.
 
-**Colour bars against the grey ladder.** The hypothesis was that the bars show
+**Color bars against the gray ladder.** The hypothesis was that the bars show
 much less of the difference between the two pipelines than the mid-tones do.
 Measured directly, QuickTime against "As in mpv", in the same level metric:
 
 | | Mean | Mid-tones (Y 40–160) | Worst |
 |---|---|---|---|
-| Colour bars, 27 patches | 3.42 | — | 11.56 |
-| Grey ladder, 16 steps | 5.07 | 8.28 | 11.33 |
+| Color bars, 27 patches | 3.42 | — | 11.56 |
+| Gray ladder, 16 steps | 5.07 | 8.28 | 11.33 |
 
 Confirmed: the bars average less than half the mid-tone gap. The breakdown
 says why — the 11 patches where every channel is 0 or 100 % differ by 0.27,
-the 14 at 75 % and the other part-levels by 4.73, and only the two 40 % grey
+the 14 at 75 % and the other part-levels by 4.73, and only the two 40 % gray
 patches are mid-tones, at 11.56, the same as the worst step of the ladder.
 The bars are mostly made of the places where the two curves meet. The ladder
 against the same kind of reference ((Y − 16) / 219 × 255): QuickTime 4.70
@@ -268,7 +268,7 @@ QuickTime frame of the bars, cursor hidden:
 
 Two traps for anyone repeating this. DCM samples the **cursor** along with the
 screen, so with the pointer on a patch it reads the arrow's tip (252,252,252
-on a 40 % grey); it has to be hidden. And DCM **stops updating while its window
+on a 40 % gray); it has to be hidden. And DCM **stops updating while its window
 is covered**, and does not see a window at screen-saver level at all. The sRGB
 mode was read on the QuickTime capture shown 1:1 in a floating window with a
 hole over DCM, since a background process cannot bring QuickTime forward; the
@@ -303,7 +303,7 @@ ffmpeg -i bars.mp4 -c copy -bsf:v h264_metadata=video_full_range_flag=1 \
 `ffprobe` reports `tv` and `pc` for the two, at the stream and the frame
 level, and the decoded planes hash identically. (A third copy with no tags at
 all, and a lossy High-profile pair, came out the same way — see below.) The
-six 75 % colour bars — yellow, cyan, green, magenta, red, blue — read as
+six 75 % color bars — yellow, cyan, green, magenta, red, blue — read as
 before, with "dark" the empty channels (one or two per bar) and "high" the full ones, and
 the deviation computed against both references:
 
@@ -328,7 +328,7 @@ wrong decode. Against the correctly expanded values it is the other way round,
 0.54 against 11.42. Every player measured here expands a `tv` file (dark
 channel 0–2), so in a code-value ranking they all sit behind any player that
 does not, whatever their curve; the ranking has measured the range before it
-has measured anything about colour. The curve question of the previous
+has measured anything about color. The curve question of the previous
 section only appears once the reference is the expanded one — and there it
 is the same 3–4 levels as before.
 
@@ -340,7 +340,7 @@ between 12 and 16, because their chroma was computed for limited range. mpv
 reports `video-params/colorlevels` as `limited` and `full` for the two, and
 the result is the same with VideoToolbox (it decoded both the lossless 4:4:4
 file and the High-profile pair) — no difference between the hardware and the
-software path. The SDR colour mode does not touch range at all.
+software path. The SDR color mode does not touch range at all.
 
 **A file with no range tag is limited, in both mpv and QuickTime.** mpv
 reports `video-dec-params/colorlevels` as `auto` and `video-params/colorlevels`

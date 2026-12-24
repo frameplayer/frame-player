@@ -1,5 +1,5 @@
 /*
-  The listed plugins' coloured icons, `plugins/icons/<id>.png` of the repository, beside the index that
+  The listed plugins' colored icons, `plugins/icons/<id>.png` of the repository, beside the index that
   names each by its path and hash (index.json.ts). Byte for byte: the player holds them to that hash.
 */
 import type { APIRoute } from 'astro'

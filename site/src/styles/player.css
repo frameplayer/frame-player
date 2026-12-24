@@ -11,7 +11,7 @@
   sign on the delay stepper. ~20 KB
   against ~82 KB for the four subsets the app ships.
   The weight axis is kept whole, as are kerning and tabular figures (every
-  readout here is tabular, as in the app), and so are the copyright and licence
+  readout here is tabular, as in the app), and so are the copyright and license
   records in the name table — the OFL asks for them to travel with the font.
   A character outside that set falls back to Onest rather than to a missing
   glyph, so a new string in a mock has to be checked against the list:
@@ -161,8 +161,8 @@
 .lights i:nth-child(2) { background: #febc2e; }
 .lights i:nth-child(3) { background: #28c840; }
 
-/* Centred on the window and clipped before it reaches either side: the lights
-   own the left, the mark owns the right, and a long release name is ellipsised
+/* Centered on the window and clipped before it reaches either side: the lights
+   own the left, the mark owns the right, and a long release name is ellipsized
    rather than sliding under them. */
 .p-title {
   position: absolute;
@@ -171,7 +171,7 @@
   line-height: 48px;
   text-align: center;
   font-size: 13px;
-  /* As TopBar draws it: the muted grey this used to be read as a thinner, half
+  /* As TopBar draws it: the muted gray this used to be read as a thinner, half
      transparent line next to the application's. */
   color: #e8e8ec;
   text-shadow: var(--ui-shadow);
@@ -196,7 +196,7 @@
 
 /* On Windows the mark and the name trade the right corner for the left, as in
    TopBar.svelte, and the corner is the three window buttons, 144px of it; the
-   title keeps the same clearance from both, so it stays centred. */
+   title keeps the same clearance from both, so it stays centered. */
 :root[data-os="windows"] .p-brand { right: auto; left: 18px; flex-direction: row-reverse; }
 :root[data-os="windows"] .p-bar .caps { position: absolute; top: 0; right: 0; height: 48px; }
 :root[data-os="windows"] .p-title { padding: 0 156px; }
@@ -334,7 +334,7 @@
 
 /*
   The preview can only ever be to the RIGHT of the elapsed time, as it is in the
-  application: the tip is centred on the cursor and then clamped so its own edge
+  application: the tip is centered on the cursor and then clamped so its own edge
   clears the timestamp on one side and the window on the other. Half its width
   is the term in both bounds, so the thumb's size lives in one variable.
 */
@@ -399,8 +399,8 @@
 /*
   The right-hand cluster folds into one gear, and — as in Controls.svelte — by
   arithmetic rather than by a page breakpoint: the grid's `1fr` columns stay
-  equal, and play stays centred, only while each side has room for the wider
-  cluster, so the row folds below center + 2 × right. At these sizes the centre
+  equal, and play stays centered, only while each side has room for the wider
+  cluster, so the row folds below center + 2 × right. At these sizes the center
   is 36 + 46 + 36 + 2 × 14 = 146px and a button 36px with 6px between them: six
   buttons on the right (loop, queue, audio, subtitles, cast, fullscreen) need
   246px, so 638px of row; the torrent's four need 162px, so 470px. Below 620px

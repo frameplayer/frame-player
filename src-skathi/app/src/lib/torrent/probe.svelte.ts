@@ -41,7 +41,7 @@ import { type TorrentOnDisk, withDeadline } from './disk';
 import { torrentSubtitles, torrentVideos } from './files';
 import { whileForgetting } from './forgetting';
 import { askAboutVpn } from './prefs.svelte';
-import { openedSince, sessionPrefs } from './session';
+import { addsUnanswered, openedSince, sessionPrefs } from './session';
 import { type TorrentInfo, torrent } from './state.svelte';
 import { mainVideo, type TrackProbe } from './tracks';
 
@@ -75,7 +75,7 @@ export class ProbeError extends Error {
 
 /**
  * The tracks of the release `source` (a magnet). Throws a `ProbeError`: `add` with the reason the
- * torrent could not be added for (`resolve_timeout`, a route the session cannot honour), `read` with
+ * torrent could not be added for (`resolve_timeout`, a route the session cannot honor), `read` with
  * `no_video`, `timeout` (the swarm did not hand the head over) or the host's own word.
  */
 export function probeTorrentTracks(source: string): Promise<ProbeResult> {
@@ -169,8 +169,8 @@ type OpenedSince = ReturnType<typeof openedSince>;
 const held = (hash: string) => probes.holding.some((x) => x.toLowerCase() === hash);
 
 /// Whether the answer has to wait: another look holds the torrent, or an open is resolving a
-/// torrent it cannot yet name — which may be this one.
-const undecided = (hash: string) => held(hash) || torrent.resolving;
+/// torrent it cannot yet name — which may be this one, and may still arrive after it was called off.
+const undecided = (hash: string) => held(hash) || torrent.resolving || addsUnanswered();
 
 /// How often a cleanup asks again while the answer is undecided, and for how long: three minutes,
 /// past every bound the causes have (a look's 60 s read, a resolve's own timeout). Past it the

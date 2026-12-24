@@ -127,7 +127,7 @@
     ['file', 'ctx.file'],
     ['frame', 'ctx.frame'],
     ['play', 'ctx.playback'],
-    ['colour', 'ctx.picture'],
+    ['color', 'ctx.picture'],
   ];
 
   let panelEl = $state<HTMLElement | null>(null);

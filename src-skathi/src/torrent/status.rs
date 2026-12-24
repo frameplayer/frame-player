@@ -156,7 +156,7 @@ fn bytes_per_sec(mib_per_sec: f64) -> f64 {
 /// Turn a piece bitmap into the fractions of ONE file that are present.
 ///
 /// Pieces are laid over the whole torrent, so the first and last piece of a file
-/// are usually shared with its neighbours — the intersection below is what stops
+/// are usually shared with its neighbors — the intersection below is what stops
 /// a shared piece from claiming bytes that belong to the file next door.
 /// Adjacent runs are merged, because a seekbar wants a handful of bands rather
 /// than two thousand hairlines.
@@ -215,7 +215,7 @@ mod tests {
     }
 
     /// Pieces cover the whole torrent, so a file's first and last are usually
-    /// shared with its neighbours. Getting that intersection wrong would draw
+    /// shared with its neighbors. Getting that intersection wrong would draw
     /// buffer that belongs to another file — and, worse, let a thumbnail be
     /// decoded from a hole.
     #[test]

@@ -48,7 +48,7 @@
   import VpnRouteDialog from '$lib/components/VpnRouteDialog.svelte';
   import AnnounceToast from '$lib/components/announce/Toast.svelte';
   import { announce, initAnnounce, openPost, titlebarEntry } from '$lib/announce.svelte';
-  import { localise } from '$lib/announce/feed';
+  import { localize } from '$lib/announce/feed';
   import {
     initSync,
     sync,
@@ -99,6 +99,7 @@
     openRememberedTorrent,
     checkFeedUpdate,
     opening,
+    cancelOpening,
     turnOnPortForwarding,
   } from '$lib/open.svelte';
   import { parseTorrentUrl } from '$lib/source';
@@ -197,8 +198,8 @@
   // The dark fill under the UI until mpv paints — see start-screen.svelte.ts.
   initVideoReady();
   // The one writer of `chrome.startScreen`: the fullscreen veil and its
-  // shutter window both take their colour from it, and a shutter left on the
-  // start screen's colour over a black video is a grey flash on every
+  // shutter window both take their color from it, and a shutter left on the
+  // start screen's color over a black video is a gray flash on every
   // fullscreen change. Not an import in chrome: start-screen → open → chrome.
   $effect(() => {
     chrome.startScreen = startScreen.showEmpty;
@@ -365,9 +366,9 @@
     if (!entry) return null;
     const lang = locale();
     return {
-      label: localise(entry.label, lang),
-      tag: entry.tag ? localise(entry.tag, lang) : null,
-      tip: localise(entry.short, lang),
+      label: localize(entry.label, lang),
+      tag: entry.tag ? localize(entry.tag, lang) : null,
+      tip: localize(entry.short, lang),
       accent: entry.show.titlebar?.emphasis === 'accent',
       folded: !startScreen.showEmpty,
       onclick: () => openPost(entry),
@@ -487,6 +488,7 @@
       since={opening.since}
       progress={opening.progress}
       action={opening.portFix ? { label: t('torrent.port_turn_on'), run: () => void turnOnPortForwarding() } : null}
+      onCancel={torrent.resolvingOpen ? cancelOpening : null}
     />
   {:else if upscale.preparingSince}
     <LoadingOverlay

@@ -94,7 +94,7 @@ const schema = [
           <dl class="pp-facts">
             <div><dt>{s.one.author}</dt><dd>{authorOf(p)}</dd></div>
             <div><dt>{s.one.version}</dt><dd>{p.version}</dd></div>
-            <div><dt>{s.one.licence}</dt><dd>{p.license}</dd></div>
+            <div><dt>{s.one.license}</dt><dd>{p.license}</dd></div>
             <div><dt>{s.one.code}</dt><dd><a href={p.repository} rel="noopener">{new URL(p.repository).pathname.slice(1)}</a></dd></div>
             <div><dt>{s.one.reviewed}</dt><dd><a href={`${p.repository}/tree/${p.commit}`} rel="noopener">{p.commit.slice(0, 10)}</a></dd></div>
             <div><dt>{s.one.package}</dt><dd><a href={p.package} download>{fill(s.one.size, { kb })}</a></dd></div>

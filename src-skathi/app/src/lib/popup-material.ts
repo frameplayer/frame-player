@@ -2,7 +2,7 @@
 ///
 /// `backdrop` is what the window has behind the page: `acrylic` the system's blur material (macOS: a
 /// behind-window blur; Windows: acrylic), `transparent` nothing. `plate` is how much of the theme's own
-/// plate colour (`--plate`) covers it. The system's blur cannot be made weaker, so the plate is what decides how
+/// plate color (`--plate`) covers it. The system's blur cannot be made weaker, so the plate is what decides how
 /// much of the film shows through, and the worst case is a white picture under the menu: measured on screen
 /// (macOS, 2026-12-24, region captures over a white frame) the plate reads #2b2b30 at 0.9, #434348 at 0.8,
 /// #4f4f53 at 0.75, #5a5a5e at 0.7. Glass is 0.8 (the owner's choice over 0.75, darker) with the quieter text
@@ -34,7 +34,7 @@ export function popupMaterial(theme: Theme): PopupMaterial {
   return tried ?? POPUP_MATERIAL[theme] ?? POPUP_MATERIAL.glass;
 }
 
-/** The red, green and blue of a CSS colour written as `#rgb`, `#rrggbb[aa]`, `rgb(…)` or `rgba(…)`. */
+/** The red, green and blue of a CSS color written as `#rgb`, `#rrggbb[aa]`, `rgb(…)` or `rgba(…)`. */
 export function colorRgb(css: string): [number, number, number] | null {
   const v = css.trim();
   if (v.startsWith('#')) {
@@ -50,7 +50,7 @@ export function colorRgb(css: string): [number, number, number] | null {
   return n.length === 3 && n.every((x) => Number.isFinite(x)) ? (n as [number, number, number]) : null;
 }
 
-/** The theme's plate colour filled to `plate`: the fill of a menu's window. Unreadable: the plate as it is. */
+/** The theme's plate color filled to `plate`: the fill of a menu's window. Unreadable: the plate as it is. */
 export function plateFill(themePlate: string, plate: number): string {
   const rgb = colorRgb(themePlate);
   if (!rgb) return themePlate.trim();

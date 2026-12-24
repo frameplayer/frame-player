@@ -50,7 +50,7 @@ const SOAP_TIMEOUT: Duration = Duration::from_secs(5);
 /// only this side can see.
 ///
 /// Rust returns an id and never prose — the same rule the cast diagnosis
-/// follows, and for the same reason: the sentence has to be localised and Rust
+/// follows, and for the same reason: the sentence has to be localized and Rust
 /// cannot reach the dictionary.
 #[derive(Serialize, Default)]
 pub struct PortStatus {

@@ -5,7 +5,7 @@ import { appWindow, mpv } from '$host/native';
 export function installRzProbe(): void {
   // FPUI_GLASS_RZ_PROBE=<lead s> (resize-edges): the page's resize strips (ResizeEdges.svelte) read and pressed in process,
   // no system input. Each `[rz]` line is JSON: the strips' boxes, cursors and whether each is the topmost element at
-  // its centre; `startResizeDragging` with every name, with none and with wrong ones (no button is held, so a right
+  // its center; `startResizeDragging` with every name, with none and with wrong ones (no button is held, so a right
   // name must do nothing); a `pointerdown` dispatched on each strip, counted at the host boundary; then the same
   // readings maximized and through three fullscreen round trips, with the window's bounds after each.
   const rzLead = Number(mpv.glassEnv('FPUI_GLASS_RZ_PROBE'));

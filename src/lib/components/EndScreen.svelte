@@ -205,7 +205,7 @@
      middle control jumping sideways between episodes would be the most visible
      thing on the screen. A flex row with fixed-width cards promised the same
      and did not keep it: a card that is not rendered takes no room, and the
-     button and the one card left were centred as a pair. */
+     button and the one card left were centered as a pair. */
   .endscreen {
     display: flex;
     flex-direction: column;

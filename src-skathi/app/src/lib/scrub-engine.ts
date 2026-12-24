@@ -1,6 +1,6 @@
 /**
  * The scrub engine as the seek gestures see it (`$host/scrub`, ROADMAP-v2 V2-42): whether it has the film that is
- * playing, asked anew as each gesture begins, since a filter or a colour setting may have changed what mpv draws.
+ * playing, asked anew as each gesture begins, since a filter or a color setting may have changed what mpv draws.
  * Until it has answered, and where it says no, the gesture seeks mpv.
  */
 import { scrubEnd, scrubGo, scrubOpen } from '$host/scrub';

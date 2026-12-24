@@ -1,6 +1,6 @@
 /**
  * The arithmetic behind the start screen's cards: what is one series, what
- * stands where, what a search finds, where a moved file's neighbours are.
+ * stands where, what a search finds, where a moved file's neighbors are.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import {
   homeOrder,
   linkHost,
   marked,
-  neighbours,
+  neighbors,
   ofTorrent,
   torrentFrame,
   pinnedFirst,
@@ -209,17 +209,17 @@ describe('the episodes of a series', () => {
 });
 
 describe('a file that was moved', () => {
-  it('looks for its neighbours under their names in the new folder', () => {
+  it('looks for its neighbors under their names in the new folder', () => {
     expect(
-      neighbours(['/old/a.mkv', '/old/b.mkv', '/old/sub/c.mkv', 'https://x.test/old/d'], '/old/a.mkv', '/new/place/A (1).mkv'),
+      neighbors(['/old/a.mkv', '/old/b.mkv', '/old/sub/c.mkv', 'https://x.test/old/d'], '/old/a.mkv', '/new/place/A (1).mkv'),
     ).toEqual([['/old/b.mkv', '/new/place/b.mkv']]);
-    expect(neighbours(['X:\\old\\a.mkv', 'X:\\old\\b.mkv'], 'X:\\old\\a.mkv', 'D:\\new\\a.mkv')).toEqual([
+    expect(neighbors(['X:\\old\\a.mkv', 'X:\\old\\b.mkv'], 'X:\\old\\a.mkv', 'D:\\new\\a.mkv')).toEqual([
       ['X:\\old\\b.mkv', 'D:\\new\\b.mkv'],
     ]);
   });
 
   it('has none to look for when the file was renamed in its folder', () => {
-    expect(neighbours(['/old/a.mkv', '/old/b.mkv'], '/old/a.mkv', '/old/z.mkv')).toEqual([]);
+    expect(neighbors(['/old/a.mkv', '/old/b.mkv'], '/old/a.mkv', '/old/z.mkv')).toEqual([]);
   });
 });
 

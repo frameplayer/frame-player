@@ -86,7 +86,7 @@
 /* Chinese quotation marks and the ellipsis, from the system's Chinese face.
    Rubik has “ ” and …, so without this they come from it — Latin-width quotes
    crowding the Han characters they enclose, and an ellipsis sitting on the
-   baseline where Chinese centres it. Only the interface in Chinese puts this
+   baseline where Chinese centers it. Only the interface in Chinese puts this
    family first (the `:lang(zh)` stack below); nothing is downloaded,
    `local()` names the face already on the machine — PingFang SC on macOS,
    Microsoft YaHei UI on Windows. */
@@ -605,7 +605,7 @@ button.primary:hover {
 }
 
 /* What a heading labels: the section's rows on a backing of their own. The
-   heading alone did not hold a section together — an 11px grey caption is
+   heading alone did not hold a section together — an 11px gray caption is
    lighter than the 12.5px labels under it, so the eye read it as one more
    row, and the 12px between rows is about the gap inside a row. A block
    says where a section starts and stops without anybody having to read
@@ -1157,7 +1157,7 @@ input[type='range'].bipolar {
    27352, `display:block` at 27753. The row was therefore never a flex
    container, which made `flex: 1` and `min-width: 0` below inert and left the
    name an INLINE span — and `overflow: hidden` does not apply to those, so it
-   ran past the button and under the × instead of ellipsising. A rule that has
+   ran past the button and under the × instead of ellipsizing. A rule that has
    to win is written to win rather than left to source order. */
 .menu-item.chapter-item {
   display: flex;

@@ -341,7 +341,7 @@ const STOCK_TRACK_FOLDERS = new Set(['subs', 'subtitles']);
  * They are names relative to the video's folder — `Old Phone`, `Dub/Studio` —
  * so nothing about them has the shape of a path, and they are the names of
  * somebody's own folders all the same (measured: a report whose file was
- * hidden and whose neighbouring folders were not). The stock names stay: they
+ * hidden and whose neighboring folders were not). The stock names stay: they
  * are the player's, and say the list was set.
  */
 function replaceTrackFolders(text: string, count: (k: string) => void): string {

@@ -64,7 +64,7 @@ const PREFS_VERSION = 3;
 /**
  * When the controls hide themselves after the pointer stops.
  *
- * `always` is the player's own behaviour and the default. `fullscreen` is what
+ * `always` is the player's own behavior and the default. `fullscreen` is what
  * somebody coming from VLC or MPC expects — a bar that belongs to the window
  * and stays there, and a picture with nothing on it once the window *is* the
  * picture. `never` means never, fullscreen included; a setting that says
@@ -384,7 +384,7 @@ export function scheduleMiniSnap() {
 }
 
 async function snapOnRelease() {
-  // A failed ask counts as released: the old behaviour rather than none.
+  // A failed ask counts as released: the old behavior rather than none.
   const held = await invoke<boolean>('primary_button_down').catch(() => false);
   if (held) {
     snapTimer = setTimeout(() => void snapOnRelease(), SNAP_POLL_MS);

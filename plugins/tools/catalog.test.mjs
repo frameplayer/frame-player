@@ -261,8 +261,8 @@ test("the icon's rule is the kit's, case by case", () => {
     assert.equal(!icons.iconOf(asData(bytes)).bytes, says !== null, what);
   }
   for (const key of ['MAX_ICON', 'SHEET', 'MIN_CONTRAST']) assert.equal(icons[key], kitIcon[key], key);
-  for (const colour of ['#22B8C9', '#000000', '#1d1d23', '#ffffff', '#22b', 7]) assert.equal(icons.accentOf(colour), kitIcon.accentOf(colour));
-  for (const colour of ['#22b8c9', '#000000', '#7a3cc8']) assert.equal(icons.contrast(colour, icons.SHEET), kitIcon.contrast(colour, kitIcon.SHEET));
+  for (const color of ['#22B8C9', '#000000', '#1d1d23', '#ffffff', '#22b', 7]) assert.equal(icons.accentOf(color), kitIcon.accentOf(color));
+  for (const color of ['#22b8c9', '#000000', '#7a3cc8']) assert.equal(icons.contrast(color, icons.SHEET), kitIcon.contrast(color, kitIcon.SHEET));
   // In a manifest it is a PNG's data URL in standard, padded base64, and nothing near it.
   // A picture of 32768 bytes, whatever the runtime's deflate makes of the rest: not a multiple of three.
   const url = asData(PICTURES.find(([what]) => what === '32 KiB to the byte')[1]);
@@ -284,7 +284,7 @@ test("the entry's icon and accent are the package's, and the picture beside it i
   assert.equal(said(entry(), { ...manifest, icon: asData(png(128, 64)) }, 'icon, which is 128 by 64').length, 1);
   assert.equal(said(entry(), { ...manifest, icon: 'icon.png' }, "would not draw the package's icon").length, 1);
   assert.equal(said(entry(), { ...manifest, accent: 'teal' }, 'would draw no accent').length, 1);
-  // A colour nobody sees on the player's sheet is not listed, though the player takes it.
+  // A color nobody sees on the player's sheet is not listed, though the player takes it.
   assert.equal(said({ ...entry(), accent: '#1a2b6d' }, { ...manifest, accent: '#1a2b6d' }, 'hard to see').length, 1);
 
   assert.deepEqual(pictureProblems(looked(), picture), []);

@@ -1,5 +1,5 @@
 /**
- * UI localisation. Russian, English and Simplified Chinese, chosen once and
+ * UI localization. Russian, English and Simplified Chinese, chosen once and
  * stored in localStorage.
  *
  * `t()` reads reactive state, so every call site re-renders when the language

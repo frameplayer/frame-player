@@ -83,7 +83,7 @@ export async function neuralHintGet() {
   if (neuralHint.says !== 'loading') return;
   // Another choice made meanwhile: it is here, and not on.
   if (neural.installed) say(upscale.neuralChosen ? 'done' : null, DONE_MS);
-  // Cancelled in the panel is no failure.
+  // Canceled in the panel is no failure.
   else if (neural.error) say('failed', STAYS_MS);
   else say(null);
 }

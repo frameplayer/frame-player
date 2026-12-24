@@ -21,7 +21,7 @@ fn wide(s: &str) -> Vec<u16> {
     std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
 }
 
-/// The system's file dialog (`plugin:dialog|open`); empty when cancelled. Runs on a thread of its
+/// The system's file dialog (`plugin:dialog|open`); empty when canceled. Runs on a thread of its
 /// own with a single-threaded apartment, as the shell's dialog wants; the caller is a task thread.
 pub fn open_panel(multiple: bool, directories: bool) -> Vec<String> {
     std::thread::spawn(move || unsafe {
@@ -132,7 +132,7 @@ pub fn trash(path: &str) -> Result<(), String> {
         return Err(format!("the file was not moved to the Recycle Bin (error {code:#x})"));
     }
     if op.fAnyOperationsAborted.as_bool() {
-        return Err("the move to the Recycle Bin was cancelled".into());
+        return Err("the move to the Recycle Bin was canceled".into());
     }
     Ok(())
 }
@@ -156,7 +156,7 @@ pub fn pointer_place() -> Option<(i32, i32)> {
 /// Whether the display the window `hwnd` is on can show HDR, and whether Windows has HDR on for it now:
 /// `(supported, enabled)`, `None` when the system does not say (no window yet, a display it cannot match).
 /// Version 1's `hdr_status_impl` as it is: the window's monitor matched to its DisplayConfig path by GDI
-/// device name, then the 24H2 colour mode, or before 24H2 the advanced colour state (which *is* HDR there).
+/// device name, then the 24H2 color mode, or before 24H2 the advanced color state (which *is* HDR there).
 pub fn hdr_status(hwnd: isize) -> Option<(bool, bool)> {
     use windows_sys::Win32::Devices::Display::{
         DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
@@ -165,7 +165,7 @@ pub fn hdr_status(hwnd: isize) -> Option<(bool, bool)> {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
 
     // Win11 24H2+: the exact display mode (SDR/WCG/HDR). On 24H2 the older GET_ADVANCED_COLOR_INFO also
-    // reports auto colour management (ACM) on SDR panels, which is not HDR. windows-sys 0.61 has no struct for
+    // reports auto color management (ACM) on SDR panels, which is not HDR. windows-sys 0.61 has no struct for
     // it yet, so it is declared here after SDK 10.0.26100 (wingdi.h).
     const GET_ADVANCED_COLOR_INFO_2: i32 = 15;
     const COLOR_MODE_HDR: i32 = 2;

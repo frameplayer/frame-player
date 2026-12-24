@@ -30,7 +30,7 @@ pub struct NetIface {
     /// What a person calls it: "Wi-Fi", "USB 10/100/1000 LAN". Equal to `name`
     /// when the system has nothing better (a VPN's `utun4`).
     pub label: String,
-    /// The first usable address, for recognising which one is which.
+    /// The first usable address, for recognizing which one is which.
     pub addr: Option<String>,
     /// A tunnel rather than a way out of the machine.
     pub vpn: bool,

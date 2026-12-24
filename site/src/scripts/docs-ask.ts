@@ -47,7 +47,7 @@ async function load(): Promise<Box> {
   const sheet = new CSSStyleSheet()
   sheet.replaceSync('.trigger { display: none !important }')
   box.shadowRoot?.adoptedStyleSheets.push(sheet)
-  // Inside the page's frame, whose tokens its colours are made of (docs.css).
+  // Inside the page's frame, whose tokens its colors are made of (docs.css).
   document.querySelector('.docs-page')!.append(box)
   return box
 }

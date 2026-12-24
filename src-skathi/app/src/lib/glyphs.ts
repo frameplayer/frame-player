@@ -50,7 +50,7 @@ const DRAWINGS = {
     line: bar.fullscreen.line,
   },
   shape: { line: 'M7 2.8v11.4a2.8 2.8 0 0 0 2.8 2.8h11.4M2.8 7h11.4a2.8 2.8 0 0 1 2.8 2.8v11.4' },
-  colour: {
+  color: {
     fill: 'M12 3.4a8.6 8.6 0 0 0 0 17.2z',
     line: 'M3.4 12a8.6 8.6 0 1 0 17.2 0a8.6 8.6 0 1 0-17.2 0z',
   },

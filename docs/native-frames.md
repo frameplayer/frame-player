@@ -13,7 +13,7 @@ Every number below comes from a probe that was run, unless it is marked as
 something else: a re-read of an earlier run's logs, a figure from source, a
 diff count, a simulation, or a measurement by Skathi's maintainer. The prototypes' sections
 give the conditions per stage or batch; where a summary pools runs, the
-section it summarises has the per-run values. The probes themselves were
+section it summarizes has the per-run values. The probes themselves were
 throwaway programs and are not in the repository; "Reproducing the probes" at
 the end says enough to rebuild the earlier probes and the Vulkan offscreen
 proof. The prototypes are described by their sections, not step by step.
@@ -55,7 +55,7 @@ to disagree are marked superseded.
   renders through MoltenVK, i.e. Metal underneath. The backend is our patch
   on a PR #18845 checkout (`aade20e8c`), now 9 files, +1014 −29. It passes
   an offscreen regression harness and runs in the Skathi prototype at the
-  GL path's cadence and colour, without a CPU wait per frame, and under the
+  GL path's cadence and color, without a CPU wait per frame, and under the
   ported interface (below).
   Route A, the OpenGL render API, works with today's 0.41 libmpv, which renders
   it with the old `gpu` renderer (0.41 ignores the renderer parameter);
@@ -130,7 +130,7 @@ to disagree are marked superseded.
   `dscale`, or set one explicitly, instead of taking bilinear from the
   profile; a P1 with hermite `dscale` is **not measured**, and whether the
   rings show on real content is not checked. The
-  real-content crops from macOS still wait for the owner's judgement. See
+  real-content crops from macOS still wait for the owner's judgment. See
   "A lighter render set in the port".
 
 The priority now is to ship version 2 as a beta beside version 1; the
@@ -182,7 +182,7 @@ cadence differently (see its section).
 | Memory | private bytes against the shipping player, sizes unmatched: in a window 76–182 MB lower at 1080p, −230…+45 MB at 2160p; screen-sized +164…+213 MB at 1080p, −54…+225 MB at 2160p | `phys_footprint`: 221–225 MB above the bare video path at 1080p, same session; against an unmatched earlier whole-player observation (~845 MB), about 90–140 MB lower |
 | GPU memory against the shipping player | +81…+172 MB in a window, about +500 MB screen-sized | not separated |
 | Audio | no drift over 60 s by mpv's counters; about +6 ms `audio-delay` inferred, not tested | audio clock minus captured picture +51.8…+53.0 ms (old path +9.1…+11.1); `audio-delay=+0.050` tested in this setup (+4.9…+5.8 ms left); at 24 fps audio held at mpv's −0.125 % correction clamp while the picture ran at 0.9983–0.9989× |
-| gpu-next through PR #18845 | works on D3D11 (CI build); colour differs from `gpu` with the same options | initialises, decodes and renders on GL 4.1; a scaler shader error once per file |
+| gpu-next through PR #18845 | works on D3D11 (CI build); color differs from `gpu` with the same options | initializes, decodes and renders on GL 4.1; a scaler shader error once per file |
 
 On Windows the new path put more frames on their intended refresh in every
 cell. On macOS the clear difference is 23.976 fps, and the old path's
@@ -309,11 +309,11 @@ were handled is not recorded in this document; treat that part as unverified.
 - **No extra thread waiting on the vblank is needed from `74e63fad`.** mpv's
   `estimated-display-fps` was 239.99 to 240.01, with 0 delayed frames in 53 of
   53 runs. Before that commit, 24 fps material needed such a thread.
-- **Colour recipe.** `target-trc=linear target-prim=bt.709 hdr-compute-peak=no`,
+- **Color recipe.** `target-trc=linear target-prim=bt.709 hdr-compute-peak=no`,
   `target-peak = 203 × content_headroom` (846 here, 203 when the element is
   limited to SDR), set again on every surface or display change. Also
   `blend-subtitles=no`.
-- **Colour result.**
+- **Color result.**
   - SDR white reads 1.0000 and the SDR 50 % signal 0.1912. BT.1886 with a
     zero black is a 2.4 power: 0.5^2.4 is 0.1895, and the 8-bit code
     128/255 gives 0.1912; the clip's exact code value is not recorded here.
@@ -452,7 +452,7 @@ dedicated GPU memory.
   ranges (not paired runs) are 359–366, 357–368 and 321–330 MB of private
   bytes and 612, 612 and 581 MB of GPU memory for the three clips. An earlier
   summary gave 330–360 MB private; the table's bounds are kept, since that
-  figure is narrower than the table it summarises.
+  figure is narrower than the table it summarizes.
   - A test pattern with no mpv decoding shows a similar, smaller step:
     324–326 → 583–584 MB private (+257–260), 229 → 746 MB GPU (+517) (n = 3).
   - The old path changes by −50 to +100 MB private and +20 to +170 MB GPU;
@@ -556,7 +556,7 @@ above, not repeated.
   `image-rendering: auto` upscales with Catmull–Rom (below).
   - **Fine detail at 2×:** PSNR 27.8 dB and SSIM 0.972 against the
     output-sized render. mpv itself forced to bilinear gives 29.5 dB.
-  - **Subtitles drawn by mpv:** rasterised at the video size and stretched,
+  - **Subtitles drawn by mpv:** rasterized at the video size and stretched,
     so they are visibly blurred (17.0 dB, SSIM 0.850 over the text). mpv's
     OSD is affected the same way.
   - **Upscaler shaders:** an optional upscaler shader would never engage
@@ -572,19 +572,19 @@ above, not repeated.
     - render at the element size while subtitles or the OSD show;
     - draw the subtitles outside the frame;
     - a better scaler in Skathi, which helps detail but cannot restore
-      subtitles already rasterised at the video's size.
+      subtitles already rasterized at the video's size.
 
     Skathi answered the last one in #34 (`684e7036`, master, for 0.6):
-    `<sk-surface>` now honours `image-rendering`. With `auto` it uses
+    `<sk-surface>` now honors `image-rendering`. With `auto` it uses
     Catmull–Rom on enlarged axes and clamps overshoot at edges, HDR
     highlights included; shrinking stays bilinear. Re-measured on
     `8c912edc`, same method and reference pictures, one run a variant:
     fine detail 31.4 dB / SSIM 0.991 with `auto` (27.8 / 0.972 bilinear,
     and 29.5 for mpv's own bilinear), the subtitle box 18.4 dB / 0.890
-    (17.0 / 0.850): text rasterised at the video's size stays soft.
+    (17.0 / 0.850): text rasterized at the video's size stays soft.
     `pixelated` gives 2×2 blocks; 1:1 stays bit-exact. In three HDR10
     frames up to 12.48 scRGB, no `auto` sample fell outside the range of
-    its source neighbours, so no halo.
+    its source neighbors, so no halo.
 
 #### Audio through WASAPI
 
@@ -635,7 +635,7 @@ no longer drew by then:
   by 0.89 of a refresh (3.7 ms at 240 Hz), and the reported `shown_at` by
   1.00 refresh. These are shifts of the run offsets, not a per-frame
   guarantee, and hold for this single-display setup: Skathi's maintainers saw
-  no gain with two unsynchronised 165 Hz displays (Skathi #15). The option is
+  no gain with two unsynchronized 165 Hz displays (Skathi #15). The option is
   process-wide. Its CPU, GPU and power cost is not measured.
 - On a quiet desktop, with the option off, 0.31 to 1.05 % of frames were late
   in the small window. With it on, 2 frames of 15 533 were late, both reported
@@ -649,7 +649,7 @@ no longer drew by then:
 The PR's CI build (mpv `v0.42.0-dev-gb635e5f89`, libplacebo v7.387.0) was
 loaded into the prototype on `c7a524d5`, n = 3 per cell.
 
-- **It initialises, decodes and renders in the prototype.** The render
+- **It initializes, decodes and renders in the prototype.** The render
   context is created in 63 to 65 ms (the `gpu` renderer: 62 to 67 ms),
   decoding stays `d3d11va`, and eight 8 s runs (a separate check from the
   n = 3 cells below) had 189 to 191 accepted presents, 0 `Busy` and 0 render
@@ -665,7 +665,7 @@ loaded into the prototype on `c7a524d5`, n = 3 per cell.
   - Private bytes: 533 to 536 MB against 553 to 555 MB (1080p24 SDR), and 891
     to 901 MB against 943 to 945 MB (2160p HDR10).
   - Dedicated GPU memory: 375 against 396 MB, and 1165 against 1224 MB.
-- **Colour differs.** With the prototype's options, `gpu-next` does not give
+- **Color differs.** With the prototype's options, `gpu-next` does not give
   the `gpu` renderer's values. The table has linear values read back from the
   texture, 1.0 = SDR white, three readbacks per cell, identical within a
   variant:
@@ -685,15 +685,15 @@ loaded into the prototype on `c7a524d5`, n = 3 per cell.
 - **Matching `gpu`** (later, on our own build and the CI artifact):
   `target-contrast=inf` and `tone-mapping=clip`, with
   `hdr-reference-white=203`, bring `gpu-next` within 0.001 of `gpu` on the
-  nine grey patches. **But `gpu` is the wrong target**: the shipping player
+  nine gray patches. **But `gpu` is the wrong target**: the shipping player
   already draws with `vo=gpu-next` in its own window.
-- **Matching the shipping player's window** (Stage 24, 33 patches: grey,
-  BT.709 and BT.2020 colours at 75 and 100 %, SDR and HDR10; Desktop
+- **Matching the shipping player's window** (Stage 24, 33 patches: gray,
+  BT.709 and BT.2020 colors at 75 and 100 %, SDR and HDR10; Desktop
   Duplication in half float; the shipping DLL, the CI artifact and ours
   agree within 0.012):
   - **What that window does:** SDR and HDR alike go into an HDR10 swap
     chain; SDR white sits at the desktop's SDR white (240 nits here),
-    SDR grey is a pure 2.4 power with no black lift, HDR is absolute with
+    SDR gray is a pure 2.4 power with no black lift, HDR is absolute with
     peak detection on.
   - Patches matching it: default options 6 of 33; the `gpu`-matching set
     above 11 (HDR 18 % too bright, because it puts 203 nits on the
@@ -736,7 +736,7 @@ loaded into the prototype on `c7a524d5`, n = 3 per cell.
   or WSL), and MSYS2's FFmpeg is a GPL build. mpv's native `win32` CI recipe
   (clang and meson, dependencies as static subprojects) with
   `-Dgpl=false -Dffmpeg:gpl=disabled` built `libmpv-2.dll` from the PR head
-  `a98335f5`. In the prototype it initialises gpu-next in 68–78 ms, decodes
+  `a98335f5`. In the prototype it initializes gpu-next in 68–78 ms, decodes
   with `d3d11va` and presented 188–191 frames in 8 s with 0 errors (4 runs).
   It lacks Vulkan, subrandr, libarchive, JPEG XL and AV1 (aom) against the
   CI artifact and links the Visual C++ runtime dynamically.
@@ -854,7 +854,7 @@ All 36 measured runs exited clean with 0 `Busy`; one of them still logged an
 (the report writes it "MB").
 
 - **Broken once, not isolated**: fullscreen → mini player → back left the
-  window screen-sized, neither fullscreen nor maximised, and its close
+  window screen-sized, neither fullscreen nor maximized, and its close
   button did nothing (two `RefCell already borrowed` errors in the log), in
   one pass; not repeated.
 - **Two traps.** In the first runs the display had had no input for 23
@@ -941,7 +941,7 @@ All 36 measured runs exited clean with 0 `Busy`; one of them still logged an
 - Other hardware and settings: AMD and Intel GPUs, Windows 10, HDR off, an SDR
   display.
 - A switch between SDR and HDR output while playing (its trigger, latency and
-  glitches); the colour values above hold for the mode described.
+  glitches); the color values above hold for the mode described.
 - A real driver reset. Device loss was provoked only with `RemoveDevice` on a
   healthy adapter.
 - `gpu-next`: its cost at 60 fps, tone-mapping options matched to `gpu`, a
@@ -982,7 +982,7 @@ mpv's GL render API (`4.1 Metal`) → `CGLTexImageIOSurface2D` → IOSurface `'R
 
 - `MPV_RENDER_PARAM_FLIP_Y` = **0** (1 is upside down). `target-peak` is an
   **integer** (`"203.0"` → −9), set from a control thread. `videotoolbox` direct.
-- Colour: `target-trc=linear target-prim=bt.709 hdr-compute-peak=no
+- Color: `target-trc=linear target-prim=bt.709 hdr-compute-peak=no
   target-peak=round(203 × headroom)`. IOSurface R / G / B (M2, one run): PQ 1000
   nits → 4.82 / 4.97 / 4.85 (expected 4.926), PQ 203 → 0.98 / 1.01 / 0.98.
 - Red and blue below green: 0.4–3 % across the M2 IOSurface patches, and on
@@ -1002,7 +1002,7 @@ mpv's GL render API (`4.1 Metal`) → `CGLTexImageIOSurface2D` → IOSurface `'R
   refresh near the switch captured, the other 11 with 16 refreshes uncaptured
   near them. macOS ramps 1.0 → 6.11 in 1.31 s (3 of 3), 2.0 → 6.11 in
   1.07–1.08 s, holds 15.0 s after the last EDR layer, falls in 2.0 s (3 of 3).
-- MM, from the page's acknowledgement of the command: `standard` clamps on
+- MM, from the page's acknowledgment of the command: `standard` clamps on
   screen after 29.5–45.3 ms (n = 12); `no-limit` with headroom left shows HDR
   after 40.3–49.8 ms (n = 5).
 - MX (`c602b5a4`): the element's clamp now trails the system's headroom by
@@ -1099,7 +1099,7 @@ difference.
   - **playback cadence breaks with the option on**: frames held exactly the
     intended refreshes 57–59 % at 24 fps and 57–63 % at 60 fps, against
     86–97 % and 99 % off (the 86–87 % off runs most likely a capture
-    artefact). The misses are symmetric (4 and 6 refreshes at 24 fps), and
+    artifact). The misses are symmetric (4 and 6 refreshes at 24 fps), and
     Skathi's own `shown_at` shows them, so its feedback is right. Inferred
     from source: the window timer counts each interval from its last fire,
     not from vblank, and drifts across the refresh;
@@ -1131,7 +1131,7 @@ difference.
 #### CPU and GPU
 
 Stage MB, the runs above: ~31 s, 3 runs, with the capture running. CPU is % of
-one core, not normalised for core type (one setup read 15 % and 29 %); GPU time
+one core, not normalized for core type (one setup read 15 % and 29 %); GPU time
 is the process's own. Neither has a web view or WindowServer's share, and
 neither is split between mpv, Skathi and the harness. The machine was not idle
 (load average 4.7–5.6 from other applications). GPU percentages are not
@@ -1317,7 +1317,7 @@ mpv presents twice per paused step (the frame, then a redraw), so take the first
 Stage MB, prototype on `c602b5a4`, capture running unless said otherwise. The
 public PR has moved on since and reports problems in other configurations.
 
-- PR head `aade20e8c`, libplacebo 7.398.0: initialises, decodes and renders on
+- PR head `aade20e8c`, libplacebo 7.398.0: initializes, decodes and renders on
   our GL context in the prototype, `videotoolbox` direct; 0.41 ignores the new
   parameter (it then renders with `gpu`), so it can always be passed.
 - **A libplacebo shader error once per affected file, in 27 of 28 gpu-next
@@ -1331,7 +1331,7 @@ public PR has moved on since and reports problems in other configurations.
 - Render CPU per drawn frame about 20–25 % lower: against 0.41 `gpu` in the
   interleaved control, and against the PR's own `gpu` in that busy batch.
   GPU time 8.3–8.4 % / 10.6–10.7 %.
-- Colour, IOSurface values (the screen agrees to 0.3 %), EDR, peak 1240, 3 runs:
+- Color, IOSurface values (the screen agrees to 0.3 %), EDR, peak 1240, 3 runs:
   **neutral** to 0.05 %. With `target-trc=linear hdr-reference-white=203` the
   output is off the nominal 203-nit scale, and not by a constant factor:
   PQ 1000 → 5.0664 (nominal 4.926, +3 %), PQ 203 → 1.2109 (+21 %), PQ 10 →
@@ -1370,7 +1370,7 @@ existing `ra_pl` path already turns a `pl_tex` into a target.
   - a PQ clip's 10 000-nit box reads 6.1055 with `target-trc=linear
     target-peak=1240` (1240/203 = 6.108), so values above 1.0 reach the
     IOSurface;
-  - an ASS subtitle box reads (1, 1, 1) at the centre; mpv's OSD uses the
+  - an ASS subtitle box reads (1, 1, 1) at the center; mpv's OSD uses the
     same overlay path but was not drawn;
   - mean CPU time in the render call 1.12 and 1.53 ms in the two 240-frame
     runs; pipeline creation on first use 47–116 ms each in the logs; GPU
@@ -1431,7 +1431,7 @@ existing `ra_pl` path already turns a `pl_tex` into a target.
   render stretched; zoom, pan, crop and rotation agree across both passes
   at 62–92 dB in 7 configurations; both passes take 0.51 ms of CPU against
   1.61 ms for one element-sized pass, and 0.06 ms with nothing to draw.
-  Not checked: EDR overlay colour, OSD messages, PGS, an RGBA8 target,
+  Not checked: EDR overlay color, OSD messages, PGS, an RGBA8 target,
   playback.
 - **In the Skathi prototype, on screen** (the GL producer replaced by the
   Vulkan ring and `present_shared_fenced(ready, ready + 1)`, no CPU wait;
@@ -1445,7 +1445,7 @@ existing `ra_pl` path already turns a `pl_tex` into a target.
     in every row;
   - the CPU fence wait per frame is gone (0 against 0.7–2.4 ms); the
     render call takes about what GL's call and wait took together;
-  - colour identical to GL in the IOSurface and on screen, SDR and EDR
+  - color identical to GL in the IOSurface and on screen, SDR and EDR
     (PQ patches 4.95 / 2.67 / 1.18; captured maximum 5.12);
   - all frame events `Presented Exact`, no `Busy`, no errors.
   - **It costs more than GL**: about 1.4–1.6× the process's GPU time
@@ -1469,7 +1469,7 @@ The research before it:
   timeline-event interop passed. 8 combinations passed once each (Vulkan clear
   or libplacebo draw × event made on either side × explicit bind or not); 64×32
   pixels of (2.0, 0.5, −0.25, 1.0) matched bit for bit through Metal. The final
-  Vulkan wait on the release value was a synchronisation check with no second
+  Vulkan wait on the release value was a synchronization check with no second
   write. **Not shown**: validation layers, slot reuse, a write after the Metal
   release, libmpv video, VideoToolbox, a display. The `VK_EXT_external_memory_metal`
   image path was read in source and not run in this proof.
@@ -1478,7 +1478,7 @@ The research before it:
 - **Size, inferred** (historical; the built patch is +578 −1 in 7 files):
   350–600 lines in 6–9 mpv files, 250–450 app-side (still unverified), on top
   of PR #18845. **Risks**: cross-queue teardown (MoltenVK #2697 and #2859 are
-  open reports of related risks, not diagnoses of this prototype), colour at
+  open reports of related risks, not diagnoses of this prototype), color at
   the compositor, footprint (a 2160p slot is ~63 MiB). VideoToolbox
   NV12/P010 into the IOSurface has since been checked offscreen (above).
 - Queue-family ownership stays provisional: the offscreen ring ran under
@@ -1624,7 +1624,7 @@ fallback).
 - **Caveats**: the libmpv builds differ (Vulkan: 0.42-dev with Homebrew's
   FFmpeg 8; route A: the player's 0.41), so the Vulkan/route-A difference is
   the path and the build; a Vulkan process holds two FFmpeg copies
-  (inferred); the colours were not compared with Frame Player here, and they
+  (inferred); the colors were not compared with Frame Player here, and they
   turned out wrong (next subsection).
 
 #### Where the port's memory goes
@@ -1665,10 +1665,10 @@ the per-allocation split the Windows section could only infer.
   HDR output while any visible `Rgba16Float` surface may exceed SDR white,
   which the default `dynamic-range-limit` allows. The port made both
   surfaces half-float for every file, and an empty overlay surface counts.
-- **The SDR picture in that window was wrong.** On a grey clip whose
+- **The SDR picture in that window was wrong.** On a gray clip whose
   pass-through value is 64.0 (window captures, 8-bit): Frame Player 63.8
   with a letterbox of 0.2; the port on the path above 77.4 with a letterbox
-  of 18.1, so black and the greys are lifted; the port with an 8-bit picture
+  of 18.1, so black and the grays are lifted; the port with an 8-bit picture
   and overlay 66.0 and 0.0. The cause, mpv's linear target with a 1249-nit
   peak or Skathi's EDR composition, was not isolated.
 - **The overlay blends as the shipping player does.** The 50 % box reads
@@ -1696,7 +1696,7 @@ mode's run without):
 
 - The text line of the 8-bit variants is measured against an element-sized
   pass in the same 8-bit mode. mpv writing an 8-bit linear overlay gave
-  41.0 dB: dark edges are quantised before sRGB encoding.
+  41.0 dB: dark edges are quantized before sRGB encoding.
 - **After the subtitles end**, our overlay ring can be released, but Skathi
   kept the cleared surface's slots on `b4d4e190`: 2 × 53.2 MiB in EDR,
   2 × 27.0 in 8 bit; `clear()` withdrew the frame only (from source).
@@ -1812,10 +1812,10 @@ top right; the memory runs in a window of the screen's size, as before.
   button and a seekbar click work (45.9 s for an expected 45.0), and
   subtitles are drawn.
 - **The traffic lights' fades (#35): no button moved** in any sample of 3
-  launches, centred at (12, 17) and at an explicit (20, 11), through
+  launches, centered at (12, 17) and at an explicit (20, 11), through
   150 ms fades and instant hides, read at +0, +60 and +300 ms; two launches
   of the player's own idle fade kept them at (12, 17). The hit test, the
-  buttons' rectangle and the re-centring are right; `getWindowButtonsRect()`
+  buttons' rectangle and the re-centering are right; `getWindowButtonsRect()`
   follows the buttons one frame late (by design: it reads a per-frame
   snapshot).
 - **The start-up peak (#37) is the system's.** Idle, 3 launches a cell:
@@ -1901,8 +1901,8 @@ window, cold storyboard, medians of 3, MiB:
   subtitle band that follows the drawn rows saved 50–101 on bottom-only
   subtitles but dropped a line that appears at the top for about 80 ms, so
   it is not in the final set.
-- **Correctness**, on the test clips only: on the grey test clip, paused
-  in the small window, black 0.0 instead of 18.1 and the grey 66.0 against
+- **Correctness**, on the test clips only: on the gray test clip, paused
+  in the small window, black 0.0 instead of 18.1 and the gray 66.0 against
   Frame Player's 63.8 (the 8-bit path); on one paused subtitle frame the
   text 54.5 dB against an element-sized pass; over a 5 s sample of 24 fps
   playback on 120 Hz (2–5 launches) every frame shown and 0 drops by mpv's
@@ -1953,7 +1953,7 @@ page's own DOM change, on a paused 1080p clip in the small window:
 #### The traffic lights of an inactive window (`a0a25228`, then `ce6aaca2`)
 
 Reported from use: the traffic lights blinked as the idle chrome showed or
-hid them and turned white-grey instead of red, yellow and green. Run on the
+hid them and turned white-gray instead of red, yellow and green. Run on the
 port's `<sk-surface>` route, 520×320 pt window, the chrome woken through
 gpui's in-process pointer and hidden by the port's own idle path
 (`setWindowButtonsVisible(v, { fade: 150 })`), captured by a
@@ -1965,21 +1965,21 @@ gpui's in-process pointer and hidden by the port's own idle path
   `allowsGroupOpacity = YES`. The fade sets the button's `alphaValue` each
   frame; below 1 Core Animation flattens the subtree into an offscreen
   group where `plusD` blends against transparency, so the disc's raw
-  light-grey fill shows for the whole fade, and the normal inactive look
+  light-gray fill shows for the whole fade, and the normal inactive look
   snaps back at 1 or 0: the blink. A key window is not affected. 28 frames
-  with grey discs in two fade cycles, none in the key window.
+  with gray discs in two fade cycles, none in the key window.
 - **Not the cause (measured).** The title bar's per-frame layout: in every
   committed visible state the close button stood at the requested
   (12, 17).
 - **Fix.** `allowsGroupOpacity = NO` on each button's layer, set in
-  `show_buttons`: 0 grey frames. Sent upstream as our pull request
+  `show_buttons`: 0 gray frames. Sent upstream as our pull request
   argon-chat/skathi-gpui#1, merged as `fccd451b` on 2026-11-23; Skathi
   master pins it from `75e7f11b`. Re-measured on master `ce6aaca2`, which
-  carries it: **0 grey-disc frames** in 500
+  carries it: **0 gray-disc frames** in 500
   changed frames over 3 fade cycles not key and 82 frames over 2 cycles
   key, against 28 before.
 - **A capture trap (measured).** A ScreenCaptureKit stream that includes
-  the window makes AppKit draw an opaque light-grey "window is shared" pill
+  the window makes AppKit draw an opaque light-gray "window is shared" pill
   over the traffic lights, which slides in when they show and vanishes in
   one step when they hide: the same symptoms by another route. A
   `CGWindowListCreateImage` loop and `screencapture -l` do not trigger it.
@@ -2395,7 +2395,7 @@ section. What follows first is the prototype on raw handles.
   never activated. Skathi's own underlay also works, through a 22-line
   local patch that hands it to the embedder, and costs the same to the
   megabyte. The panel blends within 3 of 255 of the expected mix; the layer
-  follows resize, maximise and real fullscreen.
+  follows resize, maximize and real fullscreen.
 - **HDR lives in the layer alone.** Skathi's window stayed 8-bit SDR in
   every launch on both systems while the layer showed EDR (macOS: 2, 4 and
   8× SDR white read back exactly) or HDR10/scRGB (Windows: 4.09 and 4.00×),
@@ -2503,19 +2503,19 @@ matrix, not measured).
   options are re-set when the mode, the white level or the peak changes,
   and swap chains are remade when the display's mode changes; no live
   transition was tested, and the 8-bit path was measured only forced on
-  this HDR desktop, not on a real SDR desktop. Mid-greys still differ by
+  this HDR desktop, not on a real SDR desktop. Mid-grays still differ by
   path (120 here, Frame Player 121, the 8-bit layer 127, `<sk-surface>`
-  134), which is the rest of the colour option set, not applied here.
-- **Open**: resize synchronisation (macOS: the layer follows AppKit's own
+  134), which is the rest of the color option set, not applied here.
+- **Open**: resize synchronization (macOS: the layer follows AppKit's own
   layout and mpv renders the new size on its next frame, so the picture can
   be one frame behind the interface, inferred and not checked; Windows: the
   layer window moves on the render thread's next turn, up to 50 ms while
   paused, not measured); the mini player's always-on-top panel; another
-  window getting between the two on Windows, and minimise and restore,
+  window getting between the two on Windows, and minimize and restore,
   virtual desktops, Alt+Tab and the taskbar thumbnail there; the context
   menu over the picture; WindowServer's and DWM's share of the work; the
   AOT build; Skathi's own screenshots, which do not contain the picture (by
-  design, as with a web view). Resize synchronisation and the mini player
+  design, as with a web view). Resize synchronization and the mini player
   have since been measured on `<sk-layer>` (below); the owner window on
   Windows is no longer needed there.
 
@@ -2544,7 +2544,7 @@ controls hidden):
 | ASS on screen | 885 (881) | 489 / 686 (489 / 719) |
 | 2160p PQ / HDR10 | 1718 and 1763, two launches (1719) | 1228 / 1126 (1228 / 1107) |
 
-One launch a cell (macOS PQ two), so a few per cent is within what one
+One launch a cell (macOS PQ two), so a few percent is within what one
 launch tells. App GPU time on macOS 8.5 / 9.3 / 12.4–13.3 % (prototype 9.3 /
 8.8 / 12.1), on Windows 2.55 / 2.55 / 6.22 % (owner window 2.54 / 2.55 /
 6.23); 24 distinct frames a second, no frame dropped. The HDR window
@@ -2576,7 +2576,7 @@ where Skathi's window stays 8-bit under the HDR10 layer.
   `Commit` itself. **Not re-measured by us.**
 - `display: none` gives `place(None)` (within 10 ms on macOS) and the area
   is empty; showing the element brings the layer back on the next frame.
-  Native and real fullscreen, maximise and restore: one `place` each way,
+  Native and real fullscreen, maximize and restore: one `place` each way,
   no second `attach`.
 
 **The mini player (macOS).** Skathi moves the content into a level-3
@@ -2649,7 +2649,7 @@ appear in the first frames after the SDR → half-float switch, then
 playback is normal (ours, not Skathi's).
 
 Not checked: AOT; the context menu over the layer; clip and corner radii
-other than a full-window box; on Windows a real SDR desktop, minimise and
+other than a full-window box; on Windows a real SDR desktop, minimize and
 restore, virtual desktops and the taskbar thumbnail with the layer.
 
 ### A lighter render set in the port
@@ -2789,10 +2789,10 @@ frame; SSIM on Y):**
   P0 against P1 is 40–62 dB PSNR, the largest differences in the mini
   player at a low-light crowd and in 1080p foliage upscaled. Side by side
   at 1:1 no difference could be pointed to (looked at, not the owner's
-  verdict). **The owner's judgement is pending.** Windows: not run (the
+  verdict). **The owner's judgment is pending.** Windows: not run (the
   clips are not on that machine).
 
-**Behaviour under P1** (measured, both systems, both routes): exact seeks,
+**Behavior under P1** (measured, both systems, both routes): exact seeks,
 frame steps forward and back (the software hand-over on a step back
 included), screenshots with and without subtitles, ASS on screen, the
 upscaler turned on and off live, pause: as under P0, no drop. A
@@ -2819,7 +2819,7 @@ entering or leaving fullscreen or the mini player), never mid-playback.
   macOS and 20 on Windows: nothing worth tuning.
 - **Removing it does not give the memory back.** Windows: cleared at
   14 s, GPU memory went 906 → 870 and stayed there to the end, **36 MiB
-  back and 383 kept**, in both runs; the same in the behaviour launch
+  back and 383 kept**, in both runs; the same in the behavior launch
   (424 before, 814 after clearing). macOS: a first attempt that set the
   shader at start-up, which the frontend clears on file load, still held
   +500 to +630 MiB at 12 s on both routes after it had drawn only the
@@ -2909,26 +2909,26 @@ issue (the last item below).
 upstream commit, which is not always the build we tested.
 
 - **#1** `<sk-surface>` was inert without the cargo feature `video`. Fixed (`ae8dca2c`), re-measured on `1eacd896`.
-- **#2** `sk types --exe` refused an optimised executable. Fixed (`d9f84387`).
+- **#2** `sk types --exe` refused an optimized executable. Fixed (`d9f84387`).
 - **#3** All surfaces shared one process-wide copy queue, so a fence that never arrived froze every surface. Fixed by the maintainer (`43da7b21`, per-surface queue and release fence, with their own regression test); not re-measured by us (the prototypes have one surface).
 - **#4** The documentation said half-float frames were clipped to 8 bits. The documentation was fixed (`711649e2`). A separate follow-up (`aad939ae`) sets `preferredDynamicRange`/`contentsHeadroom` and decides the HDR switch by the screen's potential headroom, so EDR can start on macOS without a primer; re-measured on `1eacd896`, macOS 26.5.2.
 - **#5** Svelte threw `customElements is not defined` on `<sk-surface>`. Fixed; the shim is gone from `1eacd896`.
-- **#6** Nothing said whether a window draws HDR. `output_hdr` was added; on macOS it equalled "the layer is `RGBA16Float`" in 102 063 of 102 063 probes over 48 runs (MM).
+- **#6** Nothing said whether a window draws HDR. `output_hdr` was added; on macOS it equaled "the layer is `RGBA16Float`" in 102 063 of 102 063 probes over 48 runs (MM).
 - **#7** A host built with devtools opened the devtools port although the payload was published with `publishDevtools: false`. Fixed (`bc43e91e`): such a host now starts with devtools off; a build with the `no-devtools` feature contains none. Re-measured on macOS (MM).
-- **#8** The macOS EDR layer was tagged with the display's colour space. Fixed (`8a1f1728`), re-measured 3 of 3 (MM): the layer is now tagged extended sRGB.
+- **#8** The macOS EDR layer was tagged with the display's color space. Fixed (`8a1f1728`), re-measured 3 of 3 (MM): the layer is now tagged extended sRGB.
 - **#9** A surface showed nothing while the newest frame was in flight. Fixed (`c68618ad`). Before the fix, at exactly one present per refresh, the loss on Windows depended on the phase (61 % of frames just after the vblank, 8 % at 0.3–0.9 of the refresh). The later "one frame in fifteen" at one present per refresh on Windows is the driver's 224 cap (#26), not Skathi. The recipe's at most one present per refresh, started by the formula above, comes from the pacing work of #15.
 - **#10** The documented mpv recipe (`report_swap` from `on_frame`) could not work. The page was rewritten along the recipe above.
 - **#11** The macOS EDR switch produced a glitch frame and a flood of `DisplayChanged`. Fixed, re-measured (MM): no glitch frame captured in 21 switches, 10 of them with full capture coverage near the switch.
 - **#12** A ring of 4 or more gave permanent `Busy` in an HDR window on D3D12. Fixed, re-measured on `1eacd896`.
 - **#13** `last_vblank` was the coming vblank and went stale. Fixed (`0a158b12`, then `9f24eb0c`), re-measured on `74e63fad`: p95 14.5–19.0 µs off the grid over 5 runs. `9f24eb0c` also carries the last known vblank forward after a refresh-rate change; we did not re-test a rate change on the current build. Before any vblank is known the value can be `None`; the producer then waits one `refresh_period`.
-- **#14** Covered, minimised or display-off windows reported frames as shown. Fixed (`2706f963`, `e373486f`). `Hidden` starting 30–169 ms late under a cover that does not take the foreground is #25.
-- **#15** At 24 fps frames came a refresh late and were labelled `Estimated`. The vblank clock (`9f24eb0c`) and the recipe changes (docs `74e63fad`) fixed the drift. Our patch landed upstream as the opt-in `exact_frame_feedback(true)` (`810843bd`, documented in `02dfa33d`) and was re-measured on `c7a524d5` above, on one display. It is off by default because it costs about one refresh of latency.
+- **#14** Covered, minimized or display-off windows reported frames as shown. Fixed (`2706f963`, `e373486f`). `Hidden` starting 30–169 ms late under a cover that does not take the foreground is #25.
+- **#15** At 24 fps frames came a refresh late and were labeled `Estimated`. The vblank clock (`9f24eb0c`) and the recipe changes (docs `74e63fad`) fixed the drift. Our patch landed upstream as the opt-in `exact_frame_feedback(true)` (`810843bd`, documented in `02dfa33d`) and was re-measured on `c7a524d5` above, on one display. It is off by default because it costs about one refresh of latency.
 - **#16** A removed D3D12 device was never replaced or reported. Fixed (`3f948c3e`), re-measured on `6cd67304` with 24 injected `RemoveDevice` removals and the producer's own D3D11 device intact: `SurfaceEvent::DeviceLost` came 16.6–33.6 ms after the removal and again 471–506 ms after it, when the replacement device was ready; video was back 690–708 ms after the removal. On this machine the old shared fences read `UINT64_MAX` for good and gave `Busy` when reused, so the producer makes new fences after a device loss; the maintainer's machine kept the last value, and Skathi's documentation (`02dfa33d`) now says the fence breaks "on some systems". During the ~0.7 s the window shows the desktop behind it. A real driver reset was not tested.
 - **#17** A refused GPU frame's reason was promised in the log but not printed. Fixed (`71f66833`): each surface logs a warning once per reason. Verified in source only: in our device-loss runs presents were refused before paint, so the line never appeared.
 - **#18** On macOS the HDR clamp climbed the EDR ramp in 200 ms steps. Fixed (`12f7f88e`) for the clamp Skathi paints with, re-measured on `c602b5a4`. `content_headroom()` and `DisplayChanged` still move in coalesced steps, so a producer that tone-maps to it still steps. The ~110 ms hold when EDR starts from 1.0 is macOS's: a native app without Skathi shows it too (M53).
 - **#19** On macOS, frames shown at sparse presents or during a resize were reported `Superseded` or late. Fixed through `skathi-gpui` 0.5.2 (`c602b5a4`, `810843bd`, `77030d59`, `f2a79987`), re-measured on each in the scripted cases, with the residues listed above.
 - **#20** Closing a window logged `[ERROR]` lines. Fixed (`skathi-gpui` `186ed842`). Re-measured: no line after `Handle::close()` on 0.5.0. A posted `WM_CLOSE` there still logged one `Invalid window handle` line, down from 5–6. The remaining `WM_CLOSE` line depends on focus: it appears when the window is the foreground window as `WM_CLOSE` arrives (15 of 15) and never otherwise (0 of 43), on `8c912edc` and on `c29ab351` alike; the earlier "0 of 10" runs never had the foreground (inferred from their shutdown times). A real click on the close button closes a foreground window, so expect the line in real use. Reported in #20 with the source reading (a deferred activation task running after the window is destroyed, not traced). Side finding: with `exact_frame_feedback` off, a foreground window's 60 fps frames come back mostly `Estimated` and a background one's all `Exact`, so earlier "option off" numbers, which did not record focus, are incomplete. `Handle::close()` stays clean. A click on the close button was never measured.
-- **#21, #22** `sk check` missed CSS the runtime drops or flags. Fixed for 0.6. In `6db5fc22` the runtime learnt `transition` with `var()`, state-made `::before`/`::after`, `min()`/`max()`/`clamp()` over percentages, stops from CSS, and `position: relative` paint order. In `cdde8ac6` `sk check` began running the host's own CSS code compiled to WebAssembly, so it reports what the runtime reports. What the renderer still lacks is a warning (`SK4006`), and what needs a 0.6 host is marked `SK4007`.
+- **#21, #22** `sk check` missed CSS the runtime drops or flags. Fixed for 0.6. In `6db5fc22` the runtime learned `transition` with `var()`, state-made `::before`/`::after`, `min()`/`max()`/`clamp()` over percentages, stops from CSS, and `position: relative` paint order. In `cdde8ac6` `sk check` began running the host's own CSS code compiled to WebAssembly, so it reports what the runtime reports. What the renderer still lacks is a warning (`SK4006`), and what needs a 0.6 host is marked `SK4007`.
 - **#23** Inline `<svg>` lost CSS shape geometry and `var()` in stops. Fixed (`6db5fc22`), confirmed on macOS: 0 of 23 808 pixels differ from the attribute control.
 - **#24** A present accepted after the app's quit hook got no event and still returned `Ok`. Before the fix: 2 frames in each of 6 closes on macOS, and 1–3 frames in 17 of 20 on Windows. Fixed (`040bfb3c`): a present after quit now returns `SurfaceError::Closed`. Re-measured on master `c29ab351`, Windows: 0 frames without an event in 20 of 20 closes.
 - **#25** (not planned) On Windows, `Hidden` is up to 200 ms late when a window that does not take the foreground covers ours. Occlusion is cached for 200 ms, and closing the gap would need system-wide window hooks; the maintainer keeps the bound by design. Every other way of being covered is detected at once.
@@ -2940,12 +2940,12 @@ upstream commit, which is not always the build we tested.
 - **#31** `KeyboardEvent.code` was always empty and `repeat` always false, so shortcuts on physical keys could not be ported. Fixed (`2081d5c7`, consecutive X11 keyups `feb5b3ad`): `code`, `key`, `location` and `repeat`; `keyCode` and `charCode` stay unavailable. Confirmed on `03fb7ecf` in the ported player (J/K/L, arrows with repeat, `,`/`.`, Shift+L, digits, the keypad, a Russian layout; typing in a field fires no shortcut); closed.
 - **#32** (open) On the tested 120 Hz XDR display, the window's `CAMetalDisplayLink` targets each frame 5 refreshes ahead. Answered with opt-in timer pacing, `lowLatencySurface` (`227dfd1d`); see "Latency" above. The first version (`a4469450`) took present to screen 33.4 → 16.3 ms but broke playback cadence (57–63 %); the hybrid that followed (`f531dd11`, `7a9f653a`) gives 9.3 ms paused with cadence and animation intact (see "Latency"). Confirmed on `b682a9e3`; closed.
 - **#33** Each half-float slot kept an unused 8-bit twin. On D3D12 on master (`886ebf94`) the twin is made on a slot's first SDR read and kept until it retires; the maintainer counted 63.75 MiB for the two 4K twins in an SDR test window on an RTX 5070, and checked HDR separately by readback. The slot-to-atlas copy stays by design. Re-measured on `8c912edc`: 62.0 MiB less in an HDR window with 4K frames, one twin (+32 MiB) left after an SDR → HDR switch. Closed by us.
-- **#34** `<sk-surface>` upscaled with one bilinear tap. On master (`684e7036`) `image-rendering` is honoured, and `auto` uses Catmull–Rom on enlarged axes. Re-measured on `8c912edc` (31.4 dB against 27.8 on fine detail, no HDR halo); closed by us.
-- **#35** (closed, filed for the interface port) The embedder had no handle to the main window and no run-time minimum size. Implemented on master in `6a9338be`, documented for 0.6: `appWindow` run-time min/max size, `setAspectRatio`, `setTrafficLightPosition`, fades on show and hide, an animated `setBounds()` and `visibleOnAllWorkspaces`; `HostContext` and `Handle` expose an unsafe raw handle (main thread only; on macOS the content `NSView`). Checked in the ported player on `03fb7ecf`: min/max size, aspect ratio, traffic-light position, fades and the animated `setBounds()` work, read back from the `NSWindow`; the mini player did not stay above another app's fullscreen Space. The follow-up (`b5fe7552`, `2e88b48b`, `f531dd11`) added `setWindowButtonsVisible`/`getWindowButtonsRect`, `setFullscreen(…, { transition: "fade" })`, pinch as a cancelable `wheel` with `ctrlKey` (Option kept in `altKey`) and a panel swap for the mini player. On `b682a9e3`, with synthetic events (no physical trackpad, no real clicks): the black fullscreen transition works both ways, pinch and Option+pinch split as documented, the button fade and the re-centring after a title-bar height change work. Broken there: `getWindowButtonsRect()` returned the whole content area; showing the buttons after hiding them dropped the centring; the mini player left the screen over a foreign fullscreen Space, because no panel was created (inferred from source: the swap compared the window's class exactly, and AppKit on macOS 26.5.2 turns it into a KVO subclass). Re-measured on v0.6.0 (`ca6e4e08`, which carries the fixes of `b4d4e190` and the KVO fix; 3 runs, unlocked screen): the rectangle is right, `[12, 17, 60, 14]`, the union of AppKit's three button frames, and `null` while hidden; an instant hide and show keeps the centring and an explicit position; **a hide or show with a 150 ms fade still drops either to AppKit's (9, 9)**, which the player hits on its first idle hide; the mini player now becomes a panel that stays on a foreign fullscreen Space and takes an in-process click and key while the other app keeps its menu bar (one run per flag; Cmd+Tab not tried). Reported. The maintainer answered with `a5526ce7` (and a gpui change): the button frames are reapplied after each opacity or visibility change. Re-measured on `64d2e42f` (3 launches, plus 2 of the player's own idle fade): no button moves through either fade, centred or at an explicit position (see "On screen on master `64d2e42f`"). Closed as fixed.
-- **#36** (closed) In a Windows HDR window a half-float `<sk-surface>` was clamped to 0 … headroom, so colours outside BT.709 (negative scRGB components) never reached the screen; found by the 33-patch colour comparison above. Fixed in `9c7f52b6` (with a gpui change): D3D11, D3D12, wgpu and Metal keep the sign of extended-sRGB channels through the HDR path; SDR output still clips negatives. Re-measured on `64d2e42f` on the RTX 5080: the red patch's negative green and blue reach the desktop, the desktop equals our texture on all 33 patches, and 27 of 33 match on screen (was 26); see "gpu-next through mpv PR #18845 on D3D11". Checked through D3D12 in an HDR window only.
+- **#34** `<sk-surface>` upscaled with one bilinear tap. On master (`684e7036`) `image-rendering` is honored, and `auto` uses Catmull–Rom on enlarged axes. Re-measured on `8c912edc` (31.4 dB against 27.8 on fine detail, no HDR halo); closed by us.
+- **#35** (closed, filed for the interface port) The embedder had no handle to the main window and no run-time minimum size. Implemented on master in `6a9338be`, documented for 0.6: `appWindow` run-time min/max size, `setAspectRatio`, `setTrafficLightPosition`, fades on show and hide, an animated `setBounds()` and `visibleOnAllWorkspaces`; `HostContext` and `Handle` expose an unsafe raw handle (main thread only; on macOS the content `NSView`). Checked in the ported player on `03fb7ecf`: min/max size, aspect ratio, traffic-light position, fades and the animated `setBounds()` work, read back from the `NSWindow`; the mini player did not stay above another app's fullscreen Space. The follow-up (`b5fe7552`, `2e88b48b`, `f531dd11`) added `setWindowButtonsVisible`/`getWindowButtonsRect`, `setFullscreen(…, { transition: "fade" })`, pinch as a cancelable `wheel` with `ctrlKey` (Option kept in `altKey`) and a panel swap for the mini player. On `b682a9e3`, with synthetic events (no physical trackpad, no real clicks): the black fullscreen transition works both ways, pinch and Option+pinch split as documented, the button fade and the re-centering after a title-bar height change work. Broken there: `getWindowButtonsRect()` returned the whole content area; showing the buttons after hiding them dropped the centering; the mini player left the screen over a foreign fullscreen Space, because no panel was created (inferred from source: the swap compared the window's class exactly, and AppKit on macOS 26.5.2 turns it into a KVO subclass). Re-measured on v0.6.0 (`ca6e4e08`, which carries the fixes of `b4d4e190` and the KVO fix; 3 runs, unlocked screen): the rectangle is right, `[12, 17, 60, 14]`, the union of AppKit's three button frames, and `null` while hidden; an instant hide and show keeps the centering and an explicit position; **a hide or show with a 150 ms fade still drops either to AppKit's (9, 9)**, which the player hits on its first idle hide; the mini player now becomes a panel that stays on a foreign fullscreen Space and takes an in-process click and key while the other app keeps its menu bar (one run per flag; Cmd+Tab not tried). Reported. The maintainer answered with `a5526ce7` (and a gpui change): the button frames are reapplied after each opacity or visibility change. Re-measured on `64d2e42f` (3 launches, plus 2 of the player's own idle fade): no button moves through either fade, centered or at an explicit position (see "On screen on master `64d2e42f`"). Closed as fixed.
+- **#36** (closed) In a Windows HDR window a half-float `<sk-surface>` was clamped to 0 … headroom, so colors outside BT.709 (negative scRGB components) never reached the screen; found by the 33-patch color comparison above. Fixed in `9c7f52b6` (with a gpui change): D3D11, D3D12, wgpu and Metal keep the sign of extended-sRGB channels through the HDR path; SDR output still clips negatives. Re-measured on `64d2e42f` on the RTX 5080: the red patch's negative green and blue reach the desktop, the desktop equals our texture on all 33 patches, and 27 of 33 match on screen (was 26); see "gpu-next through mpv PR #18845 on D3D11". Checked through D3D12 in an HDR window only.
 - **#37** (closed) Memory for an embedder: an AOT or no-JIT route for our own executable, and the start-up graphics peak (above). Answers: on Windows `dc32c71e` exposes the AOT features to embedders (`sk publish --aot --payload-only --workload <exe>`; documented as "since 0.7"), and `bcd1f8b5` makes production and AOT bundles ASCII by default; `no-interpreter` is experimental and not for apps. At the time macOS had no AOT (planned for 0.7), and `JSC_useJIT=false` and `JSC_useWebAssembly=false` in the environment were supported to rely on meanwhile. The ASCII bundle is confirmed by us on `89c511c1` (built and compared, not run in the host); the Windows AOT route on `64d2e42f` (see "The JIT against AOT in our own executable", and #39). **The peak is the system's**: on `64d2e42f` the empty payload peaks at 228–232 MiB, 24 × 8.00 MiB of graphics memory for about a second, and a 26-line AppKit program without Skathi reproduces it with three presents to a `CAMetalLayer` (see "On screen on master `64d2e42f`"). That it depends on the display is inferred, not checked. Skathi's embedding documentation notes it (`ec3cc308`). Reopened by us for macOS AOT, which has since landed on master for macOS arm64 (`cebac4f9`): measured on `d153b34e` (see "Every memory lever, and AOT without the JIT"), the player's idle footprint settles at 71.1 MiB against 89.7 with the JIT, inputs reach the DOM about twice as fast, and the empty payload's peak is unchanged. Of the snags reported with it, `--payload-only` now signs the image on a Mac (`025ff87c`); the maintainer could not run that on a Mac, and we have not verified it yet. The maintainer closed the issue on 2026-11-22 without a further comment; the signing check stays on our list (Still open).
 - **#38** (closed) On macOS a surface's copies were never trimmed and outlived `clear()`, and the window held five drawables, not three (above). `a355114c` trims Metal's copy pool after a burst or a resize, and Metal and D3D12 release a cleared surface's slots after a 50 ms grace. The five drawables are kept by design: the maintainer reproduced them and keeps the display link's pacing. Re-measured on `64d2e42f`: a cleared surface holds no copy (1232 → 1123 MiB, and 1121 → 1019 with our ring dropped), no old-size copy after a resize in 6 of 6, five drawables in all 55 launches, `lowLatencySurface` off and on. The trim after a burst itself was not exercised. Later, in the native-layer prototype, a minimal page held three drawables while idle and five once it repainted every frame: the five are a busy-window effect, kept also while paused (133 MiB at screen size in the port), and #49 answers it: no automatic trimming; first a drawable-count setting, which saved nothing, then the frame source, whose `NextDrawable` keeps three (measured on `ce6aaca2`).
-- **#39** (closed) Embedder AOT on Windows: the default memory profile committed 367–378 MB more than the JIT, none of it touched; with four snags on the AOT page (`setup.ps1` under PowerShell 5.1, `pwsh` for `sk-aot setup`, `--sk-host-info` having to be the first argument, the `icu-root` message). Answered: application images use `compact` by default (`86194799`). The maintainer's reading of the engine source (not measured on a live process) puts the 256 MB block in the AOT structure rows, the 86 MB most likely in the allocator's metadata for its reserved range, and the 58.5 MB in a per-VM table that Windows commits whole and no option sizes; the guide now has a section on it (`696f15d2`). Of the snags (`2b08fd37`), the scripts changed: every `.ps1` requires PowerShell 7 and says so under 5.1, and `setup.ps1` unpacks with the system's `tar`; the other three are fixed in the documentation and an error message (`pwsh` for the Windows steps, `--sk-host-info` reaching `Builder::spawn`, the ICU data file travelling with the exe). Our Windows runs since set `compact` explicitly, so the new default itself was not re-measured there; on macOS the `default` profile measured 0.4 MiB above `compact`. See "The JIT against AOT in our own executable".
+- **#39** (closed) Embedder AOT on Windows: the default memory profile committed 367–378 MB more than the JIT, none of it touched; with four snags on the AOT page (`setup.ps1` under PowerShell 5.1, `pwsh` for `sk-aot setup`, `--sk-host-info` having to be the first argument, the `icu-root` message). Answered: application images use `compact` by default (`86194799`). The maintainer's reading of the engine source (not measured on a live process) puts the 256 MB block in the AOT structure rows, the 86 MB most likely in the allocator's metadata for its reserved range, and the 58.5 MB in a per-VM table that Windows commits whole and no option sizes; the guide now has a section on it (`696f15d2`). Of the snags (`2b08fd37`), the scripts changed: every `.ps1` requires PowerShell 7 and says so under 5.1, and `setup.ps1` unpacks with the system's `tar`; the other three are fixed in the documentation and an error message (`pwsh` for the Windows steps, `--sk-host-info` reaching `Builder::spawn`, the ICU data file traveling with the exe). Our Windows runs since set `compact` explicitly, so the new default itself was not re-measured there; on macOS the `default` profile measured 0.4 MiB above `compact`. See "The JIT against AOT in our own executable".
 - **#40** (closed) Assigning a `console` member throws in an AOT image, `sk check` reported nothing, and the window stayed empty; found with the player's console capture on both systems. The read-only `console` stays intentional, as for the other built-ins; the fixes add diagnostics: `sk check` reports the assignment as `SK1001`, including computed keys whose literals are known (`d388f23e`), and an entry that throws before it has mounted anything opens the host's error dialog with the exception, or only logs it under a test harness (`d8e601aa`). The intended form is a guard on `Runtime.isAot()`; the ports use a `try` for now. Not re-measured by us. That `globalThis.console = …` is silently ignored on macOS was not looked at upstream.
 - **#41** (closed) Master did not build without the `audio` feature: `mod memory` had taken the `#[cfg]` of `mod microphone`. Fixed (`2bb45650`); we built with a local fix until then.
 - **#42** (closed, found in the macOS port's title bar) `position: static` was laid out as `relative`, so a base rule's `left` still moved the box and the title-bar logo sat flush against the window's edge; and `flex-direction: inherit` was dropped. Neither was logged or reported by `sk check`. Fixed (`0277f7b5`): insets apply only to positioned boxes and `getComputedStyle().position` reads `static` back; `inherit` on a property that does not inherit is not resolved but reported, once at run time (`flex-direction: inherit was dropped`) and by `sk check` (`SK4002`), so the port keeps an explicit direction. Not re-measured by us; the port carries a two-line CSS workaround that is harmless in WebKit.
@@ -2956,7 +2956,7 @@ upstream commit, which is not always the build we tested.
 - **#47** (closed) The display's headroom per window for an embedder. Landed in `0727891d`: `Builder::on_display_change` with the window's `SurfaceDisplay` (`hdr`, `headroom`, `potential_headroom`, `sdr_white_nits`, `peak_nits`, `full_frame_nits`) when first known and on each change, and `Handle::display()`. Measured by us on both systems as the layer's only source of its target; a change while running was not tested.
 - **#48** (closed) A backdrop the page cannot change. Landed in `a03fc0a3`: `Builder::backdrop("transparent")`, the page's setter ignored with one advisory line; measured by us on both systems. The DirectComposition query moved into #44 as the layer's own answer.
 - **#49** (closed) macOS drawables: no automatic trimming of the pool after a busy spell (the five of #38, 133 MiB at screen size). First answered with `metal_drawable_count` (`a0a25228`); measured by us: the layer reads back the count, five drawables stay resident, 0 MiB saved. Reopened by the maintainer, who found the count decided by where drawables come from (three with `nextDrawable` only, four with `CAMetalDisplayLink` only, four or five when switching between them, as the default does), and closed with `329afd60`: `metal_drawable_count` removed, `Builder::metal_frame_source(Auto | DisplayLink | NextDrawable)` added. Measured by us on `ce6aaca2`: `NextDrawable` keeps three, −50 to −104 MiB at 2160p, same cadence (see "The window's frame source"). Not yet reported back on the issue.
-- **skathi-gpui pull request #1** (ours, merged 2026-11-23 as `fccd451b`) An inactive window's traffic lights turned light grey for the whole of a `setWindowButtonsVisible` fade and snapped back at its end, on macOS 26: group opacity over the buttons' plus-darker layers. The fix sets `allowsGroupOpacity = NO` on each button's layer. Skathi master pins it from `75e7f11b`; re-measured on `ce6aaca2`: no grey frame in either window state (see "The traffic lights of an inactive window").
+- **skathi-gpui pull request #1** (ours, merged 2026-11-23 as `fccd451b`) An inactive window's traffic lights turned light gray for the whole of a `setWindowButtonsVisible` fade and snapped back at its end, on macOS 26: group opacity over the buttons' plus-darker layers. The fix sets `allowsGroupOpacity = NO` on each button's layer. Skathi master pins it from `75e7f11b`; re-measured on `ce6aaca2`: no gray frame in either window state (see "The traffic lights of an inactive window").
 
 ## The shape of the design
 
@@ -2982,7 +2982,7 @@ integration stays downstream.
   our own on FFmpeg + libplacebo (libplacebo's `plplay` demo is the starting
   point people quote) would have to rewrite all of that. gpu-next already *is*
   libplacebo, so if Skathi uses libplacebo for its own HDR output later, the
-  colour maths on both sides of the hand-off is the same library.
+  color math on both sides of the hand-off is the same library.
 - **Windows can start today, with no mpv patch.** mpv v0.42.0 (released
   2026-11-05) ships a D3D11 render API backend (PR #17764, merged 2026-10-15,
   client API 2.6), and our bundled build (commit `a39482e7a`, 124 commits after
@@ -3146,7 +3146,7 @@ changed is marked. MIT OR Apache-2.0. Paths below are in that repository.
 - **Formats.** Windows: `R16G16B16A16_FLOAT` (or `_TYPELESS`) on every GPU path.
   macOS: `RGBA16Float` textures, IOSurface `'RGhA'`, CVPixelBuffer
   `64RGBAHalf`. Alpha is straight, not premultiplied.
-- **Colour.** Linear, BT.709 primaries, **1.0 = SDR white** on every platform;
+- **Color.** Linear, BT.709 primaries, **1.0 = SDR white** on every platform;
   values may exceed 1.0 or go below 0. Skathi converts to scRGB itself
   (scRGB = value × `sdr_white_nits` / 80).
 - **What happens on present** (`crates/sk-tree/src/surface/d3d12.rs`,
@@ -3167,7 +3167,7 @@ changed is marked. MIT OR Apache-2.0. Paths below are in that repository.
   and Metal (from `43da7b21` the queue is per surface, so other surfaces and
   the UI keep going; in 0.4.0 and at `8ab3a3d` it stalled every surface). The
   surface is still dead until it arrives, so a `wait` value that has been
-  handed to Skathi must be signalled; see rule 4 below for what that means when
+  handed to Skathi must be signaled; see rule 4 below for what that means when
   rendering fails. Under the D3D11 renderer the wait is on the presenting thread's
   CPU, up to `.with_timeout` (100 ms) → `Timeout`.
 - **Slot reuse is lazy on D3D12:** a finished slot is reclaimed inside
@@ -3183,7 +3183,7 @@ changed is marked. MIT OR Apache-2.0. Paths below are in that repository.
   `dynamic-range-limit` allows more than 1.0 there. Then it switches: Windows
   (D3D12 and D3D11 renderers) to `R16G16B16A16_FLOAT` +
   `DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709`, macOS to `RGBA16Float` extended
-  in the screen's colour space (via gpui). (Superseded for macOS: since
+  in the screen's color space (via gpui). (Superseded for macOS: since
   `8a1f1728`, Skathi #8, the layer is tagged extended sRGB, which stage MM
   observed; released 0.4.0 also needed a primer to enter EDR at all, fixed
   with #4's `aad939ae`.) The element then draws the frame's
@@ -3270,7 +3270,7 @@ the names differ from the draft (`crates/sk-tree/src/surface.rs`,
   arbitrary start: take the offset once.
 - `stats()` counts frames presented and shown.
 
-## Synchronisation, measured
+## Synchronization, measured
 
 ### The trap: one fence for the whole ring
 
@@ -3294,7 +3294,7 @@ Two fixes, both verified bit-exact over 1000 frames:
 
 - **One fence/event per texture** (what Skathi's API is shaped for, since the
   fence is attached per `SharedTexture`). This is the choice.
-- One shared fence, but the producer also GPU-waits for `2n` before signalling
+- One shared fence, but the producer also GPU-waits for `2n` before signaling
   `2n+1`, so the two sides strictly alternate.
 
 ### Rules for the producer
@@ -3309,11 +3309,11 @@ Two fixes, both verified bit-exact over 1000 frames:
    the frame must reach the screen (paused, a frame step), present it again.
 4. Queue only frames whose `wait` signal has been submitted: render, submit
    the signal, then present. A `wait` value handed to Skathi that is never
-   signalled stalls the surface (above). If a recoverable failure leaves an
+   signaled stalls the surface (above). If a recoverable failure leaves an
    accepted frame waiting, resolve that wait without publishing the frame as a
    new picture, and present the next good one. A dead device retires the whole
    generation (rule 7). On Windows the producer waits for the slot on the CPU;
-   the Vulkan path needs its own synchronisation and retirement contract
+   the Vulkan path needs its own synchronization and retirement contract
    (never queue a wait on a value that will never be submitted, drain before
    freeing), see "The Vulkan render API".
 5. A step or a pause is complete when a `FrameEvent::Presented` arrives with
@@ -3420,7 +3420,7 @@ stage M1, with the player's bundled MoltenVK, read the device's version as
   ms; → `vkWaitSemaphores` 0.06–0.22 ms. Lower values are ignored.
 - **No barrier was needed for correct pixels in this probe** (none, layout
   transitions only, and a queue-family release to `VK_QUEUE_FAMILY_EXTERNAL`
-  all gave 0 bad pixels). That is a pixel check, not a synchronisation
+  all gave 0 bad pixels). That is a pixel check, not a synchronization
   contract. The later libmpv ring ran under validation with
   `VK_QUEUE_FAMILY_IGNORED`; a release to `VK_QUEUE_FAMILY_EXTERNAL` is still
   untested, so that ownership transfer stays provisional. The offscreen proof used `VK_QUEUE_FAMILY_IGNORED` with
@@ -3439,9 +3439,9 @@ stage M1, with the player's bundled MoltenVK, read the device's version as
   `encodeWaitForEvent` gets no such protection. Undocumented; don't rely on it.
 - Bundled `libMoltenVK.dylib` was loaded directly, without the Vulkan loader.
   Format features for `R16G16B16A16_SFLOAT`: everything (sampled, filter,
-  storage, colour attachment, blend, transfer, blit), optimal and linear tiling.
+  storage, color attachment, blend, transfer, blit), optimal and linear tiling.
 
-## Colour and HDR
+## Color and HDR
 
 ### gpu-next in its own window (Windows, measured)
 
@@ -3456,11 +3456,11 @@ nits). mpv's own 16-bit window screenshots cannot measure this: they stop at
   defaults: SDR white at 1.18, which Skathi would clip.
 - With **`hdr-reference-white=203`**, SDR white is exactly 1.0000; a 1000-nit
   highlight → 0.985; 203 nits → 0.32.
-- **`target-trc=scrgb` is absolute** (1.0 = 80 nits) and honours `target-peak`.
+- **`target-trc=scrgb` is absolute** (1.0 = 80 nits) and honors `target-peak`.
   SDR white → 2.996 (240 nits); 1000 nits → 12.15; with `target-peak=846`, 1000
   nits → 10.28. On Vulkan it is the only setting that gets an
   `R16G16B16A16_SFLOAT + EXTENDED_SRGB_LINEAR` surface in mpv's own window.
-- With mpv's own FP16 swapchain and the colour-space hint on, mpv overrides
+- With mpv's own FP16 swapchain and the color-space hint on, mpv overrides
   `linear` to scRGB.
 
 ### The D3D11 render API (old renderer) into an FP16 texture (Windows, measured)
@@ -3518,8 +3518,8 @@ differ from gpu-next's:
   scale by 80 / `sdr_white_nits` (÷3 at 240 nits) to get Skathi's 1.0 = SDR
   white: SDR white → 0.999, 1000 nits → 4.05. mpv cannot apply that scale
   itself (a user shader was not tried), so either the producer does it, our
-  mpv patch makes `linear` honour the peak, or Skathi accepts absolute scRGB as
-  a second colour space.
+  mpv patch makes `linear` honor the peak, or Skathi accepts absolute scRGB as
+  a second color space.
 - **With gpu-next, always set `hdr-reference-white` explicitly.** `auto` depends
   on mpv having a window on the display, which it will not.
 - **A native HDR10 layer (Windows, render API into an HDR10 swap chain's back
@@ -3538,7 +3538,7 @@ differ from gpu-next's:
   render-API texture they need re-measuring once that backend exists. Nothing
   was measured on macOS. (Superseded: the render-API texture has since been
   measured, through PR #18845 on D3D11 and on macOS GL; see the two "gpu-next
-  through mpv PR #18845" subsections. There `linear` honours `target-peak`,
+  through mpv PR #18845" subsections. There `linear` honors `target-peak`,
   unlike this own-window result.)
 
 ### HDR in today's player
@@ -3577,11 +3577,11 @@ what to expect from it, not how to configure it.
 
 - Values above 1.0 reach the compositor unclipped: an HDR ScreenCaptureKit
   capture of the window (extended Display P3, half-float) matched every sample
-  to ~4 decimals after conversion (grey 2.0/3.0/4.0 → 1.3535/1.6123/1.8252 in
+  to ~4 decimals after conversion (gray 2.0/3.0/4.0 → 1.3535/1.6123/1.8252 in
   P3). Nobody looked at the panel; the brightness on glass rests on the headroom
   readings.
 - `wantsExtendedDynamicRangeContent` is **deprecated in the macOS 26 SDK** in
-  favour of `preferredDynamicRange`. With `preferredDynamicRange = high` and a
+  favor of `preferredDynamicRange`. With `preferredDynamicRange = high` and a
   headroom tag of 4 (`contentsHeadroom` / `kIOSurfaceContentHeadroom`) the
   headroom held at exactly 4.0; with the legacy flag alone it went to the
   panel's full 16.0.
@@ -3730,7 +3730,7 @@ matters only if the picture stays in an `<sk-surface>`.
 - **e2e screenshots after a seek can lag mpv's state by more than 400 ms**
   (macOS): two identical builds differ at SSIM 0.94–0.96 on the seek steps.
   `FrameEvent::Presented` for the frame id is the proper wait.
-- **SDR, gpu-next against `vo=gpu` on macOS:** flat colours match within 1/255,
+- **SDR, gpu-next against `vo=gpu` on macOS:** flat colors match within 1/255,
   but window screenshots differ at SSIM ~0.92 across the whole video area
   (dithering or scaling; not investigated).
 
@@ -3746,14 +3746,14 @@ Every frame shown outside playback comes from the FFmpeg sidecar
 (`thumb_service.rs`): the seekbar storyboard, the exact frame under a resting
 cursor, and the posters of the start screen's "continue watching" cards
 (`poster_frame`, and `poster_capture` for torrents). They share one decoder
-(`ThumbSession`) and one colour path (`color.rs`). The reason is the embedding:
+(`ThumbSession`) and one color path (`color.rs`). The reason is the embedding:
 mpv draws into a native window behind the web view, and a second mpv would
 need a second window. Compared with mpv-side thumbnailers that run a second mpv
 process (thumbfast, mpv_thumbnail_script), the sidecar wins on what it was
 built for — instant hover from a persistent disk cache, the exact frame on
 rest, a budgeted background pass — and loses on four points:
 
-- **Colour is a reimplementation.** PQ, HLG and BT.2020 → BT.709 are ours;
+- **Color is a reimplementation.** PQ, HLG and BT.2020 → BT.709 are ours;
   Dolby Vision profile 5 is an approximation, because libavcodec does not apply
   the RPU and libplacebo does.
 - **Decoding is software only.** The exact frame on a resting cursor costs up
@@ -3773,9 +3773,9 @@ the pipe, and it needs none of the libmpv patches in
 the one that conflicts most with upstream).
 
 **Hover previews.** A preview core with `hwdec`, the gpu-next renderer and the
-same colour options as playback, rendering at preview size:
+same color options as playback, rendering at preview size:
 
-- colour identical to playback by construction, Dolby Vision included;
+- color identical to playback by construction, Dolby Vision included;
 - hardware decoding for the exact frame on rest, the case where the sidecar is
   slowest;
 - previews for network sources, since mpv opens HTTP and ytdl itself (the
@@ -3787,7 +3787,7 @@ same colour options as playback, rendering at preview size:
 **Start-screen posters.** The larger gain is not decoding at all: playback
 already renders every frame into our texture, so when a file is closed (or the
 viewer leaves for the start screen) the last presented frame can be read back
-and saved as the card's poster. That frame is exact, in playback colour, and
+and saved as the card's poster. That frame is exact, in playback color, and
 exists for **every** source — a YouTube stream or a torrent with holes
 included, the cases that today get no poster. The start screen must not open a
 network source to make one: that is a request (and for YouTube a ytdl run)
@@ -3802,7 +3802,7 @@ every time the list is shown.
    a black frame should get a storyboard frame instead. `rgb_score` and the
    candidate search stay for files with no captured poster (anything opened
    before the update).
-3. **Only if the measurements favour it: the storyboard through the preview
+3. **Only if the measurements favor it: the storyboard through the preview
    core as well.** Then `color.rs` and the preview half of the sidecar go. A
    disk cache needs a GPU → CPU read-back per cell, and the pass must keep the
    five constraints of the background budget in
@@ -3829,9 +3829,9 @@ every time the list is shown.
 
 The prototypes measured, in their configurations, most of what this list
 held before: the real Skathi consumer, the HDR switch on macOS (on Windows the
-colour values in HDR mode, not a switch while playing), the frame events, the
-pacing recipe, colour on macOS and through a gpu-next render-API texture.
-Allocation behaviour, accurate feedback across setups and the colour settings
+color values in HDR mode, not a switch while playing), the frame events, the
+pacing recipe, color on macOS and through a gpu-next render-API texture.
+Allocation behavior, accurate feedback across setups and the color settings
 remain substantive open points below. What is left:
 
 - **Which route the picture takes: `<sk-surface>` or a native layer under
@@ -3859,7 +3859,7 @@ remain substantive open points below. What is left:
     window grew; Skathi changed the commit order for it (`beab4bb5`), not
     re-measured by us (on macOS the layer moved in the page's frame);
   - the context menu over the picture, AOT builds of the layer route,
-    minimise and restore, virtual desktops and the taskbar thumbnail on
+    minimize and restore, virtual desktops and the taskbar thumbnail on
     Windows, the mini player over another app's fullscreen Space on macOS;
   - on macOS Skathi's window drawables: five under the default frame
     source, three with `NextDrawable` (decided above); its pacing under
@@ -3944,18 +3944,18 @@ remain substantive open points below. What is left:
 - **Present-to-screen on macOS.** Paused frames: solved by the hybrid
   `lowLatencySurface` (9.3 ms). During playback the display link's ~45 ms
   stays, which only `audio-delay` has to cover.
-- **Colour against the shipping player**: on Windows an option set plus two
+- **Color against the shipping player**: on Windows an option set plus two
   host steps matches 27 of 33 patches, in our texture and, since #36's fix
   on master `64d2e42f`, on screen. Open: the display's gamut (the six SDR
-  BT.2020 patches), an SDR desktop, colour outside BT.709 in an 8-bit
+  BT.2020 patches), an SDR desktop, color outside BT.709 in an 8-bit
   window, under a tint or opacity and through an upscaled frame, and the
   same patch comparison on macOS. There the port's SDR picture in an EDR
   window came out lifted (black 18.1); the 8-bit SDR path puts black at 0.0
-  and the grey 2 levels above Frame Player's. On the Windows native layer
-  the mid-greys still differ by path (120 to 134 against Frame Player's
+  and the gray 2 levels above Frame Player's. On the Windows native layer
+  the mid-grays still differ by path (120 to 134 against Frame Player's
   121), with only the white level of the option set applied.
 - **The Vulkan render API on macOS**: runs in the Skathi prototype at GL's
-  cadence and colour, at 1.4–1.6× its GPU time and 73–93 MiB more
+  cadence and color, at 1.4–1.6× its GPU time and 73–93 MiB more
   footprint, and under the ported interface with the overlay pass. Open:
   the intermittent stale read in the harness's `delay` case (not the
   locked screen: it fails unlocked too), device loss, the queue-lock callbacks, a precompiled Metal kernel for the
@@ -4025,7 +4025,7 @@ what the beta needs first.
    interface's per-second work, the one cost neither route touches.
 6. **The Windows libmpv**: built, pinned and reproducible, with libxml2 for
    DASH (decided), now carrying the overlay target as well. Left: the host's
-   two colour steps in the real path, and whether the overlay patch is kept
+   two color steps in the real path, and whether the overlay patch is kept
    (the native layer would not need it).
 7. **The Vulkan render API for macOS**: the stale read behind the
    harness's intermittent `delay` failures (a variant without the gate and
@@ -4045,10 +4045,10 @@ what the beta needs first.
 11. **Previews and posters through a second libmpv core**, in the order given
     under "Previews and posters (planned)".
 12. **Near the end, two checks deferred on purpose**:
-    - the colour table on an SDR Windows desktop (Windows HDR off, switched
+    - the color table on an SDR Windows desktop (Windows HDR off, switched
       by hand), for viewers without HDR;
     - the official container build of libmpv (WSL) against our native one:
-      the same options, its extra dependencies, colour and decoding.
+      the same options, its extra dependencies, color and decoding.
 13. **Later, not now: version 1.** What this work found that the shipping
     player could use (the lighter set, `swapchain-depth=1` and
     `hwdec-threads=1` on Windows, the upscaler's memory, issue #81) is
@@ -4093,7 +4093,7 @@ not reconstructed here:
   the producer imports them (see "Windows: Vulkan → D3D12"), renders values
   including 1.0, 2.5, 12.0, −0.1 and the frame number, signals `2n+1`; the
   consumer queue `Wait`s, copies, signals `2n+2`, and reads back every N frames.
-- **mpv colour numbers (Windows):** standalone libmpv in its own window with
+- **mpv color numbers (Windows):** standalone libmpv in its own window with
   `d3d11-output-format=rgba16f` and the target options above; capture the
   composed desktop in FP16 (Desktop Duplication's `DuplicateOutput1` with
   `DXGI_FORMAT_R16G16B16A16_FLOAT` is one way) and read flat regions of `testsrc2` and of

@@ -36,7 +36,7 @@ describe('correctionFor, while playing', () => {
     if (ahead.do !== 'speed' || behind.do !== 'speed') return;
     expect(ahead.speed).toBeLessThan(1);
     expect(behind.speed).toBeGreaterThan(1);
-    // Symmetric: neither direction is favoured.
+    // Symmetric: neither direction is favored.
     expect(1 - ahead.speed).toBeCloseTo(behind.speed - 1, 5);
   });
 
@@ -105,7 +105,7 @@ describe('correctionFor, while paused', () => {
     expect(correctionFor(frame * 1.5, 1, true, BAND)).toEqual({ do: 'nothing' });
     expect(correctionFor(frame * 1.5, 1, true, BAND, frame)).toEqual({ do: 'seek' });
     expect(correctionFor(-frame * 1.5, 1, true, BAND, frame)).toEqual({ do: 'seek' });
-    // One step, either way: the timestamps of neighbouring frames differ by a
+    // One step, either way: the timestamps of neighboring frames differ by a
     // frame, give or take rounding, so a frame-wide threshold missed it.
     expect(correctionFor(frame * 0.98, 1, true, BAND, frame)).toEqual({ do: 'seek' });
     expect(correctionFor(-frame * 0.98, 1, true, BAND, frame)).toEqual({ do: 'seek' });
@@ -146,7 +146,7 @@ describe('deadbandFor', () => {
   });
 
   it('never goes below what a speed nudge could act on', () => {
-    // Under ~40 ms the correction is less than half a per cent of speed, which
+    // Under ~40 ms the correction is less than half a percent of speed, which
     // `speedChanged` declines to write — a smaller band would only produce
     // arithmetic nobody acts on.
     for (const u of [0, 1, 12]) expect(deadbandFor(u)).toBeGreaterThanOrEqual(MIN_DEADBAND_S);

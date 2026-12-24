@@ -8,7 +8,7 @@
   /// poster carries a play mark, and pressing it plays the file in the player or opens YouTube in the
   /// browser (`playVideo`).
   import { closePost, playVideo, runAction, type Shown } from '$lib/announce.svelte';
-  import { localise, type Block } from '$lib/announce/feed';
+  import { localize, type Block } from '$lib/announce/feed';
   import Dialog from '$lib/components/Dialog.svelte';
   import { locale, t } from '$lib/i18n.svelte';
   import { loadFiles } from '$lib/player.svelte';
@@ -22,8 +22,8 @@
 
   const lang = $derived(locale());
   const entry = $derived(shown.entry);
-  const title = $derived(localise(entry.post.title, lang));
-  const tag = $derived(entry.tag ? localise(entry.tag, lang) : null);
+  const title = $derived(localize(entry.post.title, lang));
+  const tag = $derived(entry.tag ? localize(entry.tag, lang) : null);
   /// Media on top: the first picture or video leads, the rest follow in order.
   const lead = $derived(entry.post.blocks.findIndex((b) => b.type === 'image' || b.type === 'video'));
   const ordered = $derived(lead < 0 ? entry.post.blocks : [entry.post.blocks[lead], ...entry.post.blocks.filter((_, i) => i !== lead)]);
@@ -59,15 +59,15 @@
   >
     {#each ordered as b, i (i)}
       {#if b.type === 'text'}
-        <Md src={localise(b.md, lang)} />
+        <Md src={localize(b.md, lang)} />
       {:else if b.type === 'list'}
         <ul class="post-list">
-          {#each localise(b.items, lang) as item, j (j)}
+          {#each localize(b.items, lang) as item, j (j)}
             <li><span class="post-dot" aria-hidden="true"></span>{item}</li>
           {/each}
         </ul>
       {:else if b.type === 'image'}
-        <Thumb src={b.src} sha256={b.sha256} alt={localise(b.alt, lang)} class="post-media" />
+        <Thumb src={b.src} sha256={b.sha256} alt={localize(b.alt, lang)} class="post-media" />
       {:else if b.type === 'video'}
         <button class="post-video" aria-label={t('ann.play')} data-tip={t('ann.play')} onclick={() => play(b)}>
           <Thumb src={b.poster} sha256={b.posterSha256} alt="" class="post-media" />
@@ -84,7 +84,7 @@
         class={i === 0 && action.kind === 'open' ? 'primary' : 'btn-quiet'}
         onclick={() => runAction(entry, action)}
       >
-        {action.label ? localise(action.label, lang) : t('ann.not_now')}
+        {action.label ? localize(action.label, lang) : t('ann.not_now')}
       </button>
     {/each}
     {#if !entry.post.actions.length}

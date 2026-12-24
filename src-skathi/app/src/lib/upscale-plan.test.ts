@@ -137,7 +137,7 @@ describe('scopes', () => {
     expect(rtx).toEqual(['off', 'video', 'anime', 'rtx']);
     expect(nextUpscale('anime', rtx)).toBe('rtx');
     expect(nextUpscale('rtx', rtx)).toBe('off');
-    // A mode this machine does not offer steps to off, not to a neighbour.
+    // A mode this machine does not offer steps to off, not to a neighbor.
     expect(nextUpscale('intel', rtx)).toBe('off');
   });
 });
@@ -166,7 +166,7 @@ describe('what the machine has', () => {
 describe('the video-processor filter', () => {
   const SDR = 'bt.1886';
 
-  it('is one labelled instance for the upscaler and the conversion together', () => {
+  it('is one labeled instance for the upscaler and the conversion together', () => {
     expect(vppFilter('off', false, null, SDR)).toBeNull();
     expect(vppFilter('video', false, 2, SDR)).toBeNull();
     expect(vppFilter('rtx', false, 3, SDR)).toBe('@fpvpp:d3d11vpp=scale=3:scaling-mode=nvidia');

@@ -7,9 +7,9 @@
 
   /// `path` is somebody else's drawing in the place of the named one: a plugin's own mark, the
   /// path data its manifest gives (held to path data by the host). It is drawn as every glyph
-  /// here is, one stroke in the colour of the text around it, and cut to the box; without one the
+  /// here is, one stroke in the color of the text around it, and cut to the box; without one the
   /// named glyph stands for it.
-  /// A list is a drawing of filled shapes, each in its own colour or else the text's.
+  /// A list is a drawing of filled shapes, each in its own color or else the text's.
   /// `solid` fills a shape that can be filled (the star, the heart) as well as outlining it, so that on and off
   /// are one size: the star is filled unless said, as a rating is, the heart is not.
   let { name, size = 16, path = null, solid = name === 'star' }: { name: GlyphName; size?: number; path?: string | readonly { d: string; fill?: string }[] | null; solid?: boolean } = $props();

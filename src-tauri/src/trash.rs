@@ -46,7 +46,7 @@ fn move_to_trash(path: &Path) -> Result<(), String> {
 
     let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
     // Fails, rather than deleting, on a volume with no trash (a network share,
-    // some external disks) — which is exactly the behaviour wanted.
+    // some external disks) — which is exactly the behavior wanted.
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, None)
         .map_err(|e| e.localizedDescription().to_string())
@@ -102,7 +102,7 @@ fn move_to_trash(path: &Path) -> Result<(), String> {
         return Err(format!("SHFileOperation failed: {code:#x}"));
     }
     if op.fAnyOperationsAborted != 0 {
-        return Err("cancelled".into());
+        return Err("canceled".into());
     }
     Ok(())
 }

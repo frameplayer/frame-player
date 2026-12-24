@@ -1,6 +1,6 @@
 //! DirectML as a backend, on the card the player already draws with. A frame never leaves it: Direct3D 11,
 //! which decodes and draws, hands it to Direct3D 12 in a texture both have open, and takes the picture back
-//! the same way. `gpu` has the device, `graph` the network, `convert.hlsl` the colours.
+//! the same way. `gpu` has the device, `graph` the network, `convert.hlsl` the colors.
 
 mod gpu;
 mod graph;
@@ -169,7 +169,7 @@ impl<T> Drop for Lent<T> {
 pub struct Buffer(Lent<Shared>);
 
 impl Buffer {
-    /// The picture in memory, its 10 bits at the bottom of 16 and the colours apart, for `neural-lab`.
+    /// The picture in memory, its 10 bits at the bottom of 16 and the colors apart, for `neural-lab`.
     pub fn yuv420p10(&self, w: usize, h: usize) -> Vec<u8> {
         let (has_w, has_h) = (self.0.w, self.0.h);
         assert!(w <= has_w && h <= has_h, "{w}x{h} of a picture of {has_w}x{has_h}");
@@ -198,11 +198,11 @@ impl Buffer {
                     std::slice::from_raw_parts(line(y).cast::<u16>(), w).iter().map(|v| v >> 6).collect()
                 }
             };
-            // The colours lie behind all of the texture's lines, not the picture's.
-            let colours: Vec<Vec<u16>> = (0..h / 2).map(|y| row(self.0.h + y)).collect();
+            // The colors lie behind all of the texture's lines, not the picture's.
+            let colors: Vec<Vec<u16>> = (0..h / 2).map(|y| row(self.0.h + y)).collect();
             let mut out: Vec<u16> = (0..h).flat_map(row).collect();
             for first in 0..2 {
-                out.extend(colours.iter().flat_map(|r| r.iter().skip(first).step_by(2)));
+                out.extend(colors.iter().flat_map(|r| r.iter().skip(first).step_by(2)));
             }
             context.Unmap(&t, 0);
             Ok(out)

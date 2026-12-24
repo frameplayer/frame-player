@@ -82,8 +82,8 @@ What a plugin can count on, and what it is held to. Every limit here is the play
   Without `onmenu`, or on a `disabled` card, there is no button and no menu. A player from before this opens none:
   keep what the menu offers on the film's page as well.
 - **A title's page** (`<fp-detail>`) says the same of its film: a rating among the `facts` as a mark, `progress` or `watched`
-  on the poster, and what belongs to the title itself (watched, a favourite, a list) as `actions` at the end of its line.
-  Emoji are drawn in one colour, so name an `icon` or give a `glyph`, which may have colours of its own (below):
+  on the poster, and what belongs to the title itself (watched, a favorite, a list) as `actions` at the end of its line.
+  Emoji are drawn in one color, so name an `icon` or give a `glyph`, which may have colors of its own (below):
 
   ```svelte
   <fp-detail title={film.title} image={film.poster} progress={film.progress} watched={film.seen}
@@ -91,10 +91,10 @@ What a plugin can count on, and what it is held to. Every limit here is the play
     actions={[{ id: 'favorite', icon: 'heart', label: t('favorite'), on: film.liked, busy: saving }]}
     onaction={({ id }) => mark(id)} />
   ```
-- **A drawing in colour**, such as the mark of a rating service, is a `glyph` of filled shapes: path data in a 24 by 24 box
-  and a colour each, the first at the back, up to 16 of them. A shape without a `fill` takes the colour of the text. It
+- **A drawing in color**, such as the mark of a rating service, is a `glyph` of filled shapes: path data in a 24 by 24 box
+  and a color each, the first at the back, up to 16 of them. A shape without a `fill` takes the color of the text. It
   works wherever a `glyph` does: a mark, a fact, a button, an action. An SVG file is not taken as it is: bring its paths to the
-  24 by 24 box (36 by 24 for a mark with `wide: true`) and copy their `d` and `fill`, each colour as `#rrggbb` (`red` and `#f00` are not taken). Put a `d` on one line, with
+  24 by 24 box (36 by 24 for a mark with `wide: true`) and copy their `d` and `fill`, each color as `#rrggbb` (`red` and `#f00` are not taken). Put a `d` on one line, with
   spaces for its tabs and line breaks. Gradients, outlines and the even-odd rule are not drawn.
 
   ```ts
@@ -231,8 +231,8 @@ Give everything below that your service knows, in what you pass to `player.open`
 It is what makes the next episode start by itself and the Skip button appear, and the viewer sets up nothing.
 
 1. **`episodes`, always.** The whole season in its order, this episode among them. It is the queue and the next episode,
-   and it is also how the player finds an opening and the credits by itself: it compares the sound of two neighbouring
-   episodes, so one opened without a neighbour has nothing to be compared with. Only when your service cannot list
+   and it is also how the player finds an opening and the credits by itself: it compares the sound of two neighboring
+   episodes, so one opened without a neighbor has nothing to be compared with. Only when your service cannot list
    the season, give `previous` and `next`.
 2. **`skip`, when the service has the times.** It is exact, it is there from the first second, and the player downloads
    nothing to find them.

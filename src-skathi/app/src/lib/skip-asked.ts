@@ -48,7 +48,7 @@ const WELL_BEFORE_SECONDS = 30;
 /**
  * Whether credits others marked begin so much before the ones found in the file that the find is of
  * something after them: black frames or a logo at the very end, after an ending played over a picture
- * that no neighbour shares. Less than this is two answers about one ending, and the file's own is kept.
+ * that no neighbor shares. Less than this is two answers about one ending, and the file's own is kept.
  */
 export function startsWellBefore(marked: { start: number }, found: { start: number }): boolean {
   return found.start - marked.start > WELL_BEFORE_SECONDS;

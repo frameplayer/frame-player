@@ -42,7 +42,7 @@ describe('a card', () => {
     expect(cardOfIndex({ name: 'no id' }, 'en')).toBeNull();
   });
 
-  it('shows the icon and the colour, the index’s before the download and the package’s own after it', () => {
+  it('shows the icon and the color, the index’s before the download and the package’s own after it', () => {
     const icon = 'data:image/png;base64,iVBORw0KGgo=';
     const listed = { ...raw, icon: { mime: 'image/png', data: 'iVBORw0KGgo=' }, accent: '#22B8C9' };
     expect(cardOfIndex(listed, 'en')).toMatchObject({ icon, accent: '#22b8c9' });

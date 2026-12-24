@@ -187,7 +187,7 @@ function ladderFor(name, srcWidth, slots, SIZES) {
    is checked against its WebP and re-encoded a step lower until it is smaller;
    `AVIF_START` saves those the walk down. Every attempt starts from the source.
    Chroma is 4:2:0 like the WebP beside it: sharp's AVIF default is 4:4:4, which
-   spends ~5% on colour detail the other two formats have already thrown away.
+   spends ~5% on color detail the other two formats have already thrown away.
 
    Effort 6, not the maximum. Measured on the 1920px hero frame, one core: effort
    5 takes 3.4 s, 6 takes 5.4 s and 9 takes 19 s, and what 9 buys over 6 is 0.8%

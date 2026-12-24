@@ -54,7 +54,7 @@ later is as good as one applied now. There is no state machine to fall out of.
 
 ## Out-of-order, duplicated and late messages
 
-Worth stating plainly, because the obvious defence is the wrong one.
+Worth stating plainly, because the obvious defense is the wrong one.
 
 **Ordering is by revision, not by timestamp.** `rev` is assigned by the relay,
 which is the only participant with a single opinion about what happened first;
@@ -108,7 +108,7 @@ difference nobody could see.
 
 Ten seconds at 103 % of speed fixes the same 300 ms with nothing to see and
 nothing to hear: mpv resamples with `scaletempo2` by default, so pitch is
-preserved and a few per cent is inaudible.
+preserved and a few percent is inaudible.
 
 Hence three bands (`src/lib/sync/drift.ts`), and the thresholds are the whole of
 that module:
@@ -128,7 +128,7 @@ known to a few milliseconds. So the band is `2 ×` the measured uncertainty
 (`offsetUncertainty`, half the fastest round trip), clamped between 40 ms and
 150 ms. Two clients each uncertain by `u` can be `2u` apart while both are
 exactly right, so correcting inside that is chasing noise; and below ~40 ms the
-correction is under half a per cent of speed, which `speedChanged` declines to
+correction is under half a percent of speed, which `speedChanged` declines to
 write to mpv anyway.
 
 **And the measurement itself was systematically late.** `player.timePos` is a
@@ -180,7 +180,7 @@ every other peer.
   and the frames stepped after another member's seek are counted from where the
   room no longer is (measured: a held key put the room back from 20 s to 27.7 s,
   undoing the other member's seek). A paused room is met to the frame (`correctionFor`'s `frame`: more than
-  half a frame off, since neighbouring frames' times differ by a frame give or
+  half a frame off, since neighboring frames' times differ by a frame give or
   take rounding), **once per revision**: an exact
   seek lands on the first frame at or after its target, up to a frame away, and
   a second try would land there again every second for as long as the room
@@ -358,9 +358,9 @@ closed because the server restarted — instead of blaming the code.
   three two seconds apart), and back as the same member.
 - **A machine that slept is a socket of before the sleep.** A 2 s beat compares
   the wall clock with its last run; a gap over 12 s closes and reopens at once.
-  Skathi keeps a hidden or minimised window's timers within a tenth of a second
+  Skathi keeps a hidden or minimized window's timers within a tenth of a second
   (its background tick, `sk-app/src/background.rs`), so a gap that size is a
-  sleep or a stopped process, never a minimised window — the reconciler's tick
+  sleep or a stopped process, never a minimized window — the reconciler's tick
   lateness is in the issue report to say so on a viewer's machine. Measured by
   stopping the page's thread for 13 s: reconnected on the next beat, same member.
 - **A created room is the room a reconnect goes back to.** The `hello` of a
@@ -451,7 +451,7 @@ in a host-only room a guest's queue decided the evening.
   screen's countdown runs only for them, asked again when it fires, and everybody else follows when the
   room's next film is published. In a room where everybody may drive, two
   members moving on to the same next episode publish the same film, which the
-  others' players recognise as one (`sameContent`).
+  others' players recognize as one (`sameContent`).
 
 ## A link that cannot be opened (version 1)
 
@@ -510,7 +510,7 @@ the asymmetry that decides how good this feature feels.
 **A URL** works if each machine can resolve it; yt-dlp runs on both ends
 independently.
 
-**A local file cannot be sent.** What travels is enough to recognise a copy: the
+**A local file cannot be sent.** What travels is enough to recognize a copy: the
 release hash (the OpenSubtitles scheme — size plus 64 KiB from each end —
 already implemented in `opensubtitles.rs` and reused rather than rewritten), the
 duration and the size. The viewer opens their own copy and the player says which
@@ -591,7 +591,7 @@ people, by name, in a room they were invited to by a code that can be forwarded.
 
 So a file under a privacy root publishes `{ kind: 'hidden' }` and nothing else:
 no name, no size, no hash, not even to the relay. The timeline still
-synchronises, so a room can watch something one member keeps private, and the
+synchronizes, so a room can watch something one member keeps private, and the
 panel says so out loud rather than leaving it to be discovered.
 
 **A plugin's film (version 2) is hidden in the same way until its viewer says
@@ -778,7 +778,7 @@ the probe not-ready so the freeze and the waiting overlay get exercised. A
 measured run of the pair: probe A opens a film, probe B joins three seconds in,
 the relay freezes the room at **3.00 s** — the projected position, not the last
 human one — and resumes there when B reports ready; B's measured clock offset
-comes out at exactly **−250 ms** against a `-skew 250ms`, cancelling it.
+comes out at exactly **−250 ms** against a `-skew 250ms`, canceling it.
 
 ## What this deliberately does not do
 

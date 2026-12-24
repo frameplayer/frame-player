@@ -47,7 +47,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # src-skathi/rust-toolchain.toml's, installed explicitly (rustup's own install of a toolchain file
-  # has changed behaviour across versions).
+  # has changed behavior across versions).
   RUST_TOOLCHAIN: '1.100.0'
   VPK_VERSION: '1.2.161'
   SENTRY_CLI_VERSION: '4.9.0'
@@ -113,7 +113,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The SDK a binary links against decides some of macOS' behaviour (version 1 learned it
+          # The SDK a binary links against decides some of macOS' behavior (version 1 learned it
           # with the window chrome), so the app is built on the newest runner, as the hand-made
           # betas were. The library set is built for its floor by its own script whatever the
           # runner (MACOSX_DEPLOYMENT_TARGET, checked file by file at its end).
@@ -347,7 +347,7 @@ jobs:
             : > "$RUNNER_TEMP/notes.md"
           fi
 
-      # --- macOS: sign, pack, notarise, the per-user pkg and the disk image ------------------------
+      # --- macOS: sign, pack, notarize, the per-user pkg and the disk image ------------------------
       - name: Keychain (macOS)
         if: runner.os == 'macOS'
         env:
@@ -361,7 +361,7 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: src-skathi/scripts/ci-keychain-macos.sh
 
-      # Notarising takes about a minute; a step still running after 30 is waiting on something that
+      # Notarizing takes about a minute; a step still running after 30 is waiting on something that
       # will not come (a keychain prompt), not on Apple.
       - name: Pack (macOS)
         if: runner.os == 'macOS'

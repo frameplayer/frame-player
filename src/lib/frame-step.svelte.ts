@@ -10,7 +10,7 @@
  *    a step back 2–10× slower, and switching costs ~10 ms. It comes back only
  *    while mpv is paused — just before our own controls resume playback, at
  *    the next pause after somebody else resumed it, or with a seek made while
- *    paused — because a decoder change re-initialises at once,
+ *    paused — because a decoder change re-initializes at once,
  *    and during playback the new decoder is fed the packets already in flight,
  *    from the middle of a group: a hardware AV1 or VP9 decoder fails on them
  *    and mpv settles on software for the rest of the file.

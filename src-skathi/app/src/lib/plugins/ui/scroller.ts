@@ -63,7 +63,7 @@ export interface Seen {
 
 /**
  * Calls `set` now and whenever the element's width, or what of it is in view, changes. An element that came
- * into another box, or changed places with a neighbour, is watched anew (`Surface.place`).
+ * into another box, or changed places with a neighbor, is watched anew (`Surface.place`).
  */
 export function watchView(el: HTMLElement, set: (seen: Seen) => void): () => void {
   const box = scrollerOf(el);

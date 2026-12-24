@@ -2,7 +2,7 @@
  * The volume bar's scale is the volume itself: a place on the bar is a
  * volume, mpv's report of it is the same number, and the bar drawn from that
  * report stands where it was put. If any step of that rounded or curved, some
- * values would be sticky under a drag (the bar would snap to a neighbour).
+ * values would be sticky under a drag (the bar would snap to a neighbor).
  * KNOWN-ISSUES 99 checked this as a cause; it is pinned here.
  */
 

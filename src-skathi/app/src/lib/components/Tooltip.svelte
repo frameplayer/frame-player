@@ -25,7 +25,7 @@
   .tip {
     position: fixed;
     position-anchor: --tip;
-    /* Centred over the anchor; near a side of the window it slides along until
+    /* Centered over the anchor; near a side of the window it slides along until
        it fits, and with no room above it goes under (the margin turns with it).
        `below` prefers under and goes over. The block margin is the gap to the
        anchor and the room kept from the window's top or bottom, the inline one

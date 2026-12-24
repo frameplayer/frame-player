@@ -206,7 +206,7 @@
 
   /* `min-width: 0` on the item AND on the row above it, or a long action name
      refuses to shrink below its content and the dialog grows a horizontal
-     scrollbar instead of ellipsising — the same trap the queue rows hit. */
+     scrollbar instead of ellipsizing — the same trap the queue rows hit. */
   .keyrow-name {
     flex: 1;
     min-width: 0;

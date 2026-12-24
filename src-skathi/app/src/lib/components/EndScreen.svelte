@@ -7,7 +7,7 @@
   /// film — advancing is the player's job, not mpv's. Clicking the backdrop
   /// cancels the countdown: it is the largest possible target for "wait".
   ///
-  /// The row is centred between the title bar and the control bar, as they are
+  /// The row is centered between the title bar and the control bar, as they are
   /// laid out: it keeps its place while they are away. How large it is comes
   /// from the room there (`endSize`), so a low window, the mini player among
   /// them, gets smaller frames, then no names, then glyphs, and never a button

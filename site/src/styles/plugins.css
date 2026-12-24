@@ -52,7 +52,7 @@ a.pc-card:hover { background: var(--s2); border-color: var(--line3); }
 }
 .pc-tile svg { width: 22px; height: 22px; }
 .pc-tile img { display: block; width: 30px; height: 30px; object-fit: contain; }
-/* The plugin's own colour (src/plugin-accent.ts); the card's edge stays the page's. */
+/* The plugin's own color (src/plugin-accent.ts); the card's edge stays the page's. */
 .pc-tile[style] { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .pc-card h3 { align-self: center; font-size: 17px; line-height: 1.25; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .pc-card p { grid-column: 1 / -1; margin-top: 14px; font-size: 14.5px; line-height: 1.5; color: var(--fg2); text-wrap: pretty; }

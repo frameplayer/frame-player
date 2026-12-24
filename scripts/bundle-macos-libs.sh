@@ -51,7 +51,7 @@ deps_of() {
 
 # The dependencies `deps_of` leaves out because they are already relative —
 # resolved the way dyld would, through the file's own run paths, but only
-# those the set does not hold yet. A Homebrew library names its neighbours from
+# those the set does not hold yet. A Homebrew library names its neighbors from
 # the same formula this way: libbrotlidec asks for
 # `@rpath/libbrotlicommon.1.dylib` and finds it through its own LC_RPATH, so
 # when freetype started linking brotli the closure copied libbrotlidec (named

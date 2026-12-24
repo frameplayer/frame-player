@@ -312,16 +312,16 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: scripts/macos-sign.sh
 
-      # The one artefact worth carrying between runs. Everything else this job
+      # The one artifact worth carrying between runs. Everything else this job
       # needs is already reused — the library set is fetched prebuilt from R2 and
       # cargo's dependency cache is restored above — but the app itself is a
-      # ten-minute compile that a notarisation failure would otherwise repeat for
+      # ten-minute compile that a notarization failure would otherwise repeat for
       # nothing, since Apple's verdict says nothing about the code being wrong.
       #
       # Keyed on the commit, so it can only ever serve the build of the very
       # sources being released; a re-run of a failed job restores it and goes
       # straight to the part that failed. Saved immediately after the build and
-      # before notarisation, so what comes back is always a pre-ticket bundle
+      # before notarization, so what comes back is always a pre-ticket bundle
       # (stapling it twice would be harmless anyway — the operation is idempotent).
       - name: Restore built app (macOS)
         if: runner.os == 'macOS'
@@ -344,8 +344,8 @@ jobs:
           FP_OPENSUBTITLES_KEY: ${{ secrets.FP_OPENSUBTITLES_KEY }}
           # Signs the bundle with the Developer ID, applies the hardened runtime
           # and the JIT entitlement from tauri.macos.conf.json, and stops there.
-          # The notarisation credentials are deliberately NOT in this step's
-          # environment: Tauri would then notarise the .app itself, in an order
+          # The notarization credentials are deliberately NOT in this step's
+          # environment: Tauri would then notarize the .app itself, in an order
           # decided by the bundler, and the disk image — which it does not build
           # — would still need doing separately. One script does both, below.
           #
@@ -368,7 +368,7 @@ jobs:
       # carries its ticket. This step also repacks the updater archive, which
       # Tauri wrote during the build and which is therefore a copy of the app
       # from before the ticket existed.
-      - name: Notarise the app (macOS)
+      - name: Notarize the app (macOS)
         if: runner.os == 'macOS'
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -397,9 +397,9 @@ jobs:
 
       # The image gets a ticket of its own. The app inside it already has one,
       # which is what decides whether the player launches — but the image is
-      # what the user downloads, and an unnotarised one is refused on the way to
+      # what the user downloads, and an unnotarized one is refused on the way to
       # opening it, so the app's ticket never gets a chance to matter.
-      - name: Notarise the DMG (macOS)
+      - name: Notarize the DMG (macOS)
         if: runner.os == 'macOS'
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -534,7 +534,7 @@ jobs:
           mkdir -p dist
           version="${{ needs.check-version.outputs.version }}"
           # The image is named, not globbed — and it has to be the same one the
-          # notarisation step chose, or a release ships an image without a
+          # notarization step chose, or a release ships an image without a
           # ticket while a different one carries it. `build-dmg.sh` builds this
           # name out of the version, so both steps derive it the same way.
           dmg="src-tauri/target/release/bundle/dmg/Frame Player_${version}_aarch64.dmg"
@@ -639,7 +639,7 @@ jobs:
           The player updates automatically: when a new version is released,
           an update button appears in the app.
 
-          The macOS build is signed with an Apple Developer ID and notarised,
+          The macOS build is signed with an Apple Developer ID and notarized,
           so it opens the way any other application does.
 
           Every release, on one page: https://frameplayer.app/updates
@@ -825,7 +825,7 @@ jobs:
           fi
 
           version="${{ needs.check-version.outputs.version }}"
-          # By name, never by glob — the notarisation steps' rule, for the reason
+          # By name, never by glob — the notarization steps' rule, for the reason
           # it was written there: a glob matching nothing degrades into an empty
           # argument, and one matching two files picks whichever sorts first.
           dmg="dist/FramePlayer_${version}_aarch64.dmg"

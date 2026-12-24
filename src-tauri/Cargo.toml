@@ -68,7 +68,7 @@ anyhow = "1"
 # (`SessionOptions.disable_upload`) — without it the field does not exist and
 # there is no way to stop seeding at all: `LimitsConfig.upload_bps` is a
 # `NonZeroU32`, so even "zero" cannot be expressed. With the feature on and the
-# flag false, behaviour is identical to the feature being off.
+# flag false, behavior is identical to the feature being off.
 librqbit = { version = "9.0.1", default-features = false, features = ["rust-tls", "disable-upload"] }
 # The local HTTP server mpv opens (torrent/http.rs). hyper/tokio are already in the
 # tree via reqwest and tauri, so this is a handful of lines of framing rather

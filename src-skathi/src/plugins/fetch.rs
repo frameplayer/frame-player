@@ -9,7 +9,7 @@
 //! - **HTTPS only, at every hop.** An address with a user name or a password is refused, and so is a
 //!   redirect to plain HTTP or to anything but HTTPS. At most [`MAX_HOPS`] redirects.
 //! - **Public addresses only, at every hop.** A name is resolved here and only a public address it
-//!   leads to is dialled (`gate::public_address`, the rule Skathi holds a plugin's `fetch` to); digits
+//!   leads to is dialed (`gate::public_address`, the rule Skathi holds a plugin's `fetch` to); digits
 //!   are held to the same rule. A web page cannot make the player send a request into the viewer's own
 //!   network.
 //! - **No cookies, no proxy, no credentials**: the request says nothing of the viewer.

@@ -1,7 +1,7 @@
 <script lang="ts">
   /// The home screen of one layout, small: the 1280x800 home laid out at the picture's own size, with the
   /// viewer's own recent videos and torrents where there are some, and sample films where there are
-  /// none (the owner's choice: an empty home's grey places said nothing about the layout). The
+  /// none (the owner's choice: an empty home's gray places said nothing about the layout). The
   /// samples are invented titles over drawn landscapes, never real films. It takes no pointer and no key.
   ///
   /// Not the home drawn at 1280x800 and scaled down: under `transform: scale(0.28)` a 1px border is a

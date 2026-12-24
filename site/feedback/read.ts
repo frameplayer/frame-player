@@ -51,7 +51,7 @@ switch (command) {
   case 'get': {
     const target = id(a)
     process.stdout.write(wrangler(['r2', 'object', 'get', `${BUCKET}/reports/${target}.json`, '--remote', '--pipe']))
-    // The body is there, so a row the intake could not finalise is finished here.
+    // The body is there, so a row the intake could not finalize is finished here.
     sql(`UPDATE reports SET state = 'new' WHERE id = '${target}' AND state = 'pending'`)
     break
   }

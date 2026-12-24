@@ -1,4 +1,4 @@
-// The coloured icon and the accent: what is taken, and how the picture gets into the package.
+// The colored icon and the accent: what is taken, and how the picture gets into the package.
 import assert from 'node:assert/strict';
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +30,7 @@ test('the picture goes into plugin.json, and the package keeps its three kinds o
   // The same sources in another folder are the same bytes, and another picture is another package.
   const hash = async (dir) => pack(await build(dir)).hash;
   assert.equal(await hash(withIcon(picture)), pack(built).hash);
-  assert.notEqual(await hash(withIcon(png(128, 128, { colour: [200, 40, 90] }))), pack(built).hash);
+  assert.notEqual(await hash(withIcon(png(128, 128, { color: [200, 40, 90] }))), pack(built).hash);
   // The largest one fits.
   await build(withIcon(PICTURES.find(([what]) => what.startsWith('32 KiB'))[1]));
 });
@@ -69,7 +69,7 @@ test('an icon behind a link is refused, its folder included', { skip: process.pl
 test('an accent is # and six hex digits, kept in lower case', async () => {
   const built = await listed({ accent: '#22B8C9' });
   assert.equal(JSON.parse(built.files['plugin.json'].toString()).accent, '#22b8c9');
-  for (const accent of ['22b8c9', '#22b', '#22b8c9ff', '#22b8cg', 'teal', '', 7, null]) await assert.rejects(listed({ accent }), /"accent" must be a colour/);
+  for (const accent of ['22b8c9', '#22b', '#22b8c9ff', '#22b8cg', 'teal', '', 7, null]) await assert.rejects(listed({ accent }), /"accent" must be a color/);
 });
 
 test("an accent that is hard to see on the player's sheet is a warning, and no more", async () => {

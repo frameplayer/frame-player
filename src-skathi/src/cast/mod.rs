@@ -1061,7 +1061,7 @@ pub async fn hls_prepare(service: &Arc<CastService>, a: PrepareArgs) -> Result<S
             // Coefficients are the ITU downmix normalized by 1/(1+2·0.707) so
             // nothing clips (measured peak −12.1 dB against −10.9 dB before),
             // with LFE carried at the same weight as center and surround: the
-            // LFE second comes back at −16.8 dB, in line with its neighbours.
+            // LFE second comes back at −16.8 dB, in line with its neighbors.
             // Written in channel *indices* rather than names on purpose — 5.1
             // and 5.1(side) share the order FL FR FC LFE S/BL S/BR, and a
             // named formula would fail on whichever of the two it was not

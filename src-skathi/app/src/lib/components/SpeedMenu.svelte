@@ -103,7 +103,7 @@
 </div>
 
 <style>
-  /* Over the speed's button, centred on it, and reaching down to it so that the pointer on its way
+  /* Over the speed's button, centered on it, and reaching down to it so that the pointer on its way
      up has no gap to fall through (the volume's popup does the same). */
   .speedpop {
     position: absolute;

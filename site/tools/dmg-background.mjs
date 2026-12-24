@@ -7,7 +7,7 @@
   layout changes, then look at it in a real Finder window.
 
   The geometry is scripts/dmg-settings.py's: 660 × 400 pt of window, 128 pt
-  icons centred at (170, 205) and (490, 205), their names in 16 pt at y 278–306,
+  icons centered at (170, 205) and (490, 205), their names in 16 pt at y 278–306,
   and nothing that matters below 372 (a viewer's path bar). The picture itself
   is 440 tall: a system whose title bar is thinner than the 32 pt window_rect
   counts with shows a little more than 400.
@@ -38,8 +38,8 @@ const SUN = { cx: 330, cy: 1133, r: 900, turn: 0, at: 8, halo: 0.2 }
 /* Finder draws a name as bare text and never looks at what is behind it: black
    over a picture, in a dark system too (seen on macOS 26). So the badge is
    light, and wide enough for "Frame Player 2.app" — the extension shows on a
-   Mac set to show them all. Finder centres a name half a point left of its
-   icon, and the badge is centred on the name. */
+   Mac set to show them all. Finder centers a name half a point left of its
+   icon, and the badge is centered on the name. */
 const badge = (x, width) => `<rect x="${x - width / 2}" y="275" width="${width}" height="29" rx="14.5" fill="#f0a273"
   style="filter:drop-shadow(0 2px 6px rgba(20,4,0,.35))"/>`
 

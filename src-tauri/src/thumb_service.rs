@@ -8,9 +8,9 @@
 //! A single keyframe is not enough: on a file whose GOP is longer than the grid
 //! step (a 17-second camera clip has keyframes every 5.3 s against a 0.25 s
 //! step), seeking to the nearest keyframe returns the same frame for a couple
-//! of dozen neighbouring cells and the preview appears stuck. So after the seek
+//! of dozen neighboring cells and the preview appears stuck. So after the seek
 //! the frame is refined by decoding forward to the exact position — but only
-//! when it would otherwise duplicate the neighbouring cell (see `frame_at`),
+//! when it would otherwise duplicate the neighboring cell (see `frame_at`),
 //! since on a long film that would mean decoding the entire file for a
 //! difference the eye cannot see.
 
@@ -77,14 +77,14 @@ const PTS_EPS: f64 = 1e-4;
 /// source path joined the header: the file
 /// name is a hash of path + size + mtime, so without the path inside there was
 /// no way to answer "which cached storyboards belong to this folder" — and that
-/// is exactly what excluding a folder has to be able to do. **v5 is the colour
+/// is exactly what excluding a folder has to be able to do. **v5 is the color
 /// conversion** (`color.rs`): the cache key is a hash of the file, not of how it
 /// was decoded, so without a bump every storyboard already on disk would keep
 /// serving frames made with the wrong matrix — permanently, and for exactly the
 /// files the change was made for, since a Dolby Vision release is one somebody
 /// has already hovered over. Old caches are simply not read and get regenerated
 /// in the background. **v6 is the exposure calibration in `DOLBY_WHITE`**, and
-/// the rule generalises: this cache is keyed by the file, so *any* change to
+/// the rule generalizes: this cache is keyed by the file, so *any* change to
 /// how a frame is turned into a picture has to come with a bump, or the files
 /// the change was for keep the answer it replaced.
 const CACHE_MAGIC: u32 = 0x4B54_4236;
@@ -107,7 +107,7 @@ struct ThumbSession {
     /// instead of re-seeking the same GOP for every cell.
     refine_mode: bool,
     scaler: Option<(ffmpeg::format::Pixel, u32, u32, scaling::Context)>,
-    /// How this file's colour is encoded, when swscale cannot be trusted with
+    /// How this file's color is encoded, when swscale cannot be trusted with
     /// it. `None` is the ordinary SDR case and the fast path; see `color.rs`.
     hdr: Option<color::Hdr>,
     stream_index: usize,
@@ -186,12 +186,12 @@ impl ThumbSession {
         })
     }
 
-    /// Does this frame need the colour path in `color.rs`, or can swscale have
+    /// Does this frame need the color path in `color.rs`, or can swscale have
     /// it?
     ///
     /// **Dolby Vision is asked about first, because a profile 5 stream carries
-    /// no colour tags at all** — the file this was written for reports
-    /// `yuv420p10le(tv)` and nothing else, since the colour lives in the RPU.
+    /// no color tags at all** — the file this was written for reports
+    /// `yuv420p10le(tv)` and nothing else, since the color lives in the RPU.
     /// Only profile 5 (and its ancestor 4) encode the picture as IPT rather
     /// than Y'CbCr; 7 and 8 have an HDR10-compatible base layer, so they are
     /// already handled by the transfer characteristic below and must not be
@@ -502,13 +502,13 @@ fn dolby_profile(stream: &ffmpeg::format::stream::Stream) -> Option<u8> {
     }
 }
 
-/// Tell swscale what the frame's colour actually is.
+/// Tell swscale what the frame's color actually is.
 ///
 /// Without this it uses its own default coefficients — BT.601 — for everything,
 /// which is a hue error on every BT.709 file and a large one on anything wider.
 /// Measured on a BT.2020 frame: up to 32/255 out on the green channel. The
 /// destination is RGB, so it is full range by definition; a failure to set the
-/// details is not worth reporting, since what follows is exactly the behaviour
+/// details is not worth reporting, since what follows is exactly the behavior
 /// there was before.
 fn set_sdr_colorspace(ctx: &mut scaling::Context, frame: &Video) {
     use ffmpeg::util::color::{Range, Space};
@@ -1336,7 +1336,7 @@ mod tests {
     /// Smoke test: FP_TEST_VIDEO=<path> cargo test thumb_smoke -- --nocapture
     ///
     /// `FP_TEST_POS=2100,2400` picks the positions and `FP_TEST_DUMP=<dir>`
-    /// writes the JPEGs out — which is the only way to check a *colour* change,
+    /// writes the JPEGs out — which is the only way to check a *color* change,
     /// since a thumbnail that is the right size and the wrong hue passes every
     /// assertion that can be written about it.
     #[test]
@@ -1403,7 +1403,7 @@ mod tests {
     /// scoring is lost — this is the case the feature exists to avoid.
     #[test]
     fn black_frames_are_refused() {
-        // 320x180 of pure black, and of mid-gray noise, through the same maths
+        // 320x180 of pure black, and of mid-gray noise, through the same math
         // the scorer runs on the scaled buffer.
         let black = vec![0u8; 320 * 180 * 3];
         let mut noisy = Vec::with_capacity(320 * 180 * 3);
@@ -1476,7 +1476,7 @@ mod tests {
         assert!(!s.refine_mode, "frame_exact_at must not set refine_mode");
     }
 
-    /// The grid's key property: neighbouring cells are different frames, even
+    /// The grid's key property: neighboring cells are different frames, even
     /// when the GOP is longer than the step (otherwise the preview appears
     /// stuck for seconds of seekbar).
     /// FP_TEST_VIDEO=<path> cargo test thumb_grid_distinct -- --nocapture
@@ -1655,11 +1655,11 @@ fn container_title(path: &str) -> Option<String> {
 //
 // Stored beside the thumbnail cache with the source path written into the file,
 // for the same reason `CACHE_MAGIC` v4 carries it: without the path an entry
-// cannot be attributed to a folder, and `purge_thumbs` could not honour a
+// cannot be attributed to a folder, and `purge_thumbs` could not honor a
 // privacy root being excluded.
 
 /// v2 for the same reason `CACHE_MAGIC` went to v5: a poster captured before
-/// the colour conversion existed is a wrongly-coloured picture of the right
+/// the color conversion existed is a wrongly-colored picture of the right
 /// film, and nothing else would ever replace it — this one is captured once,
 /// while the file plays, and then kept.
 const POSTER_MAGIC: &[u8; 4] = b"FPP3";
@@ -1706,7 +1706,7 @@ fn rgb_score(rgb: &[u8]) -> f64 {
 /// most of an HDR film and the card keeps its link mark for ever. What is worth
 /// refusing is only the *degenerate* frame — the black one at the head of a
 /// release, a white flash, a flat card — and that is a fact about the pixels
-/// rather than a judgement about the scene.
+/// rather than a judgment about the scene.
 fn poster_usable(rgb: &[u8]) -> bool {
     let (mean, spread) = rgb_stats(rgb);
     mean >= 2.0 && spread >= 2.0

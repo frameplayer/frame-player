@@ -29,7 +29,7 @@
   }
 
   /// A double click is the picture's (`onVideoDblClick` on the page's root, where it bubbles): fullscreen,
-  /// with the single click's pause still waiting cancelled before it reaches the television. The card had
+  /// with the single click's pause still waiting canceled before it reaches the television. The card had
   /// a handler of its own as well, and the two asked for fullscreen twice: in and straight back out.
   let { title, onclick }: Props = $props();
   const stateLine = $derived([
@@ -94,7 +94,7 @@
       <Glyph name="here" size={18} />
     </button>
   {:else}
-    <!-- The window (F1, «Тихий центр»): one centred column between the bars. -->
+    <!-- The window (F1, «Тихий центр»): one centered column between the bars. -->
     <div class="castscreen-box" data-drag-surface>
       <span class="castscreen-on">
         <CastIcon kind={cast.kind ?? 'tv'} size={19} />

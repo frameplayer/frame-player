@@ -101,7 +101,7 @@ const icon = `<!doctype html><meta charset="utf-8">
 </style>${MARK.replace('width="76" height="76"', '')}`
 
 /*
-  The version 2 beta's card (/v2), in that page's own dark and warm colours:
+  The version 2 beta's card (/v2), in that page's own dark and warm colors:
   its mark, its headline, and the sun the page draws on the screen of its hero —
   a still of the same shader, tools/v2-sun.jpg (drawn by tools/og-sun.mjs). One per language, as the page has: `og.png`,
   `og-ru.png`, `og-zh.png` under public/v2/ (V2.astro picks the page's). The

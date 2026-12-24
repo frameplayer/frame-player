@@ -182,17 +182,17 @@ static COVER_BASE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsi
 static COVER_GLOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// The accent's glow as the page last gave it: sRGB 0..1 and the strength (its alpha at the middle).
 static GLOW: std::sync::Mutex<[f64; 4]> = std::sync::Mutex::new([96.0 / 255.0, 99.0 / 255.0, 241.0 / 255.0, 0.26]);
-/// A plain cover's colour, sRGB 0..1 (`set_covered`'s `ground`); None for the casting screen's ground.
+/// A plain cover's color, sRGB 0..1 (`set_covered`'s `ground`); None for the casting screen's ground.
 static PLAIN: std::sync::Mutex<Option<[f64; 3]>> = std::sync::Mutex::new(None);
 
-/// The picture over a plain cover's colour (`set_wash`), retained, 0 for none: main thread only.
+/// The picture over a plain cover's color (`set_wash`), retained, 0 for none: main thread only.
 static WASH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// The layer that shows it, as `COVER_BASE` is.
 static COVER_WASH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The casting screen's ground, as `.cast-ground` in app.css draws it, in the same units: a radial gradient's
 /// middle (x, y from the top) and its two radii as shares of the box's width and height, and the share of the
-/// radius its last colour stands at. Past that the last colour goes on, as in CSS.
+/// radius its last color stands at. Past that the last color goes on, as in CSS.
 const BASE_AT: (f64, f64) = (0.5, 0.40);
 const BASE_RADII: (f64, f64) = (1.2, 0.9);
 const BASE_END: f64 = 0.72;
@@ -222,7 +222,7 @@ pub fn parse_hex(hex: &str) -> Option<[f64; 3]> {
 /// for the white accent): a change of either while the cover is up is drawn at once. The layer is mpv's to
 /// draw into as before: only what the compositor shows of it changes.
 ///
-/// `ground` (`#rrggbb`), when given, is a plain cover of that colour with no gradient: the start screen's base
+/// `ground` (`#rrggbb`), when given, is a plain cover of that color with no gradient: the start screen's base
 /// (app.css `--base`), so that the stale frame of the last film, still in the layer, does not move through a
 /// fullscreen change made from the start screen (the page's own ground, shell/Root.svelte, is hidden with the
 /// page then). Empty: the casting screen's ground. Main thread.
@@ -243,7 +243,7 @@ pub fn set_covered(on: bool, glow: &str, strength: f64, ground: &str) {
 
 /// A picture for a plain cover, shown from the next `set_covered` with a `ground`: `width` pixels across, each
 /// `rrggbb` (sRGB), stretched over the video layer. The audio screen's ground is its cover blurred, 48 pixels
-/// wide, so one colour in its place was a step at each end of a fullscreen change. Anything that is not whole
+/// wide, so one color in its place was a step at each end of a fullscreen change. Anything that is not whole
 /// rows of pixels, and an empty string, is no picture. Main thread.
 pub fn set_wash(width: usize, pixels: &str) {
     let image = wash_image(width, pixels).map_or(0, |i| objc2_core_foundation::CFRetained::into_raw(i).as_ptr() as usize);
@@ -304,7 +304,7 @@ unsafe fn follow_video(c: &Child, g: *mut AnyObject, z: f64) {
 }
 
 /// A gradient's middle and radii in the layer's unit space (`at` and `radii` as shares of the box, `at.1` from
-/// the top), its colours and where they stand.
+/// the top), its colors and where they stand.
 unsafe fn shape_radial(g: *mut AnyObject, at: (f64, f64), radii: (f64, f64), colors: &[objc2_core_foundation::CFRetained<CGColor>], locations: &[f64]) {
     // The unit space's y runs up unless the layer's contents are flipped; the page's runs down.
     let flipped: bool = msg_send![g, contentsAreFlipped];
@@ -350,8 +350,8 @@ fn apply_cover(c: &Child) {
         let inner = CGColor::new_srgb(r, g, b, a);
         let outer = CGColor::new_srgb(r, g, b, 0.0);
         shape_radial(glow, GLOW_AT, GLOW_RADII, &[inner, outer], &[0.0, GLOW_END]);
-        // #0a0a0e, the last colour of the casting ground's radial (app.css `.cast-ground`), where the page has it;
-        // a plain cover's own colour otherwise.
+        // #0a0a0e, the last color of the casting ground's radial (app.css `.cast-ground`), where the page has it;
+        // a plain cover's own color otherwise.
         let [gr, gg, gb] = plain.unwrap_or([10.0 / 255.0, 10.0 / 255.0, 14.0 / 255.0]);
         let ground = CGColor::new_srgb(gr, gg, gb, 1.0);
         let _: () = msg_send![cover, setBackgroundColor: &*ground as *const CGColor];
@@ -363,7 +363,7 @@ fn apply_cover(c: &Child) {
         let _: () = msg_send![wash, setContents: image];
         let washed = on && plain.is_some() && !image.is_null();
         let _: () = msg_send![wash, setHidden: !washed];
-        // A song's ground is the video layer's box alone and grows with it as a film does; the plain colour far
+        // A song's ground is the video layer's box alone and grows with it as a film does; the plain color far
         // around it would fill the screen at once, with the box's edges moving over it.
         let _: () = msg_send![cover, setHidden: !on || washed];
         CATransaction::commit();

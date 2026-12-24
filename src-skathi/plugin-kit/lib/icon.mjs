@@ -1,4 +1,4 @@
-// A plugin's coloured icon and its accent, as the player takes them (`src/plugins/`). The catalog's tools
+// A plugin's colored icon and its accent, as the player takes them (`src/plugins/`). The catalog's tools
 // have a copy of the rule (`plugins/tools/icon.mjs`, which says why); one list of cases holds the two to
 // each other (`test/png.mjs`).
 import { lstatSync, readFileSync } from 'node:fs';
@@ -77,8 +77,8 @@ export const MIN_CONTRAST = 3;
 
 /** WCAG's contrast of two `#rrggbb`, 1 to 21. */
 export function contrast(a, b) {
-  const light = (colour) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const light = (color) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const [x, y] = [light(a), light(b)];

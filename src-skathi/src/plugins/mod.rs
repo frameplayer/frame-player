@@ -86,9 +86,9 @@ pub struct Info {
     pub settings: bool,
     /// The plugin's own mark, the path data of a line glyph in a 24 by 24 box; null without one.
     pub glyph: Option<String>,
-    /// Its coloured icon, a PNG as a data URL; null without one.
+    /// Its colored icon, a PNG as a data URL; null without one.
     pub icon: Option<String>,
-    /// Its colour, `#rrggbb` in lower case; null without one.
+    /// Its color, `#rrggbb` in lower case; null without one.
     pub accent: Option<String>,
     /// The package's own words for its name, its description, its sections and its reasons, by language.
     pub labels: BTreeMap<String, Labels>,
@@ -1670,7 +1670,7 @@ mod tests {
         store.clean(id).unwrap();
         assert!(store.state().unwrap().leaving.is_empty());
 
-        // With no secret to delete, the acknowledgement alone tells the removals apart.
+        // With no secret to delete, the acknowledgment alone tells the removals apart.
         store.install_now(&file, &hash, &Choice::default()).unwrap();
         held.remove(id).unwrap();
         let stalled = store.begin_cleaning(id).unwrap().unwrap();

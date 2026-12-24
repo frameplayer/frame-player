@@ -35,7 +35,7 @@
  * whatever it last wrote is the truth. And this module **stands down while a
  * dialog is up** (`chrome.sheetOpen`), which is what guarantees the slider can
  * only ever be dragged against an unshifted value — otherwise the viewer would
- * be dialling in a position measured from ours, and closing the sheet would
+ * be dialing in a position measured from ours, and closing the sheet would
  * shift it again on top of that.
  *
  * The move is instant while the bar fades in (0.25 s by default, at the speed
@@ -280,7 +280,7 @@ export function moveSubtitles(pos: number) {
 
 /// …and, once a drag is over, kept: in mpv.conf, where the settings slider
 /// keeps the same value, so the slider shows it next time and it outlives the
-/// session. `released` is false for a drag the system cancelled, which is nobody's
+/// session. `released` is false for a drag the system canceled, which is nobody's
 /// word that the line belongs there.
 export function keepSubtitlesPos(pos: number, released: boolean) {
   const { band, room } = subShift;

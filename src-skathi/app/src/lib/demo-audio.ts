@@ -60,7 +60,7 @@ export const AMBIENCE_SAMPLES = 4_608_000;
 /**
  * What the host's switch asks for: nothing set is the shipped loop, `off` (or
  * `0`, `none`, `no`) silence, a candidate's name that candidate. Anything
- * else is the default, as a misspelt switch should be.
+ * else is the default, as a misspelled switch should be.
  */
 export function demoAudioArg(value: string | null | undefined): DemoSound {
   const v = (value ?? '').trim().toLowerCase();

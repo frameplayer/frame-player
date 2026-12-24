@@ -75,7 +75,7 @@ describe('the link', () => {
 });
 
 describe('a member', () => {
-  it('has a colour of their own that does not change', () => {
+  it('has a color of their own that does not change', () => {
     expect(whoColor('abc')).toBe(whoColor('abc'));
     for (const id of ['', 'a', 'b', 'f3c1', '参加者']) {
       expect(whoColor(id)).toBeGreaterThanOrEqual(1);

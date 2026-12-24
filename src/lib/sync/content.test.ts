@@ -54,7 +54,7 @@ describe('sameContent', () => {
     expect(sameContent(torrent(1), torrent(1, { infoHash: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }))).toBe(true);
   });
 
-  it('canonicalises URLs, so a shared link and an address-bar one are one film', () => {
+  it('canonicalizes URLs, so a shared link and an address-bar one are one film', () => {
     expect(
       sameContent(
         url('https://www.youtube.com/watch?v=abc123&si=fromshare'),

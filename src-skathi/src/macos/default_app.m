@@ -93,7 +93,7 @@ unsigned char *fpui_da_icon_png(const char *path, int px, size_t *len) {
         NSString *app = [NSString stringWithUTF8String:path];
         NSImage *icon = nil;
         // An app whose icon predates macOS 26's format (an .icns named by CFBundleIconFile, no asset
-        // catalog name) is drawn by the system inside a grey rounded square: its own file is read
+        // catalog name) is drawn by the system inside a gray rounded square: its own file is read
         // instead, as its makers drew it. One with CFBundleIconName is already in the new format, and
         // the system's icon is that.
         NSBundle *bundle = [NSBundle bundleWithPath:app];

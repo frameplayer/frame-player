@@ -25,7 +25,7 @@ struct verdict {
 };
 
 // The shaders' own, as motion.metal has them.
-struct small { int w, h, vw, vh, taps; struct colours c; float cx, cy, fw, fh, tw, th; };
+struct small { int w, h, vw, vh, taps; struct colors c; float cx, cy, fw, fh, tw, th; };
 struct stage { int w, h, block; float time; int vw, vh; };
 struct move { float w, h, tw, th, t, fx, fy; };
 
@@ -237,7 +237,7 @@ void *fpm_see(void *opaque, void *frame, const struct look *l, int vw, int vh, c
                 return NULL;
             }
             float shrink = MAX((float)l->w / vw, (float)l->h / vh);
-            struct small a = {.w = net->w, .h = net->h, .vw = vw, .vh = vh, .taps = shrink > 1.01 ? MAX(2, (int)ceilf(shrink / 2)) : 1, .c = fpn_colours(l, ten),
+            struct small a = {.w = net->w, .h = net->h, .vw = vw, .vh = vh, .taps = shrink > 1.01 ? MAX(2, (int)ceilf(shrink / 2)) : 1, .c = fpn_colors(l, ten),
                               .cx = l->chroma == 1 ? 0 : .5, .cy = l->chroma == 2 ? .5 : 0, .fw = l->w, .fh = l->h, .tw = 1.f / y.width, .th = 1.f / y.height};
             MPSCommandBuffer *b = [MPSCommandBuffer commandBufferFromCommandQueue:c->queue];
             id<MTLComputeCommandEncoder> e = [b computeCommandEncoder];

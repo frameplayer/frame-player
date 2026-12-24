@@ -65,7 +65,7 @@ import type { TrackKind } from './sync/protocol';
 /// How long a pending restore may wait for its track to appear.
 const RESTORE_WINDOW_MS = 5000;
 
-/// A delay is dialled in by repeated presses; only where it settles is worth
+/// A delay is dialed in by repeated presses; only where it settles is worth
 /// writing down.
 const DELAY_WRITE_MS = 400;
 
@@ -648,7 +648,7 @@ onDeviceOffset((_, to) => {
 
 /// The file's own half of the audio delay, kept rather than derived. Taking
 /// the device's part out of the mirror cannot be timed right: `output.offset`
-/// moves the moment the offset is dialled, the mirror a frame or two later when
+/// moves the moment the offset is dialed, the mirror a frame or two later when
 /// mpv reports the `add`, and in between the file's readout showed the
 /// device's step as its own and jumped back.
 const fileAudio = $state({ value: 0 });
@@ -712,7 +712,7 @@ export function resetDelayHere(kind: 'sub' | 'audio') {
 }
 
 /// mpv keeps `sub-delay`, `audio-delay`, `sub-speed` and `secondary-sub-delay`
-/// across a file change (all four measured), so a correction dialled in for one
+/// across a file change (all four measured), so a correction dialed in for one
 /// episode silently applies to the next. Every file therefore gets an explicit value for each —
 /// its own, or the default — and the audio one has the device's offset added.
 export function applyTiming() {
@@ -734,7 +734,7 @@ export function applyTiming() {
  * and remember it for this file.
  *
  * Written straight, not debounced like a delay: this is picked once from a
- * list, not dialled in. mpv applies it at render time, so a line already on
+ * list, not dialed in. mpv applies it at render time, so a line already on
  * screen moves with it — measured, no seek or reload is needed.
  */
 export function setSubSpeedHere(factor: number) {

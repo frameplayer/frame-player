@@ -176,7 +176,7 @@ const RESYNC: Record<ObservedName, boolean> = {
   'audio-delay': true,
   'sub-speed': true,
   chapter: true,
-  // Everything about *neighbours* is computed from this — the end screen's two
+  // Everything about *neighbors* is computed from this — the end screen's two
   // cards, the auto-advance, the skip button's "next episode" offer — and while
   // it is wrong, "the next entry" resolves to the file already playing.
   'playlist-pos': true,

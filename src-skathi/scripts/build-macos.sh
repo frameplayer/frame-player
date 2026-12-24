@@ -4,7 +4,7 @@
 #   src-skathi/scripts/build-macos.sh exe        the exe only
 #   src-skathi/scripts/build-macos.sh payload    the payload only
 # Needs the FFmpeg SDK at `src-skathi/ffmpeg-macos` (scripts/build-macos-libs-v2.sh makes it);
-# FFMPEG_DIR overrides where it is. CARGO_TARGET_DIR is honoured.
+# FFMPEG_DIR overrides where it is. CARGO_TARGET_DIR is honored.
 # FP_VERSION=2.0.0-beta.N is the version written into the payload, the one the settings show
 # (payload-version.mjs); unset, it is sk.config.json's. bundle-macos.sh refuses any other number.
 # FP_SYMBOLS=1 also leaves the executable's symbols beside it (target/release/frameplayer.dSYM), which

@@ -305,8 +305,8 @@
     place-items: center;
     /* The dialog's inset from the window; the top clears the title bar (48px
        of content). The sizes of the sheet below are counted from the window
-       with these numbers rather than in per cent of the grid's area: there a
-       per cent inside `min()` is of the whole backdrop, padding and all, and
+       with these numbers rather than in percent of the grid's area: there a
+       percent inside `min()` is of the whole backdrop, padding and all, and
        a sheet of `min(940px, 100%)` ran past the window's right edge. */
     padding: 52px 24px 24px;
     z-index: 70;

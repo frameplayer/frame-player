@@ -6,7 +6,7 @@
  *
  * - A native step back (`frame-back-step`) is an exact seek, so it costs a
  *   decode from the previous keyframe. Hardware decoding makes that **2–10×
- *   slower** than software, because VideoToolbox/D3D11 reinitialise and return
+ *   slower** than software, because VideoToolbox/D3D11 reinitialize and return
  *   frames with latency that a one-frame seek cannot hide. Hence the decoder is
  *   switched to software for the duration of a stepping session.
  * - mpv's backward playback decodes that group once and hands the frames out in

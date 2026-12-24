@@ -27,12 +27,12 @@ use crate::sys::Id;
 
 /// NSEventMaskScrollWheel.
 const SCROLL_WHEEL_MASK: u64 = 1 << 22;
-/// NSEventPhase: Began, Stationary, Changed (fingers down); Ended, Cancelled (lifted).
+/// NSEventPhase: Began, Stationary, Changed (fingers down); Ended, Canceled (lifted).
 const BEGAN: usize = 1 << 0;
 const STATIONARY: usize = 1 << 1;
 const CHANGED: usize = 1 << 2;
 const ENDED: usize = 1 << 3;
-const CANCELLED: usize = 1 << 4;
+const CANCELED: usize = 1 << 4;
 /// Fingers resting on the trackpad, nothing scrolled yet.
 const MAY_BEGIN: usize = 1 << 5;
 
@@ -49,7 +49,7 @@ fn source(phase: usize, momentum: usize, precise: bool) -> u8 {
         3
     } else if phase & (BEGAN | MAY_BEGIN) != 0 {
         0
-    } else if phase & (ENDED | CANCELLED) != 0 {
+    } else if phase & (ENDED | CANCELED) != 0 {
         2
     } else if phase != 0 {
         1
@@ -71,7 +71,7 @@ pub fn last() -> Option<&'static str> {
 pub fn fingers(phase: usize) -> Option<bool> {
     if phase & (BEGAN | STATIONARY | CHANGED) != 0 {
         Some(true)
-    } else if phase & (ENDED | CANCELLED) != 0 {
+    } else if phase & (ENDED | CANCELED) != 0 {
         Some(false)
     } else {
         None
@@ -126,7 +126,7 @@ mod tests {
         assert_eq!(fingers(CHANGED), Some(true));
         assert_eq!(fingers(STATIONARY), Some(true));
         assert_eq!(fingers(ENDED), Some(false));
-        assert_eq!(fingers(CANCELLED), Some(false));
+        assert_eq!(fingers(CANCELED), Some(false));
         // A mouse wheel, and the momentum after lifting.
         assert_eq!(fingers(0), None);
         // NSEventPhaseMayBegin: fingers touched, no scroll yet; version 1 did not count it.
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(name(CHANGED, 0, true), "moved");
         assert_eq!(name(STATIONARY, 0, true), "moved");
         assert_eq!(name(ENDED, 0, true), "ended");
-        assert_eq!(name(CANCELLED, 0, true), "ended");
+        assert_eq!(name(CANCELED, 0, true), "ended");
         // The momentum's own phases, its end included.
         for momentum in [BEGAN, CHANGED, ENDED] {
             assert_eq!(name(0, momentum, true), "momentum");

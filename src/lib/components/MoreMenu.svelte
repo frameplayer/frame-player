@@ -5,8 +5,8 @@
   /// chapters, several dubs and subtitles carries seven buttons where a plain
   /// stream carries three. The row is a `1fr auto 1fr` grid and a `1fr` column
   /// cannot shrink below its content, so past a certain width the right cluster
-  /// takes the space the centre column needs and play/prev/next visibly slide
-  /// left of centre. `Controls` decides when that would happen; this is what it
+  /// takes the space the center column needs and play/prev/next visibly slide
+  /// left of center. `Controls` decides when that would happen; this is what it
   /// folds them into.
   ///
   /// Every row here is the same control as the button it replaces, so none of

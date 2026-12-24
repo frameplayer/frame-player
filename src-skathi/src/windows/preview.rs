@@ -1,7 +1,7 @@
 //! The preview core (ROADMAP-v2 V2-12), Windows: a second libmpv core in this process for the frame under
 //! a resting cursor. Always paused, no audio, no window, hardware decoding as playback asks for it, its
 //! own demuxer and decoder, and a render context of its own on the D3D11 render API (gpu-next, the
-//! first renderer this libmpv tries), drawing with playback's colour options into a small texture. The
+//! first renderer this libmpv tries), drawing with playback's color options into a small texture. The
 //! storyboard stays with `thumbs.rs`. The macOS file of the same name is the reference; what differs here
 //! is the device, the textures and the measures of memory.
 //!
@@ -31,7 +31,7 @@
 //! route gives its swap chain (R10G10B10A2, ST 2084 in BT.2020) with the same `target-*` and
 //! `hdr-reference-white` options its control thread sets — for an SDR file too, because playback draws
 //! one into its HDR10 chain as well, through mpv's own SDR curve (BT.1886): an 8-bit sRGB answer, which
-//! Windows decodes with the sRGB curve, showed a 50 % grey at 51 nits against playback's 45 (white 240).
+//! Windows decodes with the sRGB curve, showed a 50 % gray at 51 nits against playback's 45 (white 240).
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -235,7 +235,7 @@ fn target(d: &Display, sdr_trc: Option<&str>) -> Vec<(&'static str, String)> {
 pub struct Settings {
     /// `hwdec`: playback's own value, or `no`.
     pub hwdec: String,
-    /// Playback's render options (colour, scalers), as the page set them; the targets go after.
+    /// Playback's render options (color, scalers), as the page set them; the targets go after.
     pub render: Vec<(String, String)>,
     /// The preview's width in device pixels; the height follows the video's shape.
     pub width: u32,
@@ -780,7 +780,7 @@ fn render_thread(api: Arc<Api>, mpv: Raw, shared: Arc<Shared>, given: Option<Arc
             },
         };
         *shared.gpu.lock().unwrap() = Some(gpu.clone());
-        // The answer's wait for the GPU: a fence signalled after the render, not a query polled under the lock.
+        // The answer's wait for the GPU: a fence signaled after the render, not a query polled under the lock.
         let fence: ID3D11Fence = {
             let mut f: Option<ID3D11Fence> = None;
             match gpu.dev.cast::<ID3D11Device5>().and_then(|d5| d5.CreateFence(0, D3D11_FENCE_FLAG_NONE, &mut f)) {

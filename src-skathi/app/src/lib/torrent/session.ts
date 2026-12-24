@@ -8,6 +8,7 @@ import { torrentAdd, torrentKeep, torrentRelease } from '$host/torrents';
 
 import { t } from '../i18n.svelte';
 import { latest, type Attempt } from '../latest';
+import { isBareMagnet } from '../source';
 import { startPlayer } from '../player/session';
 import { askAboutVpn, effectiveRoute, torrentPrefs } from './prefs.svelte';
 import { forgettingDone } from './forgetting';
@@ -37,8 +38,15 @@ export async function addTorrent(
   // no session work for it. Its caller sees the claim stale and says nothing.
   if (opts.claim?.stale) throw new Error('superseded');
   const run = resolves.begin();
-  torrent.resolving = true;
+  newestRuns = true;
+  adding += 1;
   torrent.resolvingSince = Date.now();
+  // Only an open with a claim can be called off: a room's film and a record-only add are waited for
+  // by somebody the page's leaving says nothing about. Such an add leaves the open's own lookup its
+  // cancel, though it is the newer resolve.
+  const mine: Lookup | null = opts.claim ? { claim: opts.claim, run, cancel: null } : null;
+  if (mine) lookup = mine;
+  showResolving();
   try {
     // After `resolving` is up, so a Tracks cleanup checked from now on holds back, and one already
     // under way is finished before this add can find the torrent it is removing.
@@ -47,7 +55,13 @@ export async function addTorrent(
     // it, as before the wait. Only the claim says so: a newer resolve (`run.stale`) decides who
     // publishes, not whether a record-only add (`updateTorrent`) still has to reach the host.
     if (opts.claim?.stale) throw new Error('superseded');
-    const info = await torrentAdd<TorrentInfo>({ source, prefs: sessionPrefs() });
+    const info = await torrentAdd<TorrentInfo>({
+      source,
+      prefs: sessionPrefs(),
+      onStarted: (cancel) => {
+        if (mine) mine.cancel = cancel;
+      },
+    });
     opens.push(info.info_hash.toLowerCase());
     // Only the newest resolve is the torrent the page follows. One overtaken
     // by a newer resolve (or let go of) is its caller's to use or drop:
@@ -55,14 +69,44 @@ export async function addTorrent(
     if (!run.stale) torrent.info = info;
     return info;
   } finally {
+    adding -= 1;
     // Only the newest resolve may say that resolving is over: one that was
     // let go of (`forgetResolve`) or overtaken would otherwise take the flag
     // down under the one still running.
-    if (!run.stale) torrent.resolving = false;
+    if (!run.stale) newestRuns = false;
+    if (mine && lookup === mine) lookup = null;
+    showResolving();
   }
 }
 
 const resolves = latest();
+
+/// Adds not answered yet, called off or not.
+let adding = 0;
+
+/**
+ * Whether some add may still put a torrent in the session. Longer than `torrent.resolving`: a lookup
+ * the viewer called off is gone from the screen at once, while one that already had its metadata
+ * goes on at the host until it answers.
+ */
+export const addsUnanswered = (): boolean => adding > 0;
+
+/// Whether the newest resolve is still under way.
+let newestRuns = false;
+
+/// The newest open's resolve while it is under way: its claim, its place among the resolves, and
+/// what gives up on it at the host. Kept apart from "the newest resolve", which decides who
+/// publishes: a torrent being replaced meanwhile takes that over and must not take the cancel.
+type Lookup = { claim: Attempt; run: Attempt; cancel: (() => void) | null };
+let lookup: Lookup | null = null;
+
+function showResolving() {
+  torrent.resolvingOpen = lookup !== null;
+  torrent.resolving = newestRuns || lookup !== null;
+}
+
+/** Whether a newer open has begun since the one being resolved for. */
+export const resolveOvertaken = (): boolean => lookup?.claim.stale ?? false;
 
 /// Every torrent this page added to be opened, in order, for the run: hashes only, never stored.
 const opens: string[] = [];
@@ -98,14 +142,30 @@ export function sessionPrefs() {
 /**
  * Stop waiting for a resolve the viewer walked away from.
  *
- * The lookup itself is not cancelled — it runs inside `torrent_add` for up to
- * `RESOLVE_TIMEOUT` — but nothing on screen may go on saying it is under way:
- * the link box keeps its field disabled and the loading plate prints "looking
- * for the torrent" for as long as this flag stands.
+ * The lookup itself is given up on at the host when it is an open's, so it does
+ * not go on asking the swarm for up to `RESOLVE_TIMEOUT`; the caller, whose claim
+ * is stale by then, gets a rejection nobody is told about. And nothing on screen
+ * may go on saying it is under way: the link box keeps its field disabled and the
+ * loading plate prints "looking for the torrent" for as long as this flag stands.
  */
 export function forgetResolve() {
   resolves.begin();
-  torrent.resolving = false;
+  newestRuns = false;
+  endLookup();
+}
+
+/** Stop the viewer's own lookup, and nothing else: a torrent being replaced meanwhile goes on. */
+export function callOffLookup() {
+  if (!lookup) return;
+  if (lookup.run.stale) endLookup();
+  else forgetResolve();
+}
+
+function endLookup() {
+  const cancel = lookup?.cancel;
+  lookup = null;
+  showResolving();
+  cancel?.();
 }
 
 /**
@@ -117,11 +177,14 @@ export function forgetResolve() {
  * different magnet" is different advice from librqbit's own message. The room
  * used to log its reason to the console and show a bare "could not open it",
  * which is the one thing a viewer whose window is empty cannot act on.
+ *
+ * `source` is what was opened, where it came from outside: a magnet with no
+ * trackers says so, since its seeders may be there and only out of reach.
  */
-export function torrentFailureText(e: unknown): string {
+export function torrentFailureText(e: unknown, source = ''): string {
   const reason = String(e);
-  if (reason === 'resolve_timeout') return t('torrent.timeout');
-  // The route could not be honoured. Said as itself rather than as a failure
+  if (reason === 'resolve_timeout') return t(isBareMagnet(source) ? 'torrent.timeout_bare' : 'torrent.timeout');
+  // The route could not be honored. Said as itself rather than as a failure
   // to open: falling back to the system route would send the traffic exactly
   // where the viewer asked it not to go, so the torrent is refused instead.
   if (reason === 'route_no_direct') return t('torrent.route_no_direct');

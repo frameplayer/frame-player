@@ -64,6 +64,9 @@ export const ru = {
   'catalog.releases': 'Раздачи: {count}',
   'catalog.releases_loading': 'Раздачи',
   'catalog.seeders': 'сидов: {count}',
+  'catalog.no_trackers': 'без трекеров',
+  'catalog.no_trackers_tip':
+    'В ссылке нет трекеров, поэтому сидов можно не найти. Надёжнее открыть файл .torrent со страницы раздачи.',
   'catalog.sort_quality': 'По качеству',
   'catalog.sort_seeders': 'По сидам',
   'catalog.sort_size': 'По размеру',
@@ -101,7 +104,7 @@ export const ru = {
   // smaller fault than reproducing a required notice inaccurately.
   'catalog.tmdb_notice':
     'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.',
-  // The attribution the databases' licence asks for, beside TMDB's.
+  // The attribution the databases' license asks for, beside TMDB's.
   'skip.databases_notice':
     'Содержит отметки времени из IntroDB (introdb.app) и AniSkip (aniskip.com), доступные по лицензии ODbL 1.0.',
   'catalog.setting': 'Каталог фильмов и сериалов',
@@ -404,12 +407,16 @@ export const ru = {
   'torrent.resolving': 'Ищем раздачу…',
   'torrent.resolving_hint':
     'Список файлов приходит от других участников раздачи — это занимает до полутора минут.',
+  'torrent.resolve_cancel': 'Отмена',
   'torrent.pick_title': 'Что смотрим',
   'torrent.pick_continue': 'Продолжить: {name}',
   'torrent.pick_seen': 'Просмотрено {seen} из {total}',
   'torrent.pick_hint': 'Остальные файлы встанут в очередь — скачиваться будет только тот, который играет.',
   'torrent.no_video': 'В этой раздаче нет видеофайлов.',
   'torrent.timeout': 'Никто не ответил. Похоже, раздачу никто не раздаёт.',
+  'torrent.timeout_bare':
+    'Никто не ответил. В ссылке нет трекеров, а без них сидов часто не найти, даже если они есть. Скачайте файл .torrent со страницы раздачи и откройте его здесь.',
+  'torrent.open_page': 'Страница раздачи',
   'torrent.failed': 'Не удалось открыть раздачу: {reason}',
   'error.copy': 'Скопировать ошибку',
   'error.copied': 'Скопировано',
@@ -905,7 +912,7 @@ export const ru = {
   'upscale.neural_need': 'Нужно скачать нейросеть',
   'upscale.neural_why': 'AnimeJaNai не входит в плеер. Пока её нет, работает быстрая модель.',
   'upscale.neural_meanwhile': 'Пока работает быстрая модель.',
-  'upscale.neural_about': 'Сделал {author}. Лицензия {licence}, только для некоммерческого использования.',
+  'upscale.neural_about': 'Сделал {author}. Лицензия {license}, только для некоммерческого использования.',
   'upscale.neural_size_mb': '{mb} МБ',
   'upscale.neural_hint': 'AnimeJaNai не скачана, работает быстрая модель',
   'upscale.neural_hint_get': 'Скачать',
@@ -2146,7 +2153,7 @@ export const ru = {
   'plugin.category_own_server': 'Ваш сервер',
   'plugin.category_official_api': 'Официальный API',
   'plugin.category_public_domain': 'Общественное достояние',
-  'plugin.category_open_licence': 'Открытая лицензия',
+  'plugin.category_open_license': 'Открытая лицензия',
   'plugin.category_tool': 'Инструмент',
   'plugin.link_reading_title': 'Ищем плагин',
   'plugin.link_reading': 'В каталоге {app}…',

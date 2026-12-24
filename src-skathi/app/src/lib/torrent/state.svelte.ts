@@ -79,6 +79,10 @@ class TorrentState {
   /// counted until the metadata arrives whole. A number that moves is the whole
   /// difference between a player that is still looking and one that has hung.
   resolvingSince = $state(0);
+
+  /// The resolve under way is an open of the viewer's, which they can call off (`cancelOpening`).
+  /// Not a room's film nor a torrent's replacement: those are let go of where they were started.
+  resolvingOpen = $state(false);
   /// What the router last said about the forwarded port, and whether an answer
   /// is being waited for. Read only by the settings row — see `refreshPortStatus`.
   portStatus = $state<PortStatus | null>(null);

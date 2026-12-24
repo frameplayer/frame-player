@@ -51,7 +51,7 @@ describe('plateFill', () => {
     expect(plateFill('#111114', 1)).toBe('rgb(17, 17, 20)');
   });
 
-  it('leaves a colour it cannot read as it is', () => {
+  it('leaves a color it cannot read as it is', () => {
     expect(plateFill(' color-mix(in srgb, red, blue) ', 0.9)).toBe('color-mix(in srgb, red, blue)');
   });
 });

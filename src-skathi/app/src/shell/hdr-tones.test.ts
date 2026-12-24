@@ -6,7 +6,7 @@ describe('brighter', () => {
     expect(brighter('#ffffff', HDR_TEXT_LEVEL)).toBe('color(from #ffffff srgb-linear calc(r * 1.8) calc(g * 1.8) calc(b * 1.8))');
     expect(brighter('#808080', 2)).toBe('color(from #808080 srgb-linear calc(r * 2) calc(g * 2) calc(b * 2))');
   });
-  it('gives every tone a colour above white only through color() in srgb-linear', () => {
+  it('gives every tone a color above white only through color() in srgb-linear', () => {
     for (const [, hex] of TONES) expect(brighter(hex, HDR_TEXT_LEVEL)).toMatch(/^color\(from #[0-9a-f]{6} srgb-linear calc\(r \* [\d.]+\) calc\(g \* [\d.]+\) calc\(b \* [\d.]+\)\)$/);
   });
 });

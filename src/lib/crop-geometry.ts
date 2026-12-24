@@ -18,7 +18,7 @@ export function parseRect(s: string): Rect | null {
 }
 
 /**
- * The centred rectangle of `frame` whose display ratio is `ratio`, or null when
+ * The centered rectangle of `frame` whose display ratio is `ratio`, or null when
  * the frame already has it (within 1 %).
  *
  * Worked in display units, since that is where a ratio means anything: an
@@ -44,7 +44,7 @@ export function aspectRect(frame: Frame, ratio: number, override: number, rotate
 /**
  * Where `kept` sits inside a `full` frame, as an `object-position`: what puts
  * a full-frame thumbnail's kept part into a box of the cropped shape.
- * `object-fit: cover` alone centres it, which is right only while the bars
+ * `object-fit: cover` alone centers it, which is right only while the bars
  * are equal.
  */
 export function objectPosition(kept: Rect, full: { w: number; h: number }): string {

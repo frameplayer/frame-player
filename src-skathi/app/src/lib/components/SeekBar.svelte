@@ -144,7 +144,7 @@
   });
   const edges = $derived(pieced ? pieceEdges(chapterMarks, trackW) : [0, 1]);
   /// Where each piece is. Its two edges are the boundaries themselves, and
-  /// half a gap comes off each side that has a neighbour.
+  /// half a gap comes off each side that has a neighbor.
   const pieces = $derived(
     edges.slice(0, -1).map((from, i) => {
       const first = i === 0;
@@ -521,7 +521,7 @@
             <div class="thumb livebox" bind:this={liveEl}></div>
           {/if}
           <!-- The ring turns only while it is shown, and is removed with it: a Web
-               Animation cancelled on teardown (`$lib/loop`), since a CSS one kept
+               Animation canceled on teardown (`$lib/loop`), since a CSS one kept
                the window redrawing after the popup closed. -->
           <div class="spinner" class:on={thumbs.loading && previewable && thumbs.live === null}>{#if previewOpen && thumbs.loading && previewable && thumbs.live === null}<span class="spinner-ring" {@attach spin}></span>{/if}</div>
         </div>
@@ -597,7 +597,7 @@
     </div>
   </div>
   {#if title && !mini}
-    <!-- Clear of both readouts and centred on the bar, not between them: they differ in width. It goes
+    <!-- Clear of both readouts and centered on the bar, not between them: they differ in width. It goes
          while a preview that comes down into this row is up. -->
     <span
       class="bartitle"
@@ -939,7 +939,7 @@
 
   /* An ideographic title (Han, kana, Hangul: `isIdeographic`) on the time's middle instead. It has no
      alphabetic baseline: its em box hangs below it, so on the 13px digits' baseline a 12px title stood
-     3px (device) below them and its middle 1.4px lower, in every face (task 31); centred, the two middles
+     3px (device) below them and its middle 1.4px lower, in every face (task 31); centered, the two middles
      meet. A Latin or Cyrillic title stays on the baseline, which it shares to 0.3px; its middle is lower
      by the 1px of size between the two, as any smaller text's on a shared baseline is. */
   .hovertip.row .hover-chapter.ideo {

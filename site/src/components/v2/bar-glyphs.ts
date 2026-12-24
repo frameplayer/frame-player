@@ -4,7 +4,7 @@
   it as written. The app has a filled style too (Settings → Appearance); the
   page draws only this one, the default on every bar, the minimal one included.
 
-  A glyph is at most two paths, as there: `fill` in the text colour, `line`
+  A glyph is at most two paths, as there: `fill` in the text color, `line`
   stroked with it, round ends and joins. Two names differ from the app's:
   `gear` is its `more`, `full` its `fullscreen`.
 

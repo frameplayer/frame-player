@@ -222,7 +222,7 @@ static void fp_drive_gesture(NSString *spec) {
             double s = exp(log(from) + (log(to) - log(from)) * fp_ease((double)k / n));
             if (noise > 0 && k < n) {
                 rng = rng * 1664525u + 1013904223u;
-                // Uneven steps: each event's place between its neighbours moved by up to `noise` of a step.
+                // Uneven steps: each event's place between its neighbors moved by up to `noise` of a step.
                 s *= exp(((double)(rng >> 8) / (1 << 24) - 0.5) * 2 * noise * fabs(log(to) - log(from)) / n);
             }
             [scales addObject:@(s)];

@@ -1091,7 +1091,7 @@ async function shareWhatIsPlaying() {
   // the queue the room's film was playing from.
   const sameTorrent =
     room?.kind === 'torrent' && ref?.kind === 'torrent' && room.infoHash === ref.infoHash;
-  // The neighbouring entry only: jumping to another place in the queue is a
+  // The neighboring entry only: jumping to another place in the queue is a
   // choice, and is asked about like any other.
   const at = (path: string | null) => playlist.entries.findIndex((e) => e.path === path);
   const sameQueue =
@@ -1107,7 +1107,7 @@ async function shareWhatIsPlaying() {
 /**
  * Wait, briefly, for mpv to know the length of what has just opened.
  *
- * The room is told the length with the film (a local one is recognised by it),
+ * The room is told the length with the film (a local one is recognized by it),
  * and `file-loaded` can arrive before `duration` does — a copy published with
  * no length cannot be matched by anybody. A second at most, then it goes with
  * whatever is known.

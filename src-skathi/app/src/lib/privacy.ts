@@ -9,7 +9,7 @@
  *
  * The whitelist is the stronger guarantee because of which way it fails. Paths reach the player in
  * many spellings (issue #66: a drive's long form, a `file:` URL), and the comparison is a string
- * comparison: a spelling it does not recognise is a leak under a blacklist and only a video that
+ * comparison: a spelling it does not recognize is a leak under a blacklist and only a video that
  * was not remembered under a whitelist. So every branch below that cannot decide refuses.
  *
  * - **A local file** is judged by its path.

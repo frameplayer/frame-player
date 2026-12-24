@@ -34,7 +34,7 @@ const OWN: [string, Accent][] = [];
 for (let h = 0; h < 360; h++) for (const j of LEVELS) OWN.push([`${h}/${j}`, accentOfHue(h, j)]);
 const SET: [string, Accent][] = ACCENT_IDS.map((id) => [id, ACCENTS[id]]);
 
-/// Everything under its floor, named, so that a failure says which colour it is.
+/// Everything under its floor, named, so that a failure says which color it is.
 function under(list: [string, Accent][], least: number, of: (a: Accent) => number): string[] {
   return list.filter(([, a]) => of(a) < least).map(([name, a]) => `${name} ${of(a).toFixed(2)}`);
 }
@@ -50,7 +50,7 @@ describe.each([['the set', SET], ['every hue at every level', OWN]] as const)('%
   it('is seen as a line and a glyph', () => {
     expect(under(list, 3, (a) => Math.min(contrast(a.line, SHEET), contrast(a.line, CARD)))).toEqual([]);
   });
-  it('is seen as a glyph of the bar over a white picture, and is still a colour', () => {
+  it('is seen as a glyph of the bar over a white picture, and is still a color', () => {
     expect(under(list, 3, (a) => contrast(barGlyph(a), GLASS))).toEqual([]);
     expect(under(list.filter(([, a]) => a !== WHITE), 0.035, (a) => distance(barGlyph(a), '#e8e8ec'))).toEqual([]);
   });
@@ -110,13 +110,13 @@ describe("the system's", () => {
       expect(Math.min(off, 360 - off), c).toBeLessThan(12);
     }
   });
-  it('is white where it is grey', () => {
+  it('is white where it is gray', () => {
     for (const c of ['#8c8c8c', '#989898', '#4c4a48', '#000000', '#ffffff']) expect(accentOfSystem(c), c).toBe(WHITE);
   });
   it('is the default until it is known', () => {
     expect(accentFor({ ...DEFAULT_PICK, choice: 'system' }, null)).toBe(ACCENTS.violet);
   });
-  it('is a colour or nothing', () => {
+  it('is a color or nothing', () => {
     expect(systemColor('#0A84FF')).toBe('#0A84FF');
     for (const v of [null, undefined, 7, '', '#fff', 'red', 'rgb(1,2,3)']) expect(systemColor(v)).toBeNull();
   });

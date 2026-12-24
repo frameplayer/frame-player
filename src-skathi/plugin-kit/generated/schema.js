@@ -29,7 +29,7 @@ export const SCHEMA = {
    },
    "grow": {
     "type": "bool",
-    "doc": "In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left."
+    "doc": "In an `fp-row`: takes the width its neighbors leave, so a button stands beside a long line; it goes under them only when less than a short line is left."
    }
   },
   "events": {},
@@ -85,7 +85,7 @@ export const SCHEMA = {
      "warn",
      "error"
     ],
-    "doc": "The colour, by meaning."
+    "doc": "The color, by meaning."
    },
    "size": {
     "type": "enum",
@@ -98,7 +98,7 @@ export const SCHEMA = {
    },
    "strong": {
     "type": "bool",
-    "doc": "Heavier than its neighbours."
+    "doc": "Heavier than its neighbors."
    },
    "lines": {
     "type": "number",
@@ -109,7 +109,7 @@ export const SCHEMA = {
    },
    "grow": {
     "type": "bool",
-    "doc": "In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left."
+    "doc": "In an `fp-row`: takes the width its neighbors leave, so a button stands beside a long line; it goes under them only when less than a short line is left."
    }
   },
   "events": {},
@@ -127,7 +127,7 @@ export const SCHEMA = {
    },
    "grow": {
     "type": "bool",
-    "doc": "In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left."
+    "doc": "In an `fp-row`: takes the width its neighbors leave, so a button stands beside a long line; it goes under them only when less than a short line is left."
    }
   },
   "events": {},
@@ -182,7 +182,7 @@ export const SCHEMA = {
    },
    "glyph": {
     "type": "glyph",
-    "doc": "The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too."
+    "doc": "The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colors of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too."
    },
    "label": {
     "type": "string",
@@ -768,13 +768,13 @@ export const SCHEMA = {
      "warn",
      "error"
     ],
-    "doc": "The colour of `corner`, by meaning; `normal` unless said."
+    "doc": "The color of `corner`, by meaning; `normal` unless said."
    },
    "marks": {
     "type": "marks",
     "max": 4,
     "each": 24,
-    "doc": "A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
+    "doc": "A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` colored by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its color (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colors (in a 24 by 24 box, as a button's; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size=\"l\"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here."
    },
    "progress": {
     "type": "number",
@@ -863,7 +863,7 @@ export const SCHEMA = {
     "type": "actions",
     "max": 5,
     "each": 80,
-    "doc": "What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page."
+    "doc": "What else can be done with the title: round icon buttons at the end of its line (watched, a favorite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page."
    },
    "backdrop": {
     "type": "image",

@@ -86,7 +86,7 @@ In order of weight:
    rotation, the mini player. The web view would place the line from
    `osd-dimensions/*`.
 5. **Every subtitle option has to be mirrored by hand**. The second line copies
-   font, size, scale, bold, outline, box, shadow offset and the three colours;
+   font, size, scale, bold, outline, box, shadow offset and the three colors;
    `sub-blur`, `sub-spacing`, `sub-justify`, `sub-shadow`… from a viewer's
    mpv.conf would be silently ignored until they are added.
 6. **HDR**: a white line in the web view is SDR white over an EDR picture and
@@ -110,7 +110,7 @@ was asked for), and the browser's bidi and fallback handling.
 - **Let mpv draw for the duration of the screenshot.** Rejected: setting the
   visibility back waits for the encode, so for up to a second the line is on
   screen twice.
-- **Draw the text in Rust** (`image` + a glyph rasteriser) over mpv's PNG:
+- **Draw the text in Rust** (`image` + a glyph rasterizer) over mpv's PNG:
   keeps 16 bits, but means a text engine of our own, fonts and fallback
   included.
 
@@ -197,7 +197,7 @@ the line, since `\pos` takes an x as well. The script measures what it drew
 (the overlay's `compute_bounds`) and publishes it as `user-data/sublines/second`;
 the page lays an invisible handle over that box only while the bars are up.
 Driven in the app with pointer events on the handle (dev build, 1137×640 CSS
-px): a move of (−200, +150) px moved the centre by exactly −200/1137 and the
+px): a move of (−200, +150) px moved the center by exactly −200/1137 and the
 box by 150 px; a drag ending 8 px off the middle landed on x = 0.5 with the
 guide up; a drag into the lower half switched the line to its bottom edge, and
 with the bars up it stood on the control bar. The rules it keeps are in the

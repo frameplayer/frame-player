@@ -108,7 +108,7 @@ try {
   /* a host without the call */
 }
 // macOS: the traffic lights where version 1 has them. Its window grows the title bar to 66 pt with
-// an empty toolbar and lets AppKit place them; Skathi centres them in our 48 pt bar at (12, 17),
+// an empty toolbar and lets AppKit place them; Skathi centers them in our 48 pt bar at (12, 17),
 // 7 pt left of version 1's and 2 pt lower. (19, 19) puts the three discs on version 1's pixels
 // (measured, window captures of both, ui-port REPORT section 33). Skathi's setter takes the close
 // button's origin in its title-bar container, keeps it across hide/show and fullscreen, and moves

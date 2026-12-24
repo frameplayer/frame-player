@@ -3,7 +3,7 @@
  * (the state is window-look.svelte.ts).
  *
  * **The corners are concentric.** The islands at the top and the control bar stand `EDGE_GAP` in from the
- * window's edges, so their corners share the window's centre when their radius is the window's less that
+ * window's edges, so their corners share the window's center when their radius is the window's less that
  * gap. One slider sets the window's, from 20 to 26, and the rest follow; a viewer who wants them apart
  * gives each its own (the owner, 2026-12-21). 26 is the default: an island 32 high is then a capsule, and
  * macOS 26 itself rounds a window with a toolbar by 26 (measured).

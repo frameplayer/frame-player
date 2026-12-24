@@ -4,7 +4,7 @@
 cbuffer Args : register(b0) {
     int2 size;       // of the source picture
     int2 net;        // of what the network reads: the same, or one more where it is odd
-    int left, top;   // whether the colour samples sit on the first of each two columns, and rows
+    int left, top;   // whether the color samples sit on the first of each two columns, and rows
     float scale, y0, ys, c0, cs, kr, kb;
 };
 Texture2D<float> LumaIn : register(t0);
@@ -44,7 +44,7 @@ float3 Rgb(int2 p) {
 // 10 bits lie at the top of 16.
 float Code(float v) { return floor(v + .5) * 64 / 65535; }
 
-// One colour sample and the four pixels round it at a time.
+// One color sample and the four pixels round it at a time.
 [numthreads(8, 8, 1)]
 void after(uint3 id : SV_DispatchThreadID) {
     int2 at = id.xy;

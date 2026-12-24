@@ -35,7 +35,7 @@ class Home {
   /// Files are being dragged over the window.
   dragging = $state(false);
   layout = $state<HomeLayout>(asLayout(read(LAYOUT_KEY)));
-  /// The tab of the centred layout, as it was last chosen: it may have nothing to show (`tabIn`).
+  /// The tab of the centered layout, as it was last chosen: it may have nothing to show (`tabIn`).
   tab = $state<HomeTab>(asTab(read(TAB_KEY)));
 }
 

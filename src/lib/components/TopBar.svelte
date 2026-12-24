@@ -907,7 +907,7 @@
   }
 
   /* The enter/exit fullscreen glyphs fill ~60% of their viewBox — compensate
-     with size so they match their neighbours optically */
+     with size so they match their neighbors optically */
   .winbtn.fsx svg {
     width: 17px;
     height: 17px;

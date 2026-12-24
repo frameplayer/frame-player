@@ -10,7 +10,7 @@
 #                          the tool casting prepares a file with; the MSVC runtime they link dynamically
 #   app.skpk               the payload, held to VERSION
 #   resources/             lua/, shaders/, the notices (scripts/stage.mjs)
-# app.skpk beside the exe is what makes it an installed copy. CARGO_TARGET_DIR is honoured.
+# app.skpk beside the exe is what makes it an installed copy. CARGO_TARGET_DIR is honored.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=$1; version=$2

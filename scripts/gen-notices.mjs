@@ -35,15 +35,15 @@ const dir = join(root, 'licenses');
 const OUT = join(root, 'THIRD-PARTY-NOTICES.md');
 
 /**
- * Every read is normalised to LF, and that is load-bearing rather than tidy.
+ * Every read is normalized to LF, and that is load-bearing rather than tidy.
  *
  * This file is rendered and then compared against the committed copy, so the
  * render has to be byte-identical on every machine — and without this it is not.
- * One upstream text (libopenmpt's) ships with CRLF; git normalised it to LF in
+ * One upstream text (libopenmpt's) ships with CRLF; git normalized it to LF in
  * the blob while leaving the working copy alone, so the generator embedded CRLF
  * on the machine that fetched it. The Windows runner then checked *everything*
  * out as CRLF, the joins below stayed LF, and `--check` failed there and only
- * there. Normalising on read makes the output depend on the content and not on
+ * there. Normalizing on read makes the output depend on the content and not on
  * anybody's `core.autocrlf`; `.gitattributes` keeps the working copies honest.
  */
 const read = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
@@ -702,7 +702,7 @@ function renderV2() {
   w('**Frame Player\'s own assets.** The music of the first-run setup and the plain sun');
   w('behind it (`shaders/onboarding-ambience.ogg`, `shaders/onboarding-sun*.glsl`) are original');
   w('works of the Frame Player project, made for it and carrying nobody else\'s');
-  w('material: the picture is drawn by the shader, the music was synthesised by a');
+  w('material: the picture is drawn by the shader, the music was synthesized by a');
   w('program written for the purpose, from no recording and no sample. Both are');
   w('under the application\'s own license. The star shown there first is a clip rendered');
   w('from somebody else\'s shader: skathi-shader-collections, below.');

@@ -2,7 +2,7 @@
  * Whether the title-bar announcement folds to the mark alone.
  *
  * The film's title comes first and the update button stays whole, so the
- * announcement is what gives way. The title is centred in the window and
+ * announcement is what gives way. The title is centered in the window and
  * bounded by the wider of the two side clusters on both sides (`.title`'s
  * `max-width` in TopBar, from `chrome.barSide`), so the question is: with the
  * button at its full width, would the cluster leave the title less room than

@@ -17,7 +17,7 @@ worth walking into twice. Where the two disagree, this wins.
 | Chapter | The rules for |
 |---|---|
 | [mpv-playback.md](mpv-playback.md) | Driving libmpv: state mirrors, the seek contract, the playlist and the end of a file, chapters, picture geometry, the A–B loop, audio |
-| [thumbnails.md](thumbnails.md) | The seekbar storyboard and every frame decoded outside playback: the budget, the colour space, which frame a hover must show |
+| [thumbnails.md](thumbnails.md) | The seekbar storyboard and every frame decoded outside playback: the budget, the color space, which frame a hover must show |
 | [tracks-and-subtitles.md](tracks-and-subtitles.md) | Choosing a track and remembering the choice, subtitle search and placement, closed captions, content languages |
 | [torrents-core.md](torrents-core.md) | The session, adding a torrent, where the data lives, what may be deleted — and the macOS descriptor budget under it |
 | [torrents-network.md](torrents-network.md) | The swarm: DHT, trackers, encryption, the proxy, port forwarding, and the preferences that rebuild the session |
@@ -29,7 +29,7 @@ worth walking into twice. Where the two disagree, this wins.
 | [window.md](window.md) | The transparent window, the macOS title bar, fullscreen, the mini player, geometry, the idle and cursor rules |
 | [ui-surfaces.md](ui-surfaces.md) | The settings sheet, the context menu, the start screen, tooltips, the OSD, and the arithmetic that places anything floating |
 | [css.md](css.md) | The box model, the cascade between borrowed classes, and the rendering traps measured in both engines |
-| [frontend.md](frontend.md) | Where state lives and which way it may depend, the split, hotkeys, localisation, what is worth a test |
+| [frontend.md](frontend.md) | Where state lives and which way it may depend, the split, hotkeys, localization, what is worth a test |
 | [build-and-release.md](build-and-release.md) | What ships inside the app, the LGPL/GPL obligations, signing on both platforms, the release workflow |
 
 ## Where a new rule goes

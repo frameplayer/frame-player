@@ -8,7 +8,7 @@ cbuffer Small : register(b0) {
     int s_w, s_h, s_vw, s_vh;       // the network's picture, and the part of it the frame fills
     int s_taps;                     // on each side, for the area a small pixel stands for
     float s_scale, s_y0, s_ys, s_c0, s_cs, s_kr, s_kb;
-    float s_cx, s_cy;               // where the colours sit, in pixels of the frame, against the middle of four
+    float s_cx, s_cy;               // where the colors sit, in pixels of the frame, against the middle of four
     float s_fw, s_fh;               // the frame's part of its textures, and one over their size
     float s_tw, s_th;
 };
@@ -65,7 +65,7 @@ struct Tap {
     float2 f;
 };
 
-// Four neighbours of a point in a picture of so many; past its edge the edge.
+// Four neighbors of a point in a picture of so many; past its edge the edge.
 Tap tap(int2 size, float2 p) {
     p = clamp(p, 0, float2(size - 1));
     int2 i = int2(p), j = min(i + 1, size - 1);

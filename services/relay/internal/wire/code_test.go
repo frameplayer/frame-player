@@ -43,8 +43,8 @@ func TestNormalizeCode(t *testing.T) {
 }
 
 func TestNormalizeIsIdempotent(t *testing.T) {
-	// `ValidCode` is `NormalizeCode(s) == s`, so anything that normalises to a
-	// code must normalise to itself the second time or a valid code would be
+	// `ValidCode` is `NormalizeCode(s) == s`, so anything that normalizes to a
+	// code must normalize to itself the second time or a valid code would be
 	// refused on arrival.
 	for _, in := range []string{"abc-123", "ABCO23", "ABCl23", " zzz999 "} {
 		once := NormalizeCode(in)

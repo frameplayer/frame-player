@@ -30,7 +30,7 @@
 --
 -- Messages (script-message-to sublines …):
 --   place <shown 0|1> <x> <y> <edge>
---       The second line. x: the block's centre as a fraction of the window's
+--       The second line. x: the block's center as a fraction of the window's
 --       width; y: its `edge` (top|bottom) as a fraction of the window's height.
 --       A block put in the lower half hangs from its bottom edge, so a cue with
 --       more lines grows away from the frame's edge rather than off it.

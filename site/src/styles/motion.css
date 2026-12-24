@@ -7,7 +7,7 @@
 
   The pre-reveal state used to be `opacity: 0.7`, which looks harmless and is
   not: an audit reads the page as it loads, so every section below the fold was
-  text at seven tenths of its colour, and seven tenths is exactly what takes
+  text at seven tenths of its color, and seven tenths is exactly what takes
   `--fg2` on `--bg` from 7.4 to 3.6 — measured, 69 contrast failures in one
   Lighthouse run, none of which exist once the section is on screen. Raising the
   floor does not fix it either: at 0.9 there were still ten, because the mock

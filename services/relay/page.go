@@ -18,7 +18,7 @@
 // the *relay* (hold nothing, learn nothing, forget in five minutes) is about the
 // room and what is being watched in it. This is a public invitation page with a
 // code on it, opened once, and treating a webfont request as the same class of
-// exposure was privacy theatre with a maintenance cost attached: a second copy
+// exposure was privacy theater with a maintenance cost attached: a second copy
 // of a font to keep in step with the player's.
 //
 // There is still **no script and nothing else external** — no analytics, no
@@ -46,9 +46,9 @@ import (
 // scale, and a vector answers all of them from the same bytes — which is the
 // whole of the "what resolution" question.
 //
-// **One colour rather than a pair for light and dark.** The mark is a single
+// **One color rather than a pair for light and dark.** The mark is a single
 // mid-tone indigo on nothing at all: no tile, no background, so what sits behind
-// it is the tab bar's own colour, and #6366f1 has enough contrast against both.
+// it is the tab bar's own color, and #6366f1 has enough contrast against both.
 // A `prefers-color-scheme` block inside the SVG would be machinery for a problem
 // this glyph does not have — the master file was drawn this way on purpose and
 // says so.

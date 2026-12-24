@@ -42,8 +42,8 @@ export type Icon = (typeof ICONS)[number];
 export const SHAPES = ['poster', 'wide', 'square'] as const;
 
 /**
- * The colour of a short fact, by what it means: a rating that is good, middling or poor is `ok`, `warn`,
- * `error`, as rating sites colour theirs. Each is a colour of the player's theme, never the plugin's.
+ * The color of a short fact, by what it means: a rating that is good, middling or poor is `ok`, `warn`,
+ * `error`, as rating sites color theirs. Each is a color of the player's theme, never the plugin's.
  */
 export const TONES = ['normal', 'muted', 'accent', 'ok', 'warn', 'error'] as const;
 export type Tone = (typeof TONES)[number];
@@ -59,8 +59,8 @@ const GLYPH_RE = new RegExp(GLYPH.pattern);
 export const validGlyph = (d: unknown): d is string => typeof d === 'string' && d.length <= GLYPH.max && GLYPH_RE.test(d);
 
 /**
- * A drawing in colours of its own (a rating service's mark): filled shapes in the same box, the first at the back.
- * Path data and six digits of a colour are all there is to it, so it is nothing but shapes in the player's box:
+ * A drawing in colors of its own (a rating service's mark): filled shapes in the same box, the first at the back.
+ * Path data and six digits of a color are all there is to it, so it is nothing but shapes in the player's box:
  * an SVG as it is could carry styles, scripts and addresses. `max` is of all its path data together.
  */
 export const SHAPES_OF_GLYPH = { count: 16, max: 8192, fill: '^#[0-9a-fA-F]{6}$' } as const;
@@ -68,11 +68,11 @@ const FILL_RE = new RegExp(SHAPES_OF_GLYPH.fill);
 
 export interface GlyphShape {
   d: string;
-  /// `#rrggbb`; without one the colour of the text beside it.
+  /// `#rrggbb`; without one the color of the text beside it.
   fill?: string;
 }
 
-/** A plugin's own drawing: one line, in the colour of the text beside it, or filled shapes. */
+/** A plugin's own drawing: one line, in the color of the text beside it, or filled shapes. */
 export type Drawing = string | readonly GlyphShape[];
 
 /** A drawing as the player draws it, or `null`. One shape that is wrong spoils it whole: half a mark is another mark. */
@@ -102,7 +102,7 @@ export interface Mark {
   text: string;
   /// Missing when the plugin gave none this player knows: an ordinary fact, whose `star` is yellow.
   tone?: Tone;
-  /// An icon of the player before the text, in its colour. `glyph` stands in its place.
+  /// An icon of the player before the text, in its color. `glyph` stands in its place.
   icon?: Icon;
   /// A drawing of the plugin's before the text, as a button's: whose rating it is, said by a mark.
   glyph?: Drawing;
@@ -115,7 +115,7 @@ export interface Mark {
 /** What is known of a title, in a line: words alone, or a mark. */
 export type Fact = string | Mark;
 
-/** A secondary action of a title, an icon button: watched, a favourite, a list. */
+/** A secondary action of a title, an icon button: watched, a favorite, a list. */
 export interface Action {
   id: string;
   label: string;
@@ -186,7 +186,7 @@ const GAP = ['none', 's', 'm', 'l'] as const;
 const label = { type: 'string', max: 200 } as const;
 const grow = {
   type: 'bool',
-  doc: 'In an `fp-row`: takes the width its neighbours leave, so a button stands beside a long line; it goes under them only when less than a short line is left.',
+  doc: 'In an `fp-row`: takes the width its neighbors leave, so a button stands beside a long line; it goes under them only when less than a short line is left.',
 } as const;
 const busy = { type: 'bool', doc: 'More is on its way: placeholders after the last card. `onend` comes all the same.' } as const;
 const page = {
@@ -225,9 +225,9 @@ export const SCHEMA = {
   'fp-text': {
     doc: 'A paragraph. Line breaks in the text are kept.',
     props: {
-      tone: { type: 'enum', of: ['normal', 'muted', 'faint', 'ok', 'warn', 'error'], doc: 'The colour, by meaning.' },
+      tone: { type: 'enum', of: ['normal', 'muted', 'faint', 'ok', 'warn', 'error'], doc: 'The color, by meaning.' },
       size: { type: 'enum', of: ['s', 'm', 'l'], doc: '`m` unless said.' },
-      strong: { type: 'bool', doc: 'Heavier than its neighbours.' },
+      strong: { type: 'bool', doc: 'Heavier than its neighbors.' },
       lines: { type: 'number', min: 1, max: 20, int: true, doc: 'Cut after this many lines.' },
       grow,
     },
@@ -245,7 +245,7 @@ export const SCHEMA = {
     props: {
       kind: { type: 'enum', of: ['normal', 'primary', 'quiet', 'danger'], doc: 'One `primary` at most on a screen, besides a large icon alone that stands beside it (`size`).' },
       icon: { type: 'enum', of: ICONS, doc: 'An icon of the player before the text.' },
-      glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colours of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too.' },
+      glyph: { type: 'glyph', doc: 'The plugin’s own line icon in the place of `icon`: the path data of a drawing in a 24 by 24 box, as the manifest’s `glyph`, or filled shapes with colors of their own, `[{ d, fill }]` (`Drawing`). A player that knows no shapes draws the `icon`, so name one too.' },
       label: { ...label, doc: 'What a screen reader says; needed when there is only an icon.' },
       disabled: { type: 'bool', doc: 'Cannot be pressed.' },
       busy: { type: 'bool', doc: 'What it started is running: a spinner, and no second press.' },
@@ -407,12 +407,12 @@ export const SCHEMA = {
       image: { type: 'image', doc: 'The picture. Without one the title stands in its place.' },
       badge: { type: 'string', max: 24, doc: 'A few letters over the picture’s corner.' },
       corner: { type: 'string', max: 12, line: true, doc: 'A value over the picture’s other top corner, opposite `badge`: a rating. Say it here or in `marks`, not in both: the corner is where ratings are compared across a grid or a list, so a rating goes here and `marks` keep the other facts.' },
-      cornertone: { type: 'enum', of: TONES, doc: 'The colour of `corner`, by meaning; `normal` unless said.' },
+      cornertone: { type: 'enum', of: TONES, doc: 'The color of `corner`, by meaning; `normal` unless said.' },
       marks: {
         type: 'marks',
         max: 4,
         each: 24,
-        doc: 'A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` coloured by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its colour (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colours (in a 24 by 24 box, as a button\'s; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here.',
+        doc: 'A few short facts, `{ text, tone, icon, glyph, wide, label }` each, `tone` colored by meaning (`ok`, `warn`, `error` for a good, middling and poor rating); `icon` an icon of the player before the text in its color (a `star` with no `tone` is yellow), `glyph` a drawing of your own in its place, a line or shapes in their own colors (in a 24 by 24 box, as a button\'s; 36 by 24 with `wide: true`), `label` what the drawing stands for, shown under the pointer and read to a screen reader. At the start of the second line; in a large list (`size="l"`) a line of their own, under the description. What `corner` or `watched` already says is not repeated here.',
       },
       progress: { type: 'number', min: 0, max: 1, doc: 'How much was watched, as a line under the picture (in a list, along the picture’s bottom edge). Not drawn when `watched`.' },
       watched: { type: 'bool', doc: 'A tick over the picture: seen to the end.' },
@@ -452,7 +452,7 @@ export const SCHEMA = {
         type: 'actions',
         max: 5,
         each: 80,
-        doc: 'What else can be done with the title: round icon buttons at the end of its line (watched, a favourite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page.',
+        doc: 'What else can be done with the title: round icon buttons at the end of its line (watched, a favorite, a list). `{ id, icon, label, on, busy, disabled }` each: `id` your own name for it (up to 200 characters, no two the same), which `onaction` is given; `icon`, or `glyph` as a button’s in its place, one of them has to be there; `label` what it is, shown under the pointer and read to a screen reader, required; `on` draws it pressed (leave it out for an action that is not on or off, and keep the `label` the same for both); `busy` a spinner, and no second press. The main action is an `fp-button` inside the page.',
       },
       backdrop: { type: 'image', doc: 'A wide picture across the top of the page, from edge to edge of the sheet: the name and the facts stand on its lower edge, the poster overlaps it, and the description and what the page holds stand beside the poster. A film’s backdrop, 16:9.' },
       shape: { type: 'enum', of: SHAPES, doc: 'Its shape; `poster` unless said.' },

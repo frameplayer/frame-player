@@ -55,7 +55,7 @@ const OPEN_FILE_EVENT: &str = "frameplayer://open-file";
 /// CLI arguments to open — video paths from "Open with" (Windows/Linux;
 /// several selected files arrive as several arguments and become a playlist),
 /// and `http(s)` stream links from a program that starts the player as its
-/// external one (a media centre handing over a TorrServer stream, say). A link
+/// external one (a media center handing over a TorrServer stream, say). A link
 /// is opened rather than offered, unlike a `magnet:`: no scheme of ours routes
 /// `http` here, so only a local program can have put it in argv.
 ///

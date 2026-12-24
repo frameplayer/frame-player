@@ -114,7 +114,7 @@ fn sync_mode() -> Sync {
         Ok("paused") => Sync::TargetPaused,
         Ok("at") => Sync::Target,
         // Unset: what suits the window's frame source (app.rs), so FPUI_FRAME_SOURCE=auto alone
-        // is beta.35's behaviour.
+        // is beta.35's behavior.
         _ => match std::env::var("FPUI_FRAME_SOURCE").as_deref() {
             Ok("auto") | Ok("link") => Sync::TargetPaused,
             _ => Sync::Target,

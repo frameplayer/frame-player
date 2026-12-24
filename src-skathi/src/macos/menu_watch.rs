@@ -26,7 +26,7 @@ pub fn watch(open: bool) {
     if open && !crate::logs::verbose() {
         return;
     }
-    // SAFETY: AppKit's notification centre and event monitors, on the main thread; `line` lives for the process.
+    // SAFETY: AppKit's notification center and event monitors, on the main thread; `line` lives for the process.
     unsafe { fpui_menu_watch(open as c_int, line) }
 }
 

@@ -186,18 +186,18 @@ mod platform {
     };
 
     /// The enumerator lives on the watcher's thread, which is the one COM was
-    /// initialised on.
+    /// initialized on.
     pub struct Source {
         enumerator: IMMDeviceEnumerator,
     }
 
     impl Source {
         pub fn new() -> Option<Self> {
-            // SAFETY: COM initialised for this thread, which then keeps the
+            // SAFETY: COM initialized for this thread, which then keeps the
             // enumerator (see `Source`), and the enumerator created by its
             // class id; the `windows` crate types both calls' arguments.
             unsafe {
-                // S_FALSE (already initialised) is fine; a mode clash is not
+                // S_FALSE (already initialized) is fine; a mode clash is not
                 // ours to fix and the create below will say so.
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                 let enumerator: IMMDeviceEnumerator =
@@ -210,7 +210,7 @@ mod platform {
         /// left on its default device.
         pub fn default_output(&mut self) -> Option<AudioOutput> {
             // SAFETY: interface calls on a live enumerator on the thread COM
-            // was initialised on, through the `windows` crate's typed
+            // was initialized on, through the `windows` crate's typed
             // wrappers; the id string `GetId` allocates is copied out and then
             // freed once with `CoTaskMemFree`, as its documentation asks.
             unsafe {

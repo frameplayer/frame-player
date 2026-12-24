@@ -174,7 +174,7 @@ export function loadTorrentPrefs() {
     if (typeof saved.seeding === 'boolean') torrentPrefs.seeding = saved.seeding;
     if (typeof saved.portForward === 'boolean') torrentPrefs.portForward = saved.portForward;
     if (typeof saved.proxy === 'string') torrentPrefs.proxy = saved.proxy;
-    // Anything unrecognised is the system route — never a guess at an
+    // Anything unrecognized is the system route — never a guess at an
     // interface, which would be a decision about where traffic goes that
     // nobody made.
     if (routeOk(saved.route)) torrentPrefs.route = saved.route;

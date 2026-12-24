@@ -97,7 +97,7 @@ pub fn log_metal_allocated(every: Duration) {
     });
 }
 
-/// An `MTLSharedEvent` made on the system default device, signalled from the CPU.
+/// An `MTLSharedEvent` made on the system default device, signaled from the CPU.
 pub struct SharedEvent(pub Id);
 
 unsafe impl Send for SharedEvent {}
@@ -162,7 +162,7 @@ unsafe fn ns_string(string: Id) -> String {
     }
 }
 
-/// The system open panel, modal, on the main thread. Empty when cancelled.
+/// The system open panel, modal, on the main thread. Empty when canceled.
 pub fn open_panel(multiple: bool, directories: bool) -> Vec<String> {
     on_main(Duration::from_secs(24 * 3600), move || unsafe {
         let panel: Id = msg_send![class!(NSOpenPanel), openPanel];

@@ -80,7 +80,7 @@ func TestAnOccupiedRoomIsNeverCollected(t *testing.T) {
 	}
 }
 
-// The sweeper is also what notices a member ageing out of `readyGrace` — there
+// The sweeper is also what notices a member aging out of `readyGrace` — there
 // is no event at that moment, so without this pass the room stays frozen.
 func TestSweepUnfreezesARoomHeldByAStuckMember(t *testing.T) {
 	h := newHub(defaultConfig())

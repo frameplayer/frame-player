@@ -16,9 +16,9 @@
        mode — while running past it costs nothing. Everything must fit the top
        372 pt, which is what a viewer with the path bar on actually sees.
 
-       The icon centres are `icon_locations` in that same file; moving the frames
-       means moving the icons by the same amount. Finder puts the label's centre
-       85.2 pt below the icon centre (measured, not assumed: icon centre 205 ->
+       The icon centers are `icon_locations` in that same file; moving the frames
+       means moving the icons by the same amount. Finder puts the label's center
+       85.2 pt below the icon center (measured, not assumed: icon center 205 ->
        text 283.0..297.5), and the chips are placed from that figure, not from
        the icon's bottom edge.
 
@@ -32,7 +32,7 @@
        (370,205) in one path — drawn as two figures, the round cap stops short
        of the vertex and a few pixels of background show through the join.
 
-       The two grey chips are load-bearing, not decoration: Finder draws icon
+       The two gray chips are load-bearing, not decoration: Finder draws icon
        labels in the *system* appearance (black in Light, white in Dark) and
        never samples the background, so a dark backdrop leaves the names
        unreadable for everyone not in Dark Mode. #5f5f70 is the mid tone that
@@ -82,7 +82,7 @@
   <path d="M285 205h85M358 194l12 11-12 11" fill="none" stroke="url(#trail)"
         stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- label chips, centred on the measured text position (icon centre + 85.2) -->
+  <!-- label chips, centered on the measured text position (icon center + 85.2) -->
   <rect x="100" y="276" width="140" height="28" rx="14" fill="#5f5f70" fill-opacity="0.9"/>
   <rect x="420" y="276" width="140" height="28" rx="14" fill="#5f5f70" fill-opacity="0.9"/>
 </svg>

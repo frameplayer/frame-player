@@ -3,7 +3,7 @@
  * the context menu's picture panel, from the settings sheet (the global values
  * only) and from five pairs of unbound hotkeys.
  *
- * Hue came last and is the one that rotates colour rather than scaling it:
+ * Hue came last and is the one that rotates color rather than scaling it:
  * -100..100 is mpv's ±180°. It acts on the chroma planes, so a source that is
  * already RGB (a PNG, some screen recordings) does not respond to it.
  *
@@ -97,7 +97,7 @@ class PictureAdjust {
 export const adjust = new PictureAdjust();
 
 /// Writes still waiting for a drag to settle, by what they are for: a file
-/// change flushes them, so a correction dialled in just before the next episode
+/// change flushes them, so a correction dialed in just before the next episode
 /// starts is neither lost nor written against the wrong source.
 let pending: { path: string; scope: AdjustScope; values: Adjust } | null = null;
 let pendingGlobal: Adjust | null | undefined;

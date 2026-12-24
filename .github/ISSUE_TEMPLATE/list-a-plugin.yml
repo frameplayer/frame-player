@@ -33,7 +33,7 @@ body:
         - own-server — the viewer's own server or library
         - official-api — a service's documented API, used as its terms allow
         - public-domain — works out of copyright or given to the public domain
-        - open-licence — works under a licence that allows this
+        - open-licence — works under a license that allows this
         - tool — plays nothing by itself
     validations:
       required: true
@@ -41,7 +41,7 @@ body:
     id: source
     attributes:
       label: What the source is, and why a viewer is entitled to use it
-      description: What the plugin plays or works with, who runs it, and what gives the viewer the right — their own files, their own account under the service's terms, the works' licence. Link the terms or the licence.
+      description: What the plugin plays or works with, who runs it, and what gives the viewer the right — their own files, their own account under the service's terms, the works' license. Link the terms or the license.
     validations:
       required: true
   - type: textarea
@@ -55,8 +55,8 @@ body:
   - type: input
     id: license
     attributes:
-      label: Licence
-      description: The plugin's own licence, as an SPDX identifier.
+      label: License
+      description: The plugin's own license, as an SPDX identifier.
       placeholder: MIT
     validations:
       required: true

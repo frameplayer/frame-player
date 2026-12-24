@@ -11,7 +11,7 @@ use crate::onnx::{Blob, Net, Op};
 /// `scripts/convert-rife.py` made it. MIT, so it is part of the player (THIRD-PARTY-NOTICES).
 static WEIGHTS: &[u8] = include_bytes!("../../models/rife-4.22-lite.f16");
 
-/// The features of one frame the blocks read beside its colours: 4 channels, as large as the frame.
+/// The features of one frame the blocks read beside its colors: 4 channels, as large as the frame.
 pub const FEATURES: usize = 4;
 /// What a block answers for the next one: the motion to each frame (2 + 2), the mask, and 8 of its own.
 pub const ANSWER: usize = 13;

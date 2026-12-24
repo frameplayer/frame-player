@@ -18,7 +18,7 @@ import { plainText } from './md';
 
 export const LANGS = ['en', 'ru', 'zh'] as const;
 export type Lang = (typeof LANGS)[number];
-export type Localised<T = string> = { en: T } & Partial<Record<Lang, T>>;
+export type Localized<T = string> = { en: T } & Partial<Record<Lang, T>>;
 export type Emphasis = 'accent' | 'quiet';
 
 export interface Auto {
@@ -36,23 +36,23 @@ export type Source =
   | { type: 'file'; src: string; subtitles: Partial<Record<Lang, string>> };
 
 export type Block =
-  | { type: 'text'; md: Localised }
-  | { type: 'list'; items: Localised<string[]> }
-  | { type: 'image'; src: string; sha256: string; alt: Localised; width?: number; height?: number }
+  | { type: 'text'; md: Localized }
+  | { type: 'list'; items: Localized<string[]> }
+  | { type: 'image'; src: string; sha256: string; alt: Localized; width?: number; height?: number }
   | { type: 'video'; poster: string; posterSha256: string; sources: Source[] };
 
 export type Action =
-  | { kind: 'open'; label: Localised; url: Localised }
-  | { kind: 'dismiss'; label?: Localised };
+  | { kind: 'open'; label: Localized; url: Localized }
+  | { kind: 'dismiss'; label?: Localized };
 
 export interface Entry {
   id: string;
   priority: number;
   show: { titlebar?: { emphasis: Emphasis }; start?: { emphasis: Emphasis }; auto?: Auto };
-  label: Localised;
-  tag?: Localised;
-  short: Localised;
-  post: { layout: 'media-top'; title: Localised; blocks: Block[]; actions: Action[] };
+  label: Localized;
+  tag?: Localized;
+  short: Localized;
+  post: { layout: 'media-top'; title: Localized; blocks: Block[]; actions: Action[] };
 }
 
 export interface Problem {
@@ -71,7 +71,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The string for a language, falling back to English. */
-export function localise<T>(value: Localised<T>, lang: Lang): T {
+export function localize<T>(value: Localized<T>, lang: Lang): T {
   return value[lang] ?? value.en;
 }
 
@@ -106,12 +106,12 @@ class Reader {
     this.ctx.problems?.push({ path, message });
   }
 
-  text(v: unknown, path: string, max: number | null, measure: (s: string) => string = (s) => s): Localised | null {
+  text(v: unknown, path: string, max: number | null, measure: (s: string) => string = (s) => s): Localized | null {
     if (!isObj(v) || typeof v.en !== 'string' || !v.en.trim()) {
       this.problem(path, 'needs an "en" text');
       return null;
     }
-    const out: Localised = { en: v.en };
+    const out: Localized = { en: v.en };
     for (const lang of LANGS) {
       const s = v[lang];
       if (s === undefined) {
@@ -128,13 +128,13 @@ class Reader {
     return out;
   }
 
-  url(v: unknown, path: string): Localised | null {
+  url(v: unknown, path: string): Localized | null {
     const raw: unknown = typeof v === 'string' ? { en: v } : v;
     if (!isObj(raw) || typeof raw.en !== 'string') {
       this.problem(path, 'needs a URL');
       return null;
     }
-    const out: Localised = { en: '' };
+    const out: Localized = { en: '' };
     for (const lang of LANGS) {
       const u = raw[lang];
       if (u === undefined) continue;
@@ -217,7 +217,7 @@ class Reader {
           this.problem(`${path}.items`, 'needs an "en" list');
           return null;
         }
-        const out: Localised<string[]> = { en: [] };
+        const out: Localized<string[]> = { en: [] };
         for (const lang of LANGS) {
           const list = items[lang];
           if (list === undefined) {

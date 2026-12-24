@@ -16,11 +16,13 @@
 //! What only walks the disk runs on tokio's blocking pool (`spawn_blocking`), so neither the page's
 //! thread nor one of Skathi's four workers (which the storyboard's decoding uses) is ever held.
 //! An answer is dropped while no page listens (a reload): the page that asked is gone with its promise.
+use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Serialize;
 use serde_json::{json, Value};
+use tokio::sync::Notify;
 
 use crate::torrent;
 
@@ -106,6 +108,34 @@ pub fn raise_fd_limit() {
 #[cfg(not(unix))]
 pub fn raise_fd_limit() {}
 
+/// The adds under way, by the number the page started them with: what `torrent_add_cancel` reaches.
+static PENDING_ADDS: Mutex<BTreeMap<u64, Arc<Notify>>> = Mutex::new(BTreeMap::new());
+
+fn pending_adds() -> std::sync::MutexGuard<'static, BTreeMap<u64, Arc<Notify>>> {
+    PENDING_ADDS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// An add's place in `PENDING_ADDS`, left when its work ends, a panic included. A cancel made before
+/// the work listens is kept by the `Notify`.
+struct PendingAdd {
+    id: u64,
+    cancel: Arc<Notify>,
+}
+
+impl PendingAdd {
+    fn new(id: f64) -> Self {
+        let add = Self { id: id.to_bits(), cancel: Arc::new(Notify::new()) };
+        pending_adds().insert(add.id, add.cancel.clone());
+        add
+    }
+}
+
+impl Drop for PendingAdd {
+    fn drop(&mut self) {
+        pending_adds().remove(&self.id);
+    }
+}
+
 #[derive(Default)]
 pub struct TorrentModule;
 
@@ -113,9 +143,23 @@ pub struct TorrentModule;
 impl TorrentModule {
     // ---- Adding, and the file being played.
 
-    /// `prefs`: `{seeding, portForward, proxy, encryption, route}` (`SessionPrefs`). Answers `TorrentInfo`.
+    /// `prefs`: `{seeding, portForward, proxy, encryption, route}` (`SessionPrefs`). Answers `TorrentInfo`,
+    /// or refuses with `resolve_canceled` after `torrent_add_cancel` of the same number.
     pub fn torrent_add(&self, id: f64, source: String, prefs: Value) {
-        job(id, async move { torrent::torrent_add(source, parse("prefs", prefs)?).await });
+        // Written down before the work is started, so a cancel right behind this call finds it.
+        let add = PendingAdd::new(id);
+        job(id, async move {
+            let canceled = add.cancel.notified();
+            torrent::torrent_add(source, parse("prefs", prefs)?, canceled).await
+        });
+    }
+
+    /// Give up on a `torrent_add` still looking for the torrent's metadata; one that has it, or has
+    /// answered, is not touched. Plain: the add's own answer says how it ended.
+    pub fn torrent_add_cancel(&self, id: f64) {
+        if let Some(cancel) = pending_adds().get(&id.to_bits()) {
+            cancel.notify_one();
+        }
     }
 
     pub fn torrent_status(&self, id: f64, info_hash: String, file: f64) {

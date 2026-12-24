@@ -30,7 +30,7 @@ use super::CastService;
 
 /// HLS sessions live under this dot-dir inside the cast cache: transient by
 /// contract (removed at disconnect, swept at the next HLS start), and the
-/// dot name keeps them out of the file-only LRU maths.
+/// dot name keeps them out of the file-only LRU math.
 pub(crate) const HLS_DIR: &str = ".hls";
 
 /// Copies made of a private file (`thumbs::is_private`, judged by the host when the copy is asked

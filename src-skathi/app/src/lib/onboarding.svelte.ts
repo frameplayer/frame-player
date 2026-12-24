@@ -55,7 +55,7 @@ import { locale, t } from './i18n.svelte';
 import { importV1, lookForVersion1, runImport, unwatchVersion1 } from './import-v1.svelte';
 import { detectPlayers, type FoundPlayer } from '$host/players';
 import { storedPreset } from './preset-choice';
-import { behaviourFromV1, suggest, withoutBehaviour, type PresetId } from './presets';
+import { behaviorFromV1, suggest, withoutBehavior, type PresetId } from './presets';
 import { choosePreset, dropOverlay, presets, revertOverlay } from './presets.svelte';
 import { onboardingHeight } from './onboarding-size';
 import { moveStep, stepsFor, type OnboardingStep, ALL_STEPS } from './onboarding-steps';
@@ -319,7 +319,7 @@ function dropPreview() {
 // ---- The sound steps back while nobody is looking -------------------------
 //
 // The ambience belongs to a window somebody is in front of. Behind another
-// app, minimised or hidden, it is a sound with no visible source, and the one
+// app, minimized or hidden, it is a sound with no visible source, and the one
 // thing that could turn it off is out of reach. So after a moment away it
 // fades out, by the demo's own gain and never by the volume or the mute; a
 // window that cannot be seen at all also stops the demo's clock (the sun is a
@@ -513,7 +513,7 @@ async function openOnboarding(only?: 'import' | 'look'): Promise<boolean> {
   dressBar();
   dressPreview();
   // Opened over a window already on screen (the settings' action): its height at once, and the panel
-  // after it. Gliding, the panel and its buttons travelled with the window's edges. At a start the
+  // after it. Gliding, the panel and its buttons traveled with the window's edges. At a start the
   // window has it already (boot.ts).
   await growWindow(onboardingHeight(IS_MAC ? 'macos' : 'windows', locale(), window.devicePixelRatio) - window.innerHeight, false);
   if (only === 'look') await fileShown();
@@ -587,7 +587,7 @@ function showOrigin() {
 
 /**
  * A card of the `from` step: a preset, or version 1 — this player's own preset with version 1's
- * values on top while its settings are picked for the import (`behaviourFromV1`), so the Habits step
+ * values on top while its settings are picked for the import (`behaviorFromV1`), so the Habits step
  * shows what the import will bring.
  */
 export function chooseOrigin(origin: PresetId | 'v1') {
@@ -597,7 +597,7 @@ export function chooseOrigin(origin: PresetId | 'v1') {
     return;
   }
   const entries = importV1.data?.entries;
-  choosePreset('frameplayer', entries && importV1.picked.settings ? behaviourFromV1(entries) : null);
+  choosePreset('frameplayer', entries && importV1.picked.settings ? behaviorFromV1(entries) : null);
 }
 
 /** Version 1 is chosen and something of it is picked: the last step's button imports. */
@@ -662,7 +662,7 @@ async function importAndRestart() {
  * One press at a time, and bound to this opening: a file that interrupted it while the
  * system answered ends it here. Kept without a restart: onboarding ends, the import arrives at the
  * next start. Nothing kept: the step stays, saying why, with the import's switches to try again.
- * What a preset sets goes to the import as it is on screen (`withoutBehaviour`): the Habits step's
+ * What a preset sets goes to the import as it is on screen (`withoutBehavior`): the Habits step's
  * choices are not taken back by version 1's.
  */
 async function finishWithImport() {
@@ -675,7 +675,7 @@ async function finishWithImport() {
     onboarding.finishing = false;
     return;
   }
-  const result = await runImport({ shape: withoutBehaviour, staged: markDone });
+  const result = await runImport({ shape: withoutBehavior, staged: markDone });
   if (result === 'restarting') return;
   onboarding.finishing = false;
   if (result === 'kept') {

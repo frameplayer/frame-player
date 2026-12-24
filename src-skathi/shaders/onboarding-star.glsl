@@ -12,14 +12,14 @@
 // The star is `star.slang` of skathi-shader-collections (MIT), rendered offline.
 
 //!PARAM sun_x
-//!DESC centre, right of the window's middle, in the unit sun_r is in
+//!DESC center, right of the window's middle, in the unit sun_r is in
 //!TYPE float
 //!MINIMUM -3.0
 //!MAXIMUM 3.0
 0.0
 
 //!PARAM sun_y
-//!DESC centre, above the window's middle, in the unit sun_r is in
+//!DESC center, above the window's middle, in the unit sun_r is in
 //!TYPE float
 //!MINIMUM -3.0
 //!MAXIMUM 3.0
@@ -54,7 +54,7 @@
 30.0
 
 //!PARAM sun_kindle
-//!DESC seconds the light takes to spread from the centre to the limb; 0 starts lit
+//!DESC seconds the light takes to spread from the center to the limb; 0 starts lit
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 20.0
@@ -68,7 +68,7 @@
 -1.0
 
 //!PARAM sun_red
-//!DESC how far the clip's amber goes towards the red-orange of onboarding-sun.glsl: 0 as rendered, 1 its mean colour
+//!DESC how far the clip's amber goes towards the red-orange of onboarding-sun.glsl: 0 as rendered, 1 its mean color
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 1.5
@@ -174,13 +174,13 @@ vec4 hook() {
       clip *= exp(g * vec3(0.3, 1.0, 1.8));
     }
     // Towards the other sun's palette: less green above all. The white-hot regions keep most of their
-    // own colour, or they would turn pink.
+    // own color, or they would turn pink.
     vec3 red = clip * mix(vec3(0.95, 0.67, 0.88), vec3(1.0), 0.8 * smoothstep(0.7, 0.97, clip.g));
     clip = max(mix(clip, red, sun_red), vec3(0.0));
     // The light arrives from the middle out; past the limb with the corona.
     float lit = mix(0.06, 1.0, ig) * smoothstep(0.0, 0.35, ig * 1.35 - r * 0.35 + 0.02);
     clip *= r < 1.0 ? lit : min(lit, rim);
-    // Dim light is red light: plain scaling leaves the hot regions grey and the disc olive.
+    // Dim light is red light: plain scaling leaves the hot regions gray and the disc olive.
     clip *= mix(vec3(1.0, 0.45, 0.2), vec3(1.0), smoothstep(0.0, 1.0, lit));
     // A long fade: a short one shows as a ring where the clip's own glow gives way to the halo.
     float f = clamp((edge - r) / (edge - 1.0), 0.0, 1.0);

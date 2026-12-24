@@ -70,7 +70,7 @@ struct Small {
     vh: i32,
     taps: i32,
     /// `scale, y0, ys, c0, cs, kr, kb`.
-    colours: [f32; 7],
+    colors: [f32; 7],
     cx: f32,
     cy: f32,
     fw: f32,
@@ -107,7 +107,7 @@ enum View<'a> {
     /// So many elements of a buffer.
     Numbers(&'a ID3D12Resource, DXGI_FORMAT, usize),
     Texture(&'a ID3D12Resource, DXGI_FORMAT),
-    /// A frame's lightness, or its colours.
+    /// A frame's lightness, or its colors.
     Plane(&'a Shared, &'a ID3D12Resource, usize),
 }
 
@@ -437,7 +437,7 @@ impl Mover for Direct {
             vw: vw as i32,
             vh: vh as i32,
             taps: if shrink > 1.01 { ((shrink / 2.0).ceil() as i32).max(2) } else { 1 },
-            colours: [a.scale, a.y0, a.ys, a.c0, a.cs, a.kr, a.kb],
+            colors: [a.scale, a.y0, a.ys, a.c0, a.cs, a.kr, a.kb],
             cx: if l.chroma == 1 { 0.0 } else { 0.5 },
             cy: if l.chroma == 2 { 0.5 } else { 0.0 },
             fw: l.w as f32,

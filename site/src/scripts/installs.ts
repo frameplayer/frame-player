@@ -31,7 +31,7 @@ export function initInstalls(): void {
   let visible = false
 
   const show = (count: number): void => {
-    // Never backwards: two data centres may answer a moment apart.
+    // Never backwards: two data centers may answer a moment apart.
     if (shown !== null && count <= shown) return
     const from = shown
     shown = count
@@ -72,7 +72,7 @@ export function initInstalls(): void {
 
 /** The first showing: up to the count from a little below it, slowing down. */
 function countUp(el: HTMLElement, count: number, lang: ReturnType<typeof localeOf>): void {
-  // As wide as it is going to be, or the centred line would shiver on the way.
+  // As wide as it is going to be, or the centered line would shiver on the way.
   el.textContent = installsCount(count, lang)
   el.style.minWidth = `${el.getBoundingClientRect().width}px`
   const from = Math.floor(count * 0.85)

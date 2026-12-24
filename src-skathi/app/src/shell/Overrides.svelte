@@ -61,7 +61,7 @@
      rule has the "whole bar" one until glass-content.ts writes the real one (it also takes
      FPUI_GLASS_SHADING). The next is `isolate`, a lone bright blob's own darkening: 2, decided by the
      blurred picture (glass-content.ts, FPUI_GLASS_ISOLATE), and after it the rim: its bezel 24px wide,
-     its pull 26px, its light white (Settings can have it take the picture's colour). The last is `limit`: only what is
+     its pull 26px, its light white (Settings can have it take the picture's color). The last is `limit`: only what is
      brighter than that luminance is darkened, each place by itself, in place of the darkening above
      (2026-12-14, the user's pick "only what is bright"). */
   /* A start with a file given to the process (shell/start-cover.ts `installStartBase`, Windows): the base
@@ -181,7 +181,7 @@
     /* Over the picture, not over the glass: the shadow the bar's own text does without. */
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 6px rgba(0, 0, 0, 0.45);
     /* A new place for an open preview takes it there (bar-motion.ts `glideTip`), and the plate of
-       `near` comes or goes on the way. The colour its border fades from is none, not the text's white.
+       `near` comes or goes on the way. The color its border fades from is none, not the text's white.
        A preview that opens has been undisplayed, so nothing of this runs at a hover. */
     border-color: transparent;
   }
@@ -247,7 +247,7 @@
      sizes. The frame's box goes to nothing in px (its size at rest is written in px for this; a
      percentage would not be interpolated, KNOWN-ISSUES 54), and the 5px under it with it (a margin
      of its own rather than the plate's gap, which a box of nothing would still keep), the frame inside
-     keeps its size, centred and clipped, and fades. Only `away` changes the frame's opacity, so a
+     keeps its size, centered and clipped, and fades. Only `away` changes the frame's opacity, so a
      frame arriving at a hover is not faded in. */
   :global(html[data-glass][data-bar^='v1'] .osc .hovertip[data-place='near'] .thumbwrap) {
     display: flex;
@@ -315,10 +315,10 @@
   }
   /* The seekbar's parts, straight on the glass: no underlay and no outline (both were tried and
      looked wrong). The played part is white, as the knob is; the unplayed track is a translucent
-     white, which reads as a grey of the picture's own tone; the knob is white too, parted by its shadow.
+     white, which reads as a gray of the picture's own tone; the knob is white too, parted by its shadow.
      Three tones 3:1 apart need a glass darker than 0.067 (relative luminance), which is what most
      pictures give (0.03-0.11 on seven real frames, where every pair measured 2.6-4.3); over a
-     bright flat colour the track and the played part come within 2:1 of each other and of the
+     bright flat color the track and the played part come within 2:1 of each other and of the
      glass, and there the knob says where playback is. `--seek-track` at 0.42 is where the two
      pairs are equally far from 3:1 on the real frames. */
   :global(html[data-glass][data-bar^='v1'] .osc) {
@@ -407,7 +407,7 @@
     border-bottom: 1px solid #fff;
   }
   /* The A-B segment, in the played part's own white: a translucent band taller than the track
-     between two solid white posts. Its shape tells it from both neighbours, whatever their tones:
+     between two solid white posts. Its shape tells it from both neighbors, whatever their tones:
      the unplayed track has no posts and is 6px tall, and the played part, which the band's middle
      disappears into, still shows the posts and the band's rows above and below it. */
   :global(html[data-glass][data-bar^='v1'] .osc .abregion) {
@@ -479,7 +479,7 @@
      the panel's own. That corner follows the panel's: the panel's radius less the distance between
      the two edges (the rim's 1px and the padding, less what the row hangs out; under the row there is
      the bottom padding alone, the buttons being the row's height). The two distances differ (10px
-     across, 8 down), and a corner with two radii, which would share the panel corner's centre
+     across, 8 down), and a corner with two radii, which would share the panel corner's center
      exactly, is not drawn by Skathi (measured: `border-bottom-left-radius: 20px 6px` leaves the
      ordinary corner; one value per corner is drawn), so it is one radius, from the nearer edge.
      Never less than the button's ordinary 8px, which its other three corners keep. With the
@@ -523,7 +523,7 @@
      glyphs stand as far apart as the speaker from the slider (18.5px on the classic bar, 20.75 on a
      panel, ink to ink). In the middle of the row they stood 35 to 45px apart, the width of three
      boxes built to be pressed alone (36 or 42, play 46), which beside the volume read as three
-     buttons that happen to be neighbours (the owner, 2026-12-04). So here each box is its glyph
+     buttons that happen to be neighbors (the owner, 2026-12-04). So here each box is its glyph
      and a little: previous and next 26 (28 on a panel, whose glyphs are 22), play 32, its glyph's
      own width; 2px between them (3 on a panel). The middle transport keeps its boxes. */
   :global(html[data-transport='left'] .osc .controls .cl-center) {
@@ -545,7 +545,7 @@
     width: 32px;
   }
   /* One file: play is first, and its two glyphs do not start at one place (the pause bars 6.45
-     units in, the triangle 7.8, which centres it by eye). The row is placed for the pause bars; the
+     units in, the triangle 7.8, which centers it by eye). The row is placed for the pause bars; the
      triangle is drawn 32 * 1.35 / 24 px further left, so neither stands past the seekbar's end (the
      pause bars did, by 3px) nor short of it. */
   :global(html[data-transport='left'] .osc .controls.lone button.play svg.tri) {
@@ -685,7 +685,7 @@
     padding-bottom: 0;
   }
   /* glass8: FPUI_GLASS_CONTROLS=clean: no text or icon shadows in the glass bar (the glass gives the
-     contrast), and a disabled control is the same colour at 35 % rather than a fixed grey, so it
+     contrast), and a disabled control is the same color at 35 % rather than a fixed gray, so it
      fits a bright and a dark picture alike; 50 % since 2026-12-02. */
   :global(html[data-glass][data-glass-ctl^='clean'] .osc) {
     --ui-shadow: none;
@@ -706,7 +706,7 @@
     width: 22px;
     height: 22px;
   }
-  /* Play / pause keeps the size version 1 gave it against its neighbours: its own 32 in a 46px box of
+  /* Play / pause keeps the size version 1 gave it against its neighbors: its own 32 in a 46px box of
      the row's height, so the bar is as tall as it was. The rule above is more specific than
      Controls.svelte's own and had flattened it to the row's 22. */
   :global(html[data-glass][data-bar^='v1'] .osc .controls button.play) {
@@ -747,7 +747,7 @@
     height: 27px;
   }
   /* glass9: two disabled states for white controls over a bright picture. `clean45`: white at
-     45 % with a heavier glyph (a stroke of its own colour); `clean40o`: white at 40 % with a 1px
+     45 % with a heavier glyph (a stroke of its own color); `clean40o`: white at 40 % with a 1px
      darker outline. */
   /* `clean45`, the panels' own since glass9, is now the plain half of the glyph (2026-12-02: the owner's
      50 %, same shape: no stroke of its own any more), which the `clean` rule above says. */
@@ -824,13 +824,13 @@
 
   /* Skathi 0.10 styles form controls by default (its `ua/forms.css`): a button, an input, a select
      and a textarea get a padding of 5px 9px or 5px 12px, a 1px border, a 6px radius, a fill, a text
-     colour, `font: 13px/1.35 system-ui` and an outline while focused from the keyboard, light or dark
+     color, `font: 13px/1.35 system-ui` and an outline while focused from the keyboard, light or dark
      by `color-scheme` (the page sets none, so light). Until then a control was a bare box that
      inherited its text, which is what every rule of this page was measured on. With the defaults
      (measured 2026-11-30, the same scenario on the two pins, 105 of 121 controls differing) every
      button's words were drawn in the system font instead of Rubik, a menu row went from 31px to
      33.5px, the primary buttons from 38px to 40px, the link field from 37px to 40px, and a button
-     with no colour of its own took the light sheet's near-black. This puts back what a control was:
+     with no color of its own took the light sheet's near-black. This puts back what a control was:
      with it the same 121 controls have the boxes they had, to the hundredth of a pixel.
      `:where()` keeps it at no specificity, so every rule of the page still wins over it; Skathi
      ranks its own sheet under any author rule whatever its state, so the hover, focus and disabled
@@ -974,7 +974,7 @@
 
   /* Over an HDR picture in an HDR window what stands over the picture is brighter than SDR white
      (shell/hdr-text.svelte.ts: `data-hdr-text` while an HDR file is open, the tones 1.8 times today's
-     white, #e8e8ec and #d6d6de). Icons follow through `currentColor`; an icon with a colour of its own is
+     white, #e8e8ec and #d6d6de). Icons follow through `currentColor`; an icon with a color of its own is
      clipped at white by Skathi. In an 8-bit window the tones are white. */
   @media (dynamic-range: high) {
     :global(html[data-hdr-text] .topbar .title),
@@ -1000,7 +1000,7 @@
     :global(html[data-hdr-text] .precise-hint > span:not(.on)) {
       color: var(--hdr-dim) !important;
     }
-    /* The seekbar's played part (and a chapter already played) and knob: white boxes beside the brighter times, they read grey. */
+    /* The seekbar's played part (and a chapter already played) and knob: white boxes beside the brighter times, they read gray. */
     :global(html[data-hdr-text] .seekfill),
     :global(html[data-hdr-text] .seekpiece.played),
     :global(html[data-hdr-text] .seekknob) {
@@ -1011,7 +1011,7 @@
     :global(html[data-hdr-text] .seekpiece.played .seekbuffered) {
       display: none !important;
     }
-    /* The caption buttons' glyphs: a stroke-only path's default fill gives the icon a colour of its own,
+    /* The caption buttons' glyphs: a stroke-only path's default fill gives the icon a color of its own,
        which Skathi clips at white; without it the icon is a `currentColor` mask and takes the tone. */
     :global(html[data-hdr-text] .winbtn svg path[stroke]) {
       fill: none !important;

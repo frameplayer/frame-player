@@ -29,8 +29,8 @@
 {#if cast.remote}<div class="sk-cast-ground cast-ground"></div>
 <!-- The start screen's ground, for the same reason: the interface goes away for a fullscreen change, and under it
      there was the transparent window (Windows), black (macOS), or the last film's frame, which mpv still holds.
-     The start screen itself stands on this colour (`.player.no-video`), so its parts go and come back on it. On
-     macOS the page is hidden through the transition once mpv exists, and the host draws the same colour over the
+     The start screen itself stands on this color (`.player.no-video`), so its parts go and come back on it. On
+     macOS the page is hidden through the transition once mpv exists, and the host draws the same color over the
      video layer (bridge.svelte.ts, `windowPictureCovered`). -->
 {:else if startGround()}<div class="sk-start-ground"></div>
 <!-- A song's ground, the audio screen's own, for the same reason: black through a fullscreen change otherwise. -->

@@ -327,7 +327,7 @@
     justify-self: center;
   }
 
-  /* Under an upright poster: its own colours, far out of focus and a little darker, so the poster
+  /* Under an upright poster: its own colors, far out of focus and a little darker, so the poster
      reads as the thing in front. */
   .tcard-wash {
     position: absolute;

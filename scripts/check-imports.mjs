@@ -14,7 +14,7 @@
 // months — and only the *notification* half was wrong: `thumbs` asking the
 // torrent client where the data is (`positionBuffered`) is a fair question about
 // its state, while the torrent client telling the thumbnail service to start is
-// knowledge it has no business having. The fix that generalises is to turn the
+// knowledge it has no business having. The fix that generalizes is to turn the
 // notification into a callback the composition root supplies, not to invent a
 // third module for the pair to share.
 

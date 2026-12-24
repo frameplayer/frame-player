@@ -46,7 +46,7 @@ type client struct {
 	awaySince time.Time
 
 	out chan []byte
-	// Cancelling this is how anything — a full outbox, a protocol error, the
+	// Canceling this is how anything — a full outbox, a protocol error, the
 	// server shutting down — ends the connection from any goroutine.
 	cancel context.CancelFunc
 	once   sync.Once

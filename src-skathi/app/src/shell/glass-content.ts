@@ -2,7 +2,7 @@
 //
 // `liquid-plus` (app/shaders/liquid-plus.slang) takes, as its last four arguments, where the video's
 // picture lies on screen, in the bar's own coordinates: glass over the letterbox or pillarbox bars
-// then does not bend the picture's edge rows into its rim (a coloured line along the bottom of the
+// then does not bend the picture's edge rows into its rim (a colored line along the bottom of the
 // bar over the black bars, 2026-11-26). The rectangle comes from mpv's own margins
 // (`osd-dimensions/w, h, ml, mr, mt, mb`, in the video element's pixels; the element is the whole
 // window), observed, so a resize or a fullscreen change updates it as soon as mpv has laid the
@@ -23,7 +23,7 @@
 // of it).
 //
 // FPUI_GLASS_SHADING (measurements) still replaces the string; `@content` in it stands for the four
-// rectangle arguments, `@isolate` for the argument after them, `@tint` for the rim's colour.
+// rectangle arguments, `@isolate` for the argument after them, `@tint` for the rim's color.
 //
 // FPUI_GLASS_ISOLATE=0|1|2 is that argument, the shader's `isolate`: whether a lone bright blob
 // behind a control keeps a darkening of its own. 0 not at all (a white control over a lone white
@@ -86,7 +86,7 @@ export function withIsolate(template: string): string {
   return `liquid-plus(${m[1].trimEnd()}${count === 20 ? ', @isolate' : ''}, ${OLD_LOOK})`;
 }
 
-/** The rim's light as the effect's `rimTint`: how much of the neighbouring colour it takes. */
+/** The rim's light as the effect's `rimTint`: how much of the neighboring color it takes. */
 export function tintArg(tinted: boolean): string {
   return tinted ? '0.8' : '0';
 }

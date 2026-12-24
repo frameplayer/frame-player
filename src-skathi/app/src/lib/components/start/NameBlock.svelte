@@ -1,6 +1,6 @@
 <script lang="ts">
   /// The name, what to do first and the ways in: the same block in every layout of the home screen,
-  /// centred or at the left. Over the name is the announcement's place, kept whether there is one or
+  /// centered or at the left. Over the name is the announcement's place, kept whether there is one or
   /// not, so that the name never moves for it.
   import { APP_NAME } from '$lib/app-name';
   import { openUrl } from '$host/app';
@@ -213,7 +213,7 @@
 
   /* On one line with the capitals, which stand 0.3 to 0.7px over the middle of their line in every face of the
      player: the pixel under the icon lifts it by a half, which puts
-     its 15px on whole pixels. A plugin's coloured icon has the same size: the button is as wide with either. */
+     its 15px on whole pixels. A plugin's colored icon has the same size: the button is as wide with either. */
   .way > :global(.glyph),
   .way > :global(.plugin-icon),
   .name-link > :global(.glyph) {

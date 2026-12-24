@@ -56,7 +56,7 @@ const CARD_TIME: Duration = Duration::from_secs(90);
 /// The longest wait for another player's lock on the catalog's sequence ([`floor_lock`]).
 const FLOOR_WAIT: Duration = Duration::from_secs(5);
 
-/// One listed plugin, as the player needs it. The index carries more (the repository, the licence, the
+/// One listed plugin, as the player needs it. The index carries more (the repository, the license, the
 /// commit); a field this player does not know is ignored.
 ///
 /// What the first question of a `?catalog=` link shows comes from here and nothing else: the words are
@@ -99,7 +99,7 @@ pub struct Entry {
     /// The package's own icon, as a file beside the index.
     #[serde(default)]
     pub icon: Option<Picture>,
-    /// The package's own colour, `#rrggbb`.
+    /// The package's own color, `#rrggbb`.
     #[serde(default)]
     pub accent: Option<String>,
 }

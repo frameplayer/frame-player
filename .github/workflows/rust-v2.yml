@@ -163,9 +163,17 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
 
+  # A pull request asks macos-15 alone: GitHub can have no macos-26 to give for hours (2026-12-23), and
+  # it is the oldest system the player runs on. After the merge both are asked: macos-26 is the release's
+  # runner, and macos-15 writes the cache the pull requests read. Both compile with an SDK of the 26
+  # series, which decides some lints and some behavior.
   macos:
-    # The release's runner: the SDK decides some lints and some behaviour.
-    runs-on: macos-26
+    name: macos (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-15"]' || '["macos-26", "macos-15"]') }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
       FFMPEG_DIR: ${{ github.workspace }}/src-skathi/ffmpeg-macos
@@ -173,6 +181,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # As release-v2.yml's spare: the image's own is Xcode 16, and with it SDK 15.
+      - name: Xcode 26 (macos-15)
+        if: matrix.runner == 'macos-15'
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          sdk="$(xcrun --show-sdk-version)"
+          case "$sdk" in 26.*) ;; *) echo "::error::SDK $sdk, not 26"; exit 1 ;; esac
 
       - name: Setup toolchain
         uses: moonrepo/setup-toolchain@v0
@@ -189,7 +206,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-skathi
-          key: check-v2-macos
+          # What one system and SDK compiled is not the other's.
+          key: check-v2-macos${{ matrix.runner == 'macos-15' && '-15' || '' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Native libraries

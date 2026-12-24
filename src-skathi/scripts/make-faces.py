@@ -8,13 +8,13 @@ the digits are another face's than the text). fonts/onest.woff2 is make-font.sh'
 The upstream variable fonts are github.com/google/fonts, ofl/{onest,inter,golostext,rubik}. Needs
 fonttools and brotli (pip).
 
-Each face is normalised to Onest, so that a times readout, a settings row and a menu look the same
+Each face is normalized to Onest, so that a times readout, a settings row and a menu look the same
 size and weight whichever is chosen (task 13, measured with fontTools on the upstream files):
 - Size: the em is rescaled (`unitsPerEm`) so the x-height is Onest's 0.527 em. Skathi does not read
   `size-adjust` in @font-face, and `font-size-adjust` would act on every element and line box.
 - Line box: ascent, descent and line gap (hhea, OS/2 typo and win) are Onest's, so a line is as tall
   and its baseline where it is with Onest: the layout was measured on Onest.
-- Weight: the `wght` axis is relabelled (fvar's range and an avar map), so a CSS weight draws the
+- Weight: the `wght` axis is relabeled (fvar's range and an avar map), so a CSS weight draws the
   design weight whose stems and ink match Onest's at that weight, after the size above. Measured
   (I's stem, the digits' ink, a word's ink; averaged): Rubik 400 -> 371, 500 -> 422, 600 -> 469;
   Golos 500 -> 462, 600 -> 537 (it has nothing lighter than 400); Inter 400 -> 409, 500 -> 513.
@@ -72,7 +72,7 @@ def inverse(table, y):
     return lerp_table(inv, y)
 
 
-def normalise(v, lo, dflt, hi):
+def normalize(v, lo, dflt, hi):
     if v < dflt:
         return 0.0 if dflt == lo else (v - dflt) / (dflt - lo)
     return 0.0 if hi == dflt else (v - dflt) / (hi - dflt)
@@ -87,8 +87,8 @@ def reweigh(font, table):
     keys = sorted({umin, udef, umax, *(u for u in range(int(umin) + 1, int(umax) + 1, 10))})
     seg = {}
     for u in keys:
-        n_new = normalise(u, umin, udef, umax)
-        n_old = normalise(min(max(lerp_table(table, u), dmin), dmax), dmin, ddef, dmax)
+        n_new = normalize(u, umin, udef, umax)
+        n_old = normalize(min(max(lerp_table(table, u), dmin), dmax), dmin, ddef, dmax)
         seg[round(n_new, 4)] = round(piecewiseLinearMap(n_old, old) if old else n_old, 4)
     seg[-1.0], seg[0.0], seg[1.0] = -1.0, 0.0, 1.0
     axis.minValue, axis.defaultValue, axis.maxValue = umin, udef, umax

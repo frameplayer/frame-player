@@ -59,7 +59,7 @@
     background: var(--fill-press);
   }
 
-  /* Over a picture the plate is the window's own dark, and all but opaque: a see-through one takes the colour of
+  /* Over a picture the plate is the window's own dark, and all but opaque: a see-through one takes the color of
      a light picture and the drawing goes with it. */
   .over .tact {
     border-color: var(--over-line);
@@ -94,7 +94,7 @@
     cursor: default;
   }
 
-  /* Dimmed by its own colours: the plate must not let the picture through. */
+  /* Dimmed by its own colors: the plate must not let the picture through. */
   .over .tact:disabled {
     opacity: 1;
     color: var(--over-fg-off);

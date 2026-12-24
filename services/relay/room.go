@@ -132,7 +132,7 @@ type room struct {
 	// `reason`: stored, never read, and only non-empty entries kept.
 	link map[string]string
 	// The last `progress` counter each not-ready member sent, so a larger one
-	// can be recognised as progress.
+	// can be recognized as progress.
 	progress map[string]float64
 	// When each member's current wait began — `readyHoldMax` is counted from
 	// here, `readyGrace` from the last progress.
@@ -261,7 +261,7 @@ func (r *room) join(c *client, maxMembers int, now time.Time, resume ...string) 
 	r.tokens[c.id], r.byToken[token] = token, c.id
 	// A member is not ready until they say so: they have a file to open before
 	// they can be. Joining therefore freezes the room, which is the correct
-	// behaviour — the others should wait for the person who just arrived — and
+	// behavior — the others should wait for the person who just arrived — and
 	// `readyGrace` is what stops it lasting for ever if they never report.
 	r.notReadySince[c.id] = now
 	r.waitBegan[c.id] = now
@@ -872,7 +872,7 @@ func (r *room) reconcileReadyLocked(now time.Time) {
 }
 
 // tick is the sweeper's call: the only thing that can change without an event
-// is a member ageing out of `readyGrace`.
+// is a member aging out of `readyGrace`.
 func (r *room) tick(now time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

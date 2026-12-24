@@ -1,6 +1,6 @@
 /**
- * The accent in force: the viewer's choice, the system's colour, and the tokens written over the
- * sheet's on the root element (the rules and the colours are `accent.ts`, pure and tested).
+ * The accent in force: the viewer's choice, the system's color, and the tokens written over the
+ * sheet's on the root element (the rules and the colors are `accent.ts`, pure and tested).
  *
  * Written by a call and not by an effect: `shell/look.ts` applies the stored choice before the page
  * is mounted, so the first frame is already in it, and a choice changes every window of the player in
@@ -23,13 +23,13 @@ class AccentState {
   pick = $state<AccentPick>(stored());
   /// What the system says, or null where it says nothing: the choice is not offered there.
   system = $state<string | null>(null);
-  /// The colours in force.
+  /// The colors in force.
   colors = $derived<Accent>(accentFor(this.pick, this.system));
 }
 
 export const accent = new AccentState();
 
-/// What is on the root now: nothing is written for a colour that is there already.
+/// What is on the root now: nothing is written for a color that is there already.
 let written = ACCENTS[DEFAULT_ACCENT];
 
 function apply() {
@@ -38,7 +38,7 @@ function apply() {
   written = next;
   const root = document.documentElement.style;
   for (const [name, value] of Object.entries(tokens(next))) root.setProperty(name, value);
-  // Where the accent is no colour, "on" has to be said by something else (Controls.svelte).
+  // Where the accent is no color, "on" has to be said by something else (Controls.svelte).
   document.documentElement.toggleAttribute('data-accent-white', next === WHITE);
 }
 
@@ -65,21 +65,21 @@ export function restoreAccent(pick: AccentPick) {
   set(pick);
 }
 
-/** The viewer's own colour, chosen by moving either slider. */
+/** The viewer's own color, chosen by moving either slider. */
 export function setOwnAccent(own: { hue?: number; level?: number }) {
   set({ choice: 'own', hue: own.hue ?? accent.pick.hue, level: own.level ?? accent.pick.level });
 }
 
-/** The system's colour, as the host says it (at start, and when it changes). */
+/** The system's color, as the host says it (at start, and when it changes). */
 export function setSystemAccent(color: unknown) {
   const next = systemColor(color);
-  // A host that answers once and then something unreadable keeps the colour it had.
+  // A host that answers once and then something unreadable keeps the color it had.
   if (!next && accent.system) return;
   accent.system = next;
   apply();
 }
 
-/** Before the first paint: the stored choice, with the system's colour if that is what was chosen. */
+/** Before the first paint: the stored choice, with the system's color if that is what was chosen. */
 export function startAccent() {
   setSystemAccent(systemAccent());
   systemAccentChanged.on(setSystemAccent);

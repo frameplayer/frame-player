@@ -57,7 +57,7 @@ describe('sliderFolds, transport in the middle', () => {
     expect(centerDrift(529, PANEL.center, PANEL.left, PANEL.folded)).toBeGreaterThan(0);
   });
 
-  it('leaves the transport centred once the slider is out of the row', () => {
+  it('leaves the transport centered once the slider is out of the row', () => {
     for (let avail = 529; avail >= 428; avail--) {
       expect(sliderFolds(fit(avail))).toBe(true);
       expect(centerDrift(avail, PANEL.center, PANEL.left - PANEL.slider, PANEL.folded)).toBe(0);
@@ -99,7 +99,7 @@ describe('sliderFolds, transport first', () => {
     expect(sliderFolds(first(457))).toBe(true);
   });
 
-  it('keeps it far longer than a centred transport does', () => {
+  it('keeps it far longer than a centered transport does', () => {
     expect(sliderFolds(fit(500))).toBe(true);
     expect(sliderFolds(first(500))).toBe(false);
   });

@@ -116,7 +116,7 @@ function eruptionAt(id: number, reg: ReturnType<typeof regionAt>) {
   const width = reg.span * 1.18 + distance * (0.38 + 0.14 * seed[1])
   const live = sstep(0.015, 0.17, age) * (1 - sstep(0.46, 0.73, age)) > 0
   const k = 1 + 0.65 * reg.span + distance
-  return { live, reg, centre: reg.n.map((v) => v * k), width, distance }
+  return { live, reg, center: reg.n.map((v) => v * k), width, distance }
 }
 
 export const PROGRAMS = {
@@ -298,8 +298,8 @@ export function mountStar(canvas: HTMLCanvasElement, renderer: Renderer, opts: S
       const id = EVENTS[s]
       const e = eruptionAt(id, active[id])
       if (!e.live) continue
-      const mid = e.centre.map((v, i) => (v + e.reg.n[i]) / 2)
-      if (inView(mid, Math.hypot(...e.centre.map((v, i) => v - e.reg.n[i])) / 2 + 2.6 * e.width + 0.3 * e.distance)) events.push(s)
+      const mid = e.center.map((v, i) => (v + e.reg.n[i]) / 2)
+      if (inView(mid, Math.hypot(...e.center.map((v, i) => v - e.reg.n[i])) / 2 + 2.6 * e.width + 0.3 * e.distance)) events.push(s)
     }
     return { regions, events }
   }

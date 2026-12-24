@@ -88,7 +88,7 @@
   role="presentation"
 ></div>
 {#if guide}
-  <!-- The middle, while the line's centre is held on it. -->
+  <!-- The middle, while the line's center is held on it. -->
   <div
     class="guide"
     style:top="calc({box.y0 * 100}% - 12px)"

@@ -1,10 +1,10 @@
 /**
- * Subtitle opacity, as the alpha of an mpv colour.
+ * Subtitle opacity, as the alpha of an mpv color.
  *
  * mpv has no opacity option for subtitles: the text is `sub-color` and the box
  * (or, in the outline style, the shadow) is `sub-back-color`, and the alpha
  * channel of each is the opacity. So the sliders read and write the alpha and
- * leave the colour alone — a viewer who set yellow subtitles in their own
+ * leave the color alone — a viewer who set yellow subtitles in their own
  * mpv.conf keeps yellow ones, only more or less see-through.
  *
  * mpv takes `#RRGGBB`, `#AARRGGBB` (alpha first) and `r/g/b[/a]` in 0..1. What
@@ -42,13 +42,13 @@ export function formatMpvColor(c: Rgba): string {
   return `#${hex2(c.a)}${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}`;
 }
 
-/// Opacity in percent, from a colour; `fallback` for one that does not parse.
+/// Opacity in percent, from a color; `fallback` for one that does not parse.
 export function opacityOf(s: string | null | undefined, fallback: string): number {
   const c = parseMpvColor(s) ?? parseMpvColor(fallback);
   return c ? Math.round((c.a / 255) * 100) : 100;
 }
 
-/// The same colour as `current` (or `fallback`) with this opacity.
+/// The same color as `current` (or `fallback`) with this opacity.
 export function withOpacity(percent: number, current: string | null | undefined, fallback: string): string {
   const c = parseMpvColor(current) ?? parseMpvColor(fallback) ?? { r: 255, g: 255, b: 255, a: 255 };
   return formatMpvColor({ ...c, a: (percent / 100) * 255 });

@@ -46,9 +46,9 @@ export interface Manifest {
   settings?: boolean;
   /** Path data of the plugin's mark, in a 24 by 24 box. */
   glyph?: string;
-  /** The plugin's coloured icon, a PNG as a data URL (`look.ts`). */
+  /** The plugin's colored icon, a PNG as a data URL (`look.ts`). */
   icon?: string;
-  /** The plugin's colour, `#rrggbb` in lower case. */
+  /** The plugin's color, `#rrggbb` in lower case. */
   accent?: string;
 }
 

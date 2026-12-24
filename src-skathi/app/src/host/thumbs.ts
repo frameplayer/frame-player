@@ -253,17 +253,17 @@ export function cropDetect(arg: { path: string; positions: number[] | null }): P
 }
 
 /**
- * A series' opening in `path`, found by the sound it shares with `neighbour` — another episode of
+ * A series' opening in `path`, found by the sound it shares with `neighbor` — another episode of
  * the same season — in seconds of `path`; `null` when nothing long enough is shared. Both must be
  * whole files on disk: a torrent's file still downloading reads zeros where it has holes.
  */
-export function introFind(arg: { path: string; neighbour: string }): Promise<{ start: number; end: number } | null> {
-  return call('thumbs.introFind', () => mpv.introFind(String(arg.path ?? ''), String(arg.neighbour ?? '')));
+export function introFind(arg: { path: string; neighbor: string }): Promise<{ start: number; end: number } | null> {
+  return call('thumbs.introFind', () => mpv.introFind(String(arg.path ?? ''), String(arg.neighbor ?? '')));
 }
 
 /**
  * An episode's closing credits in `path`: their song, found by the sound it shares with one of
- * `neighbours` (other episodes of the season, tried in order), and the last long run of black
+ * `neighbors` (other episodes of the season, tried in order), and the last long run of black
  * frames, moved past the last line of dialogue in its subtitles (the embedded ones, and the external
  * files in `subtitles`). They end where the file does, or earlier when a scene follows the song;
  * `null` when none was found. Whole files on disk only.
@@ -271,9 +271,9 @@ export function introFind(arg: { path: string; neighbour: string }): Promise<{ s
 export function creditsFind(arg: {
   path: string;
   subtitles: string[];
-  neighbours: string[];
+  neighbors: string[];
 }): Promise<{ start: number; end: number } | null> {
   return call('thumbs.creditsFind', () =>
-    mpv.creditsFind(String(arg.path ?? ''), (arg.subtitles ?? []).map(String), (arg.neighbours ?? []).map(String)),
+    mpv.creditsFind(String(arg.path ?? ''), (arg.subtitles ?? []).map(String), (arg.neighbors ?? []).map(String)),
   );
 }
