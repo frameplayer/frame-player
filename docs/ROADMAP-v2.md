@@ -1492,6 +1492,34 @@ due; most of the others are the film's own frames in fades, where nothing is dra
 frames being a little softer than the film's shows as pulsing. RTX Video HDR in the chain. Why the AnimeJaNai engine
 once called the M3 Max too slow right after two idle minutes (seen once, in the bench).
 
+### V2-46. The display's refresh rate follows the film (planned, 2026-12-25)
+
+**Size: medium.** In fullscreen the display goes to a mode whose rate is a multiple of the film's, and back afterwards.
+A 24-frame film on a 60 Hz display holds its frames for two and three refreshes in turn; at 24, 48, 72 or 120 Hz
+every frame is held equally long. Nothing is blended (V2-22) and nothing is drawn (V2-35), so it costs the graphics
+card nothing. It is for televisions and fixed-rate monitors first: a display already at 120 Hz has nothing to gain
+from a film of exactly 24 frames, and little from one of 23.976. A switch in Settings → Video, off by default.
+
+- **Which mode:** the same resolution, color depth and HDR state, and the *highest* rate that is a multiple of the
+  film's, not the lowest: the pointer and the controls move at the display's rate too, and at 24 Hz that is felt.
+  23.976 and 24 are different rates (47.95 against 48), as are 29.97 and 30, and the exact one is preferred. No mode
+  that fits: nothing is changed.
+- **When:** on entering fullscreen with a film open, and when the next film of the queue needs another rate. Back on
+  leaving fullscreen, at the end of the queue, on quitting, and while another application is in front. Never in a
+  window or in the mini player, and never for a file with no steady rate.
+- **The gap:** an HDMI display goes black for a second or more at a switch, and sound over HDMI can drop with it.
+  Playback waits until the new mode is in place, and a queue of episodes at one rate switches once.
+- **Windows:** `EnumDisplaySettingsExW` and `ChangeDisplaySettingsExW` with `CDS_FULLSCREEN` (a temporary mode), or
+  `SetDisplayConfig`, which takes the rate as a fraction; the first names 23.976 as 23. To find out: which of the two keeps HDR on,
+  and what the pacing (`vsync_pace.rs`) and `display-fps-override` do across the change.
+- **macOS:** `CGDisplayCopyAllDisplayModes` and `CGConfigureDisplayWithDisplayMode`, completed with
+  `kCGConfigureForAppOnly`, so that the system puts the mode back if the player dies. The built-in display of an
+  M3 Max laptop lists 47.95, 48, 50, 59.94, 60 and 120 Hz (2026-12-25). The host plays with `video-sync=audio`
+  there, so what an equal rate gives is to be measured before the row is shown.
+- **With smooth motion on** the display's rate decides how many frames are drawn, so the switch leaves the mode alone.
+- **To check by hand:** a television over HDMI on both systems, with HDR on and off, sound through the television and a
+  receiver, two displays, sleep and unplugging the display while switched, and a crash (the old mode has to come back).
+
 ### V2-41. A drag that shows the film on any file (done in the page, 2026-12-21; Windows not measured)
 
 **The fault.** Whether an exact seek is dear on a file was timed to the return of mpv's command, and mpv returns it at
