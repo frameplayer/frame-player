@@ -203,8 +203,11 @@ static NSRect fp_in_window(NSRect screenRect, NSRect windowFrame) {
     return NSMakeRect(screenRect.origin.x - windowFrame.origin.x, screenRect.origin.y - windowFrame.origin.y, screenRect.size.width, screenRect.size.height);
 }
 
+// Our way into a Space began and is not over: `g_windowed` is the frame a failure goes back to (fp_failed).
+static BOOL g_entering;
 static void fp_start_enter(NSWindow *self, SEL cmd, NSWindow *window, NSTimeInterval duration) {
     g_windowed = window.frame;
+    g_entering = YES;
     if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] custom enter: %.3f s from %@ to %@", duration, NSStringFromRect(window.frame), NSStringFromRect(window.screen.frame));
     g_free = YES;
     // Setting the mask puts the window at its fullscreen frame at once, which is the target: below the
@@ -343,6 +346,7 @@ static void fp_apply(void) {
 // next turn of the run loop: AppKit is still finishing this one inside the notification).
 static void fp_settled(void) {
     g_busy = NO;
+    g_entering = NO;
     if (fp_is_full() != g_want) {
         if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] settled at %d, queued %d: applying", fp_is_full(), g_want);
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ fp_apply(); });
@@ -1233,6 +1237,13 @@ static void fp_test(void) {
               for (int i = 0; i < 20; i++) fp_bars();
               NSLog(@"[fpui fs] probe: %.2f ms a call", (CACurrentMediaTime() - a) * 50);
           }
+          // `failenter`: AppKit's word that the way into a Space failed, with none under way (a simulation).
+          else if ([what isEqual:@"failenter"]) {
+              #pragma clang diagnostic push
+              #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+              [g_window performSelector:NSSelectorFromString(@"windowDidFailToEnterFullScreen:") withObject:g_window];
+              #pragma clang diagnostic pop
+          }
           else if ([what isEqual:@"menutitle"]) {
               for (NSMenuItem *top in NSApp.mainMenu.itemArray) {
                   [top.submenu update];
@@ -1269,10 +1280,15 @@ static BOOL fp_validate(NSWindow *self, SEL cmd, NSMenuItem *item) {
 static IMP g_failed;
 static void fp_failed(NSWindow *self, SEL cmd, NSWindow *window) {
     if (g_failed) ((void (*)(id, SEL, id))g_failed)(self, cmd, window);
-    fp_settled();
+    // Refused before our animation began, the window has not moved, and `g_windowed` is an earlier way's.
+    BOOL moved = g_entering;
     g_free = NO;
     fp_stop();
-    if (!NSIsEmptyRect(g_windowed)) [window setFrame:g_windowed display:YES];
+    if (moved && !NSIsEmptyRect(g_windowed)) [window setFrame:g_windowed display:YES];
+    // Not asked for again: `fp_settled` applies a state still wanted, and a way in that always fails would be
+    // started without end.
+    g_want = NO;
+    fp_settled();
 }
 
 void fpui_window_corners_again(void); // corners.m
