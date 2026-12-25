@@ -1520,6 +1520,49 @@ from a film of exactly 24 frames, and little from one of 23.976. A switch in Set
 - **To check by hand:** a television over HDMI on both systems, with HDR on and off, sound through the television and a
   receiver, two displays, sleep and unplugging the display while switched, and a crash (the old mode has to come back).
 
+### V2-47. Translating subtitles with the viewer's own model (planned, 2026-12-25)
+
+**Size: medium.** A text subtitle track the film already has is translated into the viewer's language and shown as
+another track, alone or as the second line under the original. The player ships no model and no key: the settings take
+an address, a key and a model name for any server that speaks the OpenAI-compatible chat API, which covers cloud
+providers and a local Ollama or LM Studio with one piece of code. Recognizing speech in the sound is not part of this
+(the owner, 2026-12-25: not for now).
+
+- **The whole track, not `sub-text` line by line.** Cues are sent in groups with their neighbors, the film's title and
+  names already translated, so a sentence split over two cues stays one sentence. The groups after the playhead go
+  first, and a seek moves the order.
+- **The answer is checked:** cues are numbered, and a group that comes back with a number missing or added is asked
+  for again, then left in the original. The times are the source track's and never the model's.
+- **What it works on:** SRT, WebVTT and ASS text, from a file or inside the film. ASS signs and drawings stay as they are. Picture
+  subtitles (PGS, VobSub) would need text recognition, and are refused with the reason. A track inside a film has to
+  be read out first; for a link or a torrent only its loaded part can be.
+- **Kept on disk** by the source track, the language and the model, so a second viewing asks for nothing.
+- **Privacy:** the subtitles' text goes to the server the viewer entered, which the settings say in plain words. Off
+  until it is set up, started by hand for a film. A film from a folder excluded from the history is not sent to a server outside
+  this computer. The key is in the system's credential store, as the OpenSubtitles password is, and never in a report.
+- **To find out:** the cost of a film in tokens, to be shown before the start; the quality of small local models from English and
+  Japanese into Russian and Chinese; and what a local model does to playback when both use one graphics card.
+
+### V2-48. Dolby Vision's full enhancement layer, checked (to measure, 2026-12-25)
+
+**Size: small.** Profile 7, the one of UHD Blu-ray discs, has a second video layer beside the HDR10 one. In a full
+enhancement layer (FEL) it carries a real difference from the base, in a minimal one (MEL) nothing. mpv composes the two since its PR #17932
+(2026-07-01), which the pinned commit of both library sets contains, and the macOS set has the `dovi_split`
+bitstream filter it needs. Nobody has looked at it in the player, and it is not promised to viewers until then.
+
+- **Files:** an FEL film with both layers in one track (an MKV remux), one with two tracks, and an MEL one.
+- **Is it composed:** the same frame with the layer and with `vf=format=enhancement-layer=no`, compared; the log must not say
+  "rendering base layer only". On Windows, also that the set has `dovi_split`.
+- **What it costs:** two decoders at 4K, on both systems: whether both decode in hardware, late and dropped frames, memory.
+- **What stands beside it:** seeking, frame steps, the previews and posters (V2-12) and the scrub engine (V2-42), which
+  may show the base layer alone. Smooth motion already refuses such a film (V2-35).
+- **Known in mpv:** the `fps` filter makes the layer flicker (mpv #18995), and switching the audio track of such a file
+  waits for the read-ahead to play out (mpv #18869).
+- **Then:** "FEL" in the media information, and a line in the release notes if it holds.
+
+Sending Dolby Vision itself to a television is not planned: on Windows it needs the NVIDIA driver's private mode, and
+macOS turns it into HDR10 on displays that are not Apple's.
+
 ### V2-41. A drag that shows the film on any file (done in the page, 2026-12-21; Windows not measured)
 
 **The fault.** Whether an exact seek is dear on a file was timed to the return of mpv's command, and mpv returns it at
