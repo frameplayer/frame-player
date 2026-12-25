@@ -5093,4 +5093,7 @@ AppKit fitted the frame to the video's aspect ratio and the visible screen. In `
 up to beta.123, then 1728x972 for a 16:9 film and 548x997 for a vertical one.
 
 **Fixed.** Every method of ours on the window's class goes through `fp_override`, which replaces and hands back what was
-there, so that ours goes on to it. When Skathi is updated, a method it adds under a name we use is then called through ours.
+there, and ours goes on to it: the frame's fitting, the resize time, the menu's validation, `toggleFullScreen:` and a
+failed way in. The last had the same fault all along: Skathi has a `windowDidFailToEnterFullScreen:` too, and ours was never
+called. The four hooks of the custom animation go on to nothing, there being none in Skathi 0.15; look for them, and for
+any other name here, when Skathi is updated.

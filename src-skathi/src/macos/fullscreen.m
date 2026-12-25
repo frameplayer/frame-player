@@ -1265,7 +1265,10 @@ static BOOL fp_validate(NSWindow *self, SEL cmd, NSMenuItem *item) {
     return ok;
 }
 
+// Skathi has this one too, and puts its own state back in it.
+static IMP g_failed;
 static void fp_failed(NSWindow *self, SEL cmd, NSWindow *window) {
+    if (g_failed) ((void (*)(id, SEL, id))g_failed)(self, cmd, window);
     fp_settled();
     g_free = NO;
     fp_stop();
@@ -1274,13 +1277,14 @@ static void fp_failed(NSWindow *self, SEL cmd, NSWindow *window) {
 
 void fpui_window_corners_again(void); // corners.m
 
-// `imp` as the window class' own answer to `sel`, and the one it had, its own or AppKit's, for `imp` to go on to.
+// `imp` as the window class' own answer to `sel`, and the one it had, its own or AppKit's, for `imp` to go on to;
+// NULL when there was none. The four hooks of the custom animation have none in Skathi 0.15 and call nothing.
 // Never `class_addMethod`: it does nothing when the class has a method of that name, and says so only in its
 // result. Skathi 0.15 gave its window class a `constrainFrameRect:toScreen:`, ours was no longer taken, and AppKit
 // fitted the fullscreen frame to the video's shape and the visible screen (1728x972 of 1728x1084, KNOWN-ISSUES 128).
 static IMP fp_override(Class cls, SEL sel, IMP imp, const char *types) {
     Method had = class_getInstanceMethod(cls, sel);
-    IMP before = class_getMethodImplementation(cls, sel);
+    IMP before = had ? method_getImplementation(had) : NULL;
     class_replaceMethod(cls, sel, imp, types ?: method_getTypeEncoding(had));
     return before;
 }
@@ -1311,7 +1315,7 @@ void fpui_fs_install(void *nswindow, void (*request)(void), void (*step)(void), 
       fp_override(cls, @selector(customWindowsToExitFullScreenForWindow:), (IMP)fp_custom_exit_windows, "@@:@");
       fp_override(cls, @selector(window:startCustomAnimationToEnterFullScreenWithDuration:), (IMP)fp_start_enter, "v@:@d");
       fp_override(cls, @selector(window:startCustomAnimationToExitFullScreenWithDuration:), (IMP)fp_start_exit, "v@:@d");
-      fp_override(cls, @selector(windowDidFailToEnterFullScreen:), (IMP)fp_failed, "v@:@");
+      g_failed = fp_override(cls, @selector(windowDidFailToEnterFullScreen:), (IMP)fp_failed, "v@:@");
       g_resize_imp = fp_override(cls, @selector(animationResizeTime:), (IMP)fp_resize_time, NULL);
       g_validate = fp_override(cls, @selector(validateMenuItem:), (IMP)fp_validate, "c@:@");
       g_constrain = fp_override(cls, @selector(constrainFrameRect:toScreen:), (IMP)fp_constrain, NULL);
