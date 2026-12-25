@@ -203,8 +203,11 @@ static NSRect fp_in_window(NSRect screenRect, NSRect windowFrame) {
     return NSMakeRect(screenRect.origin.x - windowFrame.origin.x, screenRect.origin.y - windowFrame.origin.y, screenRect.size.width, screenRect.size.height);
 }
 
+// Our way into a Space began and is not over: `g_windowed` is the frame a failure goes back to (fp_failed).
+static BOOL g_entering;
 static void fp_start_enter(NSWindow *self, SEL cmd, NSWindow *window, NSTimeInterval duration) {
     g_windowed = window.frame;
+    g_entering = YES;
     if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] custom enter: %.3f s from %@ to %@", duration, NSStringFromRect(window.frame), NSStringFromRect(window.screen.frame));
     g_free = YES;
     // Setting the mask puts the window at its fullscreen frame at once, which is the target: below the
@@ -343,6 +346,7 @@ static void fp_apply(void) {
 // next turn of the run loop: AppKit is still finishing this one inside the notification).
 static void fp_settled(void) {
     g_busy = NO;
+    g_entering = NO;
     if (fp_is_full() != g_want) {
         if (getenv("FPUI_FS_LOG")) NSLog(@"[fpui fs] settled at %d, queued %d: applying", fp_is_full(), g_want);
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ fp_apply(); });
@@ -1233,6 +1237,13 @@ static void fp_test(void) {
               for (int i = 0; i < 20; i++) fp_bars();
               NSLog(@"[fpui fs] probe: %.2f ms a call", (CACurrentMediaTime() - a) * 50);
           }
+          // `failenter`: AppKit's word that the way into a Space failed, with none under way (a simulation).
+          else if ([what isEqual:@"failenter"]) {
+              #pragma clang diagnostic push
+              #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+              [g_window performSelector:NSSelectorFromString(@"windowDidFailToEnterFullScreen:") withObject:g_window];
+              #pragma clang diagnostic pop
+          }
           else if ([what isEqual:@"menutitle"]) {
               for (NSMenuItem *top in NSApp.mainMenu.itemArray) {
                   [top.submenu update];
@@ -1265,14 +1276,34 @@ static BOOL fp_validate(NSWindow *self, SEL cmd, NSMenuItem *item) {
     return ok;
 }
 
+// Skathi has this one too, and puts its own state back in it.
+static IMP g_failed;
 static void fp_failed(NSWindow *self, SEL cmd, NSWindow *window) {
-    fp_settled();
+    if (g_failed) ((void (*)(id, SEL, id))g_failed)(self, cmd, window);
+    // Refused before our animation began, the window has not moved, and `g_windowed` is an earlier way's.
+    BOOL moved = g_entering;
     g_free = NO;
     fp_stop();
-    if (!NSIsEmptyRect(g_windowed)) [window setFrame:g_windowed display:YES];
+    if (moved && !NSIsEmptyRect(g_windowed)) [window setFrame:g_windowed display:YES];
+    // Not asked for again: `fp_settled` applies a state still wanted, and a way in that always fails would be
+    // started without end.
+    g_want = NO;
+    fp_settled();
 }
 
 void fpui_window_corners_again(void); // corners.m
+
+// `imp` as the window class' own answer to `sel`, and the one it had, its own or AppKit's, for `imp` to go on to;
+// NULL when there was none. The four hooks of the custom animation have none in Skathi 0.15 and call nothing.
+// Never `class_addMethod`: it does nothing when the class has a method of that name, and says so only in its
+// result. Skathi 0.15 gave its window class a `constrainFrameRect:toScreen:`, ours was no longer taken, and AppKit
+// fitted the fullscreen frame to the video's shape and the visible screen (1728x972 of 1728x1084, KNOWN-ISSUES 128).
+static IMP fp_override(Class cls, SEL sel, IMP imp, const char *types) {
+    Method had = class_getInstanceMethod(cls, sel);
+    IMP before = had ? method_getImplementation(had) : NULL;
+    class_replaceMethod(cls, sel, imp, types ?: method_getTypeEncoding(had));
+    return before;
+}
 
 void fpui_fs_install(void *nswindow, void (*request)(void), void (*step)(void), int custom) {
     NSWindow *window = (__bridge NSWindow *)nswindow;
@@ -1295,18 +1326,14 @@ void fpui_fs_install(void *nswindow, void (*request)(void), void (*step)(void), 
     fp_test();
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-      g_toggle = class_getMethodImplementation([NSWindow class], @selector(toggleFullScreen:));
-      class_addMethod(cls, @selector(toggleFullScreen:), (IMP)fp_toggle, "v@:@");
-      class_addMethod(cls, @selector(customWindowsToEnterFullScreenForWindow:), (IMP)fp_custom_windows, "@@:@");
-      class_addMethod(cls, @selector(customWindowsToExitFullScreenForWindow:), (IMP)fp_custom_exit_windows, "@@:@");
-      class_addMethod(cls, @selector(window:startCustomAnimationToEnterFullScreenWithDuration:), (IMP)fp_start_enter, "v@:@d");
-      class_addMethod(cls, @selector(window:startCustomAnimationToExitFullScreenWithDuration:), (IMP)fp_start_exit, "v@:@d");
-      class_addMethod(cls, @selector(windowDidFailToEnterFullScreen:), (IMP)fp_failed, "v@:@");
-      g_resize_imp = class_getMethodImplementation([NSWindow class], @selector(animationResizeTime:));
-      class_addMethod(cls, @selector(animationResizeTime:), (IMP)fp_resize_time, method_getTypeEncoding(class_getInstanceMethod([NSWindow class], @selector(animationResizeTime:))));
-      g_validate = class_getMethodImplementation(cls, @selector(validateMenuItem:));
-      class_replaceMethod(cls, @selector(validateMenuItem:), (IMP)fp_validate, "c@:@");
-      g_constrain = class_getMethodImplementation([NSWindow class], @selector(constrainFrameRect:toScreen:));
-      class_addMethod(cls, @selector(constrainFrameRect:toScreen:), (IMP)fp_constrain, method_getTypeEncoding(class_getInstanceMethod([NSWindow class], @selector(constrainFrameRect:toScreen:))));
+      g_toggle = fp_override(cls, @selector(toggleFullScreen:), (IMP)fp_toggle, "v@:@");
+      fp_override(cls, @selector(customWindowsToEnterFullScreenForWindow:), (IMP)fp_custom_windows, "@@:@");
+      fp_override(cls, @selector(customWindowsToExitFullScreenForWindow:), (IMP)fp_custom_exit_windows, "@@:@");
+      fp_override(cls, @selector(window:startCustomAnimationToEnterFullScreenWithDuration:), (IMP)fp_start_enter, "v@:@d");
+      fp_override(cls, @selector(window:startCustomAnimationToExitFullScreenWithDuration:), (IMP)fp_start_exit, "v@:@d");
+      g_failed = fp_override(cls, @selector(windowDidFailToEnterFullScreen:), (IMP)fp_failed, "v@:@");
+      g_resize_imp = fp_override(cls, @selector(animationResizeTime:), (IMP)fp_resize_time, NULL);
+      g_validate = fp_override(cls, @selector(validateMenuItem:), (IMP)fp_validate, "c@:@");
+      g_constrain = fp_override(cls, @selector(constrainFrameRect:toScreen:), (IMP)fp_constrain, NULL);
     });
 }

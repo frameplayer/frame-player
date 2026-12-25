@@ -5080,3 +5080,20 @@ while it was minimized, and Skathi (0.14.2, `toggle_fullscreen`) writes the old 
 the maximized and the minimized bits together and could not be brought back by anything but closing it, an ordinary one came
 back over the whole screen. The page waits for the window to be back first (`outOfMinimized`, `host/fullscreen.ts`),
 and the host's second for the restore begins again when it is (`FsAnim::away`).
+
+## 128. Fullscreen keeps the video's shape: a vertical film at the left, a wide one pushed up (macOS)
+
+**Reported** with beta.124: a vertical video goes to the left in fullscreen and keeps the window's round corners, a wide
+one goes up and is stretched.
+
+**Cause.** While our transition runs and while the window fills the screen, AppKit must not fit its frame (`fp_constrain`,
+`src/macos/fullscreen.m`). That method was put on Skathi's window class with `class_addMethod`, which does nothing when the
+class already has one of that name. Skathi 0.15 added its own `constrainFrameRect:toScreen:`, so ours was never called and
+AppKit fitted the frame to the video's aspect ratio and the visible screen. In `fullscreen.log`: 1728x1084 on every way in
+up to beta.123, then 1728x972 for a 16:9 film and 548x997 for a vertical one.
+
+**Fixed.** Every method of ours on the window's class goes through `fp_override`, which replaces and hands back what was
+there, and ours goes on to it: the frame's fitting, the resize time, the menu's validation, `toggleFullScreen:` and a
+failed way in. The last had the same fault all along: Skathi has a `windowDidFailToEnterFullScreen:` too, and ours was never
+called. The four hooks of the custom animation go on to nothing, there being none in Skathi 0.15; look for them, and for
+any other name here, when Skathi is updated.
