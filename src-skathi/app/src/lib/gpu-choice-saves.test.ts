@@ -65,6 +65,15 @@ describe('choosing a graphics card', () => {
     expect(gpu.cards?.chosen).toEqual(small);
   });
 
+  it('shows the choice saved while the settings were opened again', async () => {
+    void chooseGpu(big.key);
+    void readGpu();
+    await settle();
+    sent[0].done();
+    await settle();
+    expect(gpu.cards?.chosen).toEqual(big);
+  });
+
   it('shows what is kept when a choice is not', async () => {
     void chooseGpu(big.key);
     sent[0].done(true);

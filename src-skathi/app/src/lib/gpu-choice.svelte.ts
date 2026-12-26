@@ -32,7 +32,12 @@ export function gpuOffered(): boolean {
 /// What the host said last is what is shown: a read asked for before a choice does not come over it.
 const reads = latest();
 
+/** Not while a choice is being saved: its answer is newer than what a read would find. */
 export async function readGpu(): Promise<void> {
+  if (!gpu.saving) await read();
+}
+
+async function read(): Promise<void> {
   const run = reads.begin();
   try {
     const cards = await graphicsCards();
@@ -63,7 +68,7 @@ export async function chooseGpu(key: string | null): Promise<void> {
       console.warn('the graphics card was not chosen:', e);
       if (wanted) continue;
       showOsd(t('set.gpu_not_kept'));
-      await readGpu();
+      await read();
     }
   }
   gpu.saving = false;

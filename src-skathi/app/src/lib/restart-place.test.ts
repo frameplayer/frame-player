@@ -11,6 +11,7 @@ vi.mock('$host/mpv', async (orig) => ({
 }));
 
 import { cast } from './cast.svelte';
+import { session } from './cast/state.svelte';
 import { history } from './history.svelte';
 import { latest } from './latest';
 import { player } from './player.svelte';
@@ -41,6 +42,18 @@ describe('the place kept for a restart', () => {
     cast.following = 1;
     keepPlaceForRestart();
     expect(snapshot()).toMatchObject({ pos: 100 });
+    vi.restoreAllMocks();
+  });
+
+  it('keeps a pause the television has not taken yet', () => {
+    vi.spyOn(cast, 'remote', 'get').mockReturnValue(true);
+    vi.spyOn(cast, 'paused', 'get').mockReturnValue(false);
+    cast.state = 'loading';
+    session.pauseAfterLoad = true;
+    keepPlaceForRestart();
+    expect(snapshot()).toMatchObject({ paused: true });
+    session.pauseAfterLoad = false;
+    cast.state = 'idle';
     vi.restoreAllMocks();
   });
 
